@@ -46,6 +46,7 @@ export interface OnTheFlyDeps {
   /**
    * Whether `isKept` holds the principal for a record that names its site. The forgets of a Delete and of Clear data leave the choice and the grants of that one alone,
    * as they leave the record's own, and take those of an integration only a record naming no site holds: that record is no site's, and keeps all of them from running.
+   * Absent, it is `isKept`: a caller that cannot tell which record holds a principal leaves what it holds alone.
    */
   readonly isKeptByName?: (principal: Principal) => boolean
   /** Told each time a record this build cannot read is what keeps an integration of `origin` from running on the fly (`isKept` holds `principal` and the site declares it): the receiver says so to the log and the report, once. */
@@ -100,6 +101,8 @@ export interface OnTheFly {
   forgetChoice: (principal: Principal) => void
   /** The integrations of a site the person chose to run on the fly, as the principals they run as. */
   principalsOf: (origin: string) => readonly Principal[]
+  /** Every site with a choice. */
+  sites: () => readonly string[]
   /** Forgets every choice and ends every host. */
   forgetAll: () => Promise<void>
   /** Ends every host and keeps the choices. */
@@ -296,14 +299,16 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
     if (failures.length > 0) throw failures[0]
   }
 
+  const keptByName = (principal: Principal): boolean => (deps.isKeptByName ?? deps.isKept)?.(principal) === true
+
   /** Whether the integration a choice stands for is held by a record this build cannot read that names its site, so the choice is not the site's own copy to forget. */
   const keptChoice = (origin: string, choice: { readonly declarationId: string }): boolean => {
     const principal = integrationPrincipal(origin, choice.declarationId)
-    return principal !== null && deps.isKeptByName?.(principal) === true
+    return principal !== null && keptByName(principal)
   }
 
   /** Whether a forget leaves the grants of `principal` alone: an installed integration answers for itself, and so does one a record naming its site holds. */
-  const leavesGrants = (principal: Principal): boolean => deps.isInstalled(principal) && (deps.isKept?.(principal) !== true || deps.isKeptByName?.(principal) === true)
+  const leavesGrants = (principal: Principal): boolean => deps.isInstalled(principal) && (deps.isKept?.(principal) !== true || keptByName(principal))
 
   /**
    * Forgets the site's choices, ends its hosts and takes back every grant its integrations were given, whatever fails first being reported once the rest was tried.
@@ -449,6 +454,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
     },
 
     principalsOf: (origin) => deps.choices.ofSite(origin).flatMap((each) => integrationPrincipal(origin, each.declarationId) ?? []),
+    sites: () => deps.choices.sites(),
 
     async forgetAll () {
       const failures: unknown[] = []

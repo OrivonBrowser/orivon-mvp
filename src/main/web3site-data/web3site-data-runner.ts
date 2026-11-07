@@ -103,7 +103,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
   // The libraries the question named are the only ones the Delete releases: one an install adds while it waits its turn, or after the question was shown, is not the Delete's.
   const stepsFor = (choice: DeleteChoice, origin: string): DeleteStep[] => {
     // Bounded when the request arrives, to the libraries the site holds: a page cannot name one the browser did not show for it.
-    const libraries = namedLibraries(ctx.integrations, origin, choice.libraries)
+    const libraries = namedLibraries(ctx.integrations, origin, choice.libraries, choice.keptRecords)
     // The steps that spare what a row this build cannot read may own say so for the report, once, and only when they run: after the refusals.
     const { integration, sharedLibraries } = stepsThatSpare({
       chosen: choice.integrations,
@@ -230,8 +230,9 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       private: services.isPrivate,
       providedIntegrations: addedBy(origin).map(({ id, name, typeWords }) => ({ id, name, typeWords })),
       providedExtensions: carriedBy(origin).map(({ id, name }) => ({ id, name, typeWords: 'extension' })),
-      libraries: ctx.integrations === undefined ? [] : librariesOf(ctx.integrations, origin),
+      libraries: ctx.integrations === undefined ? [] : librariesOf(ctx.integrations, origin, true),
       keptRecords: ctx.integrations === undefined || services.isPrivate ? 0 : ctx.integrations.keptHoldOf(origin).records,
+      keptRows: ctx.integrations === undefined || services.isPrivate ? 0 : ctx.integrations.keptHoldOf(origin).rows,
       alsoFor: ctx.integrations === undefined || services.isPrivate ? [] : ctx.integrations.keptSites().find((site) => site.origin === origin)?.alsoFor ?? []
     }),
     openFolder: async (origin) => {

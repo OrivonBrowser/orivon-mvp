@@ -506,6 +506,42 @@ describe('a choice this build cannot read', () => {
       expect(JSON.parse(readFileSync(owedPath, 'utf8'))).toEqual({ version: 1, origins: [`${SITE} a`] })
     })
 
+    it('keeps a forget it made but could not take off the list from being made again over a choice made since: the choice is refused until the forget is finished', async () => {
+      const other = 'https://other.eth'
+      const path = seed('{"version":2}')
+      expect(() => { createOnTheFlyChoices(path, () => {}).forget(SITE, 'a') }).toThrow('written down')
+      writeFileSync(path, `{"version":1,"sites":{"${SITE}":[${JSON.stringify(stored('a'))},${JSON.stringify(stored('b'))}]}}`)
+      const owedPath = join(dirname(path), 'on-the-fly-owed.json')
+      const stuck = `${owedPath}.${String(process.pid)}.tmp`
+      mkdirSync(stuck)
+      const log: string[] = []
+
+      const store = createOnTheFlyChoices(path, lines(log))
+      expect(store.ofSite(SITE).map((each) => each.declarationId)).toEqual(['b'])
+
+      expect(log.join('\n')).toContain('could not be taken off the list')
+      expect(noted).toContainEqual(expect.objectContaining({ area: 'on-the-fly-owed', code: 'owed-unpaid' }))
+      expect(store.put(choice('a'))).toBe(false)
+      expect(store.put(choice('c', { origin: other }))).toBe(true)
+      expect(JSON.parse(readFileSync(owedPath, 'utf8'))).toEqual({ version: 1, origins: [`${SITE} a`] })
+
+      rmSync(stuck, { recursive: true })
+      expect(store.put(choice('a'))).toBe(true)
+      await store.flush()
+
+      expect(JSON.parse(readFileSync(owedPath, 'utf8'))).toEqual({ version: 1, origins: [] })
+      expect(createOnTheFlyChoices(path, () => {}).ofSite(SITE).map((each) => each.declarationId)).toEqual(['b', 'a'])
+    })
+
+    it('refuses every choice while the list of forgets it owes cannot be read, since one it holds may be for the site', () => {
+      const path = seed(`{"version":1,"sites":{"${SITE}":[${JSON.stringify(stored('a'))}]}}`)
+      writeFileSync(join(dirname(path), 'on-the-fly-owed.json'), '{"version":2,"origins":[]}')
+      const store = createOnTheFlyChoices(path, () => {})
+
+      expect(store.put(choice('b'))).toBe(false)
+      expect(store.ofSite(SITE).map((each) => each.declarationId)).toEqual(['a'])
+    })
+
     it('owes one integration of a site alone when only that one was forgotten, and leaves the others of the site', () => {
       const path = seed(`{"version":2}`)
       expect(() => { createOnTheFlyChoices(path, () => {}).forget(SITE, 'a') }).toThrow('written down')

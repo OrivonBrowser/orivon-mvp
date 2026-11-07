@@ -9,6 +9,7 @@ subsystem registry every other stream plugs into, one directory per job
 `registry-integrations.ts` holds the integrations' seven fields of that list (standards, integrations, host, install, catalogue, health, libraries), their slots and their `publish*` functions, which `registry.ts` re-exports;
 `registry-compat.ts` holds the one field of the wallet compatibility shims (`compat`: `window.ethereum` and `window.nostr`), its slot and `publishCompat`, which `registry.ts` re-exports;
 `registry-held-use.ts` holds the one field of the question put again when a page that came over plain HTTP uses a code (`heldUse`), its slot and `publishHeldUse`, which `registry.ts` re-exports;
+`registry-marks.ts` holds the two fields of the lookup behind a page's `<orivon-mark>` elements and `orivon.trust.mark` (`websiteMark`, `pageMark`), their slots and `publishWebsiteMark` and `publishPageMark`;
 `subsystem-run.ts` runs the subsystems' lifecycle hooks and reports their failures (`registry.ts` re-exports it).
 `subsystem-timing.ts` times each subsystem's start hooks and writes the one line of the log that sums a start up.
 
@@ -47,6 +48,7 @@ rather than editing here.
 | [`libraries/`](libraries/) | The shared copies of libraries, kept by hash under the profile, the subsystem that publishes them for the loader, and what the Libraries list shows | yes: `libraries/<sha256>.wasm` and `libraries/index.json` (a private session starts none and keeps none) | no |
 | [`integrations/`](integrations/) | The registry of this profile's integrations, built in and installed, in the person's order, and the record of what they accepted for each | yes: `integrations/builtins.json`, `installed.json` and `grants.json` (a private session reads the copies it was given and keeps every change in memory) | no |
 | [`media-grants/`](media-grants/) | A registered app's camera, microphone and screen: the grants the display gate reads, and the asker that answers the permission gate from them | in memory only: an Escape or a closed question until the page loads again; a pressed Deny is in the declined record | the installer only |
+| [`marks/`](marks/) | The `<orivon-mark>` elements of the pages in the tabs: what each shows, the bounds on the lookups they cause, and the card a person's press opens | no | the installer only |
 | [`passwords/`](passwords/) | The saved-login store, its Settings domain and the form watcher that feeds it | yes: `passwords.json` | the installer and the runner only |
 | [`auth/`](auth/) | The sign-in sheets an HTTP server asks for and the certificates a connection shows | in memory only: pending challenges, the certificates connections presented | the installer, the clipboard write and the tab navigation count |
 | [`os/`](os/) | What the operating system is told about Orivon: links from other programs, the default-browser registration and its weekly ask, launcher menus, shortcuts, sharing | `default-browser-ask.json` in the default profile | the runners, `install-launcher-menu.ts`, `install-default-browser-ask.ts` and `windows-taskbar-real.ts` |

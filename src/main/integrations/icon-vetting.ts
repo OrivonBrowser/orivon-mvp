@@ -153,16 +153,50 @@ export function vetIcon (bytes: Uint8Array): IconVerdict {
 /** What `text` draws as, cut into words: its skeleton (Unicode's table of lookalikes) without accents, in lower case, cut at anything that is not a letter or a digit. */
 const wordsDrawn = (text: string): string[] => skeletonOf(text).replace(/\p{M}/gu, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word !== '')
 
-/** The table is case-sensitive (a capital I reads as an l), so a name is read as it is and in lower case, and either reading may be the one a person sees. */
-const readingsOf = (name: string): readonly [string[], string[]] => {
-  const typed = name.normalize('NFKC')
-  return [wordsDrawn(typed), wordsDrawn(typed.toLowerCase())]
+/** A modifier letter, or an ordinal indicator: a raised letter that compatibility folding spells as a plain one. */
+const RAISED_LETTER = /[\p{Lm}\u00aa\u00ba]/u
+
+/** A symbol, a punctuation mark or a space. */
+const SYMBOL_OR_SPACE = /[\p{S}\p{P}\p{Z}]/u
+
+const lettersIn = (text: string): number => text.match(/\p{L}/gu)?.length ?? 0
+
+/**
+ * `text` with each mark that compatibility folding would spell out in letters made a space. "Ledger" and a trade mark sign fold to "LedgerTM", and a raised "M" to "M",
+ * so folded first they stick to the word before them and make another one. A symbol that folds to one letter (a circled "H") is that letter, and
+ * one that folds to a symbol or a space (a full-width bar to "|") stays for the table of lookalikes to read.
+ */
+function cutAtMarks (text: string): string {
+  return Array.from(text, (char) => {
+    const raised = RAISED_LETTER.test(char)
+    if (!raised && !SYMBOL_OR_SPACE.test(char)) return char
+    const folded = char.normalize('NFKC')
+    return folded !== char && lettersIn(folded) >= (raised ? 1 : 2) ? ' ' : char
+  }).join('')
+}
+
+/** Where a name written without spaces changes word: a lower-case letter before a capital, the last capital of a run before a capitalised word, and a letter beside a digit. */
+const WORD_EDGES = /(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})|(?<=\p{L})(?=\p{N})|(?<=\p{N})(?=\p{L})/gu
+
+/**
+ * The table is case-sensitive (a capital I reads as an l), so a name is read as it is and in lower case, and either reading may be the one a person
+ * sees. Its words are cut before the case is folded away, so "LedgerConnect" has the word "ledger" as "Ledger Connect" does. A name is also read
+ * with and without the cut at marks, so a raised letter that stands for a letter of the name ("Helⁱos") still reads as that letter, and an invisible
+ * character between two parts never joins them.
+ */
+const readingsOf = (name: string): string[][] => {
+  const shown = name.replace(/\p{Default_Ignorable_Code_Point}/gu, '')
+  return [shown, cutAtMarks(shown)].flatMap((source) => {
+    const typed = source.normalize('NFKC').replace(WORD_EDGES, ' ')
+    return [wordsDrawn(typed), wordsDrawn(typed.toLowerCase())]
+  })
 }
 
 /**
  * Every name `name` could be taken for: what it draws as, and what each run of its words draws as, in either reading. A run of words joins
  * them with nothing between, so "Led ger" and "L.e.d.g.e.r Pro" hold "ledger" as "Ledger Connect" does. A word ends at anything that is not
- * a letter or a digit once the table has read the name, so "Lens" holds no "ens", and a "|" that draws as an "l" is one.
+ * a letter or a digit once the table has read the name, so "Lens" holds no "ens", and a "|" that draws as an "l" is one. A trade mark, a raised
+ * letter, a change of case and a digit also end a word, so "Ledger" and a trade mark sign, "LedgerConnect" and "UniswapV4" hold "ledger" and "uniswap".
  */
 function namesWithin (name: string): ReadonlySet<string> {
   const within = new Set<string>()

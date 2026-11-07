@@ -215,10 +215,10 @@ for (const scheme of SCHEMES) {
         }, settings)
         await removeChoice(open, 'cannot read').uncheck()
         await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
-        check('unticking the records says they stay as written', await waitFor(async () => (await kept.textContent().catch(() => null)) === 'It stays as written, and so do the integrations it holds and what they were given.', 15_000), String(await kept.textContent().catch(() => null)))
+        check('unticking the records says they stay as written', await waitFor(async () => (await kept.textContent().catch(() => null)) === 'It stays as written, and so do the integrations it holds, what they were given, and the libraries and files of atlas.example.', 15_000), String(await kept.textContent().catch(() => null)))
         await scrollTo(settings, 'li.w3s-site.open', 'end')
         await state(check, app, `web3sites-delete-armed-kept-records-unticked-${scheme}`, {
-          expected: 'The same armed Delete as before, with both boxes empty. The grey line under the rows now reads "It stays as written, and so do the integrations it holds and what they were given." and fits whole inside the panel. The red button still reads "Click again to delete". Nothing moved or overlaps.',
+          expected: 'The same armed Delete as before, with both boxes empty. The grey line under the rows now reads "It stays as written, and so do the integrations it holds, what they were given, and the libraries and files of atlas.example." and fits whole inside the panel. The red button still reads "Click again to delete". Nothing moved or overlaps.',
           action: 'Unticked the box of the records this version cannot read.'
         }, settings)
       })

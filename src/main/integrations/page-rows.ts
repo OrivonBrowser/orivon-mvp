@@ -160,6 +160,8 @@ export interface PageList {
   readonly icons?: Readonly<Record<string, string>>
   /** The sites records this version cannot read are kept for, with the words that say what they hold and the way out. Set by the domain; absent when none is kept. */
   readonly kept?: readonly KeptSiteFacts[]
+  /** The records and rows this version cannot read that name no site, which no site's card counts, with the same words. Set by the domain; absent when there are none. */
+  readonly keptNoSite?: Omit<KeptSiteFacts, 'origin'>
   /** The copies of grants.json that set-asides kept, the newest first, up to the most the view lists; absent when there are none. */
   readonly copies?: readonly SetAsideCopyFacts[]
   /** How many older copies the list leaves out. */

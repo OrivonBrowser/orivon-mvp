@@ -15,6 +15,9 @@ import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import type { BlockedFile } from './blocked-lists.js'
 import { MAX_ROWS, parseBuiltInChoices, parseHandBack, parseInstalledEntries, rowKey, serializeBuiltInChoices } from './entry-codec.js'
 import type { BuiltInChoice, GroupRef, UnreadHold } from './entry-codec.js'
+import { heldBesides as heldBesidesIn, keptSitesOf, namesSite } from './kept-grants.js'
+import type { KeptNaming, KeptSite } from './kept-grants.js'
+import { asGrants, copyRowsAside } from './kept-rows.js'
 import { BUILTINS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, readStoredFile } from './stored-file.js'
 import type { Log, StoredFile } from './stored-file.js'
 import { NO_LAYOUT, composeInstalled, keepExtras, keepUnread } from './unread-rows.js'
@@ -196,13 +199,84 @@ export class RegistryStore {
   /**
    * The principals the rows this build could not read name for the site `origin`, from their ids, and whether one of them names none although it
    * should (a widget, which runs as its site, needs none). A row that names no site counts for every site. With a row that names none, nothing may be
-   * concluded about which principals of the site are not installed.
+   * concluded about which principals of the site are not installed. With `named`, a row that names no site is left out: it stands for no site's integrations.
    */
-  unreadPrincipalsOf (origin: string): { readonly principals: readonly string[], readonly unnamed: boolean } {
+  unreadPrincipalsOf (origin: string, named = false): { readonly principals: readonly string[], readonly unnamed: boolean } {
     // A list this build cannot use may name any integration of any site, so none can be told from the ones that are not installed.
     if (this.#blocked.has(INSTALLED_FILE)) return { principals: [], unnamed: true }
-    const rows = this.#layout.unread.filter((row) => row.origins.length === 0 || row.origins.includes(origin))
+    const rows = this.#layout.unread.filter((row) => row.origins.includes(origin) || (!named && row.origins.length === 0))
     return { principals: [...new Set(rows.flatMap((row) => row.principals))], unnamed: rows.some((row) => row.unnamed) }
+  }
+
+  /** The sites rows of `installed.json` this build cannot read are kept for, by the origin the registry spells; a row that names two sites is counted for each. */
+  keptSites (): readonly KeptSite[] {
+    return keptSitesOf(asGrants(this.#layout.unread))
+  }
+
+  /** What each row that names the site `origin` names, one entry for each: the rows a set-aside for it takes. A row that names no site is none of them; with `null` they are the only ones. */
+  keptNamingFor (origin: string | null): readonly KeptNaming[] {
+    return this.#layout.unread.filter((kept) => namesSite(kept, origin)).map(({ origins, principals, unnamed }) => ({ origins, principals, unnamed }))
+  }
+
+  /** Whether something that is not kept for the site `besides` still holds `principal`: a row that names its site and not `besides`, a row that names no site, or a list this build cannot use. */
+  heldBesides (besides: string | null, principal: string): boolean {
+    return this.#blocked.has(INSTALLED_FILE) || (besides !== null && this.#namesNoSite) || heldBesidesIn(asGrants(this.#layout.unread), besides, principal)
+  }
+
+  /** Whether a row that a set-aside for the site `origin` leaves alone holds it too: one past the cap, one that names no site, or a list this build cannot use. */
+  staysAfterSetAside (origin: string | null): boolean {
+    return this.#blocked.has(INSTALLED_FILE) || this.#layout.unread.some((kept) => !namesSite(kept, origin) && (kept.origins.length === 0 || (origin !== null && kept.origins.includes(origin))))
+  }
+
+  /**
+   * Sets aside the rows kept for the site `origin` (with `null`, the rows that name no site), on the person's say and by no other way: the file is copied to `installed.set-aside-<at>.json` beside it (forced to disk and read back),
+   * `beforeWrite` runs, then the file is written from `installed` and the rows that stay. Throws `RegistryStoreError`, having changed nothing and left no copy, when the site has none,
+   * in a private window, when a file cannot be used, when the copy fails, when `beforeWrite` throws and when the write fails. `undo` writes the bytes the file had back and takes the copy
+   * away; when it cannot, it throws and the copy stays.
+   */
+  setAsideKept (origin: string | null, at: number, installed: readonly IntegrationEntry[], beforeWrite?: () => void): { readonly rows: number, readonly copy: string, readonly undo: () => void } {
+    const going = this.#layout.unread.filter((kept) => namesSite(kept, origin))
+    if (going.length === 0) throw new RegistryStoreError('no row this build cannot read is kept for that site')
+    if (!this.#writable) throw new RegistryStoreError('a private window writes nothing')
+    const [blocked] = this.#blocked
+    if (blocked !== undefined) throw new RegistryStoreError(`${blocked} cannot be used and is not written over`)
+    const path = join(this.#dir, INSTALLED_FILE)
+    let copied: ReturnType<typeof copyRowsAside>
+    try {
+      copied = copyRowsAside(path, at)
+    } catch (error) {
+      throw new RegistryStoreError(`${INSTALLED_FILE} could not be copied, so nothing was set aside: ${String(error)}`)
+    }
+    const before = { layout: this.#layout, held: this.#held.get(INSTALLED_FILE) ?? '', whole: this.#whole }
+    const keep = (layout: InstalledLayout, whole: boolean): void => {
+      this.#layout = layout
+      this.#whole = whole
+      this.#unreadOrigins = new Set(layout.unread.flatMap((row) => row.origins))
+      this.#namesNoSite = layout.unread.some((row) => row.origins.length === 0)
+    }
+    try {
+      beforeWrite?.()
+      const composed = composeInstalled(installed.filter(isKept), { ...this.#layout, unread: this.#layout.unread.filter((kept) => !going.includes(kept)) })
+      this.#write(INSTALLED_FILE, composed.text)
+      keep(composed.layout, this.#whole || (this.#wholeBesidesKept && composed.layout.unread.length === 0))
+    } catch (error) {
+      copied.remove()
+      throw error instanceof RegistryStoreError ? error : new RegistryStoreError(`nothing was set aside: ${String(error)}`)
+    }
+    return {
+      rows: going.length,
+      copy: copied.copy,
+      undo: () => {
+        try {
+          writeFileAtomic(path, copied.bytes)
+        } catch (error) {
+          throw new RegistryStoreError(`${INSTALLED_FILE} could not be put back as it was, and ${copied.copy} holds it: ${String(error)}`)
+        }
+        this.#held.set(INSTALLED_FILE, before.held)
+        keep(before.layout, before.whole)
+        copied.remove()
+      }
+    }
   }
 
   /**

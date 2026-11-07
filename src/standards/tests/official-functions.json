@@ -1,0 +1,202 @@
+{
+  "ACCOUNT_0_1": {
+    "functions": {
+      "accountCipher": "cipher",
+      "accountGetKey": "identity",
+      "accountList": "identity",
+      "accountOperate": "operate",
+      "accountTypes": "identity"
+    }
+  },
+  "ADDRESS_LIST_0_1": {
+    "functions": {
+      "addresses": "lists",
+      "describe": "lists"
+    }
+  },
+  "BOLTZ_NET_0_1": {
+    "functions": {
+      "createSubmarine": "swap",
+      "pairs": "quote",
+      "swapStatus": "status"
+    }
+  },
+  "BTC_0_1": {
+    "functions": {
+      "buildTransaction": "addresses",
+      "getAddressLists": "addresses",
+      "getAddresses": "addresses",
+      "signMessage": "sign",
+      "signSwapRefund": "swap",
+      "signTransaction": "sign",
+      "swapRefundKey": "swap-key"
+    }
+  },
+  "BTC_NET_0_1": {
+    "functions": {
+      "addressActivity": "read",
+      "broadcastTransaction": "broadcast",
+      "estimateFees": "read",
+      "getAddressHistory": "read",
+      "getBlockHeight": "read",
+      "getOutspend": "read",
+      "getTransaction": "read",
+      "getUTXOs": "read"
+    },
+    "profiles": {
+      "READONLY": [
+        "read"
+      ]
+    }
+  },
+  "BTC_PRICE_0_1": {
+    "functions": {
+      "price": "read"
+    }
+  },
+  "CRYPTO_ACCESS_0_1": {
+    "functions": {
+      "supported": "read"
+    }
+  },
+  "CRYPTO_RULES_0_1": {
+    "functions": {
+      "addressFromKey": "rules",
+      "finish": "rules",
+      "prepare": "rules"
+    }
+  },
+  "DATA_GATHERING_0_1": {
+    "functions": {
+      "fetch": "fetch",
+      "mount": "gather",
+      "read": "gather",
+      "report": "gather"
+    }
+  },
+  "ETHFS_0_1": {
+    "functions": {
+      "fileExists": "read",
+      "pointerOf": "read",
+      "readFile": "read",
+      "uploadCancel": "write",
+      "uploadFile": "write",
+      "uploadFolder": "write",
+      "uploadStatus": "write"
+    }
+  },
+  "ETH_0_1": {
+    "functions": {
+      "chainId": "addresses",
+      "getAddresses": "addresses",
+      "signMessage": "sign",
+      "signTransaction": "sign",
+      "signTransactions": "plan",
+      "signTypedData": "sign"
+    }
+  },
+  "ETH_NET_0_1": {
+    "functions": {
+      "blockNumber": "read",
+      "call": "read",
+      "chainId": "read",
+      "estimateGas": "read",
+      "feeHistory": "read",
+      "gasPrice": "read",
+      "getBalance": "read",
+      "getBlock": "read",
+      "getCode": "read",
+      "getLogs": "read",
+      "getProof": "read",
+      "getStorageAt": "read",
+      "getTransaction": "read",
+      "getTransactionCount": "read",
+      "getTransactionReceipt": "read",
+      "maxPriorityFeePerGas": "read",
+      "sendRawTransaction": "broadcast"
+    },
+    "profiles": {
+      "READONLY": [
+        "read"
+      ]
+    }
+  },
+  "ETH_PRICE_0_1": {
+    "functions": {
+      "price": "read"
+    }
+  },
+  "FACILITATOR_0_1": {
+    "functions": {
+      "prepare": "prepare",
+      "quote": "quote",
+      "status": "status"
+    }
+  },
+  "INTEGRATION_LIST_0_1": {
+    "functions": {
+      "list": "read"
+    }
+  },
+  "IPFS_0_1": {
+    "functions": {
+      "add": "store",
+      "get": "read",
+      "pin": "store",
+      "pins": "store",
+      "stat": "read",
+      "unpin": "store"
+    }
+  },
+  "NAMES_0_1": {
+    "functions": {
+      "resolve": "resolve"
+    }
+  },
+  "NOSTR_0_1": {
+    "functions": {
+      "getPublicKey": "public-key",
+      "nip44Decrypt": "encrypt",
+      "nip44Encrypt": "encrypt",
+      "signEvent": "sign"
+    }
+  },
+  "PASSWORD_0_1": {
+    "functions": {
+      "listForSite": "list",
+      "remove": "keep",
+      "reveal": "reveal",
+      "save": "keep"
+    }
+  },
+  "PAY_0_1": {
+    "functions": {
+      "request": "request"
+    }
+  },
+  "SWARM_0_1": {
+    "functions": {
+      "get": "read"
+    }
+  },
+  "THORNODE_NET_0_1": {
+    "functions": {
+      "depositStatus": "status",
+      "inboundAddresses": "status",
+      "quote": "quote"
+    }
+  },
+  "WEB3_SCORE_0_1": {
+    "functions": {
+      "websiteScore": "read"
+    }
+  },
+  "WIDGETS_0_1": {
+    "functions": {
+      "list": "list",
+      "move": "place",
+      "place": "place",
+      "remove": "place"
+    }
+  }
+}

@@ -1,6 +1,7 @@
 // The name a Web3 Score provider is shown by. A provider names itself in the description it publishes, which is text it
 // chose, and that name credits its verdicts and its marks on every surface; so a name that would pass for the browser's, or
-// for another provider the person has on, is shown with who said it. Pure.
+// for another provider the person has on, is shown with who said it. Pure. The provider Orivon ships is the caller's to tell
+// by its row's id and address (../main/browsing/mixed-score-client.ts) and never passes through here: its own name holds the browser's.
 
 import { drawnAs } from './reserved-words.js'
 

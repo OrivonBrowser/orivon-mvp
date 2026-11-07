@@ -118,6 +118,7 @@ export function setup (options: { rules?: Partial<PaymentRules>, now?: { at: num
       stillOn: () => state.stillOn
     },
     ownAddress: options.ownAddress ?? (async () => OWN),
+    pending: () => [],
     siteScore: async () => ({ level: 4 }),
     facilitatorName: (id) => id,
     account: async () => 'Main account',

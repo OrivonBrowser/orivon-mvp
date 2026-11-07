@@ -15,7 +15,9 @@ import { isArmed, press } from './two-press.js'
 
 const DOT_BY_STATUS = { working: 'ok', starting: 'idle', 'needs-setup': 'warn', 'needs-ok': 'warn', failing: 'danger', off: 'idle' } as const
 const backKey = (id: string): string => `health-back:${id}`
-const asideKey = (origin: string): string => `set-aside:${origin}`
+/** What the records and rows that name no site are asked for under: no origin is this. */
+const NO_SITE = 'no site'
+const asideKey = (origin: string | null): string => `set-aside:${origin ?? NO_SITE}`
 
 /** What the last set-aside said, kept until the person leaves the view so the redraw that drops the site's card does not drop the words with it. */
 let asideDone: string | undefined
@@ -84,8 +86,13 @@ function cardItem (card: HealthCard, ctx: PageContext): HTMLElement {
   return item
 }
 
+/** What a card of kept records stands for: a site, or (`origin` null) the records and rows that name none. */
+interface KeptTarget extends Pick<KeptSite, 'records' | 'words' | 'confirm'> {
+  readonly origin: string | null
+}
+
 /** 'Set aside' keeps a copy of the file first, in main, and the second press asks for it. */
-function setAside (site: KeptSite, ctx: PageContext): HTMLElement {
+function setAside (site: KeptTarget, ctx: PageContext): HTMLElement {
   const armed = isArmed(asideKey(site.origin))
   const made = h('button', {
     className: armed ? 'btn danger small armed' : 'btn danger small',
@@ -93,30 +100,30 @@ function setAside (site: KeptSite, ctx: PageContext): HTMLElement {
     textContent: armed ? 'Press again to set aside' : 'Set aside, keeping a copy',
     onclick: () => {
       press(asideKey(site.origin), () => {
-        command(ctx, 'setAsideKept', { origin: site.origin }, (reply) => {
+        command(ctx, site.origin === null ? 'setAsideNoSite' : 'setAsideKept', site.origin === null ? {} : { origin: site.origin }, (reply) => {
           if (reply.ok) {
-            const { copy, records, release, leftover } = reply as { copy?: string, records?: number, release?: string, leftover?: string }
-            asideDone = setAsideWords(site.origin, records ?? site.records, copy ?? 'a file beside grants.json', { ...(release === undefined ? {} : { release }), ...(leftover === undefined ? {} : { leftover }) })
+            const { copy, copies, records, release, leftover } = reply as { copy?: string, copies?: string[], records?: number, release?: string, leftover?: string }
+            asideDone = setAsideWords(site.origin, records ?? site.records, copies ?? [copy ?? 'a file beside grants.json'], { ...(release === undefined ? {} : { release }), ...(leftover === undefined ? {} : { leftover }) })
             ctx.announce(asideDone)
           } else {
             asideDone = undefined
-            ctx.say(setAsideRefusalWords(reply.reason))
+            ctx.say(setAsideRefusalWords(reply.reason, reply.detail))
           }
           ctx.repaint()
         })
       })
     }
   })
-  made.setAttribute('aria-label', `Set aside the records kept for ${site.origin}`)
-  made.dataset['focus'] = `${site.origin}:set-aside`
+  made.setAttribute('aria-label', site.origin === null ? 'Set aside the records and rows that name no site' : `Set aside the records kept for ${site.origin}`)
+  made.dataset['focus'] = `${site.origin ?? NO_SITE}:set-aside`
   return made
 }
 
-function keptItem (site: KeptSite, ctx: PageContext): HTMLElement {
-  const item = h('li', { className: 'health-card kept-card' },
+function keptItem (site: KeptTarget, ctx: PageContext): HTMLElement {
+  const item = h('li', { className: site.origin === null ? 'health-card kept-card kept-no-site' : 'health-card kept-card' },
     h('div', { className: 'card-main' },
       h('div', { className: 'card-title' },
-        h('span', { className: 'card-name', textContent: site.origin }),
+        h('span', { className: 'card-name', textContent: site.origin ?? 'Records that name no site' }),
         h('span', { className: 'muted card-type', textContent: 'Records this version cannot read' })),
       h('p', { className: 'card-state' },
         h('span', { className: 'dot warn' }),
@@ -126,18 +133,18 @@ function keptItem (site: KeptSite, ctx: PageContext): HTMLElement {
         ctx.isPrivate
           ? h('span', { className: 'muted', textContent: 'Records are set aside in a normal window.' })
           : setAside(site, ctx))))
-  item.dataset['kept'] = site.origin
+  item.dataset['kept'] = site.origin ?? NO_SITE
   return item
 }
 
-/** The copies of grants.json that set-asides kept, so the person can find them and delete them by hand when they no longer want them. */
+/** The copies of grants.json and installed.json that set-asides kept, so the person can find them and delete them by hand when they no longer want them. */
 function copiesSection (snapshot: Snapshot): HTMLElement | null {
   const copies = snapshot.copies ?? []
   if (copies.length === 0) return null
   const more = snapshot.copiesMore ?? 0
   return h('section', { className: 'health-copies' },
     h('h3', { className: 'health-copies-title', textContent: 'Copies kept' }),
-    h('p', { className: 'muted', textContent: 'Setting records aside keeps a copy of grants.json in the integrations folder of your profile. Delete a copy there when you no longer want it.' }),
+    h('p', { className: 'muted', textContent: `Setting records aside keeps a copy of ${copies.some((copy) => copy.name.startsWith('installed.')) ? 'grants.json or installed.json' : 'grants.json'} in the integrations folder of your profile. Delete a copy there when you no longer want it.` }),
     h('ul', { className: 'health-copies-list', role: 'list' }, ...copies.map((copy) => h('li', { textContent: copyWords(copy) }))),
     more === 0 ? null : h('p', { className: 'muted', textContent: `${String(more)} older ${more === 1 ? 'copy' : 'copies'} are kept there too.` }))
 }
@@ -221,7 +228,8 @@ function setAsideSection (files: readonly SetAsideInfo[], ctx: PageContext): HTM
 export const healthView: PageView = {
   render: (root, _place, ctx) => {
     const cards = problemRows(ctx.snapshot).map((row) => healthCard(row, ctx.snapshot, ctx.isPrivate, ctx.canFindOne, ctx.canReportProblem))
-    const kept = ctx.snapshot.kept ?? []
+    const none = ctx.snapshot.keptNoSite
+    const kept: readonly KeptTarget[] = [...none === undefined ? [] : [{ ...none, origin: null }], ...ctx.snapshot.kept ?? []]
     const blocked = ctx.snapshot.blocked
     replaceChildren(root,
       h('h2', { className: 'type-title', textContent: 'Health' }),

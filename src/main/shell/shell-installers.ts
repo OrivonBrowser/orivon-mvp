@@ -17,6 +17,7 @@ import { installWidgets } from '../dashboard/install-widgets.js'
 import { installFocus } from '../focus/install-focus.js'
 import { installIntegrationHostSealSeam } from '../integration-host/install-seal-seam.js'
 import { installLauncherMenu } from '../os/install-launcher-menu.js'
+import { installMarks } from '../marks/install-marks.js'
 import { installMediaGrants } from '../media-grants/install-media-grants.js'
 import { installMemorySaver } from '../memory-saver/install-memory-saver.js'
 import { installTabSlots } from '../overlays/install-tab-slots.js'
@@ -66,6 +67,7 @@ export const SHELL_INSTALLERS: readonly ShellInstaller[] = [
   installLauncherMenu,
   installLoadErrors,
   installLoadingScreen,
+  installMarks,
   installMediaGrants,
   installMemorySaver,
   installPageTabs,

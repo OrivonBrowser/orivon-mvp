@@ -124,16 +124,17 @@ describe('records this version cannot read, in the Health view', () => {
   })
 
   it('say after a set-aside how many records went, for which site, what was taken back, and where the copy of the file is', () => {
-    expect(setAsideWords('https://site.example', 2, 'grants.set-aside-7.json')).toBe('Set aside 2 records kept for https://site.example, and took back what the integrations they held were given. A copy of the file that held them is kept as grants.set-aside-7.json in the integrations folder of your profile.')
-    expect(setAsideWords('https://site.example', 1, 'grants.set-aside-7.json')).toContain('Set aside 1 record kept for')
-    expect(setAsideWords('https://site.example', 1, 'grants.set-aside-7.json')).toContain('held it')
+    expect(setAsideWords('https://site.example', 2, ['grants.set-aside-7.json'])).toBe('Set aside 2 records kept for https://site.example, and took back what the integrations they held were given. A copy of the file that held them is kept as grants.set-aside-7.json in the integrations folder of your profile.')
+    expect(setAsideWords('https://site.example', 1, ['grants.set-aside-7.json'])).toContain('Set aside 1 record kept for')
+    expect(setAsideWords('https://site.example', 1, ['grants.set-aside-7.json'])).toContain('held it')
   })
 
   it('say when what the site left behind could not be removed, and when not everything the records held could be taken back', () => {
-    expect(setAsideWords('https://site.example', 1, 'c.json', { release: 'stuck' })).toContain('tries again when it starts')
-    expect(setAsideWords('https://site.example', 1, 'c.json', { release: 'unfinished' })).toContain('does not try again when it starts')
-    expect(setAsideWords('https://site.example', 1, 'c.json', { release: 'released' })).not.toContain('left behind')
-    expect(setAsideWords('https://site.example', 1, 'c.json', { leftover: 'the choice' })).toContain('Not everything those integrations were given could be taken back')
+    expect(setAsideWords('https://site.example', 1, ['c.json'], { release: 'stuck' })).toContain('tries again when it starts')
+    expect(setAsideWords('https://site.example', 1, ['c.json'], { release: 'unfinished' })).toContain('does not try again when it starts')
+    expect(setAsideWords('https://site.example', 1, ['c.json'], { release: 'released' })).not.toContain('left behind')
+    expect(setAsideWords('https://site.example', 1, ['c.json'], { leftover: 'the choice' })).toContain('Not everything those integrations were given could be taken back')
+    expect(setAsideWords('https://site.example', 2, ['grants.set-aside-7.json', 'installed.set-aside-7.json'])).toContain('Copies of the files that held them are kept as grants.set-aside-7.json and installed.set-aside-7.json in the integrations folder of your profile.')
   })
 
   it('list a copy by its file name and the time it was made', () => {
@@ -144,6 +145,11 @@ describe('records this version cannot read, in the Health view', () => {
     expect(setAsideRefusalWords('not-saved')).toContain('records are still kept')
     expect(setAsideRefusalWords('unknown-entry')).toContain('No record')
     expect(setAsideRefusalWords('private-session')).toContain('normal window')
+    expect(setAsideRefusalWords('list-unreadable')).toContain('Nothing was set aside')
+    expect(setAsideRefusalWords('list-unreadable')).toContain('start with a new list')
+    expect(setAsideRefusalWords('list-unreadable', 'Orivon cannot use builtins.json.')).toBe('Nothing was set aside. Orivon cannot use builtins.json.')
+    expect(setAsideRefusalWords('half-set-aside', 'installed.set-aside-9.json')).toContain('installed.set-aside-9.json')
+    expect(setAsideRefusalWords('half-set-aside', 'installed.set-aside-9.json')).toContain('Press Set aside again')
     expect(setAsideRefusalWords('something else')).toBe(refusalWords('something else'))
   })
 })

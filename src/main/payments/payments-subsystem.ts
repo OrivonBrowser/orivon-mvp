@@ -89,6 +89,8 @@ export interface PaymentsServices {
   readonly ruleSettings: PaymentRulesSettings
   /** What the nonce ledger the Ethereum executors share knows of the transactions that hold an address, for the runner's panel and its Dismiss. */
   readonly holds?: Pick<NonceLedger, 'holdOn' | 'letGo'>
+  /** The ids of the Bitcoin transactions the ledger of sends holds: sent, and not shown by the network. */
+  readonly heldSends: () => ReadonlySet<string>
 }
 
 export interface PaymentsOptions {
@@ -233,7 +235,8 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     rules: rules.rules,
     priority: registry.priority,
     ruleSettings,
-    holds: nonces
+    holds: nonces,
+    heldSends: () => new Set(unresolved.sends().map((send) => send.txid))
   }
 }
 
@@ -329,6 +332,7 @@ export const paymentsSubsystem: Subsystem = {
       ruleContext: (unit) => rulesSource.ruleContext(unit),
       ...services.holds === undefined ? {} : { holds: services.holds },
       tabIsLive: (sender, origin) => environment?.tabIsLive(sender, origin) ?? false,
+      heldSends: services.heldSends,
       now: Date.now,
       delay: realDelay,
       ...(dev?.pollMs === undefined ? {} : { pollMs: dev.pollMs })

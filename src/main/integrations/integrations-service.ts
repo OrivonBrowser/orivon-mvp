@@ -2,9 +2,8 @@
 // for each installed one, and the one place a change is checked, kept and announced. Published as `ctx.integrations`.
 // Plain TypeScript over the stores. A private session starts from the copies it was given, holds every change in memory,
 // and refuses the changes that would make it a different registry: installs, removals and the private-windows switch.
+import { join } from 'node:path'
 import type { IntegrationType } from '../../contracts/index.js'
-import { isolationKeyFromUrl } from '../../broker/policy/origin.js'
-import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { add, removeIntegration, setPrivateWindows } from '../../integrations/registry-edit.js'
 import type { NewBuiltIn, NewInstalled, RegistryEdit, RegistryRefusal, RegistryReplacement } from '../../integrations/registry-edit.js'
@@ -17,13 +16,15 @@ import { noteBlocked } from './blocked-lists.js'
 import type { BlockedFile, BlockedItem } from './blocked-lists.js'
 import type { BuiltInChoice, UnreadHold } from './entry-codec.js'
 import { GrantStore } from './grant-store.js'
-import type { KeptSite, SetAsideCopy } from './kept-grants.js'
+import type { SetAsideCopy } from './kept-grants.js'
+import { keptMethods } from './kept-service.js'
+import type { KeptSiteAll } from './kept-rows.js'
 import { choiceKey, choicesToKeep, privateView, repaired, withBuiltIns } from './registry-assembly.js'
 import { RegistryStore, isKept } from './registry-store.js'
 import { NewListDesk } from './new-list-desk.js'
 import type { NewListResult } from './new-list-desk.js'
 import type { SetAsideFile } from './set-aside-list.js'
-import { GRANTS_FILE } from './stored-file.js'
+import { GRANTS_FILE, INTEGRATIONS_DIR } from './stored-file.js'
 import type { Log } from './stored-file.js'
 import { noteRefusedAdd } from './unread-problems.js'
 
@@ -37,21 +38,28 @@ export type ChangeResult =
   | { readonly ok: true, readonly entries: readonly IntegrationEntry[], readonly replaced?: IntegrationEntry | undefined }
   | { readonly ok: false, readonly reason: ChangeRefusal }
 
-/** What records this build cannot read hold of a site: the records of grants.json (which can be set aside), whether a row of installed.json is kept for it (which cannot), and whether a record says it runs from a bundle of the site's files. */
+/**
+ * What records this build cannot read hold of a site. `records` counts the rows of installed.json and the records of grants.json that a set-aside for the site takes, `rows` the rows among
+ * them. `stays` says that something a set-aside leaves alone holds the site too: a row or a record past the cap, one that names no site, or a list this build cannot use. `bundle` says
+ * whether a record says it runs from a bundle of the site's files.
+ */
 export interface KeptHold {
   readonly records: number
-  readonly rows: boolean
+  readonly rows: number
+  readonly stays: boolean
   readonly bundle: boolean
 }
 
 /**
  * What setting aside the records kept for a site frees, worked out before the file is written: the principals the records name that nothing else holds, the
  * sites a record that names no principal is set aside for (every integration principal of such a site that `stillHeld` does not hold is freed), and what
- * still holds a principal once the records are gone: an installed row, a kept row of installed.json, or a kept record that does not name the site.
+ * still holds a principal once the records are gone: an installed row, or a kept row or record that is not set aside with them.
  */
 export interface Freed {
   readonly principals: readonly Principal[]
   readonly sites: readonly string[]
+  /** Whether the records set aside name no site, and so held every integration of every site: each one something has recorded that `stillHeld` does not hold is freed. */
+  readonly everySite: boolean
   readonly stillHeld: (principal: Principal) => boolean
 }
 
@@ -61,9 +69,14 @@ export interface SetAsideAround {
   readonly freed?: (freed: Freed) => void
 }
 
+/**
+ * What a set-aside answers. `list-unreadable` is a file of the registry that cannot be used while a row is kept for the site, refused before anything was copied or taken back.
+ * `half-set-aside` is the rows of installed.json set aside, with their copy, and records that could not be written and rows that could not be put back: the records are as they were.
+ */
 export type SetAsideResult =
-  | { readonly ok: true, readonly records: number, readonly copy: string, readonly freed: Freed, readonly leftover?: string }
-  | { readonly ok: false, readonly reason: 'private-session' | 'not-saved' | 'unknown-entry', readonly detail?: string }
+  | { readonly ok: true, readonly records: number, readonly copy: string, readonly copies: readonly string[], readonly freed: Freed, readonly leftover?: string }
+  | { readonly ok: false, readonly reason: 'private-session' | 'not-saved' | 'unknown-entry' | 'list-unreadable', readonly detail?: string }
+  | { readonly ok: false, readonly reason: 'half-set-aside', readonly copy: string, readonly detail: string }
 
 export type RegistryChange = (entries: readonly IntegrationEntry[]) => RegistryEdit | RegistryReplacement
 
@@ -92,21 +105,21 @@ export interface IntegrationsService {
   holdsPastCapId: (id: string) => boolean
   /** The principals the rows (a row that names no site is every site's) and grant records kept for the site `origin` name, and whether one of them names none although it should: then which principals of the site are not installed cannot be told. */
   unreadPrincipalsOf: (origin: string) => { readonly principals: readonly string[], readonly unnamed: boolean }
-  /** `unreadPrincipalsOf` without the grant records that name no site: those stand for no site's integrations, so a Delete of a site or Clear data leaves nothing alone for them. The rows are as there. */
+  /** `unreadPrincipalsOf` without the grant records and the rows of installed.json that name no site: those stand for no site's integrations, so a Delete of a site or Clear data leaves nothing alone for them. */
   namedUnreadPrincipalsOf: (origin: string) => { readonly principals: readonly string[], readonly unnamed: boolean }
-  /** What records this build cannot read hold of the site `origin`. */
-  keptHoldOf: (origin: string) => KeptHold
-  /** The sites records of grants.json this build cannot read are kept for. */
-  keptSites: () => readonly KeptSite[]
+  /** What records this build cannot read hold of the site `origin`; with `null`, what the ones that name no site hold, which no site's card counts. */
+  keptHoldOf: (origin: string | null) => KeptHold
+  /** The sites rows of installed.json and records of grants.json this build cannot read are kept for. */
+  keptSites: () => readonly KeptSiteAll[]
   /**
-   * Sets aside the records of grants.json kept for the site `origin`, on the person's say: the file is copied first and written without them, the listeners hear of it,
-   * and the site holds nothing here any more. `around` is how the caller forgets what the records held (the grants, the Account use and the on-the-fly choice of each
-   * principal freed), as a removal does. Refused in a private session, which writes nothing. The kept rows of installed.json are not set aside by this.
+   * Sets aside the rows of installed.json and the records of grants.json kept for the site `origin`, on the person's say: each file is copied first and written without them,
+   * the listeners hear of it, and the site holds nothing here any more that they held. `around` is how the caller forgets what they held (the grants, the Account use and the
+   * on-the-fly choice of each principal freed), as a removal does. Refused in a private session, which writes nothing. When one file cannot be written, the other is as it was.
    */
-  setAsideKept: (origin: string, around?: SetAsideAround) => SetAsideResult
-  /** The copies of grants.json that earlier set-asides kept, the newest first. */
+  setAsideKept: (origin: string | null, around?: SetAsideAround) => SetAsideResult
+  /** The copies of installed.json and of grants.json that earlier set-asides kept, the newest first. */
   setAsideCopies: () => readonly SetAsideCopy[]
-  /** Whether setting aside the records that name the site frees the id `<origin>#<declarationId>`: one of them holds it, and no kept row of installed.json, other record or record that names no site does. */
+  /** Whether setting aside what is kept for the site of the id `<origin>#<declarationId>` frees it: a row or a record that names the site holds it, and nothing the set-aside leaves does: not an installed row, another kept row or record, nor one that names no site. */
   keptHoldsAlone: (id: string) => boolean
   /** What the person accepted for each installed integration. In a private session it changes in memory only. */
   readonly grants: GrantStore
@@ -294,7 +307,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
   })
 
   const unreadPrincipals = (origin: string, named: boolean): { readonly principals: readonly string[], readonly unnamed: boolean } => {
-    const rows = store.unreadPrincipalsOf(origin)
+    const rows = store.unreadPrincipalsOf(origin, named)
     const records = grants.unreadPrincipalsOf(origin, named)
     return { principals: [...rows.principals, ...records.principals], unnamed: rows.unnamed || records.unnamed }
   }
@@ -310,49 +323,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     holdsPastCapOrigin: (origin) => strongest([store.holdForOrigin(origin), grants.holdForOrigin(origin)]) === 'past-cap',
     unreadPrincipalsOf: (origin) => unreadPrincipals(origin, false),
     namedUnreadPrincipalsOf: (origin) => unreadPrincipals(origin, true),
-    keptHoldOf: (origin) => ({ records: grants.keptNamingFor(origin).length, rows: store.holdsUnreadable(origin), bundle: grants.keepsBundleOf(origin) }),
-    keptSites: () => grants.keptSites(),
-    keptHoldsAlone: (id) => {
-      const origin = id.slice(0, Math.max(0, id.indexOf('#')))
-      const principal = `integration:${id}` as Principal
-      const rows = store.unreadPrincipalsOf(origin)
-      const named = grants.keptNamingFor(origin).some((kept) => kept.unnamed || kept.principals.includes(principal))
-      return named && !grants.heldBesides(origin, principal) && !(store.unreadIds.has(id) || rows.unnamed || rows.principals.includes(principal))
-    },
-    setAsideCopies: () => grants.setAsideCopies(),
-    setAsideKept: (origin, around = {}) => {
-      if (privateSession) return { ok: false, reason: 'private-session' }
-      const going = grants.keptNamingFor(origin)
-      if (going.length === 0) return { ok: false, reason: 'unknown-entry' }
-      // What would still hold a principal once the records are gone, read before the write: the grants, Account use and choice of one it frees go in the same turn.
-      const stillHeld = (principal: Principal): boolean => {
-        if (visible().some((entry) => !entry.builtIn && entry.principal === principal) || grants.heldBesides(origin, principal)) return true
-        const parsed = parsePrincipal(principal)
-        const rows = parsed?.kind === 'integration' ? store.unreadPrincipalsOf(parsed.origin) : undefined
-        return rows !== undefined && (rows.unnamed || rows.principals.includes(principal))
-      }
-      const freed: Freed = {
-        principals: [...new Set(going.flatMap((each) => each.principals))].filter((principal) => !stillHeld(principal)),
-        sites: [...new Set(going.filter((each) => each.unnamed).flatMap((each) => each.origins).filter((each) => isolationKeyFromUrl(each) === each))],
-        stillHeld
-      }
-      try {
-        const done = grants.setAsideKept(origin, Date.now(), () => { around.freeing?.(freed) })
-        log(`[integrations] set aside ${String(done.records)} records of grants.json that this build cannot read, kept for ${origin}; the file was copied to ${done.copy} first`)
-        let leftover: string | undefined
-        try {
-          around.freed?.(freed)
-        } catch (error) {
-          leftover = String(error)
-          log(`[integrations] the records kept for ${origin} are set aside, but what they held was not all forgotten: ${leftover}`)
-        }
-        announce()
-        return { ok: true, ...done, freed, ...(leftover === undefined ? {} : { leftover }) }
-      } catch (error) {
-        log(`[integrations] the records kept for ${origin} were not set aside: ${String(error)}`)
-        return { ok: false, reason: 'not-saved', detail: String(error) }
-      }
-    },
+    ...keptMethods({ folder: join(options.userData, INTEGRATIONS_DIR), privateSession, grants, store, entries: visible, rows: () => rows, announce, log }),
     grants,
     blockedFiles,
     noteBlocked: noted,

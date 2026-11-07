@@ -26,7 +26,16 @@ export type ClearOutcome =
   /** Main refused the request as malformed -- should not happen from this page's own UI, but the transport is not trusted either way. */
   | { readonly kind: 'refused' }
   | { readonly kind: 'ok' }
-  | { readonly kind: 'failed', readonly names: readonly string[] }
+  /** Everything was cleared except what was written down to be cleared at the first start that can. */
+  | { readonly kind: 'owed', readonly names: readonly string[] }
+  | { readonly kind: 'failed', readonly names: readonly string[], readonly owed?: readonly string[] }
+
+function outcomeOf (result: ClearResult): ClearOutcome {
+  const owed = result.owed ?? []
+  if (result.failed.length > 0) return owed.length > 0 ? { kind: 'failed', names: result.failed, owed } : { kind: 'failed', names: result.failed }
+  if (owed.length > 0) return { kind: 'owed', names: owed }
+  return result.ok ? { kind: 'ok' } : { kind: 'failed', names: result.failed }
+}
 
 export class PrivacyState {
   status: PrivacyStatus | null = null
@@ -60,9 +69,7 @@ export class PrivacyState {
 
   async clear (request: ClearRequest): Promise<void> {
     const result = await this.bridge.request('privacy', { type: 'clear', request }) as ClearResult | undefined
-    this.lastClear = result === undefined
-      ? { kind: 'refused' }
-      : result.ok ? { kind: 'ok' } : { kind: 'failed', names: result.failed }
+    this.lastClear = result === undefined ? { kind: 'refused' } : outcomeOf(result)
     await this.load()
     this.changed()
   }

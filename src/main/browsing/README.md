@@ -24,6 +24,7 @@ a path string.
 `origin.ts`; `pin.ts`, `connect.ts` types; `principal.ts`, to tell the id of a site's search engine), [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts)
 (`writeFileAtomicAsync`, `bookmarks.ts`'s own write), [`../../trust/`](../../trust/),
 [`../../loader/electron/resolve.ts`](../../loader/electron/resolve.ts),
+[`../integrations/builtins/scores.ts`](../integrations/builtins/scores.ts) (`ATTILA_ID` and `ATTILA_ADDRESS`, by which `mixed-score-client.ts` tells the provider Orivon ships and shows it by the name it publishes),
 [`../../protocols/builtin.ts`](../../protocols/builtin.ts),
 [`../../protocols/ipfs/names.ts`](../../protocols/ipfs/names.ts) (`canonicalCid`),
 [`../../protocols/resolution/dns-name.ts`](../../protocols/resolution/dns-name.ts) (`dnsName`, for `eth-gateway.ts`),
