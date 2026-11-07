@@ -63,7 +63,7 @@ import { configureSwarmNode, configureSwarmNodeChain, swarmNode } from './swarm-
 import { installIpfsNodeKey } from './ipfs-node-key-launch.js'
 import { installSwarmNodeKey } from './swarm-node-key-launch.js'
 import { configureIpfsNode, ipfsNode } from './ipfs-node-subsystem.js'
-export { ipfsPublishRelaySet } from './ipfs-node-subsystem.js'
+export { holdIpfsNode, ipfsKeepAnnounced, ipfsPublishRelaySet } from './ipfs-node-subsystem.js'
 import type { LocalNodeSubsystem } from './local-node-subsystem.js'
 import { IPFS_NODE_IDENTITY } from '../../protocols/ipfs-node/protocol.js'
 import { SWARM_NODE_IDENTITY } from '../../protocols/swarm-node/protocol.js'
@@ -119,6 +119,7 @@ const listeners = new Set<() => void>()
 let loadOrderChoice: () => readonly LoadRow[] = () => DEFAULT_LOAD_ORDER
 let ipfsLookupServiceChoice: () => boolean = () => true
 let ipfsPublishRelayChoice: () => string = () => ''
+let ipfsKeepAnnouncedChoice: () => boolean = () => true
 /** Whether the IPFS node row was Off when the order was last read: a flip is what starts or stops the node. */
 let nodeRowWasOff = false
 /** The Ethereum servers the light client asks: Orivon's, or the person's. Read at each host start and each time a view is drawn. */
@@ -141,7 +142,7 @@ export function tunnelDefaultChanged (): void {
 }
 
 /** Lets the person's setting, and not only the environment, switch the light client off. Read each time the host builds its config and each time a view is drawn, so a change reaches the next start; `lightClientSettingChanged` makes that next start now. */
-export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, installedRows?: () => InstalledRows, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers, gnosisServers?: () => EthServers, ethTestnets?: () => boolean }): void {
+export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, installedRows?: () => InstalledRows, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers, gnosisServers?: () => EthServers, ethTestnets?: () => boolean }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym' })
   if (options.loadOrder !== undefined) loadOrderChoice = options.loadOrder
   installedSources.configure(options)
@@ -150,7 +151,8 @@ export function configureVerifier (options: { lightClientEnabled: () => boolean,
   nodeRowWasOff = rowMode('ipfs-node') === 'off'
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService
   if (options.ipfsPublishRelay !== undefined) ipfsPublishRelayChoice = options.ipfsPublishRelay
-  configureIpfsNode({ lookupService: () => ipfsLookupServiceChoice(), publishRelay: () => ipfsPublishRelayChoice(), readFromNode: () => rowMode('ipfs-node') !== 'off', gatewaysOn: () => rowMode('ipfs-gateways') === 'on' })
+  if (options.ipfsKeepAnnounced !== undefined) ipfsKeepAnnouncedChoice = options.ipfsKeepAnnounced
+  configureIpfsNode({ lookupService: () => ipfsLookupServiceChoice(), publishRelay: () => ipfsPublishRelayChoice(), keepAnnounced: () => ipfsKeepAnnouncedChoice(), readFromNode: () => rowMode('ipfs-node') !== 'off', gatewaysOn: () => rowMode('ipfs-gateways') === 'on' })
   if (options.swarmNodeEnabled !== undefined) configureSwarmNode({ enabled: options.swarmNodeEnabled })
   if (options.ethServers !== undefined) ethServers.configure(options.ethServers)
   if (options.gnosisServers !== undefined) gnosis.servers.configure(options.gnosisServers)
@@ -188,11 +190,11 @@ export function loadOrderChanged (): void {
 
 /**
  * The person changed an IPFS setting: applied at once. The source decides the host's config, so the host sleeps and its
- * next request rebuilds it. The lookup service and the relay only decide the node's arguments, so only the node stops, and the
+ * next request rebuilds it. The lookup service, the relay and whether published sites are kept announced only decide the node's arguments, so only the node stops, and the
  * light client, the mounted sites and the Swarm node are left alone; the node's next start has the new arguments, and
  * a running host is told whether a name service may be asked for an IPNS record.
  */
-export function ipfsSettingsChanged (setting: 'source' | 'lookupService' | 'relay'): void {
+export function ipfsSettingsChanged (setting: 'source' | 'lookupService' | 'relay' | 'announce'): void {
   // The node's controller reads its switch again: a node that must not run is stopped and says why, as the Swarm node does.
   if (setting === 'source') ipfsNode.reconsider()
   // Even a node held for what it publishes stops, and starts again with the new arguments.

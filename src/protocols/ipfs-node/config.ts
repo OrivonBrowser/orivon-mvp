@@ -7,7 +7,7 @@ import { GUEST_DATA_DIR } from '../local-node/kind.js'
 import type { LocalNodeConfig } from '../local-node/protocol.js'
 import { FEATURES_OPTION, ROUTING_OPTION } from './protocol.js'
 import type { RoutingMode } from './protocol.js'
-import { RELAY_OPTION, relayAddressProblem } from './relay.js'
+import { KEEP_ANNOUNCED_OPTION, RELAY_OPTION, relayAddressProblem } from './relay.js'
 
 export const PROGRAM_NAME = 'ipfs-node'
 export const DATABASE_FILE = 'blocks.db'
@@ -50,10 +50,11 @@ function pinsOf (options: LocalNodeConfig['options']): boolean {
 
 /**
  * The relay the node publishes through: only when the manifest declares the build can publish (an older node would refuse `--publish`) and keeps
- * its keys sealed (a build that does not would keep them in plain), and the person's relay is an address the node accepts. A node started
- * without it has no way to announce a site, and its host says so to a page that asks.
+ * its keys sealed (a build that does not would keep them in plain), the person's relay is an address the node accepts, and the person has not
+ * switched announcing off. A node started without it has no way to announce a site, and its host says so to a page that asks.
  */
 export function publishRelayOf (options: LocalNodeConfig['options']): string | undefined {
+  if (options?.[KEEP_ANNOUNCED_OPTION] === '0') return undefined
   const relay = options?.[RELAY_OPTION]
   if (relay === undefined || relayAddressProblem(relay) !== undefined) return undefined
   return declares(options, 'publish') && declares(options, 'sealed-keys') ? relay : undefined

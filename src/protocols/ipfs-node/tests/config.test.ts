@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DATABASE_FILE, KEYS_FILE, KEYS_LOCK_DIRECTORY, KEY_SECRET, LOCK_DIRECTORY, PIN_CAP_BYTES, STORE_CAP_BYTES, nodeArguments, prepareDataDir, publishRelayOf, routingModeOf } from '../config.js'
 import { IPFS_NODE } from '../kind.js'
 import { featureOptions, routingOptions } from '../protocol.js'
-import { relayOptions } from '../relay.js'
+import { keepAnnouncedOptions, relayOptions } from '../relay.js'
 
 let directory: string
 
@@ -75,6 +75,29 @@ describe('nodeArguments', () => {
     expect(nodeArguments({ apiPort: 24_242, options: { ...can, publishRelay: 'not an address' } })).not.toContain('--publish')
     expect(publishRelayOf({ ...can, ...relayOptions(relay) })).toBe(relay)
     expect(publishRelayOf(undefined)).toBeUndefined()
+  })
+
+  describe('the person\'s switch for keeping published sites announced', () => {
+    const relay = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
+    const can = { ...routingOptions(true), ...featureOptions(['add', 'pin', 'car', 'publish', 'sealed-keys']) }
+    const kept = { value: 'ab'.repeat(24), kept: true }
+
+    it('adds nothing to the options while it is on, so a node with a relay publishes as before', () => {
+      expect(keepAnnouncedOptions(true)).toEqual({})
+      const args = nodeArguments({ apiPort: 24_242, options: { ...can, ...relayOptions(relay), ...keepAnnouncedOptions(true) }, secret: kept })
+      expect(args).toContain('--publish')
+      expect(publishRelayOf({ ...can, ...relayOptions(relay), ...keepAnnouncedOptions(true) })).toBe(relay)
+    })
+
+    it('starts the node without --publish, the relay and any key argument while it is off, however the relay and the secret stand', () => {
+      expect(keepAnnouncedOptions(false)).toEqual({ keepAnnounced: '0' })
+      const options = { ...can, ...relayOptions(relay), ...keepAnnouncedOptions(false) }
+      expect(publishRelayOf(options)).toBeUndefined()
+      const args = nodeArguments({ apiPort: 24_242, options, secret: kept })
+      for (const flag of ['--publish', '--relay', '--key-secret', '--keys-in-memory']) expect(args).not.toContain(flag)
+      expect(args.join(' ')).not.toContain(kept.value)
+      expect(args).toEqual(nodeArguments({ apiPort: 24_242, options: can }))
+    })
   })
 
   describe('a node that publishes keeps its keys sealed', () => {

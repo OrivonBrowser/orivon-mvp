@@ -17,15 +17,17 @@ export interface AnnouncerInputs {
   readonly previews?: PreviewOpener | undefined
   /** Whether the person has set a relay the node publishes through. */
   readonly relaySet: () => boolean
+  /** Whether the person keeps published sites announced; on when absent. */
+  readonly announcing?: () => boolean
   /** How many times a partition of a caller has been retired, as a Delete of the site does: a yes given before that is not one any more. */
   readonly retirementsOf?: (caller: string) => number
   readonly log?: (line: string) => void
 }
 
 /** Builds the process's announcer, in place of any built before. The check before publishing must be installed first. */
-export function installAnnouncer ({ verifier, previews, relaySet, retirementsOf, log = (line) => { console.log(line) } }: AnnouncerInputs): Announcer {
+export function installAnnouncer ({ verifier, previews, relaySet, announcing, retirementsOf, log = (line) => { console.log(line) } }: AnnouncerInputs): Announcer {
   const stats = new AnnounceStats(log, relaySet)
-  const announcer = createAnnouncer({ verifier, check: checkBeforePublish, ask: askInTab, previews, relaySet, ...(retirementsOf !== undefined && { retirementsOf }), stats })
+  const announcer = createAnnouncer({ verifier, check: checkBeforePublish, ask: askInTab, previews, relaySet, ...(announcing !== undefined && { announcing }), ...(retirementsOf !== undefined && { retirementsOf }), stats })
   setPublishingReader(() => stats.reading())
   exposeAnnouncerForTests(announcer, stats)
   return announcer

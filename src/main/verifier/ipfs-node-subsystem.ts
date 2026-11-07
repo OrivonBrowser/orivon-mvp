@@ -7,7 +7,7 @@
 import { DATABASE_FILE, KEY_SECRET, publishRelayOf } from '../../protocols/ipfs-node/config.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import { IPFS_NODE_IDENTITY, featureOptions, routingOptions } from '../../protocols/ipfs-node/protocol.js'
-import { relayOptions } from '../../protocols/ipfs-node/relay.js'
+import { keepAnnouncedOptions, relayOptions } from '../../protocols/ipfs-node/relay.js'
 import type { IpfsNodeState } from '../../protocols/ipfs-node/protocol.js'
 import type { NodeSecret } from '../../protocols/local-node/protocol.js'
 import manifest from '../../../resources/ipfs-node/ipfs-node.json'
@@ -25,13 +25,17 @@ let lookupServiceAllowed: () => boolean = () => true
 /** The relay the person set for publishing a site, empty for none. Set once the settings are read; until then there is none, the setting's default. */
 let publishRelay: () => string = () => ''
 
+/** Whether the person keeps published sites announced. Set once the settings are read; until then it is on, the setting's default. */
+let keepAnnounced: () => boolean = () => true
+
 /** Whether the person's IPFS node row is not Off, and whether the gateways row is On. Set once the settings are read; until then they are, the defaults. */
 let readFromNode: () => boolean = () => true
 let gatewaysOn: () => boolean = () => false
 
-export function configureIpfsNode (options: { lookupService: () => boolean, readFromNode: () => boolean, gatewaysOn: () => boolean, publishRelay?: () => string }): void {
+export function configureIpfsNode (options: { lookupService: () => boolean, readFromNode: () => boolean, gatewaysOn: () => boolean, publishRelay?: () => string, keepAnnounced?: () => boolean }): void {
   lookupServiceAllowed = options.lookupService
   if (options.publishRelay !== undefined) publishRelay = options.publishRelay
+  if (options.keepAnnounced !== undefined) keepAnnounced = options.keepAnnounced
   readFromNode = options.readFromNode
   gatewaysOn = options.gatewaysOn
 }
@@ -71,7 +75,7 @@ export async function ipfsNodeSecret (options: Readonly<Record<string, string>>)
   return publishRelayOf(options) === undefined ? undefined : await keySeal?.secret()
 }
 
-const startOptions = (): Readonly<Record<string, string>> => ({ ...routingOptions(lookupServiceAllowed()), ...featureOptions(MANIFEST.features), ...relayOptions(publishRelay()) })
+const startOptions = (): Readonly<Record<string, string>> => ({ ...routingOptions(lookupServiceAllowed()), ...featureOptions(MANIFEST.features), ...relayOptions(publishRelay()), ...keepAnnouncedOptions(keepAnnounced()) })
 
 /**
  * The cache: SQLite's journal and write-ahead log sit beside the database. The keys file (`keys.db` with its journal and lock) is not here on
@@ -101,6 +105,11 @@ export function ipfsPublishRelaySet (): boolean {
 /** Holds the node running while something is published from it, or releases it (see `LocalNodeController.hold`). Starts nothing. */
 export function holdIpfsNode (on: boolean): void {
   ipfsNode.hold(on)
+}
+
+/** Whether the person keeps published sites announced: with it off the node is started without publishing, and nothing is announced or renewed. */
+export function ipfsKeepAnnounced (): boolean {
+  return keepAnnounced()
 }
 
 /** The node's trustless-gateway endpoint the IPFS protocol reads from. */

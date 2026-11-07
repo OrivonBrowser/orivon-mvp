@@ -56,6 +56,8 @@ export interface InstallStandardsInputs {
   readonly previews?: PreviewOpener
   /** Whether the person has set a relay the node publishes through; without it none is set and nothing is announced. */
   readonly publishRelaySet?: () => boolean
+  /** Whether the person keeps published sites announced; without it they are. */
+  readonly announcing?: () => boolean
   /** How many times a partition of a principal has been retired, which a Delete of its site does: what the person said yes to before that is asked again. */
   readonly retirementsOf?: (principal: string) => number
   readonly now?: () => number
@@ -71,7 +73,7 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 }
 
 /** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, nodes, models, profileFolder, previews, publishRelaySet = () => false, retirementsOf, now = Date.now }: InstallStandardsInputs): void {
+export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, nodes, models, profileFolder, previews, publishRelaySet = () => false, announcing, retirementsOf, now = Date.now }: InstallStandardsInputs): void {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   // Read at each call: the routes may be published after the standards.
@@ -87,7 +89,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   }
   // The check before a publish is built here, beside the providers that keep content, and the announcer that calls it after it.
   installPublishGate(verifier)
-  const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, ...(retirementsOf !== undefined && { retirementsOf }) })
+  const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, ...(announcing !== undefined && { announcing }), ...(retirementsOf !== undefined && { retirementsOf }) })
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createGnosisNetProvider(verifier, env), createEnsNamesProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
   }

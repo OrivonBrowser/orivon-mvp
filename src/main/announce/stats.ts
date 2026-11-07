@@ -2,8 +2,8 @@
 // the check before publishing by kind, what the person answered to the yes sheet, and whether a relay is set. Counts and fixed words only: a content
 // id, a key label, a name or the relay's address has no place here, in the log line each outcome writes or in the report.
 
-/** How a call that threw ended: refused, over a bound, no provider able, no relay set, or the call ended first. */
-export type ThrownOutcome = 'invalid' | 'limit' | 'unavailable' | 'no-relay' | 'stopped'
+/** How a call that threw ended: refused, over a bound, no provider able, no relay set, announcing switched off, or the call ended first. */
+export type ThrownOutcome = 'invalid' | 'limit' | 'unavailable' | 'no-relay' | 'paused' | 'stopped'
 export type VerdictKind = 'ok' | 'exclude' | 'ask-agent' | 'dismissed' | 'unscanned'
 /** What an announce or a name publish ended with: the verdict of the check, `declined` for a person who said Not now, or how it threw. */
 export type AnnounceOutcome = VerdictKind | 'declined' | ThrownOutcome
@@ -26,7 +26,7 @@ export interface AnnouncingReading {
 
 const zero = <K extends string>(keys: readonly K[]): Record<K, number> => Object.fromEntries(keys.map((key) => [key, 0])) as Record<K, number>
 
-const THROWN: readonly ThrownOutcome[] = ['invalid', 'limit', 'unavailable', 'no-relay', 'stopped']
+const THROWN: readonly ThrownOutcome[] = ['invalid', 'limit', 'unavailable', 'no-relay', 'paused', 'stopped']
 const VERDICT: readonly VerdictKind[] = ['ok', 'exclude', 'ask-agent', 'dismissed', 'unscanned']
 const ANNOUNCE: readonly AnnounceOutcome[] = [...VERDICT, 'declined', ...THROWN]
 const WITHDRAW: readonly WithdrawOutcome[] = ['withdrawn', 'not-announced', ...THROWN]

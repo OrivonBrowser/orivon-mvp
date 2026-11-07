@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { KEYS_FILE, KEYS_LOCK_DIRECTORY, KEY_SECRET } from '../../../protocols/ipfs-node/config.js'
 import { IPFS_NODE_IDENTITY, featureOptions } from '../../../protocols/ipfs-node/protocol.js'
-import { relayOptions } from '../../../protocols/ipfs-node/relay.js'
+import { keepAnnouncedOptions, relayOptions } from '../../../protocols/ipfs-node/relay.js'
 import { SESSION_ONLY_STORAGE } from '../../keyring/seed-store.js'
 import { createFakeKeyring } from '../../passwords/dev-password-storage.js'
 import { createCredentialVault } from '../../standards/model-providers/credential-vault.js'
@@ -76,6 +76,17 @@ describe('the secret that seals the IPFS node\'s keys, with a secret store behin
     expect(put).toBe(0)
     expect(secret?.kept).toBe(false)
     expect(ipfsNodeKeyStorage()).toBe('session')
+  })
+
+  it('asks the secret store for nothing while the person has switched announcing off, and the keys it sealed stay where they are', async () => {
+    let asked = 0
+    const vault = keyring()
+    configured({ persistent: async () => await vault.persistent(), has: (id) => { asked += 1; return vault.has(id) }, get: async (id) => { asked += 1; return await vault.get(id) }, put: async (id, value) => { asked += 1; return await vault.put(id, value) } })
+    const first = await ipfsNodeSecret(PUBLISHING)
+    const askedBefore = asked
+    expect(await ipfsNodeSecret({ ...PUBLISHING, ...keepAnnouncedOptions(false) })).toBeUndefined()
+    expect(asked).toBe(askedBefore)
+    expect((await ipfsNodeSecret({ ...PUBLISHING, ...keepAnnouncedOptions(true) }))?.value).toBe(first?.value)
   })
 
   it('does not touch a file beside the keys that looks like the Swarm node\'s plain password: that is not this node\'s to move', async () => {
