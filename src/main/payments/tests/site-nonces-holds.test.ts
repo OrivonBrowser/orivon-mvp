@@ -334,7 +334,7 @@ describe('the transactions a site signed at one nonce', () => {
     expect(w.ledger.heldAt(KEY, 8)).toBe(true)
     w.door.sent(ETH_ADDRESS_0, first, 'sent')
     w.door.sent(ETH_ADDRESS_0, swap, 'sent')
-    expect(w.ledger.heldAt(KEY, 8)).toBe(false)
+    expect(w.ledger.heldAt(KEY, 8)).toBe(true)
     expect(w.ledger.floorOf(KEY)).toBe(9)
     expect(await w.payment()).toBe(9)
   })
@@ -370,27 +370,22 @@ describe('the transactions a site signed at one nonce', () => {
     return { w, raw }
   }
 
-  it('does not take a nonce above the free one when its send is told while the nonce below it was rejected, and keeps it held, so no payment is begun behind a gap', async () => {
+  it('does not take a nonce above the free one when its send is told while the nonce below it was rejected, tracks it without making a payment wait, and has the floor pass it once the gap is filled', async () => {
     const { w } = await eightSentWithSevenGone()
     expect(w.ledger.floorOf(KEY)).toBe(0)
     expect(w.ledger.heldAt(KEY, 8)).toBe(true)
-    expect(await waits(w.payment())).toBe(true)
+    expect(await w.payment()).toBe(7)
+    w.ledger.take(KEY, 7)
+    expect(w.ledger.floorOf(KEY)).toBe(9)
   })
 
-  it('lets a payment fill the gap once the node does not know the transaction above it, and begins after both once a block has them', async () => {
-    const gone = await eightSentWithSevenGone()
-    const filling = gone.w.payment()
-    gone.w.node.pool.clear()
-    await pass(gone.w, UNCONFIRMED_HOLD_MS + 2 * PROBE_EVERY_MS)
-    expect(await filling).toBe(7)
-
-    const mined = await eightSentWithSevenGone()
-    const after = mined.w.payment()
-    mined.w.node.count = 9
-    mined.w.node.pool.clear()
-    await pass(mined.w, 2 * PROBE_EVERY_MS)
-    expect(await after).toBe(9)
-    expect(mined.w.ledger.floorOf(KEY)).toBe(9)
+  it('begins a payment after both once a block has them, and stops tracking the nonce', async () => {
+    const { w } = await eightSentWithSevenGone()
+    w.node.count = 9
+    w.node.pool.clear()
+    expect(await w.payment()).toBe(9)
+    expect(w.ledger.floorOf(KEY)).toBe(9)
+    expect(w.ledger.heldAt(KEY, 8)).toBe(false)
   })
 
   it('does not hold a nonce past a gap, which nothing will fill, and takes nothing for it', async () => {

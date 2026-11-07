@@ -554,6 +554,54 @@ describe('what a signer that does not queue may read of a key', () => {
     expect(ledger.holdsOf('k')).toEqual([{ nonce: 7 }])
   })
 
+  it('tracks a passive hold without making a run wait for it, names a hold a run waits for before it, and counts its nonce as spoken for', async () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    ledger.hold('k', 7, time.now() + 90_000, { txid: '0xsent', passive: true })
+    expect(ledger.heldAt('k', 7)).toBe(true)
+    expect(ledger.holdOn('0xsent')).toEqual({})
+    expect(await ledger.exclusive('k', async (floor) => floor)).toBe(0)
+    ledger.take('k', 6)
+    expect(ledger.floorOf('k')).toBe(8)
+    ledger.hold('k', 11, time.now() + 90_000, { txid: '0xwaited' })
+    const holders: Array<string | undefined> = []
+    const waiting = ledger.exclusive('k', async (floor) => floor, undefined, (on, holder) => { if (on) holders.push(holder) })
+    await later(5)
+    expect(holders.filter((holder) => holder !== undefined)).toEqual(['0xwaited'])
+    ledger.unhold('k', 11)
+    expect(await waiting).toBe(8)
+  })
+
+  it('lets a run that waits for a hold go on when that hold becomes passive, and waits again for it when it is made again without', async () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    ledger.hold('k', 7, time.now() + 90_000, { txid: '0xsent' })
+    let began = false
+    const waiting = ledger.exclusive('k', async (floor) => { began = true; return floor })
+    await later(5)
+    expect(began).toBe(false)
+    ledger.hold('k', 7, time.now() + 90_000, { txid: '0xsent', passive: true })
+    await waiting
+    expect(began).toBe(true)
+    ledger.hold('k', 7, time.now() + 90_000, { txid: '0xsent' })
+    let again = false
+    void ledger.exclusive('k', async () => { again = true })
+    await later(5)
+    expect(again).toBe(false)
+  })
+
+  it('ends a passive hold when its probe says a block has it, as the next run that begins asks', async () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    let mined = false
+    ledger.hold('k', 7, time.now() + 90_000, { txid: '0xsent', passive: true, settled: async () => mined })
+    await ledger.exclusive('k', async () => 0)
+    expect(ledger.heldAt('k', 7)).toBe(true)
+    mined = true
+    await ledger.exclusive('k', async () => 0)
+    expect(ledger.heldAt('k', 7)).toBe(false)
+  })
+
   it('says a key is working from the moment its work is let past the queue and the holds until the work ends, and not while it only waits', async () => {
     const time = fakeTime(5)
     const ledger = createNonceLedger(time.now, time.after)
