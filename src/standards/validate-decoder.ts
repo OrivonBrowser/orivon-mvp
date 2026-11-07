@@ -23,12 +23,15 @@ function isBundlePath (value: unknown): boolean {
 
 /** A white-space character that is not a plain space, or a run of two: the decoder host writes each run as one plain space. */
 const UNSHRUNK_SPACE = /[^\S ]|\s\s/u
+/** The line breaks other than a line feed, which the decoder host splits a line at: spelling one as `\u{...}` would not match what it writes. */
+const OTHER_LINE_BREAK = /[\r\u{85}\p{Zl}\p{Zp}]/u
 
 /**
  * Facts a decoder can state: 1 to 8 lines joined by a line feed, each non-empty and at most 200 characters, written as the decoder host writes
  * them: no raw character that draws as nothing or as a blank (the host spells it as `\u{...}`) and no tab, no run of white space and no space
- * at either end (the host shrinks and trims them). A line that holds one of those says first how to write it, since a vector that differs
- * from the host's output fails the install with only "other facts than the standard says".
+ * at either end (the host shrinks and trims them) and no line break but the line feed (the host starts a new line at it). A line that holds one
+ * of those says first how to write it, since a vector that differs from the host's output fails the install with only "other facts than the
+ * standard says". A list the host cut at 8 lines ends in `...`, which is a plain line here.
  */
 function checkVectorFacts (facts: unknown, path: string, errors: string[]): void {
   if (typeof facts !== 'string') {
@@ -41,6 +44,10 @@ function checkVectorFacts (facts: unknown, path: string, errors: string[]): void
     const where = `${path}[line ${index + 1}]`
     if (line.includes('\t')) {
       errors.push(`${where}: write a tab as a space`)
+      return
+    }
+    if (OTHER_LINE_BREAK.test(line)) {
+      errors.push(`${where}: write a line break as a new line (\\n)`)
       return
     }
     if (hasHidden(line)) errors.push(`${where}: write a character that draws as nothing or as a blank as \\u{...}`)

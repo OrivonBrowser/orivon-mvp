@@ -368,6 +368,18 @@ describe('validateModule: decoders', () => {
     expect(factsRefusal('to\tbob')[0]).toBe('decoder.vectors[0].facts[line 1]: write a tab as a space')
   })
 
+  it.each([['a carriage return', '\r'], ['U+0085', '\u0085'], ['U+2028', '\u2028'], ['U+2029', '\u2029']])('says first, for %s in a vector fact, to write a line break as a new line', (_name, character) => {
+    expect(factsRefusal(`Send 1 ETH${character}to bob`)[0]).toBe('decoder.vectors[0].facts[line 1]: write a line break as a new line (\\n)')
+    expect(factsRefusal(`first line\nSend 1 ETH${character}to bob`)[0]).toBe('decoder.vectors[0].facts[line 2]: write a line break as a new line (\\n)')
+  })
+
+  it('accepts a vector of 8 lines whose last ends in the mark a cut list ends in', () => {
+    const cut = moduleJson()
+    cut.decoder = wasmDecoder()
+    cut.decoder.vectors = [{ payload: '0a0b', facts: [...Array.from({ length: 7 }, (_, index) => `line ${index + 1}`), '\\u{200b}...'].join('\n') }]
+    expect(validateModule(cut).ok).toBe(true)
+  })
+
   it('refuses a vector fact the decoder host would never write: a run of white space, a space at either end', () => {
     expect(factsRefusal('Send 1 ETH  to bob')[0]).toBe('decoder.vectors[0].facts[line 1]: write white space as one plain space')
     expect(factsRefusal('Send 1 ETH\u00a0to bob')[0]).toBe('decoder.vectors[0].facts[line 1]: write white space as one plain space')

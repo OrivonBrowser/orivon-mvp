@@ -147,7 +147,7 @@ It is either:
 - **builtin**: `{ "kind": "builtin", "id": "..." }`, one of the decoders that ship in the browser; or
 - **wasm**: `{ "kind": "wasm", "file", "sha256", "export", "vectors" }`, a WebAssembly file in the
   module's bundle, pinned by SHA-256, with at least one vector (`payload` as hexadecimal, and the
-  `facts` it must produce: 1 to 8 lines joined by a line feed, each of 1 to 200 characters, written as the host writes them: each character that draws as nothing or as a blank as `\u{...}`, a tab as a space, each run of white space as one plain space, and no space at either end; validation refuses any other form and says how to write it).
+  `facts` it must produce: 1 to 8 lines joined by a line feed, each of 1 to 200 characters, written as the host writes them: each character that draws as nothing or as a blank as `\u{...}`, a tab as a space, a carriage return, U+0085, U+2028 or U+2029 as a new line, each run of white space as one plain space, and no space at either end; validation refuses any other form and says how to write it).
 
 A decoder has no network, no storage and a time limit, and a third party's never runs in the main
 process. A WebAssembly decoder runs in the decoder host (`src/main/standards/decoder-host/`), a utility
@@ -167,8 +167,9 @@ draws as nothing or as a blank (control, format and bidirectional marks, the var
 Hangul fillers, the Braille blank) is written out as `\u{...}` and never dropped, as every confirmation
 sheet does, a tab is drawn as a space, each run of white space becomes one space and the ends are
 trimmed, so padding cannot push words off the line. A line over 200 characters, counted as drawn, is cut to
-200 with `...` counted within them and never inside a spelling, and at most 8 lines are kept; a line is
-never cut without its mark. A line made only of hidden characters is shown as their spelling. The sheet also
+200 with `...` counted within them and never inside a spelling, and at most 8 lines are kept; when a later
+line is left out, the eighth ends in the same mark, so nothing is cut or left out without it showing. A line
+made only of hidden characters is shown as their spelling and counts as a line. The sheet also
 shrinks a run of more than three combining marks, which the host counts in full, so it may cut a line the
 sheet would have drawn whole, always with the mark. The runner joins the lines with a line feed.
 

@@ -54,6 +54,32 @@ describe('cleanFacts', () => {
     expect(Array.from(lines[0] as string)).toHaveLength(200)
   })
 
+  it('ends the last line kept in the mark when a later line was left out, so lines of hidden characters cannot push a line away unmarked', () => {
+    const padded = `Sign in to example.app\nMessage: hi${'\n\u200b'.repeat(6)}\nAlso approves: unlimited USDC to 0xEVIL`
+    const lines = cleanFacts(padded)
+    expect(lines).toHaveLength(8)
+    expect(lines.slice(0, 7)).toEqual(['Sign in to example.app', 'Message: hi', ...Array.from({ length: 5 }, () => '\\u{200b}')])
+    expect(lines[7]).toBe('\\u{200b}...')
+    expect(lines.map((line) => cleanLine(line, 200))).toEqual(lines)
+    expect(isFromDecoderHost({ type: 'result', id: 1, ok: true, lines })).toBe(true)
+  })
+
+  it('marks the eighth line only when something was left out, and keeps the mark inside 200 characters and outside a spelling', () => {
+    const eight = Array.from({ length: 8 }, (_, index) => `line ${index + 1}`)
+    expect(cleanFacts(eight.join('\n'))).toEqual(eight)
+    expect(cleanFacts(`${eight.join('\n')}\n \n\t\n`)).toEqual(eight)
+    expect(cleanFacts(`${eight.join('\n')}\nnine`)).toEqual([...eight.slice(0, 7), 'line 8...'])
+
+    const long = [...eight.slice(0, 7), 'x'.repeat(199)]
+    expect(cleanFacts(`${long.join('\n')}\nnine`)[7]).toBe(`${'x'.repeat(197)}...`)
+    const spelled = [...eight.slice(0, 7), `${'a'.repeat(190)}\u200e`]
+    expect(cleanFacts(spelled.join('\n'))[7]).toBe(`${'a'.repeat(190)}\\u{200e}`)
+    expect(cleanFacts(`${spelled.join('\n')}\nnine`)[7]).toBe(`${'a'.repeat(190)}...`)
+
+    const alreadyCut = [...eight.slice(0, 7), 'y'.repeat(300)]
+    expect(cleanFacts(`${alreadyCut.join('\n')}\nnine`)[7]).toBe(`${'y'.repeat(197)}...`)
+  })
+
   it('answers nothing for text with no character at all, and shows a line made only of hidden ones as what it is', () => {
     expect(cleanFacts(' \n \r\n')).toEqual([])
     expect(cleanFacts('\u0000\u200e \n')).toEqual(['\\u{0}\\u{200e}'])
@@ -86,5 +112,6 @@ describe('message checks', () => {
     expect(isFromDecoderHost({ type: 'result', id: 1, ok: false, reason: 'because' })).toBe(false)
     expect(isFromDecoderHost({ type: 'result', id: 1, ok: true, lines: new Array(9).fill('a') })).toBe(false)
     expect(isFromDecoderHost({ type: 'result', id: 1, ok: true, lines: ['a'.repeat(201)] })).toBe(false)
+    expect(isFromDecoderHost({ type: 'result', id: 1, ok: true, lines: [...new Array(7).fill('a'), 'last...'] })).toBe(true)
   })
 })
