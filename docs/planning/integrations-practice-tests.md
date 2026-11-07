@@ -6740,3 +6740,16 @@ PT-IXF-11c-1  A Web2 restyle that wears a word only drawn as Web3 keeps Orivon's
   Evidence:  A screenshot of the plate, the site info and the confirm sheet for each label on each system, and the report's score-marks lines
   Status:    open
 ````
+
+````
+PT-IXF-11c-2  The provider Orivon ships keeps its published name on every surface, whoever else is on or called Attila, on Windows and macOS
+  Added:     2026-11-07, IXF-11c, branch wip/int-IXF-11c
+  Check:     That the provider Orivon ships is credited by the name it publishes, without "(as it names itself)" after it, in the shield's tooltip, the site info and the Web3 Score card, also while an installed provider's row is called Attila, and that an installed provider which publishes the same name is still credited with "(as it names itself)"
+  Why here:  The unit tests build the registry's rows and the descriptions by hand; only the real provider's description, and the width of the site info's header beside each system's fonts, show the name that is really published and whether it fits where it is drawn
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the default Web3 Score provider on and reachable; a fixture provider installed from a test site whose declaration is named Attila and whose description names it Kann; a second fixture whose description names it with the name the default provider publishes
+  Steps:     1. Open a page the default provider judges and read the shield's tooltip, the site info header and the Web3 Score card. 2. Install the first fixture provider below the default one, and read the same three places. 3. Replace it by the second fixture, judging the same page at another level, and read the tooltip's note of who differs and the Web3 Score card
+  Expected:  Steps 1 and 2: the default provider is named by the name it publishes with nothing after it, in all three places, and the first fixture is named Kann. Step 3: the second fixture is named with "(as it names itself)" after the name; the default provider is not
+  Failure:   "(as it names itself)" after the default provider's name: it was told by its name, or compared with an installed row's name. The second fixture unqualified: the exemption is taken for a name and not for the provider
+  Evidence:  A screenshot of the tooltip, the site info header and the card at each step on each system
+  Status:    open
+````
