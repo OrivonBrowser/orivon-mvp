@@ -225,6 +225,21 @@ describe('what is written down is made at the first start that can use the file'
     expect(principalsOnDisk(path)).toEqual([FEED])
   })
 
+  it('takes a switch-off and a removal whatever a record it cannot read holds at the start that makes them, and spares only the principals a Delete or Clear data names', () => {
+    const path = seed(NEWER)
+    const first = start(path, clock(1000))
+    first.grant(grant())
+    first.revoke(TOKEN, SITE)
+    first.forgetPrincipal(FEED)
+    readable(path, [grant({ givenAt: 500 }), grant({ principal: FEED, givenAt: 500 })])
+
+    const next = start(path, clock(5000), { keeps: () => true })
+
+    expect(next.all()).toEqual([])
+    expect(principalsOnDisk(path)).toEqual([])
+    expect(owedEntries(path)).toEqual([])
+  })
+
   it('stays written down while the file is still one it cannot use, and takes nothing of what the person did in that run', async () => {
     const path = seed(NEWER)
     expect(() => { start(path, clock(1000)).forgetOrigin(SITE) }).toThrow(ForgetOwed)

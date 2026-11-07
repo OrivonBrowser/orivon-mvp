@@ -145,7 +145,7 @@ export interface AccountSpecificGrantsOptions {
   readonly noteProblem?: (problem: StoreProblem) => void
   /** The clock a grant's time is read from. */
   readonly now?: () => number
-  /** Whether a forget written down spares the grants of `principal`: a record this build cannot read holds it. Judged when the forget is made, not when it was written down. */
+  /** Whether a Delete or Clear data written down spares the grants of `principal`: a record this build cannot read holds it. Judged when the forget is made, not when it was written down; a switch-off and a removal are never spared. */
   readonly keeps?: (principal: string) => boolean
 }
 
@@ -229,9 +229,13 @@ export function createAccountSpecificGrants (filePath: string | null, options: A
     if (blocked) oweForget(what)
   }
 
-  /** Makes a forget written down: the grants of what it names given at or before its time go, as do the records of the file this build cannot read that name them, and the file is written at once. */
+  /**
+   * Makes a forget written down: the grants of what it names given at or before its time go, as do the records of the file this build cannot read that name them, and the file is written at once.
+   * Only a Delete and Clear data spare an integration that stays in the browser (`keeps`); a switch-off and a removal are the person's say on that grant or principal, whatever is kept now.
+   */
   function make (what: Owed): void {
-    const spared = (principal: string): boolean => options.keeps?.(principal) === true
+    const sparing = what.kind === 'site' || what.kind === 'every-site'
+    const spared = (principal: string): boolean => sparing && options.keeps?.(principal) === true
     const gone = remove(
       (grant) => (grant.givenAt ?? 0) <= what.at && takes(what, grant.principal, grant.origin) && !spared(grant.principal),
       (principal, origin) => takes(what, principal, origin) && !spared(principal)
