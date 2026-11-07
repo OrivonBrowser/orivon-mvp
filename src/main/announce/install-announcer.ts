@@ -5,7 +5,7 @@ import { setPublishingReader } from '../diagnostics/publishing-hook.js'
 import { exposeAnnouncerForTests } from '../dev/dev-announcer.js'
 import type { PreviewOpener } from '../preview/preview-ports.js'
 import { askInTab } from '../publish-scan/ask-in-tab.js'
-import { checkBeforePublish } from '../publish-scan/check-before-publish.js'
+import { checkBeforePublish, forgetScanAnswers } from '../publish-scan/check-before-publish.js'
 import type { BuiltinVerifier } from '../standards/builtin-providers/environment.js'
 import { createAnnouncer } from './announcer.js'
 import type { Announcer } from './announcer.js'
@@ -13,6 +13,14 @@ import { createPublishingHold } from './publishing-hold.js'
 import type { KeepingReading, PublishingHold, PublishingHoldDeps } from './publishing-hold.js'
 import { publishingRecordIn } from './publishing-record.js'
 import { AnnounceStats } from './stats.js'
+
+/** What tells the announcer that a Delete or a clear of cached data changed what the node keeps: the verifier's `forget-events.ts`, handed in by `index.ts`. */
+export interface ForgetNotices {
+  /** Announces or lasting addresses were removed from the node. Returns the unsubscribe. */
+  readonly onChanged: (listener: () => void) => () => void
+  /** Cached data was cleared: the node's store is gone with every announce. Returns the unsubscribe. */
+  readonly onCleared: (listener: () => void) => () => void
+}
 
 export interface AnnouncerInputs {
   readonly verifier: Pick<BuiltinVerifier, 'verifierIpfsPins' | 'verifierIpfsPublish'>
@@ -26,6 +34,10 @@ export interface AnnouncerInputs {
   readonly retirementsOf?: (caller: string) => number
   /** What keeps the node running while something is published; told after each call that changes what the node announces or names. Without it the report says nothing is kept. */
   readonly publishing?: PublishingHold
+  /** Told when a Delete removed announces or lasting addresses, and when cached data was cleared: the node is asked again what it keeps, and after a clear what the person said yes to is forgotten. */
+  readonly forgets?: ForgetNotices
+  /** What Delete did to announces and lasting addresses so far, in counts for the report. */
+  readonly deletes?: () => Readonly<Record<string, number>>
   readonly log?: (line: string) => void
 }
 
@@ -47,10 +59,13 @@ export function installPublishingHold ({ folder, privateSession = false, log = (
 }
 
 /** Builds the process's announcer, in place of any built before. The check before publishing must be installed first. */
-export function installAnnouncer ({ verifier, previews, relaySet, announcing, retirementsOf, publishing, log = (line) => { console.log(line) } }: AnnouncerInputs): Announcer {
+export function installAnnouncer ({ verifier, previews, relaySet, announcing, retirementsOf, publishing, forgets, deletes, log = (line) => { console.log(line) } }: AnnouncerInputs): Announcer {
   const stats = new AnnounceStats(log, relaySet)
   const announcer = createAnnouncer({ verifier, check: checkBeforePublish, ask: askInTab, previews, relaySet, ...(announcing !== undefined && { announcing }), ...(retirementsOf !== undefined && { retirementsOf }), ...(publishing !== undefined && { onChange: () => { publishing.refresh().catch(() => {}) } }), stats })
-  setPublishingReader(() => ({ ...stats.reading(), keeping: publishing?.reading() ?? NOT_KEEPING }))
+  setPublishingReader(() => ({ ...stats.reading(), keeping: publishing?.reading() ?? NOT_KEEPING, delete: deletes?.() ?? {} }))
+  forgets?.onChanged(() => { publishing?.refresh().catch(() => {}) })
+  // The files the person said yes to, and the answers they gave to the check, are gone from the node with its store: the next announce of a site is asked about again.
+  forgets?.onCleared(() => { publishing?.forgotten(); announcer.yes.clear(); forgetScanAnswers() })
   exposeAnnouncerForTests(announcer, stats)
   return announcer
 }

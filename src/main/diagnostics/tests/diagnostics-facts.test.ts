@@ -98,13 +98,23 @@ describe('buildDiagnostics', () => {
 
   it('states what announcing and naming did as counts and fixed words, and copies only the fields of a reading', () => {
     const keeping = { announcing: 'on' as const, keyStorage: 'kept' as const, nodeKeys: 'sealed' as const, plainLeft: false, held: true, roots: 2, names: 1, republishes: { ok: 4, 'no-peer': 1, failed: 0, skipped: 2 }, record: 'ok' as const }
-    const reading = { relaySet: true, announces: { ok: 2, unscanned: 1 }, withdrawals: { withdrawn: 1 }, keys: { made: 1 }, names: { ok: 1 }, lists: { listed: 3 }, verdicts: { ok: 3, exclude: 1 }, sheet: { asked: 2, publish: 1, 'not-now': 1 }, keeping }
-    const wider = { ...reading, lastCid: 'bafy', relayAddress: '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooW', announces: { ...reading.announces, broken: Number.NaN }, keeping: { ...keeping, keyName: 'k51qzi5uqu5dl', republishes: { ...keeping.republishes, cid: 'bafy' } } }
+    const deleted = { unprovided: 2, 'unprovide-failed': 0, dropped: 1, 'kept-by-choice': 1, 'not-reachable': 0, failed: 0, keyed: 3, owed: 0, 'record-blocked': 0 }
+    const reading = { relaySet: true, announces: { ok: 2, unscanned: 1 }, withdrawals: { withdrawn: 1 }, keys: { made: 1 }, names: { ok: 1 }, lists: { listed: 3 }, verdicts: { ok: 3, exclude: 1 }, sheet: { asked: 2, publish: 1, 'not-now': 1 }, keeping, delete: deleted }
+    const wider = { ...reading, lastCid: 'bafy', relayAddress: '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooW', announces: { ...reading.announces, broken: Number.NaN }, keeping: { ...keeping, keyName: 'k51qzi5uqu5dl', republishes: { ...keeping.republishes, cid: 'bafy' } }, delete: { ...deleted, 'my-private-blog': 4 } }
     const stated = buildDiagnostics({ ...FACTS, publishing: wider }).publishing
     expect(stated).toEqual(reading)
-    expect(Object.keys(stated)).toEqual(['relaySet', 'announces', 'withdrawals', 'keys', 'names', 'lists', 'verdicts', 'sheet', 'keeping'])
+    expect(Object.keys(stated)).toEqual(['relaySet', 'announces', 'withdrawals', 'keys', 'names', 'lists', 'verdicts', 'sheet', 'keeping', 'delete'])
     expect(Object.keys(stated.keeping)).toEqual(['announcing', 'keyStorage', 'nodeKeys', 'plainLeft', 'held', 'roots', 'names', 'republishes', 'record'])
     expect(JSON.stringify(stated)).not.toMatch(/bafy|93\.184|12D3Koo|k51/)
+  })
+
+  it('states what a Delete did by the fixed words only, each a whole count, whatever else the record holds', () => {
+    const odd = { unprovided: 2.5, dropped: 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi', failed: Number.NaN, keyed: -1, owed: 3, 'k51qzi5uqu5secretname': 9, 'https://garden.example': 1, label: 'my-private-blog' } as never
+    const stated = buildDiagnostics({ ...FACTS, publishing: { ...FACTS.publishing, delete: odd } }).publishing.delete
+    expect(stated).toEqual({ unprovided: 0, 'unprovide-failed': 0, dropped: 0, 'kept-by-choice': 0, 'not-reachable': 0, failed: 0, keyed: 0, owed: 3, 'record-blocked': 0 })
+    expect(JSON.stringify(stated)).not.toMatch(/bafy|k51|garden|private/)
+    const none = buildDiagnostics({ ...FACTS, publishing: { ...FACTS.publishing, delete: undefined as never } }).publishing.delete
+    expect(Object.values(none).every((count) => count === 0)).toBe(true)
   })
 
   it('states the node\'s keeping of published sites by fixed words and whole counts, and a word or count it does not know as the unknown it is', () => {

@@ -11,7 +11,8 @@ const NOTHING: PublishingReading = {
   lists: {},
   verdicts: {},
   sheet: {},
-  keeping: { announcing: 'on', keyStorage: 'unused', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok' }
+  keeping: { announcing: 'on', keyStorage: 'unused', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok' },
+  delete: {}
 }
 
 let reader: () => PublishingReading = () => NOTHING

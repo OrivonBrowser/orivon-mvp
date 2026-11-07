@@ -65,6 +65,8 @@ export interface PublishingHold {
   refresh: () => Promise<void>
   /** The switch or the relay changed: holds the node as the record says and the settings now allow, or releases it. Starts nothing; the node's restart is the caller's. */
   settingsChanged: () => void
+  /** Cached data was cleared: the node's store, and with it every announce and name it kept, is gone, so the node is released and what it last said is forgotten. Starts nothing. */
+  forgotten: () => void
   /** Whether the node is held now. */
   held: () => boolean
   /** The last answer of the node, restated as counts and fixed words, without asking it. */
@@ -186,6 +188,12 @@ export function createPublishingHold (deps: PublishingHoldDeps): PublishingHold 
 
     settingsChanged () {
       setHeld(record !== undefined && possible() && record.read().held)
+    },
+
+    forgotten () {
+      last = undefined
+      setHeld(false)
+      remember(false)
     },
 
     held: () => held,

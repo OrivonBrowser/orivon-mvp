@@ -401,3 +401,39 @@ function rigWith (ask: PublishingHoldDeps['ask']): PublishingHold {
     sleep: async () => {}
   })
 }
+
+describe('cached data being cleared', () => {
+  it('releases the node and records that it holds nothing, since the store its announces and names were kept in is gone', async () => {
+    const { hold, node, record } = rig({ held: true })
+    await hold.refresh()
+    expect(hold.held()).toBe(true)
+    hold.forgotten()
+    expect(hold.held()).toBe(false)
+    expect(node.holds.at(-1)).toBe(false)
+    expect(record.held).toBe(false)
+    expect(record.writes.at(-1)).toBe(false)
+  })
+
+  it('forgets what the node last said it kept, so the report does not state roots that are gone', async () => {
+    const { hold } = rig({ answer: answer({ roots: 3, names: 2 }) })
+    await hold.refresh()
+    expect(hold.reading()).toMatchObject({ roots: 3, names: 2 })
+    hold.forgotten()
+    expect(hold.reading()).toMatchObject({ roots: 0, names: 0, nodeKeys: 'unknown', held: false })
+  })
+
+  it('holds the node again when it is next asked and keeps something, as before', async () => {
+    const { hold } = rig({ answer: answer({ roots: 1 }) })
+    await hold.refresh()
+    hold.forgotten()
+    await hold.refresh()
+    expect(hold.held()).toBe(true)
+  })
+
+  it('does nothing in a private session, which holds nothing and keeps no record', () => {
+    const { hold, node } = rig({ privateSession: true })
+    expect(() => { hold.forgotten() }).not.toThrow()
+    expect(hold.held()).toBe(false)
+    expect(node.holds.every((on) => !on)).toBe(true)
+  })
+})

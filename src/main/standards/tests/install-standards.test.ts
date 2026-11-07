@@ -19,6 +19,7 @@ import type { BuiltinVerifier } from '../builtin-providers/environment.js'
 import { RESUME_DELAY_MS } from '../../announce/publishing-hold.js'
 import { publishingReading } from '../../diagnostics/publishing-hook.js'
 import type { IpfsPublishing } from '../../../protocols/verifier-host/keep-protocol.js'
+import { ForgetEvents } from '../../verifier/forget-events.js'
 import { installStandards } from '../install-standards.js'
 import type { ConnectionRating } from '../connection-levels.js'
 import { createStandardsService } from '../standards-service.js'
@@ -160,6 +161,77 @@ describe('installing the standards', () => {
       vi.useRealTimers()
       rmSync(folder, { recursive: true, force: true })
     }
+  })
+
+  describe('what a Delete and a clear of cached data tell it', () => {
+    const SAID: IpfsPublishing = { op: 'publishing', keys: 'sealed', plainLeft: false, roots: 2, names: 1, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 } }
+
+    /** The standards installed over a node that holds, in a folder of its own, with the events a verifier would tell. */
+    async function installed (deletes?: () => Record<string, number>) {
+      const folder = mkdtempSync(join(tmpdir(), 'orivon-install-forgets-'))
+      const state = { said: SAID, asked: 0 }
+      const node = { holds: [] as boolean[], hold: (on: boolean) => { node.holds.push(on) }, ensure: async () => {}, ready: () => true, onChange: () => () => {} }
+      const events = new ForgetEvents()
+      const ctx = createSubsystemContext({} as unknown as App)
+      publishStandards(ctx, createStandardsService())
+      const hold = installStandards(ctx, {
+        websiteScore: { websiteScore: async () => ({ provider: null, level: null }) },
+        connectionScores: connectionScoresOf().scores,
+        verifier: {} as BuiltinVerifier,
+        profileFolder: folder,
+        publishRelaySet: () => true,
+        publishing: { node, ask: async () => { state.asked += 1; return state.said }, switchOn: () => true, keyStorage: () => 'kept' },
+        forgets: events,
+        ...(deletes === undefined ? {} : { deletes })
+      })
+      if (hold === undefined) throw new Error('no hold was made')
+      return { hold, node, events, state, folder }
+    }
+
+    it('asks the node again what it keeps after announces or keys were removed, and holds it no longer when it keeps nothing', async () => {
+      const { hold, events, state, folder } = await installed()
+      try {
+        await hold.refresh()
+        expect(hold.held()).toBe(true)
+        const before = state.asked
+        state.said = { ...SAID, roots: 0, names: 0 }
+        events.changed()
+        await vi.waitFor(() => { expect(state.asked).toBeGreaterThan(before) })
+        await vi.waitFor(() => { expect(hold.held()).toBe(false) })
+      } finally {
+        rmSync(folder, { recursive: true, force: true })
+      }
+    })
+
+    it('lets the node go and forgets what it said when cached data is cleared, without asking it', async () => {
+      const { hold, events, state, node, folder } = await installed()
+      try {
+        await hold.refresh()
+        const before = state.asked
+        events.cleared()
+        expect(hold.held()).toBe(false)
+        expect(node.holds.at(-1)).toBe(false)
+        expect(publishingReading().keeping).toMatchObject({ held: false, roots: 0, names: 0 })
+        expect(state.asked).toBe(before)
+      } finally {
+        rmSync(folder, { recursive: true, force: true })
+      }
+    })
+
+    it('reports what Delete did as the counts it was given, and nothing when it was given none', async () => {
+      const { folder } = await installed(() => ({ dropped: 2, 'not-reachable': 1 }))
+      try {
+        expect(publishingReading().delete).toEqual({ dropped: 2, 'not-reachable': 1 })
+      } finally {
+        rmSync(folder, { recursive: true, force: true })
+      }
+      const bare = await installed()
+      try {
+        expect(publishingReading().delete).toEqual({})
+      } finally {
+        rmSync(bare.folder, { recursive: true, force: true })
+      }
+    })
   })
 
   it('makes nothing to hold the node when it was not given the means', () => {

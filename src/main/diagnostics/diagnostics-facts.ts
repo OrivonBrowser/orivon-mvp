@@ -126,7 +126,12 @@ export interface PublishingReading {
   readonly sheet: Readonly<Record<string, number>>
   /** Whether published sites are kept reachable and how the node's keys are kept: fixed words and counts. */
   readonly keeping: KeepingReading
+  /** What a Delete did to the announces and lasting addresses of a site, by fixed word (`DELETE_WORDS`): counts only, never a key, a content id, a label or a name. */
+  readonly delete: Readonly<Record<string, number>>
 }
+
+/** The words a report may use for what a Delete did, and the only keys of `PublishingReading.delete`. */
+export const DELETE_WORDS = ['unprovided', 'unprovide-failed', 'dropped', 'kept-by-choice', 'not-reachable', 'failed', 'keyed', 'owed', 'record-blocked'] as const
 
 /** The node held for what it publishes, as a report states it: fixed words and whole counts, never a content id, a key, a name or a label. */
 export interface KeepingReading {
@@ -419,13 +424,19 @@ function publishScanStated ({ scans, files, bytes, clean, blocked, incomplete, n
 }
 
 /** The publishing reading, restated field by field: a reader that knows more cannot put it in a report. */
-function publishingStated ({ relaySet, announces, withdrawals, keys, names, lists, verdicts, sheet, keeping }: PublishingReading): PublishingReading {
-  return { relaySet, announces: counted(announces), withdrawals: counted(withdrawals), keys: counted(keys), names: counted(names), lists: counted(lists), verdicts: counted(verdicts), sheet: counted(sheet), keeping: keepingStated(keeping) }
+function publishingStated ({ relaySet, announces, withdrawals, keys, names, lists, verdicts, sheet, keeping, delete: deleted }: PublishingReading): PublishingReading {
+  return { relaySet, announces: counted(announces), withdrawals: counted(withdrawals), keys: counted(keys), names: counted(names), lists: counted(lists), verdicts: counted(verdicts), sheet: counted(sheet), keeping: keepingStated(keeping), delete: deleteStated(deleted) }
 }
 
 /** A count that is a whole number a counter holds, or zero. */
 const whole = (value: unknown): number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0
 const oneOf = <T extends string>(value: unknown, words: readonly T[], otherwise: T): T => words.includes(value as T) ? value as T : otherwise
+
+/** What a Delete did, restated word by word and count by count: a key of the record that is not one of `DELETE_WORDS` is not carried into a report, whatever it holds. */
+function deleteStated (deleted: PublishingReading['delete'] | undefined): PublishingReading['delete'] {
+  const said: Partial<Record<string, unknown>> = typeof deleted === 'object' && deleted !== null ? deleted : {}
+  return Object.fromEntries(DELETE_WORDS.map((word) => [word, whole(said[word])]))
+}
 
 /** The keeping reading restated word by word and count by count: a word or a count the type does not name is not carried into a report. */
 function keepingStated (keeping: KeepingReading): KeepingReading {
