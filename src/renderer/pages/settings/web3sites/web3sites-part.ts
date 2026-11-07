@@ -275,12 +275,12 @@ export class Web3sitesPart implements SettingsPart {
     clearTimeout(this.armTimer)
     this.armedDelete = null
     const site = this.sites?.find((row) => row.origin === origin)
-    const { integrations, extensions, libraries, names } = removalOf(this.dataStatus.get(origin), this.ticked.get(origin))
+    const { integrations, extensions, libraries, feedKeys, names } = removalOf(this.dataStatus.get(origin), this.ticked.get(origin))
     this.ticked.delete(origin)
     this.deleting.add(origin)
     this.notify()
     try {
-      const remove = integrations.length + extensions.length + libraries.length === 0 ? {} : { remove: { integrations, extensions, libraries } }
+      const remove = integrations.length + extensions.length + libraries.length === 0 && !feedKeys ? {} : { remove: { integrations, extensions, libraries, ...(feedKeys ? { feedKeys } : {}) } }
       const reply = await this.bridge.request('web3siteData', { type: 'delete', origin, ...remove }) as { ok?: unknown, failed?: unknown, later?: unknown, refused?: unknown } | undefined
       this.unfinished.delete(origin)
       if (reply?.ok === true) {

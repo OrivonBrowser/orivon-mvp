@@ -9,6 +9,8 @@ import { newest } from './crash-records.js'
 import type { CrashKind, CrashRecord } from './crash-records.js'
 import type { ProblemNote } from './problem-notes.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
+import { publishingStated, publishScanStated, swarmPublishingStated } from './publishing-stated.js'
+import type { SwarmPublishingReading } from './publishing-stated.js'
 import { webGpuState, x11VulkanReadingOf } from './webgpu-state.js'
 import type { AdapterReading, WebGpuReason, WebGpuStateName } from './webgpu-state.js'
 
@@ -328,6 +330,8 @@ export interface DiagnosticsFacts {
   readonly webFetch: WebFetchReading
   readonly publishScan: PublishScanReading
   readonly publishing: PublishingReading
+  /** What publishing to Swarm did, as counts. */
+  readonly swarmPublishing: SwarmPublishingReading
   readonly swarmNode: SwarmNodeReading
   readonly crashes: readonly CrashRecord[]
   /** The failures noted in this run, newest first. */
@@ -362,6 +366,9 @@ export interface Diagnostics {
   readonly publishScan: PublishScanReading
   /** What announcing and naming sites did, as counts. */
   readonly publishing: PublishingReading
+  /** What publishing to Swarm did, as counts. */
+  /** What publishing to Swarm did, as counts. */
+  readonly swarmPublishing: SwarmPublishingReading
   /** The Swarm node's chain and key when the report was made. */
   readonly swarmNode: SwarmNodeReading
   readonly recentCrashes: ReadonlyArray<{ readonly kind: CrashKind, readonly at: string, readonly process: string, readonly reason: string, readonly exitCode: number | null }>
@@ -440,18 +447,6 @@ function groupProcesses (readings: readonly ProcessReading[]): Diagnostics['proc
   return [...groups].map(([type, { count, kb }]) => ({ type, count, memoryMb: Math.round(kb / 1024) }))
 }
 
-const counted = (record: Readonly<Record<string, number>>): Record<string, number> => Object.fromEntries(Object.entries(record).filter(([, count]) => Number.isFinite(count)))
-
-/** The scan reading, restated field by field: a reader that knows more cannot put it in a report. */
-function publishScanStated ({ scans, files, bytes, clean, blocked, incomplete, notScanned, findings, answers }: PublishScanReading): PublishScanReading {
-  return { scans, files, bytes, clean, blocked, incomplete, notScanned: counted(notScanned), findings: counted(findings), answers: counted(answers) }
-}
-
-/** The publishing reading, restated field by field: a reader that knows more cannot put it in a report. */
-function publishingStated ({ relaySet, announces, withdrawals, keys, names, lists, verdicts, sheet }: PublishingReading): PublishingReading {
-  return { relaySet, announces: counted(announces), withdrawals: counted(withdrawals), keys: counted(keys), names: counted(names), lists: counted(lists), verdicts: counted(verdicts), sheet: counted(sheet) }
-}
-
 /** The agent's fields and no others, so a reader that knows more cannot put it in a report. */
 function agentSummary (reading: AgentReading): AgentReading {
   const { switchOn, inUse, panelOpen, lastEnd, builtIn } = reading
@@ -492,6 +487,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })) },
     publishScan: publishScanStated(facts.publishScan),
     publishing: publishingStated(facts.publishing),
+    swarmPublishing: swarmPublishingStated(facts.swarmPublishing),
     swarmNode: { chainConfigured: facts.swarmNode.chainConfigured, key: facts.swarmNode.key, plainLeft: facts.swarmNode.plainLeft, chainCalls: Object.fromEntries(Object.entries(facts.swarmNode.chainCalls).map(([fn, outcomes]) => [fn, { ...outcomes }])), broadcasts: { allowed: facts.swarmNode.broadcasts.allowed, refused: seen(facts.swarmNode.broadcasts.refused) }, storage: { purchases: seen(facts.swarmNode.storage.purchases), batch: facts.swarmNode.storage.batch } },
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),
     problems: facts.problems
