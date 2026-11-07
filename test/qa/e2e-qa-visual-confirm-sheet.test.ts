@@ -445,6 +445,12 @@ for (const scheme of SCHEMES) {
         const narrowFit = await panelFits(narrow)
         check('in the smallest window the qualifier is drawn whole inside the card and the card sits inside its view', narrowReach.found === 1 && narrowReach.whole && narrowFit.fits, `${narrowReach.detail}; ${narrowFit.detail}`)
         check('in the smallest window the origin keeps a line of its own words', await narrow.evaluate(() => { const origin = document.querySelector('.q-origin') as HTMLElement; return origin.getBoundingClientRect().width >= 100 && origin.getBoundingClientRect().height < 40 }))
+        checkState(check, await captureState(app, `question-long-provider-name-smallest-window-${scheme}`, {
+          expected: `A window 500 px wide, the smallest the shell keeps: the tab strip and the address bar are cut to what fits, the address pill showing only the start of the address. A question panel under the address pill, 440 px wide with its right edge inside the window, over the undimmed page "Bisq exchange". The card is ${card}. Its head: the bold origin "https://bisq.eth" alone on the first line. Under it, on a line of its own, a small green shield outline at the left and the bold badge words beside it over three lines: "L4 · Orivon", then one line made of long horizontal bars, then "(as it names itself)" whole and unbroken. Under the badge the bold sentence "bisq.eth wants to read your Ethereum balances" and, at the right, two buttons: an outlined "Not now" and an accent-coloured "Allow". Nothing is cut at the card\'s right edge and the card has no scrollbar.`,
+          action: 'Asked the same question in the smallest window the shell keeps, 500 px wide.',
+          audit: { pages: [narrow], verticalScroll: 'forbid' },
+          ignore: [FIXTURE_ADDRESS]
+        }))
         await answerQuestion(app, 'Not now')
         check('the narrow question is answered and gone', await waitFor(async () => await questionGone(app)))
         await prepareWindow(app)
@@ -469,9 +475,9 @@ for (const scheme of SCHEMES) {
         check('the sheet and its wash are gone', await waitFor(async () => !(await popoverShown(app, 'overlay=confirm-sheet')) && !(await popoverShown(app, 'overlay=confirm-cover'))))
 
         // The sheet narrows with the window, and the side panel takes 360 px of the page area: the qualifier of the asker and of the operation stays whole inside the card in both.
-        for (const { what, width, panel } of [
-          { what: `the smallest window (${String(SMALLEST_WINDOW)} px)`, width: SMALLEST_WINDOW, panel: false },
-          { what: `a window with the side panel open (${String(PAGE_AREA_WITH_PANEL)} px of page area)`, width: WINDOW_WITH_PANEL, panel: true }
+        for (const { what, slug, width, panel, expected } of [
+          { what: `the smallest window (${String(SMALLEST_WINDOW)} px)`, slug: 'smallest-window', width: SMALLEST_WINDOW, panel: false, expected: `A window 500 px wide, the smallest the shell keeps: the tab strip and the address bar are cut to what fits. The page "Bisq exchange" dimmed under a translucent wash that stops at the address bar, and on it one sheet that takes the width the window leaves it, about 450 px, ${card}. Header on the left: a round grey letter mark "B" and the bold origin "https://bisq.eth" on one line, readable and not squeezed into a column; under it a small green shield outline with the bold badge words wrapped beside it over three lines: "L4 · Orivon", a line of long horizontal bars, then a second shorter line of bars followed on the same line by "(as it names itself)" whole; under that "asks you to sign a message". At the right of the header, right-aligned in grey bold, the operation line wrapped over seven lines: "Operation L4", "(Orivon", four lines of long horizontal bars, the last one short, then "(as it names itself))" whole at the right edge of the sheet. Under the header the framed facts strip with a dark stripe on its left edge: the bold headline "Sign a message" with a grey pill "Low risk", a plain row "From  Main account" and a dashed box "From the request" with the monospace row "Message  Log in to Bisq at 14:02". Then the "Details" block ("Asked by  https://bisq.eth", "Through  SIGN_MESSAGE") and the footer with the small grey line "Only Reject and Confirm here answer" and two buttons at the right, an outlined "Reject" and an accent-coloured "Sign". Nothing overlaps, nothing is cut off and no button is greyed.` },
+          { what: `a window with the side panel open (${String(PAGE_AREA_WITH_PANEL)} px of page area)`, slug: 'side-panel', width: WINDOW_WITH_PANEL, panel: true, expected: `A window 840 px wide with the side panel open: at the right the "Bookmarks" panel, 360 px wide, with its search field outlined by the focus ring and the line "Bookmarks you save appear here."; at the left the page area, 480 px wide, with the page "Bisq exchange" dimmed under a translucent wash and the page\'s own horizontal scrollbar along its foot. In the area one sheet about 430 px wide, ${card}. Header on the left: a round grey letter mark "B" and the bold origin "https://bisq.eth" on one line, readable and not squeezed into a column; under it a small green shield outline with the bold badge words wrapped beside it over four lines: "L4 · Orivon", two lines of long horizontal bars, the second shorter, then "(as it names itself)" whole on a line of its own; under that "asks you to sign a message". At the right of the header, right-aligned in grey bold, the operation line wrapped over seven lines: "Operation L4", "(Orivon", four lines of long horizontal bars, the last one short, then "(as it names itself))" whole at the right edge of the sheet. Under the header the framed facts strip with a dark stripe on its left edge: the bold headline "Sign a message" with a grey pill "Low risk", a plain row "From  Main account" and a dashed box "From the request" with the monospace row "Message  Log in to Bisq at 14:02". Then the "Details" block and the footer with the small grey line "Only Reject and Confirm here answer" and two buttons at the right, an outlined "Reject" and an accent-coloured "Sign". Nothing overlaps, nothing is cut off and no button is greyed.` }
         ]) {
           await prepareWindow(app, { width, height: 800 })
           if (panel) {
@@ -489,6 +495,12 @@ for (const scheme of SCHEMES) {
           const sheetWidth = await narrowSheet.evaluate(() => Math.round((document.querySelector('.cs') as HTMLElement).getBoundingClientRect().width))
           check(`in ${what} the sheet is as wide as the area leaves it`, sheetWidth <= (panel ? PAGE_AREA_WITH_PANEL : SMALLEST_WINDOW), String(sheetWidth))
           check(`in ${what} the origin keeps a line of its own words`, await narrowSheet.evaluate(() => { const origin = document.querySelector('.cs-origin') as HTMLElement; return origin.getBoundingClientRect().width >= 100 && origin.getBoundingClientRect().height < 40 }))
+          checkState(check, await captureState(app, `confirm-sheet-long-provider-name-${slug}-${scheme}`, {
+            expected,
+            action: `Put the same confirmation to the page in ${what}.`,
+            audit: { pages: [narrowSheet], verticalScroll: 'forbid' },
+            ignore: [FIXTURE_ADDRESS]
+          }))
           await finishConfirm(app, again)
           check(`the sheet and its wash are gone in ${what}`, await waitFor(async () => !(await popoverShown(app, 'overlay=confirm-sheet')) && !(await popoverShown(app, 'overlay=confirm-cover'))))
           if (panel) {
