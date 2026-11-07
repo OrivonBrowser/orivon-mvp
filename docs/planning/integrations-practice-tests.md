@@ -6996,3 +6996,30 @@ PT-IXF-09e-1  A warning from the second provider stays on a row while the first 
   Evidence:  A screenshot of the row at steps 1, 2 and 3 and of the Health cards at step 4 in each theme on each system, and the tooltip of the row at steps 2 and 3
   Status:    open
 ````
+### FX-112 An EthFS series takes its nonces through the door a site's transaction uses, so it never signs at a nonce a payment holds and a payment never signs at one of its
+
+````
+PT-FX-112-1  An upload asked while a payment from the same Account is pending waits and ends with the earlier-transaction words, and a payment begun while a signed series is being sent waits for it, on Windows and macOS
+  Added:     2026-11-07, FX-112, branch wip/int-FX-112
+  Check:     That pressing Upload on the EthFS site while a payment from the Account the site signs from is signed and not in a block ends with the words of an earlier transaction in the way and no sheet; that once the payment is in a block an upload shows one sheet and, after Sign all, a payment begun from the Account while the series is being sent waits and says why instead of being signed at one of the series' nonces; and that an upload turned down on the sheet leaves nothing held, so a payment begun right after it goes on at once.
+  Why here:  The unit tests model the node and the clock; only a real execution server, with a fee low enough to keep a payment pending for minutes, shows the two real clients of the Account (the payment and the series) taking nonces one after the other, the words the person reads on the page and in the payment panel, and that a refused sheet leaves the address free in a real window on each system.
+  Setup:     The build and test page of PT-IXF-13c-1 on a Windows and a macOS computer, with a Sepolia execution server as the Ethereum node, a funded throwaway Account that is both the Account the site signs from and the Account payments are made from, and a way to keep a transaction pending for some minutes (a fee cap just under the network's current base fee, or a congested hour).
+  Steps:     1. Start a direct transfer of a small amount of Ether from the Account to another address of the test set with a low fee, confirm it and leave it pending. 2. Open Upload on the EthFS site, pick a 60,000-byte file and press Upload; read the page. 3. Wait until the payment is in a block, press Upload again and press Reject on the sheet; then start a second direct transfer from the Account and read its nonce on the explorer once it is mined. 4. Press Upload again and Sign all, and as soon as the page shows the first transaction sent start a third direct transfer from the Account; read the payment panel and the page. 5. Wait until the series is done and the third payment has gone on; read the nonces of everything on a Sepolia explorer.
+  Expected:  Step 2: no sheet opens, and the page says an earlier transaction from the account has not gone through yet and to try again once it is in a block. Step 3: the sheet opens; after Reject the second transfer goes on at once and is mined at the nonce after the first payment's. Step 4: one sheet, then the third transfer waits, with the panel naming a transaction of a site that is not told over, until the series' transactions are in blocks. Step 5: the series ends done; the explorer lists the first payment, the second payment, the series' transactions and the third payment with consecutive nonces and no nonce used twice.
+  Failure:   A sheet at step 2: the series was signed at the nonce of the pending payment. The second transfer waiting or taking a later nonce at step 3: the rejected series kept a nonce held or taken. The third transfer mined between two transactions of the series, or one of them failing with a nonce too low or a replacement underpriced: a payment was signed at a nonce the series still held.
+  Evidence:  Screenshots of the page at steps 2 and 5 and of the payment panel at step 4 on each system, and the explorer's list of the Account's transactions with their nonces
+  Status:    open
+````
+
+````
+PT-FX-112-2  A series that stops partway leaves the next payment the first nonce that was not sent, with no gap, on Windows and macOS
+  Added:     2026-11-07, FX-112, branch wip/int-FX-112
+  Check:     That after Stop sending on a series of several transactions, once the transaction that was out is mined, a payment from the Account is signed at the nonce right after it and is mined, so no later nonce of the stopped series was left held or taken.
+  Why here:  The unit tests tell the door each send by hand; only a real node shows that the nonce of a transaction the browser never sent is free again for the next payment, and that a real payment at it is mined without waiting for a nonce below it.
+  Setup:     The build, test page and Account of PT-FX-112-1, with a file large enough for a series of at least four transactions (about 120,000 bytes).
+  Steps:     1. Press Upload and Sign all. 2. Press Stop sending as soon as the first transaction is shown sent. 3. Wait until the page reads Cancelled. 4. Start a direct transfer from the Account and confirm it. 5. Read the nonces on a Sepolia explorer after the transfer is mined.
+  Expected:  Step 3: the page reads "Cancelled: 1 of N transactions mined". Step 4: the transfer is signed without waiting. Step 5: the explorer lists the first transaction of the series and then the transfer with the next nonce, and no transaction is pending.
+  Failure:   The transfer waiting for minutes at step 4: a nonce of the stopped series was left held. The transfer stuck pending at step 5 with the explorer showing a gap: a nonce was left taken that nothing would send.
+  Evidence:  Screenshots of the page at step 3 and the explorer's list of the Account's transactions with their nonces, on each system
+  Status:    open
+````

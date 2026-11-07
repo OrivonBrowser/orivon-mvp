@@ -38,6 +38,8 @@ export interface PlacedTransaction {
   readonly args: readonly unknown[]
   /** Rows the sheet shows besides what the Crypto read from the bytes. */
   readonly rows: readonly ConfirmRow[]
+  /** Whether the nonce is one an earlier transaction of the address, not in a block yet, already uses. */
+  readonly replaces: boolean
   /** The signature was made and the bytes (`raw`, when the answer was a signed transaction) are on their way to the person's page: the address stays held until the send is told or a block has the nonce. */
   readonly signed: (raw?: Uint8Array) => void
   /** The call ended with no signature, or with bytes nobody will send: the address is let go and no nonce stays taken. */
@@ -59,7 +61,7 @@ const seconds = (ms: number): string => String(Math.round(ms / 1000))
  */
 export async function placeTransaction (
   deps: SiteTransactionDeps,
-  job: { readonly session: Session, readonly context: ProviderContext, readonly net: EthNetCall, readonly args: readonly unknown[] }
+  job: { readonly session: Session, readonly context: ProviderContext, readonly net: EthNetCall, readonly args: readonly unknown[], readonly sendsLater?: true }
 ): Promise<PlacedTransaction | undefined> {
   const { session, context, net } = job
   if (session.parties.caller === PAYMENTS_PRINCIPAL && session.parties.internal === true) return undefined
@@ -101,6 +103,7 @@ export async function placeTransaction (
       origin: rootOf(session.parties),
       address: session.text,
       ...(named === undefined ? {} : { given: named }),
+      ...(job.sendsLater === true ? { sendsLater: true as const } : {}),
       latest: async () => await asked('the count of the address', 'getTransactionCount', [session.text, 'latest'], (value) => value >= 0),
       signal: AbortSignal.any([context.signal, impatient.signal]),
       waiting: (on, by) => {
@@ -120,6 +123,7 @@ export async function placeTransaction (
     return {
       args: named === undefined ? [{ ...transaction, nonce: claim.nonce }] : job.args,
       rows: [...claim.ahead > 0 ? [GOES_AFTER] : [], ...claim.replaces ? [REPLACES] : []],
+      replaces: claim.replaces,
       signed: claim.signed,
       unsigned: claim.unsigned
     }

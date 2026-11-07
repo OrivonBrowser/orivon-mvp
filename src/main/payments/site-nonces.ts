@@ -36,6 +36,8 @@ interface Placed {
   signed: boolean
   /** Whether its send was told to have been taken by the network. */
   sent: boolean
+  /** Whether the caller signs it to send it later and has not told how that send ended: the node cannot know it yet, and it is held until the send is told. */
+  later: boolean
   /** Whether its nonce was the free one when it was placed, which a payment would have taken; a named nonce above it may sit behind a gap. */
   readonly atFree: boolean
   /** The hash of the signed bytes, when the answer was a transaction that could be read. */
@@ -100,6 +102,15 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
   /** The id of the newest signed transaction placed at the nonce of `slot`, which is the one the ledger names its hold by. */
   const newestTxid = (slot: Slot): string | undefined => [...slot.entries].reverse().find((entry) => entry.txid !== undefined)?.txid
 
+  /** Forgets the oldest slot that waits for no send to be told: a slot of a series is the series', and forgetting one would leave its nonce held by nothing that can end it. */
+  function shed (): void {
+    for (const [id, slot] of holders) {
+      if (slot.entries.some((entry) => entry.later)) continue
+      holders.delete(id)
+      return
+    }
+  }
+
   /** Gives the ledger the hold of `slot` as its transactions ask for it: the longest, with the newest signed transaction's id. */
   function holdSlot (slot: Slot): void {
     if (whose(slot) === 'other') {
@@ -108,7 +119,7 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
     }
     const until = Math.max(...slot.entries.map((entry) => entry.until))
     const txid = newestTxid(slot)
-    if (holders.size >= MAX_OPEN && !holders.has(idOf(slot.key, slot.nonce))) holders.delete(holders.keys().next().value as string)
+    if (holders.size >= MAX_OPEN && !holders.has(idOf(slot.key, slot.nonce))) shed()
     holders.set(idOf(slot.key, slot.nonce), slot)
     // Once every transaction placed at the nonce was sent, payments go on behind them: the hold only tracks them, so no leg behind is called stuck at a nonce the network has.
     nonces.hold(slot.key, slot.nonce, until, { settled: slot.settled, ...txid === undefined ? {} : { txid }, ...slot.entries.every((entry) => entry.sent) ? { passive: true } : {} })
@@ -134,7 +145,7 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
     const newest = slot.entries[slot.entries.length - 1] as Placed
     if (await options.reads(newest.origin).transactionCount(slot.address, signal) > slot.nonce) return 'mined'
     for (const entry of slot.entries) {
-      if (!entry.signed) return 'held'
+      if (!entry.signed || entry.later) return 'held'
       if (entry.txid !== undefined && await options.reads(entry.origin).isKnown(entry.txid, signal)) return 'held'
       if (nonces.now() - entry.since < UNCONFIRMED_HOLD_MS) return 'held'
     }
@@ -167,14 +178,14 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
   }
 
   /** Puts a transaction that is to be signed at `nonce` among the ones this door holds the address for, after the ones it already holds there. */
-  function enter (key: string, request: Pick<SiteNonceRequest, 'address' | 'origin'>, nonce: number, atFree: boolean): { readonly slot: Slot, readonly entry: Placed } {
+  function enter (key: string, request: Pick<SiteNonceRequest, 'address' | 'origin' | 'sendsLater'>, nonce: number, atFree: boolean): { readonly slot: Slot, readonly entry: Placed } {
     const held = holders.get(idOf(key, nonce))
     // A nonce the ledger no longer holds for this door (the person let it go, or it ran out) took the door's earlier transactions at it with it.
     const slot: Slot = held !== undefined && whose(held) === 'ours'
       ? held
       : { key, address: request.address, nonce, entries: [], failing: false, settled: async (signal) => await settle(slot, signal) }
     dropExpired(slot)
-    const entry: Placed = { origin: request.origin, signed: false, sent: false, atFree, txid: undefined, since: nonces.now(), until: nonces.now() + UNCONFIRMED_HOLD_MS }
+    const entry: Placed = { origin: request.origin, signed: false, sent: false, later: request.sendsLater === true, atFree, txid: undefined, since: nonces.now(), until: nonces.now() + UNCONFIRMED_HOLD_MS }
     slot.entries.push(entry)
     holdSlot(slot)
     return { slot, entry }
@@ -247,6 +258,7 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
         if (slot.key !== key) continue
         const entry = slot.entries.find((candidate) => candidate.txid === read.txid)
         if (entry === undefined) continue
+        entry.later = false
         if (outcome === 'unknown') {
           entry.since = nonces.now()
           log(`[payments] a site transaction's send ended with no answer: its nonce is not taken, and its address stays held until a block has it or the node does not know it (${String(UNCONFIRMED_HOLD_MS / 1000)} s)`)
