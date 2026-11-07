@@ -103,8 +103,9 @@ function makeMovable (list: HTMLElement, rows: readonly IntegrationRow[], ctx: P
     enabled: () => true,
     grab: (id) => [id],
     badge: false,
-    onStart: () => { release = ctx.holdRedraws() },
-    onEnd: () => { release?.(); release = null },
+    // From the press, not the first move: a draw between the two would drop the press with the old list.
+    onGrab: () => { release ??= ctx.holdRedraws() },
+    onLetGo: () => { release?.(); release = null },
     drop: ([id], target) => {
       const row = id === undefined ? undefined : byKey.get(id)
       if (row === undefined || target.kind !== 'between') return
