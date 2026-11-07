@@ -14,7 +14,7 @@ after the person said yes to publishing that folder and the announce succeeded.
 | `pinning-setup.ts` | Connect (shape checks, then one request to the service to see whether it takes the token, then keep) and forget; the replies carry a host name or a reason, never the token |
 | `pinning-domain.ts` | What the Settings page may ask: `view`, `connect`, `forget` |
 | `pinning-stats.ts` | What the report and the log say: counts by outcome and fixed words |
-| `release-hook.ts` | How Delete asks the service to let go of the folders a site kept, without importing the service |
+| `release-hook.ts` | How Delete asks the service to let go of the folders a site kept, without importing the service, and the question of which of them another site still keeps |
 | `install-pinning.ts` | Builds the process's service and setup over the profile's credential file and the browser's own routes; the one file here that imports `electron` |
 
 ## What `pinned` means
@@ -41,6 +41,16 @@ goes direct, as the connection check allows only that for plain `http`.
 asked when a site is deleted (for the folders it kept) and `release` when the page stops announcing a folder. `states` is what `published()` reads. A service that
 refuses a `keep` is remembered, in words, until the next ask, so the folder reads `failed` with the service's reason rather than as never asked. Delete reports a
 service it could not ask or that refused, since the copy there stays until the person removes it at the service.
+
+## One copy for every site that published a folder
+
+The service releases by content id, so two sites that published the same folder share one copy, and letting go of it for one would drop it under the other.
+`release` and `releaseMany` therefore take a question, `others`, which says which of the folders some other caller still keeps (pinned in its partition) or still
+announces; the folders it names are not asked of the service and are counted as `kept-for-another` in the report, by number and never by content id. The question
+is asked only once a service is set. When it cannot be answered (a partition would not answer, or the time ran out) no folder is let go of, the outcome is
+`unchecked`, and Delete says the service may still hold a copy. The service itself answers nothing about other sites: the question comes from the verifier
+([`../verifier/copy-holders.ts`](../verifier/copy-holders.ts)) for a Delete, and for a page that stopped announcing through `../announce/pin-after-announce.ts`. A
+copy therefore stays while any other site still has the folder pinned or announced, a site that stopped announcing included, and goes with the last Delete.
 
 **Tied to Electron?** Only `install-pinning.ts`. The rest is durable: it takes a `fetch`, the vault, the log and a clock, so a test hands it fakes or the
 fixture service in `test/apps/pinning-service/`.

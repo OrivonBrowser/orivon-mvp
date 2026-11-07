@@ -11,7 +11,7 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges'])
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -73,6 +73,14 @@ describe('buildDiagnostics', () => {
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, logReads: { ethereum: chain, gnosis: chain } } })
     expect(report.browser.logReads.gnosis).toEqual({ answered: 1, split: 0, tooWide: 0, tooSlow: 0, tooLarge: 0, failed: 0 })
     expect(JSON.stringify(report.browser.logReads)).not.toContain('0xe91d')
+  })
+
+  it('states how the changes of where a name points ended as one count for each outcome, and nothing else', () => {
+    expect(diagnostics.browser.nameChanges).toEqual({ sent: 1, seen: 2, declined: 1, 'not-manager': 1, 'no-resolver': 0, failed: 0, invalid: 0, unjudged: 1, unreachable: 0, wallet: 0, stopped: 0 })
+    const wider = { ...FACTS.browser.nameChanges, name: 'site.eth', value: 'ipns://k51qzi5', transaction: '0x00' }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, nameChanges: wider } })
+    expect(Object.keys(report.browser.nameChanges)).toEqual(['sent', 'seen', 'declined', 'not-manager', 'no-resolver', 'failed', 'invalid', 'unjudged', 'unreachable', 'wallet', 'stopped'])
+    expect(JSON.stringify(report.browser.nameChanges)).not.toContain('site.eth')
   })
 
   it('states each model connection by its kind, how it is paid, its state and the counts of its calls, and nothing that names it', () => {

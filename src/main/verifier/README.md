@@ -311,7 +311,13 @@ when its keys were deleted, and a file that cannot be read set aside as a copy a
 is what the Delete question uses: `count` (the keys over the shared scope and each profile's, never starting the node), `forget` (a `key-delete` in every
 scope, an operation only main can send and a page's call is refused) and the debt. A node that cannot be asked keeps the principal recorded as owed, and
 `payKeyDebtsWhenReady` deletes the keys the next time the node is ready, or starts it once after a delay at launch when something is owed.
-[`forgotten-stats.ts`](forgotten-stats.ts) counts the outcomes in fixed words for `orivon://report` and the log; [`forget-events.ts`](forget-events.ts) tells the
+**A copy at the pinning service is let go of only when no other site relies on it.** One content id is one copy at the person's service, however many sites published the
+folder, so the Delete of a site (and the withdrawal of one that stopped announcing) asks [`copy-holders.ts`](copy-holders.ts) which of the folders it is about to
+release some other caller still keeps or announces, and the service is asked to let go of the rest. The walk lists the pins of each partition of each principal
+that asked the node to keep something (`CodePartitions.keepers`), and the roots it announces while the node announces; the asking principal's own partitions are
+not another caller when they are going together (a site deleted whole), and are when only one profile's storage goes. It stops as soon as every folder is found held,
+asks nothing when no other principal ever kept anything, and answers that it cannot tell, which leaves every copy where it is, when a partition would not answer
+or a minute ran out. [`forgotten-stats.ts`](forgotten-stats.ts) counts the outcomes in fixed words for `orivon://report` and the log; [`forget-events.ts`](forget-events.ts) tells the
 announcer side that something changed or that cached data was cleared, so the hold asks the node again and the answers kept for a caller are forgotten, without
 the announcer importing this directory. [`published-folders.ts`](published-folders.ts) lists, for the Web3sites panel, the folders a site keeps and announces in each
 profile, asking the node only while it already runs; the pinning service is read for those folders in `web3site-data/published-status.ts`.

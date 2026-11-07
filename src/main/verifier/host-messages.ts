@@ -432,6 +432,7 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'ipfs-publish': return isCodeReply(value, (reply) => isPublished(reply['published']))
     case 'ipfs-pins': return isCodeReply(value, (reply) => Array.isArray(reply['pins']) && reply['pins'].length <= MAX_PINS && reply['pins'].every(isPin))
     case 'swarm-forget': return isRecord(value) && isCount(value['removed'])
+    case 'name-forget': return isRecord(value) && isCount(value['forgotten'])
     case 'name-records': return isCodeReply(value, isNameRecordsAnswer)
     case 'name-owner': return isCodeReply(value, isNameOwnerAnswer)
     case 'dnslink-values': return isCodeReply(value, isDnslinkValuesAnswer)

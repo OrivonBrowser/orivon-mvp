@@ -1,6 +1,6 @@
 # `src/main/announce/`: announcing a kept folder, and naming it
 
-**What lives here.** `provide`, `unprovide`, `published`, `keyCreate` and `namePublish` of `IPFS_0_2`'s `publish` and `address` groups (groups
+**What lives here.** `provide`, `unprovide`, `published`, `addresses`, `keyCreate` and `namePublish` of `IPFS_0_2`'s `publish` and `address` groups (groups
 only the browser answers: `../standards/builtin-providers/ipfs-announce.ts` is a core provider, so no installed integration is asked for
 them). A folder a site kept on this computer is announced to the IPFS network from this computer, and a name the site made points at it.
 Announcing cannot be taken back, so the order of the checks is the design, and a step that says no ends the call with nothing announced.
@@ -32,8 +32,10 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
 4. The person's yes, on a sheet the browser draws (`yes-sheet.ts`): the site in the panel's header, the folder in its short form, where it will
    be reachable, that it cannot be taken back, a link to the sealed preview of exactly that folder, and the buttons Not now (in focus) and
    Publish. Not now is the verdict `declined`. The answer is kept for that caller and that content id, so the same bytes are not asked about
-   twice; `unprovide` forgets it, so announcing again is a new question. Publish anyway on the check's own sheet is that yes, and no second
-   sheet follows, unless the person has a pinning service set: that sheet did not name it, so the sheet that does follows. With a service set the
+   twice; `unprovide` forgets it, so announcing again is a new question. Publish anyway on the check's own sheet is not that yes: the check's sheet
+   serves every network and does not say what an announce does (the relay, the pinning service, that it cannot be taken back), so the announce sheet
+   follows it, always, unless the person already said yes for that caller and folder; Publish anyway only settles the check, and Not now on the announce
+   sheet announces nothing. With a service set the
    sheet names it, says it keeps a copy of everything in the folder and that the person pays it. A yes given on a sheet that named a service also
    covers announcing with none, and a yes given on one that named none does not cover a service. Two calls for one folder raise one sheet. `ASK_BEFORE_ANNOUNCE` is the named constant that turns the sheet off in a test;
    it is on.
@@ -49,7 +51,9 @@ node under the caller's key scope, the same key every time for a label. `publish
 is announced or named, whether a relay is set and whether the node can be reached by peers, and for each folder what the pinning service holds of it
 (`pin`: none, queued, pinning, pinned, failed or unknown, with a reason in words), read at most once every few seconds per folder and never naming the
 service. `namePublish` does not ask the service and its sheet promises no copy. `unprovide` asks the service to let go of a folder only when the node
-confirmed this caller announced it, so a page cannot make the service drop a content id it never announced.
+confirmed this caller announced it, so a page cannot make the service drop a content id it never announced. `addresses()` is for the browser's own
+use, never a page's: the `ipns://` of each key the caller made and the `ipfs://` of each folder it announced, so a change of where a name
+points can say whether the new value was published here (`../names/`); it is not counted in the report.
 
 ## Where the keys are
 

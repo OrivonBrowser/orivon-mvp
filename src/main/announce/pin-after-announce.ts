@@ -3,8 +3,19 @@
 // service that cannot be asked is a state the page reads, not an error. Durable: the service comes in.
 
 import type { PinReading, PinningService } from '../pinning/pinning-service.js'
+import type { ReleaseOutcome } from '../pinning/pinning-stats.js'
 
-export type PinningSide = Pick<PinningService, 'name' | 'keep' | 'release' | 'states'>
+/** Who stopped announcing a folder: the caller, the origin its partition follows and the tab it ran in. */
+export interface Withdrawer {
+  readonly caller: string
+  readonly origin: string | undefined
+  readonly sender: number | undefined
+}
+
+export interface PinningSide extends Pick<PinningService, 'name' | 'keep' | 'states'> {
+  /** Asks the service to let go of `cid` after `who` stopped announcing it, unless another caller still keeps or announces it. */
+  readonly release: (cid: string, who: Withdrawer, signal?: AbortSignal) => Promise<ReleaseOutcome>
+}
 
 export const UNREADABLE_WORDS = 'the pinning service could not be read'
 
@@ -22,11 +33,11 @@ export async function keepAfterAnnounce (pinning: PinningSide | undefined, asked
   }
 }
 
-/** Asks the service to let `cid` go, after the page stopped announcing it. */
-export async function releaseAfterWithdraw (pinning: PinningSide | undefined, cid: string, signal: AbortSignal | undefined): Promise<void> {
+/** Asks the service to let `cid` go, after `who` stopped announcing it; the service keeps the copy while another caller still keeps or announces the folder. */
+export async function releaseAfterWithdraw (pinning: PinningSide | undefined, cid: string, who: Withdrawer, signal: AbortSignal | undefined): Promise<void> {
   if (pinning === undefined) return
   try {
-    await pinning.release(cid, signal)
+    await pinning.release(cid, who, signal)
   } catch (error) {
     console.error('[ipfs-announce] asking the pinning service to let a folder go failed:', error)
   }
