@@ -6735,21 +6735,21 @@ PT-IXF-20-1  A sign-in whose last clause grants a key reads whole on the sheet, 
   Why here:  The end-to-end spec reads the rows from the sheet's page in a virtual display; only a real window on each system shows the strip scrolling under the system's own fonts and scrollbars, the wheel reaching the rows, and the two buttons staying put.
   Setup:     A real build of this branch on a Windows and a macOS computer with a fresh profile and the built-in Account; the window made as short as it goes; a file signin.html served at http://localhost:8123 by any static server (for example npx serve -l 8123 in its folder) whose button calls window.ethereum.request with personal_sign for the account eth_requestAccounts returned and the hex of this message: the line "localhost:8123 wants you to sign in with your Ethereum account:", the account, a blank line, a statement of about 700 characters ending "I also give the key 0xAbCd1234 full control of this account.", a blank line, "URI: https://other.example/login", "Version: 1", "Chain ID: 1", a nonce of eight letters and digits, an "Issued At:" time, and "Resources:" followed by twelve lines "- https://files<n>.other.example/v1".
   Steps:     1. Open http://localhost:8123/signin.html, press the button and allow the site to connect. 2. Read the sheet that asks to sign: its pill, its chips and its rows. 3. Turn the mouse wheel over the rows down to the last resource. 4. Look at the two buttons. 5. Press Reject.
-  Expected:  Step 2: a High risk pill; a chip "The address it is for is not on the site it names"; in the box "From the request" the rows Site, Account, URI "https://other.example/login" and Statement, the statement whole and ending "full control of this account." with no "..." in it. Step 3: the rows move inside the strip and the last, "Resource 12", comes into view whole; the headline and the pill stay where they were. Step 4: Reject and Sign (press twice) are in view at the foot of the sheet. Step 5: the page's request fails with code 4001 and no signature is made.
+  Expected:  Step 2: a High risk pill; a chip "The address it is for is not on the site it names"; in the box "From the request" the rows Site, Account, URI "https://other.example/login" and Statement, the statement whole and ending "full control of this account." with no "..." in it. Step 3: the rows move inside the strip and the last, "Resource 12", comes into view whole; the headline, the pill and the chips stay where they were. Step 4: Reject and Sign (press twice) are in view at the foot of the sheet. Step 5: the page's request fails with code 4001 and no signature is made.
   Failure:   A statement that ends in "...": it was cut. No URI row, or a resource missing, or a resource shown as a count: the sheet hides what it grants. Rows with no way to reach them, or the buttons out of view: what a page sends moved them.
   Evidence:  A screenshot of the sheet before and after step 3 on each system
   Status:    open
 ````
 
 ````
-PT-IXF-20-2  A sign-in with a part too long to show whole says so and is rated Severe, on Windows and macOS
+PT-IXF-20-2  A sign-in with a very long statement is shown whole, and its buttons stay in reach, on Windows and macOS
   Added:     2026-11-07, IXF-20, branch wip/int-IXF-20
-  Check:     That a sign-in whose statement is longer than the sheet shows whole is not drawn as an ordinary one: the cut is shown, a chip says part of it is too long, the pill reads Severe and the accepting button asks for two presses.
-  Why here:  The unit tests and the end-to-end spec check the words and the rating; only a real window on each system shows that the cut, the red pill and the two-press button are what a person sees.
-  Setup:     The setup of PT-IXF-20-1, with the statement made about 1,700 characters long and the URI on localhost:8123.
-  Steps:     1. Open the page, press the button and allow the site to connect. 2. Read the sheet: its pill, its chips, the Statement row and the accepting button. 3. Press Reject.
-  Expected:  Step 2: a Severe pill; a chip "Part of it is too long to show in full"; a Statement row that ends in "..." inside its closing quote; the accepting button reads "Sign (press twice)". Step 3: the page's request fails with code 4001.
-  Failure:   A Medium or High pill, or no chip, or a Statement row that ends without "...": a part was left out without saying so.
-  Evidence:  A screenshot of the sheet on each system
+  Check:     That a sign-in whose statement is tens of thousands of characters long and ends with the clause that grants a key shows that clause on the sheet, with no "..." and no chip, and that the sheet is still answered with its two buttons.
+  Why here:  The unit tests and the end-to-end spec check the rows; only a real window on each system shows that a very long wrapped row scrolls under the system's own scrollbar and keeps the buttons in view.
+  Setup:     The setup of PT-IXF-20-1, with the statement made about 60,000 characters long (a short sentence repeated, ending "I also give the key 0xAbCd1234 full control of this account.") and the URI on localhost:8123.
+  Steps:     1. Open the page, press the button and allow the site to connect. 2. Read the sheet: its pill, its chips and the Statement row. 3. Turn the mouse wheel over the rows down to the end of the statement. 4. Press Reject.
+  Expected:  Step 2: a Medium pill and no chips. Step 3: the statement scrolls to its end, which reads "full control of this account." inside its closing quote with no "..." anywhere; Reject and Sign (press twice) stay in view. Step 4: the page's request fails with code 4001.
+  Failure:   A Statement row that ends in "..." or a chip saying part of it is too long: the end of the statement is hidden. Buttons out of view: what a page sends moved them.
+  Evidence:  A screenshot of the sheet at the start and at the end of the statement on each system
   Status:    open
 ````

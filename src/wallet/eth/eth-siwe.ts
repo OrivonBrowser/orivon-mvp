@@ -1,7 +1,7 @@
 // Reads a Sign-In with Ethereum message (EIP-4361). A text that follows the message grammar line for line is a
 // sign-in; any other text is an ordinary message, never a half-read sign-in.
 import { chainName } from './eth-known.js'
-import { clip, quoted } from './eth-facts.js'
+import { clip, MAX_DRAWN, quoted } from './eth-facts.js'
 import type { EthReading, FactRow } from './eth-facts.js'
 
 export interface SignIn {
@@ -12,6 +12,7 @@ export interface SignIn {
   readonly uri: string
   readonly chainId: bigint
   readonly expirationTime: string | null
+  readonly notBefore: string | null
   readonly requestId: string | null
   readonly resources: readonly string[]
 }
@@ -23,11 +24,8 @@ const NONCE = /^[A-Za-z0-9]{8,64}$/
 const TIME = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]{5,16}(?:Z|[+-][0-9]{2}:[0-9]{2})$/
 export const MAX_RESOURCES = 64
 
-/**
- * The most of each part of a sign-in the sheet shows whole, in the characters it draws. A part past its bound is cut with the cut shown, the
- * sheet says it was not shown whole and the request is rated at the top: nothing a message holds is left out without the person being told.
- */
-export const SIGN_IN_BOUNDS = { site: 300, statement: 1500, uri: 300, requestId: 300, resource: 600 } as const
+/** The most of each part of a sign-in the sheet draws, each `MAX_DRAWN`: past it a part is cut with the cut shown and the request is rated at the top. */
+export const SIGN_IN_BOUNDS = { site: MAX_DRAWN, statement: MAX_DRAWN, uri: MAX_DRAWN, requestId: MAX_DRAWN, resource: MAX_DRAWN } as const
 
 const WARN_TOO_LONG = 'Part of it is too long to show in full'
 const WARN_OTHER_SITE = 'The address it is for is not on the site it names'
@@ -68,7 +66,7 @@ export function parseSignIn (text: string): SignIn | null {
     while (rest[0]?.startsWith('- ') === true && resources.length <= MAX_RESOURCES) resources.push((rest.shift() as string).slice(2))
   }
   if (rest.length > 0 || resources.length > MAX_RESOURCES) return null
-  return { scheme: header[1] ?? null, domain: header[2] as string, address, statement, uri, chainId: BigInt(chain), expirationTime: expiry, requestId, resources }
+  return { scheme: header[1] ?? null, domain: header[2] as string, address, statement, uri, chainId: BigInt(chain), expirationTime: expiry, notBefore, requestId, resources }
 }
 
 /**
@@ -104,6 +102,7 @@ export function signInReading (signIn: SignIn): EthReading {
   const rows: FactRow[] = [{ label: 'Site', value: whole(where, SIGN_IN_BOUNDS.site) }, { label: 'Account', value: signIn.address }, { label: 'Network', value: chainName(signIn.chainId) }]
   rows.push({ label: 'URI', value: whole(signIn.uri, SIGN_IN_BOUNDS.uri) })
   if (signIn.expirationTime !== null) rows.push({ label: 'Expires', value: signIn.expirationTime })
+  if (signIn.notBefore !== null) rows.push({ label: 'Valid from', value: signIn.notBefore })
   if (signIn.requestId !== null) rows.push({ label: 'Request ID', value: whole(signIn.requestId, SIGN_IN_BOUNDS.requestId) })
   if (signIn.statement !== null) rows.push({ label: 'Statement', value: whole(signIn.statement, SIGN_IN_BOUNDS.statement) })
   signIn.resources.forEach((resource, at) => {

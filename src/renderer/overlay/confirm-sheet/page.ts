@@ -78,8 +78,9 @@ function factsStrip (view: ConfirmView): HTMLElement {
       h('div', { className: 'cs-headline-row' }, h('h1', { className: 'cs-headline', id: 'cs-headline' }, view.facts.headline), risk),
       view.unprotected === true ? unprotectedNote() : null,
       view.facts.chips.length === 0 ? null : h('ul', { className: 'cs-chips' }, ...view.facts.chips.map((chip) => h('li', { className: `cs-chip ${chip.kind}` }, chip.kind === 'danger' ? stopIcon() : null, chip.text))),
-      shellRows.length === 0 ? null : rowList(shellRows, 'cs-rows'),
-      payloadRows.length === 0 ? null : h('div', { className: 'cs-payload' }, h('p', { className: 'cs-payload-caption' }, 'From the request'), rowList(payloadRows, 'cs-rows cs-payload-rows'))))
+      shellRows.length === 0 && payloadRows.length === 0 ? null : h('div', { className: 'cs-facts-scroll' },
+        shellRows.length === 0 ? null : rowList(shellRows, 'cs-rows'),
+        payloadRows.length === 0 ? null : h('div', { className: 'cs-payload' }, h('p', { className: 'cs-payload-caption' }, 'From the request'), rowList(payloadRows, 'cs-rows cs-payload-rows')))))
   strip.dataset['risk'] = view.risk
   return strip
 }

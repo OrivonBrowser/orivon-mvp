@@ -204,12 +204,12 @@ function signInMessage (host: string, parts: { readonly statement: string, reado
 }
 
 /** Where the rows of the facts strip stand in the sheet's page, and whether its buttons stand in the page. */
-async function reachOfSheet (sheet: Page, lastRow: string): Promise<{ scrolls: boolean, overflowY: string, lastWithin: boolean, buttonsInPage: boolean }> {
+async function reachOfSheet (sheet: Page, lastRow: string): Promise<{ scrolls: boolean, overflowY: string, lastWithin: boolean, buttonsInPage: boolean, pillInView: boolean }> {
   return await sheet.evaluate((label) => {
-    const main = document.querySelector<HTMLElement>('.cs-facts-main')
+    const main = document.querySelector<HTMLElement>('.cs-facts-scroll')
     const rows = Array.from(document.querySelectorAll<HTMLElement>('.cs-payload-rows dt'))
     const last = rows.find((dt) => dt.textContent === label)?.nextElementSibling as HTMLElement | undefined
-    if (main === null || last === undefined) return { scrolls: false, overflowY: '', lastWithin: false, buttonsInPage: false }
+    if (main === null || last === undefined) return { scrolls: false, overflowY: '', lastWithin: false, buttonsInPage: false, pillInView: false }
     last.scrollIntoView({ block: 'end' })
     const strip = main.getBoundingClientRect()
     const at = last.getBoundingClientRect()
@@ -218,7 +218,8 @@ async function reachOfSheet (sheet: Page, lastRow: string): Promise<{ scrolls: b
       scrolls: main.scrollHeight > main.clientHeight,
       overflowY: getComputedStyle(main).overflowY,
       lastWithin: at.top >= strip.top - 1 && at.bottom <= strip.bottom + 1,
-      buttonsInPage: buttons.length === 2 && buttons.every((box) => box.top >= 0 && box.bottom <= window.innerHeight && box.height > 0)
+      buttonsInPage: buttons.length === 2 && buttons.every((box) => box.top >= 0 && box.bottom <= window.innerHeight && box.height > 0),
+      pillInView: (() => { const pill = document.querySelector<HTMLElement>('.cs-risk')?.getBoundingClientRect(); return pill !== undefined && pill.top >= 0 && pill.bottom <= window.innerHeight && pill.height > 0 })()
     }
   }, lastRow)
 }
@@ -249,7 +250,7 @@ it('[app:ethereum-sign-in-sheet-shows-what-it-grants] draws the whole statement,
   for (const [at, resource] of resources.entries()) expect(foreign.read.payloadRows, `resource ${(at + 1).toString()}`).toContain(`Resource ${(at + 1).toString()}: "${resource}"`)
   expect(foreign.read.chips).toEqual(['The address it is for is not on the site it names', 'It also gives the site permissions to act for you'])
   expect(foreign.read.risk).toMatch(/high/i)
-  expect(await reachOfSheet(foreign.sheet, `Resource ${resources.length.toString()}`)).toEqual({ scrolls: true, overflowY: 'auto', lastWithin: true, buttonsInPage: true })
+  expect(await reachOfSheet(foreign.sheet, `Resource ${resources.length.toString()}`)).toEqual({ scrolls: true, overflowY: 'auto', lastWithin: true, buttonsInPage: true, pillInView: true })
   await foreign.done()
 
   const calm = await sign(signInMessage(host, { statement: 'Sign in to the shop.', uri: `${where.server.origin}/login` }))
@@ -258,11 +259,13 @@ it('[app:ethereum-sign-in-sheet-shows-what-it-grants] draws the whole statement,
   expect(calm.read.risk).toMatch(/medium/i)
   await calm.done()
 
-  const long = await sign(signInMessage(host, { statement: `${'x'.repeat(1600)}`, uri: `${where.server.origin}/login` }))
-  expect(long.read.chips).toContain('Part of it is too long to show in full')
-  expect(long.read.risk).toMatch(/severe/i)
-  expect(long.read.payloadRows.find((row) => row.startsWith('Statement: '))?.endsWith('..."')).toBe(true)
-  await long.done()
+  const grant = 'I also give 0xAbCd1234 full control of this account.'
+  const hugeStatement = `${'I accept the terms of this service. '.repeat(1700)}${grant}`
+  const huge = await sign(signInMessage(host, { statement: hugeStatement, uri: `${where.server.origin}/login` }))
+  expect(huge.read.chips).toEqual([])
+  expect(huge.read.risk).toMatch(/medium/i)
+  expect(huge.read.payloadRows).toContain(`Statement: "${hugeStatement}"`)
+  await huge.done()
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
 

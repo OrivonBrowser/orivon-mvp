@@ -2,6 +2,7 @@
 // decoder returns. Every piece of text that came from the payload goes through `visible` or `quoted`: a request can
 // carry line breaks, right-to-left overrides and lines that read like the browser's own, and none of that may reach the
 // screen as anything but visible characters.
+import { MAX_MESSAGE_BYTES } from '../sign-payloads/eth.js'
 
 export interface FactRow {
   readonly label: string
@@ -38,10 +39,16 @@ export interface EthReading extends Facts {
 /** The longest line a built-in decoder may return, unless it is registered for more. */
 export const MAX_FACTS_LINE = 500
 /**
- * The longest line the Ethereum decoder may return for a sign-in. A sign-in is read part by part with every part bounded (`SIGN_IN_BOUNDS`), and the
- * line writes a bar twice, so this is room for the bounded parts and never a place a part is cut: a test holds the worst message under it.
+ * The most a message can draw for one part. A message holds at most `MAX_MESSAGE_BYTES` bytes, and a byte is drawn as five characters at
+ * the most (a control byte spelled `\u{1}`; a sign-in with one is not read at all, and the longest a readable one comes to is three), so no part of a message a wallet accepts reaches this: a sign-in is shown whole, and a part past it (only a caller
+ * that skipped the message cap can send one) is cut with the cut shown and the request rated at the top.
  */
-export const MAX_SIGN_IN_LINE = 100_000
+export const MAX_DRAWN = MAX_MESSAGE_BYTES * 5
+/**
+ * The longest line the Ethereum decoder may return for a sign-in: every part drawn whole (at most `MAX_DRAWN` together, since the message cap
+ * bounds them together) and room for the labels, quotes and separators of at most eighty rows. A test holds the worst message under it.
+ */
+export const MAX_SIGN_IN_LINE = MAX_DRAWN + 10_000
 
 const UNSAFE = /[\p{Cc}\p{Cf}\u2028\u2029]/gu
 const SEPARATOR = ' | '

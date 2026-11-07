@@ -74,11 +74,13 @@ warning or the browser's own line. The registry refuses a line over 500 characte
 to both, except for a sign-in.
 
 **A sign-in shows every part of what it signs, whole.** `eth-siwe.ts` writes a row for the site, the account, the network, the URI the
-signature is for, the expiry, the request id, the statement and each resource (one to a row, numbered when there are several), and the
-sheet draws them in the request's own box, where a long statement wraps and the strip scrolls. Each part has a bound (`SIGN_IN_BOUNDS`) and
-a sign-in is a fact-by-fact reading, so its line may run to `MAX_SIGN_IN_LINE`, which the registry takes for `eth-0-1` alone. A part past
-its bound is cut with the cut shown, the sheet says part of it is too long to show in full, and the request is rated Severe: nothing in the
-message is left out without the person being told. A URI that is on no site the message names (another host or port, anything but an
+signature is for, the expiry, the time it becomes valid, the request id, the statement and each resource (one to a row, numbered when there are several), and the
+sheet draws them in the request's own box, where a long statement wraps and the rows scroll under the headline and the pill. Every part
+is shown whole: its bound (`SIGN_IN_BOUNDS`) is `MAX_DRAWN`, five characters for each byte of the longest message a wallet signs
+(`MAX_MESSAGE_BYTES`), so no message it accepts reaches it, and a sign-in is a fact-by-fact reading whose line may run to `MAX_SIGN_IN_LINE`,
+which the registry takes for `eth-0-1` alone. A part past the bound (only a caller that skipped the message cap sends one) is cut with the cut
+shown, the sheet says part of it is too long to show in full, and the request is rated Severe. The nonce, issue time and version are not
+listed: they say nothing a person decides on. A URI that is on no site the message names (another host or port, anything but an
 http or https address with `//` after the scheme, or one that carries white space or a backslash, which a browser and a server read as two
 hosts) draws a warning, and `sign-screening.ts` rates it High as it does a message written for another site, from the same test
 (`signInUriIsOnDomain`); an address on the asking host in another scheme than the site's is rated High with a warning of its own.

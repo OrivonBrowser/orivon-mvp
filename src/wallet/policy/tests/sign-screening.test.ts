@@ -8,7 +8,6 @@ import { BIP84, buildPsbt, MASTER_FINGERPRINT, ownAddress, ownScript, type Spend
 import { ethPayload } from '../../sign-payloads/eth.js'
 import { encodeNostrEvent } from '../../sign-payloads/nostr.js'
 import { encodeDepositWithExpiry } from '../../eth/thorchain-calls.js'
-import { SIGN_IN_BOUNDS } from '../../eth/eth-siwe.js'
 import { screenPayload } from '../sign-screening.js'
 
 const SITE = 'https://app.example'
@@ -183,11 +182,10 @@ describe('an Ethereum message', () => {
     expect(screening).toMatchObject({ risk: 'high', warnings: ['The sign-in is written for a different site than the one asking'] })
   })
 
-  it('rates a sign-in the sheet cannot show whole severe, whether it is written for the asking site or not', () => {
-    const statement = 'x'.repeat(SIGN_IN_BOUNDS.statement + 1)
-    expect(eth(message(signIn('app.example', undefined, { statement })), 'eth-personal-message')).toMatchObject({ risk: 'severe', warnings: [] })
-    expect(eth(message(signIn('evil.example', undefined, { statement })), 'eth-personal-message')).toMatchObject({ risk: 'severe', warnings: ['The sign-in is written for a different site than the one asking'] })
-    expect(eth(message(signIn('app.example', undefined, { resources: [`urn:recap:${'A'.repeat(SIGN_IN_BOUNDS.resource)}`] })), 'eth-personal-message').risk).toBe('severe')
+  it('rates a sign-in too long for a wallet to sign as one the browser cannot read, whether it is written for the asking site or not', () => {
+    const statement = 'x'.repeat(65_537)
+    expect(eth(message(signIn('app.example', undefined, { statement })), 'eth-personal-message')).toMatchObject({ risk: 'severe', warnings: ['The browser cannot read this request'] })
+    expect(eth(message(signIn('evil.example', undefined, { statement })), 'eth-personal-message')).toMatchObject({ risk: 'severe', warnings: ['The browser cannot read this request'] })
   })
 
   it('reads a text that only resembles a sign-in as a message', () => {

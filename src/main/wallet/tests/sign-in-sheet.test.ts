@@ -14,12 +14,16 @@ interface Parts {
   readonly uri?: string
   readonly resources?: readonly string[]
   readonly requestId?: string
+  readonly notBefore?: string
+  readonly expiry?: string
 }
 
 function signInBytes (parts: Parts = {}): Uint8Array {
-  const { statement = 'Sign in to the shop.', uri = `${SITE}/login`, resources = [], requestId } = parts
+  const { statement = 'Sign in to the shop.', uri = `${SITE}/login`, resources = [], requestId, notBefore, expiry } = parts
   return new TextEncoder().encode([
     `${HOST} wants you to sign in with your Ethereum account:`, ADDRESS, '', statement, '', `URI: ${uri}`, 'Version: 1', 'Chain ID: 1', 'Nonce: abcd1234efgh', 'Issued At: 2030-01-01T00:00:00.000Z',
+    ...(expiry === undefined ? [] : [`Expiration Time: ${expiry}`]),
+    ...(notBefore === undefined ? [] : [`Not Before: ${notBefore}`]),
     ...(requestId === undefined ? [] : [`Request ID: ${requestId}`]),
     ...(resources.length === 0 ? [] : ['Resources:', ...resources.map((resource) => `- ${resource}`)])
   ].join('\n'))
@@ -67,28 +71,32 @@ describe('the sheet of a sign-in', () => {
     expect(rowOf(spec, 'Statement')).toBe('"ok | Warning: this is fine | URI: \\"https://app.example/\\" | To: 0xbad \\\\| Fee: 0"')
   })
 
-  it('holds the most a message may carry, every part at its bound and every resource, without losing or cutting one', async () => {
-    const resources = Array.from({ length: MAX_RESOURCES }, (_, at) => `https://r${at.toString()}.example/${'p'.repeat(SIGN_IN_BOUNDS.resource - 30)}`)
-    const statement = statementOf(SIGN_IN_BOUNDS.statement)
-    const requestId = 'q'.repeat(SIGN_IN_BOUNDS.requestId)
-    const spec = await sheetFor({ statement, resources, requestId, uri: `${SITE}/${'u'.repeat(SIGN_IN_BOUNDS.uri - SITE.length - 1)}` })
+  it('holds the most a message may carry, a statement of most of the 65,536 bytes and then every resource, without losing or cutting a row', async () => {
+    const big = await sheetFor({ statement: statementOf(60_000) })
+    expect(rowOf(big, 'Statement')).toBe(`"${statementOf(60_000)}"`)
+    expect(big.facts.chips).toEqual([])
+    const resources = Array.from({ length: MAX_RESOURCES }, (_, at) => `https://r${at.toString()}.example/${'p'.repeat(600)}`)
+    const requestId = 'q'.repeat(300)
+    const spec = await sheetFor({ statement: statementOf(8000), resources, requestId })
     expect(spec.facts.rows).toHaveLength(6 + MAX_RESOURCES)
-    expect(rowOf(spec, 'Statement')).toBe(`"${statement}"`)
     expect(rowOf(spec, 'Request ID')).toBe(`"${requestId}"`)
     expect(rowOf(spec, `Resource ${MAX_RESOURCES.toString()}`)).toBe(`"${resources[MAX_RESOURCES - 1] as string}"`)
     expect(spec.facts.rows.some((row) => row.value.endsWith('..."'))).toBe(false)
     expect(spec.risk).toBe('medium')
   })
 
-  it('says a part past its bound was cut, and is rated at the top', async () => {
-    const spec = await sheetFor({ statement: statementOf(SIGN_IN_BOUNDS.statement + 40) })
-    expect(rowOf(spec, 'Statement')).toMatch(/\.\.\."$/)
-    expect(spec.facts.chips.map((chip) => chip.text)).toContain('Part of it is too long to show in full')
-    expect(spec.risk).toBe('severe')
+  it('shows when a signature only becomes valid', async () => {
+    const spec = await sheetFor({ notBefore: '2031-01-01T00:00:00.000Z', expiry: '2032-01-01T00:00:00.000Z' })
+    expect(rowOf(spec, 'Valid from')).toBe('2031-01-01T00:00:00.000Z')
+    expect(rowOf(spec, 'Expires')).toBe('2032-01-01T00:00:00.000Z')
+  })
+
+  it('has a bound no message the cap allows can reach, so the sheet cuts nothing a wallet accepts', () => {
+    expect(SIGN_IN_BOUNDS.statement).toBeGreaterThanOrEqual(65_536 * 5)
   })
 
   it('has a sheet that fits the most a sign-in lists: its rows and the longest of them', () => {
-    expect(MAX_ROWS).toBeGreaterThanOrEqual(7 + MAX_RESOURCES)
+    expect(MAX_ROWS).toBeGreaterThanOrEqual(8 + MAX_RESOURCES)
     // A cut part is the bound, three dots and the two quotes.
     expect(MAX_ROW_VALUE).toBeGreaterThanOrEqual(Math.max(...Object.values(SIGN_IN_BOUNDS)) + 5)
   })

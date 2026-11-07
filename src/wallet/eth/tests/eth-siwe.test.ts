@@ -3,6 +3,7 @@ import { builtinDecoders } from '../../../main/standards/builtin-decoders.js'
 import { ethPayload } from '../../sign-payloads/eth.js'
 import { decodeEth } from '../eth-decoder.js'
 import { MAX_SIGN_IN_LINE } from '../eth-facts.js'
+import { MAX_MESSAGE_BYTES } from '../../sign-payloads/eth.js'
 import type { EthReading } from '../eth-facts.js'
 import { MAX_RESOURCES, parseSignIn, SIGN_IN_BOUNDS, signInReading, signInUriIsOnDomain } from '../eth-siwe.js'
 import type { SignIn } from '../eth-siwe.js'
@@ -18,16 +19,18 @@ interface Parts {
   readonly statement?: string | null
   readonly uri?: string
   readonly requestId?: string
+  readonly notBefore?: string
   readonly resources?: readonly string[]
 }
 
 function signInText (parts: Parts = {}): string {
-  const { scheme, domain = 'app.example', statement = 'Sign in to Example.', uri = 'https://app.example/login', requestId, resources = [] } = parts
+  const { scheme, domain = 'app.example', statement = 'Sign in to Example.', uri = 'https://app.example/login', requestId, notBefore, resources = [] } = parts
   return [
     `${scheme === undefined ? '' : `${scheme}://`}${domain} wants you to sign in with your Ethereum account:`,
     ADDRESS, '',
     ...(statement === null ? [''] : [statement, '']),
     `URI: ${uri}`, 'Version: 1', 'Chain ID: 1', 'Nonce: 32891756', 'Issued At: 2026-01-01T00:00:00.000Z',
+    ...(notBefore === undefined ? [] : [`Not Before: ${notBefore}`]),
     ...(requestId === undefined ? [] : [`Request ID: ${requestId}`]),
     ...(resources.length === 0 ? [] : ['Resources:', ...resources.map((resource) => `- ${resource}`)])
   ].join('\n')
@@ -152,7 +155,7 @@ describe('the resources of a sign-in', () => {
   })
 
   it('names every resource of the most a message may carry, each whole', () => {
-    const resources = Array.from({ length: MAX_RESOURCES }, (_, at) => `https://r${at.toString()}.example/${'p'.repeat(SIGN_IN_BOUNDS.resource - 30)}`)
+    const resources = Array.from({ length: MAX_RESOURCES }, (_, at) => `https://r${at.toString()}.example/${'p'.repeat(900)}`)
     const reading = readingOf({ resources })
     expect(reading.rows.filter((row) => row.label.startsWith('Resource'))).toHaveLength(MAX_RESOURCES)
     expect(valueOf(reading, `Resource ${MAX_RESOURCES.toString()}`)).toBe(`"${resources[MAX_RESOURCES - 1] as string}"`)
@@ -165,6 +168,11 @@ describe('the resources of a sign-in', () => {
 })
 
 describe('the other things a sign-in signs', () => {
+  it('shows when a signature only becomes valid, and nothing when it has no such time', () => {
+    expect(valueOf(readingOf({ notBefore: '2031-01-01T00:00:00.000Z' }), 'Valid from')).toBe('2031-01-01T00:00:00.000Z')
+    expect(labelsOf(readingOf())).not.toContain('Valid from')
+  })
+
   it('shows the site whole up to its bound and the request id', () => {
     const reading = readingOf({ scheme: 'https', domain: 'app.example', requestId: 'grant-key-7' })
     expect(valueOf(reading, 'Site')).toBe('"https://app.example"')
@@ -191,8 +199,6 @@ describe('the other things a sign-in signs', () => {
 })
 
 describe('the line a sign-in comes to', () => {
-  const bars = (length: number): string => '|'.repeat(length)
-
   it('lets the registered decoder answer a sign-in longer than the 500 characters any other built-in decoder may', () => {
     const outcome = builtinDecoders.decode('eth-0-1', payloadOf({ statement: longStatement(600) }))
     expect(outcome.ok).toBe(true)
@@ -200,23 +206,31 @@ describe('the line a sign-in comes to', () => {
     expect(outcome.ok && outcome.facts).toContain('full control of this account.')
   })
 
-  it('holds every part of the worst message at its bounds, bars and all, without dropping a row or cutting the line', () => {
+  it('holds the worst message the cap allows, every byte part of a format character drawn as \\u{200b} and spread over every part, without dropping a row or cutting the line', () => {
+    const each = Math.floor((MAX_MESSAGE_BYTES - 1500) / ((MAX_RESOURCES + 4) * 3))
+    const control = (length: number): string => '\u200b'.repeat(length)
     const parts: Parts = {
       scheme: 'https',
-      domain: bars(SIGN_IN_BOUNDS.site - 'https://'.length),
-      statement: bars(SIGN_IN_BOUNDS.statement),
-      uri: bars(SIGN_IN_BOUNDS.uri),
-      requestId: bars(SIGN_IN_BOUNDS.requestId),
-      resources: Array.from({ length: MAX_RESOURCES }, () => bars(SIGN_IN_BOUNDS.resource))
+      domain: control(each),
+      statement: control(each),
+      uri: control(each),
+      requestId: control(each),
+      resources: Array.from({ length: MAX_RESOURCES }, () => control(each))
     }
+    expect(payloadOf(parts).length).toBeLessThanOrEqual(MAX_MESSAGE_BYTES + 16)
     const reading = signInReading(signInOf(parts))
     const line = decodeEth(payloadOf(parts)) ?? ''
-    expect(line.length).toBeGreaterThan(2 * MAX_RESOURCES * SIGN_IN_BOUNDS.resource)
+    expect(line.length).toBeGreaterThan(2 * MAX_MESSAGE_BYTES)
     expect(line.length).toBeLessThanOrEqual(MAX_SIGN_IN_LINE)
     expect(line).not.toContain('more facts are not shown')
     expect(line.endsWith('...')).toBe(false)
     expect(reading.rows).toHaveLength(6 + MAX_RESOURCES)
     expect(reading.severe).toBeUndefined()
     expect(builtinDecoders.decode('eth-0-1', payloadOf(parts)).ok).toBe(true)
+  })
+
+  it('has a bound no message the cap allows can reach, whatever it is made of', () => {
+    expect(SIGN_IN_BOUNDS.statement).toBeGreaterThanOrEqual(MAX_MESSAGE_BYTES * 5)
+    expect(MAX_SIGN_IN_LINE).toBeGreaterThan(SIGN_IN_BOUNDS.statement)
   })
 })
