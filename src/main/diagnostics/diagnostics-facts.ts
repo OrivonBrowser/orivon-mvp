@@ -9,6 +9,8 @@ import { newest } from './crash-records.js'
 import type { CrashKind, CrashRecord } from './crash-records.js'
 import type { ProblemNote } from './problem-notes.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
+import { publishingStated, publishScanStated, swarmPublishingStated } from './publishing-stated.js'
+import type { SwarmPublishingReading } from './publishing-stated.js'
 import { webGpuState, x11VulkanReadingOf } from './webgpu-state.js'
 import type { AdapterReading, WebGpuReason, WebGpuStateName } from './webgpu-state.js'
 
@@ -124,22 +126,6 @@ export interface PublishingReading {
   readonly verdicts: Readonly<Record<string, number>>
   /** What the person answered to the sheet that asks for their yes, and the yes kept from before. */
   readonly sheet: Readonly<Record<string, number>>
-}
-
-/** What publishing to Swarm did in this run, as a report states it: counts and fixed words only, never a content id, a reference, a feed's owner or topic, a label or a batch. */
-export interface SwarmPublishingReading {
-  /** Uploads by how each ended: done, paused then done, failed, refused by the check, declined, or no batch. */
-  readonly uploads: Readonly<Record<string, number>>
-  readonly feedCreates: Readonly<Record<string, number>>
-  readonly feedUpdates: Readonly<Record<string, number>>
-  /** The verdicts of the check before publishing by kind, for the uploads that reached it. */
-  readonly verdicts: Readonly<Record<string, number>>
-  /** What the person answered to the sheet that asks for their yes, and the yes kept from before. */
-  readonly sheet: Readonly<Record<string, number>>
-  /** Feed keys by where they stood: sealed by the secret store, kept for this run only, or a record this version cannot read. */
-  readonly keys: Readonly<Record<string, number>>
-  /** Where the index of a feed update came from: kept state, or read back from the network after state was lost. */
-  readonly indexes: Readonly<Record<string, number>>
 }
 
 /** One model connection, as a report states it: kinds, counts and fixed words, never a name, an address, a key or what was asked. */
@@ -332,6 +318,7 @@ export interface DiagnosticsFacts {
   readonly webFetch: WebFetchReading
   readonly publishScan: PublishScanReading
   readonly publishing: PublishingReading
+  /** What publishing to Swarm did, as counts. */
   readonly swarmPublishing: SwarmPublishingReading
   readonly swarmNode: SwarmNodeReading
   readonly crashes: readonly CrashRecord[]
@@ -367,6 +354,7 @@ export interface Diagnostics {
   readonly publishScan: PublishScanReading
   /** What announcing and naming sites did, as counts. */
   readonly publishing: PublishingReading
+  /** What publishing to Swarm did, as counts. */
   /** What publishing to Swarm did, as counts. */
   readonly swarmPublishing: SwarmPublishingReading
   /** The Swarm node's chain and key when the report was made. */
@@ -445,23 +433,6 @@ function groupProcesses (readings: readonly ProcessReading[]): Diagnostics['proc
     groups.set(reading.type, { count: group.count + 1, kb: group.kb + reading.workingSetKb })
   }
   return [...groups].map(([type, { count, kb }]) => ({ type, count, memoryMb: Math.round(kb / 1024) }))
-}
-
-const counted = (record: Readonly<Record<string, number>>): Record<string, number> => Object.fromEntries(Object.entries(record).filter(([, count]) => Number.isFinite(count)))
-
-/** The scan reading, restated field by field: a reader that knows more cannot put it in a report. */
-function publishScanStated ({ scans, files, bytes, clean, blocked, incomplete, notScanned, findings, answers }: PublishScanReading): PublishScanReading {
-  return { scans, files, bytes, clean, blocked, incomplete, notScanned: counted(notScanned), findings: counted(findings), answers: counted(answers) }
-}
-
-/** The publishing reading, restated field by field: a reader that knows more cannot put it in a report. */
-function publishingStated ({ relaySet, announces, withdrawals, keys, names, lists, verdicts, sheet }: PublishingReading): PublishingReading {
-  return { relaySet, announces: counted(announces), withdrawals: counted(withdrawals), keys: counted(keys), names: counted(names), lists: counted(lists), verdicts: counted(verdicts), sheet: counted(sheet) }
-}
-
-/** The Swarm publishing reading, restated field by field: a reader that knows more cannot put it in a report. */
-function swarmPublishingStated ({ uploads, feedCreates, feedUpdates, verdicts, sheet, keys, indexes }: SwarmPublishingReading): SwarmPublishingReading {
-  return { uploads: counted(uploads), feedCreates: counted(feedCreates), feedUpdates: counted(feedUpdates), verdicts: counted(verdicts), sheet: counted(sheet), keys: counted(keys), indexes: counted(indexes) }
 }
 
 /** The agent's fields and no others, so a reader that knows more cannot put it in a report. */

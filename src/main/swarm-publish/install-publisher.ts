@@ -54,11 +54,12 @@ async function keeps (verifier: PublisherInputs['verifier'], call: PublishCall, 
 export function installSwarmPublisher ({ verifier, yes, previews, retirementsOf, folder, privateSession, log = (line) => { console.log(line) } }: PublisherInputs): InstalledPublisher {
   const vault = createCredentialVault({ path: join(folder, 'swarm-feed-keys.json'), storage: privateSession ? SESSION_ONLY_STORAGE : devPasswordStorage() ?? safeStorage })
   const feeds = createFeedKeys(vault)
+  const { endpoint, fetch: loopbackFetch, uploadFetch } = swarmPublishNode
   const stats = new SwarmPublishStats(log)
   const now = (): number => Date.now() + testClockSkewMs()
   const jobs = new UploadJobs({ now, changed: notifySwarmStorageChanged })
   const publisher = createSwarmPublisher({
-    node: createNodeApi({ endpoint: swarmPublishNode.endpoint, fetch: swarmPublishNode.fetch, uploadFetch: swarmPublishNode.uploadFetch }),
+    node: createNodeApi({ endpoint, fetch: loopbackFetch, uploadFetch }),
     nodeReady: async () => nodeUnreadyWords(await swarmPublishNode.ensure()),
     keeps: async (call, cid) => await keeps(verifier, call, cid),
     sourceOf: (call, cid) => hostScanSource(verifier, call.caller, cid, { origin: call.origin, sender: call.sender }),

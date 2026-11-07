@@ -146,18 +146,21 @@ const sizeOf = (bytes: number): string => bytes < 1024 ? `${String(bytes)} bytes
 function uploadRow (upload: UploadView): HTMLElement {
   const files = `${String(upload.files)} ${upload.files === 1 ? 'file' : 'files'}, ${sizeOf(upload.bytes)}`
   return h('li', { className: 'storage-upload' },
-    h('span', { className: `storage-state ${UPLOAD_CLASS[upload.phase]}`, textContent: UPLOAD_STATE[upload.phase] }),
-    h('span', { className: 'muted', textContent: `${upload.site === undefined ? 'A folder' : upload.site}: ${files}. ${upload.words}` }))
+    h('span', null,
+      h('span', { className: `storage-state ${UPLOAD_CLASS[upload.phase]}`, textContent: UPLOAD_STATE[upload.phase] }),
+      ' ',
+      h('span', { className: 'muted storage-upload-site', textContent: upload.site ?? 'A folder' })),
+    h('span', { className: 'muted', textContent: `${files}. ${upload.words}` }))
 }
 
-/** The uploads to Swarm under way and those that just ended. A running one is read again until it ends. */
+/** The uploads to Swarm under way and those that just ended (the row is shown only while there are some). A running one is read again until it ends. */
 export function renderUploads (state: SettingsState): HTMLElement {
   const part = state.part<SwarmStoragePart>('swarmStorage')
   part.shown()
   const view = part.view
   if (view === null) return h('span', { className: 'muted', textContent: 'Checking…' })
   const uploads = view.uploads
-  if (uploads.length === 0) return h('p', { className: 'muted', id: 'storage-uploads', textContent: 'Nothing is being published to Swarm.' })
+  if (uploads.length === 0) return h('span', null)
   const list = h('ul', { className: 'storage-uploads', id: 'storage-uploads' }, ...uploads.map(uploadRow))
   if (uploads.some((upload) => upload.phase === 'sending' || upload.phase === 'paused')) {
     const timer = setInterval(() => { if (!list.isConnected) clearInterval(timer); else void part.recheck() }, UPLOAD_RECHECK_MS)

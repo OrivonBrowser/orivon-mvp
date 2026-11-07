@@ -2,7 +2,7 @@
 // answered, and how the feed keys are kept. Counts and fixed words only: a content id, a reference, a feed's owner or topic, a label or a batch id has
 // no place here, in the log line each outcome writes or in the report.
 
-import type { SwarmPublishingReading } from '../diagnostics/diagnostics-facts.js'
+import type { SwarmPublishingReading } from '../diagnostics/publishing-stated.js'
 
 /** How an upload ended: `paused-then-done` is one that stalled on the network's credit and finished anyway. */
 export const UPLOAD_OUTCOMES = ['done', 'paused-then-done', 'failed', 'gate-refused', 'declined', 'no-batch', 'invalid', 'unavailable', 'stopped'] as const
