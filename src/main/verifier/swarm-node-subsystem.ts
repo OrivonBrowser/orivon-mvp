@@ -15,6 +15,7 @@ import { createNodeChainAnswerer } from './node-chain-answerer.js'
 import { createSwarmStorage } from './swarm-storage.js'
 import { throughRouter, throughServer } from './swarm-storage-chain.js'
 import type { LoopbackFetch } from './swarm-storage-chain.js'
+import { installedPublisher } from '../swarm-publish/installed.js'
 import { createLocalRpcFetch } from '../../protocols/verifier-host/local-rpc-fetch.js'
 import { MAX_UPLOAD_SECONDS } from '../../protocols/swarm-node/upload-clock.js'
 import { createNodeKeySeal } from './swarm-node-key.js'
@@ -82,6 +83,11 @@ export function configureSwarmStorage (options: { changed: () => void }): void {
   storageChanged = options.changed
 }
 
+/** Tells a page showing storage that something it shows moved, such as an upload that began or ended. */
+export function notifySwarmStorageChanged (): void {
+  storageChanged()
+}
+
 /** The node as storage and publishing reach it: a test build that names a stand-in serves it in the node's place. */
 const node = {
   ensure: async (): Promise<SwarmNodeState> => ethTestSeam()?.swarmStorage !== undefined ? STAND_IN : await swarmNode.ensure(),
@@ -115,7 +121,8 @@ export const swarmStorage = createSwarmStorage({
     return await (fixture === undefined ? throughRouter(() => routerOf()) : throughServer(loopback, fixture.rpc))(body)
   },
   gate: broadcastGate,
-  changed: () => { storageChanged() }
+  changed: () => { storageChanged() },
+  uploads: () => installedPublisher()?.jobs.view() ?? []
 })
 
 exposeNodeBroadcast(async (rawHex) => await new Promise((resolve) => {

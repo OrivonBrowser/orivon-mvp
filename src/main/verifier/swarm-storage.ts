@@ -55,6 +55,8 @@ export interface StorageDeps {
   readonly gate: Pick<NodeBroadcastGate, 'open' | 'close'>
   /** The view changed: a page showing it reads it again. */
   readonly changed: () => void
+  /** The uploads the browser is making or has just made; none when nothing publishes. */
+  readonly uploads?: () => readonly UploadView[]
   readonly now?: () => number
   /** Runs `run` after `ms`; returns the way to cancel it. */
   readonly later?: (run: () => void, ms: number) => () => void
@@ -69,6 +71,16 @@ export interface BatchView {
   readonly holds: string
   readonly used: string
   readonly left: string
+}
+
+/** An upload to Swarm as Settings shows it: words and sizes, never a content id, a reference or a batch. */
+export interface UploadView {
+  readonly phase: 'sending' | 'paused' | 'done' | 'failed'
+  readonly words: string
+  /** The site the folder belongs to, when it has one. */
+  readonly site: string | undefined
+  readonly bytes: number
+  readonly files: number
 }
 
 export interface QuoteView {
@@ -92,6 +104,8 @@ export interface StorageView {
   /** When the batch is expected to be usable, in ms since the epoch: the page counts down to it. */
   readonly waitEndsAt?: number
   readonly batches: readonly BatchView[]
+  /** The uploads under way and those that just ended, newest first. */
+  readonly uploads: readonly UploadView[]
 }
 
 export interface StorageReading {
@@ -180,7 +194,8 @@ export function createSwarmStorage (deps: StorageDeps): SwarmStorage {
       phase: phase === 'idle' && boughtAt !== undefined ? 'waiting' : phase,
       ...(problem === undefined ? {} : { problem }),
       ...(boughtAt === undefined ? {} : { waitEndsAt: boughtAt + PROPAGATION_SECONDS * 1000 }),
-      batches: stamps.slice(0, LISTED_BATCHES).map(batchView)
+      batches: stamps.slice(0, LISTED_BATCHES).map(batchView),
+      uploads: deps.uploads?.() ?? []
     }
   }
 

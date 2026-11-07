@@ -16,7 +16,7 @@ import { hostScanSource } from '../publish-scan/host-source.js'
 import type { ScanVerifier } from '../publish-scan/host-source.js'
 import { createCredentialVault } from '../standards/model-providers/credential-vault.js'
 import type { VerifierRequests } from '../verifier/verifier-requests.js'
-import { swarmPublishNode } from '../verifier/swarm-node-subsystem.js'
+import { notifySwarmStorageChanged, swarmPublishNode } from '../verifier/swarm-node-subsystem.js'
 import { createFeedKeys } from './feed-keys.js'
 import { createNodeApi } from './node-api.js'
 import { setInstalledPublisher } from './installed.js'
@@ -56,7 +56,7 @@ export function installSwarmPublisher ({ verifier, yes, previews, retirementsOf,
   const feeds = createFeedKeys(vault)
   const stats = new SwarmPublishStats(log)
   const now = (): number => Date.now() + testClockSkewMs()
-  const jobs = new UploadJobs({ now })
+  const jobs = new UploadJobs({ now, changed: notifySwarmStorageChanged })
   const publisher = createSwarmPublisher({
     node: createNodeApi({ endpoint: swarmPublishNode.endpoint, fetch: swarmPublishNode.fetch, uploadFetch: swarmPublishNode.uploadFetch }),
     nodeReady: async () => nodeUnreadyWords(await swarmPublishNode.ensure()),
