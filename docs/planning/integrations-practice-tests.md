@@ -6848,3 +6848,30 @@ PT-FX-103b-1  A kept record or installed.json row that names no site shows one H
   Evidence:  A screenshot of the card before and after the first press and of Copies kept, the Uses page of A in steps 3 and 7, and the text of the four files, on each system
   Status:    open
 ````
+### IXF-13e An EthFS upload is remembered only once signed, a needs-setup Account says so, and a cancel holds the account exactly as long as a sent transaction can still mine
+
+````
+PT-IXF-13e-1  An upload stopped while its sent transaction is still unmined reads Stopping, keeps Upload off, and ends Cancelled once a real node mines it, on Windows and macOS
+  Added:     2026-11-07, IXF-13e, branch wip/int-IXF-13e
+  Check:     That pressing Stop sending while the first transaction of a series sits in a real node's pool leaves the EthFS page reading Stopping with Upload off, that the account stays held for another upload meanwhile, and that the page reads Cancelled with Upload on again once the transaction is mined; that an upload turned down on the sheet is not listed in Your uploads.
+  Why here:  The end-to-end specs hold the transaction in a modelled node and release it by hand; only a real execution server, with a fee low enough to leave the transaction pending for minutes, shows that the stop does not free the account while the transaction can still mine, and that the next series does not sign the same nonce.
+  Setup:     The build and test page of PT-IXF-13c-1 on a Windows and a macOS computer, with a Sepolia execution server as the Ethereum node and a funded throwaway Account; a way to keep a transaction pending (a fee cap just under the network's current base fee, or a congested hour).
+  Steps:     1. Open Upload, pick a 60,000-byte file, press Upload and press Reject on the sheet. 2. Open Your uploads. 3. Pick the file again, press Upload and Sign all, and press Stop sending as soon as the page shows the first transaction sent. 4. Read the state line and the Upload button. 5. Open Your uploads, then return to Upload, pick another file and press Upload. 6. Wait until the first transaction is mined, then read the page and the Account's transactions on a Sepolia explorer. 7. Press Upload again and Sign all.
+  Expected:  Step 2: nothing is listed. Step 4: the line reads "Stopping: 0 of N transactions mined", with a note that the sent transaction may still be mined, no Stop button, and Upload off. Step 5: the page says storing did not start because the account is busy with another upload, and no sheet opens. Step 6: the line reads "Cancelled: 1 of N transactions mined" and Upload is on; the explorer shows one transaction of the stopped series and nothing else. Step 7: one sheet, and the upload ends done with consecutive nonces after the stopped one's.
+  Failure:   An upload in Your uploads at step 2: a declined upload was remembered. A sheet at step 5, or a transaction at step 7 with the nonce of the stopped one: the account was freed while the transaction could still mine. A page stuck on Stopping after the explorer shows the transaction mined.
+  Evidence:  Screenshots of the state line at steps 4 and 6 and of the busy refusal at step 5 on each system, and the explorer's list of the Account's transactions with their nonces
+  Status:    open
+````
+
+````
+PT-IXF-13e-2  An upload from an Account that needs setup tells the person so on the tab, and the page says storing did not start, on Windows and macOS
+  Added:     2026-11-07, IXF-13e, branch wip/int-IXF-13e
+  Check:     That pressing Upload on the EthFS site, with the Account the site signs from needing setup, shows the wallet's needs-setup notice on the tab before any sheet, and that the page then says storing did not start.
+  Why here:  The unit tests call the wallet with a modelled Account; only a real installed Account whose saved keys cannot be used, in a real window on each system, shows that the notice reaches the person on the tab of the page that asked and is not lost behind the refusal.
+  Setup:     A test build on a Windows and a macOS computer with an installed Account of the test set, whose saved-keys file in the profile folder is replaced by one of a version this build does not know, and the EthFS site open on Upload with a small file picked.
+  Steps:     1. Press Upload. 2. Read the notice on the tab and close it. 3. Read the page. 4. Open orivon://report.
+  Expected:  Step 1: no sheet opens. Step 2: the notice says the Account needs setup and points to the Integrations page. Step 3: the page says storing did not start. Step 4: one entry says an Account that needs setup was asked and refused, naming no site and no path.
+  Failure:   No notice at step 2: the person is left with a page that failed and no reason. A sheet at step 1: a series was signed for an Account that needs setup.
+  Evidence:  A screenshot of the notice and of the page on each system, and the report entry
+  Status:    open
+````

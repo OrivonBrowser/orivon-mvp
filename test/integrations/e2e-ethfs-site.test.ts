@@ -81,6 +81,7 @@ beforeAll(async () => {
   await writeFile(join(folder, 'mysite', 'css', 'app.css'), 'body { margin: 0 }')
   await writeFile(join(folder, 'taken.txt'), 'bytes that are not the snake')
   await writeFile(join(folder, 'rejected.txt'), 'never stored')
+  await writeFile(join(folder, 'stopped\u202egpj.exe'), 'stopped after its first transaction')
   probe = await startProbe()
   await mkdir(join(folder, 'odd'), { recursive: true })
   await writeFile(join(folder, 'odd', 'refresh.html'), `<!doctype html><meta http-equiv="refresh" content="0;url=${probe.origin}/refresh"><link rel="preconnect" href="${probe.origin}"><a href="${probe.origin}/click">go</a><p>kept on Ethereum</p>`)
@@ -258,6 +259,12 @@ it('sends nothing when the person rejects, and does not offer a name another fil
   expect(await textOf('.progress .problem')).toContain('snake.svg is already kept by another file')
   expect(await confirmGone(app)).toBe(true)
   expect(ethfs.sent.length).toBe(before)
+
+  // An upload the person turned down is on the chain nowhere: Your uploads does not list it as one that was stored.
+  await go('#/uploads')
+  await view.waitForSelector('.empty')
+  expect(await textOf('.empty')).toContain('Nothing uploaded from this browser yet')
+  expect(await view.locator('section.upload').count()).toBe(0)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
@@ -308,11 +315,59 @@ it('shows a page kept on chain as its source and sends the frame nowhere, and sp
 
   // A name the manifest lists is shown with its hidden characters spelled out, so it cannot read as another.
   await go('#/uploads')
-  // The newest upload is the first on the list; an upload the person turned down before is listed too, and its tree is ready sooner.
-  await view.waitForSelector('section.upload:first-child .tree', { timeout: 30_000 })
-  const names = await view.locator('section.upload:first-child .node-name').allTextContents()
+  await view.waitForSelector('section.upload .tree', { timeout: 30_000 })
+  // The upload the person turned down earlier in this file is not among them: the one stored is the only entry.
+  expect(await view.locator('section.upload').count()).toBe(1)
+  expect(await textOf('section.upload h2')).toBe('odd/')
+  const names = await view.locator('section.upload .node-name').allTextContents()
   expect(names).toContain('photo\\u{202e}gpj.exe')
   expect(names.join('')).not.toContain('\u202e')
+
+  // A name that arrives by a link or the Open box is spelled out in the title of its page, as it is anywhere else.
+  await go('#/f/invoice%E2%80%AEfdp.exe')
+  await view.waitForFunction(() => (document.querySelector('.page-head h1')?.textContent ?? '').startsWith('invoice'), undefined, { timeout: 30_000 })
+  expect(await textOf('.page-head h1')).toBe('invoice\\u{202e}fdp.exe')
+  expect(await view.locator('.page-head').evaluate((node) => node.textContent ?? '')).not.toContain('\u202e')
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('says a stopped upload is stopping while its sent transaction is still to be mined, keeps Upload off until it is, and lists it as one that was stored', async () => {
+  await go('#/')
+  await view.waitForSelector('#pick-files', { state: 'attached' })
+  await view.setInputFiles('#pick-files', join(folder, 'stopped\u202egpj.exe'))
+  await view.waitForFunction(() => Array.from(document.querySelectorAll('table.addresses tbody td')).some((cell) => (cell.textContent ?? '').startsWith('stopped')), undefined, { timeout: 30_000 })
+  const before = ethfs.sent.length
+  ethfs.hold = true
+  try {
+    await view.click('#upload-send')
+    const sheet = await waitConfirm(app)
+    await pressConfirm(sheet)
+    expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
+    expect(await waitFor(async () => ethfs.sent.length === before + 1, 30_000), 'the first transaction is sent and not mined').toBe(true)
+    await view.waitForSelector('#upload-cancel', { timeout: 30_000 })
+    await view.click('#upload-cancel')
+    await view.waitForSelector('#upload-state[data-state="stopping"]', { timeout: 30_000 })
+    expect(await textOf('#upload-state')).toMatch(/^Stopping: 0 of \d+ transactions mined$/)
+    expect(await textOf('#upload-stopping')).toContain('may still be mined')
+    expect(await view.locator('#upload-cancel').count(), 'there is nothing left to cancel').toBe(0)
+    expect(await view.locator('#upload-send').isDisabled(), 'Upload stays off while the account is held').toBe(true)
+    expect(ethfs.sent.length).toBe(before + 1)
+  } finally {
+    ethfs.hold = false
+  }
+
+  // Once the transaction is mined the account is free again, and the page that followed it says so.
+  await view.waitForSelector('#upload-state[data-state="cancelled"]', { timeout: 60_000 })
+  expect(await textOf('#upload-state')).toMatch(/^Cancelled: 1 of \d+ transactions mined$/)
+  expect(await view.locator('#upload-stopping').count()).toBe(0)
+  await view.waitForFunction(() => document.querySelector('#upload-send') instanceof HTMLButtonElement && !(document.querySelector('#upload-send') as HTMLButtonElement).disabled, undefined, { timeout: 30_000 })
+
+  // The upload was signed and sent, so it is listed, under its name spelled out.
+  await go('#/uploads')
+  await view.waitForSelector('section.upload .tree', { timeout: 30_000 })
+  expect(await view.locator('section.upload').count()).toBe(2)
+  expect(await textOf('section.upload:first-child h2')).toBe('stopped\\u{202e}gpj.exe')
+  expect(await confirmGone(app)).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
@@ -356,4 +411,38 @@ it('keeps Upload off while the progress of a series cannot be read, and on again
   expect(await view.evaluate(`${inView('#upload-unread')}`)).toBeNull()
   await view.waitForFunction(`${inView('#upload-send')}.disabled === false`, undefined, { timeout: 30_000 })
   await view.evaluate('window.stubUpload.host.remove()')
+}, QA_TEST_TIMEOUT_MS)
+
+it('says why storing did not start when the account is busy with another upload, and not that too many calls were made', async () => {
+  await go('#/')
+  await view.waitForSelector('#pick-files', { state: 'attached' })
+  // The real view over a handle the browser refuses with `limit`, as it does an account that has an upload awaiting, sending or stopping.
+  await view.evaluate(`(async () => {
+    const { uploadView } = await import('/views/upload-view.js')
+    const stub = {
+      pointerOf: async () => null,
+      uploadFile: async () => { throw Object.assign(new Error('too many calls'), { code: 'limit' }) },
+      uploadStatus: async () => { throw new Error('no upload was made') }
+    }
+    const host = document.createElement('div')
+    document.body.append(host)
+    uploadView(host, { ethfs: { handle: async () => stub }, inOrivon: true, storage: null, pollMs: 5 })
+    window.busyUpload = { host }
+    const input = host.querySelector('#pick-files')
+    const transfer = new DataTransfer()
+    transfer.items.add(new File(['hello'], 'busy.txt', { type: 'text/plain' }))
+    input.files = transfer.files
+    input.dispatchEvent(new Event('change'))
+  })()`)
+  const inView = (selector: string) => `window.busyUpload.host.querySelector(${JSON.stringify(selector)})`
+  await view.waitForFunction(`${inView('#plan-transactions')} !== null`, undefined, { timeout: 30_000 })
+  await view.waitForFunction(`${inView('#upload-send')}.disabled === false`, undefined, { timeout: 30_000 })
+  await view.evaluate(`${inView('#upload-send')}.click()`)
+  await view.waitForFunction(`${inView('.progress .problem')} !== null`, undefined, { timeout: 30_000 })
+  const said = await view.evaluate<string>(`${inView('.progress .problem')}.textContent`)
+  expect(said).toContain('busy with another upload')
+  expect(said).toContain('stopped')
+  expect(said).not.toContain('too many calls')
+  await view.waitForFunction(`${inView('#upload-send')}.disabled === false`, undefined, { timeout: 30_000 })
+  await view.evaluate('window.busyUpload.host.remove()')
 }, QA_TEST_TIMEOUT_MS)

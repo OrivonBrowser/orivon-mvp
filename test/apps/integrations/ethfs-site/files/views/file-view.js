@@ -5,7 +5,7 @@ import { exampleByPointer } from '../catalog.js'
 import { chainOf } from '../chain.js'
 import { downloadName, kindOf, unwrap } from '../detect.js'
 import { el, fill } from '../dom.js'
-import { bytesLabel } from '../format.js'
+import { bytesLabel, visible } from '../format.js'
 import { describeError } from '../orivon.js'
 import { hexDump, previewDocument } from '../preview.js'
 import { fileHash } from '../router.js'
@@ -31,7 +31,7 @@ export function fileView (root, route, app) {
   const asked = target
   const example = asked.kind === 'pointer' ? exampleByPointer(asked.pointer) : undefined
   fill(head,
-    el('h1', { text: example?.title ?? (asked.kind === 'pointer' ? 'File' : asked.filename) }),
+    el('h1', { text: example?.title ?? (asked.kind === 'pointer' ? 'File' : visible(asked.filename)) }),
     example !== undefined && el('p', { class: 'lede', text: example.why }))
 
   /** @param {string} text @param {boolean} [retry] */

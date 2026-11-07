@@ -218,10 +218,17 @@ it('[app:ethfs-0-1-stores-nothing-the-person-did-not-confirm] sends nothing when
   expect(ethfs.sent.length).toBe(before + 1)
   const cancelled = await runCode(where.server, where.view, CODE, [{ fn: 'uploadCancel', args: [id] }, { fn: 'uploadStatus', args: [id] }, { fn: 'uploadCancel', args: [id] }], { groups: where.groups })
   expect(steps(cancelled).map((step) => step.value === undefined ? step.code : typeof step.value === 'object' ? 'status' : step.value)).toEqual([true, 'status', false])
+  // Stopped, it still has a transaction on its way: it says so, and the account stays held, where no upload is left to cancel.
   const status = valueOf(cancelled, 1)
-  expect(status.state).toBe('cancelled')
+  expect(status.state).toBe('stopping')
   expect(status.steps.map((step: { state: string }) => step.state)).toEqual(['sent', 'skipped'])
+  const stillHeld = await runCode(where.server, where.view, CODE, [{ fn: 'uploadFile', args: ['slow/d.txt', encode('third')] }], { groups: where.groups })
+  expect(steps(stillHeld)[0]).toEqual({ ok: false, code: 'limit' })
+  expect(await confirmGone(app)).toBe(true)
   ethfs.hold = false
+  const ended = await uploadEnded(where, id)
+  expect(ended.state).toBe('cancelled')
+  expect(ended.steps.map((step: { state: string }) => step.state)).toEqual(['mined', 'skipped'])
   expect(ethfs.sent.length).toBe(before + 1)
   expect(await confirmGone(app)).toBe(true)
 }, QA_TEST_TIMEOUT_MS)
