@@ -303,3 +303,28 @@ it('[app:ipfs-code-publish-after-the-persons-yes] answers unavailable and announ
   expect((await reading()).relaySet).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
+
+it('[app:ipfs-code-publish-pauses-with-the-switch] answers unavailable and announces nothing while the person has switched announcing off, keeps what was published, and resumes when it is switched on', async () => {
+  const start = await reading()
+  const { site, view } = await newSite('announce-switch-off')
+  const cid = await keeps(site, view, { 'index.html': '<!doctype html><title>switch</title>' })
+  await setSetting('web3.ipfsKeepAnnounced', false)
+  try {
+    expect(await callOnce(site, view, 'provide', [cid])).toEqual({ ok: false, code: 'unavailable' })
+    expect(await callOnce(site, view, 'keyCreate', ['night-garden'])).toEqual({ ok: false, code: 'unavailable' })
+    expect(await callOnce(site, view, 'namePublish', ['night-garden', cid])).toEqual({ ok: false, code: 'unavailable' })
+    expect(await questionGone(app)).toBe(true)
+    expect(await peerHas(cid)).toBe(false)
+    expect(await callOnce(site, view, 'published')).toMatchObject({ ok: true, value: { relay: 'none', reachable: false, sites: [{ cid, held: 'this-computer', announced: 'no' }] } })
+    const counts = await reading()
+    expect(counts.relaySet).toBe(true)
+    expect(gained(start, counts, 'announces')).toEqual({ paused: 1 })
+    expect(gained(start, counts, 'keys')).toEqual({ paused: 1 })
+    expect(gained(start, counts, 'names')).toEqual({ paused: 1 })
+    expect(JSON.stringify(counts)).not.toMatch(/bafy|bafk|k51|night-garden/)
+  } finally {
+    await setSetting('web3.ipfsKeepAnnounced', true)
+  }
+  expect(await callOnce(site, view, 'published')).toMatchObject({ ok: true, value: { relay: 'set', sites: [{ cid, held: 'this-computer' }] } })
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
