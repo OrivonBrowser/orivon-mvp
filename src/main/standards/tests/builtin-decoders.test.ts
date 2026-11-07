@@ -38,6 +38,23 @@ describe('builtin decoders', () => {
     expect(decoders.decode('ipfs-store', new Uint8Array(262_145))).toEqual({ ok: false, reason: 'invalid' })
   })
 
+  it('lets a decoder registered for a longer line answer it, up to that line and no further, and holds every other decoder to 500', () => {
+    const decoders = createBuiltinDecoders()
+    decoders.register('wide', () => 'x'.repeat(2000), 2000)
+    decoders.register('wider', () => 'x'.repeat(2001), 2000)
+    decoders.register('narrow', () => 'x'.repeat(501))
+    expect(decoders.decode('wide', new Uint8Array())).toEqual({ ok: true, facts: 'x'.repeat(2000) })
+    expect(decoders.decode('wider', new Uint8Array())).toEqual({ ok: false, reason: 'invalid' })
+    expect(decoders.decode('narrow', new Uint8Array())).toEqual({ ok: false, reason: 'invalid' })
+    for (const [at, bad] of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY].entries()) expect(() => { decoders.register(`bad${String(at)}`, () => 'x', bad) }, String(bad)).toThrow('longest line')
+  })
+
+  it('keeps the unsafe-character refusal whatever line a decoder is registered for', () => {
+    const decoders = createBuiltinDecoders()
+    decoders.register('wide', () => `${'x'.repeat(1000)}\u202e`, 2000)
+    expect(decoders.decode('wide', new Uint8Array())).toEqual({ ok: false, reason: 'invalid' })
+  })
+
   it('decodes the IPFS store facts through the process-wide set', () => {
     expect(decodeBuiltin('ipfs-store', Uint8Array.from([1, 0, 0, 0x04, 0xd2]))).toEqual({ ok: true, facts: 'Keep 1.2 kB on this computer (IPFS)' })
   })

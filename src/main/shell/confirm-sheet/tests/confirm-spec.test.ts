@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanConfirmSpec, cleanLine, cleanPanelName, needsTwoPresses, viewOf, type ConfirmSpec } from '../confirm-spec.js'
+import { cleanConfirmSpec, cleanLine, cleanPanelName, MAX_ROW_VALUE, MAX_ROWS, needsTwoPresses, viewOf, type ConfirmSpec } from '../confirm-spec.js'
 import { MAX_EARLIER_LENGTH } from '../payment-body.js'
 
 const SPEC: ConfirmSpec = {
@@ -106,11 +106,18 @@ describe('cleanConfirmSpec', () => {
   })
 
   it('caps rows and chips and drops empty ones', () => {
-    const rows = Array.from({ length: 30 }, (_, index) => ({ label: `Field ${String(index)}`, value: 'v' }))
+    const rows = Array.from({ length: MAX_ROWS + 18 }, (_, index) => ({ label: `Field ${String(index)}`, value: 'v' }))
     const chips = Array.from({ length: 9 }, (_, index) => ({ kind: 'caution' as const, text: `chip ${String(index)}` }))
     const cleaned = cleanConfirmSpec({ ...SPEC, facts: { headline: 'h', rows: [...rows, { label: '', value: '' }], chips: [...chips, { kind: 'danger', text: '\u200B' }] } })
-    expect(cleaned.facts.rows).toHaveLength(12)
+    expect(cleaned.facts.rows).toHaveLength(MAX_ROWS)
     expect(cleaned.facts.chips).toHaveLength(4)
+  })
+
+  it('keeps a long value whole up to the row limit and cuts it past it with the cut shown', () => {
+    const fits = 'w'.repeat(MAX_ROW_VALUE)
+    const rows = cleanConfirmSpec({ ...SPEC, facts: { headline: 'h', rows: [{ label: 'Statement', value: fits, payload: true }, { label: 'More', value: `${fits}w`, payload: true }], chips: [] } }).facts.rows
+    expect(rows[0]?.value).toBe(fits)
+    expect(rows[1]?.value).toBe(`${'w'.repeat(MAX_ROW_VALUE - 3)}...`)
   })
 
   it('reads a risk that is not one of the four as Severe, and so asks for two presses', () => {
@@ -165,6 +172,8 @@ describe('needsTwoPresses and viewOf', () => {
   })
 
   it('hands the page the frame of a panel only when one is given', () => {
+    expect(viewOf('id', SPEC, 'ask')).not.toHaveProperty('room')
+    expect(viewOf('id', SPEC, 'ask', undefined, undefined, undefined, 468).room).toBe(468)
     expect(viewOf('id', SPEC, 'ask')).not.toHaveProperty('panel')
     expect(viewOf('id', SPEC, 'ask', undefined, { name: 'Ledger', top: 200, label: 30, foot: 84, height: 600 }).panel).toEqual({ name: 'Ledger', top: 200, label: 30, foot: 84, height: 600 })
   })

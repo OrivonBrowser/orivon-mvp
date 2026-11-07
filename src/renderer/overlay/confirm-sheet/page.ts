@@ -10,7 +10,7 @@ import type { ConfirmPhase, ConfirmRow, ConfirmView } from '../../../main/shell/
 import type { Overlay, OverlayPage } from '../kit.js'
 import { paymentBody, paymentFoot } from './payment-view.js'
 import type { PaymentActions, PaymentPageState } from './payment-view.js'
-import { againButtonText, askerScoreText, asStrip, confirmButtonText, isConfirmView, operationScoreText, shownByParts, shownByText, stripLine, UNPROTECTED_LINE } from './view.js'
+import { againButtonText, askerScoreText, asStrip, confirmButtonText, isConfirmView, isRoom, operationScoreText, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE } from './view.js'
 import type { StripView } from './view.js'
 import './confirm-sheet.css'
 
@@ -78,8 +78,9 @@ function factsStrip (view: ConfirmView): HTMLElement {
       h('div', { className: 'cs-headline-row' }, h('h1', { className: 'cs-headline', id: 'cs-headline' }, view.facts.headline), risk),
       view.unprotected === true ? unprotectedNote() : null,
       view.facts.chips.length === 0 ? null : h('ul', { className: 'cs-chips' }, ...view.facts.chips.map((chip) => h('li', { className: `cs-chip ${chip.kind}` }, chip.kind === 'danger' ? stopIcon() : null, chip.text))),
-      shellRows.length === 0 ? null : rowList(shellRows, 'cs-rows'),
-      payloadRows.length === 0 ? null : h('div', { className: 'cs-payload' }, h('p', { className: 'cs-payload-caption' }, 'From the request'), rowList(payloadRows, 'cs-rows cs-payload-rows'))))
+      shellRows.length === 0 && payloadRows.length === 0 ? null : h('div', { className: 'cs-facts-scroll' },
+        shellRows.length === 0 ? null : rowList(shellRows, 'cs-rows'),
+        payloadRows.length === 0 ? null : h('div', { className: 'cs-payload' }, h('p', { className: 'cs-payload-caption' }, 'From the request'), rowList(payloadRows, 'cs-rows cs-payload-rows')))))
   strip.dataset['risk'] = view.risk
   return strip
 }
@@ -101,7 +102,7 @@ function panelBody (view: ConfirmView, slot: HTMLElement, strips: HTMLElement): 
 function body (view: ConfirmView): HTMLElement {
   const detail = (label: string, value: string): HTMLElement[] => [h('dt', null, label), h('dd', null, value)]
   const who = view.asker.kind === 'site' ? view.asker.origin : view.asker.label
-  return h('section', { className: 'cs-body', ariaLabel: 'Details' },
+  return h('section', { className: 'cs-body cs-body-details', ariaLabel: 'Details' },
     h('h2', { className: 'cs-body-title' }, 'Details'),
     h('dl', { className: 'cs-details' }, ...detail('Asked by', who), ...(view.onBehalfOf === undefined ? [] : detail('For', view.onBehalfOf)), ...detail('Through', view.code)))
 }
@@ -245,6 +246,13 @@ export const confirmSheetPage: OverlayPage = {
     }
     window.addEventListener('resize', reportFrame)
 
+    /** Bounds the sheet to the room the window leaves it, and marks it tight when that is too little to pin its headline and buttons over scrolling rows. */
+    function bound (room: number): void {
+      root.style.setProperty('--cs-room', `${String(room)}px`)
+      if (room < TIGHT_ROOM_PX && root.dataset['panel'] === undefined) root.dataset['tight'] = ''
+      else delete root.dataset['tight']
+    }
+
     /** Draws the sheet for the person; the report that it is on screen and the focus are `draw`'s. */
     function paint (view: ConfirmView): void {
       const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset['key'] : undefined
@@ -258,7 +266,9 @@ export const confirmSheetPage: OverlayPage = {
       root.className = 'cs'
       root.dataset['phase'] = view.phase
       delete root.dataset['panel']
+      delete root.dataset['tight']
       root.removeAttribute('style')
+      if (view.room !== undefined) bound(view.room)
       root.setAttribute('aria-labelledby', 'cs-headline')
       const panel = view.body.kind === 'integration' ? view.panel : undefined
       const setup = view.setup === true
@@ -320,6 +330,14 @@ export const confirmSheetPage: OverlayPage = {
         button.textContent = againButtonText(showing)
         clearTimeout(againTimer)
         againTimer = setTimeout(restoreConfirm, ms)
+      }
+      if (type === 'room') {
+        // The window changed size: the sheet is bounded to the room it leaves, and only its rows scroll. (The sheet with a panel has a height of its own, which the variable does not touch.)
+        const { id, room } = event as { id?: unknown, room?: unknown }
+        if (id === showing.id && isRoom(room)) {
+          showing = { ...showing, room }
+          bound(room)
+        }
       }
       if (type === 'no-panel') {
         const { id, noRoom } = event as { id?: unknown, noRoom?: unknown }

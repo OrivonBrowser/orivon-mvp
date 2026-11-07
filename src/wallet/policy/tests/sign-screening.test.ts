@@ -38,9 +38,10 @@ const permit = (verifyingContract: string, value: string) => ({
   message: { owner: OWNER, spender: SPENDER, value, nonce: 0, deadline: 1_893_456_000 }
 })
 
-const signIn = (domain: string, scheme?: string): string => [
+const signIn = (domain: string, scheme?: string, extra: { uri?: string, statement?: string, resources?: readonly string[] } = {}): string => [
   `${scheme === undefined ? '' : `${scheme}://`}${domain} wants you to sign in with your Ethereum account:`,
-  '0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826', '', 'Sign in.', '', 'URI: https://app.example/login', 'Version: 1', 'Chain ID: 1', 'Nonce: abcd1234efgh', 'Issued At: 2030-01-01T00:00:00.000Z'
+  '0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826', '', extra.statement ?? 'Sign in.', '', `URI: ${extra.uri ?? `${scheme ?? 'https'}://${domain}/login`}`, 'Version: 1', 'Chain ID: 1', 'Nonce: abcd1234efgh', 'Issued At: 2030-01-01T00:00:00.000Z',
+  ...(extra.resources === undefined ? [] : ['Resources:', ...extra.resources.map((resource) => `- ${resource}`)])
 ].join('\n')
 
 describe('an Ethereum transaction', () => {
@@ -144,7 +145,7 @@ describe('an Ethereum message', () => {
   it('rates a sign-in for the asking site medium', () => {
     expect(eth(message(signIn('app.example')), 'eth-personal-message')).toMatchObject({ risk: 'medium', warnings: [] })
     expect(eth(message(signIn('APP.example', 'https')), 'eth-personal-message').risk).toBe('medium')
-    expect(eth(message(signIn('localhost:3000')), 'eth-personal-message', 'http://localhost:3000').risk).toBe('medium')
+    expect(eth(message(signIn('localhost:3000', undefined, { uri: 'http://localhost:3000/login' })), 'eth-personal-message', 'http://localhost:3000').risk).toBe('medium')
   })
 
   it('rates a sign-in written for another site high with a warning, whatever else a request says', () => {
@@ -160,6 +161,42 @@ describe('an Ethereum message', () => {
     expect(eth(message(signIn('app.example', 'https')), 'eth-personal-message', 'http://app.example').risk).toBe('high')
     expect(eth(message(signIn('app.example')), 'eth-personal-message', null).risk).toBe('high')
     expect(eth(message(signIn('app.example')), 'eth-personal-message', 'ipfs://bafy').risk).toBe('high')
+  })
+
+  it('rates a sign-in whose address is on another site than the one it names high, though it is written for the asking site', () => {
+    for (const uri of ['https://evil.example/login', 'https://api.app.example/', 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK', 'https://app.example@evil.example/']) {
+      const screening = eth(message(signIn('app.example', undefined, { uri })), 'eth-personal-message')
+      expect(screening, uri).toMatchObject({ risk: 'high', warnings: [] })
+    }
+    expect(eth(message(signIn('app.example', undefined, { uri: 'https://app.example/a/b?c=d' })), 'eth-personal-message').risk).toBe('medium')
+  })
+
+  it('rates a sign-in whose address is on the asking host in another scheme high, and says so', () => {
+    const screening = eth(message(signIn('app.example', undefined, { uri: 'http://app.example/login' })), 'eth-personal-message')
+    expect(screening).toMatchObject({ risk: 'high', warnings: ['The address it is for is not on the site asking'] })
+    expect(eth(message(signIn('app.example', undefined, { uri: 'http://app.example/login' })), 'eth-personal-message', 'http://app.example').risk).toBe('medium')
+  })
+
+  it('rates a sign-in written for another site high with the warning, its address being elsewhere too', () => {
+    const screening = eth(message(signIn('evil.example', undefined, { uri: 'https://evil.example/' })), 'eth-personal-message')
+    expect(screening).toMatchObject({ risk: 'high', warnings: ['It is written for a different site than the one asking'] })
+  })
+
+  it('rates a sign-in too long for a wallet to sign as one the browser cannot read, whether it is written for the asking site or not', () => {
+    const statement = 'x'.repeat(65_537)
+    expect(eth(message(signIn('app.example', undefined, { statement })), 'eth-personal-message')).toMatchObject({ risk: 'severe', warnings: ['The browser cannot read this request'] })
+    expect(eth(message(signIn('evil.example', undefined, { statement })), 'eth-personal-message')).toMatchObject({ risk: 'severe', warnings: ['The browser cannot read this request'] })
+  })
+
+  it('rates a sign-in for the asking site with a long statement high, so Sign takes two presses, and a short one medium', () => {
+    const clause = ' I also give 0xAbCd1234 full control of this account.'
+    expect(eth(message(signIn('app.example', undefined, { statement: 'x'.repeat(500) })), 'eth-personal-message')).toMatchObject({ risk: 'medium', warnings: [] })
+    expect(eth(message(signIn('app.example', undefined, { statement: 'x'.repeat(501) })), 'eth-personal-message')).toMatchObject({ risk: 'high', warnings: [] })
+    expect(eth(message(signIn('app.example', undefined, { statement: `${'x'.repeat(60_000)}${clause}` })), 'eth-personal-message').risk).toBe('high')
+    // A statement padded with characters that draw as blank space is long however little of it can be seen.
+    for (const blank of ['\u2800', '\u3164', '\u115f', '\u1160', '\uffa0']) {
+      expect(eth(message(signIn('app.example', undefined, { statement: `Sign in.${blank.repeat(20_000)}${clause}` })), 'eth-personal-message').risk, `U+${blank.codePointAt(0)?.toString(16) ?? ''}`).toBe('high')
+    }
   })
 
   it('reads a text that only resembles a sign-in as a message', () => {
