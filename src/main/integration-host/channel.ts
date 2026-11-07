@@ -14,6 +14,8 @@ import { parseFromIntegration } from '../../integrations/host-protocol.js'
 import type { FromIntegration, ToIntegration } from '../../integrations/host-protocol.js'
 import { nested, topLevel } from '../../standards/call-context.js'
 import type { CallContext } from '../../standards/call-context.js'
+import { createAgentSteps } from './channel-agent.js'
+import type { ChannelAgentDoor } from './channel-agent.js'
 import { createInboundStream, createOutboundStreams } from './channel-streams.js'
 import type { InboundStream, PreparedStream } from './channel-streams.js'
 
@@ -62,6 +64,8 @@ export interface ChannelDeps {
   /** Settles when the port is connected to the document: the provide-wait window starts then, not when the channel is made. */
   readonly connected?: Promise<unknown>
   readonly account?: ChannelAccountDoor
+  /** Set only for the host of an AI agent. */
+  readonly agent?: ChannelAgentDoor
 }
 
 /** A call the browser asks the integration to answer. */
@@ -121,6 +125,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   const pending = new Map<number, Pending>()
   const outbound = new Set<number>()
   const closing = new AbortController()
+  const agentSteps = createAgentSteps(deps.agent, closing.signal, now)
   const waiters = new Set<() => void>()
   // Without a connection to wait on the host is young from the start; with one, calls wait until it settles and then for the window.
   let youngUntil = deps.connected === undefined ? opened + provideWaitMs : Infinity
@@ -290,7 +295,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   }
 
   /** The call the integration asks for with `call-code`, once the browser has checked it and its place among the calls in flight is taken. Throws the refusal. */
-  function prepareCall (message: Extract<FromIntegration, { type: 'call-code' }>): PreparedStream & { readonly deadlineAt: number } {
+  function prepareCall (message: Extract<FromIntegration, { type: 'call-code' }>): PreparedStream & { readonly deadlineAt: number, readonly limitAt: number } {
     if (!declaresUse(message.code)) throw fail('denied', 'this code is not one the integration declares')
     // A request is nested only inside a call this host is answering now; a `serving` it was never sent is a call on its own behalf.
     const parent = message.serving === undefined ? undefined : pending.get(message.serving)
@@ -307,7 +312,25 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     const args = withoutCcipRead(deps.moduleOf(message.code), message.fn, message.args)
     const authorization = doors.authorize(message.code, message.fn, args, chainRoot)
     const deadlineAt = Math.min(context.deadlineAt, authorization.deadlineAt)
-    return { authorization, deadlineAt, parentEnded: parent?.ended.signal, routed: { ...context, deadlineAt, code: message.code, fn: message.fn, args: [...args] } }
+    return { authorization, deadlineAt, limitAt: context.deadlineAt, parentEnded: parent?.ended.signal, routed: { ...context, deadlineAt, code: message.code, fn: message.fn, args: [...args] } }
+  }
+
+  /** `agent.plan`: the plan an AI agent declares. Another host has no such member, so a plan from it is refused and counts against it. */
+  async function onPlan (message: Extract<FromIntegration, { type: 'plan' }>): Promise<void> {
+    try {
+      const door = deps.agent
+      if (door === undefined) {
+        deps.strike('a plan from a host that is not an AI agent\'s')
+        throw fail('denied', 'this integration is not an AI agent')
+      }
+      if (measureClonedBytes(message.steps, USE_LIMITS.callPayloadBytes) === null) throw fail('invalid', 'the plan is not plain data within the size a call may have')
+      await untilEnded(USE_LIMITS.maxCallMs, [closing.signal], async (signal) => { await door.declare(message.steps, declaresUse, signal) })
+      answer(message.id, { ok: true, value: undefined })
+    } catch (error) {
+      answer(message.id, { ok: false, code: codeOf(error) })
+    } finally {
+      outbound.delete(message.id)
+    }
   }
 
   async function onCallCode (message: Extract<FromIntegration, { type: 'call-code' }>): Promise<void> {
@@ -316,10 +339,12 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       if (!declaresUse(message.code)) throw fail('denied', 'this code is not one the integration declares')
       const door = accountFunctions(message.code) === null ? undefined : deps.account
       if (door !== undefined) {
+        // An AI agent's call of the Account's door meets the floors like any other: a plan first, then the Account's own sheet.
+        await agentSteps.ask(message, message.args, [], now() + USE_LIMITS.maxCallMs)
         answer(message.id, { ok: true, value: await callAccount(message, door) })
         return
       }
-      const prepared = prepareCall(message)
+      const prepared = await agentSteps.after(message, prepareCall(message))
       authorization = prepared.authorization
       const granted = authorization
       let value: unknown
@@ -346,10 +371,10 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     send,
     strike: deps.strike,
     closing: closing.signal,
-    prepare: (message) => {
+    prepare: async (message, stop) => {
       // The Account answers through its door and streams nothing.
       if (accountFunctions(message.code) !== null) throw fail('invalid', 'not a function of this code')
-      return prepareCall(message)
+      return await agentSteps.after(message, prepareCall(message), stop)
     },
     ended: (id) => { outbound.delete(id) }
   })
@@ -366,7 +391,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     if (!parsed.ok) {
       deps.strike(`a message the browser cannot read: ${parsed.reason}`)
       const type = typeof data === 'object' && data !== null ? (data as { type?: unknown }).type : undefined
-      if (parsed.id !== undefined && (type === 'use' || type === 'call-code')) answer(parsed.id, { ok: false, code: 'invalid' })
+      if (parsed.id !== undefined && (type === 'use' || type === 'call-code' || type === 'plan')) answer(parsed.id, { ok: false, code: 'invalid' })
       return
     }
     const { message } = parsed
@@ -387,6 +412,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       case 'tunnel-opened': return
       case 'background-ended': deps.backgroundEnded?.(message.failure); return
       case 'use':
+      case 'plan':
       case 'call-code': {
         if (outbound.has(message.id)) {
           deps.strike('a request with the id of one still in flight')
@@ -402,6 +428,10 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
           return
         }
         outbound.add(message.id)
+        if (message.type === 'plan') {
+          onPlan(message).catch((error: unknown) => { deps.strike(`a request could not be answered: ${String(error)}`) })
+          return
+        }
         if (message.stream === true) {
           outStreams.open(message)
           return

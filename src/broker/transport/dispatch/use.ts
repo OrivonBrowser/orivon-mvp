@@ -137,12 +137,24 @@ export async function askHeldAgain (broker: Broker, principal: string, origin: s
  * provides it, or the person already declined it) is `null`, the same for all three, so a repeat tells a page nothing a first answer did not.
  */
 export async function request (broker: Broker, origin: string, params: UseRequestParams, ctx: UseCtx | undefined, frame: object | null, caller: CodeGrantCaller, abandoned: AbortSignal): Promise<unknown> {
+  if (params.ask === false && !heldAsIs(broker, origin, params, ctx, caller)) return params.codes.map(() => null)
   const plan = await askForCodes(broker, origin, params, ctx, frame, caller, abandoned)
   const router = ctx?.standards?.useRouter
   return params.codes.map((code) => broker.use.handleFor(origin, code, {
     provided: router?.hasProvider(code, plan.origin) === true,
     ...(params.groups === undefined ? {} : { groups: params.groups })
   }))
+}
+
+/**
+ * Whether a request that asks nothing may be answered from the ledger: no code of it is waiting for the person's first answer, and no grant
+ * it would hand out is one the person is asked about again. Reads the ledger and never writes it, so a request that is refused here leaves the
+ * site exactly as it was and a loud request after it asks as it would have.
+ */
+function heldAsIs (broker: Broker, origin: string, params: UseRequestParams, ctx: UseCtx | undefined, caller: CodeGrantCaller): boolean {
+  const plan = broker.use.plan(origin, params.codes, params.groups)
+  if (plan.unasked && principalKind(origin) !== 'extension') return false
+  return ctx?.heldUse?.needed(origin, caller, params.codes, params.groups, []) !== true
 }
 
 /** The call a page's `use.call` or `use.stream` makes: the principal, depth and deadline are the broker's, and the page that asked goes along for the browser's own providers. */

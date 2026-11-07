@@ -3,16 +3,22 @@
 // words Orivon itself showed for a failure it noted (problem-notes.ts) and the status word of each node it runs, and the
 // notice lists the groups (docs/privacy/notice.md, "Bug reports you send"). Pure, so the shape is tested.
 import type { X11Reading } from '../graphics/x11-vulkan.js'
+import { agentSummary } from './agent-summary.js'
+import type { AgentAsksReading } from './agent-summary.js'
 import { SETTINGS } from '../settings/schema.js'
 import type { SettingKey } from '../settings/schema.js'
-import { builtInStated } from './builtin-agent-reading.js'
 import type { BuiltInAgentReading } from './builtin-agent-reading.js'
 import { newest } from './crash-records.js'
 import type { CrashKind, CrashRecord } from './crash-records.js'
+import { logReadsStated } from './light-client-facts.js'
+import type { LogReads, OwnServers } from './light-client-facts.js'
+import { nameChangesStated } from './name-change-hook.js'
+import type { NameChanges } from './name-change-hook.js'
 import type { ProblemNote } from './problem-notes.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
 import { publishingStated, publishScanStated, swarmPublishingStated } from './publishing-stated.js'
 import type { KeepingReading, PinningReading, SwarmPublishingReading } from './publishing-stated.js'
+import type { PromptApiReading } from './prompt-api-hook.js'
 import { webGpuState, x11VulkanReadingOf } from './webgpu-state.js'
 import type { AdapterReading, WebGpuReason, WebGpuStateName } from './webgpu-state.js'
 
@@ -274,6 +280,8 @@ export interface AgentReading {
   readonly panelOpen: boolean
   readonly lastEnd: { readonly by: 'stop' | 'switch-off', readonly calls: number, readonly secondsAgo: number } | null
   readonly builtIn?: BuiltInAgentReading
+  /** How the questions the browser asked the person about an agent's plans and calls ended: counts by section, never a call, an argument or a word the agent wrote. */
+  readonly asks?: AgentAsksReading
 }
 
 export interface DiagnosticsFacts {
@@ -321,6 +329,10 @@ export interface DiagnosticsFacts {
     readonly ownServers: OwnServers
     /** How the reads of logs over a range of blocks ended in this run, by chain: counts only, never an address, a topic or a range. */
     readonly logReads: LogReads
+    /** How the changes of where a name points ended in this run: counts only, never a name, an address, a value or a transaction. */
+    readonly nameChanges: NameChanges
+    /** What sites did through `LanguageModel` in this run: sessions made and prompts by how they ended, counts only, never a site, a model or content. */
+    readonly promptApi: PromptApiReading
   }
   readonly networks: readonly NetworkReading[]
   readonly integrationScores: readonly IntegrationScoreReading[]
@@ -378,45 +390,8 @@ export interface Diagnostics {
 /** How many local crash records a report lists. */
 export const RECENT_CRASHES = 10
 
-/** How many addresses of their own the person named for one chain's light client, in each field. */
-export interface OwnServerCount {
-  readonly execution: number
-  readonly beacon: number
-}
-
-export interface OwnServers {
-  readonly ethereum: OwnServerCount
-  readonly gnosis: OwnServerCount
-}
-
-/** How the reads of logs over a range of blocks ended on one chain: `split` were checked in several pieces, and the three `too` ones were refused in words that ask for a smaller range. */
-export interface LogReadOutcomes {
-  readonly answered: number
-  readonly split: number
-  readonly tooWide: number
-  readonly tooSlow: number
-  readonly tooLarge: number
-  readonly failed: number
-}
-
-export interface LogReads {
-  readonly ethereum: LogReadOutcomes
-  readonly gnosis: LogReadOutcomes
-}
-
-const logReadsStated = ({ answered, split, tooWide, tooSlow, tooLarge, failed }: LogReadOutcomes): LogReadOutcomes => ({ answered, split, tooWide, tooSlow, tooLarge, failed })
-
-const addressLines = (text: unknown): number => typeof text === 'string' ? text.split('\n').filter((line) => line.trim() !== '').length : 0
-
-/** The person's own servers for one chain, as a light client asks them: none while Orivon's are chosen, whatever the address settings still hold. */
-function ownServerCount (get: (key: SettingKey) => unknown, chain: 'eth' | 'gnosis'): OwnServerCount {
-  if (get(`web3.${chain}Servers`) !== 'custom') return { execution: 0, beacon: 0 }
-  return { execution: addressLines(get(`web3.${chain}Rpcs`)), beacon: addressLines(get(`web3.${chain}Beacon`)) }
-}
-
-export function reportedOwnServers (get: (key: SettingKey) => unknown): OwnServers {
-  return { ethereum: ownServerCount(get, 'eth'), gnosis: ownServerCount(get, 'gnosis') }
-}
+export { reportedOwnServers } from './light-client-facts.js'
+export type { LogReadOutcomes, LogReads, OwnServerCount, OwnServers } from './light-client-facts.js'
 
 /** The settings a report states, as values only: a switch or one of a fixed list of choices, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice. */
 export const REPORTED_SETTINGS: readonly SettingKey[] = [
@@ -444,18 +419,6 @@ function groupProcesses (readings: readonly ProcessReading[]): Diagnostics['proc
   return [...groups].map(([type, { count, kb }]) => ({ type, count, memoryMb: Math.round(kb / 1024) }))
 }
 
-/** The agent's fields and no others, so a reader that knows more cannot put it in a report. */
-function agentSummary (reading: AgentReading): AgentReading {
-  const { switchOn, inUse, panelOpen, lastEnd, builtIn } = reading
-  return {
-    switchOn,
-    inUse,
-    panelOpen,
-    lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: lastEnd.secondsAgo },
-    ...(builtIn === undefined ? {} : { builtIn: builtInStated(builtIn) })
-  }
-}
-
 /** The counts above zero: a reason or an outcome that never happened is absent, as a function the node never called is in `chainCalls`. */
 const seen = (counts: Readonly<Record<string, number>>): Record<string, number> => Object.fromEntries(Object.entries(counts).filter(([, count]) => count > 0))
 
@@ -477,7 +440,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     },
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),
     processes: groupProcesses(facts.processes),
-    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), logReads: { ethereum: logReadsStated(facts.browser.logReads.ethereum), gnosis: logReadsStated(facts.browser.logReads.gnosis) } },
+    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), logReads: { ethereum: logReadsStated(facts.browser.logReads.ethereum), gnosis: logReadsStated(facts.browser.logReads.gnosis) }, nameChanges: nameChangesStated(facts.browser.nameChanges) },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, siteCalls, inputTokens, outputTokens, signIn, position, on, keys, program }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, ...(siteCalls === undefined ? {} : { siteCalls: { ...siteCalls } }), inputTokens, outputTokens, ...(signIn === undefined ? {} : { signIn }), ...(position === undefined ? {} : { position }), ...(on === undefined ? {} : { on }), ...(keys === undefined ? {} : { keys }), ...(program === undefined ? {} : { program: { pathKind: program.pathKind, version: program.version, login: program.login, plan: program.plan, sessions: program.sessions, bridgeRefused: { ...program.bridgeRefused } } }) })),

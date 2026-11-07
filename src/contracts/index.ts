@@ -145,7 +145,10 @@ export type {
 } from './standards.js'
 export { BUDGET_REASON, USE_LIMITS } from './standards.js'
 
+export { AGENT_PLAN_LIMITS } from './integration-host.js'
 export type {
+  AgentPlanStep,
+  OrivonAgentHost,
   OrivonIntegrationHost,
   IntegrationCallContext,
   IntegrationFunction,

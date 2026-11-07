@@ -14,6 +14,9 @@ import type { StandardModule } from '../../../standards/module-format.js'
 import { createCryptoAccessProvider, CRYPTO_ACCESS_PROVIDER_ID } from '../builtin-providers/crypto-access.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
 import { createEnsNamesProvider, ENS_PROVIDER_ID } from '../builtin-providers/names.js'
+import { NameChangeStats } from '../../names/name-change-stats.js'
+import { createNameRecords } from '../../names/name-records.js'
+import type { SetRecordCall } from '../../names/name-records.js'
 import type { CodeProvider, ProviderContext } from '../standard-router.js'
 import { createStandardsService } from '../standards-service.js'
 
@@ -47,7 +50,7 @@ async function failure (promise: Promise<unknown>): Promise<string> {
 describe('NAMES_0_1 over the ENS resolver', () => {
   it('serves .eth names and nothing else, as a provider the person can order like any other', () => {
     const provider = createEnsNamesProvider(verifierOf(), env)
-    expect(provider).toMatchObject({ id: ENS_PROVIDER_ID, codes: ['NAMES_0_1'], keys: ['.eth'] })
+    expect(provider).toMatchObject({ id: ENS_PROVIDER_ID, codes: ['NAMES_0_1', 'NAMES_0_2'], keys: ['.eth'] })
   })
 
   it('asks the host for the name in the space of the caller, and answers the module\'s shape', async () => {
@@ -110,6 +113,58 @@ describe('NAMES_0_1 over the ENS resolver', () => {
     expect(report).toMatchObject({ ran: 1, passed: 1, failed: [] })
     const live = await runConformance(module, async (fn, args) => await provider.call('NAMES_0_1', fn, args, ctx), { includeLive: true })
     expect(live).toMatchObject({ ran: 2, passed: 2, failed: [] })
+  })
+})
+
+describe('NAMES_0_2 over the ENS resolver', () => {
+  const records = () => ({ setRecord: vi.fn(async (_call: SetRecordCall, _name: string, _type: string, _value: string) => ({ status: 'declined' as const })) })
+  const SETTING = ['site.eth', 'contenthash', 'ipns://k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'] as const
+
+  it('resolves as NAMES_0_1 does, through the host', async () => {
+    const verifier = verifierOf()
+    const value = await createEnsNamesProvider(verifier, env, records()).call('NAMES_0_2', 'resolve', ['bisq.eth'], ctx)
+    expect(value).toEqual({ ownerDefault: answer.ownerDefault, records: answer.records, provenance: answer.provenance })
+    expect(registry.checkResult('NAMES_0_2', 'resolve', value).ok).toBe(true)
+  })
+
+  it('hands setRecord the call: who asked, whose request the chain serves, the tab, the time left and when it ends', async () => {
+    const changes = records()
+    const tab: BuiltinEnvironment = { ...env, partiesOf: (context) => context === ctx ? { caller: SITE, sender: 7 } : undefined }
+    expect(await createEnsNamesProvider(verifierOf(), tab, changes).call('NAMES_0_2', 'setRecord', [...SETTING], ctx)).toEqual({ status: 'declined' })
+    expect(changes.setRecord).toHaveBeenCalledExactlyOnceWith({ caller: SITE, root: SITE, origin: SITE, sender: 7, depth: 1, deadlineAt: NOW + 20_000, signal: ctx.signal }, ...SETTING)
+  })
+
+  it('serves the site an integration came from: the change is that site\'s, and so is the tab and the route', async () => {
+    const changes = records()
+    const integration = integrationPrincipal(SITE, 'decl') as string
+    const asIntegration: BuiltinEnvironment = { ...env, partiesOf: (context) => context === ctx ? { caller: integration, onBehalfOf: SITE, sender: 3 } : undefined }
+    await createEnsNamesProvider(verifierOf(), asIntegration, changes).call('NAMES_0_2', 'setRecord', [...SETTING], ctx)
+    expect(changes.setRecord.mock.calls[0]?.[0]).toMatchObject({ caller: integration, root: SITE, origin: SITE, sender: 3 })
+  })
+
+  it('answers unavailable for setRecord when nothing changes records, for NAMES_0_1, and for a context the router did not hand out', async () => {
+    const changes = records()
+    expect(await failure(createEnsNamesProvider(verifierOf(), env).call('NAMES_0_2', 'setRecord', [...SETTING], ctx))).toBe('unavailable')
+    expect(await failure(createEnsNamesProvider(verifierOf(), env, changes).call('NAMES_0_1', 'setRecord', [...SETTING], ctx))).toBe('unavailable')
+    expect(await failure(createEnsNamesProvider(verifierOf(), env, changes).call('NAMES_0_2', 'setRecord', [...SETTING], { ...ctx }))).toBe('unavailable')
+    expect(changes.setRecord).not.toHaveBeenCalled()
+  })
+
+  it('does not change the record of a site routed through a tunnel: a read of the chain would leave from this computer\'s own address', async () => {
+    const changes = records()
+    const routed: BuiltinEnvironment = { ...env, routedApp: () => true }
+    expect(await failure(createEnsNamesProvider(verifierOf(), routed, changes).call('NAMES_0_2', 'setRecord', [...SETTING], ctx))).toBe('unavailable')
+    expect(changes.setRecord).not.toHaveBeenCalled()
+  })
+
+  it('passes the official vectors of the module with the real host and the real flow, which refuses what the vectors refuse before it asks anyone', async () => {
+    const host = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [createFixtureResolver({ 'vitalik.eth': `ipfs://${CID}` })] })])
+    const verifier = { ...verifierOf(), verifierNameRecords: async (_origin: string, name: string, _ms: number, signal?: AbortSignal) => await nameRecords({ kind: 'name-records', name }, host, signal) } as BuiltinVerifier
+    const unused = async (): Promise<never> => { throw new Error('nothing may be asked of anyone') }
+    const changes = createNameRecords({ callInternal: unused, provenRead: unused, forget: unused, book: () => undefined, published: unused, stats: new NameChangeStats(), now: () => NOW, wait: unused })
+    const provider = createEnsNamesProvider(verifier, env, changes)
+    const two = registry.lookup('NAMES_0_2') as StandardModule
+    expect(await runConformance(two, async (fn, args) => await provider.call('NAMES_0_2', fn, args, ctx))).toMatchObject({ ran: 6, passed: 6, failed: [] })
   })
 })
 

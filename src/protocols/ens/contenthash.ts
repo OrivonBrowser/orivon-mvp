@@ -9,12 +9,12 @@ import { hexToBytes } from 'viem'
 import { dnsName } from '../resolution/dns-name.js'
 import type { ContentPointer } from '../resolution/records.js'
 
-const IPFS_NS = 0xe3
-const SWARM_NS = 0xe4
-const SWARM_MANIFEST = 0xfa
-const KECCAK_256 = 0x1b
-const IPNS_NS = 0xe5
-const LIBP2P_KEY = 0x72
+export const IPFS_NS = 0xe3
+export const SWARM_NS = 0xe4
+export const SWARM_MANIFEST = 0xfa
+export const KECCAK_256 = 0x1b
+export const IPNS_NS = 0xe5
+export const LIBP2P_KEY = 0x72
 const IDENTITY = 0x00
 const ARWEAVE_NS = 0xb29910
 const ARWEAVE_TRANSACTION_BYTES = 32

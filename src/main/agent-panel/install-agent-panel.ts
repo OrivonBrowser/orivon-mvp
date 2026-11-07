@@ -1,6 +1,7 @@
 // Registered in `../shell/shell-installers.ts`: seats the Settings switch for AI agents once the settings exist, and starts the
 // agent's panel over the registry, the host pool and the standards' router. Without them there is nothing to start.
 import { app } from 'electron'
+import { agentFloors } from '../agent-floor/seat.js'
 import { setAgentReader, setAgentRefresh } from '../diagnostics/agent-hook.js'
 import { closePanelsOf } from '../integration-host/panel-view.js'
 import { agentSwitchChanged, seatAgentSwitch } from '../integrations/agent-switch.js'
@@ -25,7 +26,8 @@ export const installAgentPanel: ShellInstaller = {
     const { integrations, integrationHost, standards, routes } = ctx
     if (integrations === undefined || integrationHost === undefined || standards === undefined || routes === undefined) return
     const work = createAgentWork({
-      cancelCalls: (principal) => standards.router.cancelCallsOf(principal),
+      // The questions open for the agent close first and the calls waiting on them are refused, then the calls in flight are ended.
+      cancelCalls: (principal) => (agentFloors()?.gate.end(principal) ?? 0) + standards.router.cancelCallsOf(principal),
       closePanels: closePanelsOf,
       sleepHost: async (principal) => { await integrationHost.sleep(principal) },
       now: Date.now,
@@ -47,7 +49,8 @@ export const installAgentPanel: ShellInstaller = {
     setAgentReader(() => {
       const facts = panel.reading()
       const { lastEnd } = facts
-      return { ...facts, lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: Math.max(0, Math.round((Date.now() - lastEnd.at) / 1000)) }, builtIn: builtIn.reading() }
+      const asks = agentFloors()?.counts.reading()
+      return { ...facts, lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: Math.max(0, Math.round((Date.now() - lastEnd.at) / 1000)) }, builtIn: builtIn.reading(), ...(asks === undefined ? {} : { asks }) }
     })
   }
 }

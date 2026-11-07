@@ -110,6 +110,11 @@ export interface Announcer {
   provide: (call: AnnounceCall, cid: string) => Promise<Announced>
   unprovide: (call: AnnounceCall, cid: string) => Promise<boolean>
   published: (call: AnnounceCall) => Promise<PublishedList>
+  /**
+   * The addresses this computer published for `call.caller`, to be told apart from one it did not: `ipns://` for each key it made and `ipfs://` for each folder it announced.
+   * Not counted in the report: a name change that finds none shows its warning and goes on.
+   */
+  addresses: (call: AnnounceCall) => Promise<readonly string[]>
   keyCreate: (call: AnnounceCall, label: string) => Promise<{ readonly label: string, readonly name: string }>
   namePublish: (call: AnnounceCall, label: string, cid: string) => Promise<Named>
   /** The yes answers kept, for a test and for a Delete of a site. */
@@ -237,16 +242,12 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
   }
 
   /**
-   * The person's yes for this caller and this folder: given by the sheet of the check, kept from before, switched off, or asked now. With a pinning
-   * service set the yes must be one to a sheet that named it: the check's sheet did not, so the person is asked once more, on the sheet that does.
+   * The person's yes for this caller and this folder: kept from before, switched off, or asked now. Publish anyway on the check's sheet is not it: that
+   * sheet serves every network and does not say what an announce does (the relay, the pinning service, that it cannot be taken back). With a pinning
+   * service set the yes must be one to a sheet that named it.
    */
-  async function said (call: AnnounceCall, cid: string, viaScanSheet: boolean, service: string | undefined): Promise<boolean> {
-    if (viaScanSheet) {
-      // Publish anyway on the check's sheet was a yes to announcing exactly these files.
-      yes.remember(call.caller, cid, retired(call.caller))
-      stats.sheetAnswer('given-by-scan')
-      if (service === undefined) return true
-    } else if (yes.has(call.caller, cid, retired(call.caller), 'ipfs', service)) {
+  async function said (call: AnnounceCall, cid: string, service: string | undefined): Promise<boolean> {
+    if (yes.has(call.caller, cid, retired(call.caller), 'ipfs', service)) {
       stats.sheetAnswer('remembered')
       return true
     }
@@ -273,7 +274,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     stats.verdict(kindOf(verdict))
     if (!verdict.ok) return notAnnounced(verdict)
     if (call.signal.aborted) return stopped()
-    if (!await said(call, cid, verdict.via === 'answered', service)) return { verdict: 'declined' }
+    if (!await said(call, cid, service)) return { verdict: 'declined' }
     if (call.signal.aborted) return stopped()
     return undefined
   }
@@ -329,8 +330,8 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         if (reply.ok) {
           stats.withdrew('withdrawn')
           changed()
-          // Only a folder this caller announced, never a content id a page made up: one site cannot make the service let go of another's.
-          releaseAfterWithdraw(deps.pinning, cid, undefined).catch((error: unknown) => { console.error('[ipfs-announce] asking the pinning service to let a folder go failed:', error) })
+          // Only a folder this caller announced, never a content id a page made up: one site cannot make the service let go of another's. A folder another caller still keeps or announces stays.
+          releaseAfterWithdraw(deps.pinning, cid, call, undefined).catch((error: unknown) => { console.error('[ipfs-announce] asking the pinning service to let a folder go failed:', error) })
           return true
         }
         if (reply.failure === 'not-found') {
@@ -370,6 +371,14 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         stats.listed(outcomeOf(error))
         throw error
       }
+    },
+
+    async addresses (call) {
+      const keys = await keysOf(call)
+      const pins = await deps.verifier.verifierIpfsPins(call.caller, call.ms, call.origin, call.signal, call.sender)
+      const roots = pins.ok ? pins.pins.map((pin) => pin.cid).slice(0, MAX_LISTED_SITES) : []
+      const announced = deps.relaySet() && roots.length > 0 ? (await providedBy(call)).provided.filter((item) => roots.includes(item.cid)) : []
+      return [...keys.map((key) => `ipns://${key.name}`), ...announced.map((item) => `ipfs://${item.cid}`)]
     },
 
     async keyCreate (call, label) {

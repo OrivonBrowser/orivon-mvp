@@ -70,10 +70,18 @@ or learns which provider answered.
     default), so it is offered to every holder alike: a site, an installed integration and an extension each hold a grant
     with a budget. `models` is listed in the group and is not counted.
 - **Pages also reach it through the Prompt API.** `LanguageModel` is a compatibility layer over `LLM_0_1`, injected
-  where `orivon` is:
-  - `availability()` answers a constant before a grant, so a page never learns whether the person connected a model;
-  - `create()` asks for the grant;
-  - the session's input quota is the grant's budget.
+  in the top frame of a registered Web3site's tab (where `orivon` is, and not on an ordinary website):
+  - `availability()` answers `downloadable` before a grant whatever is connected and whatever options are given, so a
+    page never learns whether the person connected a model, and a page that then calls `create()` gets the question
+    the specification expects of a model that must first be fetched; a kind of input no model here takes (audio) is
+    `unavailable` alike, because that does not depend on what the person connected;
+  - `create()` asks for the grant, through the question `orivon.use` asks, only with the page's transient user
+    activation, and rejects with `NotAllowedError` otherwise;
+  - the session's input quota is the chosen model's context from `models()`. The daily budget is the person's to
+    set and to see and is never told to a page: a spent budget rejects with `NotAllowedError` and words that say the
+    site's daily limit for the AI model is spent, with no number;
+  - the conversation is held by the session in the page and sent whole with each prompt; a refusal reaches the page
+    as `orivon.use` would give it, and names no provider or plan.
 
 ## Context
 

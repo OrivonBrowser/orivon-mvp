@@ -1,6 +1,8 @@
-// What a page is told when a log query is over what the browser can answer, in a closed set of words. The router gives every failure one wording per code so that a
-// page never reads which provider failed or why; these are the few it passes on, because a page can act on them by asking for fewer blocks.
+// What a page is told when a log query is over what the browser can answer, or when a name cannot be judged, in a closed set of words. The router gives every
+// failure one wording per code so that a page never reads which provider failed or why; these are the few it passes on, because a page can act on them: by
+// asking for fewer blocks, or by telling the person why a name cannot be changed from here.
 
+import { CANNOT_JUDGE_RESOLVER, CANNOT_READ_OWNER, CANNOT_READ_RESOLVER } from '../../protocols/ens/manager-words.js'
 import { ASK_SMALLER_RANGE, LOG_RANGE_TOO_LARGE, LOG_RANGE_TOO_SLOW, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS } from '../../protocols/verifier-host/eth-rpc-params.js'
 
 /** A range of more blocks than a query may span. */
@@ -24,4 +26,12 @@ export function logRefusalWords (reason: string): string | undefined {
 export function pageLimitWords (error: unknown): string | undefined {
   const message = typeof error === 'object' && error !== null ? (error as { message?: unknown }).message : undefined
   return typeof message === 'string' && LIMIT_WORDS.has(message) ? message : undefined
+}
+
+const UNAVAILABLE_WORDS: ReadonlySet<string> = new Set([CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER])
+
+/** The words of an `unavailable` a provider raised, when they are exactly one of the closed set; any other message is the router's own wording of the code. */
+export function pageUnavailableWords (error: unknown): string | undefined {
+  const message = typeof error === 'object' && error !== null ? (error as { message?: unknown }).message : undefined
+  return typeof message === 'string' && UNAVAILABLE_WORDS.has(message) ? message : undefined
 }

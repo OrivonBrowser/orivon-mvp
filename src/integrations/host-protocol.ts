@@ -2,7 +2,7 @@
 // Plain structured clones only: no function, no port, no object that is not data. Who is speaking is the port a message
 // arrived on, so no message names a caller, an origin or a declaration; the browser does not tell the integration whom a
 // call serves either (IntegrationCallContext).
-import { USE_LIMITS } from '../contracts/index.js'
+import { AGENT_PLAN_LIMITS, USE_LIMITS } from '../contracts/index.js'
 import type { OrivonErrorCode } from '../contracts/index.js'
 import { isGroupId, parseStandardCode } from '../broker/policy/standard-code.js'
 import { isUsableName } from '../standards/type-spec.js'
@@ -56,6 +56,8 @@ export type FromIntegration =
   | { readonly type: 'call-code', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly serving?: number, readonly stream?: true }
   | { readonly type: 'pull', readonly id: number }
   | { readonly type: 'cancel', readonly id: number }
+  /** An AI agent's plan: the calls it intends, as it declared them. Only an AI agent's host may send it; the `answer` is empty when the person accepted it. */
+  | { readonly type: 'plan', readonly id: number, readonly steps: readonly unknown[] }
   | { readonly type: 'tunnel-opened', readonly id: number, readonly ok: boolean }
   /** A component's background instance ended by itself, in `failure` or by returning (none); the document starts it again on its own wait. */
   | { readonly type: 'background-ended', readonly failure?: OrivonErrorCode }
@@ -158,6 +160,13 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       if (data.stream !== undefined && data.stream !== true) return refuse(id, 'stream is true when the function streams its result')
       if (data.serving !== undefined && !isId(data.serving)) return refuse(id, 'serving is the id of a call')
       return { ok: true, message: { type, id, code: data.code, fn: data.fn, args: [...data.args], ...(data.serving === undefined ? {} : { serving: data.serving }), ...(data.stream === undefined ? {} : { stream: true as const }) } }
+    }
+    case 'plan': {
+      const extra = keysOnly(data, ['type', 'id', 'steps'])
+      if (extra !== undefined) return refuse(id, extra)
+      if (!isId(id)) return refuse(undefined, 'a request has an id')
+      if (!Array.isArray(data.steps) || data.steps.length === 0 || data.steps.length > AGENT_PLAN_LIMITS.steps) return refuse(id, 'a plan has 1 to 16 steps')
+      return { ok: true, message: { type, id, steps: [...data.steps as unknown[]] } }
     }
     case 'tunnel-opened': {
       const extra = keysOnly(data, ['type', 'id', 'ok'])

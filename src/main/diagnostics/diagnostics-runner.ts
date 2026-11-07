@@ -4,7 +4,7 @@
 import { randomBytes } from 'node:crypto'
 import { release } from 'node:os'
 import { join } from 'node:path'
-import { app, crashReporter } from 'electron'
+import { app, crashReporter, ipcMain } from 'electron'
 import type { WebContents } from 'electron'
 import { devModeEnabled } from '../dev/dev-mode.js'
 import type { Subsystem } from '../registry.js'
@@ -14,6 +14,7 @@ import { channelOf } from './diagnostics-facts.js'
 import type { Channel } from './diagnostics-facts.js'
 import { DiagnosticsService } from './diagnostics-service.js'
 import { captureConsole } from './log-ring.js'
+import { registerPromptApiIpc } from './prompt-api-ipc.js'
 import { setProblemNoter } from './problem-hook.js'
 import { switchNames } from './run-facts.js'
 import type { RunFacts } from './run-facts.js'
@@ -85,6 +86,7 @@ export function startDiagnostics (runtime: { readonly dir: string, readonly isPr
     started.begin()
     setCrashLookups({ page: (id) => started.crashOfPage(id)?.id, lastRun: () => started.lastRunCrash()?.id })
     setProblemNoter((problem) => started.noteProblem(problem)?.id)
+    registerPromptApiIpc({ ipc: { on: (channel, listener) => { ipcMain.on(channel, (event, raw) => { listener(event, raw) }) } } })
 
     app.on('before-quit', () => { quitting = true })
     // An orderly quit removes the marker; app.exit() and a crash do not reach will-quit, which is how the next start knows.

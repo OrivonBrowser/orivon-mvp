@@ -6,9 +6,10 @@
 // reach, is given `net` as well, and the routed fetch over it; a component's document, which runs no page script, holds the same
 // sockets for its Worker only. One launched with INTEGRATION_HOST_TUNNEL_ARGUMENT, because it is a tunnel, is also given
 // `provideTunnel`, and receives the port of each stream the browser asks it to open on a channel of its own. A component's
-// document is never given `provideTunnel`.
+// document is never given `provideTunnel`. One launched with INTEGRATION_HOST_AGENT_ARGUMENT, because its row is an AI agent's, is given
+// `agent.plan`; a component's document never is.
 import { contextBridge, ipcRenderer } from 'electron'
-import { INTEGRATION_HOST_EGRESS_CHANNEL, INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_PROVIDES_ARGUMENT, INTEGRATION_HOST_READY_CHANNEL, INTEGRATION_HOST_TUNNEL_ARGUMENT, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../main/channels.js'
+import { INTEGRATION_HOST_AGENT_ARGUMENT, INTEGRATION_HOST_EGRESS_CHANNEL, INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_PROVIDES_ARGUMENT, INTEGRATION_HOST_READY_CHANNEL, INTEGRATION_HOST_TUNNEL_ARGUMENT, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../main/channels.js'
 import { LIMITS } from '../contracts/index.js'
 import { parseComponentLaunch } from '../main/integration-host/component-launch.js'
 import { exposeHostRoutedNetwork } from './expose-fetch-route.js'
@@ -31,7 +32,7 @@ if (inMainFrame() && isDeclaredEntry(location.href, declaredEntry(process.argv, 
     ? createSocketBridge({ ipcRenderer: ipcRenderer as unknown as IpcRendererLike, portChannel: INTEGRATION_HOST_TUNNEL_PORT_CHANNEL, wrapPort })
     : undefined
   // A page may provide what the browser names for it; a component's document provides exactly the codes and functions it was launched with.
-  const runtime = createHostRuntime(launch === undefined ? declaredProvides(process.argv, INTEGRATION_HOST_PROVIDES_ARGUMENT) : launch.codes, tunnelPorts === undefined ? undefined : (post) => createHostTunnel({ post, waitForPort: tunnelPorts.waitForPort }))
+  const runtime = createHostRuntime(launch === undefined ? declaredProvides(process.argv, INTEGRATION_HOST_PROVIDES_ARGUMENT) : launch.codes, tunnelPorts === undefined ? undefined : (post) => createHostTunnel({ post, waitForPort: tunnelPorts.waitForPort }), launch === undefined && process.argv.includes(INTEGRATION_HOST_AGENT_ARGUMENT))
   if (launch !== undefined) {
     // Only a component of a type that reaches the network, in a host started with that reach, can be given sockets; each start of its
     // Worker asks the browser again whether the integration holds them now.

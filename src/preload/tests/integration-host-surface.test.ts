@@ -113,6 +113,59 @@ describe('provide', () => {
   })
 })
 
+describe('agent.plan', () => {
+  const step = { code: 'IPFS_0_1', fn: 'add', why: 'Keep the note' }
+
+  it('is in the bridge of an AI agent\'s host only', () => {
+    expect(createHostRuntime({}, undefined, true).bridge.plan).toBeTypeOf('function')
+    expect(createHostRuntime({}).bridge.plan).toBeUndefined()
+    expect(createHostRuntime({}, undefined, false).bridge.plan).toBeUndefined()
+  })
+
+  it('posts the plan as plain data and resolves with nothing when the browser answers it', async () => {
+    const runtime = createHostRuntime({}, undefined, true)
+    const port = end()
+    runtime.accept(port)
+    const settled = runtime.bridge.plan?.([step])
+    await flush()
+    expect(port.sent).toEqual([{ type: 'plan', id: 1, steps: [step] }])
+    port.arrive({ type: 'answer', id: 1, ok: true, value: undefined })
+    await expect(settled).resolves.toBeUndefined()
+  })
+
+  it('rejects with the code of the browser\'s refusal', async () => {
+    const runtime = createHostRuntime({}, undefined, true)
+    const port = end()
+    runtime.accept(port)
+    const settled = runtime.bridge.plan?.([step])
+    await flush()
+    port.arrive({ type: 'answer', id: 1, ok: false, code: 'denied' })
+    await expect(settled).rejects.toMatchObject({ code: 'denied' })
+  })
+
+  it('copies the steps, so a getter or an extra field the page holds does not travel', async () => {
+    const runtime = createHostRuntime({}, undefined, true)
+    const port = end()
+    runtime.accept(port)
+    await expect(runtime.bridge.plan?.([{ ...step, approved: true } as never])).rejects.toMatchObject({ code: 'invalid' })
+    await expect(runtime.bridge.plan?.([{ code: 'IPFS_0_1', fn: 'add' } as never])).rejects.toMatchObject({ code: 'invalid' })
+    await expect(runtime.bridge.plan?.([{ code: 'IPFS_0_1', fn: 'add', why: 7 } as never])).rejects.toMatchObject({ code: 'invalid' })
+    await expect(runtime.bridge.plan?.([])).rejects.toMatchObject({ code: 'invalid' })
+    await expect(runtime.bridge.plan?.(Array.from({ length: 17 }, () => step))).rejects.toMatchObject({ code: 'invalid' })
+    await expect(runtime.bridge.plan?.('add' as never)).rejects.toMatchObject({ code: 'invalid' })
+    expect(port.sent).toEqual([])
+  })
+
+  it('times out when the browser never answers', async () => {
+    const runtime = createHostRuntime({}, undefined, true)
+    runtime.accept(end())
+    const settled = runtime.bridge.plan?.([step])
+    const assertion = expect(settled).rejects.toMatchObject({ code: 'timeout' })
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS + 1)
+    await assertion
+  })
+})
+
 describe('what a page may provide', () => {
   const dispatch = (async () => await Promise.resolve(null)) as never
   const attempt = (allowed: Record<string, string[]>, code: string, names: string[]): unknown => refused(() => { createHostRuntime(allowed).bridge.provide(code, names, dispatch, () => {}, noPull) })

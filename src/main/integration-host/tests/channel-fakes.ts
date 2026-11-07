@@ -55,6 +55,8 @@ export interface RigOptions {
   readonly eth?: boolean
   /** The Account's door for a site's own integration; the integration then declares the Account among what it uses, and the Account's module is defined. */
   readonly account?: ChannelDeps['account']
+  /** The floors of an AI agent: the host is an agent's. */
+  readonly agent?: ChannelDeps['agent']
   /** The module that defines BTC_NET_0_1, in place of the plain one; `streamModuleJson()` adds `watchBlocks`, a function that streams its result. */
   readonly module?: Record<string, any>
 }
@@ -99,7 +101,8 @@ export function rig (options: RigOptions = {}): Rig {
     backgroundEnded: (failure) => { backgroundEnds.push(failure) },
     ...(options.provideWaitMs === undefined ? {} : { provideWaitMs: options.provideWaitMs }),
     ...(options.connected === undefined ? {} : { connected: options.connected }),
-    ...(options.account === undefined ? {} : { account: options.account })
+    ...(options.account === undefined ? {} : { account: options.account }),
+    ...(options.agent === undefined ? {} : { agent: options.agent })
   })
   if (options.provide !== false) channel.receive({ type: 'ready', provides: [NET] })
   return { channel, router, sent, strikes, backgroundEnds, seen, use, ledger, answerWith: (next) => { answer = next } }

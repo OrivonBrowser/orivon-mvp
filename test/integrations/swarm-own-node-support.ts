@@ -138,13 +138,25 @@ export async function startImpostor (): Promise<Impostor> {
   return { origin: `http://127.0.0.1:${String(port)}`, seen, close: async () => { await close(server) } }
 }
 
-/** Types an address and a token into the Settings row, presses Check and keep, waits for the answer and returns its words. */
+/**
+ * Types an address and a token into the Settings row, presses Check and keep, waits for the answer and returns its words: the message under the buttons, or,
+ * when the check kept the node and the message would only repeat the state line, the state line. The end of the check is the button coming back after it
+ * was seen asking, so a node already kept (whose state line does not change) is waited for as well.
+ */
 export async function nameNode (settings: Page, address: string, token = ''): Promise<string> {
   await settings.locator('#own-node-address').fill(address)
   await settings.locator('#own-node-token').fill(token)
+  await settings.evaluate(() => {
+    const mine = window as unknown as { __ownNodeAsking?: { asked: boolean, watch: MutationObserver } }
+    mine.__ownNodeAsking?.watch.disconnect()
+    const asking = { asked: false, watch: new MutationObserver(() => { if (document.querySelector('#own-node-check')?.textContent === 'Asking…') asking.asked = true }) }
+    asking.watch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true })
+    mine.__ownNodeAsking = asking
+  })
   await settings.locator('#own-node-check').click()
-  await settings.waitForFunction(() => document.querySelector('#own-node-message') !== null && document.querySelector('#own-node-check')?.textContent === 'Check and keep')
-  return (await settings.locator('#own-node-message').textContent()) ?? ''
+  await settings.waitForFunction(() => (window as unknown as { __ownNodeAsking?: { asked: boolean } }).__ownNodeAsking?.asked === true && document.querySelector('#own-node-check')?.textContent === 'Check and keep')
+  const message = settings.locator('#own-node-message')
+  return (await ((await message.count()) > 0 ? message : settings.locator('#own-node-state')).first().textContent()) ?? ''
 }
 
 /** Presses the button that chooses which node publishes and waits until it is the pressed one. */

@@ -234,3 +234,12 @@ synchronous window that slot already relies on -- `../expose-fetch-route.ts`'s o
 `exposeFetchRoute()` deletes it (via `../routed/core.ts`'s `releaseRoutedSlot`) before this
 tab's own page script gets a turn, on every ordinary tab, whether or not it turns out to be an
 app tab.
+
+**`LanguageModel` is two halves with plain data between them.** `language-model.ts` is serialised whole into the main world (so it imports nothing and
+runs under `'use strict'`) and builds the class a page sees; `language-model-core.ts` runs in the isolated world and holds each session's
+conversation and the round trips to the browser. A session's state sits in a closure `WeakMap` read through natives the installer saved first, so
+no property, prototype or getter a page can reach holds the core, a handed-out closure or the slot that carries the caller check; the core answers
+`{ ok, value }` or `{ ok: false, error }` because an error thrown across `contextBridge` loses its words. The quota a session reports is the context
+of the model it chose, never the site's daily budget, which the page is never told: a spent budget reaches it as `NotAllowedError` in fixed words with
+no number (`language-model-errors.ts`). `tests/language-model-reach.test.ts` walks every object reachable from `LanguageModel`, a session, a stream,
+an error and an event, and patches the natives a page could patch, to show none of them receives an object of the preload.
