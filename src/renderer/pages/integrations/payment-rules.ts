@@ -49,7 +49,7 @@ export function unreadWords (unread: UnreadRules | undefined, type: PaymentType)
   const count = unread.kept[type]
   if (unread.whole) return `Orivon could not read the file of your payment rules as a whole, so every route of ${TYPE_TITLE[type]} is treated as breaking a rule. To pay, choose to pay without the rule once.`
   if (count === 0) return undefined
-  return `${String(count)} ${count === 1 ? 'rule' : 'rules'} you set for ${TYPE_TITLE[type]} cannot be read by this version, so every route of it is treated as breaking a rule. To pay, choose to pay without the rule once. Turning a rule on or off here replaces an unread one of its kind, or the type's rules when they are kept in a form this version cannot read; Orivon asks you first.`
+  return `${String(count)} ${count === 1 ? 'rule' : 'rules'} you set for ${TYPE_TITLE[type]} cannot be read by this version, so every route of it is treated as breaking a rule. To pay, choose to pay without the rule once. Turning a rule on or off here replaces an unread one of its kind, or the rules of the type when they are kept in a form this version cannot read; Orivon asks you first.`
 }
 
 /** What the Rules part says of a file this version does not read, and of the copies kept of one: they stay where they are, and no version reads a copy there. */
