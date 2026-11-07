@@ -9,7 +9,7 @@ export const pinning: Section = {
     {
       id: 'pinning-service',
       label: 'Pinning service',
-      help: "After you say yes to publishing a folder and it is announced, Orivon asks this service to fetch it from this computer and keep it. The service then holds a copy of everything in that folder, for as long as you pay it and do not delete the site. Orivon sends it the folder's content id, the address to fetch from and the token, which goes only to the service's own address. This computer must stay on, and the relay must send no limit, until the site shows as kept.",
+      help: "After you say yes to publishing a folder and it is announced, Orivon asks this service to fetch it from this computer and keep it. The service then holds a copy of everything in that folder, for as long as you pay it and do not delete the site. Orivon sends it the folder's content id, the address to fetch from and the token, which goes only to the service's own address. This computer must stay on, and the relay you set must not limit the connection, until the site shows as kept.",
       keywords: ['pin', 'pinning', 'service', 'kept', 'keep', 'publish', 'ipfs', 'reachable', 'offline', 'token', 'bearer', 'host', 'hosting', 'persist', 'gateway', 'web3site'],
       control: { type: 'custom', wide: true, render: renderPinning }
     },
