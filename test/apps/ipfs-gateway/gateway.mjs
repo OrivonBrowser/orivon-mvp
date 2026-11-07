@@ -386,6 +386,8 @@ export async function startFixtureGateway (sites, options = {}) {
     requests,
     /** For each request, its method, path and the `x-orivon-partition` and `x-orivon-keys` headers it carried (undefined when absent). */
     calls,
+    /** How many requests the node has been sent for `path` since it started (of `method` alone when given): what a test reads to see that the browser asked, or did not. */
+    countOf: (path, method) => calls.filter((call) => call.path === path && (method === undefined || call.method === method)).length,
     /** Publishes a newer record for the key that names `site`, pointing at `target`'s root: the name is republished, as every update of a published app is. */
     republish: async (site, target) => {
       const state = ipnsState.get(site)

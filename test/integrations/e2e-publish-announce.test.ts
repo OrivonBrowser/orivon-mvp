@@ -2,25 +2,31 @@
 // runs and a second fixture node that stands for a peer reached through the relay: a page granted `publish` and `address` imports a folder, asks
 // to announce it and the browser checks it, asks the person, and only then lets the node announce. Nothing reaches the peer before the person
 // says yes, on a Not now, for a folder with a secret in it, for a folder another site keeps, for a call that ended or with no relay set. A name
-// made for the page points at the folder and the peer resolves it. The counts reach the report and carry no content id, key or name.
+// made for the page points at the folder and the peer resolves it. The counts reach the report and carry no content id, key or name. A browser
+// quit and started again on the same profile folder starts the node by itself when it held something published, and not while the person has
+// switched announcing off; the stand-in outlives the browser, so what is proved of a restart is the browser's part.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-publish-announce.test.ts
-import { writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { afterAll, beforeAll, expect, it } from 'vitest'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { join, relative } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { unmarshalIPNSRecord } from 'ipns'
 import { FAKE_SECRETS } from '../../src/main/publish-scan/tests/fixtures.test-helpers.js'
+import { RESUME_DELAY_MS } from '../../src/main/announce/publishing-hold.js'
+import type { KeepingReading } from '../../src/main/announce/publishing-hold.js'
 import type { AnnouncingReading } from '../../src/main/announce/stats.js'
 import { carOfDag } from '../../src/protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
 import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { runCommand } from '../support/auth-support.js'
+import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, pressQuestionLink, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
-import { activeTabInfo, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
-import { bytesOf, openSite, runCode, verifierListening } from './code-support.js'
+import { activeTabInfo, delay, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
+import { bytesOf, grantCode, openSite, runCode, verifierListening } from './code-support.js'
 import type { AppServer, CodeRun, StepOutcome } from './code-support.js'
+import { registerBareSite } from './use-support.js'
 
 const CODE = 'IPFS_0_2'
 const GROUPS = ['read', 'store', 'preview', 'publish', 'address']
@@ -34,23 +40,28 @@ let chrome: Page
 let node: Awaited<ReturnType<typeof startFixtureGateway>>
 let peer: Awaited<ReturnType<typeof startFixtureGateway>>
 let publicGateway: Awaited<ReturnType<typeof startFixtureGateway>>
+let network: ReturnType<typeof createFixtureNetwork>
 const servers: AppServer[] = []
+const FEATURES = 'add,pin,car,provide,ipns,sealed-keys'
+
+/** A profile that starts with the relay set. */
+const seedRelay = async (dir: string): Promise<void> => { await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.ipfsPublishRelay': RELAY } })) }
+
+/** What a launch of the shell is given so that the IPFS node it reaches is `nodeUrl`'s fixture. */
+const envFor = (nodeUrl: string): Record<string, string> => ({
+  ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
+  ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
+  ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
+  ORIVON_TEST_IPFS_NODE: nodeUrl,
+  ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500'
+})
 
 beforeAll(async () => {
-  const network = createFixtureNetwork()
-  node = await startFixtureGateway({}, { features: 'add,pin,car,provide,ipns,sealed-keys', network })
+  network = createFixtureNetwork()
+  node = await startFixtureGateway({}, { features: FEATURES, network })
   peer = await startFixtureGateway({}, { network })
   publicGateway = await startFixtureGateway({})
-  const launched = await launchShell({
-    seedProfile: async (dir) => { await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.ipfsPublishRelay': RELAY } })) },
-    env: {
-      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}),
-      ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
-      ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
-      ORIVON_TEST_IPFS_NODE: node.url,
-      ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500'
-    }
-  })
+  const launched = await launchShell({ seedProfile: seedRelay, env: envFor(node.url) })
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)
@@ -328,3 +339,179 @@ it('[app:ipfs-code-publish-pauses-with-the-switch] answers unavailable and annou
   expect(await callOnce(site, view, 'published')).toMatchObject({ ok: true, value: { relay: 'set', sites: [{ cid, held: 'this-computer' }] } })
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
+
+/** How long a browser started again is given to start the node it held and ask it: the quiet time, and the time the host takes to answer. */
+const RESUME_BOUND_MS = RESUME_DELAY_MS + 45_000
+/** Long enough after a start for a node nobody should start to have been started, if the browser were going to. */
+const QUIET_MS = RESUME_DELAY_MS + 10_000
+
+type FixtureNode = Awaited<ReturnType<typeof startFixtureGateway>>
+
+/** The whole text of the report as the page shows it before anything is sent, and what it says of keeping published sites; the tab it opened in is closed again. */
+async function readReport (): Promise<{ text: string, keeping: KeepingReading }> {
+  const open = (): Page[] => app.windows().filter((window) => window.url().startsWith('orivon://report') && !window.isClosed())
+  await runCommand(chrome, 'report.open')
+  expect(await waitFor(() => open().length > 0)).toBe(true)
+  const page = open()[0] as Page
+  const tab = (await activeTabInfo(chrome)).activeId as string
+  await page.waitForSelector('#report-preview', { state: 'attached' })
+  let text = ''
+  expect(await waitFor(async () => { text = await page.locator('#report-preview').textContent() ?? ''; return text.includes('"keeping"') }), text.slice(0, 300)).toBe(true)
+  await chrome.evaluate((id) => { (window as unknown as { orivonShell: { closeTab: (id: string) => void } }).orivonShell.closeTab(id) }, tab)
+  expect(await waitFor(() => open().length === 0)).toBe(true)
+  const keeping = (JSON.parse(text) as { diagnostics: { publishing: { keeping: KeepingReading } } }).diagnostics.publishing.keeping
+  return { text, keeping }
+}
+
+/** The report once what it says of keeping satisfies `ok`, for a state the browser reaches a moment after the call that caused it. */
+async function keepingWhere (ok: (keeping: KeepingReading) => boolean): Promise<{ text: string, keeping: KeepingReading }> {
+  let last = await readReport()
+  expect(await waitFor(async () => { last = await readReport(); return ok(last.keeping) }, 20_000), JSON.stringify(last.keeping)).toBe(true)
+  return last
+}
+
+/** What the file the browser keeps about holding the node says, or null while there is none. */
+async function recordOf (profile: string): Promise<unknown> {
+  return JSON.parse(await readFile(join(profile, 'ipfs-publishing.json'), 'utf8').catch(() => 'null')) as unknown
+}
+
+async function filesUnder (dir: string): Promise<string[]> {
+  const found: string[] = []
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) found.push(...await filesUnder(join(dir, entry.name)))
+    else if (entry.isFile()) found.push(join(dir, entry.name))
+  }
+  return found
+}
+
+/**
+ * The files of the profile folder, as paths inside it, whose bytes hold any of `needles` as UTF-8 or UTF-16 text. A file that is a script this suite
+ * served to the page (the calls it made carry the content id and the label as arguments, and the browser's own cache keeps the script) is the suite's, not the browser's.
+ */
+async function filesHolding (dir: string, needles: readonly string[]): Promise<string[]> {
+  const found: string[] = []
+  for (const path of await filesUnder(dir)) {
+    const bytes = await readFile(path).catch(() => undefined)
+    if (bytes === undefined || bytes.includes('__orivonAsPage')) continue
+    if (needles.some((needle) => bytes.includes(needle) || bytes.includes(Buffer.from(needle, 'utf16le')))) found.push(relative(dir, path))
+  }
+  return found
+}
+
+/** The browser quit and started again on the same profile folder, with `nodeUrl` still the node it reaches; nothing is opened in it. Returns the folder. */
+async function restart (nodeUrl: string): Promise<string> {
+  const profile = profileDirOf(app)
+  if (profile === undefined) throw new Error('the launcher did not report a profile directory')
+  await closeElectron(app, { keepProfile: true })
+  const launched = await launchShell({ reuseProfile: profile, env: envFor(nodeUrl) })
+  app = launched.app
+  chrome = launched.chrome
+  await stubNativeDialogs(app)
+  return profile
+}
+
+/** A site's own page in the browser started again: a grant lives for one launch, so it is registered and granted as it was before the page is opened. */
+async function reopen (site: AppServer, id: string): Promise<Page> {
+  await registerBareSite(app, site.origin, id)
+  await grantCode(app, site.origin, CODE, GROUPS)
+  return await visit(app, chrome, `${site.origin}/`)
+}
+
+describe('a browser quit and started again on the same profile folder', () => {
+  let first: { app: ElectronApplication, chrome: Page }
+  let kept: FixtureNode
+  let site: AppServer
+  let cid = ''
+  let name = ''
+  let profile = ''
+
+  // Its own browser and its own node, so that what the node holds is only what these cases publish.
+  beforeAll(async () => {
+    first = { app, chrome }
+    kept = await startFixtureGateway({}, { features: FEATURES, network })
+    const launched = await launchShell({ seedProfile: seedRelay, env: envFor(kept.url) })
+    app = launched.app
+    chrome = launched.chrome
+    await stubNativeDialogs(app)
+    expect(await verifierListening(app)).toBe(true)
+    profile = profileDirOf(app) ?? ''
+  }, 120_000)
+
+  afterAll(async () => {
+    await closeElectron(app)
+    app = first.app
+    chrome = first.chrome
+    await kept.close()
+  })
+
+  it('[app:ipfs-code-publish-pauses-with-the-switch] starts the node by itself for what it published, keeps nothing of it in the profile folder but that it held something, and lists it again', async () => {
+    const opened = await newSite('restart')
+    site = opened.site
+    cid = await keeps(site, opened.view, { 'index.html': '<!doctype html><title>restart</title><body>a folder that outlives the browser</body>' })
+
+    // A key and nothing announced: the node says it holds nothing, so a page's call alone makes no record.
+    const made = await callOnce(site, opened.view, 'keyCreate', ['night-garden'])
+    expect(made).toMatchObject({ ok: true, value: { label: 'night-garden', name: expect.any(String) } })
+    name = ((made as { value: { name: string } }).value).name
+    expect(await waitFor(() => kept.countOf('/orivon/publishing') > 0, 20_000)).toBe(true)
+    expect((await keepingWhere((keeping) => keeping.roots === 0)).keeping).toMatchObject({ held: false, roots: 0, names: 0 })
+    expect(await recordOf(profile)).toBeNull()
+
+    // Announced and named: the node says it holds a root and a name, and the browser records that it held something, and nothing else.
+    const view = opened.view
+    expect((await callAnswering(site, view, 'provide', [cid], 'Publish')).outcome).toMatchObject({ ok: true, value: { verdict: 'ok' } })
+    expect(await callOnce(site, view, 'namePublish', ['night-garden', cid])).toMatchObject({ ok: true, value: { verdict: 'ok', name } })
+    expect((await keepingWhere((keeping) => keeping.names === 1)).keeping).toMatchObject({ announcing: 'on', held: true, roots: 1, names: 1, record: 'ok' })
+    expect(await recordOf(profile)).toEqual({ version: 1, held: true })
+
+    // Quit, and start again: no page is opened, nothing asks, and the node is asked what it holds, as the first start of the node's own republishing.
+    const before = { calls: kept.calls.length, publishing: kept.countOf('/orivon/publishing'), health: kept.countOf('/health') }
+    expect(await restart(kept.url)).toBe(profile)
+    expect(await waitFor(() => kept.countOf('/orivon/publishing') > before.publishing, RESUME_BOUND_MS)).toBe(true)
+    expect(kept.countOf('/health')).toBeGreaterThan(before.health)
+    const since = kept.calls.slice(before.calls)
+    expect(new Set(since.map((call) => call.path))).toEqual(new Set(['/health', '/orivon/publishing']))
+    expect(since.filter((call) => call.path === '/orivon/publishing')).toEqual(expect.arrayContaining([{ method: 'GET', path: '/orivon/publishing', partition: undefined, keys: undefined }]))
+
+    // The report says it is held, with counts and fixed words: no content id, key label or name, and not the relay.
+    const report = await keepingWhere((keeping) => keeping.roots === 1)
+    expect(report.keeping).toEqual({ announcing: 'on', keyStorage: expect.any(String), nodeKeys: 'memory', plainLeft: false, held: true, roots: 1, names: 1, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok' })
+    for (const secret of [cid, name, 'night-garden', '93.184.216.34', '12D3Koo']) expect(report.text, secret).not.toContain(secret)
+    expect(await recordOf(profile)).toEqual({ version: 1, held: true })
+
+    // What the site published is still what the node holds, and the site is told so.
+    const again = await reopen(site, 'restart')
+    expect(await callOnce(site, again, 'published')).toMatchObject({ ok: true, value: { relay: 'set', sites: [{ cid, held: 'this-computer', announced: 'yes', names: [name] }] } })
+    expect(await peerHas(cid)).toBe(true)
+    expect((await fetch(`${peer.url}/ipns/${name}?format=ipns-record`)).status).toBe(200)
+
+    // The browser keeps no copy of the content id, the name or the label: they live in the node, whose keys are proved sealed by the real node's own test.
+    expect(await filesHolding(profile, [cid, name, 'night-garden'])).toEqual([])
+    expect(await noNativeDialogs(app)).toEqual([])
+  }, 6 * QA_TEST_TIMEOUT_MS)
+
+  it('[app:ipfs-code-publish-pauses-with-the-switch] starts nothing for what it published while announcing is switched off, keeps the record for when it is switched on, and holds the node again then with nothing forgotten', async () => {
+    // Switched off with the node holding a root and a name: nothing is held, and the record keeps what the node said.
+    await setSetting('web3.ipfsKeepAnnounced', false)
+    expect((await keepingWhere((keeping) => keeping.announcing === 'off')).keeping).toMatchObject({ announcing: 'off', held: false })
+    expect(await recordOf(profile)).toEqual({ version: 1, held: true })
+
+    // Quit and start again: the node is asked nothing, not even after the time it takes to be asked when announcing is on.
+    const before = kept.calls.length
+    expect(await restart(kept.url)).toBe(profile)
+    await delay(QUIET_MS)
+    expect(kept.calls.slice(before)).toEqual([])
+    const quiet = await readReport()
+    expect(quiet.keeping).toMatchObject({ announcing: 'off', held: false, roots: 0, names: 0, nodeKeys: 'unknown' })
+    expect(await recordOf(profile)).toEqual({ version: 1, held: true })
+
+    // Switched on again: the node is held as the record says, and what the site published is listed as before. The stand-in is always ready, so the real node's
+    // restart, which asks it again once it is ready, does not happen here.
+    await setSetting('web3.ipfsKeepAnnounced', true)
+    expect((await keepingWhere((keeping) => keeping.held)).keeping).toMatchObject({ announcing: 'on', held: true })
+    const again = await reopen(site, 'restart')
+    expect(await callOnce(site, again, 'published')).toMatchObject({ ok: true, value: { relay: 'set', sites: [{ cid, held: 'this-computer', announced: 'yes', names: [name] }] } })
+    expect(await peerHas(cid)).toBe(true)
+    expect(await noNativeDialogs(app)).toEqual([])
+  }, 6 * QA_TEST_TIMEOUT_MS)
+})
