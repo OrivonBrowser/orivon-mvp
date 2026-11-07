@@ -2,35 +2,107 @@
 // the nonce until the signature is made or refused, so two tabs paying at once sign one after the other, and the second reads the
 // first's nonce as used. A sequence of sends and receipt waits (a swap's allowances and its swap, the steps of an installed facilitator) is one
 // place: it is held through all of them, and what it depends on is read inside it. A nonce that was used stays used here until the chain's
-// own count passes it. A payment signed and held unsent, or a deposit sent and not yet in a block, can hold its address: a payment begun from it
-// meanwhile waits, before it reads the nonce, for the hold to be let go or to run out; and a payment queued behind another's place waits for that
-// place to end. Either wait is two minutes at most from the call, since a later nonce taken behind an unsent one is stuck if that one never goes.
+// own count passes it. A transaction signed and not yet in a block, whether its bytes are held unsent or were sent, holds its address (`ethereum-holds.ts`): a
+// payment begun from it meanwhile waits, before it reads the nonce, for the hold to be let go, to be shown over by the chain, or to run out, because the readers
+// give the latest block, which counts neither the nonce nor what the transaction is still to take; and a payment queued behind another's place waits for that place
+// to end. Either wait is two minutes at most from the call, since a later nonce taken behind an unsent one is stuck if that one never goes. Every time here, a hold's
+// end and a wait's, is read on the clock the ledger was made with, which the executors give as the monotonic one, so a wall clock stepped forward ends none. The person
+// can let go of the address of a transaction that waits behind a nonce nothing is known at (`letGo`): the transaction may still be mined, so it holds nothing from then on,
+// is still followed, and keeps its own nonce spoken for.
 
 import { AddressHeldError, LegError } from './executor.js'
+
+/** What a hold may carry beyond how long it lasts. */
+export interface HoldOptions {
+  /** The transaction the hold is for: a payment that waits for the hold and the panel name it by this. */
+  readonly txid?: string
+  /**
+   * Asked while a payment waits for the hold: true when the chain shows the hold over (a block has the nonce, or the network dropped the transaction), which lets
+   * the hold go. A hold of a transaction that nothing else watches has one; it is asked no more often than `PROBE_EVERY_MS`, and an answer that fails is no.
+   */
+  readonly settled?: (signal: AbortSignal) => Promise<boolean>
+}
+
+/**
+ * What the ledger knows of a transaction that holds an address beyond the fact: `missing` is the nonce no transaction is known at, behind which it has waited for
+ * `GAP_AFTER_MS`; `letGo` is the nonce a transaction the person let go waits behind, which holds nothing now and is still followed: the one it waited behind when it was let
+ * go, and then the one the chain's count stands at while no transaction of the address is on it. `taken` is set once one is (or the transaction is first in line), so that
+ * no number is left to send.
+ */
+export interface HoldNote {
+  readonly missing?: number
+  readonly letGo?: number
+  readonly taken?: true
+}
 
 export interface NonceLedger {
   /**
    * Runs `work` alone for `key`, after every earlier run for `key` has ended; `floor` is the lowest nonce the earlier payments left free. It waits for
-   * the earlier runs and, while a hold on `key` is in force, for the hold to be let go or to run out: for at most `HOLD_WAIT_MS` from this call in all
-   * (then it throws `AddressHeldError`, and the run it waited for goes on undisturbed), and for no longer than `signal` allows (then it throws
-   * `unavailable`, at once, also while it is queued). Nothing is signed meanwhile. `waiting` is told `true` when it starts to wait, for a run or for a
-   * hold, and `false` when it stops.
+   * the earlier runs, and then, while a hold on `key` is in force, for the hold to be let go, to be shown over, or to run out: for at most `HOLD_WAIT_MS` from this
+   * call in all, queued and held together (then it throws `AddressHeldError`, and the run it waited for goes on undisturbed), and for no longer than `signal`
+   * allows (then it throws `unavailable`, at once, also while it is queued). Nothing is signed meanwhile. `waiting` is told `true` when it starts to wait, for a run
+   * or for a hold, and `false` when it stops; while it waits for a hold it is also given the id of the transaction that holds the address, when the hold has one.
    */
-  exclusive: <T>(key: string, work: (floor: number) => Promise<T>, signal?: AbortSignal, waiting?: (waiting: boolean) => void) => Promise<T>
+  exclusive: <T>(key: string, work: (floor: number) => Promise<T>, signal?: AbortSignal, waiting?: (waiting: boolean, holder?: string) => void) => Promise<T>
   /** Records that `nonce` is spoken for. */
   take: (key: string, nonce: number) => void
   /** Gives `nonce` back when the network finally refused its bytes and it is the last one taken; a later nonce held keeps the floor where it is. */
   release: (key: string, nonce: number) => void
-  /** Marks `nonce` as signed and held unsent until `until` (milliseconds on the clock the ledger was made with): no other payment is begun for `key` while any nonce of it is held. */
-  hold: (key: string, nonce: number, until: number) => void
-  /** Lets a hold go: the payment was sent, or it ended. */
-  unhold: (key: string, nonce: number) => void
+  /**
+   * Marks `nonce` as signed and not yet in a block, unsent or sent, until `until` (on the ledger's clock, `now`): no other payment is begun for `key` while any nonce
+   * of it is held. Held again for the same nonce, it lasts the new time and keeps what the ledger knows of it. A transaction the person let go (`letGo`) is not held again.
+   */
+  hold: (key: string, nonce: number, until: number, options?: HoldOptions) => void
+  /**
+   * Lets a hold go: a block shows the payment, or it ended. The transaction let go at `nonce` that `txid` names is no longer followed, and its nonces are no longer spoken
+   * for; a transaction let go at `nonce` that another transaction, or none, names stays followed.
+   */
+  unhold: (key: string, nonce: number, txid?: string) => void
+  /** The time the ledger reads, which `hold` is given in. */
+  now: () => number
+  /** Whether a transaction is tracked at `nonce` of `key`: a hold is in force on it, or a transaction the person let go is still followed there. */
+  heldAt: (key: string, nonce: number) => boolean
+  /**
+   * The first nonce at or after `nonce` of `key` that no transaction the person let go may still be mined at. Every nonce a payment chooses to sign at goes through it, the
+   * one it reads from the chain and the floor as well as the one after a step of its own, because the floor alone is not read when the chain's count has reached such a nonce.
+   */
+  free: (key: string, nonce: number) => number
+  /**
+   * Notes that the transaction holding `nonce` of `key` has the chain's count below its nonce while no hold is on the nonce the count stands at, `missing`, or that it no
+   * longer has: told after every step of a sent leg. The note counts from the first time it was told for that nonce.
+   */
+  behind: (key: string, nonce: number, missing: number | undefined) => void
+  /**
+   * The nonces a transaction the person let go may still be mined at: its own and those of its leg signed before it (`also`), or none for a transaction not let go. The
+   * lowest is the place it is first in line at: below the chain's count no other transaction of the address is ahead of it.
+   */
+  letGoNonces: (txid: string) => readonly number[]
+  /** What the ledger knows of the hold on `txid`, while one is in force, or of the transaction the person let go, while it is followed. */
+  holdOn: (txid: string) => HoldNote | undefined
+  /**
+   * Lets the address go of `txid` on the person's word. A transaction that waited behind a missing nonce may still be mined, so it is let go of the address and
+   * not of the payment: the hold ends and no later `hold` of its id renews it, its nonce stays spoken for (no later nonce is given out on it), and the floor goes
+   * back to the missing nonce when no other hold is on it or past it, so the next payment takes the place the transaction waits for. `behind` is that missing nonce,
+   * given for a transaction the payment sent ahead of its own, which goes on with it; the stuck transaction itself needs none. `also` are the nonces of the same leg
+   * signed before the transaction and not held on their own (the allowance of a THORChain deposit): they are spoken for with it. Any other transaction gives its nonce
+   * back when it was the last one taken: the next payment may then be signed with the same number, and only one of the two is mined.
+   */
+  letGo: (txid: string, behind?: number, also?: readonly number[]) => void
 }
 
-/** The longest a payment waits for a hold on its address to be let go before it is told why it did not begin. */
+/** The longest a payment waits, queued behind another's place and for a hold on its address to be let go together, before it is told why it did not begin. */
 export const HOLD_WAIT_MS = 120_000
 
+/** How often a payment that waits asks the chain whether the hold it waits for is over. */
+export const PROBE_EVERY_MS = 15_000
+
+/** How long a leg waits behind a nonce no transaction is known at before it is said to be stuck there. */
+export const GAP_AFTER_MS = 600_000
+
 const MAX_KEYS = 256
+
+/** How many transactions let go the ledger remembers: the newest are kept. */
+const MAX_LET_GO = 64
 
 /** Calls `fire` after `ms` milliseconds; the result cancels it. */
 export type After = (ms: number, fire: () => void) => () => void
@@ -40,24 +112,81 @@ const afterMs: After = (ms, fire) => {
   return () => { clearTimeout(timer) }
 }
 
-/** `now` is the clock the holds are given in: the executors' own, so a hold set on their time is read on it. */
-export function createNonceLedger (now: () => number = Date.now, after: After = afterMs): NonceLedger {
+interface Hold {
+  readonly until: number
+  readonly txid?: string
+  readonly settled?: HoldOptions['settled']
+  readonly gap?: { readonly missing: number, readonly since: number }
+}
+
+/** `clock` is the time the holds and the waits are given in: the executors' monotonic one, so a hold set on their time is read on it. */
+export function createNonceLedger (clock: () => number = () => performance.now(), after: After = afterMs): NonceLedger {
+  const now = clock
   const tails = new Map<string, Promise<unknown>>()
   const next = new Map<string, number>()
-  const holds = new Map<string, Map<number, number>>()
+  const holds = new Map<string, Map<number, Hold>>()
   /** What waits on a hold of a key, woken when a hold is let go. */
   const watchers = new Map<string, Set<() => void>>()
+  /** The transactions the person let go while they waited behind a missing nonce, by id: their leg is still followed, and their nonce is spoken for until a block shows it or it is dropped. */
+  const letGone = new Map<string, { readonly key: string, readonly nonce: number, readonly missing: number, readonly also: readonly number[], readonly taken: boolean }>()
+
+  /** The first nonce at or after `nonce` of `key` that no transaction let go may still be mined at. */
+  function pastLetGo (key: string, nonce: number): number {
+    const spoken = new Set([...letGone.values()].filter((gone) => gone.key === key).flatMap((gone) => [gone.nonce, ...gone.also]))
+    let at = nonce
+    while (spoken.has(at)) at += 1
+    return at
+  }
+
+  /** Moves the next nonce of `key` past the ones a transaction let go may still be mined at. */
+  function lift (key: string): void {
+    const next0 = next.get(key)
+    if (next0 !== undefined) next.set(key, pastLetGo(key, next0))
+  }
 
   /** The soonest time a hold on `key` that is still in force runs out; the ones that already did are dropped. */
   function soonest (key: string): number | undefined {
     const nonces = holds.get(key)
     if (nonces === undefined) return undefined
-    for (const [nonce, until] of nonces) if (until <= now()) nonces.delete(nonce)
+    for (const [nonce, hold] of nonces) if (hold.until <= now()) nonces.delete(nonce)
     if (nonces.size === 0) holds.delete(key)
-    return nonces.size === 0 ? undefined : Math.min(...nonces.values())
+    return nonces.size === 0 ? undefined : Math.min(...[...nonces.values()].map((hold) => hold.until))
+  }
+
+  /** The hold a payment that waits is waiting for: the lowest nonce held, which the chain's count reaches first. */
+  function holderOf (key: string): string | undefined {
+    const nonces = [...holds.get(key)?.entries() ?? []].sort(([a], [b]) => a - b)
+    return nonces.find(([, hold]) => hold.txid !== undefined)?.[1].txid
   }
 
   const wake = (key: string): void => { for (const watcher of [...(watchers.get(key) ?? [])]) watcher() }
+
+  /** Ends the hold on `nonce` of `key` and wakes what waits for it. */
+  function drop (key: string, nonce: number): void {
+    const nonces = holds.get(key)
+    if (nonces === undefined) return
+    nonces.delete(nonce)
+    if (nonces.size === 0) holds.delete(key)
+    wake(key)
+  }
+
+  function unhold (key: string, nonce: number, txid?: string): void {
+    const gone = txid === undefined ? undefined : letGone.get(txid)
+    if (txid !== undefined && gone?.key === key && gone.nonce === nonce) letGone.delete(txid)
+    drop(key, nonce)
+  }
+
+  /** Asks the holds of `key` that the chain can show over whether they are, and lets go of the ones it does. True when one can still be asked. */
+  async function askChain (key: string, signal: AbortSignal | undefined): Promise<boolean> {
+    let more = false
+    for (const [nonce, hold] of [...holds.get(key) ?? []]) {
+      if (hold.settled === undefined) continue
+      const over = await hold.settled(signal ?? new AbortController().signal).catch(() => false)
+      if (over && holds.get(key)?.get(nonce) === hold) drop(key, nonce)
+      else more = true
+    }
+    return more
+  }
 
   /** Resolves when the hold on `key` is let go, a hold runs out, `ms` pass, or `signal` aborts. */
   async function pause (key: string, ms: number, signal: AbortSignal | undefined): Promise<void> {
@@ -78,20 +207,24 @@ export function createNonceLedger (now: () => number = Date.now, after: After = 
     })
   }
 
-  async function waitForHolds (key: string, signal: AbortSignal | undefined, began: number, tell: (waiting: boolean) => void): Promise<void> {
+  async function waitForHolds (key: string, signal: AbortSignal | undefined, began: number, tell: (waiting: boolean, holder?: string) => void): Promise<void> {
     for (;;) {
+      if (signal?.aborted === true) {
+        if (soonest(key) === undefined) return
+        throw new LegError('unavailable', 'the payment was cancelled while it waited for an earlier one from this address to go through')
+      }
+      const asking = await askChain(key, signal)
       const until = soonest(key)
       if (until === undefined) return
-      if (signal?.aborted === true) throw new LegError('unavailable', 'the payment was cancelled while it waited for an earlier one from this address to be sent')
       const patience = began + HOLD_WAIT_MS - now()
-      if (patience <= 0) throw new AddressHeldError()
-      tell(true)
-      await pause(key, Math.min(until - now(), patience), signal)
+      if (patience <= 0) throw new AddressHeldError(holderOf(key))
+      tell(true, holderOf(key))
+      await pause(key, Math.min(until - now(), patience, asking ? PROBE_EVERY_MS : Number.POSITIVE_INFINITY), signal)
     }
   }
 
   /** How a wait for `turn` ended: the turn ended, `signal` aborted, or `ms` passed. The listener and the timer are gone once any has happened. */
-  async function behind (turn: Promise<unknown>, signal: AbortSignal | undefined, ms: number): Promise<'ended' | 'aborted' | 'late'> {
+  async function waitBehind (turn: Promise<unknown>, signal: AbortSignal | undefined, ms: number): Promise<'ended' | 'aborted' | 'late'> {
     let leave: () => void = () => {}
     const interrupted = new Promise<'aborted' | 'late'>((resolve) => {
       if (signal?.aborted === true) { resolve('aborted'); return }
@@ -107,23 +240,32 @@ export function createNonceLedger (now: () => number = Date.now, after: After = 
     }
   }
 
+  const found = (txid: string): { readonly key: string, readonly nonce: number, readonly hold: Hold } | undefined => {
+    for (const key of [...holds.keys()]) {
+      soonest(key)
+      for (const [nonce, hold] of holds.get(key) ?? []) if (hold.txid === txid) return { key, nonce, hold }
+    }
+    return undefined
+  }
+
   return {
     exclusive (key, work, signal, waiting) {
       const began = now()
       const earlier = tails.get(key)
       const run = (async (): Promise<Awaited<ReturnType<typeof work>>> => {
-        let told = false
-        const tell = (on: boolean): void => {
-          if (on === told) return
-          told = on
-          waiting?.(on)
+        let told: { readonly holder: string | undefined } | undefined
+        const tell = (on: boolean, holder?: string): void => {
+          if (on ? told?.holder === holder && told !== undefined : told === undefined) return
+          told = on ? { holder } : undefined
+          if (on) waiting?.(true, holder)
+          else waiting?.(false)
         }
         try {
           // A payment cancelled while it is queued leaves at once; the runs ahead of it go on, and the ones behind wait for them (below). One queued longer than
           // a payment waits for a hold ends the same way: it is not begun, and says why.
           if (earlier !== undefined) {
             tell(true)
-            const left = await behind(earlier, signal, began + HOLD_WAIT_MS - now())
+            const left = await waitBehind(earlier, signal, began + HOLD_WAIT_MS - now())
             if (left === 'aborted') throw new LegError('unavailable', 'the payment was cancelled before it was signed')
             if (left === 'late') throw new AddressHeldError()
           }
@@ -141,20 +283,67 @@ export function createNonceLedger (now: () => number = Date.now, after: After = 
     take (key, nonce) {
       if (next.size >= MAX_KEYS && !next.has(key)) next.delete(next.keys().next().value as string)
       next.set(key, Math.max(next.get(key) ?? 0, nonce + 1))
+      lift(key)
     },
     release (key, nonce) {
-      if (next.get(key) === nonce + 1) next.set(key, nonce)
+      if (next.get(key) === pastLetGo(key, nonce + 1)) next.set(key, nonce)
     },
-    hold (key, nonce, until) {
+    hold (key, nonce, until, options = {}) {
+      if (options.txid !== undefined && letGone.has(options.txid)) return
       if (holds.size >= MAX_KEYS && !holds.has(key)) holds.delete(holds.keys().next().value as string)
-      holds.set(key, (holds.get(key) ?? new Map<number, number>()).set(nonce, until))
+      const nonces = holds.get(key) ?? new Map<number, Hold>()
+      const before = nonces.get(nonce)
+      const txid = options.txid ?? before?.txid
+      const settled = options.settled ?? before?.settled
+      nonces.set(nonce, { until, ...txid === undefined ? {} : { txid }, ...settled === undefined ? {} : { settled }, ...before?.gap === undefined ? {} : { gap: before.gap } })
+      holds.set(key, nonces)
     },
-    unhold (key, nonce) {
-      const nonces = holds.get(key)
-      if (nonces === undefined) return
-      nonces.delete(nonce)
-      if (nonces.size === 0) holds.delete(key)
-      wake(key)
+    unhold,
+    now,
+    heldAt (key, nonce) {
+      soonest(key)
+      return holds.get(key)?.has(nonce) === true || [...letGone.values()].some((gone) => gone.key === key && (gone.nonce === nonce || gone.also.includes(nonce)))
+    },
+    free: pastLetGo,
+    behind (key, nonce, missing) {
+      const hold = holds.get(key)?.get(nonce)
+      if (hold === undefined) {
+        // A transaction let go holds nothing, and is told what the chain's count stands at all the same: that is the number to send.
+        for (const [txid, gone] of letGone) if (gone.key === key && gone.nonce === nonce) letGone.set(txid, { ...gone, missing: missing ?? gone.missing, taken: missing === undefined })
+        return
+      }
+      const { gap: _before, ...rest } = hold
+      const gap = missing === undefined ? undefined : hold.gap?.missing === missing ? hold.gap : { missing, since: now() }
+      holds.get(key)?.set(nonce, { ...rest, ...gap === undefined ? {} : { gap } })
+    },
+    holdOn (txid) {
+      const gone = letGone.get(txid)
+      if (gone !== undefined) return { letGo: gone.missing, ...gone.taken ? { taken: true as const } : {} }
+      const at = found(txid)
+      if (at === undefined) return undefined
+      const { gap } = at.hold
+      return gap !== undefined && now() - gap.since >= GAP_AFTER_MS ? { missing: gap.missing } : {}
+    },
+    letGoNonces (txid) {
+      const gone = letGone.get(txid)
+      return gone === undefined ? [] : [gone.nonce, ...gone.also]
+    },
+    letGo (txid, behind, also = []) {
+      const at = found(txid)
+      if (at === undefined) return
+      const { key, nonce, hold } = at
+      const stuck = behind ?? (hold.gap !== undefined && now() - hold.gap.since >= GAP_AFTER_MS ? hold.gap.missing : undefined)
+      drop(key, nonce)
+      if (stuck === undefined) {
+        if (next.get(key) === nonce + 1) next.set(key, nonce)
+        return
+      }
+      // It may still be mined, once the nonce it waits behind is taken: it stays followed, and no later nonce is given out on its own.
+      if (letGone.size >= MAX_LET_GO) letGone.delete(letGone.keys().next().value as string)
+      letGone.set(txid, { key, nonce, missing: stuck, also, taken: false })
+      const others = [...holds.get(key)?.keys() ?? []].filter((other) => other >= stuck)
+      if (others.length === 0 && (next.get(key) ?? 0) > stuck) next.set(key, stuck)
+      lift(key)
     }
   }
 }

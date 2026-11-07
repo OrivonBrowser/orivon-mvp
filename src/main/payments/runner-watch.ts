@@ -39,10 +39,13 @@ export function refusedAs (error: unknown, paymentId: string, log: (message: str
   return 'check-failed'
 }
 
-/** The payment to drop from a full file to make room for a new one, or undefined (and a line in the log) when every payment in it keeps a send or a swap that is still read: its coins may still be mined or come back. */
-export function roomFor (payments: readonly StoredPayment[], log: (message: string) => void): StoredPayment | undefined {
-  const room = payments.find((payment) => isEnded(payment) && !keepsLeg(payment))
-  if (room === undefined) log(`[payments] a payment was not started: the file holds ${String(payments.length)} payments and each keeps a send or a swap that is still read, so none can be dropped to make room`)
+/**
+ * The payment to drop from a full file to make room for a new one: an ended one that keeps no send or swap that is still read (its coins may still be mined or come back) and
+ * that `spared` does not name (a record that is running, or that tells the person something). Undefined, with a line in the log, when there is none.
+ */
+export function roomFor (payments: readonly StoredPayment[], spared: (payment: StoredPayment) => boolean, log: (message: string) => void): StoredPayment | undefined {
+  const room = payments.find((payment) => isEnded(payment) && !keepsLeg(payment) && !spared(payment))
+  if (room === undefined) log(`[payments] a payment was not started: the file holds ${String(payments.length)} payments and none can be dropped to make room: each is running, was let go, keeps a send or a swap that is still read, or tells the person something`)
   else log(`[payments] payment ${room.id} was dropped from the file to make room for a new payment`)
   return room
 }
