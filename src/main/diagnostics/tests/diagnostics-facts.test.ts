@@ -65,6 +65,16 @@ describe('buildDiagnostics', () => {
     expect(buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...reading, asks: { plan: none, confirm: none } } } }).browser.aiAgent.asks).toEqual({ plan: none, confirm: none })
   })
 
+  it('states how the built-in agent\'s tasks ended as counts, field by field, and nothing a reader knows beyond them', () => {
+    const counts = { done: 3, stopped: 1, paused: 0, stepLimit: 1, tokenLimit: 0, failed: 1, running: 0, steps: 14, tokens: 5200 }
+    const builtIn = { bundle: 'matched' as const, bundleHash: 'sha256:abc', conversations: 2, storageBytes: 900, tasks: { ...counts, lastQuestion: 'what is my balance?' } }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...FACTS.browser.aiAgent, builtIn } } })
+    expect(report.browser.aiAgent.builtIn?.tasks).toEqual(counts)
+    expect(Object.keys(report.browser.aiAgent.builtIn?.tasks ?? {})).toEqual(Object.keys(counts))
+    const none = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...FACTS.browser.aiAgent, builtIn: { ...builtIn, tasks: null } } } })
+    expect(none.browser.aiAgent.builtIn?.tasks).toBeNull()
+  })
+
   it('states how the log reads of each chain ended as six counts, and nothing else', () => {
     expect(diagnostics.browser.logReads).toEqual({ ethereum: { answered: 3, split: 0, tooWide: 1, tooSlow: 0, tooLarge: 0, failed: 0 }, gnosis: { answered: 4, split: 2, tooWide: 0, tooSlow: 1, tooLarge: 1, failed: 1 } })
     expect(Object.keys(diagnostics.browser.logReads)).toEqual(['ethereum', 'gnosis'])
@@ -168,12 +178,17 @@ describe('buildDiagnostics', () => {
   })
 
   it('states what publishing to Swarm did as counts and fixed words, and copies only the fields of a reading', () => {
-    const reading = { uploads: { done: 2, 'no-batch': 1 }, feedCreates: { done: 1 }, feedUpdates: { done: 3, failed: 1 }, verdicts: { ok: 2 }, sheet: { asked: 1, publish: 1 }, keys: { sealed: 1 }, indexes: { kept: 3, recovered: 1 } }
-    const wider = { ...reading, lastReference: 'cd'.repeat(32), batchId: 'ab'.repeat(32), owner: '19e7e376e7c213b7e7e7e46cc70a5dd086daff2a', uploads: { ...reading.uploads, broken: Number.NaN } }
+    const own = { chosen: 'own', lastCheck: 'token', checks: { ok: 1, token: 2 }, uploads: { done: 1, failed: 1 }, feedCreates: { done: 1 }, feedUpdates: { done: 3 }, readBacks: { verified: 2, mismatch: 1 } }
+    const reading = { uploads: { done: 2, 'no-batch': 1 }, feedCreates: { done: 1 }, feedUpdates: { done: 3, failed: 1 }, verdicts: { ok: 2 }, sheet: { asked: 1, publish: 1 }, keys: { sealed: 1 }, indexes: { kept: 3, recovered: 1 }, ownNode: own }
+    const wider = {
+      ...reading, lastReference: 'cd'.repeat(32), batchId: 'ab'.repeat(32), owner: '19e7e376e7c213b7e7e7e46cc70a5dd086daff2a', uploads: { ...reading.uploads, broken: Number.NaN },
+      ownNode: { ...own, url: 'http://192.168.77.20:1633', token: 'tok-9f2c7a1e5b3d', address: 'http://192.168.77.20:1633', uploads: { ...own.uploads, broken: Number.NaN } }
+    }
     const stated = buildDiagnostics({ ...FACTS, swarmPublishing: wider }).swarmPublishing
     expect(stated).toEqual(reading)
-    expect(Object.keys(stated)).toEqual(['uploads', 'feedCreates', 'feedUpdates', 'verdicts', 'sheet', 'keys', 'indexes'])
-    expect(JSON.stringify(stated)).not.toMatch(/cdcdcd|ababab|19e7e3/)
+    expect(Object.keys(stated)).toEqual(['uploads', 'feedCreates', 'feedUpdates', 'verdicts', 'sheet', 'keys', 'indexes', 'ownNode'])
+    expect(Object.keys(stated.ownNode)).toEqual(['chosen', 'lastCheck', 'checks', 'uploads', 'feedCreates', 'feedUpdates', 'readBacks'])
+    expect(JSON.stringify(stated)).not.toMatch(/cdcdcd|ababab|19e7e3|192\.168|tok-9f2c/)
   })
 
   it('states the Swarm node by whether a chain is configured, where its key stands, whether a plain key of an earlier version is still kept and how its chain calls ended, and nothing a wider reading could add', () => {

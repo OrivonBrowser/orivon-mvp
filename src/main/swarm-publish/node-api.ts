@@ -9,6 +9,8 @@ import { parseStamps } from '../../protocols/swarm-node/storage-plan.js'
 import type { Stamp } from '../../protocols/swarm-node/storage-plan.js'
 import { CHUNK_TIMEOUT_SECONDS } from '../../protocols/swarm-node/upload-clock.js'
 import { ERROR_DOCUMENT, INDEX_DOCUMENT } from '../../protocols/swarm-node/site-tar.js'
+import { verifyCollection, verifyFeedManifest } from './own-node/read-back.js'
+import type { ReadBack, SentFile } from './own-node/read-back.js'
 
 export type NodeFetch = (url: string, init?: RequestInit) => Promise<Response>
 
@@ -17,10 +19,18 @@ export interface NodeApiDeps {
   readonly fetch: NodeFetch
   /** The fetch an upload goes through: the node answers it only once every chunk is taken, which can be long after the last byte was sent. Defaults to `fetch`. */
   readonly uploadFetch?: NodeFetch
+  /**
+   * Asks for proof of what the node answers: after an upload the files are read back from it and checked against the reference, and a feed's manifest
+   * against the owner and topic asked for. For a node the person named; the browser's own is not asked to prove its answers. The counts how each ended.
+   */
+  readonly readBack?: { readonly counted: (outcome: ReadBack) => void }
 }
 
-/** Why a post to the node did not end well: it refused the batch, a manifest too wide for it, no peer took a chunk in time, the node could not be reached, or the time ceiling stopped it. */
-export type PostFailure = 'refused' | 'too-big' | 'no-peer' | 'unreachable' | 'ceiling'
+/**
+ * Why a post to the node did not end well: it refused the batch, a manifest too wide for it, no peer took a chunk in time, the node could not be
+ * reached, the time ceiling stopped it, it wants a token it was not given, or what it holds under its answer is not what was sent.
+ */
+export type PostFailure = 'refused' | 'too-big' | 'no-peer' | 'unreachable' | 'ceiling' | 'unauthorized' | 'unverified'
 export type Posted = { readonly ok: true } | { readonly ok: false, readonly because: PostFailure }
 export type PostedReference = { readonly ok: true, readonly reference: string } | { readonly ok: false, readonly because: PostFailure }
 
@@ -31,11 +41,14 @@ export interface UploadRequest {
   readonly index: boolean
   /** Whether the folder holds `404.html` at its top. */
   readonly error: boolean
+  /** The files the archive was made of, for a node whose answer is read back. */
+  readonly files?: readonly SentFile[]
   readonly signal: AbortSignal
 }
 
 export interface NodeApi {
-  stamps: (signal: AbortSignal) => Promise<{ readonly ok: true, readonly stamps: Stamp[] } | { readonly ok: false }>
+  /** The batches, or why they are not known: `unauthorized` when the node asks for a token. */
+  stamps: (signal: AbortSignal) => Promise<{ readonly ok: true, readonly stamps: Stamp[] } | { readonly ok: false, readonly because?: 'unauthorized' }>
   upload: (request: UploadRequest) => Promise<PostedReference>
   postUpdate: (update: SignedUpdate, batchId: string, signal: AbortSignal) => Promise<Posted>
   feedManifest: (owner: string, topic: string, batchId: string, signal: AbortSignal) => Promise<PostedReference>
@@ -54,6 +67,7 @@ const hexOf = (bytes: Uint8Array): string => bytesToHex(bytes).slice(2)
 const bytesBody = (bytes: Uint8Array): BodyInit => bytes as unknown as BodyInit
 
 function failureOf (status: number): PostFailure {
+  if (status === 401 || status === 403) return 'unauthorized'
   if (status === 402 || status === 400 || status === 422) return 'refused'
   if (status === 413) return 'too-big'
   if (status === 503) return 'unreachable'
@@ -94,24 +108,37 @@ export function createNodeApi (deps: NodeApiDeps): NodeApi {
     return { ok: true, reference }
   }
 
+  /** `posted` when `check` proves what the node answered, else the failure: a node that holds something else, or none of it, is not believed. */
+  async function proven (posted: PostedReference & { ok: true }, check: () => Promise<ReadBack>): Promise<PostedReference> {
+    const outcome = await check()
+    deps.readBack?.counted(outcome)
+    return outcome === 'verified' || outcome === 'unchecked' ? posted : { ok: false, because: outcome === 'mismatch' ? 'unverified' : 'unreachable' }
+  }
+
   return {
     async stamps (signal) {
       try {
         const response = await deps.fetch(url('/stamps'), { signal: AbortSignal.any([signal, AbortSignal.timeout(STAMPS_MS)]) })
+        if (response.status === 401 || response.status === 403) {
+          await response.body?.cancel().catch(() => {})
+          return { ok: false, because: 'unauthorized' }
+        }
         return response.ok ? { ok: true, stamps: parseStamps(await response.json()) } : { ok: false }
       } catch {
         return { ok: false }
       }
     },
 
-    async upload ({ tar, batchId, index, error, signal }) {
+    async upload ({ tar, batchId, index, error, files, signal }) {
       const headers = stamped(batchId, {
         'content-type': 'application/x-tar',
         'swarm-collection': 'true',
         ...(index ? { 'swarm-index-document': INDEX_DOCUMENT } : {}),
         ...(error ? { 'swarm-error-document': ERROR_DOCUMENT } : {})
       })
-      return await post('/bzz', { headers, body: bytesBody(tar) }, signal, undefined, deps.uploadFetch ?? deps.fetch)
+      const posted = await post('/bzz', { headers, body: bytesBody(tar) }, signal, undefined, deps.uploadFetch ?? deps.fetch)
+      if (!posted.ok || deps.readBack === undefined || files === undefined) return posted
+      return await proven(posted, async () => await verifyCollection(deps.fetch, deps.endpoint(), posted.reference, files, signal))
     },
 
     async postUpdate (update, batchId, signal) {
@@ -121,7 +148,9 @@ export function createNodeApi (deps: NodeApiDeps): NodeApi {
     },
 
     async feedManifest (owner, topic, batchId, signal) {
-      return await post(`/feeds/${owner}/${topic}?type=sequence`, { headers: stamped(batchId) }, signal)
+      const posted = await post(`/feeds/${owner}/${topic}?type=sequence`, { headers: stamped(batchId) }, signal)
+      if (!posted.ok || deps.readBack === undefined) return posted
+      return await proven(posted, async () => await verifyFeedManifest(deps.fetch, deps.endpoint(), posted.reference, { owner, topic }, signal))
     },
 
     async updateExists (owner, topic, index, signal) {

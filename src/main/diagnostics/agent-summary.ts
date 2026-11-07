@@ -1,6 +1,7 @@
 // The agent's block of a report: its fields and no others, so a reader that knows more cannot put it in a report. The questions the
 // browser asked the person about an agent's plans and calls are counts by section, never a call, an argument or a word the agent wrote.
 import { SECTIONS } from '../../standards/floors.js'
+import { builtInStated } from './builtin-agent-reading.js'
 import type { AgentReading } from './diagnostics-facts.js'
 
 /** Counts by the section of the call, for the outcomes of one kind of question. A section that never happened is absent. */
@@ -36,7 +37,7 @@ export function agentSummary (reading: AgentReading): AgentReading {
     inUse,
     panelOpen,
     lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: lastEnd.secondsAgo },
-    ...(builtIn === undefined ? {} : { builtIn: { bundle: builtIn.bundle, bundleHash: builtIn.bundleHash, conversations: builtIn.conversations, storageBytes: builtIn.storageBytes } }),
+    ...(builtIn === undefined ? {} : { builtIn: builtInStated(builtIn) }),
     ...(asks === undefined ? {} : { asks: { plan: askOutcomesOf(asks.plan), confirm: askOutcomesOf(asks.confirm) } })
   }
 }

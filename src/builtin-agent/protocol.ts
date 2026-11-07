@@ -1,7 +1,7 @@
 // What the built-in agent's two pages say to each other over a BroadcastChannel of their shared session: the hidden page that holds the
 // conversations and asks the model, and the panel the person types in. Pure: the parsers take what arrives and return a message or null.
-import { MAX_MESSAGE_CHARS } from './bounds.js'
-import type { ConversationSummary, StoredConversation } from './bounds.js'
+import { MAX_MESSAGE_CHARS, NO_TASKS } from './bounds.js'
+import type { ConversationSummary, StoredConversation, TaskCounts, TaskState } from './bounds.js'
 import type { Usage } from './store.js'
 
 export const CHANNEL = 'orivon-agent'
@@ -14,6 +14,11 @@ export type PanelMessage =
   | { readonly type: 'open', readonly id: string }
   | { readonly type: 'send', readonly id: string | null, readonly text: string }
   | { readonly type: 'stop' }
+  /** The step under way finishes and no next one starts. */
+  | { readonly type: 'pause' }
+  | { readonly type: 'resume' }
+  /** Words for the agent to read at its next step. */
+  | { readonly type: 'steer', readonly text: string }
   | { readonly type: 'remove', readonly id: string }
 
 export type HostMessage =
@@ -38,6 +43,9 @@ export function parsePanelMessage (data: unknown): PanelMessage | null {
   switch (data.type) {
     case 'hello': return { type: 'hello' }
     case 'stop': return { type: 'stop' }
+    case 'pause': return { type: 'pause' }
+    case 'resume': return { type: 'resume' }
+    case 'steer': return typeof data.text === 'string' && data.text.trim() !== '' && data.text.length <= MAX_MESSAGE_CHARS ? { type: 'steer', text: data.text } : null
     case 'open': return isId(data.id) ? { type: 'open', id: data.id } : null
     case 'remove': return isId(data.id) ? { type: 'remove', id: data.id } : null
     case 'send':
@@ -51,10 +59,33 @@ export function parsePanelMessage (data: unknown): PanelMessage | null {
 const isSummary = (value: unknown): value is ConversationSummary =>
   isRecord(value) && typeof value.id === 'string' && typeof value.title === 'string' && typeof value.updatedAt === 'number' && typeof value.messages === 'number'
 
+const STATES: readonly string[] = ['running', 'paused', 'done', 'stopped', 'step-limit', 'token-limit', 'failed']
+
+const isCall = (value: unknown): boolean =>
+  isRecord(value) && typeof value.id === 'string' && typeof value.name === 'string' && typeof value.summary === 'string' && ['pending', 'ok', 'error'].includes(value.outcome as string)
+
+const isStep = (value: unknown): boolean => {
+  if (!isRecord(value) || typeof value.text !== 'string') return false
+  if (value.kind === 'steer') return true
+  return value.kind === 'model' && typeof value.tokens === 'number' && Array.isArray(value.calls) && value.calls.every(isCall)
+}
+
+const isTask = (value: unknown): value is { readonly state: TaskState } =>
+  isRecord(value) && typeof value.id === 'string' && typeof value.after === 'number' && STATES.includes(value.state as string) && typeof value.startedAt === 'number' &&
+  typeof value.tokens === 'number' && Array.isArray(value.steps) && value.steps.every(isStep)
+
 const isConversation = (value: unknown): value is StoredConversation =>
   isRecord(value) && typeof value.id === 'string' && typeof value.title === 'string' && typeof value.createdAt === 'number' &&
   typeof value.updatedAt === 'number' && Array.isArray(value.messages) &&
-  value.messages.every((message) => isRecord(message) && (message.role === 'user' || message.role === 'assistant') && typeof message.text === 'string')
+  value.messages.every((message) => isRecord(message) && (message.role === 'user' || message.role === 'assistant') && typeof message.text === 'string') &&
+  (value.tasks === undefined || (Array.isArray(value.tasks) && value.tasks.every(isTask)))
+
+const COUNTS: readonly (keyof TaskCounts)[] = ['done', 'stopped', 'paused', 'stepLimit', 'tokenLimit', 'failed', 'running', 'steps', 'tokens']
+
+function countsOf (value: unknown): TaskCounts | null {
+  if (!isRecord(value) || !COUNTS.every((field) => typeof value[field] === 'number')) return null
+  return Object.fromEntries(COUNTS.map((field) => [field, value[field]])) as unknown as TaskCounts
+}
 
 const FAILURES: readonly string[] = ['no-model', 'busy', 'full', 'too-long', 'provider', 'unavailable']
 
@@ -67,8 +98,9 @@ export function parseHostMessage (data: unknown): HostMessage | null {
     case 'list': {
       const usage = data.usage
       if (!Array.isArray(data.conversations) || !data.conversations.every(isSummary) || !isRecord(usage)) return null
-      if (typeof usage.conversations !== 'number' || typeof usage.bytes !== 'number') return null
-      return { type: 'list', conversations: data.conversations, usage: { conversations: usage.conversations, bytes: usage.bytes } }
+      const tasks = usage.tasks === undefined ? NO_TASKS : countsOf(usage.tasks)
+      if (typeof usage.conversations !== 'number' || typeof usage.bytes !== 'number' || tasks === null) return null
+      return { type: 'list', conversations: data.conversations, usage: { conversations: usage.conversations, bytes: usage.bytes, tasks } }
     }
     case 'conversation':
       return isConversation(data.conversation) ? { type: 'conversation', conversation: data.conversation, streaming: typeof data.streaming === 'string' ? data.streaming : '' } : null

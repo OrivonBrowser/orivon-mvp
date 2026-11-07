@@ -1,17 +1,19 @@
-// What the built-in agent's hidden page does with a message from its panel: keep the conversation, make the one request to the person's
-// AI model, relay the answer as it is written, and end it when the person presses Stop. No loop and no tools: one request, one answer.
-// Everything outside the page is handed in, so the tests drive it with a store and a model of their own.
-import { describeFailure, readAnswer, requestOf } from './answer.js'
-import type { ModelRequest, ModelStream } from './answer.js'
-import { MAX_CONVERSATIONS, MAX_STORED_BYTES, hasRoom, titleOf } from './bounds.js'
-import type { StoredConversation } from './bounds.js'
+// What the built-in agent's hidden page does with a message from its panel: keep the conversation, run the person's message as a task over their
+// AI model, relay the words as they are written and the steps as they are taken, and obey Stop, Pause and the person's added words. Everything
+// outside the page is handed in, so the tests drive it with a store and a model of their own.
+import type { AgentTool } from '@earendil-works/pi-agent-core'
+import { describeFailure } from './answer.js'
+import type { ModelHandle } from './answer.js'
+import { MAX_CONVERSATIONS, MAX_STORED_BYTES, hasRoom, titleOf, withTask } from './bounds.js'
+import type { StoredConversation, StoredTask } from './bounds.js'
+import { outputLimit } from './budget.js'
+import { respondStreamFn } from './model-stream.js'
 import type { HostMessage, PanelMessage } from './protocol.js'
 import type { ConversationStore } from './store.js'
+import { startTask } from './task.js'
+import type { RunningTask } from './task.js'
 
-/** What `orivon.use('LLM_0_1')` gives the page when the person has allowed it. */
-export interface ModelHandle {
-  respond: (request: ModelRequest) => ModelStream
-}
+export type { ModelHandle }
 
 export interface HostDeps {
   readonly store: ConversationStore
@@ -20,24 +22,33 @@ export interface HostDeps {
   readonly post: (message: HostMessage) => void
   readonly now: () => number
   readonly newId: () => string
+  /** The tools a task is handed; none that reach the outside are made yet, so the default is none. */
+  readonly tools?: () => readonly AgentTool<any>[]
 }
 
 export interface AgentHost {
   handle: (message: PanelMessage) => Promise<void>
 }
 
+/** The one task under way, and the conversation it works in as it stands. */
 interface Running {
   readonly id: string
-  text: string
-  stopped: boolean
+  conversation: StoredConversation | undefined
+  task: RunningTask | undefined
+  /** Stop was asked before the task existed. */
+  stopWanted: boolean
   removed: boolean
-  stream: ModelStream | undefined
+  /** Writes of the conversation, one after another. */
+  saving: Promise<void>
 }
 
 const MIB = 1024 * 1024
 
 export const droppedNotice = (dropped: number): string =>
   `${String(dropped)} of the oldest conversations ${dropped === 1 ? 'was' : 'were'} deleted: the agent keeps at most ${String(MAX_CONVERSATIONS)} conversations or ${String(MAX_STORED_BYTES / MIB)} MiB.`
+
+export const NO_TASK_NOTICE = 'The agent is not working on a task now. Send your words as a message.'
+export const LATE_NOTICE = 'The task had ended before it read your last words. Send them as a new message.'
 
 export function createAgentHost (deps: HostDeps): AgentHost {
   const { store, post } = deps
@@ -50,10 +61,21 @@ export function createAgentHost (deps: HostDeps): AgentHost {
   }
   const failed = (id: string | null, code: 'no-model' | 'busy' | 'full' | 'provider' | 'unavailable', message: string): void => { post({ type: 'failed', id, code, message }) }
 
-  /** Takes the one place there is for an answer, at once and before anything is awaited, so two sends cannot both start. */
+  /** Writes `conversation` after the writes before it, unless the person has deleted it meanwhile; the panel is shown it either way. */
+  function write (turn: Running, conversation: StoredConversation, andPost = true): Promise<void> {
+    turn.conversation = conversation
+    turn.saving = turn.saving.then(async () => {
+      if (turn.removed) return
+      await keep(conversation)
+      if (andPost) post({ type: 'conversation', conversation, streaming: turn.task?.live() ?? '' })
+    }).catch((error: unknown) => { console.error('[orivon-agent]', error) })
+    return turn.saving
+  }
+
+  /** Takes the one place there is for a task, at once and before anything is awaited, so two sends cannot both start. */
   async function send (given: string | null, text: string): Promise<void> {
-    if (running !== undefined) { failed(running.id, 'busy', 'The agent is still answering.'); return }
-    const turn: Running = { id: given ?? deps.newId(), text: '', stopped: false, removed: false, stream: undefined }
+    if (running !== undefined) { failed(running.id, 'busy', 'The agent is still working.'); return }
+    const turn: Running = { id: given ?? deps.newId(), conversation: undefined, task: undefined, stopWanted: false, removed: false, saving: Promise.resolve() }
     running = turn
     try {
       const now = deps.now()
@@ -65,36 +87,39 @@ export function createAgentHost (deps: HostDeps): AgentHost {
       await keep(conversation)
       post({ type: 'conversation', conversation, streaming: '' })
       await postList()
-      await answer(conversation, turn)
+      const model = await deps.model().catch(() => null)
+      if (model === null) { failed(conversation.id, 'no-model', describeFailure('denied')); return }
+      await work(turn, conversation, model)
     } finally {
       running = undefined
     }
   }
 
-  async function answer (conversation: StoredConversation, turn: Running): Promise<void> {
-    const model = await deps.model().catch(() => null)
-    if (model === null) { failed(conversation.id, 'no-model', describeFailure('denied')); return }
-    const stream = model.respond(requestOf(conversation.messages, conversation.id))
-    turn.stream = stream
-    if (turn.stopped) stream.cancel()
-    const answered = await readAnswer(stream, (piece) => {
-      turn.text += piece
-      post({ type: 'delta', id: conversation.id, text: piece })
-    }, () => turn.stopped)
+  async function work (turn: Running, conversation: StoredConversation, model: ModelHandle): Promise<void> {
+    const started: StoredTask = { id: deps.newId(), after: conversation.messages.length - 1, state: 'running', startedAt: deps.now(), tokens: 0, steps: [] }
+    await write(turn, withTask(conversation, started))
+    const task = startTask({
+      id: started.id,
+      after: started.after,
+      history: conversation.messages.slice(0, -1),
+      streamFn: respondStreamFn({ model, conversationId: conversation.id, outputLimit: () => outputLimit(turn.task?.tokens() ?? 0) }),
+      tools: deps.tools?.() ?? [],
+      now: deps.now,
+      delta: (piece) => { post({ type: 'delta', id: conversation.id, text: piece }) },
+      changed: (record) => { void write(turn, withTask(turn.conversation ?? conversation, record)) }
+    }, conversation.messages[conversation.messages.length - 1]?.text ?? '')
+    turn.task = task
+    if (turn.stopWanted) task.stop()
+    const result = await task.done
+    await turn.saving
     if (turn.removed) { await postList(); return }
-    const messages = answered.text === '' ? conversation.messages : [...conversation.messages, { role: 'assistant' as const, text: answered.text, ...(answered.cut ? { cut: true as const } : {}) }]
-    const saved = { ...conversation, updatedAt: deps.now(), messages }
-    await keep(saved)
-    post({ type: 'conversation', conversation: saved, streaming: '' })
-    if (answered.error !== undefined) failed(conversation.id, 'provider', describeFailure(answered.error))
-    post({ type: 'done', id: conversation.id, stopReason: answered.stopReason })
+    const messages = result.answer === null ? conversation.messages : [...conversation.messages, { role: 'assistant' as const, text: result.answer.text, ...(result.answer.cut ? { cut: true as const } : {}) }]
+    const saved = withTask({ ...(turn.conversation ?? conversation), updatedAt: deps.now(), messages }, result.task)
+    await write(turn, saved)
+    if (result.error !== undefined) failed(conversation.id, 'provider', describeFailure(result.error))
+    if (result.unread.length > 0) post({ type: 'notice', text: LATE_NOTICE })
+    post({ type: 'done', id: conversation.id, stopReason: result.stopReason })
     await postList()
-  }
-
-  function stop (): void {
-    if (running === undefined) return
-    running.stopped = true
-    running.stream?.cancel()
   }
 
   return {
@@ -105,19 +130,33 @@ export function createAgentHost (deps: HostDeps): AgentHost {
           await postList()
           return
         case 'open': {
-          const conversation = await store.get(message.id)
+          const conversation = running?.id === message.id && running.conversation !== undefined ? running.conversation : await store.get(message.id)
           if (conversation === undefined) failed(message.id, 'unavailable', 'That conversation is gone.')
-          else post({ type: 'conversation', conversation, streaming: running?.id === message.id ? running.text : '' })
+          else post({ type: 'conversation', conversation, streaming: running?.id === message.id ? running.task?.live() ?? '' : '' })
           return
         }
         case 'send':
           await send(message.id, message.text)
           return
         case 'stop':
-          stop()
+          if (running !== undefined) { running.stopWanted = true; running.task?.stop() }
+          return
+        case 'pause':
+          running?.task?.pause()
+          return
+        case 'resume':
+          running?.task?.resume()
+          return
+        case 'steer':
+          if (running?.task?.steer(message.text) !== true) post({ type: 'notice', text: NO_TASK_NOTICE })
           return
         case 'remove':
-          if (running?.id === message.id) { running.removed = true; stop() }
+          if (running?.id === message.id) {
+            running.removed = true
+            running.stopWanted = true
+            running.task?.stop()
+            await running.saving
+          }
           await store.remove(message.id)
           await postList()
       }

@@ -20,6 +20,8 @@ with nothing sent.
 | `notifier.ts` | The notice that says why nothing was sent, shown at most once in a while for one site |
 | `yes-sheet.ts` | The sheet that asks the person for their yes, and the notice: pure over what they are given |
 | `stats.ts`, `words.ts` | What the report and the log say; the words and the one error shape a call is refused with |
+| `target.ts` | Which node one call goes to: the browser's own, or the one the person named; read once when the call begins |
+| `own-node/` | The node the person named: its address rule, token, bounded requests, check and read-back (its README) |
 | `install-publisher.ts` | Builds the process's publisher; the one file here that imports `electron` and the node's port |
 
 ## The order
@@ -43,6 +45,25 @@ with nothing sent.
 
 A call that ends while a step waits is `unavailable`, and a step that ended after it does not go on.
 
+## Through a node of the person's own
+
+A person who runs a Swarm node (Bee) names its API address in Settings, Swarm storage (`own-node/`), and chooses which node publishes: the browser's
+own, or theirs. The choice is read once when a call begins (`target.ts`), so a change moves the next call and not the one under way. With theirs
+chosen, `upload`, `feedCreate`, `feedUpdate` and `batches` take the same steps in the same order, against their node: the batches are the ones its
+`/stamps` lists, with room and days left in the same words; the sheet says in its opening sentence that the upload goes through their node and shows its address (a key-like part
+hidden), because the panel draws at most four lines under the sentence and all four are the sheet's own; the yes is kept per network, so a yes for the browser's own node is not one for theirs. A call that chose theirs never falls back to the
+browser's own node: with none named, or one that cannot be asked, it is `unavailable` in words about their node, and nothing is sent. Buying storage
+for their node is theirs to do on it; the browser does not pay for it.
+
+Their node is not believed past what can be checked. An upload's reference must be 64 lowercase hexadecimal characters (a 128-character, encrypted
+reference is not accepted), and the browser then reads the files back from the node's `/chunks`, verifies every chunk against its address, and loads
+the manifest the reference names: the files it reads (index and error documents, then the smallest, up to 16 files and 256 KiB) must be those that
+were sent, or the upload failed. What this cannot show is that every other chunk is held, or will stay held, and the bytes of a file larger than the
+bound; the report counts the read-backs by outcome (verified, unchecked, mismatch, unreadable). A feed manifest is read back the same way, for the owner
+and the topic asked for, and an update's answer must be the update's own address. A feed is the same feed from either node: the key and the label
+make its owner and topic, so an update signed here can be posted to either node's `/soc`. The index is kept here, not on the node, so an update through
+the other node is the next index.
+
 ## Feeds
 
 `feedCreate(label)` makes a secp256k1 key for the caller and the label, here, and seals it with the secret store (the credential vault, in a file of
@@ -56,7 +77,8 @@ being updated.
 ## The report
 
 `orivon://report` states uploads by how they ended, feed makings and updates by how they ended, the verdicts, the sheet's answers and where the
-keys stand: counts and fixed words. A content id, a reference, a feed's owner or topic, a label and a batch's number are not in it, nor in the log
+keys stand: counts and fixed words. A block for the node the person named says which node publishes, how its last check ended, the checks by outcome,
+and its uploads, feed makings, updates and read-backs by outcome. A content id, a reference, a feed's owner or topic, a label, a batch's number, the node's address and its token are not in it, nor in the log
 line each outcome writes (`[swarm-publish] upload: <outcome>`). [`../diagnostics/swarm-publish-hook.ts`](../diagnostics/swarm-publish-hook.ts) is
 how the report reads it.
 
@@ -81,6 +103,7 @@ log, so a test hands it fakes.
 **What it depends on.** [`../publish-scan/`](../publish-scan/) (the check and the sheet's tab), [`../announce/yes-book.ts`](../announce/yes-book.ts),
 [`../standards/model-providers/credential-vault.ts`](../standards/model-providers/credential-vault.ts) (the secret store),
 [`../preview/preview-ports.ts`](../preview/preview-ports.ts), [`../shell/question/`](../shell/question/),
+[`../sessions/own-node-place.ts`](../sessions/own-node-place.ts) (where their node is, for the gate that keeps pages away from it),
 [`../../protocols/swarm/`](../../protocols/swarm/) (the chunk format and the feed), [`../../protocols/swarm-node/`](../../protocols/swarm-node/)
 (the archive, the batches, the clock), [`../../protocols/ipfs/names.ts`](../../protocols/ipfs/names.ts).
 

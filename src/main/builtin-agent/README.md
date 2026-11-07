@@ -16,7 +16,7 @@ come from, who it is, and what it was granted.
 | `first-run.ts` | The question the person is asked the first time the panel opens, and the record of the answer |
 | `grant-seam.ts` | Draws that question in the window whose panel is opening |
 | `delete-data.ts` | "Delete its data": closes the panels and ends the host with its session cleared |
-| `facts.ts`, `facts-seam.ts` | What a bug report says of the agent: whether its files match their pin, how many conversations, how many bytes |
+| `facts.ts`, `facts-seam.ts` | What a bug report says of the agent: whether its files match their pin, how many conversations and bytes, and how its tasks ended with their steps and tokens |
 
 **Tied to Electron?** `grant-seam.ts`, `delete-data.ts`, `facts-seam.ts` and `host-spec.ts` (through the host service types) are tied to
 Electron; `assemble.ts`, `embedded.ts`, `bundle-storage.ts`, `first-run.ts` and `facts.ts` import nothing from `electron` and run
@@ -50,6 +50,6 @@ recorded as an answer (no further asking; the person changes it on orivon://inte
 answer records nothing and is asked again. The record carries no bundle hash: the files are not the person's to accept, the build
 pinned them, and `agentStateOf` does not require one of the built-in agent for that reason.
 
-**Facts reach main through a cookie because main cannot run code in a sealed host.** The hidden page writes its counts (never
-content) into a cookie of its own session after each change; `readUsageCookie` reads it only when the session already exists, so
+**Facts reach main through a cookie because main cannot run code in a sealed host.** The hidden page writes its counts (conversations
+and bytes, then tasks by how they ended with their steps and tokens; never content) into a cookie of its own session after each change; `readUsageCookie` reads it only when the session already exists, so
 asking never creates a partition on disk.

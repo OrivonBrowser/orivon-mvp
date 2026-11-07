@@ -6,7 +6,7 @@ import type { ModelHandle } from './host-core.js'
 import { CHANNEL, parsePanelMessage } from './protocol.js'
 import { openConversationStore } from './store.js'
 import type { Usage } from './store.js'
-import { USAGE_COOKIE } from './usage-cookie.js'
+import { USAGE_COOKIE, usageValue } from './usage-cookie.js'
 
 interface IntegrationSurface {
   use: (code: string) => Promise<unknown>
@@ -17,11 +17,13 @@ const channel = new BroadcastChannel(CHANNEL)
 
 /** Tells the browser how much is kept, in a cookie of this session: counts only, which a bug report states. */
 function reportUsage (usage: Usage): void {
-  document.cookie = `${USAGE_COOKIE}=${String(usage.conversations)}:${String(usage.bytes)}; path=/; max-age=31536000; secure; samesite=strict`
+  document.cookie = `${USAGE_COOKIE}=${usageValue(usage)}; path=/; max-age=31536000; secure; samesite=strict`
 }
 
 async function start (): Promise<void> {
   const store = await openConversationStore()
+  // A task a restart or a crash cut off is shown as stopped, with its steps, and never taken up again.
+  await store.settleTasks()
   reportUsage(await store.usage())
   const host = createAgentHost({
     store,

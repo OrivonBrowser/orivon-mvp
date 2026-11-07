@@ -3,17 +3,25 @@
 // a while so the repeat of the call answers the reference again; one that failed is handed to the next call once, and the call after it starts afresh.
 // Settings reads the newest few as words, never with a content id, a reference or a batch.
 
-import { failedWords, MAX_UPLOAD_SECONDS, pausedWords, phaseOf, sendingWords } from '../../protocols/swarm-node/upload-clock.js'
+import { MAX_UPLOAD_SECONDS, pausedWords, phaseOf, sendingWords } from '../../protocols/swarm-node/upload-clock.js'
 import type { FailedBecause } from '../../protocols/swarm-node/upload-clock.js'
 import type { PostedReference } from './node-api.js'
+import type { NodeKind } from './ports.js'
+import { uploadFailedWords } from './words.js'
 
 const REMEMBER_MS = 10 * 60_000
 const KEPT_FINISHED = 5
 
-export interface JobMeta { readonly bytes: number, readonly files: number, readonly site: string | undefined }
+export interface JobMeta {
+  readonly bytes: number
+  readonly files: number
+  readonly site: string | undefined
+  /** The node the upload goes through. A node the person named has no credit to wait for, so its upload is never shown as waiting. */
+  readonly node?: NodeKind
+}
 export type JobEnd =
   | { readonly ok: true, readonly reference: string, readonly bytes: number, readonly files: number, readonly afterPause: boolean }
-  | { readonly ok: false, readonly because: FailedBecause }
+  | { readonly ok: false, readonly because: FailedBecause, readonly node: NodeKind }
 
 export interface JobView {
   readonly phase: 'sending' | 'paused' | 'done' | 'failed'
@@ -41,6 +49,9 @@ export interface UploadJobsOptions {
 interface Ended { readonly key: string, readonly at: number, readonly meta: JobMeta, readonly end: JobEnd }
 
 const becauseOf = (failure: PostedReference & { ok: false }): FailedBecause => failure.because
+
+/** What an upload through `node` is called `elapsedMs` after it began: only the browser's own node is paid by credit that can run out. */
+const phaseThrough = (node: NodeKind, bytes: number, elapsedMs: number): ReturnType<typeof phaseOf> => node === 'own' ? 'sending' : phaseOf(bytes, elapsedMs)
 
 export class UploadJobs {
   readonly #running = new Map<string, UploadJob>()
@@ -74,8 +85,8 @@ export class UploadJobs {
         posted = { ok: false, because: 'unreachable' }
       }
       const end: JobEnd = posted.ok
-        ? { ok: true, reference: posted.reference, bytes: meta.bytes, files: meta.files, afterPause: phaseOf(meta.bytes, this.#now() - startedAt) !== 'sending' }
-        : { ok: false, because: becauseOf(posted) }
+        ? { ok: true, reference: posted.reference, bytes: meta.bytes, files: meta.files, afterPause: phaseThrough(meta.node ?? 'builtin', meta.bytes, this.#now() - startedAt) !== 'sending' }
+        : { ok: false, because: becauseOf(posted), node: meta.node ?? 'builtin' }
       this.#running.delete(key)
       this.#ended = [{ key, at: this.#now(), meta, end }, ...this.#ended.filter((each) => each.key !== key)].slice(0, KEPT_FINISHED)
       this.#changed()
@@ -84,7 +95,7 @@ export class UploadJobs {
     const job: UploadJob = {
       meta,
       startedAt,
-      phase: () => phaseOf(meta.bytes, this.#now() - startedAt) === 'sending' ? 'sending' : 'paused',
+      phase: () => phaseThrough(meta.node ?? 'builtin', meta.bytes, this.#now() - startedAt) === 'sending' ? 'sending' : 'paused',
       done
     }
     this.#running.set(key, job)
@@ -112,11 +123,11 @@ export class UploadJobs {
   view (): readonly JobView[] {
     const running = [...this.#running.values()].reverse().map((job): JobView => {
       const phase = job.phase()
-      return { phase, words: phase === 'paused' ? pausedWords() : sendingWords(job.meta.bytes), site: job.meta.site, bytes: job.meta.bytes, files: job.meta.files }
+      return { phase, words: phase === 'paused' ? pausedWords() : job.meta.node === 'own' ? `Uploading ${String(job.meta.files)} ${job.meta.files === 1 ? 'file' : 'files'} through your own Swarm node.` : sendingWords(job.meta.bytes), site: job.meta.site, bytes: job.meta.bytes, files: job.meta.files }
     })
     const ended = this.#ended.map(({ meta, end }): JobView => end.ok
-      ? { phase: 'done', words: 'Published to Swarm.', site: meta.site, bytes: meta.bytes, files: meta.files }
-      : { phase: 'failed', words: failedWords(end.because), site: meta.site, bytes: meta.bytes, files: meta.files })
+      ? { phase: 'done', words: meta.node === 'own' ? 'Published to Swarm through your own node.' : 'Published to Swarm.', site: meta.site, bytes: meta.bytes, files: meta.files }
+      : { phase: 'failed', words: uploadFailedWords(end.because, end.node), site: meta.site, bytes: meta.bytes, files: meta.files })
     return [...running, ...ended].slice(0, KEPT_FINISHED)
   }
 }

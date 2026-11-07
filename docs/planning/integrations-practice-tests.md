@@ -7193,3 +7193,125 @@ PT-S11-12a-4  The report counts the asks by outcome and section and holds no wor
   Evidence:  The text of the agent's entry, and the result of the search, on each system
   Status:    open
 ````
+### S11-21f A person who runs their own Swarm node names it, checks it and publishes through it with their own storage, and the browser still signs the feeds: the real node, the real network and a real batch
+
+````
+PT-S11-21f-1  A site is published through the person's own Bee node under its own batch, and a second node that Orivon does not run reads it
+  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
+  Check:     That a real Bee node the person runs (on another computer of their home network, and on a public name over https) is named in Settings, Swarm storage, answers the check, takes a kept folder under a batch of its own after the sheet, and that the reference the call answers is the one a second node serves the same files under
+  Why here:  The end-to-end test names a stand-in that keeps what it is given the way the browser's reader expects. Only a real Bee shows that its /health, /stamps, /readiness and /bzz answers have the shapes the check and the read-back expect (the version strings, the batch fields, the tar collection headers), and only a second node shows the chunks left the person's node
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Linux, then Windows and macOS; a Bee node the tester runs on another computer of the same network with its API on a LAN address (and a second, behind a reverse proxy on a public name with a real certificate, restricted mode off), with a usable batch of at least 30 days bought on it (swarm-cli stamp buy); a page with the IPFS_0_2 and SWARM_0_2 groups that keeps a folder of three files (an index.html, a stylesheet, an image of about 200 kB) and logs the answers of upload(cid) and batches(); a second Swarm node or a public gateway
+  Steps:     1. Open Settings, Swarm storage and read the row "Publish through a node of your own". 2. Type the node's LAN address as numbers and press Check and keep, then press Your node. 3. Run the page, press Keep, then Publish; read the sheet and press Publish; watch Settings until the entry reads Published through your own node. 4. Open the logged reference in the second node. 5. Press batches() on the page. 6. Repeat steps 2 to 4 with the public name
+  Expected:  Step 1: "No node of yours is named. Orivon's own node publishes." and Your node dimmed. Step 2: "Your node answered as a Swarm node." and Your node pressed. Step 3: the sheet names the node's address in its sentence and keeps its four lines (Folder, Upload with the node's batch, Stays, "It cannot be taken back"); the entry reads Uploading, then Published through your own node; the page logs ok with a 64-character reference. Step 4: the index page opens and the stylesheet and the image load. Step 5: the node's batches with their room and days left, not the browser's own node's. Step 6: the same, the public name's request going by the person's route
+  Failure:   A "not as a Swarm node" for a real Bee: the check's shape is stricter than a real node's answers (read the version strings in /health). A sheet with only three lines or without "cannot be taken back": the panel's four-line limit dropped one. The batch of the browser's own node on the sheet: the call went to the wrong node. An upload that ends as failed with the words about the folder not being the one that was sent: the read-back found the node holding something else (read the node's logs, and whether the node was still syncing). A reference the second node cannot find after ten minutes: the chunks stayed on the person's node or its batch is not yet usable
+  Evidence:  The row in each state, the sheet, Settings during and after, the page's log, the second node's page, the node's own request log
+  Status:    open
+
+PT-S11-21f-2  A node in restricted mode is asked for its token, takes the right one, and the token is sealed by the system's keyring and nowhere else
+  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
+  Check:     That a Bee node started with its restricted mode on is refused in words without a token and with a wrong one, is kept with the right one, that the token reaches the node as the Authorization header and nowhere else, and that it is not in the profile folder in clear, in any log, in orivon://report or in the page
+  Why here:  The end-to-end test seals the token with the test build's file vault and reads the profile for the fixture's token. Only each system's real keyring shows the token is sealed and still there after a restart, and only a real restricted node shows what its 401 and 403 answers look like
+  Setup:     The Bee node of PT-S11-21f-1 started with --restricted and a token set the tester knows (a string they can search for); a test build on Windows, macOS and Linux with a real keyring (not a build run with the keyring switched off)
+  Steps:     1. Name the node with no token and press Check and keep; then with a wrong token. 2. Name it with the right token. 3. Close Orivon and open it again; read the row; press Check and keep with the token box empty. 4. Search the profile folder, the log files Orivon writes, and the text of orivon://report with its technical details visible for the token. 5. Press Forget this node and search the keyring (Credential Manager, Keychain Access, secret-tool) for an entry for the node's token. 6. Name a different node with the box empty and look at whether the first node's token is sent to it (the second node's request log)
+  Expected:  Step 1: the words say the node asked for a token it did not get, or refused the one given, and nothing is kept. Step 2: "Your node answered as a Swarm node." and the row says a token is kept and is not shown again. Step 3: the row still says a token is kept; the check with an empty box passes. Step 4: the token is found nowhere. Step 5: no entry is left. Step 6: the second node's log holds no Authorization header
+  Failure:   The token found in a file or the report: it was written in clear. An entry left in the keyring after Forget: the vault was not cleared. A token at the second node: the token of the old node was kept for the new address
+  Evidence:  The row after each step, the search results, the keyring listing, both nodes' request logs
+  Status:    open
+
+PT-S11-21f-3  A feed made through one node is updated through the other, signed by the browser's key, and a second node resolves it
+  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
+  Check:     That feedCreate and feedUpdate through the person's node post a single-owner chunk signed by the key the browser holds to that node's /soc, that the same feed (the same owner and topic) can then be updated through the browser's own node, and that a second node resolves the newest reference
+  Why here:  The end-to-end test checks the signature with our own reader of single-owner chunks against a stand-in /soc. Only the real Bee and another implementation of the network show that the node accepts the update (its batch, the id, the payload chunk) and that a reader that is not ours finds it, and only the real browser's own node shows that a feed started on one node is continued on the other
+  Setup:     The setup of PT-S11-21f-1 with Your node chosen, a second small folder, and the browser's own node with storage bought on it (PT-S11-21d-1)
+  Steps:     1. Press Make feed with the label home and then Update with the reference of the first folder; note the owner address the page logs. 2. Ask the second node for that owner and topic. 3. In Settings press Orivon's own node, then press Update with the reference of the second folder. 4. Ask the second node again. 5. List the person's node's keystore for any key that is not its own and look at the owner address against the node's wallet address
+  Expected:  Step 1: ok twice, and the owner address is 40 hexadecimal characters that is not the node's wallet address. Step 2: the first reference. Step 3: ok, with the next index. Step 4: the second reference, within a minute. Step 5: only the node's own keys
+  Failure:   The node's wallet as the owner: the node signed. A second node that answers the first reference after ten minutes: the update was written under the wrong index (read the report's indexes counts). An unavailable at step 3: the feed was believed to belong to one node
+  Evidence:  The page's log, the second node's answers, the report's swarmPublishing block, the keystore listing
+  Status:    open
+
+PT-S11-21f-4  A node on the home network is asked directly even when the whole browser is on a tunnel, a name inside is refused, and a page cannot reach the node on any system
+  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
+  Check:     That with the whole browser on a tunnel the check, the readiness probe and an upload to a LAN address go straight to the node and not through the tunnel, that a public name goes through the tunnel and is not looked up here, that a name the tester's resolver gives an inside address is refused with the words about it, and that a page cannot reach the node's port by its address, by localhost or by an IPv4-mapped spelling
+  Why here:  The end-to-end test runs every node on loopback and cannot tell the person's route from the direct one. Only a real tunnel and a real home network show which road each request takes, and only each system's own network stack shows the spellings a page can use to reach a node on this computer
+  Setup:     The setup of PT-S11-21f-1 plus a tunnel set up as in Settings, Tunnels and the whole browser put on it; a resolver the tester controls that answers the public name once with a public address and once with 192.168.1.1; a Bee node also on this computer (loopback); a bare page served from a public name that tries fetch() to the node's address, to http://localhost:<port> and to http://[::ffff:127.0.0.1]:<port>
+  Steps:     1. With the whole browser on the tunnel, name the LAN node and press Check and keep, then publish a small folder through it; read the tunnel's log and the node's request log. 2. Name the public name; read the same logs. 3. Change the resolver's answer to the inside address and press Check and keep again, and publish. 4. Name the node on this computer and run the bare page's three fetches; read the node's request log. 5. Open the same page from another computer of the network and try the LAN node's address
+  Expected:  Step 1: ok; the node's log shows the requests and the tunnel's log shows none for the node. Step 2: ok; the tunnel's log shows the requests. Step 3: the check says the name leads to an address on this computer or a home network and asks for the address as numbers; the publish says the same and the node's log shows nothing. Step 4: all three fetches fail and the node's log shows nothing from the page. Step 5: the page on the other computer reaches the node (it is its own network's business), and Orivon on this computer does not send the page's request on
+  Failure:   The tunnel's log showing the LAN node: the road was chosen by the setting, not by the address. A request for the node in the node's log after step 3: a name that changed its answer was trusted from memory (the memory lasts thirty seconds). A fetch that succeeds at step 4: the page gate does not cover that spelling
+  Evidence:  Both logs at each step, the page's three answers, the words shown at step 3
+  Status:    open
+
+PT-S11-21f-5  The report says which node publishes and how uploads and feed updates ended, and never the node's address, a token, a reference or a batch id
+  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
+  Check:     That after the steps of PT-S11-21f-1 to PT-S11-21f-3 the technical details of orivon://report state which node publishes, the outcome of the last check of the node, and counts of uploads, feed makings and feed updates by node and outcome, and that the preview holds no address of the node, no token, no content id, no reference and no batch id
+  Why here:  The unit tests build the facts from a fake reading. Only a report assembled by a real profile after real uploads, read as a person reads it before sending, shows that nothing the real node answered reaches the text
+  Setup:     The same build and profile after PT-S11-21f-1 to PT-S11-21f-3, with a second profile that has never named a node
+  Steps:     1. Open orivon://report, make the technical details visible and read the swarmPublishing block. 2. Search the preview for the node's address, the token, the reference the page logged, the batch id and the folder's content id. 3. Open the report in the second profile and read the block
+  Expected:  Step 1: ownNode names the chosen node, the last check as ok, and counts such as uploads done 1 and feedUpdates done 2 (one through each node, counted by node); no field holds an address. Step 2: none is found. Step 3: ownNode names Orivon's own node, no check, and zeros
+  Failure:   Any of the strings in step 2 in the text: the counts carry what they must not. A zero where a done upload is expected: the call was counted under the other node
+  Evidence:  The text of the block in both profiles and the search results
+  Status:    open
+
+PT-S11-21f-6  The row and the sheet are usable with the keyboard, at 200% scale and with a password manager on, on each system
+  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
+  Check:     That a person can name the node, type the token, press Check and keep and choose the node with the keyboard alone, that the row and the sheet are whole at 200% scale and with the largest system text, and that the token box is not offered to a password manager or saved by Orivon's own
+  Why here:  The end-to-end test drives the controls by selector. Only a person at a real window with each system's keyboard, scaling and password manager can say whether the controls can be reached in order, whether the state line is read by the screen reader, and whether a box typed as a password is offered for saving
+  Setup:     A test build on Windows, macOS and Linux; the display at 200% scale; the system's screen reader on; the browser's own password manager on and a system-level one installed
+  Steps:     1. Reach the row with Tab from the top of Settings, Swarm storage, and name a node, type its token and press Enter. 2. Move on with Tab to Your node and press Space. 3. Read the row and the sheet at 200% scale. 4. Look for any offer to save the token. 5. Listen to the state line and the problem line with the screen reader as they change
+  Expected:  Steps 1 and 2: every control is reached in the order shown and Enter in either box checks the node. Step 3: the row and the sheet are whole and nothing is cut off. Step 4: no offer to save. Step 5: each change is read once
+  Failure:   A control reached out of order or not at all: the row is not a group of ordinary controls. A save offer: the box is not marked as not to be remembered. A state line read twice or not at all: its live region is wrong
+  Evidence:  A screen recording or screenshots at each step on each system, and what the screen reader said
+  Status:    open
+````
+### S11-11 The AI agent that comes with the browser works a task in steps within a budget, and the person can stop it, pause it and add words to it
+
+````
+PT-S11-11-1  The task card and the controls read plainly, are reachable by keyboard and by screen reader, and fit the narrowest panel, on Windows and macOS
+  Added:     2026-11-07, S11-11, branch wip/int-S11-11
+  Check:     That the card the panel draws for a task (its heading, its steps, the call a step asked for and the tokens used) and the controls Add to the task, Pause, Resume and Stop are legible in light and dark at the side panel's narrowest width and with the system's largest text, that Tab reaches each control in a sensible order with a visible ring, and that a screen reader announces a step as it is taken
+  Why here:  The end-to-end spec and the visual states read the card from the page and compare pixels of one machine, with a scripted model. Only a person with the real fonts, the real text scaling and a screen reader on each system judges that the card is legible, that nothing is cut, and that the reading order makes sense
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, a real AI model added under Integrations, AI agents turned on, the model allowed in the agent's first question, the system's largest text size and its screen reader on
+  Steps:     1. Open the agent's panel, widen nothing, and ask for a long answer, then write words in the box while it streams and press Add to the task. 2. Read the card in light, then in dark. 3. Press Tab from the address bar through the panel while a task is under way, then after it ended. 4. Ask again and press Pause while the answer streams, read the panel, then press Resume. 5. Read the card with the screen reader. 6. Press Stop during a second answer and read the card
+  Expected:  Step 2: a heading that says how many steps were taken, a line of tokens, "Step 1" with the words written and a line "You added" with the person's words, nothing cut at a side, the bar at the card's left edge in a colour that reads as working, then as finished. Step 3: the focus visits Conversations, New, the text box, Add to the task, Pause (Resume when paused) and Stop, each with a visible ring, and Send after the task ended. Step 4: Pause turns into Resume once pressed, the answer under way is finished, and no "Waiting for your AI model" line is shown while it is paused. Step 5: the heading and each step are read in order, and a new step is announced when it is taken. Step 6: the card reads "Stopped after" a number of steps and the words written so far stay, marked as stopped
+  Failure:   A card or a button cut at the narrowest width, or text too faint to read in one scheme: the layout or the colours need work. A control the keyboard cannot reach: the panel is not usable without a mouse. A step the screen reader does not announce: the live region does not hold the card
+  Evidence:  Screenshots of steps 2, 4 and 6 in light and dark on each system, and the screen reader's reading of step 5
+  Status:    open
+````
+
+````
+PT-S11-11-2  With a real model, words added to a task are read at its next step, and Stop ends the request at the provider and keeps the conversation, on Windows and macOS
+  Added:     2026-11-07, S11-11, branch wip/int-S11-11
+  Check:     That words added while a real provider is writing an answer are read after that answer, as a second step, and answered, with the card showing them as the person's; that Stop during an answer ends the request at the provider (its own usage page or a local server's log shows it ended where Stop was pressed) and keeps what was written and the earlier messages; and that the next message is answered normally
+  Why here:  The end-to-end spec uses a scripted model that waits on a timer. Only a real provider shows that the next request carries the added words and the answer before them, in an order the provider accepts, and that a withdrawn stream is closed at the provider
+  Setup:     The profile of PT-S11-11-1 and a real provider that streams, with a way to see its requests (its usage page or a local server's log)
+  Steps:     1. Write "Tell me a story of about eight hundred words about a lighthouse" and send it. 2. While it streams, write "Make the keeper a woman" in the box and press Add to the task. 3. Read the panel until the agent is done. 4. Write "Now a long poem about the sea" and send it, and press Stop after a few lines. 5. Read the panel and the provider's log. 6. Write "Thanks" and send it
+  Expected:  Step 2: the card shows that one of your messages will be read at the next step. Step 3: the story finishes, then a second answer follows that takes the keeper as a woman; the card lists two steps with "You added" between them. Step 5: the poem stops growing at once and reads as stopped, the card says the task was stopped, the story and its second answer are still there, and the provider's log shows the request ended. Step 6: a normal answer
+  Failure:   A second answer that ignores the added words: the steer did not reach the next request. A request the provider rejects after the steer: the order of the messages is not one the provider accepts. A provider that finishes the poem after Stop: the request was not closed. A conversation emptied by Stop: the conversation was not kept
+  Evidence:  Screenshots of steps 3 and 5 and the provider's log lines for the requests, on each system
+  Status:    open
+````
+
+````
+PT-S11-11-3  The tokens a task's card shows equal what the model connection counted for its requests, on Windows and macOS
+  Added:     2026-11-07, S11-11, branch wip/int-S11-11
+  Check:     That the figure on the card of a task of two steps, "N of 100,000 tokens", is the sum of the input and output tokens the connection's own counters give for the same two requests, so the task's count and the browser's meter never disagree
+  Why here:  The end-to-end spec uses a scripted model whose usage is a count of characters. Only a real provider reports real input and output figures, and only the report shows what the router counted for them
+  Setup:     The profile of PT-S11-11-2, with the report's counters for the model connection read before the test
+  Steps:     1. Open orivon://report and note the model connection's calls, inputTokens and outputTokens. 2. In the panel write "Describe a tree in one line" and, while it streams, add "and one line about a rock". 3. Read the card's tokens when the agent is done. 4. Open orivon://report again and read the three counters
+  Expected:  Step 3: a card with two steps and a figure of tokens. Step 4: calls has grown by two, and the sum of the growth of inputTokens and outputTokens is the figure on the card
+  Failure:   A card figure smaller than the growth: a step's usage was not counted, or only its output was. A figure larger than the growth: the card counted something the router did not
+  Evidence:  The three counters before and after, and the card's figure, on each system
+  Status:    open
+````
+
+````
+PT-S11-11-4  A crash or a quit during a task shows the task as stopped when the agent starts again, and nothing asks the model by itself, on Windows and macOS
+  Added:     2026-11-07, S11-11, branch wip/int-S11-11
+  Check:     That after the browser is killed (the task manager, Activity Monitor) while a task writes, and after it is quit from its menu while a task is paused, opening the agent's panel shows the conversation with the task stopped and the steps it took, the provider's usage page shows no request after the restart, and the report counts the tasks by how they ended and none as running
+  Why here:  The end-to-end spec kills the process tree on Linux. Only each system's own way of ending a process and of quitting shows that a task is never left reading as running, and that nothing is asked again without the person
+  Setup:     The profile of PT-S11-11-2 and the provider's usage page
+  Steps:     1. Ask for a long answer, and while it streams end the browser from the task manager or Activity Monitor. 2. Start the browser, open the agent's panel and open the conversation. 3. Ask for a long answer, press Pause once the first lines are written, then quit the browser from its menu. 4. Start it, open the panel and the conversation. 5. Wait two minutes and look at the provider's usage page. 6. Open orivon://report, save it and search the file for the words you wrote
+  Expected:  Steps 2 and 4: the card of each task reads "Stopped" with a number of steps, the agent takes a new message, and the words written before step 1 are there, marked as stopped, if they were saved. Step 5: no request after the restart. Step 6: the report states the tasks by how they ended and holds none of your words
+  Failure:   A card that reads Working or Paused after a restart: the open task was not settled. A request at the provider after the restart: something took the task up again. A word of yours in the report: a count carries content
+  Evidence:  Screenshots of steps 2 and 4, the provider's usage page and the search's output, on each system
+  Status:    open
+````
