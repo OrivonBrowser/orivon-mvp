@@ -103,6 +103,7 @@ h2 { font-size: 13px; margin: 8px 0 0; }
 .bar { display: flex; gap: 8px; }
 button { font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; min-height: 32px; cursor: pointer; }
 button:hover { background: var(--bubble); }
+button:disabled { opacity: 0.5; cursor: default; background: transparent; }
 button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 button[type="submit"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 .hint { color: var(--muted); margin: 0; }
