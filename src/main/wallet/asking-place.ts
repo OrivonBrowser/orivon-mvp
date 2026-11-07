@@ -4,6 +4,7 @@
 // page was no tab, nothing is asked. Only a chain with no site at its root, a background integration's own work, has no
 // tab to ask on, and is asked on the wallet's page instead.
 import { PAYMENTS_PRINCIPAL, WALLET_SERVED_INTERNALS, parsePrincipal } from '../../broker/policy/principal.js'
+import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { ProviderLook } from '../../trust/provider-look.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
 import type { ConfirmAsker } from '../shell/confirm-sheet/confirm-spec.js'
@@ -68,9 +69,12 @@ export function originOf (principal: string): string | undefined {
 /** The site as a person reads it in a line: the origin without its scheme. */
 const siteWords = (origin: string): string => origin.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
 
+/** A site as the address bar spells it (`ipfs://name` for a name served from an IPFS record). The sheet only names the site: the place, the grants and every decision keep the origin. */
+const shown = (origin: string): string => BUILTIN_ADDRESSES.displayOrigin(origin)
+
 function integrationLabel (principal: string): string {
   const origin = originOf(principal)
-  return origin === undefined ? 'An integration' : `The integration from ${origin}`
+  return origin === undefined ? 'An integration' : `The integration from ${shown(origin)}`
 }
 
 /**
@@ -84,7 +88,7 @@ export async function askingFor (place: Place, parties: ServedParties, scoreOf: 
   // A payment signs in the name of the site it pays, and a series of file transactions in the name of the site that stores the files: the sheet names that site, never the browser's own caller.
   if (parties.caller === place.root || WALLET_SERVED_INTERNALS.includes(parties.caller)) {
     const score = await scoreOf(place.contents, place.root).catch((): SiteScore => ({ level: null }))
-    return { asker: { kind: 'site', origin: place.root, scoreLevel: score.level, ...(score.provider === undefined ? {} : { provider: score.provider }), ...(score.look === undefined ? {} : { look: score.look }) } }
+    return { asker: { kind: 'site', origin: shown(place.root), scoreLevel: score.level, ...(score.provider === undefined ? {} : { provider: score.provider }), ...(score.look === undefined ? {} : { look: score.look }) } }
   }
-  return { asker: { kind: 'internal', label: integrationLabel(parties.caller) }, onBehalfOf: place.root }
+  return { asker: { kind: 'internal', label: integrationLabel(parties.caller) }, onBehalfOf: shown(place.root) }
 }
