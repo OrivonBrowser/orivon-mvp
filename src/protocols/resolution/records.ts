@@ -229,8 +229,9 @@ export class ResolutionError extends Error {
   /**
    * `sourceFault`: the source Orivon asked (a gateway, an IPNS source, an RPC provider) sent what failed its proof or its hash, and nothing
    * better came back. That says the source is bad, not that the content is: an app's own bytes cannot fail a hash they were named by.
+   * `said`: what an error page tells the person in place of `message`, which stays the diagnostic (a resolver's id, the registry's own phrase).
    */
-  constructor (readonly failure: ResolutionFailure, message: string, readonly sourceFault = false) {
+  constructor (readonly failure: ResolutionFailure, message: string, readonly sourceFault = false, readonly said?: string) {
     super(message)
   }
 }

@@ -3,7 +3,7 @@ import type { SiteTrust } from '../../main/browsing/site-trust.js'
 import { wireRadioKeys } from './radios.js'
 import { backIcon } from './icons.js'
 import { createSwitch } from './switch.js'
-import { CROSS_CHECK_HELP, CROSS_CHECK_LABEL, hasSecondSource, introText, LOAD_FROM_TITLE, loadFromRadios, NO_SECOND_SOURCE, ORDER_LINK } from './loading-model.js'
+import { CROSS_CHECK_HELP, CROSS_CHECK_LABEL, hasSecondSource, introText, LOAD_FROM_TITLE, loadFromRadios, nameWithoutScheme, NO_SECOND_SOURCE, ORDER_LINK } from './loading-model.js'
 import type { RadioModel } from './loading-model.js'
 
 // The Load from page of the site-info popup: where this one site loads from (a radiogroup: the person's order, then one radio for each
@@ -108,7 +108,7 @@ export function renderLoadingPage (container: HTMLElement, info: SiteInfo, trust
     return
   }
 
-  container.append(paragraph('loading-intro', introText(info.displayOrigin.replace(/^https?:\/\//, ''))))
+  container.append(paragraph('loading-intro', introText(nameWithoutScheme(info.displayOrigin))))
 
   const radios = loadFromRadios(loading)
   const lit = Math.max(0, radios.findIndex((radio) => radio.checked))

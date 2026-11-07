@@ -133,7 +133,10 @@ function pathOf (target: string | undefined, host: string): URL | undefined {
  */
 function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: SourceOffer): void {
   const failure = error instanceof ResolutionError ? error.failure : 'unavailable'
-  const detail = error instanceof Error ? error.message : String(error)
+  const said = error instanceof ResolutionError ? error.said : undefined
+  const detail = said ?? (error instanceof Error ? error.message : String(error))
+  // The page speaks to the person; what the registry itself said goes to the log, which orivon://report carries.
+  if (said !== undefined && error instanceof Error) console.error(`[verifier] ${shown}: ${error.message}`)
   const page: ErrorPage = error instanceof SourceHeld ? (error.node === undefined ? 'held' : error.resolver === true ? 'held-resolver' : 'held-node') : failure
   const { status, html } = renderErrorPage(page, shown, detail, offer, error instanceof RecordsNotLoaded ? error.records : [])
   const headers: Record<string, string> = {

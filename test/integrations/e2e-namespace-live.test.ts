@@ -15,6 +15,7 @@ import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { launchPhase, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { FIXTURE_NAMESPACE, fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
+import { closeSiteInfo, openSiteInfo } from './use-support.js'
 
 const SITE = 'fixturens-resolver.eth'
 const ORIGIN = `https://${SITE}`
@@ -95,7 +96,7 @@ it('[app:integration-namespace-live] a resolver for a namespace the browser mapp
       // Before any resolver is installed the namespace is already the verifier's: it answers, and nothing goes to DNS.
       check(`the launch mapped the namespace to this computer with no resolver installed (${JSON.stringify(await addressesOf(app, NAME))})`, (await addressesOf(app, NAME)).join() === '127.0.0.1')
       check('a name under it is answered "Nothing here" by the verifier', await opensAs('Nothing here', `https://${NAME}/`))
-      check(`its page names the name and says no resolver handles it (${(await shownText()).slice(0, 160)})`, (await shownText()).includes(`no resolver handles ${NAME}`))
+      check(`its page names the name and says no resolver is on for the namespace (${(await shownText()).slice(0, 200)})`, (await shownText()).includes(`No name resolver is on for ${FIXTURE_NAMESPACE} names, so ${NAME} cannot be looked up.`))
 
       // The install adds the row and asks for no restart: the namespace was mapped.
       await app.evaluate((_, url) => {
@@ -117,6 +118,15 @@ it('[app:integration-namespace-live] a resolver for a namespace the browser mapp
       // Off, then On, again with no restart.
       check('the row is switched off', await switchRow(app, 'off'))
       check('a name under the namespace is answered "Nothing here" at once', await opensAs('Nothing here', `https://${NAME}/`))
+      // The name loaded, so the address bar writes it by where its content lives: the page and the key's heading write it the same way.
+      const [gone] = tabViews(app, chrome)
+      const onPage = gone === undefined ? '' : await evaluateRetrying(gone, () => document.querySelector('code')?.textContent ?? '')
+      const inBar = await evaluateRetrying(chrome, () => (document.querySelector('#address') as HTMLInputElement | null)?.value ?? '')
+      const key = await openSiteInfo(app, chrome)
+      const inKey = (await key.locator('.site-origin').textContent()) ?? ''
+      await closeSiteInfo(app, key)
+      check(`the bar, the page and the key spell the name one way (${JSON.stringify({ inBar, onPage, inKey })})`, onPage === `ipfs://${NAME}` && inKey === onPage && inBar.replace(/\/$/, '') === onPage)
+      check('its page says why in words, with no resolver id', /No name resolver is on/.test(await shownText()) && !/name-resolver/.test(await shownText()))
       check('the namespace is still the verifier\'s while the row is off', (await addressesOf(app, NAME)).join() === '127.0.0.1')
       check('the row is switched on', await switchRow(app, 'on'))
       check('and the name opens again', await opensAs(PAGE_TITLE, `https://${NAME}/`))
