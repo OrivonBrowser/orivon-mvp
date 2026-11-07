@@ -6725,3 +6725,18 @@ PT-FX-109b-2  A switch-off made while the list of written-down forgets cannot be
   Evidence:  The report's entries after step 2 and the Connections view after step 3 on each system, and the wallet folder's listing after steps 2 and 3
   Status:    open
 ````
+
+### IXF-11c A restyle reads as its own grade's word only, and the browser's own provider is never named as an impostor
+
+````
+PT-IXF-11c-1  A Web2 restyle that wears a word only drawn as Web3 keeps Orivon's Web2, and the report says a mark is not drawn, on Windows and macOS
+  Added:     2026-11-07, IXF-11c, branch wip/int-IXF-11c
+  Check:     That a Level 1 page judged by a provider whose marks.json restyles Web2 in green with a label that only draws as Web3 (a Canadian syllabics letter for the W, a Latin W with a hook, a Latin open e for the 3) is drawn in the address bar, the site info and the confirm sheet with Orivon's orange Web2, and that orivon://report says one mark of that provider is not drawn
+  Why here:  The unit tests read the label by Unicode's table; only the fonts of each system show which letters really draw as a W or a 3, and only a person at the screen sees whether the plate looks as the browser's own does
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a fixture provider installed from a test site, first in the order, judging a page at Level 1 with a marks.json that restyles Web2 with tone #22c55e, ink #166534 (light) and #86efac (dark) and, in turn, the labels with U+15EF, U+2C72 and U+025C in place of the W or the 3 of Web3
+  Steps:     1. For each label, open the Level 1 page and read the plate in the address bar, the site info and a confirm sheet an app on that page opens. 2. Open orivon://report and read the score-marks lines
+  Expected:  The plate is Orivon's orange Web2 with the word Web2 in all three places, for every label, with the fixture provider's name beside it as for any provider; the report has a line for the fixture provider that says 1 mark is not drawn
+  Failure:   A green plate with a Web3-looking word on the Level 1 page: the restyle's label was not held to its grade's word. No report line: nobody can tell why the provider's look is not used
+  Evidence:  A screenshot of the plate, the site info and the confirm sheet for each label on each system, and the report's score-marks lines
+  Status:    open
+````

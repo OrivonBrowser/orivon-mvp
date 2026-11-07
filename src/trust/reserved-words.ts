@@ -46,6 +46,13 @@ const formsOf = (text: string): string[] => {
 export const drawnAs = (text: string): string[] => [...new Set(formsOf(text))]
 
 /**
+ * Whether `label` is the reserved word `word` (`web2`, `web25`, `web3`) and nothing besides it: each way the label reads
+ * (`drawnAs`) is the word, once the pairs that draw as one letter are written as it. "Web2", "WEB 2" and "Wéb2" are `web2`;
+ * "Web2 plus" is not, and neither is a label with a letter the table does not fold to a letter of the word.
+ */
+export const drawsAs = (label: string, word: string): boolean => drawnAs(label).every((form) => fused(form) === fused(word))
+
+/**
  * The reserved words a label reads as. The label is folded (compatibility, accents), then read as Unicode's table of
  * lookalikes reads it (confusables.ts), and everything that is not a letter, a digit, "?" or "!" is dropped, so "Web 3",
  * "WEB-3", "Web/3", "Wéb3", the same word wholly in Cyrillic, Greek or Cherokee letters and "WebƷ" all read as `web3`. Two

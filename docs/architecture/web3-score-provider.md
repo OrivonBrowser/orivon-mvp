@@ -190,8 +190,12 @@ word alike: `vv` and `uu` for `w`, `cl` for `d`, `ri` for `n`, `lo` for `b`, `rn
 punctuation that draws a letter (`\/\/`, `\X/`, `\^/` for `w`, `|\|` for `n`, `|_|` for `u`), so "VVeb3", "Vveb3"
 and `\/\/eb3` are `web3` as well. The pairs are the ones in common use, not every one that could be drawn: a label drawn some other way is not
 refused by this rule, and what remains is the provider's name beside every mark it draws.
-A mark that restyles a graded mark may carry that mark's own word and no other. Web?, Unprotected and the red "!" that marks a warning are the client's: no mark
-restyles or adds them.
+A mark that restyles a graded mark has that mark's own word as its label and nothing more, read as above: `Web2`, `WEB 2` and
+`Wéb2` for `web2`, `Web2.5` and `Web 2.5` for `web25`, `Web3` and `VVeb3` for `web3`. A restyle whose label is any other text
+(`Legacy`, `Web2 plus`, or a letter that draws as one of the word's and that the table above does not read as it) stays in the
+file and is not drawn, as one whose ink falls short is not: the client's own look for that grade is used. A restyle whose label
+is another reserved word breaks the file, as an added mark's does. An added mark's label is free text beyond the rule above.
+Web?, Unprotected and the red "!" that marks a warning are the client's: no mark restyles or adds them.
 
 A client rejects the whole file for a missing or malformed field, a value that breaks a rule above, a repeated `id`, or
 two marks that restyle one graded mark: a set read in part would draw a verdict with a mark its provider meant to stand with
