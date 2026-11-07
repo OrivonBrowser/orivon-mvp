@@ -17,7 +17,9 @@ as arguments, so everything else runs under plain vitest.
 **What it depends on.** [`../resolution/`](../resolution/), [`../ens/`](../ens/),
 [`../ipfs/`](../ipfs/), [`../swarm/`](../swarm/), [`../ethfs/`](../ethfs/), [`../gateways/`](../gateways/) (the fetch types, the block cache, the hedged race and the cooldown record, reused rather than copied), [`../../standards/`](../../standards/) (the identity a record names); from [`../../loader/`](../../loader/) the range parser, the content-type
 map and the redirect rule, and from [`../../broker/policy/`](../../broker/policy/) the address
-classifier, all reused rather than copied; `@a16z/helios`.
+classifier, all reused rather than copied; from [`../../integrations/reserved.ts`](../../integrations/reserved.ts) the test of a reserved
+namespace ([`claimed-names.ts`](claimed-names.ts) claims, in this process's address table, the installed namespaces that pass it, so the URL fence
+refuses a host under a namespace that opens after a restart as it refuses a mapped one); `@a16z/helios`.
 
 **What it also depends on, for the chunk store.** `node:sqlite`, `node:fs`, `node:path` and `node:crypto`: [`swarm-chunk-database.ts`](swarm-chunk-database.ts)
 is the one file here that writes the profile, and only its own `swarm-chunks-*` files. For the threads that hash those chunks,

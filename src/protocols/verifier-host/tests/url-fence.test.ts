@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { BUILTIN_ADDRESSES } from '../../builtin.js'
+import { installedNamesDescriptor } from '../../installed-names.js'
 import { checkUrl, namesItsAddress } from '../url-fence.js'
 import type { FenceHost } from '../url-fence.js'
 
@@ -108,5 +110,27 @@ describe('namesItsAddress', () => {
     expect(namesItsAddress('http://localhost:8080/', { allowLoopback: true })).toBe(true)
     expect(namesItsAddress('http://app.localhost/', { allowLoopback: true })).toBe(true)
     expect(namesItsAddress('http://site.example/', { allowLoopback: true })).toBe(false)
+  })
+})
+
+describe('a name under a namespace an installed resolver claims', () => {
+  afterEach(() => { BUILTIN_ADDRESSES.claimNamespaces(undefined) })
+
+  it('is fenced like a protocol host, without being resolved, whether or not Chromium was told to send it to the verifier', async () => {
+    const h = host({ 'id.orv': ['93.184.216.34'] })
+    expect(await checkUrl('https://id.orv/', h, HTTPS), 'before the claim it is any other name').toMatchObject({ ok: true })
+    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.orv']))
+    h.asked.length = 0
+    expect(await refusal('https://id.orv/x', h, HTTPS)).toMatch(/not a public name/)
+    expect(await refusal('https://sub.id.orv./x', h, HTTPS)).toMatch(/not a public name/)
+    expect(h.asked, 'no resolver is asked about it').toEqual([])
+    expect(await refusal('https://id.orv/x', host({}, true), HTTPS), 'nor is a tunnel\'s far end').toMatch(/not a public name/)
+  })
+
+  it('lets a name through again once its namespace is released, and never fences a public site', async () => {
+    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.orv']))
+    expect(await checkUrl('https://site.example/x', host(), HTTPS)).toMatchObject({ ok: true })
+    BUILTIN_ADDRESSES.claimNamespaces(undefined)
+    expect(await checkUrl('https://id.orv/x', host({ 'id.orv': ['93.184.216.34'] }), HTTPS)).toMatchObject({ ok: true })
   })
 })

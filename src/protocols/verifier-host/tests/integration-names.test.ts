@@ -17,6 +17,7 @@ import { LoadProgress } from '../../resolution/progress.js'
 import type { StepReport } from '../../resolution/progress.js'
 import { createNodeAsker } from '../node-asker.js'
 import type { FromHost, HostConfig, NameResolverEntry, TunnelRoute } from '../protocol.js'
+import { BUILTIN_ADDRESSES } from '../../builtin.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
 
@@ -278,5 +279,40 @@ describe('the list of resolvers in the config', () => {
     await get(host.port, 'site.fixturens')
     const provenance = await host.answer({ kind: 'mount', host: 'site.fixturens', partition: 'https://site.fixturens' })
     expect(provenance).toMatchObject({ pointers: [{ provenance: { via: 'integration', provider: 'Helios (installed resolver)', proven: false } }] })
+  })
+})
+
+describe('the namespaces the host claims from the list of resolvers', () => {
+  const ORV: NameResolverEntry = { namespace: '.orv', handle: 'r9', name: 'Orivon IDs', reaches: false }
+  const COM: NameResolverEntry = { namespace: '.com', handle: 'r10', name: 'Public names', reaches: false }
+  const SOL: NameResolverEntry = { namespace: '.sol', handle: 'r11', name: 'Sol names', reaches: false }
+  afterEach(() => { BUILTIN_ADDRESSES.claimNamespaces(undefined) })
+
+  it('claims the namespace of each resolver it is started with, which a URL fence then holds', async () => {
+    await hostWith({ nameResolvers: [ENTRY, ORV] })
+    expect(BUILTIN_ADDRESSES.claimedByVerifier('id.orv')).toBe(true)
+    expect(BUILTIN_ADDRESSES.claimedByVerifier('site.fixturens')).toBe(true)
+    expect(BUILTIN_ADDRESSES.claimedByVerifier('example.org')).toBe(false)
+  })
+
+  it('claims again at each change of the list, so a namespace installed or removed while it runs is held or let go at once', async () => {
+    const { host } = await hostWith({ nameResolvers: [ENTRY] })
+    expect(BUILTIN_ADDRESSES.claimedByVerifier('id.orv')).toBe(false)
+    host.nameResolvers([ENTRY, ORV])
+    expect(BUILTIN_ADDRESSES.claimedByVerifier('id.orv')).toBe(true)
+    host.nameResolvers([SOL])
+    expect(BUILTIN_ADDRESSES.claimedByVerifier('id.orv')).toBe(false)
+    expect(BUILTIN_ADDRESSES.claimedByVerifier('name.sol')).toBe(true)
+    host.nameResolvers([])
+    expect(BUILTIN_ADDRESSES.claimedByVerifier('name.sol')).toBe(false)
+  })
+
+  it('never claims a namespace ICANN delegates or a protocol serves, whatever the list holds: a claimed .com would fence every public site', async () => {
+    const { host } = await hostWith({ nameResolvers: [COM, ETH_ENTRY, ORV] })
+    expect(BUILTIN_ADDRESSES.claimedByVerifier('example.com')).toBe(false)
+    expect(BUILTIN_ADDRESSES.pendingNamespaces()).toEqual(['.orv'])
+    host.nameResolvers([COM, { ...ETH_ENTRY, namespace: '.onion' }, { ...ORV, handle: 'r12', namespace: '.localhost' }])
+    expect(BUILTIN_ADDRESSES.pendingNamespaces()).toEqual([])
+    expect(BUILTIN_ADDRESSES.claimedByVerifier('example.com')).toBe(false)
   })
 })
