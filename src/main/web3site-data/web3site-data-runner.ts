@@ -94,7 +94,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
   // Asking never starts the node: a count is left out while it is not running.
   const addressesOf = async (origin: string): Promise<SiteDataStatus['lastingAddresses']> => await addressesQuestion({ isPrivate: services.isPrivate, principalsOf: (each) => lastingAddresses.principalsOf(each, installedPrincipalsOf(ctx.integrations, each)), count: lastingAddresses.count }, origin)
   // What the panel says of the folders a site published: listed from the node only while it runs, and read at the person's pinning service, if one is set.
-  const publishedFolders = createPublishedFolders({ principalsOf: principalsKeepingFor, profiles: PROFILES, pins: verifierIpfsPinsIn, publish: verifierIpfsPublishIn, nodeReady: ipfsPublishingNode.ready })
+  const publishedFolders = createPublishedFolders({ principalsOf: principalsKeepingFor, profiles: [undefined, ...PROFILES], pins: verifierIpfsPinsIn, publish: verifierIpfsPublishIn, nodeReady: ipfsPublishingNode.ready })
   const publishedSource: PublishedSource = {
     folders: async (origin) => services.isPrivate ? undefined : await publishedFolders(origin),
     service: async () => await pinningSlot.get(ctx)?.service.name(),

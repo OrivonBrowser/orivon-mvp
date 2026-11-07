@@ -15,15 +15,15 @@ export type Announced = 'pending' | 'yes'
 export interface PublishedFoldersDeps {
   /** The principals of an origin that keep files in the node. */
   readonly principalsOf: (origin: string) => readonly string[]
-  /** The profiles a site's files are kept under. */
-  readonly profiles: readonly Profile[]
-  readonly pins: (principal: string, profile: Profile, deadlineMs: number) => Promise<HostReplies['ipfs-pins']>
-  readonly publish: (principal: string, profile: Profile, publish: IpfsForgetOp, deadlineMs: number) => Promise<HostReplies['ipfs-publish']>
+  /** The partitions a site's files may be kept in: undefined for the shared one, then each profile. */
+  readonly profiles: ReadonlyArray<Profile | undefined>
+  readonly pins: (principal: string, profile: Profile | undefined, deadlineMs: number) => Promise<HostReplies['ipfs-pins']>
+  readonly publish: (principal: string, profile: Profile | undefined, publish: IpfsForgetOp, deadlineMs: number) => Promise<HostReplies['ipfs-publish']>
   /** Whether the IPFS node runs now. */
   readonly nodeReady: () => boolean
 }
 
-/** The folders `origin` keeps and announces, in any profile; undefined while the node is not running or cannot say. */
+/** The folders `origin` keeps and announces, in any partition; undefined while the node is not running or cannot say. */
 export function createPublishedFolders (deps: PublishedFoldersDeps): (origin: string) => Promise<ReadonlyArray<{ readonly cid: string, readonly announced: Announced }> | undefined> {
   return async (origin) => {
     if (!deps.nodeReady()) return undefined

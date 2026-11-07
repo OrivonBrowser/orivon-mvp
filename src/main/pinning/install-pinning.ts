@@ -37,7 +37,7 @@ export interface InstalledPinning {
 
 export function installPinning ({ folder, isPrivate, log = (line) => { console.log(line) } }: PinningInputs): InstalledPinning {
   const hosted = ownFetch(async (url, init) => await net.fetch(url, init))
-  const local = createLocalRpcFetch({ idleTimeoutMs: LOCAL_IDLE_MS })
+  const local = createLocalRpcFetch({ idleTimeoutMs: LOCAL_IDLE_MS, deletes: true })
   const sessionOnly = isPrivate || folder === undefined
   const vault = createCredentialVault({ path: join(folder ?? '', 'pinning-credentials.json'), storage: sessionOnly ? SESSION_ONLY_STORAGE : devPasswordStorage() ?? safeStorage })
   const connection = createPinningConnection({ vault })

@@ -1,7 +1,8 @@
 // A pinning service for the end-to-end suite: the part of the IPFS Pinning Service API the browser uses (`POST /pins`, `GET /pins`, `GET /pins/{id}`,
 // `DELETE /pins/{id}`), behind a bearer token, on a loopback port the OS picks. A pin it is asked for is fetched from the shared fixture network, as a
 // service's node fetches from the node that announced the folder: it is `pinned` only when the folder is on that network, `queued` and `pinning` before
-// that, and its gateway (`GET /ipfs/<cid>?format=raw`) serves the root block it fetched. `behave` makes it lie, fail, refuse or never finish.
+// that, and its gateway (`GET /ipfs/<cid>?format=raw`) serves the root block it fetched. `behave` makes it lie, fail, refuse or never finish; `freeze-queued`
+// and `freeze-pinning` leave the pins made while they are set in that state for good, so one service can show a pin in each state at once.
 import { createServer } from 'node:http'
 import { CID } from 'multiformats/cid'
 
@@ -16,11 +17,11 @@ export async function startFixturePinningService (options = {}) {
   const token = options.token ?? 'fixture-pinning-token-0123456789'
   const network = options.network
   const polls = options.polls ?? 1
-  /** @type {Map<string, { requestid: string, status: string, cid: string, origins: string[], name: string, reads: number, info?: Record<string, string> }>} */
+  /** @type {Map<string, { requestid: string, status: string, cid: string, origins: string[], name: string, reads: number, frozen?: string, info?: Record<string, string> }>} */
   const pins = new Map()
   /** @type {Array<{ method: string, path: string, query: string, authorized: boolean, body: string }>} */
   const requests = []
-  /** @type {'normal' | 'lie' | 'fail' | 'funds' | 'never' | 'wrong-bytes' | 'unauthorized-all' | 'broken'} */
+  /** @type {'normal' | 'lie' | 'fail' | 'funds' | 'never' | 'freeze-queued' | 'freeze-pinning' | 'wrong-bytes' | 'unauthorized-all' | 'broken'} */
   let behaviour = 'normal'
   let counter = 0
 
@@ -30,7 +31,8 @@ export async function startFixturePinningService (options = {}) {
   /** The pin as the API shows it, after the read that moves it on. A failed pin stays failed. */
   const shown = (pin) => {
     pin.reads += 1
-    if (pin.status !== 'failed' && pin.status !== 'pinned') {
+    if (pin.frozen !== undefined) pin.status = pin.frozen
+    else if (pin.status !== 'failed' && pin.status !== 'pinned') {
       if (behaviour === 'fail') { pin.status = 'failed'; pin.info = { status_details: 'no provider of the content could be reached' } } else if (behaviour === 'never' || pin.reads <= polls) pin.status = 'queued'
       else pin.status = network?.blocks.has(pin.cid) === true && pin.reads > polls + 1 ? 'pinned' : 'pinning'
     }
@@ -69,7 +71,7 @@ export async function startFixturePinningService (options = {}) {
       let cid
       try { cid = CID.parse(String(asked.cid)).toString() } catch { failure(res, 400, 'BAD_REQUEST', 'not a content id'); return }
       counter += 1
-      const pin = { requestid: `req-${String(counter)}`, status: 'queued', cid, origins: Array.isArray(asked.origins) ? asked.origins : [], name: typeof asked.name === 'string' ? asked.name : '', reads: 0 }
+      const pin = { requestid: `req-${String(counter)}`, status: 'queued', cid, origins: Array.isArray(asked.origins) ? asked.origins : [], name: typeof asked.name === 'string' ? asked.name : '', reads: 0, ...(behaviour === 'freeze-queued' && { frozen: 'queued' }), ...(behaviour === 'freeze-pinning' && { frozen: 'pinning' }) }
       pins.set(pin.requestid, pin)
       json(res, 202, shown(pin))
       return

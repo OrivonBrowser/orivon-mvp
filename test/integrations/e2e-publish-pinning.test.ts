@@ -15,7 +15,7 @@ import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/
 import { startFixturePinningService } from '../apps/pinning-service/service.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { activeTabId, closeSiteTab, deleteButton } from '../support/web3site-data-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
@@ -66,6 +66,11 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
+/** Closes the Settings tab the person was in, which brings them back to the tab they came from. */
+async function leaveSettings (): Promise<void> {
+  await closeSiteTab(app, chrome, await activeTabId(chrome), 'orivon://settings')
+}
+
 /** Connects the service through Settings, as the person would, with its own address as the gateway. */
 async function connectService (): Promise<void> {
   const page = await openSettings(app, chrome, '/pinning')
@@ -75,12 +80,14 @@ async function connectService (): Promise<void> {
   await page.fill('#pinning-token', service.token)
   await page.click('#pinning-connect')
   expect(await waitFor(async () => (await page.locator('#pinning-host').count()) === 1)).toBe(true)
+  await leaveSettings()
 }
 
 async function forgetService (): Promise<void> {
   const page = await openSettings(app, chrome, '/pinning')
   await page.click('#pinning-forget')
   expect(await waitFor(async () => (await page.locator('#pinning-url').count()) === 1)).toBe(true)
+  await leaveSettings()
 }
 
 /** A site that keeps `files` in its own space as a folder, and the content id it was answered. */
@@ -153,8 +160,9 @@ it('[app:ipfs-code-published-pin-at-service] asks the service to keep a folder o
   await connectService()
   expect(service.requests.map((request) => `${request.method} ${request.path}`)).toEqual(['GET /pins'])
   service.requests.length = 0
-  const back = await visit(app, chrome, `${site.origin}/`)
+  const back = view
   expect(await pinOf(site, back, cid)).toEqual({ state: 'none' })
+  service.requests.length = 0
 
   // The sheet names the service and says the person pays it; a Not now still asks the service nothing.
   const refused = await callAnswering(site, back, 'provide', [cid], 'Not now')
@@ -200,8 +208,6 @@ it('[app:ipfs-code-published-pin-at-service] shows on the site\'s row in Setting
   try {
     expect(await callAnswering(site, view, 'provide', [cid], 'Publish')).toMatchObject({ outcome: { ok: true, value: { verdict: 'ok' } } })
     expect(await waitFor(() => posts().some((post) => post.cid === cid))).toBe(true)
-    const tab = await activeTabId(chrome)
-    await closeSiteTab(app, chrome, tab, site.origin)
     const page = await openSettings(app, chrome, '/apps')
     const row = await openWeb3site(page, 'Behaviour pin-row')
     const pin = row.locator('.w3s-published-folder .w3s-pin')
@@ -223,6 +229,7 @@ it('[app:ipfs-code-published-pin-at-service] shows on the site\'s row in Setting
   }, PIN_WAIT_MS)
   expect(kept).toBe(true)
   expect(await reopened.locator('.w3s-published-note').count()).toBe(0)
+  await leaveSettings()
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
@@ -283,8 +290,8 @@ it('[app:ipfs-code-published-pin-at-service] asks the service to let a folder go
   await callAnswering(deleted.site, deleted.view, 'provide', [second], 'Publish')
   await until(deleted.site, deleted.view, second, 'pinned')
   const tab = await activeTabId(chrome)
-  await closeSiteTab(app, chrome, tab, deleted.site.origin)
   const page = await openSettings(app, chrome, '/apps')
+  await closeSiteTab(app, chrome, tab, deleted.site.origin)
   const row = await openWeb3site(page, 'Behaviour pin-delete')
   await row.locator('.w3s-actions').waitFor()
   await deleteButton(row).click()
@@ -293,6 +300,7 @@ it('[app:ipfs-code-published-pin-at-service] asks the service to let a folder go
   expect(await waitFor(async () => await page.locator('li.w3s-site', { hasText: 'Behaviour pin-delete' }).count() === 0, 30_000)).toBe(true)
   expect(service.held().some((pin) => pin.cid === second)).toBe(false)
   expect(service.held().map((pin) => pin.cid)).toContain(byHand)
+  await leaveSettings()
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 

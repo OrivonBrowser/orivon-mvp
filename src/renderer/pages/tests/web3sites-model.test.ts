@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { capabilityFailure, domainOf, groupSites, keptWords, nameOf, permissionCount, publishedWords, routeOptions, routeWords, sizeWords, sortSites, storedWords, summaryWords } from '../settings/web3sites/web3sites-model.js'
+import { capabilityFailure, domainOf, groupSites, keptWords, nameOf, permissionCount, routeOptions, routeWords, sizeWords, sortSites, storedWords, summaryWords } from '../settings/web3sites/web3sites-model.js'
 import type { PublishedFolder } from '../../../main/web3site-data/web3site-data-domain.js'
+import { publishedWords } from '../settings/web3sites/web3sites-published-words.js'
 import type { SiteRow } from '../settings/web3sites/web3sites-model.js'
 
 const free = { state: 'off', via: null, blocked: {} } as const

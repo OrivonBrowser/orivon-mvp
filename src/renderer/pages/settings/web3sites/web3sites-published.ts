@@ -1,8 +1,8 @@
 // The folders a site published from this computer, as its panel shows them: each by the short form of its content id, whether it is announced, and, when
 // the person has connected a pinning service, what that service holds of it. Text goes in as text: the reason of a failed pin is the service's own words.
 import { h } from '../../shared/dom.js'
-import { KEEP_ON_WORDS, publishedWords } from './web3sites-model.js'
 import type { SiteDataStatus } from './web3sites-model.js'
+import { KEEP_ON_WORDS, publishedWords } from './web3sites-published-words.js'
 
 export function renderPublished (status: SiteDataStatus | undefined): HTMLElement | null {
   const published = status?.published

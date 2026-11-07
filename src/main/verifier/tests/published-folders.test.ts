@@ -18,18 +18,18 @@ interface World {
   asked: string[]
 }
 
-function folders (world: World, profiles: readonly Profile[] = ['direct', 'nym']): ReturnType<typeof createPublishedFolders> {
+function folders (world: World, profiles: ReadonlyArray<Profile | undefined> = [undefined, 'direct', 'nym']): ReturnType<typeof createPublishedFolders> {
   return createPublishedFolders({
     principalsOf: (origin) => origin === ORIGIN ? [ORIGIN, 'code:integration'] : [],
     profiles,
     pins: async (principal, profile) => {
-      const key = `${principal}|${profile}`
+      const key = `${principal}|${String(profile)}`
       world.asked.push(`pins ${key}`)
       if (world.failing.has(key)) throw new Error('the host stopped')
       return { ok: true, pins: (world.kept[key] ?? []).map((cid) => ({ cid })) } as HostReplies['ipfs-pins']
     },
     publish: async (principal, profile, op: IpfsForgetOp) => {
-      const key = `${principal}|${profile}`
+      const key = `${principal}|${String(profile)}`
       world.asked.push(`${op.op} ${key}`)
       return { ok: true, published: { op: 'provided', provided: world.provided[key] ?? [], reachable: true } } as HostReplies['ipfs-publish']
     },
@@ -49,8 +49,8 @@ describe('the folders a site announced, read for the panel', () => {
 
   it('lists the folders the site keeps and announces, in any profile, and leaves out what is kept and never announced', async () => {
     const w = world()
-    w.kept[`${ORIGIN}|direct`] = [A, B]
-    w.provided[`${ORIGIN}|direct`] = [{ cid: A, announced: 1 }]
+    w.kept[`${ORIGIN}|undefined`] = [A, B]
+    w.provided[`${ORIGIN}|undefined`] = [{ cid: A, announced: 1 }]
     w.kept[`${ORIGIN}|nym`] = [C]
     w.provided[`${ORIGIN}|nym`] = [{ cid: C, announced: null }]
     expect(await folders(w)(ORIGIN)).toEqual([{ cid: A, announced: 'yes' }, { cid: C, announced: 'pending' }])
@@ -77,7 +77,7 @@ describe('the folders a site announced, read for the panel', () => {
     w.provided[`${ORIGIN}|nym`] = [{ cid: A, announced: 1 }]
     w.failing.add(`${ORIGIN}|direct`)
     expect(await folders(w)(ORIGIN)).toEqual([{ cid: A, announced: 'yes' }])
-    for (const principal of [ORIGIN, 'code:integration']) for (const profile of ['direct', 'nym']) w.failing.add(`${principal}|${profile}`)
+    for (const principal of [ORIGIN, 'code:integration']) for (const profile of ['undefined', 'direct', 'nym']) w.failing.add(`${principal}|${profile}`)
     expect(await folders(w)(ORIGIN)).toBeUndefined()
   })
 

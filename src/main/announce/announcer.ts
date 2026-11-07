@@ -312,7 +312,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         if (answer.op !== 'provide') return failedWith('unavailable')
         stats.announced('ok')
         changed()
-        if (service !== undefined) void keepAtService(call, cid, service)
+        if (service !== undefined) keepAtService(call, cid, service).catch((error: unknown) => { console.error('[ipfs-announce] asking the pinning service to keep a folder failed:', error) })
         return { verdict: 'ok', blocks: answer.blocks, bytes: answer.bytes }
       } catch (error) {
         stats.announced(outcomeOf(error))
@@ -330,7 +330,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
           stats.withdrew('withdrawn')
           changed()
           // Only a folder this caller announced, never a content id a page made up: one site cannot make the service let go of another's.
-          void releaseAfterWithdraw(deps.pinning, cid, undefined)
+          releaseAfterWithdraw(deps.pinning, cid, undefined).catch((error: unknown) => { console.error('[ipfs-announce] asking the pinning service to let a folder go failed:', error) })
           return true
         }
         if (reply.failure === 'not-found') {
