@@ -190,7 +190,8 @@ writes it. A private window reads the order from its copy of `builtins.json`, an
 
 The verifier host builds the order it walks from the registry, the Load from page of the site info lists the registry's
 rows the walk can load the site from, and the second source of a cross-check is the next row in the registry that is On and can load the site. The verifier
-re-reads the order when a mode or a place changes, and for no other change of the registry.
+re-reads the order when a mode or a place changes. A source that loads by asking a server, added, removed or pointed elsewhere, sleeps the
+host so the next load starts it with the new set; no other change of the registry reaches it.
 
 A record type a site can be loaded from (`src/standards/record-types/`) that no built-in row gathers has a place in the list of its
 own, a placeholder row (`placeholder` on the entry, built in, always Off, never a source): `list` sends the type as an empty group
@@ -440,15 +441,27 @@ under them. Chromium maps the names a protocol serves to the verifier once, when
 
 **What a resolver may claim.** The install checks refuse each namespace that is reserved: the special-use names (`.localhost`,
 `.local`, `.test`, `.onion` and the rest of RFC 6761, 6762, 7686 and 8375), the names networks use inside themselves (`.lan`,
-`.localdomain`, `.home`, `.corp`, `.mail`, `.intranet`, `.private`), every top-level domain ICANN delegates (`.com`) and `.orivon`. They also
+`.localdomain`, `.home`, `.corp`, `.mail`, `.intranet`, `.private`), every top-level domain ICANN delegates (`.com`), every
+two-letter label (ICANN keeps those for country codes, delegated or not) and `.orivon`. They also
 refuse each namespace Orivon cannot route: the label starts with a letter, holds letters, digits and hyphens, and does not end in
 a hyphen, so `.123` is refused, since a host such as `10.0.0.123` would then be a routed name and fail the certificate check. A
-namespace a built-in serves (`.eth`) may be claimed; the resolver's row lands below the built-in's in the person's order. The
-checks run for an install.
+namespace a built-in serves (`.eth`) may be claimed; the resolver's row lands below the built-in's in the person's order, and stays
+there (section The order of resolvers). The checks run for an install.
+
+**The order of resolvers.** The resolvers of one namespace are asked in the order the person sees them in the list, the first that
+holds records for the name answering it. Main hands the host the list again whenever the registry changes it (`name-resolvers`), and
+the host reads it for each name, so installing, switching, removing or moving a resolver of a namespace the browser already routes
+applies to the next load of a name with no restart. `.eth` is the one namespace with a resolver of the browser's own, and Orivon's ENS
+resolver is asked first for a `.eth` name whatever the person did, an installed resolver of `.eth` only when ENS found nothing
+(`afterBuiltIn`): a name another resolver serves under `.eth` could otherwise stand in for a real ENS name. The list therefore keeps
+ENS's row first in its group: it has a pin where the others have a grip, the sentence 'Asked first for .eth names, so a resolver you add
+cannot answer in place of the real ENS name.' beside it, and no menu entry that moves it; a resolver nudged, dragged or moved to the top
+of the group lands just below it, and a request to move ENS's row anywhere but first is refused (`pinnedFirstId`, `move`). A group
+read from a file that holds it lower is drawn with it first.
 
 **At launch.** Before Electron is ready, the browser reads the namespaces of the profile's installed resolver rows
 (`readInstalledNamespacesBeforeReady`). The file is a person's, and its value ends up in a command-line switch where one stray
-`EXCLUDE` clause would unmap every host, so each row is read again: a row that is off, that the revocation list in force names,
+`EXCLUDE` clause would unmap every host, so each row is read again: a row that is off or belongs to a stopped integration (its record in `grants.json`), that the revocation list in force names,
 or whose namespace is reserved or not routable is left out on its own, never the list (`routableResolverRow`, the one check the live
 claim below uses too). What is left is mapped once into the
 address table (`ProtocolAddresses.mapNamespaces`), and `--host-resolver-rules` is composed from the table's routed suffixes: the
@@ -458,8 +471,11 @@ the table, so a mapped namespace is treated as `.eth` is. A second `mapNamespace
 namespace added while the browser runs is not mapped, whatever else happens. The table also keeps the namespaces the installed
 resolvers claim now (`claimNamespaces`, again at every change of the registry): a claimed namespace that was not mapped is pending
 and opens at the next start, and the certificate check accepts for a host under it, as for a mapped host, only this run's
-certificate (`claimedByVerifier`). A private window starts with the copies of the integrations allowed in it
-already in its folder and reads them the same way; one it adds to its own folder after it started is mapped from its next start.
+certificate (`claimedByVerifier`, which ignores one trailing dot, since Chromium does not map that spelling). The exception is a
+certificate Chromium verified for the host before it was claimed: its verdict stays cached for up to 30 minutes, as Electron cannot
+forget it, and a claim that adds a namespace ends the open connections of every session the check is on. A private window starts with the
+copies of the integrations allowed in it already in its folder and reads them the same way; one it adds to its own folder after it
+started is mapped from its next start.
 
 **In the verifier host.** `HostConfig.namespaces` carries the list main mapped, the host reads each entry again, and every
 protocol registry it makes (the direct one and each tunnel's) adds the `installed-names` protocol built from it, so main and the
@@ -483,7 +499,8 @@ chosen type with its rows under a heading for each key, in the person's order, a
 section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`), and `orivon://integrations/...` and
 `orivon://extensions/...` open the matching place there. The `integrations` and `extensions` domains answer the Settings page, so
 the Settings document can call them; main checks every field of each call again. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, the Web3 mark the providers gave it, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
-switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down, and each
+switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down (a group that keeps one row first, as `.eth` keeps Orivon's own ENS resolver, draws a pin
+where that row's grip would be and puts no row above it), and each
 exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
 
 A group lists every row that serves its code, not only the rows stored under it. The rule is the router's (`satisfiesCode`,

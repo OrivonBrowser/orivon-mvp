@@ -2,13 +2,15 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { choiceOf } from '../entry-codec.js'
-import { EMPTY_REVOCATIONS, REVOCATION_FORMAT, indexRevocations, parseRevocations } from '../../../integrations/revocations.js'
-import { revocationReasonOf } from '../../../integrations/revoked-rows.js'
+import { EMPTY_REVOCATIONS, REVOCATION_FORMAT, parseRevocations } from '../../../integrations/revocations.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { RevocationList } from '../../../integrations/revocations.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
+import type { Integration } from '../../../contracts/index.js'
+import { GrantStore } from '../grant-store.js'
+import { createIntegrationsService } from '../integrations-service.js'
 import { RegistryStore, RegistryStoreError, claimedNamespacesOf, readInstalledEntries, readInstalledFile, readInstalledFileIfPresent, readInstalledNamespacesBeforeReady, routableResolverRow } from '../registry-store.js'
-import { LOOPBACK, ORIGIN, builtIn, cryptoDeclaration, installed, profile, resolverDeclaration, seeded } from './support.js'
+import { LOOPBACK, ORIGIN, builtIn, cryptoDeclaration, grantFor, installed, profile, resolverDeclaration, seeded } from './support.js'
 
 const quiet = (): void => {}
 const filesIn = (userData: string): string[] => existsSync(join(userData, 'integrations')) ? readdirSync(join(userData, 'integrations')).sort() : []
@@ -260,7 +262,7 @@ describe('the namespaces read before Electron is ready', () => {
 
   it('leave out the reserved and unroutable ones on their own, never the list, since the value is a command-line switch', () => {
     const userData = profile()
-    const hostile = ['.com', '.localhost', '.lan', '.123', '.a-', '.onion', '.orivon', '.home', '.a,b', '.x EXCLUDE *', 'sol', '.UPPER']
+    const hostile = ['.com', '.bl', '.localhost', '.lan', '.123', '.a-', '.onion', '.orivon', '.home', '.a,b', '.x EXCLUDE *', 'sol', '.UPPER']
     save(userData, ...hostile.map((namespace, index): Parameters<typeof installed> => [resolverDeclaration(`hostile${String(index)}`, [namespace]), namespace]), [resolverDeclaration('sol', ['.sol']), '.sol'])
     expect(readInstalledNamespacesBeforeReady(userData, EMPTY_REVOCATIONS)).toEqual(['.sol'])
   })
@@ -277,19 +279,25 @@ describe('the namespaces a resolver row routes, at launch and while the browser 
     if (!parsed.ok) throw new Error(parsed.reason)
     return parsed.list
   }
+  /** What the browser claims while it runs: the namespaces of the rows the service gives everything else, by the check it hands the claim. */
   const liveRead = (userData: string, list: RevocationList): readonly string[] => {
-    const index = indexRevocations(list)
-    return claimedNamespacesOf(readInstalledEntries(userData), (entry) => revocationReasonOf(index, entry))
+    const service = createIntegrationsService({ userData, privateSession: false, revocations: list, log: quiet })
+    return claimedNamespacesOf(service.entries(), service.revocationOf)
+  }
+  const stop = (userData: string, declaration: Integration): void => {
+    new GrantStore(userData, { writable: true, log: quiet }).put(grantFor(declaration, ORIGIN, { stopped: { reason: 'new-publisher', at: 1 } }))
   }
 
-  it('agree for every state a row may be in, and for a row revoked, reserved, unroutable or its own site', () => {
+  it('agree for every state a row may be in, and for a row revoked, stopped, reserved, unroutable or its own site', () => {
     const userData = profile()
     const withdrawn = resolverDeclaration('withdrawn', ['.withdrawn'])
+    const stopped = resolverDeclaration('stopped', ['.stoppedns'])
     const rows: Array<Parameters<typeof installed>> = [
       [resolverDeclaration('on', ['.onns']), '.onns'],
       [resolverDeclaration('ask', ['.askns']), '.askns'],
       [resolverDeclaration('off', ['.offns']), '.offns'],
       [withdrawn, '.withdrawn'],
+      [stopped, '.stoppedns'],
       [resolverDeclaration('far', ['.far']), '.far', 'https://far.example'],
       [resolverDeclaration('reserved', ['.com']), '.com'],
       [resolverDeclaration('lan', ['.lan']), '.lan'],
@@ -299,10 +307,12 @@ describe('the namespaces a resolver row routes, at launch and while the browser 
       [resolverDeclaration('eth', ['.eth']), '.eth']
     ]
     save(userData, rows, { '.askns': 'ask', '.offns': 'off' })
+    stop(userData, stopped)
     for (const list of [EMPTY_REVOCATIONS, revokedList([{ kind: 'hash', value: declarationHashOf(withdrawn) }]), revokedList([{ kind: 'origin', value: 'https://far.example' }])]) {
       expect(liveRead(userData, list)).toEqual(readInstalledNamespacesBeforeReady(userData, list))
     }
     expect([...liveRead(userData, EMPTY_REVOCATIONS)].sort()).toEqual(['.askns', '.eth', '.far', '.onns', '.withdrawn'])
+    expect(readInstalledEntries(userData).find((entry) => entry.key === '.stoppedns')?.state).toBe('on')
   })
 
   it('route a row in every state but off', () => {

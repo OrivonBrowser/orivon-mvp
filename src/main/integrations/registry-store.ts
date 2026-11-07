@@ -14,8 +14,10 @@ import type { RevocationList } from '../../integrations/revocations.js'
 import { revocationReasonOf } from '../../integrations/revoked-rows.js'
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import type { BlockedFile } from './blocked-lists.js'
+import { readStoredGrants } from './grant-store.js'
 import { MAX_ROWS, parseBuiltInChoices, parseHandBack, parseInstalledEntries, rowKey, serializeBuiltInChoices } from './entry-codec.js'
 import type { BuiltInChoice, GroupRef, UnreadHold } from './entry-codec.js'
+import { withStops } from './registry-assembly.js'
 import { heldBesides as heldBesidesIn, keptSitesOf, namesSite } from './kept-grants.js'
 import type { KeptNaming, KeptSite } from './kept-grants.js'
 import { asGrants, copyRowsAside } from './kept-rows.js'
@@ -112,13 +114,16 @@ export function claimedNamespacesOf (entries: readonly IntegrationEntry[], revoc
 /**
  * The namespaces of the installed name-resolution rows that may be mapped, read straight from disk and synchronously, for
  * the one caller that must know them before Electron is ready (the verifier's host-resolver rules, whose value is a
- * command-line switch). Each row passes `routableResolverRow` against `revocations`; one it refuses is left out on its own,
- * never the list, and logged.
+ * command-line switch). Each row passes `routableResolverRow` against `revocations`, as the service gives it to everything
+ * else: a row of a stopped integration (its record in `grants.json`) reads as off and is left out. One it refuses is left out
+ * on its own, never the list, and logged. A private session reads the folder it was copied into, which holds only the rows
+ * allowed in private windows, so the service's own private view leaves nothing more out.
  */
 export function readInstalledNamespacesBeforeReady (userData: string, revocations: RevocationList, log: Log = () => {}): readonly string[] {
   const index = indexRevocations(revocations)
+  const stopped = new Set(readStoredGrants(userData, log).filter((grant) => grant.stopped !== undefined).map((grant) => grant.principal))
   const namespaces = new Set<string>()
-  for (const entry of readInstalledEntries(userData, log)) {
+  for (const entry of withStops(readInstalledEntries(userData, log), stopped)) {
     const verdict = routableResolverRow(entry, (row) => revocationReasonOf(index, row))
     if (verdict.routable) namespaces.add(entry.key)
     else if (verdict.why !== undefined) log(`[integrations] the namespace ${entry.key} of ${entry.id} was not routed at launch: ${verdict.why}`)

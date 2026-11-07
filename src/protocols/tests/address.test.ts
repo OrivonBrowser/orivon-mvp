@@ -358,7 +358,16 @@ describe('claimedByVerifier', () => {
   })
 
   it('is false for a host under no claimed or mapped namespace, and for a name that is not a host of one', () => {
-    for (const host of ['example.com', 'eth.example.com', 'id.sol', 'orv', 'fixturens', 'a..orv', 'id.orv.', '', 'id.orv.example']) expect(mine.claimedByVerifier(host)).toBe(false)
+    for (const host of ['example.com', 'eth.example.com', 'id.sol', 'orv', 'fixturens', 'a..orv', '', 'id.orv.example', '.', 'orv.', 'id.sol.']) expect(mine.claimedByVerifier(host)).toBe(false)
+  })
+
+  it('reads one trailing dot as the name without it, which routesToVerifier and servedName do not, so the certificate check fails closed', () => {
+    for (const host of ['vitalik.eth.', 'VITALIK.ETH.', 'id.orv.', 'site.fixturens.', `${CID}.ipfs.orivon.`]) expect(mine.claimedByVerifier(host)).toBe(true)
+    for (const host of ['vitalik.eth.', 'id.orv.', 'site.fixturens.']) {
+      expect(mine.routesToVerifier(host)).toBe(false)
+      expect(mine.servedName(host)).toBeUndefined()
+    }
+    for (const host of ['vitalik.eth..', 'id.orv..', '.id.orv.', 'a..orv.']) expect(mine.claimedByVerifier(host)).toBe(false)
   })
 
   it('does not change what routesToVerifier answers for a mapped or unmapped host', () => {

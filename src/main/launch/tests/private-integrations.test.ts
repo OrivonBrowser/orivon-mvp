@@ -16,9 +16,11 @@ import type { IntegrationsService } from '../../integrations/integrations-servic
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import type { RevocationList } from '../../../integrations/revocations.js'
 import { readCachedRevocations, revocationsInForce, writeCachedRevocations } from '../../integrations/revocation-store.js'
+import { claimedNamespacesOf, readInstalledNamespacesBeforeReady } from '../../integrations/registry-store.js'
+import { EMPTY_REVOCATIONS } from '../../../integrations/revocations.js'
 import { chooseHandler } from '../../integrations/link-scheme-rows.js'
 import { widgetRow } from '../../dashboard/tests/widget-fixtures.js'
-import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration } from '../../integrations/tests/support.js'
+import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, resolverDeclaration } from '../../integrations/tests/support.js'
 import { ACCOUNT_KEYS_FILE, createAccountKeyPins } from '../../wallet/account-key-pins.js'
 import { readPrivateSource } from '../../integrations/private-follow.js'
 import { copyPrivateIntegrations } from '../private-integrations.js'
@@ -609,5 +611,29 @@ describe('the dashboard a private session starts with', () => {
     profileWith(false, undefined)
     expect(copyPrivateIntegrations(from, into, { log })).toEqual([`${ORIGIN}#home`])
     expect(handBackOf(into)).toBeUndefined()
+  })
+})
+
+describe('the namespaces a private session routes at launch and claims while it runs', () => {
+  const claimedBy = (userData: string, privateSession: boolean): readonly string[] => {
+    const service = open(userData, privateSession)
+    return claimedNamespacesOf(service.entries(), service.revocationOf)
+  }
+
+  it('are the same, because the folder it starts from holds only the resolvers the person allowed in private windows', () => {
+    const service = open(from)
+    for (const [id, key] of [['allowed', '.allowedns'], ['kept-out', '.keptoutns'], ['off', '.offns']] as const) {
+      expect(service.install(installed(resolverDeclaration(id, [key]), key)).ok).toBe(true)
+      service.grants.put(grantFor(resolverDeclaration(id, [key])))
+    }
+    expect(service.setPrivateWindows(`${ORIGIN}#allowed`, true).ok).toBe(true)
+    expect(service.setPrivateWindows(`${ORIGIN}#off`, true).ok).toBe(true)
+    expect(service.change((entries) => ({ ok: true, entries: entries.map((entry) => entry.id === `${ORIGIN}#off` ? { ...entry, state: 'off' as const } : entry) })).ok).toBe(true)
+
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([`${ORIGIN}#allowed`])
+    expect(readInstalledNamespacesBeforeReady(into, EMPTY_REVOCATIONS)).toEqual(['.allowedns'])
+    expect(claimedBy(into, true)).toEqual(['.allowedns'])
+    expect([...readInstalledNamespacesBeforeReady(from, EMPTY_REVOCATIONS)].sort()).toEqual(['.allowedns', '.keptoutns'])
+    expect([...claimedBy(from, false)].sort()).toEqual(['.allowedns', '.keptoutns'])
   })
 })
