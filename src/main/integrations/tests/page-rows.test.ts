@@ -202,6 +202,24 @@ describe('pageList', () => {
       const off = rows.map((row) => row.id === 'builtin:spare' ? { ...row, state: 'off' as const } : row)
       expect(usesOf(pageList(off, MODULES, defaultHealth, undefined, source), id)).toMatchObject([{ code: READ, via: { kind: 'browser' }, answered: true, notAnswering: 'Spare' }, { code: 'BTC_NET_0_1_READONLY' }])
     })
+
+    it('sends a code nothing that works answers as unanswered, with the node that is on but cannot answer left out', () => {
+      const ens = builtIn('ens', 'name-resolution', '.eth', { uses: [{ code: READ }] })
+      const source: Parameters<typeof pageList>[4] = { grantOf: () => undefined, browser: { serves: (row) => row.id !== 'builtin:helios' } }
+      expect(usesOf(pageList(seeded(helios, ens), MODULES, defaultHealth, undefined, source), 'builtin:ens')).toEqual([{ code: READ, optional: false, via: { kind: 'browser' }, answered: false }])
+    })
+
+    it('sends a use the row does without as spared, only while another family of its uses is answered whole', () => {
+      const pay = builtIn('pay', 'payment', 'payment', { uses: [{ code: READ, family: 'ethereum' }, { code: 'BTC_NET_0_1_READONLY', family: 'bitcoin' }] })
+      expect(usesOf(pageList(seeded(helios, pay), MODULES), 'builtin:pay')).toEqual([
+        { code: READ, optional: false, via: { kind: 'browser' }, answered: true },
+        { code: 'BTC_NET_0_1_READONLY', optional: false, via: { kind: 'browser' }, answered: false, spared: true }
+      ])
+      expect(usesOf(pageList(seeded(pay), MODULES), 'builtin:pay')).toEqual([
+        { code: READ, optional: false, via: { kind: 'browser' }, answered: false },
+        { code: 'BTC_NET_0_1_READONLY', optional: false, via: { kind: 'browser' }, answered: false }
+      ])
+    })
   })
 
   it('sends the mark of a built-in row, and none for an installed one', () => {
