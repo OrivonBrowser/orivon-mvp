@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_PROVIDER_NAME, MAX_QUALIFIED_NAME, QUALIFIER, providerNameShown } from '../provider-name.js'
+import { MAX_PROVIDER_NAME, MAX_QUALIFIED_NAME, QUALIFIER, providerNameShown, splitQualifier } from '../provider-name.js'
 
 const QUALIFIED = (name: string): string => `${name} (as it names itself)`
 
@@ -50,6 +50,14 @@ describe('providerNameShown', () => {
     expect(shown.startsWith('Orivon')).toBe(true)
   })
 
+  it('counts a run of white space as one space, so a name padded to be cut short keeps the words that follow the padding', () => {
+    expect(providerNameShown(`Orivon${' '.repeat(60)}Evil Labs`, [])).toBe(QUALIFIED('Orivon Evil Labs'))
+    expect(providerNameShown(`Orivon${'\u00a0\t '.repeat(30)}Evil Labs`, [])).toBe(QUALIFIED('Orivon Evil Labs'))
+    const long = providerNameShown(`Orivon${' '.repeat(5)}${'x'.repeat(60)}`, [])
+    expect(long).toBe(`Orivon ${'x'.repeat(29)}...${QUALIFIER}`)
+    expect(long.length).toBeLessThanOrEqual(MAX_QUALIFIED_NAME)
+  })
+
   it('keeps a name that fits in the room as drawn, with a blank-drawing character spelled and no cut mark', () => {
     expect(providerNameShown('Orivon\u2800', [])).toBe(`Orivon\\u{2800}${QUALIFIER}`)
     const fits = `Orivon${'x'.repeat(MAX_QUALIFIED_NAME - QUALIFIER.length - 6)}`
@@ -65,5 +73,25 @@ describe('providerNameShown', () => {
 describe('providerNameShown, a name that holds a pair of characters that draw as one', () => {
   it('still finds the browser\'s name when a pair spans the word boundary or a neighbouring letter', () => {
     for (const name of ['Official Orivon', 'Real Orivon', 'Global Orivon', 'Orivon Security Team']) expect(providerNameShown(name, [])).toBe(QUALIFIED(name))
+  })
+})
+
+describe('splitQualifier', () => {
+  it('cuts a line at the qualifier of a provider\'s name, the space that opens it staying with the name', () => {
+    expect(splitQualifier('L4 \u00b7 Orivon Labs (as it names itself)')).toEqual({ before: 'L4 \u00b7 Orivon Labs ', qualifier: '(as it names itself)' })
+  })
+
+  it('keeps what follows the qualifier on the line with it, so a closing bracket never starts a line of its own', () => {
+    expect(splitQualifier('Operation L4 (Orivon (as it names itself))')).toEqual({ before: 'Operation L4 (Orivon ', qualifier: '(as it names itself))' })
+  })
+
+  it('finds the qualifier providerNameShown writes, however the name before it is made', () => {
+    const shown = providerNameShown(`Orivon${'\u2800'.repeat(3)} \u2015`, [])
+    expect(splitQualifier(`L4 \u00b7 ${shown}`)?.qualifier).toBe('(as it names itself)')
+  })
+
+  it('says nothing of a line with no qualifier', () => {
+    expect(splitQualifier('L4 \u00b7 Attila')).toBeUndefined()
+    expect(splitQualifier('Not rated')).toBeUndefined()
   })
 })

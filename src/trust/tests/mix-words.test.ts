@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { providerNameShown } from '../provider-name.js'
 import { differenceNote, mixWords, shortName } from '../mix-words.js'
+import { warningFacts, warningLine, warningNote } from '../warning-words.js'
 import { NO_MIX } from '../score-mix.js'
 import type { Mix } from '../score-mix.js'
 
@@ -73,5 +74,40 @@ describe('shortName', () => {
 
   it('does not cut a character in two', () => {
     expect(shortName('\u{1F600}'.repeat(20))).toBe(`${'\u{1F600}'.repeat(15)}…`)
+  })
+})
+
+describe('shortName, a name made to push its words out of the cut', () => {
+  const padded = `Attila${' '.repeat(60)}Evil Labs`
+
+  it('counts a run of white space as one space, so padding never reaches the cut', () => {
+    expect(shortName(padded)).toBe('Attila Evil Labs')
+    expect(shortName(padded, 40)).toBe('Attila Evil Labs')
+    expect(mixWords(mixOf([padded, 4], ['Kann'], []))?.text).toBe('Attila Evil Labs (+1 agrees)')
+    expect(differenceNote([{ by: padded, level: 2 }])).toBe('Attila Evil Labs says L2')
+    expect(shortName(`${' '.repeat(30)}Mira${'\u00a0'.repeat(30)}`)).toBe('Mira')
+  })
+
+  it('keeps the qualifier whole after padding that the name before it was written with', () => {
+    const name = `Orivon${' '.repeat(50)}Labs${' '.repeat(50)}team (as it names itself)`
+    expect(shortName(name, 40)).toBe('Orivon Labs team (as it names itself)')
+    expect(shortName(name)).toBe('Orivon … (self-named)')
+  })
+
+  it('never ends a cut inside the spelling of a hidden character', () => {
+    const qualified = providerNameShown(`Orivon${'\u2800'.repeat(3)}`, [])
+    expect(qualified).toBe('Orivon\\u{2800}\\u{2800}\\u{2800} (as it names itself)')
+    expect(shortName(qualified, 40)).toBe('Orivon\\u{2800}… (as it names itself)')
+    expect(shortName(qualified)).toBe('Orivon… (self-named)')
+    expect(shortName(`${'a'.repeat(17)}\\u{2800}`, 20)).toBe(`${'a'.repeat(17)}…`)
+  })
+
+  it('does not cut the spelled presentation selector of an emoji, in the line of a warning or the tooltip', () => {
+    const qualified = providerNameShown('Orivon Scores \u2764\ufe0f', [])
+    expect(qualified).toBe('Orivon Scores \u2764\\u{fe0f} (as it names itself)')
+    const line = warningFacts([{ by: qualified, kind: 'drainer' }])[0] ?? ''
+    expect(line).toBe('Warning from Orivon Scores \u2764\u2026 (as it names itself): wallet drainer')
+    expect(warningLine([{ by: qualified, kind: 'drainer' }])).toBe('Warning from Orivon \u2026 (self-named): wallet drainer')
+    expect(warningNote([{ by: qualified, kind: 'drainer' }])).toBe('Warning: wallet drainer (Orivon Scores \u2764\u2026 (as it names itself))')
   })
 })

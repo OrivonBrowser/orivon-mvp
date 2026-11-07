@@ -3,7 +3,7 @@
 // for another provider the person has on, is shown with who said it. Pure. The provider Orivon ships is the caller's to tell
 // by its row's id and address (../main/browsing/mixed-score-client.ts) and never passes through here: its own name holds the browser's.
 
-import { clipDrawn } from '../standards/decoders/hidden-characters.js'
+import { drawnLine } from '../standards/decoders/hidden-characters.js'
 import { drawnAs } from './reserved-words.js'
 
 /** The longest name a provider gives itself (`parseDescriptor`). */
@@ -32,13 +32,21 @@ export function providerNameShown (given: string, others: readonly string[]): st
 }
 
 /**
- * `given` as it is drawn (a character that draws as nothing or as a blank spelled as `\u{...}`), cut with a cut mark so that the name and the
- * qualifier together stay within `MAX_QUALIFIED_NAME` drawn characters. Cutting the drawn form, not the characters sent, is what keeps a
- * reader that spells the name from cutting the qualifier off the end.
+ * A line that holds a provider's name cut in two at its qualifier: what comes before it (ending in the space that opens it), and the qualifier
+ * with whatever follows it on the line (the bracket that closes `Operation L4 (...)`). Undefined when the line holds no qualifier. A surface
+ * that has to break a line draws the second part unbroken, so the qualifier is read whole however the name before it is wrapped.
+ */
+export function splitQualifier (line: string): { readonly before: string, readonly qualifier: string } | undefined {
+  const at = line.lastIndexOf(QUALIFIER)
+  return at === -1 ? undefined : { before: line.slice(0, at + 1), qualifier: line.slice(at + 1) }
+}
+
+/**
+ * `given` as one line, as it is drawn (runs of white space shrunk to one space, a character that draws as nothing or as a blank spelled as
+ * `\u{...}`), cut with a cut mark so that the name and the qualifier together stay within `MAX_QUALIFIED_NAME` drawn characters. Cutting the
+ * drawn form, not the characters sent, is what keeps a reader that spells the name, or one that draws a run of spaces as one, from cutting the
+ * qualifier off the end.
  */
 function nameBeforeQualifier (given: string): string {
-  const room = MAX_QUALIFIED_NAME - QUALIFIER.length
-  const whole = clipDrawn(given, room)
-  if (!whole.cut) return whole.text.trim()
-  return `${clipDrawn(given, room - CUT_MARK.length).text.trim()}${CUT_MARK}`
+  return drawnLine(given, MAX_QUALIFIED_NAME - QUALIFIER.length, CUT_MARK)
 }
