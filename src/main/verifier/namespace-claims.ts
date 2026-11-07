@@ -53,5 +53,5 @@ export function followNamespaceClaims (source: ClaimSource, addresses: Pick<Prot
  * connects is built.
  */
 export function claimNamespacesFrom (source: ClaimSource): void {
-  followNamespaceClaims(source, BUILTIN_ADDRESSES, (message) => { console.warn(message) }, () => { void closePooledConnections() })
+  followNamespaceClaims(source, BUILTIN_ADDRESSES, (message) => { console.warn(message) }, () => { void closePooledConnections().catch((error: unknown) => { console.error('[verifier] the open connections could not be ended after a claim:', error) }) })
 }
