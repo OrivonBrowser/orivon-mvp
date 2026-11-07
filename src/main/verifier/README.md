@@ -226,6 +226,11 @@ sealed one back. Where no real keyring is behind the vault, in a private session
 holds, the password lives for the run and so does the node's key
 ([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)). [`swarm-node-key-launch.ts`](swarm-node-key-launch.ts) is the part
 that imports `electron`, and `node-chain-answerer.ts` counts its answers by function and outcome for `orivon://report`.
+The IPFS node's keys are sealed the same way by a secret of their own: `createNodeKeySeal` takes the vault name (`ipfs-node-keys`), no plain file and the shape the node takes,
+`ipfs-node-subsystem.ts` asks it only for a start that publishes and says where the keys stand (`ipfsNodeKeyStorage`), and [`ipfs-node-key-launch.ts`](ipfs-node-key-launch.ts)
+is the part that imports `electron` (the vault file is `ipfs-node-key.json` in the profile). The scope those keys are kept under comes from `VerifierStore.keyScopeSalt`
+(`key-scope-salt` in the verifier folder), a salt that nothing replaces, so it survives `rotatePartitionSalt` and every clear; `buildHostConfig` hands it to the host beside the partition salt, and a profile
+whose file cannot be read starts the host without it (no key is then made or used).
 With the setting off a node runs direct beside the whole-browser tunnel, and the proxy question goes to the session that follows the system
 alone (`systemProxyFor`), because the default session answers with the tunnel's own front. [`node-route.ts`](node-route.ts) holds the
 three answers the rest asks (`nodesRunThroughTunnel`, `nodesMayServeTunnelSites`, `nodesFollowTunnel`); `buildHostConfig` hands the host

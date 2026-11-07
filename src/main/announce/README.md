@@ -35,8 +35,17 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
 A call that ends while a step waits (the page closed, the deadline passed) is `unavailable`, and a step that ended after it does not go on.
 `namePublish(label, cid)` runs the same refusal rules (the label is a key the caller made, the content id one it keeps), and, when the folder is
 not yet announced, the same check and yes, because naming a folder is the first word of it on the network. `keyCreate(label)` makes a key in the
-node under the caller's partition, the same key every time for a label. `published()` lists what the caller keeps, where it is held, whether it
+node under the caller's key scope, the same key every time for a label. `published()` lists what the caller keeps, where it is held, whether it
 is announced or named, whether a relay is set and whether the node can be reached by peers.
+
+## Where the keys are
+
+A site's IPNS keys are kept in the node under a scope of their own, not under the partition its folders are pinned in. Clearing cached data deletes the node's pins and
+replaces the partition salt, and a Delete retires the partition, but a key is a site's lasting address and neither takes it: `verifierIpfsPublish` names the scope
+from the caller's partition at generation 0, and the verifier host makes the node's header from it and a salt that nothing replaces
+([`../../protocols/verifier-host/partition-key.ts`](../../protocols/verifier-host/partition-key.ts) `keyScopeOf`). The node keeps the keys sealed
+([`../../protocols/ipfs-node/README.md`](../../protocols/ipfs-node/README.md)). What the node says of its keys and its republishing is asked by `verifierIpfsPublishing`, which
+is not among the operations a page's call can reach (`IpfsPageOp` has no such operation).
 
 ## What a page can learn
 

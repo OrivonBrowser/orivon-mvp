@@ -92,6 +92,37 @@ The groups were built after this draft. These are the places the build showed th
 - An announce cannot be proven against a real relay or a real second node from this repository's test suite, which publishes
   to no network; a fixture node and a shared fixture network stand in, and the live path is a practice test.
 
+## Keys at rest
+
+The IPNS keys a site's names are made of, and the node's own identity (its peer id), are not cache: a key is a person's lasting address, and the
+cache holds nothing that cannot be fetched again. The node keeps them in `keys.db` in its data directory, beside `blocks.db` and apart from it, so that
+clearing cached data, which deletes the cache's files and no other, leaves them.
+
+- **Sealed by a secret the system's secret store holds.** Each key is encrypted in `keys.db`. The secret is 24 random bytes in hex, made by the browser
+  and kept by the credential vault, which is Electron's `safeStorage` and so the system's keyring (the Credential Manager, the macOS Keychain, libsecret).
+  The browser hands it to the node at each start that publishes, as an argument (`--key-secret`) that lives in the node's process only: it is in no option,
+  file, log line or report, and the log scrub is told it. The vault entry is its own (`ipfs-node-keys`), apart from the Swarm node's.
+- **A scope of their own.** A key is kept under a scope the browser names, not under the site's cache partition. Clearing cached data replaces the
+  partition salt, and a Delete retires the partition, so a key kept under either would be out of reach afterwards. The scope is
+  `base64url(sha256(salt || "keys:" || <the partition name at generation 0>))`, with a salt made once per profile in a file of its own
+  (`key-scope-salt` in the verifier folder), which nothing replaces and clearing data does not delete. It differs for each site and each profile the site runs in,
+  and it is the same after a clear. The verifier host makes it from the unhashed name and the salt; the main process never sends the hash.
+- **With no secret store the keys live in memory.** Where the system has no secret store that can keep a secret (a Linux session without a keyring, a
+  private window), the node is started with its keys and identity in memory for the run (`--keys-in-memory`). Nothing is written, so a name made in such a
+  run lasts until Orivon quits, and the report and the settings say so rather than promise a lasting address. A key an earlier node left in plain in
+  `blocks.db` is not touched in such a run: it may be the only copy of a name. The first start with a secret store seals it into `keys.db`, reads it back,
+  and only then removes the plain copy. It is sealed under the scope the earlier node kept it in, which is the site's
+  cache partition, and the browser names a key's scope by another rule (above), so no site reaches a moved key: it is sealed and unused, and the same
+  label gives a new name.
+- **A secret store that was replaced leaves the file locked.** When the secret the browser holds does not open `keys.db` (the keyring was reset, or the file came
+  from another profile) the node leaves the file exactly as it is, answers every key route `503 keys-locked`, and keeps serving and announcing. The browser does not
+  make another secret in its place, so starting again with the right one finds every key as it was. A page is told `unavailable` and nothing more.
+- **A build that does not seal never publishes.** The node is started with `--publish` only when its manifest names both `publish` and `sealed-keys`, and the host
+  uses a key route only on a node whose `/health` advertises `ipns` and `sealed-keys`.
+- **What clearing cached data reaches.** The block store and the pins. The announced roots go with the pins they refer to. The keys and the node's identity do not,
+  so the same label gives the same name afterwards and the next record continues the sequence once the folder is kept and named again. A record that no one
+  republishes ends 48 hours after its last send.
+
 ## Reversibility
 
 - **Cost to reverse:** moderate. Minor versions can be withdrawn while `MAJOR` is 0.
