@@ -123,6 +123,44 @@ describe('the watch of a lockup that was given up, driven by the runner', () => 
     expect(executor.released).toHaveLength(1)
   })
 
+  it.each([
+    ['a send a node now shows', 'confirming', 'dismissed while a step found its send shown'],
+    ['a swap that is paid', 'done', 'dismissed while a step found its send shown'],
+    ['a lockup whose refund is due', 'refund-pending', 'dismissed while a step found its refund due']
+  ] as const)('says in the log that a read of the chain which outlasted the Dismiss found %s, and acts on nothing', async (_name, phase, words) => {
+    const { runner, executor, logs, file } = launch([paymentWith(watchedHeld())], {})
+    let open: () => void = () => {}
+    const answer = new Promise<void>((resolve) => { open = resolve })
+    let reach: () => void = () => {}
+    const reached = new Promise<void>((resolve) => { reach = resolve })
+    executor.watch = async (state) => { reach(); await answer; return moved(state, phase) }
+    runner.resume()
+    await reached
+    const adopted = executor.adopted.length
+    expect(runner.dismiss(ID)).toBe(true)
+    open()
+    await runner.settled()
+    expect(logs).toContain(`[payments] payment ${ID}: ${words}`)
+    expect(file().payments).toEqual([])
+    expect(executor.refunds).toEqual([])
+    expect(executor.adopted).toHaveLength(adopted)
+  })
+
+  it('logs nothing of the kind when the read of the chain that outlasted the Dismiss found nothing new', async () => {
+    const { runner, executor, logs } = launch([paymentWith(watchedHeld())], {})
+    let open: () => void = () => {}
+    const answer = new Promise<void>((resolve) => { open = resolve })
+    let reach: () => void = () => {}
+    const reached = new Promise<void>((resolve) => { reach = resolve })
+    executor.watch = async (state) => { reach(); await answer; return state }
+    runner.resume()
+    await reached
+    expect(runner.dismiss(ID)).toBe(true)
+    open()
+    await runner.settled()
+    expect(logs.filter((line) => /dismissed while a step/.test(line))).toEqual([])
+  })
+
   it('stops the hour\'s timer with the runner, and watches nothing after it', async () => {
     const { runner, executor, pending } = launch([paymentWith(watchedHeld())], { watch: (state) => state })
     runner.resume()
