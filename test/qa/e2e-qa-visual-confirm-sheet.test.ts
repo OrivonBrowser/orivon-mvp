@@ -7,6 +7,7 @@
 import { afterAll, expect, it } from 'vitest'
 import type { ConfirmSpec } from '../../src/main/shell/confirm-sheet/confirm-spec.js'
 import { askConfirm, finishConfirm, readConfirm, waitConfirm } from '../support/confirm-support.js'
+import type { Page } from 'playwright'
 import { closeElectron, assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
@@ -173,8 +174,8 @@ function signInSpec (): ConfirmSpec {
 }
 
 const SIGN_IN_EXPECTED: Record<'light' | 'dark', string> = {
-  light: 'The page "Bisq exchange" is dimmed under a translucent wash that stops at the address bar and the tab strip. On it, one sheet centred in the tab area. Header: a round grey letter mark "L", the bold origin "https://login.example", an amber shield badge "L3 · Attila", the line "asks you to sign a message" and, at the right, "Operation not rated". Under it the framed facts strip with a red stripe on its left edge: the bold headline "Sign in to "login.example"" with a red pill "High risk", two amber chips "The address it is for is not on the site it names" and "It also gives the site permissions to act for you", a plain row "Network  Ethereum (1)", and a dashed box captioned "From the request" holding monospace rows: Site "login.example", Account 0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826, URI "https://api.other.example/login", and Statement, a quoted paragraph of about ten wrapped lines that repeats "I accept the terms of this service and the privacy policy of the site." and ends "I also give the key 0xAbCd1234 full control of this account." with no "..." in it, then Resource 1 "https://files.other.example/v1/photos", Resource 2 the ipfs:// address, Resource 3 "urn:recap:eyJhdHQiOnt9fQ" and the top of Resource 4, which the bottom edge of the strip cuts through. A thin scrollbar thumb at the strip\'s right edge shows the rows go on below. Under the strip a "Details" block reading "Asked by  https://login.example" and "Through  ETH_0_1", fully shown. Footer: "Only Reject and Confirm here answer" and two buttons at the right, an outlined "Reject" and an accent-coloured "Sign (press twice)". Nothing overlaps and the buttons are not pushed out of the sheet.',
-  dark: 'The same sheet in the dark scheme: the dimmed page, the sheet with its header ("https://login.example", the shield badge "L3 · Attila", "asks you to sign a message", "Operation not rated"), the facts strip with a red stripe, the headline "Sign in to "login.example"" and a red pill "High risk", the two amber chips "The address it is for is not on the site it names" and "It also gives the site permissions to act for you", the row "Network  Ethereum (1)", and the dashed box "From the request" in light monospace text on a dark ground with the rows Site, Account, URI "https://api.other.example/login", the Statement of about ten wrapped lines ending "I also give the key 0xAbCd1234 full control of this account." with no "...", Resource 1, 2 and 3 and the top of Resource 4 cut by the strip\'s bottom edge, with a thin scrollbar thumb at its right edge. Under it the "Details" block with "Asked by  https://login.example" and "Through  ETH_0_1", then the footer with an outlined "Reject" and the accent "Sign (press twice)". Nothing overlaps and the text is legible on the dark ground.'
+  light: 'The page "Bisq exchange" is dimmed under a translucent wash that stops at the address bar and the tab strip. On it, one sheet centred in the tab area. Header: a round grey letter mark "L", the bold origin "https://login.example", an amber shield badge "L3 · Attila", the line "asks you to sign a message" and, at the right, "Operation not rated". Under it the framed facts strip with a red stripe on its left edge: the bold headline "Sign in to "login.example"" with a red pill "High risk", three amber chips "The statement is 699 characters: read it to the end", "The address it is for is not on the site it names" and "It also gives the site permissions to act for you", a plain row "Network  Ethereum (1)", and a dashed box captioned "From the request" holding monospace rows: Site "login.example", Account 0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826, URI "https://api.other.example/login", and Statement, a quoted paragraph of about ten wrapped lines that repeats "I accept the terms of this service and the privacy policy of the site." and ends "I also give the key 0xAbCd1234 full control of this account." with no "..." in it, then the Resources in order from Resource 1 "https://files.other.example/v1/photos", Resource 2 the ipfs:// address and Resource 3 "urn:recap:eyJhdHQiOnt9fQ", as many as fit, the last of them cut through by the bottom edge of the strip. A thin scrollbar thumb at the strip\'s right edge shows the rows go on below. Under the strip a "Details" block reading "Asked by  https://login.example" and "Through  ETH_0_1", fully shown. Footer: "Only Reject and Confirm here answer" and two buttons at the right, an outlined "Reject" and an accent-coloured "Sign (press twice)". Nothing overlaps and the buttons are not pushed out of the sheet.',
+  dark: 'The same sheet in the dark scheme: the dimmed page, the sheet with its header ("https://login.example", the shield badge "L3 · Attila", "asks you to sign a message", "Operation not rated"), the facts strip with a red stripe, the headline "Sign in to "login.example"" and a red pill "High risk", the three amber chips "The statement is 699 characters: read it to the end", "The address it is for is not on the site it names" and "It also gives the site permissions to act for you", the row "Network  Ethereum (1)", and the dashed box "From the request" in light monospace text on a dark ground with the rows Site, Account, URI "https://api.other.example/login", the Statement of about ten wrapped lines ending "I also give the key 0xAbCd1234 full control of this account." with no "...", then the Resources in order, as many as fit, the last of them cut by the strip\'s bottom edge, with a thin scrollbar thumb at its right edge. Under it the "Details" block with "Asked by  https://login.example" and "Through  ETH_0_1", then the footer with an outlined "Reject" and the accent "Sign (press twice)". Nothing overlaps and the text is legible on the dark ground.'
 }
 
 for (const scheme of SCHEMES) {
@@ -241,6 +242,57 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS * 2)
 }
+
+/** Where the parts of a sheet whose rows are longer than its room stand once its last row is scrolled into view: inside `within`, the box the rows must not push them out of. */
+async function reachOf (sheet: Page, within: string): Promise<{ rowsScroll: boolean, bandScrolls: boolean, lastWithin: boolean, headlineWithin: boolean, pillWithin: boolean, chipsWithin: boolean, buttonsInPage: boolean }> {
+  return await sheet.evaluate((boxSelector) => {
+    const strip = document.querySelector<HTMLElement>('.cs-facts-scroll')
+    const box = document.querySelector<HTMLElement>(boxSelector)
+    const last = Array.from(document.querySelectorAll<HTMLElement>('.cs-payload-rows dd')).at(-1)
+    if (strip === null || box === null || last === undefined) return { rowsScroll: false, bandScrolls: true, lastWithin: false, headlineWithin: false, pillWithin: false, chipsWithin: false, buttonsInPage: false }
+    last.scrollIntoView({ block: 'end' })
+    const frame = box.getBoundingClientRect()
+    const within = (element: Element): boolean => { const at = element.getBoundingClientRect(); return at.height > 0 && at.top >= frame.top - 1 && at.bottom <= frame.bottom + 1 }
+    const strips = strip.getBoundingClientRect()
+    const buttons = Array.from(document.querySelectorAll<HTMLElement>('.cs-reject, .cs-confirm')).map((button) => button.getBoundingClientRect())
+    return {
+      rowsScroll: strip.scrollHeight > strip.clientHeight,
+      bandScrolls: box.scrollHeight > box.clientHeight + 1,
+      lastWithin: last.getBoundingClientRect().bottom <= strips.bottom + 1 && last.getBoundingClientRect().top >= strips.top - 1,
+      headlineWithin: within(document.querySelector('.cs-headline') as Element),
+      pillWithin: within(document.querySelector('.cs-risk') as Element),
+      chipsWithin: Array.from(document.querySelectorAll('.cs-chip')).every(within),
+      buttonsInPage: buttons.length === 2 && buttons.every((at) => at.top >= 0 && at.bottom <= window.innerHeight && at.height > 0)
+    }
+  }, within)
+}
+
+it('keeps the headline, the pill, the chips and the buttons in view while the rows of a long sign-in scroll, on a sheet with an Account\'s page and on one in a window too short for it', async () => {
+  const server = await startServer((_request, response) => { html(response, PAGE) })
+  servers.push(server)
+  const run = await launchPanelSite({ scheme: 'light' })
+  const spec: ConfirmSpec = { ...PANEL_SPEC, facts: signInSpec().facts }
+  try {
+    await visit(run.app, run.chrome, `${server.origin}/`)
+    await prepareWindow(run.app)
+    await runPhase('reach of the parts of a sign-in sheet with an Account\'s page and in a short window', async (check) => {
+      const tall = await askConfirm(run.app, spec)
+      const sheet = await waitConfirm(run.app)
+      check('the panel is laid over the sheet', await waitFor(async () => (await windowViews(run.app)).panel?.visible === true, 30_000))
+      check('the rows scroll inside the facts, and the band above the page does not: the headline, the pill and the chips stay put', JSON.stringify(await reachOf(sheet, '.cs-top')) === JSON.stringify({ rowsScroll: true, bandScrolls: false, lastWithin: true, headlineWithin: true, pillWithin: true, chipsWithin: true, buttonsInPage: true }))
+      await finishConfirm(run.app, tall)
+      check('the sheet is gone', await waitFor(async () => !(await popoverShown(run.app, 'overlay=confirm-sheet')) && (await windowViews(run.app)).panel === null))
+      await prepareWindow(run.app, { width: 900, height: 560 })
+      const short = await askConfirm(run.app, spec)
+      const plain = await waitConfirm(run.app)
+      check('the window has no room for the page, so the sheet draws the shell\'s own body', await waitFor(async () => (await windowViews(run.app)).panel === null && (await plain.locator('.cs[data-panel]').count()) === 0))
+      check('the sheet fits its view and its rows scroll under the headline, the pill and the chips, with both buttons in view', JSON.stringify(await reachOf(plain, '.cs-facts-main')) === JSON.stringify({ rowsScroll: true, bandScrolls: false, lastWithin: true, headlineWithin: true, pillWithin: true, chipsWithin: true, buttonsInPage: true }))
+      await finishConfirm(run.app, short)
+    })
+  } finally {
+    await run.close()
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
 
 for (const scheme of SCHEMES) {
   it(`a bitcoin: link the wallet cannot pay says so in a notice that names the page and closes with one button (${scheme})`, async () => {

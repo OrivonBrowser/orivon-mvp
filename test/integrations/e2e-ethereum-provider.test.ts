@@ -15,6 +15,7 @@ import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { prepareWindow } from '../support/qa-visual.js'
 import { delay } from '../support/smoke-helpers.mjs'
 import { allowOnThisSite, request, refused } from './ethereum-support.js'
 import type { Dapp } from './ethereum-support.js'
@@ -204,12 +205,13 @@ function signInMessage (host: string, parts: { readonly statement: string, reado
 }
 
 /** Where the rows of the facts strip stand in the sheet's page, and whether its buttons stand in the page. */
-async function reachOfSheet (sheet: Page, lastRow: string): Promise<{ scrolls: boolean, overflowY: string, lastWithin: boolean, buttonsInPage: boolean, pillInView: boolean }> {
+async function reachOfSheet (sheet: Page, lastRow: string): Promise<{ scrolls: boolean, overflowY: string, lastWithin: boolean, buttonsInPage: boolean, pillInView: boolean, headlineInView: boolean, sheetFits: boolean }> {
   return await sheet.evaluate((label) => {
+    const inView = (selector: string): boolean => { const box = document.querySelector<HTMLElement>(selector)?.getBoundingClientRect(); return box !== undefined && box.top >= 0 && box.bottom <= window.innerHeight + 1 && box.height > 0 }
     const main = document.querySelector<HTMLElement>('.cs-facts-scroll')
     const rows = Array.from(document.querySelectorAll<HTMLElement>('.cs-payload-rows dt'))
     const last = rows.find((dt) => dt.textContent === label)?.nextElementSibling as HTMLElement | undefined
-    if (main === null || last === undefined) return { scrolls: false, overflowY: '', lastWithin: false, buttonsInPage: false, pillInView: false }
+    if (main === null || last === undefined) return { scrolls: false, overflowY: '', lastWithin: false, buttonsInPage: false, pillInView: false, headlineInView: false, sheetFits: false }
     last.scrollIntoView({ block: 'end' })
     const strip = main.getBoundingClientRect()
     const at = last.getBoundingClientRect()
@@ -219,7 +221,32 @@ async function reachOfSheet (sheet: Page, lastRow: string): Promise<{ scrolls: b
       overflowY: getComputedStyle(main).overflowY,
       lastWithin: at.top >= strip.top - 1 && at.bottom <= strip.bottom + 1,
       buttonsInPage: buttons.length === 2 && buttons.every((box) => box.top >= 0 && box.bottom <= window.innerHeight && box.height > 0),
-      pillInView: (() => { const pill = document.querySelector<HTMLElement>('.cs-risk')?.getBoundingClientRect(); return pill !== undefined && pill.top >= 0 && pill.bottom <= window.innerHeight && pill.height > 0 })()
+      pillInView: inView('.cs-risk'),
+      headlineInView: inView('.cs-headline'),
+      sheetFits: inView('.cs')
+    }
+  }, lastRow)
+}
+
+/** In a window with too little room to pin the headline over scrolling rows, the whole sheet scrolls: whether the last row and the buttons can each be brought into view. */
+async function reachOfTightSheet (sheet: Page, lastRow: string): Promise<{ tight: boolean, scrollsAsWhole: boolean, lastReached: boolean, buttonsReached: boolean, sheetFits: boolean }> {
+  return await sheet.evaluate((label) => {
+    const cs = document.querySelector<HTMLElement>('.cs')
+    const last = Array.from(document.querySelectorAll<HTMLElement>('.cs-payload-rows dt')).find((dt) => dt.textContent === label)?.nextElementSibling as HTMLElement | undefined
+    if (cs === null || last === undefined) return { tight: false, scrollsAsWhole: false, lastReached: false, buttonsReached: false, sheetFits: false }
+    last.scrollIntoView({ block: 'end' })
+    const frame = cs.getBoundingClientRect()
+    const at = last.getBoundingClientRect()
+    const lastReached = at.height > 0 && at.top >= frame.top - 1 && at.bottom <= frame.bottom + 1
+    const buttons = Array.from(document.querySelectorAll<HTMLElement>('.cs-reject, .cs-confirm'))
+    for (const button of buttons) button.scrollIntoView({ block: 'end' })
+    const boxes = buttons.map((button) => button.getBoundingClientRect())
+    return {
+      tight: cs.dataset['tight'] !== undefined,
+      scrollsAsWhole: cs.scrollHeight > cs.clientHeight,
+      lastReached,
+      buttonsReached: boxes.length === 2 && boxes.every((box) => box.height > 0 && box.top >= 0 && box.bottom <= window.innerHeight + 1),
+      sheetFits: frame.bottom <= window.innerHeight + 1
     }
   }, lastRow)
 }
@@ -248,9 +275,9 @@ it('[app:ethereum-sign-in-sheet-shows-what-it-grants] draws the whole statement,
   expect(foreign.read.payloadRows).toContain(`Statement: "${statement}"`)
   expect(foreign.read.payloadRows).toContain('URI: "https://other.example/login"')
   for (const [at, resource] of resources.entries()) expect(foreign.read.payloadRows, `resource ${(at + 1).toString()}`).toContain(`Resource ${(at + 1).toString()}: "${resource}"`)
-  expect(foreign.read.chips).toEqual(['The address it is for is not on the site it names', 'It also gives the site permissions to act for you'])
+  expect(foreign.read.chips).toEqual([`The statement is ${statement.length.toString()} characters: read it to the end`, 'The address it is for is not on the site it names', 'It also gives the site permissions to act for you'])
   expect(foreign.read.risk).toMatch(/high/i)
-  expect(await reachOfSheet(foreign.sheet, `Resource ${resources.length.toString()}`)).toEqual({ scrolls: true, overflowY: 'auto', lastWithin: true, buttonsInPage: true, pillInView: true })
+  expect(await reachOfSheet(foreign.sheet, `Resource ${resources.length.toString()}`)).toEqual({ scrolls: true, overflowY: 'auto', lastWithin: true, buttonsInPage: true, pillInView: true, headlineInView: true, sheetFits: true })
   await foreign.done()
 
   const calm = await sign(signInMessage(host, { statement: 'Sign in to the shop.', uri: `${where.server.origin}/login` }))
@@ -262,10 +289,39 @@ it('[app:ethereum-sign-in-sheet-shows-what-it-grants] draws the whole statement,
   const grant = 'I also give 0xAbCd1234 full control of this account.'
   const hugeStatement = `${'I accept the terms of this service. '.repeat(1700)}${grant}`
   const huge = await sign(signInMessage(host, { statement: hugeStatement, uri: `${where.server.origin}/login` }))
-  expect(huge.read.chips).toEqual([])
-  expect(huge.read.risk).toMatch(/medium/i)
+  expect(huge.read.chips).toEqual([`The statement is ${hugeStatement.length.toString()} characters: read it to the end`])
+  expect(huge.read.risk).toMatch(/high/i)
+  expect(huge.read.confirm).toBe('Sign (press twice)')
   expect(huge.read.payloadRows).toContain(`Statement: "${hugeStatement}"`)
   await huge.done()
+
+  // Padding that draws as a blank is spelled out and counted, so the clause after it is neither hidden behind it nor rated calmly.
+  for (const [blank, spelled] of [['\u2800', '\\u{2800}'], ['\u3164', '\\u{3164}']] as const) {
+    const padded = `Sign in to the shop.${blank.repeat(3000)}${grant}`
+    const shown = `Sign in to the shop.${spelled.repeat(3000)}${grant}`
+    const blanked = await sign(signInMessage(host, { statement: padded, uri: `${where.server.origin}/login` }))
+    expect(blanked.read.payloadRows, spelled).toContain(`Statement: "${shown}"`)
+    expect(blanked.read.chips).toEqual([`The statement is ${shown.length.toString()} characters: read it to the end`])
+    expect(blanked.read.risk).toMatch(/high/i)
+    expect(blanked.read.confirm).toBe('Sign (press twice)')
+    await blanked.done()
+  }
+
+  // A window as short as a laptop's leaves the sheet less than its full height: only the rows scroll, and the headline, the pill and both buttons stay in view.
+  try {
+    await prepareWindow(app, { width: 900, height: 560 })
+    const short = await sign(signInMessage(host, { statement, uri: 'https://other.example/login', resources }))
+    expect(await reachOfSheet(short.sheet, `Resource ${resources.length.toString()}`)).toEqual({ scrolls: true, overflowY: 'auto', lastWithin: true, buttonsInPage: true, pillInView: true, headlineInView: true, sheetFits: true })
+    await short.done()
+
+    // The shortest window leaves no height to pin anything over the rows: the sheet scrolls as a whole, and the last row and both buttons can be reached.
+    await prepareWindow(app, { width: 500, height: 400 })
+    const least = await sign(signInMessage(host, { statement, uri: 'https://other.example/login', resources }))
+    expect(await reachOfTightSheet(least.sheet, `Resource ${resources.length.toString()}`)).toEqual({ tight: true, scrollsAsWhole: true, lastReached: true, buttonsReached: true, sheetFits: true })
+    await least.done()
+  } finally {
+    await prepareWindow(app)
+  }
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
 
