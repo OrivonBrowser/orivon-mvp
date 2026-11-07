@@ -265,6 +265,54 @@ describe('an installed resolver of a namespace a built-in resolver serves, in th
   })
 })
 
+describe('the order of the installed resolvers of one namespace', () => {
+  const ETH = describeProtocol({ id: 'eth-order', schemes: [], topLevelDomains: ['eth'] })
+  const SOL = describeProtocol({ id: 'sol-order', schemes: [], topLevelDomains: ['sol'] })
+  const entry = (namespace: string, handle: string, name: string): NameResolverEntry => ({ namespace, handle, name, reaches: false })
+
+  /** The registry over `protocol` with the installed resolvers `entries`, each of which has records for a name unless its handle is in `empty`. `handles` is every resolver asked so far, in order. */
+  function registryOver (protocol: Protocol, entries: readonly NameResolverEntry[], empty: readonly string[] = []): { readonly names: ReturnType<typeof createIntegrationNames>, readonly handles: string[], readonly resolve: (name: string) => Promise<{ readonly resolver?: string, readonly records: readonly NameRecord[] }> } {
+    const handles: string[] = []
+    const names = createIntegrationNames(entries, createNodeAsker(() => undefined))
+    const asker = { ask: async (call: { readonly provider: string }) => { handles.push(call.provider); return { ownerDefault: empty.includes(call.provider) ? null : { type: 'ipfs', value: `ipfs://${CID}` }, records: [] } } }
+    const [wrapped] = withIntegrationNames([protocol], { ...names, asker: asker as never }, { tunnelled: false, allowLoopback: false, budgetMs: () => 5000 })
+    const registry = new ProtocolRegistry([wrapped as Protocol])
+    return { names, handles, resolve: async (name) => await registry.resolve(name) }
+  }
+
+  it('asks the built-in resolver of .eth first, whatever the order the installed ones are in, and the installed ones only when it found nothing', async () => {
+    const found = [{ type: 'ipfs', key: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'fixture' } } as unknown as NameRecord]
+    const builtIn = (records: NameRecord[]): Protocol => defineProtocol(ETH, { resolvers: [{ id: 'built-in', namespaces: ['.eth'], resolve: async () => records } as NameResolver] })
+    const first = entry('.eth', 'ra', 'First eth names')
+    const second = entry('.eth', 'rb', 'Second eth names')
+    for (const order of [[first, second], [second, first]]) {
+      const answered = registryOver(builtIn(found), order)
+      expect((await answered.resolve('bisq.eth')).resolver).toBe('built-in')
+      expect(answered.handles).toEqual([])
+    }
+    const ahead = registryOver(builtIn([]), [first, second], ['ra'])
+    await ahead.resolve('bisq.eth')
+    expect(ahead.handles).toEqual(['ra', 'rb'])
+    const behind = registryOver(builtIn([]), [second, first], ['ra'])
+    await behind.resolve('bisq.eth')
+    expect(behind.handles).toEqual(['rb'])
+  })
+
+  it('follows the stored order for a namespace no built-in resolver serves, so a reorder changes which one answers the next name', async () => {
+    const first = entry('.sol', 'ra', 'First')
+    const second = entry('.sol', 'rb', 'Second')
+    const over = registryOver(defineProtocol(SOL, { resolvers: [] }), [first, second])
+    const before = await over.resolve('bob.sol')
+    expect(over.handles).toEqual(['ra'])
+    expect(before.records[0]?.provenance).toMatchObject({ provider: 'First' })
+    over.handles.length = 0
+    over.names.set([second, first])
+    const after = await over.resolve('bob.sol')
+    expect(over.handles).toEqual(['rb'])
+    expect(after.records[0]?.provenance).toMatchObject({ provider: 'Second' })
+  })
+})
+
 describe('the list of resolvers in the config', () => {
   it('keeps a well-formed entry and drops, on its own, one that is not', async () => {
     const bad = [{ namespace: 'fixturens', handle: 'r5', name: 'No dot', reaches: false }, { namespace: '.fixturens', handle: 'R!', name: 'Bad handle', reaches: false }, { namespace: '.fixturens', handle: 'r6', name: '', reaches: false }, { namespace: '.fixturens', handle: 'r7', name: 'No flag' }, null, 'r8']
