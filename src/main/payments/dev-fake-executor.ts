@@ -21,6 +21,9 @@ import type { PaymentRunner, Problem } from './runner.js'
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
 
+/** Whether this is a test build, which carries the seam: an ordinary build holds nothing for it. */
+export const devSeamEnabled = SEAM_ENABLED
+
 /** In a test build, `ORIVON_TEST_PAYMENTS_RECEIPTS=provable` counts receipts as provable although the light client is off, so a payment reaches its signature with no mainnet to prove a receipt against. */
 export const devReceiptsProvable = (): boolean => SEAM_ENABLED && process.env['ORIVON_TEST_PAYMENTS_RECEIPTS'] === 'provable'
 
@@ -54,7 +57,11 @@ export interface DevPayments {
   readonly problems: () => readonly Problem[]
   readonly askAgain: (id: string) => boolean
   readonly dismiss: (id: string) => boolean
+  /** Sets a file the runner names (`payments-file`, `swaps-file`) aside, as the person's second press does. */
+  readonly setAside: (id: string) => boolean
   readonly resume: () => void
+  /** Takes the next refund key index of the file of Lightning swaps, as a Lightning swap does when it is begun: the real file is written, with what it keeps unread. */
+  readonly takeRefundIndex: () => number
   /** How each payment begun in this run ended. */
   readonly outcomes: Array<{ readonly id: string, readonly outcome: 'paid' | 'failed' }>
 }
@@ -210,7 +217,7 @@ export function withDevQuoters (own: readonly Facilitator[], quoters: readonly F
 }
 
 /** The fake facilitators and executors and the hook that starts a payment over them, in a build that carries the seam; undefined in an ordinary build. */
-export function devPaymentsSeam (services: Pick<PaymentsServices, 'portsFor'>): DevPaymentsSeam | undefined {
+export function devPaymentsSeam (services: Pick<PaymentsServices, 'portsFor' | 'takeRefundIndex'>): DevPaymentsSeam | undefined {
   if (!SEAM_ENABLED) return undefined
   const plain = executorOf(FAKE_ID, false, services.portsFor)
   const locking = executorOf(FAKE_LOCK_ID, true, services.portsFor)
@@ -234,7 +241,9 @@ export function devPaymentsSeam (services: Pick<PaymentsServices, 'portsFor'>): 
         problems: runner.problems,
         askAgain: runner.askAgain,
         dismiss: runner.dismiss,
+        setAside: runner.setAside,
         resume: runner.resume,
+        takeRefundIndex: services.takeRefundIndex ?? (() => { throw new Error('this build has no way to take a refund index') }),
         begin: (plan) => {
           const ids = plan.stuck === true ? [FAKE_STUCK_ID] : plan.legs === 2 ? [FAKE_ID, plan.lockLast === true ? FAKE_LOCK_ID : FAKE_ID] : [plan.lockLast === true ? FAKE_LOCK_ID : FAKE_ID]
           const legs = ids.map((facilitator, at) => legOf(at, at === ids.length - 1, facilitator))

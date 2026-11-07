@@ -29,7 +29,7 @@ import type { PendingPayment } from './pending-payments.js'
 import { specOf } from './ask-payment-spec.js'
 import { planRoutes, rankPlanned, sameSheet } from './payment-plan.js'
 import type { PlanServices } from './payment-plan.js'
-import { feeShortWords, payingAddressWords, priceWords, routeView, ruleLine, stepWords, UNPRICED_LOG, unpricedWords } from './payment-routes.js'
+import { feeShortWords, payingAddressWords, priceWords, routeView, ruleLine, stepWords, UNPRICED_LOG, unpricedWords, waivedWords } from './payment-routes.js'
 import { laterFeeRise } from './fee-recheck.js'
 import { isAddressWait } from './payments-view.js'
 import type { RouteWords } from './payment-routes.js'
@@ -202,6 +202,7 @@ function createControl (deps: AskPaymentDeps, services: PlanServices, input: Pay
       notice: session.notice ?? noticeOf(session, session.routes.some((route) => !finishesBefore(route, offer.deadlineAt, services.now()))),
       canWaive: session.waived.length === 0 && session.ranked.some((entry) => !payableRow(entry)),
       waived: session.waived.length > 0,
+      setAside: session.waived.length === 0 ? undefined : waivedWords(rules, session.ranked.map((entry) => entry.route), session.waived, deps.facilitatorName),
       earlier: earlier.lines
     }
   }

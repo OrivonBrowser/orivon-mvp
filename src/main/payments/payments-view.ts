@@ -8,11 +8,15 @@ import type { Ending, SentStep } from './executors/executor.js'
 import type { HoldNote } from './executors/nonce-ledger.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 import { isFinishedState } from './leg-states.js'
+import { putBackWords } from './kept-file.js'
 import { heldSteps, letGoOf, stuckBehind } from './payment-holds.js'
 import type { HoldsRead } from './payment-holds.js'
 import { assetWords as networkAssetWords } from './payment-routes.js'
 
-export type ProblemReason = StopReason | 'slow' | 'unreadable' | 'may-arrive' | 'paid-late' | 'watched-swap' | 'superseded' | 'lockup-refunded' | 'lockup-spent-elsewhere' | 'watch-ended' | 'swap-settled'
+/** Why a payment waits for the person or a fix and is asked no more: a stop reason, or a swap its refund cannot be run from because no swap of the file locks to its address. */
+export type ParkReason = StopReason | 'swap-not-found'
+
+export type ProblemReason = ParkReason | 'slow' | 'unreadable' | 'waiting-swaps-file' | 'swap-in-copy' | 'may-arrive' | 'paid-late' | 'watched-swap' | 'superseded' | 'lockup-refunded' | 'lockup-spent-elsewhere' | 'watch-ended' | 'swap-settled'
 
 const REASON_WORDS: Readonly<Record<ProblemReason, string>> = {
   rejected: 'you declined a step',
@@ -36,6 +40,9 @@ const REASON_WORDS: Readonly<Record<ProblemReason, string>> = {
   'send-arrived': 'an earlier payment from the same address has since been shown by the network, so this one was not made',
   'send-unresolved': 'an earlier payment from the same address was sent and the network has not shown what became of it, and this one could not be made so that only one of the two can be mined, so it was not made. Dismiss the earlier payment to pay again, knowing that both could then be mined',
   unreadable: 'a saved payment could not be read',
+  'waiting-swaps-file': 'the file of Lightning swaps cannot be read yet, so a swap cannot be followed or refunded',
+  'swap-not-found': 'the swap a payment is of is not in the file of Lightning swaps, so this version can neither follow nor refund it',
+  'swap-in-copy': 'the swap a payment is of is not in the file of Lightning swaps, and may be in a copy of it that was set aside',
   'may-arrive': 'the network has not shown a Bitcoin transaction that was sent, and it may still arrive',
   'paid-late': 'a Bitcoin payment that the site was told had failed was shown by the network afterwards, and it is this payment',
   'watched-swap': 'the coins sent to a swap were not on the chain, and Orivon keeps watching it to take them back if they appear',
@@ -249,6 +256,52 @@ function refundAccountWords (name: string | undefined): string {
   return `Now: your refund waits for ${who} this swap was made with. Make it the main Account to sign the refund, then use Ask again.`
 }
 
+/** How many saved payments this version could not read the panel names one by one; the others are named as these are dismissed. */
+export const MAX_UNREADABLE_SHOWN = 8
+
+export const SWAPS_WAIT_WORDS = 'Now: Orivon cannot use its file of Lightning swaps yet, so it cannot follow or refund this swap. It reads the file again every minute and goes on by itself once it can; if it stays like this, close any program that holds boltz-swaps.json, use a newer version of Orivon that reads it, or mend it.'
+
+export const SWAP_NOT_FOUND_WORDS = 'Now: Orivon cannot find the swap this refund is of in its file of Lightning swaps, so it cannot refund it here. If the file holds a record this version cannot read, a newer version of Orivon may read it as this swap: keep boltz-swaps.json and do not edit it.'
+
+/** The refund waits for a swap that is not in the file while copies of the file are kept beside it, `copy` the latest of `copies`: the swap may be in any, which no version reads where it is. */
+export const swapInCopyWords = (copy: string, refund = true, copies = 1): string => {
+  const kept = copies === 1 ? `a copy of that file is kept beside it as ${copy}. Keep that copy: the swap may be in it. No version reads it where it is` : `copies of that file are kept beside it, the latest as ${copy}. Keep every copy: the swap may be in any of them. No version reads a copy where it is`
+  return `Now: Orivon cannot find the swap this ${refund ? 'refund' : 'payment'} is of in its file of Lightning swaps, ${refund ? '' : 'so it cannot follow it, or refund it if it stalls, '}but ${kept}: ${putBackWords('boltz-swaps.json', 'the swaps made since', { listed: true })}, to ${refund ? 'refund' : 'follow and refund'} this swap.`
+}
+
+/** The swap a payment is of, sent and not yet due a refund, is not in the file of Lightning swaps, and no copy of the file is kept. */
+export const SWAP_LOST_WORDS = 'Now: Orivon cannot find the swap this payment is of in its file of Lightning swaps, so it cannot follow it, or refund it if it stalls. If the file holds a record this version cannot read, a newer version of Orivon may read it as this swap: keep boltz-swaps.json and do not edit it.'
+
+const keptSwapsWords = (count: number): string => `Orivon's file of Lightning swaps holds ${String(count)} ${count === 1 ? 'record' : 'records'} this version cannot read. ${count === 1 ? 'It stays' : 'They stay'} in boltz-swaps.json as written and Orivon makes no refund from ${count === 1 ? 'it' : 'them'}.`
+
+const KEPT_SWAPS_IF_IT_STOPS = 'If one is a swap of yours with coins locked to it, a version of Orivon that reads it can refund it, so keep boltz-swaps.json and do not edit it.'
+
+const asideSwapsWords = (copies: readonly string[]): string => `Orivon keeps ${copies.length === 1 ? 'a copy' : `${String(copies.length)} copies`} of its file of Lightning swaps beside it, the latest ${copies[copies.length - 1] ?? ''}. A swap that was only in ${copies.length === 1 ? 'it' : 'one'} is not refunded by this version.`
+
+const ASIDE_SWAPS_IF_IT_STOPS = `If one is a swap of yours with coins locked to it, keep the copy and do not edit it. No version reads it where it is: ${putBackWords('boltz-swaps.json', 'the swaps made since', { listed: true })}, to refund it.`
+
+export const PAYMENTS_FILE_WORDS = 'Orivon could not read its file of payments in progress, or keep a copy of it, so it starts no payment and does not follow the payments in it, refunds included, until it can. Close any program that holds payments/in-progress.json in your profile folder and make sure Orivon may change it, then restart Orivon. Do not delete the file: it may hold a payment or a refund that is under way.'
+
+export const PAYMENTS_FOREIGN_WORDS = 'Orivon\'s file of payments in progress is not one this version reads (a newer version of Orivon may have written it), so it starts no payment and does not follow the payments in it, refunds included. The file stays where it is, with a copy beside it. A newer version can follow them; or set the file aside here to go on without it.'
+
+const PAYMENTS_FOREIGN_IF_IT_STOPS = `Setting it aside moves the file to a name of its own beside it, and this version then follows nothing that it held. No version reads it there: ${putBackWords('in-progress.json', 'the payments made since', { shown: 'payments/in-progress.json' })}, to follow the payments again.`
+
+export const SWAPS_FOREIGN_WORDS = 'Orivon\'s file of Lightning swaps is not one this version reads (a newer version of Orivon may have written it), so it starts no Lightning payment and neither follows nor refunds a swap in it. The file stays where it is, with a copy beside it. A newer version can refund them; or set the file aside here to go on without it.'
+
+const SWAPS_FOREIGN_IF_IT_STOPS = `Setting it aside moves the file to a name of its own beside it, and this version then refunds no swap that it held. No version reads it there: ${putBackWords('boltz-swaps.json', 'the swaps made since', { listed: true })}, to refund them.`
+
+export const SWAPS_BLOCKED_NOTE = 'Orivon could not read its file of Lightning swaps, so it starts no Lightning payment and neither follows nor refunds a swap in it. It reads the file again every minute. Close any program that holds boltz-swaps.json in your profile folder and make sure Orivon may change it.'
+
+/** What a readable saved payment kept only for want of room is told as: it is not the file that cannot be read. */
+export const ROOM_PAYMENT_WORDS = 'Orivon follows as many saved payments as it holds at once, and this one did not fit, so in this run it sends, follows and refunds nothing of it.'
+export const ROOM_PAYMENT_IF_IT_STOPS = 'It stays in the file and is read again at the next start, if there is room. Dismiss deletes it from Orivon\'s file of payments: no version of Orivon can follow or refund it afterwards.'
+
+/** What a saved payment this version does not use is told as, in the panel; Dismiss takes it out of the file for every version. */
+export const UNREAD_PAYMENT_WORDS = 'Orivon cannot read this saved payment, so it sends, follows and refunds nothing of it.'
+export const UNREAD_PAYMENT_IF_IT_STOPS = 'If a newer version of Orivon made it, that version can still follow it. Dismiss deletes it from Orivon\'s file of payments: no version of Orivon can follow or refund it afterwards.'
+
+const PAYMENT_ID = /^[0-9a-f]{16}$/
+
 /** A transaction id or an address as the panel shows it: its start and its end, which is enough to find it and short enough for the panel. */
 const shortened = (value: string): string => value.length <= 24 ? value : `${value.slice(0, 12)}...${value.slice(-8)}`
 
@@ -305,15 +358,36 @@ function lateWords (stored: StoredLeg): { readonly now: string, readonly ifItSto
 
 export interface ViewContext {
   /** Payments whose leg waits for the person, by the reason it was parked: asked once this launch and answered with no decision. */
-  readonly parked: ReadonlyMap<string, StopReason>
+  readonly parked: ReadonlyMap<string, ParkReason>
   /** Payments whose current leg waits for an earlier payment from its address to go through, with the id of the transaction that holds it when the ledger told. */
   readonly waiting?: ReadonlyMap<string, string | undefined>
   /** What the nonce ledger knows of the transactions that hold an address. */
   readonly holds?: HoldsRead
   /** The Account a parked refund waits for, by payment id, for a swap that kept its name. */
   readonly accounts?: ReadonlyMap<string, string>
-  /** Records that could not be read, by the id the panel names them with. */
-  readonly unreadable: readonly string[]
+  /** How many saved payments could not be read, which the panel names by `unreadable-<n>`; a file set aside as a whole counts as one more, after them. */
+  readonly unreadable: number
+  /** The id each saved payment kept as written says it has, in the file's order: it tells the rows apart, and is shown only when it is the shape of an id. */
+  readonly unreadableNames?: readonly (string | undefined)[]
+  /** The name the file of payments in progress was set aside under, when it was in this launch: the last of the unreadable rows is about it. */
+  readonly setAside?: string
+  /** Payments whose current leg waits for the file of Lightning swaps to be readable, by payment id. */
+  readonly swapsWait?: ReadonlySet<string>
+  /** Refunds that wait for a swap that is not in the file while a copy of it is kept, by payment id; the panel names the latest of `asideSwaps`. */
+  readonly swapInCopy?: ReadonlySet<string>
+  /** How many records of the file of Lightning swaps are kept unread. */
+  readonly keptSwaps?: number
+  /** The copies of the file of Lightning swaps that were set aside, oldest first. */
+  readonly asideSwaps?: readonly string[]
+  /** What each saved payment kept as written is, in the file's order: one this version cannot read, or a readable one kept only for want of room. */
+  readonly unreadableKinds?: readonly ('unread' | 'room')[]
+  /** The file of payments in progress is left as it is, being unusable. */
+  readonly fileBlocked?: boolean
+  /** The file of payments in progress is one this version does not read, which the person may set aside. */
+  readonly fileCanSetAside?: boolean
+  /** The file of Lightning swaps is left as it is, being unusable, and whether the person may set it aside. */
+  readonly swapsBlocked?: boolean
+  readonly swapsCanSetAside?: boolean
   /** Why a payment parked for its network fee waits, by payment id. */
   readonly feeWaits?: ReadonlyMap<string, FeeWait>
   /** The time now: a payment that waits for the person past its deadline is told as ended, not offered Ask again. */
@@ -328,12 +402,17 @@ const holderOf = (payments: readonly StoredPayment[], txid: string | undefined):
 function itemOf (payment: StoredPayment, context: ViewContext, payments: readonly StoredPayment[]): PaymentItemView {
   const reason = context.parked.get(payment.id)
   const parked = reason !== undefined
+  const waitsOnFile = context.swapsWait?.has(payment.id) === true
+  const copiesKept = context.asideSwaps?.length ?? 1
+  const inCopy = context.swapInCopy?.has(payment.id) === true ? (context.asideSwaps ?? []).at(-1) ?? 'a copy' : undefined
+  const lost = reason === 'swap-not-found'
   const title = titleOf(payment)
   const failedAt = payment.legs.findIndex((stored) => stored.state === 'failed')
   const refundAt = payment.legs.findIndex((stored) => stored.state === 'refund-pending')
   const currentAt = failedAt !== -1 ? failedAt : refundAt !== -1 ? refundAt : payment.legs.findIndex((stored) => !isFinishedState(stored.state))
   const at = currentAt === -1 ? payment.legs.length - 1 : currentAt
   const current = payment.legs[at] as StoredLeg
+  const refunding = current.state === 'refund-pending'
   const waitsForAddress = context.waiting?.has(payment.id) === true && current.state === 'awaiting-signature'
   // A leg that waits for the network fee asks for no signature of the person's now, and holds nothing on the tab it was paid on: it reads as waiting, as one held for its address does.
   const waitsForFee = reason === 'fee-not-covered' && current.state === 'awaiting-signature'
@@ -365,23 +444,45 @@ function itemOf (payment: StoredPayment, context: ViewContext, payments: readonl
   // A late-paid leg is told of whichever leg it is; while the payment goes on it is the current leg that is spoken of.
   const lateLeg = finished ? payment.legs.find(isLate) : isLate(current) ? current : undefined
   const late = lateLeg === undefined ? undefined : lateWords(lateLeg)
-  const tried = !parked && isTriedSend(current)
+  // A lockup parked as lost (its swap is not in the file) is a tried send too: it is let go with Dismiss, never asked for again, since no asking finds the swap.
+  const tried = (!parked || lost) && isTriedSend(current)
   // Not yet signed, parked and past what the site accepts: the runner ends it at its deadline, and until it does it is not offered a second asking.
   const lapsed = parked && !finished && payment.deadlineAt !== undefined && context.now !== undefined && context.now >= payment.deadlineAt && (current.state === 'quoted' || current.state === 'awaiting-signature')
   return {
     id: payment.id,
     title,
-    status: finished ? (refunded ? 'stopped' : 'done') : parked ? 'waiting' : 'active',
+    status: finished ? (refunded ? 'stopped' : 'done') : parked || waitsOnFile || inCopy !== undefined ? 'waiting' : 'active',
     legs,
-    now: late?.now ?? (finished ? nowWords(current, at) : lapsed ? DEADLINE_WAIT_NOW : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'fee-not-covered' ? feeWaitWords(current, context.feeWaits?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : waitsForAddress ? addressWaitWords(holderOf(payments, context.waiting?.get(payment.id)), context.holds) : parked && refundAt === -1 ? `It is waiting: ${reasonWords(reason)}.` : nowWords(current, at)),
+    now: late?.now ?? (waitsOnFile ? SWAPS_WAIT_WORDS : inCopy !== undefined ? swapInCopyWords(inCopy, refunding, copiesKept) : lost ? (refunding ? SWAP_NOT_FOUND_WORDS : SWAP_LOST_WORDS) : finished ? nowWords(current, at) : lapsed ? DEADLINE_WAIT_NOW : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'fee-not-covered' ? feeWaitWords(current, context.feeWaits?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : waitsForAddress ? addressWaitWords(holderOf(payments, context.waiting?.get(payment.id)), context.holds) : parked && refundAt === -1 ? `It is waiting: ${reasonWords(reason)}.` : nowWords(current, at)),
     ifItStops: late?.ifItStops ?? (reason === 'fee-not-covered' ? fundsWords(payment) : ifItStopsWords(current)),
-    actions: lapsed ? [] : parked ? ['ask-again'] : dismissable || tried ? ['dismiss'] : [],
+    actions: lapsed ? [] : parked && !lost ? ['ask-again'] : dismissable || tried ? ['dismiss'] : [],
     ...(tried ? { dismissRisk: dismissRiskOf(current) } : dismissable && heldSteps(payment, context.holds).length > 0 ? { dismissRisk: SURE_WORDS } : {})
   }
 }
 
 export function paymentsViewOf (payments: readonly StoredPayment[], context: ViewContext): PaymentsView {
   const items = payments.map((payment) => itemOf(payment, context, payments))
-  const unreadable = context.unreadable.map((_, at): PaymentItemView => ({ id: `unreadable-${String(at)}`, title: 'A saved payment', status: 'stopped', legs: [], now: 'Orivon could not read this saved payment, so it did nothing with it.', ifItStops: 'Nothing was done with it.', actions: ['dismiss'] }))
-  return { items: [...items, ...unreadable], active: payments.filter((payment) => isActive(payment)).length }
+  const shown = Math.min(context.unreadable, MAX_UNREADABLE_SHOWN)
+  const more = context.unreadable > shown ? ` ${String(context.unreadable)} could not be read in all; the rest show as these are dismissed.` : ''
+  const keptPayments = context.unreadable - (context.setAside === undefined ? 0 : 1)
+  const unreadable = Array.from({ length: shown }, (_, at): PaymentItemView => {
+    const tail = at === shown - 1 ? more : ''
+    if (at >= keptPayments) {
+      return { id: `unreadable-${String(at)}`, title: 'Saved payments', status: 'stopped', legs: [], now: `Orivon kept its file of payments in progress as ${context.setAside ?? 'a copy'} beside it and went on with none, so it follows and refunds nothing of what it held.${tail}`, ifItStops: `Keep the copy. No version reads it where it is: it can be mended by hand, or you can ${putBackWords('in-progress.json', 'the payments made since', { shown: 'payments/in-progress.json' })}, to follow its payments again. Dismiss only takes this note away.`, actions: ['dismiss'] }
+    }
+    const named = context.unreadableNames?.[at]
+    const id = named !== undefined && PAYMENT_ID.test(named) ? `, id ${named.slice(0, 8)}` : ''
+    const room = context.unreadableKinds?.[at] === 'room'
+    return { id: `unreadable-${String(at)}`, title: `A saved payment (${String(at + 1)}${id})`, status: 'stopped', legs: [], now: `${room ? ROOM_PAYMENT_WORDS : UNREAD_PAYMENT_WORDS}${tail}`, ifItStops: room ? ROOM_PAYMENT_IF_IT_STOPS : UNREAD_PAYMENT_IF_IT_STOPS, actions: ['dismiss'] }
+  })
+  const kept = context.keptSwaps ?? 0
+  // A file left where it is names its copy in its own row; the copies are listed apart only once the file is read or set aside.
+  const aside = context.asideSwaps ?? []
+  const notes: PaymentItemView[] = [
+    ...(context.fileBlocked === true ? [{ id: 'payments-file', title: 'Saved payments', status: 'stopped' as const, legs: [], now: context.fileCanSetAside === true ? PAYMENTS_FOREIGN_WORDS : PAYMENTS_FILE_WORDS, ifItStops: context.fileCanSetAside === true ? PAYMENTS_FOREIGN_IF_IT_STOPS : 'Nothing was done with it.', actions: context.fileCanSetAside === true ? ['set-aside' as const] : [] }] : []),
+    ...(context.swapsBlocked === true ? [{ id: 'swaps-file', title: 'Lightning swaps', status: 'stopped' as const, legs: [], now: context.swapsCanSetAside === true ? SWAPS_FOREIGN_WORDS : SWAPS_BLOCKED_NOTE, ifItStops: context.swapsCanSetAside === true ? SWAPS_FOREIGN_IF_IT_STOPS : 'Nothing was done with it.', actions: context.swapsCanSetAside === true ? ['set-aside' as const] : [] }] : []),
+    ...(kept === 0 ? [] : [{ id: 'kept-swaps', title: 'Lightning swaps', status: 'stopped' as const, legs: [], now: keptSwapsWords(kept), ifItStops: KEPT_SWAPS_IF_IT_STOPS, actions: [] }]),
+    ...(aside.length === 0 || context.swapsBlocked === true ? [] : [{ id: 'swaps-aside', title: 'Lightning swaps', status: 'stopped' as const, legs: [], now: asideSwapsWords(aside), ifItStops: ASIDE_SWAPS_IF_IT_STOPS, actions: [] }])
+  ]
+  return { items: [...items, ...unreadable, ...notes], active: payments.filter((payment) => isActive(payment)).length }
 }
