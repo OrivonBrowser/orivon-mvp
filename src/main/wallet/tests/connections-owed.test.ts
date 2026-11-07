@@ -403,6 +403,21 @@ describe('a forget written down, when the list of them cannot be read at one sta
     return { dir, time, second: start(dir, undefined, time), restore }
   }
 
+  it('tells a report that some could not be taken off the list, as a number it cannot know, when the start that finds no file cannot read the list', () => {
+    const dir = folder()
+    unreadable(dir)
+    expect(() => { start(dir).connections.forget(SITE) }).toThrow(ConnectionsOwed)
+    hideList(dir)
+    rmSync(join(dir, CONNECTIONS_FILE))
+
+    const empty = start(dir)
+
+    expect(codes(empty.problems)).toContain('connections-owed-unpaid')
+    expect(empty.problems.find((problem) => problem.code === 'connections-owed-unpaid')?.detail).toContain('an unknown number')
+    expect(codes(empty.problems)).not.toContain('connections-owed-dropped')
+    expect(empty.logged.join('\n')).toContain('could not be taken off the list')
+  })
+
   it('takes no switch-off made in place at that start', () => {
     const { dir, time, second, restore } = laterStart([record(SITE, { connectedAt: 50 }), record(OTHER, { connectedAt: 50 })])
     expect(second.connections.get(SITE, ETH)).toBeDefined()

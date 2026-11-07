@@ -82,7 +82,9 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
       const built = createEthCrypto({ net })
       const crypto = deps.cryptos?.cryptoFor(code, built, context) ?? built
       const verb = Object.hasOwn(ETH_VERBS, fn) ? ETH_VERBS[fn] : undefined
-      const session = await openSession(deps, crypto, code, context, verb === undefined && fn !== 'signTransactions' ? 'address' : 'key')
+      // The EthFS node asks for the address only to sign a series from it, so an Account that needs setup is told on the tab at that call, as it would be at the signing.
+      const use = verb === undefined && fn !== 'signTransactions' && parties.caller !== ETHFS_PRINCIPAL ? 'address' : 'key'
+      const session = await openSession(deps, crypto, code, context, use)
       if (fn === 'getAddresses') return [session.text]
       if (fn === 'signTransactions') return await signPlan(deps.flow, { session, context, crypto, net, transactions: args[0] as readonly unknown[] })
       if (verb === undefined) return unknownFunction()

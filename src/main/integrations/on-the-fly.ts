@@ -75,8 +75,8 @@ export interface OnTheFlyDeps {
 export interface OnTheFly {
   /** The integrations of `origin` the person could run on the fly for `code`, in the order the manifest lists them. Empty while the site has no page open. */
   offersFor: (origin: string, code: string) => Promise<readonly OnTheFlyOffer[]>
-  /** Remembers the choice of `offer` for `origin`. False when the store did not keep it (the file is left as it is, or holds an entry for the site that this build cannot read): the choice then does not stand, and whoever asked must say so. */
-  choose: (origin: string, offer: OnTheFlyOffer) => boolean
+  /** Remembers the choice of `offer` for `origin`. False when the store did not keep it (the file is left as it is, holds an entry for the site that this build cannot read, or a forget of the site's choices is not finished): the choice then does not stand, and whoever asked must say so; `refused` is told why. */
+  choose: (origin: string, offer: OnTheFlyOffer, refused?: (why: string) => void) => boolean
   /**
    * The providers `caller` is given for the module code `moduleCode`: only a caller in the scope of a choice (the site, and its own
    * on-the-fly integrations) is given one, and only for what no browser-wide provider answers. `wide` says whether one does, for the
@@ -126,6 +126,9 @@ interface Running {
   readonly spec: HostSpec
   unwatch: () => void
 }
+
+/** The failure to throw of those a forget collected: one that was not written down ahead of one that was (`owed`), since a Delete or a clear told "written down" must not hide a part that failed. */
+const reported = (failures: readonly unknown[]): unknown => failures.find((each) => (each as { owed?: unknown } | null)?.owed !== true) ?? failures[0]
 
 /** The `check` of a site's declaration: `checkDeclaration` for the site's canonical origin, over the registry and standards as they are when it is asked. */
 export function declarationCheck (context: () => Omit<DeclarationContext, 'origin'>): OnTheFlyDeps['check'] {
@@ -348,7 +351,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
         failures.push(error)
       }
     }
-    if (failures.length > 0) throw failures[0]
+    if (failures.length > 0) throw reported(failures)
   }
 
   return {
@@ -377,8 +380,8 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
       return offers
     },
 
-    choose (origin, offer) {
-      return deps.choices.put({ origin, declarationId: offer.declarationId, declarationHash: offer.declarationHash, name: offer.name, codes: offer.codes, ...(offer.keys === undefined ? {} : { keys: offer.keys }) })
+    choose (origin, offer, refused) {
+      return deps.choices.put({ origin, declarationId: offer.declarationId, declarationHash: offer.declarationHash, name: offer.name, codes: offer.codes, ...(offer.keys === undefined ? {} : { keys: offer.keys }) }, refused)
     },
 
     providersFor (moduleCode, caller, wide) {
@@ -472,7 +475,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
       } catch (error) {
         failures.push(error)
       }
-      if (failures.length > 0) throw failures[0]
+      if (failures.length > 0) throw reported(failures)
     },
 
     endAll

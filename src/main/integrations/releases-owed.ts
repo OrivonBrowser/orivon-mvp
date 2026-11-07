@@ -74,7 +74,7 @@ export interface ReleasesOwed {
 
 /** A list of texts owed something, as `createOwedList` keeps it. */
 export interface OwedList extends ReleasesOwed {
-  /** Records that `entry` is owed in the place of the `older` ones, in one write: the older ones are not left owed if the entry is not written, and they do not take room from the entry. False when the entry is not on the list afterwards. */
+  /** Records that `entry` is owed in the place of the `older` ones, in one write: the older ones stay owed unless the entry is written, and they do not take room from the entry. False when the entry is not on the list afterwards. */
   replace: (older: readonly string[], entry: string) => boolean
   /** Whether the file could not be read at this start, so that it may hold entries `list` does not show: whatever was written before it is then not known to be owed or paid. */
   unreadable: () => boolean
@@ -150,14 +150,20 @@ export function createOwedList (path: string | undefined, words: OwedWords, logT
     next.add(origin)
     // An entry the room has no longer for goes with whatever the file kept under its name, so that it does not come back as a live one at the next start.
     let base = older.length === 0 ? layout : withoutNamed(layout, (name) => older.includes(name))
+    let evicted = 0
     while (next.size > MAX_SITES) {
       const oldest = next.values().next().value as string
       next.delete(oldest)
       base = withoutNamed(base, (name) => name === oldest)
+      evicted += 1
+    }
+    // Told only once the file holds the change: a refused write gives nothing up.
+    if (!commit(next, base)) return false
+    for (let each = 0; each < evicted; each += 1) {
       log(`[${words.store}] ${words.what.toLowerCase()} are past the room the list has, so the one owed longest is dropped from it`)
       noteProblem({ area: words.store, summary: `${words.what}: the list holds the most it can, so the one written down longest was dropped without being made.`, code: 'owed-evicted', detail: words.file })
     }
-    return commit(next, base)
+    return true
   }
   return {
     list: () => [...owed],

@@ -31,6 +31,11 @@ describe('integrationMarkOf: the mark one judgement earns', () => {
     }
   })
 
+  it('keeps the red "!" of a warning on Web? while the first provider has yet to answer', () => {
+    expect(integrationMarkOf({ kind: 'none', why: 'asking', warnings: [{ by: 'Kann', kind: 'malware' }] }, marksFor)).toEqual({ level: null, why: 'asking', warning: 'Warning: malware (Kann)' })
+    expect(integrationMarkOf({ kind: 'none', why: 'asking', warnings: [] }, marksFor)).toEqual({ level: null, why: 'asking' })
+  })
+
   it('is Web? for a level the scale does not hold, rather than a grade nobody gave', () => {
     expect(integrationMarkOf(judged(7), marksFor)).toEqual({ level: null, why: 'no-score' })
   })
