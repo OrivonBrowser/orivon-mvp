@@ -7293,3 +7293,17 @@ PT-DN-02-1  A resolver for a known namespace is installed while the browser runs
   Evidence:  A screenshot of the page at steps 1, 3, 4 and 6 on each system, and the log's line "namespaces routed at launch" after step 1
   Status:    open
 ````
+### DN-04 Orivon's ENS resolver stays first for .eth, and the Name resolution list says why
+
+````
+PT-DN-04-1  An installed .eth resolver dragged above Orivon's ENS resolver stays below it, and the page says why, on Windows and macOS
+  Added:     2026-11-07, DN-04, branch wip/int-DN-04
+  Check:     That in Settings, Integrations, Name resolution, the row of Orivon's ENS resolver heads the names ending .eth with a pin where the other rows have a grip and a sentence saying why beside it, and that a resolver the person installed for .eth cannot be placed above it by the grip, by Alt+Up or by Move to top
+  Why here:  The end-to-end specs drive the page with a synthetic pointer on Linux. Only a real pointer and the real fonts on each system show that the pin sits level with the grips below it, that the sentence reads whole in a narrow window, and that a drop above the pinned row lands the row just below it without a flash of the wrong order.
+  Setup:     A real build of this branch on a Windows and a macOS computer with a fresh profile, and a site that offers a name resolver for .eth installed from Settings, Integrations, Add from a site.
+  Steps:     1. Open Settings, Integrations, Name resolution and read the names ending .eth. 2. Press the grip of the installed resolver and drag it above Orivon's ENS resolver and release. 3. With the keyboard on that grip press Alt+Up. 4. Open the installed resolver's menu and read its entries. 5. Open the menu of Orivon's ENS resolver. 6. Make the window 700 pixels wide and read the list again. 7. Open a name the ENS resolver holds and read where the page came from.
+  Expected:  Step 1: Orivon's ENS resolver is first with a pin in place of a grip, the number 1, and the sentence "Asked first for .eth names, so a resolver you add cannot answer in place of the real ENS name."; the installed resolver is second with a grip and the number 2. Step 2: the row lands second again and the order does not change. Step 3: the page announces that the installed resolver stays below Orivon's ENS resolver, which is asked first, and nothing moves. Step 4: no Move to top. Step 5: no Move to top and no Move to bottom. Step 6: the sentence is whole, wrapped inside the row, and the pin and the grips share one column. Step 7: the page is the one ENS holds, not one the installed resolver says.
+  Failure:   The installed resolver above Orivon's ENS resolver at any point. A grip on the ENS row. A sentence that ends in "..." or leaves its row. An entry that moves the ENS row. A name ENS holds opened from the installed resolver.
+  Evidence:  A screenshot of the list in step 1 and in step 6 on each system, and a recording of step 2
+  Status:    open
+````
