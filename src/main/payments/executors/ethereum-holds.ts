@@ -55,7 +55,7 @@ export function adoptStep (nonces: NonceLedger, eth: Pick<EthPort, 'transactionC
 }
 
 /** A block shows the earlier transaction, or the send was refused: its hold is let go. */
-export const unholdStep = (nonces: NonceLedger, step: Pick<PendingStep, 'chainId' | 'from' | 'nonce'>): void => { nonces.unhold(keyOfLeg(step), step.nonce) }
+export const unholdStep = (nonces: NonceLedger, step: Pick<PendingStep, 'chainId' | 'from' | 'nonce' | 'txid'>): void => { nonces.unhold(keyOfLeg(step), step.nonce, step.txid) }
 
 /**
  * Holds the address of a leg that is signed or sent and not yet in a block, and lets it go once the leg is in a block or has ended. Called after every step, with the
@@ -64,7 +64,7 @@ export const unholdStep = (nonces: NonceLedger, step: Pick<PendingStep, 'chainId
 export function settleHold (nonces: NonceLedger, state: LegState, now: number, validFor = 0): void {
   if (state.network !== 'ethereum' || state.nonce === undefined) return
   if (state.phase === 'signed' || state.phase === 'broadcast') holdLeg(nonces, state, now, validFor)
-  else nonces.unhold(keyOfLeg(state), state.nonce)
+  else nonces.unhold(keyOfLeg(state), state.nonce, state.txid)
 }
 
 /** Gives the nonces of a leg back to the ledger, the leg's own first so that each is the last one taken when it goes; `also` are nonces of the same leg signed before it. */
@@ -82,7 +82,7 @@ export function giveBack (nonces: NonceLedger, state: LegState, also: readonly n
  */
 export function releaseHold (nonces: NonceLedger, state: LegState, graces: Graces, also: readonly number[] = []): void {
   if (state.network !== 'ethereum' || state.nonce === undefined) return
-  nonces.unhold(keyOfLeg(state), state.nonce)
+  nonces.unhold(keyOfLeg(state), state.nonce, state.txid)
   if (state.phase === 'signed' && !sendRecorded(state, graces) && state.signedAt >= graces.startedAt) giveBack(nonces, state, also)
 }
 

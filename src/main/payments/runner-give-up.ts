@@ -3,6 +3,7 @@
 // goes on with it, and the site is told what became of it. An ended payment that holds the address for a transaction no block has shown loses that hold and its record.
 import type { LegState } from './executors/executor.js'
 import type { NonceLedger } from './executors/nonce-ledger.js'
+import { approvalNonces } from './executors/thorchain-state.js'
 import type { StoredPayment } from './in-progress-model.js'
 import { isFinishedState } from './leg-states.js'
 import { earlierStep, heldSteps, stuckBehind } from './payment-holds.js'
@@ -48,7 +49,7 @@ export function createGiveUps (deps: { readonly holds: Pick<NonceLedger, 'holdOn
         const current = payment.legs.find((stored) => !isFinishedState(stored.state))
         const earlier = current === undefined ? undefined : earlierStep(current)
         if (earlier !== undefined) holds?.letGo(earlier.txid, missing)
-        holds?.letGo(next.txid)
+        holds?.letGo(next.txid, undefined, approvalNonces(next))
         deps.log(`[payments] a payment that waited behind a missing transaction was let go and is still followed: nonce ${String(next.nonce)}, missing number ${String(missing)}`)
         deps.changed()
       }

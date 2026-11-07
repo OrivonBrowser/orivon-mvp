@@ -195,7 +195,7 @@ const SURE_STUCK_WORDS = (missing: number): string => `Press Dismiss again to le
 
 /** What a payment reads once the person let go of the address it was stuck behind: it is still followed, and still the site's payment. */
 const LET_GO_WORDS = 'Now: sent, and still followed. You let it go while it waited behind a missing transaction.'
-const LET_GO_STOPS = (missing: number): string => `${PAID_TOO(missing)} If the network drops it instead, it ends as not paid.`
+const LET_GO_STOPS = (missing: number): string => `${PAID_TOO(missing)} To let it through yourself, send a transaction numbered ${String(missing)} from this address in another wallet. If the network drops it instead, it ends as not paid.`
 
 /** The Account a refund waits for, named when the swap kept its name; the name is the Account's own text, so it is shown bounded and on one line. */
 function refundAccountWords (name: string | undefined): string {

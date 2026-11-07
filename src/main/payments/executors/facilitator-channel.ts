@@ -116,7 +116,7 @@ interface Turn { floor: number }
 /** Signs one transaction at the sequence's turn of the nonce ledger and checks the bytes that came back are that transaction and no other. */
 async function signStep (run: Run, turn: Turn, step: SignStep, gas: bigint): Promise<{ readonly raw: Uint8Array, readonly txid: string, readonly nonce: number }> {
   if (run.signal.aborted) throw new LegError('unavailable', 'the payment was cancelled before it was signed')
-  const nonce = Math.max(await run.ports.eth.transactionCount(run.from, run.signal), turn.floor)
+  const nonce = run.nonces.free(keyOf(run), Math.max(await run.ports.eth.transactionCount(run.from, run.signal), turn.floor))
   const raw = await run.ports.sign.ethereum({
     from: run.from, to: step.to, ...(step.value === 0n ? {} : { value: hexOf(step.value) }), data: step.data, nonce, gas: Number(gas),
     maxFeePerGas: hexOf(run.fees.maxFeePerGas), maxPriorityFeePerGas: hexOf(run.fees.maxPriorityFeePerGas), chainId: run.chainId
@@ -127,7 +127,7 @@ async function signStep (run: Run, turn: Turn, step: SignStep, gas: bigint): Pro
     read.maxFeePerGas === run.fees.maxFeePerGas && sameBytes(read.data, step.data)
   if (!is) throw new LegError('refused', 'the signed transaction is not the one that was confirmed')
   run.nonces.take(keyOf(run), nonce)
-  turn.floor = nonce + 1
+  turn.floor = run.nonces.free(keyOf(run), nonce + 1)
   return { raw, txid: read.txid, nonce }
 }
 

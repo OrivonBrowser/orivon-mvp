@@ -79,7 +79,8 @@ describe('a payment whose network fee the paying address cannot cover when its t
     expect(item).toMatchObject({ status: 'stopped', actions: ['dismiss'] })
     expect(item?.ifItStops).toContain('An allowance may have been sent')
     expect(ctx.runner.askAgain(item?.id as string)).toBe(false)
-    expect(logs.join('\n')).toContain('after an earlier transaction of its first step was sent')
+    expect(logs.join('\n')).toContain('after an earlier transaction of step 2 was sent')
+    expect(logs.join('\n')).not.toContain('of its first step')
     expect(executor.started).toHaveLength(2)
   })
 

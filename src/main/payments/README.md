@@ -258,11 +258,16 @@ twice: the first press says what it does, and the second is acted on after the l
 meanwhile, or a gap that closed, drops the word of the person; so does the end of a stuck spell the first press waited through). The payment is let go of its address and never
 of itself, because it is signed and may be mined at any time: `NonceLedger.letGo` ends the leg's hold (its earlier transaction, if it sent one, goes first, given the missing number as `behind`) and remembers its id,
 so the leg's next steps hold nothing, keeps its nonce spoken for so that no later payment is signed at it, and puts the floor back to the missing number when no other hold is
-on it or past it, so the next payment from the address signs the missing number and the one after it passes the leg. The runner goes on with the payment: it ends paid when a
-block shows the transaction, and failed (`given-up`, listed for a report) only when the network drops it, and the site is told nothing before then. Any later payment from the
+on it or past it, so the next payment from the address signs the missing number and the one after it passes the leg. Every nonce a payment chooses goes through
+`NonceLedger.free`, the one read from the chain, the floor and the one after a step of its own alike, so none is signed at a nonce a payment let go may still be mined at; the
+allowance of a THORChain deposit is let go with the deposit, and only the transaction named by its id ends its entry (`unhold`). The runner goes on with the payment: it ends paid when a
+block shows the transaction, and failed (`given-up`, listed for a report) only when the network drops it, which for a payment let go means the chain's count is past its nonce with no
+receipt for it, never that a server does not know it, and the site is told nothing before then. A payment let go counts toward the sixteen the file keeps and not toward the four that
+run at once, and its card names the way out: a transaction at the missing number sent from the address in another wallet. Any later payment from the
 address that takes the missing number lets the leg through, so the panel says so in plain words, and that paying the site again may pay twice. Each let go logs its nonce and
 the missing number in constant words, with no address and no amount. A payment let go has no Dismiss of its own and is followed to a block or a drop; a relaunch forgets that it
-was let go, and the leg holds the address again until it has waited ten more minutes behind the number. Dismiss on an ended payment whose transaction holds the address
+was let go, so the leg holds the address again and a payment from the address waits two minutes and ends as held for the address until the leg has waited ten more minutes behind the
+number, which is safe for money because nothing is signed behind the number meanwhile. Dismiss on an ended payment whose transaction holds the address
 hands that transaction's nonce back when it was the last one taken, so the next payment may be signed with the same number and only one of the two is mined; its words say so.
 
 **A leg whose record says it sent a step is never begun again** (`runner-attempts.ts`). A swap on Uniswap whose token needs an allowance, and a leg of an installed
