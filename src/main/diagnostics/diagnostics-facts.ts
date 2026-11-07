@@ -5,6 +5,8 @@
 import type { X11Reading } from '../graphics/x11-vulkan.js'
 import { SETTINGS } from '../settings/schema.js'
 import type { SettingKey } from '../settings/schema.js'
+import { taskCountsStated } from './agent-task-counts.js'
+import type { AgentTaskCounts } from './agent-task-counts.js'
 import { newest } from './crash-records.js'
 import type { CrashKind, CrashRecord } from './crash-records.js'
 import type { ProblemNote } from './problem-notes.js'
@@ -258,18 +260,6 @@ export interface BuiltInAgentReading {
   readonly tasks: AgentTaskCounts | null
 }
 
-export interface AgentTaskCounts {
-  readonly done: number
-  readonly stopped: number
-  readonly paused: number
-  readonly stepLimit: number
-  readonly tokenLimit: number
-  readonly failed: number
-  readonly running: number
-  readonly steps: number
-  readonly tokens: number
-}
-
 /** The AI agent as a report states it: the Settings switch, the declaration id of the agent in use, whether a panel of it is open, and how its work last ended. Never what it was asked or answered. */
 export interface AgentReading {
   readonly switchOn: boolean
@@ -452,11 +442,6 @@ function publishScanStated ({ scans, files, bytes, clean, blocked, incomplete, n
 /** The publishing reading, restated field by field: a reader that knows more cannot put it in a report. */
 function publishingStated ({ relaySet, announces, withdrawals, keys, names, lists, verdicts, sheet }: PublishingReading): PublishingReading {
   return { relaySet, announces: counted(announces), withdrawals: counted(withdrawals), keys: counted(keys), names: counted(names), lists: counted(lists), verdicts: counted(verdicts), sheet: counted(sheet) }
-}
-
-/** The task counts, restated field by field: a reader that knows more cannot put it in a report. */
-function taskCountsStated ({ done, stopped, paused, stepLimit, tokenLimit, failed, running, steps, tokens }: AgentTaskCounts): AgentTaskCounts {
-  return { done, stopped, paused, stepLimit, tokenLimit, failed, running, steps, tokens }
 }
 
 /** The agent's fields and no others, so a reader that knows more cannot put it in a report. */
