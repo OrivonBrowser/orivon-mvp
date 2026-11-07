@@ -39,7 +39,7 @@ function deletes (connections: Connections, installed: IntegrationEntry[], owed:
   return async (chosen: readonly string[]) => {
     const steps = integrationSteps({
       chosen,
-      integrations: () => ({ entries: () => installed, privateSession: false, unreadPrincipalsOf: () => ({ principals: [], unnamed: false }), holdsUnreadable: () => false }),
+      integrations: () => ({ entries: () => installed, privateSession: false, namedUnreadPrincipalsOf: () => ({ principals: [], unnamed: false }), holdsUnreadable: () => false }),
       principalsKeepingFor: () => [],
       forgetCodeFiles: async () => {},
       connections: () => connections,

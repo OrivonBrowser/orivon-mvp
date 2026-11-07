@@ -67,9 +67,14 @@ export interface SetAsideAround {
   readonly freed?: (freed: Freed) => void
 }
 
+/**
+ * What a set-aside answers. `list-unreadable` is a file of the registry that cannot be used while a row is kept for the site, refused before anything was copied or taken back.
+ * `half-set-aside` is the rows of installed.json set aside, with their copy, and records that could not be written and rows that could not be put back: the records are as they were.
+ */
 export type SetAsideResult =
   | { readonly ok: true, readonly records: number, readonly copy: string, readonly copies: readonly string[], readonly freed: Freed, readonly leftover?: string }
-  | { readonly ok: false, readonly reason: 'private-session' | 'not-saved' | 'unknown-entry', readonly detail?: string }
+  | { readonly ok: false, readonly reason: 'private-session' | 'not-saved' | 'unknown-entry' | 'list-unreadable', readonly detail?: string }
+  | { readonly ok: false, readonly reason: 'half-set-aside', readonly copy: string, readonly detail: string }
 
 export type RegistryChange = (entries: readonly IntegrationEntry[]) => RegistryEdit | RegistryReplacement
 

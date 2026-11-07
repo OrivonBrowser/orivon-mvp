@@ -198,12 +198,14 @@ export function copyWords (copy: { readonly name: string, readonly at: number })
   return `${copy.name} (${new Date(copy.at).toISOString().slice(0, 16).replace('T', ' ')} UTC)`
 }
 
-/** The words for a request to set records aside that main refused; the generic words for a refusal would talk of an integration. */
-export function setAsideRefusalWords (reason: string): string {
+/** The words for a request to set records aside that main refused; the generic words for a refusal would talk of an integration. `detail` is the copy of installed.json a half-done set-aside kept. */
+export function setAsideRefusalWords (reason: string, detail?: string): string {
   switch (reason) {
     case 'private-session': return 'Records are set aside in a normal window.'
     case 'unknown-entry': return 'No record this version cannot read is kept for that site any more.'
     case 'not-saved': return 'Nothing was set aside: Orivon could not copy the file that holds the records, or write it again, so the records are still kept.'
+    case 'list-unreadable': return 'Nothing was set aside: a file of your integrations cannot be used, so the rows kept in installed.json cannot be written. Open the version of Orivon that can read that file, or start with a new list from the card above, which Orivon uses after you start it again.'
+    case 'half-set-aside': return `Only part of it was set aside: the rows kept in installed.json are, and a copy of that file is kept as ${detail ?? 'a file beside it'}. The records in grants.json could not be written and are still kept. Press Set aside again to finish.`
     default: return refusalWords(reason)
   }
 }

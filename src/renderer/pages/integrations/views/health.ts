@@ -100,7 +100,7 @@ function setAside (site: KeptSite, ctx: PageContext): HTMLElement {
             ctx.announce(asideDone)
           } else {
             asideDone = undefined
-            ctx.say(setAsideRefusalWords(reply.reason))
+            ctx.say(setAsideRefusalWords(reply.reason, reply.detail))
           }
           ctx.repaint()
         })

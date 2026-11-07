@@ -89,6 +89,10 @@ describe('the integrations domain: records this version cannot read', () => {
     expect(await refused.handle({ type: 'setAsideKept', origin: KEPT_ORIGIN }, caller)).toEqual({ ok: false, reason: 'unavailable' })
     const notSaved = integrationsDomain({ service, modules: [], setAside: async () => ({ ok: false, reason: 'not-saved' }) })
     expect(await notSaved.handle({ type: 'setAsideKept', origin: KEPT_ORIGIN }, caller)).toEqual({ ok: false, reason: 'not-saved' })
+    const unusable = integrationsDomain({ service, modules: [], setAside: async () => ({ ok: false, reason: 'list-unreadable' }) })
+    expect(await unusable.handle({ type: 'setAsideKept', origin: KEPT_ORIGIN }, caller)).toEqual({ ok: false, reason: 'list-unreadable' })
+    const half = integrationsDomain({ service, modules: [], setAside: async () => ({ ok: false, reason: 'half-set-aside', copy: 'installed.set-aside-9.json', detail: 'the disk refused' }) })
+    expect(await half.handle({ type: 'setAsideKept', origin: KEPT_ORIGIN }, caller)).toEqual({ ok: false, reason: 'half-set-aside', detail: 'installed.set-aside-9.json' })
   })
 
   it('notes them once in the report for each site, in words that name no site', async () => {

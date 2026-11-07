@@ -45,7 +45,7 @@ export interface IntegrationStepsDeps {
   /** The ids of the integrations the person ticked to remove. */
   readonly chosen: readonly string[]
   /** The profile's registry. Read at each step: it is published after the shell exists. */
-  readonly integrations: () => Pick<IntegrationsService, 'entries' | 'privateSession' | 'unreadPrincipalsOf' | 'holdsUnreadable'> | undefined
+  readonly integrations: () => Pick<IntegrationsService, 'entries' | 'privateSession' | 'namedUnreadPrincipalsOf' | 'holdsUnreadable'> | undefined
   /** The principals of the site whose code asked the IPFS node to keep something, the site's own included. */
   readonly principalsKeepingFor: (origin: string) => readonly string[]
   readonly forgetCodeFiles: (principal: string) => Promise<void>
@@ -202,9 +202,9 @@ export interface IntegrationSteps {
  */
 export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps {
   const installed = (origin: string) => installedFrom(deps.integrations()?.entries() ?? [], origin)
-  // What a row this build cannot read names is installed too: its principal's files and choices are spared, and when a row names none the
-  // principals of the site cannot be told apart, so no integration's are forgotten.
-  const unread = (origin: string) => deps.integrations()?.unreadPrincipalsOf(origin) ?? { principals: [], unnamed: false }
+  // What a row or a record this build cannot read names for the site is installed too: its principal's files and choices are spared, and when one names the site and no
+  // integration the principals of the site cannot be told apart, so no integration's are forgotten. One that names no site is no site's, so it spares none.
+  const unread = (origin: string) => deps.integrations()?.namedUnreadPrincipalsOf(origin) ?? { principals: [], unnamed: false }
   const readablePrincipals = (origin: string): string[] => installed(origin).flatMap(({ principal }) => principal === undefined ? [] : [principal])
   const installedPrincipals = (origin: string): string[] => [...readablePrincipals(origin), ...unread(origin).principals]
   const unnamedRow = (origin: string): boolean => unread(origin).unnamed
@@ -290,7 +290,7 @@ export function integrationSteps (deps: IntegrationStepsDeps): IntegrationSteps 
  * The two kinds of step that can spare what a row this build cannot read may own, built over one `sparedNoter`: a Delete that spares in both says
  * so once. The runner builds them through here, so the report cannot lose the note by wiring one of them to nothing.
  */
-export function stepsThatSpare (deps: Omit<IntegrationStepsDeps, 'spared' | 'integrations'> & { readonly pastCapOnly: (origin: string) => boolean, readonly integrations: () => (Pick<IntegrationsService, 'unreadPrincipalsOf'> & NonNullable<ReturnType<SharedLibrariesDeps['integrations']>>) | undefined }, shared: Pick<SharedLibrariesDeps, 'libraries' | 'named'>): { readonly integration: IntegrationSteps, readonly sharedLibraries: DeleteStep } {
+export function stepsThatSpare (deps: Omit<IntegrationStepsDeps, 'spared' | 'integrations'> & { readonly pastCapOnly: (origin: string) => boolean, readonly integrations: () => (Pick<IntegrationsService, 'namedUnreadPrincipalsOf'> & NonNullable<ReturnType<SharedLibrariesDeps['integrations']>>) | undefined }, shared: Pick<SharedLibrariesDeps, 'libraries' | 'named'>): { readonly integration: IntegrationSteps, readonly sharedLibraries: DeleteStep } {
   const spared = sparedNoter(deps.pastCapOnly)
   return {
     integration: integrationSteps({ ...deps, spared }),

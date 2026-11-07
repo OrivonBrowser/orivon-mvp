@@ -7,6 +7,7 @@ import type { GrantStore } from './grant-store.js'
 import type { Freed, IntegrationsService } from './integrations-service.js'
 import { mergeKeptSites, setAsideCopiesBeside } from './kept-rows.js'
 import type { RegistryStore } from './registry-store.js'
+import { INSTALLED_FILE } from './stored-file.js'
 import type { Log } from './stored-file.js'
 
 export interface KeptDeps {
@@ -47,6 +48,11 @@ export function keptMethods (deps: KeptDeps): KeptMethods {
       if (deps.privateSession) return { ok: false, reason: 'private-session' }
       const going = naming(origin)
       if (going.length === 0) return { ok: false, reason: 'unknown-entry' }
+      // Refused before the file of records is copied or anything its records held is taken back: the rows cannot be written while a file of the registry cannot be used.
+      if (store.keptNamingFor(origin).length > 0 && store.blockedFiles.length > 0) {
+        log(`[integrations] the records kept for ${origin} were not set aside: ${store.blockedFiles.join(', ')} cannot be used, so the rows kept in ${INSTALLED_FILE} cannot be written`)
+        return { ok: false, reason: 'list-unreadable' }
+      }
       const stillHeld = stillHeldBesides(origin)
       // Read before the write: the grants, Account use and choice of a principal it frees go in the same turn.
       const freed: Freed = {
@@ -57,37 +63,44 @@ export function keptMethods (deps: KeptDeps): KeptMethods {
       const at = Date.now()
       const taken = { rows: undefined as ReturnType<RegistryStore['setAsideKept']> | undefined }
       const takeRows = (beforeWrite?: () => void): void => { taken.rows = store.setAsideKept(origin, at, deps.rows(), beforeWrite) }
+      let inRecords: ReturnType<GrantStore['setAsideKept']> | undefined
       try {
         // The rows go inside the write of the records: both copies are safe by then, and the rows are put back if the records cannot be written.
-        const inRecords = grants.keptNamingFor(origin).length > 0
+        inRecords = grants.keptNamingFor(origin).length > 0
           ? grants.setAsideKept(origin, at, () => {
             around.freeing?.(freed)
             if (store.keptNamingFor(origin).length > 0) takeRows()
           })
           : undefined
         if (inRecords === undefined) takeRows(() => { around.freeing?.(freed) })
-        if (inRecords !== undefined) log(`[integrations] set aside ${String(inRecords.records)} records of grants.json that this build cannot read, kept for ${origin}; the file was copied to ${inRecords.copy} first`)
-        if (taken.rows !== undefined) log(`[integrations] set aside ${String(taken.rows.rows)} rows of installed.json that this build cannot read, kept for ${origin}; the file was copied to ${taken.rows.copy} first`)
-        let leftover: string | undefined
-        try {
-          around.freed?.(freed)
-        } catch (error) {
-          leftover = String(error)
-          log(`[integrations] the records kept for ${origin} are set aside, but what they held was not all forgotten: ${leftover}`)
-        }
-        deps.announce()
-        const copies = [inRecords?.copy, taken.rows?.copy].filter((copy): copy is string => copy !== undefined)
-        return { ok: true, records: (inRecords?.records ?? 0) + (taken.rows?.rows ?? 0), copy: copies[0] ?? '', copies, freed, ...(leftover === undefined ? {} : { leftover }) }
       } catch (error) {
-        let detail = String(error)
+        const detail = String(error)
+        const rows = taken.rows
         try {
-          taken.rows?.undo()
+          rows?.undo()
         } catch (undoError) {
-          detail = `${detail}; ${String(undoError)}`
+          // The rows are written without the records' file and cannot be put back: they stay set aside, with their copy, and the records are as they were.
+          log(`[integrations] the rows kept for ${origin} stay set aside, and a copy of ${INSTALLED_FILE} is kept as ${rows?.copy ?? ''}, but the records were not: ${detail}; ${String(undoError)}`)
+          deps.announce()
+          return { ok: false, reason: 'half-set-aside', copy: rows?.copy ?? '', detail: `${detail}; ${String(undoError)}` }
         }
         log(`[integrations] the records kept for ${origin} were not set aside: ${detail}`)
         return { ok: false, reason: 'not-saved', detail }
       }
+      // Written both: nothing after this puts the rows back. A log that throws changes nothing about what was set aside.
+      const say = (message: string): void => { try { log(message) } catch { /* Nothing to do about a log that fails. */ } }
+      if (inRecords !== undefined) say(`[integrations] set aside ${String(inRecords.records)} records of grants.json that this build cannot read, kept for ${origin}; the file was copied to ${inRecords.copy} first`)
+      if (taken.rows !== undefined) say(`[integrations] set aside ${String(taken.rows.rows)} rows of installed.json that this build cannot read, kept for ${origin}; the file was copied to ${taken.rows.copy} first`)
+      let leftover: string | undefined
+      try {
+        around.freed?.(freed)
+      } catch (error) {
+        leftover = String(error)
+        say(`[integrations] the records kept for ${origin} are set aside, but what they held was not all forgotten: ${leftover}`)
+      }
+      deps.announce()
+      const copies = [inRecords?.copy, taken.rows?.copy].filter((copy): copy is string => copy !== undefined)
+      return { ok: true, records: (inRecords?.records ?? 0) + (taken.rows?.rows ?? 0), copy: copies[0] ?? '', copies, freed, ...(leftover === undefined ? {} : { leftover }) }
     }
   }
 }

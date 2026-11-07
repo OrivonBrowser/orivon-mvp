@@ -52,7 +52,7 @@ export function keptCommands (service: Pick<IntegrationsService, 'keptSites' | '
       const { origin } = request
       if (typeof origin !== 'string' || origin.length === 0 || origin.length > MAX_ORIGIN_LENGTH) return { ok: false, reason: 'invalid-request' }
       const done = deps.setAside === undefined ? service.setAsideKept(origin) : await deps.setAside(origin)
-      if (!done.ok) return { ok: false, reason: done.reason }
+      if (!done.ok) return { ok: false, reason: done.reason, ...(done.reason === 'half-set-aside' ? { detail: done.copy } : {}) }
       return { ok: true, copy: done.copy, copies: done.copies, records: done.records, ...('release' in done && done.release !== undefined ? { release: done.release } : {}), ...(done.leftover === undefined ? {} : { leftover: done.leftover }) }
     }
   }
