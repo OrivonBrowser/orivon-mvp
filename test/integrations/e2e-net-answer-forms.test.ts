@@ -32,6 +32,8 @@ import { GNOSIS_NODE_ACCOUNTS, gnosisNodePageSiteFiles } from '../apps/integrati
 const ETH = 'ETH_NET_0_1'
 const GNOSIS = 'GNOSIS_NET_0_1'
 const { held, decimal, leadingZero, empty } = GNOSIS_NODE_ACCOUNTS
+/** The page asks for the read group alone, which the site holds: asking for more would put a question to the person. */
+const READ = { groups: ['read'] }
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 3 + 300_000
 /** What the browser tells a page about an answer it would not read, and about a call no provider can answer now. */
 const UNREADABLE = 'invalid'
@@ -144,7 +146,7 @@ it('[app:net-amount-wrong-form-is-refused] a balance a provider gives as a decim
           sendingValue(CONTRACT, '0x'),
           sendingValue(CONTRACT, BALANCE),
           balanceOf(ACCOUNT)
-        ])
+        ], READ)
         const ethSteps = eth.steps
         check(`the right balance and the gas price are answered (${JSON.stringify(ethSteps.slice(0, 2))})`, ethSteps[0]?.ok === true && ethSteps[0].value === BALANCE && ethSteps[1]?.ok === true && ethSteps[1].value === '0x3b9aca00')
         check(`a decimal, a leading zero and an empty 0x as the balance are refused invalid (${JSON.stringify(tagsOf(ethSteps.slice(2, 5)))})`, JSON.stringify(tagsOf(ethSteps.slice(2, 5))) === JSON.stringify([UNREADABLE, UNREADABLE, UNREADABLE]))
@@ -164,7 +166,7 @@ it('[app:net-amount-wrong-form-is-refused] a balance a provider gives as a decim
           balanceOf(empty.address),
           sendingValue(held.address, decimal.balance),
           balanceOf(held.address)
-        ])
+        ], READ)
         const gnosisSteps = gnosis.steps
         check(`the node answers the account that is right (${JSON.stringify([gnosisSteps[0], gnosisSteps[3], gnosisSteps[6]])})`, [0, 3, 6].every((index) => { const step = gnosisSteps[index]; return step?.ok === true && step.value === held.balance }))
         check(`a decimal, a leading zero and an empty 0x are never read: nothing else answers, so the page is told unavailable (${JSON.stringify(tagsOf([gnosisSteps[1]!, gnosisSteps[2]!, gnosisSteps[4]!]))})`, JSON.stringify(tagsOf([gnosisSteps[1]!, gnosisSteps[2]!, gnosisSteps[4]!])) === JSON.stringify([UNAVAILABLE, UNAVAILABLE, UNAVAILABLE]))
