@@ -26,6 +26,7 @@ import { prepareProfileSession, wakeProfileSession } from '../extensions/extensi
 import { servedOrigin } from './served-origin.js'
 import { ensureSiteSession, mustLeaveSession, setSiteRoutes, setMadeSiteSessions, setSiteSessionEnsurer, siteProfileOf } from './site-routes.js'
 import { onionRefusals, onionRefused } from './onion-guard.js'
+import { createPendingGuard, pendingRefusals } from './pending-namespace-guard.js'
 import { isOnionUrl } from '../../broker/route/onion.js'
 import { createSiteSessions } from './site-sessions.js'
 import { kindOfProfile, profilePartition, profilePartitionFor } from './site-partition.js'
@@ -116,6 +117,9 @@ export const routeSubsystem: Subsystem = {
     // Every session guards its own main frame: a website that belongs in another session, or a routed one in a session that is not tunnelled, is never loaded there.
     let isTemporary: (target: object) => boolean = () => false
     const guarded = new WeakSet<Session>()
+    // A name under a namespace a resolver claims that Chromium was not told to send to the verifier is cancelled in every session, before any lookup, until the next start.
+    const pendingNames = createPendingGuard<Session>(BUILTIN_ADDRESSES, webRequestOwnerFor, pendingRefusals)
+    pendingNames.follow()
     const guardLoads = (target: Session): void => {
       if (guarded.has(target)) return
       guarded.add(target)
@@ -127,6 +131,7 @@ export const routeSubsystem: Subsystem = {
         if (details.resourceType === 'mainFrame') onionRefusals.note(details.webContentsId, details.url)
         return { cancel: true }
       })
+      pendingNames.attach(target)
     }
     adopt = (made) => { routes.controller.adopt(made); guardLoads(made) }
     for (const earlier of created.splice(0)) adopt(earlier as Session)

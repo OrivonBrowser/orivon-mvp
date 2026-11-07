@@ -17,6 +17,8 @@ import { originFromUrl } from '../../broker/policy/origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { requestPartition, withLoadChoice, withPartition, withRoute } from '../verifier/partition.js'
 import { holdForVerifier } from '../verifier/verifier-access.js'
+import { reserveWebRequest } from '../sessions/web-request-owner.js'
+import { pendingNamespaceOf } from '../route/pending-namespace-guard.js'
 import { EMBED_EVENT_CHANNEL } from '../channels.js'
 import type { EmbedDownload, EmbedPopup } from '../../contracts/index.js'
 import { embedPartitionFor, guestRequestAllowed, hardenGuest, showsLocalPageOn } from './embed-guard.js'
@@ -92,7 +94,14 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, broker
     if (guest !== undefined && guest !== null) notify.download(guest.id, detail)
   })
   const resolve = resolveViaSession(embedSession)
+  // This session's listeners are set here and nowhere else: the web-request owner must not replace them (sessions/README.md).
+  reserveWebRequest(embedSession)
   embedSession.webRequest.onBeforeRequest((details, callback) => {
+    // A name under a namespace that opens only after a restart is looked up by no one, here as in a tab (route/pending-namespace-guard.ts).
+    if (pendingNamespaceOf(details.url, BUILTIN_ADDRESSES) !== undefined) {
+      callback({ cancel: true })
+      return
+    }
     guestRequestAllowed(
       details.url,
       details.resourceType,
