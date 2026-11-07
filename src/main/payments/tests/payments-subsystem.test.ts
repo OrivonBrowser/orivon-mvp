@@ -64,11 +64,12 @@ function services (over: Partial<PaymentsOptions> = {}) {
 describe('the payments services', () => {
   it('ships the direct transfer, Boltz, THORChain and then Uniswap as built-in rows of the payment type, on from the first start', () => {
     const rows = describeBuiltins({ modules: [] }).filter((row) => row.type === 'payment')
+    // The exact codes each row uses are held in payment-row-uses.test.ts.
     expect(rows).toEqual([
-      { builtIn: true, id: DIRECT_TRANSFER_ID, type: 'payment', key: 'payment', name: 'Direct transfer (built in)', installedAt: 0, icon: 'orivon' },
-      { builtIn: true, id: BOLTZ_FACILITATOR_ID, type: 'payment', key: 'payment', name: 'Boltz (built in)', installedAt: 0, icon: 'boltz' },
-      { builtIn: true, id: THORCHAIN_ID, type: 'payment', key: 'payment', name: 'THORChain (built in)', installedAt: 0, icon: 'thorchain' },
-      { builtIn: true, id: UNISWAP_ID, type: 'payment', key: 'payment', name: 'Uniswap (on-chain)', installedAt: 0, icon: 'uniswap' }
+      { builtIn: true, id: DIRECT_TRANSFER_ID, type: 'payment', key: 'payment', name: 'Direct transfer (built in)', installedAt: 0, icon: 'orivon', uses: expect.any(Array) },
+      { builtIn: true, id: BOLTZ_FACILITATOR_ID, type: 'payment', key: 'payment', name: 'Boltz (built in)', installedAt: 0, icon: 'boltz', uses: expect.any(Array) },
+      { builtIn: true, id: THORCHAIN_ID, type: 'payment', key: 'payment', name: 'THORChain (built in)', installedAt: 0, icon: 'thorchain', uses: expect.any(Array) },
+      { builtIn: true, id: UNISWAP_ID, type: 'payment', key: 'payment', name: 'Uniswap (on-chain)', installedAt: 0, icon: 'uniswap', uses: expect.any(Array) }
     ])
   })
 
