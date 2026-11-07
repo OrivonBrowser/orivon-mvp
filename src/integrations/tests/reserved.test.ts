@@ -18,6 +18,14 @@ describe('the reserved namespaces', () => {
     expect(isReservedNamespace(namespace)).toBe(true)
   })
 
+  it.each(['.bl', '.mf', '.eh', '.bq', '.zz', '.xx', '.qq', '.BL'])('reserve %s, a two-letter label, which ICANN keeps for a country code whether or not it is delegated yet', (namespace) => {
+    expect(isReservedNamespace(namespace)).toBe(true)
+  })
+
+  it.each(['.a1', '.a-', '.x', '.fixturens'])('leave %s, which is not a two-letter label, to the other checks', (namespace) => {
+    expect(isReservedNamespace(namespace)).toBe(false)
+  })
+
   it.each(['.eth', '.sol', '.bonk', '.crypto', '.bit', '.fixturens'])('leave %s to a resolver', (namespace) => {
     expect(isReservedNamespace(namespace)).toBe(false)
   })

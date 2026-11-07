@@ -126,6 +126,8 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
 
     holders: (code) => ledger.holders(code),
 
+    integrationPrincipals: () => ledger.integrationPrincipals(),
+
     revoke (origin, code, group) {
       const principal = canonical(origin)
       return group === undefined ? ledger.revokeCode(principal, code) > 0 : ledger.revoke(principal, code, group)

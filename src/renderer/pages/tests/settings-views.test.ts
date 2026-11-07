@@ -318,6 +318,26 @@ describe('what Clear data says', () => {
     expect(words).not.toContain('accountSpecificGrants')
   })
 
+  it('says, for a clear that left a forget unfinished, what was cleared first, then why a choice may still be refused and the two files to move', () => {
+    const loads = clearWords({ kind: 'failed', names: ['loadChoicesStuck'] })
+    expect(loads.startsWith('Cleared where each site loads from, but ')).toBe(true)
+    expect(loads).toContain('so a choice for a site may still be refused')
+    expect(loads).toContain('Restart Orivon')
+    expect(loads).toContain('move load-choices.json and load-choices-owed.json')
+    expect(loads).not.toContain('Could not clear')
+    const fly = clearWords({ kind: 'failed', names: ['onTheFlyStuck'] })
+    expect(fly.startsWith('Cleared the integrations sites run for themselves, but ')).toBe(true)
+    expect(fly).toContain('so a choice for a site may still be refused')
+    expect(fly).toContain('move on-the-fly.json and on-the-fly-owed.json')
+    expect(fly).not.toContain('Could not clear')
+  })
+
+  it('tells a failure beside a stuck store in two sentences, the failure first, and the written-down forgets last', () => {
+    const words = clearWords({ kind: 'failed', names: ['cache', 'onTheFlyStuck'], owed: ['walletConnections'] })
+    expect(words.startsWith('Could not clear cached files. Cleared the integrations sites run for themselves, but ')).toBe(true)
+    expect(words.endsWith('Written down to be cleared at the first start that can read the file that holds them: which sites are connected to your wallet (the addresses they were given are already forgotten).')).toBe(true)
+  })
+
   it('says what failed, then what was written down', () => {
     const words = clearWords({ kind: 'failed', names: ['cache'], owed: ['loadChoices', 'walletConnections'] })
     expect(words.startsWith('Could not clear cached files.')).toBe(true)

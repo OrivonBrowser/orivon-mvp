@@ -4,6 +4,7 @@
 // anything but a click on Allow, after the guard below, is a refusal.
 // `askPermissionChoice` also tells a click on the refusing button from closing
 // the sheet, which a device question stores differently.
+import { drawnLine } from '../../standards/decoders/hidden-characters.js'
 import { createKeyQuiet } from '../overlays/key-quiet.js'
 import type { OverlayDef, OverlayHandler, OverlayWindow } from '../overlays/overlay-types.js'
 import { requestSlot, slotClosed } from '../overlays/tab-slots.js'
@@ -17,10 +18,9 @@ export const ALLOW_GUARD_MS = 500
 
 const MAX_NAME_LENGTH = 120
 
-/** Control and format characters (bidi overrides, zero-width marks) could reorder or hide words of the question, so they never reach the sheet. */
+/** An extension's name as the question shows it: one line, cut to 120 characters as drawn, and a character that draws as nothing or as a blank (a bidi override, a zero-width mark, the Braille blank) spelled `\u{...}` so it cannot reorder or hide a word of the question. */
 export function clipName (raw: string): string {
-  const name = raw.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim()
-  return name.length > MAX_NAME_LENGTH ? `${name.slice(0, MAX_NAME_LENGTH - 1).trimEnd()}…` : name
+  return drawnLine(raw, MAX_NAME_LENGTH, '…')
 }
 
 /** What the sheet is about, as main knows it. */

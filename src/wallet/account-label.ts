@@ -2,14 +2,15 @@
 // A label is self-asserted, so it is shown stripped of control, format and bidirectional characters, bounded, without the brackets a
 // line of the browser's adds its own, and never as a name the browser keeps for itself ("this computer", the built-in's `Main account`).
 
+import { HIDDEN_CHARACTERS } from '../standards/decoders/hidden-characters.js'
+
 export const MAX_LABEL_CHARS = 40
 export const FALLBACK_LABEL = 'Account'
 /** The label of the built-in Account's first account: no other Account is shown under it. */
 export const BUILT_IN_LABEL = 'Main account'
 
-// Control (Cc), format (Cf: zero-width and bidirectional marks), line and paragraph separators (Zl, Zp), the characters that draw as
-// nothing whatever their category (U+034F, variation selectors, Hangul fillers), and the brackets.
-const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}()[\]{}]/gu
+// Every character that hides text or draws as a blank (`HIDDEN_CHARACTERS`), and the brackets.
+const UNSAFE = new RegExp(String.raw`[${HIDDEN_CHARACTERS}()[\]{}]`, 'gu')
 
 /** The text with no character that could hide what follows it or pass for the browser's own mark, one space between words, or '' for nothing. */
 function stripped (text: string): string {

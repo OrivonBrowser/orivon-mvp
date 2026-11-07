@@ -2,6 +2,8 @@
 // decoder returns. Every piece of text that came from the payload goes through `visible` or `quoted`: a request can
 // carry line breaks, right-to-left overrides and lines that read like the browser's own, and none of that may reach the
 // screen as anything but visible characters.
+import { clipDrawn, spellHidden, spellQuoted } from '../../standards/decoders/hidden-characters.js'
+import { MAX_MESSAGE_BYTES } from '../sign-payloads/eth.js'
 
 export interface FactRow {
   readonly label: string
@@ -30,21 +32,33 @@ export interface EthReading extends Facts {
   readonly unlimited?: true
   /** True when the request does something the browser cannot name in full or hands out power it did not mean to: rated at the top whatever its kind. */
   readonly severe?: true
+  /** True when a sign-in's statement is longer than a person reads at a glance (`LONG_STATEMENT` drawn characters): rated High, with a chip that names its length. */
+  readonly longStatement?: true
   /** The domain a sign-in message names, as the message writes it. */
   readonly signInDomain?: string
   readonly chainId?: number
 }
 
-/** The longest line a built-in decoder may return. */
+/** The longest line a built-in decoder may return, unless it is registered for more. */
 export const MAX_FACTS_LINE = 500
+/**
+ * The most a message can draw for one part. A message holds at most `MAX_MESSAGE_BYTES` bytes, and a byte is drawn as five characters at
+ * the most: a sign-in may hold a tab or a carriage return, which `visible` spells `\u{9}` and `\u{d}`, and every other control byte makes the
+ * message unreadable; a character of two bytes or more is spelled in fewer than five per byte (a soft hyphen takes six for two bytes). So no part
+ * of a message a wallet accepts reaches this: a sign-in is shown whole, and a part past it (only a caller that skipped the message cap can send
+ * one) is cut with the cut shown and the request rated at the top.
+ */
+export const MAX_DRAWN = MAX_MESSAGE_BYTES * 5
+/**
+ * The longest line the Ethereum decoder may return for a sign-in: every part drawn whole (at most `MAX_DRAWN` together, since the message cap
+ * bounds them together) and room for the labels, quotes and separators of at most eighty rows. A test holds the worst message under it.
+ */
+export const MAX_SIGN_IN_LINE = MAX_DRAWN + 10_000
 
-const UNSAFE = /[\p{Cc}\p{Cf}\u2028\u2029]/gu
 const SEPARATOR = ' | '
 
-/** `text` with every control and format character spelled out as \u{...}, so it shows as what it is. */
-export function visible (text: string): string {
-  return text.replace(UNSAFE, (char) => `\\u{${(char.codePointAt(0) ?? 0).toString(16)}}`)
-}
+/** `text` with every character that draws as nothing or as a blank spelled out as \u{...}, so it shows as what it is. */
+export const visible = spellHidden
 
 /**
  * The start of `text` as visible characters, stopping before the visible output would pass `max` characters: a control
@@ -52,13 +66,8 @@ export function visible (text: string): string {
  * With `escape`, a backslash and a double quote are written with a backslash first.
  */
 export function clip (text: string, max: number, escape = false): { text: string, cut: boolean } {
-  let out = ''
-  for (const char of text) {
-    const piece = escape && (char === '\\' || char === '"') ? `\\${char}` : visible(char)
-    if (out.length + piece.length > max) return { text: `${out}...`, cut: true }
-    out += piece
-  }
-  return { text: out, cut: false }
+  const { text: start, cut } = clipDrawn(text, max, escape ? spellQuoted : spellHidden)
+  return { text: cut ? `${start}...` : start, cut }
 }
 
 /** At most `max` visible characters of `text`, with an ellipsis where it was cut. */
@@ -92,16 +101,16 @@ export function utcTime (seconds: bigint): string {
 
 /**
  * The facts as one line: the headline, the warnings, then the rows, joined by " | ". Rows are dropped from the end until
- * the line fits, and the headline is cut last, so a warning is never the part that falls off.
+ * the line fits `max`, and the headline is cut last, so a warning is never the part that falls off.
  */
-export function factsLine (facts: Facts): string {
+export function factsLine (facts: Facts, max = MAX_FACTS_LINE): string {
   const part = (text: string): string => text.replaceAll('|', '\\|')
   const lead = [facts.headline, ...facts.warnings.map((warning) => `Warning: ${warning}`)].map(part)
   const rows = facts.rows.map((row) => part(`${row.label}: ${row.value}`))
   const withNote = (): string[] => rows.length < facts.rows.length ? [...lead, part(`Warning: ${(facts.rows.length - rows.length).toString()} more facts are not shown`)] : lead
-  while (rows.length > 0 && [...withNote(), ...rows].join(SEPARATOR).length > MAX_FACTS_LINE) rows.pop()
+  while (rows.length > 0 && [...withNote(), ...rows].join(SEPARATOR).length > max) rows.pop()
   const line = [...withNote(), ...rows].join(SEPARATOR)
-  if (line.length <= MAX_FACTS_LINE) return line
-  const cut = line.slice(0, MAX_FACTS_LINE - 3)
+  if (line.length <= max) return line
+  const cut = line.slice(0, max - 3)
   return `${/[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut}...`
 }

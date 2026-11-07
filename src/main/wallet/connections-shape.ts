@@ -3,6 +3,7 @@
 import { isolationKeyFromUrl } from '../../broker/policy/origin.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { isGroupId, parseStandardCode } from '../../broker/policy/standard-code.js'
+import { drawnLine } from '../../standards/decoders/hidden-characters.js'
 import { MAX_CHOICES, isChoicePrincipal } from '../../wallet/address-groups.js'
 import type { Kept, KeptLayout, KeptShape } from '../integrations/kept-list.js'
 import { isRecord } from '../integrations/stored-file.js'
@@ -102,11 +103,9 @@ export function noteOf (kept: Kept): KeptNote {
   return { named: namedBy(item['principal']), code: typeof item['code'] === 'string' ? item['code'] : undefined, readable: readRecord(value) !== undefined }
 }
 
-/** A name for a person to read: what it is cut to, with nothing in it that moves the text around. */
+/** A name for a person to read: one line, cut to what it is drawn as, a character that draws as nothing or as a blank spelled `\u{...}`. */
 export function shown (text: string): string {
-  const plain = text.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '?')
-  const chars = [...plain]
-  return chars.length <= MAX_NAME_CHARS ? plain : `${chars.slice(0, MAX_NAME_CHARS - 3).join('')}...`
+  return drawnLine(text, MAX_NAME_CHARS)
 }
 
 /** The site an item may stand for, as the page lists it. */

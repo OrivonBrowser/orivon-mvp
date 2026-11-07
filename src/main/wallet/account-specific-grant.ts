@@ -19,7 +19,7 @@ import { isRecord, isStoredFileBlocked, mustLeave, readStoredFile } from '../int
 import type { StoreProblem } from '../integrations/stored-file.js'
 import { unknownMembers } from '../integrations/unread-rows.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
-import { ACCOUNT_SPECIFIC_OWED_DROPPED_NOTE, ACCOUNT_SPECIFIC_OWED_FAILED_NOTE, ACCOUNT_SPECIFIC_OWED_FILE, ACCOUNT_SPECIFIC_OWED_NOTE, ACCOUNT_SPECIFIC_OWED_UNPAID_NOTE, ACCOUNT_SPECIFIC_OWED_WORDS, ACCOUNT_SPECIFIC_UNFINISHED_SENTENCE, createAccountSpecificOwed, takes } from './account-specific-owed.js'
+import { ACCOUNT_SPECIFIC_OWED_DETAIL, ACCOUNT_SPECIFIC_OWED_DROPPED_NOTE, ACCOUNT_SPECIFIC_OWED_FAILED_NOTE, ACCOUNT_SPECIFIC_OWED_FILE, ACCOUNT_SPECIFIC_OWED_NOTE, ACCOUNT_SPECIFIC_OWED_UNPAID_NOTE, ACCOUNT_SPECIFIC_OWED_WORDS, ACCOUNT_SPECIFIC_UNFINISHED_SENTENCE, createAccountSpecificOwed, takes } from './account-specific-owed.js'
 import type { Forget, Owed } from './account-specific-owed.js'
 
 /** The load a grant was given on, as the code grants record it: files Orivon checked, or a page it could not check over https or over http. */
@@ -117,6 +117,8 @@ function readGrant (value: unknown): AccountSpecificGrant | undefined {
   if (!text(entryId) || !text(accountId) || !text(label)) return undefined
   if (givenUnder !== undefined && !GRANTED_UNDER.includes(givenUnder)) return undefined
   const at = typeof givenAt === 'number' && Number.isSafeInteger(givenAt) && givenAt >= 0 ? givenAt : undefined
+  // A time that is there and is none this build reads keeps the record unread, as an unknown value of another known member does: it is not read as no time and erased by a save.
+  if (givenAt !== undefined && at === undefined) return undefined
   return { principal, origin, declarationHash, account: { entryId, accountId, label }, duration: 'remembered', ...(givenUnder === undefined ? {} : { givenUnder: givenUnder as GrantedUnder }), ...(at === undefined ? {} : { givenAt: at }) }
 }
 
@@ -145,7 +147,7 @@ export interface AccountSpecificGrantsOptions {
   readonly noteProblem?: (problem: StoreProblem) => void
   /** The clock a grant's time is read from. */
   readonly now?: () => number
-  /** Whether a forget written down spares the grants of `principal`: a record this build cannot read holds it. Judged when the forget is made, not when it was written down. */
+  /** Whether a Delete or Clear data written down spares the grants of `principal`: a record this build cannot read holds it. Judged when the forget is made, not when it was written down; a switch-off and a removal are never spared. */
   readonly keeps?: (principal: string) => boolean
 }
 
@@ -195,7 +197,8 @@ export function createAccountSpecificGrants (filePath: string | null, options: A
     blocked = mustLeave(read) || isStoredFileBlocked(filePath)
     if (read.kind !== 'read') {
       noteStore(WORDS, read, 0, basename(filePath))
-      if (!blocked) dropOwed(read.kind === 'absent' ? 'the file they were to forget from is not there' : 'the file was started over, with a copy of the old one kept')
+      // A file that is not there keeps the list: the grants a file put back later holds are still the ones it was written down for, and the time spares those given since.
+      if (!blocked && read.kind !== 'absent') dropOwed('the file was started over, with a copy of the old one kept')
       return
     }
     const scanned = scanKept(shape, writtenList(read.file['grants'] as unknown[], read.text, 'grants'), unknownMembers(undefined, read.text, FILE_KEYS))
@@ -211,7 +214,7 @@ export function createAccountSpecificGrants (filePath: string | null, options: A
   /** A forget the file being left as it is keeps from being made, written down for the first start that can use it. False when it could not be written down. */
   function oweForget (what: Forget): boolean {
     const written = owed?.owe(what, now()) === true
-    options.noteProblem?.(written ? { summary: ACCOUNT_SPECIFIC_OWED_NOTE, code: 'account-specific-owed', detail: ACCOUNT_SPECIFIC_OWED_FILE } : { summary: ACCOUNT_SPECIFIC_OWED_FAILED_NOTE, code: 'account-specific-owed-failed', detail: ACCOUNT_SPECIFIC_OWED_FILE })
+    options.noteProblem?.(written ? { summary: ACCOUNT_SPECIFIC_OWED_NOTE, code: 'account-specific-owed', detail: ACCOUNT_SPECIFIC_OWED_DETAIL } : { summary: ACCOUNT_SPECIFIC_OWED_FAILED_NOTE, code: 'account-specific-owed-failed', detail: ACCOUNT_SPECIFIC_OWED_FILE })
     return written
   }
 
@@ -228,9 +231,13 @@ export function createAccountSpecificGrants (filePath: string | null, options: A
     if (blocked) oweForget(what)
   }
 
-  /** Makes a forget written down: the grants of what it names given at or before its time go, as do the records of the file this build cannot read that name them, and the file is written at once. */
+  /**
+   * Makes a forget written down: the grants of what it names given at or before its time go, as do the records of the file this build cannot read that name them, and the file is written at once.
+   * Only a Delete and Clear data spare an integration that stays in the browser (`keeps`); a switch-off and a removal are the person's say on that grant or principal, whatever is kept now.
+   */
   function make (what: Owed): void {
-    const spared = (principal: string): boolean => options.keeps?.(principal) === true
+    const sparing = what.kind === 'site' || what.kind === 'every-site'
+    const spared = (principal: string): boolean => sparing && options.keeps?.(principal) === true
     const gone = remove(
       (grant) => (grant.givenAt ?? 0) <= what.at && takes(what, grant.principal, grant.origin) && !spared(grant.principal),
       (principal, origin) => takes(what, principal, origin) && !spared(principal)

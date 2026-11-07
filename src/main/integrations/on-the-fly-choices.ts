@@ -14,7 +14,7 @@ import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
-import { ALL_SITES, ForgetOwed, STILL_OWED_WORDS, UNPAID_REFUSES_CHOICES, createChoicesOwed, noteUnpaid, unfinishedWords } from './choices-owed.js'
+import { ALL_SITES, ForgetOwed, ForgetStuck, STILL_OWED_WORDS, UNPAID_REFUSES_CHOICES, createChoicesOwed, noteUnpaid, unfinishedWords } from './choices-owed.js'
 import type { OwedWords } from './releases-owed.js'
 import { isRecord, isStoredFileBlocked, mustLeave, readStoredFile } from './stored-file.js'
 import type { Log } from './stored-file.js'
@@ -37,7 +37,7 @@ const CHOICE_KEYS: ReadonlySet<string> = new Set(['declarationId', 'declarationH
 const FILE_KEYS: ReadonlySet<string> = new Set(['version', SITES_KEY])
 const STORE = 'on-the-fly-choices'
 const CHOICES_FILE = 'on-the-fly.json'
-const OWED_WORDS: OwedWords = { store: 'on-the-fly-owed', what: 'The forgets owed to the integrations chosen to run on the fly', file: 'on-the-fly-owed.json' }
+const OWED_WORDS: OwedWords = { store: 'on-the-fly-owed', what: 'The forgets owed to the integrations chosen to run on the fly', file: 'on-the-fly-owed.json', storeFile: CHOICES_FILE }
 const WORDS = { area: STORE, what: 'The integrations chosen to run on the fly' } as const
 
 export interface OnTheFlyChoice {
@@ -175,8 +175,8 @@ export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (me
     blocked = mustLeave(read) || isStoredFileBlocked(filePath)
     if (read.kind !== 'read') {
       noteStore(WORDS, read, 0, CHOICES_FILE)
-      // The store starts empty (no file, or bytes that are not JSON, copied): what the forgets owed were to take out is not there, and a choice made from now on is not theirs to take back.
-      const dropped = blocked ? 0 : debts.clear()
+      // Bytes that are not JSON, copied, start the store over: what the forgets owed were to take out is gone, and a choice made from now on is not theirs to take back. A file that is not there keeps them for a file put back; `unfinishedFor` makes them again before a choice for their site is kept.
+      const dropped = blocked || read.kind === 'absent' ? 0 : debts.clear()
       if (dropped > 0) log(`${String(dropped)} forgets owed to the integrations chosen to run on the fly are dropped: the file they were to take choices out of is not there to read`)
       return
     }
@@ -297,7 +297,7 @@ export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (me
       const unfinished = unfinishedFor(choice.origin)
       if (unfinished !== undefined) {
         log('a forget of the choices for this site is not finished, so the choice is not kept')
-        refused?.(unfinishedWords(unfinished))
+        refused?.(unfinishedWords(unfinished, OWED_WORDS))
         return false
       }
       const own = sites.get(choice.origin)
@@ -323,7 +323,7 @@ export function createOnTheFlyChoices (filePath: string | null, logTo: Log = (me
       refuseWhileBlocked(ALL_SITES)
       debts.clear()
       forgetEverySite()
-      if (debts.pending()) throw new Error(STILL_OWED_WORDS)
+      if (debts.pending()) throw new ForgetStuck(STILL_OWED_WORDS)
     },
     sites: () => {
       load()

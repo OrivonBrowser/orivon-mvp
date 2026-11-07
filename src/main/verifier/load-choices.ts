@@ -17,7 +17,7 @@ import type { TableSource } from '../../protocols/resolution/load-order.js'
 import { HELD_TRANSPORTS } from '../../protocols/resolution/walk.js'
 import type { HeldTransport } from '../../protocols/resolution/walk.js'
 import type { HostLoadChoice, LoadChoice } from '../../protocols/verifier-host/protocol.js'
-import { ALL_SITES, ForgetOwed, STILL_OWED_WORDS, UNPAID_REFUSES_CHOICES, createChoicesOwed, noteUnpaid, unfinishedWords } from '../integrations/choices-owed.js'
+import { ALL_SITES, ForgetOwed, ForgetStuck, STILL_OWED_WORDS, UNPAID_REFUSES_CHOICES, createChoicesOwed, noteUnpaid, unfinishedWords } from '../integrations/choices-owed.js'
 import type { ChoicesOwed } from '../integrations/choices-owed.js'
 import type { OwedWords } from '../integrations/releases-owed.js'
 import { NO_KEPT, keepsName, scanKept, writtenMembers } from '../integrations/kept-list.js'
@@ -49,7 +49,7 @@ const ENTRY_KEYS: ReadonlySet<string> = new Set(['from', 'crossCheck', 'confirme
 const FILE_KEYS: ReadonlySet<string> = new Set(['version', SITES_KEY])
 const STORE = 'load-choices'
 const LOAD_CHOICES_FILE = 'load-choices.json'
-const OWED_WORDS: OwedWords = { store: 'load-choices-owed', what: 'The forgets owed to the site load choices', file: 'load-choices-owed.json' }
+const OWED_WORDS: OwedWords = { store: 'load-choices-owed', what: 'The forgets owed to the site load choices', file: 'load-choices-owed.json', storeFile: LOAD_CHOICES_FILE }
 const WORDS = { area: STORE, what: 'The site load choices' } as const
 const GRANTS = 'confirmedGrants'
 
@@ -334,7 +334,7 @@ export class LoadChoicesStore {
   /** Forgets everything remembered, for every site, whatever the file holds under it: what this build cannot read of a site goes with it. Members of the file that name no site stay. Throws when a forget stays owed or the list of them cannot be read: choices are then still refused. */
   forgetAll (): void {
     this.clearEverySite()
-    if (this.owed().pending()) throw new Error(STILL_OWED_WORDS)
+    if (this.owed().pending()) throw new ForgetStuck(STILL_OWED_WORDS)
   }
 
   private clearEverySite (): void {
@@ -399,7 +399,7 @@ export class LoadChoicesStore {
   /** Why a choice for the site is not taken while a forget of its choices is not finished (`ChoicesOwed.unfinished`), or undefined when none is. */
   private unfinishedFor (origin: string): string | undefined {
     const why = this.filePath === null ? undefined : this.owed().unfinished((entry) => entry === ALL_SITES || entry === origin, () => { this.payOwed() })
-    return why === undefined ? undefined : unfinishedWords(why)
+    return why === undefined ? undefined : unfinishedWords(why, OWED_WORDS)
   }
 
   /** Why a choice for the site is not taken, in words the person reads, or undefined when it is: the file is left as it is, or it holds an entry for the site that this build cannot read and a new choice would replace. */
@@ -443,8 +443,8 @@ export class LoadChoicesStore {
     this.blocked = mustLeave(read) || isStoredFileBlocked(this.filePath)
     if (read.kind !== 'read') {
       noteStore(WORDS, read, 0, LOAD_CHOICES_FILE)
-      // The store starts empty: what the forgets owed were to take out is not there, and a choice made from now on is not theirs to take back.
-      const dropped = this.blocked ? 0 : this.owed().clear()
+      // Bytes that are not JSON, copied, start the store over: what the forgets owed were to take out is gone, and a choice made from now on is not theirs to take back. A file that is not there keeps them for a file put back; `unfinishedFor` makes them again before a choice for their site is kept.
+      const dropped = this.blocked || read.kind === 'absent' ? 0 : this.owed().clear()
       if (dropped > 0) this.log(`${String(dropped)} forgets owed to the site load choices are dropped: the file they were to take choices out of is not there to read`)
       return
     }

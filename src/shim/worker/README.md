@@ -229,3 +229,8 @@ its sockets.
 checks the table rule (every node but the root listed exactly once, by a container at a lower
 index) before expanding any node, so a cycle, a shared node or a table past `MAX_NODES` is refused
 `invalid` and never walked.
+
+**A component says what it is doing through `orivon:integration/progress`, and the host takes the line only for the call it is serving.**
+The import's `report(serving, detail, fraction)` never throws and cuts the text to `PROGRESS_TEXT_LENGTH` before posting it to the host;
+[`integration-component-host.ts`](integration-component-host.ts) accepts it from the provider role only, for the call id it is serving
+now, and hands it to that call's context, where the rest of the path is the one a page-hosted integration takes.

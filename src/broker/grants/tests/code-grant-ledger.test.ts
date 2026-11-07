@@ -457,6 +457,32 @@ describe('CodeGrantLedger forgetting', () => {
     expect(ledger.has(SITE, SCORE, 'read')).toBe(false)
   })
 
+  it('integrationPrincipals lists the integrations with a stored file a fresh ledger has not touched, and throws internal when the stored ones cannot be listed', () => {
+    const storage = memoryStorage()
+    ledgerWith(storage).grant(INTEGRATION, SCORE, ['read'], { duration: 'remembered' })
+    ledgerWith(storage).grant(SITE, SCORE, ['read'], { duration: 'remembered' })
+    expect(ledgerWith(storage).integrationPrincipals()).toEqual([INTEGRATION])
+    const refusing = ledgerWith({ ...storage, listPrincipals: () => { throw new Error('EIO') } })
+    expect(() => refusing.integrationPrincipals()).toThrow(expect.objectContaining({ code: 'internal' }))
+  })
+
+  it('integrationPrincipals keeps an integration whose stored grants cannot be read, so a set-aside still frees it', () => {
+    const storage = memoryStorage()
+    ledgerWith(storage).grant(INTEGRATION, SCORE, ['read'], { duration: 'remembered' })
+    const unreadable = ledgerWith({ ...storage, read: () => { throw new Error('EIO') } })
+    expect(unreadable.integrationPrincipals()).toEqual([INTEGRATION])
+    expect(unreadable.granted(INTEGRATION)).toEqual([])
+  })
+
+  it('integrationPrincipals leaves out an integration that holds nothing now and has no file', () => {
+    const ledger = ledgerWith(memoryStorage())
+    ledger.grant(INTEGRATION, SCORE, ['read'], { duration: 'this-time' })
+    ledger.declineFor(INTEGRATION, BTC)
+    expect(ledger.integrationPrincipals()).toEqual([INTEGRATION])
+    ledger.forgetPrincipal(INTEGRATION)
+    expect(ledger.integrationPrincipals()).toEqual([])
+  })
+
   it('leaves everything in memory when the disk refuses the delete, and says internal', () => {
     const storage = { ...memoryStorage(), delete: () => { throw new Error('EACCES') } }
     const ledger = ledgerWith(storage)

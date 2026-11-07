@@ -154,9 +154,17 @@ export async function servedNamesUnder (page: Page, heading: string): Promise<st
 
 /** Presses on the grip of the row named `name`, moves past the drag threshold and on to the upper edge of the row named `onto`; returns before the release. */
 export async function dragBefore (page: Page, name: string, onto: string): Promise<void> {
+  // The page draws its lists again when its first reads land; a drag started before that is dropped with the old rows.
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    let timer = setTimeout(done, 300)
+    const watch = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(done, 300) })
+    function done (): void { watch.disconnect(); resolve() }
+    watch.observe(document.body, { childList: true, subtree: true })
+  }))
   // A list above the rows may push them below the window's fold, where a pointer cannot reach them.
-  await page.locator('.irow', { hasText: name }).scrollIntoViewIfNeeded()
-  await page.locator('.irow', { hasText: onto }).scrollIntoViewIfNeeded()
+  // One evaluation each: a row the page draws again between two steps is found again, never waited on while detached.
+  await page.locator('.irow', { hasText: name }).evaluate((each) => { each.scrollIntoView({ block: 'nearest' }) })
+  await page.locator('.irow', { hasText: onto }).evaluate((each) => { each.scrollIntoView({ block: 'nearest' }) })
   const grip = await page.locator('.irow', { hasText: name }).locator('.drag-grip').boundingBox()
   const target = await page.locator('.irow', { hasText: onto }).boundingBox()
   if (grip === null || target === null) throw new Error('the list is not drawn')

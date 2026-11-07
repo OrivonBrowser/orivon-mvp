@@ -175,10 +175,33 @@ describe('what a payment that could not finish says to a report', () => {
     expect(noted[0]?.summary).toContain('3')
   })
 
+  it('names the file of the store beside the list, so the way out moves both', () => {
+    noteUnpaid({ made: 0, stuck: 0, failed: 1 }, { ...WORDS, storeFile: 'things.json' }, 'It stays.')
+    expect(noted[0]?.detail).toBe('things.json and things-owed.json')
+  })
+
   it('ends with the sentence the store that pays them gives, not one that is about another kind of store', () => {
     noteUnpaid({ made: 0, stuck: 1, failed: 0 }, WORDS, 'A grant they name is taken back at the next start.')
     expect(noted[0]?.summary).toContain('A grant they name is taken back at the next start.')
     expect(noted[0]?.summary).not.toContain('A choice for a site')
+  })
+})
+
+describe('what a list that cannot be used says to a report', () => {
+  const withStore = { ...WORDS, storeFile: 'things.json' }
+
+  it('names the list alone when it was started over, since the store\'s file was not touched', () => {
+    const path = pathIn()
+    writeFileSync(join(path, '..', WORDS.file), '{ not json')
+    createChoicesOwed(path, withStore, () => {}).entries()
+    expect(noted).toEqual([expect.objectContaining({ area: 'things-owed', code: 'set-aside', detail: 'things-owed.json' })])
+  })
+
+  it('names both files when it is left as it is, since the way out moves them together', () => {
+    const path = pathIn()
+    writeFileSync(join(path, '..', WORDS.file), '{"version":9,"origins":[]}')
+    createChoicesOwed(path, withStore, () => {}).entries()
+    expect(noted).toEqual([expect.objectContaining({ area: 'things-owed', code: 'blocked', detail: 'things.json and things-owed.json' })])
   })
 })
 

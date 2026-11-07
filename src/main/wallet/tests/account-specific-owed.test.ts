@@ -6,7 +6,8 @@ import { ForgetOwed } from '../../integrations/choices-owed.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import { createAccountSpecificGrants } from '../account-specific-grant.js'
 import type { AccountSpecificGrant, AccountSpecificGrantsOptions } from '../account-specific-grant.js'
-import { ACCOUNT_SPECIFIC_OWED_FILE, entryOf, forgetOf } from '../account-specific-owed.js'
+import { SUMMARY_CHARS } from '../../diagnostics/problem-notes.js'
+import { ACCOUNT_SPECIFIC_OWED_DROPPED_NOTE, ACCOUNT_SPECIFIC_OWED_FAILED_NOTE, ACCOUNT_SPECIFIC_OWED_FILE, ACCOUNT_SPECIFIC_OWED_NOTE, ACCOUNT_SPECIFIC_OWED_UNPAID_NOTE, entryOf, forgetOf } from '../account-specific-owed.js'
 
 // A Delete, Clear data, switch or removal that meets an Account (specific) grants file this build cannot use is written down beside it and made at the first start that can.
 const SITE = 'https://token-site.eth'
@@ -60,6 +61,19 @@ function refuseWrites (file: string): () => void {
   mkdirSync(stuck)
   return () => { rmSync(stuck, { recursive: true }) }
 }
+
+describe('what the owed list tells a report', () => {
+  it('keeps every summary within what a report shows, so no clause is cut', () => {
+    for (const note of [ACCOUNT_SPECIFIC_OWED_NOTE, ACCOUNT_SPECIFIC_OWED_FAILED_NOTE, ACCOUNT_SPECIFIC_OWED_DROPPED_NOTE, ACCOUNT_SPECIFIC_OWED_UNPAID_NOTE]) expect(note.length).toBeLessThanOrEqual(SUMMARY_CHARS)
+  })
+
+  it('says in the detail of the written-down note that an older version of Orivon still finds the grants', () => {
+    const store = start(seed(NEWER), clock(1000))
+    expect(() => { store.forgetOrigin(SITE) }).toThrow(ForgetOwed)
+    expect(problems).toEqual([expect.objectContaining({ code: 'account-specific-owed', detail: expect.stringContaining('still finds them') })])
+    expect(problems[0]?.detail).toContain(ACCOUNT_SPECIFIC_OWED_FILE)
+  })
+})
 
 describe('a forget of Account (specific) grants while the file cannot be used', () => {
   it('is written down by a Delete, which throws as written down and leaves the file as it is', () => {
@@ -225,6 +239,21 @@ describe('what is written down is made at the first start that can use the file'
     expect(principalsOnDisk(path)).toEqual([FEED])
   })
 
+  it('takes a switch-off and a removal whatever a record it cannot read holds at the start that makes them, and spares only the principals a Delete or Clear data names', () => {
+    const path = seed(NEWER)
+    const first = start(path, clock(1000))
+    first.grant(grant())
+    first.revoke(TOKEN, SITE)
+    first.forgetPrincipal(FEED)
+    readable(path, [grant({ givenAt: 500 }), grant({ principal: FEED, givenAt: 500 })])
+
+    const next = start(path, clock(5000), { keeps: () => true })
+
+    expect(next.all()).toEqual([])
+    expect(principalsOnDisk(path)).toEqual([])
+    expect(owedEntries(path)).toEqual([])
+  })
+
   it('stays written down while the file is still one it cannot use, and takes nothing of what the person did in that run', async () => {
     const path = seed(NEWER)
     expect(() => { start(path, clock(1000)).forgetOrigin(SITE) }).toThrow(ForgetOwed)
@@ -252,20 +281,37 @@ describe('what is written down is made at the first start that can use the file'
   })
 })
 
-describe('what is written down is dropped when what it was to take out is not there', () => {
-  it('has no file to forget from at a start, so a grant given since stays and the report says what was dropped', async () => {
+describe('what is written down is dropped only when the file it was to take out of is started over', () => {
+  it('stays written down at a start that finds no file, so a readable file put back later still has the forget made', async () => {
     const path = seed(NEWER)
     expect(() => { start(path, clock(1000)).forgetOrigin(SITE) }).toThrow(ForgetOwed)
     rmSync(path)
 
     const empty = start(path, clock(2000))
     expect(empty.all()).toEqual([])
+    expect(owedEntries(path)).toEqual([`site @1000 ${SITE}`])
+    expect(problems.map((problem) => problem.code)).not.toContain('account-specific-owed-dropped')
+
+    readable(path, [grant({ givenAt: 500 }), grant({ principal: FEED, givenAt: 1500 })])
+    const back = start(path, clock(3000))
+
+    expect(back.all().map((each) => each.principal)).toEqual([FEED])
+    expect(principalsOnDisk(path)).toEqual([FEED])
     expect(owedEntries(path)).toEqual([])
-    expect(problems.map((problem) => problem.code)).toContain('account-specific-owed-dropped')
+  })
+
+  it('has no file to forget from at a start, so a grant given since stays once the file is read', async () => {
+    const path = seed(NEWER)
+    expect(() => { start(path, clock(1000)).forgetOrigin(SITE) }).toThrow(ForgetOwed)
+    rmSync(path)
+
+    const empty = start(path, clock(2000))
+    expect(empty.all()).toEqual([])
     empty.grant(grant())
     await empty.flush()
 
     expect(start(path, clock(3000)).all().map((each) => each.principal)).toEqual([TOKEN])
+    expect(owedEntries(path)).toEqual([])
   })
 
   it('starts over bytes that are not JSON once their copy is kept, so a grant given since stays', async () => {
@@ -288,7 +334,7 @@ describe('what is written down is dropped when what it was to take out is not th
   it('stays on the list when it could not be taken off, and says so', () => {
     const path = seed(NEWER)
     expect(() => { start(path, clock(1000)).forgetOrigin(SITE) }).toThrow(ForgetOwed)
-    rmSync(path)
+    writeFileSync(path, '{ not json')
     refuseWrites(owedPath(path))
 
     start(path, clock(2000)).all()
@@ -297,11 +343,11 @@ describe('what is written down is dropped when what it was to take out is not th
     expect(problems.map((problem) => problem.code)).toContain('account-specific-owed-unpaid')
   })
 
-  it('is told as some it cannot count, when the list cannot be read at the start that finds no file', () => {
+  it('is told as some it cannot count, when the list cannot be read at the start that starts the file over', () => {
     const path = seed(NEWER)
     expect(() => { start(path, clock(1000)).forgetOrigin(SITE) }).toThrow(ForgetOwed)
     writeFileSync(owedPath(path), '{"version":2,"origins":[]}')
-    rmSync(path)
+    writeFileSync(path, '{ not json')
 
     start(path, clock(2000)).all()
 
@@ -324,13 +370,27 @@ describe('the time a grant was given at', () => {
     expect(start(path, time).all().map((each) => each.givenAt)).toEqual([1000, 5])
   })
 
-  it('is none for a record that says none or says one that is not a time, which is older than any forget and still a grant', () => {
+  it('is none for a record that says none, which is older than any forget and still a grant', () => {
     const path = seed('{"version":1,"grants":[]}')
-    writeFileSync(path, `{"version":1,"grants":[${textOf(grant())},${textOf(grant({ principal: FEED })).replace(/}$/, ',"givenAt":"soon"}')}]}`)
+    writeFileSync(path, `{"version":1,"grants":[${textOf(grant())}]}`)
 
-    const store = start(path, clock(1000))
+    expect(start(path, clock(1000)).all().map((each) => [each.principal, each.givenAt])).toEqual([[TOKEN, undefined]])
+  })
 
-    expect(store.all().map((each) => [each.principal, each.givenAt])).toEqual([[TOKEN, undefined], [FEED, undefined]])
+  it('keeps a record unread when it says a time that is not a safe integer, and a save does not erase it', async () => {
+    for (const bad of ['"soon"', '-5', '1.5', 'null', '9007199254740993']) {
+      const path = seed('{"version":1,"grants":[]}')
+      const odd = textOf(grant({ principal: FEED })).replace(/}$/, `,"givenAt":${bad}}`)
+      writeFileSync(path, `{"version":1,"grants":[${textOf(grant())},${odd}]}`)
+
+      const store = start(path, clock(1000))
+      expect(store.all().map((each) => each.principal)).toEqual([TOKEN])
+      store.grant(grant({ principal: ELSEWHERE, origin: OTHER }))
+      await store.flush()
+
+      expect(readFileSync(path, 'utf8')).toContain(`"givenAt":${bad}`)
+      expect(start(path, clock(2000)).all().map((each) => each.principal)).toEqual([TOKEN, ELSEWHERE])
+    }
   })
 })
 

@@ -55,6 +55,16 @@ describe('the facts of a decoder line written as sentences', () => {
     expect(facts.rows.every((row) => row.value.length <= 200)).toBe(true)
     expect([facts.headline, ...facts.rows.map((row) => row.value)].join(' ')).toBe(text)
   })
+
+  it('never cuts through the spelling of a character that draws as blank space, so no row starts or ends inside one', () => {
+    const spelled = '\\u{2800}'
+    for (let lead = 0; lead < 12; lead += 1) {
+      const facts = factsFromLine(`Sign a note (kind 1). Text: "${'x'.repeat(lead)}${spelled.repeat(60)}".`, 'sentences')
+      const rows = facts.rows.map((row) => row.value)
+      expect(rows.length, String(lead)).toBeGreaterThan(1)
+      for (const row of rows) expect(row.replaceAll(spelled, ''), String(lead)).not.toMatch(/(^[0-9a-f]*\}|\\(u(\{[0-9a-f]*)?)?$)/)
+    }
+  })
 })
 
 describe('warnings of the screening', () => {

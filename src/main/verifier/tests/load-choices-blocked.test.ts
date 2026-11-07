@@ -89,14 +89,11 @@ describe('a store whose file is left as it is', () => {
     expect(open(file).get(SITE)).toEqual({ crossCheck: false })
   })
 
-  it.each([
-    ['is moved away', (file: string) => { rmSync(file) }],
-    ['holds bytes that are not JSON, which the store starts over once they are copied', (file: string) => { writeFileSync(file, '{ not json') }]
-  ])('drops the forgets it owes at a start that finds the file read-free (the file %s), so a choice made since is not taken back at the next', async (_what, mend) => {
+  it('drops the forgets it owes at a start that finds bytes that are not JSON, which the store starts over once they are copied, so a choice made since is not taken back at the next', async () => {
     const file = seeded(NEWER)
     expect(() => { open(file).forget(SITE) }).toThrow()
     expect(() => { open(file).forgetAll() }).toThrow()
-    mend(file)
+    writeFileSync(file, '{ not json')
     const lines: string[] = []
     const second = new LoadChoicesStore(file, undefined, (line) => { lines.push(line) })
     expect(second.setFrom(SITE, 'swarm-node')).toBe(true)
@@ -107,10 +104,36 @@ describe('a store whose file is left as it is', () => {
     expect(lines.join('\n')).toContain('dropped')
   })
 
-  it('does not say the forgets it owes were dropped when the list of them could not be written, and keeps them on it', () => {
+  it('keeps the forgets it owes at a start that finds no file, and makes them at the start that reads a file put back', () => {
+    const file = seeded(NEWER)
+    expect(() => { open(file).forget(SITE) }).toThrow()
+    expect(() => { open(file).forgetAll() }).toThrow()
+    rmSync(file)
+    expect(open(file).get(SITE)).toEqual({ crossCheck: false })
+    expect(JSON.parse(textOf(owedOf(file)))).toEqual({ version: 1, origins: [SITE, '*'] })
+    writeFileSync(file, READABLE)
+    const next = open(file)
+    expect(next.get(SITE)).toEqual({ crossCheck: false })
+    expect(next.get(OTHER)).toEqual({ crossCheck: false })
+    expect(JSON.parse(textOf(file))).toEqual({ version: 1, sites: {} })
+    expect(JSON.parse(textOf(owedOf(file)))).toEqual({ version: 1, origins: [] })
+  })
+
+  it('makes the forget again before a choice is kept at a start that finds no file, so the choice made since is not taken back at the next', async () => {
     const file = seeded(NEWER)
     expect(() => { open(file).forget(SITE) }).toThrow()
     rmSync(file)
+    const second = open(file)
+    expect(second.setFrom(SITE, 'swarm-node')).toBe(true)
+    await second.flush()
+    expect(open(file).get(SITE)).toEqual({ from: 'swarm-node', crossCheck: false })
+    expect(JSON.parse(textOf(owedOf(file)))).toEqual({ version: 1, origins: [] })
+  })
+
+  it('does not say the forgets it owes were dropped when the list of them could not be written, and keeps them on it', () => {
+    const file = seeded(NEWER)
+    expect(() => { open(file).forget(SITE) }).toThrow()
+    writeFileSync(file, '{ not json')
     const stuck = `${owedOf(file)}.${String(process.pid)}.tmp`
     mkdirSync(stuck)
     const lines: string[] = []
@@ -135,7 +158,7 @@ describe('a store whose file is left as it is', () => {
     expect(second.get(SITE)).toEqual({ crossCheck: false })
 
     expect(lines.join('\n')).toContain('could not be taken off the list')
-    expect(noted).toContainEqual(expect.objectContaining({ area: 'load-choices-owed', code: 'owed-unpaid' }))
+    expect(noted).toContainEqual(expect.objectContaining({ area: 'load-choices-owed', code: 'owed-unpaid', detail: 'load-choices.json and load-choices-owed.json' }))
     expect(second.refusalOf(SITE)).toContain('could not be finished')
     expect(second.setFrom(SITE, 'swarm-node')).toBe(false)
     expect(second.setCrossCheck(SITE, true)).toBe(false)
@@ -157,12 +180,13 @@ describe('a store whose file is left as it is', () => {
     const store = open(file)
 
     expect(store.refusalOf(SITE)).toContain('could not be read')
+    expect(noted).toContainEqual(expect.objectContaining({ area: 'load-choices-owed', code: 'blocked', detail: 'load-choices.json and load-choices-owed.json' }))
     expect(store.setFrom(SITE, 'swarm-node')).toBe(false)
     expect(store.get(SITE)).toEqual({ from: 'https', crossCheck: true })
   })
 
-  it('tells the person how to get out of a refusal that lasts: restart, and the report names the file to move', () => {
-    const restart = 'Restart Orivon; if this stays, orivon://report names the file to move out of your profile folder.'
+  it('tells the person how to get out of a refusal that lasts: restart, and move both the file of the choices and the list of forgets', () => {
+    const restart = 'Restart Orivon; if this stays, move both load-choices.json and load-choices-owed.json out of your profile folder.'
     const unread = seeded(READABLE)
     writeFileSync(owedOf(unread), '{"version":2,"origins":[]}')
     expect(open(unread).refusalOf(SITE)).toContain(restart)

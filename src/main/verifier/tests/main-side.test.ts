@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createServer } from 'node:net'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
-import { ACCEPT, CHROMIUM_VERDICT, REJECT, refusalNote, verifierCertificateVerdict } from '../certificate-check.js'
+import { ACCEPT, CHROMIUM_VERDICT, REJECT, refusalNote, unroutedRefusalNote, verifierCertificateVerdict } from '../certificate-check.js'
 import { loopbackPort } from '../loopback-port.js'
 import { composeResolverRules } from '../resolver-rules.js'
 
@@ -65,6 +65,18 @@ describe('refusalNote', () => {
   it('says when no verifier certificate was known yet', () => {
     expect(refusalNote('app.eth', 'sha256/AAAABBBBCCCCDDDDEEEE=', undefined, 'asleep'))
       .toBe('[verifier] refused certificate AAAABBBBCCCCDDDD for app.eth: no verifier certificate was known (host asleep)')
+  })
+})
+
+describe('unroutedRefusalNote', () => {
+  it('says a claimed namespace was not mapped at launch and opens after a restart', () => {
+    expect(unroutedRefusalNote('id.orv', 'sha256/AAAABBBBCCCCDDDDEEEEFFFF='))
+      .toBe('[verifier] refused certificate AAAABBBBCCCCDDDD for id.orv: its namespace is claimed by an installed resolver but was not mapped at launch, so it reaches DNS and not the verifier, and opens after a restart')
+  })
+
+  it('says a name with a trailing dot is not mapped, whatever its namespace', () => {
+    expect(unroutedRefusalNote('vitalik.eth.', 'sha256/AAAABBBBCCCCDDDDEEEEFFFF='))
+      .toBe('[verifier] refused certificate AAAABBBBCCCCDDDD for vitalik.eth.: a name written with a trailing dot is not mapped, so it reaches DNS and not the verifier')
   })
 })
 

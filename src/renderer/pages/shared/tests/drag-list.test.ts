@@ -153,6 +153,43 @@ describe('dragging the rows of a list', () => {
     expect(ended).toBe(3)
   })
 
+  it('tells the host a press on the handle began and, once, that it ended, whether it became a drag, was released unmoved, or was lost', () => {
+    const calls: string[] = []
+    installListDrag({ ...host, onGrab: () => { calls.push('grab') }, onStart: () => { calls.push('start') }, onEnd: () => { calls.push('end') }, onLetGo: () => { calls.push('letgo') } })
+    press(rows[0]!, 'cell')
+    win.fire('pointerup')
+    expect(calls).toEqual([])
+
+    press(rows[0]!)
+    expect(calls).toEqual(['grab'])
+    move(11, 6)
+    win.fire('pointerup')
+    expect(calls).toEqual(['grab', 'letgo'])
+
+    calls.length = 0
+    dragFrom(rows[0]!)
+    win.fire('pointerup')
+    expect(calls).toEqual(['grab', 'start', 'end', 'letgo'])
+
+    calls.length = 0
+    press(rows[0]!)
+    win.fire('blur')
+    win.fire('pointerup')
+    press(rows[0]!)
+    win.fire('pointercancel')
+    press(rows[0]!)
+    move(10, 6, 0)
+    expect(calls).toEqual(['grab', 'letgo', 'grab', 'letgo', 'grab', 'letgo'])
+  })
+
+  it('tells the host a press ended when the list is taken away while it is held', () => {
+    const calls: string[] = []
+    const uninstall = installListDrag({ ...host, onGrab: () => { calls.push('grab') }, onLetGo: () => { calls.push('letgo') } })
+    press(rows[0]!)
+    uninstall()
+    expect(calls).toEqual(['grab', 'letgo'])
+  })
+
   it('does not drop inside a folder that canEnter refuses', () => {
     installListDrag({ ...host, canEnter: () => false })
     dragFrom(rows[0]!)

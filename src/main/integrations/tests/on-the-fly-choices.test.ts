@@ -471,15 +471,12 @@ describe('a choice this build cannot read', () => {
       expect(JSON.parse(readFileSync(owedPath, 'utf8'))).toEqual({ version: 1, origins: [] })
     })
 
-    it.each([
-      ['is moved away', (path: string) => { rmSync(path) }],
-      ['holds bytes that are not JSON, which the store starts over once they are copied', (path: string) => { writeFileSync(path, '{ not json') }]
-    ])('drops the forgets it owes at a start that finds the file read-free (the file %s), so a choice made since is not taken back at the next', async (_what, mend) => {
+    it('drops the forgets it owes at a start that finds bytes that are not JSON, which the store starts over once they are copied, so a choice made since is not taken back at the next', async () => {
       const path = seed(`{"version":2,"sites":{"${SITE}":[${JSON.stringify(stored('a'))}]}}`)
       const log: string[] = []
       expect(() => { createOnTheFlyChoices(path, () => {}).forget(SITE, 'a') }).toThrow('written down')
       expect(() => { createOnTheFlyChoices(path, () => {}).forgetAll() }).toThrow('written down')
-      mend(path)
+      writeFileSync(path, '{ not json')
       const second = createOnTheFlyChoices(path, lines(log))
       expect(second.put(choice('b'))).toBe(true)
       await second.flush()
@@ -489,10 +486,35 @@ describe('a choice this build cannot read', () => {
       expect(log.join('\n')).toContain('dropped')
     })
 
+    it('keeps the forgets it owes at a start that finds no file, and makes them at the start that reads a file put back', () => {
+      const path = seed(`{"version":2,"sites":{"${SITE}":[${JSON.stringify(stored('a'))}]}}`)
+      const owedPath = join(dirname(path), 'on-the-fly-owed.json')
+      expect(() => { createOnTheFlyChoices(path, () => {}).forget(SITE, 'a') }).toThrow('written down')
+      expect(() => { createOnTheFlyChoices(path, () => {}).forgetAll() }).toThrow('written down')
+      rmSync(path)
+      expect(createOnTheFlyChoices(path, () => {}).sites()).toEqual([])
+      expect(JSON.parse(readFileSync(owedPath, 'utf8'))).toEqual({ version: 1, origins: [`${SITE} a`, '*'] })
+      writeFileSync(path, `{"version":1,"sites":{"${SITE}":[${JSON.stringify(stored('a'))},${JSON.stringify(stored('b'))}]}}`)
+      expect(createOnTheFlyChoices(path, () => {}).sites()).toEqual([])
+      expect(readFileSync(path, 'utf8')).toBe('{"version":1,"sites":{}}')
+      expect(JSON.parse(readFileSync(owedPath, 'utf8'))).toEqual({ version: 1, origins: [] })
+    })
+
+    it('makes the forget again before a choice is kept at a start that finds no file, so the choice made since is not taken back at the next', async () => {
+      const path = seed(`{"version":2,"sites":{"${SITE}":[${JSON.stringify(stored('a'))}]}}`)
+      expect(() => { createOnTheFlyChoices(path, () => {}).forget(SITE, 'a') }).toThrow('written down')
+      rmSync(path)
+      const second = createOnTheFlyChoices(path, () => {})
+      expect(second.put(choice('b'))).toBe(true)
+      await second.flush()
+      expect(createOnTheFlyChoices(path, () => {}).ofSite(SITE).map((each) => each.declarationId)).toEqual(['b'])
+      expect(JSON.parse(readFileSync(join(dirname(path), 'on-the-fly-owed.json'), 'utf8'))).toEqual({ version: 1, origins: [] })
+    })
+
     it('does not say the forgets it owes were dropped when the list of them could not be written, and keeps them on it', () => {
       const path = seed(`{"version":2,"sites":{}}`)
       expect(() => { createOnTheFlyChoices(path, () => {}).forget(SITE, 'a') }).toThrow('written down')
-      rmSync(path)
+      writeFileSync(path, '{ not json')
       const owedPath = join(dirname(path), 'on-the-fly-owed.json')
       const stuck = `${owedPath}.${String(process.pid)}.tmp`
       mkdirSync(stuck)
@@ -520,7 +542,7 @@ describe('a choice this build cannot read', () => {
       expect(store.ofSite(SITE).map((each) => each.declarationId)).toEqual(['b'])
 
       expect(log.join('\n')).toContain('could not be taken off the list')
-      expect(noted).toContainEqual(expect.objectContaining({ area: 'on-the-fly-owed', code: 'owed-unpaid' }))
+      expect(noted).toContainEqual(expect.objectContaining({ area: 'on-the-fly-owed', code: 'owed-unpaid', detail: 'on-the-fly.json and on-the-fly-owed.json' }))
       expect(store.put(choice('a'))).toBe(false)
       expect(store.put(choice('c', { origin: other }))).toBe(true)
       expect(JSON.parse(readFileSync(owedPath, 'utf8'))).toEqual({ version: 1, origins: [`${SITE} a`] })
@@ -543,7 +565,7 @@ describe('a choice this build cannot read', () => {
     })
 
     it('says why a choice was not kept to whoever asked, and how to get out of a refusal that lasts', () => {
-      const restart = 'Restart Orivon; if this stays, orivon://report names the file to move out of your profile folder.'
+      const restart = 'Restart Orivon; if this stays, move both on-the-fly.json and on-the-fly-owed.json out of your profile folder.'
       const reasons = (store: ReturnType<typeof createOnTheFlyChoices>, extra: Partial<OnTheFlyChoice> = {}): string[] => {
         const said: string[] = []
         expect(store.put(choice('z', extra), (why) => { said.push(why) })).toBe(false)

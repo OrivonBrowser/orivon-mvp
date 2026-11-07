@@ -68,10 +68,28 @@ argument of a function in the table, and an address word has no bits above 160. 
 ERC-721 share the selectors of `transferFrom` and `approve`, so at a contract the table does not know the one warning says
 the amount is in the smallest unit or, if it is an NFT collection, the number of the token the call moves or hands over (the number is not repeated, so the security rows stay on the line); a `transferFrom` there is rated severe. An approval of a pinned token is rated by its spender alone, as typed data is.
 
-**Text from a request is never shown raw.** A control or format character, a line or paragraph separator, a quote and a bar are
-spelled out or escaped (`\u{a}`, `\u{202e}`, `\"`, `\|`), and every value is cut to a length, so a message cannot fake a row, a
-warning or the browser's own line. The registry refuses a line over 500 characters or with such a character, and the decoder keeps
-to both.
+**Text from a request is never shown raw.** A control or format character, a line or paragraph separator, a character that draws as
+nothing or as a blank (the default-ignorable ones, among them the variation selectors and the Hangul fillers, the Braille blank, and private-use
+and unassigned code points; the one list is `../../standards/decoders/hidden-characters.ts`, which the Nostr and Bitcoin decoders and the confirmation sheet's cleaning read too), a quote and a bar are spelled out or escaped (`\u{a}`, `\u{202e}`, `\u{3164}`, `\"`, `\|`), and every value is cut to a
+length, so a message cannot fake a row, a warning or the browser's own line, or pad itself out of sight. White space is not spelled: the sheet
+draws a run of it as one space. The registry refuses a line over 500 characters or with such a character, and the decoder keeps
+to both, except for a sign-in.
+
+**A sign-in shows every part of what it signs, whole.** `eth-siwe.ts` writes a row for the site, the account, the network, the URI the
+signature is for, the expiry, the time it becomes valid, the request id, the statement and each resource (one to a row, numbered when there are several), and the
+sheet draws them in the request's own box, where a long statement wraps and the rows scroll under the headline and the pill. Every part
+is shown whole: its bound (`SIGN_IN_BOUNDS`) is `MAX_DRAWN`, five characters for each byte of the longest message a wallet signs
+(`MAX_MESSAGE_BYTES`), so no message it accepts reaches it, and a sign-in is a fact-by-fact reading whose line may run to `MAX_SIGN_IN_LINE`,
+which the registry takes for `eth-0-1` alone. A byte draws as five characters at the most (a tab or a carriage return, the only controls a
+readable sign-in may hold). A part past the bound (only a caller that skipped the message cap sends one) is cut with the cut
+shown, the sheet says part of it is too long to show in full, and the request is rated Severe. A statement longer than `LONG_STATEMENT` (500)
+characters as the sheet draws them (a spelled character counts as its spelling, a run of white space as one space) gets a chip that names its
+length and asks to read it to the end, and `sign-screening.ts` rates the sign-in High, so Sign takes two presses: the length is the way to push
+the clause that matters out of sight, and no cue that depends on glyphs would show it. The nonce, issue time and version are not
+listed: they say nothing a person decides on. A URI that is on no site the message names (another host or port, anything but an
+http or https address with `//` after the scheme, or one that carries white space or a backslash, which a browser and a server read as two
+hosts) draws a warning, and `sign-screening.ts` rates it High as it does a message written for another site, from the same test
+(`signInUriIsOnDomain`); an address on the asking host in another scheme than the site's is rated High with a warning of its own.
 
 **The network is read at most five times, and never trusted for the chain.** `prepare` reads the chain, then the nonce, the gas
 estimate and the fees as the page left them open. A page naming another chain than the browser's is refused rather than signed

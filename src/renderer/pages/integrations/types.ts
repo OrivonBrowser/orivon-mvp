@@ -89,6 +89,8 @@ export interface IntegrationGroup {
   readonly servedBy: readonly ServingRow[]
   readonly canGoBack: boolean
   readonly backWords: 'Back to built-in' | 'Ask each time'
+  /** The id of the row this group keeps first whatever the person does: it has no grip, and no row can be placed above it. Absent for a group that pins none. */
+  readonly pinnedFirst?: string
 }
 
 /** The place a record type no source gathers yet holds in the load order; none of a group's rows. */
@@ -211,6 +213,11 @@ export interface PageContext {
   repaint: () => void
   /** Holds redraws that arrive from elsewhere while the person is dragging; returns the release. */
   holdRedraws: () => () => void
+  /**
+   * Whether this draw is for a change main announced: a row made from the same words as in the last draw keeps its element, so a
+   * gesture on it is not cut. Any other draw (a place, a command's answer, an armed button) makes every row again.
+   */
+  readonly keepRows: boolean
   /** Says something to a screen reader. */
   announce: (words: string) => void
   /** The words for the last thing main refused, shown above the list. */
