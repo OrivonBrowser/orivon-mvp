@@ -83,7 +83,10 @@ export class BodyHost {
       replace: (rest) => { move(rest, this.address.replace) },
       scrollToTop: () => {
         if (!alive()) return
+        // The column scrolls in a wide window and the frame holds it in a narrow one; the other is already at 0.
         this.content.scrollTop = 0
+        const frame = this.content.parentElement
+        if (frame !== null) frame.scrollTop = 0
       },
       showSection: (target, rest = '') => { if (alive()) this.onShowSection(target, rest) },
       places: (places) => {

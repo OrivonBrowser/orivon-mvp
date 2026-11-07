@@ -6,6 +6,7 @@ import { listedSections } from '../settings/sections/index.js'
 
 class FakeContent {
   scrollTop = 40
+  parentElement: { scrollTop: number } | null = { scrollTop: 0 }
   kids: unknown[] = []
   replaced = 0
   get firstChild (): unknown { return this.kids[0] ?? null }
@@ -189,6 +190,15 @@ describe('the places of a section body', () => {
     navs['places']?.scrollToTop()
     expect(content.scrollTop).toBe(0)
     expect(scrollTo).not.toHaveBeenCalled()
+  })
+
+  it('scrolls the frame to the top when the frame is what scrolls, in a narrow window', () => {
+    const { host, bodyOf, navs, content } = setup()
+    content.scrollTop = 0
+    content.parentElement = { scrollTop: 90 }
+    host.show(bodyOf('places'))
+    navs['places']?.scrollToTop()
+    expect(content.parentElement.scrollTop).toBe(0)
   })
 
   it('shows another section of Settings through the page, and not once its own section is left', () => {

@@ -113,3 +113,45 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS)
 }
+
+it('a narrow window zoomed to 300% and to 400% scrolls the page as one, strip included, and reaches the last row', async () => {
+  const desk: Integration = { type: 'network-node', id: 'desk', name: 'Price desk', codes: [CODE], background: true, uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'Reads balances to price things' }] }
+  const { app, chrome } = await launchShell({
+    scheme: 'light',
+    seedProfile: (dir: string) => {
+      seedInstalled(dir, [installedRow(desk, CODE)], [], ALL_BUILT_INS)
+      seedGrant(dir, desk, { grants: [{ id: 'network-node', risk: 5, optional: false, on: true }], uses: [], conformance: { passed: 1, answered: 1, ran: 1, skipped: 0, failed: [], at: Date.UTC(2026, 9, 3) } })
+    }
+  })
+  try {
+    await runPhase('zoomed narrow window of the page of an installed integration', async (check) => {
+      await describeBuiltIns(app, ALL_BUILT_INS)
+      const page = await openIntegrations(app, chrome, entryPath(`${SITE}#desk`))
+      await page.waitForSelector('#section-actions')
+      for (const factor of [3, 4]) {
+        await app.evaluate(({ webContents }, zoom) => {
+          for (const contents of webContents.getAllWebContents()) if (contents.getURL().startsWith('orivon://settings')) contents.setZoomFactor(zoom)
+        }, factor)
+        await page.waitForFunction(() => window.innerWidth <= 760)
+        const read = await page.evaluate(async () => {
+          const frame = document.querySelector('.layout') as HTMLElement
+          const column = document.querySelector('.content') as HTMLElement
+          frame.scrollTop = frame.scrollHeight
+          await new Promise((resolve) => requestAnimationFrame(resolve))
+          const last = (document.querySelector('#section-actions') as HTMLElement).getBoundingClientRect()
+          return {
+            narrow: window.innerWidth <= 760,
+            frameScrolls: frame.scrollHeight > frame.clientHeight,
+            columnScrolls: column.scrollHeight > column.clientHeight + 1,
+            documentScrolls: (document.scrollingElement?.scrollHeight ?? 0) > window.innerHeight,
+            lastRowVisible: last.bottom <= window.innerHeight + 1
+          }
+        })
+        check(`at ${factor * 100}% the window is narrow and the frame is the one scroller, the strip with it`, read.narrow && read.frameScrolls && !read.columnScrolls && !read.documentScrolls, JSON.stringify(read))
+        check(`at ${factor * 100}% the last section can be scrolled into view`, read.lastRowVisible, JSON.stringify(read))
+      }
+    })
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
