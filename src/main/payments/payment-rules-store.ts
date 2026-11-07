@@ -160,13 +160,13 @@ interface Opened {
   readonly top: string
 }
 
-/** What the file `text` holds, once it is known to be a version 1 file whose `rules` is an object or is missing. */
+/** What the file `text` holds, once `judge` has seen it is a version 1 file whose `rules` is an object. */
 function openRules (file: Readonly<Record<string, unknown>>, text: string): Opened {
   const lists = emptyLists()
   const layouts = noLayouts()
   const junk = new Map<PaymentType, string>()
   const rest = new Map<string, string>()
-  const stored = isRecord(file['rules']) ? file['rules'] : {}
+  const stored = file['rules'] as Readonly<Record<string, unknown>>
   const own = rawMembers(text)?.findLast((member) => member.key === 'rules')
   const inside = own === undefined ? [] : rawMembers(memberValueText(own.member)) ?? []
   for (const { key, member } of inside) {

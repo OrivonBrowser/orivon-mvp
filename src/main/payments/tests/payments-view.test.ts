@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ALLOWANCE_SENT_FAILURE, NOT_SENT_FAILURE } from '../executors/executor.js'
-import { feeAssetWords, ifItStopsWords, LOCKUP_DISMISS_RISK, MAX_UNREADABLE_SHOWN, nowWords, paymentsViewOf, PAYMENTS_FILE_WORDS, PAYMENTS_FOREIGN_WORDS, reasonWords, ROOM_PAYMENT_IF_IT_STOPS, ROOM_PAYMENT_WORDS, SEND_DISMISS_RISK, stopWords, SWAP_NOT_FOUND_WORDS, SWAPS_BLOCKED_NOTE, SWAPS_FOREIGN_WORDS, SWAPS_WAIT_WORDS, swapInCopyWords, UNREAD_PAYMENT_IF_IT_STOPS, UNREAD_PAYMENT_WORDS, WATCH_DISMISS_RISK } from '../payments-view.js'
+import { feeAssetWords, ifItStopsWords, LOCKUP_DISMISS_RISK, MAX_UNREADABLE_SHOWN, nowWords, paymentsViewOf, PAYMENTS_FILE_WORDS, PAYMENTS_FOREIGN_WORDS, reasonWords, ROOM_PAYMENT_IF_IT_STOPS, ROOM_PAYMENT_WORDS, SEND_DISMISS_RISK, stopWords, SWAP_LOST_WORDS, SWAP_NOT_FOUND_WORDS, SWAPS_BLOCKED_NOTE, SWAPS_FOREIGN_WORDS, SWAPS_WAIT_WORDS, swapInCopyWords, UNREAD_PAYMENT_IF_IT_STOPS, UNREAD_PAYMENT_WORDS, WATCH_DISMISS_RISK } from '../payments-view.js'
 import type { StopReason } from '../in-progress-model.js'
 import type { ParkReason } from '../payments-view.js'
 import { IN_PROGRESS_ASIDE_WORDS } from '../in-progress-store.js'
@@ -114,8 +114,14 @@ describe('the words of a payment in progress', () => {
   it('says a refund waits for a swap that may be in the copy of the swaps file that was set aside, and names the copy', () => {
     const due = paymentOf({ legs: [storedLeg({ state: 'refund-pending', held: heldOf({ phase: 'refund-pending', refundAfterBlock: 870_123 }) })] })
     const item = paymentsViewOf([due], { ...none, swapInCopy: new Set([ID]), asideSwaps: ['boltz-swaps.json.unreadable-0', 'boltz-swaps.json.unreadable-1'] }).items[0]
-    expect(item).toMatchObject({ status: 'waiting', now: swapInCopyWords('boltz-swaps.json.unreadable-1'), actions: [] })
+    expect(item).toMatchObject({ status: 'waiting', now: swapInCopyWords('boltz-swaps.json.unreadable-1', true, 2), actions: [] })
     expect(item?.now).toContain('boltz-swaps.json.unreadable-1')
+  })
+
+  it('says to keep every copy of the swaps file when more than one is kept, since the swap may be in an older one, and to keep that copy when there is one', () => {
+    expect(swapInCopyWords('boltz-swaps.json.unreadable-2', true, 2)).toMatch(/copies of that file are kept beside it, the latest as boltz-swaps\.json\.unreadable-2\. Keep every copy: the swap may be in any of them/)
+    expect(swapInCopyWords('boltz-swaps.json.unreadable-2', false, 2)).toContain('Keep every copy')
+    expect(swapInCopyWords('boltz-swaps.json.unreadable-2')).toMatch(/a copy of that file is kept beside it as boltz-swaps\.json\.unreadable-2\. Keep that copy: the swap may be in it/)
   })
 
   it('names the copy of a swaps file that is left where it is in the row of that file only, since the copies row says what the file no longer holds', () => {
@@ -134,8 +140,8 @@ describe('the words of a payment in progress', () => {
 
   it('says, wherever a copy is to be put back under the name of its file, to rename the file that is there now first and keep both', () => {
     const due = paymentOf({ legs: [storedLeg({ state: 'refund-pending', held: heldOf({ phase: 'refund-pending', refundAfterBlock: 870_123 }) })] })
-    const swaps = /rename the boltz-swaps\.json that is there now \(it holds the swaps made since\) to another name first, so both are kept, then put the copy back as boltz-swaps\.json/
-    const payments = /rename the in-progress\.json that is there now \(it holds the payments made since\) to another name first, so both are kept, then put the copy back as (?:payments\/)?in-progress\.json/
+    const swaps = /rename the boltz-swaps\.json that is there now \(it holds the swaps made since\) to a name that starts with boltz-swaps\.json\.unreadable- \(such as boltz-swaps\.json\.unreadable-mine\) first, so both are kept and listed, then put the copy back as boltz-swaps\.json/
+    const payments = /rename the in-progress\.json that is there now \(it holds the payments made since\) to a name that starts with in-progress\.json\.unreadable- \(such as in-progress\.json\.unreadable-mine\) first, so both are kept and listed, then put the copy back as (?:payments\/)?in-progress\.json/
     expect(swapInCopyWords('boltz-swaps.json.unreadable-1')).toMatch(swaps)
     expect(paymentsViewOf([], { ...none, asideSwaps: ['boltz-swaps.json.unreadable-1'] }).items[0]?.ifItStops).toMatch(swaps)
     expect(paymentsViewOf([due], { ...none, swapsBlocked: true, swapsCanSetAside: true }).items.find((item) => item.id === 'swaps-file')?.ifItStops).toMatch(swaps)
@@ -241,6 +247,19 @@ describe('a Bitcoin send that was tried and that no node shows, while its paymen
     const [item] = paymentsViewOf([tried({}, legOf(true, 'fake', { mechanism: 'lightning' }))], none).items
     expect(item).toMatchObject({ actions: ['dismiss'], dismissRisk: LOCKUP_DISMISS_RISK })
     expect(LOCKUP_DISMISS_RISK).toMatch(/you will have paid twice/)
+  })
+
+  it('offers Dismiss, with the risk of a lockup, to a lockup whose swap is not in the file of swaps, which parks it as lost', () => {
+    const parked = new Map<string, ParkReason>([[ID, 'swap-not-found']])
+    const [item] = paymentsViewOf([tried({}, legOf(true, 'fake', { mechanism: 'lightning' }))], { ...none, parked }).items
+    expect(item).toMatchObject({ status: 'waiting', now: SWAP_LOST_WORDS, actions: ['dismiss'], dismissRisk: LOCKUP_DISMISS_RISK })
+  })
+
+  it('offers a send parked for another reason a second asking, and no Dismiss', () => {
+    const parked = new Map<string, ParkReason>([[ID, 'waiting-signature']])
+    const [item] = paymentsViewOf([tried()], { ...none, parked }).items
+    expect(item?.actions).toEqual(['ask-again'])
+    expect(item?.dismissRisk).toBeUndefined()
   })
 
   it.each([

@@ -117,11 +117,11 @@ export function copyVerified (path: string, prefix: string, stamp: number): stri
   return name
 }
 
-/** The names, in `dir`, of the copies of a file kept under `prefix`, oldest first. Read from the folder each time it is asked. */
+/** The names, in `dir`, of the copies of a file kept under `prefix`, oldest first. Read from the folder each time it is asked. A copy still being written (`.partial`) is no copy. */
 export function asideCopiesOf (dir: string | undefined, prefix: string): string[] {
   if (dir === undefined) return []
   try {
-    return readdirSync(dir).filter((name) => name.startsWith(prefix)).sort()
+    return readdirSync(dir).filter((name) => name.startsWith(prefix) && !name.endsWith('.partial')).sort()
   } catch {
     return []
   }
@@ -154,7 +154,8 @@ export function keptWords (what: string, count: number): string {
 
 /**
  * How to bring a copy back under the name of its file: the file that stands there now holds what this version made since the copy, so it is renamed first and both are kept,
- * never written over. `name` is the file's name, `since` what the file there now holds.
+ * never written over. The new name starts as a copy's does, so the file is listed beside the others, named on the payment it concerns and read for the refund keys it used.
+ * `name` is the file's name, `since` what the file there now holds.
  */
 export const putBackWords = (name: string, since: string, shown = name): string =>
-  `rename the ${name} that is there now (it holds ${since}) to another name first, so both are kept, then put the copy back as ${shown} while Orivon is closed, in a version of Orivon that reads it`
+  `rename the ${name} that is there now (it holds ${since}) to a name that starts with ${name}.unreadable- (such as ${name}.unreadable-mine) first, so both are kept and listed, then put the copy back as ${shown} while Orivon is closed, in a version of Orivon that reads it`

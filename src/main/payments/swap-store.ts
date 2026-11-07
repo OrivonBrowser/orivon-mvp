@@ -331,6 +331,20 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
     }
   }
 
+  /**
+   * The copies of the file kept beside it name refund indexes the file may no longer hold (it was deleted or renamed while Orivon was closed, or a copy was put back under its
+   * name), so the counter goes past every one, and is written when that moved it. A copy past what is read, or that cannot be, is passed over: it was not made by this store.
+   */
+  function takeIndexesOfCopies (): void {
+    if (dir === undefined) return
+    const before = nextIndex
+    for (const copy of copies()) {
+      const found = findFile(join(dir, copy), MAX_SALVAGE_BYTES, 'a copy of the swaps file')
+      if (found.kind === 'text') nextIndex = Math.max(nextIndex, usedIndexes(found.text))
+    }
+    if (nextIndex !== before && blocked === undefined) keepCounter()
+  }
+
   /** A file that could not be used is read again, no sooner than the wait: a start-up lock (an antivirus scan, a sync client) passes, a mended file is read, and Lightning is usable without a restart. */
   function readAgain (): void {
     if (blocked === undefined) return
@@ -341,6 +355,7 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
   }
 
   load()
+  takeIndexesOfCopies()
   if (!reported && copies().length > 0) options.noteProblem?.({ summary: swapsAsideCopiesWords(copies().length), code: 'swaps-aside-copies', detail: SWAP_FILE })
 
   /**

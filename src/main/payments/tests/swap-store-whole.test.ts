@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -162,6 +162,13 @@ describe('a swaps file that is no JSON at all', () => {
     writeFileSync(join(dir, 'boltz-swaps.json.bak'), 'a backup')
     expect(open(dir).aside()).toEqual([])
   })
+
+  it('lists no copy that a stop left half written', () => {
+    const dir = dirOf()
+    writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 2, nextIndex: 5, swaps: [record(1)] }))
+    writeFileSync(join(dir, `${SWAP_ASIDE_PREFIX}1799999999999.partial`), '{"version":3')
+    expect(open(dir).aside()).toEqual([])
+  })
 })
 
 describe('the next refund index after a file that is set aside', () => {
@@ -238,6 +245,61 @@ describe('the refund index when a swaps file goes away', () => {
     expect(counterOn(dir)).toBeGreaterThanOrEqual(2 ** 20)
     expect(open(dir).takeIndex()).toBeGreaterThanOrEqual(2 ** 20)
     expect(store.takeIndex()).toBeGreaterThanOrEqual(2 ** 20)
+  })
+})
+
+describe('the refund index when a copy of the swaps file is all that holds the indexes a file used', () => {
+  const foreign = (dir: string): void => { writeFileSync(join(dir, SWAP_FILE), JSON.stringify({ version: 3, nextIndex: 41, swaps: [{ ...record(1), refundIndex: 40 }] })) }
+  const counterOn = (dir: string): number => (JSON.parse(readFileSync(join(dir, SWAP_FILE), 'utf8')) as { nextIndex: number }).nextIndex
+
+  it('is not handed out again when the file that holds only the counter is deleted while Orivon is closed', () => {
+    const dir = dirOf()
+    foreign(dir)
+    expect(open(dir).setAside()).toMatchObject({ ok: true })
+    rmSync(join(dir, SWAP_FILE))
+    expect(open(dir).takeIndex()).toBe(41)
+  })
+
+  it('is on disk the moment the store is opened over the copy, so a copy that is deleted afterwards leaves it right', () => {
+    const dir = dirOf()
+    foreign(dir)
+    expect(open(dir).setAside()).toMatchObject({ ok: true })
+    rmSync(join(dir, SWAP_FILE))
+    open(dir)
+    expect(counterOn(dir)).toBe(41)
+    for (const copy of copiesOf(dir)) rmSync(join(dir, copy))
+    expect(open(dir).takeIndex()).toBe(41)
+  })
+
+  it('is not handed out again when the person puts the copy back under the name of the file, as the words say, after the file that was there was kept under a name of its own', () => {
+    const dir = dirOf()
+    foreign(dir)
+    const first = open(dir)
+    const set = first.setAside()
+    expect([first.takeIndex(), first.takeIndex(), first.takeIndex()]).toEqual([41, 42, 43])
+    renameSync(join(dir, SWAP_FILE), join(dir, `${SWAP_ASIDE_PREFIX}mine`))
+    if (set.ok) renameSync(join(dir, set.copy), join(dir, SWAP_FILE))
+    const restored = open(dir)
+    expect(restored.canSetAside()).toBe(true)
+    expect(restored.aside()).toContain(`${SWAP_ASIDE_PREFIX}mine`)
+    expect(restored.setAside()).toMatchObject({ ok: true })
+    expect(restored.takeIndex()).toBe(44)
+  })
+
+  it('goes past the counter of a copy that is no JSON, as it does for a file that is no JSON', () => {
+    const dir = dirOf()
+    writeFileSync(join(dir, `${SWAP_ASIDE_PREFIX}0`), '{"nextIndex": "9", "swaps": [{"refundIndex": 5')
+    expect(open(dir).takeIndex()).toBeGreaterThanOrEqual(2 ** 20)
+  })
+
+  it.each([
+    ['is past what is read', (path: string): void => { writeFileSync(path, ''); truncateSync(path, 33_554_433) }],
+    ['cannot be read', (path: string): void => { mkdirSync(path) }],
+    ['is a half-written copy', (path: string): void => { writeFileSync(`${path}.partial`, '{"nextIndex": 900, "swaps": []}') }]
+  ])('is not held up by a copy that %s', (_name, make) => {
+    const dir = dirOf()
+    make(join(dir, `${SWAP_ASIDE_PREFIX}0`))
+    expect(open(dir).takeIndex()).toBe(0)
   })
 })
 

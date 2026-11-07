@@ -218,9 +218,11 @@ export const SWAPS_WAIT_WORDS = 'Now: Orivon cannot use its file of Lightning sw
 
 export const SWAP_NOT_FOUND_WORDS = 'Now: Orivon cannot find the swap this refund is of in its file of Lightning swaps, so it cannot refund it here. If the file holds a record this version cannot read, a newer version of Orivon may read it as this swap: keep boltz-swaps.json and do not edit it.'
 
-/** The refund waits for a swap that is not in the file while a copy of the file is kept beside it: the swap may be in the copy, which no version reads where it is. */
-export const swapInCopyWords = (copy: string, refund = true): string =>
-  `Now: Orivon cannot find the swap this ${refund ? 'refund' : 'payment'} is of in its file of Lightning swaps, ${refund ? '' : 'so it cannot follow it, or refund it if it stalls, '}but a copy of that file is kept beside it as ${copy}. Keep that copy: the swap may be in it. No version reads it where it is: ${putBackWords('boltz-swaps.json', 'the swaps made since')}, to ${refund ? 'refund' : 'follow and refund'} this swap.`
+/** The refund waits for a swap that is not in the file while copies of the file are kept beside it, `copy` the latest of `copies`: the swap may be in any, which no version reads where it is. */
+export const swapInCopyWords = (copy: string, refund = true, copies = 1): string => {
+  const kept = copies === 1 ? `a copy of that file is kept beside it as ${copy}. Keep that copy: the swap may be in it. No version reads it where it is` : `copies of that file are kept beside it, the latest as ${copy}. Keep every copy: the swap may be in any of them. No version reads a copy where it is`
+  return `Now: Orivon cannot find the swap this ${refund ? 'refund' : 'payment'} is of in its file of Lightning swaps, ${refund ? '' : 'so it cannot follow it, or refund it if it stalls, '}but ${kept}: ${putBackWords('boltz-swaps.json', 'the swaps made since')}, to ${refund ? 'refund' : 'follow and refund'} this swap.`
+}
 
 /** The swap a payment is of, sent and not yet due a refund, is not in the file of Lightning swaps, and no copy of the file is kept. */
 export const SWAP_LOST_WORDS = 'Now: Orivon cannot find the swap this payment is of in its file of Lightning swaps, so it cannot follow it, or refund it if it stalls. If the file holds a record this version cannot read, a newer version of Orivon may read it as this swap: keep boltz-swaps.json and do not edit it.'
@@ -351,6 +353,7 @@ function itemOf (payment: StoredPayment, context: ViewContext): PaymentItemView 
   const reason = context.parked.get(payment.id)
   const parked = reason !== undefined
   const waitsOnFile = context.swapsWait?.has(payment.id) === true
+  const copiesKept = context.asideSwaps?.length ?? 1
   const inCopy = context.swapInCopy?.has(payment.id) === true ? (context.asideSwaps ?? []).at(-1) ?? 'a copy' : undefined
   const lost = reason === 'swap-not-found'
   const title = `${payment.amount} ${payment.unit.symbol} to ${siteWords(payment.payer)}`
@@ -373,7 +376,8 @@ function itemOf (payment: StoredPayment, context: ViewContext): PaymentItemView 
   // A late-paid leg is told of whichever leg it is; while the payment goes on it is the current leg that is spoken of.
   const lateLeg = finished ? payment.legs.find(isLate) : isLate(current) ? current : undefined
   const late = lateLeg === undefined ? undefined : lateWords(lateLeg)
-  const tried = !parked && isTriedSend(current)
+  // A lockup parked as lost (its swap is not in the file) is a tried send too: it is let go with Dismiss, never asked for again, since no asking finds the swap.
+  const tried = (!parked || lost) && isTriedSend(current)
   // Not yet signed, parked and past what the site accepts: the runner ends it at its deadline, and until it does it is not offered a second asking.
   const lapsed = parked && !finished && payment.deadlineAt !== undefined && context.now !== undefined && context.now >= payment.deadlineAt && (current.state === 'quoted' || current.state === 'awaiting-signature')
   return {
@@ -381,7 +385,7 @@ function itemOf (payment: StoredPayment, context: ViewContext): PaymentItemView 
     title,
     status: finished ? (refunded ? 'stopped' : 'done') : parked || waitsOnFile || inCopy !== undefined ? 'waiting' : 'active',
     legs,
-    now: late?.now ?? (waitsOnFile ? SWAPS_WAIT_WORDS : inCopy !== undefined ? swapInCopyWords(inCopy, refunding) : lost ? (refunding ? SWAP_NOT_FOUND_WORDS : SWAP_LOST_WORDS) : finished ? nowWords(current, at) : lapsed ? DEADLINE_WAIT_NOW : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'fee-not-covered' ? feeWaitWords(current, context.feeWaits?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : waitsForAddress ? ADDRESS_WAIT_NOW : parked && refundAt === -1 ? `It is waiting: ${reasonWords(reason)}.` : nowWords(current, at)),
+    now: late?.now ?? (waitsOnFile ? SWAPS_WAIT_WORDS : inCopy !== undefined ? swapInCopyWords(inCopy, refunding, copiesKept) : lost ? (refunding ? SWAP_NOT_FOUND_WORDS : SWAP_LOST_WORDS) : finished ? nowWords(current, at) : lapsed ? DEADLINE_WAIT_NOW : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'fee-not-covered' ? feeWaitWords(current, context.feeWaits?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : waitsForAddress ? ADDRESS_WAIT_NOW : parked && refundAt === -1 ? `It is waiting: ${reasonWords(reason)}.` : nowWords(current, at)),
     ifItStops: late?.ifItStops ?? (reason === 'fee-not-covered' ? fundsWords(payment) : ifItStopsWords(current)),
     actions: lapsed ? [] : parked && !lost ? ['ask-again'] : finished && (refunded || payment.legs.some(isLatePaid)) || tried ? ['dismiss'] : [],
     ...(tried ? { dismissRisk: dismissRiskOf(current) } : {})
