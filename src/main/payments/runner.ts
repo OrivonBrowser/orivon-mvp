@@ -14,6 +14,7 @@ import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.j
 import { openInProgressStore } from './in-progress-store.js'
 import { eventForPhase, isFinishedState, step } from './leg-states.js'
 import type { RunEvent, RunState } from './leg-states.js'
+import { letGoBehind } from './payment-holds.js'
 import { prepareLater, stopOfWaitingLeg } from './prepare-later.js'
 import { paymentsViewOf } from './payments-view.js'
 import type { FeeWait } from './payments-view.js'
@@ -404,7 +405,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     const sender = input.payer.sender
     if (typeof sender !== 'number') return { ok: false, reason: 'invalid' }
     const finished = payments.filter((payment) => isEnded(payment))
-    if (payments.length - finished.length >= MAX_ACTIVE) return { ok: false, reason: 'busy' }
+    // A payment the person let go of waits for the chain, not for anyone here, and may wait for good: it counts toward the file's payments, not toward those running.
+    if (payments.filter((payment) => !isEnded(payment) && letGoBehind(payment, deps.holds) === undefined).length >= MAX_ACTIVE) return { ok: false, reason: 'busy' }
     // Room is made by dropping a record that tells the person nothing and that no run owns; a record that is sent, held or in flight is never dropped.
     const droppable = finished.find((payment) => !drivers.has(payment.id) && !tellsThePerson(payment))
     if (payments.length >= MAX_PAYMENTS && droppable === undefined) return { ok: false, reason: 'full' }

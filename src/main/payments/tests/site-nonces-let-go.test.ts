@@ -48,6 +48,28 @@ describe('a site\'s transaction beside a transaction the person let go of', () =
     expect(nonceOf(raw)).toBe(8)
     expect(w.fixture.sheets.at(-1)?.spec.facts.rows).toContainEqual({ label: 'Order', value: 'Replaces an earlier transaction from this address that is not in a block yet', shell: true })
   })
+
+  it('keeps the followed transaction when the page named its nonce and the sheet was rejected, as it does when the transaction was signed and its send never made', async () => {
+    const w = await followedAtEight()
+    w.node.count = 8
+    w.fixture.auto.answer = undefined
+    const pending = w.send({ ...site, nonce: 8 })
+    const sheet = await nextSheet(w.fixture, 0)
+    expect(w.ledger.holdsOf(KEY).map((hold) => hold.nonce)).toEqual([8])
+    sheet.answer('reject')
+    await codeOf(pending)
+    expect(w.ledger.holdsOf(KEY)).toEqual([])
+    expect(w.ledger.holdOn(LET_GO_TX)).toEqual({ letGo: 7 })
+    expect(w.ledger.heldAt(KEY, 8)).toBe(true)
+    w.fixture.auto.answer = 'confirm'
+    const raw = await w.send({ ...site, nonce: 8 }) as Uint8Array
+    expect(w.ledger.holdOn(txidOf(raw))).toEqual({})
+    w.door.sent(ETH_ADDRESS_0, raw, 'not-sent')
+    expect(w.ledger.holdsOf(KEY)).toEqual([])
+    expect(w.ledger.holdOn(LET_GO_TX)).toEqual({ letGo: 7 })
+    expect(w.ledger.heldAt(KEY, 8)).toBe(true)
+    expect(nonceOf(await w.send())).toBe(9)
+  })
 })
 
 describe('the Let go of a site\'s own transaction', () => {

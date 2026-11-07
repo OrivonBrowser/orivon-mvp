@@ -25,3 +25,21 @@ export function holdsPrincipal (integrations: Pick<IntegrationsService, 'entries
 export function keptPrincipal (integrations: Pick<IntegrationsService, 'entries' | 'unreadPrincipalsOf'>, principal: Principal): boolean {
   return !installsPrincipal(integrations, principal) && holdsPrincipal(integrations, principal)
 }
+
+/**
+ * Whether `principal` is not installed and a record this build cannot read that names its site holds it, the one a record names or any integration of the site when a
+ * record names the site and none. A Delete of the site and Clear data leave its Account use and its on-the-fly choice alone for that. A record that names no site is not
+ * one: it keeps every integration from running (`holdsPrincipal`) and is no site's own, so the forgets go on.
+ */
+export function keptByNamedRecord (integrations: Pick<IntegrationsService, 'entries' | 'namedUnreadPrincipalsOf'>, principal: Principal): boolean {
+  if (installsPrincipal(integrations, principal)) return false
+  const parsed = parsePrincipal(principal)
+  if (parsed?.kind !== 'integration') return false
+  const kept = integrations.namedUnreadPrincipalsOf(parsed.origin)
+  return kept.unnamed || kept.principals.includes(principal)
+}
+
+/** Whether setting aside the records kept for a site would free the id `<origin>#<declarationId>`: a record holds it, and no kept row of installed.json does. */
+export function setAsideFrees (integrations: Partial<Pick<IntegrationsService, 'keptHoldsAlone'>>, id: string): boolean {
+  return integrations.keptHoldsAlone?.(id) === true
+}

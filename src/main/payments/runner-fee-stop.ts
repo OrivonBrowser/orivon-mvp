@@ -18,6 +18,6 @@ export function feeStopOf (error: unknown, payment: StoredPayment, at: number): 
     const wait: FeeWait = error instanceof FeeOutOfBounds ? error.problem : error.short === 'input' ? 'input-short' : 'short'
     return { log: `[payments] step ${String(at + 1)} of ${String(payment.legs.length)} stopped and waits: ${error.reason}; the steps before it were sent and what they delivered is at the paying address${feeIn}`, wait }
   }
-  const sent = stored.sent === undefined ? 'before anything was sent' : 'after an earlier transaction of its first step was sent'
+  const sent = stored.sent === undefined ? 'before anything was sent' : `after an earlier transaction of ${at === 0 ? 'its first step' : `step ${String(at + 1)}`} was sent`
   return { log: `[payments] a payment stopped ${sent}: ${error.reason}${feeIn}`, end: error instanceof FeeNotCovered ? 'fee-not-covered' : 'check-failed' }
 }

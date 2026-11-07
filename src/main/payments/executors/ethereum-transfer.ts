@@ -82,7 +82,7 @@ export async function startEthereum (deps: EthereumDeps, input: ConfirmedLeg, as
   return await deps.nonces.exclusive(key, async (floor) => {
     if (signal.aborted) throw new LegError('unavailable', 'the payment was cancelled before it was signed')
     await enough()
-    const nonce = Math.max(await deps.eth.transactionCount(from, signal), floor)
+    const nonce = deps.nonces.free(key, Math.max(await deps.eth.transactionCount(from, signal), floor))
     const transaction: EthTransaction = {
       from,
       to: expectedTo,
@@ -140,6 +140,18 @@ function dropped (deps: EthereumDeps, state: LegState, why: string): LegState {
   return failed(state, why)
 }
 
+/**
+ * Whether a leg the network refuses and does not list may be called dropped. One the person let go of its address waits behind a nonce that is missing and may be queued where
+ * the servers Orivon asks do not see it, so it is dropped only when the chain's count is past its nonce and no receipt shows it: a nonce taken by another transaction.
+ */
+async function mayBeDropped (deps: EthereumDeps, state: LegState, signal: AbortSignal): Promise<boolean> {
+  if (deps.nonces.holdOn(state.txid)?.letGo === undefined) return true
+  if (state.nonce === undefined) return false
+  const count = await deps.eth.transactionCount(state.from, signal).catch((): undefined => undefined)
+  if (count === undefined || count <= state.nonce) return false
+  return await deps.eth.receipt(state.txid, state.chainId ?? 0, signal).then((found) => found === null, () => false)
+}
+
 export async function advanceEthereum (deps: EthereumDeps, state: LegState, signal: AbortSignal): Promise<LegState> {
   if (isAbsorbing(state.phase)) return state
   let current = state
@@ -181,7 +193,7 @@ export async function advanceEthereum (deps: EthereumDeps, state: LegState, sign
         if (error instanceof PortError && error.kind === 'unknown') return stampSend(deps.graces, current)
         // Bytes the network refuses again, long after the last send it took or may have taken and still unknown: another transaction took the nonce.
         if (error instanceof PortError && error.kind === 'rejected' && !sentLately(current, deps.graces) &&
-          await deps.eth.isKnown(current.txid, signal).catch(() => null) === false) return dropped(deps, current, 'the network dropped the payment')
+          await deps.eth.isKnown(current.txid, signal).catch(() => null) === false && await mayBeDropped(deps, current, signal)) return dropped(deps, current, 'the network dropped the payment')
       }
     }
     return current

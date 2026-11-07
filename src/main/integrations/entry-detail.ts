@@ -4,7 +4,7 @@
 // browser's facts (code titles, connection levels, score, sites' code grants, health) are handed in.
 import type { Principal } from '../../broker/policy/principal.js'
 import { satisfiesCode } from '../../broker/policy/standard-code.js'
-import type { IntegrationType, StandardCode } from '../../contracts/index.js'
+import type { Integration, IntegrationType, StandardCode } from '../../contracts/index.js'
 import { entryProvides } from '../../integrations/dependency-graph.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
@@ -16,6 +16,7 @@ import type { ConnectionRating } from '../standards/connection-levels.js'
 import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, hidAccessRow, integrationGrantRow } from '../../standards/risk-table.js'
 import { VAULT_ENTRY_ID } from './builtins/passwords.js'
 import { typeWords } from './install-refusals.js'
+import { KEPT_REMOVE_WARNING } from './kept-words.js'
 import { siteOf } from './page-rows.js'
 import { usesFactsOf } from './uses-facts.js'
 import type { UseOption } from './uses-facts.js'
@@ -57,6 +58,8 @@ export interface DetailFacts {
   readonly keyChanged?: (principal: Principal) => boolean
   /** Why the newer version of a site is not applied, when a record this version of Orivon cannot read holds its integrations back. */
   readonly updateHeldBack?: (origin: string) => string | undefined
+  /** Whether a record this version of Orivon cannot read says it runs from the files of the site `origin`, which removing an integration of the site does not free, and adding `declaration` again needs files of the site. */
+  readonly keptFiles?: (origin: string, declaration: Integration) => boolean
 }
 
 export interface DetailProvides {
@@ -139,6 +142,8 @@ export interface EntryDetail {
   /** Why Orivon turned this integration off; set, the page shows no switch. */
   readonly turnedOffByOrivon?: string
   readonly removable: boolean
+  /** What a person is told before removing it, when removing it would leave them unable to add it back for now. */
+  readonly removeWarning?: string
 }
 
 const ABOUT: Readonly<Record<IntegrationType, string>> = {
@@ -320,7 +325,8 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
     update: { ...(first.declarationHash === undefined ? {} : { hash: first.declarationHash }), installedAt: first.installedAt, ...(heldBack === undefined ? {} : { heldBack }) },
     privateWindows: { settable: first.type !== 'payment' && first.type !== 'extension', allowed: allowedInPrivateWindows(first), words: first.widget === undefined ? privateWindowsWords(first) : WIDGET_PRIVATE },
     ...(revoked === undefined ? {} : { turnedOffByOrivon: revoked }),
-    removable: !first.builtIn
+    removable: !first.builtIn,
+    ...(!first.builtIn && first.origin !== undefined && first.declaration !== undefined && facts.keptFiles?.(first.origin, first.declaration) === true ? { removeWarning: KEPT_REMOVE_WARNING } : {})
   }
 }
 

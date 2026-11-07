@@ -21,6 +21,7 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `payment-rules-settings.ts` | `createPaymentRulesSettings`: what the Integrations page may do with the rules, the store's checks plus the ones that need the browser's facts (a rule can name only a facilitator that has a row and a shielding protocol a facilitator that is on offers) |
 | `thorchain-source.ts` | THORChain's row and `FacilitatorSource` |
 | `uniswap-source.ts` | Uniswap's row and `FacilitatorSource`: a coin and the pinned tokens, never the wrapped coin |
+| `facilitator-uses.ts` | `ETHEREUM_USES` and `BITCOIN_USES`: the codes the rows of the built-in facilitators say they use, which the Uses line of their rows and the Health view read |
 | `holdings.ts` | `createHoldings`: the Ether and the pinned tokens read as `internal:payments` for the paying site, and the Bitcoin a payment can spend (the coins of the receive address it pays from, of its change address and of the addresses the wallet took for the person's own receiving, a Boltz refund's, each holding with the coins it is made of); `firstHoldingsAccount` picks the Account the popover shows first; `mainAccountName` names the Account that answers for a code, which a Boltz swap keeps |
 | `runner.ts` | `createPaymentRunner`: carries a confirmed payment out leg by leg while the browser runs and takes it up again at the next launch, and never begins again a leg whose record says it sent a step; it re-exports the names of `confirmed-payment.ts` |
 | `runner-attempts.ts` | what the runner does with a leg whose beginning failed (end it, ask again, or park it until the person asks), and which ended records stay until the person dismisses them |
@@ -260,11 +261,16 @@ twice: the first press says what it does, and the second is acted on after the l
 meanwhile, or a gap that closed, drops the word of the person; so does the end of a stuck spell the first press waited through). The payment is let go of its address and never
 of itself, because it is signed and may be mined at any time: `NonceLedger.letGo` ends the leg's hold (its earlier transaction, if it sent one, goes first, given the missing number as `behind`) and remembers its id,
 so the leg's next steps hold nothing, keeps its nonce spoken for so that no later payment is signed at it, and puts the floor back to the missing number when no other hold is
-on it or past it, so the next payment from the address signs the missing number and the one after it passes the leg. The runner goes on with the payment: it ends paid when a
-block shows the transaction, and failed (`given-up`, listed for a report) only when the network drops it, and the site is told nothing before then. Any later payment from the
+on it or past it, so the next payment from the address signs the missing number and the one after it passes the leg. Every nonce a payment chooses goes through
+`NonceLedger.free`, the one read from the chain, the floor and the one after a step of its own alike, so none is signed at a nonce a payment let go may still be mined at; the
+allowance of a THORChain deposit is let go with the deposit, and only the transaction named by its id ends its entry (`unhold`). The runner goes on with the payment: it ends paid when a
+block shows the transaction, and failed (`given-up`, listed for a report) only when the network drops it, which for a payment let go means the chain's count is past its nonce with no
+receipt for it, never that a server does not know it, and the site is told nothing before then. A payment let go counts toward the sixteen the file keeps and not toward the four that
+run at once, and its card names the way out: a transaction at the missing number sent from the address in another wallet. Any later payment from the
 address that takes the missing number lets the leg through, so the panel says so in plain words, and that paying the site again may pay twice. Each let go logs its nonce and
 the missing number in constant words, with no address and no amount. A payment let go has no Dismiss of its own and is followed to a block or a drop; a relaunch forgets that it
-was let go, and the leg holds the address again until it has waited ten more minutes behind the number. Dismiss on an ended payment whose transaction holds the address
+was let go, so the leg holds the address again and a payment from the address waits two minutes and ends as held for the address until the leg has waited ten more minutes behind the
+number, which is safe for money because nothing is signed behind the number meanwhile. Dismiss on an ended payment whose transaction holds the address
 hands that transaction's nonce back when it was the last one taken, so the next payment may be signed with the same number and only one of the two is mined; its words say so.
 
 **A site's own transaction takes its nonce from the same ledger** (`site-nonces.ts`). A site's `eth_sendTransaction` signs through the wallet, whose Crypto reads the count at the latest block, so left to
@@ -287,7 +293,7 @@ ends only when none of them is known to the node (a send told as taken or not ta
 next transaction of an app possible: it is held (the sheet, then the signature) when it is the next free nonce, which a payment would take, or the one above nonces that are all held, and takes the floor when its send is told to have been
 taken once the nonces below it are; past a gap nothing is held, and it never lowers the floor. A payment that is going on for the address (it has read its nonce and not taken it, as while its own sheet is open), or that holds any nonce, is not let past: a page that fills
 its nonce from the node's count names exactly the nonce such a payment is about to take or holds, so the page waits as any other transaction does (`WAIT_FOR_ADDRESS_MS`) and is answered `limit` when it is still in the way. The ledger gives the door
-the two reads for that (`working`, `holdsOf`). A transaction with no nonce named takes the next nonce the ledger tracks nothing at (`heldAt`), so a payment that was let go of its address and is still followed at its nonce is not signed over; a page that names that nonce is told it replaces a transaction. A hold the person let go of, or that ran out, takes the door's transactions at its nonce with it: a late end of one of them holds nothing again, a late signature holds its own transaction alone, and a payment that
+the two reads for that (`working`, `holdsOf`). A transaction with no nonce named takes the next nonce the ledger gives (`free`), past the nonces a payment that was let go of its address is still followed at and the ones a sent site transaction is tracked at, so none of them is signed over; a page that names that nonce is told it replaces a transaction. A hold the person let go of, or that ran out, takes the door's transactions at its nonce with it: a late end of one of them holds nothing again, a late signature holds its own transaction alone, and a payment that
 made its own hold at the nonce meanwhile keeps it, since the ledger keeps a probe only for the hold that was given it.
 
 **A payment that stopped for a transaction a site sent can be let go of the wait.** The runner keeps, in memory, what held the address of a payment that stopped for it (`AddressHeldError.holder`); while the ledger still holds that

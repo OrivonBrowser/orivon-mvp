@@ -62,7 +62,7 @@ describe('a transaction the person let go while it waited behind a missing nonce
     ledger.take('k', 6)
     // The executor of a dropped leg gives the nonce back, then the leg's step lets the hold go.
     ledger.release('k', 7)
-    ledger.unhold('k', 7)
+    ledger.unhold('k', 7, '0xbb')
     expect(await floorOf(ledger)).toBe(7)
     expect(ledger.holdOn('0xbb')).toBeUndefined()
     expect(ledger.heldAt('k', 7)).toBe(false)
@@ -131,3 +131,72 @@ describe('a transaction the person let go while it waited behind a missing nonce
     expect(ledger.holdOn('0x0')).toBeUndefined()
   })
 })
+
+describe('a nonce a payment chooses, read through the ledger', () => {
+  it('is moved past every nonce a transaction let go may still be mined at, and left as it is anywhere else', () => {
+    const { ledger } = stuck()
+    ledger.letGo('0xbb')
+    expect(ledger.free('k', 5)).toBe(5)
+    expect(ledger.free('k', 6)).toBe(6)
+    expect(ledger.free('k', 7)).toBe(8)
+    expect(ledger.free('k', 8)).toBe(8)
+    expect(ledger.free('other', 7)).toBe(7)
+  })
+
+  it('passes a run of them, and is the nonce the chain\'s count reaches while the floor is still below it', async () => {
+    const { time, ledger } = stuck()
+    ledger.take('k', 8)
+    ledger.hold('k', 8, time.now() + 86_400_000, { txid: '0xcc' })
+    ledger.behind('k', 8, 5)
+    time.advance(GAP_AFTER_MS)
+    ledger.letGo('0xbb')
+    ledger.letGo('0xcc')
+    const count = 7
+    expect(Math.max(count, await floorOf(ledger))).toBe(7)
+    expect(ledger.free('k', Math.max(count, await floorOf(ledger)))).toBe(9)
+  })
+})
+
+describe('an unhold at the nonce of a transaction the person let go', () => {
+  it('keeps the entry of that transaction when another transaction, or none is named, lets go of the nonce', () => {
+    const { ledger } = stuck()
+    ledger.letGo('0xbb')
+    ledger.unhold('k', 7, '0xother')
+    ledger.unhold('k', 7)
+    expect(ledger.holdOn('0xbb')).toEqual({ letGo: 5 })
+    expect(ledger.heldAt('k', 7)).toBe(true)
+    expect(ledger.free('k', 7)).toBe(8)
+  })
+
+  it('ends the entry of the transaction it names, and only at its own nonce and address', () => {
+    const { ledger } = stuck()
+    ledger.letGo('0xbb')
+    ledger.unhold('k', 8, '0xbb')
+    ledger.unhold('elsewhere', 7, '0xbb')
+    expect(ledger.holdOn('0xbb')).toEqual({ letGo: 5 })
+    ledger.unhold('k', 7, '0xbb')
+    expect(ledger.holdOn('0xbb')).toBeUndefined()
+    expect(ledger.free('k', 7)).toBe(7)
+  })
+})
+
+describe('a transaction let go together with the earlier ones of its leg', () => {
+  it('keeps the nonces named with it spoken for as well, and ends them with it', async () => {
+    const time = fakeTime()
+    const ledger = createNonceLedger(time.now)
+    ledger.take('k', 7)
+    ledger.hold('k', 7, time.now() + 86_400_000, { txid: '0xbb' })
+    ledger.behind('k', 7, 5)
+    time.advance(GAP_AFTER_MS)
+    ledger.letGo('0xbb', undefined, [6])
+    expect(ledger.heldAt('k', 6)).toBe(true)
+    expect(await floorOf(ledger)).toBe(5)
+    ledger.take('k', 5)
+    expect(await floorOf(ledger)).toBe(8)
+    expect(ledger.free('k', 6)).toBe(8)
+    ledger.unhold('k', 7, '0xbb')
+    expect(ledger.free('k', 6)).toBe(6)
+    expect(ledger.heldAt('k', 6)).toBe(false)
+  })
+})
+

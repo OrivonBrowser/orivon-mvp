@@ -17,9 +17,9 @@ import type { NonceLedger } from './nonce-ledger.js'
 import { advanceSwap } from './thorchain-outbound.js'
 import { advanceBitcoinDeposit, bitcoinDepositRefusal, startBitcoinDeposit } from './thorchain-bitcoin.js'
 import { settleHold, watchGap } from './ethereum-holds.js'
-import { abandonEthereumDeposit, advanceEthereumDeposit, approvalNonces, releaseDeposit, startEthereumDeposit } from './thorchain-ethereum.js'
+import { abandonEthereumDeposit, advanceEthereumDeposit, releaseDeposit, startEthereumDeposit } from './thorchain-ethereum.js'
 import type { ThorchainPorts } from './thorchain-ports.js'
-import { DEPOSIT_VALID_MS, isThorchainState, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
+import { approvalNonces, DEPOSIT_VALID_MS, isThorchainState, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
 import type { SwapPayout, ThorchainState } from './thorchain-state.js'
 
 export { DEPOSIT_VALID_MS }

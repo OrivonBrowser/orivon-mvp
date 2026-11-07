@@ -19,7 +19,7 @@ import type { NonceLedger } from './nonce-ledger.js'
 import type { EthReceipt, EthTransaction } from './ports.js'
 import { PortError } from './ports.js'
 import type { ThorchainPorts } from './thorchain-ports.js'
-import { DEPOSIT_VALID_MS, isThorchainState, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
+import { approvalNonces, DEPOSIT_VALID_MS, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
 import type { SwapPayout, ThorchainState } from './thorchain-state.js'
 
 /** The longest a person is given to sign one transaction in the wallet's sheet. */
@@ -48,12 +48,6 @@ export interface EthereumDepositDeps {
 const hexOf = (value: bigint): string => `0x${value.toString(16)}`
 const sameAddress = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
 const keyOf = (from: string): string => `${String(MAINNET_CHAIN_ID)}:${from.toLowerCase()}`
-
-/** The nonce of the allowance ahead of a deposit, which goes back to the ledger with it. */
-export const approvalNonces = (state: LegState): readonly number[] => {
-  const approval = isThorchainState(state) ? state.swap.approval : undefined
-  return approval === undefined ? [] : [approval.nonce]
-}
 
 /** Gives the nonces of a leg back to the ledger, the deposit's first; an allowance the network holds keeps its own. */
 const giveBack = (nonces: NonceLedger, state: LegState, approvalHeld = false): void => { giveBackNonces(nonces, state, approvalHeld ? [] : approvalNonces(state)) }
@@ -90,7 +84,7 @@ export async function startEthereumDeposit (deps: EthereumDepositDeps, input: Co
   return await deps.nonces.exclusive(keyOf(from), async (floor) => {
     if (signal.aborted) throw new LegError('unavailable', 'the payment was cancelled before it was signed')
     await enough()
-    const first = Math.max(await eth.transactionCount(from, signal), floor)
+    const first = deps.nonces.free(keyOf(from), Math.max(await eth.transactionCount(from, signal), floor))
     const sign = async (to: string, nonce: number, gas: bigint, body: Uint8Array | undefined, sent: bigint): Promise<{ raw: Uint8Array, txid: string }> => {
       const transaction: EthTransaction = { from, to, ...(sent > 0n ? { value: hexOf(sent) } : {}), ...(body === undefined ? {} : { data: body }), nonce, gas: Number(gas), maxFeePerGas: hexOf(fees.maxFeePerGas), maxPriorityFeePerGas: hexOf(fees.maxPriorityFeePerGas), chainId: MAINNET_CHAIN_ID }
       const raw = await ports.sign.ethereum(transaction, payer, signal)
@@ -102,7 +96,7 @@ export async function startEthereumDeposit (deps: EthereumDepositDeps, input: Co
 
     // The allowance is exactly the amount deposited, so what the router can pull is what the person confirmed and nothing is left over.
     const approval = token === null ? undefined : await sign(token, first, APPROVAL_GAS, encodeApprove(plan.router, plan.amount), 0n)
-    const nonce = approval === undefined ? first : first + 1
+    const nonce = approval === undefined ? first : deps.nonces.free(keyOf(from), first + 1)
     const deposit = await sign(plan.router, nonce, depositGas, data, value)
     const read = readSignedTransaction(deposit.raw)
     const written = read === null ? null : readRouterDeposit(read.data)

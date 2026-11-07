@@ -97,6 +97,9 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
     }
   }
 
+  /** The id of the newest signed transaction placed at the nonce of `slot`, which is the one the ledger names its hold by. */
+  const newestTxid = (slot: Slot): string | undefined => [...slot.entries].reverse().find((entry) => entry.txid !== undefined)?.txid
+
   /** Gives the ledger the hold of `slot` as its transactions ask for it: the longest, with the newest signed transaction's id. */
   function holdSlot (slot: Slot): void {
     if (whose(slot) === 'other') {
@@ -104,7 +107,7 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
       return
     }
     const until = Math.max(...slot.entries.map((entry) => entry.until))
-    const txid = [...slot.entries].reverse().find((entry) => entry.txid !== undefined)?.txid
+    const txid = newestTxid(slot)
     if (holders.size >= MAX_OPEN && !holders.has(idOf(slot.key, slot.nonce))) holders.delete(holders.keys().next().value as string)
     holders.set(idOf(slot.key, slot.nonce), slot)
     // Once every transaction placed at the nonce was sent, payments go on behind them: the hold only tracks them, so no leg behind is called stuck at a nonce the network has.
@@ -115,6 +118,7 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
   function drop (slot: Slot, entry: Placed): void {
     const at = slot.entries.indexOf(entry)
     if (at === -1 || holders.get(idOf(slot.key, slot.nonce)) !== slot) return
+    const txid = newestTxid(slot)
     slot.entries.splice(at, 1)
     // What is left of the slot is held only while the ledger still holds the nonce for it: the person let it go or it ran out, and the end of a sibling does not hold it again.
     if (slot.entries.length > 0 && whose(slot) !== 'none') {
@@ -122,7 +126,7 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
       return
     }
     forget(slot)
-    if (whose(slot) === 'ours') nonces.unhold(slot.key, slot.nonce)
+    if (whose(slot) === 'ours') nonces.unhold(slot.key, slot.nonce, txid)
   }
 
   /** Whether a block has the nonce of `slot`, the node still knows a transaction signed at it, or its grace is not over. A node that cannot be asked keeps the hold. */
@@ -179,13 +183,6 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
   /** Whether the ledger holds `key` for something other than this door: a payment's run that may have read a nonce it has not taken, or a hold of a payment on a nonce. */
   const foreign = (key: string): boolean => nonces.working(key) || nonces.holdsOf(key).some((hold) => hold.settled === undefined || holders.get(idOf(key, hold.nonce))?.settled !== hold.settled)
 
-  /** The first nonce at or after `from` that the ledger tracks no transaction at: it stops at the first that is free, so a nonce far above costs nothing. */
-  function untracked (key: string, from: number): number {
-    let nonce = from
-    while (nonces.heldAt(key, nonce)) nonce += 1
-    return nonce
-  }
-
   /** Whether every nonce from `from` up to, not including, `to` is held. It stops at the first that is not, so a nonce far above costs nothing. */
   function heldUpTo (key: string, from: number, to: number): boolean {
     for (let nonce = from; nonce < to; nonce += 1) if (!nonces.heldAt(key, nonce)) return false
@@ -203,8 +200,8 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
       /** The nonce the transaction signs at, whether it replaces something, and the place it holds. Nothing is awaited here. */
       const decide = (count: number | undefined, floor: number) => {
         const free = Math.max(count ?? 0, floor)
-        // An unnamed transaction takes the next nonce nothing tracks: a payment let go of its address is still followed at its nonce, and a transaction signed over it would replace it.
-        const nonce = named ?? untracked(key, free)
+        // An unnamed transaction takes the next nonce the ledger gives: a payment let go of its address is still followed at its nonce, and a transaction signed over it would replace it.
+        const nonce = named ?? nonces.free(key, free)
         const replaces = named !== undefined && count !== undefined && named >= count && (named < floor || nonces.heldAt(key, named))
         const ahead = named === undefined && count !== undefined ? Math.max(0, nonce - count) : 0
         // A nonce the page named is held when it is the next free one, which a payment would take, or the one after nonces that are all held, which a payment reaches once they

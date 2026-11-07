@@ -173,8 +173,39 @@ export function problemRows (snapshot: Snapshot): IntegrationRow[] {
   return [...first.values()].sort((a, b) => rank(a) - rank(b))
 }
 
-/** Whether any integration needs the person: the sidebar's Health item shows the amber dot. */
-export const needsAttention = (snapshot: Snapshot): boolean => snapshot.blocked !== undefined || problemRows(snapshot).length > 0
+/** Whether any integration needs the person, a list it could not use is set aside, or records this version cannot read hold a site's integrations: the sidebar's Health item shows the amber dot. */
+export const needsAttention = (snapshot: Snapshot): boolean => snapshot.blocked !== undefined || problemRows(snapshot).length > 0 || (snapshot.kept?.length ?? 0) > 0
+
+/** What main says after a set-aside beyond the copy: how the release of what the site left behind ended, and whether everything the records held was taken back. */
+export interface SetAsideAfter {
+  readonly release?: string
+  readonly leftover?: string
+}
+
+/** The words after records were set aside: how many, for which site, where the copy of the file that held them is, and what could not be finished. */
+export function setAsideWords (origin: string, records: number, copy: string, after: SetAsideAfter = {}): string {
+  const one = records === 1
+  const done = `Set aside ${String(records)} ${one ? 'record' : 'records'} kept for ${origin}, and took back what the integrations ${one ? 'it' : 'they'} held were given. A copy of the file that held ${one ? 'it' : 'them'} is kept as ${copy} in the integrations folder of your profile.`
+  const files = after.release === 'stuck' ? ' Orivon could not remove the libraries and files the site left behind, and tries again when it starts.'
+    : after.release === 'unfinished' ? ' Orivon could not remove all the libraries and files the site left behind, and does not try again when it starts.' : ''
+  const rest = after.leftover === undefined ? '' : ' Not everything those integrations were given could be taken back.'
+  return `${done}${files}${rest}`
+}
+
+/** A copy a set-aside kept, as a line of the list: its file name and when it was made. */
+export function copyWords (copy: { readonly name: string, readonly at: number }): string {
+  return `${copy.name} (${new Date(copy.at).toISOString().slice(0, 16).replace('T', ' ')} UTC)`
+}
+
+/** The words for a request to set records aside that main refused; the generic words for a refusal would talk of an integration. */
+export function setAsideRefusalWords (reason: string): string {
+  switch (reason) {
+    case 'private-session': return 'Records are set aside in a normal window.'
+    case 'unknown-entry': return 'No record this version cannot read is kept for that site any more.'
+    case 'not-saved': return 'Nothing was set aside: Orivon could not copy the file that holds the records, or write it again, so the records are still kept.'
+    default: return refusalWords(reason)
+  }
+}
 
 /** What a card of the Health view says and offers for a row. */
 export interface HealthCard {

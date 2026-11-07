@@ -7,6 +7,7 @@ import { app, session, shell, webContents } from 'electron'
 import type { WebContents } from 'electron'
 import type { Manifest } from '../../contracts/manifest.js'
 import { nodeFs } from '../../broker/adapters/node-fs-adapter.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import { appDataRoot, partitionFor } from '../../broker/grants/origin-hash.js'
 import { appRootDirectoryName } from '../../loader/index.js'
 import { nodeLoaderStorage } from '../../loader/cache/node-storage.js'
@@ -14,6 +15,9 @@ import { forgetServingFor, holdsFsGrant, isOriginServedFromCacheSync } from '../
 import { codeFactsOf, connectionsRefresherOf } from '../consent/code-grant-facts.js'
 import { isIntegrationHost } from '../integration-host/host-view.js'
 import { extensionsCarriedFrom } from '../integrations/carried-extensions.js'
+import { keptByNamedRecord } from '../integrations/held-principal.js'
+import { setAsideKept } from '../integrations/kept-set-aside.js'
+import { keptSetAsideDeps } from '../integrations/kept-set-aside-deps.js'
 import { librariesOf, providedBy } from '../integrations/install-entry-points.js'
 import { siteExtensionsOf } from '../install/site-extensions.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
@@ -40,6 +44,7 @@ import { createExporter } from './export-site.js'
 import { replaceFilesFolder } from './files-swap.js'
 import { copyImportFolder, walkImportFolder } from './import-folder.js'
 import { installBackedDeps, namedLibraries, stepsThatSpare } from './integration-steps.js'
+import type { OwedPrincipals } from './integration-steps.js'
 import { readSiteArchive } from './site-archive-reader.js'
 import { createImporter } from './import-site.js'
 import type { PermissionRow } from './import-site.js'
@@ -85,8 +90,14 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
   // Whether a handler was serving the origin before the first step ended it: its partition then holds data the origin's pin does not name.
   const servedBefore = new Set<string>()
 
+  // Nothing a record this build cannot read names is forgotten with the site: its Account use stays with its grants. A record that names no site names none.
+  const keptByRecord = (principal: string): boolean => ctx.integrations !== undefined && keptByNamedRecord(ctx.integrations, principal as Principal)
+
   // The origins whose permissions step failed in this delete: their address choices stay with the grants.
   const permissionsFailed = new Set<string>()
+
+  // The integrations a Delete removed whose wallet connections it could not forget yet, by site: the next Delete of the site in this run still forgets them.
+  const connectionsOwed: OwedPrincipals = new Map()
 
   // The steps of one Delete, built for what the person ticked: an integration or an extension that was not ticked stays in the browser.
   // The libraries the question named are the only ones the Delete releases: one an install adds while it waits its turn, or after the question was shown, is not the Delete's.
@@ -101,6 +112,9 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       principalsKeepingFor,
       forgetCodeFiles,
       connections: () => walletServices()?.connections,
+      owed: connectionsOwed,
+      setAsideChosen: choice.keptRecords,
+      setAside: async (origin) => await setAsideKept(keptSetAsideDeps(ctx), origin, { release: false }),
       choicePrincipals: () => walletServices()?.triage.state().choices.map(({ principal }) => principal) ?? [],
       permissionsFailed,
       broker: () => ctx.broker,
@@ -120,7 +134,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       }),
       loadChoices: loadChoicesStep((origin) => { loadChoices().forget(origin) }),
       confirmedGrants: confirmedGrantsStep((origin) => { loadChoices().forgetConfirmedGrants(origin); siteDataForgotten() }),
-      accountSpecific: accountSpecificGrantsStep((origin) => { walletServices()?.accountSpecific.forgetOrigin(origin) }),
+      accountSpecific: accountSpecificGrantsStep((origin) => { walletServices()?.accountSpecific.forgetOrigin(origin, keptByRecord) }),
       onTheFly: onTheFlyStep(async (origin) => { await ctx.onTheFly?.forget(origin) }),
       extensions: extensionsStep({ carriedBy, chosen: choice.extensions, remove: async (id) => { await ctx.extensions?.uninstall(id); services.internalPages.publish('extensions.changed', undefined, ['settings']) } }),
       browserStorage: browserStorageStep({
@@ -216,7 +230,9 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       private: services.isPrivate,
       providedIntegrations: addedBy(origin).map(({ id, name, typeWords }) => ({ id, name, typeWords })),
       providedExtensions: carriedBy(origin).map(({ id, name }) => ({ id, name, typeWords: 'extension' })),
-      libraries: ctx.integrations === undefined ? [] : librariesOf(ctx.integrations, origin)
+      libraries: ctx.integrations === undefined ? [] : librariesOf(ctx.integrations, origin),
+      keptRecords: ctx.integrations === undefined || services.isPrivate ? 0 : ctx.integrations.keptHoldOf(origin).records,
+      alsoFor: ctx.integrations === undefined || services.isPrivate ? [] : ctx.integrations.keptSites().find((site) => site.origin === origin)?.alsoFor ?? []
     }),
     openFolder: async (origin) => {
       if (services.isPrivate) return { ok: false, reason: 'A private window deletes its files when it closes' }

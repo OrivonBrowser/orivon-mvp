@@ -59,6 +59,8 @@ export interface ClearDeps {
   readonly forgetCodeGrants?: () => Promise<void>
   /** How each site came to be connected to the wallet, the codes the person switched off and the address choices kept for sites, with site settings and only once the code grants are forgotten. An integration's stay. */
   readonly forgetWalletConnections?: () => void
+  /** Whether the wallet could not read its file of connections, which only setting the file aside lets go of: a failure to forget them is then named for that cause. */
+  readonly walletConnectionsBlocked?: () => boolean
   /** What the integrations sites run for themselves may use of an Account: every "Account (specific)" grant, with site settings. Throws when the removal could not be kept. */
   readonly forgetAccountSpecificGrants?: () => void
   /** The Website level each site last earned, which stays while a site cannot be looked at again: forgotten with site data, the cache and all history. */
@@ -122,8 +124,9 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
   if (request.siteSettings) {
     const grantsForgotten = await attempt('codeGrants', async () => { await deps.forgetCodeGrants?.() })
     // Not while the grants stay: a site left holding a grant would be connected to an address the person already let go of.
-    if (grantsForgotten) await attempt('walletConnections', () => { deps.forgetWalletConnections?.() })
-    else if (deps.forgetWalletConnections !== undefined) failed.push('walletConnections')
+    const connections = deps.walletConnectionsBlocked?.() === true ? 'walletConnectionsBlocked' : 'walletConnections'
+    if (grantsForgotten) await attempt(connections, () => { deps.forgetWalletConnections?.() })
+    else if (deps.forgetWalletConnections !== undefined) failed.push(connections)
     await attempt('accountSpecificGrants', () => { deps.forgetAccountSpecificGrants?.() })
   }
   if (request.siteSettings) await attempt('siteSettings', () => { deps.siteSettings.resetAll() })

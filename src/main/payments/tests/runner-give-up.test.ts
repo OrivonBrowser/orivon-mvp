@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { NO_RULES } from '../../../payments/rules.js'
-import type { PendingStep } from '../executors/executor.js'
+import type { LegState, PendingStep } from '../executors/executor.js'
 import type { HoldNote, NonceLedger } from '../executors/nonce-ledger.js'
+import { MAX_PAYMENTS } from '../in-progress-model.js'
 import { IN_PROGRESS_FILE } from '../in-progress-store.js'
 import { createPaymentRunner } from '../runner.js'
 import { fakeExecutor, fakeFacilitator, heldOf, legOf, NOW, OWN, planOf } from './payments-fixture.js'
@@ -19,11 +20,12 @@ const PENDING: PendingStep = { chainId: 1, from: OWN, nonce: 2, txid: `0x${'cd'.
 function fakeHolds (live: Map<string, HoldNote>) {
   const letGone: string[] = []
   const behinds = new Map<string, number | undefined>()
+  const alsos = new Map<string, readonly number[] | undefined>()
   const holds: Pick<NonceLedger, 'holdOn' | 'letGo'> = {
     holdOn: (txid) => live.get(txid),
-    letGo: (txid, behind) => { letGone.push(txid); behinds.set(txid, behind); live.set(txid, { letGo: behind ?? live.get(txid)?.missing ?? 0 }) }
+    letGo: (txid, behind, also) => { letGone.push(txid); behinds.set(txid, behind); alsos.set(txid, also); live.set(txid, { letGo: behind ?? live.get(txid)?.missing ?? 0 }) }
   }
-  return { holds, letGone, behinds }
+  return { holds, letGone, behinds, alsos }
 }
 
 function runnerOf (executors: Fake[], holds: Pick<NonceLedger, 'holdOn' | 'letGo'>, logs: string[] = []) {
@@ -60,12 +62,12 @@ const settledIn = async <T>(promise: Promise<T>, ms = 40): Promise<T | 'pending'
 const waiting = (script: Partial<Pick<Fake['script'], 'advance' | 'start'>> = {}): Fake => fakeExecutor('fake', { advance: (state) => ({ ...state, phase: 'broadcast' }), ...script })
 
 async function stuckPayment (live: Map<string, HoldNote>, executor = waiting(), logs: string[] = []) {
-  const { holds, letGone, behinds } = fakeHolds(live)
+  const { holds, letGone, behinds, alsos } = fakeHolds(live)
   const made = runnerOf([executor], holds, logs)
   const begun = made.runner.begin(planOf([legOf(true)]))
   if (!begun.ok) throw new Error('the payment was refused')
   await until(() => made.file().payments[0]?.legs[0]?.['state'] === 'broadcast')
-  return { ...made, begun, letGone, behinds, id: begun.id, live }
+  return { ...made, begun, letGone, behinds, alsos, id: begun.id, live }
 }
 
 describe('a payment the person lets go of while it waits behind a missing transaction', () => {
@@ -93,6 +95,7 @@ describe('a payment the person lets go of while it waits behind a missing transa
     expect(item).toMatchObject({ status: 'active', actions: [] })
     expect(item?.now).toMatch(/let it go/)
     expect(`${item?.now} ${item?.ifItStops}`).toMatch(/takes number 4.*most likely be paid too.*pay twice/)
+    expect(item?.ifItStops).toMatch(/send a transaction numbered 4 from this address in another wallet/)
     runner.stop()
   })
 
@@ -158,6 +161,65 @@ describe('a payment the person lets go of while it waits behind a missing transa
     expect(letGone).toEqual([PENDING.txid, HELD])
     // The earlier transaction goes on with the payment, behind the same missing number: no later payment is signed at its nonce either.
     expect(behinds.get(PENDING.txid)).toBe(1)
+    runner.stop()
+  })
+})
+
+describe('a THORChain deposit the person lets go of', () => {
+  const APPROVAL = { signedHex: '02', txid: `0x${'ee'.repeat(32)}`, nonce: 2 }
+  const deposit = (state: LegState): LegState => ({
+    ...state, executor: 'thorchain', phase: 'broadcast',
+    swap: { stage: 'deposit', source: 'ETH', payout: { chain: 'BTC', kind: 'bitcoin', destination: 'bc1q', notation: 'BTC.BTC', minimum: '1' }, refundTo: [OWN], approval: APPROVAL }
+  } as LegState)
+
+  it('is let go together with the nonce of the allowance it was signed with, so no later payment is signed at it', async () => {
+    const { runner, letGone, alsos, id } = await stuckPayment(new Map([[HELD, { missing: 1 }]]), waiting({ advance: deposit }))
+    runner.dismiss(id)
+    runner.dismiss(id)
+    await until(() => letGone.length > 0)
+    expect(letGone).toEqual([HELD])
+    expect(alsos.get(HELD)).toEqual([APPROVAL.nonce])
+    runner.stop()
+  })
+
+  it('lets go of a payment that signed no allowance with no other nonce', async () => {
+    const { runner, letGone, alsos, id } = await stuckPayment(new Map([[HELD, { missing: 1 }]]))
+    runner.dismiss(id)
+    runner.dismiss(id)
+    await until(() => letGone.length > 0)
+    expect(alsos.get(HELD) ?? []).toEqual([])
+    runner.stop()
+  })
+})
+
+describe('payments the person let go of, which only the chain can end', () => {
+  const letGoLive = () => new Map<string, HoldNote>([[HELD, { letGo: 4 }]])
+  /** `count` payments begun on one runner, all waiting for a block. */
+  async function many (live: Map<string, HoldNote>, count: number) {
+    const { holds } = fakeHolds(live)
+    const made = runnerOf([waiting()], holds)
+    for (let at = 0; at < count; at++) {
+      if (!made.runner.begin(planOf([legOf(true)])).ok) throw new Error('a payment was refused')
+      await until(() => made.file().payments[at]?.legs[0]?.['state'] === 'broadcast')
+    }
+    return made
+  }
+
+  it('do not refuse a fifth payment as busy', async () => {
+    const { runner } = await many(letGoLive(), 4)
+    expect(runner.begin(planOf([legOf(true)]))).toMatchObject({ ok: true })
+    runner.stop()
+  })
+
+  it('are not a way round the limit of four for payments that are not let go', async () => {
+    const { runner } = await many(new Map(), 4)
+    expect(runner.begin(planOf([legOf(true)]))).toEqual({ ok: false, reason: 'busy' })
+    runner.stop()
+  })
+
+  it('still count toward the payments the file keeps, which are full at sixteen', async () => {
+    const { runner } = await many(letGoLive(), MAX_PAYMENTS)
+    expect(runner.begin(planOf([legOf(true)]))).toEqual({ ok: false, reason: 'full' })
     runner.stop()
   })
 })

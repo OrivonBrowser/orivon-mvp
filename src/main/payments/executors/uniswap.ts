@@ -104,7 +104,7 @@ interface Turn { floor: number }
 /** Signs one call at the sequence's turn of the nonce ledger and checks the bytes that came back are that call and no other. */
 async function signCall (run: Run, turn: Turn, call: { readonly to: string, readonly data: Uint8Array, readonly value: bigint }, gas: bigint): Promise<{ readonly raw: Uint8Array, readonly txid: string, readonly nonce: number }> {
   if (run.signal.aborted) throw new LegError('unavailable', 'the payment was cancelled before it was signed')
-  const nonce = Math.max(await run.ports.eth.transactionCount(run.from, run.signal), turn.floor)
+  const nonce = run.nonces.free(keyOf(run), Math.max(await run.ports.eth.transactionCount(run.from, run.signal), turn.floor))
   const raw = await run.ports.sign.ethereum({
     from: run.from, to: call.to, ...(call.value === 0n ? {} : { value: hexOf(call.value) }), data: call.data, nonce, gas: Number(gas),
     maxFeePerGas: hexOf(run.fees.maxFeePerGas), maxPriorityFeePerGas: hexOf(run.fees.maxPriorityFeePerGas), chainId: run.chainId
@@ -115,7 +115,7 @@ async function signCall (run: Run, turn: Turn, call: { readonly to: string, read
     read.maxFeePerGas === run.fees.maxFeePerGas && sameBytes(read.data, call.data)
   if (!is) throw new LegError('refused', 'the signed transaction is not the one that was confirmed')
   run.nonces.take(keyOf(run), nonce)
-  turn.floor = nonce + 1
+  turn.floor = run.nonces.free(keyOf(run), nonce + 1)
   return { raw, txid: read.txid, nonce }
 }
 
