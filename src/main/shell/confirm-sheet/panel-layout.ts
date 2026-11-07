@@ -56,6 +56,27 @@ const PAYLOAD_CHROME = 36
 
 const linesOf = (text: string, perLine: number): number => Math.max(1, Math.ceil([...text].length / perLine))
 
+// The asker's score badge sits beside the origin while they fit the room the head's main column has, and takes lines of its own when they do
+// not; the operation's score wraps in its column on the right. A line of either is estimated in pixels, high for the widest letters.
+const HEAD_MAIN_PX = 400
+const OP_COLUMN_PX = 320
+const ORIGIN_CHAR_PX = 9
+const SCORE_CHAR_PX = 8
+const SCORE_LINE = 17
+const BADGE_LEAD_CHARS = 5
+const OP_LEAD_CHARS = 16
+
+/** The lines the asker's badge adds below the origin: none while it fits beside it. */
+function badgeLines (spec: ConfirmSpec): number {
+  if (spec.asker.kind !== 'site' || spec.asker.provider === undefined) return 0
+  const badgePx = ([...spec.asker.provider].length + BADGE_LEAD_CHARS) * SCORE_CHAR_PX
+  return [...spec.asker.origin].length * ORIGIN_CHAR_PX + badgePx <= HEAD_MAIN_PX ? 0 : Math.ceil(badgePx / HEAD_MAIN_PX)
+}
+
+/** The lines of the operation's score, which wrap in a column on the right of the head. */
+const operationLines = (spec: ConfirmSpec): number =>
+  spec.operationScore === 'not rated' || spec.operationScore.provider === undefined ? 1 : Math.ceil(([...spec.operationScore.provider].length + OP_LEAD_CHARS) * SCORE_CHAR_PX / OP_COLUMN_PX)
+
 const rowsHeight = (rows: ReadonlyArray<{ readonly label: string, readonly value: string }>, perLine: number): number =>
   rows.reduce((sum, row) => sum + linesOf(`${row.label} ${row.value}`, perLine) * ROW_LINE, 0) + Math.max(0, rows.length - 1) * ROW_GAP
 
@@ -63,8 +84,9 @@ const rowsHeight = (rows: ReadonlyArray<{ readonly label: string, readonly value
 export function topBand (spec: ConfirmSpec): number {
   if (spec.setup === true) return SETUP_TOP_PX
   const who = spec.asker.kind === 'site' ? spec.asker.origin : spec.asker.label
-  const head = HEAD_PAD + linesOf(who, ORIGIN_CHARS) * ORIGIN_LINE + linesOf(`asks you to ${spec.verb}`, ASKS_CHARS) * ASKS_LINE +
+  const main = linesOf(who, ORIGIN_CHARS) * ORIGIN_LINE + badgeLines(spec) * SCORE_LINE + linesOf(`asks you to ${spec.verb}`, ASKS_CHARS) * ASKS_LINE +
     (spec.onBehalfOf === undefined ? 0 : linesOf(`for ${spec.onBehalfOf}`, ASKS_CHARS) * ONBEHALF_LINE)
+  const head = HEAD_PAD + Math.max(main, operationLines(spec) * SCORE_LINE)
   const { headline, rows, chips } = spec.facts
   const shell = rows.filter((row) => row.payload !== true)
   const payload = rows.filter((row) => row.payload === true)

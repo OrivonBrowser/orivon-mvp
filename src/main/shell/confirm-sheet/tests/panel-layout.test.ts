@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FOOT_PX, GAP_PX, LABEL_PX, MAX_TOP_PX, MIN_SIDE_PX, PANEL_SHEET_HEIGHT, PANEL_SHEET_WIDTH, SHEET_MIN_PX, SIDE_PX, bandsOf, panelRectFor, roomForPanelSheet, roomForSheet, topBand } from '../panel-layout.js'
+import { providerNameShown } from '../../../../trust/provider-name.js'
 import { SPEC } from './confirm-support.js'
 
 const BANDS = { top: 200, label: LABEL_PX, foot: FOOT_PX, height: PANEL_SHEET_HEIGHT }
@@ -21,6 +22,13 @@ describe('the band the asker and the facts take', () => {
     const origin = topBand({ ...SPEC, asker: { kind: 'site', origin: `https://${'a'.repeat(120)}.eth`, scoreLevel: null } })
     expect(origin).toBeGreaterThan(topBand(SPEC))
     expect(topBand({ ...SPEC, verb: 'send '.repeat(30) })).toBeGreaterThan(topBand(SPEC))
+  })
+
+  it('counts the lines a long provider name takes beside the origin and in the operation line, and none for a name that fits', () => {
+    const named = (provider: string): number => topBand({ ...SPEC, asker: { kind: 'site', origin: 'https://bisq.eth', scoreLevel: 4, provider }, operationScore: { level: 4, provider } })
+    expect(named('Attila')).toBe(topBand(SPEC))
+    const wide = providerNameShown(`Orivon ${'\u2015'.repeat(32)}`, [])
+    expect(named(wide)).toBeGreaterThan(named('Attila') + 16)
   })
 
   it('leaves the panel at least its least height even at the most the band can be', () => {
