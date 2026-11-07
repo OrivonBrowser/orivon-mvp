@@ -7293,6 +7293,20 @@ PT-DN-03-1  A name under a namespace installed in the run shows the restart shee
   Evidence:  The capture of steps 1, 3 and 5 filtered on the namespace, the proxy's log, and a screenshot of the sheet on each system
   Status:    open
 ````
+
+````
+PT-DN-03-2  An installed app that holds a reach grant for the claimed namespace is refused the name in its web context and in its own page, and nothing leaves the computer, on Windows and macOS
+  Added:     2026-11-07, DN-03, branch wip/int-DN-03
+  Check:     That an app granted `https.connect` for `*.<namespace>`, whose page and whose isolated web context fetch `https://x.<namespace>/` after a resolver for the namespace was installed in the run and the restart question answered Later, is told the request failed and causes no DNS query and no connection to a proxy or tunnel exit, and that after the restart the same fetch reaches the verifier
+  Why here:  The app's third-party requests are dialled from the main process with the system's own lookup, which Chromium's resolver rules do not reach, so only a real build on each system with a capture of the network interface shows that the lookup is never made
+  Setup:     The setup of PT-DN-03-1, and an installed app that holds `https.connect` for `*.<namespace>:443` and prints the outcome of a `fetch` of `https://x.<namespace>/` made by its page and by a web context it opens (`orivon.web.openContext`)
+  Steps:     1. Install the resolver and answer Later. 2. Make the app print the outcome of both fetches, with the capture running, and again with the whole browser on the tunnel. 3. Restart the browser and repeat
+  Expected:  Step 2: both fetches fail, the capture holds no query and no connection for any host under the namespace, and the proxy's log holds no request for one. Step 3: the fetches are answered by the verifier
+  Failure:   A query for the name in the capture, or a request for it in the proxy's log, at step 2: the reach path dialled a name it should have refused
+  Evidence:  The app's printed outcomes, the capture filtered on the namespace and the proxy's log
+  Status:    open
+````
+
 ### DN-04 Orivon's ENS resolver stays first for .eth, and the Name resolution list says why
 
 ````
