@@ -75,7 +75,7 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
 
   /**
    * The providers to ask, each with its client: every one in the person's order, or only the first when mixing is off. `others`
-   * are, for each, the names of the other providers that are on, which a verdict's provider is shown against (`shown`), and none
+   * are, for each, the names of the browser's own provider when it is on (an installed row's name is its site's choice and qualifies no one), which a verdict's provider is shown against (`shown`), and none
    * for the browser's own provider, which is compared with no one; asked at each read, so a verdict kept from an earlier lookup
    * follows the registry.
    */
@@ -84,7 +84,7 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
     const everyClient = clientsFor(listed)
     const count = mixing ? everyClient.length : 1
     const kept = listed.slice(0, count)
-    return { clients: everyClient.slice(0, count), names: kept.map((source) => source.name), others: kept.map((source, index) => isBrowsersOwn(source) ? undefined : listed.flatMap((other, at) => at === index ? [] : [other.name])) }
+    return { clients: everyClient.slice(0, count), names: kept.map((source) => source.name), others: kept.map((source, index) => isBrowsersOwn(source) ? undefined : listed.flatMap((other, at) => at === index || !isBrowsersOwn(other) ? [] : [other.name])) }
   }
 
   /** The verdicts of the providers `asked` gave, each written by the name its provider is shown by. */
@@ -97,7 +97,7 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
       const listed = sources()
       const named = await clientsFor(listed)[0]?.providerName(origin)
       // The address stands in for a name that could not be read, and is the person's own text, not a name a provider gave.
-      return named === undefined || named === listed[0]?.address || !qualifyNames || isBrowsersOwn(listed[0]) ? named : providerNameShown(named, listed.slice(1).map((other) => other.name))
+      return named === undefined || named === listed[0]?.address || !qualifyNames || isBrowsersOwn(listed[0]) ? named : providerNameShown(named, listed.slice(1).filter(isBrowsersOwn).map((other) => other.name))
     },
     async verdictFor (id, waitMs, origin) {
       const mixing = mixOn()

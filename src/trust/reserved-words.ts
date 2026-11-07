@@ -49,6 +49,7 @@ export const drawnAs = (text: string): string[] => [...new Set(formsOf(text))]
  * Whether `label` is the reserved word `word` (`web2`, `web25`, `web3`) and nothing besides it: each way the label reads
  * (`drawnAs`) is the word, once the pairs that draw as one letter are written as it. "Web2", "WEB 2" and "Wéb2" are `web2`;
  * "Web2 plus" is not, and neither is a label with a letter the table does not fold to a letter of the word.
+ * Letters drawn from punctuation (`\/\/eb3`) do not count: the raw reading drops the punctuation, so such a label is not the word.
  */
 export const drawsAs = (label: string, word: string): boolean => drawnAs(label).every((form) => fused(form) === fused(word))
 

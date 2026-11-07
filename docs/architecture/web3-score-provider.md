@@ -194,7 +194,7 @@ A mark that restyles a graded mark has that mark's own word as its label and not
 `Wéb2` for `web2`, `Web2.5` and `Web 2.5` for `web25`, `Web3` and `VVeb3` for `web3`. A restyle whose label is any other text
 (`Legacy`, `Web2 plus`, or a letter that draws as one of the word's and that the table above does not read as it) stays in the
 file and is not drawn, as one whose ink falls short is not: the client's own look for that grade is used. A restyle whose label
-is another reserved word breaks the file, as an added mark's does. An added mark's label is free text beyond the rule above.
+is another reserved word breaks the file, as an added mark's does. Letters drawn from punctuation (`\/\/eb3`) do not count for a restyle: such a label leaves the restyle undrawn. An added mark's label is free text beyond the rule above.
 Web?, Unprotected and the red "!" that marks a warning are the client's: no mark restyles or adds them.
 
 A client rejects the whole file for a missing or malformed field, a value that breaks a rule above, a repeated `id`, or
