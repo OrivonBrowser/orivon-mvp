@@ -12,12 +12,12 @@
  * draws what the lead provider resolves, Web2 included. Web? (`'unscored'`)
  * is drawn only when no provider judged the subject, or the subject is past
  * `MARK_LIMITS.perDocument` or the origin's allowance. A subject any provider
- * warns about draws the red "!"; `MarkResult` does not carry the warning
- * (provisional: the owner may add an optional `warned`).
+ * warns about draws the red "!", Web? included, and `MarkResult.warned` says
+ * so to a page holding the grant.
  *
  * Needs the page's live `trust.score` grant, the one `orivon.trust.websiteScore`
  * needs. Without it every element draws Web?, asks no provider and fires no
- * event. Works in a tab's top frame only: a frame inside the page, a
+ * event, and the red "!" is drawn for no subject. Works in a tab's top frame only: a frame inside the page, a
  * `<webview>` guest and an extension's page leave the element as written.
  * The element's own content is for a browser that does not know it; Orivon
  * does not draw it.
@@ -92,6 +92,17 @@ export interface MarkResult {
   readonly provider?: string
   /** The marks that verdict adds beside the graded one. Absent when it adds none. */
   readonly providerMarks?: readonly AddedMark[]
+  /**
+   * `true` exactly when the element draws the red "!": a provider the person
+   * uses warns about the subject, whether or not any provider judged it, and
+   * the lead provider need not be the one that warns. Absent otherwise, so a
+   * subject nobody warns about, one past `MARK_LIMITS.perDocument` or the
+   * origin's allowance and every element of a page without the grant carry
+   * nothing. It is a fingerprint of the person's settings, which is why a
+   * result needs the grant. The result changes, and the event fires, when only
+   * this changes.
+   */
+  readonly warned?: true
 }
 
 /**
