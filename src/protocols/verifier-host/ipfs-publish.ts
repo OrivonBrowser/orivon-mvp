@@ -1,14 +1,19 @@
 // What a page's code asks Orivon's own IPFS node to announce and to name (`IPFS_0_2`'s `provide`, `unprovide`, `published`, `keyCreate` and
-// `namePublish`): a root the asking principal keeps, announced to the network from this computer, and an IPNS name that points at it. Every
-// request is for the partition of the principal that asked, and the node refuses a root or a key that partition does not hold. The host
-// trusts the node for announcing and for nothing else: it checks the shape of every answer, and a node that does not advertise `provide` or
-// `ipns` in `x-orivon-node-features` (it was started with no relay to be reached through) answers `unavailable`.
+// `namePublish`): a root the asking principal keeps, announced to the network from this computer, and an IPNS name that points at it. A root is
+// the partition of the principal that asked, a key its key scope (`x-orivon-keys`, which only the key operations send), and the node refuses
+// a root or a key that partition or scope does not hold. The host trusts the node for announcing and for nothing else: it checks the shape of
+// every answer, and a node that does not advertise `provide`, or `ipns` and `sealed-keys` for a key (it was started with no relay to be reached
+// through, or is a build that keeps keys in plain) in `x-orivon-node-features` answers `unavailable`. Also here are the browser's own operations, which no
+// page can ask: its question of the node, what it holds and how its keys are kept (it names no partition's keys and sends no scope), and the removal of a key.
 
-import { canonicalCid, codeFailure } from './code-reads.js'
+import { readCapped } from '../gateways/gateways.js'
+import { KEYS_HEADER } from '../ipfs-node/protocol.js'
+import { CODE_PARTITION, canonicalCid, codeFailure } from './code-reads.js'
 import { fail, isCount, isFailure, jsonOf, prepare, statusFailure } from './ipfs-keep.js'
-import type { KeepDeps, Prepared } from './ipfs-keep.js'
-import { KEY_LABEL, MAX_KEYS, MAX_PROVIDED } from './keep-protocol.js'
-import type { IpfsKey, IpfsProvided, IpfsPublishOp, IpfsPublished } from './keep-protocol.js'
+import type { Feature, KeepDeps, Prepared } from './ipfs-keep.js'
+import { KEY_LABEL, KEY_MODES, MAX_KEYS, MAX_PROVIDED } from './keep-protocol.js'
+import type { IpfsKey, IpfsProvided, IpfsPublishOp, IpfsPublished, IpfsPublishing, KeyMode } from './keep-protocol.js'
+import { keyScopeOf } from './partition-key.js'
 import type { CodeReply, HostRequest } from './protocol.js'
 
 type Publish = Extract<HostRequest, { kind: 'ipfs-publish' }>
@@ -22,11 +27,31 @@ const timeOf = (value: unknown): number | null | undefined => value === null ? n
 
 const unexpected = (what: string): CodeReply<never> => fail('unavailable', `the node answered ${what} with something unexpected`)
 
-/** The operation's refusal when its arguments are no content id or key label, or undefined. */
-function refusal (publish: IpfsPublishOp): string | undefined {
+/** The operation's refusal when its arguments are no content id or key label, or the scope it names is no principal's partition, or undefined. */
+function refusal (request: Publish): string | undefined {
+  const { publish } = request
+  if (typeof request.keys !== 'string' || !CODE_PARTITION.test(request.keys)) return 'keys are kept only in the scope of the code that asks'
   if ('cid' in publish && canonicalCid(publish.cid) === undefined) return 'the CID is not a base32 CIDv1'
   if ('label' in publish && !KEY_LABEL.test(publish.label)) return 'a key label is 1 to 64 letters, digits, dots, hyphens or underscores'
+  // A key is removed by its label in the path of the request, where these two are not a name but a step up.
+  if (publish.op === 'key-delete' && (publish.label === '.' || publish.label === '..')) return 'a key with that label cannot be removed by name'
   return undefined
+}
+
+/** The operations that make, list, use or delete a key: the only ones that send the key scope, and that need a node which keeps its keys sealed. */
+const isKeyOperation = (publish: IpfsPublishOp): boolean => publish.op === 'key-create' || publish.op === 'keys' || publish.op === 'name-publish' || publish.op === 'key-delete'
+
+/** The most of a node's 503 that is read to see whether it says its keys are locked. */
+const MAX_LOCKED_BYTES = 1024
+
+/**
+ * What a node's status says about a key request that did not succeed. A 503 that says the key file is locked (it was sealed under another secret) is
+ * `unavailable` like any 503 and is never repeated here: the node answers it again until the right secret is given at a start.
+ */
+async function keyFailure (response: Response, what: string): Promise<CodeReply<never>> {
+  if (response.status !== 503) return await statusFailure(response, what)
+  const page = await readCapped(response, MAX_LOCKED_BYTES).then((bytes) => new TextDecoder().decode(bytes), () => '')
+  return fail('unavailable', /"error"\s*:\s*"keys-locked"/.test(page) ? 'the node cannot open the keys it keeps' : `the node answered 503 to ${what}`)
 }
 
 function providedOf (value: unknown): IpfsProvided | undefined {
@@ -43,6 +68,16 @@ function keyOf (value: unknown): IpfsKey | undefined {
   const sequence = timeOf(value['sequence'])
   const published = timeOf(value['published'])
   return name === undefined || cid === undefined || sequence === undefined || published === undefined ? undefined : { label: value['label'], name, cid, sequence, published }
+}
+
+function publishingOf (value: unknown): IpfsPublishing | undefined {
+  if (!isRecord(value)) return undefined
+  const { keys, plainLeft, roots, names, republishes } = value
+  if (typeof keys !== 'string' || !(KEY_MODES as readonly string[]).includes(keys) || typeof plainLeft !== 'boolean' || !isCount(roots) || !isCount(names) || !isRecord(republishes)) return undefined
+  const { ok, failed, skipped } = republishes
+  const noPeer = republishes['no-peer']
+  if (!isCount(ok) || !isCount(noPeer) || !isCount(failed) || !isCount(skipped)) return undefined
+  return { op: 'publishing', keys: keys as KeyMode, plainLeft, roots, names, republishes: { ok, 'no-peer': noPeer, failed, skipped } }
 }
 
 /** The list `items` names in the node's answer, each element read by `read`, or undefined when it is not a list within `max` of what it should be. */
@@ -82,7 +117,7 @@ async function send (publish: IpfsPublishOp, ready: Prepared): Promise<CodeReply
     }
     case 'key-create': {
       const response = await post('/orivon/ipns/keys', { label: publish.label })
-      if (!response.ok) return await statusFailure(response, 'the key')
+      if (!response.ok) return await keyFailure(response, 'the key')
       const answer = await jsonOf(response)
       const name = isRecord(answer) ? nameOf(answer['name']) : undefined
       if (!isRecord(answer) || answer['label'] !== publish.label || name === undefined) return unexpected('a new key')
@@ -90,35 +125,62 @@ async function send (publish: IpfsPublishOp, ready: Prepared): Promise<CodeReply
     }
     case 'keys': {
       const response = await get('/orivon/ipns/keys')
-      if (!response.ok) return await statusFailure(response, 'the list')
+      if (!response.ok) return await keyFailure(response, 'the list')
       const answer = await jsonOf(response)
       const keys = isRecord(answer) ? listOf(answer['keys'], keyOf, MAX_KEYS) : undefined
       if (keys === undefined) return unexpected('the list of keys')
       return { ok: true, published: { op: 'keys', keys } }
     }
+    case 'key-delete': {
+      const response = await ready.write(`${ready.endpoint}/orivon/ipns/keys/${encodeURIComponent(publish.label)}`, { method: 'DELETE', headers: ready.headers, signal: ready.signal })
+      if (!response.ok) return await keyFailure(response, 'the key')
+      const answer = await jsonOf(response).catch(() => undefined)
+      if (!isRecord(answer) || answer['label'] !== publish.label || answer['deleted'] !== true) return unexpected('a key removal')
+      return { ok: true, published: { op: 'key-delete', label: publish.label } }
+    }
     case 'name-publish': {
       const cid = canonicalCid(publish.cid) ?? ''
       const response = await post('/orivon/ipns/publish', { label: publish.label, cid })
-      if (!response.ok) return await statusFailure(response, 'the name')
+      if (!response.ok) return await keyFailure(response, 'the name')
       const answer = await jsonOf(response)
       const name = isRecord(answer) ? nameOf(answer['name']) : undefined
       if (!isRecord(answer) || name === undefined || cidOf(answer['cid']) !== cid || !isCount(answer['sequence']) || !isCount(answer['peers'])) return unexpected('a name')
       return { ok: true, published: { op: 'name-publish', name, cid, sequence: answer['sequence'], peers: answer['peers'] } }
     }
+    case 'publishing': {
+      const response = await get('/orivon/publishing')
+      if (!response.ok) return await statusFailure(response, 'the state')
+      const publishing = publishingOf(await jsonOf(response))
+      return publishing === undefined ? unexpected('its publishing state') : { ok: true, published: publishing }
+    }
   }
 }
 
-/** The feature of the node each operation needs: announcing for the routes of a root, naming for the routes of a key. */
-const needs = (publish: IpfsPublishOp): 'provide' | 'ipns' => publish.op === 'provide' || publish.op === 'unprovide' || publish.op === 'provided' ? 'provide' : 'ipns'
+/** The features of the node each operation needs: announcing for the routes of a root, naming for the routes of a key, which are kept sealed, and naming for the node's state. */
+function needs (publish: IpfsPublishOp): Feature | readonly Feature[] {
+  if (publish.op === 'provide' || publish.op === 'unprovide' || publish.op === 'provided') return 'provide'
+  return isKeyOperation(publish) ? ['ipns', 'sealed-keys'] : 'ipns'
+}
+
+/** The headers an operation sends: the partition of the principal, and for a key operation the scope its keys are kept under; the node's state takes none. */
+function headersOf (request: Publish, ready: Prepared, deps: KeepDeps): Readonly<Record<string, string>> | undefined {
+  const { publish } = request
+  if (publish.op === 'publishing') return {}
+  if (!isKeyOperation(publish)) return ready.headers
+  const salt = deps.node?.keyScopeSalt
+  return salt === undefined ? undefined : { ...ready.headers, [KEYS_HEADER]: keyScopeOf(salt, request.keys) }
+}
 
 export async function ipfsPublish (request: Publish, deps: KeepDeps, cancelled?: AbortSignal): Promise<CodeReply<{ published: IpfsPublished }>> {
   const { publish } = request
-  const refused = refusal(publish)
+  const refused = refusal(request)
   if (refused !== undefined) return fail('refused', refused)
   const ready = await prepare(deps, request.partition, request.route, needs(publish), cancelled, request.deadlineMs)
   if (isFailure(ready)) return ready
+  const headers = headersOf(request, ready, deps)
+  if (headers === undefined) return fail('unavailable', 'the host has no scope to keep keys under')
   try {
-    return await send(publish, ready)
+    return await send(publish, { ...ready, headers })
   } catch (error) {
     if (ready.signal.aborted) return fail('unavailable', 'the request was stopped, or did not finish in the time this call was given')
     return codeFailure(error)

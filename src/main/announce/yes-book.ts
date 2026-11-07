@@ -39,6 +39,11 @@ export class YesBook {
     for (const key of [...this.#kept.keys()]) if (key.startsWith(`${caller}\n`)) this.#kept.delete(key)
   }
 
+  /** Forgets every yes: cached data was cleared, which took the files they were given for out of the node. */
+  clear (): void {
+    this.#kept.clear()
+  }
+
   get size (): number {
     return this.#kept.size
   }

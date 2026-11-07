@@ -62,6 +62,18 @@ describe('the yes the person gave', () => {
     expect(book.has(A, 'cid-0')).toBe(true)
     expect(book.has(A, 'cid-1')).toBe(false)
   })
+
+  it('is all forgotten at once when cached data is cleared: the files the yes was for are gone from the node', () => {
+    const book = new YesBook()
+    book.remember(A, CID)
+    book.remember(B, OTHER, 4)
+    book.clear()
+    expect(book.size).toBe(0)
+    expect(book.has(A, CID)).toBe(false)
+    expect(book.has(B, OTHER, 4)).toBe(false)
+    book.remember(A, CID)
+    expect(book.has(A, CID)).toBe(true)
+  })
 })
 
 describe('the yes the person gave, for one network', () => {

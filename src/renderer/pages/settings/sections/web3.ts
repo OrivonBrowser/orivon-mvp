@@ -103,9 +103,17 @@ export const web3: Section = {
     {
       id: 'web3-ipfs-relay',
       label: 'Relay for publishing your sites',
-      help: 'A site kept on this computer is announced through a relay, because a computer behind a router cannot be dialled directly. With none set, nothing is announced and a page that asks to publish is told a relay is needed. An address looks like /dns4/relay.example.org/tcp/443/p2p/12D3Koo..., ending in the relay\'s id. A relay can see that this computer publishes and which peers reach it. A change applies at once.',
+      help: 'A site kept on this computer is announced through a relay, because a computer behind a router cannot be dialled directly. With none set, nothing is announced and a page that asks to publish is told a relay is needed. An address looks like /dns4/relay.example.org/tcp/443/p2p/12D3Koo..., ending in the relay\'s id. A relay can see that this computer publishes. Every site published from this browser is announced under one node identity, so they can be linked to each other. The relay sees every visitor\'s traffic and which peers reach this computer. A change applies at once.',
       keywords: ['ipfs', 'relay', 'publish', 'announce', 'site', 'libp2p', 'circuit', 'network', 'node'],
       control: { type: 'text', key: 'web3.ipfsPublishRelay', placeholder: '/dns4/relay.example.org/tcp/443/p2p/12D3Koo...', problem: 'Write it as /dns4/<name>/tcp/<port>/p2p/<relay id>, with ip4 or ip6 and an address in place of dns4 and the name if you prefer. It must be a public address.' },
+      visible: (state) => ipfsNodeInUse(state.web3.loadOrder)
+    },
+    {
+      id: 'web3-ipfs-keep-announced',
+      label: 'Keep published sites announced',
+      help: "Orivon keeps its IPFS node running while Orivon runs, and announces and renews the sites you published so they stay reachable. It costs about 180 MiB received a day for one published site, mostly the hourly refresh of the node's list of peers; each more site adds a few MiB a day. Off, nothing is announced or renewed: published sites become unreachable and their names lapse within about two days. Nothing is deleted, and turning it on again resumes. A site is reachable only while Orivon is running, and with no secret store on this computer, a name lasts only until Orivon quits. Every site published from this browser is announced under one node identity, so they can be linked to each other. The relay sees every visitor's traffic and which peers reach this computer. A change applies at once.",
+      keywords: ['ipfs', 'publish', 'announce', 'renew', 'keep', 'reachable', 'background', 'bandwidth', 'data', 'cost', 'metered', 'site', 'node', 'name', 'ipns', 'relay'],
+      control: { type: 'toggle', key: 'web3.ipfsKeepAnnounced' },
       visible: (state) => ipfsNodeInUse(state.web3.loadOrder)
     },
     {

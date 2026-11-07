@@ -47,8 +47,13 @@ export interface LocalNodeSubsystem {
   forget: () => Promise<void>
   /** The person's switch for the node changed: a node that must not run is stopped, and one that may is asked for as usual. */
   reconsider: () => void
-  /** The verifier host went to sleep: nothing reads from the node, so it sleeps too. */
+  /** The verifier host went to sleep: nothing reads from the node, so it sleeps too, unless it is held. */
   verifierIdle: () => void
+  /** Holds the node running while something is published from it (it outlives the ten minutes and the host's sleep), or releases it. Starts nothing. A test build's stand-in has no process to keep. */
+  hold: (on: boolean) => void
+  held: () => boolean
+  /** What decides the node's arguments changed: it stops even when held, and a held node is started again with the new ones. */
+  recycle: () => void
   /** Called whenever what `state` says may have changed; returns the unsubscribe. */
   onChange: (listener: () => void) => () => void
   /**
@@ -86,6 +91,14 @@ export function createLocalNodeSubsystem (spec: LocalNodeSubsystemSpec): LocalNo
     endpoint: () => spec.standIn?.()?.endpoint ?? `http://127.0.0.1:${String(nodePort(spec.kind.name))}`,
     reconsider: () => { controller?.reconsider() },
     verifierIdle: () => { controller?.verifierIdle() },
+    hold: (on) => {
+      if (spec.standIn?.() !== undefined) return
+      // Releasing what was never held makes no controller.
+      if (on) created().hold(true)
+      else controller?.hold(false)
+    },
+    held: () => spec.standIn?.() === undefined && controller?.held() === true,
+    recycle: () => { controller?.recycle() },
     forget: async () => { await created().forget(spec.kept ?? []) },
     onChange: (listener) => created().onChange(listener),
     onEndpointChange: (listener) => {

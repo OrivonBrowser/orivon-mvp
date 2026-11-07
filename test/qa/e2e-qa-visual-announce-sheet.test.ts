@@ -1,7 +1,8 @@
 // Visual QA of the sheet shown before a folder a site keeps is announced to the network: it names the site in the panel's header and the folder in
-// its short form, says where it will be reachable and that it cannot be taken back, draws a link that opens the sealed preview of that folder, and
-// offers Not now (in focus) and Publish (guarded for a moment after the panel appears). It is audited in light and in dark, compared with a machine-local pixel baseline and
-// written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
+// its short form, says where it will be reachable, that the sites published from this browser can be linked and that it cannot be taken back,
+// draws a link that opens the sealed preview of that folder, and offers Not now (in focus) and Publish (guarded for a moment after the panel
+// appears). It is audited in light and in dark, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a
+// reader (npm run qa:report lists them).
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
@@ -48,13 +49,13 @@ for (const scheme of SCHEMES) {
         check('the title and the two answers are there, Not now first', said.title === TITLE && said.buttons.join('|') === 'Not now|Publish', JSON.stringify([said.title, said.buttons]))
         check('the page that asks is named', said.origin.includes('garden.example'), said.origin)
         check('the folder is named in its short form and never in full', said.facts.some((fact) => fact === `Folder: ${SHORT}`) && !said.facts.join(' ').includes(CID), JSON.stringify(said.facts))
-        check('it says where the folder is reachable and that it cannot be taken back', said.facts.some((fact) => fact.startsWith('Reachable: from this computer')) && said.facts.some((fact) => fact.startsWith('It cannot be taken back')), JSON.stringify(said.facts))
+        check('it says where the folder is reachable, that the sites published from this browser can be linked, and that it cannot be taken back', said.facts.some((fact) => fact.startsWith('Reachable: from this computer')) && said.facts.some((fact) => fact.startsWith('Linkable: every site you publish from this browser')) && said.facts.some((fact) => fact.startsWith('It cannot be taken back')), JSON.stringify(said.facts))
         check('the preview link is drawn', said.link === PREVIEW_LINK, said.link)
         check('it asks in the warning look', said.warning, String(said.warning))
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut, and does not scroll', fit.fits, fit.detail)
         await state(check, app, `announce-sheet-${scheme}`, {
-          expected: `A question panel floats under the address pill with a warning look. Its header names the site that asks, garden.example. The heading reads "Publish this site?"; under it the sentence "This site wants to announce a folder it keeps on this computer to the IPFS network, so anyone with its address can fetch it." Three short lines follow: "Folder: ${SHORT}", "Reachable: from this computer, through the relay you set, while Orivon is running" and "It cannot be taken back: copies other people fetch stay with them". Under them a link reads "Open a preview of what will be published". Two buttons at the bottom: Not now on the left, the way out, outlined and carrying the focus ring, and Publish on the right in the filled accent style. The full content id is not shown. Nothing is cut and the card does not scroll.`,
+          expected: `A question panel floats under the address pill with a warning look. Its header names the site that asks, garden.example. The heading reads "Publish this site?"; under it the sentence "This site wants to announce a folder it keeps on this computer to the IPFS network, so anyone with its address can fetch it." Four short lines follow: "Folder: ${SHORT}", "Reachable: from this computer, through the relay you set, while Orivon is running", "Linkable: every site you publish from this browser is announced under one identity, and the relay sees every visitor" and "It cannot be taken back: copies other people fetch stay with them". Under them a link reads "Open a preview of what will be published". Two buttons at the bottom: Not now on the left, the way out, outlined and carrying the focus ring, and Publish on the right in the filled accent style. The full content id is not shown. Nothing is cut and the card does not scroll.`,
           action: 'Asked the panel the sheet the announcer draws for a folder, through the test hook.',
           pointer: 'keep'
         })
