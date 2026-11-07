@@ -213,7 +213,7 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
         },
         async folder (path, folderSignal = signal) {
           try {
-            return await folderEntries(source, root, path, folderSignal, onRefusal)
+            return await folderEntries(reading, root, path, folderSignal, onRefusal)
           } catch (error) {
             return noteFailure(error, path)
           }

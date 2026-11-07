@@ -401,7 +401,7 @@ describe('Web3sitesPart Delete of a site that added something to the browser', (
       const { apps, request } = await armedWithFeeds()
       apps.tick(ORIGIN, FEED_KEYS_ID, true)
       await apps.pressDelete(ORIGIN)
-      expect(deletes(request)).toEqual([{ type: 'delete', origin: ORIGIN, remove: { integrations: [], extensions: [], libraries: [], feedKeys: true } }])
+      expect(deletes(request)).toEqual([{ type: 'delete', origin: ORIGIN, remove: { integrations: [], extensions: [], libraries: [], keptRecords: false, feedKeys: true } }])
       expect(apps.deleted.get('permissions')).toBe('Deleted site.example: its files, browser storage, permissions and offline copy. Removed from your browser too: the keys of its Swarm feeds.')
     })
   })
