@@ -135,7 +135,7 @@ it('[app:btc-price-0-1-reads-chainlink] the price of bitcoin is the dollars of t
 }, QA_TEST_TIMEOUT_MS * 2)
 
 it('[app:eth-price-0-1-reads-chainlink] the Integrations page lists Chainlink prices under the Ether price and again under the Bitcoin price it also answers, as the one row, each saying it uses ETH_NET_0_1_READONLY and no word of someone else answering', async () => {
-  const page = await openIntegrations(app, chrome)
+  const page = await openIntegrations(app, chrome, '/type/network-node')
   const group = (code: string) => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: code }) })
   const ether = group(ETH_PRICE)
   expect(await ether.locator('.irow .row-name').allTextContents()).toEqual(['Chainlink prices'])

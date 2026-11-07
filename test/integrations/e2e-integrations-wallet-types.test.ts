@@ -8,7 +8,7 @@
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
-import { openIntegrations } from '../support/integrations-page-support.js'
+import { backLink, indexCount, openFromIndex, openIntegrations, openPlace } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { seedAccountRow, seedRivals } from '../support/wallet-types-support.js'
@@ -25,7 +25,7 @@ const group = (page: Page, heading: string) => page.locator('section.group', { h
 const makeDefault = (page: Page, name: string) => row(page, name).getByRole('button', { name: `Make ${name} the default` })
 const names = async (page: Page): Promise<string[]> => await page.locator('.irow .row-name').allTextContents()
 const goTo = async (page: Page, label: string): Promise<void> => {
-  await page.locator('.nav-sub', { hasText: label }).click()
+  await openPlace(page, label)
   await page.waitForSelector(`.type-title:text-is("${label}")`)
 }
 const walletWindow = (app: ElectronApplication): Page | undefined => app.windows().find((window) => window.url().startsWith('orivon://wallet') && !window.isClosed())
@@ -36,8 +36,9 @@ it('lists the Accounts with the kind of keys they hold, where they come from, an
     const page = await openIntegrations(app, chrome, '/type/account')
     expect(await page.locator('.type-title').textContent()).toBe('Accounts')
     expect(await page.locator('.type-blurb').textContent()).toBe('Accounts hold your keys and sign what you confirm.')
-    expect(await page.locator('.nav-sub[aria-current="page"] .nav-label').textContent()).toBe('Accounts')
-    expect(await page.locator('.nav-sub', { hasText: 'Accounts' }).locator('.nav-count').textContent()).toBe('3')
+    expect(await backLink(page).isVisible()).toBe(true)
+    expect(await indexCount(page, 'Accounts')).toBe('3')
+    await openFromIndex(page, 'Accounts')
 
     expect(await names(page)).toEqual(expect.arrayContaining([MAIN, SAVED, 'Ledger Nano']))
     expect(await row(page, MAIN).locator('.row-origin').textContent()).toBe('Recovery phrase on this computer · Built in')
