@@ -95,8 +95,8 @@ export interface NonceLedger {
   free: (key: string, nonce: number) => number
   /**
    * Asks the probe of the passive hold at `nonce` of `key` whether the chain shows it over, and lets the hold go when it does. A passive hold is waited for by no payment, so
-   * no wait asks it: a leg that stands behind a nonce asks it for the nonce the chain's count stands at, to know whether that nonce is held by a transaction that is gone. A
-   * hold that is not passive, has no probe, or whose probe fails is left as it is.
+   * no wait asks it: a leg that stands behind a nonce asks it for the nonce the chain's count stands at, to know whether that nonce is held by a transaction that is gone. It is
+   * asked no more than once in `PROBE_EVERY_MS` for a hold, as a wait asks, however often the legs step. A hold that is not passive, has no probe, or whose probe fails is left as it is.
    */
   askPassive: (key: string, nonce: number, signal?: AbortSignal) => Promise<void>
   /**
@@ -164,6 +164,8 @@ export function createNonceLedger (clock: () => number = () => performance.now()
   const running = new Set<string>()
   /** What waits on a hold of a key, woken when a hold is let go. */
   const watchers = new Map<string, Set<() => void>>()
+  /** When the probe of a passive hold was last asked by `askPassive`, on the ledger's clock: a hold made again is a new one. */
+  const askedAt = new WeakMap<Hold, number>()
   /** The transactions the person let go while they waited behind a missing nonce, by id: their leg is still followed, and their nonce is spoken for until a block shows it or it is dropped. */
   const letGone = new Map<string, { readonly key: string, readonly nonce: number, readonly missing: number, readonly also: readonly number[], readonly taken: boolean, readonly first?: boolean }>()
 
@@ -368,7 +370,11 @@ export function createNonceLedger (clock: () => number = () => performance.now()
     free: pastLetGo,
     async askPassive (key, nonce, signal) {
       const hold = holds.get(key)?.get(nonce)
-      if (hold?.passive === true) await askHold(key, nonce, hold, signal)
+      if (hold?.passive !== true) return
+      const last = askedAt.get(hold)
+      if (last !== undefined && now() - last < PROBE_EVERY_MS) return
+      askedAt.set(hold, now())
+      await askHold(key, nonce, hold, signal)
     },
     behind (key, nonce, missing, first) {
       const hold = holds.get(key)?.get(nonce)

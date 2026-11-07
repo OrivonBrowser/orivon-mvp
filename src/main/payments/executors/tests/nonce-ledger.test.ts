@@ -617,10 +617,26 @@ describe('what a signer that does not queue may read of a key', () => {
     await ledger.askPassive('k', 9)
     await ledger.askPassive('other', 7)
     expect(asked).toEqual([7])
+    time.advance(PROBE_EVERY_MS)
     await ledger.askPassive('k', 7)
     expect(ledger.heldAt('k', 7)).toBe(false)
     expect([ledger.heldAt('k', 8), ledger.heldAt('k', 9)]).toEqual([true, true])
     expect(asked).toEqual([7, 7])
+  })
+
+  it('asks the probe of a passive hold once in the time a payment that waits would, however often the legs behind its nonce step', async () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    let asked = 0
+    ledger.hold('k', 7, time.now() + 3_600_000, { txid: '0xsent', passive: true, settled: async () => { asked += 1; return false } })
+    for (let step = 0; step < 5; step += 1) await ledger.askPassive('k', 7)
+    expect(asked).toBe(1)
+    time.advance(PROBE_EVERY_MS - 1)
+    await ledger.askPassive('k', 7)
+    expect(asked).toBe(1)
+    time.advance(1)
+    await ledger.askPassive('k', 7)
+    expect(asked).toBe(2)
   })
 
   it('keeps a passive hold whose probe fails when it is asked at its nonce', async () => {
