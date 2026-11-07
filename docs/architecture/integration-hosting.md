@@ -135,6 +135,7 @@ dashboard, an extension page. A page that finds it in any of those has found a d
 | `use` | always | `orivon.use`, on the integration's own grants |
 | `net` | types that reach the network | `connect`, `connectSecure`, `lookup`, with the checks and errors of `orivon.net` |
 | `provideTunnel(open)` | `tunnel` entries | Registers the opener the browser calls to carry its traffic |
+| `agent.plan(steps)` | `ai-agent` entries | Declares the calls the agent intends before one that asks the person; resolves once the person has said Go ahead |
 
 **Providing a code.** `provide` takes the code and an object of functions, named as the standard's module names
 them. It is called once per declared code: a code in the entry's `codes` or, for a type without `codes`, the
@@ -181,6 +182,15 @@ Two `use`s exist. `OrivonIntegrationHost.use` is for calls on the integration's 
 request, what is left of its deadline and a depth one greater. Attribution is explicit because a function may
 be async with many calls in flight, and JavaScript has no context that tells which one a nested call belongs to.
 The depth limit (provisional: 4; a measured chain that needs more settles it) stops a chain the install-time graph missed.
+
+**An AI agent's plan.** `agent.plan(steps)` takes up to 16 steps, each a code the entry declares in `uses`, one of its functions and a
+reason of up to 160 characters in the agent's own words. The browser draws a card listing them in each group's own words and resolves the
+call on Go ahead; Not now, closing the card and Stop reject `'denied'`. A call to a function that writes or spends, or that reaches an Account,
+is made only inside an accepted plan: a call outside it, or with no plan, first draws a card for the changed plan. A plan ends when the
+agent declares another, when the person stops the agent, and after ten minutes (provisional). Every call that writes or spends is then
+confirmed by the person, each time and never for the session, in a question that shows the facts of the call with the plan's reason beside
+them under a label saying the agent wrote it. A call the person does not allow rejects `'denied'`, the same code whatever the reason. The
+floors are the core's (`src/standards/floors.ts`); no module, provider or agent changes them.
 
 **Reach.** `net` is present only on a type of the egress class (network node, data gathering, tunnel)
 that holds the grant, and is typed to the three operations that open traffic. A logic type
