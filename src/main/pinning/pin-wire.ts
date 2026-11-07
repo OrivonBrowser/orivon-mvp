@@ -50,7 +50,8 @@ export interface PinWireOptions {
   readonly timeoutMs?: number
 }
 
-const WORDS: Readonly<Record<FailureKind, string>> = {
+/** What each failure says, in words the person is shown. */
+export const FAILURE_WORDS: Readonly<Record<FailureKind, string>> = {
   token: 'the service did not accept the token',
   funds: 'the service says the account has no funds left',
   refused: 'the service refused the request',
@@ -62,7 +63,7 @@ const WORDS: Readonly<Record<FailureKind, string>> = {
   redirect: 'the service answered with a redirect, which is not followed'
 }
 
-const failure = (kind: FailureKind, extra = ''): { readonly ok: false, readonly failure: WireFailure } => ({ ok: false, failure: { kind, words: extra === '' ? WORDS[kind] : `${WORDS[kind]} (${extra})` } })
+const failure = (kind: FailureKind, extra = ''): { readonly ok: false, readonly failure: WireFailure } => ({ ok: false, failure: { kind, words: extra === '' ? FAILURE_WORDS[kind] : `${FAILURE_WORDS[kind]} (${extra})` } })
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 /** The service's own error code, kept only when it is a plain machine code. */

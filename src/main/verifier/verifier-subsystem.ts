@@ -18,6 +18,7 @@ import { installDocumentLoadWatch, installFileFailureWatch, installPartitionStam
 import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sessions.js'
 import { createVerifierRequests } from './verifier-requests.js'
 import { createKeptInTheNode } from './kept-in-the-node.js'
+import { releaseAtService } from '../pinning/release-hook.js'
 import { hostFieldsOf, LoadChoicesStore, rowKnownIn } from './load-choices.js'
 import { createChoiceWorkers } from './choice-workers.js'
 import type { ChoiceWorkers } from './choice-workers.js'
@@ -312,7 +313,7 @@ const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthR
 export { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierSwarmGet, verifierRecordFetch }
 
 /** What Delete and the removal of a profile's storage let go of in the IPFS node and the Swarm chunk store. */
-const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, listening: () => fingerprint !== undefined, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, send: verifierSwarmForget })
+const kept = createKeptInTheNode({ partitions: () => verifierStore().codePartitions, listening: () => fingerprint !== undefined, pins: verifierIpfsPinsIn, unpin: verifierIpfsUnpinIn, send: verifierSwarmForget, release: releaseAtService })
 export const { principalsKeepingFor, forgetCodeFiles, forgetKeptFilesInProfile } = kept
 
 /** How many times any partition of `principal` has been retired. What the person said yes to belongs to the folder as it was before a Delete, so it is kept with this number. */

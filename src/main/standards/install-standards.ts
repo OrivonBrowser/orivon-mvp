@@ -19,6 +19,8 @@ import { publishWebsiteScore, type SubsystemContext } from '../registry.js'
 import { createNetworkNodes } from '../network-nodes/builtins.js'
 import { installAnnouncer } from '../announce/install-announcer.js'
 import { installPinning } from '../pinning/install-pinning.js'
+import { setServiceRelease } from '../pinning/release-hook.js'
+import { stillHeldWords } from '../pinning/pinning-service.js'
 import { publishPinning } from '../registry-pinning.js'
 import { installPublishGate } from '../publish-scan/check-before-publish.js'
 import { nodeConditions } from '../network-nodes/node-conditions.js'
@@ -96,6 +98,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   installPublishGate(verifier)
   const pinning = installPinning({ folder: profileFolder, isPrivate: ctx.privateSession })
   publishPinning(ctx, pinning)
+  setServiceRelease(async (cids) => stillHeldWords(await pinning.service.releaseMany(cids)))
   const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, ...(retirementsOf !== undefined && { retirementsOf }) })
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createGnosisNetProvider(verifier, env), createEnsNamesProvider(verifier, env), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)

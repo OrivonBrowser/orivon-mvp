@@ -2,7 +2,7 @@
 // in a throw: ask the service to keep a folder (after the announce has succeeded), ask it to let one go, and read what it holds. `pinned` is shown only
 // when the service lists a pin for exactly that content id as pinned and, if the person gave the service's gateway, the gateway serves the folder's first block.
 
-import { CID_BATCH, createPinWire } from './pin-wire.js'
+import { CID_BATCH, FAILURE_WORDS, createPinWire } from './pin-wire.js'
 import type { Fetch, PinStatusName, PinWire, WirePin } from './pin-wire.js'
 import { verifyRoot } from './gateway-check.js'
 import { isLocalAddress } from './pinning-connection.js'
@@ -42,16 +42,28 @@ export interface PinningService {
   name: () => Promise<string | undefined>
   /** Asks the service to keep the folder, hinting where it can fetch it from. */
   keep: (cid: string, origins: readonly string[], signal?: AbortSignal) => Promise<KeepOutcome>
+  /** Asks the service to let go of the folder. */
   release: (cid: string, signal?: AbortSignal) => Promise<ReleaseOutcome>
+  /** Asks the service to let go of each folder it holds of these: `released` when any was, the first failure when the service could not be asked or refused. */
+  releaseMany: (cids: readonly string[], signal?: AbortSignal) => Promise<ReleaseOutcome>
   /** What the service holds of each folder, in the order asked. */
   states: (cids: readonly string[], signal?: AbortSignal) => Promise<ReadonlyMap<string, PinReading>>
 }
 
+/** What Delete says when the service may still hold a copy of a folder it asked it to let go of; undefined when it does not. */
+export function stillHeldWords (outcome: ReleaseOutcome): string | undefined {
+  return outcome === 'released' || outcome === 'nothing-held' || outcome === 'no-service' ? undefined : `the pinning service may still hold a copy: ${FAILURE_WORDS[outcome]}`
+}
+
 const RANK: Readonly<Record<PinStatusName, number>> = { failed: 0, queued: 1, pinning: 2, pinned: 3 }
+/** The most refusals remembered at once; the oldest goes first. */
+const MAX_REFUSALS = 256
 
 export function createPinningService (deps: PinningServiceDeps): PinningService {
   const { connection, stats } = deps
   const readings = new Map<string, { readonly at: number, readonly reading: PinReading }>()
+  /** Why the service did not take the last ask for a folder, until the next ask. */
+  const refusals = new Map<string, string>()
 
   const wireOf = (settings: PinningSettings): PinWire => createPinWire({ fetch: deps.fetchFor(settings.url, settings.local), base: settings.url, token: settings.token })
   const staysMs = (reading: PinReading): number => deps.cacheMs ?? (reading.state === 'pinned' || reading.state === 'none' ? FINAL_CACHE_MS : PENDING_CACHE_MS)
@@ -69,51 +81,68 @@ export function createPinningService (deps: PinningServiceDeps): PinningService 
     return verdict === 'wrong' ? { state: 'failed', reason: GATEWAY_WRONG_WORDS } : { state: 'pinning', reason: GATEWAY_WAIT_WORDS }
   }
 
+  async function releaseMany (cids: readonly string[], signal: AbortSignal | undefined): Promise<ReleaseOutcome> {
+    const outcome = await (async (): Promise<ReleaseOutcome> => {
+      const settings = await connection.get()
+      if (settings === undefined) return 'no-service'
+      const wire = wireOf(settings)
+      const wanted = new Set(cids)
+      let removed = 0
+      for (let from = 0; from < cids.length; from += CID_BATCH) {
+        const found = await wire.find(cids.slice(from, from + CID_BATCH), signal)
+        if (!found.ok) return found.failure.kind
+        for (const pin of found.value.filter((item) => wanted.has(item.cid))) {
+          const gone = await wire.remove(pin.requestId, signal)
+          if (!gone.ok) return gone.failure.kind
+          removed += 1
+        }
+      }
+      return removed === 0 ? 'nothing-held' : 'released'
+    })()
+    for (const cid of cids) { readings.delete(cid); refusals.delete(cid) }
+    stats.released(outcome)
+    return outcome
+  }
+
   return {
     name: async () => (await connection.view()).host,
 
     async keep (cid, origins, signal) {
+      let words: string | undefined
       const outcome = await (async (): Promise<KeepOutcome> => {
         const settings = await connection.get()
         if (settings === undefined) return 'no-service'
         const wire = wireOf(settings)
         const found = await wire.find([cid], signal)
-        if (!found.ok) return found.failure.kind
+        if (!found.ok) { words = found.failure.words; return found.failure.kind }
         const mine = found.value.filter((pin) => pin.cid === cid)
         if (mine.some((pin) => pin.status !== 'failed')) return 'already-held'
         for (const stale of mine) {
           const gone = await wire.remove(stale.requestId, signal)
-          if (!gone.ok) return gone.failure.kind
+          if (!gone.ok) { words = gone.failure.words; return gone.failure.kind }
         }
         const added = await wire.add(cid, origins, signal)
-        if (!added.ok) return added.failure.kind
+        if (!added.ok) { words = added.failure.words; return added.failure.kind }
         if (added.value.cid === cid) return 'asked'
         await wire.remove(added.value.requestId, signal)
+        words = DIFFERENT_WORDS
         return 'different-content'
       })()
       readings.delete(cid)
+      refusals.delete(cid)
+      if (words !== undefined) {
+        refusals.set(cid, words)
+        for (const oldest of refusals.keys()) {
+          if (refusals.size <= MAX_REFUSALS) break
+          refusals.delete(oldest)
+        }
+      }
       stats.kept(outcome)
       return outcome
     },
 
-    async release (cid, signal) {
-      const outcome = await (async (): Promise<ReleaseOutcome> => {
-        const settings = await connection.get()
-        if (settings === undefined) return 'no-service'
-        const wire = wireOf(settings)
-        const found = await wire.find([cid], signal)
-        if (!found.ok) return found.failure.kind
-        const mine = found.value.filter((pin) => pin.cid === cid)
-        for (const pin of mine) {
-          const gone = await wire.remove(pin.requestId, signal)
-          if (!gone.ok) return gone.failure.kind
-        }
-        return mine.length === 0 ? 'nothing-held' : 'released'
-      })()
-      readings.delete(cid)
-      stats.released(outcome)
-      return outcome
-    },
+    release: async (cid, signal) => await releaseMany([cid], signal),
+    releaseMany,
 
     async states (cids, signal) {
       const out = new Map<string, PinReading>()
@@ -136,9 +165,11 @@ export function createPinningService (deps: PinningServiceDeps): PinningService 
         const found = await wire.find(batch, signal)
         const asked = new Set(batch)
         for (const cid of batch) {
-          const reading: PinReading = found.ok
+          const read: PinReading = found.ok
             ? await readOne(settings, cid, found.value, found.value.some((pin) => !asked.has(pin.cid)), signal)
             : { state: 'unknown', reason: found.failure.words }
+          const refused = refusals.get(cid)
+          const reading: PinReading = read.state === 'none' && refused !== undefined ? { state: 'failed', reason: refused } : read
           if (found.ok || found.failure.kind !== 'timeout') readings.set(cid, { at: deps.now(), reading })
           finish(cid, reading)
         }

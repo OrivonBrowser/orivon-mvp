@@ -14,6 +14,8 @@ export interface KeptInTheNodeDeps {
   readonly pins: (principal: string, profile: Profile | undefined, deadlineMs: number) => Promise<HostReplies['ipfs-pins']>
   readonly unpin: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number) => Promise<HostReplies['ipfs-pin']>
   readonly send: (sites: readonly string[], deadlineMs: number) => Promise<unknown>
+  /** Asks the person's pinning service to let go of the folders a site published; see `CodeFilesDeps.release`. */
+  readonly release?: (cids: readonly string[]) => Promise<string | undefined>
 }
 
 export function createKeptInTheNode (deps: KeptInTheNodeDeps): {
@@ -27,7 +29,7 @@ export function createKeptInTheNode (deps: KeptInTheNodeDeps): {
   readonly deliverChunks: () => Promise<void>
 } {
   const deliverChunks = createChunkDelivery({ partitions: deps.partitions, listening: deps.listening, send: deps.send, log: (line) => { console.error(`[verifier] ${line}`) } })
-  const forgetting = { partitions: deps.partitions, pins: deps.pins, unpin: deps.unpin, deliverChunks }
+  const forgetting = { partitions: deps.partitions, pins: deps.pins, unpin: deps.unpin, deliverChunks, ...(deps.release !== undefined && { release: deps.release }) }
   return {
     principalsKeepingFor: (origin) => deps.partitions().principalsOf(origin),
     forgetCodeFiles: createCodeFilesForgetter(forgetting),

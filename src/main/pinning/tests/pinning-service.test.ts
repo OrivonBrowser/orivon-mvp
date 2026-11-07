@@ -95,6 +95,17 @@ describe('keeping a folder at the service', () => {
     expect(lines.filter((line) => line.startsWith('[ipfs-pinning] keep:'))).toEqual(['[ipfs-pinning] keep: funds', '[ipfs-pinning] keep: token', '[ipfs-pinning] keep: shape'])
   })
 
+  it('shows a folder the service refused as failed, with its reason in words, until it is asked again', async () => {
+    const pins = await connect({ polls: 3 })
+    const { cid } = await announced()
+    service.behave('funds')
+    expect(await pins.keep(cid, [])).toBe('funds')
+    expect((await pins.states([cid])).get(cid)).toEqual({ state: 'failed', reason: 'the service says the account has no funds left' })
+    service.behave('normal')
+    expect(await pins.keep(cid, [])).toBe('asked')
+    expect((await pins.states([cid])).get(cid)?.state).toBe('queued')
+  })
+
   it('answers no-service when none is set', async () => {
     service = await startFixturePinningService()
     const connection = createPinningConnection({ vault: createCredentialVault({ path: join(mkdtempSync(join(tmpdir(), 'orivon-pinning-')), 'c.json'), storage: createFakeKeyring() }) })
@@ -187,6 +198,20 @@ describe('releasing a folder', () => {
     expect(service.held().map((pin) => pin.cid)).toEqual([two.cid])
     expect(await pins.release(one.cid)).toBe('nothing-held')
     expect((await pins.states([one.cid])).get(one.cid)).toEqual({ state: 'none' })
+  })
+
+  it('lets go of the listed folders in one round, and leaves a pin the person made by hand', async () => {
+    const pins = await connect({ polls: 0 })
+    const folders = await Promise.all(['a', 'b', 'c'].map(async (name) => await announced({ [`${name}.txt`]: name })))
+    for (const folder of folders) await pins.keep(folder.cid, [])
+    const byHand = (await announced({ 'hand.txt': 'hand' })).cid
+    service.pinByHand(byHand)
+    service.requests.length = 0
+    expect(await pins.releaseMany([folders[0]?.cid ?? '', folders[1]?.cid ?? ''])).toBe('released')
+    expect(service.requests.filter((request) => request.method === 'GET')).toHaveLength(1)
+    expect(service.held().map((pin) => pin.cid).sort()).toEqual([folders[2]?.cid ?? '', byHand].sort())
+    expect(await pins.releaseMany([folders[0]?.cid ?? ''])).toBe('nothing-held')
+    expect(lines.filter((line) => line.startsWith('[ipfs-pinning] release:')).slice(-2)).toEqual(['[ipfs-pinning] release: released', '[ipfs-pinning] release: nothing-held'])
   })
 
   it('reports a service that refuses to remove it, and still shows the folder as held', async () => {
