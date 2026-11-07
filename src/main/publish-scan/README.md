@@ -78,7 +78,8 @@ The sheet offers Exclude, Publish anyway (a second press) and Ask the agent. The
 for: the same caller publishing the same bytes is not asked twice, and any other content id, or any other caller, asks. A sheet closed without a
 press is no answer and is not kept. An answer is kept with the number of times the caller's partitions were retired, so after a Delete of the site, or
 when cached files are cleared (`forgetScanAnswers`), the same bytes are checked and asked about again. The answers live for the run of the browser; they are provisional until the person has used it and says
-whether an answer should outlive a restart. Ask the agent hands the caller the findings and publishes nothing; what the agent does with them is
+whether an answer should outlive a restart. Publish anyway settles the check and nothing else: the check's sheet serves every network and names none, so the
+announce sheet of IPFS and the upload sheet of Swarm each follow it and are asked on their own. Ask the agent hands the caller the findings and publishes nothing; what the agent does with them is
 the agent's own part.
 
 A content id the caller does not keep in its own space is never scanned for that caller (`not-kept`), so the gate cannot be used to read

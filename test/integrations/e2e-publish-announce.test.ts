@@ -127,6 +127,20 @@ async function callAnswering (site: AppServer, view: Page, fn: string, args: unk
   return { said, outcome: await pending }
 }
 
+/** Waits for the question panel to show the sheet titled `title`, which may take the place of another one that is closing. */
+async function questionTitled (title: string): Promise<Awaited<ReturnType<typeof readQuestion>>> {
+  let said: Awaited<ReturnType<typeof readQuestion>> | undefined
+  expect(await waitFor(async () => {
+    try {
+      said = await readQuestion(await waitQuestion(app, 2_000))
+      return said.title === title
+    } catch {
+      return false
+    }
+  })).toBe(true)
+  return said as Awaited<ReturnType<typeof readQuestion>>
+}
+
 /** The site's own page again, once another site has taken the tab. */
 async function backTo (site: AppServer): Promise<Page> {
   return await visit(app, chrome, `${site.origin}/`)
@@ -210,7 +224,7 @@ it('[app:ipfs-code-publish-after-the-persons-yes] announces a folder the page ke
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:ipfs-code-publish-after-the-persons-yes] tells the page what the check found and announces nothing for a folder with a secret in it, and takes Publish anyway on the check\'s sheet as the yes', async () => {
+it('[app:ipfs-code-publish-after-the-persons-yes] tells the page what the check found and announces nothing for a folder with a secret in it, and does not take Publish anyway on the check\'s sheet for the yes: the announce sheet follows it', async () => {
   const start = await reading()
   const { site, view } = await newSite('announce-secret')
   const dirty = await keeps(site, view, SECRET)
@@ -233,17 +247,35 @@ it('[app:ipfs-code-publish-after-the-persons-yes] tells the page what the check 
   expect(JSON.stringify(agent.outcome)).not.toContain(FAKE_SECRETS['npm'] ?? '?')
   expect(await peerHas(second)).toBe(false)
 
-  // Publish anyway is the person's yes: the folder is announced and no second sheet asks.
+  // Publish anyway settles the check only: the announce sheet follows it, and nothing reaches the peer until the person publishes on that one.
   const third = await keeps(site, view, { ...SECRET, 'extra.txt': 'one more file' })
-  const anyway = await callAnswering(site, view, 'provide', [third], 'Publish anyway')
-  expect(anyway.said.title).toBe('Check before publishing')
-  expect(anyway.outcome).toMatchObject({ ok: true, value: { verdict: 'ok' } })
+  const anyway = callOnce(site, view, 'provide', [third])
+  expect((await readQuestion(await waitQuestion(app))).title).toBe('Check before publishing')
+  await answerQuestion(app, 'Publish anyway')
+  const announce = await questionTitled('Publish this site?')
+  expect(announce.buttons).toEqual(['Not now', 'Publish'])
+  expect(`${announce.message} ${announce.facts.join(' ')}`).toMatch(/cannot be taken back/)
+  expect(await peerHas(third)).toBe(false)
+  await answerQuestion(app, 'Publish')
+  expect(await anyway).toMatchObject({ ok: true, value: { verdict: 'ok' } })
   expect(await questionGone(app)).toBe(true)
   expect(await peerHas(third)).toBe(true)
 
+  // Not now on that sheet announces nothing, though the check's sheet was answered with Publish anyway.
+  const fourth = await keeps(site, view, { ...SECRET, 'more.txt': 'and another' })
+  const refused = callOnce(site, view, 'provide', [fourth])
+  expect((await readQuestion(await waitQuestion(app))).title).toBe('Check before publishing')
+  await answerQuestion(app, 'Publish anyway')
+  await questionTitled('Publish this site?')
+  await answerQuestion(app, 'Not now')
+  expect(await refused).toEqual({ ok: true, value: { verdict: 'declined' } })
+  expect(await questionGone(app)).toBe(true)
+  expect(await peerHas(fourth)).toBe(false)
+
   const counts = await reading()
-  expect(gained(start, counts, 'verdicts')).toEqual({ exclude: 2, 'ask-agent': 1, ok: 1 })
-  expect(gained(start, counts, 'sheet')).toEqual({ 'given-by-scan': 1 })
+  expect(gained(start, counts, 'verdicts')).toEqual({ exclude: 2, 'ask-agent': 1, ok: 2 })
+  expect(gained(start, counts, 'announces')).toEqual({ exclude: 2, 'ask-agent': 1, ok: 1, declined: 1 })
+  expect(gained(start, counts, 'sheet')).toEqual({ asked: 2, publish: 1, 'not-now': 1 })
   expect(JSON.stringify(counts)).not.toMatch(/config\.js|bafy|bafk/)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)

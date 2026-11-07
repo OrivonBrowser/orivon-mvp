@@ -32,8 +32,10 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
 4. The person's yes, on a sheet the browser draws (`yes-sheet.ts`): the site in the panel's header, the folder in its short form, where it will
    be reachable, that it cannot be taken back, a link to the sealed preview of exactly that folder, and the buttons Not now (in focus) and
    Publish. Not now is the verdict `declined`. The answer is kept for that caller and that content id, so the same bytes are not asked about
-   twice; `unprovide` forgets it, so announcing again is a new question. Publish anyway on the check's own sheet is that yes, and no second
-   sheet follows, unless the person has a pinning service set: that sheet did not name it, so the sheet that does follows. With a service set the
+   twice; `unprovide` forgets it, so announcing again is a new question. Publish anyway on the check's own sheet is not that yes: the check's sheet
+   serves every network and does not say what an announce does (the relay, the pinning service, that it cannot be taken back), so the announce sheet
+   follows it, always, unless the person already said yes for that caller and folder; Publish anyway only settles the check, and Not now on the announce
+   sheet announces nothing. With a service set the
    sheet names it, says it keeps a copy of everything in the folder and that the person pays it. A yes given on a sheet that named a service also
    covers announcing with none, and a yes given on one that named none does not cover a service. Two calls for one folder raise one sheet. `ASK_BEFORE_ANNOUNCE` is the named constant that turns the sheet off in a test;
    it is on.

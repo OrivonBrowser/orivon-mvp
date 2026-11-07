@@ -236,11 +236,17 @@ describe('the yes to a sheet and the service it named', () => {
     expect(sent).toEqual([])
   })
 
-  it('goes straight on after Publish anyway when no service is set', async () => {
-    const { announcer, asked, state } = setup(null)
+  it('asks the sheet, naming no service, after Publish anyway when none is set, and announces only after the person publishes on it', async () => {
+    const { announcer, asked, state, sent } = setup(null)
     state.verdict = { ok: true, via: 'answered', warnings: [] }
     expect(await announcer.provide(callOf(), CID)).toMatchObject({ verdict: 'ok' })
-    expect(asked).toEqual([])
+    expect(asked).toHaveLength(1)
+    expect(text(asked[0] as QuestionSpec)).not.toContain('pinning service')
+    expect(sent.map((op) => op.op)).toEqual(['provide'])
+    state.answer = { response: NOT_NOW, clicked: true }
+    await announcer.unprovide(callOf(), CID)
+    expect(await announcer.provide(callOf(), CID)).toEqual({ verdict: 'declined' })
+    expect(sent.filter((op) => op.op === 'provide')).toHaveLength(1)
   })
 
   it('asks the person once for two calls at the same time, and for one service', async () => {

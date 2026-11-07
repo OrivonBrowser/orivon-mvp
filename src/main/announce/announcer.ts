@@ -237,16 +237,12 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
   }
 
   /**
-   * The person's yes for this caller and this folder: given by the sheet of the check, kept from before, switched off, or asked now. With a pinning
-   * service set the yes must be one to a sheet that named it: the check's sheet did not, so the person is asked once more, on the sheet that does.
+   * The person's yes for this caller and this folder: kept from before, switched off, or asked now. Publish anyway on the check's sheet is not it: that
+   * sheet serves every network and does not say what an announce does (the relay, the pinning service, that it cannot be taken back). With a pinning
+   * service set the yes must be one to a sheet that named it.
    */
-  async function said (call: AnnounceCall, cid: string, viaScanSheet: boolean, service: string | undefined): Promise<boolean> {
-    if (viaScanSheet) {
-      // Publish anyway on the check's sheet was a yes to announcing exactly these files.
-      yes.remember(call.caller, cid, retired(call.caller))
-      stats.sheetAnswer('given-by-scan')
-      if (service === undefined) return true
-    } else if (yes.has(call.caller, cid, retired(call.caller), 'ipfs', service)) {
+  async function said (call: AnnounceCall, cid: string, service: string | undefined): Promise<boolean> {
+    if (yes.has(call.caller, cid, retired(call.caller), 'ipfs', service)) {
       stats.sheetAnswer('remembered')
       return true
     }
@@ -273,7 +269,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     stats.verdict(kindOf(verdict))
     if (!verdict.ok) return notAnnounced(verdict)
     if (call.signal.aborted) return stopped()
-    if (!await said(call, cid, verdict.via === 'answered', service)) return { verdict: 'declined' }
+    if (!await said(call, cid, service)) return { verdict: 'declined' }
     if (call.signal.aborted) return stopped()
     return undefined
   }
