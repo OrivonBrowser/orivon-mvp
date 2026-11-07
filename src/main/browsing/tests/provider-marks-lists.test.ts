@@ -51,15 +51,15 @@ describe('createProviderMarksLists: reading a provider\'s marks', () => {
     expect(r.lists.lookup(a.address).marks?.marks.map((m) => m.id)).toEqual(['web3', 'audited'])
   })
 
-  it('counts, and says in the log, the marks it will not draw: a restyle that is not the word of its grade, and ink that does not read', async () => {
+  it('counts, and says in the log, the marks it will not draw: ink that does not read, and not a restyle that names its grade in its own word', async () => {
     const a = provider(1)
     const legacy = { ...web3Mark, id: 'web2', label: 'Legacy', restyles: 'web2' }
     const faint = { ...audited, id: 'faint', ink: { light: '#e0e0e0', dark: '#2a2a2a' }, tone: '#d0d0d0' }
     const r = rig([a], new Map([[marksOf(a), ok(file(web3Mark, legacy, faint, audited))]]))
     r.lists.start()
     await r.lists.refresh()
-    expect(r.lists.status(a.address)).toEqual({ kind: 'held', marks: 4, undrawn: 2, updated: '2026-11-05' })
-    expect(r.logged).toContain('[score-marks] Provider 1: 4 marks, 2 not drawn, updated 2026-11-05')
+    expect(r.lists.status(a.address)).toEqual({ kind: 'held', marks: 4, undrawn: 1, updated: '2026-11-05' })
+    expect(r.logged).toContain('[score-marks] Provider 1: 4 marks, 1 not drawn, updated 2026-11-05')
   })
 
   it('reads the marks of a provider typed as its name from the folder web3-score-manager publishes in', async () => {

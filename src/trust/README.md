@@ -109,12 +109,12 @@ server can.
 that reached a style sheet, an element or an image as the provider sent it would run or deceive. Every value is read into a
 type (`#rrggbb` into three bytes, a path into commands and numbers) and the drawing is made from the type. The label is
 checked against the words Orivon draws itself after compatibility folding, accents and separators are dropped, so "Web 3"
-and an accented "Web3" are `web3`; a restyle of a grade must be that grade's word and nothing more (`drawsAs`: "Web2", "WEB 2" and
-"Wéb2" for Web2; "Legacy", "Web2 plus" and any letter the table does not fold to one of the word's are not). A restyle applies only
-to verdicts of its own grade, and the level alone chooses the grade, so no restyle makes a Level 1 verdict look like Web3. Ink that
-cannot be read on its plate, and a restyle that is not its grade's word, leave the mark in the parsed set, flagged `readable:
-false`, rather than rejecting the file: the set is the provider's and one faint colour is not a reason to lose the others, while
-`resolveMark` still never draws it as given.
+and an accented "Web3" are `web3`. A restyle names its grade in the provider's own words ("Legacy" for Web2, "Web2 plus", an
+emoji): its label may hold its own grade's word and no other word Orivon draws itself, so "Web3 Legacy", Cyrillic or Cherokee
+"Web3", "Unprotected" and "Web?" on a Web2 restyle break the file. A restyle applies only to verdicts of its own grade, and the
+level alone chooses the grade, so no restyle makes a Level 1 verdict look like Web3. Ink that cannot be read on its plate leaves
+the mark in the parsed set, flagged `readable: false`, rather than rejecting the file: the set is the provider's and one faint
+colour is not a reason to lose the others, while `resolveMark` still never draws it as given.
 The plate is measured over two fixed grounds, the darkest light surface and the lightest dark one, so a mark that reads
 there reads on every surface it is drawn on and a provider can check a mark without knowing which, at the plate's tint at rest
 and at the stronger one under the pointer (`PLATE_TINTS`, which a test holds to the stylesheet's two percentages). Orivon's
@@ -134,9 +134,15 @@ the reserved words alike, so a word that holds a pair ("warning" holds "rn") is 
 genuine word is never lost to the fold. They are the ones in common use; a provider that finds another still gets an added
 mark's label past this rule. What bounds that is not the rule: an added mark is drawn beside the graded mark and never in its
 place, every surface names the provider beside its mark, and a provider's name is shown with who said it when it would pass
-for the browser's or another provider's (`provider-name.ts`). A restyle does not rely on the fold alone: its label has to be
-its grade's word whole, so a letter that draws as the W of Web3 and that Unicode's table lacks leaves a Web2 restyle undrawn
-instead of giving it the Web3 word. A new pair goes in the file's table with a test that fails without it.
+for the browser's or another provider's (`provider-name.ts`). A new pair goes in the file's table with a test that fails without it.
+
+**A restyle's label is bounded by the refusal of the other reserved words.** A restyle takes the graded mark's
+place, so the fold in `reserved-words.ts` is all that stands between its label and the word of another grade. A letter that
+draws as the W or the 3 of Web3 and that Unicode's table lacks (U+15EF, a Canadian syllabics letter drawn as a W, in place of the
+W of Web3) is not found, and a Web2 restyle labelled so is drawn with that label. That is the known limit of the rule, not a
+bug to chase letter by letter: a restyle dresses verdicts of its own grade only, the level alone chooses the grade, and every
+surface names the provider beside its mark. `reserved-words.test.ts` pins the letters named here to this limit, so a table
+that learns one fails the test and the entry goes.
 
 **What a verdict is drawn as is settled once, in main, and handed on typed** ([`provider-look.ts`](provider-look.ts)). A
 `ProviderLook` holds the provider's name, the restyle of the graded mark when the level shown is the grade the provider

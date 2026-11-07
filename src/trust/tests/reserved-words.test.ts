@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { drawsAs, reservedWordsIn } from '../reserved-words.js'
+import { reservedWordsIn } from '../reserved-words.js'
 
 describe('reservedWordsIn', () => {
   it.each([
@@ -78,23 +78,9 @@ describe('reservedWordsIn, a pair that spans a boundary', () => {
   })
 })
 
-describe('drawsAs', () => {
-  it.each([
-    ['Web2', 'web2'], ['WEB 2', 'web2'], ['Wéb2', 'web2'], ['web-2', 'web2'], ['VVeb2', 'web2'], ['Vveb2', 'web2'], ['uueb2', 'web2'], ['Web2 \u2713', 'web2'],
-    ['Web2.5', 'web25'], ['Web 2.5', 'web25'], ['WEB-2.5', 'web25'],
-    ['Web3', 'web3'], ['VVeb3', 'web3'], ['Wéb3', 'web3']
-  ])('reads %j as the whole of %j', (label, word) => {
-    expect(drawsAs(label, word)).toBe(true)
-  })
-
-  it.each([
-    ['Legacy', 'web2'], ['Web2 plus', 'web2'], ['Web2!', 'web2'], ['Web2.5', 'web2'], ['Web3', 'web2'], ['Web2', 'web3'], ['Web2', 'web25'], ['Web25 ok', 'web25'],
-    ['\\/\\/eb2', 'web2'], ['', 'web2'], ['\u2605', 'web2']
-  ])('does not read %j as the whole of %j', (label, word) => {
-    expect(drawsAs(label, word)).toBe(false)
-  })
-
-  it.each(['\u15EFeb3', '\u2C72eb3', 'Web\u025C', '\u15EFeb2', '\u2C72eb2', 'Web\u025C2'])('does not read %j, a look-alike the table lacks, as the whole of any graded word', (label) => {
-    for (const word of ['web2', 'web25', 'web3']) expect(drawsAs(label, word)).toBe(false)
+describe('reservedWordsIn, the look-alikes Unicode\'s table lacks', () => {
+  // The limit README.md's Design notes names: a letter that draws as the W or the 3 of Web3 and that UTS #39 does not map to it is not found.
+  it.each(['\u15EFeb3', '\u2C72eb3', 'Web\u025C'])('finds nothing in %j', (label) => {
+    expect(reservedWordsIn(label)).toEqual([])
   })
 })

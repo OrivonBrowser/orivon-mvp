@@ -201,46 +201,51 @@ describe('parseMarks: the words Orivon draws itself', () => {
   })
 })
 
-describe('parseMarks: a restyle reads as its own grade\'s word and nothing more', () => {
+describe('parseMarks: a restyle names its grade in the provider\'s own words, and carries no word Orivon draws itself', () => {
   const web3Look = { tone: '#22c55e', ink: { light: '#166534', dark: '#86efac' } }
-  /** Letters that draw as the W or the 3 of Web3 and that Unicode's table of look-alikes does not fold to them. */
-  const OUTSIDE_THE_TABLE = ['\u15EFeb3', '\u2C72eb3', 'Web\u025C']
+  /** Letters that draw as the W or the 3 of Web3 and that Unicode's table of look-alikes does not fold to them: the known limit of the rule. */
+  const OUTSIDE_THE_TABLE = ['ᗯeb3', 'Ⱳeb3', 'Webɜ']
+  const restyle = (label: string, restyles: string, extra: Record<string, unknown> = {}): MarksParse => parseMarks(file([mark({ id: restyles, label, restyles, ...extra })]))
 
-  it.each(OUTSIDE_THE_TABLE)('keeps the file and draws nothing of a Web2 restyle labelled %j', (label) => {
-    const set = parsed([mark({ id: 'web2', label, restyles: 'web2', ...web3Look })])
-    expect(set.marks[0]).toMatchObject({ restyles: 'web2', readable: false })
-    expect(restyleOf(set, 'web2')).toBeUndefined()
-    expect(lookOf('Kann', set, undefined, 1, 1)).toBeUndefined()
-    expect(resolveMark(set, undefined, 'web2').graded).toEqual(DEFAULT_MARKS.web2)
-  })
-
-  it.each(['Legacy', 'Web2 plus', 'Old Web2', 'Web 2 beta'])('draws nothing of a Web2 restyle labelled %j, which is not the word of its grade', (label) => {
-    const read = parseMarks(file([mark({ id: 'web2', label, restyles: 'web2' })]))
+  it.each(['Legacy', 'Classic', 'Old school', '\u{1F9D3}', 'Web2 plus', 'Old Web2', 'Web 2 beta', 'Web2', 'WEB 2', 'Wéb2', 'VVeb2'])('draws a Web2 restyle labelled %j', (label) => {
+    const read = restyle(label, 'web2')
     if (read.kind !== 'ok') throw new Error(`${label}: ${read.reason}`)
-    expect(restyleOf(read.marks, 'web2')).toBeUndefined()
-    expect(resolveMark(read.marks, undefined, 'web2').graded).toEqual(DEFAULT_MARKS.web2)
+    expect(read.marks.marks[0]).toMatchObject({ restyles: 'web2', readable: true })
+    expect(restyleOf(read.marks, 'web2')).toMatchObject({ label })
+    expect(lookOf('Kann', read.marks, undefined, 1, 1)).toMatchObject({ graded: { label } })
+    expect(resolveMark(read.marks, undefined, 'web2').graded).toMatchObject({ label })
   })
 
-  it.each(['Web2', 'WEB 2', 'Wéb2', 'web-2', 'VVeb2'])('draws a Web2 restyle labelled %j', (label) => {
-    const set = parsed([mark({ id: 'web2', label, restyles: 'web2', ...web3Look })])
-    expect(set.marks[0]).toMatchObject({ readable: true })
-    expect(lookOf('Kann', set, undefined, 1, 1)).toMatchObject({ graded: { label } })
-  })
-
-  it('judges each grade\'s restyle by that grade\'s word', () => {
+  it('draws each grade\'s restyle by the label it gives, whatever that says of its own grade', () => {
     const set = parsed([
-      mark({ id: 'web2', label: 'Web2 plus', restyles: 'web2' }),
+      mark({ id: 'web2', label: 'Legacy', restyles: 'web2' }),
       mark({ id: 'web25', label: 'Web 2.5', restyles: 'web25' }),
       mark({ id: 'web3', label: 'Web3 ok', restyles: 'web3' })
     ])
-    expect(set.marks.map((held) => held.readable)).toEqual([false, true, false])
+    expect(set.marks.map((held) => held.readable)).toEqual([true, true, true])
+    expect(restyleOf(set, 'web2')).toMatchObject({ label: 'Legacy' })
     expect(restyleOf(set, 'web25')).toMatchObject({ label: 'Web 2.5' })
+    expect(restyleOf(set, 'web3')).toMatchObject({ label: 'Web3 ok' })
   })
 
-  it('leaves the label of an added mark free, since it is drawn beside the graded mark and never in its place', () => {
+  it.each(OUTSIDE_THE_TABLE)('draws a Web2 restyle labelled %j, a look-alike outside UTS #39 that the rule cannot see', (label) => {
+    const set = parsed([mark({ id: 'web2', label, restyles: 'web2', ...web3Look })])
+    expect(set.marks[0]).toMatchObject({ restyles: 'web2', readable: true })
+    expect(lookOf('Kann', set, undefined, 1, 1)).toMatchObject({ graded: { label } })
+  })
+
+  it.each([
+    ['Web3 Legacy', 'web2'], ['Legacy Web3', 'web2'], ['Web2 or Web3', 'web2'], ['Web3', 'web2'], ['Web2.5', 'web2'], ['Web2 Web3', 'web2'], ['Web2', 'web25'], ['Web2', 'web3'], ['Web2.5', 'web3'],
+    ['Web?', 'web2'], ['Web ?', 'web25'], ['Unprotected', 'web2'], ['Un protected', 'web3'], ['Warning', 'web2'], ['Legacy!', 'web2'], ['!', 'web3']
+  ])('refuses the whole file for the label %j on a restyle of %s, which holds a word Orivon draws itself', (label, restyles) => {
+    expect(malformed(restyle(label, restyles))).toMatch(/word Orivon draws itself/)
+  })
+
+  it('leaves the label of an added mark as free of reserved words as before', () => {
     const set = parsed([mark({ id: 'plain', label: OUTSIDE_THE_TABLE[0], ...web3Look })])
     expect(addedOf(set, 'plain')).toMatchObject({ label: OUTSIDE_THE_TABLE[0] })
     expect(resolveMark(set, 'plain', 'web2').graded).toEqual(DEFAULT_MARKS.web2)
+    expect(malformed(parseMarks(file([mark({ label: 'Legacy Web3' })])))).toMatch(/word Orivon draws itself/)
   })
 })
 
