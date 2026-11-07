@@ -10,6 +10,8 @@ import { PROFILES } from '../../route/site-partition.js'
 import type { Profile } from '../../route/site-partition.js'
 import { createCodeFilesForgetter, createForgetsPayer, createOriginProfileForgetter } from '../code-files-forget.js'
 import { CodePartitions, MAX_KEEPING_PRINCIPALS, PartitionUnnamed } from '../code-partitions.js'
+import { ForgetStats } from '../forgotten-stats.js'
+import { KeyedPrincipals } from '../keyed-principals.js'
 import { createKeptInTheNode } from '../kept-in-the-node.js'
 
 const SITE = 'https://tracker.example'
@@ -22,6 +24,16 @@ setProblemNoter((problem) => { noted.push(problem); return 'note' })
 afterEach(() => {
   noted.length = 0
   for (const dir of dirs.splice(0)) rmSync(join(dir, '..'), { recursive: true, force: true })
+})
+
+/** What the node is asked about announces and lasting addresses: nothing, because these specs are about the files. */
+const NOTHING_ELSE_TO_ASK = (dir: string) => ({
+  publish: async (): Promise<HostReplies['ipfs-publish']> => ({ ok: false, failure: 'not-found', reason: 'none' }),
+  announcing: () => false,
+  nodeReady: () => false,
+  keyed: () => new KeyedPrincipals(dir, () => {}),
+  stats: new ForgetStats(() => {}),
+  changed: () => {}
 })
 
 const fresh = (): string => {
@@ -242,7 +254,7 @@ describe('a generation this build cannot read for one partition of a principal',
     const unpinnedByDelete = server.unpinned.length
     for (let start = 0; start < 3; start++) {
       const next = opened(dir)
-      const kept = createKeptInTheNode({ partitions: () => next, listening: () => true, pins: server.pins, unpin: server.unpin, send: async () => ({ ok: true }) })
+      const kept = createKeptInTheNode({ partitions: () => next, listening: () => true, pins: server.pins, unpin: server.unpin, send: async () => ({ ok: true }), ...NOTHING_ELSE_TO_ASK(dir) })
       const then = vi.fn()
       kept.afterOwed(then)
       expect(then).toHaveBeenCalledTimes(1)
@@ -297,7 +309,7 @@ describe('the forgets owed to the node', () => {
     seed(dir, `{"version":1,"kept":["${SITE}"]}`)
     const parts = opened(dir)
     const { pins, unpin } = node()
-    const kept = createKeptInTheNode({ partitions: () => parts, listening: () => true, pins, unpin, send: async () => ({ ok: true }) })
+    const kept = createKeptInTheNode({ partitions: () => parts, listening: () => true, pins, unpin, send: async () => ({ ok: true }), ...NOTHING_ELSE_TO_ASK(dir) })
     const then = vi.fn()
     kept.afterOwed(then)
     expect(then).not.toHaveBeenCalled()
@@ -327,7 +339,7 @@ describe('the forgets owed to the node', () => {
         return await new Promise((resolve) => { answer = resolve })
       })
       const lines = vi.spyOn(console, 'error').mockImplementation(() => {})
-      const kept = createKeptInTheNode({ partitions: () => parts, listening: () => true, pins, unpin: vi.fn(), send: async () => ({ ok: true }) })
+      const kept = createKeptInTheNode({ partitions: () => parts, listening: () => true, pins, unpin: vi.fn(), send: async () => ({ ok: true }), ...NOTHING_ELSE_TO_ASK(dir) })
       const then = vi.fn()
       kept.afterOwed(then)
       await vi.advanceTimersByTimeAsync(9_000)
@@ -351,7 +363,7 @@ describe('the forgets owed to the node', () => {
     const parts = opened(dir)
     parts.owed().add(SITE)
     const { pins, unpin } = node()
-    const kept = createKeptInTheNode({ partitions: () => parts, listening: () => true, pins, unpin, send: async () => ({ ok: true }) })
+    const kept = createKeptInTheNode({ partitions: () => parts, listening: () => true, pins, unpin, send: async () => ({ ok: true }), ...NOTHING_ELSE_TO_ASK(dir) })
     const then = vi.fn()
     kept.afterOwed(then)
     expect(then).toHaveBeenCalledTimes(1)
