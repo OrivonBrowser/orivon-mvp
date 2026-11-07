@@ -192,7 +192,8 @@ describe('a state the next start would not read back', () => {
     expect(executor.released).toHaveLength(1)
     expect(ctx.logs.some((line) => line.includes('would not be read back'))).toBe(true)
     expect(ctx.file()).not.toContain('aMemberNothingReads')
-    expect(ctx.runner.problems()).toEqual([])
+    // A refused check keeps the record, which is how the person is told the payment stopped; nothing it holds is a state the next start would not read.
+    expect(ctx.runner.problems()).toMatchObject([{ reason: 'check-failed' }])
   })
 })
 

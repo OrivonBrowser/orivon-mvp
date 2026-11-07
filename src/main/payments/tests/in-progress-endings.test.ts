@@ -38,6 +38,16 @@ describe('the code a leg ended with, and the stamp of its intent to send', () =>
     expect(readHeld(written({ failure }), KNOWN)).toMatchObject({ phase: 'failed', failure, ending })
   })
 
+  it.each(KEPT_WORDS)('a payment whose leg kept its end only as words is read, not kept unread, and is written with the code, for %s', (ending, failure) => {
+    const held = heldOf({ network: 'bitcoin', phase: 'failed', failure })
+    const payment = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'network-failed', held })] })
+    const read = readFile(fileText([payment]), KNOWN)
+    expect(read.layout.kept).toEqual([])
+    expect(read.payments).toHaveLength(1)
+    expect(read.payments[0]?.legs[0]?.held).toMatchObject({ failure, ending })
+    expect(readFile(fileText(read.payments), KNOWN).payments).toEqual(read.payments)
+  })
+
   it('give a failed leg with other words no end, and a leg that is not failed none either', () => {
     expect(readHeld(written({ failure: 'the swap lapsed before the coins were locked' }), KNOWN)).not.toHaveProperty('ending')
     for (const [, failure] of KEPT_WORDS) expect(readHeld(written({ phase: 'confirming', failure }), KNOWN)).not.toHaveProperty('ending')

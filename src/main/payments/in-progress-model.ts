@@ -211,6 +211,19 @@ const LEGACY_ENDINGS: ReadonlyMap<string, Ending> = new Map([
   ['the coins of the lockup were spent by a transaction that shows neither the preimage of the invoice nor this wallet\'s refund (the service may have taken them another way); the watch has ended', 'lockup-spent-elsewhere']
 ])
 
+const legacyEndingOf = (held: Record<string, unknown>): Ending | undefined => held['ending'] === undefined && held['phase'] === 'failed' && typeof held['failure'] === 'string' ? LEGACY_ENDINGS.get(held['failure']) : undefined
+
+/** The record as this version writes it: a leg that kept its end under the words it was written with gets the code those words stood for, the one change reading makes. */
+function withEndingCodes (value: Record<string, unknown>): unknown {
+  const legs = value['legs']
+  if (!Array.isArray(legs)) return value
+  return { ...value, legs: legs.map((leg: unknown) => {
+    const held = isObject(leg) && isObject(leg['held']) ? leg['held'] : undefined
+    const ending = held === undefined ? undefined : legacyEndingOf(held)
+    return ending === undefined ? leg : { ...(leg as Record<string, unknown>), held: { ...held, ending } }
+  }) }
+}
+
 /** The executor's state, checked field by field against the shape the executors write. A field this version does not know is dropped, not kept. */
 export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): LegState | undefined {
   if (!isObject(value)) return undefined
@@ -239,7 +252,7 @@ export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): 
   if (preimage !== undefined && (typeof preimage !== 'string' || !PREIMAGE.test(preimage))) return undefined
   const progress = isObject(confirmations) && natural(confirmations['have'], 1_000_000) && natural(confirmations['need'], 1_000_000) ? { have: confirmations['have'], need: confirmations['need'] } : undefined
   if (confirmations !== undefined && progress === undefined) return undefined
-  const kept: Ending | undefined = ending !== undefined ? ending as Ending : phase === 'failed' && typeof failure === 'string' ? LEGACY_ENDINGS.get(failure) : undefined
+  const kept: Ending | undefined = ending !== undefined ? ending as Ending : legacyEndingOf(value)
   const held: LegState = {
     executor,
     phase: phase as LegPhase,
@@ -311,7 +324,7 @@ export function readPayment (value: unknown, knownExecutors: ReadonlySet<string>
   const payment: StoredPayment = { id: value['id'], payer, unit: { symbol: unit['symbol'], decimals: unit['decimals'] as number }, amount, waived: waived as RuleKind[], createdAt, ...(deadlineAt === undefined ? {} : { deadlineAt: deadlineAt as number }), legs: read as StoredLeg[] }
   // A payment is read only when writing it again gives the very payment that was read. A member this build does not know, at any depth (the replacement a newer
   // build holds beside a fee-bumped lockup, a key a leg gained), would be erased by the first save, and the payment acted on without it.
-  return sameJson(JSON.parse(JSON.stringify(paymentJson(payment))), value) ? payment : undefined
+  return sameJson(JSON.parse(JSON.stringify(paymentJson(payment))), withEndingCodes(value)) ? payment : undefined
 }
 
 /** Whether `payment` is read back as it stands when the file it is written to is read at the next start. */
