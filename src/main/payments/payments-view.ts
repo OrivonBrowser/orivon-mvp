@@ -231,9 +231,9 @@ const STUCK_WORDS = (missing: number): string => `Now: stuck. It cannot go on wi
 const PAID_TOO = (missing: number): string => `If any payment from this address takes number ${String(missing)}, this one will most likely be paid too, so paying this site again may pay twice.`
 const STUCK_STOPS = (missing: number): string => `If you dismiss it: the next payment from this address takes number ${String(missing)}, and Orivon goes on following this one. ${PAID_TOO(missing)}`
 
-/** What the first press of Dismiss on a payment that holds its address shows: the second press does it. */
-const SURE_WORDS = 'Press Dismiss again to stop waiting for it. Orivon will no longer follow it, and it may still be mined later.'
-const SURE_STUCK_WORDS = (missing: number): string => `Press Dismiss again to let go of this address. Orivon goes on following this payment. ${PAID_TOO(missing)}`
+/** What dismissing a payment that holds its address risks, read between the two presses of Dismiss (`dismissRisk`): the second press does it. */
+const SURE_WORDS = 'Dismissing this stops the wait for it. Orivon will no longer follow it, and it may still be mined later.'
+const SURE_STUCK_WORDS = (missing: number): string => `Dismissing this lets go of this address. Orivon goes on following this payment. ${PAID_TOO(missing)}`
 
 /** What a payment reads once the person let go of the address it was stuck behind: it is still followed, and still the site's payment. */
 const LET_GO_WORDS = 'Now: sent, and still followed. You let it go while it waited behind a missing transaction.'
@@ -308,8 +308,6 @@ export interface ViewContext {
   readonly waiting?: ReadonlyMap<string, string | undefined>
   /** What the nonce ledger knows of the transactions that hold an address. */
   readonly holds?: HoldsRead
-  /** Payments whose Dismiss was pressed once and waits for the second press. */
-  readonly armed?: ReadonlySet<string>
   /** The Account a parked refund waits for, by payment id, for a swap that kept its name. */
   readonly accounts?: ReadonlyMap<string, string>
   /** Records that could not be read, by the id the panel names them with. */
@@ -335,32 +333,33 @@ function itemOf (payment: StoredPayment, context: ViewContext, payments: readonl
   const at = currentAt === -1 ? payment.legs.length - 1 : currentAt
   const current = payment.legs[at] as StoredLeg
   const waitsForAddress = context.waiting?.has(payment.id) === true && current.state === 'awaiting-signature'
-  const sure = context.armed?.has(payment.id) === true
   // A leg that waits for the network fee asks for no signature of the person's now, and holds nothing on the tab it was paid on: it reads as waiting, as one held for its address does.
   const waitsForFee = reason === 'fee-not-covered' && current.state === 'awaiting-signature'
   const legs = payment.legs.map((stored, index) => ({ icon: (waitsForAddress || waitsForFee) && index === at ? 'waiting' as const : icon(stored, parked), text: legText(stored.leg) }))
   if (failedAt !== -1) {
     const kept = keptWords(current)
     const holding = heldSteps(payment, context.holds).length > 0
+    const risk = [kept?.dismissRisk, holding ? SURE_WORDS : undefined].filter((words) => words !== undefined).join(' ')
     return {
       id: payment.id,
       title,
       status: 'stopped',
       legs,
-      now: kept?.now ?? (holding && sure ? SURE_WORDS : `It stopped: ${stopWords(current)}.`),
+      now: kept?.now ?? `It stopped: ${stopWords(current)}.`,
       ifItStops: holding ? `${kept?.ifItStops ?? fundsWords(payment)} ${HELD_STEP_WORDS}` : kept?.ifItStops ?? fundsWords(payment),
       actions: ['dismiss'],
-      ...(kept?.dismissRisk === undefined ? {} : { dismissRisk: kept.dismissRisk })
+      ...(risk === '' ? {} : { dismissRisk: risk })
     }
   }
   const stuck = stuckBehind(payment, context.holds)
   if (stuck !== undefined) {
-    return { id: payment.id, title, status: 'active', legs, now: sure ? SURE_STUCK_WORDS(stuck.missing) : STUCK_WORDS(stuck.missing), ifItStops: STUCK_STOPS(stuck.missing), actions: ['dismiss'] }
+    return { id: payment.id, title, status: 'active', legs, now: STUCK_WORDS(stuck.missing), ifItStops: STUCK_STOPS(stuck.missing), actions: ['dismiss'], dismissRisk: SURE_STUCK_WORDS(stuck.missing) }
   }
   const letGo = letGoOf(payment, context.holds)
   if (letGo !== undefined) return { id: payment.id, title, status: 'active', legs, now: LET_GO_WORDS, ifItStops: LET_GO_STOPS(letGo), actions: [] }
   const finished = currentAt === -1
   const refunded = payment.legs.some((stored) => stored.state === 'refunded')
+  const dismissable = finished && (refunded || payment.legs.some(isLatePaid))
   // A late-paid leg is told of whichever leg it is; while the payment goes on it is the current leg that is spoken of.
   const lateLeg = finished ? payment.legs.find(isLate) : isLate(current) ? current : undefined
   const late = lateLeg === undefined ? undefined : lateWords(lateLeg)
@@ -374,8 +373,8 @@ function itemOf (payment: StoredPayment, context: ViewContext, payments: readonl
     legs,
     now: late?.now ?? (finished ? nowWords(current, at) : lapsed ? DEADLINE_WAIT_NOW : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'fee-not-covered' ? feeWaitWords(current, context.feeWaits?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : waitsForAddress ? addressWaitWords(holderOf(payments, context.waiting?.get(payment.id)), context.holds) : parked && refundAt === -1 ? `It is waiting: ${reasonWords(reason)}.` : nowWords(current, at)),
     ifItStops: late?.ifItStops ?? (reason === 'fee-not-covered' ? fundsWords(payment) : ifItStopsWords(current)),
-    actions: lapsed ? [] : parked ? ['ask-again'] : finished && (refunded || payment.legs.some(isLatePaid)) || tried ? ['dismiss'] : [],
-    ...(tried ? { dismissRisk: dismissRiskOf(current) } : {})
+    actions: lapsed ? [] : parked ? ['ask-again'] : dismissable || tried ? ['dismiss'] : [],
+    ...(tried ? { dismissRisk: dismissRiskOf(current) } : dismissable && heldSteps(payment, context.holds).length > 0 ? { dismissRisk: SURE_WORDS } : {})
   }
 }
 
