@@ -73,6 +73,14 @@ describe('a collection read back from the node', () => {
     expect(await verifyCollection(node.fetch, ENDPOINT, root, SENT, signal())).toBe('mismatch')
   })
 
+  it('is a mismatch when the node serves another encoding of the same manifest under the reference, which the files read back cannot tell apart', async () => {
+    const plain = siteOf(SENT)
+    const other = new Map<string, Uint8Array>()
+    const otherRoot = buildSite(Object.fromEntries(SENT.map((file) => [file.path, file.bytes])), other, { obfuscationKey: new Uint8Array(32).fill(7) }) as string
+    const node = nodeOver(new Map([...plain.store, ...other]), (address, bytes) => address === plain.root ? other.get(otherRoot) ?? bytes : bytes)
+    expect(await verifyCollection(node.fetch, ENDPOINT, plain.root, SENT, signal())).toBe('mismatch')
+  })
+
   it('is a mismatch when the root is a chunk that is not a manifest', async () => {
     const store = new Map<string, Uint8Array>()
     const chunk = new Uint8Array(8 + 5)

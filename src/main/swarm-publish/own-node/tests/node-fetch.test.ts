@@ -127,11 +127,13 @@ describe('what a node answers is bounded', () => {
   })
 
   it('ends an answer that goes on past the size while it is read', async () => {
-    const endless = new ReadableStream<Uint8Array>({ pull (controller) { controller.enqueue(new Uint8Array(400)) } })
-    const fake = roads(() => new Response(endless))
+    let pulled = 0
+    const long = new ReadableStream<Uint8Array>({ pull (controller) { pulled += 1; if (pulled > 50) controller.close(); else controller.enqueue(new Uint8Array(400)) } })
+    const fake = roads(() => new Response(long))
     const fetch = createNodeFetch({ address: addressOf('http://127.0.0.1:1633'), roads: fake.roads, token: async () => undefined, deadlineMs: 1000, maxAnswerBytes: 1000 })
     const response = await fetch('http://127.0.0.1:1633/stamps')
     await expect(response.text()).rejects.toBeInstanceOf(AnswerTooLarge)
+    expect(pulled).toBeLessThan(50)
   })
 
   it('ends a request that takes longer than its time, whatever the caller said', async () => {
