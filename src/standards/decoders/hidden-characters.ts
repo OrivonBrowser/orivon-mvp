@@ -1,6 +1,6 @@
 // The characters that draw as nothing or as a blank, so that text made of them can hide the words around it or push them out of sight.
 // Every place that shows text a site or an Account chose builds the class it needs from this one definition, and spells the characters
-// the same way: a decoder's line, the confirmation sheet's cleaning and an Account's label all read this file.
+// the same way: a decoder's line and the confirmation sheet's cleaning spell them, and an Account's label strips them.
 
 /**
  * The body of a regular-expression class (for the `u` flag): control (Cc), format (Cf: zero-width and bidirectional marks), line and paragraph
@@ -16,6 +16,12 @@ export const LINE_BREAKS = /[\n\r\t\u0085\u2028\u2029]/gu
 
 const EACH = new RegExp(`[${HIDDEN_CHARACTERS}]`, 'gu')
 const ANY = new RegExp(`[${HIDDEN_CHARACTERS}]`, 'u')
+
+/** The end of a text cut inside a spelling (`\u{28`, or just `\`), which would read as a different character. */
+export const TORN_SPELLING = /\\(?:u(?:\{[0-9a-f]*)?)?$/
+
+/** Each spelling `spellHidden` writes. */
+export const SPELLING = /\\u\{[0-9a-f]+\}/g
 
 /** `text` with every hidden character written as `\u{...}`, so it shows as what it is. The escape is plain ASCII: spelling a spelled text changes nothing. */
 export function spellHidden (text: string): string {

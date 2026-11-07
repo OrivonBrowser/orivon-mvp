@@ -32,7 +32,7 @@ const drawnChar = (char: string): string => WRITTEN_BREAKS.get(char) ?? spellQuo
 
 /** `text` in double quotes, cut where its drawing passes `max` characters; `cut` says whether it was. */
 function quotedText (text: string, max: number): { quoted: string, cut: boolean } {
-  const { text: start, cut } = clipDrawn(text, max, drawnChar)
+  const { text: start, cut } = clipDrawn(text.replace(/[^\S\n\r\t\uFEFF]+/gu, ' '), max, drawnChar)
   return { quoted: `"${start}${cut ? '...' : ''}"`, cut }
 }
 

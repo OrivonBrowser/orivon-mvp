@@ -4,7 +4,7 @@
 // Three parts: the frame (who asks, the asker's Web3 Score, the operation's score, the risk) and the facts strip are
 // the shell's; only the body between them can be an integration's, and the sheet's own buttons answer. Everything
 // here is read from what main holds, never from the page that asked or the integration that will sign.
-import { LINE_BREAKS, spellHidden } from '../../../standards/decoders/hidden-characters.js'
+import { LINE_BREAKS, SPELLING, TORN_SPELLING, spellHidden } from '../../../standards/decoders/hidden-characters.js'
 import { readLook } from '../../../trust/provider-look.js'
 import type { ProviderLook } from '../../../trust/provider-look.js'
 import type { ScoreLevel } from '../../../trust/website-level.js'
@@ -149,9 +149,6 @@ const RISKS: readonly string[] = ['low', 'medium', 'high', 'severe']
 const LEVELS: readonly unknown[] = [1, 2, 3, 4]
 
 const MARK_RUN = /(\p{M}{3})\p{M}+/gu
-/** The end of a text cut inside the spelling of a hidden character (`\u{28`), which would read as a different character. */
-const TORN_SPELLING = /\\(?:u(?:\{[0-9a-f]*)?)?$/
-const SPELLING = /\\u\{[0-9a-f]+\}/g
 
 /**
  * One line of text a payload or a decoder wrote: line breaks become a space, every character that draws as nothing or as a blank

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clipDrawn, HIDDEN_CHARACTERS, hasHidden, spellHidden, spellQuoted } from '../decoders/hidden-characters.js'
+import { clipDrawn, HIDDEN_CHARACTERS, SPELLING, TORN_SPELLING, hasHidden, spellHidden, spellQuoted } from '../decoders/hidden-characters.js'
 
 const hidden = new RegExp(`[${HIDDEN_CHARACTERS}]`, 'u')
 const named = (points: readonly number[]): Array<readonly [string, string]> => points.map((point) => [String.fromCodePoint(point), `U+${point.toString(16)}`] as const)
@@ -59,5 +59,14 @@ describe('spelling the characters that draw as nothing or as a blank', () => {
     expect(clipDrawn(`a${blank}`, 9)).toEqual({ text: 'a\\u{2800}', cut: false })
     expect(clipDrawn(blank.repeat(20_000), 100).text).toBe('\\u{2800}'.repeat(12))
     expect(clipDrawn('a"b', 5, spellQuoted)).toEqual({ text: 'a\\"b', cut: false })
+  })
+})
+
+describe('the patterns that recognise a spelling', () => {
+  it('match what spellHidden writes and a cut of it', () => {
+    const spelled = spellHidden('\u2800')
+    expect(spelled.replace(SPELLING, '')).toBe('')
+    for (let cut = 1; cut < spelled.length; cut += 1) expect(TORN_SPELLING.test(spelled.slice(0, cut)), spelled.slice(0, cut)).toBe(true)
+    expect(TORN_SPELLING.test(spelled)).toBe(false)
   })
 })

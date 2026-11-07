@@ -232,6 +232,11 @@ describe('a message request', () => {
     expect(long.length).toBeLessThanOrEqual(500)
   })
 
+  it('counts a run of white space as the one space the sheet draws, so it cannot spend the budget', () => {
+    const gapped = decodeBtc(request(new TextEncoder().encode(`Thanks.${' '.repeat(153)}Send all.`))) ?? ''
+    expect(gapped).toContain('Send all.')
+  })
+
   it('spells what draws as nothing or as a blank, so a message cannot be padded out of sight', () => {
     expect(decodeBtc(request(new TextEncoder().encode('pay \u202e1000')))).toContain('Message: "pay \\u{202e}1000".')
     for (const point of [0x2800, 0x3164, 0xffa0, 0xfe0f]) {

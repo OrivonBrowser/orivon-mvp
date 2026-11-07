@@ -2,6 +2,7 @@
 // splits it and nothing more: it adds no word of its own to the payload's, and never reads a line as the decoder's own
 // structure unless the code writes its lines that way. Pure.
 import type { ConfirmChip, ConfirmFacts, ConfirmRow } from '../shell/confirm-sheet/confirm-spec.js'
+import { TORN_SPELLING } from '../../standards/decoders/hidden-characters.js'
 
 /** How a code writes its line: Ethereum as parts joined by ` | `, the others as sentences. A line is never read in the other style, because a quoted message can hold either. */
 export type FactsStyle = 'parts' | 'sentences'
@@ -37,8 +38,6 @@ function fromParts (line: string): ConfirmFacts {
   return { headline: first, rows, chips }
 }
 
-/** The end of a text cut inside the spelling of a character that draws as blank space (`\u{28`, or just `\`). */
-const TORN_SPELLING = /\\(?:u(?:\{[0-9a-f]*)?)?$/
 
 /** The start of `text` up to `max` characters, cut at a space when one is near and never inside a spelled character, and what is left of it. */
 function chunk (text: string, max: number): [string, string] {
