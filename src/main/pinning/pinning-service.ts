@@ -18,8 +18,8 @@ export interface PinReading {
 /** The most folders read in one call; the rest are told as unknown. */
 export const MAX_CHECKED = 64
 /** How long a reading stays: one that is final, and one that is not. */
-export const FINAL_CACHE_MS = 5 * 60_000
-export const PENDING_CACHE_MS = 10_000
+export const FINAL_CACHE_MS = 60_000
+export const PENDING_CACHE_MS = 3000
 
 export const DIFFERENT_WORDS = 'the service answered about a different content id than this folder'
 export const GATEWAY_WRONG_WORDS = "the service's gateway answered other bytes than the first block of this folder"

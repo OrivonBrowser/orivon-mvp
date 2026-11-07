@@ -70,7 +70,8 @@ for (const scheme of SCHEMES) {
         await rest(settings)
         await state(check, app, `pinning-setting-refused-${scheme}`, {
           expected: 'The same section. The "Service address" and "Gateway address" fields hold the same http://127.0.0.1 address, the "Access token" field is empty again, and under it, in the problem colour, the line "the service did not accept the token". The Connect button is enabled. No field is outlined as a mistake that the problem line does not name.',
-          action: 'Typed the stand-in service\'s address as both addresses and a token it never made, then pressed Connect.'
+          action: 'Typed the stand-in service\'s address as both addresses and a token it never made, then pressed Connect. The port, which the OS picks, is left out of the comparison.',
+          ignore: [await rectOf(app, settings, '#pinning-url'), await rectOf(app, settings, '#pinning-gateway-url')]
         })
 
         await settings.fill('#pinning-token', service.token)
