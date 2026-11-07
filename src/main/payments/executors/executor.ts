@@ -205,9 +205,15 @@ export interface LegExecutor {
  */
 export type LegErrorKind = 'refused' | 'declined' | 'cancelled' | 'unavailable'
 
+/**
+ * Why a refusal was made, for a refusal the runner answers otherwise than by parking the leg. `swaps-file-blocked`: the file of Lightning swaps can be neither read nor
+ * set aside, so the swap cannot be found now. `swap-not-found`: the file is read and holds no swap that locks to this address.
+ */
+export type RefusalCode = 'swaps-file-blocked' | 'swap-not-found'
+
 export class LegError extends Error {
   override readonly name = 'LegError'
-  constructor (readonly kind: LegErrorKind, readonly reason: string) { super(reason) }
+  constructor (readonly kind: LegErrorKind, readonly reason: string, readonly code?: RefusalCode) { super(reason) }
 }
 
 /** Why a payment waits for an address that another payment has not finished with (signed and held, sent and not in a block, or still being made), in Orivon's own words. */
@@ -239,7 +245,7 @@ export class UnresolvedSendError extends LegError {
   constructor (readonly arrived: boolean, reason: string) { super('refused', reason) }
 }
 
-export const refuse = (reason: string): never => { throw new LegError('refused', reason) }
+export const refuse = (reason: string, code?: RefusalCode): never => { throw new LegError('refused', reason, code) }
 
 /** The words of the refusal for an address that holds less than a leg and its network fee need. */
 export const FEE_NOT_COVERED_WORDS = 'the paying address does not hold enough for this payment and its network fee'

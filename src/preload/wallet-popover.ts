@@ -61,6 +61,15 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
       const view = await send({ type: 'dismiss', payment })
       return isView(view) ? view : null
     },
+    letGo: async (payment: string): Promise<PopoverView | null> => {
+      const view = await send({ type: 'letGo', payment })
+      return isView(view) ? view : null
+    },
+    /** One press of the button that sets aside a file this version does not read; main counts the two. */
+    setAside: async (payment: string): Promise<PopoverView | null> => {
+      const view = await send({ type: 'setAside', payment })
+      return isView(view) ? view : null
+    },
     /** The first press of a Dismiss that carries a risk; main arms it and answers with the view drawn as armed. */
     armDismiss: async (payment: string): Promise<PopoverView | null> => {
       const view = await send({ type: 'armDismiss', payment })

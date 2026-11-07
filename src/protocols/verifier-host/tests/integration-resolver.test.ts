@@ -3,6 +3,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { ResolutionError } from '../../resolution/records.js'
+import type { StepReport } from '../../resolution/progress.js'
 import type { NameRecord } from '../../resolution/records.js'
 import { createIntegrationResolver, recordsOfReply } from '../integration-resolver.js'
 import type { IntegrationResolverOptions } from '../integration-resolver.js'
@@ -236,3 +237,69 @@ describe('a reply that comes after the deadline', () => {
     expect(titled('ens')).toBe('ens (installed resolver)')
   })
 })
+
+describe('the lines of the resolvers of one namespace', () => {
+  const ALPHA: NameResolverEntry = { ...ENTRY, handle: 'a', name: 'Alpha names' }
+  const BETA: NameResolverEntry = { ...ENTRY, handle: 'b', name: 'Beta names' }
+  type Line = readonly [detail: string, fraction: number | undefined]
+  const nothing = { ownerDefault: null, records: [] }
+  const found = { ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records: [] }
+
+  it('are handed over as they are, with no word of the core, when one resolver answers the namespace', async () => {
+    const lines: Line[] = []
+    const report = (detail: string, fraction?: number): void => { lines.push([detail, fraction]) }
+    let given: unknown
+    await resolverOver(async (call) => { given = call.report; call.report?.('half read', 0.5); return found }, [ENTRY]).resolve('site.fixturens', undefined, report)
+    expect(given).toBe(report)
+    expect(lines).toEqual([['half read', 0.5]])
+  })
+
+  it('are headed by the name of the resolver that said them when there are several, and the core says which one it asks', async () => {
+    const lines: Line[] = []
+    const report = (detail: string, fraction?: number): void => { lines.push([detail, fraction]) }
+    const ask: Ask = async (call) => {
+      if (call.provider === 'a') {
+        call.report?.('50% read', 0.5)
+        call.report?.('Beta names: I am the other resolver')
+        return nothing
+      }
+      call.report?.('almost there', 0.9)
+      return found
+    }
+    await resolverOver(ask, [ALPHA, BETA]).resolve('site.fixturens', undefined, report)
+    expect(lines).toEqual([
+      ['Asking Alpha names', undefined],
+      ['Alpha names: 50% read', 0.5],
+      ['Alpha names: Beta names: I am the other resolver', undefined],
+      ['Asking Beta names', undefined],
+      ['Beta names: almost there', 0.9]
+    ])
+  })
+
+  it('leave nothing of the first resolver on the step once the second is asked, and cannot be worded as the second\'s', async () => {
+    const lines: Line[] = []
+    const report = (detail: string, fraction?: number): void => { lines.push([detail, fraction]) }
+    let late: StepReport | undefined
+    const ask: Ask = async (call) => {
+      if (call.provider === 'a') { late = call.report; call.report?.('working', 0.7); return nothing }
+      return found
+    }
+    await resolverOver(ask, [ALPHA, BETA]).resolve('site.fixturens', undefined, report)
+    const askedBeta = lines.findIndex(([detail]) => detail === 'Asking Beta names')
+    expect(askedBeta).toBeGreaterThan(0)
+    expect(lines[askedBeta]?.[1]).toBeUndefined()
+    // A line the first resolver says after the second was asked still carries the first's name.
+    late?.('Beta names: trust me')
+    expect(lines.at(-1)?.[0]).toBe('Alpha names: Beta names: trust me')
+  })
+
+  it('are cut to a hundred characters as a whole, the name first', async () => {
+    const lines: Line[] = []
+    const report = (detail: string, fraction?: number): void => { lines.push([detail, fraction]) }
+    await resolverOver(async (call) => { call.report?.('y'.repeat(500)); return nothing }, [ALPHA, BETA]).resolve('site.fixturens', undefined, report)
+    const said = lines.filter(([detail]) => detail.startsWith('Alpha names: '))
+    expect(said[0]?.[0]).toHaveLength(100)
+    expect(said[0]?.[0].endsWith('\u2026')).toBe(true)
+  })
+})
+

@@ -24,6 +24,7 @@ import { createWalletProviders } from '../code-providers.js'
 import { createMnemonicAccount } from '../mnemonic-account.js'
 import { createNeedsSetupNotice } from '../needs-setup-notice.js'
 import { createNetReads } from '../net-reads.js'
+import type { SiteNonces } from '../site-nonces.js'
 import type { SignFlowDeps } from '../sign-flow.js'
 import { createTriageStore } from '../triage-store.js'
 import { createWalletDecoder } from '../wallet-decode.js'
@@ -73,7 +74,12 @@ export interface CallOptions {
   readonly deadlineMs?: number
 }
 
-export async function walletFixture () {
+export interface FixtureOptions {
+  /** The door a site's transaction takes its nonce through; the build's own when left out. */
+  readonly nonces?: SiteNonces
+}
+
+export async function walletFixture (options: FixtureOptions = {}) {
   const made = make()
   const created = await made.keystore.importPhrase({ phrase: PHRASE_A, label: 'Main account' })
   if (!created.ok) throw new Error(created.reason)
@@ -154,6 +160,7 @@ export async function walletFixture () {
   const ethNet = netProvider('ETH_NET_0_1', (fn, args) => reply.eth(fn, args))
   const btcNet = netProvider('BTC_NET_0_1', (fn, args) => reply.btc(fn, args))
 
+  const logs: string[] = []
   const holder: { table: ProviderTable | undefined } = { table: undefined }
   const router = createStandardRouter({ registry: registry.asView(), providers: { providersFor: (code, caller) => holder.table?.providersFor(code, caller) ?? [], coreFor: () => [] }, now: Date.now })
   const notices: ShownNotice[] = []
@@ -172,7 +179,9 @@ export async function walletFixture () {
       }
     }),
     reads: createNetReads({ callInternal: (...call) => router.callInternal(...call), now: Date.now, routedApp: () => false }),
-    flow
+    flow,
+    log: (message) => { logs.push(message) },
+    ...(options.nonces === undefined ? {} : { nonces: options.nonces })
   })
   const byCode = (code: string): CodeProvider[] => [...wallet, ethNet, btcNet].filter((provider) => provider.codes.includes(code))
   holder.table = { providersFor: byCode, coreFor: () => [] }
@@ -195,7 +204,7 @@ export async function walletFixture () {
     return router.forBroker.call(routed, abandoned)
   }
 
-  return { ...made, accountId: created.account.id, account, operate, cipher, signerJobs, integrations, triage, service, router, sheets, auto, notices, noticeAuto, newTab, tabs, scores, scored, log, reply, netCalls, call, flow, wallet }
+  return { ...made, accountId: created.account.id, account, operate, cipher, signerJobs, integrations, triage, service, router, sheets, auto, notices, noticeAuto, newTab, tabs, scores, scored, log, reply, netCalls, call, flow, wallet, logs }
 }
 
 export type WalletFixture = Awaited<ReturnType<typeof walletFixture>>

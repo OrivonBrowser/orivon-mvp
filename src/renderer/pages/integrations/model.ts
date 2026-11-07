@@ -23,6 +23,16 @@ export function withIcons (snapshot: Snapshot): Snapshot {
 export const placeKey = (row: Pick<IntegrationRow, 'id' | 'key'>, group: Pick<IntegrationGroup, 'key'>): string =>
   group.key === row.key ? rowKey(row) : `${rowKey(row)}\n@${group.key}`
 
+/**
+ * What a row's element is made from, but its mark (a verdict that lands is drawn on the element the row already has). Two rows
+ * of one signature draw the same nodes, so a draw main announced keeps the first one's. `siblings` are the group's rows in order:
+ * the grip and the menu of a row know where it stands among them. `armed` is whether the row's Remove waits for its second press.
+ */
+export function rowSignature (row: IntegrationRow, group: IntegrationGroup, siblings: readonly IntegrationRow[], served: boolean, isPrivate: boolean, armed: boolean): string {
+  const { mark: _mark, ...shown } = row
+  return JSON.stringify([shown, group, siblings.findIndex((each) => each.id === row.id), siblings.length, served, isPrivate, armed])
+}
+
 /** The integrations of a type: one for each id, however many keys it answers. */
 export function countOf (snapshot: Snapshot, type: IntegrationType): number {
   return new Set(snapshot.rows.filter((row) => row.type === type).map((row) => row.id)).size
@@ -76,12 +86,22 @@ export function dropIndex (rows: readonly IntegrationRow[], id: string, index: n
   return from !== -1 && index > from ? index - 1 : index
 }
 
-/** The place a row nudged by `delta` lands, or null at the end of the list or for a row that is not in it. */
-export function nudgedIndex (rows: readonly IntegrationRow[], id: string, delta: -1 | 1): number | null {
+/** The first place a row may take in `group`: 1 while the row the group keeps first heads `rows`, else 0. */
+export function firstPlace (group: Pick<IntegrationGroup, 'pinnedFirst'>, rows: readonly IntegrationRow[]): number {
+  return group.pinnedFirst !== undefined && rows[0]?.id === group.pinnedFirst ? 1 : 0
+}
+
+/** The place a row nudged by `delta` lands, or null at the end of the list, above the first place `firstPlace` gives, or for a row that is not in it. */
+export function nudgedIndex (rows: readonly IntegrationRow[], id: string, delta: -1 | 1, first = 0): number | null {
   const from = rows.findIndex((row) => row.id === id)
   if (from === -1) return null
   const to = from + delta
-  return to < 0 || to >= rows.length ? null : to
+  return to < first || to >= rows.length ? null : to
+}
+
+/** What a screen reader hears when a row is asked to go above the row its group keeps first. */
+export function staysBelowWords (name: string, firstName: string): string {
+  return `${name} stays below ${firstName}, which is asked first`
 }
 
 /** What a screen reader hears after a move: 'MINE moved to 2 of 5'. */

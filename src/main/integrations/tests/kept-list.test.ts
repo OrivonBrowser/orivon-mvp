@@ -56,6 +56,16 @@ describe('a list that keeps what it cannot read', () => {
     expect(composeKept(shape, last.records, last.layout).parts).toEqual(['{"id":"a","n":1}', '{"id":"b","n":2}', '{"id":"c","n":3}'])
   })
 
+  it('keeps a record the shape gives way as written with its record, wherever it stands, and reads the others', () => {
+    const text = '{"items":[{"id":"a","n":1},{"id":"b","n":2},{"id":"c","n":3},{"id":"b","n":4}]}'
+    const { records, layout } = scan(text, { givesWay: (item) => item.id === 'b' })
+    expect(records.map((item) => item.id)).toEqual(['a', 'c'])
+    expect(layout.kept.map((each) => each.text)).toEqual(['{"id":"b","n":2}', '{"id":"b","n":4}'])
+    expect(layout.kept.map((each) => each.record)).toEqual([{ id: 'b', n: 2 }, { id: 'b', n: 4 }])
+    expect(layout.kept.map((each) => each.repeat)).toEqual([undefined, true])
+    expect(composeKept(shape, records, layout).parts).toEqual(['{"id":"a","n":1}', '{"id":"b","n":2}', '{"id":"c","n":3}', '{"id":"b","n":4}'])
+  })
+
   it('writes a list that was never kept as the records alone', () => {
     expect(composeKept(shape, [{ id: 'a', n: 1 }], NO_KEPT).parts).toEqual(['{"id":"a","n":1}'])
   })

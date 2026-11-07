@@ -36,6 +36,9 @@
   .rule-protocol { width: auto; min-width: 120px; }
   .rule-chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .rule-note { font-size: 12.5px; }
+  .rule-unread { margin: 0; padding: 0 14px 9px; color: var(--wink-dim); font-size: 13px; overflow-wrap: anywhere; }
+  .rule-file { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 8px 0 12px; }
+  .rule-file .rule-unread { padding: 0; }
   .payments-private { margin-top: 22px; }
   .group { margin-top: 22px; }
   .group-head { margin-bottom: 8px; color: var(--wink-dim); font-size: 12.5px; font-weight: 600; letter-spacing: 0.02em; overflow-wrap: anywhere; }
@@ -60,15 +63,16 @@
   .irow:hover { background: var(--whover); }
   .irow.off .row-main, .irow.off .row-tile, .irow.off .row-health { opacity: 0.6; }
   .irow.turned-off .row-health { opacity: 1; }
-  .irow.turned-off .row-health > span:last-child { white-space: normal; }
   .irow.drag-lifted { opacity: 1; background: var(--wpanel); box-shadow: 0 6px 18px color-mix(in srgb, var(--wink) 22%, transparent); position: relative; z-index: 2; }
 
   .row-lead { display: flex; align-items: center; gap: 4px; width: 50px; flex: none; }
   .row-lead .drag-grip { width: 24px; height: 28px; }
   .row-lead .drag-grip svg { width: 16px; height: 16px; }
+  .row-lead .pin-mark { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 28px; color: var(--wink-dim); }
+  .row-lead .pin-mark svg { width: 16px; height: 16px; }
   .row-pos { min-width: 14px; color: var(--wink-dim); font-size: 12.5px; font-variant-numeric: tabular-nums; text-align: right; }
   .row-tile { width: 32px; height: 32px; border-radius: 8px; font-size: 15px; }
-  /* Its basis is nothing: a long Uses line is cut by its own ellipsis and never takes the room of the health words beside it. */
+  /* Its basis is nothing: a long Uses line wraps inside it and never takes the room of the health words beside it. */
   .row-main { display: grid; min-width: 0; flex: 1 1 0; }
   .row-name { overflow: hidden; color: var(--wink-strong); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
   .row-name:hover { text-decoration: underline; }
@@ -76,10 +80,12 @@
   .library-unusable { color: var(--wwarn-text); white-space: normal; }
   .row-verified { color: var(--wok-text); font-size: 12.5px; }
   .row-marks { display: inline-flex; align-items: center; gap: 6px; flex: none; }
-  .row-uses, .row-uses-warn { color: var(--wink-dim); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row-uses, .row-uses-warn { color: var(--wink-dim); font-size: 12.5px; overflow-wrap: anywhere; }
   .uses-warn, .row-uses-warn { color: var(--wwarn-text); }
-  .row-health { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 190px; min-width: 0; color: var(--wink-dim); font-size: 13px; }
-  .row-health > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* The reason a row is not working is read whole: it wraps inside the cell and the dot stays level with its first line. */
+  .row-health { display: inline-flex; align-items: flex-start; gap: 6px; flex: 0 1 190px; min-width: 0; color: var(--wink-dim); font-size: 13px; }
+  .row-health > .dot { margin-top: calc((1lh - 8px) / 2); }
+  .row-health > span:not(.dot) { min-width: 0; overflow-wrap: anywhere; }
   .row-filter { justify-self: start; align-items: center; gap: 6px; margin-top: 4px; color: var(--wink-dim); font-size: 12.5px; }
   .row-filter .muted { font-size: 12px; }
   .row-control { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex: none; min-width: var(--control-width, 108px); }
@@ -188,10 +194,17 @@
     .integrations-head { flex-direction: column; }
     .add-from-site { justify-items: start; }
     .add-message { text-align: left; }
+  }
+  /* The cells beside the name take about 554 px, so below 1100 px the name column would collapse: the status goes under the name from here. */
+  @media (max-width: 1100px) {
     .irow { flex-wrap: wrap; row-gap: 6px; }
     .row-main { flex-basis: 40%; }
     .row-health { flex-basis: 100%; order: 5; padding-left: 4px; }
   }
+  /* A reason too long for the status column reads on a line of its own under the name, as every row does in a narrow window. */
+  .irow:has(> .row-health.long) { flex-wrap: wrap; row-gap: 6px; }
+  .irow:has(> .row-health.long) > .row-main { flex-basis: 40%; }
+  .irow > .row-health.long { flex-basis: 100%; order: 5; padding-left: 4px; }
 
   .dashboard-choice-wrap { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-top: 16px; padding: 12px 14px; border: 1px solid var(--wborder); border-radius: var(--wradius); background: var(--wpanel); }
   .dashboard-choice { margin: 0; padding: 0; border: none; min-width: 0; }

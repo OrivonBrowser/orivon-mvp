@@ -13,11 +13,25 @@ export interface PaymentsFeed {
   readonly view: () => PaymentsView
   readonly askAgain: (id: string) => boolean
   readonly dismiss: (id: string) => boolean
+  /** The person's word to stop waiting for a transaction a site sent from the address that held a payment back, in two presses. */
+  readonly letGo: (id: string) => boolean
+  /** Moves aside the file of payments in progress (`payments-file`) or of Lightning swaps (`swaps-file`) that this version does not read. */
+  readonly setAside: (id: string) => boolean
   /** The stuck payment a facilitator's row tells of, if one is. */
   readonly stuckOf: (facilitatorId: string) => StuckPayment | undefined
 }
 
 export const NO_PAYMENTS: PaymentsView = { items: [], active: 0 }
+
+/** The feed a private window is given: it moves no file aside, so its view offers no such button either. */
+export const privatePaymentsFeed = <T extends PaymentsFeed>(feed: T): T => ({
+  ...feed,
+  view: () => {
+    const view = feed.view()
+    return { ...view, items: view.items.map((item) => ({ ...item, actions: item.actions.filter((action) => action !== 'set-aside') })) }
+  },
+  setAside: () => false
+})
 
 export interface PaymentsFeedDoor extends PaymentsFeed {
   /** Calls `listener` after every change of the payments, whether the feed was provided before or after it was added. Returns the removal. */
@@ -44,6 +58,8 @@ export const paymentsFeed: PaymentsFeedDoor = {
   view: () => current?.feed.view() ?? NO_PAYMENTS,
   askAgain: (id) => current?.feed.askAgain(id) ?? false,
   dismiss: (id) => current?.feed.dismiss(id) ?? false,
+  letGo: (id) => current?.feed.letGo(id) ?? false,
+  setAside: (id) => current?.feed.setAside(id) ?? false,
   stuckOf: (facilitatorId) => current?.feed.stuckOf(facilitatorId),
   onChange: (listener) => {
     listeners.add(listener)

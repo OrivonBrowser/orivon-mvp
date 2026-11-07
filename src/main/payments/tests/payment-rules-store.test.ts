@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -9,6 +9,8 @@ import type { Rule } from '../../../payments/rules.js'
 import { createPaymentRulesStore, paymentRulesPath, parseRule } from '../payment-rules-store.js'
 
 const quiet = (): void => {}
+const UNREAD: Rule = { kind: 'unread' }
+const IN_DOUBT = { ethereum: [UNREAD], 'bitcoin-onchain': [UNREAD], lightning: [UNREAD] }
 const profile = (): string => mkdtempSync(join(tmpdir(), 'orivon-payment-rules-'))
 const open = (userData: string) => createPaymentRulesStore({ path: paymentRulesPath(userData), log: quiet })
 
@@ -74,11 +76,11 @@ describe('the rules a person sets for each payment type', () => {
     writeFileSync(join(userData, 'payments'), 'a file where the folder should be')
     const store = open(userData)
     expect(store.set('ethereum', 'never-custodial', never)).toBe('not-saved')
-    expect(store.rules()).toEqual(NO_RULES)
+    expect(store.rules()).toEqual(IN_DOUBT)
   })
 })
 
-describe('a rules file that cannot be read and was not copied aside', () => {
+describe('a rules file past the size it is read at', () => {
   it('is not written over: a change answers not-saved and the file is unchanged', () => {
     const userData = profile()
     const path = paymentRulesPath(userData)
@@ -87,7 +89,7 @@ describe('a rules file that cannot be read and was not copied aside', () => {
     const store = createPaymentRulesStore({ path, log: quiet })
     expect(store.set('ethereum', 'never-custodial', never)).toBe('not-saved')
     expect(readFileSync(path, 'utf8')).toBe('x'.repeat(9 * 1024 * 1024))
-    expect(store.rules()).toEqual(NO_RULES)
+    expect(store.rules()).toEqual(IN_DOUBT)
   })
 })
 
@@ -155,16 +157,18 @@ describe('the file', () => {
   it.each([
     ['is of a version this build does not read', JSON.stringify({ version: 2, rules: { ethereum: [never] } })],
     ['holds no rules object', JSON.stringify({ version: 1, rules: [never] })],
+    ['has no rules member', JSON.stringify({ version: 1 })],
     ['is not an object', '[1]']
   ])('that %s is copied beside itself and left as it is: no rules, every change answers not-saved and the file is the bytes it was', (_what, text) => {
     const userData = profile()
     write(userData, text)
     const logged: string[] = []
     const store = createPaymentRulesStore({ path: paymentRulesPath(userData), log: (message) => { logged.push(message) } })
-    expect(store.rules()).toEqual(NO_RULES)
+    expect(store.rules()).toEqual(IN_DOUBT)
     expect(store.set('ethereum', 'never-custodial', never)).toBe('not-saved')
     expect(store.set('lightning', 'prefer-lightning', undefined)).toBe('not-saved')
-    expect(store.rules()).toEqual(NO_RULES)
+    expect(store.rules()).toEqual(IN_DOUBT)
+    expect(store.unread()).toMatchObject({ whole: true, canSetAside: true })
     expect(readFileSync(paymentRulesPath(userData), 'utf8')).toBe(text)
     expect(readFileSync(`${paymentRulesPath(userData)}.corrupt`, 'utf8')).toBe(text)
     expect(logged.join('\n')).toContain('not written over')
@@ -214,12 +218,12 @@ describe('the file', () => {
     expect(open(userData).rules()).toEqual({ ...NO_RULES, ethereum: [never], lightning: [{ kind: 'prefer-lightning' }] })
   })
 
-  it('drops a rule that does not hold and a type it does not know, and keeps the rest', () => {
+  it('reads the rules that hold, and leaves a rule that does not, a type it does not know and a list that is no list in the file, the types that keep one in doubt', () => {
     const userData = profile()
     const logged: string[] = []
     write(userData, JSON.stringify({ version: 1, rules: { ethereum: [never, { kind: 'max-fee', limit: '0', unit: 'USD' }, { kind: 'never-custodial' }], monero: [never], lightning: 'no' } }))
     const store = createPaymentRulesStore({ path: paymentRulesPath(userData), log: (message) => { logged.push(message) } })
-    expect(store.rules()).toEqual({ ...NO_RULES, ethereum: [never] })
-    expect(logged.join('\n')).toContain('did not hold')
+    expect(store.rules()).toEqual({ ...NO_RULES, ethereum: [never, UNREAD], lightning: [UNREAD] })
+    expect(logged.join('\n')).toContain('4 records')
   })
 })

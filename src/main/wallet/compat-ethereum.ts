@@ -9,6 +9,8 @@ import {
 } from '../../wallet/compat/eip1193.js'
 import type { EthereumPlan } from '../../wallet/compat/eip1193.js'
 import type { CompatEvents } from './compat-events.js'
+import { sendOutcomeOf, siteNonces } from './site-nonces.js'
+import type { SiteNonces } from './site-nonces.js'
 import type { WalletNotice, WalletUnavailable } from './wallet-notice.js'
 
 const ACCOUNTS = 'ETH_0_1'
@@ -37,6 +39,8 @@ export interface EthereumCompatDeps {
   readonly disconnected?: ((origin: string) => void) | undefined
   /** Told what each answer of accounts gave a page, so a later change is measured against it (`./compat-events.ts`). */
   readonly events?: Pick<CompatEvents, 'told'> | undefined
+  /** Told how each send ended, so the nonce of a transaction the network did not take goes back. The door the payments provide when left out. */
+  readonly nonces?: Pick<SiteNonces, 'sent'> | undefined
 }
 
 export interface EthereumEventsDeps {
@@ -171,6 +175,24 @@ export function createEthereumCompat (deps: EthereumCompatDeps): CompatHandler {
     return bytes
   }
 
+  /** Sends the signed bytes once and tells the nonces how it ended. */
+  async function broadcast (tools: CompatTools, from: string, raw: Uint8Array): Promise<string> {
+    const nonces = deps.nonces ?? siteNonces
+    let hash: unknown
+    try {
+      hash = await tools.call(NETWORK, 'sendRawTransaction', [raw])
+    } catch (error) {
+      nonces.sent(from, raw, sendOutcomeOf(error))
+      throw error
+    }
+    if (typeof hash !== 'string') {
+      nonces.sent(from, raw, 'unknown')
+      throw internalError()
+    }
+    nonces.sent(from, raw, 'sent')
+    return hash
+  }
+
   async function carryOut (plan: EthereumPlan, origin: string, tools: CompatTools): Promise<unknown> {
     switch (plan.kind) {
       case 'value': return plan.value
@@ -211,10 +233,11 @@ export function createEthereumCompat (deps: EthereumCompatDeps): CompatHandler {
         await needs(tools, SEND)
         const raw = await signed(tools, 'signTransaction', [{ ...plan.transaction, from }])
         // The page may have given up, or left, while the sheet was open: its retry would be a second transaction, so nothing is sent once its hash cannot reach it.
-        if (tools.abandoned.aborted || !tools.caller.stillOn(origin)) throw userRejected()
-        const hash = await tools.call(NETWORK, 'sendRawTransaction', [raw])
-        if (typeof hash !== 'string') throw internalError()
-        return hash
+        if (tools.abandoned.aborted || !tools.caller.stillOn(origin)) {
+          (deps.nonces ?? siteNonces).sent(from, raw, 'not-sent')
+          throw userRejected()
+        }
+        return await broadcast(tools, from, raw)
       }
     }
   }

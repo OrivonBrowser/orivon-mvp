@@ -7,7 +7,7 @@ import type { PaymentRunner } from '../runner.js'
 
 const PANEL_URL = 'file:///app/wallet-popover/index.html?role=wallet'
 
-export function popoverOver (runner: Pick<PaymentRunner, 'view' | 'askAgain' | 'dismiss'>) {
+export function popoverOver (runner: Pick<PaymentRunner, 'view' | 'askAgain' | 'dismiss' | 'letGo' | 'setAside'>) {
   let at = 5_000_000
   const frame = { url: PANEL_URL }
   let handler: ((event: unknown, command: WalletPopoverCommand) => Promise<unknown>) | undefined
@@ -19,7 +19,7 @@ export function popoverOver (runner: Pick<PaymentRunner, 'view' | 'askAgain' | '
   }
   const actions: WalletPopoverActions = {
     summary: { build: async () => { throw new Error('no wallet in this test') }, addressOf: (to) => `orivon://wallet/${to}` },
-    payments: { view: runner.view, askAgain: runner.askAgain, dismiss: runner.dismiss, onChange: () => () => {} },
+    payments: { view: runner.view, askAgain: runner.askAgain, dismiss: runner.dismiss, letGo: runner.letGo, setAside: runner.setAside, onChange: () => () => {} },
     onBalances: () => () => {},
     copy: vi.fn(),
     openPage: vi.fn(),

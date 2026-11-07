@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { LOAD_STAGES, LoadProgress, MAX_LOAD_STEPS, NO_PROGRESS, openStep } from '../progress.js'
+import { LOAD_STAGES, LoadProgress, MAX_LOAD_STEPS, MAX_STEP_DETAIL, NO_PROGRESS, fractionOf, lineOf, openStep } from '../progress.js'
 import type { StepHandle } from '../progress.js'
 
 /** A clock the test moves by hand, starting at 1000. */
@@ -331,5 +331,55 @@ describe('openStep', () => {
         step?.setLimit(5)
       }).not.toThrow()
     }
+  })
+})
+
+describe('openStep, for a load nobody watches', () => {
+  it('lists nothing and hands out no report, so no provider is ever asked for lines for it', () => {
+    expect(openStep(NO_PROGRESS, content)).toBeUndefined()
+    expect(openStep(NO_PROGRESS, { ...content, limitMs: 50 })?.report).toBeUndefined()
+  })
+})
+
+describe('lineOf, the one cleaning rule every hop of a line applies', () => {
+  it('is plain text cut to its limit with an ellipsis, control and direction characters removed, whitespace collapsed', () => {
+    expect(lineOf('  3 of 5\tchunks \n', MAX_STEP_DETAIL)).toBe('3 of 5 chunks')
+    expect(lineOf('a\u202eb\u0000c', MAX_STEP_DETAIL)).toBe('abc')
+    const cut = lineOf('x'.repeat(2_000), MAX_STEP_DETAIL)
+    expect(cut).toHaveLength(MAX_STEP_DETAIL)
+    expect(cut?.endsWith('\u2026')).toBe(true)
+  })
+
+  it('never ends in half a surrogate pair when the cut falls inside one', () => {
+    const cut = lineOf(`${'x'.repeat(98)}\u{1F600}\u{1F600}`, MAX_STEP_DETAIL)
+    expect(cut).toBeDefined()
+    expect(/[\ud800-\udbff]\u2026$/.test(cut ?? '')).toBe(false)
+  })
+
+  it('is nothing for what is not text or is empty once cleaned', () => {
+    for (const value of [undefined, null, 7, {}, [], '', '   ', '\u202e\u0000']) expect(lineOf(value, MAX_STEP_DETAIL), String(value)).toBeUndefined()
+  })
+
+  it('keeps at most three combining marks after a base character, so a stacked line cannot climb over the lines above it', () => {
+    const mark = '\u0301'
+    expect(lineOf(`e${mark.repeat(40)}`, MAX_STEP_DETAIL)).toBe(`e${mark.repeat(3)}`)
+    expect(lineOf(`a${mark.repeat(2)}b${mark.repeat(9)}c`, MAX_STEP_DETAIL)).toBe(`a${mark.repeat(2)}b${mark.repeat(3)}c`)
+    expect(lineOf(mark.repeat(20), MAX_STEP_DETAIL)).toBe(mark.repeat(3))
+    expect(lineOf(`\u{1F600}${mark.repeat(8)} ok`, MAX_STEP_DETAIL)).toBe(`\u{1F600}${mark.repeat(3)} ok`)
+  })
+
+  it('counts the cut after the marks are dropped', () => {
+    const stacked = `${'e\u0301\u0301\u0301\u0301\u0301\u0301'.repeat(30)}`
+    const cut = lineOf(stacked, MAX_STEP_DETAIL)
+    expect(cut).toBeDefined()
+    expect(cut?.length).toBeLessThanOrEqual(MAX_STEP_DETAIL)
+    expect(cut).not.toMatch(/\p{M}{4}/u)
+  })
+})
+
+describe('fractionOf', () => {
+  it('is a fraction only when it is a finite number from 0 to 1', () => {
+    expect([0, 0.5, 1].map(fractionOf)).toEqual([0, 0.5, 1])
+    for (const value of [NaN, Infinity, -Infinity, -0.1, 1.1, '0.5', null, undefined]) expect(fractionOf(value), String(value)).toBeUndefined()
   })
 })

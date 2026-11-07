@@ -47,6 +47,9 @@ export interface SwapApproval {
   readonly nonce: number
 }
 
+/** The most addresses a swap keeps for its refund: the file of payments in progress reads no more, so a deposit that spends from more is not made. */
+export const MAX_REFUND_ADDRESSES = 8
+
 export interface SwapProgress {
   /** `deposit`: the transaction is being sent and mined. `swapping`: the deposit is in, and the payout is looked for. */
   readonly stage: 'deposit' | 'swapping'

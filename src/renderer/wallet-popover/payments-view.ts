@@ -7,6 +7,8 @@ export interface PaymentsHandlers {
   readonly back: () => void
   readonly askAgain: (payment: string) => void
   readonly dismiss: (payment: string) => void
+  readonly letGo: (payment: string) => void
+  readonly setAside: (payment: string) => void
   readonly armDismiss: (payment: string) => void
 }
 
@@ -58,6 +60,7 @@ function itemNode (item: PaymentItemView, handlers: PaymentsHandlers): HTMLEleme
   if (item.actions.length > 0) {
     const actions = element('div', 'payment-actions')
     if (item.actions.includes('ask-again')) actions.append(button('action', 'Ask again', `ask-again-${item.id}`, () => { handlers.askAgain(item.id) }))
+    if (item.actions.includes('let-go')) actions.append(button('action', 'Let go', `let-go-${item.id}`, () => { handlers.letGo(item.id) }))
     if (item.actions.includes('dismiss')) {
       // Main keeps the first press: it says when an item is armed, and honours the second press only some time after it and not too long after.
       const asked = item.dismissArmed === true
@@ -70,6 +73,7 @@ function itemNode (item: PaymentItemView, handlers: PaymentsHandlers): HTMLEleme
       root.append(risk)
       actions.append(dismiss)
     }
+    if (item.actions.includes('set-aside')) actions.append(button('action', item.armed === true ? 'Press again to set it aside' : 'Set it aside (press twice)', `set-aside-${item.id}`, () => { handlers.setAside(item.id) }))
     root.append(actions)
   }
   return root

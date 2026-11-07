@@ -4,18 +4,40 @@
 // listed after the group's own rows, as the same row. Another view for a type replaces this one (`TYPE_VIEWS`).
 import { h, replaceChildren } from '../../shared/dom.js'
 import { installListDrag } from '../../shared/drag-list.js'
-import { dropIndex, groupsOf, movedWords, nudgedIndex, rowsOf, servedRowsOf } from '../model.js'
+import { dropIndex, firstPlace, groupsOf, movedWords, nudgedIndex, placeKey, rowSignature, rowsOf, servedRowsOf, staysBelowWords } from '../model.js'
 import type { IntegrationGroup, IntegrationRow, PageContext, RowParts, TypeInfo, TypeView } from '../types.js'
 import { command } from './command.js'
-import { integrationRow } from './row.js'
+import { integrationRow, remark, removeKey } from './row.js'
 import { isArmed, press } from './two-press.js'
 
 /** The drags installed by the last draw; a draw ends them before it replaces their rows. */
 let drags: Array<() => void> = []
 
+/** The element each row of the last draw has, by the place it is drawn at, with what it was made from (`rowSignature`) and the mark it wears. */
+interface KeptRow { readonly signature: string, readonly mark: string, readonly element: HTMLElement }
+let kept = new Map<string, KeptRow>()
+/** What the draw in progress may keep: the last draw's rows when this draw is for a change main announced, none otherwise. */
+let keepable = new Map<string, KeptRow>()
+
 function endDrags (): void {
   for (const end of drags) end()
   drags = []
+}
+
+/**
+ * The element of `row`: the one the last draw made when this draw is for a change main announced and nothing the row shows
+ * but its mark changed, else a new one. A row with parts of its own is made again every time, for those read more than the row.
+ */
+function rowElement (row: IntegrationRow, group: IntegrationGroup, rows: readonly IntegrationRow[], ctx: PageContext, parts: RowParts, served = false): HTMLElement {
+  if (parts.words !== undefined || parts.control !== undefined) return integrationRow(row, group, rows, ctx, parts, served)
+  const place = placeKey(row, group)
+  const signature = rowSignature(row, group, rows, served, ctx.isPrivate, isArmed(removeKey(row)))
+  const mark = JSON.stringify(row.mark) ?? ''
+  const before = keepable.get(place)
+  const element = before?.signature === signature ? before.element : integrationRow(row, group, rows, ctx, parts, served)
+  if (before?.signature === signature && before.mark !== mark) remark(element, row)
+  kept.set(place, { signature, mark, element })
+  return element
 }
 
 const backKey = (group: IntegrationGroup): string => `back:${group.type}\n${group.key}`
@@ -48,13 +70,18 @@ function emptyKey (group: IntegrationGroup, ctx: PageContext): HTMLElement {
 }
 
 /** Makes an ordered group's rows draggable by their grip and movable from the keyboard. */
-function makeMovable (list: HTMLElement, rows: readonly IntegrationRow[], ctx: PageContext): void {
+function makeMovable (list: HTMLElement, rows: readonly IntegrationRow[], group: IntegrationGroup, ctx: PageContext): void {
   const byKey = new Map(rows.map((row) => [`${row.id}\n${row.key}`, row]))
+  // A row the group keeps first has no grip, and nothing is placed above it: main puts a row asked for the top just below it.
+  const first = firstPlace(group, rows)
+  const stays = (row: IntegrationRow): void => { ctx.announce(staysBelowWords(row.name, rows[0]?.name ?? '')) }
   // One move at a time: the registry answers and the page draws again, which replaces this list and its closure.
   let busy = false
   const rowAt = (element: HTMLElement): IntegrationRow | undefined => byKey.get(element.closest<HTMLElement>('.irow')?.dataset['rowKey'] ?? '')
-  const moveTo = (row: IntegrationRow, toIndex: number): void => {
+  const moveTo = (row: IntegrationRow, asked: number): void => {
     if (busy) return
+    const toIndex = Math.max(asked, first)
+    if (toIndex > asked && toIndex === rows.findIndex((each) => each.id === row.id)) return stays(row)
     busy = true
     command(ctx, 'move', { id: row.id, key: row.key, toIndex }, (reply) => {
       if (reply.ok) ctx.announce(movedWords(row.name, toIndex, rows.length))
@@ -67,9 +94,11 @@ function makeMovable (list: HTMLElement, rows: readonly IntegrationRow[], ctx: P
     const row = rowAt(target)
     if (row === undefined) return
     event.preventDefault()
-    const to = nudgedIndex(rows, row.id, event.key === 'ArrowUp' ? -1 : 1)
-    if (to === null) ctx.announce(`${row.name} is already ${event.key === 'ArrowUp' ? 'first' : 'last'}`)
-    else moveTo(row, to)
+    const up = event.key === 'ArrowUp'
+    const to = nudgedIndex(rows, row.id, up ? -1 : 1, first)
+    if (to !== null) moveTo(row, to)
+    else if (up && first > 0 && rows.findIndex((each) => each.id === row.id) === first) stays(row)
+    else ctx.announce(`${row.name} is already ${up ? 'first' : 'last'}`)
   })
   let release: (() => void) | null = null
   drags.push(installListDrag({
@@ -81,8 +110,9 @@ function makeMovable (list: HTMLElement, rows: readonly IntegrationRow[], ctx: P
     enabled: () => true,
     grab: (id) => [id],
     badge: false,
-    onStart: () => { release = ctx.holdRedraws() },
-    onEnd: () => { release?.(); release = null },
+    // From the press, not the first move: a draw between the two would drop the press with the old list.
+    onGrab: () => { release ??= ctx.holdRedraws() },
+    onLetGo: () => { release?.(); release = null },
     drop: ([id], target) => {
       const row = id === undefined ? undefined : byKey.get(id)
       if (row === undefined || target.kind !== 'between') return
@@ -95,11 +125,11 @@ function groupSection (group: IntegrationGroup, ctx: PageContext, parts: RowPart
   const rows = rowsOf(ctx.snapshot, group)
   const served = servedRowsOf(ctx.snapshot, group)
   const list = h('ul', { className: 'rows', role: 'list' },
-    ...rows.map((row) => integrationRow(row, group, rows, ctx, parts)),
-    ...served.map((row) => integrationRow(row, group, rows, ctx, parts, true)))
+    ...rows.map((row) => rowElement(row, group, rows, ctx, parts)),
+    ...served.map((row) => rowElement(row, group, rows, ctx, parts, true)))
   list.setAttribute('aria-label', group.heading ?? 'Integrations')
   if (parts.controlWidth !== undefined) list.style.setProperty('--control-width', `${parts.controlWidth}px`)
-  if (group.kind === 'ordered' && rows.length > 1) makeMovable(list, rows, ctx)
+  if (group.kind === 'ordered' && rows.length > 1) makeMovable(list, rows, group, ctx)
   return h('section', { className: 'group' },
     group.heading === null ? null : h('h3', { className: 'group-head', textContent: group.heading }),
     rows.length === 0 && served.length === 0 ? emptyKey(group, ctx) : list,
@@ -111,6 +141,8 @@ export function typeList (parts: RowParts = {}): TypeView {
   return {
     render: (root: HTMLElement, info: TypeInfo, ctx: PageContext) => {
       endDrags()
+      keepable = ctx.keepRows ? kept : new Map()
+      kept = new Map()
       const groups = groupsOf(ctx.snapshot, info.type)
       const lead = parts.lead?.(ctx) ?? null
       replaceChildren(root,
@@ -121,7 +153,10 @@ export function typeList (parts: RowParts = {}): TypeView {
           ? (lead === null ? h('div', { className: 'empty-state compact' }, h('strong', { textContent: 'Nothing here yet' })) : null)
           : h('div', { className: 'groups' }, ...groups.map((group) => groupSection(group, ctx, parts))))
     },
-    leave: endDrags
+    leave: () => {
+      endDrags()
+      kept = new Map()
+    }
   }
 }
 

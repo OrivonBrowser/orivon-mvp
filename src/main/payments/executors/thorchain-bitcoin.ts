@@ -19,7 +19,7 @@ import type { Coin } from './ports.js'
 import { buildAgainst, heldFor, psbtInputs, spendsVetted } from './unresolved-sends.js'
 import type { UnresolvedSends } from './unresolved-sends.js'
 import type { ThorchainPorts } from './thorchain-ports.js'
-import { DEPOSIT_VALID_MS, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
+import { DEPOSIT_VALID_MS, MAX_REFUND_ADDRESSES, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
 import type { SwapPayout, ThorchainState } from './thorchain-state.js'
 
 /** The share of THORChain's fee rate a deposit must pay, in percent: the size of a transaction is estimated before it is signed, so a hair under the rate is not a refusal. */
@@ -80,6 +80,7 @@ export function checkDeposit (built: { readonly psbt: Uint8Array, readonly chang
     if (coin === undefined || script === null || script === undefined || view.script === null || !sameBytes(script, view.script) || view.amount !== BigInt(coin.sats)) return 'the payment spends a coin that is not the person\'s'
     spentFrom.add(coin.address)
   }
+  if (spentFrom.size > MAX_REFUND_ADDRESSES) return 'the payment spends coins from more addresses than a refund can be kept for'
   const outputs = viewOutputs(tx)
   const vault = decodeAddress(plan.vault)
   const [first, second, ...rest] = outputs

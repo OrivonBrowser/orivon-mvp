@@ -54,7 +54,8 @@ function rig (behaviour: Behaviour): Rig {
         outstanding--
       }
     },
-    reply: () => {}
+    reply: () => {},
+    progress: () => {}
   }
   return { asker, calls, widest: () => widest }
 }

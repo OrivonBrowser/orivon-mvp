@@ -4,10 +4,11 @@
 // router the broker holds has no way to make one. The router never tells a caller which provider answered.
 
 import { domainToASCII } from 'node:url'
-import { fail } from '../../broker/errors.js'
+import { fail, isOrivonErrorLike } from '../../broker/errors.js'
 import { ETHFS_PRINCIPAL, isInternalPrincipal, parsePrincipal, type Principal } from '../../broker/policy/principal.js'
 import { USE_LIMITS, type OrivonErrorCode } from '../../contracts/index.js'
 import { MAX_CALL_DEPTH, nested, topLevel, type CallContext, type CallingPage } from '../../standards/call-context.js'
+import type { LineSink } from '../../integrations/progress-line.js'
 import type { ProviderOutcomes } from '../../integrations/strikes.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { UseCall, UseRouter } from '../../broker/use-contracts.js'
@@ -69,6 +70,11 @@ export interface InternalCallOptions {
   readonly parent?: CallContext | ProviderContext
   /** Fires when the answer is no longer wanted. */
   readonly signal?: AbortSignal
+  /**
+   * Where the lines the provider says of what it is doing go, when this call serves a page load someone watches. Only the first call of a chain has one: a
+   * call made inside it (a `parent` is given) serves the same load but is not the step the person reads, and its lines are not that step's.
+   */
+  readonly progress?: LineSink
 }
 
 /** Whom a call serves, as the browser's own providers need it: the principal whose space the work happens in, and the party of the chain. */
@@ -83,6 +89,8 @@ export interface ServedParties {
   readonly background?: true
   /** Set when the call came through `callInternal`, which only main-process code can make: a caller's name alone never says so. */
   readonly internal?: true
+  /** Where the lines of the provider answering this call go; see `InternalCallOptions.progress`. */
+  readonly progress?: LineSink
 }
 
 export interface StandardRouter extends UseRouter {
@@ -148,6 +156,31 @@ export function unreadableAnswer<T extends Error> (error: T): T {
 /** Whether `error` is the router's answer-shape failure (`unreadableAnswer`), as opposed to an `invalid` a provider raised. */
 export const isUnreadableAnswer = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[UNREADABLE] === true
 
+const CRASHED = Symbol('provider crash')
+
+/** Marks the `unavailable` the router ends a walk with after a provider threw something that is no error of ours: that provider may have done what it was asked. */
+export function providerCrashed<T extends Error> (error: T): T {
+  Object.defineProperty(error, CRASHED, { value: true })
+  return error
+}
+
+/** Whether `error` is the end of a walk after a provider crashed (`providerCrashed`), as opposed to an `unavailable` a provider chose to raise, which says nothing was done. */
+export const isProviderCrash = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[CRASHED] === true
+
+const ADDRESS_HELD = Symbol('address held')
+
+/**
+ * Marks the `limit` the wallet raises when a transaction it was asked to sign waited for its address to be free of earlier transactions, and ran out of patience. The router passes
+ * the mark on to the caller, because `limit` is also the router's own answer to a meter, a cap on calls in flight and a depth, and a caller that words what went wrong needs to tell them apart.
+ */
+export function addressHeld<T extends Error> (error: T): T {
+  Object.defineProperty(error, ADDRESS_HELD, { value: true })
+  return error
+}
+
+/** Whether `error` is the end of a wait for an address held by earlier transactions (`addressHeld`), as opposed to any other `limit`. */
+export const isAddressHeld = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[ADDRESS_HELD] === true
+
 /** Whether `provider` answers the functions of `group` of the module `moduleCode`. */
 export function answersGroup (provider: CodeProvider, moduleCode: string, group: string): boolean {
   const groups = provider.groups !== undefined && Object.hasOwn(provider.groups, moduleCode) ? provider.groups[moduleCode] : undefined
@@ -188,6 +221,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   const parents = new WeakMap<ProviderContext, CallContext>()
   /** The contexts handed out for a call that came through `callInternal`. */
   const internals = new WeakSet<ProviderContext>()
+  /** Where the lines of the provider answering a chain's first call go, by the chain's context; a nested context has none. */
+  const lines = new WeakMap<CallContext, LineSink>()
   /** Provider calls whose work has not ended, per principal and code: a caller that stops waiting does not always stop the work. */
   const running = new Map<string, number>()
 
@@ -315,6 +350,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       code,
       waitWords: module.waitWords
     })
+    let crashed = false
     try {
       for (const provider of list) {
         if (context.deadlineAt <= now()) throw fail('timeout', wordsFor('timeout'))
@@ -335,19 +371,22 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         } catch (error) {
           if (abandoned.aborted) throw fail('closed', wordsFor('closed'))
           const kind = unreachable(error)
+          if (!isOrivonErrorLike(error)) crashed = true
           // An adapter that gave up at the deadline answers `unavailable` as often as the router's own timer wins the race to `timeout`: both are a miss.
           // A refusal that came well before the deadline is not: a node that refuses a bad request is answering well, whatever code the refusal wears.
           const late = (kind === 'timeout' || kind === 'unavailable') && now() + CLOCK_SLACK_MS >= context.deadlineAt
           if (late && context.deadlineAt - asked >= MIN_BUDGET_TO_STRIKE_MS) outcomes?.()?.missed(provider.id, asked)
           if (late && kind === 'unavailable') throw fail('timeout', wordsFor('timeout'))
           if (kind === 'unavailable') continue
-          throw fail(kind, wordsFor(kind))
+          const refusal = fail(kind, wordsFor(kind))
+          throw kind === 'limit' && isAddressHeld(error) ? addressHeld(refusal) : refusal
         }
         if (!answered(code, found.moduleCode, fn, value)) throw unreadableAnswer(fail('invalid', wordsFor('invalid')))
         outcomes?.()?.answered(provider.id)
         return value
       }
-      throw fail('unavailable', wordsFor('unavailable'))
+      const unanswered = fail('unavailable', wordsFor('unavailable'))
+      throw crashed ? providerCrashed(unanswered) : unanswered
     } finally {
       ticket?.end()
     }
@@ -392,7 +431,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
             ...(served.page === undefined ? {} : { page: served.page }),
             ...(served.sender === undefined ? {} : { sender: served.sender }),
             ...(served.background === undefined ? {} : { background: served.background }),
-            ...(internals.has(context) ? { internal: true as const } : {})
+            ...(internals.has(context) ? { internal: true as const } : {}),
+            ...(lines.has(served) ? { progress: lines.get(served) as LineSink } : {})
           }
     },
     hasProvider: (code, caller) => hasProviderFor(code, isInternalPrincipal(caller), caller),
@@ -410,6 +450,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         context = { ...next.context, deadlineAt: Math.min(next.context.deadlineAt, started + Math.min(found.deadlineMs, USE_LIMITS.maxCallMs)) }
       } else {
         context = topLevel(principal, started, found.deadlineMs, options.onBehalfOf, options.sender, options.sender === undefined ? options.background : undefined)
+        if (options.progress !== undefined) lines.set(context, options.progress)
       }
       return await route(principal, code, fn, args, context, options.signal ?? new AbortController().signal, true, options.provider)
     }

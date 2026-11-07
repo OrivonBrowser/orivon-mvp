@@ -157,6 +157,12 @@ export function createComponentHost (deps: ComponentHostDeps): ComponentHost {
         void answered.then((outcome) => {
           if (made.alive) worker.postMessage({ type: 'component-net-reply', id: asked, outcome })
         })
+      } else if (message.type === 'component-progress') {
+        // Only the call the Worker is serving now has a screen to be shown on; a line for another call, or one that comes after the call ended, is dropped.
+        const held = role === 'provider' ? serving() : undefined
+        if (held !== undefined && message.serving === held.id && typeof message.detail === 'string') {
+          try { held.context.progress(message.detail, typeof message.fraction === 'number' ? message.fraction : undefined) } catch { /* a line never fails the call */ }
+        }
       } else if (message.type === 'component-uses') {
         void answerUse(message, role === 'provider' ? serving() : undefined).then((outcome) => {
           if (made.alive) worker.postMessage({ type: 'component-uses-reply', id: message.id, outcome })

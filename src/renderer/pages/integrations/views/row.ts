@@ -2,12 +2,12 @@
 // the control the group's kind asks for (a switch, the Default badge or Make default), then a menu. Every control
 // carries a `data-focus` key, so the keyboard comes back to it when the page redraws.
 import { h } from '../../shared/dom.js'
-import { gripIcon, moreIcon } from '../../shared/icons.js'
+import { gripIcon, moreIcon, pinIcon } from '../../shared/icons.js'
 import { markChips } from '../../shared/integration-mark-view.js'
 import { serviceIcon } from '../../shared/service-icon.js'
 import { openRowMenu } from '../../shared/row-menu.js'
 import type { MenuItem } from '../../shared/row-menu.js'
-import { BLOCK_LIST_TITLE, healthWords, offersControls, placeKey, rowKey, showsRemove, turnedOffWords } from '../model.js'
+import { BLOCK_LIST_TITLE, firstPlace, healthWords, offersControls, placeKey, rowKey, showsRemove, turnedOffWords } from '../model.js'
 import { pathFor } from '../router.js'
 import { notAnsweringLines, usesSegments, usesWords } from '../uses-words.js'
 import { VERIFIED_WORDS } from '../wallet-words.js'
@@ -52,10 +52,25 @@ export function markCell (row: IntegrationRow): HTMLElement | null {
   return chips.length === 0 ? null : h('span', { className: 'row-marks' }, ...chips)
 }
 
+/** Draws `row`'s mark on the `li` made for it before, so the row keeps its element while a verdict lands. */
+export function remark (item: HTMLElement, row: IntegrationRow): void {
+  const next = markCell(row)
+  const slot = [...item.children].find((child) => child.classList.contains('row-marks'))
+  if (slot !== undefined) {
+    if (next !== null) slot.before(next)
+    slot.remove()
+    return
+  }
+  if (next !== null) [...item.children].find((child) => child.classList.contains('row-health'))?.before(next)
+}
+
+/** The characters a status column holds in two lines; a longer reason takes a line of its own under the name (`.row-health.long`). */
+const COLUMN_WORDS = 60
+
 function healthCell (row: IntegrationRow): HTMLElement {
   const words = row.turnedOff === undefined ? healthWords(row.health) : turnedOffWords(row.turnedOff)
   const dot = row.turnedOff === undefined ? DOT_BY_STATUS[row.health.status] : 'idle'
-  const cell = h('span', { className: 'row-health' }, h('span', { className: `dot ${dot}` }), h('span', { textContent: words }))
+  const cell = h('span', { className: words.length > COLUMN_WORDS ? 'row-health long' : 'row-health' }, h('span', { className: `dot ${dot}` }), h('span', { textContent: words }))
   if (row.turnedOff !== undefined) cell.title = words
   if (row.state === 'ask') cell.append(h('span', { className: 'muted', textContent: ' · Asks first' }))
   return cell
@@ -133,10 +148,12 @@ function controls (row: IntegrationRow, group: IntegrationGroup, ctx: PageContex
 
 function menuItems (row: IntegrationRow, group: IntegrationGroup, rows: readonly IntegrationRow[], ctx: PageContext): MenuItem[] {
   const at = rows.findIndex((each) => each.id === row.id)
+  const first = firstPlace(group, rows)
   const items: MenuItem[] = [{ label: 'Details', run: () => { ctx.navigate(pathFor({ view: 'entry', id: row.id })) } }]
   const moves: MenuItem[] = []
-  if (group.kind === 'ordered' && at > 0) moves.push({ label: 'Move to top', run: () => { command(ctx, 'move', { id: row.id, key: row.key, toIndex: 0 }) } })
-  if (group.kind === 'ordered' && at !== -1 && at < rows.length - 1) moves.push({ label: 'Move to bottom', run: () => { command(ctx, 'move', { id: row.id, key: row.key, toIndex: rows.length - 1 }) } })
+  // The row a group keeps first moves nowhere, and a row's top is the place below it.
+  if (group.kind === 'ordered' && at > first) moves.push({ label: 'Move to top', run: () => { command(ctx, 'move', { id: row.id, key: row.key, toIndex: first }) } })
+  if (group.kind === 'ordered' && at >= first && at < rows.length - 1) moves.push({ label: 'Move to bottom', run: () => { command(ctx, 'move', { id: row.id, key: row.key, toIndex: rows.length - 1 }) } })
   if (moves.length > 0) items.push({ label: '', run: () => {}, separator: true }, ...moves)
   // A built-in is turned off, never removed; a private window removes nothing; a row Orivon turned off has Remove on the row.
   if (!row.builtIn && !ctx.isPrivate && offersControls(row)) items.push({ label: '', run: () => {}, separator: true }, { label: 'Remove', danger: true, run: () => { arm(removeKey(row)) } })
@@ -173,6 +190,12 @@ function gripCell (row: IntegrationRow, group: IntegrationGroup, rows: readonly 
   if (group.kind !== 'ordered') return null
   // A row listed here because it serves the key has its place under its own key: the column stays, with nothing to grab.
   if (served) return h('div', { className: 'row-lead' })
+  // The row its group keeps first has a pin where the grip would be: it is not moved, and nothing is placed above it.
+  if (group.pinnedFirst === row.id) {
+    const pin = h('span', { className: 'pin-mark', title: 'Always first', role: 'img' }, pinIcon())
+    pin.setAttribute('aria-label', `${row.name} is always first`)
+    return h('div', { className: 'row-lead' }, pin, h('span', { className: 'row-pos', textContent: String(row.order + 1) }))
+  }
   const grip = h('button', { className: 'drag-grip', type: 'button', title: 'Drag, or press Alt+Up / Alt+Down' }, gripIcon())
   grip.setAttribute('aria-label', `Move ${row.name}, now ${String(rows.findIndex((each) => each.id === row.id) + 1)} of ${String(rows.length)}`)
   grip.dataset['focus'] = `${place}:grip`

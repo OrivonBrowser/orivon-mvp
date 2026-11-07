@@ -206,7 +206,7 @@ describe('loadingScreenFor', () => {
 
   it('gives a name of a namespace an installed integration brought the plain Loading', () => {
     const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS)
-    mine.learnNamespaces(installedNamesDescriptor(['.sol']))
+    mine.mapNamespaces(installedNamesDescriptor(['.sol']))
     expect(mine.loadingScreenFor('https://site.sol/docs/')).toEqual({ title: 'Loading' })
     expect(mine.loadingScreenFor('https://site.nope/')).toBeUndefined()
   })
@@ -219,52 +219,154 @@ describe('loadingScreenFor', () => {
   })
 })
 
-describe('learnNamespaces', () => {
-  const learned = (namespaces: readonly string[]): ProtocolAddresses => {
+describe('mapNamespaces', () => {
+  const mapped = (namespaces: readonly string[]): ProtocolAddresses => {
     const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS)
-    mine.learnNamespaces(installedNamesDescriptor(namespaces))
+    mine.mapNamespaces(installedNamesDescriptor(namespaces))
     return mine
   }
 
-  it('routes a learned namespace to the verifier and serves its names as it does a .eth name', () => {
-    const mine = learned(['.fixturens', '.sol'])
+  it('routes a mapped namespace to the verifier and serves its names as it does a .eth name', () => {
+    const mine = mapped(['.fixturens', '.sol'])
     expect(mine.routedSuffixes()).toEqual(['eth', 'fixturens', 'sol', 'orivon'])
     expect(mine.routesToVerifier('site.fixturens')).toBe(true)
     expect(mine.servedName('Site.FixtureNS')).toEqual({ namespace: '.fixturens', name: 'site.fixturens' })
     expect(mine.nameOrigin('site.fixturens')).toBe('https://site.fixturens')
     expect(mine.servedUrl('ipfs://site.fixturens/a')).toBe('https://site.fixturens/a')
     expect(mine.displayUrl('https://site.fixturens/a')).toBe('https://site.fixturens/a')
-    expect(mine.learnedNamespaces()).toEqual(['.fixturens', '.sol'])
+    expect(mine.mappedNamespaces()).toEqual(['.fixturens', '.sol'])
   })
 
-  it('leaves a namespace unrouted until it is learned, and routes no host that only ends in digits', () => {
+  it('leaves a namespace unrouted until it is mapped, and routes no host that only ends in digits', () => {
     expect(addresses.routesToVerifier('site.fixturens')).toBe(false)
-    expect(learned(['.123']).routesToVerifier('10.0.0.123')).toBe(false)
-    expect(learned(['.fixturens']).routesToVerifier('fixturens')).toBe(false)
+    expect(mapped(['.123']).routesToVerifier('10.0.0.123')).toBe(false)
+    expect(mapped(['.fixturens']).routesToVerifier('fixturens')).toBe(false)
   })
 
-  it('learns nothing from an empty list, and says so', () => {
+  it('maps nothing from an empty list, and says so', () => {
     const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS)
-    mine.learnNamespaces(undefined)
+    mine.mapNamespaces(undefined)
     expect(mine.routedSuffixes()).toEqual(['eth', 'orivon'])
-    expect(mine.learnedNamespaces()).toEqual([])
+    expect(mine.mappedNamespaces()).toEqual([])
   })
 
-  it('is refused a second time, so a namespace installed during this run is not routed until the next start', () => {
-    const mine = learned(['.fixturens'])
-    expect(() => { mine.learnNamespaces(installedNamesDescriptor(['.sol'])) }).toThrow(/once/)
+  it('is refused a second time, so a namespace installed during this run is not mapped until the next start', () => {
+    const mine = mapped(['.fixturens'])
+    expect(() => { mine.mapNamespaces(installedNamesDescriptor(['.sol'])) }).toThrow(/once/)
     expect(mine.routesToVerifier('name.sol')).toBe(false)
-    expect(mine.learnedNamespaces()).toEqual(['.fixturens'])
-    const unlearned = new ProtocolAddresses(BUILTIN_PROTOCOLS)
-    unlearned.learnNamespaces(undefined)
-    expect(() => { unlearned.learnNamespaces(installedNamesDescriptor(['.sol'])) }).toThrow(/once/)
+    expect(mine.mappedNamespaces()).toEqual(['.fixturens'])
+    const unmapped = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    unmapped.mapNamespaces(undefined)
+    expect(() => { unmapped.mapNamespaces(installedNamesDescriptor(['.sol'])) }).toThrow(/once/)
   })
 
-  it('does not take a scheme from the descriptor, nor a domain a protocol already serves', () => {
+  it('does not map a scheme from the descriptor, nor a domain a protocol already serves', () => {
     const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS)
-    mine.learnNamespaces(describeProtocol({ id: 'installed-names', schemes: ['sneaky'], topLevelDomains: ['eth', 'sol'] }))
+    mine.mapNamespaces(describeProtocol({ id: 'installed-names', schemes: ['sneaky'], topLevelDomains: ['eth', 'sol'] }))
     expect(mine.routedSuffixes()).toEqual(['eth', 'sol', 'orivon'])
     expect(mine.servesScheme('sneaky')).toBe(false)
-    expect(mine.learnedNamespaces()).toEqual(['.sol'])
+    expect(mine.mappedNamespaces()).toEqual(['.sol'])
+  })
+})
+
+describe('claimNamespaces', () => {
+  const claimed = (mapped: readonly string[], claims: readonly string[]): ProtocolAddresses => {
+    const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    mine.mapNamespaces(installedNamesDescriptor(mapped))
+    mine.claimNamespaces(installedNamesDescriptor(claims))
+    return mine
+  }
+
+  it('is repeatable, and each call replaces the claimed set', () => {
+    const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    mine.mapNamespaces(undefined)
+    mine.claimNamespaces(installedNamesDescriptor(['.orv', '.sol']))
+    expect(mine.claimedByVerifier('id.orv')).toBe(true)
+    expect(mine.claimedByVerifier('name.sol')).toBe(true)
+    mine.claimNamespaces(installedNamesDescriptor(['.sol']))
+    expect(mine.claimedByVerifier('id.orv')).toBe(false)
+    expect(mine.claimedByVerifier('name.sol')).toBe(true)
+    mine.claimNamespaces(undefined)
+    expect(mine.claimedByVerifier('name.sol')).toBe(false)
+    expect(mine.pendingNamespaces()).toEqual([])
+  })
+
+  it('can be called before the namespaces are mapped, and after', () => {
+    const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    mine.claimNamespaces(installedNamesDescriptor(['.orv']))
+    mine.mapNamespaces(installedNamesDescriptor(['.sol']))
+    mine.claimNamespaces(installedNamesDescriptor(['.orv', '.sol']))
+    expect(mine.mappedNamespaces()).toEqual(['.sol'])
+    expect(mine.pendingNamespaces()).toEqual(['.orv'])
+  })
+
+  it('never adds a scheme or a domain a protocol already serves, whatever the descriptor says', () => {
+    const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    mine.mapNamespaces(undefined)
+    mine.claimNamespaces(describeProtocol({ id: 'installed-names', schemes: ['sneaky'], topLevelDomains: ['eth', 'sol'] }))
+    expect(mine.servesScheme('sneaky')).toBe(false)
+    expect(mine.pendingNamespaces()).toEqual(['.sol'])
+    expect(mine.routedSuffixes()).toEqual(['eth', 'orivon'])
+  })
+
+  it('leaves what is mapped as it was: nothing a claim names is routed, served or shown as a mapped name is', () => {
+    const mine = claimed(['.fixturens'], ['.orv', '.fixturens'])
+    expect(mine.routedSuffixes()).toEqual(['eth', 'fixturens', 'orivon'])
+    expect(mine.mappedNamespaces()).toEqual(['.fixturens'])
+    expect(mine.routesToVerifier('id.orv')).toBe(false)
+    expect(mine.servedName('id.orv')).toBeUndefined()
+    expect(mine.nameOrigin('id.orv')).toBeUndefined()
+    expect(mine.servedUrl('ipfs://id.orv/')).toBe('https://ipfs.orivon/id.orv/')
+    expect(mine.loadingScreenFor('https://id.orv/')).toBeUndefined()
+    expect(mine.routesToVerifier('site.fixturens')).toBe(true)
+    expect(mine.servedName('site.fixturens')).toEqual({ namespace: '.fixturens', name: 'site.fixturens' })
+  })
+
+  it('is refused as a second map: the claim does not use up the one map', () => {
+    const mine = claimed(['.fixturens'], ['.orv'])
+    expect(() => { mine.mapNamespaces(installedNamesDescriptor(['.orv'])) }).toThrow(/once/)
+    expect(mine.routesToVerifier('id.orv')).toBe(false)
+    expect(mine.pendingNamespaces()).toEqual(['.orv'])
+  })
+})
+
+describe('claimedByVerifier', () => {
+  const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+  mine.mapNamespaces(installedNamesDescriptor(['.fixturens']))
+  mine.claimNamespaces(installedNamesDescriptor(['.orv']))
+
+  it('is true for every host routesToVerifier is true for, and for a host under a claimed namespace', () => {
+    for (const host of ['vitalik.eth', 'Vitalik.ETH', `${CID}.ipfs.orivon`, 'ipfs.orivon', 'site.fixturens', 'id.orv', 'ID.ORV', 'a.b.orv']) expect(mine.claimedByVerifier(host)).toBe(true)
+    for (const host of ['site.fixturens', 'vitalik.eth']) expect(mine.routesToVerifier(host)).toBe(true)
+    expect(mine.routesToVerifier('id.orv')).toBe(false)
+  })
+
+  it('is false for a host under no claimed or mapped namespace, and for a name that is not a host of one', () => {
+    for (const host of ['example.com', 'eth.example.com', 'id.sol', 'orv', 'fixturens', 'a..orv', '', 'id.orv.example', '.', 'orv.', 'id.sol.']) expect(mine.claimedByVerifier(host)).toBe(false)
+  })
+
+  it('reads one trailing dot as the name without it, which routesToVerifier and servedName do not, so the certificate check fails closed', () => {
+    for (const host of ['vitalik.eth.', 'VITALIK.ETH.', 'id.orv.', 'site.fixturens.', `${CID}.ipfs.orivon.`]) expect(mine.claimedByVerifier(host)).toBe(true)
+    for (const host of ['vitalik.eth.', 'id.orv.', 'site.fixturens.']) {
+      expect(mine.routesToVerifier(host)).toBe(false)
+      expect(mine.servedName(host)).toBeUndefined()
+    }
+    for (const host of ['vitalik.eth..', 'id.orv..', '.id.orv.', 'a..orv.']) expect(mine.claimedByVerifier(host)).toBe(false)
+  })
+
+  it('does not change what routesToVerifier answers for a mapped or unmapped host', () => {
+    const before = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    before.mapNamespaces(installedNamesDescriptor(['.fixturens']))
+    for (const host of ['vitalik.eth', 'site.fixturens', 'id.orv', 'example.com', 'ipfs.orivon']) expect(mine.routesToVerifier(host)).toBe(before.routesToVerifier(host))
+  })
+})
+
+describe('pendingNamespaces', () => {
+  it('is the claimed namespaces that are not mapped, as .name, in the order they were claimed', () => {
+    const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    expect(mine.pendingNamespaces()).toEqual([])
+    mine.mapNamespaces(installedNamesDescriptor(['.sol']))
+    mine.claimNamespaces(installedNamesDescriptor(['.orv', '.sol', '.bonk']))
+    expect(mine.pendingNamespaces()).toEqual(['.orv', '.bonk'])
   })
 })

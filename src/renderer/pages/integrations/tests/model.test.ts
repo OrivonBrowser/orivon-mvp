@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { copyWords, countOf, dropIndex, groupsOf, healthCard, healthWords, loadSources, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, placeKey, problemRows, refusalWords, rowKey, rowsOf, servedRowsOf, setAsideRefusalWords, setAsideWords, showsRemove, turnedOffWords, typeNoun, withIcons } from '../model.js'
+import { copyWords, countOf, dropIndex, firstPlace, groupsOf, healthCard, healthWords, loadSources, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, placeKey, problemRows, refusalWords, rowKey, rowsOf, servedRowsOf, setAsideRefusalWords, setAsideWords, showsRemove, staysBelowWords, turnedOffWords, typeNoun, withIcons } from '../model.js'
 import type { IntegrationGroup, IntegrationRow, Snapshot } from '../types.js'
 
 function row (id: string, key: string, order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow {
@@ -250,6 +250,17 @@ describe('where a dragged or nudged row lands', () => {
 
   it('says where a row went in words', () => {
     expect(movedWords('MINE', 1, 5)).toBe('MINE moved to 2 of 5')
+  })
+
+  it('keeps a row below the one its group keeps first: that row heads the list, so the first place is 1', () => {
+    expect(firstPlace(group('k'), rows)).toBe(0)
+    expect(firstPlace({ ...group('k'), pinnedFirst: 'a' }, rows)).toBe(1)
+    expect(firstPlace({ ...group('k'), pinnedFirst: 'c' }, rows)).toBe(0)
+    expect(firstPlace({ ...group('k'), pinnedFirst: 'a' }, [])).toBe(0)
+    expect(nudgedIndex(rows, 'c', -1, 1)).toBe(1)
+    expect(nudgedIndex(rows, 'b', -1, 1)).toBeNull()
+    expect(nudgedIndex(rows, 'd', 1, 1)).toBeNull()
+    expect(staysBelowWords('MINE', 'ENS')).toBe('MINE stays below ENS, which is asked first')
   })
 })
 

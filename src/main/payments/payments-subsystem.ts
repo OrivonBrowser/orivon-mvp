@@ -30,6 +30,8 @@ import { boltzTestUrl } from '../verifier/test-seam.js'
 import { providePaymentsFeed } from '../wallet/payments-feed.js'
 import { walletReaders } from '../wallet/wallet-readers.js'
 import type { WalletReaders } from '../wallet/wallet-readers.js'
+import { provideSiteNonces } from '../wallet/site-nonces.js'
+import type { SiteNonces } from '../wallet/site-nonces.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
 import { boltzSource } from './boltz-source.js'
 import { directTransferSource } from './direct-transfer-source.js'
@@ -53,11 +55,12 @@ import { createCallPort } from './executors/uniswap-ports.js'
 import { createChannelFacilitators } from './channel-facilitators.js'
 import { createFacilitatorRegistry } from './facilitator-registry.js'
 import { createHoldings, firstHoldingsAccount, mainAccountName, payingBalancesOf } from './holdings.js'
-import { devPaymentsSeam, devReceiptsProvable, withDevQuoters } from './dev-fake-executor.js'
+import { devPaymentsSeam, devReceiptsProvable, devSeamEnabled, withDevQuoters } from './dev-fake-executor.js'
 import type { StoredPayment } from './in-progress-model.js'
 import { createPaymentRunner } from './runner.js'
-import type { PaymentRunner } from './runner.js'
+import type { PaymentRunner, SwapsFile } from './runner.js'
 import { reasonWords } from './payments-view.js'
+import { createSiteNonces } from './site-nonces.js'
 import { openSwapStore } from './swap-store.js'
 import { createPaymentRulesSettings } from './payment-rules-settings.js'
 import type { PaymentRulesSettings } from './payment-rules-settings.js'
@@ -87,6 +90,12 @@ export interface PaymentsServices {
   readonly priority: () => readonly string[]
   /** What the Integrations page reads and changes of the rules. */
   readonly ruleSettings: PaymentRulesSettings
+  /** How a site's own Ethereum transaction takes its nonce after the payments of its address: the one nonce ledger the executors share. */
+  readonly siteNonces: SiteNonces
+  /** The file of Lightning swaps: why it cannot be read now, how many of its records are kept unread, and the copies of it that were set aside. */
+  readonly swapsFile: SwapsFile
+  /** Takes the next refund key index of the file of Lightning swaps, which rewrites the file. Only a test build has it, for its seam to have the real file written. */
+  readonly takeRefundIndex?: () => number
   /** What the nonce ledger the Ethereum executors share knows of the transactions that hold an address, for the runner's panel and its Dismiss. */
   readonly holds?: Pick<NonceLedger, 'holdOn' | 'letGo'>
   /** The ids of the Bitcoin transactions the ledger of sends holds: sent, and not shown by the network. */
@@ -235,6 +244,9 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     rules: rules.rules,
     priority: registry.priority,
     ruleSettings,
+    siteNonces: createSiteNonces(nonces, { reads: (origin) => portsFor(origin).eth }),
+    swapsFile: { blocked: boltzSwaps.blocked, kept: boltzSwaps.kept, aside: boltzSwaps.aside, canSetAside: boltzSwaps.canSetAside, setAside: boltzSwaps.setAside },
+    ...(devSeamEnabled ? { takeRefundIndex: boltzSwaps.takeIndex } : {}),
     holds: nonces,
     heldSends: () => new Set(unresolved.sends().map((send) => send.txid))
   }
@@ -313,11 +325,12 @@ export const paymentsSubsystem: Subsystem = {
       now: Date.now,
       monotonic: () => performance.now(),
       strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) },
-      rules: createPaymentRulesStore({ path: ctx.privateSession ? null : paymentRulesPath(ctx.app.getPath('userData')) }),
+      rules: createPaymentRulesStore({ path: ctx.privateSession ? null : paymentRulesPath(ctx.app.getPath('userData')), noteProblem: (problem) => { noteProblem({ area: 'payments', ...problem }) } }),
       ...(ctx.privateSession ? {} : { dir: join(ctx.app.getPath('userData'), 'payments') }),
       boltzNetwork: boltzTestUrl() === undefined ? 'mainnet' : 'regtest'
     })
     const services = base
+    provideSiteNonces(services.siteNonces)
     const dev = devPaymentsSeam(services)
     if (dev?.rules !== undefined) providePaymentRules(dev.rules)
     // A test build also plans over the fake facilitators, so a payment sheet has routes to rank with no network.
@@ -335,6 +348,8 @@ export const paymentsSubsystem: Subsystem = {
       heldSends: services.heldSends,
       now: Date.now,
       delay: realDelay,
+      swapsFile: services.swapsFile,
+      noteProblem: (problem) => { noteProblem({ area: 'payments', ...problem }) },
       ...(dev?.pollMs === undefined ? {} : { pollMs: dev.pollMs })
     })
     const made = runner
@@ -343,6 +358,8 @@ export const paymentsSubsystem: Subsystem = {
       view: made.view,
       askAgain: made.askAgain,
       dismiss: made.dismiss,
+      letGo: made.letGo,
+      setAside: made.setAside,
       stuckOf: (facilitatorId) => {
         const problem = made.problems().find((entry) => entry.facilitator === facilitatorId)
         return problem === undefined ? undefined : { reason: `a payment is stuck: ${reasonWords(problem.reason)}`, since: problem.since }
@@ -353,7 +370,10 @@ export const paymentsSubsystem: Subsystem = {
 
 /** The rules as the Integrations page reaches them: the services are read at each call, because the page starts before they do. */
 export const livePaymentRules: PaymentRulesSettings = {
-  rules: () => started?.rules() ?? NO_RULES,
+  unread: () => started?.ruleSettings.unread() ?? { whole: false, canSetAside: false, copied: false, aside: [], kept: { ethereum: 0, 'bitcoin-onchain': 0, lightning: 0 } },
+  rules: () => started?.ruleSettings.rules() ?? NO_RULES,
   shielding: () => started?.ruleSettings.shielding() ?? [],
-  set: (paymentType, kind, rule) => started?.ruleSettings.set(paymentType, kind, rule) ?? 'not-saved'
+  set: (paymentType, kind, rule, replacing) => started?.ruleSettings.set(paymentType, kind, rule, replacing) ?? 'not-saved',
+  replaces: (paymentType, kind, clearing) => started?.ruleSettings.replaces(paymentType, kind, clearing) ?? { rules: 0, typeKept: false },
+  setAside: () => started?.ruleSettings.setAside() ?? { ok: false, reason: 'not-blocked' }
 }

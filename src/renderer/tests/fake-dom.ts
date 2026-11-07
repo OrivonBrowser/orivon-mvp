@@ -62,6 +62,10 @@ export class FakeNode {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener])
   }
 
+  removeEventListener (type: string, listener: (event: Record<string, unknown>) => void): void {
+    this.listeners.set(type, (this.listeners.get(type) ?? []).filter((each) => each !== listener))
+  }
+
   /** Runs the listeners of `type` the way the browser would for an event aimed at this element. */
   fire (type: string, init: Record<string, unknown> = {}): void {
     const event = { stopPropagation: () => {}, preventDefault: () => {}, button: 0, ...init }
