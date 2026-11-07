@@ -11,7 +11,7 @@ entries on `orivon-shell://renderer/...` (`routeShell`, `createShellHandler`, `s
 in-memory session that serves the scheme, and registers it before the app is ready. `internal-registry.ts`
 records which webContents the shell opened as which page, `internal-tab.ts` keeps such a tab on its page,
 and `internal-ipc.ts` is the single channel pages speak on, checked per call, `pages-domain.ts` lets one page take the person to another,
-`app-domain.ts` starts the browser again for a setting read at start, and `telemetry-domain.ts` is the usage statistics choice. The other
+`app-domain.ts` starts the browser again for a setting read at start, `build-domain.ts` answers the About section with the versions and platform of this build, and `telemetry-domain.ts` is the usage statistics choice. The other
 domains live beside what they serve (`../settings/`, `../history/`, `../browsing/` (bookmarks), `../import/`, `../downloads/`, `../info/`, `../launch/`, `../permissions/`, `../verifier/`, `../self-update/`, `../privacy/`, `../reader/`, `../shortcuts/`, `../extensions/`, `../wallet/`). `pages-subsystem.ts` and
 `start-internal-pages.ts` bring it up.
 

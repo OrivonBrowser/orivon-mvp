@@ -497,7 +497,7 @@ start, and a name under it answers 'Nothing here'.
 The Integrations section of Settings, `orivon://settings/integrations`, is where the registry is read and changed. Settings' own
 sidebar lists the types under the section's name, each with an icon of its own and how many integrations it holds, and Health last; the content shows the
 chosen type with its rows under a heading for each key, in the person's order, across the full width. Every place is below the
-section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`), and `orivon://integrations/...` and
+section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`, `/models`), and `orivon://integrations/...` and
 `orivon://extensions/...` open the matching place there. The `integrations` and `extensions` domains answer the Settings page, so
 the Settings document can call them; main checks every field of each call again. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, the Web3 mark the providers gave it, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
 switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down, and each

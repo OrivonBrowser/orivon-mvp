@@ -101,8 +101,8 @@ for (const scheme of SCHEMES) {
         await overlay.waitForSelector('.sp-notice:not([hidden])')
         check('the entry says what the agent kept was deleted', await waitFor(async () => ((await overlay.locator('.sp-notice-text').textContent()) ?? '').includes('was deleted'), 20_000))
         await state(check, app, `builtin-agent-panel-deleted-${scheme}`, {
-          expected: `The window shows orivon://integrations on the entry of "${AGENT_NAME}", marked "Built in" under its name, with the lines "What it may do", "Uses from your browser", "Updates" (which reads "Ships with Orivon", not a version or a date), "Private windows" and the red-outlined button "Delete its data". Beside it the side panel is open at the right with "AI agent" in its header and no strip with a name or Stop. In the panel's body a sentence says that what "${AGENT_NAME}" kept was deleted and that what it was doing has ended, and that it starts again, fresh, when opened; one link-style button reads "Start it again". The agent's page is gone. Nothing is cut or overlaps.`,
-          action: 'Pressed Delete its data twice on the agent\'s page of orivon://integrations.',
+          expected: `The window shows orivon://settings/integrations on the entry of "${AGENT_NAME}", marked "Built in" under its name, with the lines "What it may do", "Uses from your browser", "Updates" (which reads "Ships with Orivon", not a version or a date), "Private windows" and the red-outlined button "Delete its data". Beside it the side panel is open at the right with "AI agent" in its header and no strip with a name or Stop. In the panel's body a sentence says that what "${AGENT_NAME}" kept was deleted and that what it was doing has ended, and that it starts again, fresh, when opened; one link-style button reads "Start it again". The agent's page is gone. Nothing is cut or overlaps.`,
+          action: 'Pressed Delete its data twice on the agent\'s page of orivon://settings/integrations.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
         })

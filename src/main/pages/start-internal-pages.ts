@@ -3,7 +3,6 @@
 import { app, session, shell } from 'electron'
 import { copyAddressesLogged, copyAddressLogged } from '../os/address-clipboard-runner.js'
 import { allLocalPartitions } from '../local-files/partition.js'
-import { devModeEnabled } from '../dev/dev-mode.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { extensionsDomain } from '../extensions/extensions-domain.js'
 import { extensionHost } from '../extensions/extension-host.js'
@@ -126,25 +125,9 @@ import type { RunnerSheetDeps } from '../integration-host/runner-sheet.js'
 import type { InternalDomain } from './internal-ipc.js'
 import { registerInternalIpc } from './internal-ipc.js'
 import { cleanOrphanedAppPartitions } from './orphaned-app-partitions.js'
+import { aboutDomain } from './build-domain.js'
 import { internalSession } from './internal-session.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
-
-/** Facts about this build, for the About section. */
-function aboutDomain (): InternalDomain {
-  return {
-    pages: ['settings'],
-    handle: () => ({
-      version: app.getVersion(),
-      electron: process.versions.electron,
-      chromium: process.versions.chrome,
-      node: process.versions.node,
-      platform: process.platform,
-      userAgent: session.defaultSession.getUserAgent(),
-      developerMode: devModeEnabled(),
-      updatesFromStore: isStoreInstall()
-    })
-  }
-}
 
 /** Once per process. */
 export function startInternalPages (services: ShellServices, ctx: SubsystemContext): void {

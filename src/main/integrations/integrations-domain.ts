@@ -3,27 +3,23 @@
 // are mixed and whether each one's block list is used, and the rules a person sets for each payment type. Every request is data from a
 // document, so each field is checked here; the registry's own refusals come back as a reason the page puts in words.
 // A private window changes order and state for itself only, and adds or removes nothing.
-import { INTEGRATION_TYPES } from '../../contracts/index.js'
-import type { IntegrationType } from '../../contracts/index.js'
 import { SHA256_PATTERN } from '../../libraries/library-ref.js'
 import { NO_LIBRARIES_STATUS } from '../libraries/library-rows.js'
 import type { LibrariesFacts } from '../libraries/library-rows.js'
 import { NoRoomToProtect } from '../libraries/library-store.js'
 import { backToBuiltIn, makeDefault, move, moveInList, replaceActive, setState } from '../../integrations/registry-edit.js'
 import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
-import { DEFAULTED_TYPES, ENTRY_STATES, findEntry, groupOf, isWidgetKey } from '../../integrations/registry-model.js'
+import { DEFAULTED_TYPES, findEntry, groupOf, isWidgetKey } from '../../integrations/registry-model.js'
 import { loadTableOf } from '../../protocols/resolution/load-order.js'
 import type { PaymentRulesSettings } from '../payments/payment-rules-settings.js'
 import { recordTypeDefinition } from '../../standards/record-types/index.js'
-import type { LoadMode, LoadRow } from '../../protocols/resolution/load-order.js'
-import type { EntryRef, EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
+import type { EntryRef, IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import { problemReportPath } from '../diagnostics/problem-hook.js'
 import { blockedWords, isBlockedFile } from './blocked-lists.js'
 import { builtInExtensionIdOf } from './builtins/extensions.js'
 import { applyLoadOrder } from './builtins/loading.js'
-import { MAX_ROWS } from './entry-codec.js'
 import { entryCommands } from './entry-commands.js'
 import type { DetailFacts } from './entry-detail.js'
 import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
@@ -38,12 +34,9 @@ import { withMarks } from './integration-marks.js'
 import type { MarkFacts } from './integration-marks.js'
 import { defaultHealth, pageList, withBlockLists, withVerified } from './page-rows.js'
 import type { BlockListFacts, ModuleFacts } from './page-rows.js'
+import { extensionIdOf, isPosition, isState, isText, isType, loadRowsOf, MAX_ADDRESS_LENGTH, MAX_ID_LENGTH, MAX_KEY_LENGTH } from './request-fields.js'
+import type { Request } from './request-fields.js'
 import type { UsesBrowser, UsesSource } from './uses-facts.js'
-
-/** The longest id and key the registry takes (`registry-edit.ts` and `entry-codec.ts` bound them the same). */
-const MAX_ID_LENGTH = 1024
-const MAX_KEY_LENGTH = 128
-const MAX_ADDRESS_LENGTH = 2048
 
 /**
  * Why a request did not change anything. `unavailable` is a control whose feature this build does not have, and
@@ -119,35 +112,6 @@ export interface IntegrationsDomainDeps extends KeptCommandDeps {
   readonly scoreFilters?: BlockListFacts & { readonly set: (id: string, on: boolean) => boolean }
   /** What the Web3 Score providers say of each integration, as the mark its row wears. Without it the rows wear none. */
   readonly marks?: MarkFacts
-}
-
-interface Request {
-  readonly [field: string]: unknown
-  readonly type?: unknown
-}
-
-const isText = (value: unknown, max: number): value is string => typeof value === 'string' && value.length > 0 && value.length <= max
-const isType = (value: unknown): value is IntegrationType => typeof value === 'string' && (INTEGRATION_TYPES as readonly string[]).includes(value)
-const isState = (value: unknown): value is EntryState => typeof value === 'string' && (ENTRY_STATES as readonly string[]).includes(value)
-const isPosition = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < MAX_ROWS
-
-const EXTENSION_PREFIX = 'chrome-extension://'
-/** The extension an installed (not built-in) extension row stands for: its id, or undefined for any other row. */
-const extensionIdOf = (row: IntegrationEntry | undefined): string | undefined =>
-  row !== undefined && row.type === 'extension' && !row.builtIn && row.id.startsWith(EXTENSION_PREFIX) ? row.id.slice(EXTENSION_PREFIX.length) : undefined
-
-const isMode = (value: unknown): value is LoadMode => value === 'on' || value === 'ask' || value === 'off'
-
-/** The rows of a request to arrange the load order: a list of `{ id, mode }`, each id once. */
-function loadRowsOf (value: unknown): LoadRow[] | undefined {
-  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_ROWS) return undefined
-  const rows: LoadRow[] = []
-  for (const item of value as unknown[]) {
-    const { id, mode } = (typeof item === 'object' && item !== null ? item : {}) as { id?: unknown, mode?: unknown }
-    if (!isText(id, MAX_ID_LENGTH) || !isMode(mode) || rows.some((row) => row.id === id)) return undefined
-    rows.push({ id, mode })
-  }
-  return rows
 }
 
 const INVALID: DomainReply = { ok: false, reason: 'invalid-request' }

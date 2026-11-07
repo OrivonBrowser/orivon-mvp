@@ -191,40 +191,6 @@ describe('the integrations domain: moving and switching', () => {
   })
 })
 
-describe('the integrations domain: choosing an AI agent', () => {
-  const helper: Integration = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html', panel: 'panel.html' }
-  const second: Integration = { type: 'ai-agent', id: 'second', name: 'Second', entry: 'agent.html', panel: 'panel.html' }
-  const SECOND = { id: 'https://other.example#second', key: 'ai-agent' }
-
-  function withTwo (): IntegrationsService {
-    const service = open()
-    expect(service.install(installed(helper, 'ai-agent')).ok).toBe(true)
-    expect(service.install(installed(second, 'ai-agent', 'https://other.example')).ok).toBe(true)
-    return service
-  }
-
-  it('hands a switch on and a Make default of an agent to the question that asks first, and changes nothing itself', async () => {
-    const service = withTwo()
-    const useAgent = vi.fn(async () => ({ ok: false as const, reason: 'declined' as const, detail: 'Helper stays as it was: you did not replace it.' }))
-    const ask = domainOver(service, { useAgent })
-    expect(await ask({ type: 'setState', ...SECOND, state: 'on' })).toEqual({ ok: false, reason: 'declined', detail: 'Helper stays as it was: you did not replace it.' })
-    expect(await ask({ type: 'makeDefault', ...SECOND })).toMatchObject({ ok: false, reason: 'declined' })
-    expect(useAgent).toHaveBeenCalledTimes(2)
-    expect(useAgent).toHaveBeenCalledWith(SECOND, caller)
-    expect(entriesOf(service.entries(), 'ai-agent', 'ai-agent').map((row) => [row.name, row.state])).toEqual([['Helper', 'on'], ['Second', 'idle']])
-  })
-
-  it('asks nothing to switch an agent off, and chooses one like any exclusive row in a build with no question', async () => {
-    const service = withTwo()
-    const useAgent = vi.fn(async () => ({ ok: true as const }))
-    const ask = domainOver(service, { useAgent })
-    expect(await ask({ type: 'setState', id: 'https://site.example#helper', key: 'ai-agent', state: 'off' })).toEqual({ ok: true })
-    expect(useAgent).not.toHaveBeenCalled()
-    expect(await domainOver(service)({ type: 'makeDefault', ...SECOND })).toEqual({ ok: true })
-    expect(entriesOf(service.entries(), 'ai-agent', 'ai-agent').map((row) => [row.name, row.state])).toEqual([['Helper', 'off'], ['Second', 'on']])
-  })
-})
-
 describe('the integrations domain: a row Orivon turned off', () => {
   const REASON = 'It sent addresses away.'
   const MINE_ID = 'https://site.example#mine'
@@ -474,41 +440,6 @@ describe('the integrations domain: mixing several Web3 Score providers', () => {
   it('says the control is unavailable in a build without the switch, and failed when the setting would not take it', async () => {
     expect(await domainOver(open())({ type: 'setScoreMix', on: false })).toEqual({ ok: false, reason: 'unavailable' })
     expect(await domainOver(open(), { scoreMix: switchOf(true, false) })({ type: 'setScoreMix', on: false })).toEqual({ ok: false, reason: 'failed' })
-  })
-})
-
-describe('the integrations domain: the switch for AI agents', () => {
-  const switchOf = (on: boolean, accepts = true): NonNullable<IntegrationsDomainDeps['agentSwitch']> & { now: () => boolean } => {
-    const state = { on }
-    return { now: () => state.on, get: () => state.on, set: (next) => { if (accepts) state.on = next; return accepts } }
-  }
-
-  it('lists whether AI agents are on when the build has the switch, and says nothing of it when it has not', async () => {
-    expect(await listOf(domainOver(open(), { agentSwitch: switchOf(true) }))).toMatchObject({ agentsOn: true })
-    expect(await listOf(domainOver(open(), { agentSwitch: switchOf(false) }))).toMatchObject({ agentsOn: false })
-    expect('agentsOn' in await listOf(domainOver(open()))).toBe(false)
-  })
-
-  it('turns AI agents on and off, and lists them as they were set', async () => {
-    const agents = switchOf(false)
-    const ask = domainOver(open(), { agentSwitch: agents })
-    expect(await ask({ type: 'setAgentsOn', on: true })).toEqual({ ok: true })
-    expect(agents.now()).toBe(true)
-    expect(await listOf(ask)).toMatchObject({ agentsOn: true })
-    expect(await ask({ type: 'setAgentsOn', on: false })).toEqual({ ok: true })
-    expect(agents.now()).toBe(false)
-  })
-
-  it('refuses a value that is not true or false, and changes nothing', async () => {
-    const agents = switchOf(false)
-    const ask = domainOver(open(), { agentSwitch: agents })
-    for (const on of [undefined, 'true', 1, null, {}]) expect(await ask({ type: 'setAgentsOn', on })).toEqual({ ok: false, reason: 'invalid-request' })
-    expect(agents.now()).toBe(false)
-  })
-
-  it('says the control is unavailable in a build without the switch, and failed when the setting would not take it', async () => {
-    expect(await domainOver(open())({ type: 'setAgentsOn', on: true })).toEqual({ ok: false, reason: 'unavailable' })
-    expect(await domainOver(open(), { agentSwitch: switchOf(false, false) })({ type: 'setAgentsOn', on: true })).toEqual({ ok: false, reason: 'failed' })
   })
 })
 
