@@ -1,7 +1,7 @@
 // The built-in agent's conversations, kept in the IndexedDB of the session its host runs in: the session is the agent's own, so
 // removing the agent's data takes them with it, and no backup or sync reads that session.
-import { conversationBytes, pruneToCaps, summaryOf } from './bounds.js'
-import type { ConversationSummary, StoredConversation } from './bounds.js'
+import { conversationBytes, countTasks, isOpen, pruneToCaps, summaryOf } from './bounds.js'
+import type { ConversationSummary, StoredConversation, TaskCounts } from './bounds.js'
 
 export const DATABASE = 'orivon-agent'
 const STORE = 'conversations'
@@ -9,6 +9,7 @@ const STORE = 'conversations'
 export interface Usage {
   readonly conversations: number
   readonly bytes: number
+  readonly tasks: TaskCounts
 }
 
 export interface ConversationStore {
@@ -19,6 +20,8 @@ export interface ConversationStore {
   save: (conversation: StoredConversation) => Promise<{ readonly dropped: number }>
   remove: (id: string) => Promise<void>
   usage: () => Promise<Usage>
+  /** Marks every task still open as stopped by the agent being closed, and says how many; a task is never resumed. */
+  settleTasks: () => Promise<number>
 }
 
 function settled<T> (request: IDBRequest<T>): Promise<T> {
@@ -66,7 +69,21 @@ export async function openConversationStore (factory: IDBFactory = indexedDB): P
     },
     usage: async () => {
       const held = await all()
-      return { conversations: held.length, bytes: held.reduce((sum, conversation) => sum + conversationBytes(conversation), 0) }
+      return { conversations: held.length, bytes: held.reduce((sum, conversation) => sum + conversationBytes(conversation), 0), tasks: countTasks(held) }
+    },
+    settleTasks: async () => {
+      const transaction = database.transaction(STORE, 'readwrite')
+      const store = transaction.objectStore(STORE)
+      const held = (await settled(store.getAll())) as StoredConversation[]
+      let settledCount = 0
+      for (const conversation of held) {
+        const open = (conversation.tasks ?? []).filter((task) => isOpen(task.state)).length
+        if (open === 0) continue
+        settledCount += open
+        store.put({ ...conversation, tasks: (conversation.tasks ?? []).map((task) => isOpen(task.state) ? { ...task, state: 'stopped' as const, interrupted: true as const } : task) })
+      }
+      await finished(transaction)
+      return settledCount
     }
   }
 }

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ARM_CHOICES_MS, ARM_MS, STATUS_POLL_MS, Web3sitesPart } from '../settings/web3sites/web3sites-part.js'
-import { armedDeleteWords, dataBusyWords, FEED_KEYS_ID, deleteFailureWords, deletedWithFailuresWords, deleteItems, deletedWords, exportFailureWords, exportedWords, firstTicked, importedWords, importFailureWords, KEPT_RECORDS_ID, libraryWords, noExportWords, noFolderWords, noImportWords, openFolderFailureWords, refusedWords, removalOf } from '../settings/web3sites/web3sites-model.js'
+import { armedDeleteWords, dataBusyWords, FEED_KEYS_ID, deleteFailureWords, deletedWithFailuresWords, deleteItems, deletedWords, firstTicked, KEPT_RECORDS_ID, libraryWords, noFolderWords, openFolderFailureWords, refusedWords, removalOf } from '../settings/web3sites/web3sites-model.js'
+import { exportFailureWords, exportedWords, importedWords, importFailureWords, noExportWords, noImportWords } from '../settings/web3sites/data-transfer-words.js'
 import { keptRecordsWords } from '../settings/web3sites/kept-records-words.js'
 import type { SiteDataStatus, SiteRow } from '../settings/web3sites/web3sites-model.js'
 import type { OrivonInternal } from '../shared/bridge.js'

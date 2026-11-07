@@ -213,6 +213,29 @@ describe('the verifier subsystem', () => {
       expect(started(1)?.config).not.toHaveProperty('ipfsNode')
     })
 
+    it('starts the IPFS node with the switch for keeping published sites announced as the person has it now, on until it is read', async () => {
+      let keep = true
+      const launched = await launchWith(() => 'node')
+      expect(launched.ipfsKeepAnnounced()).toBe(true)
+      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, ipfsKeepAnnounced: () => keep })
+      keep = false
+      expect(launched.ipfsKeepAnnounced()).toBe(false)
+      keep = true
+      expect(launched.ipfsKeepAnnounced()).toBe(true)
+    })
+
+    it('stops the IPFS node whether it is held or not when a setting that decides its arguments changes, and when the tunnel setting does', async () => {
+      const launched = await launchWith(() => 'node')
+      const { ipfsNode } = await import('../ipfs-node-subsystem.js')
+      const recycled = vi.spyOn(ipfsNode, 'recycle')
+      const slept = vi.spyOn(ipfsNode, 'verifierIdle')
+      launched.ipfsSettingsChanged('relay')
+      expect(recycled).toHaveBeenCalledTimes(1)
+      launched.tunnelDefaultChanged()
+      expect(recycled).toHaveBeenCalledTimes(2)
+      expect(slept).not.toHaveBeenCalled()
+    })
+
     it('stops only the IPFS node when the lookup service changes, tells the running host, and leaves it and the light client running', async () => {
       let allowed = true
       const launched = await launchWith(() => 'node')

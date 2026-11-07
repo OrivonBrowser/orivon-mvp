@@ -25,7 +25,8 @@ import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import type { SubsystemContext } from '../registry.js'
-import { forgetCodeFiles, loadChoices, principalsKeepingFor, siteDataForgotten } from '../verifier/verifier-subsystem.js'
+import { forgetStats } from '../verifier/forgotten-stats.js'
+import { forgetCodeFiles, lastingAddresses, loadChoices, principalsKeepingFor, siteDataForgotten } from '../verifier/verifier-subsystem.js'
 import { madeSiteSessions } from '../route/site-routes.js'
 import { modelsSlot } from '../registry-models.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
@@ -39,13 +40,14 @@ import { siteSettingsControllerFor } from '../site-settings/site-settings-runner
 import { checkSiteStorage, exportSiteStorage, importSiteStorage, removeHostCookies } from '../site-storage/site-storage-runner.js'
 import { isStorageDocument, storageDocumentOpen } from '../site-storage/storage-document.js'
 import { storageSessionFor } from '../site-storage/storage-session.js'
+import { addressesQuestion } from './address-steps.js'
 import { accountSpecificGrantsStep, browserStorageStep, confirmedGrantsStep, deleteSiteData, extensionsStep, feedKeysStep, loadChoicesStep, modelCallsStep, onTheFlyStep, permissionsStep } from './delete-site-data.js'
 import { choicesStep, deleteStepsOf } from './delete-plan.js'
 import type { DeleteChoice, DeletePlan, DeleteRefusal, DeleteStep } from './delete-site-data.js'
 import { createExporter } from './export-site.js'
 import { replaceFilesFolder } from './files-swap.js'
 import { copyImportFolder, walkImportFolder } from './import-folder.js'
-import { installBackedDeps, namedLibraries, stepsThatSpare } from './integration-steps.js'
+import { installBackedDeps, installedPrincipalsOf, namedLibraries, stepsThatSpare } from './integration-steps.js'
 import type { OwedPrincipals } from './integration-steps.js'
 import { readSiteArchive } from './site-archive-reader.js'
 import { createImporter } from './import-site.js'
@@ -55,6 +57,7 @@ import type { IgnoredView } from './site-busy.js'
 import { writeArchive, readSiteFiles } from './site-archive-runner.js'
 import { declaredQuota, ensureFilesFolder, filesFolderFor, filesFolderState } from './site-files.js'
 import { web3siteDataDomain } from './web3site-data-domain.js'
+import type { SiteDataStatus } from './web3site-data-domain.js'
 
 /** Why a delete is refused while the site is in use, in words that follow "Orivon did not delete anything:". */
 const BUSY_REFUSAL = { open: 'a tab of this site is open', copying: 'its storage is being copied' } as const
@@ -89,6 +92,8 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
   // The extensions a site's declarations installed; a private window lists none, as it lists no integration.
   const carriedBy = (origin: string): ReturnType<typeof extensionsCarriedFrom> => ctx.extensions === undefined || services.isPrivate ? [] : extensionsCarriedFrom(siteExtensionsOf(ctx.extensions).installed(), origin)
 
+  // Asking never starts the node: a count is left out while it is not running.
+  const addressesOf = async (origin: string): Promise<SiteDataStatus['lastingAddresses']> => await addressesQuestion({ isPrivate: services.isPrivate, principalsOf: (each) => lastingAddresses.principalsOf(each, installedPrincipalsOf(ctx.integrations, each)), count: lastingAddresses.count }, origin)
   // The principals of the origin that may hold a feed key: the site's own, the ones that kept files, and the integrations installed from it.
   const feedPrincipals = (origin: string): string[] => [...new Set([origin, ...principalsKeepingFor(origin), ...installedFrom(ctx.integrations?.entries() ?? [], origin).flatMap(({ principal }) => principal === undefined ? [] : [principal])])]
   const feedsOf = async (origin: string): Promise<number> => {
@@ -128,6 +133,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       choicePrincipals: () => walletServices()?.triage.state().choices.map(({ principal }) => principal) ?? [],
       permissionsFailed,
       broker: () => ctx.broker,
+      lastingAddresses: { chosen: choice.addresses, blocked: lastingAddresses.blocked, principalsOf: lastingAddresses.principalsOf, forget: lastingAddresses.forget, kept: (principals) => { forgetStats.note('kept-by-choice', principals) } },
       ...installBackedDeps(() => ctx.integrationInstall, libraries)
     }, { libraries: () => ctx.libraries, named: libraries })
     return deleteStepsOf({
@@ -237,6 +243,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
 
   return web3siteDataDomain({
     status: async (origin) => ({
+      ...await addressesOf(origin).then((addresses) => addresses === undefined ? {} : { lastingAddresses: addresses }),
       busy: await busy(origin),
       filesFolder: filesFolderState(userDataPath, origin),
       private: services.isPrivate,

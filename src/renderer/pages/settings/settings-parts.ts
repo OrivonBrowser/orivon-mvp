@@ -10,6 +10,7 @@ import { PasswordsPart } from './passwords/passwords-part.js'
 import { RoutePart } from './route-part.js'
 import { SiteDataPart } from './site-data/site-data-part.js'
 import { SitesPart } from './sites/sites-part.js'
+import { SwarmOwnNodePart } from './swarm-own-node-part.js'
 import { SwarmStoragePart } from './swarm-storage-part.js'
 import { Web3sitesPart } from './web3sites/web3sites-part.js'
 
@@ -34,6 +35,7 @@ export const SETTINGS_PARTS: readonly SettingsPartDef[] = [
   { name: 'route', create: (bridge, notify) => new RoutePart(bridge, notify) },
   { name: 'siteData', create: (bridge, notify) => new SiteDataPart(bridge, notify) },
   { name: 'sites', create: (bridge, notify) => new SitesPart(bridge, notify) },
+  { name: 'swarmOwnNode', create: (bridge, notify) => new SwarmOwnNodePart(bridge, notify) },
   { name: 'swarmStorage', create: (bridge, notify) => new SwarmStoragePart(bridge, notify) },
   { name: 'web3sites', create: (bridge, notify, show) => new Web3sitesPart(bridge, notify, show) }
 ]

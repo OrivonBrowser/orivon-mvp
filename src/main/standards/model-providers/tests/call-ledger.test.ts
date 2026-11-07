@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { MAX_LEDGER_AGE_MS, MAX_LEDGER_ENTRIES, MAX_LEDGER_FIELD, createCallLedger, destinationOf, sanitize, usageSince } from '../call-ledger.js'
+import { MAX_LEDGER_AGE_MS, MAX_LEDGER_ENTRIES, MAX_LEDGER_FIELD, createCallLedger, destinationOf, sanitize, siteOutcomes, usageSince } from '../call-ledger.js'
 import type { LedgerEntry, LedgerStorage } from '../call-ledger.js'
 
 const NOW = 1_800_000_000_000
@@ -205,5 +205,17 @@ describe('telling a listener the record changed', () => {
     ledger.record(entry())
     expect(after).toHaveBeenCalledTimes(1)
     expect(ledger.entries()).toHaveLength(1)
+  })
+})
+
+describe('the calls of sites', () => {
+  it('counts by how each ended the calls of a site and of an extension, and not those of an integration, the browser or an unknown caller', () => {
+    const extension = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop'
+    const entries = [
+      entry(), entry(), entry({ outcome: 'usage-limit' }), entry({ caller: extension, outcome: 'end' }),
+      entry({ caller: 'integration:https://bisq.eth#assistant' }), entry({ caller: 'internal:browser' }), entry({ caller: 'unknown' })
+    ]
+    expect(siteOutcomes(entries)).toEqual({ end: 3, 'usage-limit': 1 })
+    expect(siteOutcomes([])).toEqual({})
   })
 })

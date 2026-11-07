@@ -64,6 +64,16 @@ describe('buildDiagnostics', () => {
     expect(report.browser.aiAgent).toEqual({ switchOn: false, inUse: null, panelOpen: false, lastEnd: { by: 'switch-off', calls: 0, secondsAgo: 5 } })
   })
 
+  it('states how the built-in agent\'s tasks ended as counts, field by field, and nothing a reader knows beyond them', () => {
+    const counts = { done: 3, stopped: 1, paused: 0, stepLimit: 1, tokenLimit: 0, failed: 1, running: 0, steps: 14, tokens: 5200 }
+    const builtIn = { bundle: 'matched' as const, bundleHash: 'sha256:abc', conversations: 2, storageBytes: 900, tasks: { ...counts, lastQuestion: 'what is my balance?' } }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...FACTS.browser.aiAgent, builtIn } } })
+    expect(report.browser.aiAgent.builtIn?.tasks).toEqual(counts)
+    expect(Object.keys(report.browser.aiAgent.builtIn?.tasks ?? {})).toEqual(Object.keys(counts))
+    const none = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...FACTS.browser.aiAgent, builtIn: { ...builtIn, tasks: null } } } })
+    expect(none.browser.aiAgent.builtIn?.tasks).toBeNull()
+  })
+
   it('states how the log reads of each chain ended as six counts, and nothing else', () => {
     expect(diagnostics.browser.logReads).toEqual({ ethereum: { answered: 3, split: 0, tooWide: 1, tooSlow: 0, tooLarge: 0, failed: 0 }, gnosis: { answered: 4, split: 2, tooWide: 0, tooSlow: 1, tooLarge: 1, failed: 1 } })
     expect(Object.keys(diagnostics.browser.logReads)).toEqual(['ethereum', 'gnosis'])
@@ -84,6 +94,15 @@ describe('buildDiagnostics', () => {
     expect(stated).toEqual([reading])
     expect(Object.keys(stated[0] ?? {})).toEqual(['kind', 'billing', 'local', 'models', 'state', 'reason', 'calls', 'outcomes', 'inputTokens', 'outputTokens'])
     expect(JSON.stringify(stated)).not.toMatch(/My plan|example\.test|sk-secret/)
+  })
+
+  it('states how the calls of sites ended by fixed words and counts, and copies nothing else of them', () => {
+    const reading = { kind: 'anthropic', billing: 'per-request', local: false, models: 7, state: 'connected', reason: '', calls: 5, outcomes: { end: 4, auth: 1 }, siteCalls: { end: 3 }, inputTokens: 120, outputTokens: 40 }
+    const wider = { ...reading, siteCalls: { end: 3 }, sites: ['https://bisq.eth'], modelsAsked: ['gpt-5'] }
+    const stated = buildDiagnostics({ ...FACTS, models: [wider] }).models
+    expect(stated).toEqual([reading])
+    expect(Object.keys(stated[0] ?? {})).toEqual(['kind', 'billing', 'local', 'models', 'state', 'reason', 'calls', 'outcomes', 'siteCalls', 'inputTokens', 'outputTokens'])
+    expect(JSON.stringify(stated)).not.toMatch(/bisq\.eth|gpt-5/)
   })
 
   it('states where a connection stands in the order, whether its row is on and whether its key outlives this run, and copies no other field', () => {
@@ -131,21 +150,44 @@ describe('buildDiagnostics', () => {
   })
 
   it('states what announcing and naming did as counts and fixed words, and copies only the fields of a reading', () => {
-    const reading = { relaySet: true, announces: { ok: 2, unscanned: 1 }, withdrawals: { withdrawn: 1 }, keys: { made: 1 }, names: { ok: 1 }, lists: { listed: 3 }, verdicts: { ok: 3, exclude: 1 }, sheet: { asked: 2, publish: 1, 'not-now': 1 } }
-    const wider = { ...reading, lastCid: 'bafy', relayAddress: '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooW', announces: { ...reading.announces, broken: Number.NaN } }
+    const keeping = { announcing: 'on' as const, keyStorage: 'kept' as const, nodeKeys: 'sealed' as const, plainLeft: false, held: true, roots: 2, names: 1, republishes: { ok: 4, 'no-peer': 1, failed: 0, skipped: 2 }, record: 'ok' as const }
+    const deleted = { unprovided: 2, 'unprovide-failed': 0, dropped: 1, 'kept-by-choice': 1, 'not-reachable': 0, failed: 0, keyed: 3, owed: 0, 'record-blocked': 0 }
+    const reading = { relaySet: true, announces: { ok: 2, unscanned: 1 }, withdrawals: { withdrawn: 1 }, keys: { made: 1 }, names: { ok: 1 }, lists: { listed: 3 }, verdicts: { ok: 3, exclude: 1 }, sheet: { asked: 2, publish: 1, 'not-now': 1 }, keeping, delete: deleted }
+    const wider = { ...reading, lastCid: 'bafy', relayAddress: '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooW', announces: { ...reading.announces, broken: Number.NaN }, keeping: { ...keeping, keyName: 'k51qzi5uqu5dl', republishes: { ...keeping.republishes, cid: 'bafy' } }, delete: { ...deleted, 'my-private-blog': 4 } }
     const stated = buildDiagnostics({ ...FACTS, publishing: wider }).publishing
     expect(stated).toEqual(reading)
-    expect(Object.keys(stated)).toEqual(['relaySet', 'announces', 'withdrawals', 'keys', 'names', 'lists', 'verdicts', 'sheet'])
-    expect(JSON.stringify(stated)).not.toMatch(/bafy|93\.184|12D3Koo/)
+    expect(Object.keys(stated)).toEqual(['relaySet', 'announces', 'withdrawals', 'keys', 'names', 'lists', 'verdicts', 'sheet', 'keeping', 'delete'])
+    expect(Object.keys(stated.keeping)).toEqual(['announcing', 'keyStorage', 'nodeKeys', 'plainLeft', 'held', 'roots', 'names', 'republishes', 'record'])
+    expect(JSON.stringify(stated)).not.toMatch(/bafy|93\.184|12D3Koo|k51/)
+  })
+
+  it('states what a Delete did by the fixed words only, each a whole count, whatever else the record holds', () => {
+    const odd = { unprovided: 2.5, dropped: 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi', failed: Number.NaN, keyed: -1, owed: 3, 'k51qzi5uqu5secretname': 9, 'https://garden.example': 1, label: 'my-private-blog' } as never
+    const stated = buildDiagnostics({ ...FACTS, publishing: { ...FACTS.publishing, delete: odd } }).publishing.delete
+    expect(stated).toEqual({ unprovided: 0, 'unprovide-failed': 0, dropped: 0, 'kept-by-choice': 0, 'not-reachable': 0, failed: 0, keyed: 0, owed: 3, 'record-blocked': 0 })
+    expect(JSON.stringify(stated)).not.toMatch(/bafy|k51|garden|private/)
+    const none = buildDiagnostics({ ...FACTS, publishing: { ...FACTS.publishing, delete: undefined as never } }).publishing.delete
+    expect(Object.values(none).every((count) => count === 0)).toBe(true)
+  })
+
+  it('states the node\'s keeping of published sites by fixed words and whole counts, and a word or count it does not know as the unknown it is', () => {
+    const odd = { announcing: 'maybe', keyStorage: 'bafy', nodeKeys: 'k51q', plainLeft: 'yes', held: 1, roots: -1, names: Number.NaN, republishes: { ok: 'bafy', 'no-peer': 2.5, failed: Number.POSITIVE_INFINITY, skipped: 3 }, record: 'peeked' } as never
+    const stated = buildDiagnostics({ ...FACTS, publishing: { ...FACTS.publishing, keeping: odd } }).publishing.keeping
+    expect(stated).toEqual({ announcing: 'off', keyStorage: 'unused', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 3 }, record: 'ok' })
   })
 
   it('states what publishing to Swarm did as counts and fixed words, and copies only the fields of a reading', () => {
-    const reading = { uploads: { done: 2, 'no-batch': 1 }, feedCreates: { done: 1 }, feedUpdates: { done: 3, failed: 1 }, verdicts: { ok: 2 }, sheet: { asked: 1, publish: 1 }, keys: { sealed: 1 }, indexes: { kept: 3, recovered: 1 } }
-    const wider = { ...reading, lastReference: 'cd'.repeat(32), batchId: 'ab'.repeat(32), owner: '19e7e376e7c213b7e7e7e46cc70a5dd086daff2a', uploads: { ...reading.uploads, broken: Number.NaN } }
+    const own = { chosen: 'own', lastCheck: 'token', checks: { ok: 1, token: 2 }, uploads: { done: 1, failed: 1 }, feedCreates: { done: 1 }, feedUpdates: { done: 3 }, readBacks: { verified: 2, mismatch: 1 } }
+    const reading = { uploads: { done: 2, 'no-batch': 1 }, feedCreates: { done: 1 }, feedUpdates: { done: 3, failed: 1 }, verdicts: { ok: 2 }, sheet: { asked: 1, publish: 1 }, keys: { sealed: 1 }, indexes: { kept: 3, recovered: 1 }, ownNode: own }
+    const wider = {
+      ...reading, lastReference: 'cd'.repeat(32), batchId: 'ab'.repeat(32), owner: '19e7e376e7c213b7e7e7e46cc70a5dd086daff2a', uploads: { ...reading.uploads, broken: Number.NaN },
+      ownNode: { ...own, url: 'http://192.168.77.20:1633', token: 'tok-9f2c7a1e5b3d', address: 'http://192.168.77.20:1633', uploads: { ...own.uploads, broken: Number.NaN } }
+    }
     const stated = buildDiagnostics({ ...FACTS, swarmPublishing: wider }).swarmPublishing
     expect(stated).toEqual(reading)
-    expect(Object.keys(stated)).toEqual(['uploads', 'feedCreates', 'feedUpdates', 'verdicts', 'sheet', 'keys', 'indexes'])
-    expect(JSON.stringify(stated)).not.toMatch(/cdcdcd|ababab|19e7e3/)
+    expect(Object.keys(stated)).toEqual(['uploads', 'feedCreates', 'feedUpdates', 'verdicts', 'sheet', 'keys', 'indexes', 'ownNode'])
+    expect(Object.keys(stated.ownNode)).toEqual(['chosen', 'lastCheck', 'checks', 'uploads', 'feedCreates', 'feedUpdates', 'readBacks'])
+    expect(JSON.stringify(stated)).not.toMatch(/cdcdcd|ababab|19e7e3|192\.168|tok-9f2c/)
   })
 
   it('states the Swarm node by whether a chain is configured, where its key stands, whether a plain key of an earlier version is still kept and how its chain calls ended, and nothing a wider reading could add', () => {

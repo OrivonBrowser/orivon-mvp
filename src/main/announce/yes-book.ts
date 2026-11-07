@@ -7,8 +7,8 @@
 /** The most yes answers held at once; the oldest goes first. */
 export const MAX_YES_ANSWERS = 256
 
-/** The network a yes was given for. */
-export type YesNetwork = 'ipfs' | 'swarm'
+/** The network a yes was given for. `swarm-own` is Swarm through the node the person named: a yes given for the browser's own node is not one for theirs. */
+export type YesNetwork = 'ipfs' | 'swarm' | 'swarm-own'
 
 export class YesBook {
   /** Each yes with the retirements the caller's partitions had when it was given. */
@@ -37,6 +37,11 @@ export class YesBook {
   /** Forgets every yes `caller` gave. */
   forgetCaller (caller: string): void {
     for (const key of [...this.#kept.keys()]) if (key.startsWith(`${caller}\n`)) this.#kept.delete(key)
+  }
+
+  /** Forgets every yes: cached data was cleared, which took the files they were given for out of the node. */
+  clear (): void {
+    this.#kept.clear()
   }
 
   get size (): number {

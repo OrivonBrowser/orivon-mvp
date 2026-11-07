@@ -8,6 +8,8 @@ import type { OrivonInternal } from '../shared/bridge.js'
 import type { SummaryRow } from '../shared/load-order-view.js'
 import type { Row } from '../settings/model.js'
 
+const LINKABLE = 'Every site published from this browser is announced under one node identity, so they can be linked to each other.'
+const RELAY_SEES = "The relay sees every visitor's traffic and which peers reach this computer."
 const SUMMARY = 'Switched off. No .eth name can be verified, so none loads.'
 
 function stateWith (status: { forcedOff: boolean } | null, chosen = true): SettingsState {
@@ -215,6 +217,39 @@ describe('the IPFS rows', () => {
     const help = row('web3-ipfs-relay').help ?? ''
     expect(help).toMatch(/With none set, nothing is announced/)
     expect(help).toMatch(/A relay can see that this computer publishes/)
+  })
+
+  it('says what publishing reveals in the same two sentences as the switch for keeping sites announced', () => {
+    for (const id of ['web3-ipfs-relay', 'web3-ipfs-keep-announced']) {
+      const help = row(id).help ?? ''
+      expect(help).toContain(LINKABLE)
+      expect(help).toContain(RELAY_SEES)
+    }
+  })
+
+  it('is a switch for keeping published sites announced, right after the relay and shown as it is', () => {
+    const candidate = row('web3-ipfs-keep-announced')
+    expect(candidate.label).toBe('Keep published sites announced')
+    expect(candidate.control.type === 'toggle' && candidate.control.key).toBe('web3.ipfsKeepAnnounced')
+    expect(candidate.visible?.(withSource('node'))).toBe(true)
+    expect(candidate.visible?.(withSource('gateways'))).toBe(false)
+    const ids = web3.rows.map((each) => each.id)
+    expect(ids.indexOf('web3-ipfs-keep-announced')).toBe(ids.indexOf('web3-ipfs-relay') + 1)
+  })
+
+  it('says what keeping sites announced does, what it costs, what turning it off does and when a site is reachable', () => {
+    const help = row('web3-ipfs-keep-announced').help ?? ''
+    expect(help).toMatch(/keeps its IPFS node running while Orivon runs/)
+    expect(help).toMatch(/announces and renews/)
+    expect(help).toMatch(/about 180 MiB received a day for one published site/)
+    expect(help).toMatch(/hourly refresh of the node's list of peers/)
+    expect(help).toMatch(/a few MiB/)
+    expect(help).toMatch(/Off, nothing is announced or renewed/)
+    expect(help).toMatch(/unreachable and their names lapse within about two days/)
+    expect(help).toMatch(/Nothing is deleted, and turning it on again resumes/)
+    expect(help).toMatch(/reachable only while Orivon is running/)
+    expect(help).toMatch(/no secret store on this computer, a name lasts only until Orivon quits/)
+    expect(help).toMatch(/A change applies at once/)
   })
 
   it('comes after the node\'s state and before the Swarm rows', () => {

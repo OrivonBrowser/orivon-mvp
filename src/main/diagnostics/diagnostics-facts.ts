@@ -5,13 +5,15 @@
 import type { X11Reading } from '../graphics/x11-vulkan.js'
 import { SETTINGS } from '../settings/schema.js'
 import type { SettingKey } from '../settings/schema.js'
+import { builtInStated } from './builtin-agent-reading.js'
+import type { BuiltInAgentReading } from './builtin-agent-reading.js'
 import { newest } from './crash-records.js'
 import type { CrashKind, CrashRecord } from './crash-records.js'
 import type { ProblemNote } from './problem-notes.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
 import type { AppSocketReading, BudgetChangeReading, MeteredReading } from './metered-readings.js'
 import { publishingStated, publishScanStated, swarmPublishingStated } from './publishing-stated.js'
-import type { SwarmPublishingReading } from './publishing-stated.js'
+import type { KeepingReading, SwarmPublishingReading } from './publishing-stated.js'
 import { webGpuState, x11VulkanReadingOf } from './webgpu-state.js'
 import type { AdapterReading, WebGpuReason, WebGpuStateName } from './webgpu-state.js'
 
@@ -127,6 +129,10 @@ export interface PublishingReading {
   readonly verdicts: Readonly<Record<string, number>>
   /** What the person answered to the sheet that asks for their yes, and the yes kept from before. */
   readonly sheet: Readonly<Record<string, number>>
+  /** Whether published sites are kept reachable and how the node's keys are kept: fixed words and counts. */
+  readonly keeping: KeepingReading
+  /** What a Delete did to the announces and lasting addresses of a site, by fixed word (`DELETE_WORDS` in `publishing-stated.ts`): counts only, never a key, a content id, a label or a name. */
+  readonly delete: Readonly<Record<string, number>>
 }
 
 /** One model connection, as a report states it: kinds, counts and fixed words, never a name, an address, a key or what was asked. */
@@ -143,9 +149,10 @@ export interface ModelReading {
   readonly state: string
   /** The kind of failure behind a state that is not `connected` (a fixed word), or an empty string. */
   readonly reason: string
-  /** Calls kept in the call record, by how each ended (a fixed word), and the tokens they used. */
+  /** Calls kept in the call record, by how each ended (a fixed word), and the tokens they used; `siteCalls` counts only the calls sites made, never which site or what was asked. */
   readonly calls: number
   readonly outcomes: Readonly<Record<string, number>>
+  readonly siteCalls?: Readonly<Record<string, number>>
   readonly inputTokens: number
   readonly outputTokens: number
   /** For a connection that signs in: `signed-in`, `signed-out` or `unknown` (not read yet). Absent for one that holds a key. */
@@ -221,16 +228,6 @@ export interface ExtensionReading {
   readonly name: string
   readonly version: string
   readonly enabled: boolean
-}
-
-/** The agent that comes with the browser: whether its files are the ones the build pinned, and how much it keeps (counts and bytes, never what is in them). */
-export interface BuiltInAgentReading {
-  /** `matched`: the files hash to the pinned bundle hash; `mismatch`: they do not, so the host refuses them; `absent`: the build carries none. */
-  readonly bundle: 'matched' | 'mismatch' | 'absent'
-  readonly bundleHash: string | null
-  /** Conversations kept, or null while its session has not said (the agent has not run). */
-  readonly conversations: number | null
-  readonly storageBytes: number | null
 }
 
 /** The AI agent as a report states it: the Settings switch, the declaration id of the agent in use, whether a panel of it is open, and how its work last ended. Never what it was asked or answered. */
@@ -422,7 +419,7 @@ function agentSummary (reading: AgentReading): AgentReading {
     inUse,
     panelOpen,
     lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: lastEnd.secondsAgo },
-    ...(builtIn === undefined ? {} : { builtIn: { bundle: builtIn.bundle, bundleHash: builtIn.bundleHash, conversations: builtIn.conversations, storageBytes: builtIn.storageBytes } })
+    ...(builtIn === undefined ? {} : { builtIn: builtInStated(builtIn) })
   }
 }
 
@@ -450,7 +447,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), logReads: { ethereum: logReadsStated(facts.browser.logReads.ethereum), gnosis: logReadsStated(facts.browser.logReads.gnosis) } },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
-    models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, inputTokens, outputTokens, signIn, position, on, keys, program }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, inputTokens, outputTokens, ...(signIn === undefined ? {} : { signIn }), ...(position === undefined ? {} : { position }), ...(on === undefined ? {} : { on }), ...(keys === undefined ? {} : { keys }), ...(program === undefined ? {} : { program: { pathKind: program.pathKind, version: program.version, login: program.login, plan: program.plan, sessions: program.sessions, bridgeRefused: { ...program.bridgeRefused } } }) })),
+    models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, siteCalls, inputTokens, outputTokens, signIn, position, on, keys, program }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, ...(siteCalls === undefined ? {} : { siteCalls: { ...siteCalls } }), inputTokens, outputTokens, ...(signIn === undefined ? {} : { signIn }), ...(position === undefined ? {} : { position }), ...(on === undefined ? {} : { on }), ...(keys === undefined ? {} : { keys }), ...(program === undefined ? {} : { program: { pathKind: program.pathKind, version: program.version, login: program.login, plan: program.plan, sessions: program.sessions, bridgeRefused: { ...program.bridgeRefused } } }) })),
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })) },
     publishScan: publishScanStated(facts.publishScan),
     publishing: publishingStated(facts.publishing),

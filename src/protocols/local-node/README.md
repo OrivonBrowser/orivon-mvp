@@ -31,9 +31,11 @@ interface NodeKind extends NodeIdentity {
 The kinds are `swarm-node` ([`../swarm-node/`](../swarm-node/)) and `ipfs-node` ([`../ipfs-node/`](../ipfs-node/)). What
 the person chose that a kind turns into arguments (the IPFS node's routing mode) travels in the start config's
 `options`, plain strings that main reads at each start, so a changed choice reaches the next start. A secret a kind needs (the
-Swarm node's key password) travels in the same message as `secret`, which main makes or unseals at each start from the system's
+Swarm node's key password, and the secret that seals the IPFS node's keys when it publishes) travels in the same message as `secret`, which main makes or unseals at each start from the system's
 secret store: it reaches `prepare` and `arguments` and goes nowhere else, so it is never in the data directory in plain text, in
-an environment or in a log line, and `kept: false` says it lives for this run only and what it protects dies with the run.
+an environment or in a log line, and `kept: false` says it lives for this run only and what it protects dies with the run. The Swarm node
+turns it into a file for the key; the IPFS node turns it into the argument `--key-secret`, or, when `kept` is false, into none and keeps its keys in memory
+([`../ipfs-node/config.ts`](../ipfs-node/config.ts)). Each has a vault entry of its own.
 
 The environment variables `ORIVON_<NAME>_DIR` (a directory of files to run, still hash-checked) and
 `ORIVON_<NAME>_LOG` (`1` prints the node's log, and writes all of the host's output to the browser's log, uncapped and uncollapsed:

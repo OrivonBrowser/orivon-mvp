@@ -67,30 +67,55 @@ const SPENDABLE: readonly BatchState[] = ['usable', 'nearly-full', 'nearly-expir
 export type WhyNot = 'no-batch' | 'waiting' | 'full' | 'expired' | 'rejected' | 'too-big'
 export type BatchChoice = { readonly ok: true, readonly batch: BatchView } | { readonly ok: false, readonly why: WhyNot, readonly words: string }
 
+/** Whose node holds the storage a batch is on: the browser's own, or the one the person named (who buys its storage themselves). */
+export type StorageOwner = 'builtin' | 'own'
+
 const TO_SETTINGS = 'Open Settings, Swarm storage'
-const NOT_SPENDABLE_WORDS: Readonly<Record<'waiting' | 'full' | 'expired' | 'rejected', string>> = {
-  waiting: `The storage you bought is still being learned of by the network, which takes about a minute. Try again soon: ${TO_SETTINGS} shows when it is ready.`,
-  full: `Your Swarm storage is full. ${TO_SETTINGS} to buy more, then publish again.`,
-  expired: `Your Swarm storage has expired, so nothing more can be sent with it. ${TO_SETTINGS} to buy more, then publish again.`,
-  rejected: `The network does not accept your Swarm storage. ${TO_SETTINGS} to see its state and buy more.`
-}
 const PRECEDENCE: readonly BatchState[] = ['waiting', 'full', 'expired', 'rejected']
 
-/** Which of the person's batches an upload of `neededBytes` is stamped with, or why none can be and the words to show. The longest-lasting batch with room wins. */
-export function chooseBatch (stamps: readonly Stamp[], neededBytes: number): BatchChoice {
+const NOT_SPENDABLE_WORDS: Readonly<Record<StorageOwner, Readonly<Record<'waiting' | 'full' | 'expired' | 'rejected', string>>>> = {
+  builtin: {
+    waiting: `The storage you bought is still being learned of by the network, which takes about a minute. Try again soon: ${TO_SETTINGS} shows when it is ready.`,
+    full: `Your Swarm storage is full. ${TO_SETTINGS} to buy more, then publish again.`,
+    expired: `Your Swarm storage has expired, so nothing more can be sent with it. ${TO_SETTINGS} to buy more, then publish again.`,
+    rejected: `The network does not accept your Swarm storage. ${TO_SETTINGS} to see its state and buy more.`
+  },
+  own: {
+    waiting: 'The newest batch of your Swarm node is not usable yet: the network takes a few minutes to know a new one. Try again soon.',
+    full: 'The batches of your Swarm node are full. Buy a larger one on your node, then publish again.',
+    expired: 'The batches of your Swarm node have expired, so nothing more can be sent with them. Buy a new one on your node, then publish again.',
+    rejected: 'The network does not accept the batch of your Swarm node. Check its state on your node, and buy a new one if need be.'
+  }
+}
+
+const NO_BATCH_WORDS: Readonly<Record<StorageOwner, string>> = {
+  builtin: `No Swarm storage has been bought yet. ${TO_SETTINGS} to buy some, then publish again.`,
+  own: 'Your Swarm node lists no postage batch. Buy one on your node (for example with swarm-cli), wait until it is usable, then publish again. Orivon does not pay for your node\'s storage.'
+}
+
+const TOO_BIG_REMEDY: Readonly<Record<StorageOwner, string>> = {
+  builtin: `${TO_SETTINGS} to buy a larger batch, then publish again.`,
+  own: 'Buy a larger batch on your node, then publish again.'
+}
+
+/**
+ * Which of the person's batches an upload of `neededBytes` is stamped with, or why none can be and the words to show. The longest-lasting batch with
+ * room wins. `owner` says whose node the batches are on, because what the person can do about it differs.
+ */
+export function chooseBatch (stamps: readonly Stamp[], neededBytes: number, owner: StorageOwner = 'builtin'): BatchChoice {
   const views = stamps.map(batchView)
-  if (views.length === 0) return { ok: false, why: 'no-batch', words: `No Swarm storage has been bought yet. ${TO_SETTINGS} to buy some, then publish again.` }
+  if (views.length === 0) return { ok: false, why: 'no-batch', words: NO_BATCH_WORDS[owner] }
   const spendable = views.filter((view) => SPENDABLE.includes(view.state))
   const fits = spendable.filter((view) => view.roomBytes >= neededBytes)
   const best = [...fits].sort((a, b) => longer(b.secondsLeft, a.secondsLeft) || b.roomBytes - a.roomBytes)[0]
   if (best !== undefined) return { ok: true, batch: best }
   if (spendable.length > 0) {
     const roomiest = Math.max(...spendable.map((view) => view.roomBytes))
-    return { ok: false, why: 'too-big', words: `This folder needs about ${sizeWords(neededBytes)} of storage and the batch with the most room has ${sizeWords(roomiest)} left. ${TO_SETTINGS} to buy a larger batch, then publish again.` }
+    return { ok: false, why: 'too-big', words: `This folder needs about ${sizeWords(neededBytes)} of storage and the batch with the most room has ${sizeWords(roomiest)} left. ${TOO_BIG_REMEDY[owner]}` }
   }
   const state = PRECEDENCE.find((each) => views.some((view) => view.state === each)) ?? 'rejected'
   const why = state as 'waiting' | 'full' | 'expired' | 'rejected'
-  return { ok: false, why, words: NOT_SPENDABLE_WORDS[why] }
+  return { ok: false, why, words: NOT_SPENDABLE_WORDS[owner][why] }
 }
 
 /** Compares two lasting times where -1 is without end: positive when `a` outlasts `b`. */

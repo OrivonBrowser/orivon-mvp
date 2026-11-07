@@ -21,6 +21,8 @@ export interface CodeFilesDeps {
   readonly unpin: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number, beforeSettled?: boolean) => Promise<HostReplies['ipfs-pin']>
   /** Has the verifier host delete the Swarm chunk rows a retirement queued: now when it listens, at its next start otherwise. Never rejects, since the queue keeps what could not be sent. */
   readonly deliverChunks?: () => Promise<void>
+  /** Stops the node announcing what the principal announces in the partition of `profile`, before its pins are let go of: undefined when nothing needed withdrawing or all was, else why something may remain. */
+  readonly withdraw?: (principal: string, profile: Profile | undefined) => Promise<Remains | undefined>
 }
 
 /** Every partition a principal can keep in: undefined for the shared one, then each profile the browser knows. Whatever profile the site runs in now, it may have kept in another before. */
@@ -31,11 +33,22 @@ export interface CodeFilesForgetDeps extends CodeFilesDeps {
   readonly profiles?: readonly (Profile | undefined)[]
 }
 
-/** Why some pins may remain in a partition, and whether the node answered that it is unavailable, which ends a walk of the partitions. */
-interface Remains { readonly reason: string, readonly unavailable: boolean }
+/** Why some pins or announces may remain in a partition, and whether the node answered that it is unavailable, which ends a walk of the partitions. */
+export interface Remains { readonly reason: string, readonly unavailable: boolean }
+
+/**
+ * Withdraws what the principal announces in the partition of `profile`, then lets go of every pin of the principal there: an announce left under a pin
+ * that is gone would be dropped by the node's own sweep, but a Delete that can ask makes the site stop being announced at once. Undefined when nothing
+ * remains, else why something may. A node that cannot be asked ends the walk without trying the pins, which it could not answer either.
+ */
+async function letGoOfPins (principal: string, profile: Profile | undefined, deps: CodeFilesDeps): Promise<Remains | undefined> {
+  const withdrawn = await deps.withdraw?.(principal, profile)
+  if (withdrawn?.unavailable === true) return withdrawn
+  return await letGoOfListedPins(principal, profile, deps) ?? withdrawn
+}
 
 /** Lets go of every pin of the principal in the partition of `profile`, listing again until the node lists none; undefined when it holds none, else why some may remain. */
-async function letGoOfPins (principal: string, profile: Profile | undefined, deps: CodeFilesDeps): Promise<Remains | undefined> {
+async function letGoOfListedPins (principal: string, profile: Profile | undefined, deps: CodeFilesDeps): Promise<Remains | undefined> {
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const listed = await deps.pins(principal, profile, CALL_DEADLINE_MS)
     // The host refuses only a partition name it would never keep in (a principal near the longest it admits, at a high generation): nothing is held there.
