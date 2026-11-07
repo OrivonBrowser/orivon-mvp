@@ -491,7 +491,7 @@ for (const scheme of SCHEMES) {
     const { app, chrome } = await launchShell({
       scheme,
       env: {
-        ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'slow.eth': { contenthash: `ipfs://${gateway.roots['slow']!}`, delayMs: '90000' } }),
+        ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'slow.eth': { contenthash: `ipfs://${gateway.roots['slow']!}`, delayMs: '30000' } }),
         ORIVON_TEST_IPFS_GATEWAYS: gateway.url
       }
     })
@@ -521,7 +521,7 @@ for (const scheme of SCHEMES) {
         await prepareWindow(app)
         await state(check, app, `toolbar-integration-chip-${scheme}`, {
           expected: 'The window shows one tab, loading (a ring where its icon is), still titled "Fixture page", with the address bar still reading the loopback address of that page. The page area shows the browser\'s loading screen, one centred column: the bold title "Loading", the dim address "https://slow.eth/", a ruler of three marks joined by a line, "Name" lit as the stage in progress (a filled accent dot with a soft halo, its word bold) and "Content" and "Page" empty grey rings with grey words, then the bold line "fixture, then ENS" followed by a dim count of seconds that rises while the load is held, the dim line "Finding where slow.eth points" and, last, a thin short bar with a segment of the accent colour on a pale track. At the right end of the address pill, before the orange "Web2" mark and so before the tunnel button, sits a small rounded chip in the pill\'s dim text colour on a faint grey plate: a 12 px ring (a spinner, held still) on its left and the words "Asking your Ethereum node..." beside it, in the same small bold type as the Web2 mark, which stands just to its right. The chip is level with the other marks of the pill, its words are whole with no ellipsis and no letter cut at the bottom, and nothing in the pill overlaps or is cut. The words are readable in this colour scheme.',
-          action: 'Typed a .eth name whose resolution the test holds for 90 seconds, and waited for the chip.',
+          action: 'Typed a .eth name whose resolution the test holds for 30 seconds, and waited for the chip.',
           audit: { pages: [chrome] },
           ignore: [FIXTURE_ADDRESS, TAB_ICON, ...await loadingColumnMasks(app)]
         })

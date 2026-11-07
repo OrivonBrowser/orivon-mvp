@@ -10,8 +10,8 @@ import type { Rect } from './qa-visual.js'
 /** How far a mask reaches past the element it covers, for the antialiasing around it. */
 const PAD = 3
 /** How often the cover's boxes are read, and how many reads in a row must agree before they are taken as laid out. */
-const SETTLE_MS = 150
-const SETTLE_READS = 3
+const SETTLE_MS = 100
+const SETTLE_READS = 2
 const SETTLE_LIMIT_MS = 8_000
 
 interface Boxes { column: Rect, step: Rect, bar: Rect }
