@@ -4,7 +4,7 @@
 import { existsSync, readdirSync, readFileSync, renameSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { Written } from '../integrations/kept-list.js'
-import { copyBeside, withoutBom } from '../integrations/stored-file.js'
+import { copyBeside, MAX_FILE_BYTES, withoutBom } from '../integrations/stored-file.js'
 import { rawMembers, rawRows } from '../integrations/unread-rows.js'
 
 /** A problem a store notes for a report: fixed words that name no path, a code, and what else is known, which reaches the log only. */
@@ -117,11 +117,23 @@ export function copyVerified (path: string, prefix: string, stamp: number): stri
   return name
 }
 
-/** The names, in `dir`, of the copies of a file kept under `prefix`, oldest first. Read from the folder each time it is asked. A copy still being written (`.partial`) is no copy. */
+/** `names`, all in `dir`, oldest first by the time each was last written, and by name for the same moment: the last is the latest whatever its name sorts as. */
+export function oldestFirst (dir: string, names: readonly string[]): string[] {
+  const written = (name: string): number => {
+    try {
+      return statSync(join(dir, name)).mtimeMs
+    } catch {
+      return 0
+    }
+  }
+  return names.map((name) => ({ name, at: written(name) })).sort((a, b) => a.at - b.at || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)).map(({ name }) => name)
+}
+
+/** The names, in `dir`, of the copies of a file kept under `prefix`, oldest first (`oldestFirst`). Read from the folder each time it is asked. A copy still being written (`.partial`) is no copy. */
 export function asideCopiesOf (dir: string | undefined, prefix: string): string[] {
   if (dir === undefined) return []
   try {
-    return readdirSync(dir).filter((name) => name.startsWith(prefix) && !name.endsWith('.partial')).sort()
+    return oldestFirst(dir, readdirSync(dir).filter((name) => name.startsWith(prefix) && !name.endsWith('.partial')))
   } catch {
     return []
   }
@@ -129,18 +141,22 @@ export function asideCopiesOf (dir: string | undefined, prefix: string): string[
 
 /**
  * Moves the file `file` of `dir` out of the way, for the person set it aside. When a copy of the same bytes stands already (`copies`), the file takes its place, so one file
- * keeps them; otherwise it is kept under a name of its own. Returns the name; throws, with the file where it was, when it cannot be moved.
+ * keeps them; otherwise it is kept under a name of its own. A file past `MAX_FILE_BYTES`, the most a copy this build makes holds, is not read to ask: it takes a name of its own.
+ * Returns the name; throws, with the file where it was, when it cannot be moved.
  */
 export function moveAsideKeeping (dir: string, file: string, prefix: string, copies: readonly string[], stamp: number): string {
-  const bytes = readFileSync(join(dir, file))
-  for (const copy of copies) {
-    try {
-      if (readFileSync(join(dir, copy)).equals(bytes)) {
-        renameSync(join(dir, file), join(dir, copy))
-        return copy
+  const size = statSync(join(dir, file)).size
+  if (size <= MAX_FILE_BYTES) {
+    const bytes = readFileSync(join(dir, file))
+    for (const copy of copies) {
+      try {
+        if (statSync(join(dir, copy)).size === size && readFileSync(join(dir, copy)).equals(bytes)) {
+          renameSync(join(dir, file), join(dir, copy))
+          return copy
+        }
+      } catch {
+        // A copy that cannot be read is not the one.
       }
-    } catch {
-      // A copy that cannot be read is not the one.
     }
   }
   return moveAside(dir, file, prefix, stamp)

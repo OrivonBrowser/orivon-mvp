@@ -161,7 +161,16 @@ describe('the words of a payment in progress', () => {
     expect(view.items.map((item) => [item.id, item.actions])).toEqual([['swaps-aside', []]])
     expect(view.items[0]?.now).toContain('boltz-swaps.json.unreadable-2')
     expect(view.items[0]?.now).toContain('2 copies')
-    expect(view.items[0]?.ifItStops).toContain('keep the copy')
+    expect(view.items[0]?.ifItStops).toContain('keep every copy')
+    expect(view.items[0]?.ifItStops).not.toContain('keep the copy')
+    expect(paymentsViewOf([], { ...none, asideSwaps: ['boltz-swaps.json.unreadable-1'] }).items[0]?.ifItStops).toContain('keep the copy')
+  })
+
+  it('names no copy it does not know when the refund waits for one before the copies are listed, and speaks of one copy, not of several', () => {
+    const due = paymentOf({ legs: [storedLeg({ state: 'refund-pending', held: heldOf({ phase: 'refund-pending', refundAfterBlock: 870_123 }) })] })
+    const now = paymentsViewOf([due], { ...none, swapInCopy: new Set([ID]), asideSwaps: [] }).items[0]?.now ?? ''
+    expect(now).toMatch(/a copy of that file is kept beside it\. Keep that copy: the swap may be in it/)
+    expect(now).not.toMatch(/copies of that file|the latest as/)
   })
 
   it('says, wherever a copy is to be put back under the name of its file, to rename the file that is there now first and keep both', () => {

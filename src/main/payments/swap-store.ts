@@ -248,6 +248,9 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
   let unseen = false
   /** Whether a report was told of a copy already, so that one made now is not told twice. */
   let reported = false
+  /** The copies of the file that could not be read when last tried, and whether the counter already went past what they may name: it goes once, not at every index. */
+  const unreadCopies = new Set<string>()
+  let jumpedForCopies = false
 
   const copies = (): string[] => asideCopiesOf(dir, SWAP_ASIDE_PREFIX)
 
@@ -333,14 +336,17 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
 
   /**
    * The copies of the file kept beside it name refund indexes the file may no longer hold (it was deleted or renamed while Orivon was closed, or a copy was put back under its
-   * name), so the counter goes past every one, and is written when that moved it. A copy past what is read, or that cannot be, is passed over: it was not made by this store.
+   * name), so the counter goes past every one, and is written when that moved it. A copy past what is read, or half written, is passed over: it was not made by this store. A copy
+   * that could not be read (a lock held by a scan or a sync client) is remembered, tried again before an index is handed out, and counts as a file never seen until it reads.
    */
-  function takeIndexesOfCopies (): void {
+  function takeIndexesOfCopies (names: readonly string[]): void {
     if (dir === undefined) return
     const before = nextIndex
-    for (const copy of copies()) {
+    for (const copy of names) {
       const found = findFile(join(dir, copy), MAX_SALVAGE_BYTES, 'a copy of the swaps file')
       if (found.kind === 'text') nextIndex = Math.max(nextIndex, usedIndexes(found.text))
+      if (found.kind === 'unusable' && found.code === 'unreadable') unreadCopies.add(copy)
+      else unreadCopies.delete(copy)
     }
     if (nextIndex !== before && blocked === undefined) keepCounter()
   }
@@ -355,7 +361,7 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
   }
 
   load()
-  takeIndexesOfCopies()
+  takeIndexesOfCopies(copies())
   if (!reported && copies().length > 0) options.noteProblem?.({ summary: swapsAsideCopiesWords(copies().length), code: 'swaps-aside-copies', detail: SWAP_FILE })
 
   /**
@@ -426,6 +432,13 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
     },
     takeIndex () {
       readAgain()
+      if (unreadCopies.size > 0) {
+        takeIndexesOfCopies([...unreadCopies])
+        if (unreadCopies.size > 0 && !jumpedForCopies) {
+          jumpedForCopies = true
+          nextIndex = Math.min(MAX_INDEX + 1, nextIndex + INDEX_JUMP)
+        }
+      }
       if (nextIndex > MAX_INDEX) throw new RangeError('the refund keys are used up')
       const index = nextIndex
       // The counter moves before the write is tried, so an index whose write failed is lost, never given out twice.

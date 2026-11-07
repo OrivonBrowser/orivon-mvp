@@ -14,7 +14,7 @@ import type { StoreProblem } from '../kept-file.js'
 import { SWAP_LOST_WORDS, SWAP_NOT_FOUND_WORDS, SWAPS_WAIT_WORDS, swapInCopyWords } from '../payments-view.js'
 import { createPaymentRunner } from '../runner.js'
 import type { RunnerDeps } from '../runner.js'
-import { closes, fakeExecutor, fakeFacilitator, heldOf, legOf, NOW, paymentOf, planOf, storedLeg } from './payments-fixture.js'
+import { closes, fakeExecutor, fakeFacilitator, heldOf, legOf, NOW, OWN, paymentOf, planOf, storedLeg } from './payments-fixture.js'
 import type { Fake } from './payments-fixture.js'
 
 const idOf = (n: number): string => (900 + n).toString(16).padStart(16, '0')
@@ -194,6 +194,38 @@ describe('a state the next start would not read back', () => {
     expect(ctx.file()).not.toContain('aMemberNothingReads')
     // A refused check keeps the record, which is how the person is told the payment stopped; nothing it holds is a state the next start would not read.
     expect(ctx.runner.problems()).toMatchObject([{ reason: 'check-failed' }])
+  })
+
+  it('is kept by no other commit either: the file holds the payment as it was last written, a report is told once, and the run goes on', async () => {
+    let seen = ''
+    const executor = fakeExecutor('fake', { advance: (state, call) => {
+      if (call === 2) seen = ctx.file()
+      return { ...state, phase: state.phase === 'signed' ? 'broadcast' : state.phase === 'broadcast' ? 'confirming' : 'done', aMemberNothingReads: 1 } as LegState
+    } })
+    const ctx = rig({ executors: [executor] })
+    const begun = ctx.runner.begin(planOf([legOf(true)]))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('paid')
+    expect(seen).not.toContain('aMemberNothingReads')
+    expect(JSON.parse(seen).payments).toMatchObject([{ legs: [{ held: { phase: 'signed' } }] }])
+    expect(ctx.notes.filter((note) => note.code === 'in-progress-unreadable-write')).toHaveLength(1)
+    expect(ctx.logs.filter((line) => line.includes('would not be read back'))).toHaveLength(1)
+  })
+
+  it('is told to an executor that keeps an earlier step on the leg: the disk did not keep it, so it sends nothing', async () => {
+    const executor = fakeExecutor()
+    const start = executor.start.bind(executor)
+    const answers: Array<boolean | undefined> = []
+    executor.start = async (input, signal) => {
+      const held = await start(input, signal)
+      answers.push(input.sent?.('step', { chainId: 1, from: OWN, nonce: 3, txid: 'not a transaction id', sentAt: NOW }))
+      return held
+    }
+    const ctx = rig({ executors: [executor] })
+    ctx.runner.begin(planOf([legOf(true)]))
+    await ctx.runner.settled()
+    expect(answers).toEqual([false])
+    expect(ctx.file()).not.toContain('not a transaction id')
   })
 })
 
