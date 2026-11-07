@@ -247,9 +247,9 @@ it('[app:ipfs-code-published-pin-at-service] never reads pinned for a service th
     const again = await waitFor(async () => {
       const reading = await pinOf(site, view, cid)
       if (reading !== undefined) readings.push(reading)
-      return asked() >= first + 2
+      return asked() >= first + 2 && readings.length > 1
     }, PIN_WAIT_MS)
-    expect(again, 'the service was asked only once').toBe(true)
+    expect(again, 'the service was asked only once, or the page was told only once').toBe(true)
     expect(readings.length).toBeGreaterThan(1)
     expect(readings.every((reading) => reading.state !== 'pinned')).toBe(true)
     expect(readings.at(-1)?.reason).toContain('different content id')
