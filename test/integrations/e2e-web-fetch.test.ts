@@ -14,7 +14,7 @@ import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
 import { askUseTracked, grantCode, openSite, readRows } from './code-support.js'
 import { callCode } from './use-support.js'
-import { ARTICLE_WORDS, BIG_BYTES, FETCH_CODE, HOST_A, HOST_B, HOST_C, HOST_INSIDE, HOST_REBIND, LEAKED_WORDS, READER, READER_NAME, launchReader } from './web-fetch-support.js'
+import { ARTICLE_WORDS, BIG_BYTES, FETCH_CODE, HOST_A, HOST_B, HOST_C, HOST_INSIDE, HOST_REBIND, LEAKED_WORDS, READER, READER_NAME, launchReader, openProxyRoad, pointSessionAt, startProxy } from './web-fetch-support.js'
 import type { Read, ReaderRun } from './web-fetch-support.js'
 
 let run: ReaderRun
@@ -157,9 +157,37 @@ it('[app:web-fetch-0-1-judges-the-address-a-response-came-from] a name that was 
   expect(JSON.stringify(await run.record())).not.toContain(LEAKED_WORDS)
 }, QA_TEST_TIMEOUT_MS)
 
+it('[app:web-fetch-0-1-refuses-a-proxy-on-this-computer-or-a-local-network] a read while the session\'s proxy for the address is on this computer is unavailable before any request, nothing reaches the proxy or the website, and the record counts it as proxy with no address', async () => {
+  const proxy = await startProxy()
+  const url = urlA('/article')
+  const toWebsite = (): string[] => proxy.seen.filter((target) => target.startsWith(`${HOST_A}:`))
+  const before = run.pages.hits.length
+  try {
+    expect(await pointSessionAt(run.app, proxy.port, url), 'the session\'s proxy for the address is the fixture').toBe(`PROXY 127.0.0.1:${String(proxy.port)}`)
+    expect(await run.read(url)).toEqual({ value: null, error: 'unavailable' })
+    expect(toWebsite(), 'the proxy was asked for nothing').toEqual([])
+    expect(run.pages.hits.length, 'and the website heard nothing').toBe(before)
+    const last = (await run.record()).at(-1)
+    expect(last).toMatchObject({ caller: READER, origin: `https://${HOST_A}:${String(run.pages.port)}`, outcome: 'proxy', bytes: 0 })
+    expect(last?.status).toBeUndefined()
+    expect(JSON.stringify(await run.record())).not.toContain(String(proxy.port))
+
+    await openProxyRoad(run.app, true)
+    expect(await run.read(url), 'with the road open the request goes to the proxy, which refuses it').toEqual({ value: null, error: 'unavailable' })
+    expect(toWebsite(), 'the fixture is in the road, so its silence above was the refusal').toEqual([`${HOST_A}:${String(run.pages.port)}`])
+    expect((await run.record()).at(-1)?.outcome).not.toBe('proxy')
+  } finally {
+    await openProxyRoad(run.app, false)
+    await pointSessionAt(run.app, undefined, url)
+    await proxy.close()
+  }
+  expect((await run.read(urlA('/article'))).value, 'with no proxy the website is read again').toMatchObject({ status: 200, contentType: 'text/html; charset=utf-8' })
+  expect(run.pages.hits.length).toBe(before + 1)
+}, QA_TEST_TIMEOUT_MS)
+
 it('[app:web-fetch-0-1-keeps-a-record-without-content] each read is recorded by caller, website, outcome and size, and neither the record nor the file of answers holds a word of a page or an address past the website', async () => {
   const record = await run.record()
-  expect(record.map((entry) => entry.outcome)).toEqual(expect.arrayContaining(['read', 'denied', 'not-public', 'not-https', 'credentials', 'inside', 'connected-inside', 'bad-address']))
+  expect(record.map((entry) => entry.outcome)).toEqual(expect.arrayContaining(['read', 'denied', 'not-public', 'not-https', 'credentials', 'inside', 'connected-inside', 'proxy', 'bad-address']))
   const reads = record.filter((entry) => entry.outcome === 'read')
   expect(reads.every((entry) => entry.caller === READER && entry.status !== undefined)).toBe(true)
   expect(reads.filter((entry) => entry.bytes === 0), 'only the page that is not text, whose body is not taken off the network').toHaveLength(1)
