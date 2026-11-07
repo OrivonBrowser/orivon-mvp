@@ -86,7 +86,7 @@ for the step the core opened for it and says one line through it.
     them, so their resolver or source is handed no report and an installed one is asked for no lines. An update check with no
     record kept, or one too old to serve, is an ordinary mount: it records and is never claimed.
 - **The screen.** The overlay follows the load of the address it shows, by host, the partition of the page and the route of the tab,
-  and ignores steps of a load that began before the navigation. It draws a ruler of the stages the load has, the current step with
+  and ignores steps of a load that ended before the navigation began; a load still going is followed whenever it began, and a screen already up keeps the steps it draws when it is asked for the same address again (a reload), until the new navigation's load reports. It draws a ruler of the stages the load has, the current step with
   who does it and its elapsed time, a thin bar (the fraction a source reported, else the share of the step's limit gone by, else a
   sliding hairline) and one line of what failed before. It draws every string as text. This is the shell's choice of presentation,
   not the contract's: a provider's line reaches it only as a step's detail.
