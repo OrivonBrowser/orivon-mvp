@@ -2,6 +2,9 @@
 // door (`provideSiteNonces`), this side owns its shape, so the wallet never imports the payments and the nonce ledger never leaves them: the wallet is
 // handed a number, and the signer is handed that number in the transaction it is asked to sign.
 
+import { isOrivonErrorLike } from '../../broker/errors.js'
+import { isProviderCrash, isUnreadableAnswer } from '../standards/standard-router.js'
+
 /** What holds an address a site transaction waits for: the transaction of a site that is not told over, or a payment or a turn ahead of it. */
 export type AddressHolder = 'site' | 'other'
 
@@ -17,9 +20,14 @@ export interface SiteNonceRequest {
   /**
    * The nonce the page named. It does not wait for the site's own earlier transactions, because a page that names its nonce speeds up or cancels an earlier transaction, or sends the
    * one after it, and waiting for the earlier one to go through would make that impossible. It waits for a payment of the address that is going on or that holds a nonce, which the page
-   * may name because the node does not show it yet. It is held like any other when it is the next free nonce or follows nonces that are all held, and it never lowers what the address has taken.
+   * may name because the node does not show it yet, and for a series that signs now and sends later (`sendsLater`) until its sends are told: nothing replaces a series. It is held like any other when it is the next free nonce or follows nonces that are all held, and it never lowers what the address has taken.
    */
   readonly given?: number
+  /**
+   * The caller signs the bytes now and sends them later, one after another (a series of the EthFS node): it tells how each send ended through `SiteNonces.sent`, and `not-sent` for each
+   * it never sends. Until then a signed transaction the node does not know keeps its nonce held, though no send was told, because it has not been sent yet.
+   */
+  readonly sendsLater?: true
   readonly signal: AbortSignal
   /** Told `true` when the request starts to wait for the address, with what holds it when that is known, and `false` when it stops. */
   readonly waiting: (waiting: boolean, heldBy?: AddressHolder) => void
@@ -42,6 +50,16 @@ export interface SiteNonceClaim {
 
 /** What became of the bytes a site's transaction was signed into: `not-sent` only when the network certainly did not take them. */
 export type SendOutcome = 'sent' | 'not-sent' | 'unknown'
+
+/**
+ * Codes of a send that the network certainly did not take. A timeout or a closed call may have been taken, and so may a send that ended `denied` or `revoked`: the grant
+ * is withdrawn while the call runs (a Disconnect), after the router handed the bytes on, and `needs` has already checked it before anything was signed.
+ */
+const NOT_TAKEN: ReadonlySet<string> = new Set(['invalid', 'unavailable', 'limit'])
+
+/** How the send that failed with `error` ended: an answer the router could not read and a provider that crashed wear a code of a refusal, but the bytes may be in a pool, so only a refusal a provider chose to raise says they are not. */
+export const sendOutcomeOf = (error: unknown): SendOutcome =>
+  isOrivonErrorLike(error) && NOT_TAKEN.has(error.code) && !isUnreadableAnswer(error) && !isProviderCrash(error) ? 'not-sent' : 'unknown'
 
 export interface SiteNonces {
   /** Waits until nothing holds the address (a nonce the page names: until no payment does), then holds it for the sheet and names the nonce to sign at. Throws when `signal` aborts or the wait runs out. */

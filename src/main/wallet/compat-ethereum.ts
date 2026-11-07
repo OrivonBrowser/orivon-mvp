@@ -9,9 +9,8 @@ import {
 } from '../../wallet/compat/eip1193.js'
 import type { EthereumPlan } from '../../wallet/compat/eip1193.js'
 import type { CompatEvents } from './compat-events.js'
-import { isProviderCrash, isUnreadableAnswer } from '../standards/standard-router.js'
-import { siteNonces } from './site-nonces.js'
-import type { SendOutcome, SiteNonces } from './site-nonces.js'
+import { sendOutcomeOf, siteNonces } from './site-nonces.js'
+import type { SiteNonces } from './site-nonces.js'
 import type { WalletNotice, WalletUnavailable } from './wallet-notice.js'
 
 const ACCOUNTS = 'ETH_0_1'
@@ -60,16 +59,6 @@ const failure = (error: unknown): CompatReply => {
   const mapped = internalError()
   return { ok: false, code: mapped.code, message: mapped.message }
 }
-
-/**
- * Codes of a send that the network certainly did not take. A timeout or a closed call may have been taken, and so may a send that ended `denied` or `revoked`: the grant
- * is withdrawn while the call runs (a Disconnect), after the router handed the bytes on, and `needs` has already checked it before anything was signed.
- */
-const NOT_TAKEN: ReadonlySet<string> = new Set(['invalid', 'unavailable', 'limit'])
-
-/** An answer the router could not read and a provider that crashed wear a code of a refusal, but the bytes may be in a pool: only a refusal a provider chose to raise says they are not. */
-const outcomeOf = (error: unknown): SendOutcome =>
-  isOrivonErrorLike(error) && NOT_TAKEN.has(error.code) && !isUnreadableAnswer(error) && !isProviderCrash(error) ? 'not-sent' : 'unknown'
 
 const heldAll = (tools: CompatTools, rows: readonly Row[]): boolean => rows.every(([code, group]) => tools.holds(code, group))
 
@@ -193,7 +182,7 @@ export function createEthereumCompat (deps: EthereumCompatDeps): CompatHandler {
     try {
       hash = await tools.call(NETWORK, 'sendRawTransaction', [raw])
     } catch (error) {
-      nonces.sent(from, raw, outcomeOf(error))
+      nonces.sent(from, raw, sendOutcomeOf(error))
       throw error
     }
     if (typeof hash !== 'string') {

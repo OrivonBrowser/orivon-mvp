@@ -5,6 +5,7 @@ import { fail, isOrivonErrorLike } from '../../broker/errors.js'
 import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { EthNetCall } from '../../wallet/eth/eth-crypto.js'
 import type { ConfirmRow } from '../shell/confirm-sheet/confirm-spec.js'
+import { addressHeld } from '../standards/standard-router.js'
 import type { ProviderContext } from '../standards/standard-router.js'
 import { rootOf } from './asking-place.js'
 import type { AddressHolder, SiteNonces } from './site-nonces.js'
@@ -24,6 +25,9 @@ export const REPLACES: ConfirmRow = { label: 'Order', value: 'Replaces an earlie
  */
 export const WAIT_FOR_ADDRESS_MS = 20_000
 
+/** What a site's transaction, or a series, ends with when an earlier transaction of its address is still in the way: the marked `limit`, which the router passes on. */
+export const addressInTheWay = (): Error => addressHeld(fail('limit', 'an earlier transaction from this address has not gone through yet'))
+
 /** How long a call with `leftMs` left waits for its address at most. */
 export const patienceOf = (leftMs: number): number => Math.max(0, Math.min(WAIT_FOR_ADDRESS_MS, leftMs / 2))
 
@@ -38,6 +42,8 @@ export interface PlacedTransaction {
   readonly args: readonly unknown[]
   /** Rows the sheet shows besides what the Crypto read from the bytes. */
   readonly rows: readonly ConfirmRow[]
+  /** Whether the nonce is one an earlier transaction of the address, not in a block yet, already uses. */
+  readonly replaces: boolean
   /** The signature was made and the bytes (`raw`, when the answer was a signed transaction) are on their way to the person's page: the address stays held until the send is told or a block has the nonce. */
   readonly signed: (raw?: Uint8Array) => void
   /** The call ended with no signature, or with bytes nobody will send: the address is let go and no nonce stays taken. */
@@ -59,7 +65,7 @@ const seconds = (ms: number): string => String(Math.round(ms / 1000))
  */
 export async function placeTransaction (
   deps: SiteTransactionDeps,
-  job: { readonly session: Session, readonly context: ProviderContext, readonly net: EthNetCall, readonly args: readonly unknown[] }
+  job: { readonly session: Session, readonly context: ProviderContext, readonly net: EthNetCall, readonly args: readonly unknown[], readonly sendsLater?: true }
 ): Promise<PlacedTransaction | undefined> {
   const { session, context, net } = job
   if (session.parties.caller === PAYMENTS_PRINCIPAL && session.parties.internal === true) return undefined
@@ -101,6 +107,7 @@ export async function placeTransaction (
       origin: rootOf(session.parties),
       address: session.text,
       ...(named === undefined ? {} : { given: named }),
+      ...(job.sendsLater === true ? { sendsLater: true as const } : {}),
       latest: async () => await asked('the count of the address', 'getTransactionCount', [session.text, 'latest'], (value) => value >= 0),
       signal: AbortSignal.any([context.signal, impatient.signal]),
       waiting: (on, by) => {
@@ -120,6 +127,7 @@ export async function placeTransaction (
     return {
       args: named === undefined ? [{ ...transaction, nonce: claim.nonce }] : job.args,
       rows: [...claim.ahead > 0 ? [GOES_AFTER] : [], ...claim.replaces ? [REPLACES] : []],
+      replaces: claim.replaces,
       signed: claim.signed,
       unsigned: claim.unsigned
     }
@@ -131,7 +139,7 @@ export async function placeTransaction (
     }
     if (impatient.signal.aborted && began !== undefined) {
       waited(`gave up at the limit of ${seconds(patience)} s`)
-      throw fail('limit', 'an earlier transaction from this address has not gone through yet')
+      throw addressInTheWay()
     }
     waited('failed')
     deps.log(`[wallet] a site transaction was not signed: ${failed === undefined ? 'its place among the transactions of its address could not be taken' : `the node did not give ${failed}`}`)
