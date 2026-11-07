@@ -9,7 +9,7 @@ import { RULE_KINDS } from '../../payments/rules.js'
 import type { Leg } from '../../payments/types.js'
 import { CUSTODIES, MECHANISMS } from '../../payments/types.js'
 import { isUnits, MAX_UNITS } from '../../payments/units.js'
-import type { Ending, Expected, LegPhase, LegState, SentStep } from './executors/executor.js'
+import type { Ending, Expected, LegPhase, LegState, PendingStep, SentStep } from './executors/executor.js'
 import { ENDINGS, SENT_STEPS } from './executors/executor.js'
 import { THORCHAIN_EXECUTOR_ID } from './executors/thorchain-state.js'
 import type { SwapApproval, SwapChain, SwapDeposit, SwapPayout, SwapProgress, ThorchainState } from './executors/thorchain-state.js'
@@ -17,7 +17,7 @@ import type { RunState } from './leg-states.js'
 import { RUN_STATES } from './leg-states.js'
 
 /** Why a leg ended or waits, as a fixed code. Each has Orivon's own words (`payments-view.ts`); a service's error text is never kept. */
-export const STOP_REASONS = ['rejected', 'interrupted', 'check-failed', 'fee-not-covered', 'rule-broken', 'pays-less', 'deadline-passed', 'wait-lapsed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'address-held', 'send-arrived', 'send-unresolved'] as const
+export const STOP_REASONS = ['rejected', 'interrupted', 'check-failed', 'fee-not-covered', 'rule-broken', 'pays-less', 'deadline-passed', 'wait-lapsed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'address-held', 'given-up', 'send-arrived', 'send-unresolved'] as const
 export type StopReason = (typeof STOP_REASONS)[number]
 
 export interface StoredLeg {
@@ -34,6 +34,8 @@ export interface StoredLeg {
   readonly stop?: StopReason
   /** A transaction the leg sent ahead of the one it holds, such as an allowance: a leg that sent one is kept as a record that says so, and is not told as one that sent nothing. */
   readonly sent?: SentStep
+  /** The transaction of `sent` while no block shows it: it holds the paying address, and a launch that finds the leg ended holds it again. */
+  readonly pending?: PendingStep
   readonly since: number
 }
 
@@ -210,6 +212,17 @@ const LEGACY_ENDINGS: ReadonlyMap<string, Ending> = new Map([
 ])
 
 /** The executor's state, checked field by field against the shape the executors write. A field this version does not know is dropped, not kept. */
+const EVM_ADDRESS = /^0x[0-9a-fA-F]{40}$/
+const EVM_TXID = /^0x[0-9a-f]{64}$/
+
+/** A sent earlier transaction as this version writes it, or undefined. */
+function readPending (value: unknown): PendingStep | undefined {
+  if (!isObject(value)) return undefined
+  const { chainId, from, nonce, txid, sentAt } = value
+  if (!natural(chainId) || typeof from !== 'string' || !EVM_ADDRESS.test(from) || !natural(nonce) || typeof txid !== 'string' || !EVM_TXID.test(txid) || !natural(sentAt)) return undefined
+  return { chainId, from, nonce, txid, sentAt }
+}
+
 export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): LegState | undefined {
   if (!isObject(value)) return undefined
   const { executor, phase, network, payer, from, signedHex, txid, signedAt } = value
@@ -286,13 +299,15 @@ function readStoredLeg (value: unknown, knownExecutors: ReadonlySet<string>): St
   if (stop !== undefined && !STOP_REASONS.includes(stop as never)) return undefined
   const sent = value['sent']
   if (sent !== undefined && !SENT_STEPS.includes(sent as never)) return undefined
+  const pending = value['pending'] === undefined ? undefined : readPending(value['pending'])
+  if (value['pending'] !== undefined && (pending === undefined || sent === undefined)) return undefined
   const runState = state as RunState
   // A leg past the signature holds the bytes, and a leg before it holds none: anything else is a record this version did not write.
   const signed = runState === 'broadcast' || runState === 'confirming' || runState === 'refund-pending' || runState === 'refunded'
   if (signed && held === undefined) return undefined
   if ((runState === 'quoted' || runState === 'awaiting-signature') && held !== undefined) return undefined
   if (runState !== 'quoted' && runState !== 'failed' && prepared === undefined) return undefined
-  return { leg, destination, ...(refund === undefined ? {} : { refund }), ...(prepared === undefined ? {} : { prepared }), state: runState, ...(held === undefined ? {} : { held }), ...(stop === undefined ? {} : { stop: stop as StopReason }), ...(sent === undefined ? {} : { sent: sent as SentStep }), since: value['since'] as number }
+  return { leg, destination, ...(refund === undefined ? {} : { refund }), ...(prepared === undefined ? {} : { prepared }), state: runState, ...(held === undefined ? {} : { held }), ...(stop === undefined ? {} : { stop: stop as StopReason }), ...(sent === undefined ? {} : { sent: sent as SentStep }), ...(pending === undefined ? {} : { pending }), since: value['since'] as number }
 }
 
 export interface ReadEntry {

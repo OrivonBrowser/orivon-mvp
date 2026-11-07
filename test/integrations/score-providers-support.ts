@@ -7,6 +7,7 @@ import { expect } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
 import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { createIntegrationsService } from '../../src/main/integrations/integrations-service.js'
+import type { NewInstalled } from '../../src/integrations/registry-edit.js'
 import { bucketFile, bucketOf } from '../web3/score-provider-support.js'
 
 export interface Provider {
@@ -49,12 +50,16 @@ export async function startProvider (tls: { cert: string, key: string }, name: s
   return Object.assign(provider, { server, address: `https://127.0.0.1:${String((server.address() as AddressInfo).port)}/score` })
 }
 
-/** The profile as the previous session left it: the providers installed, in this order, so the first is the one trusted most. */
-export function seedProviders (dir: string, providers: readonly Provider[], names: readonly string[]): void {
-  const profile = createIntegrationsService({ userData: dir, privateSession: false, log: () => {} })
-  providers.forEach((provider, index) => {
+/** The registry rows of providers installed in this order, so the first is the one trusted most. */
+export function providerRows (providers: readonly Pick<Provider, 'address'>[], names: readonly string[]): NewInstalled[] {
+  return providers.map((provider, index) => {
     const declaration: Integration = { type: 'web3-score', id: `provider-${String(index + 1)}`, name: names[index] ?? `Provider ${String(index + 1)}`, address: provider.address }
-    const added = profile.install({ builtIn: false, origin: `https://provider-${String(index + 1)}.example`, declaration, declarationHash: declarationHashOf(declaration), key: 'web3-score', installedAt: 10 + index })
-    expect(added.ok).toBe(true)
+    return { builtIn: false, origin: `https://provider-${String(index + 1)}.example`, declaration, declarationHash: declarationHashOf(declaration), key: 'web3-score', installedAt: 10 + index }
   })
+}
+
+/** The profile as the previous session left it: the providers installed, in this order, so the first is the one trusted most. */
+export function seedProviders (dir: string, providers: readonly Pick<Provider, 'address'>[], names: readonly string[]): void {
+  const profile = createIntegrationsService({ userData: dir, privateSession: false, log: () => {} })
+  for (const row of providerRows(providers, names)) expect(profile.install(row).ok).toBe(true)
 }

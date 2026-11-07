@@ -41,6 +41,7 @@ import { CHANNEL_EXECUTOR_ID, createChannelExecutor } from './executors/facilita
 import type { PaymentPorts } from './executors/direct-transfer.js'
 import type { LegExecutor } from './executors/executor.js'
 import { createNonceLedger } from './executors/nonce-ledger.js'
+import type { NonceLedger } from './executors/nonce-ledger.js'
 import { createThorchainExecutor } from './executors/thorchain.js'
 import { createUnresolvedSends } from './executors/unresolved-sends.js'
 import type { ThorchainPorts } from './executors/thorchain-ports.js'
@@ -86,6 +87,8 @@ export interface PaymentsServices {
   readonly priority: () => readonly string[]
   /** What the Integrations page reads and changes of the rules. */
   readonly ruleSettings: PaymentRulesSettings
+  /** What the nonce ledger the Ethereum executors share knows of the transactions that hold an address, for the runner's panel and its Dismiss. */
+  readonly holds?: Pick<NonceLedger, 'holdOn' | 'letGo'>
   /** The ids of the Bitcoin transactions the ledger of sends holds: sent, and not shown by the network. */
   readonly heldSends: () => ReadonlySet<string>
 }
@@ -157,7 +160,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     }
   }
   const refundAddress = refundAddressOf(options.readers)
-  const nonces = createNonceLedger(options.now)
+  const nonces = createNonceLedger(options.monotonic)
   const unresolved = createUnresolvedSends()
   const direct = { now: options.now, monotonic: options.monotonic, testNetworks: options.testNetworks, receiptsProvable: options.receiptsProvable, portsFor, nonces, unresolved }
   const swaps = {
@@ -232,6 +235,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     rules: rules.rules,
     priority: registry.priority,
     ruleSettings,
+    holds: nonces,
     heldSends: () => new Set(unresolved.sends().map((send) => send.txid))
   }
 }
@@ -326,6 +330,7 @@ export const paymentsSubsystem: Subsystem = {
       facilitatorFor: (facilitatorId, origin) => services.facilitators(origin).find((facilitator) => facilitator.id === facilitatorId) ?? dev?.facilitatorFor(facilitatorId),
       rules: () => rulesSource.rules(),
       ruleContext: (unit) => rulesSource.ruleContext(unit),
+      ...services.holds === undefined ? {} : { holds: services.holds },
       tabIsLive: (sender, origin) => environment?.tabIsLive(sender, origin) ?? false,
       heldSends: services.heldSends,
       now: Date.now,
