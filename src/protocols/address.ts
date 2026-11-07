@@ -150,9 +150,9 @@ export class ProtocolAddresses {
   }
 
   /**
-   * Whether `host` is one the verifier serves or is to serve: mapped, or under a namespace a resolver claims now. The
-   * run's certificate is the only one accepted for such a host, no tunnel's front carries it and the verifier host never
-   * fetches it, whether or not Chromium sent it here.
+   * Whether `host` is one the verifier serves or is to serve: mapped, or under a namespace a resolver claims now, whether
+   * or not Chromium sent it here. In this build only the certificate check reads it, and accepts this run's certificate
+   * alone for such a host.
    */
   claimedByVerifier (host: string): boolean {
     return this.endsIn(host, [...this.routedSuffixes(), ...this.claimed])
