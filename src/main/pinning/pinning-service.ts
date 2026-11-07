@@ -5,6 +5,7 @@
 import { CID_BATCH, createPinWire } from './pin-wire.js'
 import type { Fetch, PinStatusName, PinWire, WirePin } from './pin-wire.js'
 import { verifyRoot } from './gateway-check.js'
+import { isLocalAddress } from './pinning-connection.js'
 import type { PinningConnection, PinningSettings } from './pinning-connection.js'
 import type { KeepOutcome, PinningStats, PinState, ReleaseOutcome } from './pinning-stats.js'
 
@@ -63,7 +64,7 @@ export function createPinningService (deps: PinningServiceDeps): PinningService 
     if (best.status === 'failed') return { state: 'failed', reason: best.detail ?? FAILED_WORDS }
     if (best.status !== 'pinned') return { state: best.status }
     if (settings.gateway === undefined) return { state: 'pinned' }
-    const verdict = await verifyRoot(deps.fetchFor(settings.gateway, settings.local), settings.gateway, cid, signal)
+    const verdict = await verifyRoot(deps.fetchFor(settings.gateway, isLocalAddress(settings.gateway)), settings.gateway, cid, signal)
     if (verdict === 'held') return { state: 'pinned' }
     return verdict === 'wrong' ? { state: 'failed', reason: GATEWAY_WRONG_WORDS } : { state: 'pinning', reason: GATEWAY_WAIT_WORDS }
   }

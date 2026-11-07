@@ -33,6 +33,12 @@ export type GatewayCheck = { readonly ok: true, readonly url: string | undefined
 
 export const checkServiceAddress = (raw: string): AddressCheck => checkBaseUrl(raw.trim())
 
+/** Whether an address already checked is a server of this computer or a home network, which is reached directly and at that address alone. */
+export function isLocalAddress (url: string): boolean {
+  const checked = checkBaseUrl(url)
+  return checked.ok && checked.local
+}
+
 /** The gateway is optional: empty means none. */
 export function checkGateway (raw: string): GatewayCheck {
   if (raw.trim() === '') return { ok: true, url: undefined }
