@@ -87,6 +87,14 @@ describe('the words about the file of rules itself', () => {
     expect(words).toContain('stop applying here')
   })
 
+  it('offer to set a file aside that holds a member this version does not read and has no copy beside it, without saying a copy is there', () => {
+    const words = fileWords({ ...unread, canSetAside: true }) ?? ''
+    expect(words).toContain('holds something this version does not read')
+    expect(words).toContain('stays where it is')
+    expect(words).toContain('stop applying here')
+    expect(words).not.toContain('with a copy beside it')
+  })
+
   it('name the latest copy that is kept and say no version reads it where it is, without promising any version does', () => {
     const words = fileWords({ ...unread, whole: false, aside: ['rules.json.unreadable-1', 'rules.json.unreadable-2'] }) ?? ''
     expect(words).toContain('2 copies')

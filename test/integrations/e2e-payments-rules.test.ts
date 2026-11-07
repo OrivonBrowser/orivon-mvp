@@ -248,6 +248,29 @@ it('treats every route as breaking a rule while the rules file is of a version i
   }
 }, QA_TEST_TIMEOUT_MS)
 
+it('offers to set the rules file aside when it has a member beside its rules that this version does not know, which keeps every route breaking a rule until then', async () => {
+  const beside = JSON.stringify({ version: 1, rules: { ethereum: [{ kind: 'never-custodial' }] }, everywhere: { kind: 'max-fee', limit: '1' } })
+  const { app, chrome } = await launch({ seedProfile: (dir: string) => { mkdirSync(dirname(rulesFile(dir)), { recursive: true }); writeFileSync(rulesFile(dir), beside) } })
+  try {
+    const page = await openPayments(app, chrome)
+    const profile = profileDirOf(app) ?? ''
+    const copiesOf = (): string[] => readdirSync(dirname(rulesFile(profile))).filter((name) => name.startsWith('rules.json.unreadable-'))
+    await page.waitForSelector('.rule-file [data-key="rules-set-aside"]')
+    expect(await page.locator('.rule-file').textContent()).toContain('holds something this version does not read')
+    expect(await page.locator('.rule-card .rule-unread').count()).toBe(3)
+    expect(await answeringWith(app, 'Cancel', request(page, { type: 'setAsidePaymentRules' }))).toEqual({ ok: false, reason: 'declined' })
+    expect(readFileSync(rulesFile(profile), 'utf8')).toBe(beside)
+    expect(await answeringWith(app, 'Set aside the rules file (press twice)', request(page, { type: 'setAsidePaymentRules' }))).toEqual({ ok: true })
+    expect(existsSync(rulesFile(profile))).toBe(false)
+    expect(copiesOf()).toHaveLength(1)
+    expect(readFileSync(join(dirname(rulesFile(profile)), copiesOf()[0] as string), 'utf8')).toBe(beside)
+    expect(await request(page, { type: 'paymentRules' })).toMatchObject({ ok: true, rules: { ethereum: [], 'bitcoin-onchain': [], lightning: [] }, unread: { whole: false, canSetAside: false, aside: copiesOf() } })
+    expect(await request(page, { type: 'setPaymentRule', paymentType: 'ethereum', kind: 'never-custodial', rule: { kind: 'never-custodial' } })).toEqual({ ok: true })
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
 it('asks before a rule it cannot read is replaced, and leaves the file as it was when the answer is Keep', async () => {
   const kept = JSON.stringify({ version: 1, rules: { ethereum: { 'never-custodial': true }, 'bitcoin-onchain': [], lightning: [] } })
   const { app, chrome } = await launch({ seedProfile: (dir: string) => { mkdirSync(dirname(rulesFile(dir)), { recursive: true }); writeFileSync(rulesFile(dir), kept) } })

@@ -20,7 +20,7 @@ import type { KeptLayout, KeptShape } from '../integrations/kept-list.js'
 import { copyOfUnusable, corruptCopiesOf, isRecord, isStoredFileBlocked, markStoredFileBlocked, MAX_FILE_BYTES } from '../integrations/stored-file.js'
 import type { Log } from '../integrations/stored-file.js'
 import { rawMembers, unknownMembers } from '../integrations/unread-rows.js'
-import { asideCopiesOf, findFile, isJson, keptWords, memberValueText, moveAsideKeeping, repeatsMember } from './kept-file.js'
+import { asideCopiesOf, findFile, isJson, keptWords, memberValueText, moveAsideKeeping, oldestFirst, repeatsMember } from './kept-file.js'
 import type { SetAsideResult, StoreProblem } from './kept-file.js'
 
 const FILE_VERSION = 1
@@ -57,7 +57,7 @@ export interface RulesDoubt {
   readonly kept: Readonly<Record<PaymentType, number>>
   /** The file as a whole is in doubt (left as it is, or with a member beside its rules): every type holds the opaque rule. */
   readonly whole: boolean
-  /** The file is a file this version does not read, which the person may set aside. */
+  /** The file is one this version does not read, or has a member beside its rules that it does not know: the person may set it aside. */
   readonly canSetAside: boolean
   /** The copies of the file kept beside it, read from the folder when asked. */
   readonly aside: readonly string[]
@@ -138,6 +138,8 @@ export const blockedWords = (cause: Cause, copied: boolean, canSetAside: boolean
 
 /** The words of a report when the file was bytes that are no JSON: a copy was kept and the store went on with no rules. */
 export const RULES_ASIDE_WORDS = 'Orivon\'s file of payment rules is not a file it can read at all, so it kept a copy of it beside it and went on with no rules. The copy is read by no version: it can be mended by hand.'
+/** The words of a report when the file holds a member beside its rules that this version does not know. */
+export const RULES_BESIDE_WORDS = 'Orivon\'s file of payment rules has a member beside its rules that this version does not know, which may be a rule for every payment type, so every route is treated as breaking a rule (an opaque rule that no route passes). The file stays where it is until the rules page sets it aside.'
 /** The words of a report when the file has grown to the size it is read at and a change would pass it. */
 export const RULES_FULL_WORDS = 'Orivon\'s file of payment rules is as large as it is read at, so it changes no rule until some of what it holds can be taken out.'
 
@@ -240,7 +242,7 @@ export function createPaymentRulesStore (options: PaymentRulesStoreOptions): Pay
   /** Set when the file is there and this version cannot use it: `foreign` is a file the person may set aside. */
   let blocked: { readonly why: string, readonly foreign: boolean } | undefined
   /** The copies beside the file: the ones made when it was read and could not be used, and the one the person's set-aside moved. */
-  const copies = (): string[] => path === null ? [] : [...corruptCopiesOf(path).map((copy) => basename(copy)), ...asideCopiesOf(dirname(path), RULES_ASIDE_PREFIX)].sort()
+  const copies = (): string[] => path === null ? [] : oldestFirst(dirname(path), [...corruptCopiesOf(path).map((copy) => basename(copy)), ...asideCopiesOf(dirname(path), RULES_ASIDE_PREFIX)])
 
   /** The file stays where it is and every type holds the opaque rule. `lost` is a file that could be neither read nor copied: the run remembers it, also once the file is mended. */
   const block = (why: string, cause: Cause, foreign: boolean, copied: boolean, lost: boolean): void => {
@@ -296,6 +298,10 @@ export function createPaymentRulesStore (options: PaymentRulesStoreOptions): Pay
       log(`[payments] ${String(count)} records of the payment rules file cannot be read by this version and are kept as the file has them`)
       note(keptWords('Orivon\'s file of payment rules', count), 'kept-records')
     }
+    if (top !== '') {
+      log('[payments] the payment rules file has a member beside its rules that this version does not know, so every route is treated as breaking a rule')
+      note(RULES_BESIDE_WORDS, 'member-beside-rules')
+    }
   }
   /** Reads the file, and then holds it as it is when an earlier read of this run could neither read nor copy it, whatever it says now. */
   function load (): void {
@@ -335,9 +341,17 @@ export function createPaymentRulesStore (options: PaymentRulesStoreOptions): Pay
 
   /** The whole file is in doubt: left as it is, or with a member beside its rules that may be a rule for every type. */
   const whole = (): boolean => blocked !== undefined || top !== ''
+  /** The file is one the person may move aside: a file this version does not read, or one with a member beside its rules (it is read, and no rule can be set that outweighs the member). */
+  const canMove = (): boolean => blocked?.foreign === true || top !== ''
   /** How many members of a type the file keeps as it has them, which is how many rules of it this version cannot read. */
   const unreadIn = (type: PaymentType): number => layouts[type].kept.length + (junk.has(type) ? 1 : 0)
   const withDoubt = (type: PaymentType, list: readonly Rule[]): readonly Rule[] => whole() || unreadIn(type) > 0 ? [...list, UNREAD] : list
+
+  /** Whether `text`, which is JSON, is a file this version reads whole now: one of its version and form, and with no member beside its rules when none was blocking it. */
+  const mended = (text: string): boolean => {
+    const judged = judge(text)
+    return judged.kind === 'ok' && (blocked?.foreign === true || openRules(judged.file, text).top === '')
+  }
 
   const replaces = (paymentType: PaymentType, kind: RuleKind, clearing: boolean): RuleReplaces => ({
     rules: layouts[paymentType].kept.filter((each) => each.name === kind).length,
@@ -350,7 +364,7 @@ export function createPaymentRulesStore (options: PaymentRulesStoreOptions): Pay
       const held = copyOf(lists)
       return { ethereum: withDoubt('ethereum', held.ethereum), 'bitcoin-onchain': withDoubt('bitcoin-onchain', held['bitcoin-onchain']), lightning: withDoubt('lightning', held.lightning) }
     },
-    unread: () => ({ whole: whole(), canSetAside: blocked?.foreign === true, aside: copies(), kept: { ethereum: unreadIn('ethereum'), 'bitcoin-onchain': unreadIn('bitcoin-onchain'), lightning: unreadIn('lightning') } }),
+    unread: () => ({ whole: whole(), canSetAside: canMove(), aside: copies(), kept: { ethereum: unreadIn('ethereum'), 'bitcoin-onchain': unreadIn('bitcoin-onchain'), lightning: unreadIn('lightning') } }),
     replaces,
     set (paymentType, kind, rule, replacing = false) {
       if (!PAYMENT_TYPES.includes(paymentType) || !SETTABLE_RULE_KINDS.includes(kind)) return 'invalid'
@@ -372,11 +386,11 @@ export function createPaymentRulesStore (options: PaymentRulesStoreOptions): Pay
       return 'saved'
     },
     setAside () {
-      if (path === null || blocked?.foreign !== true) return { ok: false, reason: 'not-blocked' }
+      if (path === null || !canMove()) return { ok: false, reason: 'not-blocked' }
       const found = findFile(path, MAX_FILE_BYTES, 'the payment rules file')
       if (found.kind === 'absent' || (found.kind === 'unusable' && found.code === 'unreadable')) return { ok: false, reason: 'not-moved' }
       // The file was mended since: it is taken up as it now is, and nothing is moved.
-      if (found.kind === 'text' && isJson(found.text) && judge(found.text).kind === 'ok') {
+      if (found.kind === 'text' && isJson(found.text) && mended(found.text)) {
         blocked = undefined
         load()
         return { ok: false, reason: 'not-blocked' }

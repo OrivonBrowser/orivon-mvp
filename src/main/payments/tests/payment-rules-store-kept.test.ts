@@ -411,6 +411,57 @@ describe('a rules file this version does not read', () => {
   })
 })
 
+describe('a rules file with a member beside its rules that this version does not know', () => {
+  const BESIDE = '{"version":1,"rules":{"ethereum":[{"kind":"never-custodial"}]},"everywhere":{"kind":"max-fee","limit":"1"}}'
+
+  it('tells a report, in fixed words that name no path, and offers the person to set it aside', () => {
+    const userData = profile()
+    write(userData, BESIDE)
+    const notes: StoreProblem[] = []
+    const store = open(userData, notes)
+    expect(store.unread()).toMatchObject({ whole: true, canSetAside: true })
+    expect(notes.map((note) => note.code)).toEqual(['member-beside-rules'])
+    expect(notes[0]?.summary).not.toContain(userData)
+    expect(notes[0]?.summary).toContain('every route')
+  })
+
+  it('is moved aside when the person says so: the file keeps the rules it holds under a name of its own, and the rules start empty and take changes', () => {
+    const userData = profile()
+    const path = write(userData, BESIDE)
+    const store = open(userData)
+    expect(store.rules().lightning).toEqual([UNREAD])
+    const result = store.setAside()
+    expect(result.ok && result.copy.startsWith('rules.json.unreadable-')).toBe(true)
+    expect(existsSync(path)).toBe(false)
+    expect(readFileSync(join(userData, 'payments', result.ok ? result.copy : ''), 'utf8')).toBe(BESIDE)
+    expect(store.rules()).toEqual(NO_RULES)
+    expect(store.unread()).toMatchObject({ whole: false, canSetAside: false })
+    expect(store.set('ethereum', 'max-fee', fee)).toBe('saved')
+    expect(open(userData).rules()).toEqual({ ...NO_RULES, ethereum: [fee] })
+    expect(readFileSync(join(userData, 'payments', result.ok ? result.copy : ''), 'utf8')).toBe(BESIDE)
+  })
+
+  it('is not moved when it was mended meanwhile: it is taken up as it now is, and nothing is lost', () => {
+    const userData = profile()
+    const path = write(userData, BESIDE)
+    const store = open(userData)
+    writeFileSync(path, '{"version":1,"rules":{"ethereum":[{"kind":"never-custodial"}]}}')
+    expect(store.setAside()).toEqual({ ok: false, reason: 'not-blocked' })
+    expect(readFileSync(path, 'utf8')).toContain('never-custodial')
+    expect(store.rules()).toEqual({ ...NO_RULES, ethereum: [never] })
+    expect(store.unread()).toMatchObject({ whole: false, canSetAside: false })
+  })
+
+  it('stays where it is when the file is gone or cannot be read at the moment of the choice', () => {
+    const userData = profile()
+    const path = write(userData, BESIDE)
+    const store = open(userData)
+    rmSync(path)
+    expect(store.setAside()).toEqual({ ok: false, reason: 'not-moved' })
+    expect(store.unread().canSetAside).toBe(true)
+  })
+})
+
 describe('a rules file that can be neither read nor copied', () => {
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('puts every type in doubt and writes nothing, so no route of any type is payable without the person setting the rule aside for a payment', () => {
     const userData = profile()
