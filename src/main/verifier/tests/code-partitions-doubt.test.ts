@@ -26,14 +26,16 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(join(dir, '..'), { recursive: true, force: true })
 })
 
-/** What the node is asked about announces and lasting addresses: nothing, because these specs are about the files. */
+/** What the node is asked about announces, lasting addresses and the partition a call ran in: nothing, because these specs are about the files. */
 const NOTHING_ELSE_TO_ASK = (dir: string) => ({
   publish: async (): Promise<HostReplies['ipfs-publish']> => ({ ok: false, failure: 'not-found', reason: 'none' }),
   announcing: () => false,
   nodeReady: () => false,
   keyed: () => new KeyedPrincipals(dir, () => {}),
   stats: new ForgetStats(() => {}),
-  changed: () => {}
+  changed: () => {},
+  profileOf: () => undefined,
+  barredOf: () => false
 })
 
 const fresh = (): string => {
@@ -190,6 +192,16 @@ describe('an item of the kept list that this build cannot read', () => {
     expect(pins).toHaveBeenCalled()
     expect(parts.generationOf(OTHER)).toBe(1)
     expect(textOf(dir)).toContain('7')
+  })
+
+  it('that names a principal lists it among the keepers, and one that names nobody leaves the keepers unknown, as does a stopped store', () => {
+    const dir = fresh()
+    seed(dir, `{"version":1,"kept":["${OTHER}",{"principal":"${SITE}","n":1.0}],"announced":["${INTEGRATION}"]}`)
+    expect(opened(dir).keepers()?.sort()).toEqual([INTEGRATION, OTHER, SITE].sort())
+    seed(dir, '{"version":1,"kept":[7]}')
+    expect(opened(dir).keepers()).toBeUndefined()
+    seed(dir, NEWER)
+    expect(opened(dir).keepers()).toBeUndefined()
   })
 })
 
