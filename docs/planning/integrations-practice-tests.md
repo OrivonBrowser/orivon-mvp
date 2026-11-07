@@ -7367,3 +7367,56 @@ PT-S11-20b-3  The Settings rail draws an icon beside Swarm storage and Pinning s
   Evidence:  The sidebar in light and dark at both sizes and the Swarm node row after step 3, on one system
   Status:    open
 ````
+### S11-22 A site points the person's own .eth name at what it published, only on the person's confirmed transaction, on every system
+
+````
+PT-S11-22-1  A real change of a name's address, from a page, through the wallet's sheet, to a name the tester owns, on every system
+  Added:     2026-11-07, S11-22, branch wip/int-S11-22
+  Check:     That a site granted the manage group of NAMES_0_2 points a .eth name the main address owns at an IPNS name this browser made for the site, that the sheet shows the facts and signs only on Confirm, and that the name then loads the site from the new address
+  Why here:  The end-to-end tests send to a fixture node that mines at once and is never proven. Only a real name, a real resolver, a real fee and the real light client show the judgement of who may change the name, the fee on the sheet, the wait for a verified block, and that the cached name is dropped so the next load reads the new address
+  Setup:     A test build of this branch on Windows, macOS and Linux; the main address of the profile holding a few cents of ether and owning a .eth name the tester can spare, on a resolver of ENS's own (the public resolver); a Web3site built and published through the browser (the Site Launcher or a page calling IPFS_0_2 keyCreate, add and namePublish) and granted the manage group of NAMES_0_2; a second browser or the ENS app to read the name from outside
+  Steps:     1. From the site, call setRecord with the name, contenthash and the ipns:// address the site published, and read the sheet. 2. Press Reject (Not now) and read the answer. 3. Call it again and press Confirm twice. 4. Wait for the answer. 5. Open the name in a new tab. 6. Read the name's contenthash from the outside
+  Expected:  Step 1: a sheet on the site's tab with the name, the address it holds now (marked "not verified" only if the node could not prove it), the new address, "Published here: Yes, for this site", the resolver, the network and a fee near the network's price, and no amber chip. Step 2: the answer is declined and the chain has no transaction. Step 4: seen, with the transaction's hash and a block number, proven true, within a few minutes. Step 5: the site loads from the new address. Step 6: the contenthash is the new one
+  Failure:   A sheet that opens before the judgement, or at all for a name the main address does not manage. An answer that is seen while the outside reads the old address. A name that still loads the old address in step 5 (the cache was not dropped). A fee far from the network's. Proven false on a real chain
+  Evidence:  The sheet at step 1, the answers of steps 2 and 4, the transaction on a block explorer, and the name's loading, on each system
+  Status:    open
+````
+
+````
+PT-S11-22-2  A name the main address does not own, one it manages by approval and one with no resolver are told apart on the real chain, with no sheet and nothing signed for the first and the last
+  Added:     2026-11-07, S11-22, branch wip/int-S11-22
+  Check:     That setRecord answers not-manager for a name another address owns, no-resolver for a name with none, and goes on to the sheet for a name the main address was only approved to manage
+  Why here:  The unit tests use a fake chain where the resolver says who may change a record. Only the real registry, the real resolvers and a wrapped name show that the resolver's own check, simulated from the account, tells an owner, a wrapped owner and an approved account from a stranger
+  Setup:     The setup of PT-S11-22-1; a well-known name owned by someone else; a name the tester owns whose resolver is unset; a name owned by a second address of the tester, approved for the main address with setApprovalForAll on the registry; a wrapped name the main address owns
+  Steps:     1. Call setRecord for the name someone else owns. 2. Call it for the name with no resolver. 3. Call it for the approved name and press Reject. 4. Call it for the wrapped name and press Reject
+  Expected:  Step 1: not-manager, no sheet. Step 2: no-resolver, no sheet. Steps 3 and 4: a sheet, and declined after Reject. The wallet's signing log has no entry for steps 1 and 2
+  Failure:   A sheet at step 1 or 2. not-manager at step 3 or 4: the check does not see an approved or wrapped owner. A name judged as managed that the main address cannot change
+  Evidence:  The four answers and the wallet's signing log, on each system
+  Status:    open
+````
+
+````
+PT-S11-22-3  A resolver the browser cannot judge is unavailable in words, and nothing is signed
+  Added:     2026-11-07, S11-22, branch wip/int-S11-22
+  Check:     That a name whose resolver answers the simulated change in a way the browser cannot read as a yes or a no, such as an offchain or proxy resolver, ends unavailable with one of the three fixed sentences, with no sheet and nothing signed
+  Why here:  The fixture chain has one such resolver, which refuses on purpose. Only resolvers in use show which of them the check cannot judge, and that the sentence a person reads names the cause
+  Setup:     The setup of PT-S11-22-1; a name the tester owns whose resolver is an offchain (CCIP-Read) resolver, and a name whose resolver is an old resolver without setContenthash
+  Steps:     1. Call setRecord for each name. 2. Read the error's message
+  Expected:  Each call ends unavailable, with a sentence that says the browser cannot tell whether the account may change this name, and no sheet
+  Failure:   A sheet for a resolver the browser did not judge. A different message, or one that holds the resolver's address or the name
+  Evidence:  The two errors, on each system
+  Status:    open
+````
+
+````
+PT-S11-22-4  The bug report counts how name changes ended and holds no name, address, value or hash, on every system
+  Added:     2026-11-07, S11-22, branch wip/int-S11-22
+  Check:     That after PT-S11-22-1 to PT-S11-22-3 the preview of orivon://report shows, under browser.nameChanges, a count for each way a change ended, and that the saved report holds neither the names, the addresses nor the transaction's hash
+  Why here:  The unit tests check the counters and the report's fixed shape; only a saved report from a session that changed a real name shows the counts agreeing with what the person did, and that nothing a page asked leaves in the file
+  Setup:     The session of PT-S11-22-3, still open, after the steps of PT-S11-22-1, PT-S11-22-2 and PT-S11-22-3, each run once
+  Steps:     1. Open orivon://report in the same window, type a description and read the preview. 2. Save the report and search the file for each name used, the IPNS name, the resolver's address and the transaction's hash
+  Expected:  Step 1: seen 1, declined 3 (step 2 of PT-S11-22-1 and steps 3 and 4 of PT-S11-22-2), not-manager 1, no-resolver 1 and unjudged 2, and every other count 0 on a session that did nothing else. Step 2: none of them is in the file
+  Failure:   A count that does not match what was done: an ending the counter does not see. A name, an address or a hash in the file: the report carries what a page asked, which it must not
+  Evidence:  The preview's nameChanges block and the search's output, on each system
+  Status:    open
+````

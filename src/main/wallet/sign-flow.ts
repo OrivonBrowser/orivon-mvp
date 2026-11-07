@@ -3,9 +3,10 @@
 // let the Account use the key and write that it did. The facts and the rating are read from the bytes the Account will
 // hash and from nothing a Crypto or a page said. Nothing is signed for an answer that came after the call ended.
 import { fail } from '../../broker/errors.js'
-import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
+import { NAMES_PRINCIPAL, PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { AccountRefusal, CipherRequest, CipherResult, SignRequest } from '../../wallet/account.js'
 import type { BtcDecoderContext } from '../../wallet/btc/btc-decoder.js'
+import type { EthDecoderContext } from '../../wallet/eth/eth-decoder.js'
 import { screenPayload } from '../../wallet/policy/sign-screening.js'
 import type { SigningLogEntry } from '../../wallet/signing-log-entry.js'
 import { riskLevelOf } from '../consent/risk-scale.js'
@@ -56,6 +57,8 @@ export interface SignJob extends Common {
   readonly style: FactsStyle
   /** What only the wallet knows about a Bitcoin payment. */
   readonly btc?: BtcDecoderContext
+  /** What only the wallet knows about an Ethereum request: the name a resolver call changes. */
+  readonly eth?: EthDecoderContext
   /** The facts shown when the code's decoder gives none, in place of the wallet's own: a code the wallet does not read at all words its own refusal to. */
   readonly unreadable?: ConfirmFacts
   /** Words that came with the request and are no part of its bytes (a payment link's label), drawn after the facts as the request's own. */
@@ -104,7 +107,7 @@ async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<T> {
   const end = (): void => { sheet.finish() }
   context.signal.addEventListener('abort', end, { once: true })
   const record = (outcome: SigningLogEntry['outcome']): void => {
-    deps.log.append({ ...work.entry, at: deps.now(), principal: session.principal === PAYMENTS_PRINCIPAL ? session.root : session.principal, accountEntryId: session.address.accountEntryId, accountId: session.address.accountId, outcome })
+    deps.log.append({ ...work.entry, at: deps.now(), principal: session.principal === PAYMENTS_PRINCIPAL || session.principal === NAMES_PRINCIPAL ? session.root : session.principal, accountEntryId: session.address.accountEntryId, accountId: session.address.accountId, outcome })
   }
   try {
     const answer = await sheet.answer
@@ -159,7 +162,7 @@ async function frame (deps: SignFlowDeps, common: Common, facts: ConfirmFacts, r
 /** The signature of a prepared request, once the person confirmed it. */
 export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise<Uint8Array> {
   const { session, context, request } = job
-  const outcome = await deps.decode(job.code, request.payload, job.btc)
+  const outcome = await deps.decode(job.code, request.payload, job.btc, job.eth)
   mustBeWanted(context)
   const screening = screenPayload({ payloadType: request.payloadType, payload: request.payload, origin: originOf(session.principal), ...(job.btc === undefined ? {} : { btc: job.btc }) })
   const read = outcome.ok ? withWarnings(factsFromLine(outcome.facts, job.style), screening.warnings) : job.unreadable ?? UNREADABLE_FACTS

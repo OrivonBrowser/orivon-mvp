@@ -1,6 +1,6 @@
 # `src/main/announce/`: announcing a kept folder, and naming it
 
-**What lives here.** `provide`, `unprovide`, `published`, `keyCreate` and `namePublish` of `IPFS_0_2`'s `publish` and `address` groups (groups
+**What lives here.** `provide`, `unprovide`, `published`, `addresses`, `keyCreate` and `namePublish` of `IPFS_0_2`'s `publish` and `address` groups (groups
 only the browser answers: `../standards/builtin-providers/ipfs-announce.ts` is a core provider, so no installed integration is asked for
 them). A folder a site kept on this computer is announced to the IPFS network from this computer, and a name the site made points at it.
 Announcing cannot be taken back, so the order of the checks is the design, and a step that says no ends the call with nothing announced.
@@ -51,7 +51,9 @@ node under the caller's key scope, the same key every time for a label. `publish
 is announced or named, whether a relay is set and whether the node can be reached by peers, and for each folder what the pinning service holds of it
 (`pin`: none, queued, pinning, pinned, failed or unknown, with a reason in words), read at most once every few seconds per folder and never naming the
 service. `namePublish` does not ask the service and its sheet promises no copy. `unprovide` asks the service to let go of a folder only when the node
-confirmed this caller announced it, so a page cannot make the service drop a content id it never announced.
+confirmed this caller announced it, so a page cannot make the service drop a content id it never announced. `addresses()` is for the browser's own
+use, never a page's: the `ipns://` of each key the caller made and the `ipfs://` of each folder it announced, so a change of where a name
+points can say whether the new value was published here (`../names/`); it is not counted in the report.
 
 ## Where the keys are
 

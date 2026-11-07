@@ -520,6 +520,33 @@ describe('published', () => {
   })
 })
 
+describe('addresses', () => {
+  it('lists the ipns name of each key the caller made and the ipfs address of each folder it announced, and no one else\'s', async () => {
+    const { announcer, state } = setup()
+    state.pins[SITE] = [CID, OTHER]
+    state.provided[SITE] = [{ cid: CID, announced: 1_700_000_000_000 }, { cid: OTHER, announced: null }]
+    state.keys[SITE] = [{ label: 'site', name: NAME, cid: null, sequence: null, published: null }]
+    state.keys[OTHER_SITE] = [{ label: 'other', name: 'k51qzi5uqu5dh1111111111111111111111111111111111111111111', cid: null, sequence: null, published: null }]
+    expect(await announcer.addresses(callOf())).toEqual([`ipns://${NAME}`, `ipfs://${CID}`, `ipfs://${OTHER}`])
+  })
+
+  it('does not list a folder that is kept but not announced, and asks the node nothing about announcing while no relay is set', async () => {
+    const { announcer, state, sent } = setup()
+    state.pins[SITE] = [CID]
+    expect(await announcer.addresses(callOf())).toEqual([`ipns://${NAME}`])
+    const without = setup({ relay: false })
+    expect(await without.announcer.addresses(callOf())).toEqual([`ipns://${NAME}`])
+    expect(without.sent.map((item) => item.op.op)).toEqual(['keys'])
+    expect(sent.map((item) => item.op.op)).toEqual(['keys', 'provided'])
+  })
+
+  it('answers unavailable when the node cannot say', async () => {
+    const { announcer, state } = setup()
+    state.nodeFailure = 'unavailable'
+    expect((await rejection(announcer.addresses(callOf()))).code).toBe('unavailable')
+  })
+})
+
 describe('keyCreate', () => {
   it('makes a key under the label and answers its name', async () => {
     const { announcer } = setup()
