@@ -135,8 +135,8 @@ let routesOf: () => RouteService | undefined = () => undefined
  */
 export function tunnelDefaultChanged (): void {
   idleHost()
-  // Also when the host was not running: a node started for an earlier ask keeps dialling until it is stopped.
-  for (const node of NODES.values()) node.verifierIdle()
+  // Also when the host was not running: a node started for an earlier ask keeps dialling until it is stopped, and a held node too: it starts again on the other path.
+  for (const node of NODES.values()) node.recycle()
   changed()
 }
 
@@ -195,7 +195,8 @@ export function loadOrderChanged (): void {
 export function ipfsSettingsChanged (setting: 'source' | 'lookupService' | 'relay'): void {
   // The node's controller reads its switch again: a node that must not run is stopped and says why, as the Swarm node does.
   if (setting === 'source') ipfsNode.reconsider()
-  ipfsNode.verifierIdle()
+  // Even a node held for what it publishes stops, and starts again with the new arguments.
+  ipfsNode.recycle()
   if (setting === 'source') idleHost()
   // A running host asks a name service for an IPNS record only while the lookup service is allowed.
   else if (setting === 'lookupService') supervisor?.send({ type: 'ipfs-lookup', allowed: ipfsLookupServiceChoice() })

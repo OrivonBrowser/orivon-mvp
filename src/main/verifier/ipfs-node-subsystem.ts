@@ -98,6 +98,11 @@ export function ipfsPublishRelaySet (): boolean {
   return Object.keys(relayOptions(publishRelay())).length > 0
 }
 
+/** Holds the node running while something is published from it, or releases it (see `LocalNodeController.hold`). Starts nothing. */
+export function holdIpfsNode (on: boolean): void {
+  ipfsNode.hold(on)
+}
+
 /** The node's trustless-gateway endpoint the IPFS protocol reads from. */
 export function ipfsNodeEndpoint (): string {
   return ipfsNode.endpoint()
