@@ -11,6 +11,8 @@ import { isPublicUnicast } from '../../broker/policy/address.js'
 export const MAX_RELAY_ADDRESS = 300
 /** The option the person's relay reaches the node's kind by: empty or absent means no relay, so the node does not publish. */
 export const RELAY_OPTION = 'publishRelay'
+/** The option that says the person switched announcing off: the node then starts without `--publish`, whatever relay is set. Absent means on. */
+export const KEEP_ANNOUNCED_OPTION = 'keepAnnounced'
 
 const IDENTITY = 0x00
 const SHA2_256 = 0x12
@@ -68,4 +70,9 @@ export function isEmptyOrRelayAddress (text: string): boolean {
 /** The option for `relay`, or none when it is empty or not an address: a setting edited by hand never reaches the node's arguments unchecked. */
 export function relayOptions (relay: string): Readonly<Record<string, string>> {
   return relay !== '' && relayAddressProblem(relay) === undefined ? { [RELAY_OPTION]: relay } : {}
+}
+
+/** The option for the person's switch for keeping published sites announced: nothing while it is on, and the word that stops the node's publishing while it is off. */
+export function keepAnnouncedOptions (on: boolean): Readonly<Record<string, string>> {
+  return on ? {} : { [KEEP_ANNOUNCED_OPTION]: '0' }
 }

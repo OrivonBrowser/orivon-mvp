@@ -42,13 +42,34 @@ pin and answers `unavailable` when the running node does not advertise it ([`../
 directly is reached through the relay the person chose, and with none set nothing is announced and a site that asks is told `unavailable`.
 [`relay.ts`](relay.ts) checks the address by the node's own rules plus the host's (a public address, over TCP), because a node that refuses its
 arguments does not start and so does not read either. `nodeArguments` passes `--publish --relay <address>` only when the node advertises
-`publish` among its features and the setting holds a valid address (`publishRelayOf` in [`config.ts`](config.ts)); a build without it
-is started as before. The pinned build does not declare `publish` yet, so in this build a site's announce is answered `unavailable` until a node that does is pinned (provisional: the manifest line is the change that turns it on). The verifier host reads `x-orivon-node-features` for `provide` and `ipns` before each announce or name and answers
+`publish` and `sealed-keys` among its features and the setting holds a valid address (`publishRelayOf` in [`config.ts`](config.ts)); a build without both
+is started as before, because a build that does not seal would keep the keys in plain. The pinned build does not declare them yet, so in this build a site's announce is answered `unavailable` until a node that does is pinned (provisional: the manifest line is the change that turns it on). The verifier host reads `x-orivon-node-features` for `provide` (a root), and for `ipns` and `sealed-keys` (a key) before each announce or name and answers
 `unavailable` when the running node lacks it ([`../verifier-host/ipfs-publish.ts`](../verifier-host/ipfs-publish.ts)). The node announces
 a root and the blocks under it (`/orivon/provide/<cid>`), stops announcing one, lists what a partition announces (`/orivon/provided`), makes
-and lists a partition's IPNS keys (`/orivon/ipns/keys`) and signs and publishes a record (`/orivon/ipns/publish`), each in one site's
-partition: a root or key of another site is refused as one never made. Announcing is the browser's own act, taken after a check and a yes
+and lists a site's IPNS keys (`/orivon/ipns/keys`) and signs and publishes a record (`/orivon/ipns/publish`): a root is checked in one site's
+partition and a key in the site's key scope (below), and a root or key of another site is refused as one never made.
+
+**A publishing node's keys are sealed, kept apart from the cache, and in a scope that clearing the cache does not change.** The node keeps its
+IPNS keys and its own identity in `keys.db` beside `blocks.db`, each sealed under a secret main hands it at the start as `--key-secret <hex>` (32 to 128
+hexadecimal characters; `KEY_SECRET` in [`config.ts`](config.ts)), or as `--keys-in-memory` when the secret would live for this run only: a node that publishes
+takes exactly one of the two. `nodeArguments` chooses by `LocalNodeConfig.secret.kept`, which main sets from the credential vault
+([`../../main/verifier/ipfs-node-subsystem.ts`](../../main/verifier/ipfs-node-subsystem.ts), `ipfs-node-key-launch.ts`); the secret reaches the arguments of
+this start and nowhere else, and main asks the secret store only for a start that publishes. The key routes need a second header, `x-orivon-keys`
+(`KEYS_HEADER`): a scope of 1 to 128 characters of `[A-Za-z0-9_-]` that the verifier host makes from the unhashed name of the site's partition at
+generation 0 and a salt of its own ([`../verifier-host/partition-key.ts`](../verifier-host/partition-key.ts) `keyScopeOf`), because the partition's key changes with every clear
+of cached data and every Delete. The key file's lock directory is removed at each start like the cache's (`prepareDataDir`). A key file the secret does not open is
+left as it is and every key route answers `503 {"error":"keys-locked"}`; `GET /orivon/publishing` says `sealed`, `memory` or `locked`, with counts of what the
+node holds and of its republishes, and no key, content id or name. Clearing cached data deletes `blocks.db` and its side files and no file of the keys
+(`IPFS_NODE_KEPT` in `ipfs-node-subsystem.ts`). Announcing is the browser's own act, taken after a check and a yes
 that no page can skip, so the routes are reached only through [`src/main/announce/`](../../main/announce/README.md).
+
+**A node that publishes is held running, and the person's switch for it is an option.** Records the node announced are held by other peers for 48 hours at most,
+so the node renews them only while it runs: a root is announced again every 12 hours and a name's record every 4. The main process holds the node running for as long as
+the node says it keeps a published root or name ([`../../main/announce/`](../../main/announce/README.md), `publishing-hold.ts`), which costs about 180 MiB received a day for one
+published site, nearly all of it the hourly refresh of the routing table. `web3.ipfsKeepAnnounced` reaches the kind as the option `keepAnnounced` (`keepAnnouncedOptions` in
+[`relay.ts`](relay.ts)), present as `0` only when the person turned it off: `publishRelayOf` then answers no relay, so the node is started without `--publish`, `--relay` and a key
+argument, and main does not ask the secret store. Nothing is deleted by it: `keys.db`, the pins and the announce records stay, and the next start with the option absent
+announces and renews them again.
 
 **A folder comes in as one CAR, and the node keeps it only if it is the whole DAG.** When a site imports a folder (`IPFS_0_2`
 `importBegin`, `importChunk` and `importEnd`), main keeps the chunks until every declared byte is here, checks that the header names one root
@@ -101,7 +122,7 @@ to count, so there is nothing to wait for beyond that.
 **What it opens.** Outbound TCP only (peers, a relay a provider's record names, the lookup services, HTTP providers, DNS-over-HTTPS, and the two resolvers above),
 one TCP listener on its loopback address, no UDP in this build (WASI has no QUIC, and its own resolver speaks TCP), and in its
 data directory only `blocks.db` with its
-`-wal` and `-shm` files (SQLite, the block store capped inside the node: 1 GiB for a node that can pin, which is the one Orivon ships, and the node's 256 MiB default otherwise). Its own bounds on connections: at most 64
+`-wal` and `-shm` files (SQLite, the block store capped inside the node: 1 GiB for a node that can pin, which is the one Orivon ships, and the node's 256 MiB default otherwise), and `keys.db` with its journal when it publishes. Its own bounds on connections: at most 64
 connections and 32 dials in progress for each lookup's walk, up to 16 connections to the providers it fetches from and 8
 HTTP provider reads at once. Every lookup walks on a swarm of its own, so the 300 sockets that `MAX_SOCKETS` allows the node
 are what bounds all of them together. The rules in [`../local-node/node-net.ts`](../local-node/node-net.ts) suffice as they are. SQLite also locks the database with a directory
@@ -114,7 +135,7 @@ process only after the last has exited.
 holds. The node keeps its blocks, hot cache and in-flight fetches by (partition, CID), so its database holds no
 origin in plain text, and one site's reads are never another's hits. A read with no header is served from the
 network and kept nowhere. Clearing cached data or all history stops the node, deletes `blocks.db`, its journal,
-`-wal` and `-shm`, and replaces the salt. The verifier host keys the Swarm chunks it keeps on disk by the same salt
+`-wal` and `-shm` (never `keys.db`), and replaces the salt. The verifier host keys the Swarm chunks it keeps on disk by the same salt
 ([`../verifier-host/swarm-chunk-database.ts`](../verifier-host/swarm-chunk-database.ts)), so replacing it forgets those too.
 
 **Residual.** The API is a loopback HTTP server, but main cancels every request from any page to its port
