@@ -96,7 +96,7 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
       return true
     } catch (error) {
       if (wasWrittenDown(error)) {
-        console.warn(`[orivon] clearing ${name} was written down to be made later:`, error)
+        console.warn(`[orivon] clearing ${name} was written down to be made later: ${(error as Error).message}`)
         owed.push(owedName)
         return true
       }

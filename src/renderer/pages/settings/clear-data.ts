@@ -42,9 +42,9 @@ const FAILED_WORDS: Readonly<Record<string, string>> = {
 
 /** What was written down to be cleared at the first start that can, by the name the main side gives it. */
 const OWED_WORDS: Readonly<Record<string, string>> = {
-  loadChoices: 'where each site loads from (Orivon could not read the file that holds it)',
-  onTheFly: 'the integrations sites run for themselves (Orivon could not read the file that holds them)',
-  walletConnections: 'which sites are connected to your wallet (Orivon could not read the file that holds them; the addresses they were given are already forgotten)'
+  loadChoices: 'where each site loads from',
+  onTheFly: 'the integrations sites run for themselves',
+  walletConnections: 'which sites are connected to your wallet (the addresses they were given are already forgotten)'
 }
 
 interface Selection {
@@ -59,7 +59,7 @@ interface Selection {
 
 const selection: Selection = { historyChecked: true, range: 'day', siteData: false, cache: false, zoomLevels: false, siteSettings: false, appData: false }
 
-const writtenDown = (names: readonly string[]): string => `Written down to be cleared at the first start that can read their file: ${names.map((name) => OWED_WORDS[name] ?? name).join(', ')}.`
+const writtenDown = (names: readonly string[]): string => `Written down to be cleared at the first start that can read the file that holds them: ${names.map((name) => OWED_WORDS[name] ?? name).join(', ')}.`
 
 export function clearWords (outcome: ClearOutcome | null): string {
   if (outcome === null) return ''

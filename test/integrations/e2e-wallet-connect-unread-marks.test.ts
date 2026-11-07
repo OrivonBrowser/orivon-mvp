@@ -214,7 +214,7 @@ it('says in Settings that a Clear data of site settings was written down, not th
     await settings.waitForFunction(() => /^Cleared\./.test(document.querySelector('.clear-actions p')?.textContent ?? ''))
 
     const said = (await settings.locator('.clear-actions p').textContent()) ?? ''
-    expect(said).toContain('Written down to be cleared at the first start that can read their file')
+    expect(said).toContain('Written down to be cleared at the first start that can read the file that holds them')
     expect(said).toContain('which sites are connected to your wallet')
     expect(said).not.toContain('Could not')
     const owed = JSON.parse(await readFile(join(dir, 'wallet', 'connections-owed.json'), 'utf8')) as { origins: string[] }
