@@ -66,9 +66,19 @@ once in the sidebar however many keys it answers, and moves a row only among the
 
 **The page is drawn from one read of the registry.** The sidebar and the view are drawn together from the same
 snapshot, and a change main announces fetches it again. A redraw replaces the nodes, so two things keep it from taking
-something from the person: a drag holds the redraws that arrive until the drop (`redraw-gate.ts`), and every control
+something from the person: a press on a grip holds the redraws that arrive until the release (`redraw-gate.ts`), and every control
 carries a `data-focus` key, so the keyboard comes back to it. The armed state of a removal or a way back lives in
 `views/two-press.ts`, not in a view, and a redraw that lands while it waits draws it still armed.
+
+**A draw for a change main announced keeps the row elements that change did not touch.** The first Web3 Score answer lands a moment
+after the page opens, and any node, health or setting change can land under a gesture, so the generic list (`views/type-list.ts`)
+keeps the `li` of each row whose words are the same as in the last draw (`rowSignature` in `model.ts`: the row without its mark, its
+group, its place among the rows, whether its Remove is armed, a private window) and moves it into the new list. A mark that changed is
+drawn on the element the row already has (`remark` in `views/row.ts`). A draw for anything else (a place, a command's answer through
+`refresh`, an armed button, `repaint`) has `PageContext.keepRows` false and makes every row again, so a control the person flipped
+shows what the registry holds; so does a row whose type words or controls it itself (`RowParts.words`, `RowParts.control`), for
+those read more than the row. A row whose words did change is made again. A press on a grip holds the redraws from the press
+(`onGrab` of the drag engine), not from the first move that starts the drag.
 
 **The order is the person's, kept by main.** A drop or an Alt+Up / Alt+Down names the place the row should land among the
 rows of its key (`dropIndex` counts it once the row is lifted out) and main renumbers the group; the page waits for the

@@ -38,6 +38,8 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
   let ended = false
   /** What the content shows now, so the view that is left hears of it. */
   let shown: { readonly leave?: () => void, readonly id: string } | null = null
+  /** Whether the next draw makes every row again. Only a draw for a change main announced keeps the rows whose words did not change. */
+  let rebuildRows = true
 
   function addressParts (): [string, string] {
     const url = new URL(addressOfRest(host.rest()), 'orivon://settings')
@@ -51,7 +53,7 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
     return { view: 'type', type: (info ?? (infoFor(null) as TypeInfo)).type, ...(place.extension === undefined ? {} : { extension: place.extension }) }
   }
 
-  function context (): PageContext {
+  function context (keepRows: boolean): PageContext {
     return {
       snapshot: state.snapshot,
       isPrivate: state.isPrivate,
@@ -64,9 +66,10 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
       address: () => addressOfRest(host.rest()),
       openPage: (page, path) => { void state.openPage(page, path) },
       showSection: (section, rest) => { host.showSection(section, rest) },
-      refresh: () => { void reload() },
-      repaint: () => { gate.request(() => { redrawKeepingFocus(root, draw) }) },
+      refresh: () => { rebuildRows = true; void reload() },
+      repaint: () => { rebuildRows = true; gate.request(() => { redrawKeepingFocus(root, draw) }) },
       holdRedraws: () => gate.hold(),
+      keepRows,
       announce: (words) => { live.textContent = words },
       say: (words) => {
         notice.hidden = words === null
@@ -77,7 +80,8 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
 
   function draw (): void {
     if (ended) return
-    const ctx = context()
+    const ctx = context(!rebuildRows)
+    rebuildRows = false
     const current = drawnPlace()
     host.places(placeLinks(SIDEBAR, current, state.snapshot))
     banner.hidden = !state.isPrivate
@@ -122,6 +126,7 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
     host.go(rest)
     place = placeNow()
     notice.hidden = true
+    rebuildRows = true
     draw()
     host.scrollToTop()
   }
@@ -132,7 +137,7 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
     const resolved = placeFor(...addressParts())
     place = resolved.place
     if (resolved.canonical !== null) host.replace(restOfAddress(resolved.canonical) ?? '')
-    onArmChange(() => { gate.request(() => { redrawKeepingFocus(root, draw) }) })
+    onArmChange(() => { rebuildRows = true; gate.request(() => { redrawKeepingFocus(root, draw) }) })
     draw()
     state.onChange(() => { void reload() })
   }
@@ -141,6 +146,7 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
   const stopHearing = host.onRest(() => {
     place = placeNow()
     notice.hidden = true
+    rebuildRows = true
     draw()
   })
 

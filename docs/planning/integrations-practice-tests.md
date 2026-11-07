@@ -7251,3 +7251,17 @@ PT-FX-96-8  A rule this build cannot read is replaced only when the person answe
   Evidence:  Screenshots of the page in step 1, the question in step 2 and the page in step 5 on each system, and the byte comparison of the file with its copy after step 3
   Status:    open
 ````
+### IXF-24 The Integrations list keeps its rows while nothing about them changed, so a drag is never cut by a redraw
+
+````
+PT-IXF-24-1  A press on a grip and the drag that follows it are not cut by the answers that land just after Integrations opens, or by a change from elsewhere, on Windows and macOS
+  Added:     2026-11-07, IXF-24, branch wip/int-IXF-24
+  Check:     That a row pressed by its grip a moment after Integrations opens, and held for three seconds before it moves, still follows the pointer and lands where it is dropped, that a change made elsewhere in that time (a switch turned in another window) shows once the pointer is released, and that the mark beside each row changes its words in place
+  Why here:  The end-to-end specs press the grip with a synthetic pointer, with no Web3 Score provider chosen and in a window nobody looks at. Only a real window and a real mouse or trackpad, on both systems, show that the first answers do not take the row from under the press, and that the mark's tooltip changes without the row blinking
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile (no Web3 Score provider chosen) and a second window open on the same profile
+  Steps:     1. Quit and start the browser. 2. Open Settings, Integrations at once and, as soon as the Network nodes list shows, press the grip of the second row of a group with more than one row, and hold it without moving for three seconds. 3. In the second window, turn off a row of the same list. 4. Move the held row above the first one and release. 5. Read the list. 6. Hover the mark beside a row and read its tooltip. 7. Repeat steps 1, 2 and 4 five times
+  Expected:  Step 2: the row stays under the pointer and does not blink. Step 3: the held list does not change. Step 4: the row follows the pointer and lands first. Step 5: the row turned off in the second window reads off, and the order is the one dropped. Step 6: the tooltip reads that no Web3 Score provider is chosen (not that the providers are still being asked). Step 7: the same each time
+  Failure:   A row that does not follow the pointer after the three seconds, or that lands where it was not dropped: a draw replaced it under the press. A change from the second window shown at step 3: the redraws are not held from the press. A tooltip that still reads that the providers are being asked: the mark was not drawn again
+  Evidence:  A screen recording of steps 2 to 5 on each system, and a screenshot of the tooltip of step 6
+  Status:    open
+````
