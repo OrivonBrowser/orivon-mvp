@@ -45,6 +45,8 @@ export interface PageUse {
   readonly optional: boolean
   readonly via: UseVia
   readonly answered: boolean
+  /** Nothing answers it and the row does without now, because another family of its uses is answered whole. */
+  readonly spared?: true
   /** The name of a row chosen for this one alone that the router passes over now, so the browser-wide order answers. */
   readonly notAnswering?: string
 }
@@ -294,6 +296,7 @@ export function pageList (
       optional: fact.optional,
       via: fact.via,
       answered: fact.answered,
+      ...(fact.spared ? { spared: true as const } : {}),
       ...(fact.notAnswering === undefined ? {} : { notAnswering: fact.notAnswering.name })
     }))
     return {
