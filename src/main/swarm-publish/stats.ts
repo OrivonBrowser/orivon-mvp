@@ -15,7 +15,7 @@ export const FEED_OUTCOMES = ['done', 'again', 'failed', 'no-batch', 'invalid', 
 export type FeedOutcome = typeof FEED_OUTCOMES[number]
 export const VERDICT_KINDS = ['ok', 'exclude', 'ask-agent', 'dismissed', 'unscanned'] as const
 export type SwarmVerdict = typeof VERDICT_KINDS[number]
-export const SHEET_ANSWERS = ['asked', 'publish', 'not-now', 'remembered', 'given-by-scan', 'switched-off', 'previewed', 'notice'] as const
+export const SHEET_ANSWERS = ['asked', 'publish', 'not-now', 'remembered', 'switched-off', 'previewed', 'notice'] as const
 export type SwarmSheetAnswer = typeof SHEET_ANSWERS[number]
 /** Where a feed key stood when it was made or read: sealed by the secret store, held for this run only, or a record this version cannot read. */
 export const KEY_STANDING = ['sealed', 'session', 'unreadable'] as const
