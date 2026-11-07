@@ -5,7 +5,8 @@
 import type { FailureKind } from './pin-wire.js'
 
 export type KeepOutcome = 'asked' | 'already-held' | 'different-content' | 'no-service' | FailureKind
-export type ReleaseOutcome = 'released' | 'nothing-held' | 'no-service' | FailureKind
+/** `kept-for-another`: every folder asked about is still kept or announced by another site, so the service was asked nothing. `unchecked`: whether another site keeps them could not be told, so the service was asked nothing. */
+export type ReleaseOutcome = 'released' | 'nothing-held' | 'no-service' | 'kept-for-another' | 'unchecked' | FailureKind
 export type PinState = 'none' | 'queued' | 'pinning' | 'pinned' | 'failed' | 'unknown'
 export type SetupOutcome = 'kept' | 'forgotten' | 'bad-address' | 'bad-token' | 'bad-gateway' | 'not-kept' | FailureKind
 
@@ -20,7 +21,7 @@ export interface PinningReading {
 
 const KINDS: readonly FailureKind[] = ['token', 'funds', 'refused', 'rate', 'server', 'network', 'timeout', 'shape', 'redirect']
 const KEEP: readonly KeepOutcome[] = ['asked', 'already-held', 'different-content', 'no-service', ...KINDS]
-const RELEASE: readonly ReleaseOutcome[] = ['released', 'nothing-held', 'no-service', ...KINDS]
+const RELEASE: readonly ReleaseOutcome[] = ['released', 'nothing-held', 'no-service', 'kept-for-another', 'unchecked', ...KINDS]
 const STATES: readonly PinState[] = ['none', 'queued', 'pinning', 'pinned', 'failed', 'unknown']
 const SETUP: readonly SetupOutcome[] = ['kept', 'forgotten', 'bad-address', 'bad-token', 'bad-gateway', 'not-kept', ...KINDS]
 
@@ -42,6 +43,12 @@ export class PinningStats {
   released (outcome: ReleaseOutcome): void {
     this.#releases[outcome] += 1
     this.log(`[ipfs-pinning] release: ${outcome}`)
+  }
+
+  /** `count` folders were left at the service because another site still keeps or announces them: a number, never which. */
+  keptForAnother (count: number): void {
+    this.#releases['kept-for-another'] += count
+    this.log('[ipfs-pinning] release: kept-for-another')
   }
 
   /** One folder read as `state`; not logged, since a page may ask for the list often. */

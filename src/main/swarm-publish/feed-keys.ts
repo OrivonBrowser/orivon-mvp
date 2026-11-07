@@ -77,6 +77,8 @@ export interface FeedKeys {
   setManifest: (caller: string, label: string, manifest: string) => Promise<boolean>
   /** How many keys of `caller` are kept, readable or not. */
   count: (caller: string) => Promise<number>
+  /** The references of the feed manifests `caller` made, for each key this version can read; a feed whose manifest is not posted yet is left out. */
+  manifests: (caller: string) => Promise<readonly string[]>
   /** Removes every key of `caller`. Rejects if any could not be removed, after trying every one. */
   dropCaller: (caller: string) => Promise<number>
   /** Whether a key made now outlives this run. */
@@ -145,6 +147,16 @@ export function createFeedKeys (vault: FeedVault): FeedKeys {
     async count (caller) {
       const prefix = callerPrefix(caller)
       return vault.ids().filter((id) => id.startsWith(prefix)).length
+    },
+
+    async manifests (caller) {
+      const prefix = callerPrefix(caller)
+      const found: string[] = []
+      for (const id of vault.ids().filter((one) => one.startsWith(prefix))) {
+        const { found: read1 } = await read(id)
+        if (read1.state === 'ok' && read1.record.manifest !== undefined) found.push(read1.record.manifest)
+      }
+      return found
     },
 
     async dropCaller (caller) {

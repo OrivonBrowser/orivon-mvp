@@ -48,13 +48,15 @@ describe('asking the service after the announce', () => {
 })
 
 describe('letting go when the page stops announcing', () => {
-  it('asks the service to release the folder, and a throw never reaches the caller', async () => {
+  const WHO = { caller: 'site:https://a.example', origin: 'https://a.example', sender: 7 }
+
+  it('asks the service to release the folder for the caller that stopped announcing it, and a throw never reaches the caller', async () => {
     const { pinning, release } = side()
-    await releaseAfterWithdraw(pinning, CID, undefined)
-    expect(release).toHaveBeenCalledWith(CID, undefined)
+    await releaseAfterWithdraw(pinning, CID, WHO, undefined)
+    expect(release).toHaveBeenCalledWith(CID, WHO, undefined)
     const throwing = side({ release: async () => { throw new Error('boom') } })
-    await expect(releaseAfterWithdraw(throwing.pinning, CID, undefined)).resolves.toBeUndefined()
-    await expect(releaseAfterWithdraw(undefined, CID, undefined)).resolves.toBeUndefined()
+    await expect(releaseAfterWithdraw(throwing.pinning, CID, WHO, undefined)).resolves.toBeUndefined()
+    await expect(releaseAfterWithdraw(undefined, CID, WHO, undefined)).resolves.toBeUndefined()
   })
 })
 

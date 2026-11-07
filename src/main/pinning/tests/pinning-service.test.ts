@@ -7,7 +7,7 @@ import { buildDag } from '../../../protocols/ipfs/tests/dag.test-helpers.js'
 import { createFakeKeyring } from '../../passwords/dev-password-storage.js'
 import { createCredentialVault } from '../../standards/model-providers/credential-vault.js'
 import { createPinningConnection } from '../pinning-connection.js'
-import { createPinningService } from '../pinning-service.js'
+import { createPinningService, stillHeldWords } from '../pinning-service.js'
 import { PinningStats } from '../pinning-stats.js'
 
 type Service = Awaited<ReturnType<typeof startFixturePinningService>>
@@ -222,5 +222,84 @@ describe('releasing a folder', () => {
     expect(await pins.release(cid)).toBe('token')
     service.behave('normal')
     expect(service.held()).toHaveLength(1)
+  })
+})
+
+describe('releasing a folder that another caller still keeps', () => {
+  /** Reads the cids the fixture service holds, in order. */
+  const heldCids = (): string[] => service.held().map((pin) => pin.cid)
+
+  it('asks the service nothing, keeps the copy, and counts the folder as kept for another', async () => {
+    const pins = await connect({ polls: 0 })
+    const { cid } = await announced()
+    await pins.keep(cid, [])
+    service.requests.length = 0
+    expect(await pins.releaseMany([cid], undefined, async () => new Set([cid]))).toBe('kept-for-another')
+    expect(await pins.release(cid, undefined, async () => new Set([cid]))).toBe('kept-for-another')
+    expect(service.requests).toEqual([])
+    expect(heldCids()).toEqual([cid])
+    expect(stats.reading().releases).toMatchObject({ 'kept-for-another': 2, released: 0 })
+    expect(lines.filter((line) => line.startsWith('[ipfs-pinning] release:'))).toEqual(['[ipfs-pinning] release: kept-for-another', '[ipfs-pinning] release: kept-for-another'])
+    expect(lines.join('\n')).not.toContain(cid)
+  })
+
+  it('lets go of the folders no other caller keeps and leaves the one another does, in one round', async () => {
+    const pins = await connect({ polls: 0 })
+    const shared = await announced({ 's.txt': 'shared' })
+    const mine = await announced({ 'm.txt': 'mine' })
+    await pins.keep(shared.cid, [])
+    await pins.keep(mine.cid, [])
+    service.requests.length = 0
+    expect(await pins.releaseMany([shared.cid, mine.cid], undefined, async () => new Set([shared.cid]))).toBe('released')
+    expect(heldCids()).toEqual([shared.cid])
+    expect(service.requests.filter((request) => request.method === 'GET')).toHaveLength(1)
+    expect(stats.reading().releases).toMatchObject({ 'kept-for-another': 1, released: 1 })
+  })
+
+  it('lets go of a folder once the other caller no longer keeps it', async () => {
+    const pins = await connect({ polls: 0 })
+    const { cid } = await announced()
+    await pins.keep(cid, [])
+    let others = new Set([cid])
+    expect(await pins.release(cid, undefined, async () => others)).toBe('kept-for-another')
+    others = new Set()
+    expect(await pins.release(cid, undefined, async () => others)).toBe('released')
+    expect(heldCids()).toEqual([])
+  })
+
+  it('is asked about the folders it was given and no others, and takes no spare for a folder it was not asked to release', async () => {
+    const pins = await connect({ polls: 0 })
+    const one = await announced({ 'a.txt': 'one' })
+    const two = await announced({ 'b.txt': 'two' })
+    await pins.keep(one.cid, [])
+    await pins.keep(two.cid, [])
+    const asked: string[][] = []
+    expect(await pins.release(one.cid, undefined, async (cids) => { asked.push([...cids]); return new Set([two.cid]) })).toBe('released')
+    expect(asked).toEqual([[one.cid]])
+    expect(heldCids()).toEqual([two.cid])
+    expect(stats.reading().releases).toMatchObject({ 'kept-for-another': 0 })
+  })
+
+  it('keeps every copy, asks the service nothing and says it may still hold one, when it cannot be told whether another caller keeps the folder', async () => {
+    const pins = await connect({ polls: 0 })
+    const { cid } = await announced()
+    await pins.keep(cid, [])
+    service.requests.length = 0
+    expect(await pins.release(cid, undefined, async () => undefined)).toBe('unchecked')
+    expect(await pins.release(cid, undefined, async () => { throw new Error('the node did not answer') })).toBe('unchecked')
+    expect(service.requests).toEqual([])
+    expect(heldCids()).toEqual([cid])
+    expect(stats.reading().releases).toMatchObject({ unchecked: 2 })
+    expect(stillHeldWords('unchecked')).toMatch(/may still hold a copy/)
+    expect(stillHeldWords('kept-for-another')).toBeUndefined()
+  })
+
+  it('asks no one whether another caller keeps a folder when no service is set', async () => {
+    service = await startFixturePinningService({ network })
+    const connection = createPinningConnection({ vault: createCredentialVault({ path: join(mkdtempSync(join(tmpdir(), 'orivon-pinning-')), 'c.json'), storage: createFakeKeyring() }) })
+    const pins = createPinningService({ connection, fetchFor: () => fetch, stats, now: () => Date.now(), cacheMs: 0 })
+    let asked = 0
+    expect(await pins.release('bafy', undefined, async () => { asked += 1; return new Set() })).toBe('no-service')
+    expect(asked).toBe(0)
   })
 })

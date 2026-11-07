@@ -10,7 +10,7 @@ export type AnnounceOutcome = VerdictKind | 'declined' | ThrownOutcome
 export type WithdrawOutcome = 'withdrawn' | 'not-announced' | ThrownOutcome
 export type KeyOutcome = 'made' | ThrownOutcome
 export type ListOutcome = 'listed' | ThrownOutcome
-export type SheetAnswer = 'asked' | 'publish' | 'not-now' | 'remembered' | 'given-by-scan' | 'switched-off' | 'previewed'
+export type SheetAnswer = 'asked' | 'publish' | 'not-now' | 'remembered' | 'switched-off' | 'previewed'
 
 export interface AnnouncingReading {
   /** Whether the person has set a relay the node can publish through, as of the report. */
@@ -32,7 +32,7 @@ const ANNOUNCE: readonly AnnounceOutcome[] = [...VERDICT, 'declined', ...THROWN]
 const WITHDRAW: readonly WithdrawOutcome[] = ['withdrawn', 'not-announced', ...THROWN]
 const KEY: readonly KeyOutcome[] = ['made', ...THROWN]
 const LIST: readonly ListOutcome[] = ['listed', ...THROWN]
-const SHEET: readonly SheetAnswer[] = ['asked', 'publish', 'not-now', 'remembered', 'given-by-scan', 'switched-off', 'previewed']
+const SHEET: readonly SheetAnswer[] = ['asked', 'publish', 'not-now', 'remembered', 'switched-off', 'previewed']
 
 export class AnnounceStats {
   readonly #announces = zero(ANNOUNCE)

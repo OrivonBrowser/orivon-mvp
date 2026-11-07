@@ -332,14 +332,50 @@ describe('provide: the person\'s yes', () => {
     expect(asked).toHaveLength(2)
   })
 
-  it('takes Publish anyway on the scan sheet as the yes, and shows no second sheet', async () => {
-    const { announcer, state, asked, sent, stats } = setup()
+  it('does not take Publish anyway on the scan sheet for the yes: the announce sheet follows it, and the node is asked only after the person publishes on it', async () => {
+    const { announcer, state, asked, events, stats } = setup()
     state.verdict = PUBLISH_ANYWAY
     expect(await announcer.provide(callOf(), CID)).toMatchObject({ verdict: 'ok' })
-    expect(asked).toEqual([])
-    expect(sent.map(({ op }) => op.op)).toEqual(['provide'])
+    expect(events).toEqual(['pins', 'check', 'ask', 'node:provide'])
+    expect(asked).toHaveLength(1)
+    expect(asked[0]?.title).toBe('Publish this site?')
     expect(announcer.yes.has(SITE, CID)).toBe(true)
-    expect(stats.reading().sheet).toMatchObject({ 'given-by-scan': 1, asked: 0 })
+    expect(stats.reading().sheet).toMatchObject({ asked: 1, publish: 1 })
+    expect(stats.reading().sheet).not.toHaveProperty('given-by-scan')
+  })
+
+  it('announces nothing, and keeps no yes, when the person says Not now to the announce sheet after Publish anyway on the scan sheet', async () => {
+    const { announcer, state, asked, sent, stats } = setup()
+    state.verdict = PUBLISH_ANYWAY
+    state.answer = { response: NOT_NOW, clicked: true }
+    expect(await announcer.provide(callOf(), CID)).toEqual({ verdict: 'declined' })
+    expect(asked).toHaveLength(1)
+    expect(sent).toEqual([])
+    expect(announcer.yes.has(SITE, CID)).toBe(false)
+    expect(announcer.yes.size).toBe(0)
+    expect(stats.reading().announces).toMatchObject({ declined: 1, ok: 0 })
+    expect(stats.reading().sheet).toMatchObject({ asked: 1, 'not-now': 1, publish: 0 })
+  })
+
+  it('announces nothing when the announce sheet is closed without an answer after Publish anyway on the scan sheet', async () => {
+    const { announcer, state, sent } = setup()
+    state.verdict = PUBLISH_ANYWAY
+    state.answer = { response: PUBLISH }
+    expect(await announcer.provide(callOf(), CID)).toEqual({ verdict: 'declined' })
+    expect(sent).toEqual([])
+  })
+
+  it('asks no second time for a folder whose announce yes is kept, or while the sheet is switched off, though the scan was answered with Publish anyway', async () => {
+    const kept = setup()
+    kept.state.verdict = PUBLISH_ANYWAY
+    kept.announcer.yes.remember(SITE, CID)
+    expect(await kept.announcer.provide(callOf(), CID)).toMatchObject({ verdict: 'ok' })
+    expect(kept.asked).toEqual([])
+    const off = setup()
+    off.state.verdict = PUBLISH_ANYWAY
+    off.state.askBefore = false
+    expect(await off.announcer.provide(callOf(), CID)).toMatchObject({ verdict: 'ok' })
+    expect(off.asked).toEqual([])
   })
 
   it('asks no one while the sheet is switched off, and still runs the check first', async () => {
@@ -484,6 +520,33 @@ describe('published', () => {
   })
 })
 
+describe('addresses', () => {
+  it('lists the ipns name of each key the caller made and the ipfs address of each folder it announced, and no one else\'s', async () => {
+    const { announcer, state } = setup()
+    state.pins[SITE] = [CID, OTHER]
+    state.provided[SITE] = [{ cid: CID, announced: 1_700_000_000_000 }, { cid: OTHER, announced: null }]
+    state.keys[SITE] = [{ label: 'site', name: NAME, cid: null, sequence: null, published: null }]
+    state.keys[OTHER_SITE] = [{ label: 'other', name: 'k51qzi5uqu5dh1111111111111111111111111111111111111111111', cid: null, sequence: null, published: null }]
+    expect(await announcer.addresses(callOf())).toEqual([`ipns://${NAME}`, `ipfs://${CID}`, `ipfs://${OTHER}`])
+  })
+
+  it('does not list a folder that is kept but not announced, and asks the node nothing about announcing while no relay is set', async () => {
+    const { announcer, state, sent } = setup()
+    state.pins[SITE] = [CID]
+    expect(await announcer.addresses(callOf())).toEqual([`ipns://${NAME}`])
+    const without = setup({ relay: false })
+    expect(await without.announcer.addresses(callOf())).toEqual([`ipns://${NAME}`])
+    expect(without.sent.map((item) => item.op.op)).toEqual(['keys'])
+    expect(sent.map((item) => item.op.op)).toEqual(['keys', 'provided'])
+  })
+
+  it('answers unavailable when the node cannot say', async () => {
+    const { announcer, state } = setup()
+    state.nodeFailure = 'unavailable'
+    expect((await rejection(announcer.addresses(callOf()))).code).toBe('unavailable')
+  })
+})
+
 describe('keyCreate', () => {
   it('makes a key under the label and answers its name', async () => {
     const { announcer } = setup()
@@ -550,6 +613,18 @@ describe('namePublish: the same order of checks, and only for the caller\'s own 
     const { announcer, events } = setup()
     expect(await announcer.namePublish(callOf(), 'site', CID)).toEqual({ verdict: 'ok', name: NAME, sequence: 1, peers: 2 })
     expect(events).toEqual(['node:keys', 'pins', 'node:provided', 'check', 'ask', 'node:name-publish'])
+  })
+
+  it('asks the announce sheet before naming a folder after Publish anyway on the scan sheet, and names nothing on Not now', async () => {
+    const named = setup()
+    named.state.verdict = PUBLISH_ANYWAY
+    expect(await named.announcer.namePublish(callOf(), 'site', CID)).toMatchObject({ verdict: 'ok' })
+    expect(named.events).toEqual(['node:keys', 'pins', 'node:provided', 'check', 'ask', 'node:name-publish'])
+    const declined = setup()
+    declined.state.verdict = PUBLISH_ANYWAY
+    declined.state.answer = { response: NOT_NOW, clicked: true }
+    expect(await declined.announcer.namePublish(callOf(), 'site', CID)).toEqual({ verdict: 'declined' })
+    expect(declined.sent.some(({ op }) => op.op === 'name-publish')).toBe(false)
   })
 
   it('names a folder that is already announced without scanning or asking again', async () => {
