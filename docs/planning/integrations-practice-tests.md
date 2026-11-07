@@ -7194,3 +7194,56 @@ PT-S11-27-3  The refusals a real plan and a real service give reach a site as th
   Evidence:  The three errors, and the Models page after each step
   Status:    open
 ````
+### S11-11 The AI agent that comes with the browser works a task in steps within a budget, and the person can stop it, pause it and add words to it
+
+````
+PT-S11-11-1  The task card and the controls read plainly, are reachable by keyboard and by screen reader, and fit the narrowest panel, on Windows and macOS
+  Added:     2026-11-07, S11-11, branch wip/int-S11-11
+  Check:     That the card the panel draws for a task (its heading, its steps, the call a step asked for and the tokens used) and the controls Add to the task, Pause, Resume and Stop are legible in light and dark at the side panel's narrowest width and with the system's largest text, that Tab reaches each control in a sensible order with a visible ring, and that a screen reader announces a step as it is taken
+  Why here:  The end-to-end spec and the visual states read the card from the page and compare pixels of one machine, with a scripted model. Only a person with the real fonts, the real text scaling and a screen reader on each system judges that the card is legible, that nothing is cut, and that the reading order makes sense
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, a real AI model added under Integrations, AI agents turned on, the model allowed in the agent's first question, the system's largest text size and its screen reader on
+  Steps:     1. Open the agent's panel, widen nothing, and ask for a long answer, then write words in the box while it streams and press Add to the task. 2. Read the card in light, then in dark. 3. Press Tab from the address bar through the panel while a task is under way, then after it ended. 4. Ask again and press Pause while the answer streams, read the panel, then press Resume. 5. Read the card with the screen reader. 6. Press Stop during a second answer and read the card
+  Expected:  Step 2: a heading that says how many steps were taken, a line of tokens, "Step 1" with the words written and a line "You added" with the person's words, nothing cut at a side, the bar at the card's left edge in a colour that reads as working, then as finished. Step 3: the focus visits Conversations, New, the text box, Add to the task, Pause (Resume when paused) and Stop, each with a visible ring, and Send after the task ended. Step 4: Pause turns into Resume once pressed, the answer under way is finished, and no "Waiting for your AI model" line is shown while it is paused. Step 5: the heading and each step are read in order, and a new step is announced when it is taken. Step 6: the card reads "Stopped after" a number of steps and the words written so far stay, marked as stopped
+  Failure:   A card or a button cut at the narrowest width, or text too faint to read in one scheme: the layout or the colours need work. A control the keyboard cannot reach: the panel is not usable without a mouse. A step the screen reader does not announce: the live region does not hold the card
+  Evidence:  Screenshots of steps 2, 4 and 6 in light and dark on each system, and the screen reader's reading of step 5
+  Status:    open
+````
+
+````
+PT-S11-11-2  With a real model, words added to a task are read at its next step, and Stop ends the request at the provider and keeps the conversation, on Windows and macOS
+  Added:     2026-11-07, S11-11, branch wip/int-S11-11
+  Check:     That words added while a real provider is writing an answer are read after that answer, as a second step, and answered, with the card showing them as the person's; that Stop during an answer ends the request at the provider (its own usage page or a local server's log shows it ended where Stop was pressed) and keeps what was written and the earlier messages; and that the next message is answered normally
+  Why here:  The end-to-end spec uses a scripted model that waits on a timer. Only a real provider shows that the next request carries the added words and the answer before them, in an order the provider accepts, and that a withdrawn stream is closed at the provider
+  Setup:     The profile of PT-S11-11-1 and a real provider that streams, with a way to see its requests (its usage page or a local server's log)
+  Steps:     1. Write "Tell me a story of about eight hundred words about a lighthouse" and send it. 2. While it streams, write "Make the keeper a woman" in the box and press Add to the task. 3. Read the panel until the agent is done. 4. Write "Now a long poem about the sea" and send it, and press Stop after a few lines. 5. Read the panel and the provider's log. 6. Write "Thanks" and send it
+  Expected:  Step 2: the card shows that one of your messages will be read at the next step. Step 3: the story finishes, then a second answer follows that takes the keeper as a woman; the card lists two steps with "You added" between them. Step 5: the poem stops growing at once and reads as stopped, the card says the task was stopped, the story and its second answer are still there, and the provider's log shows the request ended. Step 6: a normal answer
+  Failure:   A second answer that ignores the added words: the steer did not reach the next request. A request the provider rejects after the steer: the order of the messages is not one the provider accepts. A provider that finishes the poem after Stop: the request was not closed. A conversation emptied by Stop: the conversation was not kept
+  Evidence:  Screenshots of steps 3 and 5 and the provider's log lines for the requests, on each system
+  Status:    open
+````
+
+````
+PT-S11-11-3  The tokens a task's card shows equal what the model connection counted for its requests, on Windows and macOS
+  Added:     2026-11-07, S11-11, branch wip/int-S11-11
+  Check:     That the figure on the card of a task of two steps, "N of 100,000 tokens", is the sum of the input and output tokens the connection's own counters give for the same two requests, so the task's count and the browser's meter never disagree
+  Why here:  The end-to-end spec uses a scripted model whose usage is a count of characters. Only a real provider reports real input and output figures, and only the report shows what the router counted for them
+  Setup:     The profile of PT-S11-11-2, with the report's counters for the model connection read before the test
+  Steps:     1. Open orivon://report and note the model connection's calls, inputTokens and outputTokens. 2. In the panel write "Describe a tree in one line" and, while it streams, add "and one line about a rock". 3. Read the card's tokens when the agent is done. 4. Open orivon://report again and read the three counters
+  Expected:  Step 3: a card with two steps and a figure of tokens. Step 4: calls has grown by two, and the sum of the growth of inputTokens and outputTokens is the figure on the card
+  Failure:   A card figure smaller than the growth: a step's usage was not counted, or only its output was. A figure larger than the growth: the card counted something the router did not
+  Evidence:  The three counters before and after, and the card's figure, on each system
+  Status:    open
+````
+
+````
+PT-S11-11-4  A crash or a quit during a task shows the task as stopped when the agent starts again, and nothing asks the model by itself, on Windows and macOS
+  Added:     2026-11-07, S11-11, branch wip/int-S11-11
+  Check:     That after the browser is killed (the task manager, Activity Monitor) while a task writes, and after it is quit from its menu while a task is paused, opening the agent's panel shows the conversation with the task stopped and the steps it took, the provider's usage page shows no request after the restart, and the report counts the tasks by how they ended and none as running
+  Why here:  The end-to-end spec kills the process tree on Linux. Only each system's own way of ending a process and of quitting shows that a task is never left reading as running, and that nothing is asked again without the person
+  Setup:     The profile of PT-S11-11-2 and the provider's usage page
+  Steps:     1. Ask for a long answer, and while it streams end the browser from the task manager or Activity Monitor. 2. Start the browser, open the agent's panel and open the conversation. 3. Ask for a long answer, press Pause once the first lines are written, then quit the browser from its menu. 4. Start it, open the panel and the conversation. 5. Wait two minutes and look at the provider's usage page. 6. Open orivon://report, save it and search the file for the words you wrote
+  Expected:  Steps 2 and 4: the card of each task reads "Stopped" with a number of steps, the agent takes a new message, and the words written before step 1 are there, marked as stopped, if they were saved. Step 5: no request after the restart. Step 6: the report states the tasks by how they ended and holds none of your words
+  Failure:   A card that reads Working or Paused after a restart: the open task was not settled. A request at the provider after the restart: something took the task up again. A word of yours in the report: a count carries content
+  Evidence:  Screenshots of steps 2 and 4, the provider's usage page and the search's output, on each system
+  Status:    open
+````

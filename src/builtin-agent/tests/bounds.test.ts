@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_CONVERSATIONS, MAX_CONVERSATION_BYTES, MAX_STORED_BYTES, MAX_TITLE_CHARS, conversationBytes, hasRoom, pruneToCaps, titleOf } from '../bounds.js'
-import type { StoredConversation } from '../bounds.js'
+import { MAX_CONVERSATIONS, MAX_CONVERSATION_BYTES, MAX_STORED_BYTES, MAX_TASKS_KEPT, MAX_TITLE_CHARS, conversationBytes, countTasks, hasRoom, isOpen, pruneToCaps, titleOf, withTask } from '../bounds.js'
+import type { StoredConversation, StoredTask, TaskState } from '../bounds.js'
 
 const conversation = (id: string, updatedAt: number, text = 'hello'): StoredConversation => ({ id, title: id, createdAt: updatedAt, updatedAt, messages: [{ role: 'user', text }] })
 
@@ -48,5 +48,46 @@ describe('the bounds of what the built-in agent keeps', () => {
     const long = titleOf('w'.repeat(200))
     expect(long.length).toBe(MAX_TITLE_CHARS)
     expect(long.endsWith('...')).toBe(true)
+  })
+})
+
+const task = (id: string, state: TaskState, tokens = 0, steps: StoredTask['steps'] = []): StoredTask => ({ id, after: 0, state, startedAt: 1, tokens, steps })
+const model = (text = '', tokens = 10): StoredTask['steps'][number] => ({ kind: 'model', text, calls: [], tokens })
+
+describe('the tasks a conversation keeps', () => {
+  it('calls a task open while it runs or is paused, and ended in every other state', () => {
+    expect((['running', 'paused'] as const).map(isOpen)).toEqual([true, true])
+    expect((['done', 'stopped', 'step-limit', 'token-limit', 'failed'] as const).map(isOpen)).toEqual([false, false, false, false, false])
+  })
+
+  it('counts them by how they ended, with the steps and tokens of all, and never says what they were about', () => {
+    const all: StoredConversation[] = [
+      { ...conversation('a', 1), tasks: [task('t1', 'done', 100, [model(), model()]), task('t2', 'stopped', 5, [model()]), task('t3', 'step-limit', 7)] },
+      { ...conversation('b', 2), tasks: [task('t4', 'token-limit', 9), task('t5', 'failed'), task('t6', 'paused'), task('t7', 'running', 1, [{ kind: 'steer', text: 'secret words' }])] },
+      conversation('c', 3)
+    ]
+    const counts = countTasks(all)
+    expect(counts).toEqual({ done: 1, stopped: 1, paused: 1, stepLimit: 1, tokenLimit: 1, failed: 1, running: 1, steps: 3, tokens: 122 })
+    expect(JSON.stringify(counts)).not.toContain('secret')
+  })
+
+  it('counts none for conversations that never ran a task', () => {
+    expect(countTasks([conversation('a', 1)])).toEqual({ done: 0, stopped: 0, paused: 0, stepLimit: 0, tokenLimit: 0, failed: 0, running: 0, steps: 0, tokens: 0 })
+  })
+
+  it('counts the bytes of a task toward the conversation, steps and calls included', () => {
+    const bare = conversation('a', 1)
+    const withSteps = withTask(bare, task('t', 'done', 0, [model('é'), { kind: 'steer', text: 'ab' }, { kind: 'model', text: '', tokens: 1, calls: [{ id: 'c1', name: 'read', outcome: 'ok', summary: 'abc' }] }]))
+    expect(conversationBytes(withSteps)).toBeGreaterThan(conversationBytes(bare) + 2 + 2 + 2 + 4 + 3)
+  })
+
+  it('replaces a task by its id and keeps only the newest ones', () => {
+    let held = conversation('a', 1)
+    for (let index = 0; index < MAX_TASKS_KEPT + 3; index++) held = withTask(held, task(`t${String(index)}`, 'done'))
+    expect(held.tasks).toHaveLength(MAX_TASKS_KEPT)
+    expect(held.tasks?.[0]?.id).toBe('t3')
+    held = withTask(held, task('t10', 'stopped'))
+    expect(held.tasks).toHaveLength(MAX_TASKS_KEPT)
+    expect(held.tasks?.find((each) => each.id === 't10')?.state).toBe('stopped')
   })
 })
