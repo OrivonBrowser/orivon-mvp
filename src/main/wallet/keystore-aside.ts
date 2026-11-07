@@ -23,10 +23,13 @@ export const unusableReport = (copied: boolean): string => copied
   ? 'The file that holds your wallet accounts is not one this version of Orivon can read. It was left as it is, a copy was kept beside it, and no account is created or imported until it is settled.'
   : 'The file that holds your wallet accounts is not one this version of Orivon can read. It was left as it is, no copy of it could be kept, and no account is created or imported until it is settled.'
 
+/** Whether `name` is a copy a stop cut short, which is no copy (`stored-file.ts`). */
+const isPartial = (name: string): boolean => name.endsWith('.partial')
+
 /** The names of the copies standing in `dir` whose names start with `prefix`, oldest first by name. Empty when the folder cannot be read. */
 export function copiesBeside (dir: string, prefix: string): readonly string[] {
   try {
-    return readdirSync(dir).filter((name) => name.startsWith(prefix)).sort().slice(0, MOST_NAMED)
+    return readdirSync(dir).filter((name) => name.startsWith(prefix) && !isPartial(name)).sort().slice(0, MOST_NAMED)
   } catch {
     return []
   }
@@ -38,7 +41,7 @@ export const asideCopies = (dir: string): readonly string[] => copiesBeside(dir,
 /** Whether a copy of a keystore stands in `dir`. */
 export function hasAside (dir: string): boolean {
   try {
-    return readdirSync(dir).some((name) => name.startsWith(ASIDE_PREFIX))
+    return readdirSync(dir).some((name) => name.startsWith(ASIDE_PREFIX) && !isPartial(name))
   } catch {
     return false
   }

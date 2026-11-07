@@ -39,10 +39,10 @@ describe('moving a file aside', () => {
     const done = setAsideList(userData, 'installed.json', AT)
     expect(done).toEqual({ ok: true, movedTo: 'installed.json.set-aside-20261106T170000Z' })
     const rename = seen.events.indexOf('rename installed.json.set-aside-20261106T170000Z')
-    const copy = seen.events.indexOf('open installed.json.corrupt wx')
+    const copy = seen.events.indexOf('open installed.json.corrupt.partial wx')
     expect(copy).toBeGreaterThanOrEqual(0)
-    // The copy's own bytes, then its entry in the folder, both before the file is renamed; then the folder again for the rename.
-    expect(seen.events.slice(copy, rename)).toEqual(['open installed.json.corrupt wx', 'fsync', 'open integrations r', 'fsync'])
+    // The copy's own bytes under its partial name, then its entry in the folder, both before the file is renamed; then the folder again for the rename.
+    expect(seen.events.slice(copy, rename)).toEqual(['open installed.json.corrupt.partial wx', 'fsync', 'open integrations r', 'fsync'])
     expect(seen.events.slice(rename)).toEqual(['rename installed.json.set-aside-20261106T170000Z', 'open integrations r', 'fsync'])
   })
 

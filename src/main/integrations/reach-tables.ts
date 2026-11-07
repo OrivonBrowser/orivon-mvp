@@ -66,6 +66,7 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'BTC_NET_0_1.getAddressHistory': 'free',
   'BTC_NET_0_1.estimateFees': 'free',
   'BTC_NET_0_1.getBlockHeight': 'free',
+  'BTC_NET_0_1.getOutspend': 'free',
   'BTC_NET_0_1.addressActivity': 'free',
   'BTC_NET_0_1.broadcastTransaction': 'writes',
   'BTC_PRICE_0_1.price': 'free',

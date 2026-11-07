@@ -1,11 +1,12 @@
 // A payment parked before a signature is ended by itself when the site stops accepting it, a fee wait included, and a relaunch takes up a fee wait where it was.
 import { describe, expect, it } from 'vitest'
-import { AddressHeldError, FeeNotCovered, FeeOutOfBounds } from '../executors/executor.js'
+import { AddressHeldError, FeeNotCovered, FeeOutOfBounds, WATCH_INTERVAL_MS } from '../executors/executor.js'
 import { closes, fakeExecutor, NOW, planOf } from './payments-fixture.js'
 import { DEADLINE_WAIT_NOW } from '../payments-view.js'
 import { rig, TWO } from './runner-rig.js'
 
-const DEADLINE = NOW + 3_600_000
+/** Not the hour of the watch of kept legs, which a relaunch arms through the same clock. */
+const DEADLINE = NOW + 1_800_000
 
 /** The timers the runner asks for, by the `after` it is given: what is armed and not cancelled is what waits. */
 function clock () {
@@ -170,9 +171,9 @@ describe('a relaunch while a payment waits for its network fee', () => {
     const second = rig({ dir: first.dir, executors: [fakeExecutor('fake', { start: () => { throw new FeeNotCovered() } })], after: timers.after })
     second.runner.resume()
     await second.runner.settled()
-    expect(timers.armed().map((timer) => timer.ms)).toEqual([DEADLINE - NOW])
+    expect(timers.armed().map((timer) => timer.ms).sort((a, b) => a - b)).toEqual([DEADLINE - NOW, WATCH_INTERVAL_MS])
     second.clock.at = DEADLINE
-    timers.armed()[0]?.fire()
+    timers.armed().find((timer) => timer.ms === DEADLINE - NOW)?.fire()
     expect(JSON.parse(second.file()).payments[0].legs[1]).toMatchObject({ state: 'failed', stop: 'wait-lapsed' })
   })
 })

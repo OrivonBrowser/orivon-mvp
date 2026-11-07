@@ -5,7 +5,8 @@ import { readSignedBitcoinTransaction } from '../../../../wallet/btc/btc-signed.
 import { readSpendingTransaction } from '../../../../wallet/btc/swap-spend.js'
 import { LegError } from '../executor.js'
 import type { LegState } from '../executor.js'
-import { claimOf, PREIMAGE, TIMEOUT } from './boltz-rig.js'
+import { MEMPOOL_GIVE_UP_MS } from '../bitcoin-transfer.js'
+import { claimOf, PREIMAGE, rig, TIMEOUT } from './boltz-rig.js'
 import type { Rig } from './boltz-rig.js'
 
 export const refusal = async (promise: Promise<unknown>): Promise<LegError> => {
@@ -55,4 +56,22 @@ export async function due (r: Rig): Promise<{ state: LegState, executor: ReturnT
   const pending = await executor.advance(state, r.signal)
   expect(pending.phase).toBe('refund-pending')
   return { state: pending, executor }
+}
+
+/** A lockup that was sent and is at the refund height: neither the node nor the swap address shows it. */
+export async function forgotten (): Promise<{ r: Rig, state: LegState, executor: ReturnType<Rig['executor']> }> {
+  const r = rig()
+  const { state, executor } = await sent(r)
+  r.w.confirmations.delete(state.txid)
+  r.w.tip = TIMEOUT
+  return { r, state, executor }
+}
+
+/** A forgotten lockup after the three days: the leg is given up and its swap is kept, to be watched. */
+export async function givenUp (): Promise<{ r: Rig, state: LegState, gone: LegState, executor: ReturnType<Rig['executor']> }> {
+  const { r, state, executor } = await forgotten()
+  r.w.now = Math.max(state.broadcastAt ?? state.signedAt, state.seenAt ?? 0) + MEMPOOL_GIVE_UP_MS + 1
+  const gone = await executor.advance(state, r.signal)
+  expect(gone.phase).toBe('failed')
+  return { r, state, gone, executor }
 }

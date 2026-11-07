@@ -16,6 +16,8 @@ export interface GiveUps {
    * and lets go of its address after its next step), `remove` when the record of an ended payment is to go now, its held transactions let go.
    */
   readonly press: (payment: StoredPayment, ended: boolean) => 'none' | 'asked' | 'remove'
+  /** Lets go of the transactions an ended payment still holds its address for, once its record is gone from the file. */
+  readonly release: (payment: StoredPayment) => void
   /** After a step of the leg `payment` is at, which left `next`: acts on the second press if the leg is still sent and still stuck, drops it if not, and drops a first press that no longer applies. */
   readonly afterStep: (payment: StoredPayment, next: LegState) => void
   readonly forget: (id: string) => void
@@ -36,11 +38,13 @@ export function createGiveUps (deps: { readonly holds: Pick<NonceLedger, 'holdOn
       if ((stuck !== undefined || holding.length > 0) && !armed.has(payment.id)) { armed.add(payment.id); deps.changed(); return 'asked' }
       armed.delete(payment.id)
       if (stuck !== undefined) { asked.add(payment.id); deps.changed(); return 'asked' }
-      for (const step of holding) {
+      return 'remove'
+    },
+    release (payment) {
+      for (const step of heldSteps(payment, holds)) {
         deps.log(`[payments] a transaction a payment sent ahead of its own was let go while no block showed it: nonce ${String(step.nonce)}`)
         holds?.letGo(step.txid)
       }
-      return 'remove'
     },
     afterStep (payment, next) {
       const missing = next.phase === 'broadcast' ? holds?.holdOn(next.txid)?.missing : undefined
