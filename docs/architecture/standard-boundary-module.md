@@ -99,10 +99,24 @@ a copied object would treat them as more than data: `then`, `catch`, `finally`, 
 `propertyIsEnumerable`, `toLocaleString`, `__proto__`.
 
 **Types.** Arguments and results use a bounded language: `boolean`, `number`, `integer` (with `min` and
-`max`), `string` (`maxLength`), `bytes` (`maxBytes`), `enum` (up to 64 distinct strings), `nullable`,
-`array` (`items`, `maxItems`) and `object` (`fields`, optional `optional` list). A string, byte string or
-array with no bound, or a bound above what one result may carry, is refused, as is nesting deeper than
-6 containers.
+`max`), `string` (`maxLength`, and optionally a `format`), `bytes` (`maxBytes`), `enum` (up to 64 distinct
+strings), `nullable`, `array` (`items`, `maxItems`) and `object` (`fields`, optional `optional` list). A
+string, byte string or array with no bound, or a bound above what one result may carry, is refused, as is
+nesting deeper than 6 containers.
+
+**Formats.** A string may be held to one form besides its length: `"format": "quantity"` is a hexadecimal
+quantity, the form of a JSON-RPC amount: `0x`, then digits (either case) with no leading zero, `0x0` for zero,
+at most 64 digits. `0x`, `0x00`, `0x01`, a decimal string, a number and 65 digits all break it, in an argument
+and in an answer alike, and a `quantity` string declares a `maxLength` of 3 to 66. The core checks the form
+wherever the string stands, so a provider that answers an amount in another form is refused whatever it
+claims, and a refusal names the path and the form, never the value. A format is a key of a string and of no
+other kind.
+
+**A key the format does not know.** Every reader of `orivon-standard/1` is a validator that refuses an unknown
+field wherever it stands, so a reader that predates a key refuses a module that uses it and never loads it
+with the key ignored. That is what lets a key be added to this format without a new version: it is added only
+while a reader that does not know it fails closed, as one does for `format`, `meter` and `unmetered`. A rule
+that a reader ignoring an unknown key would silently drop would need a new format version instead.
 
 **Streams.** A function whose answer arrives in pieces over time declares
 `"result": { "kind": "stream", "item": <type>, "final": <type> }`: each item the provider sends has the
@@ -207,7 +221,7 @@ A different format; a code that does not parse or names a profile; an unknown fi
 or malformed name; a group no function uses; a function in a group that does not exist; a risk outside
 0 to 10; a deadline above the longest a call may take (above `USE_LIMITS.streamIdleMs` for a function that
 streams); a stream with no `item` or no `final`, or that holds another stream; a string, byte string or array with no bound;
-nesting beyond 6; a `keyedBy` argument missing from a page-visible function; a wasm decoder without a
+nesting beyond 6; a string `format` that is not on the list, or a `quantity` whose `maxLength` is not 3 to 66; a `keyedBy` argument missing from a page-visible function; a wasm decoder without a
 SHA-256 or without vectors, or on a core-answered module or group; a decoder file outside the bundle; a
 vector naming a function the module does not have or a number of arguments outside what the function
 takes; a required argument after an optional one; a group id that is a reserved name; a `meter` that is malformed, names a
