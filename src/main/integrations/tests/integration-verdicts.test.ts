@@ -265,6 +265,17 @@ describe('a first provider that has yet to answer', () => {
     expect(changes).toHaveLength(1)
     expect(verdicts.judgementOf(entry)).toMatchObject({ kind: 'judged', level: 3, by: 'Attila' })
   })
+
+  it('announces a later provider\'s warning while the first one is still asked, with no other row to draw it', async () => {
+    const { verdicts, asks, later, changes } = rig([entry], [], true)
+    const id = integrationIdOf({ kind: 'builtin', rowId: 'builtin:ethfs' }) ?? ''
+    expect(verdicts.judgementOf(entry)).toEqual({ kind: 'none', why: 'asking' })
+    later.set(id, [judged('Kann', 4, { warnings: [{ kind: 'malware', note: undefined }] })])
+    await vi.advanceTimersByTimeAsync(1200)
+    expect(changes).toHaveLength(1)
+    expect(asks).toHaveLength(1)
+    expect(verdicts.judgementOf(entry)).toMatchObject({ kind: 'none', why: 'asking', warnings: [{ by: 'Kann', kind: 'malware' }] })
+  })
 })
 
 describe('a list as long as a profile can hold', () => {

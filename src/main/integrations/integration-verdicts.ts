@@ -46,6 +46,8 @@ export interface IntegrationVerdictsDeps {
 const ASKS_AT_ONCE = 4
 /** How long answers that land close together are held to be announced as one change. */
 const ANNOUNCE_AFTER_MS = 100
+/** How often a lookup under way is checked for a change in what a read gives: a provider that answers early is shown without waiting for the slowest. */
+const RECHECK_MS = 1000
 /** How many rows' last outcomes are remembered, for a report and for the reason a row has no verdict: more than a profile stores rows (1024) and the built-ins together, since a list asks for all of them on each redraw and a row whose outcome was evicted is asked for again. */
 const OUTCOMES_KEPT = 2048
 /** The most rows a report lists: the ones without a verdict first, since they are what it is asked about. */
@@ -115,18 +117,25 @@ export function createIntegrationVerdicts (deps: IntegrationVerdictsDeps): Integ
 
   async function ask (id: string, identity: IntegrationIdentity): Promise<void> {
     const asking = deps.scores.integrationFor(identity)
-    // Compared with what a read gives while the lookup is under way, since a redraw in the meantime drew that: a first provider that has not answered yet holds back the rest.
-    const before = JSON.stringify(judgementFor(id, identity))
+    // Compared with what a read gives while the lookup is under way, since a redraw in the meantime drew that: a first provider that has not answered yet holds back the level, and a later provider's warning must show before it does.
+    let drawn = JSON.stringify(judgementFor(id, identity))
+    const watch = setInterval(() => {
+      const current = JSON.stringify(judgementFor(id, identity))
+      if (current !== drawn) { drawn = current; announce() }
+    }, RECHECK_MS)
+    watch.unref()
     let outcome: Outcome
     try {
       outcome = outcomeOf(await asking, now())
     } catch {
       outcome = { why: 'no-answer', at: now() }
+    } finally {
+      clearInterval(watch)
     }
     outcomes.delete(id)
     outcomes.set(id, outcome)
     if (outcomes.size > OUTCOMES_KEPT) outcomes.delete(outcomes.keys().next().value as string)
-    if (JSON.stringify(judgementFor(id, identity)) !== before) announce()
+    if (JSON.stringify(judgementFor(id, identity)) !== drawn) announce()
   }
 
   function pump (): void {

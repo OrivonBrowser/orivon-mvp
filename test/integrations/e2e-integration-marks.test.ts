@@ -239,10 +239,7 @@ it('keeps the red "!" of a later provider\'s warning on a row that still reads a
 
     // The second provider answers at once and the first holds its answer. Until it gives it, no level is known, and the row says it is being asked; the second one's warning stands.
     expect(await waitFor(() => asked(secondAsked) && asked(firstAsked), 20_000)).toBe(true)
-    expect(await waitFor(async () => {
-      await redraw(page)
-      return (await marksOf(page, 'Price desk'))[0]?.warned === true
-    }, 20_000)).toBe(true)
+    expect(await waitFor(async () => (await marksOf(page, 'Price desk'))[0]?.warned === true, 20_000)).toBe(true)
     const [waiting] = await marksOf(page, 'Price desk')
     expect(waiting).toMatchObject({ text: 'Web?', warned: true })
     expect(waiting?.name).toBe(`${NO_JUDGEMENT} yet: the providers are still being asked · Warning: malware (${SECOND})`)
