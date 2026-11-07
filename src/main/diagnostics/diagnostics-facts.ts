@@ -126,6 +126,19 @@ export interface PublishingReading {
   readonly sheet: Readonly<Record<string, number>>
 }
 
+/** What the person's pinning service was asked in this run, as a report states it: counts and fixed words, never a content id, the service's address or the token. */
+export interface PinningReading {
+  /** Whether the person has a pinning service set. */
+  readonly serviceSet: boolean
+  /** Requests to keep a folder by how each ended. */
+  readonly keeps: Readonly<Record<string, number>>
+  readonly releases: Readonly<Record<string, number>>
+  /** Folders read at the service by the state they showed. */
+  readonly checks: Readonly<Record<string, number>>
+  /** Connecting and forgetting a service by how each ended. */
+  readonly setups: Readonly<Record<string, number>>
+}
+
 /** One model connection, as a report states it: kinds, counts and fixed words, never a name, an address, a key or what was asked. */
 export interface ModelReading {
   /** The kind of service it speaks to, such as `openai-compatible`. */
@@ -328,6 +341,7 @@ export interface DiagnosticsFacts {
   readonly webFetch: WebFetchReading
   readonly publishScan: PublishScanReading
   readonly publishing: PublishingReading
+  readonly pinning: PinningReading
   readonly swarmNode: SwarmNodeReading
   readonly crashes: readonly CrashRecord[]
   /** The failures noted in this run, newest first. */
@@ -362,6 +376,8 @@ export interface Diagnostics {
   readonly publishScan: PublishScanReading
   /** What announcing and naming sites did, as counts. */
   readonly publishing: PublishingReading
+  /** What the person's pinning service was asked, as counts. */
+  readonly pinning: PinningReading
   /** The Swarm node's chain and key when the report was made. */
   readonly swarmNode: SwarmNodeReading
   readonly recentCrashes: ReadonlyArray<{ readonly kind: CrashKind, readonly at: string, readonly process: string, readonly reason: string, readonly exitCode: number | null }>
@@ -452,6 +468,11 @@ function publishingStated ({ relaySet, announces, withdrawals, keys, names, list
   return { relaySet, announces: counted(announces), withdrawals: counted(withdrawals), keys: counted(keys), names: counted(names), lists: counted(lists), verdicts: counted(verdicts), sheet: counted(sheet) }
 }
 
+/** The pinning reading, restated field by field: a reader that knows more cannot put it in a report. */
+function pinningStated ({ serviceSet, keeps, releases, checks, setups }: PinningReading): PinningReading {
+  return { serviceSet, keeps: counted(keeps), releases: counted(releases), checks: counted(checks), setups: counted(setups) }
+}
+
 /** The agent's fields and no others, so a reader that knows more cannot put it in a report. */
 function agentSummary (reading: AgentReading): AgentReading {
   const { switchOn, inUse, panelOpen, lastEnd, builtIn } = reading
@@ -492,6 +513,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })) },
     publishScan: publishScanStated(facts.publishScan),
     publishing: publishingStated(facts.publishing),
+    pinning: pinningStated(facts.pinning),
     swarmNode: { chainConfigured: facts.swarmNode.chainConfigured, key: facts.swarmNode.key, plainLeft: facts.swarmNode.plainLeft, chainCalls: Object.fromEntries(Object.entries(facts.swarmNode.chainCalls).map(([fn, outcomes]) => [fn, { ...outcomes }])), broadcasts: { allowed: facts.swarmNode.broadcasts.allowed, refused: seen(facts.swarmNode.broadcasts.refused) }, storage: { purchases: seen(facts.swarmNode.storage.purchases), batch: facts.swarmNode.storage.batch } },
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),
     problems: facts.problems

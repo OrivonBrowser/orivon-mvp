@@ -45,6 +45,6 @@ service it could not ask or that refused, since the copy there stays until the p
 **Tied to Electron?** Only `install-pinning.ts`. The rest is durable: it takes a `fetch`, the vault, the log and a clock, so a test hands it fakes or the
 fixture service in `test/apps/pinning-service/`.
 
-**What it depends on.** [`../standards/model-providers/`](../standards/model-providers/) (the credential vault and the address check),
+**What it depends on.** [`../diagnostics/`](../diagnostics/) (`pinning-hook.ts`, which the report reads the counts through), [`../standards/model-providers/`](../standards/model-providers/) (the credential vault and the address check),
 [`../../protocols/ipfs/names.ts`](../../protocols/ipfs/names.ts) (the canonical content id), [`../../protocols/verifier-host/light-client/endpoint-mask.ts`](../../protocols/verifier-host/light-client/endpoint-mask.ts)
 (the host name shown). It must never import `../announce/`: the announcer imports this.

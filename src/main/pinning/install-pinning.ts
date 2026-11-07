@@ -4,6 +4,7 @@
 
 import { join } from 'node:path'
 import { net, safeStorage } from 'electron'
+import { setPinningReader } from '../diagnostics/pinning-hook.js'
 import { devPasswordStorage } from '../passwords/dev-password-storage.js'
 import { SESSION_ONLY_STORAGE } from '../keyring/seed-store.js'
 import { ownFetch } from '../route/own-requests.js'
@@ -48,6 +49,7 @@ export function installPinning ({ folder, isPrivate, log = (line) => { console.l
   // The report's reading is synchronous and the keyring is asked once; until it has answered, no service is set.
   const refresh = (): void => { void connection.view().then((view) => { pinningSet = view.set }, () => undefined) }
   refresh()
+  setPinningReader(() => stats.reading())
   return {
     service,
     stats,

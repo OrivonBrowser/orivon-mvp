@@ -24,6 +24,7 @@ import { networkReadings } from './network-hook.js'
 import { modelReadings } from './model-hook.js'
 import { webFetchReading } from './web-fetch-hook.js'
 import { publishScanReading } from './publish-scan-hook.js'
+import { pinningReading } from './pinning-hook.js'
 import { publishingReading } from './publishing-hook.js'
 import { swarmNodeReading } from './swarm-node-hook.js'
 import type { Post } from './report-channel.js'
@@ -127,6 +128,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
     webFetch: webFetchReading(),
     publishScan: publishScanReading(),
     publishing: publishingReading(),
+    pinning: pinningReading(),
     swarmNode: swarmNodeReading(),
     crashes: diagnostics()?.crashes() ?? [],
     problems: diagnostics()?.problems() ?? []
