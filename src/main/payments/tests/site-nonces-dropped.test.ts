@@ -63,6 +63,28 @@ describe('a site\'s transaction the network took and then dropped', () => {
     expect(w.doorLogs.filter((line) => line.includes('above a nonce that is not taken yet'))).toHaveLength(1)
   })
 
+  it('gives a nonce back once when two asks of the node about the same hold end together, so the second does not undo a payment that took the nonce meanwhile', async () => {
+    const w = await world(7)
+    const raw = await sentAndPooled(w)
+    w.node.pool.delete(txidOf(raw))
+    w.time.advance(100_000)
+    const gates: Array<() => void> = []
+    w.node.stall = async () => { await new Promise<void>((resolve) => { gates.push(resolve) }) }
+    const probe = w.ledger.holdsOf(KEY)[0]?.settled
+    const signal = new AbortController().signal
+    const first = probe?.(signal)
+    const second = probe?.(signal)
+    expect(gates).toHaveLength(2)
+    gates[0]?.()
+    expect(await first).toBe(true)
+    expect(w.ledger.floorOf(KEY)).toBe(7)
+    w.ledger.take(KEY, 7)
+    gates[1]?.()
+    expect(await second).toBe(true)
+    expect(w.ledger.floorOf(KEY)).toBe(8)
+    expect(w.doorLogs.filter((line) => line.includes('ended with no block'))).toHaveLength(1)
+  })
+
   it('does not give back the nonce of bytes the network never took, whose send ended with no answer and that the node does not know', async () => {
     const w = await world(7)
     w.fixture.auto.answer = 'confirm'
