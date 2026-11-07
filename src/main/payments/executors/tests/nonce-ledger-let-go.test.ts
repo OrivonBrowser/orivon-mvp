@@ -220,3 +220,54 @@ describe('a transaction let go together with the earlier ones of its leg', () =>
   })
 })
 
+describe('a transaction the person let go while a sent transaction of a site is tracked above the missing nonce', () => {
+  /** A site's transaction at nonce 8, sent and in a pool, tracked by a passive hold, and a payment at 9 stuck behind the missing 7. */
+  function stuckBelowASite () {
+    const time = fakeTime()
+    const ledger = createNonceLedger(time.now)
+    ledger.take('k', 8)
+    ledger.hold('k', 8, time.now() + 86_400_000, { txid: '0xsite', passive: true })
+    ledger.take('k', 9)
+    ledger.hold('k', 9, time.now() + 86_400_000, { txid: '0xbb' })
+    ledger.behind('k', 9, 7)
+    time.advance(GAP_AFTER_MS)
+    return { time, ledger }
+  }
+
+  it('puts the floor back to the missing nonce all the same: a passive hold is no payment to keep the floor above it', async () => {
+    const { ledger } = stuckBelowASite()
+    ledger.letGo('0xbb')
+    expect(await floorOf(ledger)).toBe(7)
+    ledger.take('k', 7)
+    expect(await floorOf(ledger)).toBe(10)
+  })
+
+  it('still keeps the floor where it is for a hold that a payment waits for above the missing nonce', () => {
+    const { time, ledger } = stuckBelowASite()
+    ledger.hold('k', 10, time.now() + 86_400_000, { txid: '0xcc' })
+    ledger.take('k', 10)
+    ledger.letGo('0xbb')
+    expect(ledger.floorOf('k')).toBe(11)
+  })
+})
+
+describe('a hold that only tracks a sent transaction, when the person lets go of it', () => {
+  it('ends without giving its nonce back, which the network took, though it is the last one taken', async () => {
+    const time = fakeTime()
+    const ledger = createNonceLedger(time.now)
+    ledger.take('k', 7)
+    ledger.hold('k', 7, time.now() + 86_400_000, { txid: '0xsite', passive: true })
+    ledger.letGo('0xsite')
+    expect(ledger.heldAt('k', 7)).toBe(false)
+    expect(await floorOf(ledger)).toBe(8)
+  })
+
+  it('gives the nonce back of a hold a payment waits for, as before', async () => {
+    const time = fakeTime()
+    const ledger = createNonceLedger(time.now)
+    ledger.take('k', 7)
+    ledger.hold('k', 7, time.now() + 86_400_000, { txid: '0xsigned' })
+    ledger.letGo('0xsigned')
+    expect(await floorOf(ledger)).toBe(7)
+  })
+})

@@ -152,7 +152,7 @@ describe('a site\'s transaction that was sent and no block has yet', () => {
     expect(w.ledger.heldAt(KEY, 7)).toBe(false)
   })
 
-  it('still lets the page speed it up, naming its nonce, and the speed-up joins its slot', async () => {
+  it('still lets the page speed it up, naming its nonce, and the payments go on at the nonce after it', async () => {
     const w = await world(7)
     w.fixture.auto.answer = 'confirm'
     const first = await w.send() as Uint8Array
@@ -164,6 +164,37 @@ describe('a site\'s transaction that was sent and no block has yet', () => {
     w.door.sent(ETH_ADDRESS_0, faster, 'sent')
     expect(w.ledger.heldAt(KEY, 7)).toBe(true)
     expect(await w.payment()).toBe(8)
+  })
+
+  it('tracks a speed-up in the slot of the transaction it speeds up, so the nonce stays held when the original leaves the pool and the speed-up is still in it', async () => {
+    const w = await world(7)
+    w.fixture.auto.answer = 'confirm'
+    const first = await w.send() as Uint8Array
+    w.pool(first)
+    w.door.sent(ETH_ADDRESS_0, first, 'sent')
+    const faster = await w.send({ ...site, nonce: 7, maxFeePerGas: '0x6fc23ac00', maxPriorityFeePerGas: '0x3b9aca00' }) as Uint8Array
+    w.node.pool.delete(txidOf(first))
+    w.pool(faster)
+    w.door.sent(ETH_ADDRESS_0, faster, 'sent')
+    w.time.advance(100_000)
+    const probe = w.ledger.holdsOf(KEY)[0]?.settled
+    expect(await probe?.(new AbortController().signal)).toBe(false)
+    expect(w.ledger.heldAt(KEY, 7)).toBe(true)
+    expect(w.doorLogs.filter((line) => line.includes('ended'))).toEqual([])
+    w.time.advance(100_000)
+    w.node.pool.delete(txidOf(faster))
+    expect(await probe?.(new AbortController().signal)).toBe(true)
+  })
+
+  it('is not given back to the payments by a Let go pressed on its hold, which a card that was drawn before the send was told may still offer', async () => {
+    const w = await world(7)
+    w.fixture.auto.answer = 'confirm'
+    const raw = await w.send() as Uint8Array
+    w.pool(raw)
+    w.door.sent(ETH_ADDRESS_0, raw, 'sent')
+    w.ledger.letGo(txidOf(raw))
+    expect(await w.payment()).toBe(8)
+    expect(w.ledger.floorOf(KEY)).toBe(8)
   })
 
   it('is given the grace again from the end of its send, for a node that learns of it a moment after the network took it', async () => {

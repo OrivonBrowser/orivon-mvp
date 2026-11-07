@@ -126,6 +126,16 @@ describe('the words of a payment in progress', () => {
     expect(paymentsViewOf([waiting], { ...none, holds, parked: new Map<string, StopReason>([[ID, 'address-held']]), heldBy: new Map([[ID, SITE_TX]]) }).items[0]).toMatchObject({ status: 'waiting', actions: ['ask-again', 'let-go'] })
   })
 
+  it('shows what the second press of Let go does on a later leg that waits for its address, as it does on a payment that stopped', () => {
+    const SITE_TX = `0x${'5e'.repeat(32)}`
+    const waiting = paymentOf({ legs: [storedLeg({ state: 'done', held: heldOf({ phase: 'done', txid: `0x${'01'.repeat(32)}` }) }), storedLeg({ leg: legOf(true), state: 'awaiting-signature' })] })
+    const view = (context: Partial<Parameters<typeof paymentsViewOf>[1]>) => paymentsViewOf([waiting], { ...none, holds: { holdOn: (txid: string) => txid === SITE_TX ? {} : undefined }, parked: new Map<string, StopReason>([[ID, 'address-held']]), heldBy: new Map([[ID, SITE_TX]]), ...context }).items[0]
+    expect(view({})?.now).toMatch(/^It is waiting: another payment from the same address/)
+    expect(view({ letGoArmed: new Set([ID]) })).toMatchObject({ status: 'waiting', actions: ['ask-again', 'let-go'] })
+    expect(view({ letGoArmed: new Set([ID]) })?.now).toMatch(/^Press Let go again to stop waiting for the site's transaction/)
+    expect(view({ letGoArmed: new Set(['ffffffffffffffff']) })?.now).toMatch(/^It is waiting:/)
+  })
+
   it('has Orivon\'s own sentence for every reason and every state, and never a service\'s text', () => {
     for (const reason of ['rejected', 'interrupted', 'check-failed', 'fee-not-covered', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'address-held', 'given-up', 'slow', 'unreadable'] as const) expect(reasonWords(reason)).toMatch(/^[a-z]/)
     for (const state of ['quoted', 'awaiting-signature', 'broadcast', 'confirming', 'done', 'failed', 'refund-pending', 'refunded'] as const) expect(nowWords(storedLeg({ state }), 0).length).toBeGreaterThan(0)

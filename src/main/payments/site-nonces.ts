@@ -91,6 +91,12 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
     return hold === undefined ? 'none' : hold.settled === slot.settled ? 'ours' : 'other'
   }
 
+  /** Whether this door holds `nonce` of `key` and the ledger still holds it for the door. */
+  function ours (key: string, nonce: number): boolean {
+    const held = holders.get(idOf(key, nonce))
+    return held !== undefined && whose(held) === 'ours'
+  }
+
   /** Drops a sheet that was left open past its time: the ledger dropped its hold, and nothing was signed. */
   function dropExpired (slot: Slot): void {
     for (let at = slot.entries.length - 1; at >= 0; at -= 1) {
@@ -173,7 +179,10 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
     if (seen === 'held') return false
     // A block that has the nonce takes it, as the end of a send does: a reorg or a node that disagrees with the one that answered would otherwise let a payment sign at it.
     if (seen === 'mined') nonces.take(slot.key, slot.nonce)
-    if (forget(slot)) log(seen === 'mined' ? '[payments] the hold of a site transaction on its address ended: a block has its nonce' : '[payments] the hold of a site transaction on its address ended with no block: the node does not know the transaction, so its nonce stays free')
+    // The nonce of bytes the network took and then dropped is free again, as the end of an earlier step's hold makes it: left taken, the next payment would sign behind a gap.
+    const taken = seen === 'gone' && slot.entries.some((entry) => entry.sent)
+    if (taken) nonces.release(slot.key, slot.nonce)
+    if (forget(slot)) log(seen === 'mined' ? '[payments] the hold of a site transaction on its address ended: a block has its nonce' : `[payments] the hold of a site transaction on its address ended with no block: the node does not know the transaction, so its nonce ${taken ? 'is free again' : 'stays free'}`)
     return true
   }
 
@@ -216,8 +225,9 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
         const replaces = named !== undefined && count !== undefined && named >= count && (named < floor || nonces.heldAt(key, named))
         const ahead = named === undefined && count !== undefined ? Math.max(0, nonce - count) : 0
         // A nonce the page named is held when it is the next free one, which a payment would take, or the one after nonces that are all held, which a payment reaches once they
-        // are over: below the free one the nonce is an earlier transaction's, and past a gap nothing is held, since a payment collides with nothing until it reaches it.
-        const holdable = named === undefined || (count !== undefined && (nonce === free || (nonce > free && heldUpTo(key, free, nonce))))
+        // are over, or one this door already holds (a speed-up or a cancel joins the slot of the transaction it replaces): below the free one the nonce is an earlier
+        // transaction's, and past a gap nothing is held, since a payment collides with nothing until it reaches it.
+        const holdable = named === undefined || ours(key, named) || (count !== undefined && (nonce === free || (nonce > free && heldUpTo(key, free, nonce))))
         return { nonce, ahead, replaces, ...holdable ? enter(key, request, nonce, named === undefined || nonce === free) : { slot: undefined, entry: undefined } }
       }
       // The count of a nonce the page named only tells whether it replaces something, so a node that does not answer here does not stop the page's own choice.

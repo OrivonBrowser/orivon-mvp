@@ -602,6 +602,35 @@ describe('what a signer that does not queue may read of a key', () => {
     expect(ledger.heldAt('k', 7)).toBe(false)
   })
 
+  it('asks the probe of the passive hold at one nonce alone, lets it go when the chain shows it over, and leaves every other hold as it is', async () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    const asked: number[] = []
+    let over = false
+    ledger.hold('k', 7, time.now() + 90_000, { txid: '0xsent', passive: true, settled: async () => { asked.push(7); return over } })
+    ledger.hold('k', 8, time.now() + 90_000, { txid: '0xwaited', settled: async () => { asked.push(8); return true } })
+    ledger.hold('k', 9, time.now() + 90_000, { txid: '0xnoprobe', passive: true })
+    await ledger.askPassive('k', 7)
+    expect(ledger.heldAt('k', 7)).toBe(true)
+    over = true
+    await ledger.askPassive('k', 8)
+    await ledger.askPassive('k', 9)
+    await ledger.askPassive('other', 7)
+    expect(asked).toEqual([7])
+    await ledger.askPassive('k', 7)
+    expect(ledger.heldAt('k', 7)).toBe(false)
+    expect([ledger.heldAt('k', 8), ledger.heldAt('k', 9)]).toEqual([true, true])
+    expect(asked).toEqual([7, 7])
+  })
+
+  it('keeps a passive hold whose probe fails when it is asked at its nonce', async () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    ledger.hold('k', 7, time.now() + 90_000, { txid: '0xsent', passive: true, settled: async () => { throw new Error('down') } })
+    await ledger.askPassive('k', 7)
+    expect(ledger.heldAt('k', 7)).toBe(true)
+  })
+
   it('says a key is working from the moment its work is let past the queue and the holds until the work ends, and not while it only waits', async () => {
     const time = fakeTime(5)
     const ledger = createNonceLedger(time.now, time.after)

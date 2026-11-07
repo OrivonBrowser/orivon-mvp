@@ -78,7 +78,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     for (const listener of [...listeners]) try { listener() } catch (error) { log(`[payments] a listener failed: ${String(error)}`) }
   }
   const giveUps = createGiveUps({ holds: deps.holds, log, changed })
-  const siteHolds = createSiteHolds(deps.holds, log, changed, deps.after)
+  const siteHolds = createSiteHolds(deps.holds, log, changed, deps.now, deps.after)
   const find = (id: string): StoredPayment | undefined => payments.find((payment) => payment.id === id)
   const lapses = createLapses(deps, { find, parked, drivers, lapsed: (payment, at) => { end(payment, at, 'wait-lapsed'); settle(find(payment.id) as StoredPayment) } })
   /** The executor of a facilitator, answering as a step of payment `paymentId`: the lines it writes to the log name the payment. */
