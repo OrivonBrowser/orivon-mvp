@@ -25,11 +25,10 @@ import { openSettings } from '../support/web3sites-kept-support.js'
 import { grantCode, openSite, runCode, verifierListening } from './code-support.js'
 import type { AppServer, StepOutcome } from './code-support.js'
 import { registerBareSite } from './use-support.js'
-import { BATCH, closeKeeping, filesOfTar, keepFolder, ROOMY, startWorld } from './swarm-publish-support.js'
+import { BATCH, closeKeeping, filesOfTar, GRANTS, keepFolder, ROOMY, startWorld } from './swarm-publish-support.js'
 import type { PublishNode, World } from './swarm-publish-support.js'
 
 const CODE = 'SWARM_0_2'
-const GRANTS = [{ code: 'IPFS_0_2', groups: ['read', 'store', 'preview', 'publish', 'address'] }, { code: CODE, groups: ['read', 'publish'] }]
 const GOOD = { 'index.html': '<!doctype html><title>garden</title><body>tomatoes in May</body>', 'style.css': 'body { color: #123 }' }
 const SECRET = { 'index.html': '<!doctype html><title>garden</title>', 'app/config.js': `export const token = "${FAKE_SECRETS['github'] ?? ''}"\n` }
 const REFERENCE = /^[0-9a-f]{64}$/
