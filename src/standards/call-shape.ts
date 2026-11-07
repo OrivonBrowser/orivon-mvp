@@ -6,7 +6,7 @@
 
 import { USE_LIMITS } from '../contracts/index.js'
 import { isStreamResult, type FunctionSpec } from './module-format.js'
-import type { TypeSpec } from './type-spec.js'
+import { QUANTITY, type TypeSpec } from './type-spec.js'
 
 export type ShapeCheck =
   | { readonly ok: true, readonly bytes: number }
@@ -135,6 +135,8 @@ function check (spec: TypeSpec, value: unknown, path: string, meter: Meter): voi
       return
     case 'string':
       if (typeof value !== 'string' || value.length > spec.maxLength) throw new Refusal(`${path}: not a string of at most ${spec.maxLength} characters`)
+      // The refusal names the form and never the value: it reaches a log and a report.
+      if (spec.format === 'quantity' && !QUANTITY.test(value)) throw new Refusal(`${path}: not a hexadecimal quantity`)
       meter.add(encoder.encode(value).byteLength + 1, path)
       return
     case 'bytes':

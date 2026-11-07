@@ -192,6 +192,44 @@ describe('validateModule: bounded types', () => {
     expectRefusedWith((m) => { m.functions.getUTXOs.result.maxItems = 1_000_000 }, 'maxItems')
   })
 
+  describe('the quantity format of a string', () => {
+    const quantity = (extra: Json = {}): Json => ({ kind: 'string', maxLength: 66, format: 'quantity', ...extra })
+
+    it('is accepted on a string, in an argument, a result, a field, a list and a nullable', () => {
+      const module = moduleJson()
+      module.functions.broadcastTransaction.result = quantity()
+      module.functions.getUTXOs.args[0].type = quantity()
+      module.functions.getBlockHeight.result = { kind: 'object', fields: { fee: quantity(), tips: { kind: 'array', maxItems: 4, items: { kind: 'nullable', of: quantity({ maxLength: 18 }) } } } }
+      expect(validateModule(module).ok).toBe(true)
+    })
+
+    it('is a key of a string and of no other kind', () => {
+      for (const type of [{ kind: 'bytes', maxBytes: 4 }, { kind: 'integer', min: 0, max: 4 }, { kind: 'boolean' }, { kind: 'enum', values: ['a'] }, { kind: 'number' }]) {
+        expectRefusedWith((m) => { m.functions.getBlockHeight.result = { ...type, format: 'quantity' } }, 'unknown field "format"')
+      }
+    })
+
+    it.each([['hex'], ['Quantity'], [''], [1], [true], [null], [['quantity']], [{ kind: 'quantity' }]])('refuses the format %j', (format) => {
+      expectRefusedWith((m) => { m.functions.getBlockHeight.result = quantity({ format }) }, 'format: must be one of quantity')
+    })
+
+    it.each([[1], [2], [67], [4096]])('refuses a bound of %j, which no quantity can fit or ever fills', (maxLength) => {
+      expectRefusedWith((m) => { m.functions.getBlockHeight.result = quantity({ maxLength }) }, 'a quantity is 3 to 66 characters')
+    })
+
+    it('accepts the bounds that fit a quantity, 3 and 66', () => {
+      for (const maxLength of [3, 66]) {
+        const module = moduleJson()
+        module.functions.getBlockHeight.result = quantity({ maxLength })
+        expect(validateModule(module).ok, String(maxLength)).toBe(true)
+      }
+    })
+
+    it('still asks the string for its own bound', () => {
+      expectRefusedWith((m) => { m.functions.getBlockHeight.result = { kind: 'string', format: 'quantity' } }, 'maxLength')
+    })
+  })
+
   it('refuses an integer without both limits, and an unknown kind', () => {
     expectRefusedWith((m) => { m.functions.getBlockHeight.result = { kind: 'integer', min: 0 } }, 'integer')
     expectRefusedWith((m) => { m.functions.getBlockHeight.result = { kind: 'integer', min: 5, max: 1 } }, 'integer')

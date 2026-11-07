@@ -128,8 +128,8 @@ describe('adding a node that runs as a page', () => {
     expect(fake.ended).toEqual(['a'])
     // The host ran with the bundle pinned, before any row or record of the node existed, and before anyone was asked.
     expect(fake.seen).toEqual([{ record: undefined, pinned: fake.started[0]?.bundleHash, rows: 0 }])
-    expect(made.integrations.grants.get(principalOf('a'))?.conformance).toEqual({ passed: 2, answered: 0, ran: 2, skipped: 4, failed: [], at: 1234 })
-    expect(made.asked[0]?.facts).toContain('Checked: 2 tests passed')
+    expect(made.integrations.grants.get(principalOf('a'))?.conformance).toEqual({ passed: 5, answered: 0, ran: 5, skipped: 4, failed: [], at: 1234 })
+    expect(made.asked[0]?.facts).toContain('Checked: 5 tests passed')
   })
 
   it('says it passed its tests without the badge when it answered only refusals', async () => {
@@ -150,7 +150,7 @@ describe('adding a node that runs as a page', () => {
     const fake = fakeNodes(made, async () => ({ made: 'up' }))
     const result = await runnerOf(made, fake).install({ hintedUrl: ORIGIN })
     expect(refusalCodes(result)).toEqual(['conformance-failed'])
-    expect(result.outcome === 'refused' ? result.refusals[0]?.words : '').toBe(`Node a did not pass the tests for ${READONLY}: 2 of 2 failed.`)
+    expect(result.outcome === 'refused' ? result.refusals[0]?.words : '').toBe(`Node a did not pass the tests for ${READONLY}: 2 of 5 failed.`)
     expect(fake.ended).toEqual(['a'])
     expect(made.asked).toHaveLength(0)
     expectUntouched(made)

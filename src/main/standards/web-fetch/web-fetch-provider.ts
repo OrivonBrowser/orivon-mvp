@@ -58,6 +58,12 @@ export interface WebFetchOptions {
   readonly storage?: AnswerStorage | undefined
 }
 
+/**
+ * What a read refused for its proxy says: the setting that can be changed, and nothing of the proxy. The refusal is the same for every address the proxy
+ * serves, so it tells a caller nothing about a name.
+ */
+export const PROXY_WORDS = "no page is read while the browser's proxy is on this computer or a local network: change the proxy in the system's network settings to one outside it, or to none"
+
 /** One wording for each code: what a caller learns is the code, never why. */
 const WORDS: Readonly<Partial<Record<OrivonErrorCode, string>>> = {
   invalid: 'the address cannot be read',
@@ -108,7 +114,7 @@ export function createWebFetch ({ env, host, storage }: WebFetchOptions): WebFet
       } catch (error) {
         const failure = error instanceof PageFailure ? error : new PageFailure('unavailable', 'unreachable')
         record.add({ at, caller, origin: failure.origin, outcome: failure.outcome, status: undefined, bytes: 0 })
-        throw fail(failure.code, WORDS[failure.code] ?? 'no provider can answer this call now')
+        throw fail(failure.code, failure.outcome === 'proxy' ? PROXY_WORDS : WORDS[failure.code] ?? 'no provider can answer this call now')
       }
     }
   }

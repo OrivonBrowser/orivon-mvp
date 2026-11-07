@@ -193,13 +193,14 @@ describe('runConformance for a profile', () => {
   it('runs the vectors of the groups it is given and counts none of the others', async () => {
     const asked: string[] = []
     const report = await runConformance(eth, async (fn, args) => { asked.push(fn); return await refusing(fn, args) }, { groups: ['read'] })
+    // The three vectors of the form of an amount are refused by the shape check and never reach the implementation.
     expect(asked).toEqual(['getBalance', 'getLogs'])
-    expect(report).toEqual({ passed: 2, answered: 0, ran: 2, skipped: 4, failed: [] })
+    expect(report).toEqual({ passed: 5, answered: 0, ran: 5, skipped: 4, failed: [] })
   })
 
   it('runs every vector of a module when it is given every group, or none', async () => {
-    expect(await runConformance(eth, refusing, { groups: ['read', 'broadcast'] })).toMatchObject({ passed: 3, ran: 3, skipped: 4 })
-    expect(await runConformance(eth, refusing)).toMatchObject({ passed: 3, ran: 3, skipped: 4 })
+    expect(await runConformance(eth, refusing, { groups: ['read', 'broadcast'] })).toMatchObject({ passed: 6, ran: 6, skipped: 4 })
+    expect(await runConformance(eth, refusing)).toMatchObject({ passed: 6, ran: 6, skipped: 4 })
   })
 
   it('does not count a vector of a group the implementation never claimed, so a node that answers a read only is not failed for a send', async () => {
