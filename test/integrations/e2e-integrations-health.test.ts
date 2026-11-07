@@ -14,6 +14,7 @@ import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
 import { serializeRevocations } from '../../src/integrations/revocations.js'
+import { hostPartition } from '../../src/main/integration-host/host-partition.js'
 import { blockedItem, blockedWords } from '../../src/main/integrations/blocked-lists.js'
 import { ARM_MIN_MS } from '../../src/main/integrations/new-list-desk.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
@@ -21,7 +22,7 @@ import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, namesU
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { answerQuestion, questionGone, readQuestion, waitQuestion } from '../support/question-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { seam } from './channel-support.js'
+import { launchNode, seam } from './channel-support.js'
 import { launchSites } from './lifetime-support.js'
 import { leaveBitcoinUnprovided } from './use-support.js'
 
@@ -240,6 +241,29 @@ it('offers Report this problem on the card of an installed integration that fail
     expect(label).toContain('(integration,')
     expect(label).not.toContain('Chain node')
     expect(label).not.toContain(new URL(run.nodeOrigin).host)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await run.close()
+  }
+}, QA_TEST_TIMEOUT_MS * 3)
+
+it('says which node answers in place of an installed node whose page lacks a function its code gained', async () => {
+  // The node passed the tests when it was installed. The standard has since gained `getProof`, which the page now lacks at its next start: the browser refuses its whole code, and a call goes to the next node.
+  const run = await launchNode()
+  try {
+    const { app } = run
+    await seam(app, 'call', run.node, 'leaveOut', ['getProof'])
+    // What the page wrote is on disk before its host leaves; the host is put to sleep, not ended, because ending clears what it stored.
+    await app.evaluate(async ({ session }, partition) => { await session.fromPartition(partition).flushStorageData() }, hostPartition(run.origin, 'node') as string)
+    await seam(app, 'sleep', run.node)
+    expect(await seam<{ ok: boolean }>(app, 'start', run.node)).toMatchObject({ ok: true })
+    const id = `${run.origin}#node`
+    const page = await openIntegrations(app, findChrome(app), '/health')
+    expect(await waitFor(async () => (await cardIds(page)).includes(id), 30_000), `the cards were ${(await cardIds(page)).join(', ')}`).toBe(true)
+    const words = await card(page, id).locator('.card-words').textContent() ?? ''
+    expect(words).toMatch(/^Needs setup: it lacks the function getProof of ETH_NET_0_1_READONLY, which Orivon added after it was built, so Orivon skips it for Ethereum node calls and (nothing else answers them|.+ answers them instead)$/)
+    expect(await card(page, id).locator('.dot.warn').count()).toBe(1)
+    expect(mainOutput(app)).toContain('its implementation of ETH_NET_0_1_READONLY lacks getProof')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await run.close()

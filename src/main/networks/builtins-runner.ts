@@ -68,6 +68,7 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
     revocationOf: integrations.revocationOf,
     hasProvider: (code, caller) => ctx.standards?.router.hasProvider(code, caller) ?? false,
     hosted: (principal) => ctx.integrationHost?.lifetime.conditionOf(principal),
+    lacksOf: (principal) => ctx.integrationHost?.lifetime.lacksOf(principal) ?? [],
     keysHeldBack: (principal) => accountKeyPinsOf(ctx).heldBack(principal),
     stopOf: (principal) => integrations.grants.get(principal)?.stopped,
     nodeCondition: nodeConditions.failingOf,

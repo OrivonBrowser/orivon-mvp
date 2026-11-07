@@ -137,6 +137,7 @@ body[data-overlay='confirm-sheet'] .cs-leg-score { margin-left: auto; color: var
 body[data-overlay='confirm-sheet'] .cs-leg .cs-rows { font-size: 12.5px; }
 body[data-overlay='confirm-sheet'] .cs-notice { margin: 0; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
 body[data-overlay='confirm-sheet'] .cs-waived { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--wrisk-high-fg); }
+body[data-overlay='confirm-sheet'] .cs-earlier { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--wrisk-high-fg); overflow-wrap: anywhere; }
 body[data-overlay='confirm-sheet'] .cs-waive { align-self: flex-start; }
 body[data-overlay='confirm-sheet'] .cs-pay .cs-details { margin-top: 4px; }
 body[data-overlay='confirm-sheet'] .cs-pay-foot { gap: 12px; }
