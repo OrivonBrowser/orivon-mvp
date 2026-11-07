@@ -67,7 +67,7 @@ for (const scheme of SCHEMES) {
         await rest(settings)
         check('the wallet reads empty', await waitFor(async () => (await settings.locator('.storage-balance').first().textContent()) === '0 xDAI for fees, and 0 xBZZ for storage'))
         await state(check, app, `swarm-storage-empty-wallet-${scheme}`, {
-          expected: 'orivon://settings/swarm-storage is open with the section "Swarm storage" and its intro sentence. Row "The node\'s wallet": its help (send xBZZ and about 0.02 xDAI to this address on Gnosis Chain), the address 0x19e7e376e7c213b7e7e7e46cc70a5dd086daff2a in a monospace field with a copy control, the line "0 xDAI for fees, and 0 xBZZ for storage" and a button "Check the balance". Row "Buy storage": a size select reading "A site with images, holds about 41.2 MB", a duration select reading "30 days", the buttons "Get a price" and "Buy" with Buy greyed. Row "Your storage" reads "No storage bought yet." and the row "How much can be uploaded" follows with its help.',
+          expected: 'orivon://settings/swarm-storage is open with the section "Swarm storage" and its intro sentence. Row "The node\'s wallet": its help (send xBZZ and about 0.02 xDAI to this address on Gnosis Chain), the address 0x19e7e376e7c213b7e7e7e46cc70a5dd086daff2a in a monospace field with a copy control, the line "0 xDAI for fees, and 0 xBZZ for storage", the line "The Swarm node is running." and a button "Check the balance". Row "Buy storage": a size select reading in full "A site with images, holds about 41.2 MB" (no letter cut off), a duration select reading "30 days", the buttons "Get a price" and "Buy" with Buy greyed. Row "Your storage" reads "No storage bought yet." and the row "How much can be uploaded" follows with its help.',
           action: 'Opened orivon://settings/swarm-storage in a test build whose Swarm node and chain are stand-ins, with nothing in the wallet.'
         })
 
@@ -76,7 +76,7 @@ for (const scheme of SCHEMES) {
         expect(await waitFor(async () => (await settings.locator('#storage-quote-words').count()) === 1 && await settings.locator('#storage-buy').isEnabled())).toBe(true)
         await rest(settings)
         await state(check, app, `swarm-storage-quote-${scheme}`, {
-          expected: 'The same page. The wallet row now reads "0.1 xDAI for fees, and 1 xBZZ for storage". Under the two selects and the buttons a line reads "41.2 MB for 30 days costs 0.2674 xBZZ, and up to 0.015 xDAI in fees." and the button Buy is now enabled in the primary colour. No problem line is drawn.',
+          expected: 'The same page, the size select still reading in full. The wallet row now reads "0.1 xDAI for fees, and 1 xBZZ for storage". Under the two selects and the buttons a line reads "41.2 MB for 30 days costs 0.2674 xBZZ, and up to 0.015 xDAI in fees." and the button Buy is now enabled in the primary colour. No problem line is drawn.',
           action: 'Put 0.1 xDAI and 1 xBZZ in the stand-in chain\'s wallet, pressed Check the balance, then Get a price.'
         })
 
@@ -88,7 +88,7 @@ for (const scheme of SCHEMES) {
         const fit = await panelFits(panel)
         check('the card sits inside its view', fit.fits, fit.detail)
         await state(check, app, `swarm-storage-confirmation-${scheme}`, {
-          expected: 'The Swarm storage page dimmed by the wash, and a question panel under the address pill with a warning look. Its heading asks to buy storage; under it a sentence saying the payment is from the Swarm node\'s wallet and cannot be refunded or cancelled once sent; four fact lines: Size ("A site with images, holds about 41.2 MB"), Lasts ("30 days"), Cost ("0.2674 xBZZ, and up to 0.015 xDAI in fees") and Paid from (the address). Two buttons, "Buy storage" and "Cancel", with Cancel the default.',
+          expected: 'The Swarm storage page behind, not dimmed, and a question panel under the address pill at the top left. Its heading reads "Buy storage on Swarm?"; under it, in the warning colour, "This pays for storage with the money in the Swarm node\'s wallet. It cannot be refunded or cancelled once it is sent."; four fact lines: Size ("A site with images, holds about 41.2 MB"), Lasts ("30 days"), Cost ("0.2674 xBZZ, and up to 0.015 xDAI in fees") and Paid from (the address). Two buttons, "Cancel" with the focus ring and "Buy storage" in the primary colour. On the page, Get a price and Buy are greyed and the line "Waiting for your answer to the question over this page." is under the price.',
           action: 'Pressed Buy on the priced section.',
           pointer: 'keep'
         })
@@ -119,7 +119,7 @@ for (const scheme of SCHEMES) {
         check('the countdown is drawn', await waitFor(async () => (await settings.locator('.storage-wait').count()) === 1, 20_000))
         await rest(settings)
         await state(check, app, `swarm-storage-batch-waiting-${scheme}`, {
-          expected: 'The Swarm storage page. Under the Buy row\'s buttons and price a line reads "Bought. The network needs a minute to know the batch before an upload can use it:" followed by a time left that counts down (its place is left out of the comparison). The row "Your storage" lists one batch whose first line reads "Bought. The network needs a minute to know the batch before an upload can use it." and whose second line says it holds about 41.2 MB, that none of its fullest part is used and that it has 30 days left.',
+          expected: 'The Swarm storage page. Under the Buy row\'s buttons and price a line reads "Bought. The network needs a minute to know the batch before an upload can use it:" followed by a time left that counts down, on a second line (its place is left out of the comparison). The row "Your storage" lists one batch whose first line reads "Bought. The network needs a minute to know the batch before an upload can use it." in the accent colour and whose second line says it holds about 41.2 MB, that none of its fullest part is used and that it has 30 days left.',
           action: 'Pressed Buy, then Buy storage in the question; the stand-in node answered the purchase and listed the batch as not yet propagated.',
           ignore: [await rectOf(app, settings, '.storage-wait')]
         })
