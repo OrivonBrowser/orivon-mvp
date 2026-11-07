@@ -6740,3 +6740,30 @@ PT-IXF-06d-1  A name with a trade mark, a raised letter, a case change or a digi
   Evidence:  A screenshot of the question and of the Search list for each name on each system, and the written lists of step 3
   Status:    open
 ````
+### IXF-11c A restyle reads as its own grade's word only, and the browser's own provider is never named as an impostor
+
+````
+PT-IXF-11c-1  A Web2 restyle that wears a word only drawn as Web3 keeps Orivon's Web2, and the report says a mark is not drawn, on Windows and macOS
+  Added:     2026-11-07, IXF-11c, branch wip/int-IXF-11c
+  Check:     That a Level 1 page judged by a provider whose marks.json restyles Web2 in green with a label that only draws as Web3 (a Canadian syllabics letter for the W, a Latin W with a hook, a Latin open e for the 3) is drawn in the address bar, the site info and the confirm sheet with Orivon's orange Web2, and that orivon://report says one mark of that provider is not drawn
+  Why here:  The unit tests read the label by Unicode's table; only the fonts of each system show which letters really draw as a W or a 3, and only a person at the screen sees whether the plate looks as the browser's own does
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a fixture provider installed from a test site, first in the order, judging a page at Level 1 with a marks.json that restyles Web2 with tone #22c55e, ink #166534 (light) and #86efac (dark) and, in turn, the labels with U+15EF, U+2C72 and U+025C in place of the W or the 3 of Web3
+  Steps:     1. For each label, open the Level 1 page and read the plate in the address bar, the site info and a confirm sheet an app on that page opens. 2. Open orivon://report and read the score-marks lines
+  Expected:  The plate is Orivon's orange Web2 with the word Web2 in all three places, for every label, with the fixture provider's name beside it as for any provider; the report has a line for the fixture provider that says 1 mark is not drawn
+  Failure:   A green plate with a Web3-looking word on the Level 1 page: the restyle's label was not held to its grade's word. No report line: nobody can tell why the provider's look is not used
+  Evidence:  A screenshot of the plate, the site info and the confirm sheet for each label on each system, and the report's score-marks lines
+  Status:    open
+````
+
+````
+PT-IXF-11c-2  The provider Orivon ships keeps its published name on every surface, whoever else is on or called Attila, on Windows and macOS
+  Added:     2026-11-07, IXF-11c, branch wip/int-IXF-11c
+  Check:     That the provider Orivon ships is credited by the name it publishes, without "(as it names itself)" after it, in the shield's tooltip, the site info and the Web3 Score card, also while an installed provider's row is called Attila, and that an installed provider which publishes the same name is still credited with "(as it names itself)"
+  Why here:  The unit tests build the registry's rows and the descriptions by hand; only the real provider's description, and the width of the site info's header beside each system's fonts, show the name that is really published and whether it fits where it is drawn
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the default Web3 Score provider on and reachable; a fixture provider installed from a test site whose declaration is named Attila and whose description names it Kann; a second fixture whose description names it with the name the default provider publishes
+  Steps:     1. Open a page the default provider judges and read the shield's tooltip, the site info header and the Web3 Score card. 2. Install the first fixture provider below the default one, and read the same three places. 3. Replace it by the second fixture, judging the same page at another level, and read the tooltip's note of who differs and the Web3 Score card
+  Expected:  Steps 1 and 2: the default provider is named by the name it publishes with nothing after it, in all three places, and the first fixture is named Kann. Step 3: the second fixture is named with "(as it names itself)" after the name; the default provider is not
+  Failure:   "(as it names itself)" after the default provider's name: it was told by its name, or compared with an installed row's name. The second fixture unqualified: the exemption is taken for a name and not for the provider
+  Evidence:  A screenshot of the tooltip, the site info header and the card at each step on each system
+  Status:    open
+````

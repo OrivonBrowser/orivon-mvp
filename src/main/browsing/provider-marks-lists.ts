@@ -16,7 +16,8 @@ const CHECK_EVERY_MS = 15 * 60_000
 
 /** What the browser holds of one provider's marks. */
 export type MarksStatus =
-  | { readonly kind: 'held', readonly marks: number, readonly updated: string }
+  /** `undrawn` of the `marks` are never drawn: ink that does not read on its plate, or a restyle whose label is not the word of its grade. */
+  | { readonly kind: 'held', readonly marks: number, readonly undrawn: number, readonly updated: string }
   /** The provider publishes no marks: its verdicts are drawn with Orivon's own. */
   | { readonly kind: 'none' }
   /** The provider's new file breaks the standard and is not used; the last set read, if any, is still in use. */
@@ -90,7 +91,7 @@ export function createProviderMarksLists (deps: ProviderMarksListsDeps): Provide
     if (fetched.kind === 'failed') return { at: now(), status: { kind: 'unreachable', reason: fetched.reason }, marks: kept, retrySoon: fetched.transient === true }
     const parsed = parseMarks(fetched.body)
     return parsed.kind === 'ok'
-      ? { at: now(), status: { kind: 'held', marks: parsed.marks.marks.length, updated: parsed.marks.updated }, marks: parsed.marks, retrySoon: false }
+      ? { at: now(), status: { kind: 'held', marks: parsed.marks.marks.length, undrawn: parsed.marks.marks.filter((mark) => !mark.readable).length, updated: parsed.marks.updated }, marks: parsed.marks, retrySoon: false }
       : { at: now(), status: { kind: 'unusable', reason: `${url}: ${parsed.reason}.` }, marks: kept, retrySoon: false }
   }
 
@@ -102,7 +103,7 @@ export function createProviderMarksLists (deps: ProviderMarksListsDeps): Provide
       const before = held.get(address)
       const next = await read(address)
       held.set(address, next)
-      if (next.status.kind === 'held') log(`[score-marks] ${nameOf(address)}: ${String(next.status.marks)} marks, updated ${next.status.updated}`)
+      if (next.status.kind === 'held') log(`[score-marks] ${nameOf(address)}: ${String(next.status.marks)} marks${next.status.undrawn > 0 ? `, ${String(next.status.undrawn)} not drawn` : ''}, updated ${next.status.updated}`)
       else if (next.status.kind !== 'none' || before?.status.kind !== 'none') log(`[score-marks] ${nameOf(address)}: ${next.status.kind}${'reason' in next.status ? `, ${next.status.reason}` : ''}`)
       tell()
     })().catch((error: unknown) => { log(`[score-marks] ${nameOf(address)}: ${error instanceof Error ? error.message : String(error)}`) }).finally(() => { asking.delete(address) })
