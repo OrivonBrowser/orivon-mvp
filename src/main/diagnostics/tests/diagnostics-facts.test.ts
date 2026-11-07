@@ -52,6 +52,19 @@ describe('buildDiagnostics', () => {
     expect(report.browser.aiAgent).toEqual({ switchOn: false, inUse: null, panelOpen: false, lastEnd: { by: 'switch-off', calls: 0, secondsAgo: 5 } })
   })
 
+  it('states how the questions about an agent ended as counts by section, and leaves out what a reader added', () => {
+    const none = { accepted: {}, declined: {}, closed: {} }
+    const asks = {
+      plan: { accepted: { write: 2, 'ipfs add note.txt': 1 }, declined: { write: 1 }, closed: {} },
+      confirm: { accepted: { write: 2, payments: 0 }, declined: { write: 1, account: 1 }, closed: { write: Number.NaN }, said: 'keep my notes' }
+    }
+    const reading = { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: null, asks }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
+    expect(report.browser.aiAgent.asks).toEqual({ plan: { accepted: { write: 2 }, declined: { write: 1 }, closed: {} }, confirm: { accepted: { write: 2 }, declined: { write: 1, account: 1 }, closed: {} } })
+    expect(JSON.stringify(report.browser.aiAgent)).not.toMatch(/note\.txt|keep my notes/)
+    expect(buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...reading, asks: { plan: none, confirm: none } } } }).browser.aiAgent.asks).toEqual({ plan: none, confirm: none })
+  })
+
   it('states how the log reads of each chain ended as six counts, and nothing else', () => {
     expect(diagnostics.browser.logReads).toEqual({ ethereum: { answered: 3, split: 0, tooWide: 1, tooSlow: 0, tooLarge: 0, failed: 0 }, gnosis: { answered: 4, split: 2, tooWide: 0, tooSlow: 1, tooLarge: 1, failed: 1 } })
     expect(Object.keys(diagnostics.browser.logReads)).toEqual(['ethereum', 'gnosis'])

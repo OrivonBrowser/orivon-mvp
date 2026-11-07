@@ -3,6 +3,8 @@
 // words Orivon itself showed for a failure it noted (problem-notes.ts) and the status word of each node it runs, and the
 // notice lists the groups (docs/privacy/notice.md, "Bug reports you send"). Pure, so the shape is tested.
 import type { X11Reading } from '../graphics/x11-vulkan.js'
+import { agentSummary } from './agent-summary.js'
+import type { AgentAsksReading } from './agent-summary.js'
 import { SETTINGS } from '../settings/schema.js'
 import type { SettingKey } from '../settings/schema.js'
 import { newest } from './crash-records.js'
@@ -281,6 +283,8 @@ export interface AgentReading {
   readonly panelOpen: boolean
   readonly lastEnd: { readonly by: 'stop' | 'switch-off', readonly calls: number, readonly secondsAgo: number } | null
   readonly builtIn?: BuiltInAgentReading
+  /** How the questions the browser asked the person about an agent's plans and calls ended: counts by section, never a call, an argument or a word the agent wrote. */
+  readonly asks?: AgentAsksReading
 }
 
 export interface DiagnosticsFacts {
@@ -450,18 +454,6 @@ function groupProcesses (readings: readonly ProcessReading[]): Diagnostics['proc
     groups.set(reading.type, { count: group.count + 1, kb: group.kb + reading.workingSetKb })
   }
   return [...groups].map(([type, { count, kb }]) => ({ type, count, memoryMb: Math.round(kb / 1024) }))
-}
-
-/** The agent's fields and no others, so a reader that knows more cannot put it in a report. */
-function agentSummary (reading: AgentReading): AgentReading {
-  const { switchOn, inUse, panelOpen, lastEnd, builtIn } = reading
-  return {
-    switchOn,
-    inUse,
-    panelOpen,
-    lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: lastEnd.secondsAgo },
-    ...(builtIn === undefined ? {} : { builtIn: { bundle: builtIn.bundle, bundleHash: builtIn.bundleHash, conversations: builtIn.conversations, storageBytes: builtIn.storageBytes } })
-  }
 }
 
 /** The counts above zero: a reason or an outcome that never happened is absent, as a function the node never called is in `chainCalls`. */
