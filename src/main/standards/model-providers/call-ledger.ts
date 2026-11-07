@@ -107,6 +107,16 @@ export function usageSince (entries: readonly LedgerEntry[], since: number): Rea
   return usage
 }
 
+/** The calls of pages the person did not install (a site, an extension), counted by how each ended: a fixed word and a number, never who asked. */
+export function siteOutcomes (entries: readonly LedgerEntry[]): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const entry of entries) {
+    const kind = parsePrincipal(entry.caller)?.kind
+    if (kind === 'site' || kind === 'extension') counts[entry.outcome] = (counts[entry.outcome] ?? 0) + 1
+  }
+  return counts
+}
+
 /** The origin of the site a caller stands for: the site itself, or the site that offers the integration. Undefined for the browser's own callers and anything else. */
 function siteOfCaller (caller: string): string | undefined {
   const parsed = parsePrincipal(caller)

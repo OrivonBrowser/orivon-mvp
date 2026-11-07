@@ -6843,6 +6843,105 @@ PT-S11-31g-3  The bug report counts how log reads ended and holds no address, to
   Status:    open
 ````
 
+### S11-13b A read is not made through a proxy on this computer or a local network, on every system, and a proxy on a public host still reads
+
+````
+PT-S11-13b-1  A read while the system's proxy is on this computer or the network is refused in words, with nothing sent to the proxy, on every system
+  Added:     2026-11-07, S11-13b, branch wip/int-S11-13b
+  Check:     That a read ends unavailable, in words that name the proxy as the cause, before any request, whenever the proxy the system gives for the address sits on this computer or a local network, however the proxy is set (by hand, by a script, by detection), and that the same read works as soon as the proxy is off
+  Why here:  The unit tests read the answer strings of one machine. Only each system's own proxy settings show the form of the answer the browser gets (a manual proxy, a script's list, the system's detection, a bypass list, an address with or without a port), and that the proxy's log stays empty
+  Setup:     A test build of this branch on Windows, macOS and Linux; a proxy that writes down every request (squid or tinyproxy) once on this computer and once on another computer of the local network; the system's proxy settings; a script file that answers PROXY for the proxy on the network followed by DIRECT; the page-reader integration installed and its answer given for the tester's public website
+  Steps:     1. With no proxy, read the tester's public website. 2. Set the system's proxy by hand to the proxy on this computer and read it again. 3. Set it by hand to the proxy on the network and read it again. 4. Set the system's proxy to the script and read it again. 5. Set the proxy to the proxy's name, which the tester's resolver answers with the network address, and read it again. 6. Open orivon://report and read the line for the website. 7. Turn the proxy off and read again
+  Expected:  Step 1: the page. Steps 2 to 5: unavailable with words that ask for a proxy outside this computer and the network, or none, in every case, and the proxy's log has no request for the website. Step 6: the reads are counted as proxy, and neither the proxy's address nor its port is anywhere in the report. Step 7: the page
+  Failure:   A page at steps 2 to 5, or a request for the website in the proxy's log: the answer of that system's proxy settings is in a form this build does not read (write down the string the browser reports). A refusal at step 1 or 7: the browser sees a proxy that is not there
+  Evidence:  The answer of each read, the proxy's log for each step, and the line of orivon://report, on each system
+  Status:    open
+````
+
+````
+PT-S11-13b-2  A proxy on a public host still reads, and a list with an inside proxy anywhere in it is refused, on every system
+  Added:     2026-11-07, S11-13b, branch wip/int-S11-13b
+  Check:     That a read through a proxy on a public host gives the page and is not refused for the proxy's address, that a script whose list holds a proxy on the network after one on a public host is refused, and that a whole browser on a tunnel is not refused for the front of the tunnel
+  Why here:  The e2e proxy sits on this computer, so it can only show the refusal. Only a proxy on a real public address shows the road that stays open, and only each system's own script engine and detection show the list the browser is given and the order of its entries
+  Setup:     A test build of this branch on Windows, macOS and Linux; a proxy on a public server the tester controls, writing down every request; a script file that answers the public proxy then DIRECT, and another that answers the public proxy then the proxy on the tester's network; the whole-browser tunnel set up as in Settings, Web3; the page-reader integration installed
+  Steps:     1. Set the system's proxy to the public proxy by hand and read the tester's public website. 2. Set it to the first script and read it. 3. Set it to the second script and read it. 4. Turn the proxy off, put the whole browser on the tunnel and read the website. 5. Read the website once more with the public proxy set and its name given an inside address by the tester's resolver
+  Expected:  Steps 1 and 2: the page, and the public proxy's log shows the request. Step 3: unavailable with the words about the proxy, and no request in either proxy's log. Step 4: the page, read through the tunnel. Step 5: unavailable with the words about the proxy
+  Failure:   A refusal at step 1, 2 or 4: the proxy of a public host or the tunnel's front is judged as the network's. A page at step 3 or 5: an entry or a name that leads inside is not judged
+  Evidence:  The answer of each read and both proxies' logs, on each system
+  Status:    open
+````
+### S11-26b The person sees and sets the daily budget of a metered group where it is granted and where it is held
+
+````
+PT-S11-26b-1  The number in the question is read, typed and kept by a person on each system, and what they type is what the site may spend
+  Added:     2026-11-06, S11-26b, branch wip/int-S11-26b
+  Check:     That a person who has not seen the question reads "Up to 200,000 tokens a day" as the most the site may spend of their model in a day, can change the number with the keyboard on each system (digits, a paste with a thousands separator, Enter, Tab away) and that the number left in the box when they press Allow is the one the site is held to
+  Why here:  The end-to-end test types into the box with the test driver's own events and reads the numbers. Only a real keyboard, an input method and a paste from another program on each system show whether the box takes what a person types, whether Enter in the box answers the question by mistake, and whether the words read as a limit on the person's own spending
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, the site of test/apps/integrations/meter-site/ served as meters.eth with its standard and its page installed, and a bare site on a loopback address whose page calls orivon.use('METER_0_1@meters.eth') on a button and has a Spend button that calls handle.spend({ report: 60, maxTokens: 60 }) and writes the answer or the error code and reason
+  Steps:     1. Press the button and, before touching the question, ask someone who has not seen it what the line with the box says. 2. Select the number, type 100 and press Enter, and look at whether the question is still open. 3. Paste 5,000,000,000 from a text editor into the box and press Tab. 4. Type abc and press Tab. 5. Switch the row off and look at the box. 6. Switch it on, type 100, press Tab and press Allow on this site. 7. Press Spend three times
+  Expected:  Step 1: they say the site may use up to that many tokens of the person's model each day. Step 2: the box shows 100 and the question is still open. Step 3: the box shows 1,000,000,000. Step 4: the box shows 1,000,000,000 again (the last number, not a blank). Step 5: the box is greyed. Step 6: the page gets a handle. Step 7: two answers, then limit with the reason budget
+  Failure:   A question that closes on Enter in the box: the keyboard answers it. A box that takes letters or an empty value into the budget: the panel does not bound what is typed. A third answer in step 7: the number the person typed was not the budget the site was held to. A reader who thinks the number is what the site has already used, or a price: the words do not say what the number limits
+  Evidence:  What the reader said in step 1, a screenshot of the question after step 2 and after step 5, and the three answers of step 7, on each system
+  Status:    open
+
+PT-S11-26b-2  The budget shown in Settings and on an integration's page is today's use against the budget main holds, and a number set there applies to the next call
+  Added:     2026-11-06, S11-26b, branch wip/int-S11-26b
+  Check:     That the Web3sites section of Settings and an integration's page on orivon://integrations show, for each metered group held, the day's use against the budget and the calls refused in words a person reads, that a number set with the box and Set is the budget from the next call on, and that a number outside the bounds cannot be sent
+  Why here:  The end-to-end test reads the same rows from the page's text. Only a person at a real window, at the display scale and with the keyboard of each system, can say whether the row is readable, whether Set can be reached and pressed, and whether the limit someone raised in Settings is what the site is then held to when they use it
+  Setup:     The setup of PT-S11-26b-1, with the bare site holding the spend group of METER_0_1@meters.eth with a daily budget of 100 and the page of an integration the person added that holds a metered group (a connection to an AI model that is used by the integration's own page, if the build has one)
+  Steps:     1. Press Spend three times on the bare site. 2. Open Settings, Web3sites, open the site's row and read the Daily limits. 3. Type 0 in the box and look at Set. 4. Type 1,000 and press Set. 5. Return to the site and press Spend. 6. Open orivon://integrations, the integration's page, and read its Daily limits in the same way. 7. Use the display at 200% scale (and the system's largest text) and read the row again
+  Expected:  Step 2: "120 of 100 tokens used today" and "1 call refused today for the limit". Step 3: Set is disabled and a line says the number must be a whole number from 1 to 1,000,000,000. Step 4: the row shows "120 of 1,000 tokens used today". Step 5: an answer. Step 6: the same kind of row for the integration, with its own use. Step 7: the words and the box are whole and Set can be reached by the keyboard
+  Failure:   A row that shows the old budget after Set: the page drew its own idea of the number and did not read it back from main. An error at step 5: the change is not what the next call is held to. A box cut off or Set out of reach at 200%: the row does not fit. A site that holds only the metered group and is not listed: its budget cannot be found
+  Evidence:  Screenshots of the row before and after Set on each system, once at 200% scale, and the answer of step 5
+  Status:    open
+
+PT-S11-26b-3  The report states how many budgets were set, by kind of holder, and never which holder or what number
+  Added:     2026-11-06, S11-26b, branch wip/int-S11-26b
+  Check:     That after budgets are set in a question and in Settings, the technical details of orivon://report state a count for each kind of holder that had one set, with no site address, no integration and no number of the budget in the preview
+  Why here:  The unit tests build the facts from a fake broker. Only a report assembled by a real profile, read as a person reads it before sending, shows that no address, name or budget reaches the text, and that a budget left at the default is not counted as a change
+  Setup:     The setup of PT-S11-26b-2, started with a fresh profile
+  Steps:     1. Allow the metered group on the bare site leaving the default and press Spend once. 2. Open orivon://report, make the technical details visible, and read the entry for the budgets the person set. 3. Set the budget of the same site to 1,000 in Settings, reload the report and read the entry. 4. Search the preview for the site's address, for meters.eth and for 1,000
+  Expected:  Step 2: no entry for the site's kind, or a count of 0. Step 3: a count of 1 for the kind site. Step 4: none of the three strings is found next to the count (1,000 may appear elsewhere as a number of another entry, and then it is not about this budget)
+  Failure:   A count of 1 after step 2: the default the browser chose was counted as a change the person made. An address, a name or the number 1,000 beside the count: the report names who set it or what it was set to
+  Evidence:  The text of the entry in steps 2 and 3, on each system
+  Status:    open
+````
+### S11-27 A Web3site uses the person's models and never learns which provider answered or how it is paid for
+
+````
+PT-S11-27-1  The program's own names for models are read as the models of the catalogue they stand for, with the person's real Claude Code and a real key
+  Added:     2026-11-07, S11-27, branch wip/int-S11-27
+  Check:     That a site reads one entry for the model that the person's real Claude Code and a real API key both offer, with the catalogue's id and name, and that the model the program answers with is the one that entry names
+  Why here:  The fixture program answers whatever it is asked for. Only the real program says which model its alias `sonnet`, `opus` or `haiku` stands for today, and the browser reads an alias as the newest model of that family in the library's catalogue, which is a guess that lags when the program moves first
+  Setup:     A test build of this branch on one system, a fresh profile, a real Anthropic API key of the tester's and the tester's own Claude Code signed in with a plan (never an API key login), both connected on the Models page with the key first; a bare site on a loopback address granted respond of LLM_0_1 whose page calls models() and respond({ model, input }) on two buttons and writes the answers and the error codes
+  Steps:     1. Press the models button and read the entry for each family. 2. Ask respond for each id with the prompt "Say which model you are, in five words" and read the answer. 3. Move Claude Code first on the Models page and ask the same again. 4. In Claude Code itself, run /model and note the model its alias sonnet, opus and haiku name
+  Expected:  Step 1: one entry for each family, with the catalogue's id and name, and no entry that reads sonnet, opus or haiku. Steps 2 and 3: an answer from the same model whichever connection is first. Step 4: the model of each alias is the model of the entry
+  Failure:   Two entries for one model: the alias was not read as the catalogue's model (write down the id each connection lists). An entry whose model is not the one Claude Code names in step 4: the catalogue lags the program and the alias rule has to read the program's own answer instead
+  Evidence:  The two lists of step 1 and step 3, the answers of steps 2 and 3, and the output of /model
+  Status:    open
+
+PT-S11-27-2  A model the catalogue does not know keeps its id for a site across restarts on each system's keyring, and another site cannot match it
+  Added:     2026-11-07, S11-27, branch wip/int-S11-27
+  Check:     That a local model unknown to the catalogue is listed to a site under an id that is the same after the browser restarts, differs for a second site, and says nothing of the model's name or where it runs
+  Why here:  The ids are made from a key kept in the system's credential store. The end-to-end build replaces the store with a fake that encrypts, so only the real Windows, macOS and Linux stores show that the key is kept, and what happens to the ids where the store is locked or missing
+  Setup:     A test build of this branch on Windows, macOS and Linux, a fresh profile on each, a server on this computer (Ollama) with a model pulled that the catalogue does not list, connected on the Models page; two bare sites on different loopback addresses, each granted respond of LLM_0_1, whose page writes the answer of models()
+  Steps:     1. Read models() on the first site and note the entry for the local model. 2. Read it on the second site. 3. Ask respond with the first site's id on the first site. 4. Ask respond with the first site's id on the second site. 5. Quit the browser and start it again on the same profile, then read models() on the first site. 6. Lock the system's credential store (or remove the profile's key entry) and start the browser again, then read models() on the first site
+  Expected:  Step 1: an entry whose id is m- and 24 hex digits and whose name is "Chat model" with at most what it can do (tools, images). Step 2: another id. Step 3: an answer from the local model. Step 4: unavailable. Step 5: the same id as step 1. Step 6: either the same id (the store was readable) or another one (it was not), and in neither case an error or a model name
+  Failure:   The model's own name or the server's address anywhere in the list: the name of an unknown model is shown. The same id on both sites: ids are not per site. A different id at step 5: the key is not kept on that system
+  Evidence:  The four lists, the answers of steps 3 and 4, and for step 6 whether the store was locked, on each system
+  Status:    open
+
+PT-S11-27-3  The refusals a real plan and a real service give reach a site as the same plain words
+  Added:     2026-11-07, S11-27, branch wip/int-S11-27
+  Check:     That a usage limit of a real plan, a sign-in that has ended and a key the service no longer takes each reach a site's page as the error code unavailable with words that name no service, plan, program or key
+  Why here:  The fixtures send the texts the programs and services were recorded sending. Only a real plan at its limit, a real logged-out program and a real revoked key show the texts they send today, and so whether the browser still reads each one as the failure it is and replaces the text
+  Setup:     The setup of PT-S11-27-1 with a plan that is at its usage limit (or a second, spent account), Claude Code logged out in a terminal after the connection was made, and the API key revoked on the service's page; a bare site that writes error.code and error.message of each respond
+  Steps:     1. With the plan at its limit and first in the order, ask respond and read the error. 2. Log Claude Code out in a terminal, ask again and read the error. 3. Revoke the API key, move it first and ask again. 4. Open the Models page and read the line of each connection
+  Expected:  Steps 1 to 3: the code unavailable and the words "no provider can answer this call now", nothing else in the error. Step 4: each line says what the person has to do (usage limit reached, needs sign-in, needs a new key) in the browser's own words
+  Failure:   Any other word in a site's error, above all a name of a service, a plan, "Claude" or the program's own text: that failure was not read as one of the kinds, and its text passed through (write down the text). A different code: a failure was read as an invalid request or a denial. A page on the Models page that does not name the cause: the connection's condition was not set
+  Evidence:  The three errors, and the Models page after each step
+  Status:    open
+````
 ### S11-21e A site publishes a kept folder to Swarm only after the check and the person's yes, the browser signs the feed that points at it, and a big upload outlives the call: the real node, the real network and a real batch
 
 ````
@@ -6933,68 +7032,5 @@ PT-S11-21e-7  The report holds counts only after real uploads and feeds
   Expected:  Step 1: swarmPublishing.uploads counts match the uploads of the session by how each ended, feedUpdates.done matches the updates, sheet counts the questions asked, the Not now, the Publish and the yes kept (remembered), keys shows the keys sealed by the secret store, and every other count is 0. Step 2: none of them is in the file
   Failure:   A count that does not match what was done: an outcome the counter does not see. Any of the searched strings in the file: the report carries what a site gave, which it must not
   Evidence:  The preview's swarmPublishing block and the search's output
-  Status:    open
-````
-### S11-13b A read is not made through a proxy on this computer or a local network, on every system, and a proxy on a public host still reads
-
-````
-PT-S11-13b-1  A read while the system's proxy is on this computer or the network is refused in words, with nothing sent to the proxy, on every system
-  Added:     2026-11-07, S11-13b, branch wip/int-S11-13b
-  Check:     That a read ends unavailable, in words that name the proxy as the cause, before any request, whenever the proxy the system gives for the address sits on this computer or a local network, however the proxy is set (by hand, by a script, by detection), and that the same read works as soon as the proxy is off
-  Why here:  The unit tests read the answer strings of one machine. Only each system's own proxy settings show the form of the answer the browser gets (a manual proxy, a script's list, the system's detection, a bypass list, an address with or without a port), and that the proxy's log stays empty
-  Setup:     A test build of this branch on Windows, macOS and Linux; a proxy that writes down every request (squid or tinyproxy) once on this computer and once on another computer of the local network; the system's proxy settings; a script file that answers PROXY for the proxy on the network followed by DIRECT; the page-reader integration installed and its answer given for the tester's public website
-  Steps:     1. With no proxy, read the tester's public website. 2. Set the system's proxy by hand to the proxy on this computer and read it again. 3. Set it by hand to the proxy on the network and read it again. 4. Set the system's proxy to the script and read it again. 5. Set the proxy to the proxy's name, which the tester's resolver answers with the network address, and read it again. 6. Open orivon://report and read the line for the website. 7. Turn the proxy off and read again
-  Expected:  Step 1: the page. Steps 2 to 5: unavailable with words that ask for a proxy outside this computer and the network, or none, in every case, and the proxy's log has no request for the website. Step 6: the reads are counted as proxy, and neither the proxy's address nor its port is anywhere in the report. Step 7: the page
-  Failure:   A page at steps 2 to 5, or a request for the website in the proxy's log: the answer of that system's proxy settings is in a form this build does not read (write down the string the browser reports). A refusal at step 1 or 7: the browser sees a proxy that is not there
-  Evidence:  The answer of each read, the proxy's log for each step, and the line of orivon://report, on each system
-  Status:    open
-````
-
-````
-PT-S11-13b-2  A proxy on a public host still reads, and a list with an inside proxy anywhere in it is refused, on every system
-  Added:     2026-11-07, S11-13b, branch wip/int-S11-13b
-  Check:     That a read through a proxy on a public host gives the page and is not refused for the proxy's address, that a script whose list holds a proxy on the network after one on a public host is refused, and that a whole browser on a tunnel is not refused for the front of the tunnel
-  Why here:  The e2e proxy sits on this computer, so it can only show the refusal. Only a proxy on a real public address shows the road that stays open, and only each system's own script engine and detection show the list the browser is given and the order of its entries
-  Setup:     A test build of this branch on Windows, macOS and Linux; a proxy on a public server the tester controls, writing down every request; a script file that answers the public proxy then DIRECT, and another that answers the public proxy then the proxy on the tester's network; the whole-browser tunnel set up as in Settings, Web3; the page-reader integration installed
-  Steps:     1. Set the system's proxy to the public proxy by hand and read the tester's public website. 2. Set it to the first script and read it. 3. Set it to the second script and read it. 4. Turn the proxy off, put the whole browser on the tunnel and read the website. 5. Read the website once more with the public proxy set and its name given an inside address by the tester's resolver
-  Expected:  Steps 1 and 2: the page, and the public proxy's log shows the request. Step 3: unavailable with the words about the proxy, and no request in either proxy's log. Step 4: the page, read through the tunnel. Step 5: unavailable with the words about the proxy
-  Failure:   A refusal at step 1, 2 or 4: the proxy of a public host or the tunnel's front is judged as the network's. A page at step 3 or 5: an entry or a name that leads inside is not judged
-  Evidence:  The answer of each read and both proxies' logs, on each system
-  Status:    open
-````
-### S11-26b The person sees and sets the daily budget of a metered group where it is granted and where it is held
-
-````
-PT-S11-26b-1  The number in the question is read, typed and kept by a person on each system, and what they type is what the site may spend
-  Added:     2026-11-06, S11-26b, branch wip/int-S11-26b
-  Check:     That a person who has not seen the question reads "Up to 200,000 tokens a day" as the most the site may spend of their model in a day, can change the number with the keyboard on each system (digits, a paste with a thousands separator, Enter, Tab away) and that the number left in the box when they press Allow is the one the site is held to
-  Why here:  The end-to-end test types into the box with the test driver's own events and reads the numbers. Only a real keyboard, an input method and a paste from another program on each system show whether the box takes what a person types, whether Enter in the box answers the question by mistake, and whether the words read as a limit on the person's own spending
-  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Windows, macOS and Linux, each with a fresh profile, the site of test/apps/integrations/meter-site/ served as meters.eth with its standard and its page installed, and a bare site on a loopback address whose page calls orivon.use('METER_0_1@meters.eth') on a button and has a Spend button that calls handle.spend({ report: 60, maxTokens: 60 }) and writes the answer or the error code and reason
-  Steps:     1. Press the button and, before touching the question, ask someone who has not seen it what the line with the box says. 2. Select the number, type 100 and press Enter, and look at whether the question is still open. 3. Paste 5,000,000,000 from a text editor into the box and press Tab. 4. Type abc and press Tab. 5. Switch the row off and look at the box. 6. Switch it on, type 100, press Tab and press Allow on this site. 7. Press Spend three times
-  Expected:  Step 1: they say the site may use up to that many tokens of the person's model each day. Step 2: the box shows 100 and the question is still open. Step 3: the box shows 1,000,000,000. Step 4: the box shows 1,000,000,000 again (the last number, not a blank). Step 5: the box is greyed. Step 6: the page gets a handle. Step 7: two answers, then limit with the reason budget
-  Failure:   A question that closes on Enter in the box: the keyboard answers it. A box that takes letters or an empty value into the budget: the panel does not bound what is typed. A third answer in step 7: the number the person typed was not the budget the site was held to. A reader who thinks the number is what the site has already used, or a price: the words do not say what the number limits
-  Evidence:  What the reader said in step 1, a screenshot of the question after step 2 and after step 5, and the three answers of step 7, on each system
-  Status:    open
-
-PT-S11-26b-2  The budget shown in Settings and on an integration's page is today's use against the budget main holds, and a number set there applies to the next call
-  Added:     2026-11-06, S11-26b, branch wip/int-S11-26b
-  Check:     That the Web3sites section of Settings and an integration's page on orivon://integrations show, for each metered group held, the day's use against the budget and the calls refused in words a person reads, that a number set with the box and Set is the budget from the next call on, and that a number outside the bounds cannot be sent
-  Why here:  The end-to-end test reads the same rows from the page's text. Only a person at a real window, at the display scale and with the keyboard of each system, can say whether the row is readable, whether Set can be reached and pressed, and whether the limit someone raised in Settings is what the site is then held to when they use it
-  Setup:     The setup of PT-S11-26b-1, with the bare site holding the spend group of METER_0_1@meters.eth with a daily budget of 100 and the page of an integration the person added that holds a metered group (a connection to an AI model that is used by the integration's own page, if the build has one)
-  Steps:     1. Press Spend three times on the bare site. 2. Open Settings, Web3sites, open the site's row and read the Daily limits. 3. Type 0 in the box and look at Set. 4. Type 1,000 and press Set. 5. Return to the site and press Spend. 6. Open orivon://integrations, the integration's page, and read its Daily limits in the same way. 7. Use the display at 200% scale (and the system's largest text) and read the row again
-  Expected:  Step 2: "120 of 100 tokens used today" and "1 call refused today for the limit". Step 3: Set is disabled and a line says the number must be a whole number from 1 to 1,000,000,000. Step 4: the row shows "120 of 1,000 tokens used today". Step 5: an answer. Step 6: the same kind of row for the integration, with its own use. Step 7: the words and the box are whole and Set can be reached by the keyboard
-  Failure:   A row that shows the old budget after Set: the page drew its own idea of the number and did not read it back from main. An error at step 5: the change is not what the next call is held to. A box cut off or Set out of reach at 200%: the row does not fit. A site that holds only the metered group and is not listed: its budget cannot be found
-  Evidence:  Screenshots of the row before and after Set on each system, once at 200% scale, and the answer of step 5
-  Status:    open
-
-PT-S11-26b-3  The report states how many budgets were set, by kind of holder, and never which holder or what number
-  Added:     2026-11-06, S11-26b, branch wip/int-S11-26b
-  Check:     That after budgets are set in a question and in Settings, the technical details of orivon://report state a count for each kind of holder that had one set, with no site address, no integration and no number of the budget in the preview
-  Why here:  The unit tests build the facts from a fake broker. Only a report assembled by a real profile, read as a person reads it before sending, shows that no address, name or budget reaches the text, and that a budget left at the default is not counted as a change
-  Setup:     The setup of PT-S11-26b-2, started with a fresh profile
-  Steps:     1. Allow the metered group on the bare site leaving the default and press Spend once. 2. Open orivon://report, make the technical details visible, and read the entry for the budgets the person set. 3. Set the budget of the same site to 1,000 in Settings, reload the report and read the entry. 4. Search the preview for the site's address, for meters.eth and for 1,000
-  Expected:  Step 2: no entry for the site's kind, or a count of 0. Step 3: a count of 1 for the kind site. Step 4: none of the three strings is found next to the count (1,000 may appear elsewhere as a number of another entry, and then it is not about this budget)
-  Failure:   A count of 1 after step 2: the default the browser chose was counted as a change the person made. An address, a name or the number 1,000 beside the count: the report names who set it or what it was set to
-  Evidence:  The text of the entry in steps 2 and 3, on each system
   Status:    open
 ````
