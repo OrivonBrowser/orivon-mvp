@@ -9,6 +9,7 @@
 // it never sends was not), so a payment from the account is signed after the sent ones and never at a nonce a transaction of the series may still be mined at.
 
 import { randomUUID } from 'node:crypto'
+import { isAddressHeld } from '../standards/standard-router.js'
 import { sendOutcomeOf, siteNonces } from '../wallet/site-nonces.js'
 import type { SendOutcome, SiteNonces } from '../wallet/site-nonces.js'
 
@@ -120,11 +121,12 @@ export function plainReason (error: unknown): string {
 /** Why the series was not signed, in words a person can act on; undefined when the person did not confirm it, which is no fault. */
 export function unsignedReason (error: unknown): string | undefined {
   const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
+  // A `limit` is also the router's meter, its cap on calls in flight and the wallet's reads of a site: only the wait for the address says an earlier transaction was in the way.
+  if (code === 'limit' && isAddressHeld(error)) return 'an earlier transaction from this account, or a payment, had not gone through yet, so the series was not signed: try again once it is in a block'
   switch (code) {
     case 'denied':
     case 'closed': return undefined
     case 'timeout': return 'the confirmation was not answered in time, so nothing was signed or sent'
-    case 'limit': return 'an earlier transaction from this account, or a payment, had not gone through yet, so the series was not signed: try again once it is in a block'
     default: return 'the wallet could not sign the series, so nothing was sent'
   }
 }

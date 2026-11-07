@@ -17,6 +17,7 @@ import { withWarnings } from './confirm-facts.js'
 import { rateOperation } from './operation-rating.js'
 import { confirmed, frame } from './sign-flow.js'
 import type { SignFlowDeps } from './sign-flow.js'
+import { addressInTheWay } from './site-transaction.js'
 import type { PlacedTransaction } from './site-transaction.js'
 import { mustBeWanted } from './wallet-session.js'
 import type { Session } from './wallet-session.js'
@@ -84,7 +85,7 @@ async function signPlaced (deps: SignFlowDeps, job: PlanJob, placed: PlacedTrans
     const nonce = (taken.args[0] as { readonly nonce: number }).nonce
     if (at === 0) first = nonce
     // A series replaces nothing: a nonce that an earlier transaction of the address, not in a block yet, already uses is one it waits for.
-    else if (taken.replaces) throw fail('limit', 'an earlier transaction from this address has not gone through yet')
+    else if (taken.replaces) throw addressInTheWay()
     const operation = { name: 'signTransaction', args: [{ ...member, nonce }] as readonly PlainValue[] }
     const ready = await crypto.prepare(operation, session.source)
     if (!ready.ok) return refused()

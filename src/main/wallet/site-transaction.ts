@@ -5,6 +5,7 @@ import { fail, isOrivonErrorLike } from '../../broker/errors.js'
 import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { EthNetCall } from '../../wallet/eth/eth-crypto.js'
 import type { ConfirmRow } from '../shell/confirm-sheet/confirm-spec.js'
+import { addressHeld } from '../standards/standard-router.js'
 import type { ProviderContext } from '../standards/standard-router.js'
 import { rootOf } from './asking-place.js'
 import type { AddressHolder, SiteNonces } from './site-nonces.js'
@@ -23,6 +24,9 @@ export const REPLACES: ConfirmRow = { label: 'Order', value: 'Replaces an earlie
  * contract's may be answered, and `unavailable` would tell a page that speaks EIP-1193 that the wallet is disconnected.
  */
 export const WAIT_FOR_ADDRESS_MS = 20_000
+
+/** What a site's transaction, or a series, ends with when an earlier transaction of its address is still in the way: the marked `limit`, which the router passes on. */
+export const addressInTheWay = (): Error => addressHeld(fail('limit', 'an earlier transaction from this address has not gone through yet'))
 
 /** How long a call with `leftMs` left waits for its address at most. */
 export const patienceOf = (leftMs: number): number => Math.max(0, Math.min(WAIT_FOR_ADDRESS_MS, leftMs / 2))
@@ -135,7 +139,7 @@ export async function placeTransaction (
     }
     if (impatient.signal.aborted && began !== undefined) {
       waited(`gave up at the limit of ${seconds(patience)} s`)
-      throw fail('limit', 'an earlier transaction from this address has not gone through yet')
+      throw addressInTheWay()
     }
     waited('failed')
     deps.log(`[wallet] a site transaction was not signed: ${failed === undefined ? 'its place among the transactions of its address could not be taken' : `the node did not give ${failed}`}`)

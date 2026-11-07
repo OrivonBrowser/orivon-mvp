@@ -159,6 +159,20 @@ export function providerCrashed<T extends Error> (error: T): T {
 /** Whether `error` is the end of a walk after a provider crashed (`providerCrashed`), as opposed to an `unavailable` a provider chose to raise, which says nothing was done. */
 export const isProviderCrash = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[CRASHED] === true
 
+const ADDRESS_HELD = Symbol('address held')
+
+/**
+ * Marks the `limit` the wallet raises when a transaction it was asked to sign waited for its address to be free of earlier transactions, and ran out of patience. The router passes
+ * the mark on to the caller, because `limit` is also the router's own answer to a meter, a cap on calls in flight and a depth, and a caller that words what went wrong needs to tell them apart.
+ */
+export function addressHeld<T extends Error> (error: T): T {
+  Object.defineProperty(error, ADDRESS_HELD, { value: true })
+  return error
+}
+
+/** Whether `error` is the end of a wait for an address held by earlier transactions (`addressHeld`), as opposed to any other `limit`. */
+export const isAddressHeld = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[ADDRESS_HELD] === true
+
 /** Whether `provider` answers the functions of `group` of the module `moduleCode`. */
 export function answersGroup (provider: CodeProvider, moduleCode: string, group: string): boolean {
   const groups = provider.groups !== undefined && Object.hasOwn(provider.groups, moduleCode) ? provider.groups[moduleCode] : undefined
@@ -354,7 +368,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           if (late && context.deadlineAt - asked >= MIN_BUDGET_TO_STRIKE_MS) outcomes?.()?.missed(provider.id, asked)
           if (late && kind === 'unavailable') throw fail('timeout', wordsFor('timeout'))
           if (kind === 'unavailable') continue
-          throw fail(kind, wordsFor(kind))
+          const refusal = fail(kind, wordsFor(kind))
+          throw kind === 'limit' && isAddressHeld(error) ? addressHeld(refusal) : refusal
         }
         if (!answered(code, found.moduleCode, fn, value)) throw unreadableAnswer(fail('invalid', wordsFor('invalid')))
         outcomes?.()?.answered(provider.id)

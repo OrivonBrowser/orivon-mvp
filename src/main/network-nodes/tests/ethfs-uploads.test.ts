@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
+import { fail } from '../../../broker/errors.js'
+import { addressHeld } from '../../standards/standard-router.js'
 import { MAX_KEPT_PER_OWNER, createUploadStore, plainReason, unsignedReason } from '../ethfs-uploads.js'
 import type { UploadStart, UploadWire } from '../ethfs-uploads.js'
 import type { SendOutcome, SiteNonces } from '../../wallet/site-nonces.js'
@@ -458,7 +460,9 @@ describe('the words for a failed call', () => {
     expect(unsignedReason({ code: 'denied' })).toBeUndefined()
     expect(unsignedReason({ code: 'closed' })).toBeUndefined()
     expect(unsignedReason({ code: 'timeout' })).toContain('not answered in time')
-    expect(unsignedReason({ code: 'limit' })).toContain('earlier transaction')
+    expect(unsignedReason(addressHeld(fail('limit', 'x')))).toContain('earlier transaction')
+    // The router's meter, its cap on calls in flight, its depth and the wallet's reads of a site are limits too, and none of them says a transaction is in the way.
+    expect(unsignedReason(fail('limit', 'x'))).toContain('could not sign')
     expect(unsignedReason({ code: 'unavailable' })).toContain('could not sign')
     expect(unsignedReason(new Error('x'))).toContain('could not sign')
   })

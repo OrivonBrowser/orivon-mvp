@@ -20,7 +20,7 @@ export interface SiteNonceRequest {
   /**
    * The nonce the page named. It does not wait for the site's own earlier transactions, because a page that names its nonce speeds up or cancels an earlier transaction, or sends the
    * one after it, and waiting for the earlier one to go through would make that impossible. It waits for a payment of the address that is going on or that holds a nonce, which the page
-   * may name because the node does not show it yet. It is held like any other when it is the next free nonce or follows nonces that are all held, and it never lowers what the address has taken.
+   * may name because the node does not show it yet, and for a series that signs now and sends later (`sendsLater`) until its sends are told: nothing replaces a series. It is held like any other when it is the next free nonce or follows nonces that are all held, and it never lowers what the address has taken.
    */
   readonly given?: number
   /**

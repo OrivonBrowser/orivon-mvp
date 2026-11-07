@@ -27,6 +27,8 @@ export interface HoldOptions {
    * payments go on behind it at the next nonce. A hold made again without this is the one a payment waits for.
    */
   readonly passive?: boolean
+  /** The hold is of a transaction its signer sends later and has not sent yet: the signer will still send it, so the person has nothing to let go of. */
+  readonly unsent?: boolean
 }
 
 /**
@@ -34,7 +36,8 @@ export interface HoldOptions {
  * `GAP_AFTER_MS`; `letGo` is the nonce a transaction the person let go waits behind, which holds nothing now and is still followed: the one it waited behind when it was let
  * go, and then the one the chain's count stands at while no transaction of the address is on it. `taken` is set once one is (or the transaction is first in line), so that
  * no number is left to send; `first` is set with it when nothing of the address is ahead of the transaction: the count has reached the lowest nonce of its leg. `passive` is
- * set on a hold that only tracks a sent transaction: no payment waits for it, so there is nothing for the person to let go of.
+ * set on a hold that only tracks a sent transaction: no payment waits for it, so there is nothing for the person to let go of. `unsent` is set on a hold of a transaction its signer will
+ * still send: letting go of it would hand its nonce to a payment.
  */
 export interface HoldNote {
   readonly missing?: number
@@ -42,6 +45,7 @@ export interface HoldNote {
   readonly taken?: true
   readonly first?: true
   readonly passive?: true
+  readonly unsent?: true
 }
 
 export interface NonceLedger {
@@ -151,6 +155,7 @@ interface Hold {
   readonly txid?: string
   readonly settled?: HoldOptions['settled']
   readonly passive?: boolean
+  readonly unsent?: boolean
   readonly gap?: { readonly missing: number, readonly since: number }
 }
 
@@ -350,7 +355,7 @@ export function createNonceLedger (clock: () => number = () => performance.now()
       const before = found !== undefined && found.until > now() ? found : undefined
       const txid = options.txid ?? before?.txid
       const settled = options.settled
-      nonces.set(nonce, { until, ...txid === undefined ? {} : { txid }, ...settled === undefined ? {} : { settled }, ...options.passive === true ? { passive: true } : {}, ...before?.gap === undefined ? {} : { gap: before.gap } })
+      nonces.set(nonce, { until, ...txid === undefined ? {} : { txid }, ...settled === undefined ? {} : { settled }, ...options.passive === true ? { passive: true } : {}, ...options.unsent === true ? { unsent: true } : {}, ...before?.gap === undefined ? {} : { gap: before.gap } })
       holds.set(key, nonces)
       // A hold that nothing waits for any more lets the payments that waited for it go on.
       if (options.passive === true) wake(key)
@@ -392,8 +397,8 @@ export function createNonceLedger (clock: () => number = () => performance.now()
       if (gone !== undefined) return { letGo: gone.missing, ...gone.taken ? { taken: true as const } : {}, ...gone.first === true ? { first: true as const } : {} }
       const at = found(txid)
       if (at === undefined) return undefined
-      const { gap, passive } = at.hold
-      return { ...gap !== undefined && now() - gap.since >= GAP_AFTER_MS ? { missing: gap.missing } : {}, ...passive === true ? { passive: true as const } : {} }
+      const { gap, passive, unsent } = at.hold
+      return { ...gap !== undefined && now() - gap.since >= GAP_AFTER_MS ? { missing: gap.missing } : {}, ...passive === true ? { passive: true as const } : {}, ...unsent === true ? { unsent: true as const } : {} }
     },
     letGoNonces (txid) {
       const gone = letGone.get(txid)
