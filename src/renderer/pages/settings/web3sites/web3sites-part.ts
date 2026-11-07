@@ -5,7 +5,7 @@
 import type { OrivonInternal } from '../../shared/bridge.js'
 import { coalesce } from '../../shared/coalesce.js'
 import type { SettingsPart } from '../settings-parts.js'
-import { dataBusyWords, deletedWithFailuresWords, deletedWords, deleteFailureWords, exportedWords, exportFailureWords, domainOf, importedWords, hasDeleteQuestion, importFailureWords, listOf, openFolderFailureWords, refusedWords, removalOf } from './web3sites-model.js'
+import { dataBusyWords, deletedWithFailuresWords, deletedWords, deleteFailureWords, exportedWords, exportFailureWords, domainOf, firstTicked, importedWords, hasDeleteQuestion, importFailureWords, listOf, openFolderFailureWords, refusedWords, removalOf } from './web3sites-model.js'
 import type { CapabilityRow, ExportReply, IdentityStorage, ImportOutcome, ImportReply, SiteDataStatus, SiteList, SiteRow, SiteTunnel } from './web3sites-model.js'
 
 /** What a kind of link that stayed is told when main gave no words. */
@@ -261,7 +261,7 @@ export class Web3sitesPart implements SettingsPart {
     if (this.deleting.has(origin)) return
     if (this.armedDelete !== origin) {
       this.armedDelete = origin
-      this.ticked.delete(origin)
+      this.ticked.set(origin, new Set(firstTicked(this.dataStatus.get(origin))))
       this.unfinished.delete(origin)
       this.dataProblem.delete(origin)
       this.exported.delete(origin)
@@ -273,12 +273,12 @@ export class Web3sitesPart implements SettingsPart {
     clearTimeout(this.armTimer)
     this.armedDelete = null
     const site = this.sites?.find((row) => row.origin === origin)
-    const { integrations, extensions, libraries, names } = removalOf(this.dataStatus.get(origin), this.ticked.get(origin))
+    const { integrations, extensions, libraries, keptRecords, names } = removalOf(this.dataStatus.get(origin), this.ticked.get(origin))
     this.ticked.delete(origin)
     this.deleting.add(origin)
     this.notify()
     try {
-      const remove = integrations.length + extensions.length + libraries.length === 0 ? {} : { remove: { integrations, extensions, libraries } }
+      const remove = integrations.length + extensions.length + libraries.length === 0 && !keptRecords ? {} : { remove: { integrations, extensions, libraries, keptRecords } }
       const reply = await this.bridge.request('web3siteData', { type: 'delete', origin, ...remove }) as { ok?: unknown, failed?: unknown, later?: unknown, refused?: unknown } | undefined
       this.unfinished.delete(origin)
       if (reply?.ok === true) {

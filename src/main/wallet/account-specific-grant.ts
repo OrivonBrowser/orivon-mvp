@@ -65,10 +65,12 @@ export interface AccountSpecificGrants {
   endVisit: (principal: string) => void
   /** The integration is no longer one the site runs for itself (it was added to the browser): every grant of it ends, whatever its duration. A record of the file this build cannot read stays. */
   dropPrincipal: (principal: string) => void
-  /** Delete: every grant of an integration of this origin, whatever its duration. How many. */
-  forgetOrigin: (origin: string) => number
-  /** Clear data: every grant. How many. */
-  forgetAll: () => number
+  /** The person set aside the record that held the integration: every grant of it, and the records of the file this build cannot read that name it, at any site. */
+  forgetPrincipal: (principal: string) => void
+  /** Delete: every grant of an integration of this origin, whatever its duration, except those of the principals `keeps` names (held by a record this build cannot read). How many. */
+  forgetOrigin: (origin: string, keeps?: (principal: string) => boolean) => number
+  /** Clear data: every grant, except those of the principals `keeps` names. How many. */
+  forgetAll: (keeps?: (principal: string) => boolean) => number
   /** The person closed the notice that no Account is there to answer: later uses of the same visit fail at once. */
   decline: (principal: string, origin: string) => void
   declined: (principal: string, origin: string) => boolean
@@ -275,14 +277,19 @@ export function createAccountSpecificGrants (filePath: string | null, options: A
       remove((grant) => grant.principal === principal)
     },
 
-    forgetOrigin (origin) {
-      for (const key of [...declines]) if (key.endsWith(`\n${origin}`)) declines.delete(key)
-      return remove((grant) => grant.origin === origin, (_p, o) => o === origin).grants
+    forgetPrincipal (principal) {
+      for (const key of [...declines]) if (key.startsWith(`${principal}\n`)) declines.delete(key)
+      remove((grant) => grant.principal === principal, (named) => named === principal)
     },
 
-    forgetAll () {
-      declines.clear()
-      return remove(() => true, () => true).grants
+    forgetOrigin (origin, keeps) {
+      for (const key of [...declines]) if (key.endsWith(`\n${origin}`) && keeps?.(key.slice(0, key.lastIndexOf('\n'))) !== true) declines.delete(key)
+      return remove((grant) => grant.origin === origin && keeps?.(grant.principal) !== true, (principal, site) => site === origin && keeps?.(principal) !== true).grants
+    },
+
+    forgetAll (keeps) {
+      for (const key of [...declines]) if (keeps?.(key.slice(0, key.lastIndexOf('\n'))) !== true) declines.delete(key)
+      return remove((grant) => keeps?.(grant.principal) !== true, (principal) => keeps?.(principal) !== true).grants
     },
 
     decline (principal, origin) {

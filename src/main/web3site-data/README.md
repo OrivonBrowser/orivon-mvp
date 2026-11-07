@@ -13,7 +13,8 @@ dependencies. `import-folder.ts` lists a folder to import and copies it, `files-
 `integration-steps.ts` builds the steps of a Delete that take the ticked integrations away and spare the rest, over injected dependencies
 (for a site that holds a row of `installed.json` this build cannot read, which every site does while a row names no site, it names no library, lets go of
 no shared copy, spares the files and wallet choices of the principals the row names, and when it names none forgets the site's own wallet choices and
-none of its integrations'; `sparedNoter` notes it once for the report),
+none of its integrations'; `sparedNoter` notes it once for the report; for records of `grants.json` this build cannot read it adds a first step,
+`keptRecords`, which sets them aside as the Health view does when the person left the row ticked, and spares them otherwise),
 and `delete-plan.ts` is the order every step of a Delete runs in (`deleteStepsOf`, over a record that names each step, so one cannot be left
 out or moved without a test failing) with the step that forgets where the site was chosen to take links.
 `web3site-data-domain.ts` is the `web3siteData` channel of the Settings page
@@ -184,7 +185,15 @@ hand the integration the main address. A ticked integration whose removal is ref
 reports *integrations*; one that went has its connection and choices forgotten after the removal (`forgetPrincipals`), and a removal
 that could not make the node let go of its pins still removes it and the Delete's report carries the sentence about the files the node kept, with no Try again,
 since the record of which partition each principal kept files in (`partitions.retire`) is retired even when the node refuses, and a
-second Delete finds no principal that kept anything. Clearing Cached files under Privacy lets go of them, and clears the whole IPFS store, other
+second Delete finds no principal that kept anything. While the wallet could not read its file of connections, the connection and address choices of the site, and of the integrations removed with it, are not forgotten, and the Delete
+reports it with the sentence in `later` (`CONNECTIONS_NOT_READ_WORDS`), which says to set the file aside under Wallet > Connections first and has no Try again: no second press can change
+what only the set-aside changes. The principals of the removed integrations whose connections are owed are kept in memory by the runner (`OwedPrincipals`), and an entry goes once
+`forgetPrincipals` returned or the wallet wrote the forget down (`ConnectionsOwed`): the wallet pays that debt at the first start that reads its file and drops it when the
+file is set aside, so forgetting a principal added again since never erases what the person made. A forget the wallet could neither make nor write down, any other
+failure, and a wallet not started leave the entry to the next Delete of the site in the run; an integration installed again since is the person's new one, and the entry
+does not forget it. A debt across a restart is the wallet's. Clear data names the unread file as the cause (`walletConnectionsBlocked`) and not the connections alone. A Delete and Clear data spare the Account use and the remembered choice of a principal that a record
+this build cannot read holds and that names its site (`keptByNamedRecord`), as they spare its code grants; a record that names no site keeps every integration from running but is no site's, so
+they forget them all the same. Clearing Cached files under Privacy lets go of them, and clears the whole IPFS store, other
 sites' and integrations' files included, and the Delete says so. The version of the site the person kept the old one of is forgotten only when no
 integration of the site stays (`releaseIfLast`, below).
 

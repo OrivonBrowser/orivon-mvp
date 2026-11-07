@@ -21,6 +21,9 @@ import type { BrowserTunnels } from './site-info-browser.js'
 import { createBrowserTunnelController } from './site-info-browser-controller.js'
 import type { TabTunnels } from './site-info-tab.js'
 import { turnOffCapability, turnOnCapability } from './site-switches.js'
+import { integrationPrincipal } from '../../broker/policy/principal.js'
+import { keptPrincipal } from '../integrations/held-principal.js'
+import { onTheFlyHeldWords } from '../integrations/kept-words.js'
 import { bringsRows, carriedIds, chosenRowsFor, codeUseRows, useFactsOf } from './site-uses.js'
 import { accountLabelOf, chooseWalletAddress, revokeAccountSpecific, walletRowsFor, walletSwitched } from './site-wallet-access.js'
 import type { AddressPick } from '../wallet/site-choice.js'
@@ -268,7 +271,11 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     const integrations = ctx.integrations
     if (integrations === undefined || (manifest.integrations === undefined && manifest.widgets === undefined)) return info
     const held = new Set([...integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id), ...carriedIds(info.origin, ctx.extensions?.list().map((entry) => entry.source) ?? [])])
-    const brings = bringsRows(info.origin, manifest.integrations, held, !integrations.privateSession, manifest.widgets, (id) => accountLabelOf(info.origin, id))
+    const heldOf = (id: string): string | undefined => {
+      const principal = integrationPrincipal(info.origin, id)
+      return principal !== null && keptPrincipal(integrations, principal) ? onTheFlyHeldWords(integrations.keptHoldOf(info.origin), integrations.holdsUnreadableId(`${info.origin}#${id}`)) : undefined
+    }
+    const brings = bringsRows(info.origin, manifest.integrations, held, !integrations.privateSession, manifest.widgets, (id) => accountLabelOf(info.origin, id), heldOf)
     return brings.length === 0 ? info : { ...info, brings }
   }
 

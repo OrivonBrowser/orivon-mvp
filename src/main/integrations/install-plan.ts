@@ -197,7 +197,7 @@ export type InstallPlanResult =
 
 export interface InstallPlanDeps {
   readonly loader: Pick<Loader, 'readManifest'> & Partial<Pick<Loader, 'pinFor'>>
-  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'revocationFor' | 'holdsUnreadableId' | 'holdsPastCapId' | 'roomForRows' | 'roomForRecords' | 'blockedFiles' | 'noteBlocked'>
+  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'revocationFor' | 'holdsUnreadableId' | 'holdsPastCapId' | 'roomForRows' | 'roomForRecords' | 'blockedFiles' | 'noteBlocked'> & Partial<Pick<IntegrationsService, 'keptHoldsAlone'>>
   readonly standards: StandardsRead
   readonly softeningFor: SofteningLookup
   readonly now: () => number

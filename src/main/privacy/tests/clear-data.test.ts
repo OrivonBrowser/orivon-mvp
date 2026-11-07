@@ -231,6 +231,14 @@ describe('clearing browsing data', () => {
     }
   })
 
+  it('names the unread file of connections as the cause, not the wallet connections as such, when the wallet says it could not read it', async () => {
+    const { deps } = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failing = { ...deps, forgetCodeGrants: async () => {}, forgetWalletConnections: () => { throw new Error('the site connections could not be read, so nothing was forgotten') } }
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...failing, walletConnectionsBlocked: () => true })).toEqual({ ok: false, failed: ['walletConnectionsBlocked'] })
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...failing, walletConnectionsBlocked: () => false })).toEqual({ ok: false, failed: ['walletConnections'] })
+  })
+
   it('reports the node\'s data when forgetting it fails, and still clears the rest', async () => {
     const { deps, history } = setup()
     vi.spyOn(console, 'error').mockImplementation(() => {})

@@ -24,7 +24,10 @@ function stepsOver (connections: { forget: (origin: string, keeping?: readonly s
     spared: () => {},
     remove: async () => ({ ok: true }),
     releaseIfLast: async () => 'stays',
-    holdsFiles: async () => false
+    holdsFiles: async () => false,
+    owed: new Map(),
+    setAsideChosen: false,
+    setAside: async () => ({ ok: true })
   })
 }
 

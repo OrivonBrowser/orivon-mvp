@@ -33,7 +33,7 @@ describe('the web3siteData domain', () => {
     expect(await domain.handle({ type: 'openSite', origin: ORIGIN }, caller)).toEqual({ ok: true })
     expect(d.openSite).toHaveBeenCalledWith(ORIGIN, caller)
     expect(d.status).toHaveBeenCalledWith(ORIGIN)
-    expect(d.deleteData).toHaveBeenCalledWith(ORIGIN, { integrations: [], extensions: [], libraries: [] })
+    expect(d.deleteData).toHaveBeenCalledWith(ORIGIN, { integrations: [], extensions: [], libraries: [], keptRecords: false })
     expect(d.exportData).toHaveBeenCalledWith(ORIGIN, caller)
   })
 
@@ -41,10 +41,10 @@ describe('the web3siteData domain', () => {
     const d = deps()
     const domain = web3siteDataDomain(d as unknown as Web3siteDataDeps)
     await domain.handle({ type: 'delete', origin: ORIGIN, remove: { integrations: [`${ORIGIN}#score`, 7, null], extensions: ['abcdefghijklmnopabcdefghijklmnop'], libraries: [`${ORIGIN}#adder`, {}] } }, caller)
-    expect(d.deleteData).toHaveBeenLastCalledWith(ORIGIN, { integrations: [`${ORIGIN}#score`], extensions: ['abcdefghijklmnopabcdefghijklmnop'], libraries: [`${ORIGIN}#adder`] })
+    expect(d.deleteData).toHaveBeenLastCalledWith(ORIGIN, { integrations: [`${ORIGIN}#score`], extensions: ['abcdefghijklmnopabcdefghijklmnop'], libraries: [`${ORIGIN}#adder`], keptRecords: false })
     for (const remove of ['all', 7, null, [], { integrations: 'all', extensions: { 0: 'x' } }]) {
       await domain.handle({ type: 'delete', origin: ORIGIN, remove }, caller)
-      expect(d.deleteData).toHaveBeenLastCalledWith(ORIGIN, { integrations: [], extensions: [], libraries: [] })
+      expect(d.deleteData).toHaveBeenLastCalledWith(ORIGIN, { integrations: [], extensions: [], libraries: [], keptRecords: false })
     }
   })
 
@@ -54,6 +54,13 @@ describe('the web3siteData domain', () => {
     expect(choiceOf({ extensions: ['x'.repeat(5000)] }).extensions).toEqual([])
     expect(choiceOf({ libraries: many }).libraries).toHaveLength(256)
     expect(choiceOf({ libraries: ['x'.repeat(5000)] }).libraries).toEqual([])
+  })
+
+  it('sets the records this version cannot read aside only when the page says so with true', () => {
+    expect(choiceOf({ keptRecords: true }).keptRecords).toBe(true)
+    for (const kept of [false, 'true', 1, null, {}, undefined]) expect(choiceOf({ keptRecords: kept }).keptRecords).toBe(false)
+    expect(choiceOf({ integrations: [`${ORIGIN}#score`] }).keptRecords).toBe(false)
+    expect(choiceOf('all').keptRecords).toBe(false)
   })
 
   it('reads the libraries the page showed, and none from a request that names none: they stay', () => {

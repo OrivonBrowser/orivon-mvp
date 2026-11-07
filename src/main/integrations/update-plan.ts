@@ -13,6 +13,7 @@ import type { UnreadHold } from './entry-codec.js'
 import { runFilesOf, runnableRefusal } from './install-plan.js'
 import type { InstallPlan, InstallPlanDeps, PlanItem, PlannedGrant, PlannedUse, Refusal } from './install-plan.js'
 import { droppedIntegration, heldUpdateRefusal, keptBundle, typeWords, updateTooManyRows } from './install-refusals.js'
+import type { KeptBundleKind } from './kept-words.js'
 
 /**
  * `widened` and `type-changed` ask the person again. `moved`: the declaration differs and asks for nothing more. `same`: it is
@@ -142,10 +143,10 @@ export function filesNeededBy (items: readonly UpdateItem[]): readonly string[] 
 }
 
 /**
- * What the update of the integrations installed from the site `offered` was read from would be. `held` are those installed. `keepsBundle`: how the records this build does not act on
- * that run from the site's files hold them, when one does; an update that moves the files is then refused before anything is asked.
+ * What the update of the integrations installed from the site `offered` was read from would be. `held` are those installed. `keptFiles`: a record this
+ * build cannot read runs from the site's files, and it says how (`kept-bundle.ts`), so an update that moves them is refused before anything is asked.
  */
-export function planUpdate (deps: Pick<InstallPlanDeps, 'skipRunnableGate' | 'integrations'>, held: readonly InstalledRow[], offered: InstallPlan, keepsBundle?: UnreadHold): UpdatePlan {
+export function planUpdate (deps: Pick<InstallPlanDeps, 'skipRunnableGate' | 'integrations'>, held: readonly InstalledRow[], offered: InstallPlan, keptFiles?: KeptBundleKind): UpdatePlan {
   const items = held.map((row) => itemOf(row, offered))
   return {
     origin: offered.origin,
@@ -153,6 +154,6 @@ export function planUpdate (deps: Pick<InstallPlanDeps, 'skipRunnableGate' | 'in
     offered,
     items,
     asks: items.some((item) => item.kind === 'widened' || item.kind === 'type-changed'),
-    refusals: [...refusalsOf(deps, items), ...(keepsBundle !== undefined && filesNeededBy(items).length > 0 ? [keptBundle(offered.origin, keepsBundle)] : [])]
+    refusals: [...refusalsOf(deps, items), ...(keptFiles !== undefined && filesNeededBy(items).length > 0 ? [keptBundle(offered.origin, keptFiles)] : [])]
   }
 }

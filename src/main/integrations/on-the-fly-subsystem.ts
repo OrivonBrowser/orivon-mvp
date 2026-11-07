@@ -10,6 +10,7 @@ import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import { electronFetch } from '../../loader/electron/fetch.js'
+import { BoundedNotes, noteProblem } from '../diagnostics/problem-hook.js'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
 import { hostCodesOf, providesOf } from '../../integrations/dependency-graph.js'
 import { pageTracker } from '../children/children-subsystem.js'
@@ -20,7 +21,8 @@ import { publishOnTheFly } from '../registry.js'
 import type { Subsystem } from '../registry.js'
 import { groupsProvided, hostedChannelsOf } from '../standards/hosted-providers.js'
 import { createIntegrationProvider } from '../standards/integration-provider.js'
-import { holdsPrincipal, keptPrincipal } from './held-principal.js'
+import { holdsPrincipal, keptByNamedRecord, keptPrincipal } from './held-principal.js'
+import { Ordinals, numbered } from './kept-words.js'
 import { createIntegrationBundles } from './integration-bundles.js'
 import { createOnTheFly, declarationCheck } from './on-the-fly.js'
 import { createOnTheFlyChoices } from './on-the-fly-choices.js'
@@ -28,6 +30,9 @@ import { INTEGRATIONS_DIR } from './stored-file.js'
 
 const BUNDLES_DIR = 'on-the-fly-bundles'
 const CHOICES_FILE = 'on-the-fly.json'
+
+/** The words a report carries when a record this version cannot read keeps a site from running an integration for itself: fixed, since a report names no site. */
+export const ON_THE_FLY_HELD = 'An integration a site offers to run for itself is held back by a record this version of Orivon cannot read.'
 
 let leave: (() => Promise<void>) | undefined
 
@@ -61,6 +66,18 @@ export const onTheFlySubsystem: Subsystem = {
       else lifetime.strike(principal, 'malformed', reason)
     }
 
+    // The log and the report hear of a held integration once each, however many calls of the site it keeps from running.
+    const logged = new BoundedNotes()
+    const reported = new BoundedNotes()
+    const numbers = new Ordinals()
+    const held = (origin: string, principal: Principal): void => {
+      logged.once(principal, () => {
+        console.warn(`[integrations] ${principal} does not run on the fly for ${origin}: a record of installed.json or grants.json that this version cannot read holds it`)
+        return 'logged'
+      })
+      reported.once(principal, () => noteProblem({ area: 'integration', summary: numbered(ON_THE_FLY_HELD, numbers.of(principal)), code: 'on-the-fly-held', detail: `${principal} is held by a record this version cannot read` }))
+    }
+
     const onTheFly = createOnTheFly({
       choices,
       servedRoot: async (origin) => (await loader.pinFor(origin))?.content?.cid,
@@ -76,6 +93,8 @@ export const onTheFlySubsystem: Subsystem = {
       })),
       isInstalled: (principal) => holdsPrincipal(integrations, principal),
       isKept: (principal) => keptPrincipal(integrations, principal),
+      isKeptByName: (principal) => keptByNamedRecord(integrations, principal),
+      held,
       pages: pageTracker,
       bundles,
       endHost: async (principal) => { await ctx.integrationHost?.end(principal, 'on-the-fly') },
