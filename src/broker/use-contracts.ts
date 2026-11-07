@@ -195,6 +195,26 @@ export interface BudgetReading {
   readonly refused: number
 }
 
+/** What one holder has of one metered group, for the pages where the person sees and sets its budget. */
+export interface BudgetHolding {
+  /** The code of the module that defines the group, which is what a count is kept under. */
+  readonly code: string
+  readonly group: string
+  /** What the budget is counted in ("tokens"). */
+  readonly unit: string
+  /** The largest budget the holder's grants of the group give. */
+  readonly budget: number
+  /** Used today, and calls refused today for a spent budget. */
+  readonly used: number
+  readonly refused: number
+}
+
+/** How many budgets the person has set this run, by who holds the grant: counts only, for `orivon://report`. */
+export interface BudgetChangeCount {
+  readonly kind: 'site' | 'integration' | 'extension'
+  readonly changes: number
+}
+
 /**
  * The daily budgets of metered groups as the router needs them. Main's alone: the router is given it, no transport calls it, and a
  * page never learns its budget or its total.
@@ -208,6 +228,19 @@ export interface UseBudgets {
   open (caller: Principal, code: string, group: string): BudgetTicket
   /** Today's use of every holder that has used a metered group or been refused one. */
   readings (): readonly BudgetReading[]
+  /**
+   * The metered groups a holder has been granted, one for each module code and group, with today's use against the budget: a site given
+   * by its origin, an integration by its principal. Main's alone, for the Settings and Integrations pages; no transport calls it.
+   */
+  holdings (holder: string): readonly BudgetHolding[]
+  /**
+   * Changes the budget of a holder's grants of a group, whichever code or profile of the module they were given under, so the count the
+   * group shares has one budget. `code` is the module's. Whether the holder had such a grant; throws `invalid` for a number that is no budget.
+   * Main's alone, for the pages where the person sets it; no transport calls it.
+   */
+  change (holder: string, code: string, group: string, dailyBudget: number): boolean
+  /** The budgets the person has set this run, by kind of holder. In memory only: a restart starts the count again. */
+  changes (): readonly BudgetChangeCount[]
 }
 
 export interface BrokerUseMethods {

@@ -23,6 +23,8 @@ export interface PlannedGroup {
   readonly risk: number
   readonly section: Section
   readonly reach: UseReach
+  /** The unit the group is metered in, when it is: a grant of it carries a daily budget, which the install question asks. */
+  readonly meterUnit?: string
 }
 
 export interface Answerer {
@@ -94,7 +96,10 @@ export function plannedUses (declaration: Integration, standards: StandardsRead)
     const described = view.describe(use.code)
     const module = view.lookup(use.code)
     const groups = (described?.groups ?? []).filter((group) => !group.browserOnly).map((group): PlannedGroup =>
-      ({ id: group.id, words: group.words, risk: group.risk, section: group.section, reach: reachOfGroup(view, use.code, group.id) }))
+      {
+      const unit = view.meterOf(use.code, group.id)?.unit
+      return { id: group.id, words: group.words, risk: group.risk, section: group.section, reach: reachOfGroup(view, use.code, group.id), ...(unit === undefined ? {} : { meterUnit: unit }) }
+    })
     const defined = module !== null
     return {
       code: use.code,
