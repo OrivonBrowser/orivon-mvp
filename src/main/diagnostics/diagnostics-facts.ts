@@ -12,7 +12,7 @@ import type { CrashKind, CrashRecord } from './crash-records.js'
 import type { ProblemNote } from './problem-notes.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
 import { publishingStated, publishScanStated, swarmPublishingStated } from './publishing-stated.js'
-import type { KeepingReading, SwarmPublishingReading } from './publishing-stated.js'
+import type { KeepingReading, PinningReading, SwarmPublishingReading } from './publishing-stated.js'
 import { webGpuState, x11VulkanReadingOf } from './webgpu-state.js'
 import type { AdapterReading, WebGpuReason, WebGpuStateName } from './webgpu-state.js'
 
@@ -132,6 +132,7 @@ export interface PublishingReading {
   readonly keeping: KeepingReading
   /** What a Delete did to the announces and lasting addresses of a site, by fixed word (`DELETE_WORDS` in `publishing-stated.ts`): counts only, never a key, a content id, a label or a name. */
   readonly delete: Readonly<Record<string, number>>
+  readonly pinning: PinningReading
 }
 
 /** One model connection, as a report states it: kinds, counts and fixed words, never a name, an address, a key or what was asked. */
@@ -363,7 +364,6 @@ export interface Diagnostics {
   readonly publishScan: PublishScanReading
   /** What announcing and naming sites did, as counts. */
   readonly publishing: PublishingReading
-  /** What publishing to Swarm did, as counts. */
   /** What publishing to Swarm did, as counts. */
   readonly swarmPublishing: SwarmPublishingReading
   /** The Swarm node's chain and key when the report was made. */

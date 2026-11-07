@@ -2,6 +2,7 @@
 // site belongs in, their order, and the words a row, its tunnel and its stored files are told in.
 import { BUILTIN_ADDRESSES } from '../../../../protocols/builtin.js'
 import type { ThirdPartyTunnelView } from '../../../../main/permissions/site-info.js'
+import type { PublishedStatus } from '../../../../main/web3site-data/web3site-data-domain.js'
 import type { BudgetRow } from '../../../../main/standards/budget-rows.js'
 import { installedTunnelLabel } from '../../shared/tunnel-words.js'
 import { shortVersion } from '../../shared/version-words.js'
@@ -76,6 +77,8 @@ export interface SiteDataStatus {
   readonly providedExtensions?: readonly ProvidedItem[]
   /** The libraries the site added: no item of their own, they go with the last of its integrations. The question names them, and the Delete releases only the ones it named. Absent from an older answer. */
   readonly libraries?: readonly LibraryItem[]
+  /** The folders the site published from this computer and what the pinning service holds of each. Absent when it published none, and from an older answer. */
+  readonly published?: PublishedStatus
   /**
    * The lasting IPFS addresses the site made, when it made any: one more line of the Delete question, ticked unless the person unticks it. `count` is left
    * out while the IPFS node is not running or cannot say. Absent from an older answer.

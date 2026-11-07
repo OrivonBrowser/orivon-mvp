@@ -10,12 +10,15 @@ import { canonicalCid } from '../../protocols/ipfs/names.js'
 import { KEY_LABEL } from '../../protocols/verifier-host/keep-protocol.js'
 import type { IpfsKey, IpfsProvided, IpfsPageOp, IpfsPublished } from '../../protocols/verifier-host/keep-protocol.js'
 import type { CodeFailure } from '../../protocols/verifier-host/protocol.js'
+import type { PinReading } from '../pinning/pinning-service.js'
 import type { PreviewOpener } from '../preview/preview-ports.js'
 import type { GateContext, PublishVerdict } from '../publish-scan/gate.js'
 import type { FindingKind } from '../publish-scan/types.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import type { VerifierRequests } from '../verifier/verifier-requests.js'
 import type { AnnounceStats, ThrownOutcome, VerdictKind } from './stats.js'
+import { keepAfterAnnounce, pinsOf, releaseAfterWithdraw } from './pin-after-announce.js'
+import type { PinningSide } from './pin-after-announce.js'
 import { ASK_BEFORE_ANNOUNCE, NOT_NOW, PUBLISH, yesSheet } from './yes-sheet.js'
 import { YesBook } from './yes-book.js'
 
@@ -30,6 +33,10 @@ export const MAX_VERDICT_PATHS = 100
 export const MAX_VERDICT_PATH = 1024
 /** The most sites `published` lists. */
 export const MAX_LISTED_SITES = 256
+/** How long `published` waits for the pinning service before it says it could not be read. */
+const PIN_READ_MS = 8000
+/** How long the node may take to say where a folder it announced can be fetched from, once the announce is done. */
+const ORIGINS_MS = 10_000
 
 /** Whom a call serves and what it has: the caller, the origin whose route the reads follow and the sheet names, the tab the sheet is drawn in, and the time and end of interest the call has. */
 export interface AnnounceCall {
@@ -64,6 +71,8 @@ export interface PublishedSite {
   readonly announced: 'no' | 'pending' | 'yes'
   /** The names whose newest record points at it. */
   readonly names: readonly string[]
+  /** What the pinning service the person chose holds of it, as the browser read it; `none` when no service is set or it was never asked. */
+  readonly pin: PinReading
 }
 
 export interface PublishedList {
@@ -93,6 +102,8 @@ export interface AnnouncerDeps {
   readonly askBeforeAnnounce?: boolean
   /** How many times a partition of `caller` has been retired, as a Delete of the site does: a yes given before that is not one any more. Zero without it. */
   readonly retirementsOf?: (caller: string) => number
+  /** The pinning service the person chose, if any: the sheet names it, an announce asks it to keep the folder and a withdrawal asks it to let go. */
+  readonly pinning?: PinningSide | undefined
 }
 
 export interface Announcer {
@@ -188,9 +199,18 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     return answer.op === 'provided' ? answer : failedWith('unavailable')
   }
 
-  /** Asks the person, once at a time for one caller and one folder. True only for Publish. */
-  async function askPerson (call: AnnounceCall, cid: string): Promise<boolean> {
-    const key = `${call.caller}\n${cid}`
+  /** The host of the pinning service set now, or undefined for none, and for one that cannot be read: the announce goes on without a copy. */
+  async function serviceOf (): Promise<string | undefined> {
+    try {
+      return await deps.pinning?.name()
+    } catch {
+      return undefined
+    }
+  }
+
+  /** Asks the person, once at a time for one caller and one folder (and one service). True only for Publish. */
+  async function askPerson (call: AnnounceCall, cid: string, service: string | undefined): Promise<boolean> {
+    const key = `${call.caller}\n${cid}\n${service ?? ''}`
     const running = askingNow.get(key)
     if (running !== undefined) return await running
     const asked = (async (): Promise<boolean> => {
@@ -201,11 +221,11 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
             void deps.previews?.({ caller: call.caller, cid, origin: call.origin, sender: call.sender, ms: PREVIEW_MS, signal: call.signal })
               .then((outcome) => { if (outcome.ok) stats.sheetAnswer('previewed') }, () => {})
           }
-      const reply = await deps.ask(call.sender, yesSheet(cid, call.origin), call.signal, onLink).catch((): QuestionResult => ({ response: NOT_NOW, checkboxChecked: false }))
+      const reply = await deps.ask(call.sender, yesSheet(cid, call.origin, service), call.signal, onLink).catch((): QuestionResult => ({ response: NOT_NOW, checkboxChecked: false }))
       // A call that ended while the sheet was up is not an answer.
       if (call.signal.aborted) return stopped()
       if (reply.clicked === true && reply.response === PUBLISH) {
-        yes.remember(call.caller, cid, retired(call.caller))
+        yes.remember(call.caller, cid, retired(call.caller), 'ipfs', service)
         stats.sheetAnswer('publish')
         return true
       }
@@ -216,15 +236,17 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     return await asked
   }
 
-  /** The person's yes for this caller and this folder: given by the sheet of the check, kept from before, switched off, or asked now. */
-  async function said (call: AnnounceCall, cid: string, viaScanSheet: boolean): Promise<boolean> {
+  /**
+   * The person's yes for this caller and this folder: given by the sheet of the check, kept from before, switched off, or asked now. With a pinning
+   * service set the yes must be one to a sheet that named it: the check's sheet did not, so the person is asked once more, on the sheet that does.
+   */
+  async function said (call: AnnounceCall, cid: string, viaScanSheet: boolean, service: string | undefined): Promise<boolean> {
     if (viaScanSheet) {
       // Publish anyway on the check's sheet was a yes to announcing exactly these files.
       yes.remember(call.caller, cid, retired(call.caller))
       stats.sheetAnswer('given-by-scan')
-      return true
-    }
-    if (yes.has(call.caller, cid, retired(call.caller))) {
+      if (service === undefined) return true
+    } else if (yes.has(call.caller, cid, retired(call.caller), 'ipfs', service)) {
       stats.sheetAnswer('remembered')
       return true
     }
@@ -232,7 +254,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
       stats.sheetAnswer('switched-off')
       return true
     }
-    return await askPerson(call, cid)
+    return await askPerson(call, cid, service)
   }
 
   /** The check's verdict. A check that throws has not scanned the folder, which is the verdict `unscanned`, never a way past it. */
@@ -245,15 +267,31 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     }
   }
 
-  /** The check before publishing and then the person's yes: undefined when both say go ahead, else what the caller is told. */
-  async function permitted (call: AnnounceCall, cid: string): Promise<NotAnnounced | undefined> {
+  /** The check before publishing and then the person's yes: undefined when both say go ahead, else what the caller is told. `service` is the pinning service the sheet names. */
+  async function permitted (call: AnnounceCall, cid: string, service?: string): Promise<NotAnnounced | undefined> {
     const verdict = await checked(call, cid)
     stats.verdict(kindOf(verdict))
     if (!verdict.ok) return notAnnounced(verdict)
     if (call.signal.aborted) return stopped()
-    if (!await said(call, cid, verdict.via === 'answered')) return { verdict: 'declined' }
+    if (!await said(call, cid, verdict.via === 'answered', service)) return { verdict: 'declined' }
     if (call.signal.aborted) return stopped()
     return undefined
+  }
+
+  /** Where the node says `cid` can be fetched from, for the service to ask the folder from; none when it does not say or cannot be asked. */
+  async function originsOf (call: AnnounceCall, cid: string): Promise<readonly string[]> {
+    try {
+      const reply = await deps.verifier.verifierIpfsPublish(call.caller, { op: 'provided' }, ORIGINS_MS, call.origin, AbortSignal.timeout(ORIGINS_MS), undefined)
+      if (!reply.ok || reply.published.op !== 'provided') return []
+      return reply.published.provided.find((item) => item.cid === cid)?.origins ?? []
+    } catch {
+      return []
+    }
+  }
+
+  /** Once the node has announced `cid`, asks the service the sheet named to keep it. Nothing waits for this and nothing it does fails the call that announced. */
+  async function keepAtService (call: AnnounceCall, cid: string, service: string): Promise<void> {
+    await keepAfterAnnounce(deps.pinning, service, cid, await originsOf(call, cid), undefined)
   }
 
   return {
@@ -264,7 +302,8 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         const cid = canonicalCid(raw) ?? refused()
         needRelay()
         if (!await keeps(call, cid)) return refused()
-        const held = await permitted(call, cid)
+        const service = await serviceOf()
+        const held = await permitted(call, cid, service)
         if (held !== undefined) {
           stats.announced(held.verdict)
           return held
@@ -273,6 +312,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         if (answer.op !== 'provide') return failedWith('unavailable')
         stats.announced('ok')
         changed()
+        if (service !== undefined) keepAtService(call, cid, service).catch((error: unknown) => { console.error('[ipfs-announce] asking the pinning service to keep a folder failed:', error) })
         return { verdict: 'ok', blocks: answer.blocks, bytes: answer.bytes }
       } catch (error) {
         stats.announced(outcomeOf(error))
@@ -289,6 +329,8 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         if (reply.ok) {
           stats.withdrew('withdrawn')
           changed()
+          // Only a folder this caller announced, never a content id a page made up: one site cannot make the service let go of another's.
+          releaseAfterWithdraw(deps.pinning, cid, undefined).catch((error: unknown) => { console.error('[ipfs-announce] asking the pinning service to let a folder go failed:', error) })
           return true
         }
         if (reply.failure === 'not-found') {
@@ -311,13 +353,15 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         const asked = deps.relaySet() && announcing()
         const announced = asked ? await providedBy(call) : { provided: [], reachable: false }
         const keys = asked ? await keysOf(call) : []
+        const held = await pinsOf(await serviceOf() === undefined ? undefined : deps.pinning, roots, AbortSignal.any([call.signal, AbortSignal.timeout(PIN_READ_MS)]))
         const sites = roots.map((cid): PublishedSite => {
           const entry = announced.provided.find((item) => item.cid === cid)
           return {
             cid,
             held: 'this-computer',
             announced: entry === undefined ? 'no' : entry.announced === null ? 'pending' : 'yes',
-            names: keys.filter((key) => key.cid === cid).map((key) => key.name)
+            names: keys.filter((key) => key.cid === cid).map((key) => key.name),
+            pin: held.get(cid) ?? { state: 'none' }
           }
         })
         stats.listed('listed')

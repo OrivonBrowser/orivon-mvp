@@ -9,6 +9,7 @@ import { checkBeforePublish, forgetScanAnswers } from '../publish-scan/check-bef
 import type { BuiltinVerifier } from '../standards/builtin-providers/environment.js'
 import { createAnnouncer } from './announcer.js'
 import type { Announcer } from './announcer.js'
+import type { PinningSide } from './pin-after-announce.js'
 import { createPublishingHold } from './publishing-hold.js'
 import type { KeepingReading, PublishingHold, PublishingHoldDeps } from './publishing-hold.js'
 import { publishingRecordIn } from './publishing-record.js'
@@ -38,6 +39,8 @@ export interface AnnouncerInputs {
   readonly forgets?: ForgetNotices
   /** What Delete did to announces and lasting addresses so far, in counts for the report. */
   readonly deletes?: () => Readonly<Record<string, number>>
+  /** The pinning service the person chose, if any. */
+  readonly pinning?: PinningSide | undefined
   readonly log?: (line: string) => void
 }
 
@@ -59,9 +62,9 @@ export function installPublishingHold ({ folder, privateSession = false, log = (
 }
 
 /** Builds the process's announcer, in place of any built before. The check before publishing must be installed first. */
-export function installAnnouncer ({ verifier, previews, relaySet, announcing, retirementsOf, publishing, forgets, deletes, log = (line) => { console.log(line) } }: AnnouncerInputs): Announcer {
+export function installAnnouncer ({ verifier, previews, relaySet, announcing, retirementsOf, publishing, forgets, deletes, pinning, log = (line) => { console.log(line) } }: AnnouncerInputs): Announcer {
   const stats = new AnnounceStats(log, relaySet)
-  const announcer = createAnnouncer({ verifier, check: checkBeforePublish, ask: askInTab, previews, relaySet, ...(announcing !== undefined && { announcing }), ...(retirementsOf !== undefined && { retirementsOf }), ...(publishing !== undefined && { onChange: () => { publishing.refresh().catch(() => {}) } }), stats })
+  const announcer = createAnnouncer({ verifier, check: checkBeforePublish, ask: askInTab, previews, relaySet, ...(announcing !== undefined && { announcing }), ...(retirementsOf !== undefined && { retirementsOf }), ...(pinning !== undefined && { pinning }), ...(publishing !== undefined && { onChange: () => { publishing.refresh().catch(() => {}) } }), stats })
   setPublishingReader(() => ({ ...stats.reading(), keeping: publishing?.reading() ?? NOT_KEEPING, delete: deletes?.() ?? {} }))
   forgets?.onChanged(() => { publishing?.refresh().catch(() => {}) })
   // The files the person said yes to, and the answers they gave to the check, are gone from the node with its store: the next announce of a site is asked about again.

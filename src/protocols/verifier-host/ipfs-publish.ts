@@ -11,7 +11,7 @@ import { KEYS_HEADER } from '../ipfs-node/protocol.js'
 import { CODE_PARTITION, canonicalCid, codeFailure } from './code-reads.js'
 import { fail, isCount, isFailure, jsonOf, prepare, statusFailure } from './ipfs-keep.js'
 import type { Feature, KeepDeps, Prepared } from './ipfs-keep.js'
-import { KEY_LABEL, KEY_MODES, MAX_KEYS, MAX_PROVIDED } from './keep-protocol.js'
+import { KEY_LABEL, KEY_MODES, MAX_KEYS, MAX_ORIGIN, MAX_ORIGINS, MAX_PROVIDED } from './keep-protocol.js'
 import type { IpfsKey, IpfsProvided, IpfsPublishOp, IpfsPublished, IpfsPublishing, KeyMode } from './keep-protocol.js'
 import { keyScopeOf } from './partition-key.js'
 import type { CodeReply, HostRequest } from './protocol.js'
@@ -54,11 +54,21 @@ async function keyFailure (response: Response, what: string): Promise<CodeReply<
   return fail('unavailable', /"error"\s*:\s*"keys-locked"/.test(page) ? 'the node cannot open the keys it keeps' : `the node answered 503 to ${what}`)
 }
 
+/** A multiaddress as text. The addresses are a hint, so what is not one is left out and the list stays. */
+const ORIGIN = /^\/[\x21-\x7e]+$/u
+
+function originsOf (value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((origin): origin is string => typeof origin === 'string' && origin.length <= MAX_ORIGIN && ORIGIN.test(origin)).slice(0, MAX_ORIGINS)
+}
+
 function providedOf (value: unknown): IpfsProvided | undefined {
   if (!isRecord(value)) return undefined
   const cid = cidOf(value['cid'])
   const announced = timeOf(value['announced'])
-  return cid === undefined || announced === undefined ? undefined : { cid, announced }
+  if (cid === undefined || announced === undefined) return undefined
+  const origins = originsOf(value['origins'])
+  return origins.length === 0 ? { cid, announced } : { cid, announced, origins }
 }
 
 function keyOf (value: unknown): IpfsKey | undefined {

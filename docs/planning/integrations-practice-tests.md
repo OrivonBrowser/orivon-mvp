@@ -6843,96 +6843,51 @@ PT-S11-31g-3  The bug report counts how log reads ended and holds no address, to
   Status:    open
 ````
 
-### S11-21e A site publishes a kept folder to Swarm only after the check and the person's yes, the browser signs the feed that points at it, and a big upload outlives the call: the real node, the real network and a real batch
+### S11-20 A published site stays reachable while this computer is off, kept by a pinning service the person chose: a real service, a real token and the real network
 
 ````
-PT-S11-21e-1  A folder a site kept is uploaded to Swarm with a real batch after the sheet's Publish, and a second Swarm node that Orivon does not run reads it back
-  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
-  Check:     That the real Swarm node, with a batch the person bought (PT-S11-21d-1), takes a kept folder from the publish group after the check and the sheet, that the reference the call answers is the one the network serves the same files under, and that a second upload of the same folder is not asked again
-  Why here:  The end-to-end test uses a stand-in for the node that records the request and answers a reference of its own. Only the real node shows that the collection headers (swarm-collection, swarm-index-document, the batch id) make it build a manifest whose index page opens, and only a node outside this computer shows the chunks left it
-  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Linux, then on Windows and macOS through node scripts/ci/cross-os.mjs or by hand; the Swarm node build of resources/swarm-node with the upload routes; a usable batch of at least 30 days from PT-S11-21d-1; a page with the IPFS_0_2 and SWARM_0_2 groups that keeps a folder of three files (an index.html, a stylesheet, an image of about 200 kB) and logs the answer of upload(cid); a second Swarm node or a public Swarm gateway the person reaches
-  Steps:     1. Run the page, press Keep, then Publish; read the sheet (site, folder, "3 files", the batch, the days left, the sentence that it cannot be taken back) and press Not now; read the page's log. 2. Press Publish again and press Publish on the sheet; watch Settings, Swarm storage until the entry reads Published. 3. Open the reference the page logged in the second node or the gateway. 4. Press Publish a third time. 5. Open orivon://report and read the swarmPublishing block
-  Expected:  Step 1: the answer is the word declined and the node saw no upload (GET /stamps only). Step 2: the entry reads Uploading with the site's address, then Published; the page logs ok with a 64-character reference. Step 3: the index page opens, and the stylesheet and the image load from the same reference. Step 4: no sheet, and the same reference at once (the yes is kept for this folder). Step 5: uploads.declined 1 and uploads.done 1 (the third press joined the finished upload and counted nothing), sheet.asked 2, sheet.not-now 1 and sheet.publish 1, and no content id, reference or batch id anywhere in the text
-  Failure:   A reference the second node cannot find after ten minutes: the chunks stayed on this computer or the batch is not yet known to the network (read the node's stamps list, and the batch's usable flag). An index page that is a listing: the collection header was lost. A sheet at step 4: the yes was not kept. A reference or content id in the report: the counts carry what they must not
-  Evidence:  The sheet's screenshots, the page's log, Settings during and after, the second node's page, the report's swarmPublishing block
+PT-S11-20-1  A site published from the browser is kept by a real pinning service and is fetched from the public network while the computer that published it is shut down, on every system
+  Added:     2026-11-07, S11-20, branch wip/int-S11-20
+  Check:     That with a real pinning service connected in Settings, Publish on the sheet leads to the folder showing queued, then being fetched, then kept in the site's row, that the state is kept only when the service lists that exact content id, and that after this computer is shut down a second computer still fetches the folder by its content id
+  Why here:  The e2e spec has a fixture service fetch from a fixture network. Only a real service shows whether its own nodes can dial this computer through a real relay (the circuit address, with or without the origins hint), how long it takes to start and to finish for a few megabytes, and what its dashboard says of the pin
+  Setup:     A test build of this branch with the IPFS node build that carries the publish feature (see PT-S11-19b-1) on Linux, Windows and macOS; a circuit relay on a public address that sends no limit, set under Web3; an account at a pinning service that speaks the Pinning Service API (Pinata with a token made for the pinning service API, or Filebase with a bucket token), its API address, its gateway address and the token typed in Settings under Pinning service; a bare site that holds the read, store, preview and publish groups; a folder of a few megabytes; a second computer with no setting of its own
+  Steps:     1. Connect the service in Settings and read the row. 2. From the site import the folder and call provide; read the sheet and answer Publish. 3. Open the site's row in Settings under Web3sites and read the folder's line every few seconds until it says kept, noting the seconds from Publish to each state. 4. Open the service's dashboard and note what it lists for the pin. 5. Shut this computer down (or stop the browser and the relay link) and wait two minutes. 6. On the second computer fetch the folder by its content id from a public gateway and note the seconds to the first byte
+  Expected:  Step 1: Connected to the service's host, with the token not shown. Step 2: the sheet names the service and says you pay it. Step 3: queued or being fetched, then kept, within a minute or two for a few megabytes (Linux, a Kubo node fetching through a relay in a measurement: under three seconds); the words keep this computer on are shown until it is kept. Step 4: one pin of that content id in the state pinned. Step 6: the folder is fetched
+  Failure:   Kept shown while the dashboard lists nothing or another content id: the state does not come from the exact content id. Queued for ever, or a failed with the service's reason: the service's nodes cannot reach this computer; write down the reason and whether the relay sent a limit. A folder that cannot be fetched at step 6 though the dashboard says pinned: the service does not serve what it pins to the public network, which the browser cannot tell from here
+  Evidence:  The sheet, the site's row at each state with its time, the dashboard's list, the second computer's answer with its time, on each system
   Status:    open
-````
 
-````
-PT-S11-21e-2  A feed made by the browser is resolved by a Swarm node Orivon does not run, and its key is nowhere the node can read it
-  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
-  Check:     That feedCreate and two feedUpdate calls make a feed whose newest update a second Swarm node resolves to the second reference, that the update is signed by the key the browser holds and not by the node's, and that the key is still there after a restart and after Clear cached data
-  Why here:  The end-to-end test checks the signature against our own reader of single-owner chunks. Only another implementation of the network, reading the feed, shows the update is valid as it reads it (id, signature over the id and the payload chunk's address, payload layout), and only the real operating system's keyring shows the key survives a restart sealed
-  Setup:     The setup of PT-S11-21e-1, the folder published there, and a second small folder; a Swarm node or a public gateway that follows feeds
-  Steps:     1. Press Make feed with the label home, then Update with the reference of the first folder; note the owner address the page logs. 2. Open the owner address and the topic the page logs in the second node's feed route. 3. Press Update with the reference of the second folder and ask the second node again. 4. Close Orivon and open it again, press Update with the first reference. 5. In Settings press Clear cached data and then Update again. 6. List the Swarm node's data directory and its keystore for any key that is not the node's own
-  Expected:  Step 1: ok twice, and the owner address is 40 hexadecimal characters that is not the node's wallet address (Settings, Swarm storage). Step 2: the second node answers the first reference. Step 3: the second reference, within a minute. Step 4: the third update is accepted and the second node answers the first reference again (the index was kept, or found from the network). Step 5: the update is accepted with the same owner address. Step 6: only the node's own keys
-  Failure:   A second node that answers the old reference after ten minutes: the update's index was written under an old one (read the report's indexes counts). A different owner address after step 4 or 5: the key was lost or Clear cached data reached it. The node's wallet as owner: the node signed. A key file in the node's directory: the node holds a feed key
-  Evidence:  The page's log, the second node's answers, the report's keys and indexes counts, and the directory listing
+PT-S11-20-2  The token is sealed in the system's secret store on each system, survives a restart, and is in no file, log or report
+  Added:     2026-11-07, S11-20, branch wip/int-S11-20
+  Check:     That the token typed in Settings is stored by the system's own secret store on Windows (DPAPI), macOS (Keychain) and Linux (a keyring, or in memory for the run where none is reachable), that the file in the profile holds neither it nor the service's address, that a restart finds the service connected, and that a saved report, the browser's log and the page's markup hold no part of it
+  Why here:  The unit and e2e tests use a stand-in for the keyring. Only the real stores show what each system seals and whether the profile folder's file is readable without it
+  Setup:     A test build of this branch on Windows, macOS and Linux with and without a reachable keyring, a real token, and a search tool for the profile folder (the "User Data" folder of the browser)
+  Steps:     1. Connect the service in Settings. 2. Search the profile folder, the browser's log file and the page's saved markup for the token and for the service's host name. 3. Close and open the browser and read the section. 4. Open orivon://report, type a description, read the preview and save it; search the file for the token and the host. 5. On Linux with no keyring running, connect again and read the line under the host. 6. Choose Forget this service and search the profile folder again
+  Expected:  Step 2: neither is found in the file the vault writes (named pinning-credentials.json), which holds only ciphertext. Step 3: connected to the same host. Step 4: the report says a service is set and the counts of requests, and holds neither string. Step 5: the line says the token is kept until Orivon is closed. Step 6: the file no longer lists the connection
+  Failure:   The token or the host in clear text anywhere: it left the secret store. A connection found after a restart where the line said it would not be: the file was written without a keyring
+  Evidence:  The search outputs, the section before and after the restart, and the report preview, on each system
   Status:    open
-````
 
-````
-PT-S11-21e-3  Uploads of 7, 50 and 100 MB with a real batch and no chequebook are timed, and the figures of the waiting clock are settled
-  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
-  Check:     How long an upload of a folder of 7, 50 and 100 MB takes through the real node with a depth 22 batch and no chequebook, when Settings begins to say Waiting, whether the upload finishes by itself, and whether the burst of about 7 MB and the pace of about 2 MB a second that src/protocols/swarm-node/upload-clock.ts assumes are the real ones. This settles whether a site needs a chequebook, which is the owner's decision
-  Why here:  The credit model is read from the node's constants and was never measured: the node has no route that reports an upload's progress, and a test has no peers that give credit. Only the real network, a funded wallet and a purchased batch show the pace
-  Setup:     The setup of PT-S11-21e-1 and the batch of PT-S11-21d-1 with room for 300 MB (depth 22); three folders of random bytes of 7, 50 and 100 MB in files of at most 4 MiB, no more than a few hundred files; a page that keeps each and calls upload, and shows the time of the answer; a stopwatch
-  Steps:     1. Publish the 7 MB folder and note the seconds until Published. 2. Publish the 50 MB folder and note when the entry first reads Waiting (if it does) and when it reads Published or Not published. 3. Publish the 100 MB folder the same way. 4. For a folder that read Waiting, leave Orivon open and note whether it finishes without a second call; then call upload again with the same content id and note what the page is told. 5. Read the report's uploads counts
-  Expected:  Step 1: Published in under a minute. Step 2: if the real pace is 2 MB a second after a burst, about 23 seconds, with Waiting not shown before about 50 seconds. Step 3: about 52 seconds, Waiting from about 80 seconds, and Published or Not published with the ceiling words before 15 minutes. Step 4: a Waiting upload finishes by itself or reads Not published with the words about the ceiling; a second call while it runs answers uploading, and one after it finished answers the reference at once. Step 5: uploads.done and uploads.paused-then-done match what was seen
-  Failure:   Not published at any size under 50 MB with a payment or no-peer error: a chequebook or a smaller chunking is needed for the sites an agent publishes, and the sentence in Swarm storage is too gentle. Waiting shown for an upload that then finishes in a few seconds: the clock expects too little. No Waiting for an upload that has not finished after ten minutes: the clock expects too much. A second call that starts a second upload: the job was not joined
-  Evidence:  The seconds of each step, the entry's text at each change, the node's peers (GET /peers) every ten seconds, and the report's uploads counts. Write the pace and the burst in MB and in seconds in the package's owed notes, with a recommendation on a chequebook for sites of a few MB, tens of MB and more
+PT-S11-20-3  Deleting a site, or stopping its announce, asks the real service to let go of the copy, and says in words when it could not
+  Added:     2026-11-07, S11-20, branch wip/int-S11-20
+  Check:     That after PT-S11-20-1 the Delete of the site removes the pin from the real service's dashboard, that the browser says so when the token was revoked first, and that a pin the person made by hand at the same service is left alone
+  Why here:  The e2e spec has a fixture service that deletes what it is told to. Only a real service shows the status codes of a delete, whether it keeps the data after the pin is removed, and what it says of a token that was revoked
+  Setup:     The session of PT-S11-20-1 with the folder kept, and a second pin of another content id made by hand in the dashboard
+  Steps:     1. In Settings under Web3sites open the site's row and delete the site. 2. Read the dashboard. 3. Publish the folder again from a fresh copy of the site and wait until it is kept; revoke the token in the dashboard; delete the site again and read what Delete says. 4. Make a new token, connect it, and check the dashboard for the pin that stayed
+  Expected:  Step 2: the pin of the site's folder is gone and the pin made by hand stays. Step 3: Delete finishes the browser's part and says the pinning service may still hold a copy because it did not accept the token. Step 4: the pin that stayed can be removed at the dashboard
+  Failure:   The pin made by hand is gone: the browser removed more than it asked for. A Delete that says nothing after a revoked token: the person is not told a copy of the site remains public
+  Evidence:  The dashboard before and after each step, and the words Delete showed
   Status:    open
-````
 
-````
-PT-S11-21e-4  A folder of many files in one directory, and one with a file of 4 MiB, is uploaded and opens from the node, and a folder over the bounds is refused in words before anything is sent
-  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
-  Check:     That a folder of 1,900 small files in one directory and a folder with a file of exactly 4 MiB are uploaded as one collection and every file is served from the node's own bzz address, and that 2,001 files, a file of 4 MiB and a byte, and a folder over 64 MiB are each `unavailable` in words that name what to change, with the node seeing no upload
-  Why here:  The bounds come from the host's reads and the node's cap, and the end-to-end test uses small folders. Only the real node shows whether a manifest with that many siblings is built and every path answers, which the package could not measure
-  Setup:     The setup of PT-S11-21e-1; five generated folders as named above; a page that keeps each and calls upload
-  Steps:     1. Publish the folder of 1,900 files and open the reference with a path of the first, the middle and the last file. 2. Publish the folder with the 4 MiB file and open that file's path. 3. Try the other three folders and read the page's error each time. 4. Read the node's request log for the three refused ones
-  Expected:  Step 1: Published, and the three paths answer with their files. Step 2: Published, and the file's size is 4,194,304 bytes. Step 3: three errors with code unavailable, each saying what is too large or too many and what to do, none naming a content id; no sheet was shown for them. Step 4: no POST to /bzz
-  Failure:   A path that answers not found after Published: the manifest dropped siblings (note the count of files at which it begins, and lower MAX_SCAN_FILES in src/main/publish-scan/limits.ts). A sheet for a folder over the bounds: the bounds are checked after the person was asked. A POST for a refused one: the bounds are not held before the upload
-  Evidence:  The three paths' responses, the page's errors and the node's request log
-  Status:    open
-````
-
-````
-PT-S11-21e-5  An upload carries on after the site's tab is closed, and the same call joins it
-  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
-  Check:     That an upload that outlasts the call of the page goes on when the tab is closed, shows in Settings, Swarm storage as Uploading, ends as Published, and that a page which asks again afterward is told the reference at once
-  Why here:  The end-to-end test shows the upload outliving the call, with a node that holds its answer. Only a real upload slow enough to outlast a call, with a real tab closed, shows the job is not tied to the page
-  Setup:     The setup of PT-S11-21e-3 with the 50 MB folder
-  Steps:     1. Press Publish on the 50 MB folder, press Publish on the sheet, and read the page's log when the call ends (about a minute). 2. Close the site's tab. 3. Watch Settings, Swarm storage until the entry ends. 4. Open the site again and call upload with the same content id
-  Expected:  Step 1: the page is told uploading with sending or paused, and no error. Step 2: Settings still lists the upload. Step 3: Published, or Not published with words about a ceiling or the node, never a content id. Step 4: the reference at once with no sheet, if it was Published; if it was not published, one error with the words of the failure and then, on the next call, a new sheet
-  Failure:   An upload that disappears from Settings when the tab closes: the job is tied to the page. A second sheet for a folder just published: the yes was lost. A failure told twice: the failure was not handed over once
-  Evidence:  The page's log, Settings at each step, the report's uploads counts
-  Status:    open
-````
-
-````
-PT-S11-21e-6  The sheet, Settings and the notice are right on Windows and macOS, and the feed key is sealed by the system's keyring and asked about at Delete
-  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
-  Check:     That the sheet that asks for the person's yes, the uploads list, and the notice for no storage are drawn as on Linux and not cut off, that a feed key survives a restart on each system, and that deleting a site that has a feed asks first and says its address stops being updated
-  Why here:  The end-to-end tests run on Linux with a stand-in keyring. Only Windows and macOS show the real keyring sealing the key and the platform's fonts in the sheet
-  Setup:     A test build of this branch on Windows and on macOS, each with the Swarm node and a usable batch (PT-S11-21d-1 on that system), the page of PT-S11-21e-2
-  Steps:     1. Press Publish on a small folder and read the sheet at the window's smallest size. 2. Open Settings, Swarm storage during and after the upload. 3. Remove the batch (use a profile with none) and press Publish; read the notice. 4. Make a feed, update it, restart Orivon and update it again. 5. Delete the site from the site list and read the question; press Cancel, then Delete
-  Expected:  Step 1: the title, the facts, the preview link and both buttons are visible; nothing is cut off. Step 2: the entry's first line reads Uploading and then Published. Step 3: the notice headed Publishing to Swarm is not ready, with one OK. Step 4: the update after the restart is accepted with the owner address from before. Step 5: the question names the site's feed addresses and says they stop being updated; Cancel keeps the key, Delete drops it, and the next Make feed with the same label gives a different owner address
-  Failure:   A cut-off sheet at the smallest size: the card does not fit on that system's fonts. An error at step 4 after the restart: the key was not sealed in a form the keyring reads again. No question at step 5: the Delete reached the key without asking
-  Evidence:  Screenshots of each step on each system and the owner addresses before and after
-  Status:    open
-````
-
-````
-PT-S11-21e-7  The report holds counts only after real uploads and feeds
-  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
-  Check:     That after PT-S11-21e-1 to PT-S11-21e-5 the preview of orivon://report shows the counts of uploads, feeds, verdicts, sheet answers, keys and indexes that match what was done, and that the saved file holds no content id, reference, feed owner or topic, label, batch id or site address
-  Why here:  The unit tests check the counters and the report's fixed shape; only a saved report of a real session shows the numbers agree with what the person did and that nothing a site gave the browser leaves in the file
-  Setup:     The session of PT-S11-21e-1 to PT-S11-21e-5, still open
-  Steps:     1. Open orivon://report in the same window, type a description and read the preview. 2. Save the report and search the file for the content ids, the references, the owner address and the label home that the page logged
-  Expected:  Step 1: swarmPublishing.uploads counts match the uploads of the session by how each ended, feedUpdates.done matches the updates, sheet counts the questions asked, the Not now, the Publish and the yes kept (remembered), keys shows the keys sealed by the secret store, and every other count is 0. Step 2: none of them is in the file
-  Failure:   A count that does not match what was done: an outcome the counter does not see. Any of the searched strings in the file: the report carries what a site gave, which it must not
-  Evidence:  The preview's swarmPublishing block and the search's output
+PT-S11-20-4  The publish sheet names the service, and a yes given before it was connected is asked again
+  Added:     2026-11-07, S11-20, branch wip/int-S11-20
+  Check:     That with a service connected the sheet says a copy will be kept there and that the person pays it, that a folder the person said yes to before connecting a service raises the sheet again before anything is asked of the service, and that Not now leaves nothing at the service
+  Why here:  The e2e spec reads the sheet's text in a test window. Only a person reading it on screen, in light and dark and at the sizes of their own display, can say whether it says what they are agreeing to
+  Setup:     A test build of this branch on any system, a site that holds the publish group, a folder, a service as in PT-S11-20-1
+  Steps:     1. With no service connected, publish the folder and answer Publish. 2. Connect the service. 3. Call provide for the same folder again. 4. Read the sheet, answer Not now, and read the dashboard. 5. Call provide again and answer Publish; read the dashboard
+  Expected:  Step 3: a sheet appears (the earlier yes did not cover a service). Step 4: it names the service and says you pay it; the dashboard lists nothing. Step 5: the dashboard lists the pin
+  Failure:   No sheet at step 3, or a pin at step 4: the service was asked without the person's yes to it
+  Evidence:  The sheet at steps 3 and 5 and the dashboard after each step
   Status:    open
 ````
 ### S11-13b A read is not made through a proxy on this computer or a local network, on every system, and a proxy on a public host still reads
@@ -6996,76 +6951,6 @@ PT-S11-26b-3  The report states how many budgets were set, by kind of holder, an
   Expected:  Step 2: no entry for the site's kind, or a count of 0. Step 3: a count of 1 for the kind site. Step 4: none of the three strings is found next to the count (1,000 may appear elsewhere as a number of another entry, and then it is not about this budget)
   Failure:   A count of 1 after step 2: the default the browser chose was counted as a change the person made. An address, a name or the number 1,000 beside the count: the report names who set it or what it was set to
   Evidence:  The text of the entry in steps 2 and 3, on each system
-  Status:    open
-````
-
-### S11-21f A person who runs their own Swarm node names it, checks it and publishes through it with their own storage, and the browser still signs the feeds: the real node, the real network and a real batch
-
-````
-PT-S11-21f-1  A site is published through the person's own Bee node under its own batch, and a second node that Orivon does not run reads it
-  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
-  Check:     That a real Bee node the person runs (on another computer of their home network, and on a public name over https) is named in Settings, Swarm storage, answers the check, takes a kept folder under a batch of its own after the sheet, and that the reference the call answers is the one a second node serves the same files under
-  Why here:  The end-to-end test names a stand-in that keeps what it is given the way the browser's reader expects. Only a real Bee shows that its /health, /stamps, /readiness and /bzz answers have the shapes the check and the read-back expect (the version strings, the batch fields, the tar collection headers), and only a second node shows the chunks left the person's node
-  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Linux, then Windows and macOS; a Bee node the tester runs on another computer of the same network with its API on a LAN address (and a second, behind a reverse proxy on a public name with a real certificate, restricted mode off), with a usable batch of at least 30 days bought on it (swarm-cli stamp buy); a page with the IPFS_0_2 and SWARM_0_2 groups that keeps a folder of three files (an index.html, a stylesheet, an image of about 200 kB) and logs the answers of upload(cid) and batches(); a second Swarm node or a public gateway
-  Steps:     1. Open Settings, Swarm storage and read the row "Publish through a node of your own". 2. Type the node's LAN address as numbers and press Check and keep, then press Your node. 3. Run the page, press Keep, then Publish; read the sheet and press Publish; watch Settings until the entry reads Published through your own node. 4. Open the logged reference in the second node. 5. Press batches() on the page. 6. Repeat steps 2 to 4 with the public name
-  Expected:  Step 1: "No node of yours is named. Orivon's own node publishes." and Your node dimmed. Step 2: "Your node answered as a Swarm node." and Your node pressed. Step 3: the sheet names the node's address in its sentence and keeps its four lines (Folder, Upload with the node's batch, Stays, "It cannot be taken back"); the entry reads Uploading, then Published through your own node; the page logs ok with a 64-character reference. Step 4: the index page opens and the stylesheet and the image load. Step 5: the node's batches with their room and days left, not the browser's own node's. Step 6: the same, the public name's request going by the person's route
-  Failure:   A "not as a Swarm node" for a real Bee: the check's shape is stricter than a real node's answers (read the version strings in /health). A sheet with only three lines or without "cannot be taken back": the panel's four-line limit dropped one. The batch of the browser's own node on the sheet: the call went to the wrong node. An upload that ends as failed with the words about the folder not being the one that was sent: the read-back found the node holding something else (read the node's logs, and whether the node was still syncing). A reference the second node cannot find after ten minutes: the chunks stayed on the person's node or its batch is not yet usable
-  Evidence:  The row in each state, the sheet, Settings during and after, the page's log, the second node's page, the node's own request log
-  Status:    open
-
-PT-S11-21f-2  A node in restricted mode is asked for its token, takes the right one, and the token is sealed by the system's keyring and nowhere else
-  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
-  Check:     That a Bee node started with its restricted mode on is refused in words without a token and with a wrong one, is kept with the right one, that the token reaches the node as the Authorization header and nowhere else, and that it is not in the profile folder in clear, in any log, in orivon://report or in the page
-  Why here:  The end-to-end test seals the token with the test build's file vault and reads the profile for the fixture's token. Only each system's real keyring shows the token is sealed and still there after a restart, and only a real restricted node shows what its 401 and 403 answers look like
-  Setup:     The Bee node of PT-S11-21f-1 started with --restricted and a token set the tester knows (a string they can search for); a test build on Windows, macOS and Linux with a real keyring (not a build run with the keyring switched off)
-  Steps:     1. Name the node with no token and press Check and keep; then with a wrong token. 2. Name it with the right token. 3. Close Orivon and open it again; read the row; press Check and keep with the token box empty. 4. Search the profile folder, the log files Orivon writes, and the text of orivon://report with its technical details visible for the token. 5. Press Forget this node and search the keyring (Credential Manager, Keychain Access, secret-tool) for an entry for the node's token. 6. Name a different node with the box empty and look at whether the first node's token is sent to it (the second node's request log)
-  Expected:  Step 1: the words say the node asked for a token it did not get, or refused the one given, and nothing is kept. Step 2: "Your node answered as a Swarm node." and the row says a token is kept and is not shown again. Step 3: the row still says a token is kept; the check with an empty box passes. Step 4: the token is found nowhere. Step 5: no entry is left. Step 6: the second node's log holds no Authorization header
-  Failure:   The token found in a file or the report: it was written in clear. An entry left in the keyring after Forget: the vault was not cleared. A token at the second node: the token of the old node was kept for the new address
-  Evidence:  The row after each step, the search results, the keyring listing, both nodes' request logs
-  Status:    open
-
-PT-S11-21f-3  A feed made through one node is updated through the other, signed by the browser's key, and a second node resolves it
-  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
-  Check:     That feedCreate and feedUpdate through the person's node post a single-owner chunk signed by the key the browser holds to that node's /soc, that the same feed (the same owner and topic) can then be updated through the browser's own node, and that a second node resolves the newest reference
-  Why here:  The end-to-end test checks the signature with our own reader of single-owner chunks against a stand-in /soc. Only the real Bee and another implementation of the network show that the node accepts the update (its batch, the id, the payload chunk) and that a reader that is not ours finds it, and only the real browser's own node shows that a feed started on one node is continued on the other
-  Setup:     The setup of PT-S11-21f-1 with Your node chosen, a second small folder, and the browser's own node with storage bought on it (PT-S11-21d-1)
-  Steps:     1. Press Make feed with the label home and then Update with the reference of the first folder; note the owner address the page logs. 2. Ask the second node for that owner and topic. 3. In Settings press Orivon's own node, then press Update with the reference of the second folder. 4. Ask the second node again. 5. List the person's node's keystore for any key that is not its own and look at the owner address against the node's wallet address
-  Expected:  Step 1: ok twice, and the owner address is 40 hexadecimal characters that is not the node's wallet address. Step 2: the first reference. Step 3: ok, with the next index. Step 4: the second reference, within a minute. Step 5: only the node's own keys
-  Failure:   The node's wallet as the owner: the node signed. A second node that answers the first reference after ten minutes: the update was written under the wrong index (read the report's indexes counts). An unavailable at step 3: the feed was believed to belong to one node
-  Evidence:  The page's log, the second node's answers, the report's swarmPublishing block, the keystore listing
-  Status:    open
-
-PT-S11-21f-4  A node on the home network is asked directly even when the whole browser is on a tunnel, a name inside is refused, and a page cannot reach the node on any system
-  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
-  Check:     That with the whole browser on a tunnel the check, the readiness probe and an upload to a LAN address go straight to the node and not through the tunnel, that a public name goes through the tunnel and is not looked up here, that a name the tester's resolver gives an inside address is refused with the words about it, and that a page cannot reach the node's port by its address, by localhost or by an IPv4-mapped spelling
-  Why here:  The end-to-end test runs every node on loopback and cannot tell the person's route from the direct one. Only a real tunnel and a real home network show which road each request takes, and only each system's own network stack shows the spellings a page can use to reach a node on this computer
-  Setup:     The setup of PT-S11-21f-1 plus a tunnel set up as in Settings, Tunnels and the whole browser put on it; a resolver the tester controls that answers the public name once with a public address and once with 192.168.1.1; a Bee node also on this computer (loopback); a bare page served from a public name that tries fetch() to the node's address, to http://localhost:<port> and to http://[::ffff:127.0.0.1]:<port>
-  Steps:     1. With the whole browser on the tunnel, name the LAN node and press Check and keep, then publish a small folder through it; read the tunnel's log and the node's request log. 2. Name the public name; read the same logs. 3. Change the resolver's answer to the inside address and press Check and keep again, and publish. 4. Name the node on this computer and run the bare page's three fetches; read the node's request log. 5. Open the same page from another computer of the network and try the LAN node's address
-  Expected:  Step 1: ok; the node's log shows the requests and the tunnel's log shows none for the node. Step 2: ok; the tunnel's log shows the requests. Step 3: the check says the name leads to an address on this computer or a home network and asks for the address as numbers; the publish says the same and the node's log shows nothing. Step 4: all three fetches fail and the node's log shows nothing from the page. Step 5: the page on the other computer reaches the node (it is its own network's business), and Orivon on this computer does not send the page's request on
-  Failure:   The tunnel's log showing the LAN node: the road was chosen by the setting, not by the address. A request for the node in the node's log after step 3: a name that changed its answer was trusted from memory (the memory lasts thirty seconds). A fetch that succeeds at step 4: the page gate does not cover that spelling
-  Evidence:  Both logs at each step, the page's three answers, the words shown at step 3
-  Status:    open
-
-PT-S11-21f-5  The report says which node publishes and how uploads and feed updates ended, and never the node's address, a token, a reference or a batch id
-  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
-  Check:     That after the steps of PT-S11-21f-1 to PT-S11-21f-3 the technical details of orivon://report state which node publishes, the outcome of the last check of the node, and counts of uploads, feed makings and feed updates by node and outcome, and that the preview holds no address of the node, no token, no content id, no reference and no batch id
-  Why here:  The unit tests build the facts from a fake reading. Only a report assembled by a real profile after real uploads, read as a person reads it before sending, shows that nothing the real node answered reaches the text
-  Setup:     The same build and profile after PT-S11-21f-1 to PT-S11-21f-3, with a second profile that has never named a node
-  Steps:     1. Open orivon://report, make the technical details visible and read the swarmPublishing block. 2. Search the preview for the node's address, the token, the reference the page logged, the batch id and the folder's content id. 3. Open the report in the second profile and read the block
-  Expected:  Step 1: ownNode names the chosen node, the last check as ok, and counts such as uploads done 1 and feedUpdates done 2 (one through each node, counted by node); no field holds an address. Step 2: none is found. Step 3: ownNode names Orivon's own node, no check, and zeros
-  Failure:   Any of the strings in step 2 in the text: the counts carry what they must not. A zero where a done upload is expected: the call was counted under the other node
-  Evidence:  The text of the block in both profiles and the search results
-  Status:    open
-
-PT-S11-21f-6  The row and the sheet are usable with the keyboard, at 200% scale and with a password manager on, on each system
-  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
-  Check:     That a person can name the node, type the token, press Check and keep and choose the node with the keyboard alone, that the row and the sheet are whole at 200% scale and with the largest system text, and that the token box is not offered to a password manager or saved by Orivon's own
-  Why here:  The end-to-end test drives the controls by selector. Only a person at a real window with each system's keyboard, scaling and password manager can say whether the controls can be reached in order, whether the state line is read by the screen reader, and whether a box typed as a password is offered for saving
-  Setup:     A test build on Windows, macOS and Linux; the display at 200% scale; the system's screen reader on; the browser's own password manager on and a system-level one installed
-  Steps:     1. Reach the row with Tab from the top of Settings, Swarm storage, and name a node, type its token and press Enter. 2. Move on with Tab to Your node and press Space. 3. Read the row and the sheet at 200% scale. 4. Look for any offer to save the token. 5. Listen to the state line and the problem line with the screen reader as they change
-  Expected:  Steps 1 and 2: every control is reached in the order shown and Enter in either box checks the node. Step 3: the row and the sheet are whole and nothing is cut off. Step 4: no offer to save. Step 5: each change is read once
-  Failure:   A control reached out of order or not at all: the row is not a group of ordinary controls. A save offer: the box is not marked as not to be remembered. A state line read twice or not at all: its live region is wrong
-  Evidence:  A screen recording or screenshots at each step on each system, and what the screen reader said
   Status:    open
 ````
 ### S11-19c A published site keeps its name when the cache is cleared, and its keys are sealed under a secret the system's secret store keeps
@@ -7181,6 +7066,98 @@ PT-S11-19c-10  The scan's answer for a folder is asked again after a Delete of t
   Evidence:  The sheet at each step and the report's counts, on one system
   Status:    open; not yet run
 ````
+### S11-21e A site publishes a kept folder to Swarm only after the check and the person's yes, the browser signs the feed that points at it, and a big upload outlives the call: the real node, the real network and a real batch
+
+````
+PT-S11-21e-1  A folder a site kept is uploaded to Swarm with a real batch after the sheet's Publish, and a second Swarm node that Orivon does not run reads it back
+  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
+  Check:     That the real Swarm node, with a batch the person bought (PT-S11-21d-1), takes a kept folder from the publish group after the check and the sheet, that the reference the call answers is the one the network serves the same files under, and that a second upload of the same folder is not asked again
+  Why here:  The end-to-end test uses a stand-in for the node that records the request and answers a reference of its own. Only the real node shows that the collection headers (swarm-collection, swarm-index-document, the batch id) make it build a manifest whose index page opens, and only a node outside this computer shows the chunks left it
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Linux, then on Windows and macOS through node scripts/ci/cross-os.mjs or by hand; the Swarm node build of resources/swarm-node with the upload routes; a usable batch of at least 30 days from PT-S11-21d-1; a page with the IPFS_0_2 and SWARM_0_2 groups that keeps a folder of three files (an index.html, a stylesheet, an image of about 200 kB) and logs the answer of upload(cid); a second Swarm node or a public Swarm gateway the person reaches
+  Steps:     1. Run the page, press Keep, then Publish; read the sheet (site, folder, "3 files", the batch, the days left, the sentence that it cannot be taken back) and press Not now; read the page's log. 2. Press Publish again and press Publish on the sheet; watch Settings, Swarm storage until the entry reads Published. 3. Open the reference the page logged in the second node or the gateway. 4. Press Publish a third time. 5. Open orivon://report and read the swarmPublishing block
+  Expected:  Step 1: the answer is the word declined and the node saw no upload (GET /stamps only). Step 2: the entry reads Uploading with the site's address, then Published; the page logs ok with a 64-character reference. Step 3: the index page opens, and the stylesheet and the image load from the same reference. Step 4: no sheet, and the same reference at once (the yes is kept for this folder). Step 5: uploads.declined 1 and uploads.done 1 (the third press joined the finished upload and counted nothing), sheet.asked 2, sheet.not-now 1 and sheet.publish 1, and no content id, reference or batch id anywhere in the text
+  Failure:   A reference the second node cannot find after ten minutes: the chunks stayed on this computer or the batch is not yet known to the network (read the node's stamps list, and the batch's usable flag). An index page that is a listing: the collection header was lost. A sheet at step 4: the yes was not kept. A reference or content id in the report: the counts carry what they must not
+  Evidence:  The sheet's screenshots, the page's log, Settings during and after, the second node's page, the report's swarmPublishing block
+  Status:    open
+````
+
+````
+PT-S11-21e-2  A feed made by the browser is resolved by a Swarm node Orivon does not run, and its key is nowhere the node can read it
+  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
+  Check:     That feedCreate and two feedUpdate calls make a feed whose newest update a second Swarm node resolves to the second reference, that the update is signed by the key the browser holds and not by the node's, and that the key is still there after a restart and after Clear cached data
+  Why here:  The end-to-end test checks the signature against our own reader of single-owner chunks. Only another implementation of the network, reading the feed, shows the update is valid as it reads it (id, signature over the id and the payload chunk's address, payload layout), and only the real operating system's keyring shows the key survives a restart sealed
+  Setup:     The setup of PT-S11-21e-1, the folder published there, and a second small folder; a Swarm node or a public gateway that follows feeds
+  Steps:     1. Press Make feed with the label home, then Update with the reference of the first folder; note the owner address the page logs. 2. Open the owner address and the topic the page logs in the second node's feed route. 3. Press Update with the reference of the second folder and ask the second node again. 4. Close Orivon and open it again, press Update with the first reference. 5. In Settings press Clear cached data and then Update again. 6. List the Swarm node's data directory and its keystore for any key that is not the node's own
+  Expected:  Step 1: ok twice, and the owner address is 40 hexadecimal characters that is not the node's wallet address (Settings, Swarm storage). Step 2: the second node answers the first reference. Step 3: the second reference, within a minute. Step 4: the third update is accepted and the second node answers the first reference again (the index was kept, or found from the network). Step 5: the update is accepted with the same owner address. Step 6: only the node's own keys
+  Failure:   A second node that answers the old reference after ten minutes: the update's index was written under an old one (read the report's indexes counts). A different owner address after step 4 or 5: the key was lost or Clear cached data reached it. The node's wallet as owner: the node signed. A key file in the node's directory: the node holds a feed key
+  Evidence:  The page's log, the second node's answers, the report's keys and indexes counts, and the directory listing
+  Status:    open
+````
+
+````
+PT-S11-21e-3  Uploads of 7, 50 and 100 MB with a real batch and no chequebook are timed, and the figures of the waiting clock are settled
+  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
+  Check:     How long an upload of a folder of 7, 50 and 100 MB takes through the real node with a depth 22 batch and no chequebook, when Settings begins to say Waiting, whether the upload finishes by itself, and whether the burst of about 7 MB and the pace of about 2 MB a second that src/protocols/swarm-node/upload-clock.ts assumes are the real ones. This settles whether a site needs a chequebook, which is the owner's decision
+  Why here:  The credit model is read from the node's constants and was never measured: the node has no route that reports an upload's progress, and a test has no peers that give credit. Only the real network, a funded wallet and a purchased batch show the pace
+  Setup:     The setup of PT-S11-21e-1 and the batch of PT-S11-21d-1 with room for 300 MB (depth 22); three folders of random bytes of 7, 50 and 100 MB in files of at most 4 MiB, no more than a few hundred files; a page that keeps each and calls upload, and shows the time of the answer; a stopwatch
+  Steps:     1. Publish the 7 MB folder and note the seconds until Published. 2. Publish the 50 MB folder and note when the entry first reads Waiting (if it does) and when it reads Published or Not published. 3. Publish the 100 MB folder the same way. 4. For a folder that read Waiting, leave Orivon open and note whether it finishes without a second call; then call upload again with the same content id and note what the page is told. 5. Read the report's uploads counts
+  Expected:  Step 1: Published in under a minute. Step 2: if the real pace is 2 MB a second after a burst, about 23 seconds, with Waiting not shown before about 50 seconds. Step 3: about 52 seconds, Waiting from about 80 seconds, and Published or Not published with the ceiling words before 15 minutes. Step 4: a Waiting upload finishes by itself or reads Not published with the words about the ceiling; a second call while it runs answers uploading, and one after it finished answers the reference at once. Step 5: uploads.done and uploads.paused-then-done match what was seen
+  Failure:   Not published at any size under 50 MB with a payment or no-peer error: a chequebook or a smaller chunking is needed for the sites an agent publishes, and the sentence in Swarm storage is too gentle. Waiting shown for an upload that then finishes in a few seconds: the clock expects too little. No Waiting for an upload that has not finished after ten minutes: the clock expects too much. A second call that starts a second upload: the job was not joined
+  Evidence:  The seconds of each step, the entry's text at each change, the node's peers (GET /peers) every ten seconds, and the report's uploads counts. Write the pace and the burst in MB and in seconds in the package's owed notes, with a recommendation on a chequebook for sites of a few MB, tens of MB and more
+  Status:    open
+````
+
+````
+PT-S11-21e-4  A folder of many files in one directory, and one with a file of 4 MiB, is uploaded and opens from the node, and a folder over the bounds is refused in words before anything is sent
+  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
+  Check:     That a folder of 1,900 small files in one directory and a folder with a file of exactly 4 MiB are uploaded as one collection and every file is served from the node's own bzz address, and that 2,001 files, a file of 4 MiB and a byte, and a folder over 64 MiB are each `unavailable` in words that name what to change, with the node seeing no upload
+  Why here:  The bounds come from the host's reads and the node's cap, and the end-to-end test uses small folders. Only the real node shows whether a manifest with that many siblings is built and every path answers, which the package could not measure
+  Setup:     The setup of PT-S11-21e-1; five generated folders as named above; a page that keeps each and calls upload
+  Steps:     1. Publish the folder of 1,900 files and open the reference with a path of the first, the middle and the last file. 2. Publish the folder with the 4 MiB file and open that file's path. 3. Try the other three folders and read the page's error each time. 4. Read the node's request log for the three refused ones
+  Expected:  Step 1: Published, and the three paths answer with their files. Step 2: Published, and the file's size is 4,194,304 bytes. Step 3: three errors with code unavailable, each saying what is too large or too many and what to do, none naming a content id; no sheet was shown for them. Step 4: no POST to /bzz
+  Failure:   A path that answers not found after Published: the manifest dropped siblings (note the count of files at which it begins, and lower MAX_SCAN_FILES in src/main/publish-scan/limits.ts). A sheet for a folder over the bounds: the bounds are checked after the person was asked. A POST for a refused one: the bounds are not held before the upload
+  Evidence:  The three paths' responses, the page's errors and the node's request log
+  Status:    open
+````
+
+````
+PT-S11-21e-5  An upload carries on after the site's tab is closed, and the same call joins it
+  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
+  Check:     That an upload that outlasts the call of the page goes on when the tab is closed, shows in Settings, Swarm storage as Uploading, ends as Published, and that a page which asks again afterward is told the reference at once
+  Why here:  The end-to-end test shows the upload outliving the call, with a node that holds its answer. Only a real upload slow enough to outlast a call, with a real tab closed, shows the job is not tied to the page
+  Setup:     The setup of PT-S11-21e-3 with the 50 MB folder
+  Steps:     1. Press Publish on the 50 MB folder, press Publish on the sheet, and read the page's log when the call ends (about a minute). 2. Close the site's tab. 3. Watch Settings, Swarm storage until the entry ends. 4. Open the site again and call upload with the same content id
+  Expected:  Step 1: the page is told uploading with sending or paused, and no error. Step 2: Settings still lists the upload. Step 3: Published, or Not published with words about a ceiling or the node, never a content id. Step 4: the reference at once with no sheet, if it was Published; if it was not published, one error with the words of the failure and then, on the next call, a new sheet
+  Failure:   An upload that disappears from Settings when the tab closes: the job is tied to the page. A second sheet for a folder just published: the yes was lost. A failure told twice: the failure was not handed over once
+  Evidence:  The page's log, Settings at each step, the report's uploads counts
+  Status:    open
+````
+
+````
+PT-S11-21e-6  The sheet, Settings and the notice are right on Windows and macOS, and the feed key is sealed by the system's keyring and asked about at Delete
+  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
+  Check:     That the sheet that asks for the person's yes, the uploads list, and the notice for no storage are drawn as on Linux and not cut off, that a feed key survives a restart on each system, and that deleting a site that has a feed asks first and says its address stops being updated
+  Why here:  The end-to-end tests run on Linux with a stand-in keyring. Only Windows and macOS show the real keyring sealing the key and the platform's fonts in the sheet
+  Setup:     A test build of this branch on Windows and on macOS, each with the Swarm node and a usable batch (PT-S11-21d-1 on that system), the page of PT-S11-21e-2
+  Steps:     1. Press Publish on a small folder and read the sheet at the window's smallest size. 2. Open Settings, Swarm storage during and after the upload. 3. Remove the batch (use a profile with none) and press Publish; read the notice. 4. Make a feed, update it, restart Orivon and update it again. 5. Delete the site from the site list and read the question; press Cancel, then Delete
+  Expected:  Step 1: the title, the facts, the preview link and both buttons are visible; nothing is cut off. Step 2: the entry's first line reads Uploading and then Published. Step 3: the notice headed Publishing to Swarm is not ready, with one OK. Step 4: the update after the restart is accepted with the owner address from before. Step 5: the question names the site's feed addresses and says they stop being updated; Cancel keeps the key, Delete drops it, and the next Make feed with the same label gives a different owner address
+  Failure:   A cut-off sheet at the smallest size: the card does not fit on that system's fonts. An error at step 4 after the restart: the key was not sealed in a form the keyring reads again. No question at step 5: the Delete reached the key without asking
+  Evidence:  Screenshots of each step on each system and the owner addresses before and after
+  Status:    open
+````
+
+````
+PT-S11-21e-7  The report holds counts only after real uploads and feeds
+  Added:     2026-11-07, S11-21e, branch wip/int-S11-21e
+  Check:     That after PT-S11-21e-1 to PT-S11-21e-5 the preview of orivon://report shows the counts of uploads, feeds, verdicts, sheet answers, keys and indexes that match what was done, and that the saved file holds no content id, reference, feed owner or topic, label, batch id or site address
+  Why here:  The unit tests check the counters and the report's fixed shape; only a saved report of a real session shows the numbers agree with what the person did and that nothing a site gave the browser leaves in the file
+  Setup:     The session of PT-S11-21e-1 to PT-S11-21e-5, still open
+  Steps:     1. Open orivon://report in the same window, type a description and read the preview. 2. Save the report and search the file for the content ids, the references, the owner address and the label home that the page logged
+  Expected:  Step 1: swarmPublishing.uploads counts match the uploads of the session by how each ended, feedUpdates.done matches the updates, sheet counts the questions asked, the Not now, the Publish and the yes kept (remembered), keys shows the keys sealed by the secret store, and every other count is 0. Step 2: none of them is in the file
+  Failure:   A count that does not match what was done: an outcome the counter does not see. Any of the searched strings in the file: the report carries what a site gave, which it must not
+  Evidence:  The preview's swarmPublishing block and the search's output
+  Status:    open
+````
 ### S11-27 A Web3site uses the person's models and never learns which provider answered or how it is paid for
 
 ````
@@ -7268,5 +7245,74 @@ PT-S11-11-4  A crash or a quit during a task shows the task as stopped when the 
   Expected:  Steps 2 and 4: the card of each task reads "Stopped" with a number of steps, the agent takes a new message, and the words written before step 1 are there, marked as stopped, if they were saved. Step 5: no request after the restart. Step 6: the report states the tasks by how they ended and holds none of your words
   Failure:   A card that reads Working or Paused after a restart: the open task was not settled. A request at the provider after the restart: something took the task up again. A word of yours in the report: a count carries content
   Evidence:  Screenshots of steps 2 and 4, the provider's usage page and the search's output, on each system
+  Status:    open
+````
+### S11-21f A person who runs their own Swarm node names it, checks it and publishes through it with their own storage, and the browser still signs the feeds: the real node, the real network and a real batch
+
+````
+PT-S11-21f-1  A site is published through the person's own Bee node under its own batch, and a second node that Orivon does not run reads it
+  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
+  Check:     That a real Bee node the person runs (on another computer of their home network, and on a public name over https) is named in Settings, Swarm storage, answers the check, takes a kept folder under a batch of its own after the sheet, and that the reference the call answers is the one a second node serves the same files under
+  Why here:  The end-to-end test names a stand-in that keeps what it is given the way the browser's reader expects. Only a real Bee shows that its /health, /stamps, /readiness and /bzz answers have the shapes the check and the read-back expect (the version strings, the batch fields, the tar collection headers), and only a second node shows the chunks left the person's node
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs) on Linux, then Windows and macOS; a Bee node the tester runs on another computer of the same network with its API on a LAN address (and a second, behind a reverse proxy on a public name with a real certificate, restricted mode off), with a usable batch of at least 30 days bought on it (swarm-cli stamp buy); a page with the IPFS_0_2 and SWARM_0_2 groups that keeps a folder of three files (an index.html, a stylesheet, an image of about 200 kB) and logs the answers of upload(cid) and batches(); a second Swarm node or a public gateway
+  Steps:     1. Open Settings, Swarm storage and read the row "Publish through a node of your own". 2. Type the node's LAN address as numbers and press Check and keep, then press Your node. 3. Run the page, press Keep, then Publish; read the sheet and press Publish; watch Settings until the entry reads Published through your own node. 4. Open the logged reference in the second node. 5. Press batches() on the page. 6. Repeat steps 2 to 4 with the public name
+  Expected:  Step 1: "No node of yours is named. Orivon's own node publishes." and Your node dimmed. Step 2: "Your node answered as a Swarm node." and Your node pressed. Step 3: the sheet names the node's address in its sentence and keeps its four lines (Folder, Upload with the node's batch, Stays, "It cannot be taken back"); the entry reads Uploading, then Published through your own node; the page logs ok with a 64-character reference. Step 4: the index page opens and the stylesheet and the image load. Step 5: the node's batches with their room and days left, not the browser's own node's. Step 6: the same, the public name's request going by the person's route
+  Failure:   A "not as a Swarm node" for a real Bee: the check's shape is stricter than a real node's answers (read the version strings in /health). A sheet with only three lines or without "cannot be taken back": the panel's four-line limit dropped one. The batch of the browser's own node on the sheet: the call went to the wrong node. An upload that ends as failed with the words about the folder not being the one that was sent: the read-back found the node holding something else (read the node's logs, and whether the node was still syncing). A reference the second node cannot find after ten minutes: the chunks stayed on the person's node or its batch is not yet usable
+  Evidence:  The row in each state, the sheet, Settings during and after, the page's log, the second node's page, the node's own request log
+  Status:    open
+
+PT-S11-21f-2  A node in restricted mode is asked for its token, takes the right one, and the token is sealed by the system's keyring and nowhere else
+  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
+  Check:     That a Bee node started with its restricted mode on is refused in words without a token and with a wrong one, is kept with the right one, that the token reaches the node as the Authorization header and nowhere else, and that it is not in the profile folder in clear, in any log, in orivon://report or in the page
+  Why here:  The end-to-end test seals the token with the test build's file vault and reads the profile for the fixture's token. Only each system's real keyring shows the token is sealed and still there after a restart, and only a real restricted node shows what its 401 and 403 answers look like
+  Setup:     The Bee node of PT-S11-21f-1 started with --restricted and a token set the tester knows (a string they can search for); a test build on Windows, macOS and Linux with a real keyring (not a build run with the keyring switched off)
+  Steps:     1. Name the node with no token and press Check and keep; then with a wrong token. 2. Name it with the right token. 3. Close Orivon and open it again; read the row; press Check and keep with the token box empty. 4. Search the profile folder, the log files Orivon writes, and the text of orivon://report with its technical details visible for the token. 5. Press Forget this node and search the keyring (Credential Manager, Keychain Access, secret-tool) for an entry for the node's token. 6. Name a different node with the box empty and look at whether the first node's token is sent to it (the second node's request log)
+  Expected:  Step 1: the words say the node asked for a token it did not get, or refused the one given, and nothing is kept. Step 2: "Your node answered as a Swarm node." and the row says a token is kept and is not shown again. Step 3: the row still says a token is kept; the check with an empty box passes. Step 4: the token is found nowhere. Step 5: no entry is left. Step 6: the second node's log holds no Authorization header
+  Failure:   The token found in a file or the report: it was written in clear. An entry left in the keyring after Forget: the vault was not cleared. A token at the second node: the token of the old node was kept for the new address
+  Evidence:  The row after each step, the search results, the keyring listing, both nodes' request logs
+  Status:    open
+
+PT-S11-21f-3  A feed made through one node is updated through the other, signed by the browser's key, and a second node resolves it
+  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
+  Check:     That feedCreate and feedUpdate through the person's node post a single-owner chunk signed by the key the browser holds to that node's /soc, that the same feed (the same owner and topic) can then be updated through the browser's own node, and that a second node resolves the newest reference
+  Why here:  The end-to-end test checks the signature with our own reader of single-owner chunks against a stand-in /soc. Only the real Bee and another implementation of the network show that the node accepts the update (its batch, the id, the payload chunk) and that a reader that is not ours finds it, and only the real browser's own node shows that a feed started on one node is continued on the other
+  Setup:     The setup of PT-S11-21f-1 with Your node chosen, a second small folder, and the browser's own node with storage bought on it (PT-S11-21d-1)
+  Steps:     1. Press Make feed with the label home and then Update with the reference of the first folder; note the owner address the page logs. 2. Ask the second node for that owner and topic. 3. In Settings press Orivon's own node, then press Update with the reference of the second folder. 4. Ask the second node again. 5. List the person's node's keystore for any key that is not its own and look at the owner address against the node's wallet address
+  Expected:  Step 1: ok twice, and the owner address is 40 hexadecimal characters that is not the node's wallet address. Step 2: the first reference. Step 3: ok, with the next index. Step 4: the second reference, within a minute. Step 5: only the node's own keys
+  Failure:   The node's wallet as the owner: the node signed. A second node that answers the first reference after ten minutes: the update was written under the wrong index (read the report's indexes counts). An unavailable at step 3: the feed was believed to belong to one node
+  Evidence:  The page's log, the second node's answers, the report's swarmPublishing block, the keystore listing
+  Status:    open
+
+PT-S11-21f-4  A node on the home network is asked directly even when the whole browser is on a tunnel, a name inside is refused, and a page cannot reach the node on any system
+  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
+  Check:     That with the whole browser on a tunnel the check, the readiness probe and an upload to a LAN address go straight to the node and not through the tunnel, that a public name goes through the tunnel and is not looked up here, that a name the tester's resolver gives an inside address is refused with the words about it, and that a page cannot reach the node's port by its address, by localhost or by an IPv4-mapped spelling
+  Why here:  The end-to-end test runs every node on loopback and cannot tell the person's route from the direct one. Only a real tunnel and a real home network show which road each request takes, and only each system's own network stack shows the spellings a page can use to reach a node on this computer
+  Setup:     The setup of PT-S11-21f-1 plus a tunnel set up as in Settings, Tunnels and the whole browser put on it; a resolver the tester controls that answers the public name once with a public address and once with 192.168.1.1; a Bee node also on this computer (loopback); a bare page served from a public name that tries fetch() to the node's address, to http://localhost:<port> and to http://[::ffff:127.0.0.1]:<port>
+  Steps:     1. With the whole browser on the tunnel, name the LAN node and press Check and keep, then publish a small folder through it; read the tunnel's log and the node's request log. 2. Name the public name; read the same logs. 3. Change the resolver's answer to the inside address and press Check and keep again, and publish. 4. Name the node on this computer and run the bare page's three fetches; read the node's request log. 5. Open the same page from another computer of the network and try the LAN node's address
+  Expected:  Step 1: ok; the node's log shows the requests and the tunnel's log shows none for the node. Step 2: ok; the tunnel's log shows the requests. Step 3: the check says the name leads to an address on this computer or a home network and asks for the address as numbers; the publish says the same and the node's log shows nothing. Step 4: all three fetches fail and the node's log shows nothing from the page. Step 5: the page on the other computer reaches the node (it is its own network's business), and Orivon on this computer does not send the page's request on
+  Failure:   The tunnel's log showing the LAN node: the road was chosen by the setting, not by the address. A request for the node in the node's log after step 3: a name that changed its answer was trusted from memory (the memory lasts thirty seconds). A fetch that succeeds at step 4: the page gate does not cover that spelling
+  Evidence:  Both logs at each step, the page's three answers, the words shown at step 3
+  Status:    open
+
+PT-S11-21f-5  The report says which node publishes and how uploads and feed updates ended, and never the node's address, a token, a reference or a batch id
+  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
+  Check:     That after the steps of PT-S11-21f-1 to PT-S11-21f-3 the technical details of orivon://report state which node publishes, the outcome of the last check of the node, and counts of uploads, feed makings and feed updates by node and outcome, and that the preview holds no address of the node, no token, no content id, no reference and no batch id
+  Why here:  The unit tests build the facts from a fake reading. Only a report assembled by a real profile after real uploads, read as a person reads it before sending, shows that nothing the real node answered reaches the text
+  Setup:     The same build and profile after PT-S11-21f-1 to PT-S11-21f-3, with a second profile that has never named a node
+  Steps:     1. Open orivon://report, make the technical details visible and read the swarmPublishing block. 2. Search the preview for the node's address, the token, the reference the page logged, the batch id and the folder's content id. 3. Open the report in the second profile and read the block
+  Expected:  Step 1: ownNode names the chosen node, the last check as ok, and counts such as uploads done 1 and feedUpdates done 2 (one through each node, counted by node); no field holds an address. Step 2: none is found. Step 3: ownNode names Orivon's own node, no check, and zeros
+  Failure:   Any of the strings in step 2 in the text: the counts carry what they must not. A zero where a done upload is expected: the call was counted under the other node
+  Evidence:  The text of the block in both profiles and the search results
+  Status:    open
+
+PT-S11-21f-6  The row and the sheet are usable with the keyboard, at 200% scale and with a password manager on, on each system
+  Added:     2026-11-07, S11-21f, branch wip/int-S11-21f
+  Check:     That a person can name the node, type the token, press Check and keep and choose the node with the keyboard alone, that the row and the sheet are whole at 200% scale and with the largest system text, and that the token box is not offered to a password manager or saved by Orivon's own
+  Why here:  The end-to-end test drives the controls by selector. Only a person at a real window with each system's keyboard, scaling and password manager can say whether the controls can be reached in order, whether the state line is read by the screen reader, and whether a box typed as a password is offered for saving
+  Setup:     A test build on Windows, macOS and Linux; the display at 200% scale; the system's screen reader on; the browser's own password manager on and a system-level one installed
+  Steps:     1. Reach the row with Tab from the top of Settings, Swarm storage, and name a node, type its token and press Enter. 2. Move on with Tab to Your node and press Space. 3. Read the row and the sheet at 200% scale. 4. Look for any offer to save the token. 5. Listen to the state line and the problem line with the screen reader as they change
+  Expected:  Steps 1 and 2: every control is reached in the order shown and Enter in either box checks the node. Step 3: the row and the sheet are whole and nothing is cut off. Step 4: no offer to save. Step 5: each change is read once
+  Failure:   A control reached out of order or not at all: the row is not a group of ordinary controls. A save offer: the box is not marked as not to be remembered. A state line read twice or not at all: its live region is wrong
+  Evidence:  A screen recording or screenshots at each step on each system, and what the screen reader said
   Status:    open
 ````
