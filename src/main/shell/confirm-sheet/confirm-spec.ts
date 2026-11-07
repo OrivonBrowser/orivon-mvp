@@ -26,8 +26,11 @@ export type ConfirmAsker =
 /** The score of the operation itself (the contract being called), or that none could be had in time. */
 export type OperationScore = 'not rated' | { readonly level: ScoreLevel, readonly provider?: string }
 
-/** One line of the facts strip. `payload` marks a value that came out of the signed bytes (a message, a field name, a Nostr preview). */
-export interface ConfirmRow { readonly label: string, readonly value: string, readonly payload?: boolean }
+/**
+ * One line of the facts strip. `payload` marks a value that came out of the signed bytes (a message, a field name, a Nostr preview). `shell` marks a line the
+ * browser's own code wrote about the request: it is drawn as the shell's whatever its label, which a line read from the request's words can never be.
+ */
+export interface ConfirmRow { readonly label: string, readonly value: string, readonly payload?: boolean, readonly shell?: true }
 
 /** A flag on the operation: `danger` is black on red with a stop icon, `caution` is amber. */
 export interface ConfirmChip { readonly kind: 'danger' | 'caution', readonly text: string }
@@ -186,9 +189,10 @@ function cleanOperationScore (score: OperationScore): OperationScore {
 }
 
 /**
- * The rows, cleaned. A row is drawn in the shell's style only when its label is one of `SHELL_LABELS`, it is the first
- * row with that label and the decoder did not flag it as the payload's; everything else is drawn in the style a
- * shell row never has, so a field name that spells 'To' or 'Fee' cannot pass for the shell's own line.
+ * The rows, cleaned. A row is drawn in the shell's style only when the browser's code marked it `shell`, or its label is one
+ * of `SHELL_LABELS`, it is the first row with that label and the decoder did not flag it as the payload's; everything else
+ * is drawn in the style a shell row never has, so a field name that spells 'To' or 'Fee' cannot pass for the shell's own line.
+ * A row flagged as the payload's stays the payload's under a `shell` mark.
  */
 function cleanRows (rows: readonly ConfirmRow[]): readonly ConfirmRow[] {
   const taken = new Set<string>()
@@ -198,7 +202,7 @@ function cleanRows (rows: readonly ConfirmRow[]): readonly ConfirmRow[] {
     const label = cleanLine(row.label, MAX_LABEL)
     const value = cleanLine(row.value, MAX_ROW_VALUE)
     if (label === '' && value === '') continue
-    const shell = SHELL_LABELS.has(label) && !taken.has(label) && row.payload !== true
+    const shell = row.payload !== true && (row.shell === true || (SHELL_LABELS.has(label) && !taken.has(label)))
     if (SHELL_LABELS.has(label)) taken.add(label)
     kept.push({ label, value, ...(shell ? {} : { payload: true }) })
   }

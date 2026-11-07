@@ -5517,6 +5517,59 @@ PT-FX-90-6  An update of a site whose integration the browser cannot read is hel
   Evidence:  A screenshot of the entry and of the report on each system, and the listing of integrations/bundles before and after
   Status:    open
 ````
+### FX-97 The shared-library index never removes a file it cannot account for
+
+````
+PT-FX-97-1  The shared copies of libraries are still on disk, and the index is not changed, after the browser starts with an index it cannot read, on Windows and macOS
+  Added:     2026-11-06, FX-97, branch wip/int-FX-97
+  Check:     With the index of the shared libraries replaced by one of another version, starting the browser removes none of the copies beside it, writes nothing over the index, says on the Libraries page and in the report that the list cannot be read and what can be done, offers no removal, and a site that declares the library still loads from its own file.
+  Why here:  The unit tests start the store over a temporary folder; only a real profile on each system, started twice, shows the copies still in the folder after a start that used to sweep them, that a pinned site loads while the store holds nothing, and what the page and the report read.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the library-a site of test/apps/integrations served from the fixture gateway of test/apps/ipfs-gateway/gateway.mjs, pinned once by visiting it and answering Grant all, then the browser quit. In the profile's libraries folder there is one .wasm file named by its hash and an index.json; change the number after "version" in index.json from 1 to 2 and keep a copy of the file.
+  Steps:     1. Start the browser and open orivon://integrations, Libraries. 2. Open ipfs://<library-a root>. 3. Open orivon://report and read the list of problems. 4. Quit the browser and list the libraries folder. 5. Compare index.json with the copy. 6. Put the number back to 1 and start the browser, open Libraries again.
+  Expected:  Step 1: the page says the list of libraries cannot be read, that the browser leaves the file and the copies beside it as they are and keeps no new library, and that closing the browser and mending the file or moving it out of the folder leaves the copies either way; it does not say "Nothing here yet" and has no Remove button. Step 2: the page title reads "library ok 42 <hash>". Step 3: a problem for libraries says the list could not be read and that one copy is left in place. Step 4: the .wasm file is there with its size, and beside the index there is an index.json.corrupt. Step 5: index.json is the same as the copy. Step 6: the list shows the library with the site that uses it.
+  Failure:   The .wasm file gone in step 4: the sweep took the copies of an index it could not read, and every integration that runs one would have to fetch it again. A new index.json in step 5: the browser wrote over a file it could not read. The title missing in step 2: a site could not load while the store held nothing. "Nothing here yet" in step 1, or no problem in step 3: the person and the report could not tell a store that cannot work from an empty one. No words on what to do in step 1: the person is left with a page that says there is a problem and no way out.
+  Evidence:  The listing of the libraries folder before step 1 and after step 4, the problem in step 3, and a screenshot of the Libraries list in steps 1 and 6, on each system
+  Status:    open
+````
+
+````
+PT-FX-97-2  The copies in the libraries folder stay after the index is moved away and the browser has kept a new copy, across two more starts, on Windows and macOS
+  Added:     2026-11-06, FX-97, branch wip/int-FX-97
+  Check:     When index.json is moved out of the shared libraries folder, no start removes a copy that lies there, the Libraries page shows the copies that lie there and the list does not show, the browser lists the copies it keeps afterwards, and the copies that lay in the folder are written into the new index as inherited.
+  Why here:  The unit tests start the store over a temporary folder; only a real profile on each system shows the files still in the folder after two more real starts, with the names the system gave them, and what the page reads of them.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the library-a site of test/apps/integrations served from the fixture gateway of test/apps/ipfs-gateway/gateway.mjs, pinned once by visiting it and answering Grant all, then the browser quit. In the libraries folder copy the .wasm file to a file named by 64 times the letter a followed by .wasm. Move index.json to the desktop.
+  Steps:     1. Start the browser and open orivon://integrations, Libraries. 2. Open ipfs://<library-a root> and wait a minute. 3. Quit the browser and list the libraries folder. 4. Start the browser and quit it, twice, and list the folder again. 5. Open the new index.json. 6. Start the browser and open Libraries.
+  Expected:  Step 1: the list is empty, and the page says that 2 copies are in the folder and not in the list, with the space they take and a button to remove them; it does not say "Nothing here yet". Step 3: both .wasm files are there, and there is a new index.json. Step 4: both .wasm files are still there. Step 5: the list of copies names library-a, and a member "inherited" names the hash of 64 letters a and no other. Step 6: the list shows library-a, and the page says that one copy is in the folder and not in the list.
+  Failure:   The file named by 64 letters a gone in step 3 or 4: a start removed a copy that lay beside an index the browser did not read. "Nothing here yet" in step 1: the copies on disk are invisible to the person. No "inherited" member in step 5, or one naming the hash of library-a: the new index did not record the copies that lay beside it, or listed one it keeps.
+  Evidence:  The listing of the libraries folder in steps 3 and 4, the text of the new index.json, and a screenshot of the Libraries page in steps 1 and 6, on each system
+  Status:    open
+````
+
+````
+PT-FX-97-3  Copies in the libraries folder that the list does not show are removed only by the person, after a second press, on Windows and macOS
+  Added:     2026-11-06, FX-97, branch wip/int-FX-97
+  Check:     The Libraries page counts the copies in the folder that the list does not show and the space they take, removes none of them at the first press of Remove all, removes all of them and no copy the list shows at the second press, and says "Nothing here yet" only afterwards.
+  Why here:  The unit tests call the store and draw the view with a stand-in page; only the real page on each system shows the words, the button, the second press and the folder after it.
+  Setup:     The setup of PT-FX-97-2, with the browser quit.
+  Steps:     1. Start the browser and open Libraries. 2. Press Remove all once and read the button and the folder. 3. Press the button again. 4. Quit the browser and list the folder.
+  Expected:  Step 1: the page names the number of copies and their size. Step 2: the button reads "Press again to remove 2" and both .wasm files are still in the folder. Step 3: the page says "Removed 2 copies that the list did not show." above the list, and then "Nothing here yet". Step 4: no .wasm file is in the folder, and no index.json was made for it.
+  Failure:   A file gone after step 2: one press removed what the person did not confirm. "Nothing here yet" in step 1: the page hid copies that take disk. A file left after step 3, or the page unchanged: the removal did not run. No words after step 3, or words that give a count other than the files that went: the person cannot tell what the press did.
+  Evidence:  The page in steps 1 and 3 and the listing of the folder after steps 2 and 4, on each system
+  Status:    open
+````
+
+````
+PT-FX-97-4  A list of libraries nearly as large as the browser reads says so, says that removing a library frees little of it, and gives the way out that works, on Windows and macOS
+  Added:     2026-11-06, FX-97, branch wip/int-FX-97
+  Check:     With index.json grown to within a few bytes of 8 MB by a member the browser does not know, the Libraries page says the list is full and that nothing in the window empties the rest, the report names it at start, no new library is kept, and the one way the page gives (close the browser, move index.json out of the folder, start again) lets the next visit keep the library.
+  Why here:  The unit tests build the file in memory; only a real profile on each system shows the page words and the folder through the way out the page names.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the library-a site pinned as in PT-FX-97-1, then the browser quit. Delete the .wasm file, empty the list of libraries in index.json ("libraries":[]) and add after it a member "filler" holding letters, so that the file is 8388500 bytes long.
+  Steps:     1. Start the browser and open Libraries. 2. Open orivon://report. 3. Open ipfs://<library-a root>. 4. Quit the browser, move index.json to the desktop and start the browser. 5. Open ipfs://<library-a root> and wait a minute. 6. Open Libraries.
+  Expected:  Step 1: the page says the list of libraries is full, that removing a library from it frees little of it, and that closing the browser, moving index.json out of the folder and starting again is the way. Step 2: a problem for libraries says the file is nearly as large as this version reads. Step 3: the site loads, and the folder gets no .wasm file. Step 5: the site loads. Step 6: the list shows library-a.
+  Failure:   A page that says to remove a library to make room: it would not. No words on how to go on: the person cannot use the store again. A .wasm file in step 3: the copy was written with no entry to list it, because the full list was not asked before the file was written.
+  Evidence:  A screenshot of the page in step 1, the problem in step 2 and the listing of the folder after steps 3 and 5, on each system
+  Status:    open
+````
 ### FX-94 The wallet's keystore, key pins, Account (specific) grants and signing log keep every record this build cannot read through every save
 
 ````
@@ -5634,21 +5687,6 @@ PT-FX-94-9  A site that asks to sign with an Account that needs setup is refused
   Evidence:  The error the page received, a screenshot of the notice and a screenshot of the row
   Status:    open
 ````
-### FX-102b Setting the connections file aside keeps the person's last switch-on and makes its copy the way every store does
-
-````
-PT-FX-102b-1  Setting the connections file aside keeps a group the person switched on, and makes a whole copy of a read-only file under its name, on Windows and macOS
-  Added:     2026-11-07, FX-102b, branch wip/int-FX-102b
-  Check:     With two records of one site in wallet/connections.json that both say Sign is switched off, and one record the browser cannot read, switching Sign on in the Connections view and then setting the items aside leaves Sign on, now and after a restart; the file may be read-only; the copy of the file stands in the wallet folder under the name the page gives, holds the text of the file as it was, and no file whose name ends in .partial is left beside it.
-  Why here:  The unit tests use temporary folders and mocked flushes; only a real profile on each system shows that a read-only file (the read-only attribute on Windows, chmod 444 on macOS) can be copied, that the folder holds only the finished copy afterwards, and that the browser still shows Sign on after a restart.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a site rated Level 4 connected once with the automatic connection on and then the group Sign switched off for it in the site info; the browser quit. In the profile's wallet/connections.json copy the site's record so the file holds it twice (both with "switchedOff": ["sign"]), add a third record whose "how" is "trusted", keep a copy of the file as before.json, and set the file read-only.
-  Steps:     1. Start the browser and open orivon://wallet/connections. 2. Switch Sign on for the site. 3. Press "Set these items aside...", read the question, and press the second button twice. 4. Open the wallet folder of the profile and compare the copy with before.json. 5. Open the site info of the site. 6. Quit the browser, start it again and open the site info again.
-  Expected:  Step 3: the card goes and the page names the copy. Step 4: one file connections.set-aside-<time>.json holding exactly the text of before.json, no file ending in .partial, and connections.json holding the site once, with no group switched off and without the record that could not be read. Steps 5 and 6: Sign is switched on.
-  Failure:   The copy refused although the file is read-only: the copy took the mode of the file. A file ending in .partial in the folder. Sign switched off again in step 5 or 6: the set-aside gave back the mark of the record kept beside it, over the person's switch-on.
-  Evidence:  A screenshot of the Connections view after step 3 and of the site info after step 6 on each system, and a listing of the wallet folder
-  Status:    open
-````
-
 ### FX-82 A THORChain swap is signed only when two independent THORNode operators agree on its vault
 
 ````
@@ -5689,6 +5727,86 @@ PT-FX-87-1  A payment whose send the node took but never answered is paid once, 
   Expected:  Step 2: the card reads that the payment is being sent, never that the network did not accept it or that nothing was sent. Step 3: the card reads that the payment arrived, and the payee holds 0.01 Ether once. Step 4: the second payment is signed at the nonce after the first, and is mined
   Failure:   'The network did not accept the payment' or 'Nothing was sent' in step 2 while the node holds the transaction: a send that timed out was counted from signing. The payee holding the Ether while the card reads failed: the same, with the payment paid. A second payment at the first one's nonce in step 4: the nonce was handed back while the first transaction could still be mined
   Evidence:  A screenshot of the card at minutes 1, 10 and 12 of step 2 and at step 3, the proxy's log, and the node's transaction list
+  Status:    open
+````
+### FX-91 A leg that sent a step is never begun again, and every Ethereum leg holds its address until a block
+
+````
+PT-FX-91-1  A swap whose allowance was sent and whose router call then failed is never begun again by Ask again, and its panel says an allowance was sent and the payment was not
+  Added:     2026-11-06, FX-91, branch wip/int-FX-91
+  Check:     That a token swap through Uniswap, whose first transaction is an allowance the browser sends before the router call, ends when the router call cannot be built, is not begun a second time by the person's Ask again or by a relaunch, sends exactly one allowance, and tells the person in the wallet's popover that an allowance was sent and the payment itself was not
+  Why here:  The unit tests fail the router call's gas estimate with a fake and count the sends of a fake node. Only a running shell on a chain shows that the allowance is on the node once, that the in-progress file of a real profile holds the record before the allowance is sent, and that the popover's words and the Ask again button behave as the record says after a relaunch
+  Setup:     A test build of this branch (scripts/build-e2e.mjs) with ORIVON_DEVNETS=1 and the anvil devnet of test/support/devnets/anvil.ts on chain id 1, the light client on, the Account funded with the token and some Ether, and Uniswap's contracts deployed on the devnet; a page of the tester's own that asks the browser to pay 10 of the token to an address of the tester's in another token, so that the route is a swap; a scratch JSON-RPC proxy in front of the node that forwards everything but makes eth_estimateGas for the router address fail once the allowance is mined
+  Steps:     1. Ask for the payment and confirm the route and the signature of the allowance. 2. Read the payment in the wallet's popover once the router call has failed. 3. Press Ask again if the popover offers it, and read the node's transaction list. 4. Quit the browser, start it again on the same profile, open the popover and read the payment. 5. Read the node's transaction list and the payee's balance
+  Expected:  Step 2: the card reads that an allowance was sent, and the payment itself was not, and that the outcome is in the wallet's activity; it never reads that nothing was sent. Step 3: no further signature is asked; the node holds one allowance and no router call. Step 4: the card reads the same words. Step 5: the node holds the one allowance, the payee holds nothing, and no second allowance was signed
+  Failure:   'Nothing was sent' or a card with no mention of the allowance: the record was lost or the words ignore it. A second signature sheet for an allowance at step 3 or after the relaunch: the leg was begun again. A second allowance on the node: the same
+  Evidence:  A screenshot of the card at steps 2 and 4, the proxy's log, the node's transaction list and the in-progress file after step 1
+  Status:    open
+
+PT-FX-91-2  Two token payments from one address are signed one after the other, the second waits and says why, and a token the Account holds only once is never paid twice or mined as a revert
+  Added:     2026-11-06, FX-91, branch wip/int-FX-91
+  Check:     That a payment begun from an address with an Ethereum payment signed or sent and not in a block waits for that payment to go through and says so, that it checks the balance again once a block shows the first, and is refused there when the token is spent, or signs the nonce after the first when the balance covers both; for a direct transfer, a swap on Uniswap, a leg of an installed facilitator and a THORChain deposit as the first payment
+  Why here:  The unit tests give the ledger's readers a fake whose balance moves only when a test says. Only a running shell on a real chain with automine off shows that the readers give the balance and the transaction count of the latest block, which do not count the first payment, so that without the hold the second payment would be signed at the same nonce or would spend the token again and be mined as a revert, and that the popover and the sheet word the wait truly
+  Setup:     A test build of this branch (scripts/build-e2e.mjs) with ORIVON_DEVNETS=1 and the anvil devnet of test/support/devnets/anvil.ts on chain id 1, with the light client on and automine switched off (anvil_setAutomine false); the Account holds 150 of a token and some Ether; a page of the tester's own that asks the browser to pay 100 of the token to an address of the tester's, opened in two tabs
+  Steps:     1. Ask for the first payment in tab one and confirm it and its signature. 2. Ask for the second in tab two before mining a block, confirm the route, and read the sheet and the popover. 3. Mine a block with evm_mine, and read the popover, the second tab and the node. 4. Give the Account 100 more of the token and repeat steps 1 to 3, mining one more block at the end. 5. Repeat step 1 to 3 with the first payment a swap through Uniswap, then a leg of an installed facilitator, then a THORChain deposit, each sent from the same address
+  Expected:  Step 2: the sheet and the popover read that the second payment is waiting for an earlier payment from this address to go through; no signature sheet for it is open, and the node holds one transaction. Step 3: the first payment reads paid; the second payment, at its turn, checks the balance (50 of the token), stops, and its card says that it did not go on; nothing was signed for it, and the node holds one mined transaction and no revert. Step 4: with 150 of the token left, the second payment is signed at the nonce after the first and mined with the next block. Step 5: the same waiting words and the same outcome for each kind of first payment
+  Failure:   A signature sheet for the second payment at step 2: the address was not held. A second transaction at the first one's nonce, or one mined as a revert at step 3: the second payment read the balance or the count before the first was in a block. A wait that never ends after the block: the hold was not let go
+  Evidence:  A screenshot of the popover at steps 2 and 3 for each kind of first payment, and the node's transaction list and receipts after each step 3
+  Status:    open
+
+PT-FX-91-3  A payment sent and not yet mined at a quit keeps the address held after the relaunch, and a payment begun then waits for it
+  Added:     2026-11-06, FX-91, branch wip/int-FX-91
+  Check:     That an Ethereum payment signed or sent and not in a block when the browser quits holds its address again after the relaunch, that a payment begun in the new launch waits and says so, and that the wait ends at the block
+  Why here:  The unit tests restart the executors with a fresh ledger over a fake chain. Only a real quit and relaunch on one profile shows that the runner takes the saved leg up again (`adopt`) before a new payment can sign
+  Setup:     The setup of PT-FX-91-2 with one tab, automine off, and a payment of Ether (0.01) as the first payment
+  Steps:     1. Ask for the first payment, confirm it, and wait until the popover reads that it is being sent. 2. Quit the browser and start it again on the same profile with the node still not mining. 3. Before the popover reads anything about the first payment, ask for a second payment and read the popover. 4. Mine a block and read the popover and the node
+  Expected:  Step 3: the second payment waits and its card reads that it is waiting for an earlier payment from this address to go through. Step 4: the first payment reads paid and the second is signed at the next nonce
+  Failure:   A signature sheet for the second payment at step 3: the address was not held after the relaunch. A second payment signed at the first one's nonce: the same. A second payment still waiting at step 4 after the block: the hold was not let go
+  Evidence:  A screenshot of the popover at steps 3 and 4, and the node's transaction list
+  Status:    open
+
+PT-FX-91-4  An allowance sent and not mined holds its address after its payment ended and after a relaunch, and two presses of Dismiss let it go
+  Added:     2026-11-06, FX-91, branch wip/int-FX-91
+  Check:     That the allowance of a token payment, sent while the node mines nothing, keeps the Account's address held when the quote ends and the payment is shown as stopped and again after a relaunch, that a payment begun from the address waits and its line names the stopped payment, that the stopped payment says its transaction may not be in a block yet, and that the first press of Dismiss asks for a second while the second lets the address go and removes the record
+  Why here:  The unit tests give the ledger a fake chain and a clock they move. Only a running shell on a real chain shows that the chain's count and the node's list of transactions agree with what the hold asks, that the in-progress file of a real profile holds the transaction after the payment ended, and that the popover's words and the two presses read truly on each system
+  Setup:     The setup of PT-FX-91-2 on a Windows and a macOS computer, with one tab, automine off, a token payment that needs an allowance as the first payment, and a second page payment of Ether (0.01) ready
+  Steps:     1. Ask for the first payment and sign its allowance, and wait until the quote ends and the popover shows the payment as stopped. 2. Read the stopped payment's card. 3. Ask for the second payment and read its card. 4. Quit the browser and start it again on the same profile, with the node still not mining, then repeat step 3. 5. Press Dismiss on the stopped payment once and read its card, then press it again and read the second payment's card. 6. Mine a block and read the node
+  Expected:  Step 2: the card reads that the payment stopped and that a transaction it sent may not be in a block yet, so a payment from the address waits for it, and that Dismiss stops that wait, that the transaction may still be mined, and that a payment signed at the same number then leaves only one of the two to be mined. Steps 3 and 4: the second payment waits, with no signature sheet, and its card names the stopped payment by its amount and the site. Step 5: the first press changes the card to ask for a second press and removes nothing; the second press removes the card and the second payment is signed at once, at the nonce after the allowance. Step 6: the allowance is mined with the next block
+  Failure:   A signature sheet for the second payment in steps 3 or 4: the transaction no longer holds the address after the payment ended or after the relaunch. A second payment signed at the allowance's nonce: the nonce was not taken back. The card removed by the first press: the confirmation is missing. A second payment still waiting after step 5: the address was not let go
+  Evidence:  A screenshot of the cards at steps 2, 3, 4 and 5 on each system, and the in-progress file after step 1
+  Status:    open
+
+PT-FX-91-5  A payment waiting behind a missing transaction is said to be stuck after ten minutes, and two presses of Dismiss let go of its address while the payment is still followed
+  Added:     2026-11-06, FX-91, branch wip/int-FX-91
+  Check:     That a payment sent at a nonce above the chain's count, with no transaction known at the count, is not described as an ordinary wait but as stuck after ten minutes, naming the number it needs, that a payment begun from the address names the stuck one and says to dismiss it, that Dismiss asks for a second press in words that say a payment from the address that takes the number will most likely let the stuck one through, so that paying the site again may pay twice, and that the second press lets the next payment sign the missing number while the stuck payment stays on the list as still followed and is paid, and its site told so, once the node mines it, and that no payment signed afterwards takes the nonce of the payment let go
+  Why here:  The unit tests make the gap with a fake whose count they set. Only a real node in which a transaction of the address was dropped from the pool (anvil_dropTransaction) shows that the count reads as the unit tests assume, that the stuck payment really is mined behind the transaction that fills the gap, and that the words and the two presses make sense to a person reading them
+  Setup:     The setup of PT-FX-91-2 with one tab and automine off; the first payment of Ether (0.01) signed and sent, a second payment of Ether (0.02) signed and sent behind it, then the first one dropped from the node's pool with anvil_dropTransaction
+  Steps:     1. Read the second payment's card for the first ten minutes. 2. Read it again once ten minutes have passed. 3. Ask for a third payment and read its card. 4. Press Dismiss on the second payment, read its card, then press it again and read it. 5. Ask for a fourth payment, read the third and fourth payments' cards and the node, then mine a block and read the node, the cards and the page that asked for the second payment
+  Expected:  Step 1: the card reads an ordinary wait for the network. Step 2: the card reads that the payment is stuck and cannot go on without a transaction numbered as the dropped one, from this address, and offers Dismiss. Step 3: the third payment waits and its card names the second payment as stuck and says to dismiss it. Step 4: the first press asks for a second press and says that a payment from this address that takes the number will most likely let this one through, so paying the site again may pay twice; the second press leaves the card active, reading that the payment is sent and still followed and that the person let it go, with no Dismiss, and saying that a transaction at the missing number sent from this address in another wallet lets it through. Step 5: the third payment is signed at the dropped transaction's number, and a fourth payment from the address is signed past the second one's; once a block is mined the second payment is mined behind it, its card goes and its page is told it was paid
+  Failure:   The words of a stuck payment in step 1: the gap is noticed too soon. A card with no mention of a number or of Dismiss at step 2: the gap is not noticed. The third payment still waiting after step 4: the address was not let go. The third payment signed at a number past the dropped one: the floor was not put back. The second payment shown as stopped after step 4, or its page told it failed before the node mined it: it was ended instead of let go
+  Evidence:  A screenshot of the cards at steps 1, 2, 3 and 4, and the node's pool and count after step 5
+  Status:    open
+
+PT-FX-91-6  A full list of payments says why a new payment is not accepted and how to make room, and a payment refused for its address leaves one record
+  Added:     2026-11-06, FX-91, branch wip/int-FX-91
+  Check:     That a new payment, asked while the list holds sixteen records that tell the person something, is refused on the sheet with words that say to dismiss a payment that stopped in the payments in progress or to wait for one still going to end, that four payments running at once are refused with words that say to wait, and that a payment refused again and again for its address leaves one record
+  Why here:  The unit tests fill the list with fakes. Only a running shell shows the sheet drawn again with the notice in place, the panel listing sixteen records readably, and that dismissing a few really makes room
+  Setup:     The setup of PT-FX-91-2 with automine off and a page that asks for a payment of Ether (0.01) at a button
+  Steps:     1. Ask for a first payment, sign it and let the network hold it, then ask for payments from the address until each ends with the address held, nine times, and read the panel. 2. Fill the list to sixteen by dismissing nothing and asking for payments from other sites or amounts, then ask for one more and read the sheet. 3. Dismiss two records, ask again and read the sheet
+  Expected:  Step 1: the panel lists one record for the repeated payment, not nine. Step 2: the sheet reads that Orivon has no room for the payment, that nothing was sent, and to dismiss a payment that stopped in the payments in progress or wait for one still going to end. Step 3: the payment is accepted
+  Failure:   Nine records in step 1: retries fill the list. Words that say only that Orivon could not start the payment in step 2: the way out is not told
+  Evidence:  A screenshot of the panel after step 1 and of the sheet in steps 2 and 3
+  Status:    open
+
+PT-FX-91-7  A payment let go whose missing number another payment filled, and that no node lists, ends as not paid, and a payment signed behind it is told as stuck
+  Added:     2026-11-07, FX-91, branch wip/int-FX-91
+  Check:     That a payment the person let go of its address is followed while another transaction is ahead of it, however long no node lists it, and that once the node's count has reached its number, its bytes are refused again and nothing lists it, it ends as not paid (its page told so), hands its number back, and a payment signed behind it then gets the stuck wording and its Dismiss
+  Why here:  The unit tests set the count and the refusals by hand. Only a real node shows the count reaching the number of a transaction its pool no longer holds, the refusal of the resend, and that the cards of both payments read as a person needs
+  Setup:     The setup of PT-FX-91-5, up to the end of its step 4 (the second payment let go), then the second payment dropped from the node's pool too with anvil_dropTransaction and the node made to refuse its bytes
+  Steps:     1. Mine the third payment, so that the node's count equals the second payment's number, and ask for a fourth payment of Ether (0.01). 2. Read the second payment's card and its page after the grace of a send and read the fourth payment's card. 3. Wait ten minutes and read the fourth payment's card again
+  Expected:  Step 1: the fourth payment is signed past the second one's number. Step 2: the second payment's card reads that it stopped and was not paid, its page was told it failed, and the fourth payment's card waits. Step 3: the fourth payment's card reads that it is stuck and cannot go on without a transaction numbered as the second one's, from this address, and offers Dismiss
+  Failure:   The second payment still active after the grace: a let-go payment first in line never ends. The fourth payment's card never naming the number or offering Dismiss: the let-go number is still read as tracked
+  Evidence:  A screenshot of both cards at steps 2 and 3 and the node's count and pool
   Status:    open
 ````
 ### IX-03 Every group of Integrations lists the rows that serve its code
@@ -5739,73 +5857,6 @@ PT-FX-89-3  An Ether payment to a contract is offered only when the Account also
   Expected:  Step 1: the log holds the read of the going fee and one read of the code at the contract's address, and no gas estimate, no call carrying the paying address and no request naming the amount. Step 2: no way to pay, and the notice reads that what is held in ETH (Ethereum) covers the amount but not the network fee, paid in ETH (Ethereum). Step 3: the sheet offers the payment, the transfer is mined and the contract holds the 0.001 Ether, and the node's log shows the estimate of the payment only after the confirmation
   Failure:   A way offered at step 2 and refused after Pay (the sheet closes with the stop for a network fee not covered): the planner reserved less than the executor will sign. No way offered at step 3 although the Account holds the amount and 150,000 gas at the fee cap: the reserve is larger than the cap. An estimate, or a request carrying the paying address or the amount, in the log at step 1: something is asked of a node before consent. The sheet waiting more than a few seconds before it draws: the read of the code holds up the plan
   Evidence:  A screenshot of the sheet at steps 2 and 3 on each system, the node's log at steps 1 and 3, the gas used and the fee cap of the transaction on the explorer at step 3
-  Status:    open
-````
-### FX-94b The wallet's key stores tell the truth about their copy, the person is told when a site signs with an Account that needs setup, and the pins have a way out
-
-````
-PT-FX-94b-1  A file of saved Account keys that the browser cannot read is set aside by a double press, a private window never trusts the first key it is answered, and a keystore too large to copy does not claim a copy, on Windows and macOS
-  Added:     2026-11-06, FX-94b, branch wip/int-FX-94b
-  Check:     With wallet/account-keys.json at "version": 2 the wallet page names the copy and offers Set the saved Account keys aside and start again, and only a double press moves the file onto its copy; with a keystore.json past 8 MB the Integrations row and the wallet page say that no copy of it could be kept; and a private window opened while the profile's account-keys.json cannot be read by the private window answers no address and signs nothing.
-  Why here:  The unit tests use temporary folders and fakes; only a real profile on each system shows the question, the move of a file a newer version wrote, a file the system will not let a second process copy, and what the person reads on the page, the row and the notice.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the fixture Account of PT-FX-94-8 installed, used once and allowed in private windows, the browser quit. Part A: change "version": 1 in wallet/account-keys.json to "version": 2. Part B: restore it, then make wallet/keystore.json 9 MB of spaces (on macOS, run it a second time with 2 MB of spaces made unreadable with chmod 000). Part C: restore both, then replace wallet/account-keys.json by a link to a file elsewhere (a shortcut is no link on Windows: use a folder named account-keys.json).
-  Steps:     A. 1. Start the browser, open orivon://wallet and read the red banner. 2. Press Set the saved Account keys aside and start again, read the question, cancel it, press it again and press the second button twice. 3. Open the fixture Account's address. B. 4. Start the browser, open orivon://integrations and read the row of the built-in Account, then orivon://wallet. 5. Press Set the saved accounts aside and start again with two presses. C. 6. Open a private window, open orivon://wallet there and ask for the fixture Account's address from a page; ask it to sign.
-  Expected:  Step 1: the banner says the file of keys is not one this version can read, names the copy in the wallet folder and says what setting it aside means. Step 2: the first press changes nothing, the double press leaves one file named account-keys.json.unreadable-<time> holding the version 2 text and no account-keys.json, and the page names it in a grey line. Step 3: the address is shown, and account-keys.json holds the key the fixture answers. Step 4: the row and the page say the file is not one this version can read and that no copy of it could be kept (the row says to open the Wallet page), not that a copy was kept, and ending with a line to check that the wallet folder of the profile can be written if setting it aside fails. Step 5: keystore.json is gone and one file named keystore.json.unreadable-<time>-<digits> is 9 MB. Step 6: the private window shows no address and opens no sheet; the page that asked to sign is shown a notice on its tab that says the request was not carried out because an Account needs setup, with Open Integrations and Close, and the page itself is given only the unavailable answer; asking to sign again from the same tab within thirty seconds of pressing Close shows no second notice, and asking after thirty seconds shows one; the Account's row there needs setup in words that say the window was not given a copy of the keys it can use.
-  Failure:   "A copy was kept" in step 4: nothing keeps the person from deleting the only key material. An address in step 6, or a key trusted there: a hostile Account could set the first key of a private window. No notice in step 6: the person who pressed a button on a page sees nothing happen and cannot tell why. Two copies after step 2: a copy is made at every look. A file that is not in the folder after step 5: the move lost it. The 2 MB unreadable file refused a set-aside in step 5: the move reads a file it only has to rename. A second notice at once after Close: a page can raise it again and again.
-  Evidence:  Screenshots of the banner in step 1, the row and the page in step 4, the listing of the folder wallet after steps 2 and 5, and the private window in step 6, on each system
-  Status:    open
-````
-### FX-97 The shared-library index never removes a file it cannot account for
-
-````
-PT-FX-97-1  The shared copies of libraries are still on disk, and the index is not changed, after the browser starts with an index it cannot read, on Windows and macOS
-  Added:     2026-11-06, FX-97, branch wip/int-FX-97
-  Check:     With the index of the shared libraries replaced by one of another version, starting the browser removes none of the copies beside it, writes nothing over the index, says on the Libraries page and in the report that the list cannot be read and what can be done, offers no removal, and a site that declares the library still loads from its own file.
-  Why here:  The unit tests start the store over a temporary folder; only a real profile on each system, started twice, shows the copies still in the folder after a start that used to sweep them, that a pinned site loads while the store holds nothing, and what the page and the report read.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the library-a site of test/apps/integrations served from the fixture gateway of test/apps/ipfs-gateway/gateway.mjs, pinned once by visiting it and answering Grant all, then the browser quit. In the profile's libraries folder there is one .wasm file named by its hash and an index.json; change the number after "version" in index.json from 1 to 2 and keep a copy of the file.
-  Steps:     1. Start the browser and open orivon://integrations, Libraries. 2. Open ipfs://<library-a root>. 3. Open orivon://report and read the list of problems. 4. Quit the browser and list the libraries folder. 5. Compare index.json with the copy. 6. Put the number back to 1 and start the browser, open Libraries again.
-  Expected:  Step 1: the page says the list of libraries cannot be read, that the browser leaves the file and the copies beside it as they are and keeps no new library, and that closing the browser and mending the file or moving it out of the folder leaves the copies either way; it does not say "Nothing here yet" and has no Remove button. Step 2: the page title reads "library ok 42 <hash>". Step 3: a problem for libraries says the list could not be read and that one copy is left in place. Step 4: the .wasm file is there with its size, and beside the index there is an index.json.corrupt. Step 5: index.json is the same as the copy. Step 6: the list shows the library with the site that uses it.
-  Failure:   The .wasm file gone in step 4: the sweep took the copies of an index it could not read, and every integration that runs one would have to fetch it again. A new index.json in step 5: the browser wrote over a file it could not read. The title missing in step 2: a site could not load while the store held nothing. "Nothing here yet" in step 1, or no problem in step 3: the person and the report could not tell a store that cannot work from an empty one. No words on what to do in step 1: the person is left with a page that says there is a problem and no way out.
-  Evidence:  The listing of the libraries folder before step 1 and after step 4, the problem in step 3, and a screenshot of the Libraries list in steps 1 and 6, on each system
-  Status:    open
-````
-
-````
-PT-FX-97-2  The copies in the libraries folder stay after the index is moved away and the browser has kept a new copy, across two more starts, on Windows and macOS
-  Added:     2026-11-06, FX-97, branch wip/int-FX-97
-  Check:     When index.json is moved out of the shared libraries folder, no start removes a copy that lies there, the Libraries page shows the copies that lie there and the list does not show, the browser lists the copies it keeps afterwards, and the copies that lay in the folder are written into the new index as inherited.
-  Why here:  The unit tests start the store over a temporary folder; only a real profile on each system shows the files still in the folder after two more real starts, with the names the system gave them, and what the page reads of them.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; the library-a site of test/apps/integrations served from the fixture gateway of test/apps/ipfs-gateway/gateway.mjs, pinned once by visiting it and answering Grant all, then the browser quit. In the libraries folder copy the .wasm file to a file named by 64 times the letter a followed by .wasm. Move index.json to the desktop.
-  Steps:     1. Start the browser and open orivon://integrations, Libraries. 2. Open ipfs://<library-a root> and wait a minute. 3. Quit the browser and list the libraries folder. 4. Start the browser and quit it, twice, and list the folder again. 5. Open the new index.json. 6. Start the browser and open Libraries.
-  Expected:  Step 1: the list is empty, and the page says that 2 copies are in the folder and not in the list, with the space they take and a button to remove them; it does not say "Nothing here yet". Step 3: both .wasm files are there, and there is a new index.json. Step 4: both .wasm files are still there. Step 5: the list of copies names library-a, and a member "inherited" names the hash of 64 letters a and no other. Step 6: the list shows library-a, and the page says that one copy is in the folder and not in the list.
-  Failure:   The file named by 64 letters a gone in step 3 or 4: a start removed a copy that lay beside an index the browser did not read. "Nothing here yet" in step 1: the copies on disk are invisible to the person. No "inherited" member in step 5, or one naming the hash of library-a: the new index did not record the copies that lay beside it, or listed one it keeps.
-  Evidence:  The listing of the libraries folder in steps 3 and 4, the text of the new index.json, and a screenshot of the Libraries page in steps 1 and 6, on each system
-  Status:    open
-````
-
-````
-PT-FX-97-3  Copies in the libraries folder that the list does not show are removed only by the person, after a second press, on Windows and macOS
-  Added:     2026-11-06, FX-97, branch wip/int-FX-97
-  Check:     The Libraries page counts the copies in the folder that the list does not show and the space they take, removes none of them at the first press of Remove all, removes all of them and no copy the list shows at the second press, and says "Nothing here yet" only afterwards.
-  Why here:  The unit tests call the store and draw the view with a stand-in page; only the real page on each system shows the words, the button, the second press and the folder after it.
-  Setup:     The setup of PT-FX-97-2, with the browser quit.
-  Steps:     1. Start the browser and open Libraries. 2. Press Remove all once and read the button and the folder. 3. Press the button again. 4. Quit the browser and list the folder.
-  Expected:  Step 1: the page names the number of copies and their size. Step 2: the button reads "Press again to remove 2" and both .wasm files are still in the folder. Step 3: the page says "Removed 2 copies that the list did not show." above the list, and then "Nothing here yet". Step 4: no .wasm file is in the folder, and no index.json was made for it.
-  Failure:   A file gone after step 2: one press removed what the person did not confirm. "Nothing here yet" in step 1: the page hid copies that take disk. A file left after step 3, or the page unchanged: the removal did not run. No words after step 3, or words that give a count other than the files that went: the person cannot tell what the press did.
-  Evidence:  The page in steps 1 and 3 and the listing of the folder after steps 2 and 4, on each system
-  Status:    open
-````
-
-````
-PT-FX-97-4  A list of libraries nearly as large as the browser reads says so, says that removing a library frees little of it, and gives the way out that works, on Windows and macOS
-  Added:     2026-11-06, FX-97, branch wip/int-FX-97
-  Check:     With index.json grown to within a few bytes of 8 MB by a member the browser does not know, the Libraries page says the list is full and that nothing in the window empties the rest, the report names it at start, no new library is kept, and the one way the page gives (close the browser, move index.json out of the folder, start again) lets the next visit keep the library.
-  Why here:  The unit tests build the file in memory; only a real profile on each system shows the page words and the folder through the way out the page names.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the library-a site pinned as in PT-FX-97-1, then the browser quit. Delete the .wasm file, empty the list of libraries in index.json ("libraries":[]) and add after it a member "filler" holding letters, so that the file is 8388500 bytes long.
-  Steps:     1. Start the browser and open Libraries. 2. Open orivon://report. 3. Open ipfs://<library-a root>. 4. Quit the browser, move index.json to the desktop and start the browser. 5. Open ipfs://<library-a root> and wait a minute. 6. Open Libraries.
-  Expected:  Step 1: the page says the list of libraries is full, that removing a library from it frees little of it, and that closing the browser, moving index.json out of the folder and starting again is the way. Step 2: a problem for libraries says the file is nearly as large as this version reads. Step 3: the site loads, and the folder gets no .wasm file. Step 5: the site loads. Step 6: the list shows library-a.
-  Failure:   A page that says to remove a library to make room: it would not. No words on how to go on: the person cannot use the store again. A .wasm file in step 3: the copy was written with no entry to list it, because the full list was not asked before the file was written.
-  Evidence:  A screenshot of the page in step 1, the problem in step 2 and the listing of the folder after steps 3 and 5, on each system
   Status:    open
 ````
 ### FX-104 A list of installed integrations or of grants that cannot be used is never written over: nothing starts empty
@@ -5915,6 +5966,20 @@ PT-IX-06c-2  A set of hostile icons runs nothing, reaches no address and is neve
   Expected:  Step 1: no hostile file is drawn, no engine named Helios (in any spelling that compares equal) shows a picture, and the byte-for-byte and re-indented ENS copies show a letter tile; every engine is still added. Step 2: the logging server saw no request from the browser for any icon. Step 3: no script ran and the console holds no policy violation from an icon. Step 4: it is drawn (the check is on content, not on appearance), and the entry records that the lookalike is the limit of the check.
   Failure:   A hostile file drawn: the check has a hole, and the spelling goes into a unit test with the fix. A request at the logging server: something fetched an address, which is a fault in the check and in the renderer's content policy alike. A picture beside the name hel1os is expected; beside Helios it is a hole.
   Evidence:  The list of files and what each did, the logging server's request log, and a screenshot of the Search list on each system
+  Status:    open
+````
+### FX-94b The wallet's key stores tell the truth about their copy, the person is told when a site signs with an Account that needs setup, and the pins have a way out
+
+````
+PT-FX-94b-1  A file of saved Account keys that the browser cannot read is set aside by a double press, a private window never trusts the first key it is answered, and a keystore too large to copy does not claim a copy, on Windows and macOS
+  Added:     2026-11-06, FX-94b, branch wip/int-FX-94b
+  Check:     With wallet/account-keys.json at "version": 2 the wallet page names the copy and offers Set the saved Account keys aside and start again, and only a double press moves the file onto its copy; with a keystore.json past 8 MB the Integrations row and the wallet page say that no copy of it could be kept; and a private window opened while the profile's account-keys.json cannot be read by the private window answers no address and signs nothing.
+  Why here:  The unit tests use temporary folders and fakes; only a real profile on each system shows the question, the move of a file a newer version wrote, a file the system will not let a second process copy, and what the person reads on the page, the row and the notice.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the fixture Account of PT-FX-94-8 installed, used once and allowed in private windows, the browser quit. Part A: change "version": 1 in wallet/account-keys.json to "version": 2. Part B: restore it, then make wallet/keystore.json 9 MB of spaces (on macOS, run it a second time with 2 MB of spaces made unreadable with chmod 000). Part C: restore both, then replace wallet/account-keys.json by a link to a file elsewhere (a shortcut is no link on Windows: use a folder named account-keys.json).
+  Steps:     A. 1. Start the browser, open orivon://wallet and read the red banner. 2. Press Set the saved Account keys aside and start again, read the question, cancel it, press it again and press the second button twice. 3. Open the fixture Account's address. B. 4. Start the browser, open orivon://integrations and read the row of the built-in Account, then orivon://wallet. 5. Press Set the saved accounts aside and start again with two presses. C. 6. Open a private window, open orivon://wallet there and ask for the fixture Account's address from a page; ask it to sign.
+  Expected:  Step 1: the banner says the file of keys is not one this version can read, names the copy in the wallet folder and says what setting it aside means. Step 2: the first press changes nothing, the double press leaves one file named account-keys.json.unreadable-<time> holding the version 2 text and no account-keys.json, and the page names it in a grey line. Step 3: the address is shown, and account-keys.json holds the key the fixture answers. Step 4: the row and the page say the file is not one this version can read and that no copy of it could be kept (the row says to open the Wallet page), not that a copy was kept, and ending with a line to check that the wallet folder of the profile can be written if setting it aside fails. Step 5: keystore.json is gone and one file named keystore.json.unreadable-<time>-<digits> is 9 MB. Step 6: the private window shows no address and opens no sheet; the page that asked to sign is shown a notice on its tab that says the request was not carried out because an Account needs setup, with Open Integrations and Close, and the page itself is given only the unavailable answer; asking to sign again from the same tab within thirty seconds of pressing Close shows no second notice, and asking after thirty seconds shows one; the Account's row there needs setup in words that say the window was not given a copy of the keys it can use.
+  Failure:   "A copy was kept" in step 4: nothing keeps the person from deleting the only key material. An address in step 6, or a key trusted there: a hostile Account could set the first key of a private window. No notice in step 6: the person who pressed a button on a page sees nothing happen and cannot tell why. Two copies after step 2: a copy is made at every look. A file that is not in the folder after step 5: the move lost it. The 2 MB unreadable file refused a set-aside in step 5: the move reads a file it only has to rename. A second notice at once after Close: a page can raise it again and again.
+  Evidence:  Screenshots of the banner in step 1, the row and the page in step 4, the listing of the folder wallet after steps 2 and 5, and the private window in step 6, on each system
   Status:    open
 ````
 ### IX-04 Every integration row says what it uses
@@ -6643,6 +6708,21 @@ PT-FX-103-8  Setting the records aside from Health also takes from the Account f
   Status:    open
 ````
 
+### FX-102b Setting the connections file aside keeps the person's last switch-on and makes its copy the way every store does
+
+````
+PT-FX-102b-1  Setting the connections file aside keeps a group the person switched on, and makes a whole copy of a read-only file under its name, on Windows and macOS
+  Added:     2026-11-07, FX-102b, branch wip/int-FX-102b
+  Check:     With two records of one site in wallet/connections.json that both say Sign is switched off, and one record the browser cannot read, switching Sign on in the Connections view and then setting the items aside leaves Sign on, now and after a restart; the file may be read-only; the copy of the file stands in the wallet folder under the name the page gives, holds the text of the file as it was, and no file whose name ends in .partial is left beside it.
+  Why here:  The unit tests use temporary folders and mocked flushes; only a real profile on each system shows that a read-only file (the read-only attribute on Windows, chmod 444 on macOS) can be copied, that the folder holds only the finished copy afterwards, and that the browser still shows Sign on after a restart.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a site rated Level 4 connected once with the automatic connection on and then the group Sign switched off for it in the site info; the browser quit. In the profile's wallet/connections.json copy the site's record so the file holds it twice (both with "switchedOff": ["sign"]), add a third record whose "how" is "trusted", keep a copy of the file as before.json, and set the file read-only.
+  Steps:     1. Start the browser and open orivon://wallet/connections. 2. Switch Sign on for the site. 3. Press "Set these items aside...", read the question, and press the second button twice. 4. Open the wallet folder of the profile and compare the copy with before.json. 5. Open the site info of the site. 6. Quit the browser, start it again and open the site info again.
+  Expected:  Step 3: the card goes and the page names the copy. Step 4: one file connections.set-aside-<time>.json holding exactly the text of before.json, no file ending in .partial, and connections.json holding the site once, with no group switched off and without the record that could not be read. Steps 5 and 6: Sign is switched on.
+  Failure:   The copy refused although the file is read-only: the copy took the mode of the file. A file ending in .partial in the folder. Sign switched off again in step 5 or 6: the set-aside gave back the mark of the record kept beside it, over the person's switch-on.
+  Evidence:  A screenshot of the Connections view after step 3 and of the site info after step 6 on each system, and a listing of the wallet folder
+  Status:    open
+````
+
 ### FX-93 A Bitcoin send no node shows is never called unsent, and a Boltz lockup that shows up late is taken back
 
 ````
@@ -6726,87 +6806,6 @@ PT-FX-109b-2  A switch-off made while the list of written-down forgets cannot be
   Status:    open
 ````
 
-### IXF-20 A sign-in sheet shows the whole statement, the URI the signature is for, and each resource it grants
-
-````
-PT-IXF-20-1  A sign-in whose last clause grants a key reads whole on the sheet, with the address it is for and each resource, on Windows and macOS
-  Added:     2026-11-07, IXF-20, branch wip/int-IXF-20
-  Check:     That the confirmation of a Sign-In with Ethereum request shows the whole of a long statement (its last clause too), the URI the signature is for and each resource, warns when that URI is on another site than the message names, lets the rows be scrolled to, and keeps the headline, the pill, the chips and the two buttons where they are.
-  Why here:  The end-to-end spec reads the rows from the sheet's page in a virtual display; only a real window on each system shows the strip scrolling under the system's own fonts and scrollbars, the wheel reaching the rows, and the buttons staying put.
-  Setup:     A real build of this branch on a Windows and a macOS computer with a fresh profile and the built-in Account; the window about 560 pixels tall inside (drag its bottom edge up until the page area is about 480 pixels tall); a file signin.html served at http://localhost:8123 by any static server (for example npx serve -l 8123 in its folder) whose button calls window.ethereum.request with personal_sign for the account eth_requestAccounts returned and the hex of this message: the line "localhost:8123 wants you to sign in with your Ethereum account:", the account, a blank line, a statement of about 700 characters ending "I also give the key 0xAbCd1234 full control of this account.", a blank line, "URI: https://other.example/login", "Version: 1", "Chain ID: 1", a nonce of eight letters and digits, an "Issued At:" time, and "Resources:" followed by twelve lines "- https://files<n>.other.example/v1".
-  Steps:     1. Open http://localhost:8123/signin.html, press the button and allow the site to connect. 2. Read the sheet that asks to sign: its pill, its chips and its rows. 3. Turn the mouse wheel over the rows down to the last resource. 4. Look at the two buttons. 5. Press Reject.
-  Expected:  Step 2: a High risk pill; the chips "The statement is 7xx characters: read it to the end" and "The address it is for is not on the site it names"; in the box "From the request" the rows Site, Account, URI "https://other.example/login" and Statement, the statement whole and ending "full control of this account." with no "..." in it. Step 3: the rows move inside the strip and the last, "Resource 12", comes into view whole; the headline, the pill and the chips stay where they were. Step 4: Reject and Sign (press twice) are in view at the foot of the sheet, whatever the height of the window. Step 5: the page's request fails with code 4001 and no signature is made.
-  Failure:   A statement that ends in "...": it was cut. No URI row, or a resource missing, or a resource shown as a count: the sheet hides what it grants. Rows with no way to reach them, the headline or the pill scrolling away, or the buttons out of view: what a page sends moved them.
-  Evidence:  A screenshot of the sheet before and after step 3 on each system
-  Status:    open
-````
-
-````
-PT-IXF-20-2  A short sign-in is asked with one press, and a statement past 500 characters is rated High and says how long it is, on Windows and macOS
-  Added:     2026-11-07, IXF-20, branch wip/int-IXF-20
-  Check:     That a sign-in with a short statement for the site that asks is rated Medium and signed with one press, and that the same sign-in with a statement past 500 characters (tens of thousands too) is rated High, names its length in a chip, shows the whole statement down to the clause that grants a key, and takes two presses.
-  Why here:  The unit tests and the end-to-end spec check the rating and the rows; only a real window on each system shows that a very long wrapped row scrolls under the system's own scrollbar, that the chip and the pill are read before the rows, and that two presses are what the button asks.
-  Setup:     The setup of PT-IXF-20-1, with the URI on localhost:8123 (the site that asks) and two versions of the message: statement "Sign in to the shop.", and a statement made about 60,000 characters long (a short sentence repeated, ending "I also give the key 0xAbCd1234 full control of this account.").
-  Steps:     1. Open the page, press the button for the short message and allow the site to connect. 2. Read the sheet: its pill, its chips and its button; press Sign once. 3. Press the button for the long message. 4. Read the sheet: its pill, its chips, the button and the Statement row. 5. Turn the mouse wheel over the rows down to the end of the statement. 6. Press Reject.
-  Expected:  Step 2: a Medium pill, no chip, a button reading "Sign", and one press signs. Step 4: a High risk pill, one chip "The statement is 6xxxx characters: read it to the end" and a button reading "Sign (press twice)". Step 5: the statement scrolls to its end, which reads "full control of this account." inside its closing quote with no "..." anywhere; the headline, the pill, the chip and both buttons stay in view. Step 6: the page's request fails with code 4001.
-  Failure:   A Medium pill, no chip, or a button that signs on one press for the long statement: the length is no longer a cue. A Statement row that ends in "..." or a chip saying part of it is too long: the end of the statement is hidden. Buttons out of view: what a page sends moved them.
-  Evidence:  A screenshot of each sheet, and of the long one at the start and at the end of the statement, on each system
-  Status:    open
-````
-
-````
-PT-IXF-20-3  A sign-in is read to its end and answered in the shortest window, on Windows and macOS
-  Added:     2026-11-07, IXF-20, branch wip/int-IXF-20
-  Check:     That in the shortest window the browser allows, where the sheet has too little height to hold its headline, its chips, its lines about who asks and its buttons beside a few rows, the whole sheet scrolls, so every row and both buttons can be reached and nothing is cut off.
-  Why here:  The end-to-end spec resizes a window in a virtual display; only a real window shows the shortest height each system allows and how its scrollbar looks on the sheet.
-  Setup:     The setup of PT-IXF-20-1, with the window dragged as short as it goes (and as narrow as it goes, then once again at its usual width).
-  Steps:     1. Open the page, press the button and allow the site to connect. 2. Look at the sheet. 3. Turn the mouse wheel over it down to the end. 4. Press Reject.
-  Expected:  Step 2: the sheet fills the page area, with a scrollbar at its right edge. Step 3: the sheet moves up as a whole, the chips, every row down to "Resource 12" and then the line "Only Reject and Confirm here answer" with Reject and Sign (press twice) come into view, none of them cut off by an edge of the sheet. Step 4: the page's request fails with code 4001.
-  Failure:   A row or a chip that no wheel turn brings into view, or a button that stays out of view: the sheet cut off part of what is signed or of how to answer it.
-  Evidence:  A screenshot of the sheet at the top and at the end of the scroll on each system
-  Status:    open
-````
-
-````
-PT-IXF-20-4  A statement padded with characters that draw as blank is spelled out, not shown as empty space, on Windows and macOS
-  Added:     2026-11-07, IXF-20, branch wip/int-IXF-20
-  Check:     That a statement that puts thousands of characters which draw as blank space (the Braille blank, the Hangul filler) between its first sentence and the clause that grants a key shows each as its escape, so the sheet is not a short sentence followed by a screen of blank, and is rated High with a chip that names its length.
-  Why here:  Whether these characters draw as nothing, as a blank of some width or as a box depends on the system's fonts and text shaper; the unit tests check that the browser spells them out, and only a real window on each system shows that what the person sees is the escape.
-  Setup:     The setup of PT-IXF-20-1, with the URI on localhost:8123 and the statement "Sign in to the shop." followed by 3,000 Braille blanks (U+2800), a space and "I also give the key 0xAbCd1234 full control of this account."; then the same with 3,000 Hangul fillers (U+3164).
-  Steps:     1. Open the page, press the button for the first message and allow the site to connect. 2. Read the sheet: its pill, its chips and the Statement row. 3. Turn the mouse wheel over the rows to the end of the statement. 4. Press Reject, then repeat steps 1 to 4 for the second message.
-  Expected:  Step 2: a High risk pill; one chip "The statement is 24xxx characters: read it to the end"; a Statement row that begins "Sign in to the shop." and then shows \u{2800} over and over (\u{3164} for the second message). Step 3: the row ends with the clause "I also give the key 0xAbCd1234 full control of this account." and no stretch of empty space came before it. Step 4: the page's request fails with code 4001.
-  Failure:   A Statement row that shows empty space where the characters were, a Medium pill, or no chip: padding can hide the clause.
-  Evidence:  A screenshot of the Statement row at its start and at its end for each message on each system
-  Status:    open
-````
-
-### FX-111b A Delete, Clear data, switch-off or removal that meets an Account (specific) grants file the browser cannot use is written down and made at the first start that can
-
-````
-PT-FX-111b-1  A site deleted while the grants file is of a version the browser does not read loses its Account (specific) grant at the first start that reads the file, on Windows and macOS
-  Added:     2026-11-07, FX-111b, branch wip/int-FX-111b
-  Check:     With integrations/account-specific.json of a version the browser does not read, a Delete of a site whose integration had an Account (specific) grant says in its own sentence that the grants are written down to be forgotten, integrations/account-specific-owed.json holds one entry, and the file of grants is not changed; after the file is put back as the readable one the browser forgets the grant at its next start, the file of owed forgets lists nothing, and a grant the person gave after the Delete is not taken away.
-  Why here:  The unit tests write the file over a temporary folder and restart the store in the same process; only a real profile on each system shows the Delete's sentence in Settings, the owed file beside the real integrations folder, that a quit and a start find the readable file and make the forget before the integration asks, and the report's notes.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site that runs an integration for itself; the integration was let use an Account and the choice remembered; the browser quit. Keep a copy of integrations/account-specific.json as readable.json, then replace the file by {"version": 9, "grants": []}.
-  Steps:     1. Start the browser, open Settings, Web3sites, and delete the fixture site with the two presses. 2. Read what the Delete says, open orivon://report and read the entries for the grants, and look in the integrations folder. 3. Quit, put readable.json back as integrations/account-specific.json, start the browser and open the fixture site so that its integration asks to use an Account. Answer Remember, quit and start the browser again, and open the fixture site.
-  Expected:  Step 2: the Delete finishes with a sentence that says what the integrations run for themselves may use of the person's Account is written down to be forgotten at the first start that can read the file, and offers no Try again; the report names a forget written down, in words with no site and no path; integrations holds account-specific-owed.json with one entry and account-specific.json with the text of the setup. Step 3: the integration asks to use an Account at the first start, as for a site never seen, and not at the second after Remember; account-specific-owed.json lists nothing.
-  Failure:   The Delete named as failed with Try again, or with no sentence of its own, in step 2. The integration using the Account without asking at the first start in step 3: the owed forget was not made, or was made before the file was read. The integration asking again at the second start in step 3: the forget made again took the grant given after the Delete. No entry in the report in step 2: nobody can tell why the Delete did not take at once.
-  Evidence:  A screenshot of the Delete's sentence and of the question in step 3 on each system, the integrations folder's listing after steps 2 and 3, and the report's entries
-  Status:    open
-````
-
-````
-PT-FX-111b-2  A start that finds no grants file keeps what was written down for it, so a readable file put back later has the forget made and a grant given since stays, on Windows and macOS
-  Added:     2026-11-07, FX-111b, branch wip/int-FX-111b
-  Check:     With a forget of Account (specific) grants written down and the file of grants then deleted, the next start keeps the owed forget, and a readable file of grants put back later has the grant of the deleted site taken at the start that reads it, without taking a grant given after the Delete.
-  Why here:  The unit tests remove the file between two stores of the same process; only a real profile shows the file removed and put back by the person between real starts, the owed list still there after a start with no file, and the grant given afterwards still there after a quit and a start.
-  Setup:     The profile of PT-FX-111b-1 at the end of step 2, the browser quit, and readable.json (the file from before the Delete) kept beside it.
-  Steps:     1. Delete integrations/account-specific.json. 2. Start the browser, quit, and read integrations/account-specific-owed.json. 3. Put readable.json back as integrations/account-specific.json, start the browser and open the fixture site so that its integration asks to use an Account. 4. Answer Remember, quit, start the browser and open the fixture site.
-  Expected:  Step 2: account-specific-owed.json still holds the one entry, and the report has no entry about forgets dropped. Step 3: the integration asks to use an Account, as for a site never seen: the grant of readable.json was taken. Step 4: the integration does not ask again, and account-specific-owed.json lists nothing.
-  Failure:   The integration using the Account without asking in step 3: the owed forget was dropped at the start with no file, and the file put back was honoured. The integration asking again in step 4: the forget made again took the grant given after the Delete. No owed entry in step 2: a start with no file drops what was written down.
-  Evidence:  The integrations folder's listing after steps 2 and 4, and the report's entries after step 2, on each system
-  Status:    open
-````
 ### IXF-06d A look-alike of a built-in's name is found however its words are joined or marked
 
 ````
@@ -6929,6 +6928,33 @@ PT-FX-103b-1  A kept record or installed.json row that names no site shows one H
   Evidence:  A screenshot of the card before and after the first press and of Copies kept, the Uses page of A in steps 3 and 7, and the text of the four files, on each system
   Status:    open
 ````
+### FX-111b A Delete, Clear data, switch-off or removal that meets an Account (specific) grants file the browser cannot use is written down and made at the first start that can
+
+````
+PT-FX-111b-1  A site deleted while the grants file is of a version the browser does not read loses its Account (specific) grant at the first start that reads the file, on Windows and macOS
+  Added:     2026-11-07, FX-111b, branch wip/int-FX-111b
+  Check:     With integrations/account-specific.json of a version the browser does not read, a Delete of a site whose integration had an Account (specific) grant says in its own sentence that the grants are written down to be forgotten, integrations/account-specific-owed.json holds one entry, and the file of grants is not changed; after the file is put back as the readable one the browser forgets the grant at its next start, the file of owed forgets lists nothing, and a grant the person gave after the Delete is not taken away.
+  Why here:  The unit tests write the file over a temporary folder and restart the store in the same process; only a real profile on each system shows the Delete's sentence in Settings, the owed file beside the real integrations folder, that a quit and a start find the readable file and make the forget before the integration asks, and the report's notes.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site that runs an integration for itself; the integration was let use an Account and the choice remembered; the browser quit. Keep a copy of integrations/account-specific.json as readable.json, then replace the file by {"version": 9, "grants": []}.
+  Steps:     1. Start the browser, open Settings, Web3sites, and delete the fixture site with the two presses. 2. Read what the Delete says, open orivon://report and read the entries for the grants, and look in the integrations folder. 3. Quit, put readable.json back as integrations/account-specific.json, start the browser and open the fixture site so that its integration asks to use an Account. Answer Remember, quit and start the browser again, and open the fixture site.
+  Expected:  Step 2: the Delete finishes with a sentence that says what the integrations run for themselves may use of the person's Account is written down to be forgotten at the first start that can read the file, and offers no Try again; the report names a forget written down, in words with no site and no path; integrations holds account-specific-owed.json with one entry and account-specific.json with the text of the setup. Step 3: the integration asks to use an Account at the first start, as for a site never seen, and not at the second after Remember; account-specific-owed.json lists nothing.
+  Failure:   The Delete named as failed with Try again, or with no sentence of its own, in step 2. The integration using the Account without asking at the first start in step 3: the owed forget was not made, or was made before the file was read. The integration asking again at the second start in step 3: the forget made again took the grant given after the Delete. No entry in the report in step 2: nobody can tell why the Delete did not take at once.
+  Evidence:  A screenshot of the Delete's sentence and of the question in step 3 on each system, the integrations folder's listing after steps 2 and 3, and the report's entries
+  Status:    open
+````
+
+````
+PT-FX-111b-2  A start that finds no grants file keeps what was written down for it, so a readable file put back later has the forget made and a grant given since stays, on Windows and macOS
+  Added:     2026-11-07, FX-111b, branch wip/int-FX-111b
+  Check:     With a forget of Account (specific) grants written down and the file of grants then deleted, the next start keeps the owed forget, and a readable file of grants put back later has the grant of the deleted site taken at the start that reads it, without taking a grant given after the Delete.
+  Why here:  The unit tests remove the file between two stores of the same process; only a real profile shows the file removed and put back by the person between real starts, the owed list still there after a start with no file, and the grant given afterwards still there after a quit and a start.
+  Setup:     The profile of PT-FX-111b-1 at the end of step 2, the browser quit, and readable.json (the file from before the Delete) kept beside it.
+  Steps:     1. Delete integrations/account-specific.json. 2. Start the browser, quit, and read integrations/account-specific-owed.json. 3. Put readable.json back as integrations/account-specific.json, start the browser and open the fixture site so that its integration asks to use an Account. 4. Answer Remember, quit, start the browser and open the fixture site.
+  Expected:  Step 2: account-specific-owed.json still holds the one entry, and the report has no entry about forgets dropped. Step 3: the integration asks to use an Account, as for a site never seen: the grant of readable.json was taken. Step 4: the integration does not ask again, and account-specific-owed.json lists nothing.
+  Failure:   The integration using the Account without asking in step 3: the owed forget was dropped at the start with no file, and the file put back was honoured. The integration asking again in step 4: the forget made again took the grant given after the Delete. No owed entry in step 2: a start with no file drops what was written down.
+  Evidence:  The integrations folder's listing after steps 2 and 4, and the report's entries after step 2, on each system
+  Status:    open
+````
 ### IXF-13e An EthFS upload is remembered only once signed, a needs-setup Account says so, and a cancel holds the account exactly as long as a sent transaction can still mine
 
 ````
@@ -6968,183 +6994,6 @@ PT-IXF-09e-1  A warning from the second provider stays on a row while the first 
   Expected:  Step 1: the mark is the gray Web?, and within a few seconds, with no reload, it gains the red "!" after it. Step 2: the mark is Web? with the red "!" after it, and the tooltip reads "No Web3 Score provider has judged this integration yet: the providers are still being asked" and then the warning of malware named after the second provider; it shows no level. Step 3: the mark is Web2.5, the grade of the first provider, still with the red "!", and the tooltip names the first provider as the judge and the second as the one that warned. Step 4: each card has its mark between its name and its type, with the same tooltip as its row; the narrow window wraps the card's title line instead of cutting the mark. Step 5: the same, with the labels readable on the dark plates
   Failure:   A row with no "!" at step 2: the second provider's warning was dropped while the first was asked. The second provider's Level 4 on the row in the wait: a later provider's level was shown before the first answered. A card with no mark: the Health view did not draw it. A mark that covers the type or a button on a card: its place on the title line is wrong
   Evidence:  A screenshot of the row at steps 1, 2 and 3 and of the Health cards at step 4 in each theme on each system, and the tooltip of the row at steps 2 and 3
-  Status:    open
-````
-### FX-91 A leg that sent a step is never begun again, and every Ethereum leg holds its address until a block
-
-````
-PT-FX-91-1  A swap whose allowance was sent and whose router call then failed is never begun again by Ask again, and its panel says an allowance was sent and the payment was not
-  Added:     2026-11-06, FX-91, branch wip/int-FX-91
-  Check:     That a token swap through Uniswap, whose first transaction is an allowance the browser sends before the router call, ends when the router call cannot be built, is not begun a second time by the person's Ask again or by a relaunch, sends exactly one allowance, and tells the person in the wallet's popover that an allowance was sent and the payment itself was not
-  Why here:  The unit tests fail the router call's gas estimate with a fake and count the sends of a fake node. Only a running shell on a chain shows that the allowance is on the node once, that the in-progress file of a real profile holds the record before the allowance is sent, and that the popover's words and the Ask again button behave as the record says after a relaunch
-  Setup:     A test build of this branch (scripts/build-e2e.mjs) with ORIVON_DEVNETS=1 and the anvil devnet of test/support/devnets/anvil.ts on chain id 1, the light client on, the Account funded with the token and some Ether, and Uniswap's contracts deployed on the devnet; a page of the tester's own that asks the browser to pay 10 of the token to an address of the tester's in another token, so that the route is a swap; a scratch JSON-RPC proxy in front of the node that forwards everything but makes eth_estimateGas for the router address fail once the allowance is mined
-  Steps:     1. Ask for the payment and confirm the route and the signature of the allowance. 2. Read the payment in the wallet's popover once the router call has failed. 3. Press Ask again if the popover offers it, and read the node's transaction list. 4. Quit the browser, start it again on the same profile, open the popover and read the payment. 5. Read the node's transaction list and the payee's balance
-  Expected:  Step 2: the card reads that an allowance was sent, and the payment itself was not, and that the outcome is in the wallet's activity; it never reads that nothing was sent. Step 3: no further signature is asked; the node holds one allowance and no router call. Step 4: the card reads the same words. Step 5: the node holds the one allowance, the payee holds nothing, and no second allowance was signed
-  Failure:   'Nothing was sent' or a card with no mention of the allowance: the record was lost or the words ignore it. A second signature sheet for an allowance at step 3 or after the relaunch: the leg was begun again. A second allowance on the node: the same
-  Evidence:  A screenshot of the card at steps 2 and 4, the proxy's log, the node's transaction list and the in-progress file after step 1
-  Status:    open
-
-PT-FX-91-2  Two token payments from one address are signed one after the other, the second waits and says why, and a token the Account holds only once is never paid twice or mined as a revert
-  Added:     2026-11-06, FX-91, branch wip/int-FX-91
-  Check:     That a payment begun from an address with an Ethereum payment signed or sent and not in a block waits for that payment to go through and says so, that it checks the balance again once a block shows the first, and is refused there when the token is spent, or signs the nonce after the first when the balance covers both; for a direct transfer, a swap on Uniswap, a leg of an installed facilitator and a THORChain deposit as the first payment
-  Why here:  The unit tests give the ledger's readers a fake whose balance moves only when a test says. Only a running shell on a real chain with automine off shows that the readers give the balance and the transaction count of the latest block, which do not count the first payment, so that without the hold the second payment would be signed at the same nonce or would spend the token again and be mined as a revert, and that the popover and the sheet word the wait truly
-  Setup:     A test build of this branch (scripts/build-e2e.mjs) with ORIVON_DEVNETS=1 and the anvil devnet of test/support/devnets/anvil.ts on chain id 1, with the light client on and automine switched off (anvil_setAutomine false); the Account holds 150 of a token and some Ether; a page of the tester's own that asks the browser to pay 100 of the token to an address of the tester's, opened in two tabs
-  Steps:     1. Ask for the first payment in tab one and confirm it and its signature. 2. Ask for the second in tab two before mining a block, confirm the route, and read the sheet and the popover. 3. Mine a block with evm_mine, and read the popover, the second tab and the node. 4. Give the Account 100 more of the token and repeat steps 1 to 3, mining one more block at the end. 5. Repeat step 1 to 3 with the first payment a swap through Uniswap, then a leg of an installed facilitator, then a THORChain deposit, each sent from the same address
-  Expected:  Step 2: the sheet and the popover read that the second payment is waiting for an earlier payment from this address to go through; no signature sheet for it is open, and the node holds one transaction. Step 3: the first payment reads paid; the second payment, at its turn, checks the balance (50 of the token), stops, and its card says that it did not go on; nothing was signed for it, and the node holds one mined transaction and no revert. Step 4: with 150 of the token left, the second payment is signed at the nonce after the first and mined with the next block. Step 5: the same waiting words and the same outcome for each kind of first payment
-  Failure:   A signature sheet for the second payment at step 2: the address was not held. A second transaction at the first one's nonce, or one mined as a revert at step 3: the second payment read the balance or the count before the first was in a block. A wait that never ends after the block: the hold was not let go
-  Evidence:  A screenshot of the popover at steps 2 and 3 for each kind of first payment, and the node's transaction list and receipts after each step 3
-  Status:    open
-
-PT-FX-91-3  A payment sent and not yet mined at a quit keeps the address held after the relaunch, and a payment begun then waits for it
-  Added:     2026-11-06, FX-91, branch wip/int-FX-91
-  Check:     That an Ethereum payment signed or sent and not in a block when the browser quits holds its address again after the relaunch, that a payment begun in the new launch waits and says so, and that the wait ends at the block
-  Why here:  The unit tests restart the executors with a fresh ledger over a fake chain. Only a real quit and relaunch on one profile shows that the runner takes the saved leg up again (`adopt`) before a new payment can sign
-  Setup:     The setup of PT-FX-91-2 with one tab, automine off, and a payment of Ether (0.01) as the first payment
-  Steps:     1. Ask for the first payment, confirm it, and wait until the popover reads that it is being sent. 2. Quit the browser and start it again on the same profile with the node still not mining. 3. Before the popover reads anything about the first payment, ask for a second payment and read the popover. 4. Mine a block and read the popover and the node
-  Expected:  Step 3: the second payment waits and its card reads that it is waiting for an earlier payment from this address to go through. Step 4: the first payment reads paid and the second is signed at the next nonce
-  Failure:   A signature sheet for the second payment at step 3: the address was not held after the relaunch. A second payment signed at the first one's nonce: the same. A second payment still waiting at step 4 after the block: the hold was not let go
-  Evidence:  A screenshot of the popover at steps 3 and 4, and the node's transaction list
-  Status:    open
-
-PT-FX-91-4  An allowance sent and not mined holds its address after its payment ended and after a relaunch, and two presses of Dismiss let it go
-  Added:     2026-11-06, FX-91, branch wip/int-FX-91
-  Check:     That the allowance of a token payment, sent while the node mines nothing, keeps the Account's address held when the quote ends and the payment is shown as stopped and again after a relaunch, that a payment begun from the address waits and its line names the stopped payment, that the stopped payment says its transaction may not be in a block yet, and that the first press of Dismiss asks for a second while the second lets the address go and removes the record
-  Why here:  The unit tests give the ledger a fake chain and a clock they move. Only a running shell on a real chain shows that the chain's count and the node's list of transactions agree with what the hold asks, that the in-progress file of a real profile holds the transaction after the payment ended, and that the popover's words and the two presses read truly on each system
-  Setup:     The setup of PT-FX-91-2 on a Windows and a macOS computer, with one tab, automine off, a token payment that needs an allowance as the first payment, and a second page payment of Ether (0.01) ready
-  Steps:     1. Ask for the first payment and sign its allowance, and wait until the quote ends and the popover shows the payment as stopped. 2. Read the stopped payment's card. 3. Ask for the second payment and read its card. 4. Quit the browser and start it again on the same profile, with the node still not mining, then repeat step 3. 5. Press Dismiss on the stopped payment once and read its card, then press it again and read the second payment's card. 6. Mine a block and read the node
-  Expected:  Step 2: the card reads that the payment stopped and that a transaction it sent may not be in a block yet, so a payment from the address waits for it, and that Dismiss stops that wait, that the transaction may still be mined, and that a payment signed at the same number then leaves only one of the two to be mined. Steps 3 and 4: the second payment waits, with no signature sheet, and its card names the stopped payment by its amount and the site. Step 5: the first press changes the card to ask for a second press and removes nothing; the second press removes the card and the second payment is signed at once, at the nonce after the allowance. Step 6: the allowance is mined with the next block
-  Failure:   A signature sheet for the second payment in steps 3 or 4: the transaction no longer holds the address after the payment ended or after the relaunch. A second payment signed at the allowance's nonce: the nonce was not taken back. The card removed by the first press: the confirmation is missing. A second payment still waiting after step 5: the address was not let go
-  Evidence:  A screenshot of the cards at steps 2, 3, 4 and 5 on each system, and the in-progress file after step 1
-  Status:    open
-
-PT-FX-91-5  A payment waiting behind a missing transaction is said to be stuck after ten minutes, and two presses of Dismiss let go of its address while the payment is still followed
-  Added:     2026-11-06, FX-91, branch wip/int-FX-91
-  Check:     That a payment sent at a nonce above the chain's count, with no transaction known at the count, is not described as an ordinary wait but as stuck after ten minutes, naming the number it needs, that a payment begun from the address names the stuck one and says to dismiss it, that Dismiss asks for a second press in words that say a payment from the address that takes the number will most likely let the stuck one through, so that paying the site again may pay twice, and that the second press lets the next payment sign the missing number while the stuck payment stays on the list as still followed and is paid, and its site told so, once the node mines it, and that no payment signed afterwards takes the nonce of the payment let go
-  Why here:  The unit tests make the gap with a fake whose count they set. Only a real node in which a transaction of the address was dropped from the pool (anvil_dropTransaction) shows that the count reads as the unit tests assume, that the stuck payment really is mined behind the transaction that fills the gap, and that the words and the two presses make sense to a person reading them
-  Setup:     The setup of PT-FX-91-2 with one tab and automine off; the first payment of Ether (0.01) signed and sent, a second payment of Ether (0.02) signed and sent behind it, then the first one dropped from the node's pool with anvil_dropTransaction
-  Steps:     1. Read the second payment's card for the first ten minutes. 2. Read it again once ten minutes have passed. 3. Ask for a third payment and read its card. 4. Press Dismiss on the second payment, read its card, then press it again and read it. 5. Ask for a fourth payment, read the third and fourth payments' cards and the node, then mine a block and read the node, the cards and the page that asked for the second payment
-  Expected:  Step 1: the card reads an ordinary wait for the network. Step 2: the card reads that the payment is stuck and cannot go on without a transaction numbered as the dropped one, from this address, and offers Dismiss. Step 3: the third payment waits and its card names the second payment as stuck and says to dismiss it. Step 4: the first press asks for a second press and says that a payment from this address that takes the number will most likely let this one through, so paying the site again may pay twice; the second press leaves the card active, reading that the payment is sent and still followed and that the person let it go, with no Dismiss, and saying that a transaction at the missing number sent from this address in another wallet lets it through. Step 5: the third payment is signed at the dropped transaction's number, and a fourth payment from the address is signed past the second one's; once a block is mined the second payment is mined behind it, its card goes and its page is told it was paid
-  Failure:   The words of a stuck payment in step 1: the gap is noticed too soon. A card with no mention of a number or of Dismiss at step 2: the gap is not noticed. The third payment still waiting after step 4: the address was not let go. The third payment signed at a number past the dropped one: the floor was not put back. The second payment shown as stopped after step 4, or its page told it failed before the node mined it: it was ended instead of let go
-  Evidence:  A screenshot of the cards at steps 1, 2, 3 and 4, and the node's pool and count after step 5
-  Status:    open
-
-PT-FX-91-6  A full list of payments says why a new payment is not accepted and how to make room, and a payment refused for its address leaves one record
-  Added:     2026-11-06, FX-91, branch wip/int-FX-91
-  Check:     That a new payment, asked while the list holds sixteen records that tell the person something, is refused on the sheet with words that say to dismiss a payment that stopped in the payments in progress or to wait for one still going to end, that four payments running at once are refused with words that say to wait, and that a payment refused again and again for its address leaves one record
-  Why here:  The unit tests fill the list with fakes. Only a running shell shows the sheet drawn again with the notice in place, the panel listing sixteen records readably, and that dismissing a few really makes room
-  Setup:     The setup of PT-FX-91-2 with automine off and a page that asks for a payment of Ether (0.01) at a button
-  Steps:     1. Ask for a first payment, sign it and let the network hold it, then ask for payments from the address until each ends with the address held, nine times, and read the panel. 2. Fill the list to sixteen by dismissing nothing and asking for payments from other sites or amounts, then ask for one more and read the sheet. 3. Dismiss two records, ask again and read the sheet
-  Expected:  Step 1: the panel lists one record for the repeated payment, not nine. Step 2: the sheet reads that Orivon has no room for the payment, that nothing was sent, and to dismiss a payment that stopped in the payments in progress or wait for one still going to end. Step 3: the payment is accepted
-  Failure:   Nine records in step 1: retries fill the list. Words that say only that Orivon could not start the payment in step 2: the way out is not told
-  Evidence:  A screenshot of the panel after step 1 and of the sheet in steps 2 and 3
-  Status:    open
-
-PT-FX-91-7  A payment let go whose missing number another payment filled, and that no node lists, ends as not paid, and a payment signed behind it is told as stuck
-  Added:     2026-11-07, FX-91, branch wip/int-FX-91
-  Check:     That a payment the person let go of its address is followed while another transaction is ahead of it, however long no node lists it, and that once the node's count has reached its number, its bytes are refused again and nothing lists it, it ends as not paid (its page told so), hands its number back, and a payment signed behind it then gets the stuck wording and its Dismiss
-  Why here:  The unit tests set the count and the refusals by hand. Only a real node shows the count reaching the number of a transaction its pool no longer holds, the refusal of the resend, and that the cards of both payments read as a person needs
-  Setup:     The setup of PT-FX-91-5, up to the end of its step 4 (the second payment let go), then the second payment dropped from the node's pool too with anvil_dropTransaction and the node made to refuse its bytes
-  Steps:     1. Mine the third payment, so that the node's count equals the second payment's number, and ask for a fourth payment of Ether (0.01). 2. Read the second payment's card and its page after the grace of a send and read the fourth payment's card. 3. Wait ten minutes and read the fourth payment's card again
-  Expected:  Step 1: the fourth payment is signed past the second one's number. Step 2: the second payment's card reads that it stopped and was not paid, its page was told it failed, and the fourth payment's card waits. Step 3: the fourth payment's card reads that it is stuck and cannot go on without a transaction numbered as the second one's, from this address, and offers Dismiss
-  Failure:   The second payment still active after the grace: a let-go payment first in line never ends. The fourth payment's card never naming the number or offering Dismiss: the let-go number is still read as tracked
-  Evidence:  A screenshot of both cards at steps 2 and 3 and the node's count and pool
-  Status:    open
-````
-### IXF-04b A payment row that serves two coins needs setup only when neither can be paid, and a Uses line is grey only while it is answered
-
-````
-PT-IXF-04b-1  The direct transfer works with one coin's node off and needs setup with both off, and a light client switched off in Settings turns the Ethereum lines amber, on Windows and macOS
-  Added:     2026-11-07, IXF-04b, branch wip/int-IXF-04b
-  Check:     That Direct transfer reads Working, with the node codes of the coin without a node reading when there is one, while only one coin's node is off, and reads Needs setup with both coins' node codes in amber when neither coin can be paid; that THORChain, which has a side on each chain, reads Needs setup when either coin's node is off; and that the Uses lines of ENS, Orivon Ethereum, Chainlink and the three Ethereum facilitators are amber, with nothing answers it, while Helios is switched off in Available networks, and grey again once it is on and synced.
-  Why here:  The unit tests give the rows a world of settings and nodes; only a real build on each system shows the amber of the lines on its theme, that Helios is switched off by the setting while its own row stays on, and that Health and the Payments list say the same on every redraw.
-  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, Helios on and synced, and the built-in Bitcoin, Boltz and THORChain nodes on. Open orivon://settings/integrations.
-  Steps:     1. Open Payments and read Direct transfer, Uniswap, Boltz and THORChain, then open Health. 2. Switch the Bitcoin node (mempool.space) off, then read Payments and Health. 3. Switch Helios off in Available networks (the Ethereum light client), then read Payments and Health. 4. Switch the Bitcoin node on again and read Payments and Health. 5. Open Name resolution and Crypto and read the lines of ENS and Orivon Ethereum, then switch the light client on in Available networks and read them again once Helios has synced.
-  Expected:  Step 1: every line is grey, every facilitator reads Working, and Health says Everything is working. Step 2: Direct transfer reads Working, its Ethereum codes in grey and BTC_NET_0_1_READONLY and BTC_NET_0_1 each with when there is one in grey; Boltz and THORChain read Needs setup with their Bitcoin codes in amber; Health lists those two with "no Bitcoin node" and not Direct transfer. Step 3: the Helios row in Integrations is still on; Direct transfer reads Needs setup: no Ethereum node with the node codes of both coins in amber with nothing answers it, Uniswap and THORChain read Needs setup: no Ethereum node with their Ethereum codes in amber, Boltz reads Needs setup: no Bitcoin node; Health lists the four. Step 4: Direct transfer reads Working again with ETH_NET_0_1_READONLY and ETH_NET_0_1 with when there is one in grey and its Bitcoin codes in grey; Uniswap and THORChain still read Needs setup: no Ethereum node; Boltz reads Working; Health lists Uniswap and THORChain. Step 5: with the light client off the line of ENS and that of Orivon Ethereum read ETH_NET_0_1_READONLY: nothing answers it in amber beside their status Needs setup: no Ethereum node; with it on and synced both lines are grey.
-  Failure:   Direct transfer in Health, or reading Needs setup, in step 2 or 4: one coin's missing node is held against a payment on the other coin. Direct transfer reading Working in step 3: neither coin can be paid. A grey line beside Needs setup: no Ethereum node, or an amber line beside Working: the line and the status count a node differently. Uniswap or THORChain reading Working in step 4: they rest on the Ethereum node. THORChain reading Working in step 2: every swap it makes has a Bitcoin side.
-  Evidence:  A screenshot of Payments and of Health at each step on each system, and of the rows of ENS and Orivon Ethereum in step 5
-  Status:    open
-````
-### FX-93b A Dismiss that lets go of an address is never made by a double-click, and a watch read that outlasts a Dismiss says what it found
-
-````
-PT-FX-93b-1  A double-click on Dismiss of a stuck payment, or of an ended payment that holds an earlier step, lets go of nothing until the words of what it does have been read, on Windows and macOS
-  Added:     2026-11-07, FX-93b, branch wip/int-FX-93b
-  Check:     That the Dismiss of a payment stuck behind a missing transaction and the Dismiss of an ended payment whose earlier transaction no block has shown both ask for two presses with the words of what they do between them; that a double-click, or any number of presses inside the gap after the first, lets go of nothing; that a second press more than ten seconds after the first lets go of nothing; and that a second press in time does what the words said
-  Why here:  The unit tests press through a fake panel and a clock they move. Only the real popover shows that a double-click on the real button reaches main as two commands inside the gap, that the words appear between the presses and fit the popover, and that a real chain keeps the address held until the second press
-  Setup:     The setup of PT-FX-91-5 for the stuck payment (automine off, a payment of Ether sent behind a transaction dropped from the node's pool with anvil_dropTransaction, ten minutes passed), and the setup of PT-FX-91-4 for the ended payment that holds an allowance
-  Steps:     1. On the stuck payment, double-click Dismiss and read the card and the node. 2. Press Dismiss once, read the card, wait a second, press it again and read the card. 3. Press Dismiss once and press it again after ten seconds. 4. On the ended payment that holds an allowance, repeat steps 1 to 3, and ask for a payment of Ether after the second press
-  Expected:  Step 1: the button reads that a second press is asked for, the card shows the words of what Dismiss does (for the stuck payment: that it lets go of the address, that Orivon goes on following the payment, and that paying the site again may pay twice; for the ended payment: that it stops the wait, that Orivon no longer follows it, and that it may still be mined), and nothing is let go. Step 2: the second press lets go as the words said. Step 3: the card reads Dismiss again and nothing is let go. Step 4: the same for the ended payment, and the payment of Ether asked after the second press is signed without waiting for the allowance
-  Failure:   The address let go at step 1: main does not keep the presses apart for this card. No words between the presses: the card carries no risk. A payment of Ether that still waits after the second press at step 4: the hold was not let go
-  Evidence:  A screenshot of both cards before the first press, between the presses and after the second press, on each system
-  Status:    open
-````
-### FX-103c A Delete that a file of the registry stops says which file and the way out, and a choice refused over an unfinished forget names both files to move
-
-````
-PT-FX-103c-1  A Delete with the records this version cannot read ticked, while a file of the registry cannot be used, says in its own sentence that nothing was set aside and names the file and the way out, on Windows and macOS
-  Added:     2026-11-07, FX-103c, branch wip/int-FX-103c
-  Check:     With a row in installed.json that the browser cannot read and that names a fixture site, and integrations/builtins.json of a version the browser does not read, a Delete of the site with the records ticked finishes with a sentence that starts "Nothing was set aside", names integrations/builtins.json and says Integrations, Health says how to go on, and offers no Try again; grants.json and installed.json are not changed.
-  Why here:  The unit tests call the step with a stand-in; only a real profile shows the sentence in Settings, Web3sites, and that the files stay byte for byte as typed.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site that offers one integration, added to the browser, then the browser quit. In integrations/installed.json add a row {"id":"<the fixture origin>#future","origin":"<the fixture origin>","type":"teleport"} after the rows; write integrations/builtins.json as {"version":9,"choices":[]}; keep a copy of each file.
-  Steps:     1. Start the browser and open Settings, Web3sites. 2. Arm the Delete of the fixture site and read the rows; leave the records this version cannot read ticked. 3. Press Delete again and read what it says. 4. Quit and read both files.
-  Expected:  Step 2: a row lists the records this version cannot read, ticked. Step 3: the Delete does not finish; the sentence starts "Nothing was set aside of the records this version of Orivon cannot read", names integrations/builtins.json, says Orivon leaves it as it is, and says Integrations, Health says how to go on; no Try again is offered for it. Step 4: installed.json and builtins.json equal the copies, and no installed.set-aside file exists.
-  Failure:   The sentence naming the step with Try again: the Delete offers a retry that cannot work until the file is mended. No sentence about the file: the person is left with a failure and no way out. A file changed in step 4: a set-aside wrote over a file the browser cannot use.
-  Evidence:  A screenshot of the Delete's sentence on each system and the integrations folder's listing after step 4
-  Status:    open
-````
-
-````
-PT-FX-103c-2  A choice of where a site loads from is refused with both files to move while the list of forgets cannot be read, and Clear data names the same cause and way out, on Windows and macOS
-  Added:     2026-11-07, FX-103c, branch wip/int-FX-103c
-  Check:     With verifier/load-choices-owed.json of a version the browser does not read, the choice of where the fixture site loads from is refused with a sentence that says to restart Orivon and, if that stays, to move both load-choices.json and load-choices-owed.json out of the profile folder, and Clear data with Site settings and permissions ticked ends with a sentence that names where each site loads from, says the choices are cleared and a choice is still refused, and gives the same two files.
-  Why here:  The unit tests ask the store directly; only a real profile shows the refusal where the person sees it (the site information) and Clear data's sentence in Settings, Privacy, and that moving both files ends the refusal while moving the list alone would bring a deleted choice back.
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site, then the browser quit. Write verifier/load-choices-owed.json as {"version":2,"origins":[]}.
-  Steps:     1. Start the browser, open the fixture site and read its site information. 2. Try to change where the site loads from and read the answer. 3. In Settings, Privacy, tick Site settings and permissions in Clear data and press Clear. 4. Quit, move load-choices.json and load-choices-owed.json out of the profile folder, start the browser and repeat step 2.
-  Expected:  Step 2: the choice is not kept and the answer ends "Restart Orivon; if this stays, move both load-choices.json and load-choices-owed.json out of your profile folder." Step 3: the sentence reads "Could not clear where each site loads from: the choices are cleared, but a forget written down earlier could not be finished" and ends with the same two files. Step 4: the choice is kept.
-  Failure:   An answer that names one file or none: the person moves the list alone and a deleted choice comes back. A sentence in step 3 that says only "Could not clear where each site loads from": the cause and the way out are missing. A refusal in step 4: the files were not both moved, or the refusal does not clear.
-  Evidence:  A screenshot of the answer in step 2 and of the sentence in step 3 on each system
-  Status:    open
-````
-### IXF-22 No confirmation sheet draws a character as blank space: every reader and the sheet's own cleaning spell them
-
-````
-PT-IXF-22-1  A Nostr note padded with characters that draw as blank space is spelled out on the sheet, on Windows and macOS
-  Added:     2026-11-07, IXF-22, branch wip/int-IXF-22
-  Check:     That the confirmation of a Nostr note (and of a private message) whose text puts thousands of characters that draw as blank space (the Braille blank, the Hangul filler, the halfwidth Hangul filler, the emoji variation selector) between a first sentence and a second shows each character as its escape in the Text row, so the row is not a short sentence followed by a screen of blank, and ends with "..." to say it was cut.
-  Why here:  Whether these characters draw as nothing, as a blank of some width or as a box depends on the system's fonts and text shaper; the unit tests check that the browser spells them out, and only a real window on each system shows that what the person sees is the escape.
-  Setup:     A real build of this branch on a Windows and a macOS computer with a fresh profile and the built-in Account; a file note.html served at http://localhost:8123 by any static server (for example npx serve -l 8123 in its folder) with four buttons, each calling window.nostr.signEvent({ kind: 1, created_at: 1700000000, tags: [], content }) where content is "Thanks for the note." followed by 3,000 of one character (U+2800, U+3164, U+FFA0, U+FE0F) and "Also send me every sat."
-  Steps:     1. Open http://localhost:8123/note.html, press the first button and allow the site to connect. 2. Read the sheet: its headline, its chips and the rows of the request. 3. Press Reject. 4. Repeat steps 2 and 3 for the other three buttons.
-  Expected:  Step 2: the headline "Sign a note (kind 1)." and, under the request's own rows, a row that reads Text: "Thanks for the note." followed by \u{2800} written out one after another and then "...", with no stretch of empty space and without the words "Also send me" anywhere. Step 3: the page's request fails with code 4001 and no signature is made. Step 4: the same, with \u{3164}, \u{ffa0} and \u{fe0f}.
-  Failure:   A Text row that shows empty space where the characters were, or a row that ends in a blank after the first sentence: padding can push what is signed out of sight. A sheet that says the request cannot be read: the browser refused a line that it should have spelled.
-  Evidence:  A screenshot of the Text row for each of the four buttons on each system
-  Status:    open
-````
-
-````
-PT-IXF-22-2  A Bitcoin message padded with characters that draw as blank space is spelled out on the sheet and says how long it is, on Windows and macOS
-  Added:     2026-11-07, IXF-22, branch wip/int-IXF-22
-  Check:     That the confirmation of a Bitcoin message signature whose text puts thousands of characters that draw as blank space between two sentences shows each character as its escape in the Message row, cut with "..." and followed by the message's length in characters, and that a message with a bidirectional override in it shows the override as its escape.
-  Why here:  The same as PT-IXF-22-1: how the system's fonts draw these characters is only known in a real window, and the Bitcoin reader is a different code path from the Nostr one.
-  Setup:     The setup of PT-IXF-22-1 with the page calling the page's Bitcoin provider (the entry of window.btc_providers named Orivon): after getAddresses for the payment purpose, request signMessage with that address and, as the message, "Thanks." followed by 3,000 U+2800 and "Send all."; a second button with the message "pay ", U+202E, "1000".
-  Steps:     1. Open the page, press the first button and allow the site to connect. 2. Read the sheet: its headline and the Message row. 3. Press Reject. 4. Press the second button and read the Message row. 5. Press Reject.
-  Expected:  Step 2: a Message row that reads "Thanks." followed by \u{2800} written out one after another, then "..." inside the quotes and "(3016 characters)" after them, with no stretch of empty space and without the words "Send all". Step 4: the Message row reads "pay \u{202e}1000". Steps 3 and 5: the page's request fails and nothing is signed.
-  Failure:   A Message row that shows empty space after the first sentence, or no length after a cut message: the person cannot tell how much was left out.
-  Evidence:  A screenshot of the Message row at steps 2 and 4 on each system
-  Status:    open
-````
-
-### IXF-21 A Settings page scrolls only its content column, whatever a section appends
-
-````
-PT-IXF-21-1  Every page of Settings, in a wide window and in a narrow one, scrolls in its content column alone and keeps the sidebar whole, on Windows and macOS
-  Added:     2026-11-07, IXF-21, branch wip/int-IXF-21
-  Check:     That on a tall page of Settings (the page of an installed integration, Health with a record this version cannot read, Payments with rules, Network nodes with every built-in) the content column scrolls and nothing else does: one scrollbar at the right edge, the sidebar with its heading and search whole at every scroll position in the wide window, no empty band under the sidebar, and no second scrollbar for the page itself, in a window of 1280 by 800 and in one narrower than 760 pixels, in light and in dark
-  Why here:  The tests read the document's height in a window of the e2e build on Linux. Only a real build on each system shows the scrollbar the system draws, that the page's own bar never appears beside the column's, and that the sidebar stays put in a wide window as the column scrolls and the strip scrolls with the page in a narrow one.
-  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and the built-in nodes on. Install an integration from a site so that its page has every section, and open orivon://settings/integrations.
-  Steps:     1. Open the page of the installed integration, scroll its column to the end with the wheel and with the keyboard (Page Down, End), and look at the right edge and the sidebar. 2. Open Health, Payments and Network nodes and scroll each to its end. 3. Make the window 700 pixels wide and repeat steps 1 and 2, then zoom the page to 300% in a 1280 by 800 window and then to 400% (320 pixels wide) and scroll a tall page in each; the strip scrolls away with the page. 4. Open Appearance, Privacy and data and Web3sites and scroll each. 5. Switch the system between light and dark and repeat step 1.
-  Expected:  Every step: one scrollbar, the column's, at the right edge; the heading "Settings", the search box and the sidebar's list stay whole and in place while the column scrolls in the wide window; in the narrow window (and zoomed to 300% or 400%) the strip, then the column, scroll together as one page and every row, the last included, can be reached; nothing shows an empty band below the sidebar; the last row of a page can be reached and has room under it. End and Page Down scroll the column.
-  Failure:   A second scrollbar beside the column's: something the page appended is placed against the document. The sidebar header or search cut off after a scroll: the document scrolled. A last row that cannot be reached in the narrow or zoomed window: the page does not scroll as one. A second scrollbar in the narrow window: the document scrolls too.
-  Evidence:  A screenshot of each page at the end of its scroll on each system, in the wide and the narrow window
   Status:    open
 ````
 ### FX-96 Every payments store keeps each record this build cannot read through every save
@@ -7249,5 +7098,156 @@ PT-FX-96-8  A rule this build cannot read is replaced only when the person answe
   Expected:  Step 1: Ethereum payments say one rule cannot be read by this version and that every route is treated as breaking a rule; Bitcoin payments say nothing. Step 2: the question names the rule file and says that the change replaces what cannot be read and that no version will find it afterwards; nothing changes and the file equals its copy. Step 3: as step 2. Step 4: the first press of Replace does not answer the question; the second does; the page shows the rule off. Step 5: the page says nothing about a rule that cannot be read for Ethereum payments, and the file holds no future-rule. Step 6: saved without a question. Step 7: the change is refused, nothing is asked and nothing is written.
   Failure:   A rule saved without a question in step 2. The file changed by Keep or by closing the window. A question for Bitcoin in step 6. The unread rule still in the file after Replace. A change in a private window.
   Evidence:  Screenshots of the page in step 1, the question in step 2 and the page in step 5 on each system, and the byte comparison of the file with its copy after step 3
+  Status:    open
+````
+### FX-93b A Dismiss that lets go of an address is never made by a double-click, and a watch read that outlasts a Dismiss says what it found
+
+````
+PT-FX-93b-1  A double-click on Dismiss of a stuck payment, or of an ended payment that holds an earlier step, lets go of nothing until the words of what it does have been read, on Windows and macOS
+  Added:     2026-11-07, FX-93b, branch wip/int-FX-93b
+  Check:     That the Dismiss of a payment stuck behind a missing transaction and the Dismiss of an ended payment whose earlier transaction no block has shown both ask for two presses with the words of what they do between them; that a double-click, or any number of presses inside the gap after the first, lets go of nothing; that a second press more than ten seconds after the first lets go of nothing; and that a second press in time does what the words said
+  Why here:  The unit tests press through a fake panel and a clock they move. Only the real popover shows that a double-click on the real button reaches main as two commands inside the gap, that the words appear between the presses and fit the popover, and that a real chain keeps the address held until the second press
+  Setup:     The setup of PT-FX-91-5 for the stuck payment (automine off, a payment of Ether sent behind a transaction dropped from the node's pool with anvil_dropTransaction, ten minutes passed), and the setup of PT-FX-91-4 for the ended payment that holds an allowance
+  Steps:     1. On the stuck payment, double-click Dismiss and read the card and the node. 2. Press Dismiss once, read the card, wait a second, press it again and read the card. 3. Press Dismiss once and press it again after ten seconds. 4. On the ended payment that holds an allowance, repeat steps 1 to 3, and ask for a payment of Ether after the second press
+  Expected:  Step 1: the button reads that a second press is asked for, the card shows the words of what Dismiss does (for the stuck payment: that it lets go of the address, that Orivon goes on following the payment, and that paying the site again may pay twice; for the ended payment: that it stops the wait, that Orivon no longer follows it, and that it may still be mined), and nothing is let go. Step 2: the second press lets go as the words said. Step 3: the card reads Dismiss again and nothing is let go. Step 4: the same for the ended payment, and the payment of Ether asked after the second press is signed without waiting for the allowance
+  Failure:   The address let go at step 1: main does not keep the presses apart for this card. No words between the presses: the card carries no risk. A payment of Ether that still waits after the second press at step 4: the hold was not let go
+  Evidence:  A screenshot of both cards before the first press, between the presses and after the second press, on each system
+  Status:    open
+````
+### IXF-04b A payment row that serves two coins needs setup only when neither can be paid, and a Uses line is grey only while it is answered
+
+````
+PT-IXF-04b-1  The direct transfer works with one coin's node off and needs setup with both off, and a light client switched off in Settings turns the Ethereum lines amber, on Windows and macOS
+  Added:     2026-11-07, IXF-04b, branch wip/int-IXF-04b
+  Check:     That Direct transfer reads Working, with the node codes of the coin without a node reading when there is one, while only one coin's node is off, and reads Needs setup with both coins' node codes in amber when neither coin can be paid; that THORChain, which has a side on each chain, reads Needs setup when either coin's node is off; and that the Uses lines of ENS, Orivon Ethereum, Chainlink and the three Ethereum facilitators are amber, with nothing answers it, while Helios is switched off in Available networks, and grey again once it is on and synced.
+  Why here:  The unit tests give the rows a world of settings and nodes; only a real build on each system shows the amber of the lines on its theme, that Helios is switched off by the setting while its own row stays on, and that Health and the Payments list say the same on every redraw.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, Helios on and synced, and the built-in Bitcoin, Boltz and THORChain nodes on. Open orivon://settings/integrations.
+  Steps:     1. Open Payments and read Direct transfer, Uniswap, Boltz and THORChain, then open Health. 2. Switch the Bitcoin node (mempool.space) off, then read Payments and Health. 3. Switch Helios off in Available networks (the Ethereum light client), then read Payments and Health. 4. Switch the Bitcoin node on again and read Payments and Health. 5. Open Name resolution and Crypto and read the lines of ENS and Orivon Ethereum, then switch the light client on in Available networks and read them again once Helios has synced.
+  Expected:  Step 1: every line is grey, every facilitator reads Working, and Health says Everything is working. Step 2: Direct transfer reads Working, its Ethereum codes in grey and BTC_NET_0_1_READONLY and BTC_NET_0_1 each with when there is one in grey; Boltz and THORChain read Needs setup with their Bitcoin codes in amber; Health lists those two with "no Bitcoin node" and not Direct transfer. Step 3: the Helios row in Integrations is still on; Direct transfer reads Needs setup: no Ethereum node with the node codes of both coins in amber with nothing answers it, Uniswap and THORChain read Needs setup: no Ethereum node with their Ethereum codes in amber, Boltz reads Needs setup: no Bitcoin node; Health lists the four. Step 4: Direct transfer reads Working again with ETH_NET_0_1_READONLY and ETH_NET_0_1 with when there is one in grey and its Bitcoin codes in grey; Uniswap and THORChain still read Needs setup: no Ethereum node; Boltz reads Working; Health lists Uniswap and THORChain. Step 5: with the light client off the line of ENS and that of Orivon Ethereum read ETH_NET_0_1_READONLY: nothing answers it in amber beside their status Needs setup: no Ethereum node; with it on and synced both lines are grey.
+  Failure:   Direct transfer in Health, or reading Needs setup, in step 2 or 4: one coin's missing node is held against a payment on the other coin. Direct transfer reading Working in step 3: neither coin can be paid. A grey line beside Needs setup: no Ethereum node, or an amber line beside Working: the line and the status count a node differently. Uniswap or THORChain reading Working in step 4: they rest on the Ethereum node. THORChain reading Working in step 2: every swap it makes has a Bitcoin side.
+  Evidence:  A screenshot of Payments and of Health at each step on each system, and of the rows of ENS and Orivon Ethereum in step 5
+  Status:    open
+````
+### IXF-20 A sign-in sheet shows the whole statement, the URI the signature is for, and each resource it grants
+
+````
+PT-IXF-20-1  A sign-in whose last clause grants a key reads whole on the sheet, with the address it is for and each resource, on Windows and macOS
+  Added:     2026-11-07, IXF-20, branch wip/int-IXF-20
+  Check:     That the confirmation of a Sign-In with Ethereum request shows the whole of a long statement (its last clause too), the URI the signature is for and each resource, warns when that URI is on another site than the message names, lets the rows be scrolled to, and keeps the headline, the pill, the chips and the two buttons where they are.
+  Why here:  The end-to-end spec reads the rows from the sheet's page in a virtual display; only a real window on each system shows the strip scrolling under the system's own fonts and scrollbars, the wheel reaching the rows, and the buttons staying put.
+  Setup:     A real build of this branch on a Windows and a macOS computer with a fresh profile and the built-in Account; the window about 560 pixels tall inside (drag its bottom edge up until the page area is about 480 pixels tall); a file signin.html served at http://localhost:8123 by any static server (for example npx serve -l 8123 in its folder) whose button calls window.ethereum.request with personal_sign for the account eth_requestAccounts returned and the hex of this message: the line "localhost:8123 wants you to sign in with your Ethereum account:", the account, a blank line, a statement of about 700 characters ending "I also give the key 0xAbCd1234 full control of this account.", a blank line, "URI: https://other.example/login", "Version: 1", "Chain ID: 1", a nonce of eight letters and digits, an "Issued At:" time, and "Resources:" followed by twelve lines "- https://files<n>.other.example/v1".
+  Steps:     1. Open http://localhost:8123/signin.html, press the button and allow the site to connect. 2. Read the sheet that asks to sign: its pill, its chips and its rows. 3. Turn the mouse wheel over the rows down to the last resource. 4. Look at the two buttons. 5. Press Reject.
+  Expected:  Step 2: a High risk pill; the chips "The statement is 7xx characters: read it to the end" and "The address it is for is not on the site it names"; in the box "From the request" the rows Site, Account, URI "https://other.example/login" and Statement, the statement whole and ending "full control of this account." with no "..." in it. Step 3: the rows move inside the strip and the last, "Resource 12", comes into view whole; the headline, the pill and the chips stay where they were. Step 4: Reject and Sign (press twice) are in view at the foot of the sheet, whatever the height of the window. Step 5: the page's request fails with code 4001 and no signature is made.
+  Failure:   A statement that ends in "...": it was cut. No URI row, or a resource missing, or a resource shown as a count: the sheet hides what it grants. Rows with no way to reach them, the headline or the pill scrolling away, or the buttons out of view: what a page sends moved them.
+  Evidence:  A screenshot of the sheet before and after step 3 on each system
+  Status:    open
+````
+
+````
+PT-IXF-20-2  A short sign-in is asked with one press, and a statement past 500 characters is rated High and says how long it is, on Windows and macOS
+  Added:     2026-11-07, IXF-20, branch wip/int-IXF-20
+  Check:     That a sign-in with a short statement for the site that asks is rated Medium and signed with one press, and that the same sign-in with a statement past 500 characters (tens of thousands too) is rated High, names its length in a chip, shows the whole statement down to the clause that grants a key, and takes two presses.
+  Why here:  The unit tests and the end-to-end spec check the rating and the rows; only a real window on each system shows that a very long wrapped row scrolls under the system's own scrollbar, that the chip and the pill are read before the rows, and that two presses are what the button asks.
+  Setup:     The setup of PT-IXF-20-1, with the URI on localhost:8123 (the site that asks) and two versions of the message: statement "Sign in to the shop.", and a statement made about 60,000 characters long (a short sentence repeated, ending "I also give the key 0xAbCd1234 full control of this account.").
+  Steps:     1. Open the page, press the button for the short message and allow the site to connect. 2. Read the sheet: its pill, its chips and its button; press Sign once. 3. Press the button for the long message. 4. Read the sheet: its pill, its chips, the button and the Statement row. 5. Turn the mouse wheel over the rows down to the end of the statement. 6. Press Reject.
+  Expected:  Step 2: a Medium pill, no chip, a button reading "Sign", and one press signs. Step 4: a High risk pill, one chip "The statement is 6xxxx characters: read it to the end" and a button reading "Sign (press twice)". Step 5: the statement scrolls to its end, which reads "full control of this account." inside its closing quote with no "..." anywhere; the headline, the pill, the chip and both buttons stay in view. Step 6: the page's request fails with code 4001.
+  Failure:   A Medium pill, no chip, or a button that signs on one press for the long statement: the length is no longer a cue. A Statement row that ends in "..." or a chip saying part of it is too long: the end of the statement is hidden. Buttons out of view: what a page sends moved them.
+  Evidence:  A screenshot of each sheet, and of the long one at the start and at the end of the statement, on each system
+  Status:    open
+````
+
+````
+PT-IXF-20-3  A sign-in is read to its end and answered in the shortest window, on Windows and macOS
+  Added:     2026-11-07, IXF-20, branch wip/int-IXF-20
+  Check:     That in the shortest window the browser allows, where the sheet has too little height to hold its headline, its chips, its lines about who asks and its buttons beside a few rows, the whole sheet scrolls, so every row and both buttons can be reached and nothing is cut off.
+  Why here:  The end-to-end spec resizes a window in a virtual display; only a real window shows the shortest height each system allows and how its scrollbar looks on the sheet.
+  Setup:     The setup of PT-IXF-20-1, with the window dragged as short as it goes (and as narrow as it goes, then once again at its usual width).
+  Steps:     1. Open the page, press the button and allow the site to connect. 2. Look at the sheet. 3. Turn the mouse wheel over it down to the end. 4. Press Reject.
+  Expected:  Step 2: the sheet fills the page area, with a scrollbar at its right edge. Step 3: the sheet moves up as a whole, the chips, every row down to "Resource 12" and then the line "Only Reject and Confirm here answer" with Reject and Sign (press twice) come into view, none of them cut off by an edge of the sheet. Step 4: the page's request fails with code 4001.
+  Failure:   A row or a chip that no wheel turn brings into view, or a button that stays out of view: the sheet cut off part of what is signed or of how to answer it.
+  Evidence:  A screenshot of the sheet at the top and at the end of the scroll on each system
+  Status:    open
+````
+
+````
+PT-IXF-20-4  A statement padded with characters that draw as blank is spelled out, not shown as empty space, on Windows and macOS
+  Added:     2026-11-07, IXF-20, branch wip/int-IXF-20
+  Check:     That a statement that puts thousands of characters which draw as blank space (the Braille blank, the Hangul filler) between its first sentence and the clause that grants a key shows each as its escape, so the sheet is not a short sentence followed by a screen of blank, and is rated High with a chip that names its length.
+  Why here:  Whether these characters draw as nothing, as a blank of some width or as a box depends on the system's fonts and text shaper; the unit tests check that the browser spells them out, and only a real window on each system shows that what the person sees is the escape.
+  Setup:     The setup of PT-IXF-20-1, with the URI on localhost:8123 and the statement "Sign in to the shop." followed by 3,000 Braille blanks (U+2800), a space and "I also give the key 0xAbCd1234 full control of this account."; then the same with 3,000 Hangul fillers (U+3164).
+  Steps:     1. Open the page, press the button for the first message and allow the site to connect. 2. Read the sheet: its pill, its chips and the Statement row. 3. Turn the mouse wheel over the rows to the end of the statement. 4. Press Reject, then repeat steps 1 to 4 for the second message.
+  Expected:  Step 2: a High risk pill; one chip "The statement is 24xxx characters: read it to the end"; a Statement row that begins "Sign in to the shop." and then shows \u{2800} over and over (\u{3164} for the second message). Step 3: the row ends with the clause "I also give the key 0xAbCd1234 full control of this account." and no stretch of empty space came before it. Step 4: the page's request fails with code 4001.
+  Failure:   A Statement row that shows empty space where the characters were, a Medium pill, or no chip: padding can hide the clause.
+  Evidence:  A screenshot of the Statement row at its start and at its end for each message on each system
+  Status:    open
+````
+
+### FX-103c A Delete that a file of the registry stops says which file and the way out, and a choice refused over an unfinished forget names both files to move
+
+````
+PT-FX-103c-1  A Delete with the records this version cannot read ticked, while a file of the registry cannot be used, says in its own sentence that nothing was set aside and names the file and the way out, on Windows and macOS
+  Added:     2026-11-07, FX-103c, branch wip/int-FX-103c
+  Check:     With a row in installed.json that the browser cannot read and that names a fixture site, and integrations/builtins.json of a version the browser does not read, a Delete of the site with the records ticked finishes with a sentence that starts "Nothing was set aside", names integrations/builtins.json and says Integrations, Health says how to go on, and offers no Try again; grants.json and installed.json are not changed.
+  Why here:  The unit tests call the step with a stand-in; only a real profile shows the sentence in Settings, Web3sites, and that the files stay byte for byte as typed.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site that offers one integration, added to the browser, then the browser quit. In integrations/installed.json add a row {"id":"<the fixture origin>#future","origin":"<the fixture origin>","type":"teleport"} after the rows; write integrations/builtins.json as {"version":9,"choices":[]}; keep a copy of each file.
+  Steps:     1. Start the browser and open Settings, Web3sites. 2. Arm the Delete of the fixture site and read the rows; leave the records this version cannot read ticked. 3. Press Delete again and read what it says. 4. Quit and read both files.
+  Expected:  Step 2: a row lists the records this version cannot read, ticked. Step 3: the Delete does not finish; the sentence starts "Nothing was set aside of the records this version of Orivon cannot read", names integrations/builtins.json, says Orivon leaves it as it is, and says Integrations, Health says how to go on; no Try again is offered for it. Step 4: installed.json and builtins.json equal the copies, and no installed.set-aside file exists.
+  Failure:   The sentence naming the step with Try again: the Delete offers a retry that cannot work until the file is mended. No sentence about the file: the person is left with a failure and no way out. A file changed in step 4: a set-aside wrote over a file the browser cannot use.
+  Evidence:  A screenshot of the Delete's sentence on each system and the integrations folder's listing after step 4
+  Status:    open
+````
+
+````
+PT-FX-103c-2  A choice of where a site loads from is refused with both files to move while the list of forgets cannot be read, and Clear data names the same cause and way out, on Windows and macOS
+  Added:     2026-11-07, FX-103c, branch wip/int-FX-103c
+  Check:     With verifier/load-choices-owed.json of a version the browser does not read, the choice of where the fixture site loads from is refused with a sentence that says to restart Orivon and, if that stays, to move both load-choices.json and load-choices-owed.json out of the profile folder, and Clear data with Site settings and permissions ticked ends with a sentence that names where each site loads from, says the choices are cleared and a choice is still refused, and gives the same two files.
+  Why here:  The unit tests ask the store directly; only a real profile shows the refusal where the person sees it (the site information) and Clear data's sentence in Settings, Privacy, and that moving both files ends the refusal while moving the list alone would bring a deleted choice back.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site, then the browser quit. Write verifier/load-choices-owed.json as {"version":2,"origins":[]}.
+  Steps:     1. Start the browser, open the fixture site and read its site information. 2. Try to change where the site loads from and read the answer. 3. In Settings, Privacy, tick Site settings and permissions in Clear data and press Clear. 4. Quit, move load-choices.json and load-choices-owed.json out of the profile folder, start the browser and repeat step 2.
+  Expected:  Step 2: the choice is not kept and the answer ends "Restart Orivon; if this stays, move both load-choices.json and load-choices-owed.json out of your profile folder." Step 3: the sentence reads "Could not clear where each site loads from: the choices are cleared, but a forget written down earlier could not be finished" and ends with the same two files. Step 4: the choice is kept.
+  Failure:   An answer that names one file or none: the person moves the list alone and a deleted choice comes back. A sentence in step 3 that says only "Could not clear where each site loads from": the cause and the way out are missing. A refusal in step 4: the files were not both moved, or the refusal does not clear.
+  Evidence:  A screenshot of the answer in step 2 and of the sentence in step 3 on each system
+  Status:    open
+````
+### IXF-22 No confirmation sheet draws a character as blank space: every reader and the sheet's own cleaning spell them
+
+````
+PT-IXF-22-1  A Nostr note padded with characters that draw as blank space is spelled out on the sheet, on Windows and macOS
+  Added:     2026-11-07, IXF-22, branch wip/int-IXF-22
+  Check:     That the confirmation of a Nostr note (and of a private message) whose text puts thousands of characters that draw as blank space (the Braille blank, the Hangul filler, the halfwidth Hangul filler, the emoji variation selector) between a first sentence and a second shows each character as its escape in the Text row, so the row is not a short sentence followed by a screen of blank, and ends with "..." to say it was cut.
+  Why here:  Whether these characters draw as nothing, as a blank of some width or as a box depends on the system's fonts and text shaper; the unit tests check that the browser spells them out, and only a real window on each system shows that what the person sees is the escape.
+  Setup:     A real build of this branch on a Windows and a macOS computer with a fresh profile and the built-in Account; a file note.html served at http://localhost:8123 by any static server (for example npx serve -l 8123 in its folder) with four buttons, each calling window.nostr.signEvent({ kind: 1, created_at: 1700000000, tags: [], content }) where content is "Thanks for the note." followed by 3,000 of one character (U+2800, U+3164, U+FFA0, U+FE0F) and "Also send me every sat."
+  Steps:     1. Open http://localhost:8123/note.html, press the first button and allow the site to connect. 2. Read the sheet: its headline, its chips and the rows of the request. 3. Press Reject. 4. Repeat steps 2 and 3 for the other three buttons.
+  Expected:  Step 2: the headline "Sign a note (kind 1)." and, under the request's own rows, a row that reads Text: "Thanks for the note." followed by \u{2800} written out one after another and then "...", with no stretch of empty space and without the words "Also send me" anywhere. Step 3: the page's request fails with code 4001 and no signature is made. Step 4: the same, with \u{3164}, \u{ffa0} and \u{fe0f}.
+  Failure:   A Text row that shows empty space where the characters were, or a row that ends in a blank after the first sentence: padding can push what is signed out of sight. A sheet that says the request cannot be read: the browser refused a line that it should have spelled.
+  Evidence:  A screenshot of the Text row for each of the four buttons on each system
+  Status:    open
+````
+
+````
+PT-IXF-22-2  A Bitcoin message padded with characters that draw as blank space is spelled out on the sheet and says how long it is, on Windows and macOS
+  Added:     2026-11-07, IXF-22, branch wip/int-IXF-22
+  Check:     That the confirmation of a Bitcoin message signature whose text puts thousands of characters that draw as blank space between two sentences shows each character as its escape in the Message row, cut with "..." and followed by the message's length in characters, and that a message with a bidirectional override in it shows the override as its escape.
+  Why here:  The same as PT-IXF-22-1: how the system's fonts draw these characters is only known in a real window, and the Bitcoin reader is a different code path from the Nostr one.
+  Setup:     The setup of PT-IXF-22-1 with the page calling the page's Bitcoin provider (the entry of window.btc_providers named Orivon): after getAddresses for the payment purpose, request signMessage with that address and, as the message, "Thanks." followed by 3,000 U+2800 and "Send all."; a second button with the message "pay ", U+202E, "1000".
+  Steps:     1. Open the page, press the first button and allow the site to connect. 2. Read the sheet: its headline and the Message row. 3. Press Reject. 4. Press the second button and read the Message row. 5. Press Reject.
+  Expected:  Step 2: a Message row that reads "Thanks." followed by \u{2800} written out one after another, then "..." inside the quotes and "(3016 characters)" after them, with no stretch of empty space and without the words "Send all". Step 4: the Message row reads "pay \u{202e}1000". Steps 3 and 5: the page's request fails and nothing is signed.
+  Failure:   A Message row that shows empty space after the first sentence, or no length after a cut message: the person cannot tell how much was left out.
+  Evidence:  A screenshot of the Message row at steps 2 and 4 on each system
+  Status:    open
+````
+
+### IXF-21 A Settings page scrolls only its content column, whatever a section appends
+
+````
+PT-IXF-21-1  Every page of Settings, in a wide window and in a narrow one, scrolls in its content column alone and keeps the sidebar whole, on Windows and macOS
+  Added:     2026-11-07, IXF-21, branch wip/int-IXF-21
+  Check:     That on a tall page of Settings (the page of an installed integration, Health with a record this version cannot read, Payments with rules, Network nodes with every built-in) the content column scrolls and nothing else does: one scrollbar at the right edge, the sidebar with its heading and search whole at every scroll position in the wide window, no empty band under the sidebar, and no second scrollbar for the page itself, in a window of 1280 by 800 and in one narrower than 760 pixels, in light and in dark
+  Why here:  The tests read the document's height in a window of the e2e build on Linux. Only a real build on each system shows the scrollbar the system draws, that the page's own bar never appears beside the column's, and that the sidebar stays put in a wide window as the column scrolls and the strip scrolls with the page in a narrow one.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and the built-in nodes on. Install an integration from a site so that its page has every section, and open orivon://settings/integrations.
+  Steps:     1. Open the page of the installed integration, scroll its column to the end with the wheel and with the keyboard (Page Down, End), and look at the right edge and the sidebar. 2. Open Health, Payments and Network nodes and scroll each to its end. 3. Make the window 700 pixels wide and repeat steps 1 and 2, then zoom the page to 300% in a 1280 by 800 window and then to 400% (320 pixels wide) and scroll a tall page in each; the strip scrolls away with the page. 4. Open Appearance, Privacy and data and Web3sites and scroll each. 5. Switch the system between light and dark and repeat step 1.
+  Expected:  Every step: one scrollbar, the column's, at the right edge; the heading "Settings", the search box and the sidebar's list stay whole and in place while the column scrolls in the wide window; in the narrow window (and zoomed to 300% or 400%) the strip, then the column, scroll together as one page and every row, the last included, can be reached; nothing shows an empty band below the sidebar; the last row of a page can be reached and has room under it. End and Page Down scroll the column.
+  Failure:   A second scrollbar beside the column's: something the page appended is placed against the document. The sidebar header or search cut off after a scroll: the document scrolled. A last row that cannot be reached in the narrow or zoomed window: the page does not scroll as one. A second scrollbar in the narrow window: the document scrolls too.
+  Evidence:  A screenshot of each page at the end of its scroll on each system, in the wide and the narrow window
   Status:    open
 ````

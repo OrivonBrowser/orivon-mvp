@@ -47,11 +47,12 @@ function setup (options: { testnets?: boolean, build?: (selection: Selection, re
   let paymentsChanged: () => void = () => {}
   const askAgain = vi.fn((_id: string) => true)
   const dismiss = vi.fn((_id: string) => true)
+  const letGo = vi.fn((_id: string) => true)
   const setAside = vi.fn((_id: string) => true)
   let at = 1_000
   const actions: WalletPopoverActions = {
     summary: { build, addressOf },
-    payments: { view: () => payments, askAgain, dismiss, setAside, onChange: (listener) => { paymentsChanged = listener; return () => {} } },
+    payments: { view: () => payments, askAgain, dismiss, letGo, setAside, onChange: (listener) => { paymentsChanged = listener; return () => {} } },
     onBalances: (listener) => { balances = listener; return stopped },
     copy: vi.fn(),
     openPage: vi.fn(),
@@ -62,12 +63,12 @@ function setup (options: { testnets?: boolean, build?: (selection: Selection, re
   const unregister = registerWalletPopoverIpc(panel as never, URL_OF_PANEL, actions, height, options.now ?? (() => at))
   const ask = async (command: unknown, from: unknown = frame): Promise<unknown> => await (handler as NonNullable<typeof handler>)({ senderFrame: from }, command as WalletPopoverCommand)
   const setPayments = (next: PaymentsView): void => { payments = next; paymentsChanged() }
-  return { ask, frame, build, addressOf, actions, sent, height, unregister, stopped, askAgain, dismiss, setAside, setPayments, wait: (ms: number) => { at += ms }, balancesLanded: () => { balances() } }
+  return { ask, frame, build, addressOf, actions, sent, height, unregister, stopped, askAgain, dismiss, letGo, setAside, setPayments, wait: (ms: number) => { at += ms }, balancesLanded: () => { balances() } }
 }
 
 const later = async (): Promise<void> => await new Promise((resolve) => setImmediate(resolve))
 
-const COMMANDS = [{ type: 'summary' }, { type: 'copyAddress', account: refOf(MAIN), chain: 'ethereum' }, { type: 'openWallet', to: 'wallet' }, { type: 'openSettings' }, { type: 'switchAccount', account: refOf(MAIN) }, { type: 'setNetwork', network: 'mainnet' }, { type: 'payments' }, { type: 'back' }, { type: 'askAgain', payment: 'p1' }, { type: 'dismiss', payment: 'p1' }, { type: 'setAside', payment: 'p1' }, { type: 'armDismiss', payment: 'p1' }, { type: 'close' }]
+const COMMANDS = [{ type: 'summary' }, { type: 'copyAddress', account: refOf(MAIN), chain: 'ethereum' }, { type: 'openWallet', to: 'wallet' }, { type: 'openSettings' }, { type: 'switchAccount', account: refOf(MAIN) }, { type: 'setNetwork', network: 'mainnet' }, { type: 'payments' }, { type: 'back' }, { type: 'askAgain', payment: 'p1' }, { type: 'dismiss', payment: 'p1' }, { type: 'setAside', payment: 'p1' }, { type: 'armDismiss', payment: 'p1' }, { type: 'letGo', payment: 'p1' }, { type: 'close' }]
 
 async function refusedEverything (ctx: ReturnType<typeof setup>, from: unknown): Promise<void> {
   for (const command of COMMANDS) expect(await ctx.ask(command, from), command.type).toBeUndefined()
@@ -364,6 +365,18 @@ describe('the payments in progress', () => {
     await ctx.ask({ type: 'askAgain', payment: 7 })
     expect(ctx.dismiss).not.toHaveBeenCalled()
     expect(ctx.askAgain).toHaveBeenCalledTimes(1)
+  })
+
+  it('honours Let go only for a payment the page offered it for', async () => {
+    const ctx = setup()
+    ctx.setPayments({ items: [ITEM, { ...ITEM, id: 'p3', actions: ['dismiss', 'let-go'] }], active: 1 })
+    await ctx.ask({ type: 'letGo', payment: 'p1' })
+    await ctx.ask({ type: 'letGo', payment: 'p2' })
+    await ctx.ask({ type: 'letGo', payment: 7 })
+    expect(ctx.letGo).not.toHaveBeenCalled()
+    await ctx.ask({ type: 'letGo', payment: 'p3' })
+    expect(ctx.letGo).toHaveBeenCalledWith('p3')
+    expect(ctx.letGo).toHaveBeenCalledTimes(1)
   })
 
   describe('the button that sets a file aside', () => {

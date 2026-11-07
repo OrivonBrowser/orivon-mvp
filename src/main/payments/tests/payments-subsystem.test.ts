@@ -21,6 +21,7 @@ import { PINNED_TOKENS } from '../../../wallet/eth/tokens.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
 import { PAYMENT_KEY } from '../facilitator-registry.js'
 import { createPaymentsServices, refundAddressOf, storedRules } from '../payments-subsystem.js'
+import { UNCONFIRMED_HOLD_MS } from '../site-nonces.js'
 import type { PaymentsOptions, PaymentsServices } from '../payments-subsystem.js'
 import type { BoltzExecutorDeps } from '../executors/boltz.js'
 
@@ -445,6 +446,91 @@ describe('what the person holds for a payment, after a refund went to an address
     } finally {
       publishWalletReaders(undefined)
     }
+  })
+})
+
+describe('the nonces a site\'s transaction takes from the payments', () => {
+  const request = (signal: AbortSignal) => ({ chainId: 1, origin: SITE, address: '0x9858EfFD232B4033E47d90003D41EC34EcaEda94', latest: async () => 4, signal, waiting: () => {} })
+  const waits = async (work: Promise<unknown>): Promise<boolean> => await Promise.race([work.then(() => false, () => false), new Promise<boolean>((resolve) => { setTimeout(() => { resolve(true) }, 30) })])
+
+  it('are held on the clock of the ledger they are taken from, so a second transaction waits for the first\'s sheet', async () => {
+    const { services: made } = services({ now: () => 1_800_000_000_000, monotonic: () => 5 })
+    const first = await made.siteNonces.claim(request(new AbortController().signal))
+    expect(first.nonce).toBe(4)
+    const leaving = new AbortController()
+    let settled = false
+    const second = made.siteNonces.claim(request(leaving.signal)).then(() => { settled = true }, () => { settled = true })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(settled).toBe(false)
+    first.unsigned()
+    await second
+    expect(settled).toBe(true)
+  })
+
+  it('last as long as they were asked to on the ledger\'s clock, whatever the wall clock reads: the wall clock leaping ends none, the monotonic one passing the bound ends them', async () => {
+    const clocks = { wall: 1_800_000_000_000, mono: 5 }
+    const node = (async (_principal: string, _code: string, fn: string) => { if (fn === 'getTransactionCount') return 4; throw fail('unavailable', 'no') }) as never
+    const { services: made } = services({ now: () => clocks.wall, monotonic: () => clocks.mono, callInternal: () => node })
+    const first = await made.siteNonces.claim(request(new AbortController().signal))
+    const leaving = new AbortController()
+    const second = made.siteNonces.claim(request(leaving.signal))
+    expect(await waits(second)).toBe(true)
+    leaving.abort()
+    await second.catch(() => undefined)
+    clocks.wall += 10 * UNCONFIRMED_HOLD_MS
+    const early = new AbortController()
+    const inside = made.siteNonces.claim(request(early.signal))
+    expect(await waits(inside)).toBe(true)
+    early.abort()
+    await inside.catch(() => undefined)
+    first.signed()
+    clocks.wall += 10 * UNCONFIRMED_HOLD_MS
+    const signed = new AbortController()
+    const behind = made.siteNonces.claim(request(signed.signal))
+    expect(await waits(behind)).toBe(true)
+    signed.abort()
+    await behind.catch(() => undefined)
+    clocks.mono += UNCONFIRMED_HOLD_MS
+    const third = await made.siteNonces.claim(request(new AbortController().signal))
+    expect(third.nonce).toBe(4)
+  })
+
+  it('hold the address of an open sheet for the bound on the ledger\'s clock alone: the wall clock leaping ends nothing, the monotonic clock passing the bound ends it', async () => {
+    const clocks = { wall: 1_800_000_000_000, mono: 5 }
+    const { services: made } = services({ now: () => clocks.wall, monotonic: () => clocks.mono })
+    await made.siteNonces.claim(request(new AbortController().signal))
+    clocks.wall += 10 * UNCONFIRMED_HOLD_MS
+    const leaping = new AbortController()
+    const second = made.siteNonces.claim(request(leaping.signal))
+    expect(await waits(second)).toBe(true)
+    leaping.abort()
+    await second.catch(() => undefined)
+    clocks.mono += UNCONFIRMED_HOLD_MS
+    expect((await made.siteNonces.claim(request(new AbortController().signal))).nonce).toBe(4)
+  })
+
+  it('ask the node, as the payments do and for the site, whether a block has the nonce of a transaction signed and not told over', async () => {
+    const clocks = { count: 4 }
+    const asked: Array<{ principal: string, code: string, fn: string, onBehalfOf?: string }> = []
+    const callInternal = (async (principal: string, code: string, fn: string, _args: readonly unknown[], callOptions: { onBehalfOf?: string }) => {
+      asked.push({ principal, code, fn, ...(callOptions.onBehalfOf === undefined ? {} : { onBehalfOf: callOptions.onBehalfOf }) })
+      if (fn === 'getTransactionCount') return clocks.count
+      throw fail('unavailable', 'no')
+    }) as never
+    const { services: made } = services({ now: () => 1_800_000_000_000, monotonic: () => 5, callInternal: () => callInternal })
+    const first = await made.siteNonces.claim(request(new AbortController().signal))
+    first.signed()
+    const waiting = new AbortController()
+    const second = made.siteNonces.claim(request(waiting.signal))
+    expect(await waits(second)).toBe(true)
+    clocks.count = 5
+    waiting.abort()
+    await second.catch(() => undefined)
+    const timed = made.siteNonces.claim({ ...request(new AbortController().signal), latest: async () => clocks.count })
+    expect(await waits(timed)).toBe(false)
+    expect((await timed).nonce).toBe(5)
+    expect(asked.length).toBeGreaterThan(0)
+    for (const call of asked) expect(call).toEqual({ principal: PAYMENTS_PRINCIPAL, code: 'ETH_NET_0_1_READONLY', fn: 'getTransactionCount', onBehalfOf: SITE })
   })
 })
 
