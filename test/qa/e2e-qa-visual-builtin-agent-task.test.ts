@@ -27,6 +27,8 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 /** The address text, which the fixture page behind the panel puts there: it is not what the state is about. */
 const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
+/** The scroll bar of the Settings sidebar behind the panel: its thumb is as long as the sidebar is short of the window, so it moves whenever Settings gains an entry. */
+const SETTINGS_SCROLL: Rect = { x: 262, y: 72, width: 12, height: 728 }
 
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
   await prepareWindow(app)
@@ -52,7 +54,7 @@ for (const scheme of SCHEMES) {
           expected: `The agent's page in the side panel shows the message "Summarise the page" in an outlined bubble. Under it a card with a blue bar at its left edge reads "Working: 1 step so far" in bold, then "110 of 100,000 tokens" dimmer, then one step "Step 1" with the words "Reading the page." and under them the line "get_time: failed" with the dimmer words "Tool get_time not found". Under the card a shaded bubble reads "Starting". At the bottom the text box shows the hint "Add words for the next step" above three buttons: "Add to the task" filled, "Pause" and "Stop". No "Send" button is shown. Nothing overlaps and nothing is cut.`,
           action: 'Sent "Summarise the page" and waited for the second step of the scripted task to start writing.',
           pointer: 'keep',
-          ignore: [FIXTURE_ADDRESS]
+          ignore: [FIXTURE_ADDRESS, SETTINGS_SCROLL]
         })
 
         await panel.locator('#stop').click()
@@ -62,7 +64,7 @@ for (const scheme of SCHEMES) {
           expected: `The agent's page shows the same message, and under it the card now has a grey bar at its left edge and reads "Stopped after 2 steps" with "110 of 100,000 tokens"; its two steps are listed, "Step 1" with "Reading the page." and the failed call, "Step 2" with "Starting". Under the card a shaded bubble labelled "Agent (stopped)" reads "Starting". The text box is back to the hint "Write a message" with a filled "Send" button only; "Pause", "Stop" and "Add to the task" are gone. Nothing overlaps and nothing is cut.`,
           action: 'Pressed Stop in the agent\'s page while the second step was being written.',
           pointer: 'keep',
-          ignore: [FIXTURE_ADDRESS]
+          ignore: [FIXTURE_ADDRESS, SETTINGS_SCROLL]
         })
 
         // ---- a task paused between steps ----
@@ -76,7 +78,7 @@ for (const scheme of SCHEMES) {
           expected: `The agent's page shows a new conversation: the message "Look at the page and wait for me" and under it a card with an amber bar at its left edge that reads "Paused after 1 step", "110 of 100,000 tokens", and one step "Step 1" with "Looking at the page." and the failed call line. No answer bubble follows the card. At the bottom the hint "Add words for the next step" sits above "Add to the task" filled, "Resume" and "Stop"; "Pause" is not shown. Nothing overlaps and nothing is cut.`,
           action: 'Started a new conversation, sent a message and pressed Pause while the first step was being written.',
           pointer: 'keep',
-          ignore: [FIXTURE_ADDRESS]
+          ignore: [FIXTURE_ADDRESS, SETTINGS_SCROLL]
         })
         await panel.locator('#resume').click()
         check('Resume lets it finish', await waitFor(async () => (await lastCard(panel))?.state === 'done' && !(await panel.locator('#stop').isVisible()), 30_000))
@@ -92,7 +94,7 @@ for (const scheme of SCHEMES) {
           expected: `The agent's page shows the message "Keep going" and under it a card with a red bar at its left edge that reads "Stopped at the step limit of 10 after 10 steps" with "1,100 of 100,000 tokens", and a list of steps "Step 1" to "Step 10", each with "Still going." and the failed call line (the list scrolls inside the conversation, so the last steps and the answer are in view). Under the card a bubble labelled "Agent (stopped)" says the task stopped at the step limit, that one task may take at most 10 steps, and what was done. The text box shows the hint "Write a message" and a filled "Send" button only. Nothing overlaps and nothing is cut.`,
           action: 'Started a new conversation and sent a message the scripted model answered with a tool call every time, until the limit.',
           pointer: 'keep',
-          ignore: [FIXTURE_ADDRESS]
+          ignore: [FIXTURE_ADDRESS, SETTINGS_SCROLL]
         })
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
