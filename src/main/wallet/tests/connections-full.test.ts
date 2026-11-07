@@ -77,3 +77,33 @@ describe('a switch-off the file has no room for', () => {
     expect(connections.unread()).toMatchObject({ kind: 'records', count: 1, words: expect.stringMatching(/could not remember a switch-off/) })
   })
 })
+
+describe('the last say of a person on a group', () => {
+  // The oldest record lies past the most the file holds, so it is kept beside the ones read, with its switch-off.
+  const kept = (): Array<Record<string, unknown>> => [record(site(1), ['sign']), record(site(2)), record(site(3)), record(site(4))]
+
+  it('stands over a switch-on made before it when the switch-off could not be remembered: a set-aside keeps the group off', () => {
+    const { connections } = opened(kept())
+    expect(connections.isSwitchedOff(site(1), ETH, 'sign')).toBe(false)
+    expect(connections.unread()).toMatchObject({ kind: 'records', count: 1 })
+
+    connections.switchOn(site(1), ETH, 'sign')
+    connections.switchOff(site(1), ETH, 'sign')
+    expect(connections.unread()?.words).toMatch(/could not remember a switch-off/)
+
+    expect(connections.setAside()).toMatchObject({ ok: true, items: 1 })
+
+    expect(connections.isSwitchedOff(site(1), ETH, 'sign')).toBe(true)
+  })
+
+  it('is the switch-on again when the person switches the group on after the switch-off that could not be remembered', () => {
+    const { connections } = opened(kept())
+
+    connections.switchOn(site(1), ETH, 'sign')
+    connections.switchOff(site(1), ETH, 'sign')
+    connections.switchOn(site(1), ETH, 'sign')
+
+    expect(connections.setAside()).toMatchObject({ ok: true, items: 1 })
+    expect(connections.isSwitchedOff(site(1), ETH, 'sign')).toBe(false)
+  })
+})

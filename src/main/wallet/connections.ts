@@ -449,6 +449,8 @@ export function createConnections (options: ConnectionsOptions): Connections {
     },
     switchOff (principal, code, group) {
       if (!isChoicePrincipal(principal) || parseStandardCode(code) === null || !isGroupId(group)) return
+      // The person's last say on the group is off, whether or not the file has room to remember it: a set-aside does not turn it on again.
+      switchedOn.get(keyOf(principal, code))?.delete(group)
       const held = records.find((record) => sameCaller(record, principal, code))
       if (held?.switchedOff.includes(group) === true) return
       if (held === undefined && records.length >= MAX_CHOICES) return cannotRemember('the most connection records are held')
