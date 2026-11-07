@@ -53,10 +53,10 @@ describe('the yes the person gave', () => {
     book.remember(A, CID, 0, 'ipfs', 'pins.example')
     expect(book.has(A, CID, 0, 'ipfs', 'pins.example')).toBe(true)
     expect(book.has(A, CID)).toBe(true)
-    expect(book.has(A, CID, 0, 'other.example')).toBe(false)
-    book.remember(A, CID, 0, 'other.example')
+    expect(book.has(A, CID, 0, 'ipfs', 'other.example')).toBe(false)
+    book.remember(A, CID, 0, 'ipfs', 'other.example')
     expect(book.has(A, CID, 0, 'ipfs', 'pins.example')).toBe(true)
-    expect(book.has(A, CID, 0, 'other.example')).toBe(true)
+    expect(book.has(A, CID, 0, 'ipfs', 'other.example')).toBe(true)
   })
 
   it('does not carry a service over a retirement of the caller\'s partition', () => {
