@@ -15,10 +15,11 @@ export function keptSetAsideDeps (ctx: SubsystemContext): KeptSetAsideDeps {
     },
     dropAccountUse: (principal) => { walletServices()?.accountSpecific.forgetPrincipal(principal) },
     forgetChoice: (principal) => { ctx.onTheFly?.forgetChoice(principal) },
-    principalsOf: (site) => [
-      ...ctx.onTheFly?.principalsOf(site) ?? [],
-      ...(walletServices()?.accountSpecific.ofOrigin(site) ?? []).map((grant) => grant.principal).filter((principal) => parsePrincipal(principal)?.kind === 'integration')
-    ],
+    principalsOf: (site) => {
+      const accounts = walletServices()?.accountSpecific
+      const named = [...accounts?.ofOrigin(site).map((grant) => grant.principal) ?? [], ...accounts?.unreadPrincipalsOf(site) ?? []]
+      return [...ctx.onTheFly?.principalsOf(site) ?? [], ...named.filter((principal) => parsePrincipal(principal)?.kind === 'integration')]
+    },
     owe: (origin) => ctx.integrationInstall?.oweBeforeSetAside(origin),
     release: async (origin) => await ctx.integrationInstall?.releaseIfLast(origin) ?? 'stays',
     oweRelease: (origin) => ctx.integrationInstall?.oweRelease?.(origin) ?? false

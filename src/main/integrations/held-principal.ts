@@ -10,8 +10,8 @@ export function installsPrincipal (integrations: Pick<IntegrationsService, 'entr
 
 /**
  * An installed integration holds its principal, and so does one a newer version of Orivon added that this version cannot read: a site never runs
- * it on the fly, and a Delete never forgets the code grants it holds. A record that names a site and no integration holds every integration of
- * the site, since which of them it stands for cannot be told.
+ * it on the fly, and a Delete never forgets the code grants it holds unless only a record that names no site does (`keptByNamedRecord`). A record that names a site
+ * and no integration holds every integration of the site, since which of them it stands for cannot be told, and one that names no site holds every integration.
  */
 export function holdsPrincipal (integrations: Pick<IntegrationsService, 'entries' | 'unreadPrincipalsOf'>, principal: Principal): boolean {
   if (installsPrincipal(integrations, principal)) return true
