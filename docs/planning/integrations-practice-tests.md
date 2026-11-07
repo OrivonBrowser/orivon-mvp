@@ -7284,3 +7284,50 @@ PT-S11-21g-1  A node named by a public https name is kept and published through 
   Evidence:  The Settings row after step 1, the report's node block before and after steps 3 and 5, and the sheet of step 3, on each system
   Status:    open
 ````
+### S11-20 A published site stays reachable while this computer is off, kept by a pinning service the person chose: a real service, a real token and the real network
+
+````
+PT-S11-20-1  A site published from the browser is kept by a real pinning service and is fetched from the public network while the computer that published it is shut down, on every system
+  Added:     2026-11-07, S11-20, branch wip/int-S11-20
+  Check:     That with a real pinning service connected in Settings, Publish on the sheet leads to the folder showing queued, then being fetched, then kept in the site's row, that the state is kept only when the service lists that exact content id, and that after this computer is shut down a second computer still fetches the folder by its content id
+  Why here:  The e2e spec has a fixture service fetch from a fixture network. Only a real service shows whether its own nodes can dial this computer through a real relay (the circuit address, with or without the origins hint), how long it takes to start and to finish for a few megabytes, and what its dashboard says of the pin
+  Setup:     A test build of this branch with the IPFS node build that carries the publish feature (see PT-S11-19b-1) on Linux, Windows and macOS; a circuit relay on a public address that sends no limit, set under Web3; an account at a pinning service that speaks the Pinning Service API (Pinata with a token made for the pinning service API, or Filebase with a bucket token), its API address, its gateway address and the token typed in Settings under Pinning service; a bare site that holds the read, store, preview and publish groups; a folder of a few megabytes; a second computer with no setting of its own
+  Steps:     1. Connect the service in Settings and read the row. 2. From the site import the folder and call provide; read the sheet and answer Publish. 3. Open the site's row in Settings under Web3sites and read the folder's line every few seconds until it says kept, noting the seconds from Publish to each state. 4. Open the service's dashboard and note what it lists for the pin. 5. Shut this computer down (or stop the browser and the relay link) and wait two minutes. 6. On the second computer fetch the folder by its content id from a public gateway and note the seconds to the first byte
+  Expected:  Step 1: Connected to the service's host, with the token not shown. Step 2: the sheet names the service and says you pay it. Step 3: queued or being fetched, then kept, within a minute or two for a few megabytes (Linux, a Kubo node fetching through a relay in a measurement: under three seconds); the words keep this computer on are shown until it is kept. Step 4: one pin of that content id in the state pinned. Step 6: the folder is fetched
+  Failure:   Kept shown while the dashboard lists nothing or another content id: the state does not come from the exact content id. Queued for ever, or a failed with the service's reason: the service's nodes cannot reach this computer; write down the reason and whether the relay sent a limit. A folder that cannot be fetched at step 6 though the dashboard says pinned: the service does not serve what it pins to the public network, which the browser cannot tell from here
+  Evidence:  The sheet, the site's row at each state with its time, the dashboard's list, the second computer's answer with its time, on each system
+  Status:    open
+
+PT-S11-20-2  The token is sealed in the system's secret store on each system, survives a restart, and is in no file, log or report
+  Added:     2026-11-07, S11-20, branch wip/int-S11-20
+  Check:     That the token typed in Settings is stored by the system's own secret store on Windows (DPAPI), macOS (Keychain) and Linux (a keyring, or in memory for the run where none is reachable), that the file in the profile holds neither it nor the service's address, that a restart finds the service connected, and that a saved report, the browser's log and the page's markup hold no part of it
+  Why here:  The unit and e2e tests use a stand-in for the keyring. Only the real stores show what each system seals and whether the profile folder's file is readable without it
+  Setup:     A test build of this branch on Windows, macOS and Linux with and without a reachable keyring, a real token, and a search tool for the profile folder (the "User Data" folder of the browser)
+  Steps:     1. Connect the service in Settings. 2. Search the profile folder, the browser's log file and the page's saved markup for the token and for the service's host name. 3. Close and open the browser and read the section. 4. Open orivon://report, type a description, read the preview and save it; search the file for the token and the host. 5. On Linux with no keyring running, connect again and read the line under the host. 6. Choose Forget this service and search the profile folder again
+  Expected:  Step 2: neither is found in the file the vault writes (named pinning-credentials.json), which holds only ciphertext. Step 3: connected to the same host. Step 4: the report says a service is set and the counts of requests, and holds neither string. Step 5: the line says the token is kept until Orivon is closed. Step 6: the file no longer lists the connection
+  Failure:   The token or the host in clear text anywhere: it left the secret store. A connection found after a restart where the line said it would not be: the file was written without a keyring
+  Evidence:  The search outputs, the section before and after the restart, and the report preview, on each system
+  Status:    open
+
+PT-S11-20-3  Deleting a site, or stopping its announce, asks the real service to let go of the copy, and says in words when it could not
+  Added:     2026-11-07, S11-20, branch wip/int-S11-20
+  Check:     That after PT-S11-20-1 the Delete of the site removes the pin from the real service's dashboard, that the browser says so when the token was revoked first, and that a pin the person made by hand at the same service is left alone
+  Why here:  The e2e spec has a fixture service that deletes what it is told to. Only a real service shows the status codes of a delete, whether it keeps the data after the pin is removed, and what it says of a token that was revoked
+  Setup:     The session of PT-S11-20-1 with the folder kept, and a second pin of another content id made by hand in the dashboard
+  Steps:     1. In Settings under Web3sites open the site's row and delete the site. 2. Read the dashboard. 3. Publish the folder again from a fresh copy of the site and wait until it is kept; revoke the token in the dashboard; delete the site again and read what Delete says. 4. Make a new token, connect it, and check the dashboard for the pin that stayed
+  Expected:  Step 2: the pin of the site's folder is gone and the pin made by hand stays. Step 3: Delete finishes the browser's part and says the pinning service may still hold a copy because it did not accept the token. Step 4: the pin that stayed can be removed at the dashboard
+  Failure:   The pin made by hand is gone: the browser removed more than it asked for. A Delete that says nothing after a revoked token: the person is not told a copy of the site remains public
+  Evidence:  The dashboard before and after each step, and the words Delete showed
+  Status:    open
+
+PT-S11-20-4  The publish sheet names the service, and a yes given before it was connected is asked again
+  Added:     2026-11-07, S11-20, branch wip/int-S11-20
+  Check:     That with a service connected the sheet says a copy will be kept there and that the person pays it, that a folder the person said yes to before connecting a service raises the sheet again before anything is asked of the service, and that Not now leaves nothing at the service
+  Why here:  The e2e spec reads the sheet's text in a test window. Only a person reading it on screen, in light and dark and at the sizes of their own display, can say whether it says what they are agreeing to
+  Setup:     A test build of this branch on any system, a site that holds the publish group, a folder, a service as in PT-S11-20-1
+  Steps:     1. With no service connected, publish the folder and answer Publish. 2. Connect the service. 3. Call provide for the same folder again. 4. Read the sheet, answer Not now, and read the dashboard. 5. Call provide again and answer Publish; read the dashboard
+  Expected:  Step 3: a sheet appears (the earlier yes did not cover a service). Step 4: it names the service and says you pay it; the dashboard lists nothing. Step 5: the dashboard lists the pin
+  Failure:   No sheet at step 3, or a pin at step 4: the service was asked without the person's yes to it
+  Evidence:  The sheet at steps 3 and 5 and the dashboard after each step
+  Status:    open
+````

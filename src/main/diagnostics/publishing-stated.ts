@@ -1,5 +1,5 @@
 // How the readings of publishing are restated for a report, field by field, so a reader that knows more cannot put it in one: the scan before
-// publishing, announcing and naming on IPFS, and uploading to Swarm. Counts and fixed words only, never a content id, a reference, a key or a name.
+// publishing, announcing and naming on IPFS, keeping a folder at a pinning service, and uploading to Swarm. Counts and fixed words only, never a content id, a reference, a key or a name.
 import type { PublishingReading, PublishScanReading } from './diagnostics-facts.js'
 
 /** The node held for what it publishes, as a report states it: fixed words and whole counts, never a content id, a key, a name or a label. */
@@ -21,6 +21,19 @@ export interface KeepingReading {
   readonly republishes: { readonly ok: number, readonly 'no-peer': number, readonly failed: number, readonly skipped: number }
   /** `blocked`: a file this build cannot use is where the held state is recorded, and nothing is written over it. */
   readonly record: 'ok' | 'blocked'
+}
+
+/** What the person's pinning service was asked in this run, as a report states it: counts and fixed words, never a content id, the service's address or the token. */
+export interface PinningReading {
+  /** Whether the person has a pinning service set. */
+  readonly serviceSet: boolean
+  /** Requests to keep a folder by how each ended. */
+  readonly keeps: Readonly<Record<string, number>>
+  readonly releases: Readonly<Record<string, number>>
+  /** Folders read at the service by the state they showed. */
+  readonly checks: Readonly<Record<string, number>>
+  /** Connecting and forgetting a service by how each ended. */
+  readonly setups: Readonly<Record<string, number>>
 }
 
 /** What publishing to Swarm did in this run, as a report states it: counts and fixed words only, never a content id, a reference, a feed's owner or topic, a label or a batch. */
@@ -94,8 +107,8 @@ function keepingStated (keeping: KeepingReading): KeepingReading {
 }
 
 /** The publishing reading, restated field by field: a reader that knows more cannot put it in a report. */
-export function publishingStated ({ relaySet, announces, withdrawals, keys, names, lists, verdicts, sheet, keeping, delete: deleted }: PublishingReading): PublishingReading {
-  return { relaySet, announces: counted(announces), withdrawals: counted(withdrawals), keys: counted(keys), names: counted(names), lists: counted(lists), verdicts: counted(verdicts), sheet: counted(sheet), keeping: keepingStated(keeping), delete: deleteStated(deleted) }
+export function publishingStated ({ relaySet, announces, withdrawals, keys, names, lists, verdicts, sheet, keeping, delete: deleted, pinning }: PublishingReading): PublishingReading {
+  return { relaySet, announces: counted(announces), withdrawals: counted(withdrawals), keys: counted(keys), names: counted(names), lists: counted(lists), verdicts: counted(verdicts), sheet: counted(sheet), keeping: keepingStated(keeping), delete: deleteStated(deleted), pinning: pinningStated(pinning) }
 }
 
 /** The Swarm publishing reading, restated field by field: a reader that knows more cannot put it in a report. */
@@ -105,4 +118,9 @@ export function swarmPublishingStated ({ uploads, feedCreates, feedUpdates, verd
     uploads: counted(uploads), feedCreates: counted(feedCreates), feedUpdates: counted(feedUpdates), verdicts: counted(verdicts), sheet: counted(sheet), keys: counted(keys), indexes: counted(indexes),
     ownNode: { chosen, lastCheck, checks: counted(checks), uploads: counted(ownUploads), feedCreates: counted(ownCreates), feedUpdates: counted(ownUpdates), readBacks: counted(readBacks), cancelled: counted(cancelled) }
   }
+}
+
+/** The pinning reading, restated field by field: a reader that knows more cannot put it in a report. */
+function pinningStated ({ serviceSet, keeps, releases, checks, setups }: PinningReading): PinningReading {
+  return { serviceSet, keeps: counted(keeps), releases: counted(releases), checks: counted(checks), setups: counted(setups) }
 }
