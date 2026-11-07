@@ -26,8 +26,9 @@ export interface SessionHookInputs {
  * claimed by a resolver installed since) is accepted only with this run's certificate: a claimed name Chromium was not told
  * to send here reaches whatever DNS answers, and that server's certificate is never taken for it. Chromium keeps the verdict
  * it reached for a host before the claim for as long as the network service caches it (up to 30 minutes), because Electron
- * has no call that forgets one; the guard of `../route/pending-namespace-guard.ts` cancels a request to such a name before
- * the cache, the pool and this check are consulted, so that verdict is never used for one.
+ * has no call that forgets one; the guard of `../route/pending-namespace-guard.ts` cancels a new request to such a name that
+ * Chromium's web-request events see before the cache, the pool and this check are consulted, so that verdict is never used for
+ * one (a connection already open, a back-forward cache restore and a tab already open are not new requests).
  */
 export function installCertificateCheck (target: Session, inputs: SessionHookInputs, addresses: Pick<ProtocolAddresses, 'claimedByVerifier' | 'routesToVerifier'> = BUILTIN_ADDRESSES): void {
   target.setCertificateVerifyProc((request, callback) => {

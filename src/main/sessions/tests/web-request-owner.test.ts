@@ -248,7 +248,7 @@ describe('a session whose webRequest one module drives directly', () => {
     const before = owner.onBeforeRequest(1, FILTER_A, () => true, () => ({}))
     expect(webRequest.onBeforeRequest).toHaveBeenCalledTimes(1)
 
-    reserveWebRequest(session)
+    reserveWebRequest(session, ['onBeforeRequest', 'onBeforeSendHeaders', 'onHeadersReceived'])
     const later = owner.onBeforeRequest(2, FILTER_B, () => true, () => ({}))
     owner.onBeforeSendHeaders(1, FILTER_A, () => true, (_d, current) => current)
     owner.onHeadersReceived(1, FILTER_A, () => true, (_d, current) => current)
@@ -259,10 +259,22 @@ describe('a session whose webRequest one module drives directly', () => {
     expect(webRequest.onHeadersReceived).not.toHaveBeenCalled()
   })
 
+  it('leaves an event the module did not reserve to its owner, so a handler added for it is applied', () => {
+    const { session, webRequest } = fakeSession()
+    reserveWebRequest(session, ['onBeforeRequest'])
+    const owner = webRequestOwnerFor(session)
+    owner.onBeforeRequest(1, FILTER_A, () => true, () => ({}))
+    owner.onBeforeSendHeaders(1, FILTER_A, () => true, (_d, current) => current)
+    owner.onHeadersReceived(1, FILTER_A, () => true, (_d, current) => current)
+    expect(webRequest.onBeforeRequest).not.toHaveBeenCalled()
+    expect(webRequest.onBeforeSendHeaders).toHaveBeenCalledTimes(1)
+    expect(webRequest.onHeadersReceived).toHaveBeenCalledTimes(1)
+  })
+
   it('leaves every other session to its owner', () => {
     const reserved = fakeSession()
     const other = fakeSession()
-    reserveWebRequest(reserved.session)
+    reserveWebRequest(reserved.session, ['onBeforeRequest'])
     webRequestOwnerFor(other.session).onBeforeRequest(1, FILTER_A, () => true, () => ({}))
     expect(other.webRequest.onBeforeRequest).toHaveBeenCalledTimes(1)
   })

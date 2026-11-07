@@ -1,10 +1,14 @@
 // A namespace an installed resolver claims but Chromium was not told to send to the verifier at launch is pending: Chromium reads
 // its resolver rules once, so a name under it would be looked up in DNS and, in a tunnel, sent on to the exit, until the next
-// start. Every request for such a name is cancelled before any lookup, in every session, and the sheet over the tab says to
-// restart. Pure: no `electron`, the sessions are handed in.
+// start. Every request Chromium's web-request events see for such a name is cancelled before any lookup, in every session, and
+// the sheet over the tab says to restart. Pure: no `electron`, the sessions are handed in.
 
 import type { ProtocolAddresses } from '../../protocols/address.js'
+import { MinuteCap } from '../diagnostics/minute-cap.js'
+import type { MinuteCapOptions } from '../diagnostics/minute-cap.js'
 import type { WebRequestOwner, WebRequestHandlerHandle } from '../sessions/web-request-owner.js'
+import { createLoadRefusals } from './load-refusals.js'
+import type { LoadRefusals } from './load-refusals.js'
 
 /** Where a pending guard runs among a session's `onBeforeRequest` handlers: with the onion guard, after the main-frame guard (-2) and the hold on a session not yet pointed (-1). */
 export const PENDING_GUARD_ORDER = 0
@@ -20,7 +24,14 @@ export function heldHost (host: string, table: Pick<ProtocolAddresses, 'claimedB
   return table.claimedByVerifier(withoutRootDot(host))
 }
 
-/** The namespace (`.orv`) a request for `url` is held for, or undefined when the request is for no pending name: a mapped name goes to the verifier, an unclaimed one is any other host's. */
+/** The namespace (`.orv`) `host` is pending for, or undefined when it is not: a mapped name goes to the verifier, an unclaimed one is any other host's. */
+export function pendingNamespaceOfHost (host: string, table: Pick<ProtocolAddresses, 'claimedByVerifier' | 'routesToVerifier'>): string | undefined {
+  const bare = withoutRootDot(host)
+  if (!table.claimedByVerifier(bare) || table.routesToVerifier(bare)) return undefined
+  return bare.slice(bare.lastIndexOf('.')).toLowerCase()
+}
+
+/** The namespace (`.orv`) a request for `url` is held for, or undefined when the request is for no pending name. */
 export function pendingNamespaceOf (url: string, table: Pick<ProtocolAddresses, 'claimedByVerifier' | 'routesToVerifier'>): string | undefined {
   let parsed: URL
   try {
@@ -29,91 +40,73 @@ export function pendingNamespaceOf (url: string, table: Pick<ProtocolAddresses, 
     return undefined
   }
   if (!SCHEMES.includes(parsed.protocol.slice(0, -1))) return undefined
-  const host = withoutRootDot(parsed.hostname)
-  if (!table.claimedByVerifier(host) || table.routesToVerifier(host)) return undefined
-  return host.slice(host.lastIndexOf('.'))
+  return pendingNamespaceOfHost(parsed.hostname, table)
 }
 
-/** The match patterns of the requests for `namespaces` (`.orv`): each scheme, with and without the root dot, which a match pattern takes for a host of its own. */
-export function pendingFilterUrls (namespaces: readonly string[]): string[] {
-  return namespaces.flatMap((namespace) => SCHEMES.flatMap((scheme) => [`${scheme}://*${namespace}/*`, `${scheme}://*${namespace}./*`]))
-}
+/** Every scheme a page reaches a host over, for any host: a match pattern cannot spell every form Chromium takes for a name (several root dots, a port, user information), so the guard's test, not a pattern, tells a pending name. */
+export const PENDING_FILTER_URLS: readonly string[] = SCHEMES.map((scheme) => `${scheme}://*/*`)
 
-/** What the sheet over a tab needs to tell a held name from any other cancelled load. */
-export interface PendingRefusals {
-  /** Remembers that the main-frame load of `url` in the web contents `contentsId` was held for `namespace`; a request that belongs to no web contents is not remembered. */
-  readonly note: (contentsId: number | undefined, url: string, namespace: string) => void
-  /** The namespace the load that failed at `url` in `contentsId` was held for, once per refusal; undefined for any other load. */
-  readonly claims: (contentsId: number, url: string) => string | undefined
-}
-
-/** The newest refusal of each of at most `limit` web contents: a tab that is gone leaves one behind, and the oldest goes first. */
-export function createPendingRefusals (limit = 64): PendingRefusals {
-  const refused = new Map<number, { readonly url: string, readonly namespace: string }>()
-  return {
-    note (contentsId, url, namespace) {
-      if (contentsId === undefined) return
-      refused.delete(contentsId)
-      refused.set(contentsId, { url, namespace })
-      while (refused.size > limit) refused.delete(refused.keys().next().value as number)
-    },
-    claims (contentsId, url) {
-      const held = refused.get(contentsId)
-      if (held?.url !== url) return undefined
-      refused.delete(contentsId)
-      return held.namespace
-    }
-  }
-}
-
-/** The refusals of this run, shared by the guard on every session and the sheet. */
-export const pendingRefusals: PendingRefusals = createPendingRefusals()
+/** The loads this run held, by the namespace each was held for: shared by the guard on every session and the sheet. */
+export const pendingRefusals: LoadRefusals<string> = createLoadRefusals<string>()
 
 /** What the guard reads of the address table. */
 export type PendingTable = Pick<ProtocolAddresses, 'claimedByVerifier' | 'routesToVerifier' | 'pendingNamespaces' | 'onClaimsChanged'>
 
 export interface PendingGuard<Target extends object> {
-  /** Guards `target` for the namespaces pending now and for each change after; a session already attached is left as it is. */
+  /** Guards `target` while some namespace is pending, now and after each change of the claim; a session already attached is left as it is. */
   readonly attach: (target: Target) => void
-  /** Starts following the claim: every attached session is fitted again when the pending namespaces change. Returns how to stop. */
+  /** Starts following the claim: every attached session gets the handler when a namespace becomes pending and loses it when none is. Returns how to stop. */
   readonly follow: () => () => void
 }
 
-interface Fitted {
-  readonly key: string
-  readonly handle: WebRequestHandlerHandle | undefined
+/** The held main-frame loads a minute that are written down. */
+export const HELD_LOADS_LOGGED_PER_MINUTE = 5
+
+export interface PendingGuardOptions {
+  /** Where the line for a held main-frame load goes; main's log by default, which `orivon://report` reads. */
+  readonly log?: (line: string) => void
+  /** Testing only. */
+  readonly clock?: Pick<MinuteCapOptions, 'now' | 'setTimer'>
 }
 
 /**
- * The handler that cancels a pending name, on each session attached to it, through that session's web-request owner. The
- * handler's filter names the pending namespaces and nothing else, so a request for any other host costs no round trip through
- * the main process; when the pending namespaces change, a session is fitted again: the new handler is put in before the old one
- * is taken out, so no request meets the session with neither.
+ * The handler that cancels a pending name, on each session attached to it, through that session's web-request owner. It is on
+ * a session while some namespace is pending and off it otherwise. Its filter is every page scheme for any host, since a match
+ * pattern cannot spell every form of a name Chromium looks up; its test tells a pending name, and a request for any other host
+ * passes it on as it came. Each held main-frame load leaves one line in the log, naming the namespace and never the host, at
+ * most `HELD_LOADS_LOGGED_PER_MINUTE` a minute.
  */
-export function createPendingGuard<Target extends object> (table: PendingTable, ownerOf: (target: Target) => Pick<WebRequestOwner, 'onBeforeRequest'>, refusals: PendingRefusals): PendingGuard<Target> {
-  const fitted = new WeakMap<Target, Fitted>()
+export function createPendingGuard<Target extends object> (table: PendingTable, ownerOf: (target: Target) => Pick<WebRequestOwner, 'onBeforeRequest'>, refusals: LoadRefusals<string>, options: PendingGuardOptions = {}): PendingGuard<Target> {
+  const log = options.log ?? ((line: string) => { console.warn(line) })
+  const cap = new MinuteCap({ ...options.clock, limit: HELD_LOADS_LOGGED_PER_MINUTE, leftOut: (count) => { log(`[route] ${String(count)} more loads of names under a namespace that opens after a restart were held in the last minute`) } })
+  /** The handler on each attached session, or null while none is pending. */
+  const handles = new WeakMap<Target, WebRequestHandlerHandle | null>()
   const attached = new Set<WeakRef<Target>>()
 
   const fit = (target: Target): void => {
-    const namespaces = table.pendingNamespaces()
-    const key = namespaces.join(',')
-    const before = fitted.get(target)
-    if (before !== undefined && before.key === key) return
-    const handle = namespaces.length === 0
-      ? undefined
-      : ownerOf(target).onBeforeRequest(PENDING_GUARD_ORDER, { urls: pendingFilterUrls(namespaces) }, (url) => pendingNamespaceOf(url, table) !== undefined, (details, current) => {
+    const handle = handles.get(target) ?? null
+    const pending = table.pendingNamespaces().length > 0
+    if (pending && handle === null) {
+      handles.set(target, ownerOf(target).onBeforeRequest(PENDING_GUARD_ORDER, { urls: [...PENDING_FILTER_URLS] }, (url) => pendingNamespaceOf(url, table) !== undefined, (details, current) => {
         const namespace = pendingNamespaceOf(details.url, table)
         if (namespace === undefined) return current
-        if (details.resourceType === 'mainFrame') refusals.note(details.webContentsId, details.url, namespace)
+        if (details.resourceType === 'mainFrame') {
+          refusals.note(details.webContentsId, details.url, namespace)
+          if (cap.admit()) log(`[route] held a load of a name under ${namespace}, which opens after the next start`)
+        }
         return { cancel: true }
-      })
-    fitted.set(target, { key, handle })
-    before?.handle?.remove()
+      }))
+    } else if (!pending && handle !== null) {
+      handle.remove()
+      handles.set(target, null)
+    } else {
+      handles.set(target, handle)
+    }
   }
 
   return {
     attach (target) {
-      if (fitted.has(target)) return
+      if (handles.has(target)) return
       attached.add(new WeakRef(target))
       fit(target)
     },

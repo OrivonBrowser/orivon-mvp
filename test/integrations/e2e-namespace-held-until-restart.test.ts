@@ -2,8 +2,11 @@
 // that namespace would go to a DNS resolver, and with the whole browser on a tunnel to the tunnel's exit, until the browser starts
 // again. The name is held instead: cancelled before any lookup in every request a tab makes (the page, a frame, a picture, a
 // script, a WebSocket, a prefetch, a preload, a ping), the sheet over the tab says to restart, and after the restart the name opens.
-// The proof is the engine's own net log (no resolver event names the host) and the SOCKS5 fixture standing for a tunnel's exit
-// (no request names it), each with a control that shows the same record does hold the lookup when the name is not held.
+// The proof is a counting server standing for whatever DNS would answer, to which the launch rules send every name under the
+// namespace (a connection to it is a name that was looked up and dialled), and the SOCKS5 fixture standing for a tunnel's exit
+// (no request names it), each with a control that shows the same count does rise when the name is not held. A page's dns-prefetch
+// hint is in the page for completeness and proves nothing here: under those rules the engine's lookup for it is answered by the
+// rule with no connection, so the browser-wide disableDnsPrefetching switch is what covers it.
 // The installing site is at a .eth name, never loopback: a loopback site's rows are not kept across a restart.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-namespace-held-until-restart.test.ts

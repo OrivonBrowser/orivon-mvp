@@ -95,7 +95,7 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, broker
   })
   const resolve = resolveViaSession(embedSession)
   // This session's listeners are set here and nowhere else: the web-request owner must not replace them (sessions/README.md).
-  reserveWebRequest(embedSession)
+  reserveWebRequest(embedSession, ['onBeforeRequest', 'onBeforeSendHeaders'])
   embedSession.webRequest.onBeforeRequest((details, callback) => {
     // A name under a namespace that opens only after a restart is looked up by no one, here as in a tab (route/pending-namespace-guard.ts).
     if (pendingNamespaceOf(details.url, BUILTIN_ADDRESSES) !== undefined) {

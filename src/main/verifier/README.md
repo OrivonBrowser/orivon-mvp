@@ -116,8 +116,8 @@ reads: a name under a namespace installed since launch, which Chromium does not 
 certificate. Chromium keeps the verdict it reached for a pending host (under a namespace outside the launch map) before the claim for as long as its
 network service caches one (up to 30 minutes), because Electron has no call that forgets it; a host under a mapped namespace has none, since
 Chromium has sent it to the verifier since the start. [`../route/pending-namespace-guard.ts`](../route/pending-namespace-guard.ts)
-cancels a request to a pending name on every session before the cache, the pool and this check are consulted, so that verdict is never used for
-one, and a connection already open when a claim is made is not ended. `claimedByVerifier` ignores one
+cancels a new request to a pending name that Chromium's web-request events see, on every session, before the cache, the pool and this check are consulted, so that verdict is never used for
+one; a connection already open when a claim is made, a page restored from the back-forward cache and a tab already open are not touched. `claimedByVerifier` ignores one
 trailing dot, which Chromium's rules do not map (`vitalik.eth.` reaches DNS), so that spelling is held to the run's certificate too.
 `routesToVerifier` stays the mapped set, and `pendingNamespaces()` lists the claimed ones that were not mapped: they open
 after the next start (`docs/decisions/ADR-TBD-live-namespaces.md`). The install's offer to restart

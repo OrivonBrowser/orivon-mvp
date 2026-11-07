@@ -21,7 +21,7 @@ types, `policy/embed-origin.ts`'s document gate, `policy/address.ts`'s address c
 [`../dev/dev-mode.ts`](../dev/dev-mode.ts) (DevTools in a guest, developer mode only);
 [`../shell/page-dialogs.ts`](../shell/page-dialogs.ts) (a shown page's `alert`, `confirm` and `prompt`, asked in the app's own tab with the shown page's origin, from Electron's own dialog event on the guest);
 [`../../protocols/builtin.ts`](../../protocols/builtin.ts) (which hostnames route to the
-verifier) and [`../verifier/partition.ts`](../verifier/partition.ts) (the same partition-stamp
+verifier), [`../route/pending-namespace-guard.ts`](../route/pending-namespace-guard.ts) (the test of a name under a namespace that opens after a restart, which the embed session's own listener makes), [`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts) (`reserveWebRequest`, which keeps the owner from replacing that listener) and [`../verifier/partition.ts`](../verifier/partition.ts) (the same partition-stamp
 rule the default session applies, reused rather than copied -- it imports nothing itself, so
 this stays clear of `electron` and `src/loader/`) and [`../verifier/verifier-access.ts`](../verifier/verifier-access.ts) (a guest's document request to a host the verifier serves waits for the verifier host, which sleeps when unused); the top-level `channels.ts` and `registry.ts`.
 

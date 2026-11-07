@@ -84,11 +84,20 @@ describe('the owner\'s observer events', () => {
 })
 
 describe('the observer events of a session one module drives directly', () => {
-  it('are never registered with Electron by the owner', () => {
+  it('are never registered with Electron by the owner, for the events the module reserved', () => {
     const { session, webRequest } = fakeSession()
-    reserveWebRequest(session)
+    reserveWebRequest(session, [...EVENTS])
     const owner = webRequestOwnerFor(session)
     for (const event of EVENTS) owner[event](FILTER_A, () => true, () => {}).remove()
     for (const event of EVENTS) expect(webRequest[event], event).not.toHaveBeenCalled()
+  })
+
+  it('are registered as usual for an event the module did not reserve, so that a later registration is not lost', () => {
+    const { session, webRequest } = fakeSession()
+    reserveWebRequest(session, ['onBeforeRequest', 'onSendHeaders'])
+    const owner = webRequestOwnerFor(session)
+    for (const event of EVENTS) owner[event](FILTER_A, () => true, () => {})
+    expect(webRequest.onSendHeaders).not.toHaveBeenCalled()
+    for (const event of EVENTS.filter((name) => name !== 'onSendHeaders')) expect(webRequest[event], event).toHaveBeenCalledTimes(1)
   })
 })

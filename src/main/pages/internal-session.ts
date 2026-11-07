@@ -79,7 +79,7 @@ export function installInternalSession (dirname: string): Session {
   // A page in this session has no reason to reach the network beyond the dev
   // server's own HMR socket in development, and the CSP already says so;
   // this is the second lock on the same door (isDevServerRequest's own doc).
-  reserveWebRequest(internal)
+  reserveWebRequest(internal, ['onBeforeRequest'])
   internal.webRequest.onBeforeRequest(
     { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*', 'ftp://*/*'] },
     (details, callback) => { callback({ cancel: !isDevServerRequest(details.url, devServerUrl) }) }

@@ -14,6 +14,12 @@ gives it). `reach.ts` stays free of broker policy and Electron entirely on purpo
 
 ## Design notes
 
+**A name under a namespace that is claimed and not mapped yet is dialled by no one.** `nodeReachDial`'s `held` is read for every
+request, so for every hop of a redirect, and a host it names fails the request before the body is read, a name is resolved or the
+route is asked. Node's lookup in main knows nothing of Chromium's resolver rules, so such a name would go to DNS, or to a tunnel's
+exit; a web context, a pinned app and a live one all dial here. Main supplies the answer (`../electron/reach-route.ts`), because the
+claimed namespaces are the address table's, which this folder does not import.
+
 **A routed origin's reach is carried by its route, never dialled.** `nodeReachDial`'s `routeProvider` is read for every
 request; when it gives a provider, the connection is `tls.connect` over the stream the provider opens to the granted
 name, unresolved here, with the certificate checked against that name as on a direct dial. A provider that cannot

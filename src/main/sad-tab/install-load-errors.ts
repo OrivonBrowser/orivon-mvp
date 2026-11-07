@@ -14,7 +14,7 @@ export const installLoadErrors: ShellInstaller = {
       findTab: (contents) => services.windows.findTab(contents),
       ask: requestSlot,
       claimed: (id, url, code) => upgradeTracker.claims(id, url, code),
-      onionRefused: (id, url) => onionRefusals.claims(id, url),
+      onionRefused: (id, url) => onionRefusals.claims(id, url) !== undefined,
       heldNamespace: (id, url) => pendingRefusals.claims(id, url),
       movesTab: (partition, url, code) => partitionAfterFileBlock(url, code, true, partition) !== undefined
     }
