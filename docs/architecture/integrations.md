@@ -506,9 +506,12 @@ unless another resolver is on for it. The namespace stays mapped to the verifier
 ## The page
 
 The Integrations section of Settings, `orivon://settings/integrations`, is where the registry is read and changed. Settings' own
-sidebar lists the types under the section's name, each with an icon of its own and how many integrations it holds, and Health last; the content shows the
-chosen type with its rows under a heading for each key, in the person's order, across the full width. Every place is below the
-section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`), and `orivon://integrations/...` and
+sidebar has one line for it, lit on every page of the section, with the amber dot when something needs the person. The section opens on an
+index: a row for each type, each with an icon of its own, how many integrations it holds and a chevron, then Loading and Libraries among them in
+the registry's order, and Health last in a group of its own, with the dot when something needs the person. A row opens that place, which shows the
+chosen type with its rows under a heading for each key, in the person's order, across the full width, under a link "< Integrations" that returns to the
+index (the Back button does too). Every place is below the
+section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`), the bare address is the index, and `orivon://integrations/...` and
 `orivon://extensions/...` open the matching place there. The `integrations` and `extensions` domains answer the Settings page, so
 the Settings document can call them; main checks every field of each call again. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, the Web3 mark the providers gave it, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
 switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down (a group that keeps one row first, as `.eth` keeps Orivon's own ENS resolver, draws a pin

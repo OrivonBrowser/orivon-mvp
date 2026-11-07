@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
-import { builtIn, describeBuiltIns, namesUnder, openIntegrations } from '../support/integrations-page-support.js'
+import { backLink, builtIn, describeBuiltIns, indexCount, namesUnder, openFromIndex, openIntegrations } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { answeringWith, questionGone, waitQuestion } from '../support/question-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -67,13 +67,14 @@ it('lists the facilitators with the direct transfer first, and moves one by the 
   const { app, chrome } = await launch()
   try {
     const page = await openPayments(app, chrome)
-    expect(await page.locator('.nav-sub[aria-current="page"] .nav-label').textContent()).toBe('Payments')
+    expect(await backLink(page).isVisible()).toBe(true)
     expect(await page.locator('.type-title').textContent()).toBe('Payments')
     const names = await namesUnder(page, 'Facilitators')
     expect(names[0]).toBe(DIRECT)
     expect(names.at(-1)).toBe(SECOND)
     expect(names.length).toBeGreaterThan(2)
-    expect(await page.locator('.nav-sub', { hasText: 'Payments' }).locator('.nav-count').textContent()).toBe(String(names.length))
+    expect(await indexCount(page, 'Payments')).toBe(String(names.length))
+    await openFromIndex(page, 'Payments')
     expect(await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: 'Facilitators' }) }).locator('.irow .row-pos').allTextContents()).toEqual(names.map((_, at) => String(at + 1)))
     expect(await row(page, DIRECT).locator('.row-origin').textContent()).toBe('Built in')
     expect(await row(page, DIRECT).locator('.switch input').getAttribute('aria-label')).toBe(`${DIRECT} is on`)

@@ -267,7 +267,7 @@ export interface EntrySection {
   render: (rows: readonly IntegrationRow[], ctx: PageContext, entry: EntryDetail) => HTMLElement | null
 }
 
-/** What the page that holds this UI gives it: the part of the address after the section's name, and where to write it. Settings' `SectionNav` is one. */
+/** What the page that holds this UI gives it: the part of the address after the section's name, where to write it, and a way to light the dot of its line. Settings' `SectionNav` is one. */
 export interface Host {
   readonly rest: () => string
   readonly onRest: (listener: (rest: string) => void) => () => void
@@ -275,22 +275,26 @@ export interface Host {
   readonly replace: (rest: string) => void
   readonly scrollToTop: () => void
   readonly showSection: (section: string, rest?: string) => void
-  readonly places: (places: readonly PlaceLink[]) => void
+  /** Whether something needs the person: the holding page draws its line for this UI with the amber dot. */
+  readonly attention: (needs: boolean) => void
 }
 
-/** A place the holding page lists beside its own sections, one per sidebar line. */
-export interface PlaceLink {
+/** One row of the index: where it leads, how many it holds and whether it needs the person. */
+export interface IndexLink {
   readonly id: string
   readonly label: string
+  /** What follows the section's name in the address it opens. */
   readonly rest: string
-  readonly current: boolean
-  readonly count?: number | null
-  readonly attention?: boolean
-  readonly icon?: () => SVGSVGElement
+  readonly count: number | null
+  readonly attention: boolean
+  readonly icon: () => SVGSVGElement
 }
 
-/** A line of the sidebar. */
-export interface SidebarItem {
+/** The rows of the index between two hairlines, in the order the registry lists them. */
+export type IndexGroup = readonly IndexLink[]
+
+/** A line of the index. */
+export interface IndexItem {
   readonly id: string
   readonly label: string
   readonly place: Place
