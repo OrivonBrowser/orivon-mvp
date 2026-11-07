@@ -7307,3 +7307,17 @@ PT-FX-103d-1  A forget of where a site loads from, written down while its file c
   Evidence:  The verifier folder's listing after steps 2 and 3, and a screenshot of the site information in step 3, on each system
   Status:    open
 ````
+### LP-05 An installed integration's progress line reaches its step on the loading screen
+
+````
+PT-LP-05-1  A real installed data-gathering integration's line is on the loading screen, under its own row name, during a slow load, on Windows and macOS
+  Added:     2026-11-06, LP-05, branch wip/int-LP-05
+  Check:     That the line a real installed data source says while it loads a site (chunks read, bytes checked) appears under the name of its row on the loading screen, changes about as often as the source says something, reads as plain text that fits, and is never mistaken for the browser's own words.
+  Why here:  The end-to-end spec drives a fixture source whose lines come at set moments from loopback; only a real source on a real network shows the pace of real lines, whether the screen stays calm under them, how a long or odd line from a real source looks beside the browser's wording, and that the row name the person knows is the one the line sits under.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable. A data-gathering integration installed with Add to browser that calls `context.progress` while it mounts (a published source for Arweave or torrent records is the usual one), set to On in Integrations under Loading for its record type with no other row of that type before it. A name whose record that source loads and that takes a few seconds or more (a site of many files, or a source on a slow connection). The light theme, then the dark theme.
+  Steps:     1. Open the name and read the loading screen from the first second. 2. Read the step's name and its line every few seconds until the page shows. 3. With a screen reader on, open the name again and listen while it loads. 4. Switch the system theme and repeat step 1. 5. Narrow the window to 600 pixels and repeat step 1.
+  Expected:  Step 1: the screen names the source by its row name, with a line under it that the source wrote, and the line changes as the load goes. Step 2: no line is longer than one line of text, nothing flickers, and when the source gives a fraction the bar under the step follows it. Step 3: the screen reader says the stage and the step once, and does not read every new line. Step 4: the same, readable in both themes. Step 5: the line wraps or is cut by the column and nothing scrolls sideways.
+  Failure:   A line shown with no row name, or under another step: the line was attributed wrongly. A line that looks like the browser's own warning or question: the source's words are not set apart from the browser's. A screen reader that reads every line: the live region follows the line and not the step. A line that stays after the page shows: the step was not closed.
+  Evidence:  A screenshot of steps 1 and 2 in each theme on each system, and the source's row name
+  Status:    open
+````

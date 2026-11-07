@@ -12,6 +12,8 @@ import type { OrivonErrorCode } from '../../contracts/index.js'
 import { ACCOUNT_CODE } from '../../integrations/dependency-graph.js'
 import { parseFromIntegration } from '../../integrations/host-protocol.js'
 import type { FromIntegration, ToIntegration } from '../../integrations/host-protocol.js'
+import { PROGRESS_LINES_PER_SECOND } from '../../integrations/progress-line.js'
+import type { LineSink } from '../../integrations/progress-line.js'
 import { nested, topLevel } from '../../standards/call-context.js'
 import type { CallContext } from '../../standards/call-context.js'
 
@@ -19,6 +21,8 @@ import type { CallContext } from '../../standards/call-context.js'
 export const MAX_IN_FLIGHT = 32
 /** The requests (`use` and `call-code`) the integration may make: a burst, then a steady rate. */
 export const REQUEST_BUCKET = { capacity: 128, perSecond: 64 } as const
+/** The lines of one call taken in a second: twice what the bridge sends, so that the edge of its window never costs an honest line. */
+export const LINES_PER_SECOND = 2 * PROGRESS_LINES_PER_SECOND
 /** How long a call waits, after the host came up (its port connected), for the document to provide the code. */
 export const PROVIDE_WAIT_MS = 3_000
 
@@ -76,6 +80,8 @@ export interface InboundCall {
   readonly signal: AbortSignal
   /** The call as the browser holds it: nested calls the integration makes while answering are made inside it. Never sent. */
   readonly serves: CallContext
+  /** Where main relays the lines the integration says of this call, when the call serves a page load someone may watch; without it, main drops them. Nothing of it is sent. */
+  readonly progress?: LineSink
 }
 
 export interface IntegrationChannel {
@@ -91,6 +97,9 @@ export interface IntegrationChannel {
 
 interface Pending {
   readonly serves: CallContext
+  readonly progress: LineSink | undefined
+  /** When the lines taken in the last second were taken. */
+  readonly linesAt: number[]
   /** Aborts when the call ends in any way, which withdraws the calls made inside it. */
   readonly ended: AbortController
   readonly finish: (outcome: { readonly ok: true, readonly value: unknown } | { readonly ok: false, readonly error: unknown }) => void
@@ -191,11 +200,12 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
           send({ type: 'cancel', id })
         }
         const onAbandoned = (): void => { cancel(fail('closed', 'the call is no longer wanted')) }
-        pending.set(id, { serves: request.serves, ended, finish })
+        pending.set(id, { serves: request.serves, progress: request.progress, linesAt: [], ended, finish })
         timer = setTimeout(() => { cancel(fail('timeout', 'the call took too long')) }, Math.max(0, request.deadlineAt - now()))
         timer.unref?.()
         request.signal.addEventListener('abort', onAbandoned, { once: true })
-        if (!send({ type: 'call', id, code: target, fn: request.fn, args: [...request.args], depth: request.depth, deadlineAt: request.deadlineAt })) {
+        const call: ToIntegration = { type: 'call', id, code: target, fn: request.fn, args: [...request.args], depth: request.depth, deadlineAt: request.deadlineAt }
+        if (!send(call)) {
           finish({ ok: false, error: fail('unavailable', 'the call could not be posted to the host') })
         }
       })
@@ -226,6 +236,26 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       return
     }
     held.finish({ ok: true, value: message.value })
+  }
+
+  /** A line of a call the document is answering goes to the sink of the load that call serves; a call that ended, a call nobody listens to and a flood are dropped. */
+  function onProgress (message: Extract<FromIntegration, { type: 'progress' }>): void {
+    const held = pending.get(message.id)
+    if (held === undefined) {
+      // A call that ended already is answered late by an honest page; an id never issued is not.
+      if (message.id >= nextId) deps.strike('a progress line for a call the browser never made')
+      return
+    }
+    if (held.progress === undefined) return
+    const time = now()
+    while (held.linesAt.length > 0 && time - (held.linesAt[0] ?? time) >= 1000) held.linesAt.shift()
+    if (held.linesAt.length >= LINES_PER_SECOND) return
+    held.linesAt.push(time)
+    try {
+      held.progress(message.detail, message.fraction)
+    } catch {
+      // The sink is the browser's own and its failure is not the integration's.
+    }
   }
 
   /** The functions the Account's door gives for `code`, or null when `code` is not the Account's or the door is not offered to this host. */
@@ -338,6 +368,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       case 'lacks': onLacks(message); return
       case 'reply': onReply(message); return
       case 'tunnel-opened': return
+      case 'progress': onProgress(message); return
       case 'background-ended': deps.backgroundEnded?.(message.failure); return
       case 'use':
       case 'call-code': {
