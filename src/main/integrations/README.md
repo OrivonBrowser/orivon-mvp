@@ -381,22 +381,27 @@ writes a member twice anywhere inside it; the payments that are over, then those
 file holds more than the build keeps, and one kept only for want of room is told as that. A record this build writes is one it reads back: a swap whose Account
 name is longer than the build reads is written with the name cut at 120 characters, and a leg whose signed state would not be read at the next start is not
 signed and sent. A deposit that spends from more addresses than a refund can be kept for (eight) is refused. A rule with a member this build does not know is
-kept unread, as is a second rule of a kind.
+kept unread, as is a second rule of a kind; both break every route of their payment type (the opaque `unread` rule), and a rule of a type that holds one is
+never replaced by a page's change unless the person answers a question main asks first (Replace or Keep; refused in a private window, where the rules are not
+written).
 
 A file that cannot be used as a whole is never gone on from empty, except when its bytes are no JSON at all. A file of another version or shape, past the size
-or writing a member twice is copied beside itself (`<name>.unreadable-<time>`, one copy of the same bytes however many starts find it) and left where it is: the
+or writing a member twice is copied beside itself (the shared copier's `<name>.corrupt`; the payments file and the swaps file as `<name>.unreadable-<time>`, one copy of the same bytes however many starts find it) and left where it is: the
 store is blocked, begins nothing and writes nothing, a payments file and a swaps file say so in the Payments view with a button that sets the file aside, and a
 refund that needs the swaps file waits (`waiting-swaps-file`) and signs nothing. Setting a file aside is the person's explicit choice: the popover asks for two
 presses (main arms the button, ignores a press within half a second of the first, and disarms it after ten seconds or on a click away), a private window
-cannot do it, and the rules page asks a question whose button takes two presses. The file then moves to its copy (or takes the place of an identical one),
-the store starts empty, the Payments view and the rules page list the copies, and the refund index counter starts past every index the file named, a long way
-past when no counter in it could be read (a skipped index costs nothing). No build reads a `.unreadable-` copy where it stands, so no sentence promises that
-a version can: the copy can be mended by hand, or put back under the file's name while Orivon is closed. Bytes that are no JSON at all are copied and the
+cannot do it (its list offers no button), a press half made is dropped when the person leaves the list, and the rules page asks a question whose button takes two
+presses. The file then moves to its copy (or takes the place of an identical one), the store starts empty, the Payments view and the rules page list the copies,
+and the refund index counter is on disk the moment the file is set aside or goes away, starting past every index the file named and a long way past when no
+counter in it could be read, or when the file was never read (a skipped index costs nothing). No build reads a `.unreadable-` or `.corrupt` copy where it stands,
+so no sentence promises that a version can: the copy can be mended by hand, or put back under the file's name while Orivon is closed, after the file there now is
+has been renamed aside, both kept. A file blocked and neither readable nor copyable stays blocked for the run, also once mended (`isStoredFileBlocked`). A
+file blocked says so once in a report note, `blocked` while it stays and `set-aside` after the person's choice (area payments, file `rules.json`). Bytes that are no JSON at all are copied and the
 copy is read back before the store goes on with none (report notes `swaps-set-aside`, `in-progress-set-aside`, `rules-set-aside`); if the copy cannot be
 made, the file is left as it is. A file that can be neither read nor copied is left as it is, blocks writes, and says so; the swaps file is read again once a
 minute. A refund that waits on a swaps file it cannot read is not parked. A refund whose swap is not in a file that reads waits and names the copy of the file
-when one is kept, and otherwise is shown as a swap this build cannot find, with nothing to ask again. A refund key index a swap spent is never handed out
-again, whatever the file says.
+when one is kept, and otherwise is shown as a swap this build cannot find, with nothing to ask again; a leg already broadcast or confirming whose swap record went
+with a set-aside file is told as that, and names the copy. A refund key index a swap spent is never handed out again, whatever the file says.
 
 A rule that is not read is not off. The rules store adds one opaque rule (kind `unread`) after the rules of a payment type that keeps one it cannot read or a
 member of that type that holds no list, and to every type while the rules file is blocked (a file of another version or shape, past the size, writing a member
