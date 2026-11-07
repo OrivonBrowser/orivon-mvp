@@ -115,6 +115,18 @@ describe('routing.open', () => {
     expect(showApp).toHaveBeenCalledWith(TORRENT, tab)
   })
 
+  it('delivers nothing when a bitcoin: link carries a control or bidirectional character in its label or message', async () => {
+    const { routing, queue, showApp } = setup()
+    const address = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'
+    for (const query of ['message=Refund%20%E2%80%AE0001', 'label=Orivon%0AVerified', 'message=a%00b']) routing.open(TORRENT, `bitcoin:${address}?amount=0.001&${query}`, fakeTab())
+    await settle()
+    expect(queue.pending(TORRENT)).toBe(0)
+    expect(showApp).not.toHaveBeenCalled()
+    routing.open(TORRENT, `bitcoin:${address}?amount=0.001&message=Refund`, fakeTab())
+    await settle()
+    expect(queue.pending(TORRENT)).toBe(1)
+  })
+
   it('delivers nothing to an app that may not take it: undeclared, ungranted, or a malformed link', async () => {
     const { routing, queue, showApp } = setup([{ ...TORRENT_APP, manifest: manifestOf('Torrents', ['bitcoin']) }])
     routing.open(TORRENT, MAGNET, fakeTab())

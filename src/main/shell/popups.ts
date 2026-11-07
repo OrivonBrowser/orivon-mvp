@@ -8,7 +8,7 @@ import type { HandlerDetails, LoadURLOptions, WebContents, WebPreferences, Windo
 import { localFileKey, originFromUrl } from '../../broker/policy/origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { sanitizeDirectUrl } from '../browsing/omnibox.js'
-import { askableScheme } from '../sessions/external-links.js'
+import { readableScheme } from '../sessions/external-links.js'
 import type { Leave } from '../route/leave-decision.js'
 import { sessionRoutesLike } from '../route/site-routes.js'
 import { isTemporaryRoutePartition } from '../route/temporary-routes.js'
@@ -318,7 +318,7 @@ export function windowOpenHandler (
     if (host.popupBlocked?.(details, from) === true) return { action: 'deny' }
     if (byPerson) host.spendInput?.()
     // A mailto: or magnet: address has no page to load: a tab would stay blank and nothing would ask the person, as a click on a link to it does.
-    if (askableScheme(details.url) !== null) {
+    if (readableScheme(details.url) !== null) {
       host.openExternal?.(details.url)
       return { action: 'deny' }
     }

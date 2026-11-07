@@ -2,6 +2,7 @@
 // `askQuestion`, the view the panel is drawn from, and the cleaning every
 // string passes through on the way. No `electron` import, so it is unit
 // tested without a window and survives an engine change.
+import { spellHidden, TORN_SPELLING } from '../../../standards/decoders/hidden-characters.js'
 import { readIntegrationMark } from '../../../trust/integration-mark.js'
 import { readLook } from '../../../trust/provider-look.js'
 import type { RiskLevel } from '../../consent/risk-scale.js'
@@ -142,30 +143,51 @@ const MAX_ICON = 87_500
 const MAX_PAGE_MESSAGE = 1000
 const MAX_PAGE_LINES = 12
 
+/** Line ends unified, a tab drawn as a space and every character that draws as nothing or as a blank spelled as `\u{...}`; line breaks stay. */
+function strip (text: string): string {
+  return text.replace(/\r\n?/gu, '\n').split('\n').map((line) => spellHidden(line.replace(/\t/gu, ' '))).join('\n')
+}
+
 /** Bidirectional controls: they reorder what is drawn around them, so a page could make its text read as another's. */
-const BIDI = /[؜‎‏‪-‮⁦-⁩]/gu
+const BIDI = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu
 const CONTROLS = /\p{Cc}/gu
 
-/** Line ends unified, bidi marks and every control but newline and tab removed. */
-function strip (text: string): string {
+/** A page's own words: line ends unified, the bidirectional controls and every control but newline and tab removed, and nothing spelled, so the page's characters (an emoji's selector, a joiner) reach the person as it wrote them. */
+function pageWords (text: string): string {
   return text.replace(/\r\n?/gu, '\n').replace(BIDI, '').replace(CONTROLS, (char) => char === '\n' || char === '\t' ? char : '')
+}
+
+/**
+ * The text of a box the person edits and the page gets back (a page's `prompt()` default), not text they read to decide: the page's own words,
+ * so pressing OK hands the page its own characters and not their escapes. Cut to `max` characters on a whole character.
+ */
+export function cleanInput (text: string, max: number): string {
+  const kept = pageWords(text)
+  const chars = [...kept]
+  return chars.length <= max ? kept : chars.slice(0, max).join('')
 }
 
 function cut (text: string, max: number): string {
   const chars = [...text]
-  return chars.length <= max ? text : `${chars.slice(0, max - 3).join('')}...`
+  return chars.length <= max ? text : `${chars.slice(0, max - 3).join('').replace(TORN_SPELLING, '')}...`
 }
 
-/** Text a caller wrote: controls and bidi marks gone, length capped; line breaks stay. */
+/** Text a caller wrote: hidden characters spelled, length capped; line breaks stay. */
 export function cleanText (text: string, max: number): string {
   return cut(strip(text), max)
 }
 
-/** Text a page wrote: cleaned as `cleanText`, and also capped in lines, so a page cannot push the buttons off the panel. */
+/**
+ * The text of a page's own `alert()`, `confirm()` or `prompt()`: the page's words (`pageWords`), capped in length and in lines so a page cannot push
+ * the buttons off the panel. It is not a record of a decision, and a joiner or a selector is part of how ordinary words are written, so nothing is
+ * spelled here; the text the browser writes about a grant, an install, a link or a payment is spelled by `cleanText`.
+ */
 export function sanitizePageText (text: string, maxLength = MAX_PAGE_MESSAGE, maxLines = MAX_PAGE_LINES): string {
-  const lines = strip(text).split('\n')
+  const lines = pageWords(text).split('\n')
   const kept = lines.length > maxLines ? [...lines.slice(0, maxLines - 1), '...'] : lines
-  return cut(kept.join('\n'), maxLength)
+  const joined = kept.join('\n')
+  const chars = [...joined]
+  return chars.length <= maxLength ? joined : `${chars.slice(0, maxLength - 3).join('')}...`
 }
 
 export const isPageKind = (kind: QuestionKind): boolean => kind.startsWith('page-')
@@ -270,7 +292,7 @@ export function normaliseSpec (spec: QuestionSpec): QuestionSpec {
     ...(whenRisky.length === 0 ? {} : { doublePressWhenRisky: whenRisky }),
     ...(spec.doublePressNote === undefined || doublePress.length === 0 ? {} : { doublePressNote: cleanText(spec.doublePressNote, MAX_NOTE) }),
     focus: wanted === 'dialog' || inRange(wanted, buttons.length) ? wanted : 'dialog',
-    ...(spec.input === undefined ? {} : { input: { initial: cleanText(spec.input.initial, MAX_INPUT) } }),
+    ...(spec.input === undefined ? {} : { input: { initial: cleanInput(spec.input.initial, MAX_INPUT) } }),
     ...(spec.checkboxLabel === undefined ? {} : { checkboxLabel: cleanText(spec.checkboxLabel, MAX_LABEL) }),
     ...(spec.choices === undefined ? {} : { choices: cleanChoices(spec.choices) }),
     ...(spec.choicesNote === undefined ? {} : { choicesNote: cleanText(spec.choicesNote, MAX_MESSAGE) }),

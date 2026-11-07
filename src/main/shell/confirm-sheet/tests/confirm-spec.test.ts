@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { providerNameShown, QUALIFIER } from '../../../../trust/provider-name.js'
 import { cleanConfirmSpec, cleanLine, cleanPanelName, MAX_ROW_VALUE, MAX_ROWS, needsTwoPresses, viewOf, type ConfirmSpec } from '../confirm-spec.js'
 import { MAX_EARLIER_LENGTH } from '../payment-body.js'
 
@@ -19,6 +20,24 @@ const SPEC: ConfirmSpec = {
   risk: 'high',
   body: { kind: 'shell' }
 }
+
+describe('the provider of an asker that names itself like the browser', () => {
+  const CLAIMING_NAMES: ReadonlyArray<readonly [string, string]> = [
+    ['seven Braille blanks', `Orivon${'\u2800'.repeat(7)}`],
+    ['seven variation selectors', `Orivon${'\ufe0f'.repeat(7)}`],
+    ['forty supplement selectors', `Orivon${'\u{e0100}'.repeat(40)}`],
+    ['a plain name of seventy characters', `Orivon${'x'.repeat(64)}`]
+  ]
+
+  it.each(CLAIMING_NAMES)('keeps the qualifier whole after %s', (_what, name) => {
+    const provider = providerNameShown(name, [])
+    const cleaned = cleanConfirmSpec({ ...SPEC, asker: { kind: 'site', origin: 'https://a.eth', scoreLevel: 4, provider }, operationScore: { level: 3, provider } })
+    const asker = cleaned.asker
+    expect(asker.kind === 'site' ? asker.provider : undefined).toBe(provider)
+    expect(provider.endsWith(QUALIFIER)).toBe(true)
+    expect(cleaned.operationScore).toEqual({ level: 3, provider })
+  })
+})
 
 describe('the asker\'s look', () => {
   const style = { id: 'audited', label: 'Audited', tone: '#2563eb', ink: { light: '#1e3a8a', dark: '#bfdbfe' }, icon: undefined, note: undefined }

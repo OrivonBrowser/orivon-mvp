@@ -7335,3 +7335,30 @@ PT-DN-02-1  A resolver for a known namespace is installed while the browser runs
   Evidence:  A screenshot of the page at steps 1, 3, 4 and 6 on each system, and the log's line "namespaces routed at launch" after step 1
   Status:    open
 ````
+### IXF-22b What a person reads of something signed spells blank-drawing characters everywhere, with one definition
+
+````
+PT-IXF-22b-1  A payment request whose reference is padded with a character that draws as blank space is refused, a plain one and one with an emoji are shown, on Windows and macOS
+  Added:     2026-11-07, IXF-22b, branch wip/int-IXF-22b
+  Check:     That a page's orivon.pay whose reference ends in a character that draws as blank space or joins or reorders text (the Braille blank, the Hangul filler, a zero-width joiner, a left-to-right mark) is refused before any question or sheet opens, with the page told the request is invalid, that the same request with a plain reference opens the payment sheet with the reference in the "The page says" row, and that a reference with an emoji and its variation selector ("Coffee" and a coffee cup) opens the sheet too, with the selector spelled out in the row.
+  Why here:  The refusal and the sheet are checked by unit tests and by a scripted run; only a real window on each system shows that no question or sheet flashes up for the padded request, that the plain one is not refused by mistake, and how the system's fonts draw the cup beside the spelled selector.
+  Setup:     A real build of this branch on a Windows and a macOS computer with a fresh profile; a file pay.html served at http://localhost:8123 by any static server (for example npx serve -l 8123 in its folder), a Web3site or app page with six buttons, each calling orivon.pay with an amount of 5.00 USD, a Bitcoin address of your own as the only accept, and as reference "order-1042" followed by U+2800, U+3164, U+200D or U+200E (one character per button) for the first four, plain "order-1042" for the fifth, and "Coffee " followed by U+2615 and U+FE0F for the sixth, and showing the rejection code in the page.
+  Steps:     1. Open http://localhost:8123/pay.html. 2. Press each of the first four buttons in turn and read the page's answer. 3. Press the fifth button, allow the site to ask if it is asked, and read the sheet. 4. Press Reject. 5. Press the sixth button and read the sheet. 6. Press Reject.
+  Expected:  Step 2: for each button the page answers at once with the code for an invalid request, and no question or sheet opens. Step 3: the payment sheet opens and its "The page says" row reads order-1042. Step 4: the page's request fails with the code for a refusal and nothing is paid. Step 5: the payment sheet opens and its "The page says" row reads Coffee, the cup and then \u{fe0f} written out. Step 6: the page's request fails with the code for a refusal and nothing is paid.
+  Failure:   A sheet that opens for a padded reference (what it would show for the blank is not what the page sent), a plain reference that is refused, or an emoji reference that is refused or whose row shows the selector as nothing.
+  Evidence:  The page's answer after each of the first four buttons and a screenshot of the sheet at steps 3 and 5, on each system
+  Status:    open
+````
+
+````
+PT-IXF-22b-2  An extension's name in its permission question shows blank-drawing characters spelled out, on Windows and macOS
+  Added:     2026-11-07, IXF-22b, branch wip/int-IXF-22b
+  Check:     That the question an extension asks before it may hold more permissions names the extension with each character that draws as blank space or reorders text written as its escape, instead of a space or nothing, and that a name made of such characters cannot push the words of the question out of reach.
+  Why here:  How a system's fonts and text shaper draw these characters is only known in a real window, and the question is drawn by the browser's own sheet, not by a page.
+  Setup:     A real build of this branch on a Windows and a macOS computer with a fresh profile; an unpacked extension folder with a manifest of version 3 whose name is "Free⠀ㅤ‮Tabs" (written as JSON escapes), optional_permissions ["history"], and a popup with one button whose click calls chrome.permissions.request({ permissions: ["history"] }). Load it from the extensions page with developer mode on.
+  Steps:     1. Open the extension's popup from the toolbar and press the button. 2. Read the question that opens: the name of the extension and the permission asked. 3. Press Don't allow.
+  Expected:  Step 2: the name reads Free\u{2800}\u{3164}\u{202e}Tabs, character for character, and the question names the history permission after it, with no empty gap and no text drawn backwards. Step 3: the request answers false and nothing is granted.
+  Failure:   A name that reads FreeTabs or Free Tabs (the characters were dropped or hidden), a gap where they were, or words of the question drawn in reverse.
+  Evidence:  A screenshot of the question at step 2 on each system
+  Status:    open
+````

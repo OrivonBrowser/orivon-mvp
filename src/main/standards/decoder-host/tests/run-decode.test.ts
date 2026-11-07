@@ -37,13 +37,13 @@ describe('runDecode', () => {
     expect(await runDecode(job(decoderModule({ rawOutput: [0, 0, 0, 0] })))).toEqual({ ok: false, reason: 'invalid' })
   })
 
-  it('cleans the output: controls and bidirectional marks go, and it is cut to 8 lines of 200 characters', async () => {
+  it('cleans the output: controls and bidirectional marks are spelled, and it is cut to 8 lines of 200 characters as drawn, each ending in a mark', async () => {
     const lines = Array.from({ length: 12 }, (_unused, index) => `line ${String(index)}\u202e\u0007${'x'.repeat(300)}`)
     const answer = await runDecode(job(decoderModule({ facts: lines.join('\n') })))
     expect(answer.ok).toBe(true)
     if (!answer.ok) return
     expect(answer.lines).toHaveLength(8)
-    expect(answer.lines[0]).toMatch(/^line 0x+$/)
+    expect(answer.lines[0]).toMatch(/^line 0\\u\{202e\}\\u\{7\}x+\.\.\.$/)
     expect(answer.lines.every((line) => Array.from(line).length === 200)).toBe(true)
   })
 })
