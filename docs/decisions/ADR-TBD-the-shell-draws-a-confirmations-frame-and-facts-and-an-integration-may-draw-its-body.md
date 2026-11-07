@@ -16,8 +16,9 @@ question panel. The sheet has three parts, and who draws each is part of the dec
    the risk word, and the two buttons.
 2. **The facts strip, drawn by the shell from a decoder's output:** a headline, labelled rows and chips. The
    decoder reads the request; the request never supplies the strip. Every string is cleaned in main like page
-   text under ADR-0052 (line breaks become spaces; control, format and bidirectional characters are removed;
-   runs of spaces and combining marks shrink; length is capped). A row whose label is not one the shell knows,
+   text under ADR-0052 (line breaks become spaces; every character that draws as nothing or as a blank (control,
+   format and bidirectional marks, variation selectors, Hangul fillers, the Braille blank) is spelled as
+   \u{...}, never removed; runs of spaces and combining marks shrink; length is capped). A row whose label is not one the shell knows,
    a repeated label, and a value the decoder marked as taken from the request are drawn in a **payload style**
    that no shell row has, under the caption "From the request", so a message that reads "Low risk" is a
    payload row and not the risk. A request with no known risk reads as severe.

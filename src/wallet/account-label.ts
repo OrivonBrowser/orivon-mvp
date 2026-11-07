@@ -2,7 +2,7 @@
 // A label is self-asserted, so it is shown stripped of control, format and bidirectional characters, bounded, without the brackets a
 // line of the browser's adds its own, and never as a name the browser keeps for itself ("this computer", the built-in's `Main account`).
 
-import { HIDDEN_CHARACTERS } from './hidden-characters.js'
+import { HIDDEN_CHARACTERS } from '../standards/decoders/hidden-characters.js'
 
 export const MAX_LABEL_CHARS = 40
 export const FALLBACK_LABEL = 'Account'

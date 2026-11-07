@@ -4,6 +4,7 @@
 // either. A WebAssembly decoder is never run here: it answers 'unavailable',
 // and decoder-runner.ts sends it to the decoder host.
 
+import { hasHidden } from '../../standards/decoders/hidden-characters.js'
 import type { DecoderSpec } from '../../standards/module-format.js'
 import type { BuiltinDecoder } from '../../standards/decoders/types.js'
 import { decodeIpfsStore } from '../../standards/decoders/ipfs-store.js'
@@ -22,12 +23,11 @@ export interface BuiltinDecoders {
   register (id: string, decoder: BuiltinDecoder, maxFacts?: number): void
   has (id: string): boolean
   ids (): readonly string[]
-  /** The facts `payload` states under decoder `id`. */
+  /** The facts `payload` states under decoder `id`, or invalid for a line that is empty, too long or holds a character that draws as nothing or as a blank: a decoder spells those out. */
   decode (id: string, payload: Uint8Array): DecodeOutcome
 }
 
 const ID = /^[a-z][a-z0-9-]{0,63}$/
-const UNSAFE_FACTS = /[\p{Cc}\p{Cf}\u2028\u2029]/u
 const MAX_PAYLOAD_BYTES = 262_144
 /** The longest line a built-in decoder may answer unless its registration names another. */
 const MAX_FACTS_LENGTH = 500
@@ -55,7 +55,7 @@ export function createBuiltinDecoders (): BuiltinDecoders {
       } catch {
         return { ok: false, reason: 'invalid' }
       }
-      if (typeof facts !== 'string' || facts.length === 0 || facts.length > maxFacts || UNSAFE_FACTS.test(facts)) {
+      if (typeof facts !== 'string' || facts.length === 0 || facts.length > maxFacts || hasHidden(facts)) {
         return { ok: false, reason: 'invalid' }
       }
       return { ok: true, facts }

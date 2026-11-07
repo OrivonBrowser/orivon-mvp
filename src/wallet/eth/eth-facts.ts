@@ -2,7 +2,7 @@
 // decoder returns. Every piece of text that came from the payload goes through `visible` or `quoted`: a request can
 // carry line breaks, right-to-left overrides and lines that read like the browser's own, and none of that may reach the
 // screen as anything but visible characters.
-import { HIDDEN_CHARACTERS } from '../hidden-characters.js'
+import { clipDrawn, spellHidden, spellQuoted } from '../../standards/decoders/hidden-characters.js'
 import { MAX_MESSAGE_BYTES } from '../sign-payloads/eth.js'
 
 export interface FactRow {
@@ -55,13 +55,10 @@ export const MAX_DRAWN = MAX_MESSAGE_BYTES * 5
  */
 export const MAX_SIGN_IN_LINE = MAX_DRAWN + 10_000
 
-const UNSAFE = new RegExp(`[${HIDDEN_CHARACTERS}]`, 'gu')
 const SEPARATOR = ' | '
 
-/** `text` with every character that draws as nothing or as a blank (`HIDDEN_CHARACTERS`) spelled out as \u{...}, so it shows as what it is. */
-export function visible (text: string): string {
-  return text.replace(UNSAFE, (char) => `\\u{${(char.codePointAt(0) ?? 0).toString(16)}}`)
-}
+/** `text` with every character that draws as nothing or as a blank spelled out as \u{...}, so it shows as what it is. */
+export const visible = spellHidden
 
 /**
  * The start of `text` as visible characters, stopping before the visible output would pass `max` characters: a control
@@ -69,13 +66,8 @@ export function visible (text: string): string {
  * With `escape`, a backslash and a double quote are written with a backslash first.
  */
 export function clip (text: string, max: number, escape = false): { text: string, cut: boolean } {
-  let out = ''
-  for (const char of text) {
-    const piece = escape && (char === '\\' || char === '"') ? `\\${char}` : visible(char)
-    if (out.length + piece.length > max) return { text: `${out}...`, cut: true }
-    out += piece
-  }
-  return { text: out, cut: false }
+  const { text: start, cut } = clipDrawn(text, max, escape ? spellQuoted : spellHidden)
+  return { text: cut ? `${start}...` : start, cut }
 }
 
 /** At most `max` visible characters of `text`, with an ellipsis where it was cut. */
