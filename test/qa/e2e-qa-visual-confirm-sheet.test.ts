@@ -6,6 +6,7 @@
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 import { afterAll, expect, it } from 'vitest'
 import type { ConfirmSpec } from '../../src/main/shell/confirm-sheet/confirm-spec.js'
+import { runCommand } from '../support/auth-support.js'
 import { askConfirm, finishConfirm, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import type { Page } from 'playwright'
 import { closeElectron, assertNoElectronSurvivors } from '../support/launch-electron.mjs'
@@ -363,11 +364,14 @@ interface QualifierReach {
 
 /**
  * Where the words a provider's qualifier is written in (`(as it names itself)`) are drawn in `page`, wherever it is a panel's badge or a sheet's asker:
- * a person must be able to read them whole, so each occurrence has one line box and lies inside the view and inside every ancestor that hides overflow.
+ * a person must be able to read them whole, so each occurrence has one line box and lies inside the view, inside the card (`card`, the box a person sees
+ * as the question or the sheet, which does not hide what runs past it) and inside every ancestor that hides overflow.
  */
-async function qualifierReach (page: Page, words: string): Promise<QualifierReach> {
-  return await page.evaluate((qualifier) => {
+async function qualifierReach (page: Page, words: string, card: string): Promise<QualifierReach> {
+  return await page.evaluate(({ qualifier, cardSelector }) => {
     const problems: string[] = []
+    const cardBox = document.querySelector(cardSelector)?.getBoundingClientRect()
+    if (cardBox === undefined) problems.push(`no ${cardSelector} to hold the qualifier`)
     let found = 0
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
     for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
@@ -382,6 +386,7 @@ async function qualifierReach (page: Page, words: string): Promise<QualifierReac
         const first = rects[0]
         if (first === undefined || rects.length !== 1) { problems.push(`${where} is drawn on ${String(rects.length)} lines`); continue }
         if (first.left < -0.5 || first.right > window.innerWidth + 0.5) problems.push(`${where} spans ${first.left.toFixed(0)}-${first.right.toFixed(0)} in a view ${String(window.innerWidth)} wide`)
+        if (cardBox !== undefined && (first.left < cardBox.left - 0.5 || first.right > cardBox.right + 0.5)) problems.push(`${where} spans ${first.left.toFixed(0)}-${first.right.toFixed(0)}, past the ${cardSelector} card at ${cardBox.left.toFixed(0)}-${cardBox.right.toFixed(0)}`)
         for (let el = node.parentElement; el !== null; el = el.parentElement) {
           const style = getComputedStyle(el)
           if (style.overflowX === 'visible' && style.overflowY === 'visible') continue
@@ -391,12 +396,16 @@ async function qualifierReach (page: Page, words: string): Promise<QualifierReac
       }
     }
     return { found, whole: problems.length === 0, detail: problems.length === 0 ? `${String(found)} drawn whole` : problems.join('; ') }
-  }, words)
+  }, { qualifier: words, cardSelector: card })
 }
 
 /** A provider that names itself like the browser, with a name as long as a qualified name may be and drawn in a bar that is wider than the letters around it. */
 const WIDE_PROVIDER = providerNameShown(`Orivon ${'―'.repeat(32)}`, [])
 const QUALIFIER_WORDS = QUALIFIER.trim()
+/** The narrowest window the shell keeps, and a window wide enough for the side panel that leaves the page area 480 px (the panel is 360 px). */
+const SMALLEST_WINDOW = 500
+const WINDOW_WITH_PANEL = 840
+const PAGE_AREA_WITH_PANEL = 480
 
 for (const scheme of SCHEMES) {
   it(`a provider that names itself like the browser keeps its qualifier whole in the question and in the confirmation sheet, however wide its name draws (${scheme})`, async () => {
@@ -413,7 +422,7 @@ for (const scheme of SCHEMES) {
         await panel.waitForSelector('.q:not(.arming)')
         const said = await readQuestion(panel)
         check('the badge names the level and the provider with its qualifier', said.badge === `L4 · ${WIDE_PROVIDER}`, said.badge)
-        const reach = await qualifierReach(panel, QUALIFIER_WORDS)
+        const reach = await qualifierReach(panel, QUALIFIER_WORDS, '.q')
         check('the qualifier is drawn once, whole, inside the panel', reach.found === 1 && reach.whole, reach.detail)
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
@@ -427,15 +436,15 @@ for (const scheme of SCHEMES) {
         await answerQuestion(app, 'Not now')
         check('the question is answered and gone', await waitFor(async () => await questionGone(app)))
 
-        // In a window too narrow for the panel's usual width the card is as wide as the window leaves it, and the qualifier is still read whole.
-        await app.evaluate(({ BaseWindow }) => { BaseWindow.getAllWindows()[0]?.setSize(480, 800) })
+        // In the smallest window the shell keeps, the card is as wide as the window leaves it, and the qualifier is still read whole.
+        await prepareWindow(app, { width: SMALLEST_WINDOW, height: 800 })
         await askDevQuestion(app, { kind: 'consent', origin: 'https://bisq.eth', badge: { level: 4, by: WIDE_PROVIDER }, message: 'bisq.eth wants to read your Ethereum balances', buttons: ['Not now', 'Allow'], cancelId: 0 })
         const narrow = await waitQuestion(app)
         await narrow.waitForSelector('.q:not(.arming)')
-        const narrowReach = await qualifierReach(narrow, QUALIFIER_WORDS)
+        const narrowReach = await qualifierReach(narrow, QUALIFIER_WORDS, '.q')
         const narrowFit = await panelFits(narrow)
-        check('in a window 480 px wide the qualifier is drawn whole inside the panel and the card sits inside its view', narrowReach.found === 1 && narrowReach.whole && narrowFit.fits, `${narrowReach.detail}; ${narrowFit.detail}`)
-        check('in a window 480 px wide the origin keeps a line of its own words', await narrow.evaluate(() => { const origin = document.querySelector('.q-origin') as HTMLElement; return origin.getBoundingClientRect().width >= 100 && origin.getBoundingClientRect().height < 40 }))
+        check('in the smallest window the qualifier is drawn whole inside the card and the card sits inside its view', narrowReach.found === 1 && narrowReach.whole && narrowFit.fits, `${narrowReach.detail}; ${narrowFit.detail}`)
+        check('in the smallest window the origin keeps a line of its own words', await narrow.evaluate(() => { const origin = document.querySelector('.q-origin') as HTMLElement; return origin.getBoundingClientRect().width >= 100 && origin.getBoundingClientRect().height < 40 }))
         await answerQuestion(app, 'Not now')
         check('the narrow question is answered and gone', await waitFor(async () => await questionGone(app)))
         await prepareWindow(app)
@@ -447,11 +456,11 @@ for (const scheme of SCHEMES) {
         })
         const sheet = await waitConfirm(app)
         check('the sheet and its wash are on screen', await waitFor(async () => await popoverShown(app, 'overlay=confirm-cover')) && (await readConfirm(sheet)).headline.length > 0)
-        const sheetReach = await qualifierReach(sheet, QUALIFIER_WORDS)
+        const sheetReach = await qualifierReach(sheet, QUALIFIER_WORDS, '.cs')
         check('the qualifier is drawn whole inside the sheet, beside the asker and beside the operation', sheetReach.found === 2 && sheetReach.whole, sheetReach.detail)
         await prepareWindow(app)
         checkState(check, await captureState(app, `confirm-sheet-long-provider-name-${scheme}`, {
-          expected: `The page "Bisq exchange" dimmed under a translucent wash that stops at the address bar and the tab strip. On it, one sheet centred in the tab area, ${card}. Header on the left: a round grey letter mark "B" and the bold origin "https://bisq.eth" on one line, readable and not squeezed into a column; under it a small green shield outline with the bold badge words wrapped beside it over two lines, "L4 · Orivon" followed by a line of long horizontal bars, then "(as it names itself)" whole on the second line; under that "asks you to sign a message". At the right of the header, right-aligned in grey bold, the operation line wrapped over three lines: "Operation L4 (Orivon", a line of long horizontal bars, then "(as it names itself))" at the right edge. Under the header the framed facts strip with a dark stripe on its left edge: the bold headline "Sign a message" with a grey pill "Low risk", a plain row "From  Main account" and a dashed box "From the request" with the monospace row "Message  Log in to Bisq at 14:02". Then the "Details" block ("Asked by  https://bisq.eth", "Through  SIGN_MESSAGE") and the footer with the small grey line "Only Reject and Confirm here answer" and two buttons at the right, an outlined "Reject" and an accent-coloured "Sign". Nothing overlaps, nothing is cut off and no button is greyed.`,
+          expected: `The page "Bisq exchange" dimmed under a translucent wash that stops at the address bar and the tab strip. On it, one sheet centred in the tab area, ${card}. Header on the left: a round grey letter mark "B" and the bold origin "https://bisq.eth" on one line, readable and not squeezed into a column; under it a small green shield outline with the bold badge words wrapped beside it over two lines, "L4 · Orivon" followed by a line of long horizontal bars, then "(as it names itself)" whole on the second line; under that "asks you to sign a message". At the right of the header, right-aligned in grey bold, the operation line wrapped over four lines: "Operation L4 (Orivon", two lines of long horizontal bars, then "(as it names itself))" at the right edge. Under the header the framed facts strip with a dark stripe on its left edge: the bold headline "Sign a message" with a grey pill "Low risk", a plain row "From  Main account" and a dashed box "From the request" with the monospace row "Message  Log in to Bisq at 14:02". Then the "Details" block ("Asked by  https://bisq.eth", "Through  SIGN_MESSAGE") and the footer with the small grey line "Only Reject and Confirm here answer" and two buttons at the right, an outlined "Reject" and an accent-coloured "Sign". Nothing overlaps, nothing is cut off and no button is greyed.`,
           action: 'Put a confirmation to the page whose asker and operation are judged by a provider that names itself Orivon followed by thirty-two long bars, then waited out the sheet\'s guard.',
           audit: { pages: [sheet], verticalScroll: 'forbid' },
           ignore: [FIXTURE_ADDRESS]
@@ -459,18 +468,34 @@ for (const scheme of SCHEMES) {
         await finishConfirm(app, n)
         check('the sheet and its wash are gone', await waitFor(async () => !(await popoverShown(app, 'overlay=confirm-sheet')) && !(await popoverShown(app, 'overlay=confirm-cover'))))
 
-        await app.evaluate(({ BaseWindow }) => { BaseWindow.getAllWindows()[0]?.setSize(560, 800) })
-        const again = await askConfirm(app, {
-          ...NEUTRAL,
-          asker: { kind: 'site', origin: 'https://bisq.eth', scoreLevel: 4, provider: WIDE_PROVIDER },
-          operationScore: { level: 4, provider: WIDE_PROVIDER }
-        })
-        const narrowSheet = await waitConfirm(app)
-        const narrowSheetReach = await qualifierReach(narrowSheet, QUALIFIER_WORDS)
-        check('in a window 560 px wide the qualifier is drawn whole, beside the asker and beside the operation', narrowSheetReach.found === 2 && narrowSheetReach.whole, narrowSheetReach.detail)
-        check('in a window 560 px wide the origin keeps a line of its own words', await narrowSheet.evaluate(() => { const origin = document.querySelector('.cs-origin') as HTMLElement; return origin.getBoundingClientRect().width >= 100 && origin.getBoundingClientRect().height < 40 }))
-        await finishConfirm(app, again)
-        check('the narrow sheet and its wash are gone', await waitFor(async () => !(await popoverShown(app, 'overlay=confirm-sheet')) && !(await popoverShown(app, 'overlay=confirm-cover'))))
+        // The sheet narrows with the window, and the side panel takes 360 px of the page area: the qualifier of the asker and of the operation stays whole inside the card in both.
+        for (const { what, width, panel } of [
+          { what: `the smallest window (${String(SMALLEST_WINDOW)} px)`, width: SMALLEST_WINDOW, panel: false },
+          { what: `a window with the side panel open (${String(PAGE_AREA_WITH_PANEL)} px of page area)`, width: WINDOW_WITH_PANEL, panel: true }
+        ]) {
+          await prepareWindow(app, { width, height: 800 })
+          if (panel) {
+            await runCommand(chrome, 'sidePanel.toggle')
+            check('the side panel is open', await waitFor(async () => await popoverShown(app, 'overlay=side-panel')))
+          }
+          const again = await askConfirm(app, {
+            ...NEUTRAL,
+            asker: { kind: 'site', origin: 'https://bisq.eth', scoreLevel: 4, provider: WIDE_PROVIDER },
+            operationScore: { level: 4, provider: WIDE_PROVIDER }
+          })
+          const narrowSheet = await waitConfirm(app)
+          const narrowSheetReach = await qualifierReach(narrowSheet, QUALIFIER_WORDS, '.cs')
+          check(`in ${what} the qualifier is drawn whole inside the sheet, beside the asker and beside the operation`, narrowSheetReach.found === 2 && narrowSheetReach.whole, narrowSheetReach.detail)
+          const sheetWidth = await narrowSheet.evaluate(() => Math.round((document.querySelector('.cs') as HTMLElement).getBoundingClientRect().width))
+          check(`in ${what} the sheet is as wide as the area leaves it`, sheetWidth <= (panel ? PAGE_AREA_WITH_PANEL : SMALLEST_WINDOW), String(sheetWidth))
+          check(`in ${what} the origin keeps a line of its own words`, await narrowSheet.evaluate(() => { const origin = document.querySelector('.cs-origin') as HTMLElement; return origin.getBoundingClientRect().width >= 100 && origin.getBoundingClientRect().height < 40 }))
+          await finishConfirm(app, again)
+          check(`the sheet and its wash are gone in ${what}`, await waitFor(async () => !(await popoverShown(app, 'overlay=confirm-sheet')) && !(await popoverShown(app, 'overlay=confirm-cover'))))
+          if (panel) {
+            await runCommand(chrome, 'sidePanel.toggle')
+            check('the side panel is closed again', await waitFor(async () => !(await popoverShown(app, 'overlay=side-panel'))))
+          }
+        }
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
     } finally {

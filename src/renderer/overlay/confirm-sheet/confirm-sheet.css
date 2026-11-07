@@ -130,7 +130,8 @@ body[data-overlay='confirm-sheet'] .cs-strip .btn-row { margin: 0; justify-conte
 body[data-overlay='confirm-sheet'] .cs-strip.arming .btn { opacity: 0.6; }
 
 /* A payment: the rule on the right of the head, the routes ranked, a dimmed row for a rule it breaks, the steps of a row opened under it. */
-body[data-overlay='confirm-sheet'] .cs-head-side { flex: 0 1 45%; min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+/* The side column never shrinks below what cannot break in it, the qualifier of the operation's provider, so it has no `min-width: 0`: the main column gives way to it. */
+body[data-overlay='confirm-sheet'] .cs-head-side { flex: 0 1 45%; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
 body[data-overlay='confirm-sheet'] .cs-head-side p { margin: 0; }
 body[data-overlay='confirm-sheet'] .cs-rule { font-size: 12.5px; color: var(--wink-dim); overflow-wrap: anywhere; }
 body[data-overlay='confirm-sheet'] .cs-step { font-size: 12.5px; font-weight: 600; color: var(--waccent-text); }

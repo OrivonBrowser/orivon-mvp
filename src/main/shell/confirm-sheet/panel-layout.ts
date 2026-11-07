@@ -56,26 +56,48 @@ const PAYLOAD_CHROME = 36
 
 const linesOf = (text: string, perLine: number): number => Math.max(1, Math.ceil([...text].length / perLine))
 
-// The asker's score badge sits beside the origin while they fit the room the head's main column has, and takes lines of its own when they do
-// not; the operation's score wraps in its column on the right. A line of either is estimated in pixels, high for the widest letters.
-const HEAD_MAIN_PX = 400
-const OP_COLUMN_PX = 320
-const ORIGIN_CHAR_PX = 9
-const SCORE_CHAR_PX = 8
-const SCORE_LINE = 17
-const BADGE_LEAD_CHARS = 5
+// The head is a row of two columns: the asker and what it asks on the left, the operation's score on the right. The left column is as wide as its
+// widest line wants and the right one has a basis of 45% of the head; when both do not fit, each gives way in proportion to its basis. So a wide
+// badge narrows the operation's column, and its score wraps in what is left. A width is estimated from the characters, in pixels measured on the
+// sheet's own styles; a character the dashes, symbols and wide scripts draw as an em counts as two.
+const HEAD_ROOM_PX = PANEL_SHEET_WIDTH - 2 * SIDE_PX - 16
+const SIDE_BASIS_PX = 0.45 * (PANEL_SHEET_WIDTH - 2 * SIDE_PX)
+const EM_FROM = 0x2000
+const ASKER_GAP_PX = 8
+const WHO_CHROME_PX = 28
+const ORIGIN_CHAR_PX = 7.8
+const BADGE_CHROME_PX = 40
+const BADGE_CHAR_PX = 6.3
+const ASKS_CHAR_PX = 7
+const ONBEHALF_CHAR_PX = 6.5
+const OP_CHAR_PX = 6.5
 const OP_LEAD_CHARS = 16
+const BADGE_LINE = 17
+const OP_LINE = 18
 
-/** The lines the asker's badge adds below the origin: none while it fits beside it. */
-function badgeLines (spec: ConfirmSpec): number {
-  if (spec.asker.kind !== 'site' || spec.asker.provider === undefined) return 0
-  const badgePx = ([...spec.asker.provider].length + BADGE_LEAD_CHARS) * SCORE_CHAR_PX
-  return [...spec.asker.origin].length * ORIGIN_CHAR_PX + badgePx <= HEAD_MAIN_PX ? 0 : Math.ceil(badgePx / HEAD_MAIN_PX)
+const unitsOf = (text: string): number => [...text].reduce((sum, char) => sum + ((char.codePointAt(0) ?? 0) >= EM_FROM ? 2 : 1), 0)
+
+/** How many lines of its own the asker's badge takes below the origin, and how many lines the operation's score wraps over in its column. */
+export interface HeadLines {
+  readonly badge: number
+  readonly operation: number
 }
 
-/** The lines of the operation's score, which wrap in a column on the right of the head. */
-const operationLines = (spec: ConfirmSpec): number =>
-  spec.operationScore === 'not rated' || spec.operationScore.provider === undefined ? 1 : Math.ceil(([...spec.operationScore.provider].length + OP_LEAD_CHARS) * SCORE_CHAR_PX / OP_COLUMN_PX)
+/** The lines of the head's two score parts, from the spec alone: the badge takes none while it fits beside the origin in the left column, and the operation's score wraps in the right column as the left one leaves it. */
+export function headLines (spec: ConfirmSpec): HeadLines {
+  const whoPx = WHO_CHROME_PX + ORIGIN_CHAR_PX * unitsOf(spec.asker.kind === 'site' ? spec.asker.origin : spec.asker.label)
+  const badgePx = spec.asker.kind === 'site' && spec.asker.provider !== undefined ? BADGE_CHROME_PX + BADGE_CHAR_PX * unitsOf(spec.asker.provider) : 0
+  const askerPx = badgePx === 0 ? whoPx : whoPx + ASKER_GAP_PX + badgePx
+  const wants = Math.max(askerPx, ASKS_CHAR_PX * unitsOf(`asks you to ${spec.verb}`), spec.onBehalfOf === undefined ? 0 : ONBEHALF_CHAR_PX * unitsOf(`for ${spec.onBehalfOf}`))
+  const kept = Math.min(1, HEAD_ROOM_PX / (wants + SIDE_BASIS_PX))
+  const mainPx = wants * kept
+  const sidePx = SIDE_BASIS_PX * kept
+  const provider = spec.operationScore === 'not rated' ? undefined : spec.operationScore.provider
+  return {
+    badge: badgePx === 0 || askerPx <= mainPx ? 0 : Math.ceil(badgePx / mainPx),
+    operation: provider === undefined ? 1 : Math.ceil((unitsOf(provider) + OP_LEAD_CHARS) * OP_CHAR_PX / sidePx)
+  }
+}
 
 const rowsHeight = (rows: ReadonlyArray<{ readonly label: string, readonly value: string }>, perLine: number): number =>
   rows.reduce((sum, row) => sum + linesOf(`${row.label} ${row.value}`, perLine) * ROW_LINE, 0) + Math.max(0, rows.length - 1) * ROW_GAP
@@ -84,9 +106,10 @@ const rowsHeight = (rows: ReadonlyArray<{ readonly label: string, readonly value
 export function topBand (spec: ConfirmSpec): number {
   if (spec.setup === true) return SETUP_TOP_PX
   const who = spec.asker.kind === 'site' ? spec.asker.origin : spec.asker.label
-  const main = linesOf(who, ORIGIN_CHARS) * ORIGIN_LINE + badgeLines(spec) * SCORE_LINE + linesOf(`asks you to ${spec.verb}`, ASKS_CHARS) * ASKS_LINE +
+  const lines = headLines(spec)
+  const main = linesOf(who, ORIGIN_CHARS) * ORIGIN_LINE + lines.badge * BADGE_LINE + linesOf(`asks you to ${spec.verb}`, ASKS_CHARS) * ASKS_LINE +
     (spec.onBehalfOf === undefined ? 0 : linesOf(`for ${spec.onBehalfOf}`, ASKS_CHARS) * ONBEHALF_LINE)
-  const head = HEAD_PAD + Math.max(main, operationLines(spec) * SCORE_LINE)
+  const head = HEAD_PAD + Math.max(main, lines.operation * OP_LINE)
   const { headline, rows, chips } = spec.facts
   const shell = rows.filter((row) => row.payload !== true)
   const payload = rows.filter((row) => row.payload === true)

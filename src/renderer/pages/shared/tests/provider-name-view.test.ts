@@ -48,3 +48,12 @@ describe.each([
     expect(declarationsOf(css, `.${QUALIFIER_CLASS}`).join(' ')).toMatch(/white-space:\s*nowrap/)
   })
 })
+
+describe('the stylesheet of the confirmation sheet: the operation\'s column keeps the qualifier whole', () => {
+  const css = read('../../../overlay/confirm-sheet/confirm-sheet.css')
+
+  it('never shrinks the column below the unbroken qualifier it holds, so the main column gives way to it', () => {
+    expect(declarationsOf(css, '.cs-head-side').join(' ')).not.toMatch(/min-width:\s*0/)
+    expect(declarationsOf(css, '.cs-head-main').join(' ')).toMatch(/min-width:\s*0/)
+  })
+})
