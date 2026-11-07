@@ -8,7 +8,7 @@ import type { IntegrationSteps } from '../integration-steps.js'
 
 const named = (name: string): DeleteStep => ({ name, run: () => {} })
 
-const INTEGRATION = ['dashboardHeld', 'keptFiles', 'walletConnections', 'integrations', 'released', 'removedConnections', 'removedFiles', 'keptDashboard'] as const
+const INTEGRATION = ['dashboardHeld', 'keptFiles', 'walletConnections', 'integrations', 'released', 'removedConnections', 'removedFiles', 'addresses', 'keptDashboard'] as const
 const OTHERS = ['offlineDownload', 'offlineServing', 'permissions', 'sharedLibraries', 'feedKeys', 'choices', 'loadChoices', 'confirmedGrants', 'accountSpecific', 'onTheFly', 'modelCalls', 'extensions', 'browserStorage', 'files', 'list'] as const
 
 function parts (): DeleteParts {
@@ -24,7 +24,7 @@ const ORDER = [
   'choices', 'loadChoices', 'confirmedGrants',
   'walletConnections',
   'accountSpecific', 'onTheFly',
-  'integrations', 'released', 'removedConnections', 'removedFiles', 'keptDashboard',
+  'integrations', 'released', 'removedConnections', 'removedFiles', 'addresses', 'keptDashboard',
   'modelCalls',
   'extensions', 'browserStorage', 'files', 'list'
 ]
@@ -51,6 +51,13 @@ describe('the steps of a Delete', () => {
     const names = deleteStepsOf(parts()).map((step) => step.name)
     expect(names.indexOf('removedConnections')).toBe(names.indexOf('released') + 1)
     expect(names.indexOf('removedFiles')).toBe(names.indexOf('removedConnections') + 1)
+  })
+
+  it('delete the lasting addresses after every integration the person ticked is removed, so one that went no longer holds its own, and after the announces were withdrawn', () => {
+    const names = deleteStepsOf(parts()).map((step) => step.name)
+    expect(names.indexOf('addresses')).toBeGreaterThan(names.indexOf('integrations'))
+    expect(names.indexOf('addresses')).toBeGreaterThan(names.indexOf('keptFiles'))
+    expect(names.indexOf('addresses')).toBeLessThan(names.indexOf('browserStorage'))
   })
 
   it('forget the feed keys after the permissions: a site that cannot publish any more is not left with a key to sign with', () => {

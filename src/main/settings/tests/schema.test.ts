@@ -121,6 +121,11 @@ describe('the settings schema', () => {
     expect(SETTINGS['web3.ipfsLookupService']).toEqual({ kind: 'bool', default: true })
   })
 
+  it('keeps published sites announced until the person turns that off', () => {
+    expect(SETTINGS['web3.ipfsKeepAnnounced']).toEqual({ kind: 'bool', default: true })
+    expect(validateSetting(SETTINGS['web3.ipfsKeepAnnounced'], false)).toBe(false)
+  })
+
   it('has no relay to publish through until the person sets one, and takes only a public libp2p address with a relay id', () => {
     const relay = SETTINGS['web3.ipfsPublishRelay']
     expect(relay).toMatchObject({ kind: 'text', default: '' })

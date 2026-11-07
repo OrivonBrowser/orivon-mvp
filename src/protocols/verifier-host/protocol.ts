@@ -202,6 +202,8 @@ export interface HostConfig extends NameResolverConfig {
     readonly endpoint: string
     /** Per-profile random bytes in hex that the partition keys the node's store by are made with (`partition-key.ts`). Never sent anywhere else. */
     readonly partitionSalt: string
+    /** Per-profile random bytes in hex that the key scopes are made with (`keyScopeOf`), kept apart from `partitionSalt` because clearing cached data replaces that one. Absent when it could not be read: no key is then made, listed or used. */
+    readonly keyScopeSalt?: string
     /** Whether a name service may be asked for an IPNS record after the node. It follows the lookup-service setting; `ipfs-lookup` changes it while the host runs. */
     readonly lookupService: boolean
     /** Test builds only: the wait before a block the node could not give is asked for again, in place of the node's own memory. */
@@ -371,8 +373,12 @@ export type HostRequest =
   /** Has the IPFS node fetch, check and keep `cid` in `partition`, or let go of it with `unpin`. `deadlineMs` is the time the caller was given: a pin waits for its turn and runs within it, and never past the host's own bound. */
   | { readonly kind: 'ipfs-pin', readonly cid: string, readonly partition: string, readonly unpin?: boolean, readonly deadlineMs?: number, readonly route?: TunnelRoute }
   | { readonly kind: 'ipfs-pins', readonly partition: string, readonly route?: TunnelRoute }
-  /** Asks the IPFS node, in `partition`, to announce a root that partition keeps, stop announcing it, list what it announces, make or list its IPNS keys, or point a key's name at a root. `deadlineMs` is the time the caller was given. */
-  | { readonly kind: 'ipfs-publish', readonly partition: string, readonly publish: IpfsPublishOp, readonly deadlineMs?: number, readonly route?: TunnelRoute }
+  /**
+   * Asks the IPFS node, in `partition`, to announce a root that partition keeps, stop announcing it, list what it announces, make or list its IPNS keys
+   * in the key scope `keys`, or point a key's name at a root. `keys` is the name of the principal's partition at generation 0, unhashed: it does not change
+   * when cached data is cleared or the site is deleted, and the host makes the node's scope from it. `deadlineMs` is the time the caller was given.
+   */
+  | { readonly kind: 'ipfs-publish', readonly partition: string, readonly keys: string, readonly publish: IpfsPublishOp, readonly deadlineMs?: number, readonly route?: TunnelRoute }
   /** One file of Swarm content, every chunk checked; `reference` is 64 hex characters or a Swarm CID. */
   | { readonly kind: 'swarm-get', readonly reference: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
   /** Deletes the Swarm chunks and followed feed updates the host keeps on disk under the partition keys `sites` (at most `MAX_FORGET_SITES`; `chunkStoreKeys` makes them): a Delete of a site. Answered once the rows are gone. */
