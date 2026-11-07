@@ -168,7 +168,10 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
     if (seen === 'held') return false
     // A block that has the nonce takes it, as the end of a send does: a reorg or a node that disagrees with the one that answered would otherwise let a payment sign at it.
     if (seen === 'mined') nonces.take(slot.key, slot.nonce)
-    if (forget(slot)) log(seen === 'mined' ? '[payments] the hold of a site transaction on its address ended: a block has its nonce' : '[payments] the hold of a site transaction on its address ended with no block: the node does not know the transaction, so its nonce stays free')
+    // The nonce of bytes the network took and then dropped is free again, as the end of an earlier step's hold makes it: left taken, the next payment would sign behind a gap.
+    const taken = seen === 'gone' && slot.entries.some((entry) => entry.sent)
+    if (taken) nonces.release(slot.key, slot.nonce)
+    if (forget(slot)) log(seen === 'mined' ? '[payments] the hold of a site transaction on its address ended: a block has its nonce' : `[payments] the hold of a site transaction on its address ended with no block: the node does not know the transaction, so its nonce ${taken ? 'is free again' : 'stays free'}`)
     return true
   }
 

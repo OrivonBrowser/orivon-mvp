@@ -1,0 +1,117 @@
+// A site's transaction the network took and then dropped: its nonce goes back to the payments, or the gap it leaves is told to the payment stuck behind it, so no payment
+// waits for a transaction that is gone and none signs at a number that is still taken.
+import { describe, expect, it } from 'vitest'
+import { ETH_ADDRESS_0 } from '../../wallet/tests/wallet-fixture.js'
+import { watchGap } from '../executors/ethereum-holds.js'
+import type { LegState } from '../executors/executor.js'
+import { GAP_AFTER_MS } from '../executors/nonce-ledger.js'
+import { KEY, nonceOf, site, txidOf, world } from './site-nonces-rig.js'
+import type { World } from './site-nonces-rig.js'
+
+/** A site's transaction sent at the free nonce and in the node's pool. */
+async function sentAndPooled (w: World): Promise<Uint8Array> {
+  w.fixture.auto.answer = 'confirm'
+  const raw = await w.send() as Uint8Array
+  w.pool(raw)
+  w.door.sent(ETH_ADDRESS_0, raw, 'sent')
+  return raw
+}
+
+describe('a site\'s transaction the network took and then dropped', () => {
+  it('gives its nonce back when no later nonce was taken, so the next payment signs at it and not behind a gap', async () => {
+    const w = await world(7)
+    const raw = await sentAndPooled(w)
+    expect(w.ledger.floorOf(KEY)).toBe(8)
+    w.node.pool.delete(txidOf(raw))
+    w.time.advance(100_000)
+    expect(await w.payment()).toBe(7)
+    expect(w.ledger.heldAt(KEY, 7)).toBe(false)
+    expect(w.doorLogs.filter((line) => line.includes('ended with no block'))).toEqual([expect.stringContaining('its nonce is free again')])
+  })
+
+  it('does not give a nonce back that a payment took after it: the gap is the payment\'s to be told of', async () => {
+    const w = await world(7)
+    const raw = await sentAndPooled(w)
+    w.inFlight(8)
+    w.node.pool.delete(txidOf(raw))
+    w.time.advance(100_000)
+    await w.ledger.askPassive(KEY, 7)
+    expect(w.ledger.floorOf(KEY)).toBe(9)
+    expect(w.ledger.heldAt(KEY, 7)).toBe(false)
+  })
+
+  it('does not give back the nonce of bytes the network never took, whose send ended with no answer and that the node does not know', async () => {
+    const w = await world(7)
+    w.fixture.auto.answer = 'confirm'
+    const raw = await w.send() as Uint8Array
+    w.door.sent(ETH_ADDRESS_0, raw, 'unknown')
+    w.time.advance(100_000)
+    expect(await w.payment()).toBe(7)
+    expect(w.ledger.floorOf(KEY)).toBeLessThanOrEqual(7)
+    expect(w.doorLogs.filter((line) => line.includes('ended with no block'))).toEqual([expect.stringContaining('its nonce stays free')])
+  })
+
+  it('does not give back the nonce while the speed-up of the dropped transaction is still in the pool', async () => {
+    const w = await world(7)
+    const first = await sentAndPooled(w)
+    const faster = await w.send({ ...site, nonce: 7, maxFeePerGas: '0x6fc23ac00', maxPriorityFeePerGas: '0x3b9aca00' }) as Uint8Array
+    w.node.pool.delete(txidOf(first))
+    w.pool(faster)
+    w.door.sent(ETH_ADDRESS_0, faster, 'sent')
+    w.time.advance(100_000)
+    expect(await w.payment()).toBe(8)
+    expect(w.ledger.heldAt(KEY, 7)).toBe(true)
+    expect(nonceOf(faster)).toBe(7)
+  })
+})
+
+describe('a payment stuck behind the nonce of a site\'s transaction that the network dropped', () => {
+  const idAt = (nonce: number): string => `0x${String(nonce).padStart(64, '0')}`
+
+  /** The payment at `nonce`, sent and in no block, stepped every 15 seconds for `ms`: its hold is given again and its gap is looked at, as after each step of a leg. */
+  async function stepped (w: World, nonce: number, ms: number): Promise<void> {
+    const leg = { phase: 'broadcast', nonce, from: ETH_ADDRESS_0, chainId: 1 } as unknown as LegState
+    const eth = { transactionCount: async () => w.node.count }
+    for (let waited = 0; waited < ms; waited += 15_000) {
+      w.time.advance(15_000)
+      w.ledger.hold(KEY, nonce, w.time.now() + 120_000, { txid: idAt(nonce) })
+      await watchGap({ nonces: w.ledger, now: w.time.now, eth }, leg, new AbortController().signal)
+    }
+  }
+
+  it('is told the nonce is missing within the usual wait, not after the hours the dropped transaction would have been tracked for', async () => {
+    const w = await world(7)
+    const raw = await sentAndPooled(w)
+    w.inFlight(8)
+    w.node.pool.delete(txidOf(raw))
+    await stepped(w, 8, 20 * 60_000)
+    expect(w.ledger.heldAt(KEY, 7)).toBe(false)
+    expect(w.ledger.holdOn(idAt(8))).toEqual({ missing: 7 })
+  })
+
+  it('is told nothing while the site\'s transaction is still in the pool, which a block may yet take', async () => {
+    const w = await world(7)
+    await sentAndPooled(w)
+    w.inFlight(8)
+    await stepped(w, 8, 20 * 60_000)
+    expect(w.ledger.heldAt(KEY, 7)).toBe(true)
+    expect(w.ledger.holdOn(idAt(8))).toEqual({})
+  })
+
+  it('floors back to the missing nonce when the person lets it go, though a later transaction of the site is still tracked above the gap', async () => {
+    const w = await world(7)
+    const first = await sentAndPooled(w)
+    const above = await w.send({ ...site, nonce: 8 }) as Uint8Array
+    expect(nonceOf(above)).toBe(8)
+    w.pool(above)
+    w.door.sent(ETH_ADDRESS_0, above, 'sent')
+    w.inFlight(9)
+    w.node.pool.delete(txidOf(first))
+    await stepped(w, 9, GAP_AFTER_MS + 180_000)
+    expect(w.ledger.holdOn(idAt(9))).toEqual({ missing: 7 })
+    expect(w.ledger.heldAt(KEY, 8)).toBe(true)
+    w.ledger.letGo(idAt(9))
+    expect(w.ledger.floorOf(KEY)).toBe(7)
+    expect(w.ledger.free(KEY, 7)).toBe(7)
+  })
+})

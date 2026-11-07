@@ -186,6 +186,17 @@ describe('a site\'s transaction that was sent and no block has yet', () => {
     expect(await probe?.(new AbortController().signal)).toBe(true)
   })
 
+  it('is not given back to the payments by a Let go pressed on its hold, which a card that was drawn before the send was told may still offer', async () => {
+    const w = await world(7)
+    w.fixture.auto.answer = 'confirm'
+    const raw = await w.send() as Uint8Array
+    w.pool(raw)
+    w.door.sent(ETH_ADDRESS_0, raw, 'sent')
+    w.ledger.letGo(txidOf(raw))
+    expect(await w.payment()).toBe(8)
+    expect(w.ledger.floorOf(KEY)).toBe(8)
+  })
+
   it('is given the grace again from the end of its send, for a node that learns of it a moment after the network took it', async () => {
     const w = await world(7)
     w.fixture.auto.answer = 'confirm'
