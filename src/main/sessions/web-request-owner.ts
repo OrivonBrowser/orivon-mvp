@@ -68,6 +68,19 @@ export interface WebRequestHandlerHandle {
   readonly remove: () => void
 }
 
+/** Sessions whose `webRequest` one module drives with Electron's own calls (the embed session, the internal-pages session, an isolated web context). */
+const reserved = new WeakSet<Session>()
+
+/**
+ * Says that one module sets Electron's own `webRequest` listeners on `target` directly, because nothing else is meant to
+ * touch them. The owner still keeps the handlers registered on it, but never calls Electron for it again: a handler added
+ * or taken away later (a guard that follows a setting) would otherwise replace the listener that module set. Call it
+ * before that module's own registration.
+ */
+export function reserveWebRequest (target: Session): void {
+  reserved.add(target)
+}
+
 export interface WebRequestOwner {
   readonly onBeforeRequest: (order: number, filter: WebRequestFilter, matches: (url: string) => boolean, run: BeforeRequestHandler) => WebRequestHandlerHandle
   readonly onBeforeSendHeaders: (order: number, filter: WebRequestFilter, matches: (url: string) => boolean, run: BeforeSendHeadersHandler) => WebRequestHandlerHandle
@@ -181,6 +194,7 @@ function makeOwner (target: Session): WebRequestOwner {
   const headersReceived: Array<Registered<OnHeadersReceivedListenerDetails, ResponseHeadersResult>> = []
 
   function registerBeforeRequest (): void {
+    if (reserved.has(target)) return
     if (beforeRequest.length === 0) {
       target.webRequest.onBeforeRequest(null)
       return
@@ -197,6 +211,7 @@ function makeOwner (target: Session): WebRequestOwner {
   }
 
   function registerBeforeSendHeaders (): void {
+    if (reserved.has(target)) return
     if (beforeSendHeaders.length === 0) {
       target.webRequest.onBeforeSendHeaders(null)
       return
@@ -218,6 +233,7 @@ function makeOwner (target: Session): WebRequestOwner {
   }
 
   function registerHeadersReceived (): void {
+    if (reserved.has(target)) return
     if (headersReceived.length === 0) {
       target.webRequest.onHeadersReceived(null)
       return
@@ -240,22 +256,27 @@ function makeOwner (target: Session): WebRequestOwner {
   const { webRequest } = target
   return {
     onSendHeaders: makeObserverEvent<OnSendHeadersListenerDetails>('onSendHeaders', (r) => {
+      if (reserved.has(target)) return
       if (r === null) webRequest.onSendHeaders(null)
       else webRequest.onSendHeaders(r.filter, r.listener)
     }),
     onResponseStarted: makeObserverEvent<OnResponseStartedListenerDetails>('onResponseStarted', (r) => {
+      if (reserved.has(target)) return
       if (r === null) webRequest.onResponseStarted(null)
       else webRequest.onResponseStarted(r.filter, r.listener)
     }),
     onBeforeRedirect: makeObserverEvent<OnBeforeRedirectListenerDetails>('onBeforeRedirect', (r) => {
+      if (reserved.has(target)) return
       if (r === null) webRequest.onBeforeRedirect(null)
       else webRequest.onBeforeRedirect(r.filter, r.listener)
     }),
     onCompleted: makeObserverEvent<OnCompletedListenerDetails>('onCompleted', (r) => {
+      if (reserved.has(target)) return
       if (r === null) webRequest.onCompleted(null)
       else webRequest.onCompleted(r.filter, r.listener)
     }),
     onErrorOccurred: makeObserverEvent<OnErrorOccurredListenerDetails>('onErrorOccurred', (r) => {
+      if (reserved.has(target)) return
       if (r === null) webRequest.onErrorOccurred(null)
       else webRequest.onErrorOccurred(r.filter, r.listener)
     }),

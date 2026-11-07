@@ -19,6 +19,7 @@ import { LIMITS } from '../../contracts/index.js'
 import { originHash } from '../../broker/grants/origin-hash.js'
 import { reachOnlyHandlerFor } from '../../loader/electron/serve.js'
 import { lockNavigation } from '../shell/lock-navigation.js'
+import { reserveWebRequest } from './web-request-owner.js'
 import type { Broker, WebContextHost } from '../../broker/broker-contracts.js'
 
 const EMPTY_DOCUMENT = 'data:text/html,<!DOCTYPE html><html><head><title></title></head><body></body></html>'
@@ -196,6 +197,7 @@ export function createWebContextHost (getBroker: () => Broker): WebContextHost {
     contextSession.removeAllListeners('will-download')
     contextSession.on('will-download', (event) => { event.preventDefault() })
 
+    reserveWebRequest(contextSession)
     contextSession.webRequest.onBeforeRequest((details, callback) => {
       const url = details.url
       if (details.resourceType === 'webSocket' || url.startsWith('ws:') || url.startsWith('wss:')) {

@@ -225,6 +225,11 @@ dispatcher (`../extensions/web-request-dispatch.ts`). The embed session
 ([`../pages/internal-session.ts`](../pages/internal-session.ts)) and an isolated `WebContext`
 session (`web-context-host.ts`, above) register directly instead: each is the only thing that
 ever touches its own session's `webRequest`, so there is nothing there for an owner to arbitrate.
+Each says so with `reserveWebRequest(session)` before its own registration, because a handler added
+to the owner later (the pending-name guard follows the claim and refits its sessions) would otherwise
+replace the listener that module set: the owner still keeps the handlers registered on a reserved
+session and never calls Electron for it again. The embed session makes the pending-name test itself
+(`../route/pending-namespace-guard.ts`); the other two cancel every request to the network already.
 The sealed host of an integration ([`../integration-host/`](../integration-host/)) registers through the owner: the route guard and the local-node port gate are registered on every session the runtime creates, its own included, and its seal runs ahead of both.
 
 **The five observer events fan out and answer nothing.** Electron's `onSendHeaders`,
