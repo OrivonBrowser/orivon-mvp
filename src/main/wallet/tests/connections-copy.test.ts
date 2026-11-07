@@ -143,3 +143,23 @@ describe('the copy a set-aside relies on', () => {
     expect(statSync(join(dir, 'connections.set-aside-1000.json')).size).toBe(Buffer.byteLength(text(dir)))
   })
 })
+
+describe('the copies listed beside the connections file', () => {
+  it('are the names the copier counts: a file of the person in the family is listed, and a copy of the same bytes under such a name is the copy', () => {
+    const dir = filed()
+    writeFileSync(join(dir, 'connections.set-aside-mine.json'), text(dir))
+    const { connections } = opened(dir)
+    expect(connections.copies()).toEqual(['connections.set-aside-mine.json'])
+
+    expect(connections.setAside()).toMatchObject({ ok: true, copy: 'connections.set-aside-mine.json' })
+
+    expect(connections.copies()).toEqual(['connections.set-aside-mine.json'])
+  })
+
+  it('are listed by the time and the number in the name, a name with neither first, and a name of another ending or a partial is no copy', () => {
+    const dir = filed()
+    for (const name of ['connections.set-aside-200-1.json', 'connections.set-aside-mine.json', 'connections.set-aside-100.json', 'connections.set-aside-200.json', 'connections.json.corrupt', 'connections.json.corrupt-2', 'connections.set-aside-300.json.bak', 'connections.set-aside-300.json.partial', 'connections.set-aside-300.txt', 'connections.json.corrupt-mine']) writeFileSync(join(dir, name), 'a copy')
+
+    expect(opened(dir).connections.copies()).toEqual(['connections.json.corrupt', 'connections.json.corrupt-2', 'connections.set-aside-mine.json', 'connections.set-aside-100.json', 'connections.set-aside-200.json', 'connections.set-aside-200-1.json'])
+  })
+})
