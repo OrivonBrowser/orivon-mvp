@@ -427,6 +427,60 @@ describe('the payments in progress', () => {
       }
     })
 
+    it.each([
+      [{ type: 'askAgain', payment: 'swaps-file' }],
+      [{ type: 'dismiss', payment: 'swaps-file' }],
+      [{ type: 'armDismiss', payment: 'swaps-file' }],
+      [{ type: 'switchAccount', account: refOf(MAIN) }],
+      [{ type: 'setNetwork', network: 'mainnet' }],
+      [{ type: 'copyAddress', account: refOf(MAIN), chain: 'ethereum' }]
+    ])('is armed no longer once the person does anything else (%j), so the next press starts again', async (other) => {
+      const ctx = setup()
+      ctx.setPayments(FILE)
+      await ctx.ask({ type: 'summary' })
+      await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+      ctx.wait(600)
+      await ctx.ask(other)
+      expect(await ctx.ask({ type: 'setAside', payment: 'swaps-file' })).toMatchObject({ payments: { items: [{ armed: true }] } })
+      expect(ctx.setAside).not.toHaveBeenCalled()
+    })
+
+    it('stays armed through the popover reporting its height, which the page does after every draw', async () => {
+      const ctx = setup()
+      ctx.setPayments(FILE)
+      await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+      await ctx.ask({ type: 'contentHeight', height: 300 })
+      ctx.wait(600)
+      await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+      expect(ctx.setAside).toHaveBeenCalledTimes(1)
+    })
+
+    it('is drawn again as not armed when its window lapses, so the label does not keep asking for a press that no longer counts', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        let at = 5_000_000
+        const ctx = setup({ now: () => at })
+        ctx.setPayments(FILE)
+        await ctx.ask({ type: 'payments' })
+        await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+        const before = ctx.sent.length
+        at += 9_000
+        vi.advanceTimersByTime(9_000)
+        expect(ctx.sent.length).toBe(before)
+        at += 1_100
+        vi.advanceTimersByTime(1_100)
+        const drawn = ctx.sent.slice(before).map((each) => each.payload as { state: string, payments?: PaymentsView })
+        expect(drawn.length).toBeGreaterThan(0)
+        expect(drawn.at(-1)).toMatchObject({ state: 'payments', payments: { items: [{ id: 'swaps-file' }] } })
+        expect(drawn.at(-1)?.payments?.items[0]?.armed).toBeUndefined()
+        const settled = ctx.sent.length
+        vi.advanceTimersByTime(60_000)
+        expect(ctx.sent.length).toBe(settled)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it('is honoured only for a row the page offered it for, and a press on another row starts again', async () => {
       const ctx = setup()
       ctx.setPayments(WITH_ITEM)

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { rawRows } from '../../integrations/unread-rows.js'
 import { MAX_FILE_BYTES, MAX_SWAPS, openSwapStore, SWAP_ASIDE_PREFIX, SWAP_FILE } from '../swap-store.js'
 import type { SwapStoreProblem } from '../swap-store.js'
+import { SWAP_SKIPPED_FILE } from '../swap-unread-copies.js'
 import { record } from './swap-records.js'
 
 const NOW = 1_800_000_000_000
@@ -294,12 +295,90 @@ describe('the refund index when a copy of the swaps file is all that holds the i
 
   it.each([
     ['is past what is read', (path: string): void => { writeFileSync(path, ''); truncateSync(path, 33_554_433) }],
-    ['cannot be read', (path: string): void => { mkdirSync(path) }],
     ['is a half-written copy', (path: string): void => { writeFileSync(`${path}.partial`, '{"nextIndex": 900, "swaps": []}') }]
   ])('is not held up by a copy that %s', (_name, make) => {
     const dir = dirOf()
     make(join(dir, `${SWAP_ASIDE_PREFIX}0`))
     expect(open(dir).takeIndex()).toBe(0)
+  })
+
+  describe('a copy that cannot be read when the store opens', () => {
+    const copyPath = (dir: string): string => join(dir, `${SWAP_ASIDE_PREFIX}0`)
+
+    it('is read again before an index is handed out, and the counter goes past what it names once it can be read', () => {
+      const dir = dirOf()
+      mkdirSync(copyPath(dir))
+      const store = open(dir)
+      rmSync(copyPath(dir), { recursive: true })
+      writeFileSync(copyPath(dir), JSON.stringify({ version: 2, nextIndex: 900, swaps: [] }))
+      expect(store.takeIndex()).toBe(900)
+      expect(store.takeIndex()).toBe(901)
+    })
+
+    it('counts as a file never seen while it still cannot be read: the counter jumps past anything it may name, once, and the jump is on disk', () => {
+      const dir = dirOf()
+      mkdirSync(copyPath(dir))
+      const store = open(dir)
+      const first = store.takeIndex()
+      expect(first).toBeGreaterThanOrEqual(2 ** 20)
+      expect(store.takeIndex()).toBe(first + 1)
+      expect(open(dir).takeIndex()).toBeGreaterThanOrEqual(first + 2)
+    })
+
+    it('still counts as a file never seen when it is gone by the time an index is handed out', () => {
+      const dir = dirOf()
+      mkdirSync(copyPath(dir))
+      const store = open(dir)
+      rmSync(copyPath(dir), { recursive: true })
+      expect(store.takeIndex()).toBeGreaterThanOrEqual(2 ** 20)
+    })
+
+    it('is told to a report once a start, in fixed words that name no path, and a copy that reads tells nothing', () => {
+      const dir = dirOf()
+      mkdirSync(copyPath(dir))
+      const notes: SwapStoreProblem[] = []
+      const store = open(dir, notes)
+      store.takeIndex()
+      store.takeIndex()
+      const told = notes.filter((note) => note.code === 'swaps-copy-unreadable')
+      expect(told).toHaveLength(1)
+      expect(told[0]?.summary).not.toContain(dir)
+      expect(told[0]?.summary).toContain('could not be read')
+      open(dir, notes)
+      expect(notes.filter((note) => note.code === 'swaps-copy-unreadable')).toHaveLength(2)
+      rmSync(copyPath(dir), { recursive: true })
+      writeFileSync(copyPath(dir), JSON.stringify({ version: 2, nextIndex: 5, swaps: [] }))
+      open(dir, notes)
+      expect(notes.filter((note) => note.code === 'swaps-copy-unreadable')).toHaveLength(2)
+    })
+
+    it('costs the jump once while it stays unreadable, not at every start, and again for a copy that is not the one the counter went past', () => {
+      const dir = dirOf()
+      mkdirSync(copyPath(dir))
+      const first = open(dir).takeIndex()
+      expect(first).toBeGreaterThanOrEqual(2 ** 20)
+      expect(open(dir).takeIndex()).toBe(first + 1)
+      expect(open(dir).takeIndex()).toBe(first + 2)
+      mkdirSync(join(dir, `${SWAP_ASIDE_PREFIX}1`))
+      expect(open(dir).takeIndex()).toBeGreaterThanOrEqual(first + 2 ** 20)
+    })
+
+    it('jumps again when what says it already did cannot be read', () => {
+      const dir = dirOf()
+      mkdirSync(copyPath(dir))
+      const first = open(dir).takeIndex()
+      writeFileSync(join(dir, SWAP_SKIPPED_FILE), 'not json')
+      expect(open(dir).takeIndex()).toBeGreaterThanOrEqual(first + 2 ** 20)
+    })
+
+    it('does not move the counter when it reads, at a start after the copy was mended', () => {
+      const dir = dirOf()
+      mkdirSync(copyPath(dir))
+      open(dir)
+      rmSync(copyPath(dir), { recursive: true })
+      writeFileSync(copyPath(dir), JSON.stringify({ version: 2, nextIndex: 5, swaps: [] }))
+      expect(open(dir).takeIndex()).toBe(5)
+    })
   })
 })
 

@@ -10,7 +10,7 @@ import type { ConfirmedPayment } from './confirmed-payment.js'
 import { AddressHeldError, confirmedLeg, LegError, RefundAccountError, UnresolvedSendError } from './executors/executor.js'
 import { forPayment } from './executors/payment-scope.js'
 import type { LegExecutor, LegState, Payer, PendingStep, SentStep } from './executors/executor.js'
-import { isEnded, MAX_ACTIVE, MAX_PAYMENTS, readFile, fileText, readsBack } from './in-progress-model.js'
+import { isEnded, MAX_ACTIVE, MAX_PAYMENTS, readFile, fileText } from './in-progress-model.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 import { openInProgressStore } from './in-progress-store.js'
 import { eventForPhase, isFinishedState, step } from './leg-states.js'
@@ -83,12 +83,12 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   /** The executor of a facilitator, answering as a step of payment `paymentId`: the lines it writes to the log name the payment. */
   const executorFor = (facilitatorId: string, paymentId: string): LegExecutor | undefined => { const executor = deps.executorFor(facilitatorId); return executor === undefined ? undefined : forPayment(executor, paymentId) }
 
-  /** Keeps `next` in memory and on disk. False when the disk refused: the caller must not send what it was about to. */
+  /** Keeps `next` in memory and on disk. False when the disk refused, or when the next start would not read `next` back (the file then keeps the payment as it was): the caller must not send what it was about to. */
   function commit (next: StoredPayment): boolean {
     payments = payments.map((payment) => payment.id === next.id ? next : payment)
     const written = store.write(payments)
     changed()
-    return written
+    return written && store.reads(next)
   }
 
   /** Puts back a payment that a refused write was to change, in memory only: what is not on disk must not be acted on at the next poll. */
@@ -180,7 +180,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
         if (prepared.retry && tries < MAX_TRIES) return 'retry'
         return end(payment, at, prepared.reason)
       }
-      commit(move(withLeg(payment, at, { leg: prepared.leg, prepared: prepared.prepared }), at, 'ask'))
+      // A leg the next start would not read back is not asked: a signature given for it would be thrown away, and asked again at every launch.
+      if (!commit(move(withLeg(payment, at, { leg: prepared.leg, prepared: prepared.prepared }), at, 'ask'))) return end(payment, at, 'check-failed')
       return 'next'
     }
     commit(move(payment, at, 'ask'))
@@ -203,7 +204,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
           return again.retry && tries < MAX_TRIES ? 'retry' : end(waiting, at, again.reason)
         }
         payment = withLeg(waiting, at, { leg: again.leg, prepared: again.prepared })
-        commit(payment)
+        if (!commit(payment)) return end(waiting, at, 'check-failed')
       } else {
         const stopped = stopOfWaitingLeg(deps, waiting, at)
         if (stopped !== undefined) return end(waiting, at, stopped)
@@ -270,10 +271,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
       signal.removeEventListener('abort', stopRun)
     }
     if (eventForPhase('awaiting-signature', held.phase) !== 'signed') { executor.release?.(held); return end(payment, at, 'check-failed') }
-    const next = move(payment, at, 'signed', { held })
     // The signed bytes are on disk before the first send; a disk that refuses them, or a state the next start would not read back, ends the leg with nothing sent.
-    if (!readsBack(next, deps.knownExecutors)) log('[payments] a leg was not sent: the state it would be kept in would not be read back at the next start')
-    else if (commit(next)) return 'next'
+    if (commit(move(payment, at, 'signed', { held }))) return 'next'
     executor.release?.(held)
     return end(payment, at, 'check-failed')
   }

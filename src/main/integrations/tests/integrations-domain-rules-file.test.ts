@@ -47,7 +47,7 @@ describe('the rules file that a version does not read, set aside', () => {
       ok: true,
       rules: { ethereum: [never], 'bitcoin-onchain': [], lightning: [] },
       shielding: [],
-      unread: { whole: false, canSetAside: false, aside: [], kept: { ethereum: 1, 'bitcoin-onchain': 0, lightning: 1 } }
+      unread: { whole: false, canSetAside: false, copied: false, aside: [], kept: { ethereum: 1, 'bitcoin-onchain': 0, lightning: 1 } }
     })
     expect(await ask({ type: 'setPaymentRule', paymentType: 'ethereum', kind: 'unread', rule: { kind: 'unread' } })).toEqual({ ok: false, reason: 'invalid-request' })
   })
