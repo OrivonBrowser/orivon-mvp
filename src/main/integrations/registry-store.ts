@@ -113,8 +113,10 @@ export function claimedNamespacesOf (entries: readonly IntegrationEntry[], revoc
 /**
  * The namespaces of the installed name-resolution rows that may be mapped, in any state, read straight from disk and synchronously, for
  * the one caller that must know them before Electron is ready (the verifier's host-resolver rules, whose value is a
- * command-line switch). Each row passes `routableResolverRow` against `revocations`; one it refuses is left out on its own,
- * never the list, and logged.
+ * command-line switch). Each row passes `routableResolverRow` against `revocations`, as the service gives it to everything
+ * else; one it refuses is left out on its own, never the list, and logged. A row of a stopped integration reads as off in the
+ * service and is mapped here as there, since an off row is mapped. A private session reads the folder it was copied into, which
+ * holds only the rows allowed in private windows, so the service's own private view leaves nothing more out.
  */
 export function readInstalledNamespacesBeforeReady (userData: string, revocations: RevocationList, log: Log = () => {}): readonly string[] {
   const index = indexRevocations(revocations)

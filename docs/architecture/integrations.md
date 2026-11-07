@@ -443,7 +443,8 @@ reordering, its switch and its removal; a resolver added for any other namespace
 
 **What a resolver may claim.** The install checks refuse each namespace that is reserved: the special-use names (`.localhost`,
 `.local`, `.test`, `.onion` and the rest of RFC 6761, 6762, 7686 and 8375), the names networks use inside themselves (`.lan`,
-`.localdomain`, `.home`, `.corp`, `.mail`, `.intranet`, `.private`), every top-level domain ICANN delegates (`.com`) and `.orivon`. They also
+`.localdomain`, `.home`, `.corp`, `.mail`, `.intranet`, `.private`), every top-level domain ICANN delegates (`.com`), every
+two-letter label (ICANN keeps those for country codes, delegated or not) and `.orivon`. They also
 refuse each namespace Orivon cannot route: the label starts with a letter, holds letters, digits and hyphens, and does not end in
 a hyphen, so `.123` is refused, since a host such as `10.0.0.123` would then be a routed name and fail the certificate check. A
 namespace a built-in serves (`.eth`) may be claimed; the resolver's row lands below the built-in's in the person's order. The
@@ -467,7 +468,11 @@ stamp, the certificate check and the names the verifier serves all read the tabl
 A second `mapNamespaces` is refused: Chromium reads the rules once, so a namespace outside the map is not mapped while the browser
 runs, whatever else happens. The table also keeps the namespaces the installed resolvers claim now (`claimNamespaces`, again at
 every change of the registry): a claimed namespace that was not mapped is pending and opens at the next start, and the
-certificate check accepts for a host under it, as for a mapped host, only this run's certificate (`claimedByVerifier`). A private
+certificate check accepts for a host under it, as for a mapped host, only this run's certificate (`claimedByVerifier`, which ignores
+one trailing dot, since Chromium does not map that spelling). The exception is a host under a pending namespace whose certificate
+Chromium verified before the claim: its verdict stays cached for up to 30 minutes, as Electron cannot forget it, and a claim that
+adds a namespace ends the open connections of every session the check is on. A host under a mapped namespace has no such verdict, since
+Chromium has sent it to the verifier since the start. A private
 window starts with the copies of the integrations allowed in it already in its folder and reads them the same way; one it adds to
 its own folder after it started is mapped from its next start.
 
