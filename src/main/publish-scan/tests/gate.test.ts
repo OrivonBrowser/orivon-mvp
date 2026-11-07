@@ -86,6 +86,43 @@ describe('checkBeforePublish', () => {
     expect(gate.stats.reading().answers).toMatchObject({ publish: 3, remembered: 1 })
   })
 
+  it('asks again after a Delete of the caller\'s site retired its partitions, and does not while the count is the one the answer was given at', async () => {
+    let retirements = 0
+    const { gate, asked, answer } = setup(SITE, { retirementsOf: () => retirements })
+    answer.current = { response: PUBLISH_ANYWAY, clicked: true }
+    await gate.checkBeforePublish('site:https://a.example', CID)
+    await gate.checkBeforePublish('site:https://a.example', CID)
+    expect(asked).toHaveLength(1)
+    retirements = 3
+    await gate.checkBeforePublish('site:https://a.example', CID)
+    expect(asked).toHaveLength(2)
+    await gate.checkBeforePublish('site:https://a.example', CID)
+    expect(asked).toHaveLength(2)
+  })
+
+  it('keeps the answer of a caller whose count did not change when another caller\'s did', async () => {
+    const counts = new Map<string, number>()
+    const { gate, asked, answer } = setup(SITE, { retirementsOf: (caller) => counts.get(caller) ?? 0 })
+    answer.current = { response: PUBLISH_ANYWAY, clicked: true }
+    await gate.checkBeforePublish('site:https://a.example', CID)
+    await gate.checkBeforePublish('site:https://b.example', CID)
+    expect(asked).toHaveLength(2)
+    counts.set('site:https://a.example', 1)
+    await gate.checkBeforePublish('site:https://b.example', CID)
+    expect(asked).toHaveLength(2)
+    await gate.checkBeforePublish('site:https://a.example', CID)
+    expect(asked).toHaveLength(3)
+  })
+
+  it('asks again after the book was cleared, as cached data being cleared does', async () => {
+    const { gate, asked, answer } = setup()
+    answer.current = { response: PUBLISH_ANYWAY, clicked: true }
+    await gate.checkBeforePublish('site:https://a.example', CID)
+    gate.answers.clear()
+    await gate.checkBeforePublish('site:https://a.example', CID)
+    expect(asked).toHaveLength(2)
+  })
+
   it('tells the caller the findings and publishes nothing on Ask the agent, and does not ask again for the same CID', async () => {
     const { gate, asked, answer } = setup()
     answer.current = { response: ASK_THE_AGENT, clicked: true }
