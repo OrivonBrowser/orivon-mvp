@@ -32,7 +32,7 @@ describe('when an upload is called paused', () => {
   })
 
   it('is never called failed by the clock alone before the ceiling', () => {
-    expect(phaseOf(20 * MB, 60 * 60 * 1000 - 1)).toBe('paused')
+    expect(phaseOf(20 * MB, MAX_UPLOAD_SECONDS * 1000 - 1)).toBe('paused')
     expect(phaseOf(20 * MB, MAX_UPLOAD_SECONDS * 1000)).toBe('failed')
   })
 })
@@ -53,7 +53,9 @@ describe('the words an upload is shown in', () => {
   it('names the time with no chunk taken that ends an upload as failed', () => {
     expect(CHUNK_TIMEOUT_SECONDS).toBeGreaterThan(0)
     expect(failedWords('no-peer')).toContain(`${String(CHUNK_TIMEOUT_SECONDS)} seconds`)
-    expect(failedWords('ceiling')).toMatch(/hour/)
+    expect(failedWords('ceiling')).toContain(`${String(MAX_UPLOAD_SECONDS / 60)} minutes`)
     expect(failedWords('refused')).toMatch(/batch|storage/i)
+    expect(failedWords('too-big')).toMatch(/folders/)
+    expect(failedWords('unreachable')).toMatch(/Settings/)
   })
 })

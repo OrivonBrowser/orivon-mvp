@@ -4,6 +4,8 @@ import { batchStateOf, CHUNK_BYTES, effectiveBytes, fillOf, sizeWords } from './
 import type { BatchState, Stamp } from './storage-plan.js'
 
 const BRANCHES = 128
+/** The most the node takes in one upload: 64 MiB of archive. */
+export const NODE_UPLOAD_CAP_BYTES = 64 * 1024 * 1024
 /** What a manifest entry takes in a node, rounded up: its fork, the file's name and type, and a share of the padding. */
 const MANIFEST_ENTRY_BYTES = 200
 

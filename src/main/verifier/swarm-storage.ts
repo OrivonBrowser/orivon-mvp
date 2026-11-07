@@ -8,6 +8,7 @@ import {
 } from '../../protocols/swarm-node/storage-plan.js'
 import type { BatchState, Quote, Stamp } from '../../protocols/swarm-node/storage-plan.js'
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
+import { nodeUnreadyWords } from '../../protocols/swarm-node/protocol.js'
 import type { NodeBroadcastGate } from './node-broadcast-gate.js'
 import { readBalances } from './swarm-storage-chain.js'
 import type { Ask, LoopbackFetch } from './swarm-storage-chain.js'
@@ -243,10 +244,7 @@ export function createSwarmStorage (deps: StorageDeps): SwarmStorage {
 
   /** The node ready for a request, or the words that say why not. */
   async function nodeReady (): Promise<string | undefined> {
-    const state = await deps.node.ensure()
-    if (state.state === 'ready') return undefined
-    if (state.state === 'starting') return 'The Swarm node is still finding peers. Try again in a moment.'
-    return state.state === 'failed' ? `The Swarm node could not start: ${state.reason}` : state.reason ?? 'The Swarm node is off.'
+    return nodeUnreadyWords(await deps.node.ensure())
   }
 
   async function fetchQuote (sizeId: string, days: number): Promise<{ quote: Quote } | { problem: string, outcome: PurchaseOutcome }> {

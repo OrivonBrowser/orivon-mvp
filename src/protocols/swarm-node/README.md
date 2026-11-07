@@ -188,7 +188,7 @@ only once every chunk is taken, so the browser sees no count of chunks sent, and
 (`GET /tags/{uid}`) is created complete when the upload ends, so it cannot show progress either. [`upload-clock.ts`](upload-clock.ts)
 therefore shows time against the credit model above: sending until the expected time and a grace have passed, then *paused* in words that
 name the credit and say nothing is lost, and *failed* only when the node says no peer took a chunk for `CHUNK_TIMEOUT_SECONDS` (sent as the
-upload's own `Swarm-Chunk-Retrieval-Timeout`) or the ceiling of an hour is reached. Both figures are provisional until a real upload with a
+upload's own `Swarm-Chunk-Retrieval-Timeout`) or the ceiling of fifteen minutes (`MAX_UPLOAD_SECONDS`, the longest the browser holds the request open) is reached. Both figures are provisional until a real upload with a
 funded wallet settles them; a node route that reports chunks sent would replace the model. [`upload-plan.ts`](upload-plan.ts) counts the
 chunks a folder stamps (each file's tree, and a manifest node per file and folder, sized to over-count) and picks the batch: usable,
 with the room, and the longest-lasting of those; with none, it says why in words that send the person to Settings, Swarm storage.

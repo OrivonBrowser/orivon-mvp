@@ -14,7 +14,7 @@ const PAUSE_GRACE_SECONDS = 30
 /** The time the node waits for one chunk to be taken before it ends the upload; sent as the upload's own limit. Provisional: settled by a real upload. */
 export const CHUNK_TIMEOUT_SECONDS = 120
 /** The longest an upload runs, whatever its chunks do: a ceiling, so a call that never answers still ends. Provisional. */
-export const MAX_UPLOAD_SECONDS = 3600
+export const MAX_UPLOAD_SECONDS = 900
 
 /** Seconds an upload of `bytes` takes on the credit model, from the first request to the node's answer. */
 export function expectedSeconds (bytes: number): number {
@@ -44,13 +44,14 @@ export function pausedWords (): string {
   return 'Paused while the network gives credit back before it takes more. A large folder can wait a few minutes. Nothing is lost, and the upload carries on by itself.'
 }
 
-export type FailedBecause = 'no-peer' | 'ceiling' | 'refused' | 'unreachable'
+export type FailedBecause = 'no-peer' | 'ceiling' | 'refused' | 'too-big' | 'unreachable'
 
 export function failedWords (because: FailedBecause): string {
   switch (because) {
     case 'no-peer': return `No peer took a chunk for ${String(CHUNK_TIMEOUT_SECONDS)} seconds, so the upload stopped. Nothing of it is promised to stay. Try again in a while.`
-    case 'ceiling': return 'The upload ran for an hour without finishing and was stopped. Nothing of it is promised to stay. Try again with a smaller folder.'
+    case 'ceiling': return `The upload ran for ${String(MAX_UPLOAD_SECONDS / 60)} minutes without finishing and was stopped. Nothing of it is promised to stay. Try again with a smaller folder.`
     case 'refused': return 'The node refused the upload: the storage cannot take it. Open Settings, Swarm storage to see the batch.'
+    case 'too-big': return 'The node cannot list this many files side by side in its index, so nothing was uploaded. Put the files in folders and try again.'
     case 'unreachable': return 'Orivon\'s Swarm node did not answer. Check Settings, Swarm storage, then try again.'
   }
 }
