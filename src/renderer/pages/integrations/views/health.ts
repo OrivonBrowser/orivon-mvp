@@ -1,4 +1,4 @@
-// 'Health': a card for each integration that is not working, with what the person can do about it. An integration that
+// 'Health': a card for each integration that is not working, with the Web3 mark it wears in every list and what the person can do about it. An integration that
 // works has no card; with none, the page says everything is working. What a card offers is worked out in `model.ts`
 // (`healthCard`); this file only draws it. Above the cards, a site that records this version of Orivon cannot read are kept for says
 // what they hold and offers to set them aside, which main does after copying the file.
@@ -10,12 +10,14 @@ import type { HealthCard } from '../model.js'
 import { pathFor } from '../router.js'
 import type { BlockedFileInfo, KeptSite, PageContext, PageView, SetAsideInfo, Snapshot } from '../types.js'
 import { command } from './command.js'
-import { removeKey } from './row.js'
+import { markCell, removeKey } from './row.js'
 import { isArmed, press } from './two-press.js'
 
 const DOT_BY_STATUS = { working: 'ok', starting: 'idle', 'needs-setup': 'warn', 'needs-ok': 'warn', failing: 'danger', off: 'idle' } as const
 const backKey = (id: string): string => `health-back:${id}`
-const asideKey = (origin: string): string => `set-aside:${origin}`
+/** What the records and rows that name no site are asked for under: no origin is this. */
+const NO_SITE = 'no site'
+const asideKey = (origin: string | null): string => `set-aside:${origin ?? NO_SITE}`
 
 /** What the last set-aside said, kept until the person leaves the view so the redraw that drops the site's card does not drop the words with it. */
 let asideDone: string | undefined
@@ -72,6 +74,7 @@ function cardItem (card: HealthCard, ctx: PageContext): HTMLElement {
     h('div', { className: 'card-main' },
       h('div', { className: 'card-title' },
         h('span', { className: 'card-name', textContent: row.name }),
+        markCell(row),
         h('span', { className: 'muted card-type', textContent: origin === '' ? card.typeWords : `${card.typeWords} · ${origin}` })),
       stateLine(card),
       h('div', { className: 'card-actions' },
@@ -84,8 +87,13 @@ function cardItem (card: HealthCard, ctx: PageContext): HTMLElement {
   return item
 }
 
+/** What a card of kept records stands for: a site, or (`origin` null) the records and rows that name none. */
+interface KeptTarget extends Pick<KeptSite, 'records' | 'words' | 'confirm'> {
+  readonly origin: string | null
+}
+
 /** 'Set aside' keeps a copy of the file first, in main, and the second press asks for it. */
-function setAside (site: KeptSite, ctx: PageContext): HTMLElement {
+function setAside (site: KeptTarget, ctx: PageContext): HTMLElement {
   const armed = isArmed(asideKey(site.origin))
   const made = h('button', {
     className: armed ? 'btn danger small armed' : 'btn danger small',
@@ -93,30 +101,30 @@ function setAside (site: KeptSite, ctx: PageContext): HTMLElement {
     textContent: armed ? 'Press again to set aside' : 'Set aside, keeping a copy',
     onclick: () => {
       press(asideKey(site.origin), () => {
-        command(ctx, 'setAsideKept', { origin: site.origin }, (reply) => {
+        command(ctx, site.origin === null ? 'setAsideNoSite' : 'setAsideKept', site.origin === null ? {} : { origin: site.origin }, (reply) => {
           if (reply.ok) {
             const { copy, copies, records, release, leftover } = reply as { copy?: string, copies?: string[], records?: number, release?: string, leftover?: string }
             asideDone = setAsideWords(site.origin, records ?? site.records, copies ?? [copy ?? 'a file beside grants.json'], { ...(release === undefined ? {} : { release }), ...(leftover === undefined ? {} : { leftover }) })
             ctx.announce(asideDone)
           } else {
             asideDone = undefined
-            ctx.say(setAsideRefusalWords(reply.reason))
+            ctx.say(setAsideRefusalWords(reply.reason, reply.detail))
           }
           ctx.repaint()
         })
       })
     }
   })
-  made.setAttribute('aria-label', `Set aside the records kept for ${site.origin}`)
-  made.dataset['focus'] = `${site.origin}:set-aside`
+  made.setAttribute('aria-label', site.origin === null ? 'Set aside the records and rows that name no site' : `Set aside the records kept for ${site.origin}`)
+  made.dataset['focus'] = `${site.origin ?? NO_SITE}:set-aside`
   return made
 }
 
-function keptItem (site: KeptSite, ctx: PageContext): HTMLElement {
-  const item = h('li', { className: 'health-card kept-card' },
+function keptItem (site: KeptTarget, ctx: PageContext): HTMLElement {
+  const item = h('li', { className: site.origin === null ? 'health-card kept-card kept-no-site' : 'health-card kept-card' },
     h('div', { className: 'card-main' },
       h('div', { className: 'card-title' },
-        h('span', { className: 'card-name', textContent: site.origin }),
+        h('span', { className: 'card-name', textContent: site.origin ?? 'Records that name no site' }),
         h('span', { className: 'muted card-type', textContent: 'Records this version cannot read' })),
       h('p', { className: 'card-state' },
         h('span', { className: 'dot warn' }),
@@ -126,7 +134,7 @@ function keptItem (site: KeptSite, ctx: PageContext): HTMLElement {
         ctx.isPrivate
           ? h('span', { className: 'muted', textContent: 'Records are set aside in a normal window.' })
           : setAside(site, ctx))))
-  item.dataset['kept'] = site.origin
+  item.dataset['kept'] = site.origin ?? NO_SITE
   return item
 }
 
@@ -221,7 +229,8 @@ function setAsideSection (files: readonly SetAsideInfo[], ctx: PageContext): HTM
 export const healthView: PageView = {
   render: (root, _place, ctx) => {
     const cards = problemRows(ctx.snapshot).map((row) => healthCard(row, ctx.snapshot, ctx.isPrivate, ctx.canFindOne, ctx.canReportProblem))
-    const kept = ctx.snapshot.kept ?? []
+    const none = ctx.snapshot.keptNoSite
+    const kept: readonly KeptTarget[] = [...none === undefined ? [] : [{ ...none, origin: null }], ...ctx.snapshot.kept ?? []]
     const blocked = ctx.snapshot.blocked
     replaceChildren(root,
       h('h2', { className: 'type-title', textContent: 'Health' }),

@@ -5,6 +5,9 @@ import { isFinishedState } from './leg-states.js'
 import { isLate, PROBLEM_OF_ENDING } from './payments-view.js'
 import type { ProblemReason } from './payments-view.js'
 
+export { pendingPayments } from './pending-payments.js'
+export type { PendingPayment } from './pending-payments.js'
+
 /** A payment that cannot go on without the person or a fix, as the Health view and the panel tell it. */
 export interface Problem {
   readonly paymentId: string
@@ -15,7 +18,7 @@ export interface Problem {
 }
 
 /** The reasons a failed leg is listed as a problem: a leg that ended for want of its address, for a network fee its address cannot cover, or because a wait for the person lapsed at the site's deadline (`wait-lapsed`), is no fault of a service, and its record tells the person. */
-const NOTABLE: readonly StopReason[] = ['check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'send-arrived', 'send-unresolved']
+const NOTABLE: readonly StopReason[] = ['interrupted', 'check-failed', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'given-up', 'send-arrived', 'send-unresolved']
 
 /** The reasons a payment waits for the person with nothing a service did: a step waiting for the network fee is told on its own card, and no health row is about it. */
 const FAULTLESS_WAITS: readonly string[] = ['fee-not-covered']

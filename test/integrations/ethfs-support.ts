@@ -53,7 +53,7 @@ export async function uploadEnded (where: Where, id: string, timeoutMs = 60_000)
   const ended = await waitFor(async () => {
     const run = await runCode(where.server, where.view, ETHFS, [{ fn: 'uploadStatus', args: [id] }], { groups: where.groups })
     progress = valueOf(run, 0)
-    return progress?.state !== undefined && progress.state !== 'sending' && progress.state !== 'awaiting-confirmation'
+    return progress?.state !== undefined && progress.state !== 'sending' && progress.state !== 'awaiting-confirmation' && progress.state !== 'stopping'
   }, timeoutMs)
   expect(ended, 'the upload ends').toBe(true)
   return progress

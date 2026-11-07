@@ -12,15 +12,16 @@ export interface UsesSegment {
 const labelOf = (use: RowUse): string => use.via.kind === 'integration' ? use.via.name : use.code
 
 /**
- * 'Uses A, B'. A use that can be done without reads 'when there is one'; one that is needed and that nothing answers reads
- * 'A: nothing answers it', the part that says so marked as a warning.
+ * 'Uses A, B'. A use that can be done without reads 'when there is one', and so does one that nothing answers while the row
+ * works on another family of its uses; one that is needed and that nothing answers reads 'A: nothing answers it', the part
+ * that says so marked as a warning.
  */
 export function usesSegments (uses: readonly RowUse[]): UsesSegment[] {
   if (uses.length === 0) return []
   const segments: UsesSegment[] = [{ text: 'Uses ' }]
   uses.forEach((use, at) => {
     if (at > 0) segments.push({ text: ', ' })
-    if (use.optional) segments.push({ text: `${labelOf(use)} when there is one` })
+    if (use.optional || use.spared === true) segments.push({ text: `${labelOf(use)} when there is one` })
     else if (!use.answered) segments.push({ text: `${labelOf(use)}: nothing answers it`, warn: true })
     else segments.push({ text: labelOf(use) })
   })

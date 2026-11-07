@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { KeptSiteAll } from '../kept-rows.js'
-import { KEPT_REMOVE_WARNING, Ordinals, SET_ASIDE_WAY, keptBundleWords, keptSiteConfirm, keptSiteWords, numbered, onTheFlyHeldWords } from '../kept-words.js'
+import { KEPT_REMOVE_WARNING, Ordinals, SET_ASIDE_WAY, keptBundleWords, keptNoSiteConfirm, keptNoSiteWords, keptSiteConfirm, keptSiteWords, numbered, onTheFlyHeldWords } from '../kept-words.js'
 
 const SITE = 'https://site.example'
 const site = (extra: Partial<KeptSiteAll> = {}): KeptSiteAll => ({ origin: SITE, records: 1, rows: 0, bundle: false, alsoFor: [], ...extra })
@@ -91,6 +91,31 @@ describe('the words of the files a record holds', () => {
   it('warn before a removal that the files stay and name the way to free them', () => {
     expect(KEPT_REMOVE_WARNING).toContain('Removing this integration leaves those files as they are')
     expect(KEPT_REMOVE_WARNING).toContain(`To free the files, ${SET_ASIDE_WAY}.`)
+  })
+})
+
+describe('the words of the records and rows that name no site', () => {
+  it('say that they name no site, that no integration a site offers runs while they are kept, and the way out, in the singular', () => {
+    const words = keptNoSiteWords({ records: 1, rows: 0 }, false)
+    expect(words).toBe('1 record that this version of Orivon cannot read is kept and names no site. This version leaves it as written. It could stand for any integration, so no integration a site offers runs for the site while it is kept. If a newer version of Orivon wrote it, that version may read it. Otherwise set it aside: a copy of grants.json is kept first.')
+  })
+
+  it('name each file they are in, and how many of them are rows', () => {
+    expect(keptNoSiteWords({ records: 3, rows: 1 }, false)).toContain('3 records that this version of Orivon cannot read are kept and name no site.')
+    expect(keptNoSiteWords({ records: 3, rows: 1 }, false)).toContain('1 of them is a row of the list of integrations you installed, kept in installed.json.')
+    expect(keptNoSiteWords({ records: 3, rows: 1 }, false)).toContain('a copy of each of grants.json and installed.json is kept first')
+    expect(keptNoSiteWords({ records: 2, rows: 2 }, false)).toContain('They are rows of the list of integrations you installed, kept in installed.json.')
+    expect(keptNoSiteWords({ records: 2, rows: 2 }, false)).toContain('a copy of installed.json is kept first')
+  })
+
+  it('say when something a set-aside leaves alone also holds every site', () => {
+    expect(keptNoSiteWords({ records: 1, rows: 0 }, true)).toContain('Something else this version cannot read also holds every site, and setting it aside does not take that.')
+    expect(keptNoSiteWords({ records: 1, rows: 0 }, false)).not.toContain('Something else')
+  })
+
+  it('say before the second press what it ends at every site, and that a newer version will not find them', () => {
+    const confirm = keptNoSiteConfirm({ records: 2, rows: 1 })
+    expect(confirm).toBe('Press again to set them aside. A copy of each of grants.json and installed.json is kept first. It ends what the integrations they held were given at every site (their grants, their use of an Account and the choice to run them for a site), so each site asks again, and a newer version of Orivon will no longer find them in grants.json or installed.json.')
   })
 })
 

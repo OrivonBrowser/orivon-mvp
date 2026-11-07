@@ -4,6 +4,7 @@ import { setState } from '../../../integrations/registry-edit.js'
 import type { LocalNodeState } from '../../../protocols/local-node/protocol.js'
 import type { NymState } from '../../route/nym-status.js'
 import { createBuiltinHealth, nounFor } from '../builtin-health.js'
+import { usesFactsOf } from '../uses-facts.js'
 import type { HealthSettingKey, HealthSources } from '../builtin-health.js'
 import { describeBuiltins } from '../builtins/index.js'
 import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from '../builtins/network-nodes.js'
@@ -15,9 +16,9 @@ import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
 import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
 import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
 import { UNISWAP_ID } from '../../../payments/facilitators/uniswap.js'
-import { installed, nodeDeclaration, seeded } from './support.js'
+import { installed, nodeDeclaration, ORIGIN, OTHER_ORIGIN, resolverDeclaration, seeded } from './support.js'
 import type { HostedCondition } from '../../../integrations/lifetime.js'
-import { MNEMONIC_ACCOUNT_ID } from '../../wallet/builtins.js'
+import { BTC_CRYPTO_ID, MNEMONIC_ACCOUNT_ID } from '../../wallet/builtins.js'
 import type { AccountHealth } from '../../wallet/wallet-health.js'
 
 interface World {
@@ -32,6 +33,7 @@ interface World {
   entries: readonly IntegrationEntry[]
   revoked: ReadonlyMap<string, string>
   hosted: Map<string, HostedCondition>
+  lacks: Map<string, Array<{ code: string, missing: string[] }>>
   keysHeldBack: Map<string, string>
   nodes: Map<string, { reason: string, since: number, strikes: number }>
 }
@@ -51,12 +53,13 @@ function world (): World {
     entries: seeded(...describeBuiltins({ modules: [] })),
     revoked: new Map(),
     hosted: new Map(),
+    lacks: new Map(),
     keysHeldBack: new Map(),
     nodes: new Map()
   }
 }
 
-function healthOver (w: World, now = () => 1000) {
+function builtinHealthOver (w: World, now = () => 1000) {
   const sources: HealthSources = {
     settings: { get: (key) => w.settings[key] },
     lightClient: { view: () => w.light, forcedOff: () => w.forcedOff },
@@ -68,13 +71,18 @@ function healthOver (w: World, now = () => 1000) {
     revocationOf: (entry) => w.revoked.get(entry.id),
     hasProvider: (code) => w.providers.has(code),
     hosted: (principal) => w.hosted.get(principal),
+    lacksOf: (principal) => w.lacks.get(principal) ?? [],
     keysHeldBack: (principal) => w.keysHeldBack.get(principal),
     nodeCondition: (rowId) => w.nodes.get(rowId),
     onChange: () => () => {},
     now
   }
-  const health = createBuiltinHealth(sources)
-  return (id: string) => health.healthOf(w.entries.find((entry) => entry.id === id) as IntegrationEntry)
+  return createBuiltinHealth(sources)
+}
+
+function healthOver (w: World, now = () => 1000) {
+  const health = builtinHealthOver(w, now)
+  return (id: string, key?: string) => health.healthOf(w.entries.find((entry) => entry.id === id && (key === undefined || entry.key === key)) as IntegrationEntry)
 }
 
 describe('the health of a row Orivon turned off', () => {
@@ -263,26 +271,50 @@ describe('what a row uses', () => {
     expect(of(loadEntryId('swarm-node'))).not.toMatchObject({ code: 'ETH_NET_0_1_READONLY' })
   })
 
-  it('has each payment facilitator need the node and the service its executors ask, so a node that is off shows on the facilitators that rest on it and on no other', () => {
+  it('has each payment facilitator need the node and the service its executors ask, so a node that is off shows on the facilitators that cannot do without it and on no other', () => {
     const w = world()
     const of = healthOver(w)
     const off = (id: string, key: string): void => { w.entries = (setState(w.entries, { id, key }, 'off') as { entries: readonly IntegrationEntry[] }).entries }
+    const on = (id: string, key: string): void => { w.entries = (setState(w.entries, { id, key }, 'on') as { entries: readonly IntegrationEntry[] }).entries }
     for (const id of [UNISWAP_ID, DIRECT_TRANSFER_ID, BOLTZ_FACILITATOR_ID, THORCHAIN_ID]) expect(of(id)).toEqual({ status: 'working' })
     w.settings['web3.lightClient'] = false
     expect(of(UNISWAP_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
-    expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
     expect(of(THORCHAIN_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
     expect(of(BOLTZ_FACILITATOR_ID)).toEqual({ status: 'working' })
     w.settings['web3.lightClient'] = true
     off(ESPLORA_NODE_ID, 'BTC_NET_0_1')
     expect(of(BOLTZ_FACILITATOR_ID)).toEqual({ status: 'needs-setup', reason: 'no Bitcoin node', code: 'BTC_NET_0_1_READONLY' })
+    expect(of(THORCHAIN_ID)).toEqual({ status: 'needs-setup', reason: 'no Bitcoin node', code: 'BTC_NET_0_1_READONLY' })
     expect(of(UNISWAP_ID)).toEqual({ status: 'working' })
-    w.entries = (setState(w.entries, { id: ESPLORA_NODE_ID, key: 'BTC_NET_0_1' }, 'on') as { entries: readonly IntegrationEntry[] }).entries
+    on(ESPLORA_NODE_ID, 'BTC_NET_0_1')
     off(BOLTZ_NODE_ID, 'BOLTZ_NET_0_1')
     expect(of(BOLTZ_FACILITATOR_ID)).toEqual({ status: 'needs-setup', reason: 'no Boltz node', code: 'BOLTZ_NET_0_1' })
     expect(of(THORCHAIN_ID)).toEqual({ status: 'working' })
     off(THORNODE_NODE_ID, 'THORNODE_NET_0_1')
     expect(of(THORCHAIN_ID)).toEqual({ status: 'needs-setup', reason: 'no THORChain node', code: 'THORNODE_NET_0_1' })
+  })
+
+  it('has the direct transfer, which pays in the coin it is asked to pay, need setup only when neither coin can be paid', () => {
+    const w = world()
+    const of = healthOver(w)
+    const off = (id: string, key: string): void => { w.entries = (setState(w.entries, { id, key }, 'off') as { entries: readonly IntegrationEntry[] }).entries }
+    const on = (id: string, key: string): void => { w.entries = (setState(w.entries, { id, key }, 'on') as { entries: readonly IntegrationEntry[] }).entries }
+    expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'working' })
+    // A person who pays in Ether switches the Bitcoin node off: Bitcoin is not paid, Ether still is, and nothing is wrong.
+    off(ESPLORA_NODE_ID, 'BTC_NET_0_1')
+    expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'working' })
+    // The Ethereum node is off too: no coin can be paid, and the first use nothing answers is named.
+    w.settings['web3.lightClient'] = false
+    expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
+    // A person who pays in Bitcoin has the Ethereum node off alone.
+    on(ESPLORA_NODE_ID, 'BTC_NET_0_1')
+    expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'working' })
+    // A family answered in part is not whole: the Bitcoin wallet is off and the Ethereum node is off.
+    off(BTC_CRYPTO_ID, 'BTC_0_1')
+    expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
+    // The Ethereum node is back: the Ethereum family is whole again whatever the Bitcoin wallet does.
+    w.settings['web3.lightClient'] = true
+    expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'working' })
   })
 
   it('asks the router when no row stands for the code, and does not mind a use the row can do without', () => {
@@ -306,6 +338,58 @@ describe('what a row uses', () => {
     expect(nounFor('ETH_0_1')).toBe('Ethereum wallet')
     expect(nounFor('BTC_0_1')).toBe('Bitcoin wallet')
     expect(nounFor('XMR_0_1')).toBe('provider of XMR_0_1')
+  })
+})
+
+describe('whether a row can answer a use', () => {
+  const rowOf = (w: World, id: string): IntegrationEntry => w.entries.find((entry) => entry.id === id) as IntegrationEntry
+
+  it('is so while the row works or starts, and not while its switch in Settings is off or the client still syncs', () => {
+    const w = world()
+    const health = builtinHealthOver(w)
+    const helios = rowOf(w, HELIOS_ID)
+    expect(health.serves(helios)).toBe(true)
+    w.light = { state: 'starting', summary: '' }
+    expect(health.serves(helios)).toBe(true)
+    w.light = { state: 'syncing', summary: '' }
+    expect(health.serves(helios)).toBe(false)
+    w.light = { state: 'synced', summary: '' }
+    w.settings['web3.lightClient'] = false
+    expect(health.serves(helios)).toBe(false)
+    w.settings['web3.lightClient'] = true
+    w.forcedOff = true
+    expect(health.serves(helios)).toBe(false)
+  })
+
+  it('does not ask what the row uses itself: the .eth resolver answers while it needs an Ethereum node', () => {
+    const w = world()
+    const health = builtinHealthOver(w)
+    w.settings['web3.lightClient'] = false
+    expect(health.healthOf(rowOf(w, ENS_ID))).toMatchObject({ status: 'needs-setup', code: 'ETH_NET_0_1_READONLY' })
+    expect(health.serves(rowOf(w, ENS_ID))).toBe(true)
+  })
+
+  it('leaves a use unanswered exactly where the status of a row says there is no node for it', () => {
+    const states: Array<{ words: string, apply: (w: World) => void }> = [
+      { words: 'everything works', apply: () => {} },
+      { words: 'the light client is switched off in Settings', apply: (w) => { w.settings['web3.lightClient'] = false } },
+      { words: 'the light client is off for this run', apply: (w) => { w.forcedOff = true } },
+      { words: 'the light client still syncs', apply: (w) => { w.light = { state: 'syncing', summary: '' } } },
+      { words: 'the Bitcoin node is off', apply: (w) => { w.entries = (setState(w.entries, { id: ESPLORA_NODE_ID, key: 'BTC_NET_0_1' }, 'off') as { entries: readonly IntegrationEntry[] }).entries } },
+      { words: 'neither coin has a node', apply: (w) => { w.settings['web3.lightClient'] = false; w.entries = (setState(w.entries, { id: ESPLORA_NODE_ID, key: 'BTC_NET_0_1' }, 'off') as { entries: readonly IntegrationEntry[] }).entries } }
+    ]
+    for (const state of states) {
+      const w = world()
+      state.apply(w)
+      const health = builtinHealthOver(w)
+      for (const id of [ENS_ID, UNISWAP_ID, DIRECT_TRANSFER_ID, BOLTZ_FACILITATOR_ID, THORCHAIN_ID]) {
+        const row = rowOf(w, id)
+        const warned = usesFactsOf(row, w.entries, undefined, { serves: health.serves }).filter((fact) => !fact.optional && !fact.answered && !fact.spared).map((fact) => fact.code)
+        const status = health.healthOf(row)
+        const lacks = status.status === 'needs-setup' && 'code' in status ? status.code : undefined
+        expect({ state: state.words, id, warned: warned.length > 0, first: warned[0] }).toEqual({ state: state.words, id, warned: lacks !== undefined, first: lacks })
+      }
+    }
   })
 })
 
@@ -355,6 +439,100 @@ describe('the health of an installed integration with a host', () => {
     w.entries = seeded(...describeBuiltins({ modules: [] }), installed({ type: 'crypto', id: 'coin', name: 'COIN', codes: ['XMR_0_1'], uses: [{ code: 'XMR_NET_0_1' }] } as never, 'XMR_0_1'))
     const of = healthOver(w)
     expect(of(entryOf(w).id)).toMatchObject({ status: 'needs-setup', code: 'XMR_NET_0_1' })
+  })
+
+  it('needs setup, saying which node answers instead, when its document lacks a function its code gained', () => {
+    const w = world()
+    w.entries = seeded(...describeBuiltins({ modules: [] }), installed(nodeDeclaration('node', ['BTC_NET_0_1']), 'BTC_NET_0_1'))
+    const of = healthOver(w)
+    const row = entryOf(w)
+    w.lacks.set(row.principal as string, [{ code: 'BTC_NET_0_1', missing: ['getOutspend'] }])
+    const answering = w.entries.filter((entry) => entry.key === 'BTC_NET_0_1' && entry.id !== row.id && entry.state === 'on').sort((a, b) => a.order - b.order)[0] as IntegrationEntry
+    expect(of(row.id)).toEqual({ status: 'needs-setup', reason: `it lacks the function getOutspend of BTC_NET_0_1, which Orivon added after it was built, so Orivon skips it for Bitcoin node calls and ${answering.name} answers them instead` })
+  })
+
+  it('names every missing function, and says when nothing else answers', () => {
+    const w = world()
+    w.entries = seeded(...describeBuiltins({ modules: [] }), installed(nodeDeclaration('node', ['BTC_NET_0_1']), 'BTC_NET_0_1')).map((entry) => entry.builtIn && entry.key === 'BTC_NET_0_1' ? { ...entry, state: 'off' as const } : entry)
+    const of = healthOver(w)
+    w.lacks.set(entryOf(w).principal as string, [{ code: 'BTC_NET_0_1', missing: ['getOutspend', 'getRaw'] }])
+    expect(of(entryOf(w).id)).toMatchObject({ status: 'needs-setup', reason: expect.stringContaining('the functions getOutspend, getRaw of BTC_NET_0_1') as string })
+    expect(of(entryOf(w).id)).toMatchObject({ reason: expect.stringContaining('nothing else answers them') as string })
+  })
+
+  it('ignores a code it does not declare, and works again once the host no longer lacks it', () => {
+    const w = withNode()
+    const of = healthOver(w)
+    const principal = entryOf(w).principal as string
+    w.lacks.set(principal, [{ code: 'BTC_NET_0_1', missing: ['getOutspend'] }])
+    expect(of(entryOf(w).id)).toEqual({ status: 'working' })
+    w.lacks.set(principal, [{ code: 'ETH_NET_0_1', missing: ['call'] }])
+    expect(of(entryOf(w).id)).toMatchObject({ status: 'needs-setup' })
+    w.lacks.delete(principal)
+    expect(of(entryOf(w).id)).toEqual({ status: 'working' })
+  })
+
+  /** Rows of one code installed from each origin, each lacking a function of it, with the browser's own rows for the code turned off so that no working row stands behind them. */
+  const lackingRows = (origins: readonly string[]): { w: World, rows: IntegrationEntry[] } => {
+    const w = world()
+    w.entries = seeded(...describeBuiltins({ modules: [] }), ...origins.map((origin) => installed(nodeDeclaration('node', ['BTC_NET_0_1']), 'BTC_NET_0_1', origin)))
+      .map((entry) => entry.builtIn && entry.key === 'BTC_NET_0_1' ? { ...entry, state: 'off' as const } : entry)
+    const rows = w.entries.filter((entry) => !entry.builtIn)
+    for (const row of rows) w.lacks.set(row.principal as string, [{ code: 'BTC_NET_0_1', missing: ['getOutspend'] }])
+    return { w, rows }
+  }
+
+  it('says nothing else answers when the only other row of its code lacks a function too', () => {
+    const { w, rows } = lackingRows([ORIGIN, OTHER_ORIGIN])
+    const of = healthOver(w)
+    expect(rows).toHaveLength(2)
+    for (const row of rows) expect(of(row.id)).toMatchObject({ status: 'needs-setup', reason: expect.stringContaining('nothing else answers them') as string })
+  })
+
+  it('does not go round three rows that all lack a function, and names the row that works behind them', () => {
+    const { w, rows } = lackingRows([ORIGIN, OTHER_ORIGIN, 'https://third.example'])
+    const of = healthOver(w)
+    expect(rows).toHaveLength(3)
+    for (const row of rows) expect(of(row.id)).toMatchObject({ reason: expect.stringContaining('nothing else answers them') as string })
+    const builtin = w.entries.find((entry) => entry.builtIn && entry.key === 'BTC_NET_0_1') as IntegrationEntry
+    w.entries = w.entries.map((entry) => entry.id === builtin.id && entry.key === builtin.key ? { ...entry, state: 'on' as const } : entry)
+    for (const row of rows) expect(of(row.id)).toMatchObject({ reason: expect.stringContaining(`${builtin.name} answers them instead`) as string })
+  })
+
+  it('takes a lack for the row of the code it concerns, not for every code the integration declares', () => {
+    const w = world()
+    const declaration = nodeDeclaration('node', ['ETH_NET_0_1', 'BTC_NET_0_1'])
+    w.entries = seeded(...describeBuiltins({ modules: [] }), installed(declaration, 'ETH_NET_0_1'), installed(declaration, 'BTC_NET_0_1'))
+    const of = healthOver(w)
+    const ethereum = w.entries.find((entry) => !entry.builtIn && entry.key === 'ETH_NET_0_1') as IntegrationEntry
+    w.lacks.set(ethereum.principal as string, [{ code: 'ETH_NET_0_1', missing: ['call'] }])
+    expect(w.entries.filter((entry) => entry.id === ethereum.id)).toHaveLength(2)
+    expect(of(ethereum.id, 'ETH_NET_0_1')).toMatchObject({ status: 'needs-setup', reason: expect.stringContaining('of ETH_NET_0_1') as string })
+    expect(of(ethereum.id, 'BTC_NET_0_1')).toEqual({ status: 'working' })
+  })
+
+  it('takes a lack of the code a row answers for a row keyed by something other than a code, such as a namespace', () => {
+    const w = world()
+    w.entries = seeded(...describeBuiltins({ modules: [] }), installed(resolverDeclaration('res', ['eth']), 'eth'))
+    const row = w.entries.find((entry) => !entry.builtIn) as IntegrationEntry
+    w.lacks.set(row.principal as string, [{ code: 'NAMES_0_1', missing: ['resolve'] }])
+    expect(healthOver(w)(row.id)).toMatchObject({ status: 'needs-setup', reason: expect.stringContaining('it lacks the function resolve of NAMES_0_1') as string })
+  })
+
+  it('does not count a working row of another code of the same integration as answering the code that integration lacks a function of', () => {
+    const w = world()
+    const dual = nodeDeclaration('dual', ['ETH_NET_0_1', 'BTC_NET_0_1'])
+    const user = { ...resolverDeclaration('user', ['eth']), uses: [{ code: 'ETH_NET_0_1' }] } as never
+    w.entries = seeded(...describeBuiltins({ modules: [] }), installed(dual, 'ETH_NET_0_1'), installed(dual, 'BTC_NET_0_1'), installed(user, 'eth', OTHER_ORIGIN))
+      .map((entry) => entry.builtIn && entry.key.startsWith('ETH_NET_0_1') ? { ...entry, state: 'off' as const } : entry)
+    const of = healthOver(w)
+    const ethereum = w.entries.find((entry) => !entry.builtIn && entry.key === 'ETH_NET_0_1') as IntegrationEntry
+    const dependent = w.entries.find((entry) => !entry.builtIn && entry.type === 'name-resolution') as IntegrationEntry
+    expect(of(dependent.id)).toEqual({ status: 'working' })
+    w.lacks.set(ethereum.principal as string, [{ code: 'ETH_NET_0_1', missing: ['getProof'] }])
+    expect(of(ethereum.id, 'ETH_NET_0_1')).toMatchObject({ status: 'needs-setup', reason: expect.stringContaining('nothing else answers them') as string })
+    expect(of(ethereum.id, 'BTC_NET_0_1')).toEqual({ status: 'working' })
+    expect(of(dependent.id)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1' })
   })
 
   it('never asks the host about a built-in row', () => {

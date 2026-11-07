@@ -492,7 +492,7 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     start,
     advance,
     adopt: (state) => { if (state.executor === BOLTZ_EXECUTOR_ID) unresolved.track(state, sendRecorded(state, graces)) },
-    release: (state, dismissed) => { if (state.executor === BOLTZ_EXECUTOR_ID) { unresolved.forget(state.txid); if (dismissed === true || !sendRecorded(state, graces)) settleKept(state.expected.to) } },
+    release: (state, dismissed) => { if (state.executor === BOLTZ_EXECUTOR_ID && (dismissed === true || !sendRecorded(state, graces))) { unresolved.forget(state.txid); settleKept(state.expected.to) } },
     abandon,
     refund,
     watch: createLockupWatch({ portsFor: deps.portsFor, settle: (id) => { deps.swaps.settle(id) }, log, label, keptAt, lockupOf, spendOf, claimed, superseded: async (state, ports, signal) => await supersededSend(bitcoinOf(ports), state, signal) === true })

@@ -29,30 +29,43 @@ describe('the sheet entries for a site\'s own integration', () => {
     const source = onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [offer('Price feed')], choose }) })
     const [entry] = await source(request())
     await entry?.choose({ caller: undefined })
-    expect(choose).toHaveBeenCalledWith(ORIGIN, offer('Price feed'))
+    expect(choose).toHaveBeenCalledWith(ORIGIN, offer('Price feed'), expect.any(Function))
   })
 
-  it('tells the person, by name, when the store did not keep the choice, and says nothing when it did', async () => {
+  it('tells the person, by name and with the store\'s reason, when the store did not keep the choice, and says nothing when it did', async () => {
     const refused = vi.fn()
     const kept = await onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [offer('Price feed')], choose: () => true }), refused })(request())
     await kept[0]?.choose({ caller: undefined })
     expect(refused).not.toHaveBeenCalled()
-    const lost = await onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [offer('Price feed')], choose: () => false }), refused })(request())
+    const lost = await onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [offer('Price feed')], choose: (_origin, _offer, said) => { said?.('A forget is not finished.'); return false } }), refused })(request())
     await lost[0]?.choose({ caller: undefined })
     expect(refused).toHaveBeenCalledTimes(1)
-    expect(refused).toHaveBeenCalledWith('Price feed')
+    expect(refused).toHaveBeenCalledWith('Price feed', 'A forget is not finished.')
   })
 
-  it('words the notice for both causes of a choice not kept: a file left as it is, and an entry for the site that this version cannot read', async () => {
+  it('gives a reason of its own when the store refused without saying one', async () => {
+    const refused = vi.fn()
+    const lost = await onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [offer('Price feed')], choose: () => false }), refused })(request())
+    await lost[0]?.choose({ caller: undefined })
+    expect(refused).toHaveBeenCalledWith('Price feed', 'Orivon could not keep this choice.')
+  })
+
+  it('puts the store\'s reason in the notice, whichever it is, and then says the integration will not run', async () => {
     const showNotice = vi.fn()
-    const source = onTheFlySheetSourceFor({ onTheFly: { offersFor: async () => [offer('Price feed')], choose: () => false } as never, showNotice })
-    await (await source(request()))[0]?.choose({ caller: undefined })
-    expect(showNotice).toHaveBeenCalledTimes(1)
-    const { title, message } = showNotice.mock.calls[0]?.[0] as { title: string, message: string }
-    expect(title).toBe('Price feed was not chosen')
-    expect(message).toContain('cannot be changed safely')
-    expect(message).toContain('holds an entry for this site that this version of Orivon cannot read')
-    expect(message).not.toContain('cannot be written')
+    const reasons = [
+      'The file that keeps these choices cannot be changed safely, so this choice was not kept.',
+      'The file that keeps these choices holds an entry for this site that this version of Orivon cannot read, so this choice was not kept.',
+      'A Delete or Clear data of the choices for this site could not be finished, so this choice was not kept. Restart Orivon; if this stays, orivon://report names the file to move out of your profile folder.'
+    ]
+    for (const reason of reasons) {
+      showNotice.mockClear()
+      const source = onTheFlySheetSourceFor({ onTheFly: { offersFor: async () => [offer('Price feed')], choose: (_origin: string, _offer: OnTheFlyOffer, said?: (why: string) => void) => { said?.(reason); return false } } as never, showNotice })
+      await (await source(request()))[0]?.choose({ caller: undefined })
+      expect(showNotice).toHaveBeenCalledTimes(1)
+      const { title, message } = showNotice.mock.calls[0]?.[0] as { title: string, message: string }
+      expect(title).toBe('Price feed was not chosen')
+      expect(message).toBe(`${reason} The site's own integration will not run.`)
+    }
   })
 
   it('offers nothing for a code alone, before the service exists, or when the site offers nothing', async () => {

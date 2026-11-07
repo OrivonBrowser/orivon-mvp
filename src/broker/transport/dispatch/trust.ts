@@ -1,9 +1,9 @@
-// trust.websiteScore, split out of ../ipc.ts's dispatch() switch under code-guidelines.md Rule 2 -- see ./id.ts's
+// trust.websiteScore and trust.mark, split out of ../ipc.ts's dispatch() switch under code-guidelines.md Rule 2 -- see ./id.ts's
 // header for the seam this and its siblings share.
 
 import { fail } from '../../errors.js'
 import type { Broker } from '../../broker-contracts.js'
-import { isTrustWebsiteScoreParams } from '../ipc-validation.js'
+import { isTrustMarkParams, isTrustWebsiteScoreParams } from '../ipc-validation.js'
 import type { ControlMethod, TrustCtx } from '../ipc-validation.js'
 
 /** The `trust.*` slice of `ControlMethod` -- see ./app.ts's own `AppControlMethod` for why this is derived rather than retyped. */
@@ -27,6 +27,12 @@ export async function dispatchTrust (
       broker.trust.requireScoreGrant(origin)
       if (ctx?.websiteScore === undefined) throw fail('internal', 'websiteScore is not available -- the shell has not wired the score lookup')
       return await ctx.websiteScore(origin, payload.address)
+    }
+    case 'trust.mark': {
+      if (!isTrustMarkParams(payload)) throw fail('invalid', 'trust.mark requires { of: string }')
+      broker.trust.requireScoreGrant(origin)
+      if (ctx?.websiteMark === undefined) throw fail('internal', 'mark is not available -- the shell has not wired the score lookup')
+      return await ctx.websiteMark(origin, payload.of)
     }
     default: {
       // Exhaustiveness check, same reasoning and shape as ./secrets.ts's own.

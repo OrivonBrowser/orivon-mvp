@@ -275,7 +275,7 @@ describe('a payment sheet: the rows are main\'s and a press names one', () => {
     const state = { selected: 'r1', waived: false, pays: [] as string[], moves: [] as string[] }
     const control = {
       frame: () => ({
-        body: { kind: 'payment' as const, amount: '25.00 USD', rule: undefined, routes: [row('r1'), row('r2', state.waived ? undefined : 'breaks your rule: never custodial')], selected: state.selected, notice: undefined, canWaive: !state.waived, waived: state.waived },
+        body: { kind: 'payment' as const, amount: '25.00 USD', rule: undefined, routes: [row('r1'), row('r2', state.waived ? undefined : 'breaks your rule: never custodial')], selected: state.selected, notice: undefined, canWaive: !state.waived, waived: state.waived, earlier: [] },
         confirmLabel: state.selected === 'r1' ? 'Pay with 1' : 'Pay with 2',
         risk: state.waived ? 'high' as const : 'medium' as const,
         operationScore: 'not rated' as const

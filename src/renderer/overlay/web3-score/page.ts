@@ -7,7 +7,7 @@ import { h } from '../../pages/shared/dom.js'
 import type { ScoreLevel } from '../../../trust/website-level.js'
 import { paintAddedMark, paintMark, paintShield, web3Shield } from '../../web3-shield.js'
 import type { Overlay, OverlayPage } from '../kit.js'
-import { thisSiteOf } from './view.js'
+import { marksOf, thisSiteOf } from './view.js'
 import './web3-score.css'
 
 /** The scale in the root README.md, in the words of someone who has never heard of it; each level keeps the one before. */
@@ -45,6 +45,8 @@ export const web3ScorePage: OverlayPage = {
     const icon = web3Shield()
     const provider = h('button', { type: 'button', className: 'link-btn', onclick: () => { void overlay.request({ type: 'provider' }) } }, 'Choose a score provider')
     const learn = h('button', { type: 'button', className: 'link-btn', onclick: () => { void overlay.request({ type: 'learn' }) } }, 'How scores work')
+    const pulse = h('button', { type: 'button', className: 'link-btn ws-pulse', onclick: () => { void overlay.request({ type: 'marks' }) } }, 'Show this page\'s marks')
+    const marks = h('div', { className: 'ws-foot ws-foot-marks' })
     const levels = LEVELS.map(levelRow)
     const note = providerNote()
     content.append(h('div', { className: 'ws', role: 'dialog', ariaLabel: 'Web3 Score' },
@@ -52,9 +54,11 @@ export const web3ScorePage: OverlayPage = {
       h('p', { className: 'ws-lead' }, 'Open a site and this shield shows its Web3 Score: how little you have to trust the people behind it.'),
       h('ol', { className: 'ws-levels' }, ...levels),
       note,
-      h('div', { className: 'ws-foot' }, provider, learn)))
+      h('div', { className: 'ws-foot' }, provider, learn),
+      marks))
     return {
       shown (reply) {
+        marks.replaceChildren(...(marksOf(reply) ? [pulse] : []))
         const site = thisSiteOf(reply)
         for (const row of levels) {
           const here = site !== null && row.dataset['level'] === String(site.level)

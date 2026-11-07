@@ -1,7 +1,7 @@
 // Visual QA of the payments in progress: the wallet popover with its "Payments in progress" line and the page behind it (a lock whose
 // refund is due and was answered no, with the Ask again button; a Bitcoin send that may still arrive, whose Dismiss asks for a second press), and the card on orivon://settings/integrations/health for a saved payment the
 // browser could not read, and the payment sheet of orivon.pay: the routes ranked with one dimmed for the person's rule, a route's steps opened, the
-// signature of the first step, the state with no route that meets the rule, and the sheet of a page whose files a plain-HTTP server sent, which
+// signature of the first step, the state with no route that meets the rule, the sheet that names an earlier Bitcoin payment the network has not shown, and the sheet of a page whose files a plain-HTTP server sent, which
 // wears the red Unprotected mark and asks for two presses. Light and dark, audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/
 // for a reader (npm run qa:report lists them). The paying site is a loopback origin whose port changes, so the two states that name it
 // allow a wider difference than the default.
@@ -24,6 +24,8 @@ import { captureState, checkState, popupSized, prepareWindow, type Check, type R
 import { findViewShowing, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { startRecordServer } from '../web3/record-server-support.js'
 import type { AppServer } from '../integrations/code-support.js'
+import { BITCOIN_PAYEE, seedEarlierPayment } from '../integrations/earlier-payment-support.js'
+import { ETH_TO } from '../integrations/pay-support.js'
 import { answer, begin, outcomes, payingTab, paymentsEnv, problems, view } from '../integrations/payments-support.js'
 import { askPay, newPaySite, pickRow, rowsOf, textOf } from '../integrations/pay-sheet-support.js'
 import { NAMED_HOST_RULES, registerBareSite } from '../integrations/use-support.js'
@@ -198,7 +200,7 @@ for (const scheme of SCHEMES) {
         await page.evaluate(() => { document.querySelector('.content')?.scrollTo(0, 0) })
         await page.mouse.move(1270, 20)
         await state(check, app, `payments-health-unreadable-${scheme}`, {
-          expected: 'orivon://settings/integrations/health is open with "Health" selected and an amber dot after its name. A framed card is named "Direct transfer (built in)" with a small grey line "Payment · Built in", and its status line reads "Failing: a payment is stuck: a saved payment could not be read" (the first word may be set apart from the rest) followed by a small grey "since" and a clock time, with the small buttons "Details" and "Report this problem". Other built-in integrations may have cards of their own. Cards share the same left and right edges, the words wrap inside the card and nothing overlaps or is cut.',
+          expected: 'orivon://settings/integrations/health is open with "Health" selected and an amber dot after its name. A framed card is named "Direct transfer (built in)" followed by a small grey "Web?" mark and a small grey line "Payment · Built in", and its status line reads "Failing: a payment is stuck: a saved payment could not be read" (the first word may be set apart from the rest) followed by a small grey "since" and a clock time, with the small buttons "Details" and "Report this problem". Other built-in integrations may have cards of their own. Cards share the same left and right edges, the words wrap inside the card and nothing overlaps or is cut.',
           action: 'Started a profile whose saved payments file holds one record the browser cannot read, and opened orivon://settings/integrations/health.',
           ignore: [SINCE_TIME]
         })
@@ -259,6 +261,27 @@ for (const scheme of SCHEMES) {
         await state(check, app, `payment-sheet-no-route-${scheme}`, {
           expected: 'The tab dimmed under the wash with one sheet centred on it, the header "asks you to pay 25.00 USD" and, at its right, "Your rule: Ethereum payments only nobody". One or more dimmed rows each carry "breaks your rule: only nobody" and none is selected. Above the rows, under the facts, the plain sentence "No route meets your rules." and an outlined button "Pay without the rule this once". At the foot "Details" at the left, "Cancel" and a greyed, disabled "Pay" at the right. Nothing overlaps or is cut off.',
           action: 'Opened a page, asked to be paid 25.00 USD and allowed the site to ask, with a rule that only a provider named "nobody" may be used.',
+          audit: { pages: [sheet], verticalScroll: 'forbid' },
+          maxDiffRatio: NAMES_A_PORT
+        })
+        await pressReject(sheet)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`the payment sheet names an earlier Bitcoin payment the network has not shown, wears the red High risk mark and asks for two presses (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme, env: paymentsEnv(rpc.url), seedProfile: async (dir: string) => { await seedEarlierPayment(dir) } })
+    try {
+      await runPhase('visual state of the payment sheet that names an earlier payment', async (check) => {
+        const { site, view } = await newPaySite(app, chrome, servers, 'visual-pay-earlier')
+        const sheet = await askPay(app, site, view, true, { accepts: [{ code: 'ETH_0_1', asset: 'USDC', to: ETH_TO }, { code: 'BTC_0_1', to: BITCOIN_PAYEE }] })
+        check('the sheet names the earlier payment', /^An earlier payment \(25\.00 USD for shop\.example, to bc1qw508d6qe\.\.\.7kv8f3t4\) was sent/.test(await textOf(sheet, '.cs-earlier')), await textOf(sheet, '.cs-earlier'))
+        check('Pay asks for two presses', /press twice/.test(await textOf(sheet, '.cs-confirm')), await textOf(sheet, '.cs-confirm'))
+        await state(check, app, `payment-sheet-earlier-${scheme}`, {
+          expected: 'The tab is dimmed under a translucent wash with one sheet centred on it. Header: a round mark, the bold origin "http://127.0.0.1:" followed by a port, a small shield with a level, the line "asks you to pay 25.00 USD" and, at the right, "Operation not rated". Under it the facts strip with a red stripe at its left edge, the headline "Pay 25.00 USD" and a red "High risk" pill at the right, the Amount row and the "From the request" box. Under the strip, in bold red words with no bullet, one paragraph: "An earlier payment (25.00 USD for shop.example, to bc1qw508d6qe...7kv8f3t4) was sent and the network has not shown it, so it may still arrive. This payment is not built on the same coins, so both could be mined and you would pay twice." Then the numbered routes, the first selected, scrolling inside the sheet. At the foot "Details" at the left, "Cancel" and the accent-coloured button reading "Pay with 1 (press twice)" at the right. The words are whole, the red paragraph has the same left edge as the rows beneath it, and nothing overlaps or is cut off.',
+          action: 'Started a profile that holds a Bitcoin payment the network has not shown, opened a page that accepts payment at the Bitcoin address that payment paid, asked to be paid 25.00 USD, allowed the site to ask and waited out the sheet\'s guard.',
           audit: { pages: [sheet], verticalScroll: 'forbid' },
           maxDiffRatio: NAMES_A_PORT
         })

@@ -84,12 +84,12 @@ export function setup (options: { rules?: Partial<PaymentRules>, now?: { at: num
   const holds: Array<{ released: number, navigated: boolean, stepWords: () => string | undefined }> = []
   const begun: ConfirmedPayment[] = []
   const changes: Array<() => void> = []
-  const state = { icon: 'asking' as string, status: 'running' as string, beginFails: false, beginKept: false, facilitatorsDown: false, txid: '0xabc' as string | undefined, preimage: undefined as string | undefined, outcome: 'paid' as 'paid' | 'failed', ends: false, end: () => {}, stillOn: true, now: undefined as string | undefined }
+  const state = { icon: 'asking' as string, status: 'running' as string, beginFails: false, beginKept: false, beginReason: 'busy' as 'busy' | 'full' | 'private', facilitatorsDown: false, txid: '0xabc' as string | undefined, preimage: undefined as string | undefined, outcome: 'paid' as 'paid' | 'failed', ends: false, end: () => {}, stillOn: true, now: undefined as string | undefined }
   const ending = new Promise<void>((resolve) => { state.end = resolve })
   const fake = {
     begin: (payment: ConfirmedPayment): BeginResult => {
       begun.push(payment)
-      return state.beginFails ? { ok: false, reason: 'busy', ...(state.beginKept ? { kept: true as const } : {}) } : { ok: true, id: 'pay-1', outcome: state.ends ? ending.then(() => state.outcome) : Promise.resolve(state.outcome), txid: Promise.resolve(state.txid), preimage: Promise.resolve(state.preimage) }
+      return state.beginFails ? { ok: false, reason: state.beginReason, ...(state.beginKept ? { kept: true as const } : {}) } : { ok: true, id: 'pay-1', outcome: state.ends ? ending.then(() => state.outcome) : Promise.resolve(state.outcome), txid: Promise.resolve(state.txid), preimage: Promise.resolve(state.preimage) }
     },
     view: () => ({ items: [{ id: 'pay-1', status: state.status, legs: [{ icon: state.icon }], ...(state.now === undefined ? {} : { now: state.now }) }] }),
     onChange: (listener: () => void) => { changes.push(listener); return () => { changes.splice(changes.indexOf(listener), 1) } }
@@ -118,6 +118,7 @@ export function setup (options: { rules?: Partial<PaymentRules>, now?: { at: num
       stillOn: () => state.stillOn
     },
     ownAddress: options.ownAddress ?? (async () => OWN),
+    pending: () => [],
     siteScore: async () => ({ level: 4 }),
     facilitatorName: (id) => id,
     account: async () => 'Main account',

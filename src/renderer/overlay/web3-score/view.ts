@@ -14,3 +14,8 @@ export function thisSiteOf (reply: unknown): ThisSite | null {
   const observed = (level === 2 && unscored === true) || (level === 1 && unprotected === true)
   return { level, unscored: level === 2 && unscored === true, unprotected: level === 1 && unprotected === true, look: observed ? undefined : readLook(look) }
 }
+
+/** Whether the tab in front has marks the page placed, which the card offers to pulse. */
+export function marksOf (reply: unknown): boolean {
+  return typeof reply === 'object' && reply !== null && (reply as { marks?: unknown }).marks === true
+}

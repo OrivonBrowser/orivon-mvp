@@ -46,8 +46,8 @@ function nameCell (row: IntegrationRow, ctx: PageContext, parts: RowParts, place
     blockListCell(row, ctx, place))
 }
 
-/** What the Web3 Score providers say of the integration, between its name and how it is doing. */
-function markCell (row: IntegrationRow): HTMLElement | null {
+/** What the Web3 Score providers say of the integration, between its name and how it is doing; a card of the Health view draws it after the name. */
+export function markCell (row: IntegrationRow): HTMLElement | null {
   const chips = markChips(row.mark)
   return chips.length === 0 ? null : h('span', { className: 'row-marks' }, ...chips)
 }

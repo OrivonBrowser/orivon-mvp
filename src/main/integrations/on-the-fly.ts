@@ -46,6 +46,7 @@ export interface OnTheFlyDeps {
   /**
    * Whether `isKept` holds the principal for a record that names its site. The forgets of a Delete and of Clear data leave the choice and the grants of that one alone,
    * as they leave the record's own, and take those of an integration only a record naming no site holds: that record is no site's, and keeps all of them from running.
+   * Absent, it is `isKept`: a caller that cannot tell which record holds a principal leaves what it holds alone.
    */
   readonly isKeptByName?: (principal: Principal) => boolean
   /** Told each time a record this build cannot read is what keeps an integration of `origin` from running on the fly (`isKept` holds `principal` and the site declares it): the receiver says so to the log and the report, once. */
@@ -74,8 +75,8 @@ export interface OnTheFlyDeps {
 export interface OnTheFly {
   /** The integrations of `origin` the person could run on the fly for `code`, in the order the manifest lists them. Empty while the site has no page open. */
   offersFor: (origin: string, code: string) => Promise<readonly OnTheFlyOffer[]>
-  /** Remembers the choice of `offer` for `origin`. False when the store did not keep it (the file is left as it is, or holds an entry for the site that this build cannot read): the choice then does not stand, and whoever asked must say so. */
-  choose: (origin: string, offer: OnTheFlyOffer) => boolean
+  /** Remembers the choice of `offer` for `origin`. False when the store did not keep it (the file is left as it is, holds an entry for the site that this build cannot read, or a forget of the site's choices is not finished): the choice then does not stand, and whoever asked must say so; `refused` is told why. */
+  choose: (origin: string, offer: OnTheFlyOffer, refused?: (why: string) => void) => boolean
   /**
    * The providers `caller` is given for the module code `moduleCode`: only a caller in the scope of a choice (the site, and its own
    * on-the-fly integrations) is given one, and only for what no browser-wide provider answers. `wide` says whether one does, for the
@@ -100,6 +101,8 @@ export interface OnTheFly {
   forgetChoice: (principal: Principal) => void
   /** The integrations of a site the person chose to run on the fly, as the principals they run as. */
   principalsOf: (origin: string) => readonly Principal[]
+  /** Every site with a choice. */
+  sites: () => readonly string[]
   /** Forgets every choice and ends every host. */
   forgetAll: () => Promise<void>
   /** Ends every host and keeps the choices. */
@@ -123,6 +126,9 @@ interface Running {
   readonly spec: HostSpec
   unwatch: () => void
 }
+
+/** The failure to throw of those a forget collected: one that was not written down ahead of one that was (`owed`), since a Delete or a clear told "written down" must not hide a part that failed. */
+const reported = (failures: readonly unknown[]): unknown => failures.find((each) => (each as { owed?: unknown } | null)?.owed !== true) ?? failures[0]
 
 /** The `check` of a site's declaration: `checkDeclaration` for the site's canonical origin, over the registry and standards as they are when it is asked. */
 export function declarationCheck (context: () => Omit<DeclarationContext, 'origin'>): OnTheFlyDeps['check'] {
@@ -296,14 +302,16 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
     if (failures.length > 0) throw failures[0]
   }
 
+  const keptByName = (principal: Principal): boolean => (deps.isKeptByName ?? deps.isKept)?.(principal) === true
+
   /** Whether the integration a choice stands for is held by a record this build cannot read that names its site, so the choice is not the site's own copy to forget. */
   const keptChoice = (origin: string, choice: { readonly declarationId: string }): boolean => {
     const principal = integrationPrincipal(origin, choice.declarationId)
-    return principal !== null && deps.isKeptByName?.(principal) === true
+    return principal !== null && keptByName(principal)
   }
 
   /** Whether a forget leaves the grants of `principal` alone: an installed integration answers for itself, and so does one a record naming its site holds. */
-  const leavesGrants = (principal: Principal): boolean => deps.isInstalled(principal) && (deps.isKept?.(principal) !== true || deps.isKeptByName?.(principal) === true)
+  const leavesGrants = (principal: Principal): boolean => deps.isInstalled(principal) && (deps.isKept?.(principal) !== true || keptByName(principal))
 
   /**
    * Forgets the site's choices, ends its hosts and takes back every grant its integrations were given, whatever fails first being reported once the rest was tried.
@@ -343,7 +351,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
         failures.push(error)
       }
     }
-    if (failures.length > 0) throw failures[0]
+    if (failures.length > 0) throw reported(failures)
   }
 
   return {
@@ -372,8 +380,8 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
       return offers
     },
 
-    choose (origin, offer) {
-      return deps.choices.put({ origin, declarationId: offer.declarationId, declarationHash: offer.declarationHash, name: offer.name, codes: offer.codes, ...(offer.keys === undefined ? {} : { keys: offer.keys }) })
+    choose (origin, offer, refused) {
+      return deps.choices.put({ origin, declarationId: offer.declarationId, declarationHash: offer.declarationHash, name: offer.name, codes: offer.codes, ...(offer.keys === undefined ? {} : { keys: offer.keys }) }, refused)
     },
 
     providersFor (moduleCode, caller, wide) {
@@ -449,6 +457,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
     },
 
     principalsOf: (origin) => deps.choices.ofSite(origin).flatMap((each) => integrationPrincipal(origin, each.declarationId) ?? []),
+    sites: () => deps.choices.sites(),
 
     async forgetAll () {
       const failures: unknown[] = []
@@ -466,7 +475,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
       } catch (error) {
         failures.push(error)
       }
-      if (failures.length > 0) throw failures[0]
+      if (failures.length > 0) throw reported(failures)
     },
 
     endAll

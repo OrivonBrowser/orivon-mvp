@@ -6,7 +6,7 @@ import { el, fill } from '../dom.js'
 import { bytesLabel, gasLabel, plural, shortPointer, visible } from '../format.js'
 import { describeError } from '../orivon.js'
 import { cleanPath, commonFolder, planUpload, relativeTo, SEND_LIMITS, sizeProblems } from '../upload-plan.js'
-import { followUpload, POLL_MS } from '../upload-follow.js'
+import { confirmed, followUpload, POLL_MS } from '../upload-follow.js'
 import { remember } from '../uploads-record.js'
 import { chainOf } from '../chain.js'
 import { fileHash } from '../router.js'
@@ -14,6 +14,8 @@ import { addressOf } from '../target.js'
 
 const CANCELLED_UNSENT = 'You did not confirm, so nothing was sent.'
 const STORING_UNAVAILABLE = "Storing did not start. Either no Ethereum node can be asked, or the EthFS answering here is this site's own copy, which only reads; storing needs the EthFS built into Orivon."
+const STORING_BUSY = 'Storing did not start. This account is busy with another upload: one being confirmed or sent, or one you stopped whose last transaction is still to be mined, which can take several minutes. Or this page has too many uploads kept. Try again when it ends.'
+const STOPPING = 'You stopped this upload, but a transaction already sent may still be mined. Upload stays off until it is, because the next upload would use the same transaction number.'
 
 /**
  * @param {HTMLElement} root
@@ -33,7 +35,7 @@ export function uploadView (root, app) {
   let refusal = []
   /**
    * An upload whose progress cannot be read now: its series may still be sending, so Upload stays off until it is known.
-   * @type {{ handle: import('../orivon.js').Handle, state: any } | null}
+   * @type {{ handle: import('../orivon.js').Handle, state: any, keep: (state: any) => void } | null}
    */
   let unread = null
 
@@ -139,7 +141,7 @@ export function uploadView (root, app) {
   function showProgress (state) {
     const steps = /** @type {Array<{ kind: string, state: string, error: string | null }>} */ (state.steps)
     const mined = steps.filter((step) => step.state === 'mined').length
-    const words = { 'awaiting-confirmation': 'Waiting for your confirmation', sending: 'Sending', done: 'Done', failed: 'Stopped', cancelled: 'Cancelled', 'nothing-to-send': 'Nothing to send: the chain holds all of it already' }
+    const words = { 'awaiting-confirmation': 'Waiting for your confirmation', sending: 'Sending', stopping: 'Stopping', done: 'Done', failed: 'Stopped', cancelled: 'Cancelled', 'nothing-to-send': 'Nothing to send: the chain holds all of it already' }
     const failed = steps.find((step) => step.state === 'failed')
     const unsent = state.state === 'cancelled' && steps.every((step) => step.state === 'skipped')
     fill(progress,
@@ -149,6 +151,7 @@ export function uploadView (root, app) {
       steps.length > 0 && el('progress', { max: steps.length, value: mined, 'aria-label': 'Transactions mined' }),
       failed !== undefined && el('p', { class: 'problem', role: 'alert', text: failed.error ?? 'A transaction failed.' }),
       unsent && el('p', { class: 'problem', role: 'alert', text: CANCELLED_UNSENT }),
+      state.state === 'stopping' && el('p', { id: 'upload-stopping', class: 'muted', role: 'status', text: STOPPING }),
       (state.state === 'sending' || state.state === 'awaiting-confirmation') && el('button', { id: 'upload-cancel', class: 'btn', type: 'button', text: state.state === 'sending' ? 'Stop sending' : 'Cancel', on: { click: () => { void cancel(state.id) } } }),
       el('table', { class: 'files addresses' },
         el('thead', {}, el('tr', {}, el('th', { text: 'File' }), el('th', { text: 'Address' }))),
@@ -187,14 +190,21 @@ export function uploadView (root, app) {
       const started = current.mode === 'file'
         ? await handle.uploadFile(name.value.trim(), /** @type {Uint8Array} */ (picks[0]?.bytes), { ...typeOf(/** @type {any} */ (picks[0])), ...(gzip.checked ? { gzip: true } : {}) })
         : await handle.uploadFolder(current.prefix, picks.map((pick) => ({ path: pick.path, bytes: pick.bytes, ...typeOf(pick) })))
-      remember(app.storage, {
-        id: String(started.id), at: Date.now(), chainId: Number(started.chainId), mode: current.mode, prefix: current.prefix,
-        files: started.files.map((/** @type {{ filename: string, pointer: string }} */ file) => ({ filename: file.filename, pointer: file.pointer }))
-      })
-      await follow(handle, started)
+      // Only an upload the person confirmed is remembered: one turned down, or never signed, is on the chain nowhere and would be listed as lost.
+      const at = Date.now()
+      let kept = false
+      const keep = (/** @type {any} */ state) => {
+        if (kept || !confirmed(state)) return
+        kept = true
+        remember(app.storage, {
+          id: String(started.id), at, chainId: Number(started.chainId), mode: current.mode, prefix: current.prefix,
+          files: started.files.map((/** @type {{ filename: string, pointer: string }} */ file) => ({ filename: file.filename, pointer: file.pointer }))
+        })
+      }
+      await follow(handle, started, keep)
     } catch (error) {
       const code = typeof error === 'object' && error !== null ? /** @type {any} */ (error).code : undefined
-      const text = code === 'denied' ? CANCELLED_UNSENT : code === 'unavailable' ? STORING_UNAVAILABLE : describeError(error)
+      const text = code === 'denied' ? CANCELLED_UNSENT : code === 'unavailable' ? STORING_UNAVAILABLE : code === 'limit' ? STORING_BUSY : describeError(error)
       fill(progress, el('p', { class: 'problem', role: 'alert', text }))
     } finally {
       busy = false
@@ -204,9 +214,9 @@ export function uploadView (root, app) {
 
   /**
    * Follows an upload to its end. When its progress cannot be read it says so and keeps Upload off: the series is still being sent.
-   * @param {import('../orivon.js').Handle} handle @param {any} first
+   * @param {import('../orivon.js').Handle} handle @param {any} first @param {(state: any) => void} keep  hears every state read, to remember the upload once it was confirmed
    */
-  async function follow (handle, first) {
+  async function follow (handle, first, keep) {
     const { ending, state } = await followUpload({
       first,
       status: async (id) => await handle.uploadStatus(id),
@@ -214,15 +224,16 @@ export function uploadView (root, app) {
       stopped: () => stopped,
       pollMs: app.pollMs ?? POLL_MS,
       onState: (state, troubled) => {
+        keep(state)
         showProgress(state)
         if (troubled) progress.append(el('p', { class: 'muted', role: 'status', text: 'Could not read the progress, trying again.' }))
       }
     })
-    unread = ending === 'unknown' ? { handle, state } : null
+    unread = ending === 'unknown' ? { handle, state, keep } : null
     if (unread !== null) showUnread(unread)
   }
 
-  /** @param {{ handle: import('../orivon.js').Handle, state: any }} held */
+  /** @param {{ handle: import('../orivon.js').Handle, state: any, keep: (state: any) => void }} held */
   function showUnread (held) {
     showProgress(held.state)
     progress.append(
@@ -232,11 +243,11 @@ export function uploadView (root, app) {
 
   async function recheck () {
     if (unread === null || busy) return
-    const { handle, state } = unread
+    const { handle, state, keep } = unread
     busy = true
     renderPlan()
     try {
-      await follow(handle, state)
+      await follow(handle, state, keep)
     } finally {
       busy = false
       renderPlan()

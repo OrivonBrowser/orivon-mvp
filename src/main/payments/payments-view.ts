@@ -5,8 +5,11 @@ import { shown } from '../wallet/wallet-popover-view.js'
 import type { PaymentItemView, PaymentLegView, PaymentsView } from '../wallet/wallet-popover-view.js'
 import { NOT_SENT_FAILURE } from './executors/executor.js'
 import type { Ending, SentStep } from './executors/executor.js'
+import type { HoldNote } from './executors/nonce-ledger.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 import { isFinishedState } from './leg-states.js'
+import { heldSteps, letGoOf, stuckBehind } from './payment-holds.js'
+import type { HoldsRead } from './payment-holds.js'
 import { assetWords as networkAssetWords } from './payment-routes.js'
 
 export type ProblemReason = StopReason | 'slow' | 'unreadable' | 'may-arrive' | 'paid-late' | 'watched-swap' | 'superseded' | 'lockup-refunded' | 'lockup-spent-elsewhere' | 'watch-ended' | 'swap-settled'
@@ -27,7 +30,8 @@ const REASON_WORDS: Readonly<Record<ProblemReason, string>> = {
   'waiting-signature': 'it is waiting for your signature',
   'waiting-refund': 'your refund is waiting for your signature',
   'waiting-refund-account': 'your refund waits for the Account the swap was made with to be the main Account',
-  'address-held': 'another payment from the same address was not sent yet, so this one did not begin',
+  'address-held': 'another payment from the same address had not gone through yet, so this step did not begin',
+  'given-up': 'you let it go while it waited behind a missing transaction, and the network did not carry it',
   slow: 'a step is taking longer than expected',
   'send-arrived': 'an earlier payment from the same address has since been shown by the network, so this one was not made',
   'send-unresolved': 'an earlier payment from the same address was sent and the network has not shown what became of it, and this one could not be made so that only one of the two can be mined, so it was not made. Dismiss the earlier payment to pay again, knowing that both could then be mined',
@@ -88,6 +92,23 @@ export const stopWords = (stored: StoredLeg): string => {
   return reason === 'fee-not-covered' ? `the paying address did not hold enough for a step and its network fee, which is paid in ${feeAssetWords(stored.leg)}, so nothing more was sent` : reasonWords(reason)
 }
 
+/** What a leg reads while it waits for an earlier payment from its address to go through: nothing is asked of the person. */
+export const ADDRESS_WAIT_NOW = 'Now: waiting for an earlier payment from this address to go through'
+
+const ADDRESS_WAIT_PREFIX = 'Now: waiting for an earlier payment from this address'
+
+/** Whether a line is what a leg reads while it waits for its address, however much of the payment that holds it the line names. */
+export const isAddressWait = (now: string | undefined): boolean => now?.startsWith(ADDRESS_WAIT_PREFIX) === true
+
+/** The wait, naming the payment that holds the address when it is known, and saying what to do when that payment is stuck. */
+function addressWaitWords (holder: StoredPayment | undefined, holds: HoldsRead | undefined): string {
+  if (holder === undefined) return ADDRESS_WAIT_NOW
+  const stuck = stuckBehind(holder, holds)
+  const named = `${ADDRESS_WAIT_PREFIX}, ${titleOf(holder)}`
+  if (stuck === undefined) return `${named}, to go through`
+  return `${named}, which is stuck: it cannot go on without a transaction numbered ${String(stuck.missing)} from this address. Dismiss that payment to stop waiting for it`
+}
+
 /** Why a step after the first waits at its turn: the paying address lacks the coin of the network fee (`short`) or the asset the step pays (`input-short`), or the fee could not be read or is above what Orivon pays. */
 export type FeeWait = 'short' | 'input-short' | 'unreadable' | 'too-high'
 
@@ -108,9 +129,6 @@ const feeWaitWords = (stored: StoredLeg, wait: FeeWait | undefined): string => {
 /** What a payment that waited for the person reads once the site stopped accepting it: it ends by itself, and nothing is asked. */
 export const DEADLINE_WAIT_NOW = 'Now: the deadline the site set for this payment has passed, so it will not go on'
 
-/** What a leg reads while it waits for an earlier payment from its address to be sent: nothing is asked of the person. */
-export const ADDRESS_WAIT_NOW = 'Now: waiting for an earlier payment from this address to be sent'
-
 const MECHANISM_WORDS: Readonly<Record<Leg['mechanism'], string>> = {
   transfer: 'Send',
   swap: 'Swap',
@@ -125,6 +143,8 @@ const MECHANISM_WORDS: Readonly<Record<Leg['mechanism'], string>> = {
 const ACCOUNT_SHOWN = 60
 
 const siteWords = (origin: string): string => origin.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
+
+const titleOf = (payment: StoredPayment): string => `${payment.amount} ${payment.unit.symbol} to ${siteWords(payment.payer)}`
 
 const assetWords = (leg: Leg): string => leg.from.asset === leg.to.asset && leg.from.code === leg.to.code ? leg.from.asset : `${leg.from.asset} to ${leg.to.asset}`
 
@@ -180,7 +200,7 @@ export function ifItStopsWords (stored: StoredLeg): string {
     const seconds = BLOCK_SECONDS[stored.leg.from.code]
     return `If it stops: refund after ${String(blocks)} blocks${seconds === undefined ? '' : ` (${spanWords(blocks * seconds)})`}`
   }
-  if (stored.state === 'quoted' || stored.state === 'awaiting-signature') return stored.sent === undefined ? 'If it stops: nothing has left your wallet for this step' : `If it stops: ${SENT_WORDS[stored.sent]} was sent for this step and the step itself was not`
+  if (stored.state === 'quoted' || stored.state === 'awaiting-signature') return stored.sent === undefined ? 'If it stops: nothing has left your wallet for this step' : `If it stops: ${SENT_WORDS[stored.sent]} may have been sent for this step and the step itself was not`
   return stored.leg.mechanism === 'transfer' ? 'If it stops: the transaction stays on the network and needs nothing from you' : 'If it stops: this step does not complete and your wallet keeps what it was not able to move'
 }
 
@@ -192,11 +212,36 @@ const capital = (words: string): string => `${words.slice(0, 1).toUpperCase()}${
 
 function fundsWords (payment: StoredPayment): string {
   const delivered = payment.legs.some((stored) => stored.state === 'done')
-  if (delivered) return 'What the earlier steps delivered is in your own wallet.'
-  const ahead = payment.legs.find((stored) => stored.sent !== undefined)?.sent
-  if (payment.legs.some(mayHaveSent)) return ahead === undefined ? 'A transaction was sent: its outcome is in your wallet\'s activity.' : `A transaction was sent, with ${SENT_WORDS[ahead]} ahead of it: its outcome is in your wallet's activity.`
-  return ahead === undefined ? 'Nothing was sent.' : `${capital(SENT_WORDS[ahead])} was sent, and the payment itself was not: its outcome is in your wallet's activity.`
+  const open = payment.legs.filter((stored) => stored.state !== 'done')
+  const ahead = open.find((stored) => stored.sent !== undefined)?.sent
+  const earlier = 'What the earlier steps delivered is in your own wallet.'
+  const outcome = 'its outcome is in your wallet\'s activity.'
+  if (open.some(mayHaveSent)) {
+    const told = ahead === undefined ? `A transaction was sent: ${outcome}` : `A transaction was sent, and ${SENT_WORDS[ahead]} may have been sent ahead of it: ${outcome}`
+    return delivered ? `${earlier} ${told}` : told
+  }
+  if (ahead === undefined) return delivered ? earlier : 'Nothing was sent.'
+  return delivered ? `${earlier} ${capital(SENT_WORDS[ahead])} may have been sent for a later step, and that step itself was not: ${outcome}` : `${capital(SENT_WORDS[ahead])} may have been sent, and the payment itself was not: ${outcome}`
 }
+
+/** What a stopped payment says of an earlier transaction that no block may show yet: payments from its address wait for it, and Dismiss stops that. */
+const HELD_STEP_WORDS = 'A transaction it sent may not be in a block yet, so a payment from this address waits for it until the chain shows it is. Dismiss stops that wait, and it may still be mined; a payment from this address may then be signed with the same number, and only one of the two is mined.'
+
+const STUCK_WORDS = (missing: number): string => `Now: stuck. It cannot go on without a transaction numbered ${String(missing)} from this address, which Orivon did not send, made outside Orivon or no longer knows of.`
+const PAID_TOO = (missing: number): string => `If any payment from this address takes number ${String(missing)}, this one will most likely be paid too, so paying this site again may pay twice.`
+const STUCK_STOPS = (missing: number): string => `If you dismiss it: the next payment from this address takes number ${String(missing)}, and Orivon goes on following this one. ${PAID_TOO(missing)}`
+
+/** What dismissing a payment that holds its address risks, read between the two presses of Dismiss (`dismissRisk`): the second press does it. */
+const SURE_WORDS = 'Dismissing this stops the wait for it. Orivon will no longer follow it, and it may still be mined later.'
+const SURE_STUCK_WORDS = (missing: number): string => `Dismissing this lets go of this address. Orivon goes on following this payment. ${PAID_TOO(missing)}`
+
+/** What a payment reads once the person let go of the address it was stuck behind: it is still followed, and still the site's payment. */
+const LET_GO_WORDS = 'Now: sent, and still followed. You let it go while it waited behind a missing transaction.'
+const LET_GO_STOPS = (note: HoldNote & { readonly letGo: number }): string => note.first === true
+  ? 'It is first in line: nothing from this address is ahead of it, and it goes on when a node takes it into a block. It will then most likely be paid too, so paying this site again may pay twice. If the network drops it instead, it ends as not paid.'
+  : note.taken === true
+    ? 'It goes on when the transactions before it from this address are mined, and it will then most likely be paid too, so paying this site again may pay twice. If the network drops it instead, it ends as not paid.'
+    : `${PAID_TOO(note.letGo)} To let it through yourself, send a transaction numbered ${String(note.letGo)} from this address in another wallet. If the network drops it instead, it ends as not paid.`
 
 /** The Account a refund waits for, named when the swap kept its name; the name is the Account's own text, so it is shown bounded and on one line. */
 function refundAccountWords (name: string | undefined): string {
@@ -261,8 +306,10 @@ function lateWords (stored: StoredLeg): { readonly now: string, readonly ifItSto
 export interface ViewContext {
   /** Payments whose leg waits for the person, by the reason it was parked: asked once this launch and answered with no decision. */
   readonly parked: ReadonlyMap<string, StopReason>
-  /** Payments whose current leg waits for an earlier payment from its address to be sent. */
-  readonly waiting?: ReadonlySet<string>
+  /** Payments whose current leg waits for an earlier payment from its address to go through, with the id of the transaction that holds it when the ledger told. */
+  readonly waiting?: ReadonlyMap<string, string | undefined>
+  /** What the nonce ledger knows of the transactions that hold an address. */
+  readonly holds?: HoldsRead
   /** The Account a parked refund waits for, by payment id, for a swap that kept its name. */
   readonly accounts?: ReadonlyMap<string, string>
   /** Records that could not be read, by the id the panel names them with. */
@@ -275,10 +322,13 @@ export interface ViewContext {
 
 const isActive = (payment: StoredPayment): boolean => payment.legs.some((stored) => !isFinishedState(stored.state)) && !payment.legs.some((stored) => stored.state === 'failed')
 
-function itemOf (payment: StoredPayment, context: ViewContext): PaymentItemView {
+/** The payment whose transaction `txid` is, among `payments`: the one that holds the address a waiting payment waits for. */
+const holderOf = (payments: readonly StoredPayment[], txid: string | undefined): StoredPayment | undefined => txid === undefined ? undefined : payments.find((payment) => payment.legs.some((stored) => stored.held?.txid === txid || stored.pending?.txid === txid))
+
+function itemOf (payment: StoredPayment, context: ViewContext, payments: readonly StoredPayment[]): PaymentItemView {
   const reason = context.parked.get(payment.id)
   const parked = reason !== undefined
-  const title = `${payment.amount} ${payment.unit.symbol} to ${siteWords(payment.payer)}`
+  const title = titleOf(payment)
   const failedAt = payment.legs.findIndex((stored) => stored.state === 'failed')
   const refundAt = payment.legs.findIndex((stored) => stored.state === 'refund-pending')
   const currentAt = failedAt !== -1 ? failedAt : refundAt !== -1 ? refundAt : payment.legs.findIndex((stored) => !isFinishedState(stored.state))
@@ -290,10 +340,28 @@ function itemOf (payment: StoredPayment, context: ViewContext): PaymentItemView 
   const legs = payment.legs.map((stored, index) => ({ icon: (waitsForAddress || waitsForFee) && index === at ? 'waiting' as const : icon(stored, parked), text: legText(stored.leg) }))
   if (failedAt !== -1) {
     const kept = keptWords(current)
-    return { id: payment.id, title, status: 'stopped', legs, now: kept?.now ?? `It stopped: ${stopWords(current)}.`, ifItStops: kept?.ifItStops ?? fundsWords(payment), actions: ['dismiss'], ...(kept?.dismissRisk === undefined ? {} : { dismissRisk: kept.dismissRisk }) }
+    const holding = heldSteps(payment, context.holds).length > 0
+    const risk = [kept?.dismissRisk, holding ? SURE_WORDS : undefined].filter((words) => words !== undefined).join(' ')
+    return {
+      id: payment.id,
+      title,
+      status: 'stopped',
+      legs,
+      now: kept?.now ?? `It stopped: ${stopWords(current)}.`,
+      ifItStops: holding ? `${kept?.ifItStops ?? fundsWords(payment)} ${HELD_STEP_WORDS}` : kept?.ifItStops ?? fundsWords(payment),
+      actions: ['dismiss'],
+      ...(risk === '' ? {} : { dismissRisk: risk })
+    }
   }
+  const stuck = stuckBehind(payment, context.holds)
+  if (stuck !== undefined) {
+    return { id: payment.id, title, status: 'active', legs, now: STUCK_WORDS(stuck.missing), ifItStops: STUCK_STOPS(stuck.missing), actions: ['dismiss'], dismissRisk: SURE_STUCK_WORDS(stuck.missing) }
+  }
+  const letGo = letGoOf(payment, context.holds)
+  if (letGo !== undefined) return { id: payment.id, title, status: 'active', legs, now: LET_GO_WORDS, ifItStops: LET_GO_STOPS(letGo), actions: [] }
   const finished = currentAt === -1
   const refunded = payment.legs.some((stored) => stored.state === 'refunded')
+  const dismissable = finished && (refunded || payment.legs.some(isLatePaid))
   // A late-paid leg is told of whichever leg it is; while the payment goes on it is the current leg that is spoken of.
   const lateLeg = finished ? payment.legs.find(isLate) : isLate(current) ? current : undefined
   const late = lateLeg === undefined ? undefined : lateWords(lateLeg)
@@ -305,15 +373,15 @@ function itemOf (payment: StoredPayment, context: ViewContext): PaymentItemView 
     title,
     status: finished ? (refunded ? 'stopped' : 'done') : parked ? 'waiting' : 'active',
     legs,
-    now: late?.now ?? (finished ? nowWords(current, at) : lapsed ? DEADLINE_WAIT_NOW : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'fee-not-covered' ? feeWaitWords(current, context.feeWaits?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : waitsForAddress ? ADDRESS_WAIT_NOW : parked && refundAt === -1 ? `It is waiting: ${reasonWords(reason)}.` : nowWords(current, at)),
+    now: late?.now ?? (finished ? nowWords(current, at) : lapsed ? DEADLINE_WAIT_NOW : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'fee-not-covered' ? feeWaitWords(current, context.feeWaits?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : waitsForAddress ? addressWaitWords(holderOf(payments, context.waiting?.get(payment.id)), context.holds) : parked && refundAt === -1 ? `It is waiting: ${reasonWords(reason)}.` : nowWords(current, at)),
     ifItStops: late?.ifItStops ?? (reason === 'fee-not-covered' ? fundsWords(payment) : ifItStopsWords(current)),
-    actions: lapsed ? [] : parked ? ['ask-again'] : finished && (refunded || payment.legs.some(isLatePaid)) || tried ? ['dismiss'] : [],
-    ...(tried ? { dismissRisk: dismissRiskOf(current) } : {})
+    actions: lapsed ? [] : parked ? ['ask-again'] : dismissable || tried ? ['dismiss'] : [],
+    ...(tried ? { dismissRisk: dismissRiskOf(current) } : dismissable && heldSteps(payment, context.holds).length > 0 ? { dismissRisk: SURE_WORDS } : {})
   }
 }
 
 export function paymentsViewOf (payments: readonly StoredPayment[], context: ViewContext): PaymentsView {
-  const items = payments.map((payment) => itemOf(payment, context))
+  const items = payments.map((payment) => itemOf(payment, context, payments))
   const unreadable = context.unreadable.map((_, at): PaymentItemView => ({ id: `unreadable-${String(at)}`, title: 'A saved payment', status: 'stopped', legs: [], now: 'Orivon could not read this saved payment, so it did nothing with it.', ifItStops: 'Nothing was done with it.', actions: ['dismiss'] }))
   return { items: [...items, ...unreadable], active: payments.filter((payment) => isActive(payment)).length }
 }

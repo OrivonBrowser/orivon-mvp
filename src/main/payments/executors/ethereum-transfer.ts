@@ -10,10 +10,12 @@ import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import { isPinnedContract } from '../../../wallet/eth/tokens.js'
 import { parseAddress, toChecksumAddress } from '../../../wallet/sign-payloads/eth-address.js'
 import type { ConfirmedLeg, Graces, LegState } from './executor.js'
-import { failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, refuseFee, refuseFeeBounds, sentLately, stampSend } from './executor.js'
+import { failed, isAbsorbing, LegError, NOT_SENT_FAILURE, refuse, refuseFee, refuseFeeBounds, sendRecorded, sentLately, stampSend } from './executor.js'
+import { holdLeg } from './ethereum-holds.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import type { EthPort, EthReceipt, SignPort, EthTransaction } from './ports.js'
 import { PortError } from './ports.js'
+import { isThorchainState } from './thorchain-state.js'
 
 export const EXECUTOR_ID = 'direct-transfer'
 
@@ -81,7 +83,7 @@ export async function startEthereum (deps: EthereumDeps, input: ConfirmedLeg, as
   return await deps.nonces.exclusive(key, async (floor) => {
     if (signal.aborted) throw new LegError('unavailable', 'the payment was cancelled before it was signed')
     await enough()
-    const nonce = Math.max(await deps.eth.transactionCount(from, signal), floor)
+    const nonce = deps.nonces.free(key, Math.max(await deps.eth.transactionCount(from, signal), floor))
     const transaction: EthTransaction = {
       from,
       to: expectedTo,
@@ -99,6 +101,9 @@ export async function startEthereum (deps: EthereumDeps, input: ConfirmedLeg, as
       (asset.kind === 'ether' ? read.value === amount && read.data.length === 0 : read.value === 0n && decodeTransfer(read.data)?.amount === amount && sameAddress(decodeTransfer(read.data)?.to ?? '', payee))
     if (!pays) throw new LegError('refused', 'the signed transaction is not the payment that was confirmed')
     deps.nonces.take(key, nonce)
+    // Held from the signature to a block, still inside the turn: no payment is let in between.
+    const signedAt = deps.now()
+    holdLeg(deps.nonces, { chainId: asset.chainId, from, nonce, signedAt, txid: read.txid }, signedAt)
     return {
       executor: EXECUTOR_ID,
       phase: 'signed',
@@ -110,7 +115,7 @@ export async function startEthereum (deps: EthereumDeps, input: ConfirmedLeg, as
       signedHex: bytesToHex(raw),
       txid: read.txid,
       expected: { kind: asset.kind, to: payee, amount: amount.toString(), ...(asset.kind === 'token' ? { token: asset.token.contract } : {}) },
-      signedAt: deps.now()
+      signedAt
     }
   }, signal, input.waiting)
 }
@@ -130,10 +135,47 @@ function judge (state: LegState, receipt: EthReceipt, verified: boolean, testNet
   return { ...state, phase: 'done', delivered: state.expected.amount }
 }
 
-/** A leg the network will not carry: its nonce goes back to the ledger when it was the last one given out, so the next payment does not queue behind a gap. */
-function dropped (deps: EthereumDeps, state: LegState, why: string): LegState {
-  if (state.chainId !== undefined && state.nonce !== undefined) deps.nonces.release(keyOf(state.chainId, state.from), state.nonce)
+/**
+ * A leg the network will not carry: its nonce goes back to the ledger when it was the last one given out, so the next payment does not queue behind a gap. A leg the
+ * person let go of ends its let-go with it, and the nonces of its leg signed before it (the allowance of a deposit) go back with its own, the highest first. The allowance
+ * of a deposit that was not let go goes back with it only when the deposit never reached the network and no node lists the allowance: a deposit that was sent may still be
+ * queued where the servers Orivon asks do not see it, and the next payment, signed at the allowance's number, would make it minable beside that payment. Its allowance keeps
+ * its nonce, so the next payment signs at the deposit's own number and only one of the two can be mined.
+ */
+async function dropped (deps: EthereumDeps, state: LegState, why: string, signal: AbortSignal): Promise<LegState> {
+  if (state.chainId !== undefined && state.nonce !== undefined) {
+    const key = keyOf(state.chainId, state.from)
+    const spoken = deps.nonces.letGoNonces(state.txid)
+    if (spoken.length > 0) deps.nonces.unhold(key, state.nonce, state.txid)
+    const allowance = spoken.length > 0 || !neverSent(deps, state) ? [] : await unlistedAllowance(deps, state, signal)
+    const gone = spoken.length > 0 ? spoken : [state.nonce, ...allowance]
+    for (const nonce of [...gone].sort((a, b) => b - a)) deps.nonces.release(key, nonce)
+  }
   return failed(state, why)
+}
+
+/** Whether a leg signed in this launch never reached the network: no send of it was recorded, in the file or by this process (`releaseHold` decides the same way). */
+const neverSent = (deps: EthereumDeps, state: LegState): boolean => state.phase === 'signed' && !sendRecorded(state, deps.graces) && state.signedAt >= deps.graces.startedAt
+
+/** The nonce of the allowance signed ahead of a deposit when no node lists the allowance's transaction, else none. */
+async function unlistedAllowance (deps: EthereumDeps, state: LegState, signal: AbortSignal): Promise<readonly number[]> {
+  const approval = isThorchainState(state) ? state.swap.approval : undefined
+  if (approval === undefined) return []
+  return await deps.eth.isKnown(approval.txid, signal).then((known) => known ? [] : [approval.nonce], (): readonly number[] => [])
+}
+
+/**
+ * Whether a leg the network refuses and does not list may be called dropped. One the person let go of its address waits behind a nonce that is missing and may be queued where
+ * the servers Orivon asks do not see it, so it is followed while the chain's count is below the lowest nonce it may be mined at: another transaction is ahead of it. Once the count
+ * has reached that nonce it is first in line and the ordinary rule holds, with a last look at the network after the count and the receipt, since a block can come between the reads.
+ */
+async function mayBeDropped (deps: EthereumDeps, state: LegState, signal: AbortSignal): Promise<boolean> {
+  if (deps.nonces.holdOn(state.txid)?.letGo === undefined) return true
+  const first = Math.min(...deps.nonces.letGoNonces(state.txid))
+  const count = await deps.eth.transactionCount(state.from, signal).catch((): undefined => undefined)
+  if (count === undefined || count < first) return false
+  const unseen = await deps.eth.receipt(state.txid, state.chainId ?? 0, signal).then((found) => found === null, () => false)
+  return unseen && await deps.eth.isKnown(state.txid, signal).then((known) => !known, () => false)
 }
 
 export async function advanceEthereum (deps: EthereumDeps, state: LegState, signal: AbortSignal): Promise<LegState> {
@@ -159,7 +201,7 @@ export async function advanceEthereum (deps: EthereumDeps, state: LegState, sign
         // may not show a pending transaction yet: a read that fails, or finds nothing, is waited out before the leg is called failed.
         const known = await deps.eth.isKnown(current.txid, signal).catch(() => null)
         if (known === null) return current
-        if (!known) return sentLately(current, deps.graces) ? current : dropped(deps, current, 'the network did not accept the payment')
+        if (!known) return sentLately(current, deps.graces) ? current : await dropped(deps, current, 'the network did not accept the payment', signal)
         current = { ...current, phase: 'broadcast', broadcastAt: current.broadcastAt ?? deps.now() }
       }
     }
@@ -177,7 +219,7 @@ export async function advanceEthereum (deps: EthereumDeps, state: LegState, sign
         if (error instanceof PortError && error.kind === 'unknown') return stampSend(deps.graces, current)
         // Bytes the network refuses again, long after the last send it took or may have taken and still unknown: another transaction took the nonce.
         if (error instanceof PortError && error.kind === 'rejected' && !sentLately(current, deps.graces) &&
-          await deps.eth.isKnown(current.txid, signal).catch(() => null) === false) return dropped(deps, current, 'the network dropped the payment')
+          await deps.eth.isKnown(current.txid, signal).catch(() => null) === false && await mayBeDropped(deps, current, signal)) return await dropped(deps, current, 'the network dropped the payment', signal)
       }
     }
     return current
@@ -193,7 +235,7 @@ export async function abandonEthereum (deps: EthereumDeps, state: LegState, sign
   if (sentLately(state, deps.graces)) return undefined
   const known = await deps.eth.isKnown(state.txid, signal).catch(() => undefined)
   if (known === undefined) return undefined
-  return known ? state : dropped(deps, state, NOT_SENT_FAILURE)
+  return known ? state : await dropped(deps, state, NOT_SENT_FAILURE, signal)
 }
 
 export function adoptEthereum (nonces: NonceLedger, state: LegState): void {

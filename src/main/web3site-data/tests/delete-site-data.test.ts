@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -10,7 +10,7 @@ import { CodePartitions } from '../../verifier/code-partitions.js'
 import { LoadChoicesStore } from '../../verifier/load-choices.js'
 import { codePartition } from '../../verifier/verifier-requests.js'
 import { createOnTheFlyChoices } from '../../integrations/on-the-fly-choices.js'
-import { accountSpecificGrantsStep, confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep, onTheFlyStep, permissionsStep, releasedStep, removedConnectionsStep, walletConnectionsStep } from '../delete-site-data.js'
+import { ACCOUNT_SPECIFIC_OWED_DELETE_WORDS, accountSpecificGrantsStep, confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep, onTheFlyStep, permissionsStep, releasedStep, removedConnectionsStep, walletConnectionsStep } from '../delete-site-data.js'
 import { allocateGroup, choiceFor, setSiteChoice } from '../../../wallet/address-groups.js'
 import type { TriageEdit } from '../../../wallet/address-groups.js'
 import { createAccountSpecificGrants } from '../../wallet/account-specific-grant.js'
@@ -544,6 +544,49 @@ describe('forgetting what a site\'s own integrations may use of an Account', () 
     expect(report).toEqual({ ok: false, failed: [accountSpecificGrantsStep(() => {}).name] })
     expect(accountSpecificGrantsStep(() => {}).name).not.toBe(walletConnectionsStep(() => {}).name)
     expect(ran).toEqual([`before:${ORIGIN}`, `after:${ORIGIN}`])
+  })
+
+  describe('when the file that keeps them cannot be used', () => {
+    const blockedFile = (): string => {
+      const dir = mkdtempSync(join(tmpdir(), 'orivon-acct-step-'))
+      const path = join(dir, 'integrations', 'account-specific.json')
+      mkdirSync(join(dir, 'integrations'))
+      writeFileSync(path, '{"version":9,"grants":[]}')
+      return path
+    }
+
+    it('is told in its own sentence as written down, and never as done, with no second Delete offered', async () => {
+      const path = blockedFile()
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        const grants = createAccountSpecificGrants(path)
+        const report = await deleteSiteData({ refusals: [], steps: [accountSpecificGrantsStep((origin) => { grants.forgetOrigin(origin) })] }, ORIGIN)
+        expect(report).toEqual({ ok: false, failed: [], later: [ACCOUNT_SPECIFIC_OWED_DELETE_WORDS] })
+        expect(ACCOUNT_SPECIFIC_OWED_DELETE_WORDS).toContain('written down')
+        expect(ACCOUNT_SPECIFIC_OWED_DELETE_WORDS).not.toMatch(/forgot|deleted/i)
+        expect(readdirSync(join(path, '..')).sort()).toEqual(['account-specific-owed.json', 'account-specific.json', 'account-specific.json.corrupt'])
+      } finally {
+        log.mockRestore()
+        vi.restoreAllMocks()
+        rmSync(join(path, '..', '..'), { recursive: true, force: true })
+      }
+    })
+
+    it('is a failure of the step by its name when the forget could not be written down either', async () => {
+      const path = blockedFile()
+      mkdirSync(join(path, '..', 'account-specific-owed.json'))
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        const grants = createAccountSpecificGrants(path)
+        const report = await deleteSiteData({ refusals: [], steps: [accountSpecificGrantsStep((origin) => { grants.forgetOrigin(origin) })] }, ORIGIN)
+        expect(report).toEqual({ ok: false, failed: [accountSpecificGrantsStep(() => {}).name] })
+      } finally {
+        vi.restoreAllMocks()
+        rmSync(join(path, '..', '..'), { recursive: true, force: true })
+      }
+    })
   })
 
   it('forgets nothing when the site is in use', async () => {

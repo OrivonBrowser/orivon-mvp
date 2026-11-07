@@ -362,6 +362,20 @@ describe('a Bitcoin deposit that the network has not shown, among the sends of t
     expect(r.btc.world.signs).toBe(1)
   })
 
+  it('keeps its coin held when the runner lets it go for a reason other than a dismissal, and lets it go when the person dismissed it', async () => {
+    const r = thorRig()
+    const executor = r.executor()
+    const given = await mayArrive(r, executor)
+    r.btc.world.coins = [fundedCoin(2)]
+    r.clock.now = NOW
+    executor.release?.(given)
+    expect((await refusal(executor.start(await r.confirm(REQUEST, ETH_DESTINATION), r.signal))).reason).toBe(UNREADABLE_REFUSAL)
+    expect(r.btc.world.signs).toBe(1)
+    executor.release?.(given, true)
+    expect(await executor.start(await r.confirm(REQUEST, ETH_DESTINATION), r.signal)).toMatchObject({ phase: 'signed' })
+    expect(r.btc.world.signs).toBe(2)
+  })
+
   it('waits for a spender nothing proves: one signed with another key, one whose bytes are not served', async () => {
     const r = thorRig()
     const executor = r.executor()

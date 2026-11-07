@@ -311,6 +311,13 @@ describe('what Clear data says', () => {
     expect(words).not.toContain('Could not')
   })
 
+  it('says the Account (specific) grants that were written down to be cleared, in words about what the integrations sites run for themselves may use', () => {
+    const words = clearWords({ kind: 'owed', names: ['accountSpecificGrants'] })
+    expect(words).toContain('Written down to be cleared at the first start that can read')
+    expect(words).toContain('what the integrations sites run for themselves may use of your account')
+    expect(words).not.toContain('accountSpecificGrants')
+  })
+
   it('says what failed, then what was written down', () => {
     const words = clearWords({ kind: 'failed', names: ['cache'], owed: ['loadChoices', 'walletConnections'] })
     expect(words.startsWith('Could not clear cached files.')).toBe(true)

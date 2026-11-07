@@ -33,6 +33,8 @@ export interface RowUse {
   readonly optional: boolean
   readonly via: UseVia
   readonly answered: boolean
+  /** Nothing answers it and the row does without now, because another family of its uses is answered whole. */
+  readonly spared?: true
   /** The name of a row chosen for this one alone that the router passes over now, so the browser-wide order answers. */
   readonly notAnswering?: string
 }
@@ -106,6 +108,14 @@ export interface KeptSite {
   readonly confirm: string
 }
 
+/** The records of grants.json and the rows of installed.json this version cannot read that name no site, which no site's card counts: what they hold and the way out, in words main wrote. */
+export interface KeptNoSite {
+  readonly records: number
+  readonly words: string
+  /** What the second press of 'Set aside' says it does. */
+  readonly confirm: string
+}
+
 /** A copy of grants.json or installed.json that an earlier set-aside kept, by its file name and when it was made (milliseconds since the epoch). */
 export interface SetAsideCopy {
   readonly name: string
@@ -118,6 +128,8 @@ export interface Snapshot {
   readonly gaps: readonly IntegrationGap[]
   /** The sites records this version cannot read are kept for; absent when none is. */
   readonly kept?: readonly KeptSite[]
+  /** The records and rows that name no site; absent when there are none. */
+  readonly keptNoSite?: KeptNoSite
   /** The copies of grants.json and installed.json that set-asides kept, the newest first; absent when there are none. */
   readonly copies?: readonly SetAsideCopy[]
   /** How many older copies `copies` leaves out. */

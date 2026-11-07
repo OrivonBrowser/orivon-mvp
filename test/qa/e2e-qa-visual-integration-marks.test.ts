@@ -6,7 +6,6 @@
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
-import type { Server } from 'node:http'
 import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { runPhase } from '../support/e2e-helpers.js'
@@ -16,6 +15,7 @@ import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { BUILT_INS, DESK_ID, marksOf, seedMarkedProfile, startProvider } from '../integrations/integration-marks-support.js'
+import type { Closable } from '../integrations/integration-marks-support.js'
 import { MARKS_FILE } from '../web3/score-provider-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
@@ -31,7 +31,7 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
   checkState(check, await captureState(app, name, spec))
 }
 
-const close = async (server: Server): Promise<void> => { await new Promise<void>((resolve) => { server.close(() => { resolve() }) }) }
+const close = async (server: Closable): Promise<void> => { await new Promise<void>((resolve) => { server.close(() => { resolve() }) }) }
 
 for (const scheme of SCHEMES) {
   it(`the rows and the pages of Integrations wear the mark each provider gave the integration (${scheme})`, async () => {
@@ -51,7 +51,7 @@ for (const scheme of SCHEMES) {
         check('the warning is the red mark on the installed integration', (await marksOf(page, 'Price desk'))[0]?.warned === true)
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-marks-list-${scheme}`, {
-          expected: 'orivon://settings/integrations/type/network-node is open under Settings; the window, its tab strip and the address stay as they are. The first group, headed "Bitcoin price \u00b7 BTC_PRICE_0_1", is one boxed list of six rows, the first five each with a grip, its number, a tile with its letter, its name with a small grey line under it ("Built in", and "site.example" for the last row), and at the right a small mark, then a green dot with "Working", a switch and three dots. "Alpha feed" wears a violet Web3 mark (a small filled triangle before the word, violet text on a faint violet plate) with a smaller blue chip "Audited" right beside it; "Beta feed" wears a yellow Web2.5 and "Gamma feed" an orange Web2; "Quiet feed", which nobody judged, wears a grey Web?; "Price desk" wears a yellow Web2.5 followed by a round red "!". The sixth row, "Chainlink prices", is a row stored under another code that serves this one: the blue Chainlink logo in place of a tile, no grip or number, "Built in" and, on a second grey line, "Uses ETH_NET_0_1_READONLY" under its name, a grey Web?, an orange dot with "Needs setup" and a switch. The marks of the first five rows end at the same place, just before the green dot. Below, a group "IPFS \u00b7 IPFS_0_1" with the row "Orivon\'s IPFS node" and a group "Swarm \u00b7 SWARM_0_1" cut at the bottom of the window, each row wearing a grey Web?. No mark touches a name or the green dot, the marks are the same height in every row, the words on the plates are readable in this colour scheme, and no row is lit as if the pointer were on it.',
+          expected: 'orivon://settings/integrations/type/network-node is open under Settings; the window, its tab strip and the address stay as they are. The first group, headed "Bitcoin price \u00b7 BTC_PRICE_0_1", is one boxed list of six rows, the first five each with a grip, its number, a tile with its letter, its name with a small grey line under it ("Built in", and "site.example" for the last row), and at the right a small mark, then a green dot with "Working", a switch and three dots. "Alpha feed" wears a violet Web3 mark (a small filled triangle before the word, violet text on a faint violet plate) with a smaller blue chip "Audited" right beside it; "Beta feed" wears a yellow Web2.5 and "Gamma feed" an orange Web2; "Quiet feed", which nobody judged, wears a grey Web?; "Price desk" wears a yellow Web2.5 followed by a round red "!". The sixth row, "Chainlink prices", is a row stored under another code that serves this one: the blue Chainlink logo in place of a tile, no grip or number, "Built in" and, on a second line, "Uses ETH_NET_0_1_READONLY: nothing answers it" under its name, grey but for the words after the code, which are amber because this run keeps the light client off, a grey Web?, an orange dot with "Needs setup" and a switch. The marks of the first five rows end at the same place, just before the green dot. Below, a group "IPFS \u00b7 IPFS_0_1" with the row "Orivon\'s IPFS node" and a group "Swarm \u00b7 SWARM_0_1" cut at the bottom of the window, each row wearing a grey Web?. No mark touches a name or the green dot, the marks are the same height in every row, the words on the plates are readable in this colour scheme, and no row is lit as if the pointer were on it.',
           action: 'Seeded four built-in network nodes and an installed one, served a provider that judges four of them and restyles Web3, and opened the list of network nodes.'
         })
 

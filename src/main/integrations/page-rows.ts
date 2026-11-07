@@ -45,6 +45,8 @@ export interface PageUse {
   readonly optional: boolean
   readonly via: UseVia
   readonly answered: boolean
+  /** Nothing answers it and the row does without now, because another family of its uses is answered whole. */
+  readonly spared?: true
   /** The name of a row chosen for this one alone that the router passes over now, so the browser-wide order answers. */
   readonly notAnswering?: string
 }
@@ -160,6 +162,8 @@ export interface PageList {
   readonly icons?: Readonly<Record<string, string>>
   /** The sites records this version cannot read are kept for, with the words that say what they hold and the way out. Set by the domain; absent when none is kept. */
   readonly kept?: readonly KeptSiteFacts[]
+  /** The records and rows this version cannot read that name no site, which no site's card counts, with the same words. Set by the domain; absent when there are none. */
+  readonly keptNoSite?: Omit<KeptSiteFacts, 'origin'>
   /** The copies of grants.json that set-asides kept, the newest first, up to the most the view lists; absent when there are none. */
   readonly copies?: readonly SetAsideCopyFacts[]
   /** How many older copies the list leaves out. */
@@ -292,6 +296,7 @@ export function pageList (
       optional: fact.optional,
       via: fact.via,
       answered: fact.answered,
+      ...(fact.spared ? { spared: true as const } : {}),
       ...(fact.notAnswering === undefined ? {} : { notAnswering: fact.notAnswering.name })
     }))
     return {

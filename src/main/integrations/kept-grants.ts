@@ -38,10 +38,10 @@ const MAX_COPIES_LISTED = 50
 export const setAsideCopyName = (at: number): string => `grants.set-aside-${String(at)}.json`
 
 /**
- * Whether a record this build cannot read is kept for the site `origin`: it names the site. A record that names no site is kept for none, so no card lists it and no
- * set-aside takes it, and it holds every site as long as it stays. A readable record past the cap is not one either.
+ * Whether a record this build cannot read is kept for the site `origin`: it names the site. A record that names no site is kept for none, so no site's card lists it and
+ * no site's set-aside takes it, and it holds every site as long as it stays: it has a card of its own, asked for with `null`. A readable record past the cap is not one either.
  */
-export const namesSite = (kept: { readonly origins: readonly string[], readonly past?: true }, origin: string): boolean => kept.past !== true && kept.origins.includes(origin)
+export const namesSite = (kept: { readonly origins: readonly string[], readonly past?: true }, origin: string | null): boolean => kept.past !== true && (origin === null ? kept.origins.length === 0 : kept.origins.includes(origin))
 
 /**
  * The principals the records in `unread` name for the site `origin`, and whether one of them names a site but no principal, or names no site at all: then which
@@ -93,8 +93,8 @@ export function copyGrantsAside (path: string, at: number, failed: (message: str
   return { copy, remove: () => { try { unlinkSync(copyPath) } catch { /* The copy stays beside the file, listed with the others. */ } } }
 }
 
-/** Whether a record in `unread` that is not kept for the site `besides` still holds `principal`: it names it, or names its site and no principal, or names no site at all and so holds every integration. */
-export function heldBesides (unread: readonly UnreadGrant[], besides: string, principal: Principal): boolean {
+/** Whether a record in `unread` that is not kept for the site `besides` still holds `principal`: it names it, or names its site and no principal, or names no site at all and so holds every integration. With `null` the records that name no site are the ones going. */
+export function heldBesides (unread: readonly UnreadGrant[], besides: string | null, principal: Principal): boolean {
   const parsed = parsePrincipal(principal)
   const site = parsed?.kind === 'integration' ? parsed.origin : undefined
   return site !== undefined && unread.some((kept) => !namesSite(kept, besides) && (kept.origins.length === 0 || (kept.origins.includes(site) && (kept.unnamed || kept.principals.includes(principal)))))
