@@ -160,7 +160,7 @@ after the call ended and a flood of lines are dropped without a word. The line i
 resolver name and never as the browser's own words; markup is shown as the characters it is written in and never rendered, and control characters and direction overrides are removed. It is
 cut to 100 characters with an ellipsis. Each line replaces the last, so only the latest is kept, and `fraction` is how far along the
 call is, between 0 and 1 (any other number is ignored). The screen takes the latest line a few times a second, so a line replaced
-before it was shown is never shown.
+before it was shown is never shown. [`ADR-TBD`](../decisions/ADR-TBD-the-core-owns-a-loads-steps-and-a-provider-says-one-line.md) holds why the core owns the steps and the integration says only this line.
 
 **Using codes.** `use` has the rules of `orivon.use` (capability-api.md, section `orivon.use`) and one
 difference: the grants are the integration's own, the codes of its entry's `uses` as the person
