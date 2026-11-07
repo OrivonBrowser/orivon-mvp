@@ -192,6 +192,9 @@
     .integrations-head { flex-direction: column; }
     .add-from-site { justify-items: start; }
     .add-message { text-align: left; }
+  }
+  /* The cells beside the name take about 554 px, so below 1100 px the name column would collapse: the status goes under the name from here. */
+  @media (max-width: 1100px) {
     .irow { flex-wrap: wrap; row-gap: 6px; }
     .row-main { flex-basis: 40%; }
     .row-health { flex-basis: 100%; order: 5; padding-left: 4px; }

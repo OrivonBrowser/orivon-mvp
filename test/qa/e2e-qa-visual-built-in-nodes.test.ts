@@ -27,6 +27,7 @@ const CODE = 'THORNODE_NET_0_1'
 const NAME = 'THORNode (Nine Realms, Liquify)'
 
 const NARROW = { width: 700, height: 800 }
+const HALF = { width: 960, height: 800 }
 
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec, size?: { width: number, height: number }): Promise<void> {
   await prepareWindow(app, size)
@@ -42,6 +43,8 @@ async function hiddenOrOutside (body: Locator): Promise<string[]> {
       for (const cell of row.querySelectorAll<HTMLElement>('.row-health > span:not(.dot), .row-uses, .row-uses-warn')) {
         if (getComputedStyle(cell).textOverflow === 'ellipsis' || cell.scrollWidth > cell.clientWidth) found.push(`cut: ${cell.textContent ?? ''}`)
       }
+      const name = row.querySelector<HTMLElement>('.row-main')
+      if (name !== null && name.getBoundingClientRect().width < 120) found.push(`name column collapsed: ${name.textContent ?? ''}`)
       for (const control of row.querySelectorAll<HTMLElement>('.row-control, .btn.icon')) {
         const at = control.getBoundingClientRect()
         if (at.left < box.left || at.right > box.right || at.top < box.top || at.bottom > box.bottom) found.push(`outside its row: ${control.className}`)
@@ -69,6 +72,9 @@ for (const scheme of SCHEMES) {
           expected: 'orivon://settings/integrations is open on "Network nodes", scrolled down so that the heading "THORChain network · THORNODE_NET_0_1" sits in the upper half of the page, after the headings "Ethereum network · ETH_NET_0_1_READONLY", "Bitcoin network · BTC_NET_0_1" and "Ether price · ETH_PRICE_0_1"; the window, its tab strip and the address "orivon://settings/integrations/" stay as they are. A column of types stays in place at the left. Under the heading one boxed row: a grip of six dots, the number 1, the round turquoise mark of THORChain, the name "THORNode (Nine Realms, Liquify)" over a small grey line "Built in", a small grey "Web?" mark, the status "Working" with a green dot, a switch that is on and a round "more" button with three dots at the right end. Under it the heading "Boltz swaps · BOLTZ_NET_0_1" with its own built-in row, then the heading "EthFS · ETHFS_0_1" over one built-in row (an Ethereum mark, the name "EthFS" over "Built in" and a second small line "Uses ETH_NET_0_1: nothing answers it, ETH_0_1", grey but for the words "ETH_NET_0_1: nothing answers it", which are amber because this run keeps the light client off, with no "through your Ethereum node" beside either, a small grey "Web?" mark, the status "Needs setup: no Ethereum node" in full on two lines beside an orange dot, the dot level with the first line, because this profile has no Ethereum node to read through, a switch that is on), then "Ethereum network · ETH_NET_0_1" with one boxed row for Helios (the row listed under "Ethereum network · ETH_NET_0_1_READONLY", drawn again here: an empty column where the grip and the number would be, the small dark square mark of Helios, a red-orange sun, the name "Helios" over a small grey line "Built in", a small grey "Web?" mark, the status "Needs setup: Turned off for this run" in full on two lines beside an orange dot, since this run keeps the light client off, a switch that is on and a round "more" button), then "Bitcoin network · BTC_NET_0_1_READONLY" with one boxed row for "mempool.space (Bitcoin)", the row listed under "Bitcoin network · BTC_NET_0_1" above, drawn the same way with the mempool.space mark, a dark-to-blue square, and an empty column in place of the grip and the number, then "Bitcoin price · BTC_PRICE_0_1" over the top of one more row, "Chainlink prices" with the blue hexagon of Chainlink, cut off at the foot of the window. Every row wears the same small grey "Web?" mark before its status, and the status of the rows that need setup reads in full on two lines, with nothing cut by an ellipsis. No dashed box reading "Nobody provides this yet" is drawn. No row is lit as if the pointer were on it, the rows share the same left and right edges, and nothing overlaps or is cut at a side.',
           action: 'Opened orivon://settings/integrations on a fresh profile and scrolled to the heading of the THORChain node (the page stops short of putting it at the top).'
         })
+        // A half-screen window sits between the wide layout and the narrow one: no name column may collapse there.
+        await prepareWindow(app, HALF)
+        check('no status or Uses line is cut, no name column collapses and no control leaves its row at 960 px', await waitFor(async () => (await hiddenOrOutside(page.locator('.integrations-body'))).length === 0), (await hiddenOrOutside(page.locator('.integrations-body'))).join(' | '))
         // A narrow window: the status leaves the row's first line and takes a line of its own under the name.
         await prepareWindow(app, NARROW)
         check('no status or Uses line is cut and no control leaves its row at 700 px', await waitFor(async () => (await hiddenOrOutside(page.locator('.integrations-body'))).length === 0), (await hiddenOrOutside(page.locator('.integrations-body'))).join(' | '))
