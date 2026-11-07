@@ -51,9 +51,16 @@ export function applyAllowlist (findings: LayoutFinding[], allow: AllowedFinding
   return { findings: kept, allowed }
 }
 
-export async function auditLayout (page: Page, options: { verticalScroll?: 'allow' | 'forbid', allow?: AllowedFinding[] } = {}): Promise<ReturnType<typeof applyAllowlist>> {
+export interface AuditOptions { verticalScroll?: 'allow' | 'forbid', allow?: AllowedFinding[] }
+
+export async function auditLayout (page: Page, options: AuditOptions = {}): Promise<ReturnType<typeof applyAllowlist>> {
   const raw = await page.evaluate(layoutAudit, { verticalScroll: options.verticalScroll ?? 'allow' })
   return applyAllowlist(raw, options.allow)
+}
+
+/** A Settings page lays out one window-tall frame whose content column scrolls, so its document never does: a state of it fails when the document is taller than the window, whatever its spec asked for. */
+export function auditOptionsFor (url: string, options: AuditOptions = {}): AuditOptions {
+  return url.startsWith('orivon://settings') ? { ...options, verticalScroll: 'forbid' } : options
 }
 
 export function baselineDir (): string {
@@ -315,7 +322,7 @@ export async function captureState (app: ElectronApplication, name: string, spec
   const targets = spec.audit?.pages ?? pages.filter((p) => shownUrls.includes(p.url()) && !isContent(p.url()))
   const audit: ReturnType<typeof applyAllowlist> = { findings: [], allowed: [] }
   for (const page of targets) {
-    const one = await auditLayout(page, { ...spec.audit })
+    const one = await auditLayout(page, auditOptionsFor(page.url(), spec.audit))
     const tag = (f: LayoutFinding): LayoutFinding => ({ ...f, selector: `[${page.url().slice(-40)}] ${f.selector}` })
     audit.findings.push(...one.findings.map(tag))
     audit.allowed.push(...one.allowed.map((f) => ({ ...tag(f), reason: f.reason })))
