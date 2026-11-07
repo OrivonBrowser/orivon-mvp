@@ -322,6 +322,22 @@ describe('claimNamespaces', () => {
     expect(mine.servedName('site.fixturens')).toEqual({ namespace: '.fixturens', name: 'site.fixturens' })
   })
 
+  it('tells a listener after each claim that changed the set, and after no other', () => {
+    const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    mine.mapNamespaces(undefined)
+    const told: string[] = []
+    const stop = mine.onClaimsChanged(() => { told.push(mine.pendingNamespaces().join(',')) })
+    mine.claimNamespaces(installedNamesDescriptor(['.orv']))
+    mine.claimNamespaces(installedNamesDescriptor(['.orv']))
+    mine.claimNamespaces(installedNamesDescriptor(['.orv', '.sol']))
+    mine.claimNamespaces(undefined)
+    mine.claimNamespaces(undefined)
+    expect(told).toEqual(['.orv', '.orv,.sol', ''])
+    stop()
+    mine.claimNamespaces(installedNamesDescriptor(['.orv']))
+    expect(told).toHaveLength(3)
+  })
+
   it('is refused as a second map: the claim does not use up the one map', () => {
     const mine = claimed(['.fixturens'], ['.orv'])
     expect(() => { mine.mapNamespaces(installedNamesDescriptor(['.orv'])) }).toThrow(/once/)

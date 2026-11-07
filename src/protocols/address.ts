@@ -61,6 +61,7 @@ export class ProtocolAddresses {
   private mapped: readonly string[] | undefined
   /** The domains installed resolvers claim now, replaced at each `claimNamespaces`. */
   private claimed: readonly string[] = []
+  private readonly claimListeners = new Set<() => void>()
   private readonly loadingScreens: ReadonlyMap<Namespace, LoadingScreen>
   private learnedScheme: (name: string) => string | undefined = () => undefined
 
@@ -103,7 +104,16 @@ export class ProtocolAddresses {
    * scheme, and nothing a protocol already serves.
    */
   claimNamespaces (installed: ProtocolDescriptor | undefined): void {
-    this.claimed = (installed?.topLevelDomains ?? []).filter((domain) => !this.served.has(domain))
+    const next = (installed?.topLevelDomains ?? []).filter((domain) => !this.served.has(domain))
+    const changed = next.length !== this.claimed.length || next.some((domain, index) => domain !== this.claimed[index])
+    this.claimed = next
+    if (changed) for (const listener of [...this.claimListeners]) listener()
+  }
+
+  /** Calls `listener` after each `claimNamespaces` that changed the claimed set, so what acts on `pendingNamespaces` follows it at once. Returns how to stop. */
+  onClaimsChanged (listener: () => void): () => void {
+    this.claimListeners.add(listener)
+    return () => { this.claimListeners.delete(listener) }
   }
 
   /** The claimed namespaces (`.orv`) that were not mapped at launch, in the order they were claimed: they open after the next start. */
