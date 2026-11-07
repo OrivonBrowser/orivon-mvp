@@ -492,6 +492,51 @@ describe('NAMES_0_1', () => {
   })
 })
 
+describe('NAMES_0_2', () => {
+  const ipfs = 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+  const seen = { status: 'seen', transaction: `0x${'ab'.repeat(32)}`, value: ipfs, previous: null, block: 19_000_000, proven: true }
+
+  it('holds the functions of NAMES_0_1 and a manage group of its own that asks the person to confirm', () => {
+    expect([...registry.functionsFor('NAMES_0_2', ['resolve'])]).toEqual(['resolve'])
+    expect([...registry.functionsFor('NAMES_0_2', ['manage'])]).toEqual(['setRecord'])
+    expect(registry.riskOf('NAMES_0_2', 'manage')).toBe(8)
+    expect(registry.riskOf('NAMES_0_2', 'manage') as number).toBeGreaterThan(registry.riskOf('NAMES_0_2', 'resolve') as number)
+    expect(registry.isCoreAnswered('NAMES_0_2', 'manage')).toBe(false)
+    expect(byCode('NAMES_0_2')?.functions['setRecord']?.effect).toBe('account')
+  })
+
+  it('answers resolve in the shape of NAMES_0_1', () => {
+    expect(registry.checkCall('NAMES_0_2', 'resolve', ['bisq.eth']).ok).toBe(true)
+    expect(registry.checkResult('NAMES_0_2', 'resolve', { ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true, block: 1 } }).ok).toBe(true)
+    expect(JSON.stringify(byCode('NAMES_0_2')?.functions['resolve']?.result)).toBe(JSON.stringify(byCode('NAMES_0_1')?.functions['resolve']?.result))
+  })
+
+  it('takes a name, the contenthash type and an address of at most 300 characters, and no other type', () => {
+    expect(registry.checkCall('NAMES_0_2', 'setRecord', ['bisq.eth', 'contenthash', ipfs]).ok).toBe(true)
+    expect(registry.checkCall('NAMES_0_2', 'setRecord', ['bisq.eth', 'contenthash', 'x'.repeat(300)]).ok).toBe(true)
+    expect(registry.checkCall('NAMES_0_2', 'setRecord', ['bisq.eth', 'contenthash', 'x'.repeat(301)]).ok).toBe(false)
+    expect(registry.checkCall('NAMES_0_2', 'setRecord', ['a'.repeat(254), 'contenthash', ipfs]).ok).toBe(false)
+    for (const type of ['text', 'addr', 'content', 'ipfs', 'Contenthash']) expect(registry.checkCall('NAMES_0_2', 'setRecord', ['bisq.eth', type, ipfs]).ok, type).toBe(false)
+    expect(registry.checkCall('NAMES_0_2', 'setRecord', ['bisq.eth', 'contenthash']).ok).toBe(false)
+  })
+
+  it('answers every outcome as a value, with the transaction and the value only where there was one', () => {
+    expect(registry.checkResult('NAMES_0_2', 'setRecord', seen).ok).toBe(true)
+    expect(registry.checkResult('NAMES_0_2', 'setRecord', { status: 'sent', transaction: seen.transaction, value: ipfs, previous: ipfs }).ok).toBe(true)
+    for (const status of ['declined', 'not-manager', 'no-resolver']) expect(registry.checkResult('NAMES_0_2', 'setRecord', { status }).ok, status).toBe(true)
+    expect(registry.checkResult('NAMES_0_2', 'setRecord', { status: 'failed', transaction: seen.transaction }).ok).toBe(true)
+    expect(registry.checkResult('NAMES_0_2', 'setRecord', { status: 'signed' }).ok).toBe(false)
+    expect(registry.checkResult('NAMES_0_2', 'setRecord', { ...seen, block: -1 }).ok).toBe(false)
+    expect(registry.checkResult('NAMES_0_2', 'setRecord', { ...seen, transaction: '0x'.padEnd(67, 'a') }).ok).toBe(false)
+  })
+
+  it('keeps its vectors to refusals, so a conformance run never sends a transaction', () => {
+    const vectors = byCode('NAMES_0_2')?.behaviour?.vectors ?? []
+    for (const vector of vectors.filter((entry) => entry.fn === 'setRecord')) expect(vector.expect).toEqual({ kind: 'error', code: 'invalid' })
+    expect(vectors.filter((entry) => entry.fn === 'setRecord').length).toBeGreaterThanOrEqual(4)
+  })
+})
+
 describe('the small codes', () => {
   it('answers a price as a decimal string with its time and its sources, for a listed currency only', () => {
     for (const code of ['BTC_PRICE_0_1', 'ETH_PRICE_0_1']) {
