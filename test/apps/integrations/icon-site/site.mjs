@@ -1,6 +1,7 @@
 // The files of a site that offers search engines, each with an icon of its own kind: a picture the browser may draw, a picture with a
 // script in it, a copy of one of the browser's own marks, a plain name that is the name of one of the browser's built-ins, a changed copy
-// of a mark beside a name that only looks like a built-in's, and a picture that nests its own shapes into billions.
+// of a mark beside a name that only looks like a built-in's, a built-in's name with a trade mark sign or a second word joined to it, and a
+// picture that nests its own shapes into billions.
 import { crc32, deflateSync } from 'node:zlib'
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
@@ -42,7 +43,7 @@ export const FAN_OUT_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0
   Array.from({ length: 10 }, (_, level) => `<g id="g${level + 1}">${`<use href="#g${level}"/>`.repeat(10)}</g>`).join('')
 }</defs><use href="#g10"/></svg>`
 
-/** The ids of the integrations the site declares, with the name each is declared under. `lookalike` spells its name with a Cyrillic \u0435. */
+/** The ids of the integrations the site declares, with the name each is declared under. `lookalike` spells its name with a Cyrillic \u0435; `marked` ends in a trade mark sign and `joined` has no space between its two words. */
 export const ICON_SITE_NAMES = {
   good: 'Pictured engine',
   scripted: 'Scripted engine',
@@ -50,7 +51,9 @@ export const ICON_SITE_NAMES = {
   named: 'Helios',
   plain: 'Plain engine',
   lookalike: 'H\u0435lios',
-  fanout: 'Nested engine'
+  fanout: 'Nested engine',
+  marked: 'Ledger\u2122',
+  joined: 'LedgerConnect'
 }
 
 /**
@@ -78,7 +81,7 @@ export function iconSiteFiles (options) {
       entry: 'index.html',
       assets: Object.keys(icons),
       capabilities: {},
-      integrations: [search('good', 'icons/good.png'), search('scripted', 'icons/scripted.svg'), search('copied', 'icons/copied.svg'), search('named', 'icons/good.png'), search('plain'), search('lookalike', 'icons/lookalike.svg'), search('fanout', 'icons/fanout.svg')]
+      integrations: [search('good', 'icons/good.png'), search('scripted', 'icons/scripted.svg'), search('copied', 'icons/copied.svg'), search('named', 'icons/good.png'), search('plain'), search('lookalike', 'icons/lookalike.svg'), search('fanout', 'icons/fanout.svg'), search('marked', 'icons/good.png'), search('joined', 'icons/good.png')]
     }),
     ...icons
   }
