@@ -174,6 +174,8 @@ export interface BrokerUseMethods {
   forgetCodeEverywhere (code: string): void
   /** The sites that hold a grant of exactly `code`, remembered or this-time. Main's alone, for finding what an Account's removal reaches; no transport calls it. */
   holders (code: string): readonly string[]
+  /** The principals of the integrations that hold a code grant now, remembered or this-time, whether or not any record names them. Main's alone, for finding what a set-aside of records this version cannot read frees; no transport calls it. Throws `internal` when the stored ones could not be listed. */
+  integrationPrincipals (): readonly Principal[]
   /** One group, or every group of the code when `group` is absent; whether anything was removed. */
   revoke (origin: string, code: string, group?: string): boolean
   /**

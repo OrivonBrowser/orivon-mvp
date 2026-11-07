@@ -520,7 +520,7 @@ describe('a choice this build cannot read', () => {
       expect(store.ofSite(SITE).map((each) => each.declarationId)).toEqual(['b'])
 
       expect(log.join('\n')).toContain('could not be taken off the list')
-      expect(noted).toContainEqual(expect.objectContaining({ area: 'on-the-fly-owed', code: 'owed-unpaid' }))
+      expect(noted).toContainEqual(expect.objectContaining({ area: 'on-the-fly-owed', code: 'owed-unpaid', detail: 'on-the-fly.json and on-the-fly-owed.json' }))
       expect(store.put(choice('a'))).toBe(false)
       expect(store.put(choice('c', { origin: other }))).toBe(true)
       expect(JSON.parse(readFileSync(owedPath, 'utf8'))).toEqual({ version: 1, origins: [`${SITE} a`] })
@@ -543,7 +543,7 @@ describe('a choice this build cannot read', () => {
     })
 
     it('says why a choice was not kept to whoever asked, and how to get out of a refusal that lasts', () => {
-      const restart = 'Restart Orivon; if this stays, orivon://report names the file to move out of your profile folder.'
+      const restart = 'Restart Orivon; if this stays, move both on-the-fly.json and on-the-fly-owed.json out of your profile folder.'
       const reasons = (store: ReturnType<typeof createOnTheFlyChoices>, extra: Partial<OnTheFlyChoice> = {}): string[] => {
         const said: string[] = []
         expect(store.put(choice('z', extra), (why) => { said.push(why) })).toBe(false)

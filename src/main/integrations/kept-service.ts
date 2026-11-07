@@ -5,6 +5,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { GrantStore } from './grant-store.js'
 import type { Freed, IntegrationsService } from './integrations-service.js'
+import { heldAmong } from './kept-grants.js'
 import { mergeKeptSites, setAsideCopiesBeside } from './kept-rows.js'
 import type { RegistryStore } from './registry-store.js'
 import { INSTALLED_FILE } from './stored-file.js'
@@ -84,6 +85,14 @@ export function keptMethods (deps: KeptDeps): KeptMethods {
         } catch (undoError) {
           // The rows are written without the records' file and cannot be put back: they stay set aside, with their copy, and the records are as they were.
           log(`[integrations] the rows kept for ${origin ?? 'no site'} stay set aside, and a copy of ${INSTALLED_FILE} is kept as ${rows?.copy ?? ''}, but the records were not: ${detail}; ${String(undoError)}`)
+          // What only the rows held is free now, and a second press takes the records, which do not name it: its Account use and choice go with the rows.
+          const staying = grants.keptNamingFor(origin)
+          const heldByStaying = (principal: Principal): boolean => heldAmong(staying, principal)
+          try {
+            around.freed?.({ ...freed, principals: freed.principals.filter((principal) => !heldByStaying(principal)), stillHeld: (principal) => freed.stillHeld(principal) || heldByStaying(principal) })
+          } catch (freedError) {
+            log(`[integrations] the rows kept for ${origin ?? 'no site'} are set aside, but what only they held was not all forgotten: ${String(freedError)}`)
+          }
           deps.announce()
           return { ok: false, reason: 'half-set-aside', copy: rows?.copy ?? '', detail: `${detail}; ${String(undoError)}` }
         }

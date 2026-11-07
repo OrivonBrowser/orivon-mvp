@@ -4,6 +4,7 @@
 import type { Principal } from '../../broker/policy/principal.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
+import { blockedWords } from './blocked-lists.js'
 import type { Freed, IntegrationsService } from './integrations-service.js'
 import type { Release } from './remove-integration.js'
 
@@ -107,8 +108,10 @@ export async function setAsideKept (deps: KeptSetAsideDeps, origin: string | nul
       }
       for (const principal of going) deps.forgetGrants(principal)
     },
-    freed: () => {
+    freed: (freed) => {
+      // Those a record that stays still holds keep their Account use and choice: only after a half set-aside can one be held.
       for (const principal of going) {
+        if (freed.stillHeld(principal)) continue
         deps.dropAccountUse(principal)
         deps.forgetChoice(principal)
       }
@@ -122,7 +125,8 @@ export async function setAsideKept (deps: KeptSetAsideDeps, origin: string | nul
     }
     for (const unowe of owed.values()) unowe()
     if (done.reason === 'not-saved' || done.reason === 'list-unreadable') noteProblem({ area: 'integration', summary: KEPT_SET_ASIDE_FAILED_NOTE, code: 'grants-set-aside-failed', detail: `${origin ?? 'no site'}: ${done.detail ?? (done.reason === 'list-unreadable' ? 'a file of the registry cannot be used' : 'the file could not be copied or written')}` })
-    return done
+    // A file of the registry that cannot be used says which one and the way out, to whoever asked.
+    return done.reason === 'list-unreadable' && done.detail === undefined ? { ...done, detail: blockedWords(integrations.blockedFiles()) } : done
   }
   // A site the set-aside leaves held by something this build cannot read owes nothing yet, and a start that finds the debt would release it once that is set aside by hand.
   for (const [site, unowe] of owed) if (integrations.holdsUnreadable(site) || integrations.blockedFiles().length > 0) unowe()

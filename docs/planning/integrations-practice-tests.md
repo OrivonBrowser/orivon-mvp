@@ -6796,15 +6796,15 @@ PT-FX-111b-1  A site deleted while the grants file is of a version the browser d
 ````
 
 ````
-PT-FX-111b-2  A start that finds no grants file drops what was written down for it and keeps a grant given since, on Windows and macOS
+PT-FX-111b-2  A start that finds no grants file keeps what was written down for it, so a readable file put back later has the forget made and a grant given since stays, on Windows and macOS
   Added:     2026-11-07, FX-111b, branch wip/int-FX-111b
-  Check:     With a forget of Account (specific) grants written down and the file of grants then deleted, the next start drops the owed forget with a note in the report and takes nothing of a grant given afterwards.
-  Why here:  The unit tests remove the file between two stores of the same process; only a real profile shows the file removed by the person between two real starts, the report's note, and the grant given afterwards still there after a quit and a start.
-  Setup:     The profile of PT-FX-111b-1 at the end of step 2, the browser quit.
-  Steps:     1. Delete integrations/account-specific.json. 2. Start the browser, open orivon://report and read the entries. 3. Open the fixture site so that its integration asks to use an Account, answer Remember, quit, start the browser and open the fixture site.
-  Expected:  Step 2: the report names the forgets written down as dropped because the file they were to take grants out of is not there, in words with no site and no path; integrations holds no account-specific-owed.json entry afterwards. Step 3: the integration asks once, and not again at the second start.
-  Failure:   The integration asking again at the second start in step 3: a forget kept past a start with no file took out what the person did since. No entry in the report in step 2: nobody can tell why the forget did not come.
-  Evidence:  The report's entries after step 2 and the integrations folder's listing after steps 2 and 3, on each system
+  Check:     With a forget of Account (specific) grants written down and the file of grants then deleted, the next start keeps the owed forget, and a readable file of grants put back later has the grant of the deleted site taken at the start that reads it, without taking a grant given after the Delete.
+  Why here:  The unit tests remove the file between two stores of the same process; only a real profile shows the file removed and put back by the person between real starts, the owed list still there after a start with no file, and the grant given afterwards still there after a quit and a start.
+  Setup:     The profile of PT-FX-111b-1 at the end of step 2, the browser quit, and readable.json (the file from before the Delete) kept beside it.
+  Steps:     1. Delete integrations/account-specific.json. 2. Start the browser, quit, and read integrations/account-specific-owed.json. 3. Put readable.json back as integrations/account-specific.json, start the browser and open the fixture site so that its integration asks to use an Account. 4. Answer Remember, quit, start the browser and open the fixture site.
+  Expected:  Step 2: account-specific-owed.json still holds the one entry, and the report has no entry about forgets dropped. Step 3: the integration asks to use an Account, as for a site never seen: the grant of readable.json was taken. Step 4: the integration does not ask again, and account-specific-owed.json lists nothing.
+  Failure:   The integration using the Account without asking in step 3: the owed forget was dropped at the start with no file, and the file put back was honoured. The integration asking again in step 4: the forget made again took the grant given after the Delete. No owed entry in step 2: a start with no file drops what was written down.
+  Evidence:  The integrations folder's listing after steps 2 and 4, and the report's entries after step 2, on each system
   Status:    open
 ````
 ### IXF-06d A look-alike of a built-in's name is found however its words are joined or marked
@@ -7076,5 +7076,32 @@ PT-FX-93b-1  A double-click on Dismiss of a stuck payment, or of an ended paymen
   Expected:  Step 1: the button reads that a second press is asked for, the card shows the words of what Dismiss does (for the stuck payment: that it lets go of the address, that Orivon goes on following the payment, and that paying the site again may pay twice; for the ended payment: that it stops the wait, that Orivon no longer follows it, and that it may still be mined), and nothing is let go. Step 2: the second press lets go as the words said. Step 3: the card reads Dismiss again and nothing is let go. Step 4: the same for the ended payment, and the payment of Ether asked after the second press is signed without waiting for the allowance
   Failure:   The address let go at step 1: main does not keep the presses apart for this card. No words between the presses: the card carries no risk. A payment of Ether that still waits after the second press at step 4: the hold was not let go
   Evidence:  A screenshot of both cards before the first press, between the presses and after the second press, on each system
+  Status:    open
+````
+### FX-103c A Delete that a file of the registry stops says which file and the way out, and a choice refused over an unfinished forget names both files to move
+
+````
+PT-FX-103c-1  A Delete with the records this version cannot read ticked, while a file of the registry cannot be used, says in its own sentence that nothing was set aside and names the file and the way out, on Windows and macOS
+  Added:     2026-11-07, FX-103c, branch wip/int-FX-103c
+  Check:     With a row in installed.json that the browser cannot read and that names a fixture site, and integrations/builtins.json of a version the browser does not read, a Delete of the site with the records ticked finishes with a sentence that starts "Nothing was set aside", names integrations/builtins.json and says Integrations, Health says how to go on, and offers no Try again; grants.json and installed.json are not changed.
+  Why here:  The unit tests call the step with a stand-in; only a real profile shows the sentence in Settings, Web3sites, and that the files stay byte for byte as typed.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site that offers one integration, added to the browser, then the browser quit. In integrations/installed.json add a row {"id":"<the fixture origin>#future","origin":"<the fixture origin>","type":"teleport"} after the rows; write integrations/builtins.json as {"version":9,"choices":[]}; keep a copy of each file.
+  Steps:     1. Start the browser and open Settings, Web3sites. 2. Arm the Delete of the fixture site and read the rows; leave the records this version cannot read ticked. 3. Press Delete again and read what it says. 4. Quit and read both files.
+  Expected:  Step 2: a row lists the records this version cannot read, ticked. Step 3: the Delete does not finish; the sentence starts "Nothing was set aside of the records this version of Orivon cannot read", names integrations/builtins.json, says Orivon leaves it as it is, and says Integrations, Health says how to go on; no Try again is offered for it. Step 4: installed.json and builtins.json equal the copies, and no installed.set-aside file exists.
+  Failure:   The sentence naming the step with Try again: the Delete offers a retry that cannot work until the file is mended. No sentence about the file: the person is left with a failure and no way out. A file changed in step 4: a set-aside wrote over a file the browser cannot use.
+  Evidence:  A screenshot of the Delete's sentence on each system and the integrations folder's listing after step 4
+  Status:    open
+````
+
+````
+PT-FX-103c-2  A choice of where a site loads from is refused with both files to move while the list of forgets cannot be read, and Clear data names the same cause and way out, on Windows and macOS
+  Added:     2026-11-07, FX-103c, branch wip/int-FX-103c
+  Check:     With verifier/load-choices-owed.json of a version the browser does not read, the choice of where the fixture site loads from is refused with a sentence that says to restart Orivon and, if that stays, to move both load-choices.json and load-choices-owed.json out of the profile folder, and Clear data with Site settings and permissions ticked ends with a sentence that names where each site loads from, says the choices are cleared and a choice is still refused, and gives the same two files.
+  Why here:  The unit tests ask the store directly; only a real profile shows the refusal where the person sees it (the site information) and Clear data's sentence in Settings, Privacy, and that moving both files ends the refusal while moving the list alone would bring a deleted choice back.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site, then the browser quit. Write verifier/load-choices-owed.json as {"version":2,"origins":[]}.
+  Steps:     1. Start the browser, open the fixture site and read its site information. 2. Try to change where the site loads from and read the answer. 3. In Settings, Privacy, tick Site settings and permissions in Clear data and press Clear. 4. Quit, move load-choices.json and load-choices-owed.json out of the profile folder, start the browser and repeat step 2.
+  Expected:  Step 2: the choice is not kept and the answer ends "Restart Orivon; if this stays, move both load-choices.json and load-choices-owed.json out of your profile folder." Step 3: the sentence reads "Could not clear where each site loads from: the choices are cleared, but a forget written down earlier could not be finished" and ends with the same two files. Step 4: the choice is kept.
+  Failure:   An answer that names one file or none: the person moves the list alone and a deleted choice comes back. A sentence in step 3 that says only "Could not clear where each site loads from": the cause and the way out are missing. A refusal in step 4: the files were not both moved, or the refusal does not clear.
+  Evidence:  A screenshot of the answer in step 2 and of the sentence in step 3 on each system
   Status:    open
 ````

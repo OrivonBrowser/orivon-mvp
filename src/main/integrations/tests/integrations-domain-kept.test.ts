@@ -5,6 +5,7 @@ import type { WebContents } from 'electron'
 import { integrationsDomain } from '../integrations-domain.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
+import { keptCommands } from '../kept-commands.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { KEPT_NO_SITE_NOTE, KEPT_RECORDS_NOTE, numbered } from '../kept-words.js'
@@ -160,6 +161,20 @@ describe('the integrations domain: records this version cannot read', () => {
       await listOf(ask)
       expect(noted).toHaveLength(1)
       expect(noted[0]).toMatchObject({ area: 'integration', summary: KEPT_NO_SITE_NOTE })
+    })
+
+    it('keep their report note for the first time there is something to say, however often the page asked while there was nothing', () => {
+      const noted: NewProblem[] = []
+      setProblemNoter((problem) => { if (problem.code === 'grants-kept-no-site') noted.push(problem); return 'note' })
+      let records = 0
+      const commands = keptCommands({ keptSites: () => [], keptHoldOf: () => ({ records, rows: 0, stays: false, bundle: false }), setAsideCopies: () => [], setAsideKept: () => ({ ok: false, reason: 'unknown-entry' }) }, {})
+      commands.fields()
+      commands.fields()
+      expect(noted).toHaveLength(0)
+      records = 2
+      commands.fields()
+      commands.fields()
+      expect(noted).toHaveLength(1)
     })
 
     it('are set aside on request, with a copy of each file, and the card goes', async () => {

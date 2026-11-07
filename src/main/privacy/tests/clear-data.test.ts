@@ -301,6 +301,17 @@ describe('clearing browsing data', () => {
     expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetCodeGrants: async () => {}, forgetWalletConnections })).toEqual({ ok: false, failed: ['walletConnections'] })
   })
 
+  it('names a clear that finished but left a forget owed or a list it cannot read by that cause, apart from one that failed', async () => {
+    const { deps } = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const stuck = (): never => { throw Object.assign(new Error('still owes'), { stuck: true }) }
+
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetLoadChoices: stuck })).toEqual({ ok: false, failed: ['loadChoicesStuck'] })
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetOnTheFly: stuck })).toEqual({ ok: false, failed: ['onTheFlyStuck'] })
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetLoadChoices: () => { throw new Error('locked') } })).toEqual({ ok: false, failed: ['loadChoices'] })
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetLoadChoices: () => { throw Object.assign(new Error('locked'), { stuck: 'yes' }) } })).toEqual({ ok: false, failed: ['loadChoices'] })
+  })
+
   it('names the unread file of connections as the cause, not the wallet connections as such, when the wallet says it could not read it', async () => {
     const { deps } = setup()
     vi.spyOn(console, 'error').mockImplementation(() => {})
