@@ -117,6 +117,8 @@ function readGrant (value: unknown): AccountSpecificGrant | undefined {
   if (!text(entryId) || !text(accountId) || !text(label)) return undefined
   if (givenUnder !== undefined && !GRANTED_UNDER.includes(givenUnder)) return undefined
   const at = typeof givenAt === 'number' && Number.isSafeInteger(givenAt) && givenAt >= 0 ? givenAt : undefined
+  // A time that is there and is none this build reads keeps the record unread, as an unknown value of another known member does: it is not read as no time and erased by a save.
+  if (givenAt !== undefined && at === undefined) return undefined
   return { principal, origin, declarationHash, account: { entryId, accountId, label }, duration: 'remembered', ...(givenUnder === undefined ? {} : { givenUnder: givenUnder as GrantedUnder }), ...(at === undefined ? {} : { givenAt: at }) }
 }
 

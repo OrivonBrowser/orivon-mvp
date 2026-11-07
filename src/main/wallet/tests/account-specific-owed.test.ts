@@ -356,13 +356,27 @@ describe('the time a grant was given at', () => {
     expect(start(path, time).all().map((each) => each.givenAt)).toEqual([1000, 5])
   })
 
-  it('is none for a record that says none or says one that is not a time, which is older than any forget and still a grant', () => {
+  it('is none for a record that says none, which is older than any forget and still a grant', () => {
     const path = seed('{"version":1,"grants":[]}')
-    writeFileSync(path, `{"version":1,"grants":[${textOf(grant())},${textOf(grant({ principal: FEED })).replace(/}$/, ',"givenAt":"soon"}')}]}`)
+    writeFileSync(path, `{"version":1,"grants":[${textOf(grant())}]}`)
 
-    const store = start(path, clock(1000))
+    expect(start(path, clock(1000)).all().map((each) => [each.principal, each.givenAt])).toEqual([[TOKEN, undefined]])
+  })
 
-    expect(store.all().map((each) => [each.principal, each.givenAt])).toEqual([[TOKEN, undefined], [FEED, undefined]])
+  it('keeps a record unread when it says a time that is not a safe integer, and a save does not erase it', async () => {
+    for (const bad of ['"soon"', '-5', '1.5', 'null', '9007199254740993']) {
+      const path = seed('{"version":1,"grants":[]}')
+      const odd = textOf(grant({ principal: FEED })).replace(/}$/, `,"givenAt":${bad}}`)
+      writeFileSync(path, `{"version":1,"grants":[${textOf(grant())},${odd}]}`)
+
+      const store = start(path, clock(1000))
+      expect(store.all().map((each) => each.principal)).toEqual([TOKEN])
+      store.grant(grant({ principal: ELSEWHERE, origin: OTHER }))
+      await store.flush()
+
+      expect(readFileSync(path, 'utf8')).toContain(`"givenAt":${bad}`)
+      expect(start(path, clock(2000)).all().map((each) => each.principal)).toEqual([TOKEN, ELSEWHERE])
+    }
   })
 })
 
