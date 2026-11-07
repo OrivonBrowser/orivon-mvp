@@ -56,3 +56,41 @@ export function effectiveRisk (moduleRisk: number, section: Section): number {
 export function requiresCallConfirmation (section: Section, effect: string): boolean {
   return RISK_FLOORS[section].confirmEachCall || effect === 'account'
 }
+
+/**
+ * What the core asks for a call whose caller is an AI agent, by the section of its group. The agent's own code never decides it, and no module
+ * can lower it. `gate`: the call is made only inside a plan the person accepted, and the person confirms it each time, never for the session.
+ * `own-sheet`: the plan is required too, and the confirmation is the one the Account or the payment already asks for every caller. `free`: the
+ * grant is the person's answer, as for a site.
+ *
+ * Provisional until practice tests show the tiring and the missing, section by section:
+ * - `write`: it changes something the person keeps (a broadcast, a kept file, a published folder, a record).
+ * - `resource-sharing`: it spends the person's storage or bandwidth for others.
+ * - `account` and `payments`: every caller is asked already, by a sheet of the Account or of the payment.
+ * - `read`, `name-resolution`, `score`, `data-gathering`: nothing leaves or changes; a model that reads for nothing costs a budget, not a loss.
+ * - `addresses`, `crypto-access`: what the agent learns is an address or a yes, and an address is no secret from the model the person chose.
+ * - `integration-list`: it shows what is installed, and the grant already carries the highest risk the table has.
+ */
+export type AgentFloor = 'free' | 'own-sheet' | 'gate'
+
+const AGENT: Record<Section, AgentFloor> = {
+  read: 'free',
+  write: 'gate',
+  addresses: 'free',
+  account: 'own-sheet',
+  'crypto-access': 'free',
+  payments: 'own-sheet',
+  'name-resolution': 'free',
+  'data-gathering': 'free',
+  score: 'free',
+  'integration-list': 'free',
+  'resource-sharing': 'gate'
+}
+
+export const AGENT_FLOORS: Readonly<Record<Section, AgentFloor>> = Object.freeze(AGENT)
+
+/** What a call of a function of `section` with `effect` needs when an AI agent makes it. A function that reaches an Account is never looser than `own-sheet`. */
+export function agentFloor (section: Section, effect: string): AgentFloor {
+  if (effect === 'account') return 'own-sheet'
+  return AGENT_FLOORS[section]
+}
