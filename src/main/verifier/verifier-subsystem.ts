@@ -356,6 +356,7 @@ export function onVerifierChange (listener: () => void): () => void {
 /** Clearing browsing data: the names this install has visited are forgotten, and open tabs draw their addresses again. */
 export async function forgetNameSchemes (): Promise<void> {
   await verifierStore().forgetNameSchemes()
+  supervisor?.send({ type: 'name-schemes', schemes: {} })
   announceNameSchemeChange()
 }
 

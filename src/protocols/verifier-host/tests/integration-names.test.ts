@@ -97,6 +97,24 @@ describe('a name of an installed resolver\'s namespace', () => {
     expect(await down.host.answer({ kind: 'name-records', name: 'site.fixturens' })).toMatchObject({ ok: false, failure: 'unavailable', reason: expect.stringContaining('Fixture names') })
   })
 
+  it('says on its not-found page, in words, which resolver gave no usable answer, and never a resolver\'s id', async () => {
+    const { host } = await hostWith({}, { r1: { ownerDefault: null, records: [] } })
+    const page = await get(host.port, 'site.fixturens')
+    expect(page.status).toBe(404)
+    expect(page.body).toContain('No record was found for site.fixturens: Fixture names gave no usable answer.')
+    expect(page.body).not.toContain('name-resolver')
+    expect(page.body).not.toContain('no usable record')
+  })
+
+  it('says on its not-found page that no resolver is on for the namespace, once the last one is switched off', async () => {
+    const { host } = await hostWith()
+    host.nameResolvers([])
+    const page = await get(host.port, 'site.fixturens')
+    expect(page.status).toBe(404)
+    expect(page.body).toContain('No name resolver is on for .fixturens names, so site.fixturens cannot be looked up.')
+    expect(page.body).not.toContain('no resolver handles')
+  })
+
   it('is read from the next list as soon as the person changes it, with nothing served from the old one', async () => {
     const { host, calls } = await hostWith()
     expect((await get(host.port, 'site.fixturens')).status).toBe(200)
@@ -116,6 +134,34 @@ describe('a name of an installed resolver\'s namespace', () => {
     expect(await uses.host.answer({ kind: 'name-records', name: 'site.fixturens' })).toMatchObject({ ok: true })
     const plain = await hostWith()
     expect((await get(plain.host.port, 'site.fixturens', 'nym')).status).toBe(200)
+  })
+})
+
+describe('the not-found page of a name that loaded before', () => {
+  const NOT_HERE = '<code>https://site.fixturens</code>'
+  const AS_ON_IPFS = '<code>ipfs://site.fixturens</code>'
+
+  it('spells the name as the address bar does once its content came from IPFS, and as its origin before any did', async () => {
+    const { host } = await hostWith()
+    host.nameResolvers([])
+    expect((await get(host.port, 'site.fixturens')).body).toContain(NOT_HERE)
+    host.nameResolvers([ENTRY])
+    expect((await get(host.port, 'site.fixturens')).status).toBe(200)
+    host.nameResolvers([])
+    expect((await get(host.port, 'site.fixturens')).body).toContain(AS_ON_IPFS)
+  })
+
+  it('spells a name an earlier run loaded the same way, from what main stored', async () => {
+    const { host } = await hostWith({ nameSchemes: { 'site.fixturens': 'ipfs' }, nameResolvers: [] })
+    expect((await get(host.port, 'site.fixturens')).body).toContain(AS_ON_IPFS)
+  })
+
+  it('goes back to the origin when main forgets the names, and ignores a scheme no protocol serves', async () => {
+    const { host } = await hostWith({ nameSchemes: { 'site.fixturens': 'ipfs' }, nameResolvers: [] })
+    host.nameSchemes({})
+    expect((await get(host.port, 'site.fixturens')).body).toContain(NOT_HERE)
+    host.nameSchemes({ 'site.fixturens': 'gopher' })
+    expect((await get(host.port, 'site.fixturens')).body).toContain(NOT_HERE)
   })
 })
 

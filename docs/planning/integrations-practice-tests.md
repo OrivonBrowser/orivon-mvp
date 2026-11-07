@@ -7357,7 +7357,7 @@ PT-DN-02-1  A resolver for a known namespace is installed while the browser runs
   Why here:  The end-to-end spec names the namespace through a test-only variable that an ordinary build does not carry. Only a build with no such variable shows that the release's own list maps .orv before any resolver exists, and only a real Windows and macOS system shows that those names never go to the system's DNS or a system proxy in between.
   Setup:     An ordinary build of this branch on a Windows and a macOS computer, each with a fresh profile and no system proxy, and a Web3site whose resolver serves a name under .orv from a name the build reaches (the one in test/apps/integrations/fixturens-resolver/ with its namespace set to .orv, or the Orivon ID site's resolver once it is published)
   Steps:     1. Start the browser and open a name under .orv. 2. Add the resolver Web3site from Settings, Integrations, "Add from a site...", and answer the question that lists it. 3. Open the name again. 4. In Integrations, switch the resolver's row off and open the name again. 5. Switch it on and open the name again. 6. Remove the resolver and open the name again. 7. Open a name under a namespace nobody maps, such as .nothingmapped, and read the page.
-  Expected:  Step 1: the page reads "Nothing here" and says no resolver handles the name, over a certificate the browser accepts. Step 2: the row is added and no question about restarting the browser is asked. Step 3: the page the resolver names opens. Step 4: "Nothing here". Step 5: the page opens again. Step 6: "Nothing here". Step 7: the browser asks the system's DNS as for any name, so it fails to resolve as usual.
+  Expected:  Step 1: the page reads "Nothing here" and says no name resolver is on for the namespace, over a certificate the browser accepts. Step 2: the row is added and no question about restarting the browser is asked. Step 3: the page the resolver names opens. Step 4: "Nothing here". Step 5: the page opens again. Step 6: "Nothing here". Step 7: the browser asks the system's DNS as for any name, so it fails to resolve as usual.
   Failure:   A restart question at step 2. A name that fails to resolve, or a certificate warning, at step 1 or 6: the namespace was not taken from DNS. A name that still opens at step 4 or 6, or "Nothing here" at step 3 or 5: the registry change did not reach the verifier.
   Evidence:  A screenshot of the page at steps 1, 3, 4 and 6 on each system, and the log's line "namespaces routed at launch" after step 1
   Status:    open
@@ -7456,5 +7456,32 @@ PT-FX-113-1  The popover of the payments in progress grows by the warning and no
   Expected:  Step 1: a gap of about the width of the popover's side margin (12 pixels at 100 percent). Step 2: the same gap, with the warning in the warning colour wrapped inside the frame and no scroll bar, and the popover no taller than the frame, the warning and the margin. Step 3: the button reads Dismiss again, the warning is gone and the popover is as short as in step 1. Step 4: after the first press the popover stops at the window's edge, its page scrolls and the button that was pressed is in view, and no part of the popover is cut off by the window.
   Failure:   A gap in step 2 larger than in step 1 by about one line of the warning: the popover was sized with the scroll bar's width taken from the page. A scroll bar in step 2 or a header out of view: the popover is too short. A popover in step 4 that grows past the window or whose pressed button is out of view: the limit or the scroll offset was lost.
   Evidence:  A screenshot of steps 1, 2 and 4 on each system, and on Windows at each scaling
+  Status:    open
+````
+### FX-115 A name that stops loading is spelled one way on every screen, and its "Nothing here" page says why in words
+
+````
+PT-FX-115-1  A name that loaded and then stops loading is written the same in the address bar, on the page and in the key's heading, on Windows and macOS
+  Added:     2026-11-07, FX-115, branch wip/int-FX-115
+  Check:     That a name whose content came from IPFS and which then answers "Nothing here" (its resolver switched off or removed, or a role of its holder given away) is written ipfs://<name> in the address bar, on the page and in the heading of the key's panel, and that a name never opened is written the same plain way on all three.
+  Why here:  The spelling is chosen from what the browser learned about the name on an earlier visit, so only a name that really loaded and then stopped shows it, and only a real window on each system shows the three places side by side.
+  Setup:     A real build of this branch on a Windows and a macOS computer with a fresh profile, a name under a namespace an installed resolver serves (.orv with the Orivon ID resolver, or any resolver Web3site of yours) whose records point to a page on IPFS, and a second name the resolver has no record for.
+  Steps:     1. Open the name and let it load. 2. In Settings, Integrations, switch the resolver off. 3. Open the name again. 4. Read the address bar, the page and, after pressing the key, the heading of its panel. 5. Open the second name and read the same three places. 6. Switch the resolver on again.
+  Expected:  Step 4: ipfs://<name> in all three, the page's line below it saying no name resolver is on for the namespace. Step 5: the same plain spelling in all three, and the page's line saying that the resolver's name, not its id, gave no usable answer. Step 6: the first name opens again.
+  Failure:   A page or a key that reads https://<name> while the address bar reads ipfs://<name>, or a line under the page's name that shows a word such as name-resolver or a developer phrase.
+  Evidence:  A screenshot of the window with the key's panel open at steps 4 and 5 on each system
+  Status:    open
+````
+
+````
+PT-FX-115-2  The "Nothing here" page of a name with no record says in plain words who looked and found nothing, on Windows and macOS
+  Added:     2026-11-07, FX-115, branch wip/int-FX-115
+  Check:     That the page of a name that no installed resolver has a record for reads "No record was found for <name>: <the resolver's name> gave no usable answer.", that with the resolver removed it reads that no name resolver is on for the namespace, and that neither shows an internal id.
+  Why here:  The unit tests pin the sentences on a made-up resolver. Only a real resolver Web3site shows the name a person gave it, and the report page shows the registry's own wording is still kept for support.
+  Setup:     A real build of this branch on a Windows and a macOS computer with a fresh profile and a resolver Web3site installed for a namespace (.orv with the Orivon ID resolver, or a resolver of yours); a name under the namespace that nobody holds.
+  Steps:     1. Open the name. 2. Read the page. 3. In Settings, Integrations, remove the resolver and open the name again. 4. Read the page. 5. Open orivon://report and look for the load of the name.
+  Expected:  Step 2: "No record was found for <name>: <the resolver's name> gave no usable answer." Step 4: "No name resolver is on for <namespace> names, so <name> cannot be looked up." Step 5: the load's steps name the resolver and say it had no usable record, and the log holds the registry's own line for the removed case.
+  Failure:   The word name-resolver, the phrase "no usable record" or "no resolver handles" on the page, or a report with no trace of the load.
+  Evidence:  A screenshot of the page at steps 2 and 4 on each system, and the report's lines for the load
   Status:    open
 ````

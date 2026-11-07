@@ -92,7 +92,7 @@ hands the lookup to `BUILTIN_ADDRESSES.learnSchemes` once at launch, and a chang
 (`onNameSchemeChange`, in [`name-scheme-events.ts`](name-scheme-events.ts), apart from the subsystem so a
 screen can listen without importing Electron). Every window pushes its state again, and the loading screen
 words itself again, so an address follows a name learned mid-load or moved to another network. The Settings and
-permissions pages run their own copy of the address module, which learns nothing, so they show a `.eth` name as its plain origin. The list is a record of the names visited, so "Clear browsing data" empties it (`forgetNameSchemes`) with the cache and with all history.
+permissions pages run their own copy of the address module, which learns nothing, so they show a `.eth` name as its plain origin. The verifier host runs its own copy as well: its config carries the kept schemes at start, it adds each scheme it chooses, and a `name-schemes` message replaces them when "Clear browsing data" empties the list, so the pages it serves ("Nothing here") spell a name as the address bar does. The list is a record of the names visited, so "Clear browsing data" empties it (`forgetNameSchemes`) with the cache and with all history.
 
 [`verifier-requests.ts`](verifier-requests.ts) is how the loader and the shell ask the host: `requestHost` starts it,
 waits on the listening gate and sends the request; `verifierContentAddress` and `verifierEthContentCid` are built on it,
