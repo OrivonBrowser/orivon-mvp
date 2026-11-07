@@ -1,0 +1,128 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CallProgressMessage, FromHost } from '../../../protocols/verifier-host/protocol.js'
+import { createCodeCallAnswerer } from '../code-call-answerer.js'
+import type { CodeCall } from '../code-call-answerer.js'
+import { createGatherAnswerer } from '../gather-answerer.js'
+import { isFromHost } from '../host-messages.js'
+import type { InternalCallOptions } from '../../standards/standard-router.js'
+
+const RESOLVER = 'integration:https://fixture.example#names'
+const ROW = 'https://arweave.example#arw-source'
+const PRINCIPAL = 'integration:https://arweave.example#arw-source'
+
+const resolve = (change: Partial<CodeCall> = {}): CodeCall => ({ id: 1, code: 'NAMES_0_1', fn: 'resolve', args: ['bisq.fixturens'], deadlineMs: 20_000, onBehalfOf: 'load of bisq.fixturens', provider: 'r1', ...change })
+const mountMessage = (change: Partial<Extract<FromHost, { type: 'gather-call' }>> = {}): Extract<FromHost, { type: 'gather-call' }> =>
+  ({ type: 'gather-call', id: 7, row: ROW, onBehalfOf: 'load of bisq.eth', partition: 'space-a', deadlineMs: 1000, call: { fn: 'mount', recordType: 'arw', value: 'A'.repeat(43), partition: 'space-a' }, ...change })
+
+beforeEach(() => { vi.useFakeTimers() })
+afterEach(() => { vi.useRealTimers() })
+const settled = async (): Promise<void> => { await vi.advanceTimersByTimeAsync(0) }
+
+/** A router whose call stays open until `finish` and hands the test the sink it was given. */
+function holdingRouter () {
+  let options: InternalCallOptions | undefined
+  let finish: (value: unknown) => void = () => {}
+  const callInternal = vi.fn(async (_principal: string, _code: string, _fn: string, _args: readonly unknown[], given: InternalCallOptions) => {
+    options = given
+    return await new Promise<unknown>((resolveCall) => { finish = resolveCall })
+  })
+  return { router: { callInternal }, callInternal, sink: () => options?.progress, finish: (value: unknown) => { finish(value) } }
+}
+
+describe('the lines of an installed name resolver, sent to the host that asked for them', () => {
+  function code () {
+    const held = holdingRouter()
+    const lines: CallProgressMessage[] = []
+    const answerer = createCodeCallAnswerer({
+      router: () => held.router as never,
+      providerOf: () => undefined,
+      resolverOf: (handle) => handle === 'r1' ? { provider: RESOLVER, namespace: '.fixturens' } : undefined,
+      reply: () => {},
+      line: (message) => { lines.push(message) }
+    })
+    return { held, lines, answerer }
+  }
+
+  it('gives the router a sink only for a call the host asked the lines of, and relays each line as a call-progress of that call', async () => {
+    const { held, lines, answerer } = code()
+    answerer.answer(resolve({ progress: true }))
+    await settled()
+    held.sink()?.('asking the registry', 0.5)
+    held.sink()?.('reading the record')
+    expect(lines).toEqual([
+      { type: 'call-progress', kind: 'code', id: 1, detail: 'asking the registry', fraction: 0.5 },
+      { type: 'call-progress', kind: 'code', id: 1, detail: 'reading the record' }
+    ])
+  })
+
+  it('gives the router no sink for a call the host did not ask the lines of', async () => {
+    const { held, answerer } = code()
+    answerer.answer(resolve())
+    await settled()
+    expect(held.callInternal).toHaveBeenCalled()
+    expect(held.sink()).toBeUndefined()
+  })
+
+  it('drops a line that comes after the call was answered or cancelled', async () => {
+    const { held, lines, answerer } = code()
+    answerer.answer(resolve({ progress: true }))
+    await settled()
+    const sink = held.sink()
+    held.finish([])
+    await settled()
+    sink?.('too late')
+    answerer.answer(resolve({ id: 2, progress: true }))
+    await settled()
+    const second = held.sink()
+    answerer.cancel(2)
+    second?.('after the cancel')
+    expect(lines).toEqual([])
+  })
+})
+
+describe('the lines of an installed source, sent to the host that asked for them', () => {
+  function gather () {
+    const held = holdingRouter()
+    const lines: CallProgressMessage[] = []
+    const answerer = createGatherAnswerer({
+      call: async (principal, codeName, fn, args, options) => await held.callInternal(principal, codeName, fn, args, options),
+      sourceOf: (row) => row === ROW ? { provider: PRINCIPAL, record: 'arw', state: 'on' } : undefined
+    })
+    return { held, lines, answerer, answer: async (message: ReturnType<typeof mountMessage>) => await answerer.answer(message, 1, (line) => { lines.push(line) }) }
+  }
+
+  it('relays the lines of a call the host asked for as call-progress of that call, and only while it is open', async () => {
+    const { held, lines, answer } = gather()
+    const answered = answer(mountMessage({ progress: true }))
+    await settled()
+    held.sink()?.('3 of 5 chunks', 0.6)
+    expect(lines).toEqual([{ type: 'call-progress', kind: 'gather', id: 7, detail: '3 of 5 chunks', fraction: 0.6 }])
+    const sink = held.sink()
+    held.finish({ mountId: 'm1' })
+    await answered
+    sink?.('too late')
+    expect(lines).toHaveLength(1)
+  })
+
+  it('gives the router no sink for a call the host did not ask the lines of', async () => {
+    const { held, answer } = gather()
+    const answered = answer(mountMessage())
+    await settled()
+    expect(held.sink()).toBeUndefined()
+    held.finish({ mountId: 'm1' })
+    await answered
+  })
+})
+
+describe('the host\'s call messages that ask for the lines', () => {
+  const KEY = 'k'.repeat(43)
+  const codeCall = { type: 'code-call', id: 1, code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'], deadlineMs: 20_000, onBehalfOf: 'load of vitalik.eth', provider: 'a1b2c3' }
+  const gatherCall = { type: 'gather-call', id: 4, row: 'https://source.example#arw', onBehalfOf: 'load of bisq.eth', partition: KEY, deadlineMs: 5_000, call: { fn: 'mount', recordType: 'arw', value: 'A'.repeat(43), partition: KEY } }
+
+  it('are accepted with progress: true and refused with any other value', () => {
+    for (const message of [codeCall, gatherCall]) {
+      expect(isFromHost({ ...message, progress: true })).toBe(true)
+      for (const progress of [false, 1, 'yes', null]) expect(isFromHost({ ...message, progress }), `${message.type} ${String(progress)}`).toBe(false)
+    }
+  })
+})

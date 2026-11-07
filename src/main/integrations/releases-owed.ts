@@ -102,7 +102,8 @@ function readOwed (path: string, log: Log, words: OwedWords): Opened {
   const read = readStoredFile(path, VERSION, log, { list: LIST_KEY, ownNote: true })
   const noted = { area: words.store, what: words.what }
   if (read.kind !== 'read') {
-    noteStore(noted, read, 0, filesOf(words))
+    // A list started over leaves the store's file as it was; only a list left as it is is moved out with it.
+    noteStore(noted, read, 0, mustLeave(read) ? filesOf(words) : words.file)
     return { owed: new Set(), layout: NO_KEPT, blocked: mustLeave(read) || isStoredFileBlocked(path) }
   }
   const shape = shapeOf(words)

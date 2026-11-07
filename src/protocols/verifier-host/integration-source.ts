@@ -12,6 +12,7 @@ import { BUILTIN_ROW_IDS, isRowId } from '../resolution/load-order.js'
 import type { ContentPointer, NameRecord, PointerStep } from '../resolution/records.js'
 import { IDENTITY_TEXT, ResolutionError } from '../resolution/records.js'
 import { firstStep } from '../resolution/pointer-chain.js'
+import type { StepReport } from '../resolution/progress.js'
 import { recordTypeOf } from '../resolution/walk.js'
 import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountedSite, Refusal } from '../resolution/providers.js'
 import { GatherCallFailed } from './gather-asker.js'
@@ -176,10 +177,11 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
   const record = (records: readonly NameRecord[]): NameRecord | undefined =>
     records.find((candidate) => recordTypeOf(candidate) === source.record && gatherValueOf(source.record, candidate.pointer) !== undefined)
 
-  const ask = async (call: GatherCall, onBehalfOf: string, partition: string, deadlineMs: number, signal: AbortSignal | undefined): Promise<unknown> => {
+  /** `report`, when given, is the step the source's lines of what it is doing for this call are shown on. */
+  const ask = async (call: GatherCall, onBehalfOf: string, partition: string, deadlineMs: number, signal: AbortSignal | undefined, report?: StepReport): Promise<unknown> => {
     return await turn(async () => {
       try {
-        return await asker.ask({ row: source.row, call, onBehalfOf, partition, deadlineMs }, signal)
+        return await asker.ask({ row: source.row, call, onBehalfOf, partition, deadlineMs, ...(report === undefined ? {} : { report }) }, signal)
       } catch (error) {
         if (error instanceof GatherCallFailed) throw unavailable(`${source.name}: ${error.code === 'timeout' ? 'did not answer in time' : `could not answer (${error.code})`}`)
         throw error
@@ -201,7 +203,7 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
       const party = hints?.party ?? partyOf(name)
       mountSignal?.throwIfAborted()
 
-      const mounted = mountedOf(await ask({ fn: 'mount', recordType: source.record, value, partition: key }, party, key, MOUNT_DEADLINE_MS, mountSignal))
+      const mounted = mountedOf(await ask({ fn: 'mount', recordType: source.record, value, partition: key }, party, key, MOUNT_DEADLINE_MS, mountSignal, hints?.report))
       // A record of these types names its content by hash, which fixes the identity: a hop the source says it followed would only let it choose, and is dropped.
       const pointers: PointerStep[] = [firstStep(name, named)]
 
@@ -230,16 +232,16 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
         forget.unref()
       }
 
-      const read = async (path: string, offset: number, length: number, signal: AbortSignal | undefined): Promise<Chunk> => {
+      const read = async (path: string, offset: number, length: number, signal: AbortSignal | undefined, report?: StepReport): Promise<Chunk> => {
         const id = `${path}\n${String(offset)}\n${String(length)}`
         const held = kept.get(id)
         if (held !== undefined) return held
-        const chunk = chunkOf(await ask({ fn: 'read', mountId: mounted.mountId, path, offset, length }, party, key, READ_DEADLINE_MS, signal), { offset, length })
+        const chunk = chunkOf(await ask({ fn: 'read', mountId: mounted.mountId, path, offset, length }, party, key, READ_DEADLINE_MS, signal, report), { offset, length })
         if (chunk.found) remember(id, chunk)
         return chunk
       }
 
-      const declared = await declaredLeaves(records, read, mountSignal)
+      const declared = await declaredLeaves(records, async (path, offset, length, signal) => await read(path, offset, length, signal, hints?.report), mountSignal)
       const hostFailed: { resource?: string } = {}
       const hostRefusals: Refusal[] = []
 
@@ -254,8 +256,8 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
       }
 
       /** A file read to its end and checked against its leaf, held in memory: only a file that survives is served. */
-      const readChecked = async (found: { asked: string, canonical: string }, signal: AbortSignal | undefined): Promise<{ file: Chunk, bytes: Uint8Array, release: () => void }> => {
-        const first = await read(found.asked, 0, MAX_GATHER_READ_BYTES, signal)
+      const readChecked = async (found: { asked: string, canonical: string }, signal: AbortSignal | undefined, report: StepReport | undefined): Promise<{ file: Chunk, bytes: Uint8Array, release: () => void }> => {
+        const first = await read(found.asked, 0, MAX_GATHER_READ_BYTES, signal, report)
         if (!first.found) throw new ResolutionError('not-found', clipMessage(`${found.asked} is not on the source`))
         const sameFile = (served: string): boolean => canonicalAssetPath(`https://site.invalid${served}`) === found.canonical
         if (!sameFile(first.servedPath)) throw fault(`${first.servedPath} was served for ${found.asked}, and is not the file the site's hash tree names for it`)
@@ -273,7 +275,7 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
           bytes.set(first.bytes, 0)
           let have = first.bytes.length
           while (have < first.size) {
-            const next = await read(first.servedPath, have, Math.min(MAX_GATHER_READ_BYTES, first.size - have), signal)
+            const next = await read(first.servedPath, have, Math.min(MAX_GATHER_READ_BYTES, first.size - have), signal, report)
             if (!next.found || next.servedPath !== first.servedPath || next.size !== first.size || next.bytes.length === 0) throw fault(`${first.servedPath} changed, or stopped, while it was read`)
             bytes.set(next.bytes, have)
             have += next.bytes.length
@@ -290,40 +292,40 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
         }
       }
 
-      const openChecked = async (path: string, range: GatherRange | undefined, signal: AbortSignal | undefined): Promise<GatheredFile> => {
+      const openChecked = async (path: string, range: GatherRange | undefined, signal: AbortSignal | undefined, report: StepReport | undefined): Promise<GatheredFile> => {
         if (path === DDOC_PATH && declared !== undefined) {
           const part = range === undefined ? declared.bytes : declared.bytes.subarray(Math.min(range.start, declared.bytes.length), Math.min(range.end + 1, declared.bytes.length))
           return { servedPath: DDOC_PATH, size: declared.bytes.length, contentType: 'application/json', body: (async function * () { if (part.length > 0) yield part })() }
         }
         const found = leafPath(path)
         if (found === undefined) throw new ResolutionError('not-found', clipMessage(`${path} is not in the site's hash tree`))
-        const { file, bytes, release } = await readChecked(found, signal)
+        const { file, bytes, release } = await readChecked(found, signal, report)
         const part = range === undefined ? bytes : bytes.subarray(Math.min(range.start, bytes.length), Math.min(range.end + 1, bytes.length))
         const typed = hasExtension(found.asked) ? {} : { contentType: inertContentType(file.contentType ?? null) }
         return { servedPath: found.asked, size: bytes.length, ...typed, body: heldBody(part, release) }
       }
 
-      const openUnchecked = async (path: string, range: GatherRange | undefined, signal: AbortSignal | undefined): Promise<GatheredFile> => {
+      const openUnchecked = async (path: string, range: GatherRange | undefined, signal: AbortSignal | undefined, report: StepReport | undefined): Promise<GatheredFile> => {
         const requested = path.endsWith('/') ? `${path}${INDEX}` : path
         if (path.length > MAX_GATHER_PATH || canonicalAssetPath(`https://site.invalid${requested}`) === null) throw new ResolutionError('not-found', clipMessage(`${path} is not a path this site can hold`))
         const start = range?.start ?? 0
         const wanted = range === undefined ? MAX_GATHER_READ_BYTES : Math.max(1, Math.min(MAX_GATHER_READ_BYTES, range.end - range.start + 1))
-        const first = await read(path, start, wanted, signal)
+        const first = await read(path, start, wanted, signal, report)
         if (!first.found) throw new ResolutionError('not-found', clipMessage(`${path} is not on the source`))
         if (first.bytes.length === 0 && start < first.size) throw fault(`${first.servedPath} was read from ${String(start)} and no byte came`)
         const end = Math.min(range?.end ?? first.size - 1, first.size - 1)
         const typed = hasExtension(first.servedPath) ? {} : { contentType: servedContentType(first.contentType ?? null) }
-        return { servedPath: first.servedPath, size: first.size, ...typed, body: streamed(first, start, end, signal) }
+        return { servedPath: first.servedPath, size: first.size, ...typed, body: streamed(first, start, end, signal, report) }
       }
 
       /** The bytes from `start` to `end` inclusive, each chunk read as the one before it is taken, so the source is never waited on for the chunk the page is about to need. */
-      const streamed = (first: Chunk, start: number, end: number, openSignal: AbortSignal | undefined): AsyncIterable<Uint8Array> => (async function * () {
+      const streamed = (first: Chunk, start: number, end: number, openSignal: AbortSignal | undefined, report: StepReport | undefined): AsyncIterable<Uint8Array> => (async function * () {
         if (end < start || first.bytes.length === 0) return
         const stop = new AbortController()
         const signal = openSignal === undefined ? stop.signal : AbortSignal.any([openSignal, stop.signal])
         const after = (offset: number): Promise<Chunk> | undefined => {
           if (offset > end) return undefined
-          const ahead = read(first.servedPath, offset, Math.min(MAX_GATHER_READ_BYTES, end - offset + 1), signal)
+          const ahead = read(first.servedPath, offset, Math.min(MAX_GATHER_READ_BYTES, end - offset + 1), signal, report)
           ahead.catch(() => undefined)
           return ahead
         }
@@ -350,9 +352,9 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
         gatherer: source.row,
         root,
         pointers,
-        async open (path, range, openSignal) {
+        async open (path, range, openSignal, report) {
           const signal = openSignal ?? mountSignal
-          return declared === undefined ? await openUnchecked(path, range, signal) : await openChecked(path, range, signal)
+          return declared === undefined ? await openUnchecked(path, range, signal, report) : await openChecked(path, range, signal, report)
         },
         ddoc (): DdocReport {
           const floor: 'met' | 'unchecked' = declared === undefined ? 'unchecked' : 'met'

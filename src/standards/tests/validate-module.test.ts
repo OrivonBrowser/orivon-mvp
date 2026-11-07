@@ -346,6 +346,52 @@ describe('validateModule: decoders', () => {
     expect(validateModule(module).ok).toBe(true)
   })
 
+  it('refuses a vector fact that holds a character drawing as blank, which the decoder host would spell', () => {
+    for (const bad of ['a\u2800b', 'a\u3164b', 'a\ufe0fb', 'a\u200eb']) {
+      expectRefusedWith((m) => { m.decoder = wasmDecoder(); m.decoder.vectors = [{ payload: '0a0b', facts: bad }] }, 'facts')
+    }
+    const spelled = moduleJson()
+    spelled.decoder = wasmDecoder()
+    spelled.decoder.vectors = [{ payload: '0a0b', facts: 'a\\u{2800}b' }]
+    expect(validateModule(spelled).ok).toBe(true)
+  })
+
+  const factsRefusal = (facts: string): readonly string[] => refusal((m) => { m.decoder = wasmDecoder(); m.decoder.vectors = [{ payload: '0a0b', facts }] })
+
+  it('says first, for a raw hidden character in a vector fact, to write it as an escape', () => {
+    for (const bad of ['send 5\u200e USDC', 'a\u2800b', 'a\u3164b', 'a\ufe0fb']) {
+      expect(factsRefusal(bad)[0], bad).toBe('decoder.vectors[0].facts[line 1]: write a character that draws as nothing or as a blank as \\u{...}')
+    }
+  })
+
+  it('says first, for a tab in a vector fact, to write a space', () => {
+    expect(factsRefusal('to\tbob')[0]).toBe('decoder.vectors[0].facts[line 1]: write a tab as a space')
+  })
+
+  it.each([['a carriage return', '\r'], ['U+0085', '\u0085'], ['U+2028', '\u2028'], ['U+2029', '\u2029']])('says first, for %s in a vector fact, to write a line break as a new line', (_name, character) => {
+    expect(factsRefusal(`Send 1 ETH${character}to bob`)[0]).toBe('decoder.vectors[0].facts[line 1]: write a line break as a new line (\\n)')
+    expect(factsRefusal(`first line\nSend 1 ETH${character}to bob`)[0]).toBe('decoder.vectors[0].facts[line 2]: write a line break as a new line (\\n)')
+  })
+
+  it('accepts a vector of 8 lines whose last ends in the mark a cut list ends in', () => {
+    const cut = moduleJson()
+    cut.decoder = wasmDecoder()
+    cut.decoder.vectors = [{ payload: '0a0b', facts: [...Array.from({ length: 7 }, (_, index) => `line ${index + 1}`), '\\u{200b}...'].join('\n') }]
+    expect(validateModule(cut).ok).toBe(true)
+  })
+
+  it('refuses a vector fact the decoder host would never write: a run of white space, a space at either end', () => {
+    expect(factsRefusal('Send 1 ETH  to bob')[0]).toBe('decoder.vectors[0].facts[line 1]: write white space as one plain space')
+    expect(factsRefusal('Send 1 ETH\u00a0to bob')[0]).toBe('decoder.vectors[0].facts[line 1]: write white space as one plain space')
+    expect(factsRefusal(' Send 1 ETH')[0]).toContain('must not start or end with whitespace')
+    expect(factsRefusal('Send 1 ETH ')[0]).toContain('must not start or end with whitespace')
+    expect(factsRefusal('first line\nsecond  line')[0]).toBe('decoder.vectors[0].facts[line 2]: write white space as one plain space')
+    const plain = moduleJson()
+    plain.decoder = wasmDecoder()
+    plain.decoder.vectors = [{ payload: '0a0b', facts: 'Send 1 ETH to bob\nSecond line' }]
+    expect(validateModule(plain).ok).toBe(true)
+  })
+
   it('refuses a wasm decoder with no hash, a malformed hash, or no vectors', () => {
     expectRefusedWith((m) => { m.decoder = wasmDecoder(); delete m.decoder.sha256 }, 'sha256')
     expectRefusedWith((m) => { m.decoder = wasmDecoder(); m.decoder.sha256 = 'ABC' }, 'sha256')

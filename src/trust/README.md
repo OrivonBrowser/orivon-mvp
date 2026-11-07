@@ -15,8 +15,10 @@ actual evidence it rests on**
 developer-only override (`../main/dev/score-levels.ts`) can preview levels no automatic path
 reaches, always named as an override, never as observed or judged.
 
-**What it depends on.** [`src/contracts/`](../contracts/), and the broker's connection log
-*through a contract*, never by reaching into broker internals.
+**What it depends on.** [`src/contracts/`](../contracts/), the broker's connection log
+*through a contract*, never by reaching into broker internals, and the one definition of the
+characters that draw as blank ([`src/standards/decoders/hidden-characters.ts`](../standards/decoders/hidden-characters.ts)),
+which `provider-name.ts` cuts a name by.
 
 **What it must never import.** [`src/broker/`](../broker/) internals.
 

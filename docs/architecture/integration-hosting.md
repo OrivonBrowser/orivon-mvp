@@ -160,7 +160,7 @@ after the call ended and a flood of lines are dropped without a word. The line i
 resolver name and never as the browser's own words; markup is shown as the characters it is written in and never rendered, and control characters and direction overrides are removed. It is
 cut to 100 characters with an ellipsis. Each line replaces the last, so only the latest is kept, and `fraction` is how far along the
 call is, between 0 and 1 (any other number is ignored). The screen takes the latest line a few times a second, so a line replaced
-before it was shown is never shown.
+before it was shown is never shown. [`ADR-TBD`](../decisions/ADR-TBD-the-core-owns-a-loads-steps-and-a-provider-says-one-line.md) holds why the core owns the steps and the integration says only this line.
 
 **Using codes.** `use` has the rules of `orivon.use` (capability-api.md, section `orivon.use`) and one
 difference: the grants are the integration's own, the codes of its entry's `uses` as the person
@@ -229,10 +229,11 @@ is dropped and its ports are closed. The types and their validators are in
 
 | Message | Direction | What it says |
 |---|---|---|
-| `call { id, code, fn, args, depth, deadlineAt }` | to the document | Answer this call. It carries what `context` carries and nothing about the asker. |
+| `call { id, code, fn, args, depth, deadlineAt }` | to the document | Answer this call. It carries what `context` carries and nothing about the asker, and nothing that says whether anyone is looking at the call's progress lines. |
 | `cancel { id }` | to the document | The answer is no longer wanted: the deadline passed or the asker left. |
 | `reply { id, ok, value \| code }` | from the document | The answer to a `call`, or the code the function threw. |
 | `ready { provides, tunnel? }` | from the document | The codes `provide` has run for. It narrows the declaration's codes and never widens them. `tunnel` says `provideTunnel` has run. |
+| `progress { id, detail, fraction? }` | from the document | What the call `id` is doing now: plain text of at most 100 characters and how far along it is, 0 to 1. The document sends it for every call in flight, and the browser drops a line nobody listens to. |
 | `use { id, codes, groups? }`, `call-code { id, code, fn, args, serving? }` | from the document | The integration's `use` and the calls of its handles. |
 | `answer { id, ok, value \| code }` | to the document | The answer to a `use` or a `call-code`. |
 | `tunnel-open { id, host, port, isolation }`, `tunnel-opened { id, ok }` | to the document, from the document | A connection routed through a tunnel integration, and whether the document opened it. The stream's bytes are on a port of their own. |
@@ -253,6 +254,26 @@ is dropped and its ports are closed. The types and their validators are in
 - **A call to `ETH_NET_0_1.call` never asks for an off-chain lookup.** The channel sets `options.ccipRead` to `false` whatever the
   integration wrote: a lookup is an address the contract chose, and reading the chain is free for any consumer only while a node reaches
   nothing but the chain.
+- **A line reaches the loading screen through five checks, and the integration learns nothing from any of them.** The document does the same
+  work for every call in flight, and the `call` message has no field that says whether anyone is looking, so a call cannot learn, from what
+  it is told or from how long its own lines take, whether a screen shows them. The browser asks for lines only for a mount a page may show,
+  a resolver or a source the verifier host asks for a name kept in a partition, whose steps a page load may claim; it asks for none of a
+  re-prove (which an update check of a kept site is), a cross-check, a mount kept in no partition or a load of records the caller fixed,
+  none of which lists steps, and a line sent for such a call is dropped in main.
+  (1) In a page, `progress` hands its text and number to the document's bridge; in a component, `orivon:integration/progress.report` is a
+  message from the Worker to the document, taken only for the call the Worker is serving now. (2) The bridge cleans the text and cuts it
+  to 100 characters (`lineOf` of `src/protocols/resolution/progress.ts`), leaves out a fraction that is not a number from 0 to 1, and
+  sends at most four lines a second for one call: a line held back for that rate is replaced by the next, so the latest is the one sent.
+  (3) The channel takes a `progress` only for a call it is answering whose asker gave it a sink: a line of more than 100 characters or
+  with a control or direction character, a fraction outside 0 to 1, a field that is not its own and an id never issued are refused and
+  struck; a line for a call that ended, for a call nobody listens to and the ninth line in a second are dropped quietly. (4) Main's
+  answerers give the router a sink only for a call the verifier host asked the lines of, and tell the host (`call-progress { kind, id,
+  detail, fraction? }`) only while that call is open; a call the integration makes inside another has no sink, because its lines are not
+  those of the step. (5) The verifier host hands the line to the `StepReport` of the step it opened for that call, which cleans it again
+  and keeps only the latest. The step is the core's and is listed under the row's or resolver's own name, which is what attributes the
+  line to the integration: a line can say what the integration is doing, and can never open, reorder, end or rename a step. When a
+  content step ends, the core's own words (what was checked, or why it failed) replace the last line; a page step keeps the last line the
+  source said. Where several resolvers answer one namespace, the core names the one it asks and heads each line with that resolver's name.
 - **Every wait ends.** A call to the document has a timer at its deadline; a request of the integration is withdrawn when the
   call it serves ends; at most 32 calls are in flight each way; the integration's requests are metered with a burst of 128 and 64 a second;
   and when the host exits every call in either direction ends. A reply to a call that has ended is dropped, and one to an id never
