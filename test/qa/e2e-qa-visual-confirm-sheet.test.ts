@@ -14,6 +14,10 @@ import { runPhase } from '../support/e2e-helpers.js'
 import { captureState, checkState, prepareWindow, type Rect } from '../support/qa-visual.js'
 import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { NO_ROUTE_WORDS, LINK_NOTICE_TITLE, noticeQuestion } from '../../src/main/wallet/bitcoin-link-plan.js'
+import { factsFromLine, withWarnings } from '../../src/main/wallet/confirm-facts.js'
+import { decodeEth } from '../../src/wallet/eth/eth-decoder.js'
+import { ethPayload } from '../../src/wallet/sign-payloads/eth.js'
+import { screenPayload } from '../../src/wallet/policy/sign-screening.js'
 import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, panelFits, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { PANEL_SPEC, PANEL_URL, launchPanelSite, pageAt, windowViews } from '../integrations/panel-support.js'
 import { HID_PANEL_URL, askFromPanel, launchHidSite, openHidPanelSheet, plugKey } from '../integrations/hid-panel-support.js'
@@ -143,6 +147,64 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS * 3)
+}
+
+/** The sheet the wallet draws for a sign-in with a long statement, an address on another site and eight resources, made by the wallet's own readers. */
+function signInSpec (): ConfirmSpec {
+  const asking = 'https://login.example'
+  const statement = `${'I accept the terms of this service and the privacy policy of the site. '.repeat(9)}I also give the key 0xAbCd1234 full control of this account.`
+  const text = [
+    'login.example wants you to sign in with your Ethereum account:', '0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826', '', statement, '', 'URI: https://api.other.example/login',
+    'Version: 1', 'Chain ID: 1', 'Nonce: abcd1234efgh', 'Issued At: 2030-01-01T00:00:00.000Z',
+    'Resources:', '- https://files.other.example/v1/photos', '- ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi', '- urn:recap:eyJhdHQiOnt9fQ',
+    ...Array.from({ length: 5 }, (_, at) => `- https://files.other.example/v1/documents/${(at + 1).toString()}`)
+  ].join('\n')
+  const payload = ethPayload('eth-personal-message', new TextEncoder().encode(text))
+  const screening = screenPayload({ payloadType: 'eth-personal-message', payload, origin: asking })
+  return {
+    asker: { kind: 'site', origin: asking, scoreLevel: 3, provider: 'Attila' },
+    verb: 'sign a message',
+    code: 'ETH_0_1',
+    facts: withWarnings(factsFromLine(decodeEth(payload) ?? '', 'parts'), screening.warnings),
+    operationScore: 'not rated',
+    risk: screening.risk,
+    body: { kind: 'shell' }
+  }
+}
+
+const SIGN_IN_EXPECTED: Record<'light' | 'dark', string> = {
+  light: 'The page "Bisq exchange" is dimmed under a translucent wash that stops at the address bar and the tab strip. On it, one sheet centred in the tab area. Header: a round grey letter mark "L", the bold origin "https://login.example", an amber shield badge "L3 · Attila", the line "asks you to sign a message" and, at the right, "Operation not rated". Under it the framed facts strip with a red stripe on its left edge: the bold headline "Sign in to "login.example"" with a red pill "High risk", two amber chips "The address it is for is not on the site it names" and "It also gives the site permissions to act for you", a plain row "Network  Ethereum (1)", and a dashed box captioned "From the request" holding monospace rows: Site "login.example", Account 0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826, URI "https://api.other.example/login", and Statement, a quoted paragraph of about ten wrapped lines that repeats "I accept the terms of this service and the privacy policy of the site." and ends "I also give the key 0xAbCd1234 full control of this account." with no "..." in it, then Resource 1 "https://files.other.example/v1/photos", Resource 2 the ipfs:// address, Resource 3 "urn:recap:eyJhdHQiOnt9fQ" and the top of Resource 4, which the bottom edge of the strip cuts through. A thin scrollbar thumb at the strip\'s right edge shows the rows go on below. Under the strip a "Details" block reading "Asked by  https://login.example" and "Through  ETH_0_1", fully shown. Footer: "Only Reject and Confirm here answer" and two buttons at the right, an outlined "Reject" and an accent-coloured "Sign (press twice)". Nothing overlaps and the buttons are not pushed out of the sheet.',
+  dark: 'The same sheet in the dark scheme: the dimmed page, the sheet with its header ("https://login.example", the shield badge "L3 · Attila", "asks you to sign a message", "Operation not rated"), the facts strip with a red stripe, the headline "Sign in to "login.example"" and a red pill "High risk", the two amber chips "The address it is for is not on the site it names" and "It also gives the site permissions to act for you", the row "Network  Ethereum (1)", and the dashed box "From the request" in light monospace text on a dark ground with the rows Site, Account, URI "https://api.other.example/login", the Statement of about ten wrapped lines ending "I also give the key 0xAbCd1234 full control of this account." with no "...", Resource 1, 2 and 3 and the top of Resource 4 cut by the strip\'s bottom edge, with a thin scrollbar thumb at its right edge. Under it the "Details" block with "Asked by  https://login.example" and "Through  ETH_0_1", then the footer with an outlined "Reject" and the accent "Sign (press twice)". Nothing overlaps and the text is legible on the dark ground.'
+}
+
+for (const scheme of SCHEMES) {
+  it(`the confirmation sheet of a sign-in lists its whole statement, the address it is for and each resource, and its rows scroll inside the strip (${scheme})`, async () => {
+    const server = await startServer((_request, response) => { html(response, PAGE) })
+    servers.push(server)
+    const { app, chrome } = await launchShell({ scheme })
+    try {
+      await visit(app, chrome, `${server.origin}/`)
+      await runPhase('visual state of the confirmation sheet of a sign-in', async (check) => {
+        const n = await askConfirm(app, signInSpec())
+        const sheet = await waitConfirm(app)
+        check('the sheet and its wash are on screen', await waitFor(async () => await popoverShown(app, 'overlay=confirm-cover')) && (await readConfirm(sheet)).headline.length > 0)
+        const read = await readConfirm(sheet)
+        check('the statement ends with its last clause and nothing in it is cut', read.payloadRows.some((row) => row.startsWith('Statement: ') && row.endsWith('full control of this account."')))
+        check('the address and the eight resources are rows', read.payloadRows.some((row) => row.startsWith('URI: ')) && read.payloadRows.filter((row) => row.startsWith('Resource ')).length === 8)
+        await prepareWindow(app)
+        checkState(check, await captureState(app, `confirm-sheet-sign-in-${scheme}`, {
+          expected: SIGN_IN_EXPECTED[scheme],
+          action: 'Opened a page and put to it the confirmation of a sign-in with a long statement, an address on another site and eight resources, then waited out the sheet\'s guard.',
+          audit: { pages: [sheet], verticalScroll: 'allow' },
+          ignore: [FIXTURE_ADDRESS]
+        }))
+        await finishConfirm(app, n)
+        check('the sheet and its wash are gone', await waitFor(async () => !(await popoverShown(app, 'overlay=confirm-sheet')) && !(await popoverShown(app, 'overlay=confirm-cover'))))
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
 }
 
 const WITH_PANEL: Record<'light' | 'dark', string> = {
