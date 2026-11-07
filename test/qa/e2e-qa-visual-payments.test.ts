@@ -37,8 +37,8 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 const PART = '/wallet-popover/'
 /** The paying site's port changes between runs, and so do the digits it draws. */
 const NAMES_A_PORT = 0.002
-/** The time after "since" on a failing card is the clock's. */
-const SINCE_TIME: Rect = { x: 855, y: 290, width: 100, height: 20 }
+/** The time after "since" on a failing card is the clock's: its digits stand at x 852 to 883 and y 309 to 317 of the window, and this covers them with a margin on each side, ending before the word "since" (x 817 to 847). */
+const SINCE_TIME: Rect = { x: 849, y: 305, width: 102, height: 18 }
 const servers: AppServer[] = []
 let rpc: RunningEthRpcFixture
 
