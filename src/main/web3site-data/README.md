@@ -194,7 +194,8 @@ file is set aside, so forgetting a principal added again since never erases what
 failure, and a wallet not started leave the entry to the next Delete of the site in the run; an integration installed again since is the person's new one, and the entry
 does not forget it. A debt across a restart is the wallet's. Clear data names the unread file as the cause (`walletConnectionsBlocked`) and not the connections alone. A Delete and Clear data spare the Account use and the remembered choice of a principal that a record
 this build cannot read holds and that names its site (`keptByNamedRecord`), as they spare its code grants; a record that names no site keeps every integration from running but is no site's, so
-they forget them all the same. Clearing Cached files under Privacy lets go of them, and clears the whole IPFS store, other
+they forget them all the same. The steps that forget the files an integration's code kept in the IPFS node and the wallet connections of the site's integrations read the same named set
+(`namedUnreadPrincipalsOf`): a record or a row that names no site spares no integration of the site in them either. Clearing Cached files under Privacy lets go of them, and clears the whole IPFS store, other
 sites' and integrations' files included, and the Delete says so. The version of the site the person kept the old one of is forgotten only when no
 integration of the site stays (`releaseIfLast`, below).
 
