@@ -363,6 +363,7 @@ export default defineConfig({
           'child-host': resolve(root, 'src/preload/child-host.ts'),
           'integration-host': resolve(root, 'src/preload/integration-host.ts'),
           'integration-panel': resolve(root, 'src/preload/integration-panel.ts'),
+          'agent-panel': resolve(root, 'src/preload/agent-panel.ts'),
           'extension-api': resolve(root, 'src/preload/extension-api.ts'),
           'web-store': resolve(
             root,
