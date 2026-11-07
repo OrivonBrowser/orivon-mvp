@@ -356,9 +356,11 @@ A node is held to the vectors of the groups it declares, not to those of the who
 (`ETH_NET_0_1_READONLY`) covers the groups of that profile only, so a node declared for it is not asked to broadcast, and the
 router never hands it a call for a group it did not declare. The vectors that run offline (the refusals of an address that
 is none, of a range too wide, of a transaction that is no transaction) go through the channel of the node's own host, below
-the adapter that tells an asker only 'unavailable', so a node passes by refusing with the code the standard names. A node
+the adapter that tells an asker only 'unavailable', so a node passes by refusing with the code the standard names. A vector
+whose arguments break the shape of the function (an amount in the wrong form) is refused by the browser before the node is
+asked, so the node passes it by being there. A node
 that fails is refused before the question, with the code and the count ('Chain node did not pass the tests for
-ETH_NET_0_1_READONLY: 2 of 2 failed.'), and nothing it needed is kept: the host is stopped and its storage cleared, and the
+ETH_NET_0_1_READONLY: 2 of 5 failed.'), and nothing it needed is kept: the host is stopped and its storage cleared, and the
 files pinned for the tests are released unless another integration of the site runs from them. A build that cannot start the
 host refuses the node rather than add it unchecked. A node that runs as a component is held to the same tests, through the same channel of its host, and a component that answers other than the standard says is refused the same way.
 
