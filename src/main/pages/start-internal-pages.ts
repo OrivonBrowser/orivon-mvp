@@ -48,6 +48,8 @@ import { forgetKeptProvenance } from '../verifier/kept-provenance.js'
 import { forgetNameSchemes, forgetNodeData, lightClientForcedOff, loadChoices, onVerifierChange, siteDataForgotten, verifierView } from '../verifier/verifier-subsystem.js'
 import { web3Domain } from '../verifier/web3-domain.js'
 import { swarmStorageDomain } from '../verifier/swarm-storage-domain.js'
+import { swarmOwnNodeDomain } from '../swarm-publish/own-node/domain.js'
+import { installedPublisher } from '../swarm-publish/installed.js'
 import { configureSwarmStorage, swarmStorage } from '../verifier/swarm-node-subsystem.js'
 import { askQuestion } from '../shell/question/ask-question.js'
 import { appDomain } from './app-domain.js'
@@ -384,6 +386,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       forcedOff: lightClientForcedOff
     }),
     swarmStorage: swarmStorageDomain({ storage: swarmStorage, isPrivate: services.profiles.isPrivate, ask: async (caller, spec) => await askQuestion({ contents: caller.contents }, spec, { endOnNavigation: true }) }),
+    swarmOwnNode: swarmOwnNodeDomain({ node: () => installedPublisher()?.ownNode, isPrivate: services.profiles.isPrivate }),
     app: appDomain(app, services.profiles.isPrivate),
     os: osDomain(defaultBrowserHost, services.profiles.isPrivate, async (ms) => { await new Promise<void>((resolve) => { setTimeout(resolve, ms) }) }),
     tasks: tasksDomain({

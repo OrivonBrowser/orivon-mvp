@@ -16,7 +16,7 @@ export const MAX_NODE_ADDRESS = 512
 export type NodeAddress =
   | {
     readonly ok: true
-    /** The address up to the API's path: no trailing slash, no credentials, no query. */
+    /** The address as an origin: scheme, host and port, with no path, credentials or query. */
     readonly url: string
     readonly road: NodeRoad
     /** How the address is shown on a screen, in a log or in a sentence: a key-like part of it hidden. */
@@ -47,8 +47,9 @@ export function parseNodeAddress (text: unknown): NodeAddress {
   if (url.username !== '' || url.password !== '') return refuse('credentials')
   // `url.search` and `url.hash` are empty for a bare ? or #, so the typed text is read.
   if (typed.includes('?') || typed.includes('#')) return refuse('query')
+  if (url.pathname.replace(/\/+$/, '') !== '') return refuse('path')
   const host = url.hostname.replace(/^\[|\]$/g, '')
-  const base = { url: `${url.origin}${url.pathname.replace(/\/+$/, '')}`, port: url.port }
+  const base = { url: url.origin, port: url.port }
   if (isLocalLiteral(url.hostname)) return { ok: true, ...base, road: 'local', display: displayEndpoint(base.url) }
   const literal = classifyAddress(host) !== 'unparseable'
   if (literal ? !isPublicUnicast(host) : namesInside(host)) return refuse(literal ? 'not-reachable' : 'inside-name')

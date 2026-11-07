@@ -12,6 +12,7 @@ export const ADDRESS_WORDS = {
   scheme: 'An address starts with https://, or with http:// for a node on this computer or your home network.',
   credentials: 'Leave the user name and password out of the address. If your node is in restricted mode, paste its token in the token box.',
   query: 'Leave the ? part and the # part out of the address. If your node is in restricted mode, paste its token in the token box.',
+  path: 'Type the address of the node without a path after the port, like http://192.168.1.20:1633. If your node is in restricted mode, paste its token in the token box: a key does not go in the address.',
   plain: 'Only a node on this computer or your home network is reached without https, because a token sent that way would cross the internet in the clear. Use an https:// address.',
   'not-reachable': `That is not an address on this computer, a home network or the internet. ${HOME_HINT}`,
   'inside-name': `That name is not a node on the internet. ${HOME_HINT}`
@@ -37,6 +38,16 @@ export const NODE_WORDS = {
   noStorage: 'Your Swarm node did not list its storage. Check that it is running and that the token is right, then try again.',
   noBatch: 'Your Swarm node has no usable postage batch for this. Buy one on your node (for example with swarm-cli stamp buy), wait for it to be usable, then publish again. Orivon does not pay for your node\'s storage.',
   notAgain: 'Your Swarm node answered, but what it holds under that reference is not the folder that was sent, so Orivon did not accept it.'
+} as const
+
+/** What a token box holds that is not a token. */
+export const TOKEN_FORM_WORDS = 'That is not a token. A token is letters, digits and the signs - . _ ~ + / = with no spaces. Paste it as the node gave it.'
+
+/** Why a node that answered well was still not kept. */
+export const KEEP_WORDS = {
+  token: 'Your node answered, but its token could not be stored on this computer, so nothing was changed.',
+  setting: 'Your node answered, but the setting could not be saved on this computer, so nothing was changed.',
+  nothing: 'No node of yours is named, so there is nothing to choose.'
 } as const
 
 export const STATE_WORDS = {

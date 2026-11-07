@@ -56,7 +56,7 @@ export function createNodeFetch (options: NodeFetchOptions): NodeFetch {
 
   return async (url, init = {}) => {
     const target = new URL(url)
-    if (target.origin !== base.origin || !(target.pathname === base.pathname || target.pathname.startsWith(`${base.pathname}/`) || base.pathname === '/')) throw new NodeRefused('elsewhere')
+    if (target.origin !== base.origin) throw new NodeRefused('elsewhere')
     await judged()
     const token = await options.token()
     const headers = new Headers(init.headers)

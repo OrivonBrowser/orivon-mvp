@@ -91,14 +91,14 @@ describe('the token', () => {
     expect(headerOf(fake.sent[0], 'authorization')).toBeNull()
   })
 
-  it('goes to no other address: a request for another origin, port, host or path outside the node\'s own is not made, and carries no token', async () => {
+  it('goes to no other address: a request for another origin, port, host or scheme is not made, and carries no token', async () => {
     const fake = roads()
-    const fetch = createNodeFetch({ address: addressOf('http://127.0.0.1:1633/bee'), roads: fake.roads, token: async () => TOKEN, deadlineMs: 1000 })
-    for (const url of ['http://127.0.0.1:1634/bee/stamps', 'http://127.0.0.2:1633/bee/stamps', 'https://127.0.0.1:1633/bee/stamps', 'http://127.0.0.1:1633/other', 'http://127.0.0.1:1633/beet/stamps', 'http://example.com/bee/stamps']) {
+    const fetch = createNodeFetch({ address: addressOf('http://127.0.0.1:1633'), roads: fake.roads, token: async () => TOKEN, deadlineMs: 1000 })
+    for (const url of ['http://127.0.0.1:1634/stamps', 'http://127.0.0.2:1633/stamps', 'https://127.0.0.1:1633/stamps', 'http://localhost:1633/stamps', 'http://example.com/stamps']) {
       await expect(fetch(url)).rejects.toMatchObject({ kind: 'elsewhere' })
     }
     expect(fake.sent).toEqual([])
-    await fetch('http://127.0.0.1:1633/bee/stamps')
+    await fetch('http://127.0.0.1:1633/stamps')
     expect(fake.sent).toHaveLength(1)
   })
 

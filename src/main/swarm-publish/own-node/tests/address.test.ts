@@ -24,8 +24,9 @@ describe('an address on this computer or a home network is asked directly', () =
     expect(parsed.url).toBe(url)
   })
 
-  it('keeps a path (a node behind a proxy) without its trailing slash', () => {
-    expect(ok('http://192.168.1.20:8080/bee/').url).toBe('http://192.168.1.20:8080/bee')
+  it('keeps the origin alone: a trailing slash is not a path', () => {
+    expect(ok('http://192.168.1.20:8080/').url).toBe('http://192.168.1.20:8080')
+    expect(ok('https://bee.example.com//').url).toBe('https://bee.example.com')
   })
 })
 
@@ -36,8 +37,8 @@ describe('any other address goes by the person\'s route, over https', () => {
     expect(parsed.url).toBe('https://bee.example.com')
   })
 
-  it('takes a public name with a port and a path', () => {
-    expect(ok('https://bee.example.com:1635/api').url).toBe('https://bee.example.com:1635/api')
+  it('takes a public name with a port', () => {
+    expect(ok('https://bee.example.com:1635').url).toBe('https://bee.example.com:1635')
   })
 
   it('takes a public address literal over https', () => {
@@ -62,7 +63,10 @@ describe('what is refused as written', () => {
     ['http://user@192.168.1.20:1633', 'credentials'],
     ['http://192.168.1.20:1633?token=abc', 'query'],
     ['http://192.168.1.20:1633/#top', 'query'],
-    ['http://192.168.1.20:1633/has space', 'not-an-address']
+    ['http://192.168.1.20:1633/has space', 'not-an-address'],
+    ['http://192.168.1.20:1633/bee', 'path'],
+    ['https://bee.example.com/v1/7f3a9c2b1d4e', 'path'],
+    ['http://127.0.0.1:1633/../x', 'path']
   ])('%j is refused as %s', (text, refusal) => {
     const parsed = parseNodeAddress(text)
     expect(parsed.ok).toBe(false)
@@ -117,9 +121,10 @@ describe('what is refused as written', () => {
 })
 
 describe('how a kept address is shown', () => {
-  it('hides a key-like part of the path and of the host', () => {
-    expect(ok('https://bee.example.com/v1/7f3a9c2b1d4e').display).toBe('https://bee.example.com/••••')
+  it('hides a key-like label of the host and shows an address of numbers as it is', () => {
+    expect(ok('https://k7f3a9c2b1d4e8h5j2.bee.example.com').display).toBe('https://••••.bee.example.com')
     expect(ok('http://192.168.1.20:1633').display).toBe('http://192.168.1.20:1633')
+    expect(ok('https://bee.example.com:1635').display).toBe('https://bee.example.com:1635')
   })
 })
 
