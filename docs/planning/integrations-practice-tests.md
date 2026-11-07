@@ -6508,3 +6508,17 @@ PT-FX-104b-3  A new list needs two presses held by the browser, is written to di
   Evidence:  A screenshot of the confirmation, of the card after the move, of the page in step 4 and of the listing in step 6, the contents of the folder integrations and the text of the files after step 5, on each system
   Status:    open
 ````
+### IXF-04 The EthFS row and the built-in payment rows say what they use the same way every other row does
+
+````
+PT-IXF-04-1  The Payments list and the EthFS row say what they use, and a node that is off shows on the facilitators that rest on it, on Windows and macOS
+  Added:     2026-11-06, IXF-04, branch wip/int-IXF-04
+  Check:     That every built-in row of Payments carries a grey "Uses ..." line naming the codes its facilitator asks, that the EthFS row of Network nodes carries one line and no "through your Ethereum node" beside it, and that a node switched off turns the line amber and the status to Needs setup on the facilitators that need it and on no other.
+  Why here:  The unit tests prove the codes and the words, and the end-to-end specs read the text at one window size. Only a run on each system shows how a line of six or seven codes wraps or is cut at the system's text size in a Payments row that also carries a grip and a switch, and whether the amber reads on the system's theme.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, Helios on and the built-in Bitcoin, Boltz and THORChain nodes on. Open orivon://settings/integrations.
+  Steps:     1. Open Payments and read the four facilitators. 2. Open Network nodes and read the EthFS row. 3. Switch the Bitcoin node (mempool.space) off, then read Payments and Health. 4. Switch it on and switch the Boltz node off, then read Payments and Health. 5. Switch it on. 6. Switch Helios off, then read Payments and Health, then switch it on.
+  Expected:  Step 1: Direct transfer reads Uses ETH_NET_0_1_READONLY, ETH_NET_0_1, ETH_0_1, BTC_NET_0_1_READONLY, BTC_NET_0_1, BTC_0_1; Uniswap the three Ethereum codes; Boltz the three Bitcoin codes and BOLTZ_NET_0_1; THORChain both families and THORNODE_NET_0_1; all in grey. Step 2: EthFS reads Uses ETH_NET_0_1, ETH_0_1 and no line reads "through your Ethereum node". Step 3: Direct transfer, Boltz and THORChain read BTC_NET_0_1_READONLY and BTC_NET_0_1 with nothing answers it in amber, and Needs setup, and Uniswap stays grey and Working; Health lists the three with "no Bitcoin node". Step 4: Boltz alone reads BOLTZ_NET_0_1: nothing answers it in amber, and Health says "no Boltz node". Step 5: every line is grey and Health says Everything is working. Step 6: Direct transfer, Uniswap and THORChain read ETH_NET_0_1_READONLY and ETH_NET_0_1 in amber and Needs setup, and Boltz stays Working, and Health says "no Ethereum node".
+  Failure:   A facilitator with no line while the others have it. A line that wraps over the switch or is cut off with no way to read the codes. A status that reads only "Needs setup: ..." with the reason cut away beside a long Uses line: the line has taken the room of the words. A payment on the other coin refused because a facilitator reads Needs setup: the reading must only inform. An amber line while the status of the row is Working, or the reverse.
+  Evidence:  A screenshot of each step on each system
+  Status:    open
+````

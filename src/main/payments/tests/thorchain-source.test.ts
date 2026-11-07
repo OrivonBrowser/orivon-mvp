@@ -57,7 +57,7 @@ describe('THORChain among the payment facilitators', () => {
   it('is a built-in row of the payment type, after the direct transfer, on from the first start', () => {
     const rows = describeBuiltins({ modules: [] }).filter((row) => row.type === 'payment')
     expect(rows.map((row) => row.id)).toEqual(['builtin:direct-transfer', BOLTZ_FACILITATOR_ID, THORCHAIN_ID, UNISWAP_ID])
-    expect(rows[2]).toEqual({ builtIn: true, id: THORCHAIN_ID, type: 'payment', key: 'payment', name: 'THORChain (built in)', installedAt: 0, icon: 'thorchain' })
+    expect(rows[2]).toEqual({ builtIn: true, id: THORCHAIN_ID, type: 'payment', key: 'payment', name: 'THORChain (built in)', installedAt: 0, icon: 'thorchain', uses: expect.any(Array) })
   })
 
   it('quotes by reading the node standard as the payments principal for the paying site, and sends it neither a destination nor a refund address', async () => {
