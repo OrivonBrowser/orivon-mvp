@@ -25,17 +25,32 @@ describe('cleanFacts', () => {
     expect(cleanFacts('\ufeffpay 5\u2800')).toEqual(['\\u{feff}pay 5\\u{2800}'])
   })
 
-  it('cuts a line by what is drawn, on a whole spelling, at the length the sheet draws it', () => {
+  it('cuts a line by what is drawn, on a whole spelling, with the mark counted in the 200, at the length the sheet draws it', () => {
     const [line] = cleanFacts(`pay ${'\u200e'.repeat(60)} now`)
-    expect(Array.from(line as string)).toHaveLength(196)
-    expect(line).toBe(`pay ${'\\u{200e}'.repeat(24)}`.trimEnd())
+    expect(line).toBe(`pay ${'\\u{200e}'.repeat(24)}...`)
+    expect(Array.from(line as string)).toHaveLength(199)
     expect(cleanLine(line, 200)).toBe(line)
-    expect(cleanFacts(`${'a'.repeat(199)}\u2800`)).toEqual(['a'.repeat(199)])
+    expect(cleanFacts(`${'a'.repeat(199)}\u2800`)).toEqual([`${'a'.repeat(197)}...`])
+  })
+
+  it('ends every line it cuts in a mark, with no space before it, and a cut line is one the host would write again', () => {
+    const [line] = cleanFacts(`${'x'.repeat(196)} tail words`)
+    expect(line).toBe(`${'x'.repeat(196)}...`)
+    expect(cleanFacts(line as string)).toEqual([line])
+  })
+
+  it('shrinks a run of white space before it counts, so padding cannot push a clause off the line', () => {
+    const raw = `Send 1 ETH${' '.repeat(195)}to 0xEVIL`
+    expect(cleanFacts(raw)).toEqual(['Send 1 ETH to 0xEVIL'])
+    expect(cleanFacts(raw)).toEqual([cleanLine(raw, 200)])
+    expect(cleanFacts('a \t\u00a0 b\u3000c')).toEqual(['a b c'])
+    expect(cleanFacts(`Send 1 ETH${'\t'.repeat(195)}to 0xEVIL`)).toEqual(['Send 1 ETH to 0xEVIL'])
   })
 
   it('keeps 8 lines of 200 characters and never splits a surrogate pair', () => {
     const lines = cleanFacts(Array.from({ length: 10 }, () => '\u{1F600}'.repeat(250)).join('\n'))
     expect(lines).toHaveLength(8)
+    expect(lines[0]).toBe(`${'\u{1F600}'.repeat(197)}...`)
     expect(Array.from(lines[0] as string)).toHaveLength(200)
   })
 
@@ -62,6 +77,8 @@ describe('message checks', () => {
     expect(isFromDecoderHost({ type: 'result', id: 1, ok: true, lines: ['pay\u2800 5', 'pay\u3164 5', 'to\tbob'] })).toBe(false)
     expect(isFromDecoderHost({ type: 'result', id: 1, ok: true, lines: ['pay\\u{202e} 5', 'pay\\u{2800} 5', 'pay\\u{3164} 5'] })).toBe(true)
     expect(isFromDecoderHost({ type: 'result', id: 1, ok: true, lines: [' a'] })).toBe(false)
+    expect(isFromDecoderHost({ type: 'result', id: 1, ok: true, lines: ['a  b'] })).toBe(false)
+    expect(isFromDecoderHost({ type: 'result', id: 1, ok: true, lines: [`${'a'.repeat(197)}...`] })).toBe(true)
     expect(isFromDecoderHost({ type: 'result', id: 1, ok: true, lines: ['a\nb'] })).toBe(false)
     expect(isFromDecoderHost({ type: 'result', id: 1, ok: true, lines: [''] })).toBe(false)
     expect(isFromDecoderHost({ type: 'result', id: 1, ok: true, lines: ['a'] })).toBe(true)

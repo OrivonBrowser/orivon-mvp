@@ -24,8 +24,8 @@ boundary module** defines one code and is one JSON format, `orivon-standard/1`, 
   network or storage and a time limit, carries vectors, and never runs third-party code in the main process. It runs in
   a utility process of its own, the decoder host, one worker thread per decode: a memory that declares a maximum of at
   most 256 pages (read from the file's sections before it is compiled), a 250 ms deadline after which the worker is
-  terminated, and output cut to 8 lines of 200 characters, a character that draws as nothing or as a blank written out as
-  `\u{...}`. The host is forked on the first decode, restarts on a backoff after a crash and exits after two minutes
+  terminated, and output cut to 8 lines of 200 characters (a cut line ends in `...`; each run of white space is one space), a character
+  that draws as nothing or as a blank written out as `\u{...}`. The host is forked on the first decode, restarts on a backoff after a crash and exits after two minutes
   without one. A core-answered module or group carries no WebAssembly decoder.
 - **Conformance** is checked at install, and the Web3 Score judges what tests cannot.
 
