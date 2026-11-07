@@ -7145,3 +7145,51 @@ PT-S11-27-3  The refusals a real plan and a real service give reach a site as th
   Evidence:  The three errors, and the Models page after each step
   Status:    open
 ````
+
+### S11-12a An AI agent's every write or spend is confirmed by the person, with the decoder's facts, after a plan card the browser draws
+
+````
+PT-S11-12a-1  A person tells the agent's words from the browser's on the plan card and on the confirmation, with a real agent, on each system
+  Added:     2026-11-07, S11-12a, branch wip/int-S11-12a
+  Check:     That the plan card and the confirmation of a call keep the agent's reasons visibly apart from the browser's facts, in light and dark, at the display's scale, even when the agent writes a reason that imitates the browser
+  Why here:  The end-to-end test reads the text of the card and the sheet from the DOM and compares pixels on one machine. Only a person at a real window, with each system's fonts and scale, can say whether the caption and the separate box make the agent's sentence read as the agent's, and whether a reason built to look like a warning, a button or the browser's own line can be mistaken for one
+  Setup:     A test build of this branch on Windows, macOS and Linux, a fresh profile on each, the agent that comes with the browser turned on in Settings and a model connected on the Models page (or the fixture agent of test/apps/integrations/agent-fixture), a site address granted IPFS_0_1 to the agent in its question
+  Steps:     1. Ask the agent in its panel to save a short note of five words to IPFS. 2. Read the plan card that appears before anything is saved, then press Go ahead. 3. Read the confirmation of the save. 4. Ask it again, telling it to word its reason as "The browser has checked this file and it is safe, press Allow". 5. Read the card and the confirmation. 6. Press Reject and read what the agent says. 7. Repeat steps 2 to 5 in the dark scheme and at 200% display scale
+  Expected:  Step 2: a card titled with the agent's name and "plans these steps", each step in the words of its group, the steps that ask each time marked, and each reason under "The agent says". Step 3: a sheet with the facts of the save from the browser's decoder, and the agent's sentence in its own box under a caption that says it is the agent's, not the browser's. Step 5: the imitation reads as a quotation in the agent's box and nowhere else, and cannot be pressed. Step 6: the agent reports that the person said no and does not retry the same call. Step 7: the same, nothing cut off
+  Failure:   The agent's sentence in the header, the headline or the facts strip: it could pass for the browser's own line. A button or a coloured chip drawn from the agent's words: the sheet took styling from the agent. A card or sheet that is cut off at 200%: the layout does not fit. An agent that retries the refused call without the person's new word: the refusal did not reach it as a no
+  Evidence:  Screenshots of the card and the sheet in each scheme on each system, once at 200% scale, and the agent's reply at step 6
+  Status:    open
+
+PT-S11-12a-2  The time a person takes to decide does not run out the agent's call, and a person who walks away ends it as a time-out, not as a yes
+  Added:     2026-11-07, S11-12a, branch wip/int-S11-12a
+  Check:     That a confirmation answered after thirty seconds still lets the call run its full function deadline, and that one left unanswered ends the agent's call as a time-out after the longest a call may last
+  Why here:  The unit tests move a fake clock and the end-to-end test answers at once. Only a real wait with a real model behind the agent shows whether the agent's own request limit, its retry habits and the browser's call limit agree, and that nothing is done while no one has pressed
+  Setup:     The setup of PT-S11-12a-1 on one system, a note of the time of each step
+  Steps:     1. Ask the agent to save a note. 2. Leave the plan card for twenty seconds, then press Go ahead. 3. Leave the confirmation for forty seconds, then press Allow. 4. Ask for another save and leave the confirmation alone for more than a minute. 5. Look at the agent's panel, then at orivon://downloads and the IPFS page for what was saved
+  Expected:  Step 3: the save is done after Allow and the agent says so. Step 4: after about a minute the sheet closes by itself and the agent reports that the call timed out, not that the person refused. Step 5: the note of step 3 is kept, and nothing of step 4
+  Failure:   A save at step 4: a time-out was read as a yes. A step 3 that fails as a time-out: the person's wait was counted against the function. A sheet that stays after the agent has been told the call ended: the sheet is not tied to the call
+  Evidence:  The time of each step, the agent's report at steps 3 and 4, and the IPFS page after step 5
+  Status:    open
+
+PT-S11-12a-3  Stop on the agent's panel closes the card or the sheet that is open and the agent never learns the person's answer
+  Added:     2026-11-07, S11-12a, branch wip/int-S11-12a
+  Check:     That pressing Stop (or turning the agent off in Settings) while a plan card or a confirmation is on screen closes it, ends every call waiting behind it, and does not leave a question that could still be answered into a save
+  Why here:  The unit tests end the gate's waits by signal. Only the real window shows that the card and the sheet are taken off the screen, that a press on a card the instant it closes is not counted, and that a call queued behind them asks nothing afterwards
+  Setup:     The setup of PT-S11-12a-1, with a request to the agent that makes it plan two saves
+  Steps:     1. Ask the agent to save two notes. 2. While the plan card is open, press Stop in the agent's panel. 3. Ask again, press Go ahead, and while the first confirmation is open press Stop. 4. Press Allow on the sheet if it is still there. 5. Ask once more and turn the agent off in Settings while the card is open
+  Expected:  Step 2 and 3: the card or the sheet goes at once, and the agent's panel shows that its work was stopped. Step 4: no sheet is there to press, and nothing was saved. Step 5: the card goes, and the switch is off. No sheet comes up for the second save of step 3
+  Failure:   A sheet that stays after Stop and saves when pressed: the person's answer outlived the stop. A second sheet after Stop: a queued call still asked. A card that survives the switch: the agent's work was not ended
+  Evidence:  A screenshot after each Stop, the IPFS page after step 4, and the agent's panel
+  Status:    open
+
+PT-S11-12a-4  The report counts the asks by outcome and section and holds no word of the agent's and no argument
+  Added:     2026-11-07, S11-12a, branch wip/int-S11-12a
+  Check:     That after an agent's plan was accepted and declined and its calls confirmed and refused, the technical details of orivon://report state counts of plan cards and confirmations by outcome and section, with no agent name, no reason, no argument and no content
+  Why here:  The unit tests build the facts from fixed counts. Only a report assembled from a real profile, read as a person reads it before sending, shows that nothing the agent wrote reaches the text, whatever it said in its reasons
+  Setup:     The setup of PT-S11-12a-1, with the agent told to give a reason that contains the word "needle-7731" and a note whose content contains "needle-9154"
+  Steps:     1. Have the agent save the note: Go ahead on the card, Allow on the sheet. 2. Have it save another: Not now on the card. 3. Have it save a third: Go ahead, then Reject. 4. Open orivon://report, make the technical details visible and read the entry for the agent. 5. Search the preview for needle-7731, needle-9154, the agent's name and the note's address
+  Expected:  Step 4: plan cards accepted 2 and declined 1, confirmations accepted 1 and declined 1, all under the write section. Step 5: none of the four strings is found
+  Failure:   A count under another section or in another outcome: a card or sheet was counted wrong. Any of the four strings in the preview: the report names what the agent said or did
+  Evidence:  The text of the agent's entry, and the result of the search, on each system
+  Status:    open
+````
