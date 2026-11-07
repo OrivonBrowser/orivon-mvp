@@ -98,14 +98,8 @@ export function createUploadFlow (deps: PublisherDeps, notify: Notify): (call: P
     return false
   }
 
-  /** The person's yes for this caller and folder: given by the check's own sheet, kept from before, switched off, or asked now. */
-  async function said (call: PublishCall, cid: string, viaScanSheet: boolean, sheet: UploadSheet, target: NodeTarget): Promise<boolean> {
-    if (viaScanSheet) {
-      // Publish anyway on the check's sheet was a yes to uploading exactly these files.
-      deps.yes.remember(call.caller, cid, retired(call.caller), target.network)
-      deps.stats.sheetAnswer('given-by-scan')
-      return true
-    }
+  /** The person's yes for this caller and folder: kept from before, switched off, or asked now. Publish anyway on the check's sheet is not it: that sheet names neither Swarm, the node nor the batch (README, The order). */
+  async function said (call: PublishCall, cid: string, sheet: UploadSheet, target: NodeTarget): Promise<boolean> {
     if (deps.yes.has(call.caller, cid, retired(call.caller), target.network)) {
       deps.stats.sheetAnswer('remembered')
       return true
@@ -134,19 +128,20 @@ export function createUploadFlow (deps: PublisherDeps, notify: Notify): (call: P
     deps.stats.verdict(kind)
     if (!verdict.ok) return notUploaded(verdict)
     if (call.signal.aborted) return stopped()
-    if (!await said(call, cid, verdict.via === 'answered', sheet, target)) return { verdict: 'declined' }
+    if (!await said(call, cid, sheet, target)) return { verdict: 'declined' }
     if (call.signal.aborted) return stopped()
     return undefined
   }
 
   async function begin (call: PublishCall, cid: string, key: string, tally: Tally, target: NodeTarget): Promise<Uploaded> {
+    // Ownership first: a caller that no longer keeps the folder is told nothing of an upload of it, whether it ran, is running or failed.
+    if (!await deps.keeps(call, cid)) return refused()
     const failed = deps.jobs.takeFailure(key)
     if (failed !== undefined) { tally.handedOver(); return told(key, failed) }
     const done = deps.jobs.finished(key)
     if (done !== undefined) { tally.handedOver(); return okOf(done) }
     const running = deps.jobs.running(key)
     if (running !== undefined) { tally.handedOver(); return await answer(call, key, running) }
-    if (!await deps.keeps(call, cid)) return refused()
     const why = await target.ready()
     if (why !== undefined) return unavailable(why)
     const listed = await listKept(deps.sourceOf(call, cid), call.signal)

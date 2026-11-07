@@ -2,17 +2,19 @@
 // secret store, and hands the report the reader of what it did. Tied to Electron through the panel's tab, `safeStorage` and the profile folder.
 
 import { join } from 'node:path'
-import { net, safeStorage } from 'electron'
+import { net, safeStorage, session } from 'electron'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
 import { nodeUnreadyWords } from '../../protocols/swarm-node/protocol.js'
 import { MAX_UPLOAD_SECONDS } from '../../protocols/swarm-node/upload-clock.js'
 import { createLocalRpcFetch } from '../../protocols/verifier-host/local-rpc-fetch.js'
 import { exposeSwarmPublisherForTests, testClockSkewMs } from '../dev/dev-swarm-publisher.js'
+import { fixtureAddress, fixtureConnects } from '../dev/dev-web-fetch.js'
 import { setSwarmPublishReader } from '../diagnostics/swarm-publish-hook.js'
 import { SESSION_ONLY_STORAGE } from '../keyring/seed-store.js'
 import { devPasswordStorage } from '../passwords/dev-password-storage.js'
 import { ownFetch, ownRouteFor } from '../route/own-requests.js'
 import { setOwnNodePlace } from '../sessions/own-node-place.js'
+import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import type { YesBook } from '../announce/yes-book.js'
 import type { PreviewOpener } from '../preview/preview-ports.js'
 import { askInTab } from '../publish-scan/ask-in-tab.js'
@@ -20,6 +22,9 @@ import { checkBeforePublish } from '../publish-scan/check-before-publish.js'
 import { hostScanSource } from '../publish-scan/host-source.js'
 import type { ScanVerifier } from '../publish-scan/host-source.js'
 import { createCredentialVault } from '../standards/model-providers/credential-vault.js'
+import { createConnectLedger } from '../standards/web-fetch/connection-watch.js'
+import { roadOf } from '../standards/web-fetch/proxy-road.js'
+import type { ReadRoad } from '../standards/web-fetch/proxy-road.js'
 import type { VerifierRequests } from '../verifier/verifier-requests.js'
 import { notifySwarmStorageChanged, swarmPublishNode } from '../verifier/swarm-node-subsystem.js'
 import { createFeedKeys } from './feed-keys.js'
@@ -38,6 +43,7 @@ import { fail } from '../../broker/errors.js'
 /** The longest a node may stay silent when it answers an ordinary request, and when it answers an upload (once every chunk is taken). */
 const REQUEST_IDLE_MS = 330_000
 const UPLOAD_IDLE_MS = (MAX_UPLOAD_SECONDS + 60) * 1000
+const WEB_URLS = { urls: ['https://*/*'] }
 
 export interface PublisherInputs {
   readonly verifier: ScanVerifier & Pick<VerifierRequests, 'verifierIpfsPins'>
@@ -72,10 +78,34 @@ export function installSwarmPublisher ({ verifier, yes, previews, retirementsOf,
   const stats = new SwarmPublishStats(log, () => ownStore.read().chosen)
   // A node of the person's on this computer or a home network is asked at its address and nowhere else, never through a tunnel; any other goes by the person's route.
   const hosted = ownFetch(async (url, init) => await net.fetch(url, init))
+  // The address each answer by a name came from is read from the session's report of it, and only while such a request is in flight, since the listener sees every request of every page.
+  const connections = createConnectLedger({
+    attach: () => {
+      const owner = webRequestOwnerFor(session.defaultSession)
+      const taken = [
+        owner.onResponseStarted(WEB_URLS, (url) => connections.watching(url), (details) => { connections.reached(details.url, (details as { ip?: string }).ip) }),
+        owner.onBeforeRedirect(WEB_URLS, (url) => connections.watching(url), (details) => { connections.reached(details.url, details.ip) })
+      ]
+      return () => { for (const handle of taken) handle.remove() }
+    },
+    standsFor: (url) => fixtureConnects(url)
+  })
+  /** Through a tunnel the far end resolves the name and the front is what connected; otherwise a proxy for the address, if the session has one, is told apart (`proxy-road.ts`). */
+  const roadOfRequest = async (url: string): Promise<ReadRoad> => {
+    if (ownRouteFor() === 'tunnel') return 'unjudged'
+    let answer: string | undefined
+    try {
+      answer = await session.defaultSession.resolveProxy(url)
+    } catch {
+      answer = undefined
+    }
+    return await roadOf(answer, electronResolveHost)
+  }
   const roadsFor = (idleTimeoutMs: number): Roads => ({
     local: createLocalRpcFetch({ idleTimeoutMs }),
     route: hosted,
-    fence: () => ({ resolveHost: async (name) => await electronResolveHost(name), farEnd: ownRouteFor() === 'tunnel' })
+    fence: () => ({ resolveHost: async (name) => fixtureAddress(name) ?? await electronResolveHost(name), farEnd: ownRouteFor() === 'tunnel' }),
+    connections: { ledger: connections, road: roadOfRequest }
   })
   const ownNode = createOwnNode({
     store: ownStore,

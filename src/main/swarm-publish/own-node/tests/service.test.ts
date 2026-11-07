@@ -5,11 +5,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SESSION_ONLY_STORAGE } from '../../../keyring/seed-store.js'
 import { createFakeKeyring } from '../../../passwords/dev-password-storage.js'
 import { createCredentialVault } from '../../../standards/model-providers/credential-vault.js'
+import { createConnectLedger } from '../../../standards/web-fetch/connection-watch.js'
 import type { OwnNodePlace } from '../../../sessions/own-node-place.js'
 import { SwarmPublishStats } from '../../stats.js'
 import { createOwnNode, TOKEN_ID } from '../service.js'
 import type { OwnNodeDeps } from '../service.js'
 import type { NodeFetch, Roads } from '../node-fetch.js'
+import type { ReadRoad } from '../../../standards/web-fetch/proxy-road.js'
 import { createOwnNodeStore } from '../store.js'
 import { CHECK_WORDS, KEEP_WORDS, NODE_WORDS, STATE_WORDS, TOKEN_FORM_WORDS } from '../words.js'
 
@@ -19,17 +21,22 @@ const TOKEN = 'tok-9f2c7a1e5b3d'
 const HEALTH = { status: 'ok', version: '2.5.0', apiVersion: '7.2.0' }
 const json = (value: unknown, status = 200): Response => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } })
 
+/** Where the answers of a node reached by its name are said to have connected, and the road their requests leave by. */
+interface Connects { road: ReadRoad, reports: string | undefined }
 interface Answers { health?: () => Response, readiness?: () => Response, any?: () => Response | Error }
 interface Sent { readonly url: string, readonly authorization: string | null }
 
 /** A Bee node that answers on every address, wants `wants` as its token when it is set, and records what it was sent. */
-function world (): { roads: Roads, sent: Sent[], wants: { token?: string }, answer: Answers } {
+function world (): { roads: Roads, sent: Sent[], wants: { token?: string }, answer: Answers, connects: Connects } {
   const sent: Sent[] = []
   const wants: { token?: string } = {}
   const answer: Answers = {}
+  const connects: Connects = { road: 'unjudged', reports: '93.184.216.34' }
+  const ledger = createConnectLedger({ waitMs: 20 })
   const fetch: NodeFetch = async (url, init = {}) => {
     const authorization = new Headers(init.headers).get('authorization')
     sent.push({ url, authorization })
+    ledger.reached(url, connects.reports)
     const forced = answer.any?.()
     if (forced instanceof Error) throw forced
     if (forced !== undefined) return forced
@@ -40,8 +47,8 @@ function world (): { roads: Roads, sent: Sent[], wants: { token?: string }, answ
     if (path === '/readiness') return answer.readiness?.() ?? json({ status: 'ok' })
     return new Response('{}', { status: 404 })
   }
-  const roads: Roads = { local: fetch, route: fetch, fence: () => ({ resolveHost: async () => ['93.184.216.34'] }) }
-  return { roads, sent, wants, answer }
+  const roads: Roads = { local: fetch, route: fetch, fence: () => ({ resolveHost: async () => ['93.184.216.34'] }), connections: { ledger, road: async () => connects.road } }
+  return { roads, sent, wants, answer, connects }
 }
 
 let dir: string
@@ -280,3 +287,77 @@ describe('whether the node is ready', () => {
   })
 })
 
+
+describe('a node named by a name that connects somewhere else than the lookup said', () => {
+  const NAMED = 'https://bee.example.com'
+
+  async function named (): Promise<ReturnType<typeof make>> {
+    const made = make()
+    expect((await made.node.check({ url: NAMED })).ok).toBe(true)
+    made.w.sent.length = 0
+    return made
+  }
+
+  it('is not kept when the answer to the check came from this computer, says so in words, and counts the check and the cancelled answer by kind', async () => {
+    const { node, stats, w } = make()
+    w.connects.road = 'server'
+    w.connects.reports = '127.0.0.1'
+    const reply = await node.check({ url: NAMED })
+    expect(reply).toMatchObject({ ok: false, words: CHECK_WORDS.inside })
+    expect(reply.view.named).toBe(false)
+    expect(stats.reading().ownNode).toMatchObject({ lastCheck: 'inside', checks: { inside: 1 }, cancelled: { 'connected-inside': 1, unobserved: 0, proxy: 0 } })
+  })
+
+  it('is not kept when the browser could not say where the check connected, and says that apart', async () => {
+    const { node, stats, w } = make()
+    w.connects.road = 'server'
+    w.connects.reports = undefined
+    expect(await node.check({ url: NAMED })).toMatchObject({ ok: false, words: CHECK_WORDS.unjudged })
+    expect(stats.reading().ownNode).toMatchObject({ lastCheck: 'unjudged', cancelled: { unobserved: 1 } })
+  })
+
+  it('is kept through a tunnel, whatever address the front reports', async () => {
+    const { node, w } = make()
+    w.connects.road = 'unjudged'
+    w.connects.reports = '127.0.0.1'
+    expect((await node.check({ url: NAMED })).ok).toBe(true)
+  })
+
+  it('says in words, for a request made after it was kept, that the name connected inside, and sends no token to anywhere it did not ask', async () => {
+    const { node, w, stats } = await named()
+    w.connects.road = 'server'
+    w.connects.reports = '192.168.1.20'
+    expect(await node.handle()?.ready()).toBe(NODE_WORDS.connectedInside)
+    expect(stats.reading().ownNode.cancelled).toMatchObject({ 'connected-inside': 1 })
+  })
+
+  it('says in words that where the name connected could not be told, and that a proxy inside stopped the request', async () => {
+    const { node, w, stats } = await named()
+    w.connects.road = 'server'
+    w.connects.reports = undefined
+    expect(await node.handle()?.ready()).toBe(NODE_WORDS.unobserved)
+    w.connects.road = 'inside-proxy'
+    w.sent.length = 0
+    expect(await node.handle()?.ready()).toBe(NODE_WORDS.proxy)
+    expect(w.sent).toEqual([])
+    expect(stats.reading().ownNode.cancelled).toMatchObject({ unobserved: 1, proxy: 1 })
+  })
+
+  it('tells a call through the node that its storage could not be listed, without the answer of an address it did not trust', async () => {
+    const { node, w } = await named()
+    w.connects.road = 'server'
+    w.connects.reports = '10.0.0.5'
+    expect(await node.handle()?.node.stamps(new AbortController().signal)).toEqual({ ok: false })
+    expect(await node.handle()?.node.upload({ tar: new Uint8Array(512), batchId: 'ab'.repeat(32), index: false, error: false, signal: new AbortController().signal })).toEqual({ ok: false, because: 'unreachable' })
+  })
+
+  it('puts nothing of where it connected in the log, the report or a reply', async () => {
+    const { node, lines, stats, w } = make()
+    w.connects.road = 'server'
+    w.connects.reports = '192.168.77.8'
+    const reply = await node.check({ url: NAMED })
+    const text = [JSON.stringify(reply), JSON.stringify(stats.reading()), lines.join('\n')].join('\n')
+    expect(text).not.toMatch(/192\.168\.77|bee\.example/)
+    expect(lines.filter((line) => line.includes('cancelled'))).toEqual(['[swarm-publish] own node cancelled: connected-inside'])
+  })
+})

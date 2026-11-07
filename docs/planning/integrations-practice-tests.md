@@ -8789,3 +8789,17 @@ PT-S11-20-4  The publish sheet names the service, and a yes given before it was 
   Evidence:  The sheet at steps 3 and 5 and the dashboard after each step
   Status:    open
 ````
+### S11-21g A node named by a name is judged by where its answers connected, and Publish anyway on the check's sheet is not the yes to Swarm: the real node, the real network and a real name
+
+````
+PT-S11-21g-1  A node named by a public https name is kept and published through on Windows and macOS, with nothing counted as cancelled, whole browser off the tunnel and on it
+  Added:     2026-11-07, S11-21g, branch wip/int-S11-21g
+  Check:     That on each system the browser is told the address each answer of a request by a name came from (the report that tells a name which led to a public address from one that was re-pointed to this computer), so a node reached by its name is kept and published through, `orivon://report` counts no answer as cancelled for where it connected, and the same holds with the whole browser off the tunnel and on it
+  Why here:  The end-to-end spec runs on Linux with the names mapped to this computer. Only each system's own network stack shows that a request by a name carries the address it connected to in the report the check reads, that a cached answer never stands in for it, and that a system proxy or a tunnel does not make a good node read as one that connected inside
+  Setup:     A test build on a Windows and a macOS computer, each with a fresh profile; a Bee node of yours with a valid certificate under a public https name (a reverse proxy in front of it is fine), a token if it runs in restricted mode, and a postage batch with room on it; a site allowed the Swarm publish group that keeps a small folder; a tunnel of your own (Nym or SOCKS5) and a proxy on a public host for step 6
+  Steps:     1. In Settings, Swarm storage, type the node's https name and token, press Check and keep, then choose your node. 2. Open orivon://report and note the three counts under the node block's cancelled. 3. Publish the folder from the site and answer the sheet. 4. Open the report again. 5. Turn the whole browser onto the tunnel, keep another folder and repeat steps 3 and 4. 6. Turn the tunnel off, point the system's proxy at the public proxy and repeat step 3 with another folder
+  Expected:  Step 1: "Your node answered as a Swarm node". Steps 2 and 4: the three cancelled counts are 0. Step 3: the sheet names your node, and the site is told the upload went through, with the reference read back from your node. Step 5: the same, through the tunnel. Step 6: the same, or, if the proxy cannot carry the request, a failure in words that does not say the name connected to this computer
+  Failure:   "Connected to an address on this computer or a home network", or a cancelled count above 0, for a node on a public name: the system reports another address than the one connected to, or the proxy or the tunnel is mistaken for the node (write down the step and the system). "Could not tell where the connection to the name went" at step 1: the system's network stack gives the check no address, and a node by name cannot be used there until another source of the address is found. A folder the node does not hold after step 3 is not this check's fault
+  Evidence:  The Settings row after step 1, the report's node block before and after steps 3 and 5, and the sheet of step 3, on each system
+  Status:    open
+````

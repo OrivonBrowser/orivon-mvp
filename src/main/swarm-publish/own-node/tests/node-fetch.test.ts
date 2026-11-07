@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { parseNodeAddress } from '../address.js'
 import { AnswerTooLarge } from '../bounded.js'
+import { createConnectLedger } from '../../../standards/web-fetch/connection-watch.js'
 import { createNodeFetch, NodeRefused } from '../node-fetch.js'
 import type { NodeFetch, Roads } from '../node-fetch.js'
 
 const TOKEN = 'tok-9f2c7a1e5b3d'
+/** These tests are about the road and the lookup; the judging of an answer by where it connected has its own file. */
+const UNJUDGED: Roads['connections'] = { ledger: createConnectLedger(), road: async () => 'unjudged' }
 
 function addressOf (text: string): Parameters<typeof createNodeFetch>[0]['address'] {
   const parsed = parseNodeAddress(text)
@@ -21,7 +24,7 @@ function roads (answer: () => Response | Promise<Response> = () => new Response(
   return {
     sent,
     lookups,
-    roads: { local: via('local'), route: via('route'), fence: () => ({ resolveHost: async (name) => { lookups.push(name); return resolves } }) }
+    roads: { local: via('local'), route: via('route'), fence: () => ({ resolveHost: async (name) => { lookups.push(name); return resolves } }), connections: UNJUDGED }
   }
 }
 
@@ -30,7 +33,7 @@ const headerOf = (sent: Sent | undefined, name: string): string | null => new He
 describe('the road is chosen by the address', () => {
   it('asks a node on a home network directly, and never by the route', async () => {
     const fake = roads()
-    const fetch = createNodeFetch({ address: addressOf('http://192.168.1.20:1633'), roads: fake.roads, token: async () => undefined, deadlineMs: 1000 })
+    const fetch = createNodeFetch({ address: addressOf('http://192.168.1.20:1633'), roads: fake.roads, token: async () => undefined, deadlineMs: 1000, cancelled: () => {} })
     await fetch('http://192.168.1.20:1633/health')
     expect(fake.sent.map((each) => each.road)).toEqual(['local'])
     expect(fake.lookups).toEqual([])
@@ -38,7 +41,7 @@ describe('the road is chosen by the address', () => {
 
   it('asks a name by the route, after looking it up, and never directly', async () => {
     const fake = roads()
-    const fetch = createNodeFetch({ address: addressOf('https://bee.example.com'), roads: fake.roads, token: async () => undefined, deadlineMs: 1000 })
+    const fetch = createNodeFetch({ address: addressOf('https://bee.example.com'), roads: fake.roads, token: async () => undefined, deadlineMs: 1000, cancelled: () => {} })
     await fetch('https://bee.example.com/health')
     expect(fake.sent.map((each) => each.road)).toEqual(['route'])
     expect(fake.lookups).toEqual(['bee.example.com'])
@@ -46,7 +49,7 @@ describe('the road is chosen by the address', () => {
 
   it('sends nothing to a name that resolves inside', async () => {
     const fake = roads(undefined, ['93.184.216.34', '192.168.1.20'])
-    const fetch = createNodeFetch({ address: addressOf('https://bee.example.com'), roads: fake.roads, token: async () => TOKEN, deadlineMs: 1000 })
+    const fetch = createNodeFetch({ address: addressOf('https://bee.example.com'), roads: fake.roads, token: async () => TOKEN, deadlineMs: 1000, cancelled: () => {} })
     await expect(fetch('https://bee.example.com/stamps')).rejects.toMatchObject({ name: 'NodeRefused', kind: 'inside' })
     expect(fake.sent).toEqual([])
   })
@@ -56,7 +59,7 @@ describe('the road is chosen by the address', () => {
     let leads = ['93.184.216.34']
     const fake = roads()
     fake.roads = { ...fake.roads, fence: () => ({ resolveHost: async () => leads }) }
-    const fetch = createNodeFetch({ address: addressOf('https://bee.example.com'), roads: fake.roads, token: async () => undefined, deadlineMs: 1000, now: () => clock })
+    const fetch = createNodeFetch({ address: addressOf('https://bee.example.com'), roads: fake.roads, token: async () => undefined, deadlineMs: 1000, cancelled: () => {}, now: () => clock })
     await fetch('https://bee.example.com/health')
     leads = ['127.0.0.1']
     clock += 10_000
@@ -70,7 +73,7 @@ describe('the road is chosen by the address', () => {
 describe('the token', () => {
   it('is the Authorization header of a request to the node, and is in no address', async () => {
     const fake = roads()
-    const fetch = createNodeFetch({ address: addressOf('http://127.0.0.1:1633'), roads: fake.roads, token: async () => TOKEN, deadlineMs: 1000 })
+    const fetch = createNodeFetch({ address: addressOf('http://127.0.0.1:1633'), roads: fake.roads, token: async () => TOKEN, deadlineMs: 1000, cancelled: () => {} })
     await fetch('http://127.0.0.1:1633/stamps')
     expect(headerOf(fake.sent[0], 'authorization')).toBe(`Bearer ${TOKEN}`)
     expect(fake.sent[0]?.url).toBe('http://127.0.0.1:1633/stamps')
@@ -79,21 +82,21 @@ describe('the token', () => {
 
   it('is not sent when the node has none', async () => {
     const fake = roads()
-    const fetch = createNodeFetch({ address: addressOf('http://127.0.0.1:1633'), roads: fake.roads, token: async () => undefined, deadlineMs: 1000 })
+    const fetch = createNodeFetch({ address: addressOf('http://127.0.0.1:1633'), roads: fake.roads, token: async () => undefined, deadlineMs: 1000, cancelled: () => {} })
     await fetch('http://127.0.0.1:1633/stamps')
     expect(headerOf(fake.sent[0], 'authorization')).toBeNull()
   })
 
   it('replaces an Authorization header the caller set, so a caller cannot send another credential to the node', async () => {
     const fake = roads()
-    const fetch = createNodeFetch({ address: addressOf('http://127.0.0.1:1633'), roads: fake.roads, token: async () => undefined, deadlineMs: 1000 })
+    const fetch = createNodeFetch({ address: addressOf('http://127.0.0.1:1633'), roads: fake.roads, token: async () => undefined, deadlineMs: 1000, cancelled: () => {} })
     await fetch('http://127.0.0.1:1633/stamps', { headers: { Authorization: 'Bearer another' } })
     expect(headerOf(fake.sent[0], 'authorization')).toBeNull()
   })
 
   it('goes to no other address: a request for another origin, port, host or scheme is not made, and carries no token', async () => {
     const fake = roads()
-    const fetch = createNodeFetch({ address: addressOf('http://127.0.0.1:1633'), roads: fake.roads, token: async () => TOKEN, deadlineMs: 1000 })
+    const fetch = createNodeFetch({ address: addressOf('http://127.0.0.1:1633'), roads: fake.roads, token: async () => TOKEN, deadlineMs: 1000, cancelled: () => {} })
     for (const url of ['http://127.0.0.1:1634/stamps', 'http://127.0.0.2:1633/stamps', 'https://127.0.0.1:1633/stamps', 'http://localhost:1633/stamps', 'http://example.com/stamps']) {
       await expect(fetch(url)).rejects.toMatchObject({ kind: 'elsewhere' })
     }
@@ -104,7 +107,7 @@ describe('the token', () => {
 
   it('is taken out of the words of a failure', async () => {
     const fake = roads(() => { throw new Error(`connect refused for Bearer ${TOKEN}`) })
-    const fetch = createNodeFetch({ address: addressOf('http://127.0.0.1:1633'), roads: fake.roads, token: async () => TOKEN, deadlineMs: 1000 })
+    const fetch = createNodeFetch({ address: addressOf('http://127.0.0.1:1633'), roads: fake.roads, token: async () => TOKEN, deadlineMs: 1000, cancelled: () => {} })
     const failure = await fetch('http://127.0.0.1:1633/stamps').catch((error: unknown) => error as Error)
     expect(failure).toBeInstanceOf(Error)
     expect((failure as Error).message).not.toContain(TOKEN)
@@ -115,14 +118,14 @@ describe('the token', () => {
 describe('what a node answers is bounded', () => {
   it('follows no redirect', async () => {
     const fake = roads()
-    const fetch = createNodeFetch({ address: addressOf('http://127.0.0.1:1633'), roads: fake.roads, token: async () => TOKEN, deadlineMs: 1000 })
+    const fetch = createNodeFetch({ address: addressOf('http://127.0.0.1:1633'), roads: fake.roads, token: async () => TOKEN, deadlineMs: 1000, cancelled: () => {} })
     await fetch('http://127.0.0.1:1633/stamps')
     expect(fake.sent[0]?.init.redirect).toBe('manual')
   })
 
   it('refuses an answer that says it is larger than it may be', async () => {
     const fake = roads(() => new Response('x', { headers: { 'content-length': '999999999' } }))
-    const fetch = createNodeFetch({ address: addressOf('http://127.0.0.1:1633'), roads: fake.roads, token: async () => undefined, deadlineMs: 1000, maxAnswerBytes: 1000 })
+    const fetch = createNodeFetch({ address: addressOf('http://127.0.0.1:1633'), roads: fake.roads, token: async () => undefined, deadlineMs: 1000, cancelled: () => {}, maxAnswerBytes: 1000 })
     await expect(fetch('http://127.0.0.1:1633/stamps')).rejects.toBeInstanceOf(AnswerTooLarge)
   })
 
@@ -130,7 +133,7 @@ describe('what a node answers is bounded', () => {
     let pulled = 0
     const long = new ReadableStream<Uint8Array>({ pull (controller) { pulled += 1; if (pulled > 50) controller.close(); else controller.enqueue(new Uint8Array(400)) } })
     const fake = roads(() => new Response(long))
-    const fetch = createNodeFetch({ address: addressOf('http://127.0.0.1:1633'), roads: fake.roads, token: async () => undefined, deadlineMs: 1000, maxAnswerBytes: 1000 })
+    const fetch = createNodeFetch({ address: addressOf('http://127.0.0.1:1633'), roads: fake.roads, token: async () => undefined, deadlineMs: 1000, cancelled: () => {}, maxAnswerBytes: 1000 })
     const response = await fetch('http://127.0.0.1:1633/stamps')
     await expect(response.text()).rejects.toBeInstanceOf(AnswerTooLarge)
     expect(pulled).toBeLessThan(50)
@@ -138,7 +141,7 @@ describe('what a node answers is bounded', () => {
 
   it('ends a request that takes longer than its time, whatever the caller said', async () => {
     const fake = roads()
-    const fetch = createNodeFetch({ address: addressOf('http://127.0.0.1:1633'), roads: fake.roads, token: async () => undefined, deadlineMs: 15 })
+    const fetch = createNodeFetch({ address: addressOf('http://127.0.0.1:1633'), roads: fake.roads, token: async () => undefined, deadlineMs: 15, cancelled: () => {} })
     await fetch('http://127.0.0.1:1633/stamps')
     const signal = fake.sent[0]?.init.signal as AbortSignal
     expect(signal.aborted).toBe(false)
@@ -148,7 +151,7 @@ describe('what a node answers is bounded', () => {
 
   it('ends a request with the caller\'s signal when that comes sooner', async () => {
     const fake = roads()
-    const fetch = createNodeFetch({ address: addressOf('http://127.0.0.1:1633'), roads: fake.roads, token: async () => undefined, deadlineMs: 60_000 })
+    const fetch = createNodeFetch({ address: addressOf('http://127.0.0.1:1633'), roads: fake.roads, token: async () => undefined, deadlineMs: 60_000, cancelled: () => {} })
     const caller = new AbortController()
     await fetch('http://127.0.0.1:1633/stamps', { signal: caller.signal })
     caller.abort()
