@@ -12,6 +12,7 @@ function memoryVault (keeps = true): CredentialVault & { readonly held: Map<stri
     get: async (id) => held.get(id),
     remove: async (id) => { held.delete(id) },
     has: (id) => held.has(id),
+    ids: () => [...held.keys()],
     persistent: async () => keeps
   }
 }
