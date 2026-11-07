@@ -163,9 +163,11 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
       }
       case 'payments':
         page = 'payments'
+        armed = undefined
         return paymentsView()
       case 'back': {
         page = 'wallet'
+        armed = undefined
         const built = await rebuild(true)
         return built === undefined ? undefined : shownView(built)
       }
@@ -207,6 +209,7 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
         if (Number.isFinite(command.height)) onContentHeight(command.height)
         return undefined
       case 'close':
+        armed = undefined
         // After the reply: closing destroys this webContents, which would drop an invoke still waiting.
         setImmediate(actions.close)
         return undefined

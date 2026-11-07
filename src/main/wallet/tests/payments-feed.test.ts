@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NO_PAYMENTS, paymentsFeed, providePaymentsFeed } from '../payments-feed.js'
+import { NO_PAYMENTS, paymentsFeed, privatePaymentsFeed, providePaymentsFeed } from '../payments-feed.js'
 import type { PaymentsFeed } from '../payments-feed.js'
 import type { PaymentsView } from '../wallet-popover-view.js'
 
@@ -32,6 +32,19 @@ describe('the door to the payments in progress', () => {
     stop()
     for (const change of changes) change()
     expect(heard).toBe(2)
+  })
+
+  it('shows a private window no way to set a file aside, and does none for it', () => {
+    const FILE: PaymentsView = { items: [{ id: 'swaps-file', title: 'Lightning swaps', status: 'stopped', legs: [], now: 'x', ifItStops: 'y', actions: ['set-aside'] }, { id: 'p1', title: 'A payment', status: 'waiting', legs: [], now: 'x', ifItStops: 'y', actions: ['ask-again', 'set-aside'] }], active: 1 }
+    const asked: string[] = []
+    const feed: PaymentsFeed = { view: () => FILE, askAgain: () => true, dismiss: () => true, setAside: (id) => { asked.push(id); return true }, stuckOf: () => undefined }
+    providePaymentsFeed(feed, () => () => {})
+    const inPrivate = privatePaymentsFeed(paymentsFeed)
+    expect(inPrivate.view().items.map((item) => item.actions)).toEqual([[], ['ask-again']])
+    expect(inPrivate.view().active).toBe(1)
+    expect(inPrivate.setAside('swaps-file')).toBe(false)
+    expect(asked).toEqual([])
+    expect(paymentsFeed.view().items[0]?.actions).toEqual(['set-aside'])
   })
 
   it('does not let a listener that throws keep the others from hearing', () => {

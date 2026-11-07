@@ -21,6 +21,16 @@ export interface PaymentsFeed {
 
 export const NO_PAYMENTS: PaymentsView = { items: [], active: 0 }
 
+/** The feed a private window is given: it moves no file aside, so its view offers no such button either. */
+export const privatePaymentsFeed = <T extends PaymentsFeed>(feed: T): T => ({
+  ...feed,
+  view: () => {
+    const view = feed.view()
+    return { ...view, items: view.items.map((item) => ({ ...item, actions: item.actions.filter((action) => action !== 'set-aside') })) }
+  },
+  setAside: () => false
+})
+
 export interface PaymentsFeedDoor extends PaymentsFeed {
   /** Calls `listener` after every change of the payments, whether the feed was provided before or after it was added. Returns the removal. */
   readonly onChange: (listener: () => void) => () => void

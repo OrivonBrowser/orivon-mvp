@@ -401,6 +401,19 @@ describe('the payments in progress', () => {
       expect(ctx.setAside).not.toHaveBeenCalled()
     })
 
+    it('is armed no longer once the person leaves the payments page or closes the popover, so a press on coming back starts again', async () => {
+      for (const leave of [{ type: 'back' }, { type: 'close' }] as const) {
+        const ctx = setup()
+        ctx.setPayments(FILE)
+        await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+        ctx.wait(600)
+        await ctx.ask(leave)
+        await ctx.ask({ type: 'payments' })
+        expect(await ctx.ask({ type: 'setAside', payment: 'swaps-file' })).toMatchObject({ payments: { items: [{ armed: true }] } })
+        expect(ctx.setAside).not.toHaveBeenCalled()
+      }
+    })
+
     it('is honoured only for a row the page offered it for, and a press on another row starts again', async () => {
       const ctx = setup()
       ctx.setPayments(WITH_ITEM)
