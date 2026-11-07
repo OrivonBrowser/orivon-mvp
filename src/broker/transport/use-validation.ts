@@ -5,8 +5,11 @@ import { USE_LIMITS } from '../../contracts/index.js'
 import { isUsableName } from '../../standards/type-spec.js'
 import { isGroupId, parseStandardCode } from '../policy/standard-code.js'
 
-/** `use.request`: the codes asked for, and the groups the page narrowed the request to. */
-export interface UseRequestParams { readonly codes: readonly string[], readonly groups?: readonly string[] }
+/**
+ * `use.request`: the codes asked for, and the groups the page narrowed the request to. `ask: false` answers from what the site already
+ * holds and opens no question; it is the one value the field takes, because asking is what its absence does.
+ */
+export interface UseRequestParams { readonly codes: readonly string[], readonly groups?: readonly string[], readonly ask?: false }
 /** `use.call`: one function of one code, with its arguments. No deadline, caller or origin: the browser sets those. */
 export interface UseCallParams { readonly code: string, readonly fn: string, readonly args: readonly unknown[] }
 /** `use.cancel`: the id of the page's own pending `use.call` or `use.stream` request, or of a stream it has open, as `net.cancel` names a dial. */
@@ -30,8 +33,9 @@ function isRecord (payload: unknown): payload is Record<string, unknown> {
 }
 
 export function isUseRequestParams (payload: unknown): payload is UseRequestParams {
-  if (!isRecord(payload) || !hasOnly(payload, ['codes', 'groups'])) return false
-  const { codes, groups } = payload
+  if (!isRecord(payload) || !hasOnly(payload, ['codes', 'groups', 'ask'])) return false
+  const { codes, groups, ask } = payload
+  if (Object.hasOwn(payload, 'ask') && ask !== false) return false
   if (!Array.isArray(codes) || codes.length === 0 || codes.length > USE_LIMITS.codesPerCall) return false
   if (!codes.every((code) => typeof code === 'string' && parseStandardCode(code) !== null)) return false
   if (groups === undefined) return true

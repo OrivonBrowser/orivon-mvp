@@ -32,6 +32,12 @@ describe('isUseRequestParams', () => {
     expect(isUseRequestParams({ codes: ['BTC_0_1'], groups: 'read' })).toBe(false)
   })
 
+  it('takes the one flag that asks nothing: ask false, and no other value of it', () => {
+    expect(isUseRequestParams({ codes: ['BTC_0_1'], ask: false })).toBe(true)
+    expect(isUseRequestParams({ codes: ['BTC_0_1'], groups: ['read'], ask: false })).toBe(true)
+    for (const ask of [true, 0, 'false', null, undefined]) expect(isUseRequestParams({ codes: ['BTC_0_1'], ask })).toBe(false)
+  })
+
   it('takes no field that names an origin or a deadline: an extra field is refused', () => {
     expect(isUseRequestParams({ codes: ['BTC_0_1'], origin: 'https://evil.example' })).toBe(false)
     expect(isUseRequestParams({ codes: ['BTC_0_1'], deadlineAt: 1 })).toBe(false)
