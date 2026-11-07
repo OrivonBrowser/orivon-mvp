@@ -1,10 +1,11 @@
 // Gnosis Chain's light client, the build Orivon ships, over answers recorded from the chain (test/fixtures/gnosis-chain/answers.json) and served again one at a time: first
 // whole, then with a single field of one answer changed. The client's clock stands at the instant of the recording (`pinGnosisClock`), so the checks that depend on the
 // time (the checkpoint's age, the slot an update was signed in, how old the newest block may be) run against that instant, and a spec at the end shows the same answers
-// refused under the true time. Each changed answer must have been served to the client, and the client must have refused it in the words its vector names: a test that
+// refused under a clock set past the checkpoint's age. Each changed answer must have been served to the client, and the client must have refused it in the words its vector names: a test that
 // changed nothing, or whose changed answer nobody asked for, throws before it asserts anything. It needs the three files of the build (gnosis-replay-support.ts, gnosisBuild).
 import { afterEach, describe, expect, it } from 'vitest'
 import { GNOSIS_ENDPOINTS } from '../../../../main/verifier/endpoints.js'
+import { CHAIN_PARAMS } from '../../chain-params.js'
 import { NO_CHECKPOINT } from '../../checkpoint-protocol.js'
 import { answerEthRpc } from '../../eth-rpc.js'
 import type { EthSource } from '../../eth-rpc.js'
@@ -19,6 +20,8 @@ import { startHeliosLightClient } from '../light-client.js'
 
 const build = gnosisBuild()
 const SYNC_WAIT_MS = 30_000
+/** How far past the recording the clock is set to show its checkpoint refused: an hour beyond the age Helios allows, so the result does not depend on when the recording was made. */
+const PAST_THE_CHECKPOINT_AGE_MS = CHAIN_PARAMS.gnosis.maxCheckpointAgeSeconds * 1000 + 60 * 60_000
 
 let running: LightClient | undefined
 afterEach(async () => {
@@ -35,10 +38,10 @@ interface Started {
   readonly ask: (name: ReadName, answers: RecordedAnswers) => Promise<EthRpcReply>
 }
 
-/** The production client over the replay of `answers`, with the clock pinned unless `pinned` is false, until it has synced or failed. */
-async function start (answers: RecordedAnswers, pinned = true): Promise<Started> {
+/** The production client over the replay of `answers`, with the clock pinned at `clockMs` (the instant of the recording unless another is given), until it has synced or failed. */
+async function start (answers: RecordedAnswers, clockMs: number = answers.clockMs): Promise<Started> {
   const replay = new GnosisReplay(answers)
-  if (pinned) pinGnosisClock(answers.clockMs)
+  pinGnosisClock(clockMs)
   const states: string[] = []
   const client = startHeliosLightClient(
     { executionRpcs: [...GNOSIS_ENDPOINTS.executionRpcs], consensusRpc: GNOSIS_ENDPOINTS.consensusRpc, checkpoint: NO_CHECKPOINT, network: 'gnosis', ...(build === undefined ? {} : { build }) },
@@ -68,17 +71,20 @@ describe.skipIf(build === undefined)('Gnosis Chain\'s light client over answers 
     const answers = await loadAnswers()
     const { client, replay, ask, states } = await start(answers)
     expect(client.status(), states.join(', ')).toMatchObject({ state: 'synced', block: Number(BigInt(answers.reads.expected['blockNumber'] as string)) })
-    const names: ReadName[] = ['chainId', 'blockNumber', 'getBalance', 'getTransactionCount', 'getCode', 'callDecimals', 'callBalanceOf', 'getLogs', 'getTransactionReceipt']
+    const names: ReadName[] = ['chainId', 'blockNumber', 'getBalance', 'getTransactionCount', 'getCode', 'callDecimals', 'callBalanceOf', 'getLogs', 'getLogsSplit', 'getTransactionReceipt']
     for (const name of names) {
       const reply = await ask(name, answers)
-      expect(reply, name).toMatchObject({ ok: true, result: answers.reads.expected[name] })
+      expect(reply, name).toMatchObject({ ok: true, result: answers.reads.expected[name], ...(name === 'getLogsSplit' && { answeredBy: { pieces: 2 } }) })
     }
+    // A query over more blocks than the host asks the client for at once is asked piece by piece, and the client is asked for each piece.
+    for (const key of answers.reads.splitPieces) expect(replay.served, 'a piece was asked of the servers').toContain(`POST ${key}`)
     expect(replay.missed).toEqual([])
     expect(replay.served.length).toBeGreaterThan(10)
   })
 
-  it('refuses the same recording under the true time, whose checkpoint is long past its age', async () => {
-    const { client, replay, states } = await start(await loadAnswers(), false)
+  it('refuses the same recording under a clock set past its checkpoint\'s age', async () => {
+    const answers = await loadAnswers()
+    const { client, replay, states } = await start(answers, answers.clockMs + PAST_THE_CHECKPOINT_AGE_MS)
     expect(client.status().state, states.join(', ')).toBe('failed')
     expect(states.at(-1)).toMatch(/checkpoint is too old|too old/)
     expect(replay.served.some((key) => key.startsWith('GET /eth/v1/beacon/light_client/bootstrap/'))).toBe(true)
@@ -110,7 +116,7 @@ describe.skipIf(build === undefined)('Gnosis Chain\'s light client over answers 
   it('does not notice a log left out of an answer, which is the limit the design states: logs are proven present, never complete', async () => {
     const recorded = await loadAnswers()
     const draft = structuredClone(recorded) as unknown as { execution: Record<string, { result: unknown[] }> }
-    const key = Object.keys(draft.execution).find((one) => one.startsWith('eth_getLogs'))!
+    const key = Object.keys(draft.execution).find((one) => one.startsWith(`eth_getLogs [{"fromBlock":"${String(recorded.reads.logFilter['fromBlock'])}","toBlock":"${String(recorded.reads.logFilter['toBlock'])}"`))!
     draft.execution[key]!.result.shift()
     const { ask, replay } = await start(draft as unknown as RecordedAnswers)
     const reply = await ask('getLogs', recorded)

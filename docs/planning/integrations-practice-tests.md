@@ -5399,14 +5399,14 @@ PT-S11-31c-6  A website opened in a tunnel's profile is told in words that Gnosi
 ````
 
 ````
-PT-S11-31c-7  A page's log query over a window that holds blob transactions is answered and proven, and a window over a busy token is cut at the call's deadline rather than hanging
+PT-S11-31c-7  A page's log query over a window that holds blob transactions is answered and proven, and a window over a busy token is refused in words rather than left to hang
   Added:     2026-11-06, S11-31c, branch wip/int-S11-31c
-  Check:     That getLogs of GNOSIS_NET_0_1 over the last 40 blocks of the wrapped xDAI token and over 1024 blocks of the postage stamp contract answers a list whose every log is in a proven receipt, although some of those blocks hold blob transactions, and that the same query over 1024 blocks of the wrapped xDAI token (a transfer in nearly every block) answers a timeout in words, with the page and the browser still working
+  Check:     That getLogs of GNOSIS_NET_0_1 over the last 40 blocks of the wrapped xDAI token and over 1024 blocks of the postage stamp contract answers a list whose every log is in a proven receipt, although some of those blocks hold blob transactions, and that the same query over 1024 blocks of the wrapped xDAI token (a transfer in nearly every block) is rejected with words that ask for a smaller range of blocks, with the page and the browser still working
   Why here:  The unit tests check the receipt rules on constructed blocks. Only the live chain shows the receipts its servers send (a blob gas price of 1 gwei, a blob gas used of 0 on a plain transaction) being accepted, and how long a window of 1024 blocks really takes to prove
   Setup:     The setup of PT-S11-31c-1 on a Windows and a macOS computer, and a page with a button for each of the three queries that logs the count of logs, the time it took and the code of a failure
   Steps:     1. Press the first button (the last 40 blocks of 0xe91d153e0b41518a2ce8dd3d7944fa863463a97d, topic 0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef). 2. Press the second (1024 blocks of 0x45a1502382541Cd610CC9068e88727426b696293, no topic). 3. Press the third (1024 blocks of the first address, the same topic). 4. Press the first button again
-  Expected:  Step 1: a list of logs in about 3 seconds. Step 2: a list in about 3 seconds. Step 3: a timeout after the call's 30 seconds, the Settings row still following the chain. Step 4: the list as in step 1
-  Failure:   An unavailable at step 1 or 2 naming a receipt: a rule of the receipt check refuses what the servers send, and the report holds the reason. A page or a browser that does not answer after step 3: the work of the abandoned window is not stopped
+  Expected:  Step 1: a list of logs in about 3 seconds. Step 2: a list in about 3 seconds. Step 3: a failure with the code limit and a message that ends "ask a smaller range of blocks", within a few seconds, and the Settings row still following the chain. Step 4: the list as in step 1
+  Failure:   An unavailable at step 1 or 2 naming a receipt: a rule of the receipt check refuses what the servers send, and the report holds the reason. A page or a browser that does not answer after step 3: the work of the refused window is still running
   Evidence:  The page's log with the counts and the times, on each system
   Status:    open
 ````
@@ -6137,7 +6137,7 @@ PT-S11-31d-1  The Gnosis light client's WebAssembly build loads on Windows and m
   Why here:  The live spec is opt-in and reaches the public Gnosis servers; node scripts/ci/cross-os.mjs runs the shell's smoke and screenshots on GitHub's runners and loads neither the build nor the chain. Only a Windows computer and a Mac show whether the WebAssembly compiles there, whether the connection to the servers works behind that system's network stack, and how long each call takes on slower disks and an antivirus
   Setup:     A Windows computer and a Mac on an ordinary home connection, this repository's checkout and its dependencies installed as docs/development/setup.md says. The three files of the pinned build in resources/gnosis-light-client (node scripts/fetch-local-nodes.mjs once the release pins them, otherwise the folder holding them named in ORIVON_GNOSIS_LIGHT_CLIENT_DIR). Then node scripts/build-e2e.mjs
   Steps:     1. Run the live spec: on macOS ORIVON_LIVE_ETH=1 ORIVON_REQUIRE_GNOSIS_BUILD=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-gnosis-net-live.test.ts; on Windows the same in PowerShell with $env:ORIVON_LIVE_ETH='1'; $env:ORIVON_REQUIRE_GNOSIS_BUILD='1' first. 2. Keep the lines that begin with [live]. 3. Open Settings, Web3, and read the row for Gnosis Chain. 4. Run the spec again ten minutes later, so a fresh checkpoint is fetched
-  Expected:  Three tests pass. The first read, which starts the client, answers within 90 seconds (on Linux it takes 4 seconds). A balance, a count, a code and a call each answer within 2 seconds (Linux: 60 to 350 ms). The logs of 41 blocks of WXDAI answer within 15 seconds (Linux: 2 to 4 seconds), the receipt within 3 seconds (Linux: 250 ms), the refused send within 3 seconds with the code invalid (Linux: 190 ms). The query over 1024 blocks of the quiet contract answers within 20 seconds (Linux: 3 to 6 seconds); the one over 1024 blocks of WXDAI is expected to hit the 30 second deadline as it does on Linux. Settings shows the client as synced, then off after ten idle minutes
+  Expected:  Three tests pass. The first read, which starts the client, answers within 90 seconds (on Linux it takes 4 seconds). A balance, a count, a code and a call each answer within 2 seconds (Linux: 60 to 350 ms). The logs of 41 blocks of WXDAI answer within 15 seconds (Linux: 2 to 4 seconds), the receipt within 3 seconds (Linux: 250 ms), the refused send within 3 seconds with the code invalid (Linux: 190 ms). The query over 1024 blocks of the quiet contract answers within 20 seconds (Linux: 3 to 6 seconds); the one over 1024 blocks of WXDAI is refused with the code limit and words that ask for a smaller range of blocks, within 3 seconds (Linux: 1.3 seconds), and the one over 64 blocks of WXDAI answers with its logs within 15 seconds (Linux: 4 seconds). Settings shows the client as synced, then off after ten idle minutes
   Failure:   A message that a file of the build is missing, or whose hash is not the pinned one: the build in the folder is not the pinned one. A WebAssembly compile or instantiate error in the log: the build does not load on that system. A first read answered unavailable with "no recent Gnosis Chain checkpoint could be fetched": the servers are not reachable from that network, which is not a defect of the build; say which network. Times several times the Linux ones with every call passing: the system is slow with the build, and the deadlines of the module need a look
   Evidence:  The [live] lines and the pass or fail of the three tests on each system, the row of Settings, and the main process log lines about the Gnosis light client
   Status:    open
@@ -6723,5 +6723,111 @@ PT-S11-19b-5  Closing the tab, deleting the site and clearing cached data leave 
   Expected:  Step 1: the call is unavailable, no question is open and nothing is announced. Step 2: the site has no kept folders or keys; the folder can no longer be fetched from this computer. Step 3: a new sheet is raised, because the yes went with the site
   Failure:   A folder still fetched after the site is deleted: the node keeps announcing what no site holds. A name still resolving: the key outlives the site. Both are the real finding if seen, and each belongs in a fix with a spec: at the time of writing this is open, and Clear cached data removes the node's database and with it the keys and announced roots, which is a thing to say to the person
   Evidence:  The values returned, the second computer's answers over the hour, the site's list after Delete, and the node's list of provided roots and keys
+  Status:    open
+````
+### S11-08 The Models page: the person connects, orders and watches the models that answer LLM_0_1
+
+````
+PT-S11-08-1  On Windows and macOS a key typed on the Models page is kept by the system, survives a restart, and is offered to no password manager or autofill
+  Added:     2026-11-06, S11-08, branch wip/int-S11-08
+  Check:     That an API key of a real service typed into the masked field of the Models page is checked with the service, kept by the system's own store (Windows Credential Manager through DPAPI, macOS Keychain), still answers after the browser restarts, and that no password manager, browser autofill or system dialog offers to save, fill or show it
+  Why here:  The end-to-end test uses a keyring that encrypts in a file and a fixture on loopback. Only a Windows computer and a Mac with their real stores, a real password manager extension and a real service show that the store accepts the key, that it comes back after a restart, and that the field is not a login form to the tools that watch for one
+  Setup:     A test build of this branch (node scripts/build-e2e.mjs, then the shell started as a person would) on Windows 11 and on macOS, a fresh profile, a real API key of one hosted service the owner uses (Anthropic or OpenAI), and a password manager extension installed and unlocked in the same system
+  Steps:     1. Open orivon://integrations/models and press Add an API key. 2. Choose the service, type a name and paste the key; watch for any prompt from the system or from the password manager. 3. Press Add and read the row. 4. Close the browser completely and start it again. 5. Open the page again and read the row, then make a call through an AI agent or a site that asks LLM_0_1. 6. Look in the profile folder for the key's text
+  Expected:  Step 2: no password manager icon in the field, no offer to save, no system prompt except a first-use keyring prompt if the system gives one. Step 3: the row says Connected with the service's models and Per request. Step 5: the row is still there and Connected, and the call is answered. Step 6: the key's text is in no file, and the page's text never shows it
+  Failure:   A save offer in step 2: the field is read as a login form, so the key would be copied into a manager. A key asked for again in step 5 although the system store works: the key was kept for the run only and the sheet said nothing, or the store refused it. The key's text in a file in step 6: the vault wrote it in clear
+  Evidence:  A screen recording of steps 1 to 3 on each system, the row before and after the restart, and the output of a search of the profile folder for the first and last eight characters of the key
+  Status:    open
+````
+
+````
+PT-S11-08-2  A server on this computer and one on a home network are connected from the Models page on Windows and macOS, and the page says it asks them directly
+  Added:     2026-11-06, S11-08, branch wip/int-S11-08
+  Check:     That Ollama or LM Studio on the same computer at 127.0.0.1 and on another computer of the home network at its 192.168 address are each connected from the sheet of a server, are asked directly even while the whole browser is on a tunnel, and that an address on the internet is refused in words before anything is sent to it
+  Why here:  The end-to-end test reaches a fixture on loopback. Only a real server, a real home network with the operating system's firewall prompt on its first connection, and a tunnel switched on in Settings show that the connection is made, that the system's own answer to a blocked port reads as a failure the person understands, and that nothing about the server goes through the tunnel
+  Setup:     A test build of this branch on Windows and on macOS; Ollama (or LM Studio's server) running on the same computer, and a second computer of the home network running it listening on its network address; a tunnel integration installed and the whole browser put on it; a packet capture or the server's log on the second computer
+  Steps:     1. Open the Models page, press Add a server on this computer, choose Ollama and give http://127.0.0.1:11434. 2. Add the second server with its network address. 3. Try an address on the internet, such as https://api.example.com/v1. 4. Stop the second server and press Check again on its row. 5. Read the server's log or the capture during steps 1, 2 and 4
+  Expected:  Steps 1 and 2: a row for each, Connected, No charge, reached directly on this computer or a home network. Step 3: the sheet says a server is reached directly only on this computer or a home network and names localhost, 127.0.0.1 and an address such as 192.168.1.20; nothing is sent. Step 4: the row reads Failing since a time, with the provider could not be reached; Check again keeps it so while the server is down. Step 5: both servers see the connection from this computer's own address and not from the tunnel's
+  Failure:   A request seen from the tunnel's address: a server of the home network was asked through the tunnel and means nothing there. A pass at step 3: the address check lets a public address in. A raw error text in step 4 instead of the fixed words: the page shows what the system said
+  Evidence:  The row for each step, the sheet's message in step 3, and the log or capture lines with their source addresses
+  Status:    open
+````
+
+````
+PT-S11-08-3  A screen reader and the keyboard alone can move a connection in the order, read its health, and remove it, on Windows and macOS
+  Added:     2026-11-06, S11-08, branch wip/int-S11-08
+  Check:     That with NVDA on Windows and VoiceOver on macOS, and no mouse, a person reaches the Models page from the sidebar, hears each row's name, kind, how it is paid, health and calls today, moves a connection with its two buttons and hears the new place, and answers the question before Remove, with the keyboard coming back to the control it was on each time
+  Why here:  The tests read roles and labels and a live region's text, and check that the focus key is kept across a redraw; only a screen reader on each system says what a person hears, and only a real focus ring shows where the keyboard is after a row is made again
+  Setup:     A test build of this branch with three connections of any kind and one that is failing (a key changed on the server side), NVDA on Windows 11 and VoiceOver on macOS, the browser in the light scheme and then in the dark one
+  Steps:     1. With the screen reader on, go to Models in the sidebar and read the page from the top. 2. Tab to the Move up button of the third row and press it twice. 3. Tab to the Remove button of the last row, press it, read the question, press Keep it, press Remove again and confirm. 4. While the page is open, make a call from another tab that fails on the first connection and listen
+  Expected:  Step 1: each row is read with its name, the kind and how it is paid, the models, the calls today and its health in words. Step 2: the buttons are named Move up and Move down with the connection's name and its place; after each press the live region says the name is now first or n of m, and the focus stays on the same button. Step 3: the question is read as part of the row and the focus moves to Keep it or Remove as pressed; the row is gone and the focus lands on a button of the list, not on the page. Step 4: the row's health text changes and is announced once, and nothing else is re-read
+  Failure:   A focus that falls to the top of the page after a move: the data-focus key does not match the new row. A move that is silent: the live region is replaced instead of changed. A row read twice after a change: the whole list is drawn again instead of the row
+  Evidence:  A recording of the screen reader's speech output for steps 1 to 4 on each system, and the screens in light and dark
+  Status:    open
+````
+
+````
+PT-S11-08-4  The person's own ChatGPT plan and Claude Code are connected from their sheets with real accounts, and a spent limit is read and recovered on Windows and macOS
+  Added:     2026-11-06, S11-08, branch wip/int-S11-08
+  Check:     That with a real ChatGPT plan and a real Claude Code signed in with a Pro or Max plan, the two sheets connect them, each row says Subscription and its program or plan, the page shows a usage limit as soon as the service reports one together with when Orivon asks again and never a reset time, and Try again now lets the next call through
+  Why here:  Every other test uses fixtures of the two services. Only real accounts show the sign-in tab, the program found by the real installer on each system, the words the service gives at a spent limit, and that the page does not state a time the service did not
+  Setup:     A test build of this branch on Windows and macOS, a ChatGPT Plus or Pro account, Claude Code installed by its official installer and signed in with a Pro or Max plan, and enough use to reach a limit (or a plan whose limit is close)
+  Steps:     1. Press Add your ChatGPT plan, sign in in the tab that opens, and read the row. 2. Press Connect your Claude Code, read what the sheet found, and connect. 3. Use either until the service reports its limit, through a site or an AI agent, and read its row without reloading the page. 4. Wait for the limit to lift, press Try again now on the row, and make a call. 5. Disconnect the Claude Code and remove the plan, reading the question each time
+  Expected:  Steps 1 and 2: both rows say Subscription; the Claude Code row names the program's version; no password, token, e-mail or path is on the page. Step 3: the row reads Usage limit reached with a time at which Orivon asks again, and no sentence says when the plan resets. Step 4: the row reads Connected after the call. Step 5: each question says what it drops; the plan's removal signs the browser out at the service
+  Failure:   A time on the page that the service did not state as a reset: it was guessed. A plan still listed as Connected while the service refuses it: the health did not reach the row. An e-mail, an organisation or a path on the page: a field of the program's answer was shown
+  Evidence:  The page after each step on each system, and the service's own usage page next to the row in step 3
+  Status:    open
+````
+
+````
+PT-S11-08-5  The Models page lays out sixteen connections with long names and failures at small window sizes and large text on Windows and macOS
+  Added:     2026-11-06, S11-08, branch wip/int-S11-08
+  Check:     That with the most connections the browser keeps, names of the longest length, several of them failing with the longest words, the window at its smallest, text at 200 percent and the dark scheme, no row overlaps another, no word is cut at a side, the buttons stay reachable and the order buttons keep a target the size of a finger
+  Why here:  The visual tests use a window of one size and the fonts of the machine that made them; only the fonts of Windows and macOS, their text scaling and a real small window show the wrapping of the row and its health text
+  Setup:     A test build of this branch with sixteen connections added through the sheets (the maximum), names of eighty characters, a mix of failing, needs-sign-in and usage-limit rows, the window resized to its smallest and then maximised, text scaling 200 percent (Windows) or the largest font size (macOS)
+  Steps:     1. Open the Models page in the light scheme and scroll the whole list. 2. Do the same in the dark scheme. 3. At the smallest window, press Move up on the row at the bottom. 4. Open the Remove question on a row with the longest name. 5. Open each of the four sheets
+  Expected:  Steps 1 and 2: every row wraps inside the page, the health text goes under the name when there is no room, and there is no horizontal scroll. Step 3: the button can be pressed without a miss and the row moves. Step 4: the question is inside its row and its buttons are visible. Step 5: each sheet fits the window, scrolls inside the page and keeps Cancel and its main button reachable
+  Failure:   A word cut at a side or text under another row: the row does not wrap. A button the pointer cannot hit at 200 percent: the target is too small. A sheet taller than the window with its buttons out of reach: the sheet does not scroll
+  Evidence:  Screenshots of each step in both schemes on each system
+  Status:    open
+````
+### S11-31g A wide log query on Gnosis Chain is answered within the call's time or refused in words that ask for a smaller range, and the report counts how log reads end
+
+````
+PT-S11-31g-1  A range of Gnosis Chain logs that cannot be checked in the call's time is refused in words that ask for a smaller range, at once and never as a timeout, on Windows and macOS
+  Added:     2026-11-06, S11-31g, branch wip/int-S11-31g
+  Check:     That getLogs of GNOSIS_NET_0_1 over 1024 blocks of the wrapped xDAI token (a transfer in nearly every block) is rejected with the code limit and words that ask for a smaller range of blocks within a few seconds, with no log in the answer, that the same query over 64 blocks then answers with every log, and that the browser and the page keep working throughout
+  Why here:  The unit tests give the pieces a pace made up in the test; only a Windows computer and a Mac, with their own disks, antivirus and network stacks, show how long a block of logs really takes to check there and so which ranges are answered and which are refused
+  Setup:     The setup of PT-S11-31c-1 on a Windows and a macOS computer, and the page of PT-S11-31c-7 with a fourth button for 64 blocks of the first address with the same topic, which logs the count of logs, the time it took, and the code and message of a failure
+  Steps:     1. Press the first button of the page (the last 40 blocks of 0xe91d153e0b41518a2ce8dd3d7944fa863463a97d, topic 0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef) once, so the client has started. 2. Press the third (1024 blocks of the same address and topic). 3. Press the fourth (64 blocks). 4. Press the third again at once. 5. Open Settings, Web3, and read the row for Gnosis Chain
+  Expected:  Step 2: a failure with the code limit and a message that ends "ask a smaller range of blocks", in about 1 to 3 seconds (Linux: 1.3 seconds), and no list. Step 3: a list of about 600 logs in about 4 seconds (Linux: 4.2 seconds). Step 4: the same failure as step 2, within the same time, or an answer if the range holds few transfers at that moment. Step 5: the row follows the chain
+  Failure:   A call that ends at the 30 second deadline: the range was not refused in time and the page is told a bare timeout. A list at step 2 with fewer logs than the chain holds: a part was given as the whole. A failure at step 3: a range the client can check is refused, so the pace is read too slowly on that system; keep the page's times. Words that do not ask for a smaller range: the message did not reach the page
+  Evidence:  The page's log with the counts, the times, and the code and message of each failure, on each system
+  Status:    open
+````
+
+````
+PT-S11-31g-2  A range of Ethereum logs that is dense is refused in the same words, and a range with few logs is answered, from a page on Windows and macOS
+  Added:     2026-11-06, S11-31g, branch wip/int-S11-31g
+  Check:     That a log query through the page's Ethereum provider over 128 blocks of a token with a transfer in every block is rejected with the code limit and words that ask for a smaller range of blocks, within about ten seconds and with no log, and that the query over 1024 blocks of the deposit contract (a few logs) is answered with every log
+  Why here:  A block of Ethereum holds about five times the work of one of Gnosis Chain, so the same limits are measured again: only the real chain on a Windows computer and a Mac shows that the first piece and the pace keep the answer inside the call's time on slower disks
+  Setup:     A test build of this branch on a Windows and a macOS computer with the Ethereum light client on (Settings, Web3), and a page that grants itself the Ethereum provider and logs the result or the error of eth_getLogs for a filter it is given
+  Steps:     1. Ask for the logs of 0xdAC17F958D2ee523a2206206994597C13D831ec7 with topic 0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef over the last 128 blocks. 2. Ask for the logs of 0x00000000219ab540356cBB839Cbe05303d7705Fa over the last 1024 blocks. 3. Ask for the first filter over the last 16 blocks
+  Expected:  Step 1: an error whose message asks for a smaller range of blocks, in under ten seconds (Linux: 5.6 seconds). Step 2: a list of about a hundred logs, in about 12 seconds (Linux: 13 seconds). Step 3: a list of logs, each with a block hash, in about 3 to 6 seconds
+  Failure:   A call that ends at the deadline with no words: the range was not refused in time. A list at step 1: the range was answered, and the times of the call show whether the pace held. An error at step 2: a range of few logs is refused, so the pace is read too slowly on that system
+  Evidence:  The page's log with the counts and the times, on each system
+  Status:    open
+````
+
+````
+PT-S11-31g-3  The bug report counts how log reads ended and holds no address, topic or range, on Windows and macOS
+  Added:     2026-11-06, S11-31g, branch wip/int-S11-31g
+  Check:     That after PT-S11-31g-1 the preview of orivon://report shows, under browser.logReads, a count for gnosis of reads answered in pieces, refused for a range too slow to check and refused for a range over 1024 blocks, and that the report holds neither the token's address, the topic nor a block number of the ranges asked
+  Why here:  The unit tests check the counters and the report's fixed shape; only a saved report from a session that read the chain shows the numbers agreeing with what the person did, and that nothing a page asked leaves in the file
+  Setup:     The session of PT-S11-31g-1, still open, with the page's buttons pressed once each as the steps there say, and one call with a range over 1024 blocks added
+  Steps:     1. Open orivon://report in the same window, type a description and read the preview. 2. Save the report and search the file for the token's address, for the topic, and for the block number the page logged
+  Expected:  Step 1: logReads.gnosis shows split 2 (the 40 and the 64 blocks, each checked in pieces), tooSlow 2 (the two refusals), tooWide 1 (the range over 1024 blocks), and answered, tooLarge and failed 0, and ethereum all 0 on a session that read no Ethereum logs. Step 2: none of the three is in the file
+  Failure:   A count that does not match the buttons pressed: a read ends in a way the counter does not see. An address, a topic or a block number in the file: the report carries what a page asked, which it must not
+  Evidence:  The preview's logReads block and the search's output, on each system
   Status:    open
 ````

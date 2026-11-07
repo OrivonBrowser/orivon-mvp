@@ -11,7 +11,7 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'publishScan', 'publishing', 'swarmNode', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'aiAgent', 'settings', 'ownServers'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'aiAgent', 'settings', 'ownServers', 'logReads'])
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -52,6 +52,19 @@ describe('buildDiagnostics', () => {
     expect(report.browser.aiAgent).toEqual({ switchOn: false, inUse: null, panelOpen: false, lastEnd: { by: 'switch-off', calls: 0, secondsAgo: 5 } })
   })
 
+  it('states how the log reads of each chain ended as six counts, and nothing else', () => {
+    expect(diagnostics.browser.logReads).toEqual({ ethereum: { answered: 3, split: 0, tooWide: 1, tooSlow: 0, tooLarge: 0, failed: 0 }, gnosis: { answered: 4, split: 2, tooWide: 0, tooSlow: 1, tooLarge: 1, failed: 1 } })
+    expect(Object.keys(diagnostics.browser.logReads)).toEqual(['ethereum', 'gnosis'])
+    expect(Object.keys(diagnostics.browser.logReads.gnosis)).toEqual(['answered', 'split', 'tooWide', 'tooSlow', 'tooLarge', 'failed'])
+  })
+
+  it('copies only those counts of a chain, so a reader that knows more cannot put it in a report', () => {
+    const chain = { answered: 1, split: 0, tooWide: 0, tooSlow: 0, tooLarge: 0, failed: 0, address: '0xe91d153e0b41518a2ce8dd3d7944fa863463a97d' }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, logReads: { ethereum: chain, gnosis: chain } } })
+    expect(report.browser.logReads.gnosis).toEqual({ answered: 1, split: 0, tooWide: 0, tooSlow: 0, tooLarge: 0, failed: 0 })
+    expect(JSON.stringify(report.browser.logReads)).not.toContain('0xe91d')
+  })
+
   it('states each model connection by its kind, how it is paid, its state and the counts of its calls, and nothing that names it', () => {
     const reading = { kind: 'anthropic', billing: 'subscription', local: false, models: 7, state: 'usage-limit', reason: 'usage-limit', calls: 4, outcomes: { end: 3, 'usage-limit': 1 }, inputTokens: 120, outputTokens: 40 }
     const wider = { ...reading, name: 'My plan', baseUrl: 'https://api.example.test/v1', key: 'sk-secret' }
@@ -59,6 +72,15 @@ describe('buildDiagnostics', () => {
     expect(stated).toEqual([reading])
     expect(Object.keys(stated[0] ?? {})).toEqual(['kind', 'billing', 'local', 'models', 'state', 'reason', 'calls', 'outcomes', 'inputTokens', 'outputTokens'])
     expect(JSON.stringify(stated)).not.toMatch(/My plan|example\.test|sk-secret/)
+  })
+
+  it('states where a connection stands in the order, whether its row is on and whether its key outlives this run, and copies no other field', () => {
+    const reading = { kind: 'anthropic', billing: 'per-request', local: false, models: 7, state: 'connected', reason: '', calls: 0, outcomes: {}, inputTokens: 0, outputTokens: 0, position: 2, on: false, keys: 'this-run' }
+    const wider = { ...reading, id: 'conn-1', name: 'My plan', order: 4 }
+    const stated = buildDiagnostics({ ...FACTS, models: [wider] }).models
+    expect(stated).toEqual([reading])
+    expect(Object.keys(stated[0] ?? {})).toEqual(['kind', 'billing', 'local', 'models', 'state', 'reason', 'calls', 'outcomes', 'inputTokens', 'outputTokens', 'position', 'on', 'keys'])
+    expect(JSON.stringify(stated)).not.toMatch(/conn-1|My plan/)
   })
 
   it('states whether a connection that signs in holds a sign-in, and never what the sign-in holds', () => {

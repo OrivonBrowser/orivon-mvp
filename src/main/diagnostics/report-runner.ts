@@ -19,6 +19,7 @@ import type { DiagnosticsFacts } from './diagnostics-facts.js'
 import { currentChannel, diagnostics } from './diagnostics-runner.js'
 import { readDumpBase64 } from './dump-files.js'
 import { integrationScoreReadings } from './integration-score-hook.js'
+import { logReadReading } from './log-read-hook.js'
 import { networkReadings } from './network-hook.js'
 import { modelReadings } from './model-hook.js'
 import { webFetchReading } from './web-fetch-hook.js'
@@ -107,7 +108,8 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       metered: readMetered(broker),
       aiAgent: agentReading(),
       settings: reportedSettings((key) => services.settings.get(key)),
-      ownServers: reportedOwnServers((key) => services.settings.get(key))
+      ownServers: reportedOwnServers((key) => services.settings.get(key)),
+      logReads: logReadReading()
     },
     networks: networkReadings(),
     integrationScores: integrationScoreReadings(),

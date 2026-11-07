@@ -5,7 +5,8 @@ import { readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { rowIdOf } from '../model-providers/connection.js'
-import type { CallLedger } from '../model-providers/call-ledger.js'
+import { usageSince } from '../model-providers/call-ledger.js'
+import type { CallLedger, CallUsage } from '../model-providers/call-ledger.js'
 import { failureError } from '../model-providers/failure-kinds.js'
 import type { ConnectionState, ModelHealth } from '../model-providers/model-health.js'
 import type { ModelPlaces, RowCondition } from '../model-providers/model-service.js'
@@ -36,6 +37,10 @@ export interface ClaudeCodeView {
   readonly connected: boolean
   readonly state: ConnectionState
   readonly reason: string
+  /** When the run of failures behind a state that is not `connected` began (milliseconds since the epoch). */
+  readonly since?: number
+  /** For a usage limit: when the next call is let through; the program states no time at which the limit lifts. */
+  readonly retryAt?: number
   readonly rowId: string
   readonly sessions: number
   readonly lastCheck: CheckSummary | undefined
@@ -91,6 +96,10 @@ export interface ClaudeCodeService {
   /** Ends every session, then removes the provider, the row and everything recorded. */
   disconnect (): Promise<void>
   conditionOf (rowId: string): RowCondition | undefined
+  /** Lets calls through before the next probe is due, for a plan that is at its usage limit (the person asked to try again). */
+  resume (): void
+  /** What the calls from `since` on used; undefined when there are none. */
+  usageSince (since: number): CallUsage | undefined
   status (): ClaudeCodeStatus | undefined
   onChange (listener: () => void): () => void
   sweep (): Promise<void>
@@ -143,7 +152,16 @@ export function createClaudeCodeService (deps: ClaudeCodeServiceDeps): ClaudeCod
 
   function viewOf (): ClaudeCodeView {
     const condition = health.conditionOf(CLAUDE_CODE_ID)
-    return { connected: attached !== undefined, state: condition?.state ?? 'connected', reason: condition?.reason ?? '', rowId: CLAUDE_ROW_ID, sessions: attached?.manager.open() ?? 0, lastCheck }
+    return {
+      connected: attached !== undefined,
+      state: condition?.state ?? 'connected',
+      reason: condition?.reason ?? '',
+      ...(condition === undefined ? {} : { since: condition.since }),
+      ...(condition?.probeAt === undefined ? {} : { retryAt: condition.probeAt }),
+      rowId: CLAUDE_ROW_ID,
+      sessions: attached?.manager.open() ?? 0,
+      lastCheck
+    }
   }
 
   async function check (): Promise<CheckSummary> {
@@ -198,6 +216,8 @@ export function createClaudeCodeService (deps: ClaudeCodeServiceDeps): ClaudeCod
       const condition = rowId === CLAUDE_ROW_ID && attached !== undefined ? health.conditionOf(CLAUDE_CODE_ID) : undefined
       return condition === undefined ? undefined : { state: condition.state, words: condition.words, since: condition.since, strikes: condition.strikes }
     },
+    resume: () => { if (attached !== undefined) health.resume(CLAUDE_CODE_ID) },
+    usageSince: (since) => usageSince(ledger.entries(), since).get(CLAUDE_CODE_ID),
     status: () => {
       if (attached === undefined) return undefined
       const view = viewOf()

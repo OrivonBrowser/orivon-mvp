@@ -85,14 +85,17 @@ the real node and a call held for two and for five seconds: a request to `/healt
 answered when the call ended, a chunk read that was in flight finished, and the peers did not fall (the count
 stayed at the node's 250 once it had warmed; before that it swings by tens from one second to the next, with a hold or
 without). A call is therefore bounded: the import answers a reason after `CHAIN_CALL_TIMEOUT_MS`
-(20 seconds, *provisional*: the browser's light client answers every function in under 0.4 s but a log window, and a window of 1024 blocks over a quiet contract in 2.4 s), main stops the call at the same moment, and an answer that comes later is dropped. A
+(20 seconds, *provisional*: the browser's light client answers every function in under 0.4 s but a log window, and a window of 1024 blocks over a quiet contract in 3 to 6 s, checked in pieces), main stops the call at the same moment, and an answer that comes later is dropped. A
 transaction is sent once and never retried by the host; after a timeout the reason says it may have been sent. The
 code's own deadlines for `call` (50 seconds), `getLogs` and `sendRawTransaction` (30) are longer than this bound, so
 a provider slower than twenty seconds is cut off here before the code would give up on it.
 
-**`eth_getLogs` is bounded by the node, not split.** `GNOSIS_NET_0_1` refuses a range over 1024 blocks and the mapper
+**`eth_getLogs` is bounded by the node, not split here.** `GNOSIS_NET_0_1` refuses a range over 1024 blocks and the mapper
 refuses it the same way, in words that name the range. The node narrows its scan window when a source refuses a
-range, so no request is split here and no block is read twice. The wallet's history scan (rediscovering batches and
+range or answers `limit`, so no request is split here and no block is read twice. The browser's light client checks a
+range of more than sixteen blocks in pieces ([`../verifier-host/README.md`](../verifier-host/README.md) Design notes),
+and refuses with `limit` a window whose logs it cannot check within the call's bound, which the node reads as it reads a
+range too wide: it asks again with a narrower one. The wallet's history scan (rediscovering batches and
 the chequebook) starts at the xBZZ contract's first block and, at 1024 blocks a window, is tens of thousands of calls
 that the node makes one after the other; the node's `--gnosis-logs-rpc-url`, empty, turns it off. Whether it runs is the product
 config's choice, not this folder's. The code may also answer `unavailable` for a read at a block older than 8191 blocks, which
