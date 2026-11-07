@@ -8,6 +8,9 @@ import type { SettingsPart } from '../settings-parts.js'
 import { dataBusyWords, deletedWithFailuresWords, deletedWords, deleteFailureWords, exportedWords, exportFailureWords, domainOf, firstTicked, importedWords, hasDeleteQuestion, importFailureWords, listOf, openFolderFailureWords, refusedWords, removalOf } from './web3sites-model.js'
 import type { CapabilityRow, ExportReply, IdentityStorage, ImportOutcome, ImportReply, SiteDataStatus, SiteList, SiteRow, SiteTunnel } from './web3sites-model.js'
 
+/** What a kind of link that stayed is told when main gave no words. */
+const LINK_REFUSED = 'Orivon could not take that back. Try again.'
+
 /** A second press after this long starts over. */
 export const ARM_MS = 4000
 
@@ -27,6 +30,8 @@ export class Web3sitesPart implements SettingsPart {
   readonly open = new Set<string>()
   /** Capabilities whose last switch was refused, by the way it was moved (true: on), so the row can say what could not be done until the next press. */
   readonly capabilityRefused = new Map<string, boolean>()
+  /** What main said of a kind of link it did not take back, by `origin|scheme`, until the next press: the words of a file of the registry that cannot be used, or a plain refusal. */
+  readonly linkRefused = new Map<string, string>()
   /** Capabilities whose switch has a request under way: the row holds its switch until main has answered, so a quick second press cannot cross the first. */
   readonly capabilityBusy = new Set<string>()
   /** Sites whose last switch of the tunnel was refused (the proxy was cleared, or the site's files are gone), so the row can say so until the next press. */
@@ -321,7 +326,14 @@ export class Web3sitesPart implements SettingsPart {
   }
 
   async forgetLink (origin: string, scheme: string): Promise<void> {
-    await this.bridge.request('apps', { type: 'forgetLink', origin, scheme })
+    const key = `${origin}|${scheme}`
+    this.linkRefused.delete(key)
+    try {
+      const reply = await this.bridge.request('apps', { type: 'forgetLink', origin, scheme }) as { ok?: unknown, detail?: unknown } | undefined
+      if (reply?.ok !== true) this.linkRefused.set(key, typeof reply?.detail === 'string' ? reply.detail : LINK_REFUSED)
+    } catch {
+      this.linkRefused.set(key, LINK_REFUSED)
+    }
     await this.fetch()
   }
 

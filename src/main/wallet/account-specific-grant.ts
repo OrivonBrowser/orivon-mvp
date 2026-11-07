@@ -65,6 +65,8 @@ export interface AccountSpecificGrants {
   endVisit: (principal: string) => void
   /** The integration is no longer one the site runs for itself (it was added to the browser): every grant of it ends, whatever its duration. A record of the file this build cannot read stays. */
   dropPrincipal: (principal: string) => void
+  /** The person set aside the record that held the integration: every grant of it, and the records of the file this build cannot read that name it, at any site. */
+  forgetPrincipal: (principal: string) => void
   /** Delete: every grant of an integration of this origin, whatever its duration, except those of the principals `keeps` names (held by a record this build cannot read). How many. */
   forgetOrigin: (origin: string, keeps?: (principal: string) => boolean) => number
   /** Clear data: every grant, except those of the principals `keeps` names. How many. */
@@ -273,6 +275,11 @@ export function createAccountSpecificGrants (filePath: string | null, options: A
       for (const key of [...declines]) if (key.startsWith(`${principal}\n`)) declines.delete(key)
       // A sweep that runs by itself spares what it cannot read: only the person's switch, Delete and Clear data take those records.
       remove((grant) => grant.principal === principal)
+    },
+
+    forgetPrincipal (principal) {
+      for (const key of [...declines]) if (key.startsWith(`${principal}\n`)) declines.delete(key)
+      remove((grant) => grant.principal === principal, (named) => named === principal)
     },
 
     forgetOrigin (origin, keeps) {

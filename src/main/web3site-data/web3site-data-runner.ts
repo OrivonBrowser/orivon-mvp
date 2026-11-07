@@ -15,7 +15,7 @@ import { forgetServingFor, holdsFsGrant, isOriginServedFromCacheSync } from '../
 import { codeFactsOf, connectionsRefresherOf } from '../consent/code-grant-facts.js'
 import { isIntegrationHost } from '../integration-host/host-view.js'
 import { extensionsCarriedFrom } from '../integrations/carried-extensions.js'
-import { keptPrincipal } from '../integrations/held-principal.js'
+import { keptByNamedRecord } from '../integrations/held-principal.js'
 import { setAsideKept } from '../integrations/kept-set-aside.js'
 import { keptSetAsideDeps } from '../integrations/kept-set-aside-deps.js'
 import { librariesOf, providedBy } from '../integrations/install-entry-points.js'
@@ -90,8 +90,8 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
   // Whether a handler was serving the origin before the first step ended it: its partition then holds data the origin's pin does not name.
   const servedBefore = new Set<string>()
 
-  // Nothing a record this build cannot read names is forgotten with the site: its Account use stays with its grants.
-  const keptByRecord = (principal: string): boolean => ctx.integrations !== undefined && keptPrincipal(ctx.integrations, principal as Principal)
+  // Nothing a record this build cannot read names is forgotten with the site: its Account use stays with its grants. A record that names no site names none.
+  const keptByRecord = (principal: string): boolean => ctx.integrations !== undefined && keptByNamedRecord(ctx.integrations, principal as Principal)
 
   // The origins whose permissions step failed in this delete: their address choices stay with the grants.
   const permissionsFailed = new Set<string>()

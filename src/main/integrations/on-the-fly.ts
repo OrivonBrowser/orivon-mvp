@@ -41,8 +41,13 @@ export interface OnTheFlyDeps {
   readonly check: (declaration: Integration, origin: string) => readonly Refusal[]
   /** Whether the person installed this integration: an installed one answers for the whole browser, and is never run on the fly beside itself. */
   readonly isInstalled: (principal: Principal) => boolean
-  /** Whether `isInstalled` holds the principal for a record this build cannot read alone, not an installed row: the site's own copy ends, and nothing the record names is forgotten. */
+  /** Whether `isInstalled` holds the principal for a record this build cannot read alone, not an installed row: the site's own copy does not run, and `held` is told. */
   readonly isKept?: (principal: Principal) => boolean
+  /**
+   * Whether `isKept` holds the principal for a record that names its site. The forgets of a Delete and of Clear data leave the choice and the grants of that one alone,
+   * as they leave the record's own, and take those of an integration only a record naming no site holds: that record is no site's, and keeps all of them from running.
+   */
+  readonly isKeptByName?: (principal: Principal) => boolean
   /** Told each time a record this build cannot read is what keeps an integration of `origin` from running on the fly (`isKept` holds `principal` and the site declares it): the receiver says so to the log and the report, once. */
   readonly held?: (origin: string, principal: Principal) => void
   readonly pages: Pick<PageTracker, 'countAt' | 'onceEmpty'>
@@ -291,11 +296,14 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
     if (failures.length > 0) throw failures[0]
   }
 
-  /** Whether the integration a choice stands for is held by a record this build cannot read, so the choice is not the site's own copy to forget. */
+  /** Whether the integration a choice stands for is held by a record this build cannot read that names its site, so the choice is not the site's own copy to forget. */
   const keptChoice = (origin: string, choice: { readonly declarationId: string }): boolean => {
     const principal = integrationPrincipal(origin, choice.declarationId)
-    return principal !== null && deps.isKept?.(principal) === true
+    return principal !== null && deps.isKeptByName?.(principal) === true
   }
+
+  /** Whether a forget leaves the grants of `principal` alone: an installed integration answers for itself, and so does one a record naming its site holds. */
+  const leavesGrants = (principal: Principal): boolean => deps.isInstalled(principal) && (deps.isKept?.(principal) !== true || deps.isKeptByName?.(principal) === true)
 
   /**
    * Forgets the site's choices, ends its hosts and takes back every grant its integrations were given, whatever fails first being reported once the rest was tried.
@@ -328,7 +336,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
     }
     for (const principal of principals) {
       providers.delete(principal)
-      if (deps.isInstalled(principal)) continue
+      if (leavesGrants(principal)) continue
       try {
         deps.forgetGrants(principal)
       } catch (error) {

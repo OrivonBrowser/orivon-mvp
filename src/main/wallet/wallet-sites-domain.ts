@@ -39,6 +39,8 @@ export interface SiteHost {
   readonly revoke: (origin: string, code: string) => void
   /** Makes the list the default of its code in the registry; false when the registry would not, `list-unreadable` when a file of the registry that this build cannot use would have to record it. */
   readonly setDefault: (code: string, listId: string) => boolean | 'list-unreadable'
+  /** Whether `setDefault` would be refused for a file of the registry that this build cannot use, without making the change: asked before the question, so the person is not asked for what cannot be done. */
+  readonly defaultRefused: (code: string, listId: string) => boolean
   readonly favicon: (origin: string) => string | null
   readonly display: (origin: string) => string
 }
@@ -135,6 +137,7 @@ export function siteRequests (host: SiteHost): (request: SiteRequest, caller: In
     const list = await usableList(held.service, code, listId)
     if (list === undefined) return refuse('unknown-list')
     if (list.isDefault) return { ok: true }
+    if (host.defaultRefused(code, listId)) return refuse('list-unreadable')
     const state = host.triage.state()
     const following = host.holders(code).filter((principal) => parsePrincipal(principal)?.kind === 'site' && state.choices.find((choice) => choice.principal === principal && choice.code === code)?.listId === undefined).length
     const answer = await ask(caller, {

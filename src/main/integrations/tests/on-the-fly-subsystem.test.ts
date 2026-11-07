@@ -6,11 +6,12 @@ import type { Integration } from '../../../contracts/index.js'
 import { pageTracker } from '../../children/children-subsystem.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
+import { accountSpecificGrantsStep, deleteSiteData, onTheFlyStep } from '../../web3site-data/delete-site-data.js'
 import { createSubsystemContext, publishBroker, publishIntegrations, publishLoader, publishStandards } from '../../registry.js'
 import type { SubsystemContext } from '../../registry.js'
 import { createAccountSpecificGrants } from '../../wallet/account-specific-grant.js'
 import type { AccountSpecificGrants } from '../../wallet/account-specific-grant.js'
-import { keptPrincipal } from '../held-principal.js'
+import { keptByNamedRecord } from '../held-principal.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import { setAsideKept } from '../kept-set-aside.js'
 import type { KeptSetAsideDeps } from '../kept-set-aside.js'
@@ -31,6 +32,7 @@ const quiet = (): void => {}
 
 const keptNaming = (id: string): string => `{"principal":"integration:${ORIGIN}#${id}","origin":"${ORIGIN}","declarationId":"${id}","type":"teleport","big":12345678901234567890}`
 const keptNamingTheSite = `{"origin":"${ORIGIN}","type":"teleport","n":1.0}`
+const keptNamingNoSite = '{"type":"teleport","n":1.0}'
 const choice = (id: string): Record<string, unknown> => ({ declarationId: id, declarationHash: HASH, name: id, codes: ['BTC_PRICE_0_1'] })
 
 interface Started {
@@ -142,6 +144,13 @@ describe('the sites\' own integrations a grant record this build cannot read hol
     expect(noted).toHaveLength(1)
     expect(warned).toHaveLength(1)
   })
+
+  it('offer nothing for a record that names no site either, and say so the same way: it keeps every integration from running', async () => {
+    const { noted, warned, offered } = await offeredWhile([keptNamingNoSite])
+    expect(offered).toEqual([])
+    expect(noted).toHaveLength(1)
+    expect(warned).toHaveLength(1)
+  })
 })
 
 describe('setting aside the records kept for a site after a Delete spared what they hold', () => {
@@ -163,7 +172,7 @@ describe('setting aside the records kept for a site after a Delete spared what t
     expect(made.accounts.grant(accountGrant(PRICE))).toBe(true)
     // A Delete of the site: its own integrations are forgotten, and what a kept record holds is spared.
     await made.ctx.onTheFly?.forget(ORIGIN)
-    made.accounts.forgetOrigin(ORIGIN, (principal) => made.ctx.integrations !== undefined && keptPrincipal(made.ctx.integrations, principal as never))
+    made.accounts.forgetOrigin(ORIGIN, (principal) => made.ctx.integrations !== undefined && keptByNamedRecord(made.ctx.integrations, principal as never))
     expect(made.forgotten).toEqual([])
     expect(made.accounts.all()).toHaveLength(1)
     return { ...made, deps: depsOf(made.ctx, made.forgotten, made.accounts) }
@@ -203,5 +212,43 @@ describe('setting aside the records kept for a site after a Delete spared what t
     expect(done).toMatchObject({ ok: true, freed: 1 })
     expect(made.forgotten).toEqual([PRICE])
     expect(dropped).toEqual([PRICE])
+  })
+})
+
+describe('a Delete and Clear data over a grants.json with a record that names no site', () => {
+  const OTHER = `integration:${ORIGIN}#other`
+
+  it('a Delete of the site forgets the choice, the grants and the Account use of its own integrations, and reports done', async () => {
+    const { ctx, forgotten, accounts } = await started([keptNamingNoSite], ['price', 'other'])
+    expect(accounts.grant(accountGrant(PRICE))).toBe(true)
+    expect(accounts.grant(accountGrant(OTHER))).toBe(true)
+    const steps = [
+      onTheFlyStep(async (origin) => { await ctx.onTheFly?.forget(origin) }),
+      accountSpecificGrantsStep((origin) => { accounts.forgetOrigin(origin, (principal) => ctx.integrations !== undefined && keptByNamedRecord(ctx.integrations, principal as never)) })
+    ]
+    expect(await deleteSiteData({ refusals: [], steps }, ORIGIN)).toEqual({ ok: true, failed: [] })
+    expect([...forgotten].sort()).toEqual([OTHER, PRICE])
+    expect(accounts.all()).toEqual([])
+    expect(ctx.onTheFly?.principalsOf(ORIGIN)).toEqual([])
+  })
+
+  it('Clear data forgets them as well', async () => {
+    const { ctx, accounts } = await started([keptNamingNoSite], ['price'])
+    expect(accounts.grant(accountGrant(PRICE))).toBe(true)
+    await ctx.onTheFly?.forgetAll()
+    accounts.forgetAll((principal) => ctx.integrations !== undefined && keptByNamedRecord(ctx.integrations, principal as never))
+    expect(accounts.all()).toEqual([])
+    expect(ctx.onTheFly?.principalsOf(ORIGIN)).toEqual([])
+  })
+
+  it('a Delete leaves the Account use and the choice of the integration a record that names the site holds, beside it', async () => {
+    const { ctx, forgotten, accounts } = await started([keptNamingNoSite, keptNaming('price')], ['price', 'other'])
+    expect(accounts.grant(accountGrant(PRICE))).toBe(true)
+    expect(accounts.grant(accountGrant(OTHER))).toBe(true)
+    await ctx.onTheFly?.forget(ORIGIN)
+    accounts.forgetOrigin(ORIGIN, (principal) => ctx.integrations !== undefined && keptByNamedRecord(ctx.integrations, principal as never))
+    expect(forgotten).toEqual([OTHER])
+    expect(accounts.all().map((grant) => grant.principal)).toEqual([PRICE])
+    expect(ctx.onTheFly?.principalsOf(ORIGIN)).toEqual([PRICE])
   })
 })

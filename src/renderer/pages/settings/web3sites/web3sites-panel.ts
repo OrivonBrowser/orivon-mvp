@@ -54,7 +54,10 @@ function permissionRows (site: SiteRow, part: Web3sitesPart): HTMLElement[] {
     ...site.capabilityRows.map((row) => capabilityRow(site, row, part)),
     ...site.pickedPathRows.map((row) => switchRow(grantIcon(row.kind === 'directory' ? 'directory' : 'file'), row.message, { ...taken, warning: row.warning, focusKey: `${site.origin}|pick|${row.pickId}` }, () => { void part.revokePickedPath(site.origin, row.pickId) })),
     ...site.deviceRows.map((row) => switchRow(grantIcon('devices.hid'), `Can use ${row.label}.`, { ...taken, focusKey: `${site.origin}|device|${row.key}` }, () => { void part.forgetDevice(site.origin, row.key) })),
-    ...site.linkSchemes.map((scheme) => switchRow(globeIcon(), `Opens ${scheme} links.`, { ...taken, focusKey: `${site.origin}|link|${scheme}` }, () => { void part.forgetLink(site.origin, scheme) }))
+    ...site.linkSchemes.map((scheme) => {
+      const refused = part.linkRefused.get(`${site.origin}|${scheme}`)
+      return switchRow(globeIcon(), `Opens ${scheme} links.`, { ...taken, focusKey: `${site.origin}|link|${scheme}`, ...(refused === undefined ? {} : { problem: refused }) }, () => { void part.forgetLink(site.origin, scheme) })
+    })
   ]
 }
 

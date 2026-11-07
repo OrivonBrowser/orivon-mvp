@@ -19,7 +19,7 @@ import type { LoadMode, LoadRow } from '../../protocols/resolution/load-order.js
 import type { EntryRef, EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
-import { BoundedNotes, noteProblem, problemReportPath } from '../diagnostics/problem-hook.js'
+import { problemReportPath } from '../diagnostics/problem-hook.js'
 import { blockedWords, isBlockedFile } from './blocked-lists.js'
 import { builtInExtensionIdOf } from './builtins/extensions.js'
 import { applyLoadOrder } from './builtins/loading.js'
@@ -30,8 +30,8 @@ import type { ChangeRefusal, IntegrationsService } from './integrations-service.
 import type { RemoveRefusal, RemoveResult } from './remove-integration.js'
 import { typeWords } from './install-refusals.js'
 import { integrationNotes, integrationProblem } from './integration-problems.js'
-import { KEPT_RECORDS_NOTE, Ordinals, keptSiteConfirm, keptSiteWords, numbered } from './kept-words.js'
-import type { SetAsideOutcome } from './kept-set-aside.js'
+import { keptCommands } from './kept-commands.js'
+import type { KeptCommandDeps } from './kept-commands.js'
 import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
 import { withMarks } from './integration-marks.js'
@@ -44,8 +44,6 @@ import type { UsesBrowser, UsesSource } from './uses-facts.js'
 const MAX_ID_LENGTH = 1024
 const MAX_KEY_LENGTH = 128
 const MAX_ADDRESS_LENGTH = 2048
-/** How many copies of grants.json that set-asides kept the Health view lists. */
-const MAX_COPIES_SHOWN = 10
 
 /**
  * Why a request did not change anything. `unavailable` is a control whose feature this build does not have, and
@@ -57,7 +55,7 @@ export type DomainReply =
   | { readonly ok: true, readonly copy?: string, readonly records?: number, readonly release?: string, readonly leftover?: string }
   | { readonly ok: false, readonly reason: DomainRefusal, readonly detail?: string }
 
-export interface IntegrationsDomainDeps {
+export interface IntegrationsDomainDeps extends KeptCommandDeps {
   readonly service: IntegrationsService
   /** The standard modules the browser ships, to head a group with the title of its code. */
   readonly modules: readonly ModuleFacts[]
@@ -65,8 +63,6 @@ export interface IntegrationsDomainDeps {
   readonly healthOf?: (entry: Parameters<typeof defaultHealth>[0]) => IntegrationHealth
   /** Why Orivon turned a row off, if it did. Without it no row is. */
   readonly revocationOf?: (entry: Parameters<typeof defaultHealth>[0]) => string | undefined
-  /** Sets aside the records of grants.json kept for a site and takes back what they held (`kept-set-aside.ts`). Without it the file is written without them and nothing else is forgotten. */
-  readonly setAside?: (origin: string) => Promise<SetAsideOutcome>
   /** Removes an installed integration with everything its install put in the browser (grants, host, standards, bundle), in line with the installs. Without it a removal is unavailable. */
   readonly remove?: (id: string) => Promise<RemoveResult | { readonly ok: false, readonly reason: 'unavailable' }>
   /**
@@ -156,9 +152,7 @@ const TURNED_OFF: DomainReply = { ok: false, reason: 'turned-off' }
 
 export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomain {
   const { service } = deps
-  // The Health view shows a kept site; the report hears of it once for each, however often the page asks.
-  const reported = new BoundedNotes()
-  const siteNumbers = new Ordinals()
+  const kept = keptCommands(service, deps)
   // The reason Orivon turned a row off is the one the list reads, so the page of the row and its line in the list agree.
   const entry = entryCommands(service, deps.detail === undefined ? undefined : { ...deps.detail, ...(deps.revocationOf === undefined ? {} : { revocationOf: deps.revocationOf }) })
 
@@ -235,27 +229,18 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const entries = service.entries()
           const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
           const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource), (id) => verified.has(id))
-          const kept = service.keptSites().map((site) => ({ origin: site.origin, records: site.records, words: keptSiteWords(site, service.keptHoldOf(site.origin).stays), confirm: keptSiteConfirm(site) }))
-          for (const site of kept) reported.once(site.origin, () => noteProblem({ area: 'integration', summary: numbered(KEPT_RECORDS_NOTE, siteNumbers.of(site.origin)), code: 'grants-kept', detail: `${String(site.records)} record(s) of grants.json or installed.json that this version cannot read are kept for ${site.origin}` }))
-          const copies = service.setAsideCopies()
           const marked = deps.marks === undefined ? listed : withMarks(listed, entries, deps.marks)
           const blocked = service.blockedFiles()
+          const aside = service.setAsideFiles()
           const icons = await iconsOf(entries)
           return {
             ...(deps.scoreFilters === undefined ? marked : withBlockLists(marked, deps.scoreFilters)),
             ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }),
             ...(icons.size === 0 ? {} : { icons: Object.fromEntries(icons) }),
-            ...(kept.length === 0 ? {} : { kept }),
-            ...(copies.length === 0 ? {} : { copies: copies.slice(0, MAX_COPIES_SHOWN), ...(copies.length > MAX_COPIES_SHOWN ? { copiesMore: copies.length - MAX_COPIES_SHOWN } : {}) }),
-            ...(blocked.length === 0 ? {} : { blocked: blockedWords(blocked), blockedFiles: service.blockedItems().map((item) => ({ ...item, canShow: deps.showFile !== undefined })) })
+            ...kept.fields(),
+            ...(blocked.length === 0 ? {} : { blocked: blockedWords(blocked), blockedFiles: service.blockedItems().map((item) => ({ ...item, canShow: deps.showFile !== undefined })) }),
+            ...(aside.length === 0 ? {} : { setAside: aside.map((each) => ({ ...each, canShow: deps.showFile !== undefined })) })
           }
-        }
-        case 'setAsideKept': {
-          // The records are copied away first and the person chose it on the page, so the request names the site and nothing else.
-          if (!isText(request.origin, MAX_ADDRESS_LENGTH)) return INVALID
-          const done = deps.setAside === undefined ? service.setAsideKept(request.origin) : await deps.setAside(request.origin)
-          if (!done.ok) return done.reason === 'unavailable' ? { ok: false, reason: 'unavailable' } : reply(done.reason)
-          return { ok: true, copy: done.copy, copies: done.copies, records: done.records, ...('release' in done && done.release !== undefined ? { release: done.release } : {}), ...(done.leftover === undefined ? {} : { leftover: done.leftover }) }
         }
         case 'setScoreMix': {
           if (typeof request.on !== 'boolean') return INVALID
@@ -380,7 +365,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const result = await deps.remove(request.id)
           if (result.ok) return { ok: true }
           if (result.reason === 'unavailable') return { ok: false, reason: 'unavailable' }
-          return result.reason === 'unknown' ? reply('unknown-entry') : { ok: false, reason: result.reason }
+          // `words` are set for a refusal a blocked file caused: they say which file and, for a row held for this run only, when it goes.
+          return result.reason === 'unknown' ? reply('unknown-entry') : { ok: false, reason: result.reason, ...('words' in result && result.words !== undefined ? { detail: result.words } : {}) }
         }
         case 'installFrom': {
           if (!isText(request.address, MAX_ADDRESS_LENGTH)) return INVALID
@@ -467,11 +453,27 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           deps.openReport(problemReportPath(note), caller)
           return { ok: true }
         }
+        case 'armNewList': {
+          if (!isBlockedFile(request.file)) return INVALID
+          return service.armNewList(request.file, (deps.now ?? Date.now)()) ? { ok: true } : reply('wrong-state')
+        }
+        case 'cancelNewList':
+          service.cancelNewList()
+          return { ok: true }
         case 'startNewList': {
           if (!isBlockedFile(request.file)) return INVALID
           const done = service.startNewList(request.file, (deps.now ?? Date.now)())
           if (done.ok) return { ok: true, movedTo: done.movedTo }
           return done.reason === 'not-blocked' ? { ok: false, reason: 'wrong-state', detail: done.detail } : { ok: false, reason: 'failed', detail: done.detail }
+        }
+        case 'showSetAside': {
+          if (typeof request.name !== 'string') return INVALID
+          if (deps.showFile === undefined) return { ok: false, reason: 'unavailable' }
+          // The page names the file it was told of; main knows whether the folder holds it and where.
+          const path = service.setAsidePath(request.name)
+          if (path === undefined) return reply('wrong-state')
+          deps.showFile(path)
+          return { ok: true }
         }
         case 'showBlockedFile': {
           if (!isBlockedFile(request.file)) return INVALID
@@ -490,7 +492,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           return { ok: true }
         }
         default:
-          return undefined
+          return await kept.handle(request)
       }
     }
   }

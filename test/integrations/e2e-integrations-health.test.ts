@@ -15,6 +15,7 @@ import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
 import { serializeRevocations } from '../../src/integrations/revocations.js'
 import { blockedItem, blockedWords } from '../../src/main/integrations/blocked-lists.js'
+import { ARM_MIN_MS } from '../../src/main/integrations/new-list-desk.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, namesUnder, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -398,7 +399,7 @@ it('keeps a list another version wrote: says so over a view and in a card of Hea
     const banner = page.locator('.banner.error.blocked')
     expect(await waitFor(async () => await banner.isVisible())).toBe(true)
     expect(await banner.textContent()).toBe(words)
-    expect(words).toContain('"Start with a new list"')
+    expect(words).toContain('Integrations, Health says how')
     expect(words).not.toContain('Try again')
     expect(await page.locator('.nav-sub', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(1)
 
@@ -467,18 +468,34 @@ it('starts with a new list on a second press: the confirmation says what it cost
     expect(await line.locator('code').textContent()).toBe('integrations/installed.json')
     expect(await line.locator('.blocked-file-confirm').count()).toBe(0)
 
-    // The first press shows what it costs and moves nothing; Cancel takes it away.
+    // Main holds the two presses: a single request that no first press preceded moves nothing.
+    expect(await request(page, { type: 'startNewList', file: 'installed.json' })).toMatchObject({ ok: false, reason: 'failed' })
+    expect(readFileSync(file, 'utf8')).toBe(NEWER_INSTALLED)
+
+    // The first press shows what it costs and moves nothing; Cancel takes it away, and the second press that follows is not one.
     await line.getByRole('button', { name: /^Start with a new list…/ }).click()
     expect(await waitFor(async () => (await line.locator('.blocked-file-confirm').textContent()) === item.confirm)).toBe(true)
     expect(item.confirm).toContain('Account key pins')
     expect(readFileSync(file, 'utf8')).toBe(NEWER_INSTALLED)
     await line.getByRole('button', { name: /^Cancel/ }).click()
     expect(await waitFor(async () => (await line.locator('.blocked-file-confirm').count()) === 0)).toBe(true)
+    expect(await request(page, { type: 'startNewList', file: 'installed.json' })).toMatchObject({ ok: false })
     expect(readFileSync(file, 'utf8')).toBe(NEWER_INSTALLED)
 
-    // The second press moves the file.
+    // A double press comes before a person could have read what a new list costs: main answers it with nothing moved, and the first press is used up.
+    const twice = await page.evaluate(async () => {
+      const ask = async (body: object): Promise<unknown> => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', body)
+      return [await ask({ type: 'armNewList', file: 'installed.json' }), await ask({ type: 'startNewList', file: 'installed.json' })]
+    })
+    expect(twice).toEqual([{ ok: true }, expect.objectContaining({ ok: false, reason: 'failed' })])
+    expect(readFileSync(file, 'utf8')).toBe(NEWER_INSTALLED)
+
+    // The second press moves the file, once a person has had time to read.
     await line.getByRole('button', { name: /^Start with a new list…/ }).click()
-    await line.getByRole('button', { name: /^Start with a new list:/ }).click()
+    const confirm = line.getByRole('button', { name: /^Start with a new list:/ })
+    await confirm.waitFor()
+    await page.waitForTimeout(ARM_MIN_MS + 100)
+    await confirm.click()
     expect(await waitFor(async () => (await line.locator('.blocked-file-moved').count()) === 1)).toBe(true)
     const moved = await line.locator('.blocked-file-moved').textContent() ?? ''
     movedTo = /called (installed\.json\.set-aside-\S+)\. Quit/.exec(moved)?.[1] ?? ''
@@ -501,12 +518,44 @@ it('starts with a new list on a second press: the confirmation says what it cost
   const second = await launch({ reuseProfile: profile })
   try {
     const page = await openIntegrations(second.app, second.chrome, '/health')
-    expect(await page.locator('.blocked-file').count()).toBe(0)
+    expect(await page.locator('.health-card .blocked-file').count()).toBe(0)
     expect(await page.locator('.banner.error.blocked').isVisible()).toBe(false)
     expect(((await request(page, { type: 'list' })) as { blocked?: string }).blocked).toBeUndefined()
     expect(readFileSync(join(profile, 'integrations', movedTo), 'utf8')).toBe(NEWER_INSTALLED)
+    // The file set aside and its copy are listed, so they can be found and named back.
+    const listed = page.locator(`.set-aside .blocked-file[data-set-aside="${movedTo}"]`)
+    expect(await waitFor(async () => await listed.isVisible())).toBe(true)
+    expect(await listed.locator('code').first().textContent()).toBe(`integrations/${movedTo}`)
+    expect(await listed.textContent()).toContain('A copy of it stands beside it: installed.json.corrupt')
+    expect(await page.locator('.set-aside > p').first().textContent()).not.toContain('with a copy beside it')
+    expect(await listed.getByRole('button', { name: /^Show the file/ }).count()).toBe(1)
     expect(mainOutput(second.app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(second.app)
   }
 }, QA_TEST_TIMEOUT_MS * 3)
+
+it('offers no new list for a file Orivon cannot copy: it says to quit Orivon and move the file by hand, shows the file, and moves nothing', async () => {
+  const seedLarge = (dir: string): void => {
+    mkdirSync(join(dir, 'integrations'), { recursive: true })
+    writeFileSync(join(dir, 'integrations', 'installed.json'), ' '.repeat(8 * 1024 * 1024 + 1))
+  }
+  const item = blockedItem('installed.json', undefined, 'too-large')
+  const { app, chrome } = await launch({ seedProfile: seedLarge })
+  const profile = profileDirOf(app) ?? ''
+  try {
+    const page = await openIntegrations(app, chrome, '/health')
+    const line = page.locator('.blocked-file[data-file="installed.json"]')
+    expect(await waitFor(async () => await line.isVisible())).toBe(true)
+    expect(await line.locator('.blocked-file-by-hand').textContent()).toBe(item.byHand)
+    expect(item.byHand).toContain('larger than 8 MB')
+    expect(await line.getByRole('button').allTextContents()).toEqual(['Show the file'])
+    expect(await request(page, { type: 'armNewList', file: 'installed.json' })).toMatchObject({ ok: false })
+    expect(await request(page, { type: 'startNewList', file: 'installed.json' })).toMatchObject({ ok: false })
+    expect(existsSync(join(profile, 'integrations', 'installed.json'))).toBe(true)
+    expect(existsSync(join(profile, 'integrations', 'installed.json.corrupt'))).toBe(false)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
