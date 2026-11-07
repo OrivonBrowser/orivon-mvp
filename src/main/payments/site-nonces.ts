@@ -116,8 +116,9 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
     const txid = newestTxid(slot)
     if (holders.size >= MAX_OPEN && !holders.has(idOf(slot.key, slot.nonce))) holders.delete(holders.keys().next().value as string)
     holders.set(idOf(slot.key, slot.nonce), slot)
-    // Once every transaction placed at the nonce was sent, payments go on behind them: the hold only tracks them, so no leg behind is called stuck at a nonce the network has.
-    nonces.hold(slot.key, slot.nonce, until, { settled: slot.settled, ...txid === undefined ? {} : { txid }, ...slot.entries.every((entry) => entry.sent) ? { passive: true } : {} })
+    // Once a transaction placed at the nonce was sent, payments go on behind it: the hold only tracks the transactions there, so no leg behind is called stuck at a nonce the
+    // network has, and a speed-up that is still to be signed, or is signed late, does not stop the payments that go on.
+    nonces.hold(slot.key, slot.nonce, until, { settled: slot.settled, ...txid === undefined ? {} : { txid }, ...slot.entries.some((entry) => entry.sent) ? { passive: true } : {} })
   }
 
   /** Takes `entry` out of its slot, and lets the nonce go when it was the last one placed there; an earlier transaction at the nonce keeps it held. */
@@ -235,7 +236,13 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
         ahead,
         replaces,
         signed: (raw) => {
-          if (slot === undefined || entry === undefined || holders.get(idOf(slot.key, slot.nonce)) !== slot || !slot.entries.includes(entry)) return
+          if (slot === undefined || entry === undefined || holders.get(idOf(slot.key, slot.nonce)) !== slot) return
+          // A sheet that lapsed while a probe looked at the hold was dropped from the slot, and its transaction is signed all the same: it joins the slot again while the ledger
+          // still holds the nonce for it, or the bytes would be in a pool with nothing tracking them.
+          if (!slot.entries.includes(entry)) {
+            if (whose(slot) !== 'ours') return
+            slot.entries.push(entry)
+          }
           // A nonce the ledger no longer holds for the slot was let go or ran out with the transactions placed at it: only this one is held again.
           if (whose(slot) === 'none') slot.entries.splice(0, slot.entries.length, entry)
           entry.signed = true

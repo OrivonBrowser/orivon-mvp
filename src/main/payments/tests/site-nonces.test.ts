@@ -346,7 +346,7 @@ describe('a nonce the page names', () => {
     expect(w.ledger.heldAt(KEY, 7)).toBe(true)
   })
 
-  it('speeds up a transaction of its own that the node knows and no block has, without waiting for it, and says on the sheet that it replaces it', async () => {
+  it('speeds up a transaction of its own that the node knows and no block has, without waiting for it, says on the sheet that it replaces it, and lets the payments go on at the nonce after it', async () => {
     const w = await world(7)
     w.fixture.auto.answer = 'confirm'
     const first = await w.send() as Uint8Array
@@ -358,7 +358,8 @@ describe('a nonce the page names', () => {
     expect(w.ledger.heldAt(KEY, 7)).toBe(true)
     w.door.sent(ETH_ADDRESS_0, first, 'sent')
     expect(w.ledger.heldAt(KEY, 7)).toBe(true)
-    expect(await waits(w.payment())).toBe(true)
+    expect(await waits(w.payment())).toBe(false)
+    expect(await w.payment()).toBe(8)
   })
 
   it('is held while its sheet is open, and a payment begun meanwhile takes the next nonce once the send is told', async () => {
