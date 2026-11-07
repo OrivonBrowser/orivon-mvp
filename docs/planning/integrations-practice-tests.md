@@ -6698,3 +6698,30 @@ PT-FX-107-2  The Delete of a site that a row of installed.json holds lists the r
   Status:    open
 ````
 
+### FX-109b An owed forget of wallet connections, choices or load choices never takes what was made after it, and fits however many integrations it names
+
+````
+PT-FX-109b-1  Clear data with site settings, while the connections file cannot be read, says what was written down and not that it failed, on Windows and macOS
+  Added:     2026-11-07, FX-109b, branch wip/int-FX-109b
+  Check:     With wallet/connections.json in a form the browser cannot read, Clear data with Site settings and permissions ticked ends with a sentence that starts "Cleared." and says the wallet connections are written down to be cleared at the first start that can read their file, with no "Could not clear" in it; wallet/connections-owed.json holds one entry; and the browser started again with the readable file back has no site connected and no site's switch-off, and a connection made after the Clear data is still there.
+  Why here:  The unit tests feed the page's words from a result the test builds; only a real profile on each system shows that the Settings page draws the sentence under the button, that it stays after the page draws again, and that the owed file stands beside the real wallet folder.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; two sites A and B rated Level 4 by the first Web3 Score provider, each connected once with the automatic connection on and Sign switched off; the browser quit. Keep a copy of wallet/connections.json as readable.json, then replace the file by {"version": 2, "records": []}.
+  Steps:     1. Start the browser, open Settings, Privacy, tick only Site settings and permissions under Clear data, and press the button twice. 2. Read the sentence beside the button, and look in the wallet folder. 3. Quit, put readable.json back as wallet/connections.json, start the browser, open orivon://wallet at Connections. 4. Open A so that it asks for the Ethereum code, answer Allow and remember it, then quit and start the browser again.
+  Expected:  Step 2: the sentence reads "Cleared." and then that the wallet connections are written down to be cleared at the first start that can read their file, and says the addresses they were given are already forgotten; it has no "Could not clear"; the wallet folder holds connections-owed.json with one entry and no site name in the report's note. Step 3: neither A nor B is listed. Step 4: A is listed once, connected, and is still listed after the second start; connections-owed.json lists nothing.
+  Failure:   "Could not clear" with the wallet connections named, in step 2: the page still tells a forget that was written down as failed. A or B still listed in step 3: the owed forget was not made. A missing in step 4 after the restart: a forget kept past its first payment took a connection made after it.
+  Evidence:  A screenshot of the sentence in step 2 and of the Connections view in steps 3 and 4 on each system, and the wallet folder's listing after steps 2 and 4
+  Status:    open
+````
+
+````
+PT-FX-109b-2  A switch-off made while the list of written-down forgets cannot be read survives the start that reads it, on Windows and macOS
+  Added:     2026-11-07, FX-109b, branch wip/int-FX-109b
+  Check:     With a Delete of a site written down in wallet/connections-owed.json and the file replaced by a version the browser does not read at the next start, a switch-off the person makes at that start for a site the Delete named is still switched off after the start that reads the list again.
+  Why here:  The unit tests move a clock by hand; only a real profile shows the file of owed forgets being replaced between two real starts, the report naming the unreadable list, and the switch-off still there after a quit and a start.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; site A rated Level 4 by the first Web3 Score provider, connected once with the automatic connection on; the browser quit. Keep a copy of wallet/connections.json as readable.json, then replace the file by {"version": 2, "records": []}. Start the browser, delete A in Settings, Web3sites with the two presses, quit, keep a copy of wallet/connections-owed.json as owed.json, and put readable.json back as wallet/connections.json.
+  Steps:     1. Replace wallet/connections-owed.json by {"version": 2, "origins": []}. 2. Start the browser, open orivon://report and read the entries, open orivon://wallet at Connections, and switch Sign off for A. 3. Quit, put owed.json back as wallet/connections-owed.json, start the browser, and open orivon://wallet at Connections.
+  Expected:  Step 2: the report names the list of written-down forgets as one this version cannot read, with no site and no path; A is listed with its record from before the Delete, and Sign shows off after the switch. Step 3: A is still listed with Sign off, and connections-owed.json lists nothing.
+  Failure:   A not listed in step 3: the written-down Delete took the record with the switch-off made after it. No entry in the report in step 2: nobody can tell that the list was not read.
+  Evidence:  The report's entries after step 2 and the Connections view after step 3 on each system, and the wallet folder's listing after steps 2 and 3
+  Status:    open
+````

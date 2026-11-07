@@ -215,7 +215,7 @@ describe('clearing browsing data', () => {
     expect(siteSettings.resetAll).toHaveBeenCalledTimes(1)
   })
 
-  it('names the wallet connections, and writes the forget down, while the file that holds them could not be read', async () => {
+  it('names the wallet connections as written down to be forgotten later, not as failed, while the file that holds them could not be read', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'orivon-clear-connections-'))
     try {
       mkdirSync(join(dir, CONNECTIONS_FILE))
@@ -223,12 +223,41 @@ describe('clearing browsing data', () => {
       connections.connected('https://site.example', ['ETH_0_1'], 'level-4')
       const { deps } = setup()
       vi.spyOn(console, 'error').mockImplementation(() => {})
-      expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetCodeGrants: async () => {}, forgetWalletConnections: () => { connections.forgetAllSites() } })).toEqual({ ok: false, failed: ['walletConnections'] })
+      expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetCodeGrants: async () => {}, forgetWalletConnections: () => { connections.forgetAllSites() } })).toEqual({ ok: false, failed: [], owed: ['walletConnections'] })
       expect(connections.list()).toHaveLength(0)
       expect(readdirSync(dir)).toContain('connections-owed.json')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  it('names a step as owed, not failed, when it wrote what it was to forget down for later, and still clears the rest', async () => {
+    const { deps, siteSettings } = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const owed = Object.assign(new Error('written down'), { owed: true })
+    const forgetLoadChoices = vi.fn(() => { throw owed })
+    const forgetWalletConnections = vi.fn(() => { throw owed })
+
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetCodeGrants: async () => {}, forgetLoadChoices, forgetWalletConnections, walletConnectionsBlocked: () => true })).toEqual({ ok: false, failed: [], owed: ['loadChoices', 'walletConnections'] })
+
+    expect(siteSettings.resetAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('names a step that failed and a step that was written down in one result', async () => {
+    const { deps } = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const forgetKeptVersions = vi.fn(() => { throw new Error('locked') })
+    const forgetWalletConnections = vi.fn(() => { throw Object.assign(new Error('written down'), { owed: true }) })
+
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetCodeGrants: async () => {}, forgetKeptVersions, forgetWalletConnections })).toEqual({ ok: false, failed: ['keptVersions'], owed: ['walletConnections'] })
+  })
+
+  it('does not call an error owed unless it says so', async () => {
+    const { deps } = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const forgetWalletConnections = vi.fn(() => { throw Object.assign(new Error('locked'), { owed: 'yes' }) })
+
+    expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetCodeGrants: async () => {}, forgetWalletConnections })).toEqual({ ok: false, failed: ['walletConnections'] })
   })
 
   it('names the unread file of connections as the cause, not the wallet connections as such, when the wallet says it could not read it', async () => {

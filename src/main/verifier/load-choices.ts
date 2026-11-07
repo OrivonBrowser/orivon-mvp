@@ -17,8 +17,9 @@ import type { TableSource } from '../../protocols/resolution/load-order.js'
 import { HELD_TRANSPORTS } from '../../protocols/resolution/walk.js'
 import type { HeldTransport } from '../../protocols/resolution/walk.js'
 import type { HostLoadChoice, LoadChoice } from '../../protocols/verifier-host/protocol.js'
-import { ALL_SITES, createChoicesOwed } from '../integrations/choices-owed.js'
+import { ALL_SITES, ForgetOwed, createChoicesOwed, noteUnpaid } from '../integrations/choices-owed.js'
 import type { ChoicesOwed } from '../integrations/choices-owed.js'
+import type { OwedWords } from '../integrations/releases-owed.js'
 import { NO_KEPT, keepsName, scanKept, writtenMembers } from '../integrations/kept-list.js'
 import type { Kept, KeptLayout, KeptShape } from '../integrations/kept-list.js'
 import { addCounts, composeReplacing, countKept, fileText, keepsNamed, noteStore, prefixed, unreadMembersOf, valueOfMember, withExtras, withoutNamed, writtenElements } from '../integrations/kept-stores.js'
@@ -48,7 +49,7 @@ const ENTRY_KEYS: ReadonlySet<string> = new Set(['from', 'crossCheck', 'confirme
 const FILE_KEYS: ReadonlySet<string> = new Set(['version', SITES_KEY])
 const STORE = 'load-choices'
 const LOAD_CHOICES_FILE = 'load-choices.json'
-const OWED_FILE = 'load-choices-owed.json'
+const OWED_WORDS: OwedWords = { store: 'load-choices-owed', what: 'The forgets owed to the site load choices', file: 'load-choices-owed.json' }
 const WORDS = { area: STORE, what: 'The site load choices' } as const
 const GRANTS = 'confirmedGrants'
 
@@ -364,7 +365,7 @@ export class LoadChoicesStore {
 
   /** The forgets this store owes, kept beside its file and made at the first load that reads the file. */
   private owed (): ChoicesOwed {
-    this.debts ??= createChoicesOwed(this.filePath, { store: 'load-choices-owed', what: 'The forgets owed to the site load choices', file: OWED_FILE }, this.sink)
+    this.debts ??= createChoicesOwed(this.filePath, OWED_WORDS, this.sink)
     return this.debts
   }
 
@@ -372,7 +373,8 @@ export class LoadChoicesStore {
   private refuseWhileBlocked (entry: string): void {
     if (!this.blocked) return
     const written = this.owed().owe(entry)
-    throw new Error(`the file that keeps the site load choices cannot be changed safely, so this was ${written ? 'written down, and is made at the first start that can read the file' : 'not forgotten, and could not be written down either'}`)
+    const why = `the file that keeps the site load choices cannot be changed safely, so this was ${written ? 'written down, and is made at the first start that can read the file' : 'not forgotten, and could not be written down either'}`
+    throw written ? new ForgetOwed(why) : new Error(why)
   }
 
   /** The store starts empty (no file, or bytes that are not JSON, copied): what the forgets owed were to take out is not there, and a choice made from now on is not theirs to take back. */
@@ -385,7 +387,7 @@ export class LoadChoicesStore {
   /** Makes the forgets written down while the file could not be read, and writes the file at once, since a forget is owed until the file holds it. */
   private payOwed (): void {
     if (this.filePath === null) return
-    this.owed().pay((entry) => {
+    noteUnpaid(this.owed().pay((entry) => {
       if (entry === ALL_SITES) {
         this.forgetAll()
       } else {
@@ -393,7 +395,14 @@ export class LoadChoicesStore {
         this.forgetConfirmedGrants(entry)
       }
       this.writeNow()
-    })
+    }), OWED_WORDS)
+  }
+
+  /** Why a choice for the site is not taken while a forget of its choices is not finished (`ChoicesOwed.unfinished`), or undefined when none is. */
+  private unfinishedFor (origin: string): string | undefined {
+    const why = this.filePath === null ? undefined : this.owed().unfinished((entry) => entry === ALL_SITES || entry === origin, () => { this.payOwed() })
+    if (why === undefined) return undefined
+    return `${why === 'owed' ? 'A Delete or Clear data of the choices for this site could not be finished' : 'The list of forgets this store still owes could not be read'}, so this choice was not kept.`
   }
 
   /** Why a choice for the site is not taken, in words the person reads, or undefined when it is: the file is left as it is, or it holds an entry for the site that this build cannot read and a new choice would replace. */
@@ -401,7 +410,7 @@ export class LoadChoicesStore {
     this.load()
     if (this.blocked) return 'The file that keeps these choices cannot be changed safely, so this choice was not kept.'
     if (keepsName(this.layout, origin)) return 'The file that keeps these choices holds an entry for this site that this version of Orivon cannot read, so this choice was not kept.'
-    return undefined
+    return this.unfinishedFor(origin)
   }
 
   /** Whether a choice for the site is not taken; says so in the log. */
