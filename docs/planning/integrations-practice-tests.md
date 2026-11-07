@@ -7389,3 +7389,17 @@ PT-IXF-22b-2  An extension's name in its permission question shows blank-drawing
   Evidence:  A screenshot of the question at step 2 on each system
   Status:    open
 ````
+### LP-07 A reload under the loading screen keeps the load's steps
+
+````
+PT-LP-07-1  A site that asks a question while it loads keeps the steps on the loading screen when the page reloads after the answer, on Windows and macOS
+  Added:     2026-11-07, LP-07, branch wip/int-LP-07
+  Check:     That a protocol page whose loading screen already lists the load's steps (the stages, the step being done, its time) keeps listing them when the tab is reloaded under it, as it is after the person answers a question a site asked while it loaded, and that the plain screen (a title, an address and a sliding bar) is not drawn again in between, for a site opened for the first time and for one the browser loaded before.
+  Why here:  The end-to-end spec reloads the tab itself from a script; only a real site on a real connection shows the question and the answer that cause the reload, how long the document of the reloaded page takes to reach the browser's verifier, and whether any plain frame is seen by a person.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable. A Web3site on IPFS or Swarm that asks the person to grant it something (a first visit question, or the question of a site held back from a source that is not checked) and whose load lasts ten seconds or more (many files, or a slow connection). The same site opened a second time after the first load finished.
+  Steps:     1. Open the site and wait until the loading screen shows the stage marks and a step with its time. 2. Answer the question the site asks with Allow while the screen is still up. 3. Watch the screen until the page shows. 4. Open another page, then open the site again, wait for the stage marks, and repeat steps 2 and 3.
+  Expected:  Steps 2 and 3: the stage marks and the step stay on screen the whole time, the time of the step keeps counting or starts again from the reloaded load, and the screen goes when the page is ready. Step 4: the same.
+  Failure:   The screen going back to a title, an address and a sliding bar after the answer, for a moment or until the page shows: the reload was taken as a new load with no steps. Steps of an earlier visit shown for the second open before any load of it reports: the earlier load was taken as the current one.
+  Evidence:  A screen recording of steps 1 to 3 on each system, and a screenshot of the screen one second after the answer
+  Status:    open
+````
