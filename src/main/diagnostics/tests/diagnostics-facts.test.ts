@@ -12,7 +12,7 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'loads', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges', 'promptApi'])
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -62,6 +62,19 @@ describe('buildDiagnostics', () => {
     const wider = { switchOn: false, inUse: null, panelOpen: false, lastEnd: { by: 'switch-off' as const, calls: 0, secondsAgo: 5, asked: 'what is my balance?' }, conversation: ['hello'] }
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: wider } })
     expect(report.browser.aiAgent).toEqual({ switchOn: false, inUse: null, panelOpen: false, lastEnd: { by: 'switch-off', calls: 0, secondsAgo: 5 } })
+  })
+
+  it('states how the questions about an agent ended as counts by section, and leaves out what a reader added', () => {
+    const none = { accepted: {}, declined: {}, closed: {} }
+    const asks = {
+      plan: { accepted: { write: 2, 'ipfs add note.txt': 1 }, declined: { write: 1 }, closed: {} },
+      confirm: { accepted: { write: 2, payments: 0 }, declined: { write: 1, account: 1 }, closed: { write: Number.NaN }, said: 'keep my notes' }
+    }
+    const reading = { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: null, asks }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
+    expect(report.browser.aiAgent.asks).toEqual({ plan: { accepted: { write: 2 }, declined: { write: 1 }, closed: {} }, confirm: { accepted: { write: 2 }, declined: { write: 1, account: 1 }, closed: {} } })
+    expect(JSON.stringify(report.browser.aiAgent)).not.toMatch(/note\.txt|keep my notes/)
+    expect(buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...reading, asks: { plan: none, confirm: none } } } }).browser.aiAgent.asks).toEqual({ plan: none, confirm: none })
   })
 
   it('states how the built-in agent\'s tasks ended as counts, field by field, and nothing a reader knows beyond them', () => {

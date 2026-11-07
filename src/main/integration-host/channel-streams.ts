@@ -113,8 +113,11 @@ export interface OutboundStreamsOptions {
   readonly strike: (reason: string) => void
   /** Aborts when the host is gone. */
   readonly closing: AbortSignal
-  /** Refuses what the integration may not ask (throws the refusal) and builds the call, taking its place among those in flight. */
-  readonly prepare: (message: Extract<FromIntegration, { type: 'call-code' }>) => PreparedStream
+  /**
+   * Refuses what the integration may not ask (throws the refusal) and builds the call, taking its place among those in flight. It may wait for
+   * the person, so it is handed a signal that fires when the stream is cancelled or cut off meanwhile.
+   */
+  readonly prepare: (message: Extract<FromIntegration, { type: 'call-code' }>, stop: AbortSignal) => PreparedStream | Promise<PreparedStream>
   /** The stream `id` is over, whichever way: the channel frees the id. */
   readonly ended: (id: number) => void
 }
@@ -169,7 +172,7 @@ export function createOutboundStreams (deps: OutboundStreamsOptions): OutboundSt
     }
     // Started on a later turn, so `opening` and `limit` exist by the time anything below can end the stream.
     const opening = Promise.resolve().then(async (): Promise<RoutedStream> => {
-      const prepared = deps.prepare(message)
+      const prepared = await deps.prepare(message, stop.signal)
       authorization = prepared.authorization
       const granted = prepared.authorization
       // A grant taken back frees the place at once and ends the stream `denied`; the integration is told at its next read.

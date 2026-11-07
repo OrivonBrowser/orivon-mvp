@@ -90,6 +90,7 @@
     { "prefix": "src/main/diagnostics", "run": ["shell-pages", "tabs", "window"] },
     { "prefix": "src/main/info", "run": ["shell-pages"] },
     { "prefix": "src/main/dashboard", "run": ["integrations", "shell-pages"] },
+    { "prefix": "src/main/agent-floor", "run": ["@core", "integrations", "qa"] },
     { "prefix": "src/main/agent-panel", "run": ["integrations", "library", "qa"] },
     { "prefix": "src/main/builtin-agent", "run": ["@core", "integrations"] },
     { "prefix": "src/main/integration-host", "run": ["@core", "integrations"] },

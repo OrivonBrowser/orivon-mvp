@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Principal } from '../../../broker/policy/principal.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
@@ -9,6 +9,9 @@ import type { SubsystemContext } from '../../registry.js'
 import { createHostedProviders, hostedChannelsOf } from '../hosted-providers.js'
 import { setTabTunnelSource } from '../../route/tab-tunnel.js'
 import { createStandardsService } from '../standards-service.js'
+import { seatAgentAsks } from '../../agent-floor/seat.js'
+import type { AgentAsks } from '../../agent-floor/gate.js'
+import { agentSwitchChanged, seatAgentSwitch } from '../../integrations/agent-switch.js'
 
 const READ = 'ETH_NET_0_1_READONLY'
 const PRINCIPAL = integrationPrincipal(ORIGIN, 'mine') ?? ''
@@ -272,5 +275,57 @@ describe('a call the tunnel of its party cannot carry', () => {
     expect(await asked(routes, { caller: SHOP }, 'resolver')).toEqual({ reached: false, outcome: 'unavailable' })
     expect(await asked({ profiles: { [SHOP]: 'nym' }, kinds: { [ORIGIN]: 'nym' } }, { caller: SHOP }, 'resolver')).toEqual({ reached: true, outcome: 'answered' })
     expect(await asked(routes, { caller: SHOP }, 'plain-resolver')).toEqual({ reached: true, outcome: 'answered' })
+  })
+})
+
+describe('the channel of an AI agent\'s host', () => {
+  const agent = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html', panel: 'panel.html', uses: [{ code: 'IPFS_0_1', why: 'Keeps a note.' }] } as const
+  const AGENT = integrationPrincipal(ORIGIN, 'helper') ?? ''
+  const PLAN = [{ code: 'IPFS_0_1', fn: 'add', why: 'Keep the note' }]
+  const answersOf = (sent: readonly unknown[]): unknown[] => sent.filter((message) => (message as { type?: unknown }).type === 'answer')
+
+  afterEach(() => {
+    seatAgentAsks(undefined)
+    seatAgentSwitch({ get: () => false, set: () => {} })
+    agentSwitchChanged()
+  })
+
+  function agentRig (answer: 'go' | 'not-now') {
+    const cards: unknown[] = []
+    const asks: AgentAsks = { planCard: async (card) => { cards.push(card); return answer }, confirm: async () => 'confirm' }
+    seatAgentAsks(asks)
+    seatAgentSwitch({ get: () => true, set: () => {} })
+    const made = setup({ ownerOfPort: AGENT as Principal })
+    expect(made.service.install(installed(agent, 'ai-agent')).ok).toBe(true)
+    made.observers[0]?.(AGENT as Principal, made.doc.adapter)
+    return { ...made, cards }
+  }
+
+  it('draws the plan card for a plan the agent declares, from the registry\'s record of what it is, and answers when the person goes ahead', async () => {
+    const { doc, cards } = agentRig('go')
+    doc.deliver({ type: 'plan', id: 1, steps: PLAN })
+    await vi.waitFor(() => { expect(answersOf(doc.sent)).toHaveLength(1) })
+    expect(answersOf(doc.sent)).toEqual([{ type: 'answer', id: 1, ok: true, value: undefined }])
+    expect(cards).toHaveLength(1)
+    expect(cards[0]).toMatchObject({ agent: 'Helper', changed: false })
+  })
+
+  it('answers denied to a plan the person does not accept', async () => {
+    const { doc } = agentRig('not-now')
+    doc.deliver({ type: 'plan', id: 1, steps: PLAN })
+    await vi.waitFor(() => { expect(answersOf(doc.sent)).toHaveLength(1) })
+    expect(answersOf(doc.sent)).toEqual([{ type: 'answer', id: 1, ok: false, code: 'denied' }])
+  })
+
+  it('refuses a plan from a host whose row is no agent\'s, whatever it says of itself, and asks the person nothing', async () => {
+    const cards: unknown[] = []
+    seatAgentAsks({ planCard: async (card) => { cards.push(card); return 'go' }, confirm: async () => 'confirm' })
+    const { doc, observers, log } = setup()
+    observers[0]?.(PRINCIPAL, doc.adapter)
+    doc.deliver({ type: 'plan', id: 1, steps: [{ code: READ, fn: 'chainId', why: 'x' }] })
+    await vi.waitFor(() => { expect(answersOf(doc.sent)).toHaveLength(1) })
+    expect(answersOf(doc.sent)).toEqual([{ type: 'answer', id: 1, ok: false, code: 'denied' }])
+    expect(cards).toEqual([])
+    expect(log.some((line) => line.includes('not an AI agent'))).toBe(true)
   })
 })

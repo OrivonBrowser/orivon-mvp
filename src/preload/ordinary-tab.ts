@@ -8,6 +8,7 @@ import { exposeEthereum } from './expose-ethereum.js'
 import { exposeNostr } from './expose-nostr.js'
 import { exposeBitcoinProvider } from './expose-bitcoin.js'
 import { exposeWebln } from './expose-webln.js'
+import { exposeLanguageModel } from './expose-language-model.js'
 import { installEmbedEventRelay } from './embed-event-relay.js'
 import { installFormWatch } from './form-watch.js'
 import { installManifestHintWatcher } from './manifest-hint.js'
@@ -68,6 +69,8 @@ export function exposeOrdinaryTabSurface (): void {
   exposeBitcoinProvider()
   // `window.webln`, whose one working method pays an invoice through the payment sheet (surface/webln.ts). Same order rule as the provider above.
   exposeWebln()
+  // `LanguageModel`, the web's Prompt API over the person's models (surface/language-model.ts): a Web3site's tab only, under the same order rule.
+  exposeLanguageModel()
   // ADR-0017: routes this tab's own fetch(), XMLHttpRequest and
   // EventSource through orivon.net for a registered app's granted hosts.
   // Must run AFTER exposeOrivon() -- it depends on window.orivon already

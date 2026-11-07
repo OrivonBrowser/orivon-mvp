@@ -14,6 +14,7 @@ import { IS_TEST_BUILD, ingestBaseUrl, modeInputsFromEnv, testOverrides } from '
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { BUILD_COMMIT } from './build-commit.js'
 import { agentReading, refreshAgentReading } from './agent-hook.js'
+import { promptApiReading } from './prompt-api-hook.js'
 import { buildDiagnostics, reportedOwnServers, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
 import { appSocketReadings, budgetChangeReadings, meteredReadings } from './metered-readings.js'
 import type { DiagnosticsFacts } from './diagnostics-facts.js'
@@ -124,7 +125,8 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       settings: reportedSettings((key) => services.settings.get(key)),
       ownServers: reportedOwnServers((key) => services.settings.get(key)),
       logReads: logReadReading(),
-      nameChanges: nameChangeReading()
+      nameChanges: nameChangeReading(),
+      promptApi: promptApiReading()
     },
     networks: networkReadings(),
     integrationScores: integrationScoreReadings(),

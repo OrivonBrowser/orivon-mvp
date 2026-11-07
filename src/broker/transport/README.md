@@ -104,6 +104,8 @@ on `use.cancel`, when the outer bound passes, and when the call's group stops be
 `closed` or `denied` then even if the router ignores
 its signal, so an in-flight slot (16 per code) is never held by a router that never answers.
 
+**`ask: false` answers from what the site holds.** A `use.request` that carries `ask: false` (the only value the validator takes) opens no question and records nothing: it is answered with the handles of the codes when the site already holds the groups it names and no held-again question is due, and with `null` for every code otherwise, whether the code was never asked, was declined or has no provider. `LanguageModel.availability()` uses it to learn whether the grant is held without ever asking.
+
 **No provider is consulted before the person answers.** `use.request` plans without a provider, asks once for every code
 that needs it (one `askCodeGrant` call for the whole request), records the answer, and only then asks the router whether a
 code has a provider. A code with no handle for any reason (nobody defines it, nobody provides it, or it was declined earlier

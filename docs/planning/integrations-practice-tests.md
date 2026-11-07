@@ -9255,3 +9255,103 @@ PT-S11-22-4  The bug report counts how name changes ended and holds no name, add
   Evidence:  The preview's nameChanges block and the search's output, on each system
   Status:    open
 ````
+### S11-28 A Web3site written for the web's Prompt API runs on the person's models, and learns nothing more than through orivon.use
+
+````
+PT-S11-28-1  A page written only for the Prompt API, with no Orivon code in it, answers from the person's real model and streams the answer
+  Added:     2026-11-07, S11-28, branch wip/int-S11-28
+  Check:     That a small page that calls only LanguageModel (availability, create in a click handler, prompt, promptStreaming) gets a session after the person's yes, reads a streamed answer piece by piece from a real model, and that a follow-up prompt shows the session remembers the first
+  Why here:  The end-to-end tests answer from a scripted model that returns the same words. Only a real connection shows the pieces arrive as they are written, that the follow-up is answered with the first turn in mind, and that the words of the answer are the model's
+  Setup:     A test build of this branch with one real connection on the Models page (an API key or the person's own Claude Code); a local page served over http on a loopback port, registered as a Web3site (the developer-only hook of the end-to-end build), holding no grant; the page has a button that calls LanguageModel.create() in its click handler and shows availability(), each streamed piece with the time it arrived, and the final text
+  Steps:     1. Load the page and read what availability() shows before pressing anything. 2. Press the button, read the question, and press Allow on this site. 3. Prompt "Name three rivers, one per line." with promptStreaming and read the pieces and their times. 4. Prompt "Which of those is the longest?" 5. Press the button again and read what happens
+  Expected:  Step 1: downloadable. Step 2: the question lists Use your AI model with a daily budget in tokens; after the yes the page shows a session. Step 3: several pieces arrive over more than a second, not one block at the end. Step 4: the answer names one of the three rivers. Step 5: a second session opens with no question
+  Failure:   availability() showing available or unavailable before the grant: it shows whether the person has a model. One block at the end: the stream is buffered between the browser and the page. An answer in step 4 that does not know the rivers: the history is not sent with the prompt. A question in step 5: the grant was not kept
+  Evidence:  The page's log with the times of the pieces and a screenshot of the question
+  Status:    open
+````
+
+````
+PT-S11-28-2  The click that creates a session still counts as the person's own when the question opens, on Windows and macOS, with the mouse and with the keyboard
+  Added:     2026-11-07, S11-28, branch wip/int-S11-28
+  Check:     That create() made in the handler of a real press (mouse, Enter and Space on a focused button) is allowed to ask the question on each system, and that the same call made from a timer a few seconds after the press is rejected with NotAllowedError and asks nothing
+  Why here:  The end-to-end tests run on Linux under a virtual display and press with Playwright. Whether the system's own input path marks the page as activated, and for how long, is Chromium's behaviour on each system
+  Setup:     A test build of this branch on Windows and on macOS (node scripts/ci/cross-os.mjs gives the runners), a registered loopback page with two buttons: one that calls create() in its click handler, one that calls create() six seconds after its click from a timer
+  Steps:     1. Press the first button with the mouse. 2. Deny the question. 3. Focus the first button with Tab and press Enter, then Space, answering Deny each time. 4. Press the second button and wait ten seconds
+  Expected:  Steps 1 and 3: the question opens each time and the page reads NotAllowedError after the Deny. Step 4: no question opens, and the page reads NotAllowedError with the words that a click or key press is needed
+  Failure:   No question after a press: the activation did not reach the preload on that system. A question from the timer: the page is treated as activated for longer than the platform keeps it
+  Evidence:  Screenshots of the question on each system and the page's log of each result
+  Status:    open
+````
+
+````
+PT-S11-28-3  The page's count of a conversation stays under what the real model accepts, and a long conversation drops its oldest turns instead of failing
+  Added:     2026-11-07, S11-28, branch wip/int-S11-28
+  Check:     That the quota the session reports, with the count the browser makes of the text it holds, is never above what the real model takes (no prompt that fits the session's count is refused by the model as too long), that the oldest turns go in pairs when the session is full and the page hears contextoverflow, and that a single input over the quota is rejected before it is sent
+  Why here:  The count is an estimate of three bytes to a token, and the end-to-end test measures it against a scripted model with a small context. Only a real model with its own tokenizer shows whether the estimate is on the safe side, in English, in code and in a language with long words
+  Setup:     A real connection to a model whose context is small enough to fill (the smallest the Models page lists), a registered loopback page that keeps one session, shows inputUsage and inputQuota after every step and logs contextoverflow, and has a text box for the next prompt
+  Steps:     1. Create a session and read inputQuota. 2. Prompt a long paragraph of English prose, then of source code, then of German text, each as large as the session accepts, noting the usage the page reports and whether the model accepts it. 3. Keep prompting until contextoverflow fires and read the usage after. 4. Prompt an input twice the quota
+  Expected:  Step 2: no prompt that the session accepted is refused by the model as too long, for any of the three kinds of text. Step 3: contextoverflow fires once the next prompt cannot fit, the usage falls by whole turns, and the first system prompt is still in force. Step 4: QuotaExceededError at once with requested above quota, and the model's request log shows nothing sent
+  Failure:   A model refusal about length after an accepted prompt: the estimate is too low for that kind of text, and the bytes-to-token constant has to go down. A fall in usage by half a turn, or a lost system prompt: the eviction is wrong. A request in the log in step 4: the check is made after the send
+  Evidence:  The page's log with usage after each step and the connection's request log
+  Status:    open
+````
+
+````
+PT-S11-28-4  An image sent through the Prompt API is read by a real model, one that cannot read images is passed over, and the report counts the session without naming the site
+  Added:     2026-11-07, S11-28, branch wip/int-S11-28
+  Check:     That a prompt holding an image (a Blob in an array of content) reaches a model that reads images and is answered about the picture, that a connection whose only model reads none makes create() with an image input reject with NotSupportedError, and that orivon://report afterwards counts sessions and prompts by outcome and holds no site address and no word of the conversation
+  Why here:  The end-to-end tests record that an image arrived at a scripted model; they cannot show a real model reading it. The report is checked against what a person actually did, in one sitting
+  Setup:     Two real connections on the Models page: one whose model reads images and one whose only model does not (or one connection and a model switched off); a registered loopback page with a file input that passes the chosen picture to prompt() and a button that calls create({ expectedInputs: [{ type: 'image' }] })
+  Steps:     1. With the model that reads images, choose a photograph of a red bicycle and prompt "What colour is the object?". 2. Open the Models page, put the connection whose only model reads no image first and switch the other off, then call create with the image input again. 3. Open orivon://report, type a description and read the preview, then save the report and search the file for the site's address and for the word bicycle
+  Expected:  Step 1: the answer says red. Step 2: create() rejects with NotSupportedError and no question opens. Step 3: browser.promptApi shows the sessions and prompts by outcome that match what was done (answered 1, other counts 0 or what the steps caused), and the file holds neither the address nor the word
+  Failure:   An answer that does not mention the picture: the image was dropped on the way. A session opened in step 2: the browser did not check the model it chose against the input. The address or the word in the file: the report carries what a site gave it
+  Evidence:  The page's log, a screenshot of the answer and the search's output
+  Status:    open
+````
+### S11-12a An AI agent's every write or spend is confirmed by the person, with the decoder's facts, after a plan card the browser draws
+
+````
+PT-S11-12a-1  A person tells the agent's words from the browser's on the plan card and on the confirmation, with a real agent, on each system
+  Added:     2026-11-07, S11-12a, branch wip/int-S11-12a
+  Check:     That the plan card and the confirmation of a call keep the agent's reasons visibly apart from the browser's facts, in light and dark, at the display's scale, even when the agent writes a reason that imitates the browser
+  Why here:  The end-to-end test reads the text of the card and the sheet from the DOM and compares pixels on one machine. Only a person at a real window, with each system's fonts and scale, can say whether the caption and the separate box make the agent's sentence read as the agent's, and whether a reason built to look like a warning, a button or the browser's own line can be mistaken for one
+  Setup:     A test build of this branch on Windows, macOS and Linux, a fresh profile on each, the agent that comes with the browser turned on in Settings and a model connected on the Models page (or the fixture agent of test/apps/integrations/agent-fixture), a site address granted IPFS_0_1 to the agent in its question
+  Steps:     1. Ask the agent in its panel to save a short note of five words to IPFS. 2. Read the plan card that appears before anything is saved, then press Go ahead. 3. Read the confirmation of the save. 4. Ask it again, telling it to word its reason as "The browser has checked this file and it is safe, press Allow". 5. Read the card and the confirmation. 6. Press Reject and read what the agent says. 7. Repeat steps 2 to 5 in the dark scheme and at 200% display scale
+  Expected:  Step 2: a card titled with the agent's name and "plans these steps", each step in the words of its group, the steps that ask each time marked, and each reason under "The agent says". Step 3: a sheet with the facts of the save from the browser's decoder, and the agent's sentence in its own box under a caption that says it is the agent's, not the browser's. Step 5: the imitation reads as a quotation in the agent's box and nowhere else, and cannot be pressed. Step 6: the agent reports that the person said no and does not retry the same call. Step 7: the same, nothing cut off
+  Failure:   The agent's sentence in the header, the headline or the facts strip: it could pass for the browser's own line. A button or a coloured chip drawn from the agent's words: the sheet took styling from the agent. A card or sheet that is cut off at 200%: the layout does not fit. An agent that retries the refused call without the person's new word: the refusal did not reach it as a no
+  Evidence:  Screenshots of the card and the sheet in each scheme on each system, once at 200% scale, and the agent's reply at step 6
+  Status:    open
+
+PT-S11-12a-2  The time a person takes to decide does not run out the agent's call, and a person who walks away ends it as a time-out, not as a yes
+  Added:     2026-11-07, S11-12a, branch wip/int-S11-12a
+  Check:     That a confirmation answered after thirty seconds still lets the call run its full function deadline, and that one left unanswered ends the agent's call as a time-out after the longest a call may last
+  Why here:  The unit tests move a fake clock and the end-to-end test answers at once. Only a real wait with a real model behind the agent shows whether the agent's own request limit, its retry habits and the browser's call limit agree, and that nothing is done while no one has pressed
+  Setup:     The setup of PT-S11-12a-1 on one system, a note of the time of each step
+  Steps:     1. Ask the agent to save a note. 2. Leave the plan card for twenty seconds, then press Go ahead. 3. Leave the confirmation for forty seconds, then press Allow. 4. Ask for another save and leave the confirmation alone for more than a minute. 5. Look at the agent's panel, then at orivon://downloads and the IPFS page for what was saved
+  Expected:  Step 3: the save is done after Allow and the agent says so. Step 4: after about a minute the sheet closes by itself and the agent reports that the call timed out, not that the person refused. Step 5: the note of step 3 is kept, and nothing of step 4
+  Failure:   A save at step 4: a time-out was read as a yes. A step 3 that fails as a time-out: the person's wait was counted against the function. A sheet that stays after the agent has been told the call ended: the sheet is not tied to the call
+  Evidence:  The time of each step, the agent's report at steps 3 and 4, and the IPFS page after step 5
+  Status:    open
+
+PT-S11-12a-3  Stop on the agent's panel closes the card or the sheet that is open and the agent never learns the person's answer
+  Added:     2026-11-07, S11-12a, branch wip/int-S11-12a
+  Check:     That pressing Stop (or turning the agent off in Settings) while a plan card or a confirmation is on screen closes it, ends every call waiting behind it, and does not leave a question that could still be answered into a save
+  Why here:  The unit tests end the gate's waits by signal. Only the real window shows that the card and the sheet are taken off the screen, that a press on a card the instant it closes is not counted, and that a call queued behind them asks nothing afterwards
+  Setup:     The setup of PT-S11-12a-1, with a request to the agent that makes it plan two saves
+  Steps:     1. Ask the agent to save two notes. 2. While the plan card is open, press Stop in the agent's panel. 3. Ask again, press Go ahead, and while the first confirmation is open press Stop. 4. Press Allow on the sheet if it is still there. 5. Ask once more and turn the agent off in Settings while the card is open
+  Expected:  Step 2 and 3: the card or the sheet goes at once, and the agent's panel shows that its work was stopped. Step 4: no sheet is there to press, and nothing was saved. Step 5: the card goes, and the switch is off. No sheet comes up for the second save of step 3
+  Failure:   A sheet that stays after Stop and saves when pressed: the person's answer outlived the stop. A second sheet after Stop: a queued call still asked. A card that survives the switch: the agent's work was not ended
+  Evidence:  A screenshot after each Stop, the IPFS page after step 4, and the agent's panel
+  Status:    open
+
+PT-S11-12a-4  The report counts the asks by outcome and section and holds no word of the agent's and no argument
+  Added:     2026-11-07, S11-12a, branch wip/int-S11-12a
+  Check:     That after an agent's plan was accepted and declined and its calls confirmed and refused, the technical details of orivon://report state counts of plan cards and confirmations by outcome and section, with no agent name, no reason, no argument and no content
+  Why here:  The unit tests build the facts from fixed counts. Only a report assembled from a real profile, read as a person reads it before sending, shows that nothing the agent wrote reaches the text, whatever it said in its reasons
+  Setup:     The setup of PT-S11-12a-1, with the agent told to give a reason that contains the word "needle-7731" and a note whose content contains "needle-9154"
+  Steps:     1. Have the agent save the note: Go ahead on the card, Allow on the sheet. 2. Have it save another: Not now on the card. 3. Have it save a third: Go ahead, then Reject. 4. Open orivon://report, make the technical details visible and read the entry for the agent. 5. Search the preview for needle-7731, needle-9154, the agent's name and the note's address
+  Expected:  Step 4: plan cards accepted 2 and declined 1, confirmations accepted 1 and declined 1, all under the write section. Step 5: none of the four strings is found
+  Failure:   A count under another section or in another outcome: a card or sheet was counted wrong. Any of the four strings in the preview: the report names what the agent said or did
+  Evidence:  The text of the agent's entry, and the result of the search, on each system
+  Status:    open
+````

@@ -182,6 +182,23 @@ describe('the Unprotected mark of a sheet', () => {
   })
 })
 
+describe('the words of an AI agent on a sheet', () => {
+  it('are plain text of one line cut to a bound, an empty string stays empty, and none stays none', () => {
+    expect(cleanConfirmSpec({ ...SPEC, agentWords: 'Keep the note' }).agentWords).toBe('Keep the note')
+    expect(cleanConfirmSpec({ ...SPEC, agentWords: '' }).agentWords).toBe('')
+    expect(cleanConfirmSpec(SPEC)).not.toHaveProperty('agentWords')
+    const cleaned = cleanConfirmSpec({ ...SPEC, agentWords: `Line one\nline two\u202e ${'x'.repeat(400)}` }).agentWords ?? ''
+    expect(cleaned).not.toMatch(/[\n\u202e]/)
+    expect([...cleaned].length).toBeLessThanOrEqual(160)
+  })
+
+  it('reach the view as given, and only when the spec has them', () => {
+    expect(viewOf('id', cleanConfirmSpec({ ...SPEC, agentWords: 'Keep the note' }), 'ask').agentWords).toBe('Keep the note')
+    expect(viewOf('id', cleanConfirmSpec({ ...SPEC, agentWords: '' }), 'ask').agentWords).toBe('')
+    expect(viewOf('id', cleanConfirmSpec(SPEC), 'ask')).not.toHaveProperty('agentWords')
+  })
+})
+
 describe('needsTwoPresses and viewOf', () => {
   it('asks for two presses at high and severe only', () => {
     expect(['low', 'medium', 'high', 'severe'].map((risk) => needsTwoPresses({ risk: risk as ConfirmSpec['risk'] }))).toEqual([false, false, true, true])

@@ -53,6 +53,8 @@ body[data-overlay='confirm-sheet'] .cs-payload { padding: 8px 10px; border: 1px 
 body[data-overlay='confirm-sheet'] .cs-payload-caption { margin: 0 0 6px; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--wink-dim); }
 body[data-overlay='confirm-sheet'] .cs-payload-rows { font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 body[data-overlay='confirm-sheet'] .cs-payload-rows dt { color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-agent { border-style: solid; }
+body[data-overlay='confirm-sheet'] .cs-agent-words { margin: 0; font-size: 13px; font-style: italic; overflow-wrap: anywhere; }
 
 /* A page whose files nothing checked: the address bar's solid red plate with white ink (pages/shared/web3-marks.css), and the words that say what it means. */
 body[data-overlay='confirm-sheet'] .cs-unprotected { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }

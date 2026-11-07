@@ -69,7 +69,7 @@ export function isConfirmView (value: unknown): value is ConfirmView {
     typeof value['riskWord'] === 'string' && isBody(value['body']) && typeof value['confirmLabel'] === 'string' && typeof value['doublePress'] === 'boolean' &&
     typeof value['guardMs'] === 'number' && typeof value['doublePressMs'] === 'number' && typeof value['minSecondPressMs'] === 'number' &&
     PHASES.includes(value['phase']) && optionalString(value['failure']) && optionalString(value['step']) && (value['panel'] === undefined || isPanelFrame(value['panel'])) && (value['room'] === undefined || isRoom(value['room'])) && (value['setup'] === undefined || value['setup'] === true) &&
-    (value['unprotected'] === undefined || value['unprotected'] === true)
+    (value['unprotected'] === undefined || value['unprotected'] === true) && optionalString(value['agentWords'])
 }
 
 /** The line under the red Unprotected mark of a sheet whose asker's files nothing checked. */
@@ -78,6 +78,10 @@ export const UNPROTECTED_LINE = 'This page\'s files came over plain HTTP from a 
 /** The line over an Account's panel, so the person knows whose words they are reading. The origin is the part the browser vouches for. */
 export const shownByParts = (name: string, origin: string): { readonly name: string, readonly origin: string } => ({ name: `Shown by ${name}`, origin: `(${origin})` })
 export const shownByText = (name: string, origin: string): string => { const parts = shownByParts(name, origin); return `${parts.name} ${parts.origin}` }
+
+/** The caption of the box that holds an AI agent's reason for a call, and the line when it gave none. */
+export const AGENT_CAPTION = 'The AI agent says (its words, not the browser\'s)'
+export const AGENT_NO_REASON = 'The agent gave no reason.'
 
 /** The words of the operation's score: `Operation L3 (Attila)`, `Operation L3`, `Operation not rated`. */
 export function operationScoreText (score: ConfirmView['operationScore']): string {

@@ -40,6 +40,42 @@ function stand (bridge: HostBridge = fakeBridge(), install: typeof installHostAp
 
 const thrown = (run: () => unknown): unknown => { try { run() } catch (error) { return error } return undefined }
 
+describe('agent in the main world', () => {
+  const step = { code: 'IPFS_0_1', fn: 'add', why: 'Keep the note' }
+  const withPlan = (plan: NonNullable<HostBridge['plan']>): HostBridge => ({ ...fakeBridge(), plan })
+
+  it('stands only when the bridge has the plan member, frozen, beside provide, use and version', () => {
+    const { api } = stand(withPlan(async () => {}))
+    expect(Object.keys(api).sort()).toEqual(['agent', 'provide', 'use', 'version'])
+    const agent = (api as unknown as { agent: Record<string, unknown> }).agent
+    expect(Object.keys(agent)).toEqual(['plan'])
+    expect(Object.isFrozen(agent)).toBe(true)
+    expect(Object.keys(stand().api)).not.toContain('agent')
+  })
+
+  it('hands the bridge the steps as plain text, once each', async () => {
+    const seen: unknown[] = []
+    const { api } = stand(withPlan(async (steps) => { seen.push(steps) }))
+    await (api as unknown as { agent: { plan: (steps: unknown) => Promise<void> } }).agent.plan([step])
+    expect(seen).toEqual([[step]])
+  })
+
+  it('refuses what is not a list of steps of three texts before the bridge hears of it', async () => {
+    const seen: unknown[] = []
+    const { api } = stand(withPlan(async (steps) => { seen.push(steps) }))
+    const plan = (api as unknown as { agent: { plan: (steps: unknown) => Promise<void> } }).agent.plan
+    for (const bad of ['add', null, [null], [[]], [{ code: 'IPFS_0_1', fn: 'add' }], [{ ...step, why: 7 }], [{ ...step, extra: 1 }]]) {
+      await expect(plan(bad)).rejects.toMatchObject({ code: 'invalid', name: 'OrivonError' })
+    }
+    expect(seen).toEqual([])
+  })
+
+  it('rejects with an error carrying the code of the browser\'s refusal', async () => {
+    const { api } = stand(withPlan(async () => { throw { code: 'denied', message: 'this call is not allowed' } }))
+    await expect((api as unknown as { agent: { plan: (steps: unknown) => Promise<void> } }).agent.plan([step])).rejects.toMatchObject({ code: 'denied', name: 'OrivonError' })
+  })
+})
+
 describe('the surface standing in the main world', () => {
   it('is version 0 with provide and use and nothing else, frozen, and cannot be replaced', () => {
     const { target, api } = stand()

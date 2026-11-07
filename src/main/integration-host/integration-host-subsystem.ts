@@ -141,6 +141,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 tunnelOf: (target) => routes.controller.tunnelOf(target),
                 egress: spec.egress,
                 tunnel: spec.tunnel,
+                ...(spec.agent === true ? { agent: true } : {}),
                 ...(spec.component === undefined ? {} : { component: spec.component }),
                 beforeLoad: (contents) => {
                   hostContents = contents

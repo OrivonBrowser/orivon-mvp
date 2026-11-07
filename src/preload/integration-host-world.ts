@@ -176,6 +176,31 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     }
   }
 
+  /** `agent.plan`, standing only in the host of an AI agent: the bridge has the member only there. The steps are read here, once, as plain text. */
+  const plan = typeof bridge.plan === 'function'
+    ? async (steps: unknown): Promise<void> => {
+      if (!Array.isArray(steps)) throw invalid('plan takes a list of steps')
+      const list: Array<{ code: string, fn: string, why: string }> = []
+      try {
+        for (let index = 0; index < steps.length; index++) {
+          const step: unknown = steps[index]
+          const given = typeof step === 'object' && step !== null && !Array.isArray(step) ? step as Record<string, unknown> : undefined
+          if (given === undefined || Object.keys(given).length !== 3) throw invalid('a step holds a code, a function and a reason')
+          const { code, fn, why } = given
+          if (typeof code !== 'string' || typeof fn !== 'string' || typeof why !== 'string') throw invalid('a step holds a code, a function and a reason, all text')
+          list.push({ code, fn, why })
+        }
+      } catch (error) {
+        throw revive(error, 'invalid')
+      }
+      try {
+        await bridge.plan?.(list)
+      } catch (error) {
+        throw revive(error)
+      }
+    }
+    : undefined
+
   // `net` is present only in the host of a type that reaches the network, where integration-host-net-world.ts left it on `target` in the same
   // synchronous preload turn; taken here and removed, so no script of the page gets a turn while it is there.
   const netKey = Symbol.for('orivon.integration-net')
@@ -186,5 +211,5 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   const provideTunnel = Reflect.getOwnPropertyDescriptor(target, tunnelKey)?.value as ((open: unknown) => void) | undefined
   Reflect.deleteProperty(target, tunnelKey)
 
-  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, use: useFor(undefined), ...(net === undefined ? {} : { net }), ...(provideTunnel === undefined ? {} : { provideTunnel }) }), enumerable: true })
+  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, use: useFor(undefined), ...(net === undefined ? {} : { net }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan }) }) }), enumerable: true })
 }
