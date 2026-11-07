@@ -10,7 +10,7 @@ import { coverIsUp } from './confirm-cover-overlay.js'
 import { createConfirmGate, type ConfirmGate } from './confirm-gate.js'
 import { createDeviceStrips } from './device-strip.js'
 import { cleanConfirmSpec, needsTwoPresses, viewOf, type ConfirmAnswer, type ConfirmPhase, type ConfirmSpec, type ConfirmView } from './confirm-spec.js'
-import { roomForPanelSheet } from './panel-layout.js'
+import { PANEL_SHEET_HEIGHT, roomForPanelSheet, roomForSheet, SHEET_MIN_PX } from './panel-layout.js'
 import { createPanelPlacement } from './panel-placement.js'
 import { paymentCommandOf, paymentPressOf, type PaymentControl } from './payment-body.js'
 
@@ -19,7 +19,7 @@ export const CONFIRM_SHEET_OVERLAY = 'confirm-sheet'
 /** The sheet's width, the room it keeps to the sides of the pane it is over, and how tall it may grow. */
 const SHEET_WIDTH = 800
 const SHEET_MARGIN = 24
-const SHEET_HEIGHT = { initial: 420, min: 260, max: 600 } as const
+const SHEET_HEIGHT = { initial: 420, min: SHEET_MIN_PX, max: PANEL_SHEET_HEIGHT } as const
 
 interface Held {
   readonly id: string
@@ -130,6 +130,16 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
     }
     sheets.set(window, { rearm })
 
+    /** The room the window leaves the sheet, or undefined when it has no size to read (a window being torn down). */
+    const roomNow = (): number | undefined => {
+      try {
+        const content = window.window.getContentSize()[1] ?? 0
+        return content > 0 ? roomForSheet(content, window.chromeHeight()) : undefined
+      } catch {
+        return undefined
+      }
+    }
+
     /** The strip above an Account's panel, asked for by the panel's integration; it ends with the sheet, with Confirm and with another confirmation. */
     const strips = createDeviceStrips({ now, send, rearm, ready: () => coverIsUp(window) })
 
@@ -178,7 +188,7 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
       gate = createConfirmGate({ now, doublePress: needsTwoPresses(spec) })
       gate.show()
       strips.end()
-      send({ type: 'view', view: viewOf(entry.id, spec, entry.phase, entry.failure) })
+      send({ type: 'view', view: viewOf(entry.id, spec, entry.phase, entry.failure, undefined, undefined, roomNow()) })
     }
 
     return {
@@ -199,7 +209,7 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
         gate.show()
         watchWindow()
         const planned = placement.begin(entry.id, spec)
-        return viewOf(entry.id, { ...spec, body: planned.body }, entry.phase, entry.failure, planned.panel, planned.noRoom)
+        return viewOf(entry.id, { ...spec, body: planned.body }, entry.phase, entry.failure, planned.panel, planned.noRoom, roomNow())
       },
 
       request: (command) => {
@@ -248,8 +258,13 @@ export function createConfirmSheet (now: () => number = Date.now): (win: Overlay
         return undefined
       },
 
-      // A resize or a layout change moves the sheet under the person's pointer: the guard starts over, and the panel follows.
-      moved: () => { rearm(); placement.moved() },
+      // A resize or a layout change moves the sheet under the person's pointer: the guard starts over, the panel follows, and the page is told the room the window now leaves it.
+      moved: () => {
+        rearm()
+        placement.moved()
+        const room = roomNow()
+        if (shownId !== null && room !== undefined) send({ type: 'room', id: shownId, room })
+      },
 
       restacked: placement.restacked,
 

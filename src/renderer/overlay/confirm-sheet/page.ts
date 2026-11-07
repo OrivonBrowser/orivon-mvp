@@ -10,7 +10,7 @@ import type { ConfirmPhase, ConfirmRow, ConfirmView } from '../../../main/shell/
 import type { Overlay, OverlayPage } from '../kit.js'
 import { paymentBody, paymentFoot } from './payment-view.js'
 import type { PaymentActions, PaymentPageState } from './payment-view.js'
-import { againButtonText, askerScoreText, asStrip, confirmButtonText, isConfirmView, operationScoreText, shownByParts, shownByText, stripLine, UNPROTECTED_LINE } from './view.js'
+import { againButtonText, askerScoreText, asStrip, confirmButtonText, isConfirmView, isRoom, operationScoreText, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE } from './view.js'
 import type { StripView } from './view.js'
 import './confirm-sheet.css'
 
@@ -246,6 +246,13 @@ export const confirmSheetPage: OverlayPage = {
     }
     window.addEventListener('resize', reportFrame)
 
+    /** Bounds the sheet to the room the window leaves it, and marks it tight when that is too little to pin its headline and buttons over scrolling rows. */
+    function bound (room: number): void {
+      root.style.setProperty('--cs-room', `${String(room)}px`)
+      if (room < TIGHT_ROOM_PX && root.dataset['panel'] === undefined) root.dataset['tight'] = ''
+      else delete root.dataset['tight']
+    }
+
     /** Draws the sheet for the person; the report that it is on screen and the focus are `draw`'s. */
     function paint (view: ConfirmView): void {
       const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset['key'] : undefined
@@ -259,7 +266,9 @@ export const confirmSheetPage: OverlayPage = {
       root.className = 'cs'
       root.dataset['phase'] = view.phase
       delete root.dataset['panel']
+      delete root.dataset['tight']
       root.removeAttribute('style')
+      if (view.room !== undefined) bound(view.room)
       root.setAttribute('aria-labelledby', 'cs-headline')
       const panel = view.body.kind === 'integration' ? view.panel : undefined
       const setup = view.setup === true
@@ -321,6 +330,14 @@ export const confirmSheetPage: OverlayPage = {
         button.textContent = againButtonText(showing)
         clearTimeout(againTimer)
         againTimer = setTimeout(restoreConfirm, ms)
+      }
+      if (type === 'room') {
+        // The window changed size: the sheet is bounded to the room it leaves, and only its rows scroll. (The sheet with a panel has a height of its own, which the variable does not touch.)
+        const { id, room } = event as { id?: unknown, room?: unknown }
+        if (id === showing.id && isRoom(room)) {
+          showing = { ...showing, room }
+          bound(room)
+        }
       }
       if (type === 'no-panel') {
         const { id, noRoom } = event as { id?: unknown, noRoom?: unknown }

@@ -54,6 +54,40 @@ describe('the sheet\'s overlay', () => {
   })
 })
 
+describe('the room the window leaves the sheet', () => {
+  /** A sheet shown in a window `height` tall, 104 of it chrome. */
+  function inWindow (height: number | undefined) {
+    const base = Object.assign(new EventEmitter(), height === undefined ? {} : { getContentSize: () => [1200, height] })
+    const sent: unknown[] = []
+    const window = { window: base, chromeHeight: () => 104, overlays: { send: () => {} } }
+    const handler = createConfirmSheet(() => clock.at)({ window, services: {}, send: (event: unknown) => { sent.push(event) }, close: () => {} } as never)
+    const id = holdConfirmation(window as never, SPEC, () => {})
+    const view = handler.show?.({ id }) as { room?: number } | undefined
+    return { handler, id, view, sent, base }
+  }
+
+  it('is sent with the view: the area less the host\'s margin, at most 600', () => {
+    expect(inWindow(900).view?.room).toBe(600)
+    expect(inWindow(560).view?.room).toBe(440)
+    expect(inWindow(400).view?.room).toBe(280)
+  })
+
+  it('is left out, and nothing throws, when the window has no size to read', () => {
+    expect(inWindow(undefined).view).not.toHaveProperty('room')
+    expect(inWindow(0).view).not.toHaveProperty('room')
+  })
+
+  it('is sent again when the window moves, so a window made shorter or taller bounds the sheet it shows', () => {
+    const made = inWindow(900)
+    let height = 560
+    ;(made.base as unknown as { getContentSize: () => number[] }).getContentSize = () => [1200, height]
+    made.handler.moved?.()
+    height = 420
+    made.handler.moved?.()
+    expect(made.sent.filter((event) => (event as { type?: string }).type === 'room')).toEqual([{ type: 'room', id: made.id, room: 440 }, { type: 'room', id: made.id, room: 300 }])
+  })
+})
+
 describe('where focus goes when the sheet closes', () => {
   it('goes to the window\'s chrome for the sheet of a tab held for a payment, so the page sees no focus come back after a route or a leg', () => {
     expect(setup(SPEC, { toChrome: true }).toChrome).toHaveLength(1)

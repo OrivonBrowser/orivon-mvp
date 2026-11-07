@@ -171,6 +171,8 @@ describe('needsTwoPresses and viewOf', () => {
   })
 
   it('hands the page the frame of a panel only when one is given', () => {
+    expect(viewOf('id', SPEC, 'ask')).not.toHaveProperty('room')
+    expect(viewOf('id', SPEC, 'ask', undefined, undefined, undefined, 468).room).toBe(468)
     expect(viewOf('id', SPEC, 'ask')).not.toHaveProperty('panel')
     expect(viewOf('id', SPEC, 'ask', undefined, { name: 'Ledger', top: 200, label: 30, foot: 84, height: 600 }).panel).toEqual({ name: 'Ledger', top: 200, label: 30, foot: 84, height: 600 })
   })

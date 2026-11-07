@@ -105,6 +105,8 @@ export interface ConfirmView {
   readonly failure: string | undefined
   /** Set only when `body` is an integration's and its panel will be placed over the body. */
   readonly panel?: PanelFrame
+  /** The most CSS pixels tall the sheet may be in this window (`roomForSheet`): a sheet with no panel is bounded to it, so only its rows scroll (the sheet with a panel has a height of its own). Absent when main does not know the window's size. */
+  readonly room?: number
   /** Set when the panel is left out because the window is too short for the sheet, which trying again in the same window does not change. */
   readonly noRoom?: true
   /** The sheet is an Account's setup: no facts strip, no Reject or Confirm, one Close. */
@@ -116,7 +118,7 @@ export interface ConfirmView {
 /**
  * What one sheet lists and how long a row may be. A sign-in lists every part of what it signs (its statement whole, one row for each of its
  * resources: `MAX_DRAWN` and `MAX_RESOURCES` in `src/wallet/eth`, which a test holds under these), so a row may hold the longest text a message can carry
- * (the five characters a byte is drawn as at most, quotes included) and a sheet eighty rows. The facts strip scrolls and the two buttons never move, so the length is never a way to push them out of reach.
+ * (the five characters a byte is drawn as at most, quotes included) and a sheet eighty rows. The rows scroll inside the strip, bounded by the room the window leaves the sheet (`ConfirmView.room`), and the headline, the pill and the two buttons stay where they are, so the length is never a way to push them out of reach.
  */
 export const MAX_ROWS = 80
 export const MAX_ROW_VALUE = 327_685
@@ -307,7 +309,7 @@ export const cleanFailure = (reason: unknown): string => cleanLine(reason, MAX_F
 export const cleanPanelName = (name: unknown): string => cleanLine(name, MAX_PANEL_NAME)
 
 /** The view the page is drawn from: the spec's words plus where the sheet is in its life, and the frame of the panel when one goes in the body. */
-export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, failure?: string, panel?: PanelFrame, noRoom?: boolean): ConfirmView {
+export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, failure?: string, panel?: PanelFrame, noRoom?: boolean, room?: number): ConfirmView {
   return {
     id,
     asker: spec.asker,
@@ -328,6 +330,7 @@ export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, fail
     phase,
     failure,
     ...(panel === undefined ? {} : { panel }),
+    ...(room === undefined ? {} : { room }),
     ...(noRoom === true ? { noRoom: true as const } : {}),
     ...(spec.setup === true ? { setup: true as const } : {}),
     ...(spec.unprotected === true ? { unprotected: true as const } : {})

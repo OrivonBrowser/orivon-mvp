@@ -2,7 +2,12 @@
    body, and the two buttons that answer. Whatever came out of the payload sits in a dashed box in a monospace face,
    a style no row of the shell's own has. */
 
-body[data-overlay='confirm-sheet'] .cs { display: flex; flex-direction: column; max-height: 600px; padding: 0; outline: none; }
+/* The sheet is as tall as its content, up to 600px and up to the room main says the window leaves it (--cs-room, from the window alone: a
+   bound from the view's own height would make the size the page reports chase itself). Past that only the rows of the facts scroll. In a
+   window with too little room for that (data-tight), the headline, the chips, the lines of the shell and the buttons would leave the rows
+   no height at all, so the sheet scrolls as a whole instead and nothing is cut off. */
+body[data-overlay='confirm-sheet'] .cs { display: flex; flex-direction: column; max-height: min(600px, var(--cs-room, 600px)); overflow-y: auto; padding: 0; outline: none; }
+body[data-overlay='confirm-sheet'] .cs[data-tight] .cs-facts, body[data-overlay='confirm-sheet'] .cs[data-tight] .cs-facts-main > .cs-facts-scroll { flex: none; overflow: visible; }
 body[data-overlay='confirm-sheet'] .cs > * { flex: none; }
 body[data-overlay='confirm-sheet'] .cs-facts, body[data-overlay='confirm-sheet'] .cs-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
 
@@ -90,8 +95,11 @@ body[data-overlay='confirm-sheet'] .cs-confirm.pressed { outline: 2px solid var(
    foot that never moves. Nothing in the panel or in a payload changes where Reject and Confirm are. */
 body[data-overlay='confirm-sheet'] .cs[data-panel] { display: grid; grid-template-rows: var(--cs-top) var(--cs-label) minmax(0, 1fr) var(--cs-foot); height: var(--cs-height); max-height: none; overflow: hidden; }
 body[data-overlay='confirm-sheet'] .cs[data-panel] > * { min-height: 0; }
-body[data-overlay='confirm-sheet'] .cs-top { overflow-y: auto; }
-body[data-overlay='confirm-sheet'] .cs-top .cs-facts { overflow-y: visible; margin-bottom: 8px; }
+body[data-overlay='confirm-sheet'] .cs-top { display: flex; flex-direction: column; overflow-y: auto; }
+body[data-overlay='confirm-sheet'] .cs-top > * { flex: none; }
+/* In the band the head stays, and so do the facts' headline, pill and chips: the facts take what the head leaves (at least enough to read a
+   headline) and their rows scroll inside; a band too short for even that scrolls as a whole. */
+body[data-overlay='confirm-sheet'] .cs-top .cs-facts { flex: 0 1 auto; min-height: 120px; margin-bottom: 8px; }
 body[data-overlay='confirm-sheet'] .cs-shownby { margin: 0; padding: 12px 18px 0; box-sizing: border-box; display: flex; gap: 0.4em; overflow: hidden; white-space: nowrap; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--wink-dim); }
 body[data-overlay='confirm-sheet'] .cs-shownby-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 body[data-overlay='confirm-sheet'] .cs-shownby-origin { flex: none; }
