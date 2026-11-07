@@ -52,7 +52,7 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `wallet-events.ts` | `createWalletEvents`: one change signal for the triage, the keystore and the registry |
 | `triage-store.ts` | `createTriageStore`: the address groups and counters in `<userData>/wallet/triage.json` (no loopback choice is written); a file it cannot read is set aside and its indexes kept; memory only in a private session, whose separate groups count from a random point at or above 2^30 (`privateSeparateStart`) |
 | `net-reads.ts` | `createNetReads`: the Crypto's chain, transaction and Bitcoin reads under `internal:wallet`, bound to the read-only codes and capped per site; its `broadcast` sends a payment the person just confirmed |
-| `wallet-decode.ts` | `createWalletDecoder`: the module's decoder run per call, with the Bitcoin decoder bound to the caller's addresses |
+| `wallet-decode.ts` | `createWalletDecoder`: the module's decoder run per call, with the Bitcoin decoder bound to the caller's addresses and the Ethereum decoder to the name a resolver call changes |
 | `btc-context.ts` | `btcContextOf`: the scripts the person owns (the receive addresses of the own indexes a payment names and the address a swap refund pays, which the Crypto proved) and the network, for the Bitcoin decoder |
 | `operation-rating.ts` | `rateOperation`: the operation score shown on a sheet; "not rated" unless both the contract and the address that gains power have a score |
 | `confirm-facts.ts` | `factsFromLine`: a decoder's line as the sheet's headline, rows and chips; `withNotes` adds words that came with a request as rows of its own box |
