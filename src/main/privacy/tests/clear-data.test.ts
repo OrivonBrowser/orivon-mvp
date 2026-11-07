@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { createAccountSpecificGrants } from '../../wallet/account-specific-grant.js'
 import { CONNECTIONS_FILE, createConnections } from '../../wallet/connections.js'
 import { createTriageStore } from '../../wallet/triage-store.js'
 import { clearBrowsingData, parseClearRequest } from '../clear-data.js'
@@ -227,6 +228,46 @@ describe('clearing browsing data', () => {
       expect(connections.list()).toHaveLength(0)
       expect(readdirSync(dir)).toContain('connections-owed.json')
     } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('names the Account (specific) grants as written down to be forgotten later, not as failed, while the file that holds them cannot be used', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-clear-grants-'))
+    try {
+      mkdirSync(join(dir, 'integrations'))
+      writeFileSync(join(dir, 'integrations', 'account-specific.json'), '{"version":9,"grants":[]}')
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const grants = createAccountSpecificGrants(join(dir, 'integrations', 'account-specific.json'))
+      const { deps, siteSettings } = setup()
+
+      const result = await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetCodeGrants: async () => {}, forgetAccountSpecificGrants: () => { grants.forgetAll() } })
+
+      expect(result).toEqual({ ok: false, failed: [], owed: ['accountSpecificGrants'] })
+      expect(readdirSync(join(dir, 'integrations'))).toContain('account-specific-owed.json')
+      expect(siteSettings.resetAll).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.restoreAllMocks()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('names the Account (specific) grants as failed when the forget could not be written down either', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-clear-grants-'))
+    try {
+      mkdirSync(join(dir, 'integrations', 'account-specific-owed.json'), { recursive: true })
+      writeFileSync(join(dir, 'integrations', 'account-specific.json'), '{"version":9,"grants":[]}')
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const grants = createAccountSpecificGrants(join(dir, 'integrations', 'account-specific.json'))
+      const { deps } = setup()
+
+      const result = await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...deps, forgetCodeGrants: async () => {}, forgetAccountSpecificGrants: () => { grants.forgetAll() } })
+
+      expect(result).toEqual({ ok: false, failed: ['accountSpecificGrants'] })
+    } finally {
+      vi.restoreAllMocks()
       rmSync(dir, { recursive: true, force: true })
     }
   })

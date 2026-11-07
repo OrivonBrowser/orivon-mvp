@@ -4,11 +4,14 @@
 // grant was given for one. It names the declaration it was given for by hash, so a site that declares the integration differently is asked
 // again. Only a remembered grant is written; one given for this visit, a decline and everything in a private session stay in memory. A record of
 // the file that this build cannot read stays in it as it was written, in its place, through every save, and grants nothing; it goes with the grant it
-// names when that is taken back (a switch, the integration's removal, a Delete, Clear data) or given anew, which a person can always do.
+// names when that is taken back (a switch, the integration's removal, a Delete, Clear data) or given anew, which a person can always do. A grant says when it was given. While
+// the file cannot be used, a Delete, Clear data, switch or removal is written down beside it (`account-specific-owed.ts`) and made at the first start that can use it, taking only the grants given
+// at or before the time it was written down; a Delete or Clear data is thrown as `ForgetOwed`, so that it is told as written down and never as done.
 import { mkdirSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
+import { ForgetOwed, noteUnpaid } from '../integrations/choices-owed.js'
 import { NO_KEPT, composeKept, dropKept, scanKept, writtenList } from '../integrations/kept-list.js'
 import type { KeptLayout, KeptShape } from '../integrations/kept-list.js'
 import { noteStore } from '../integrations/kept-stores.js'
@@ -16,6 +19,8 @@ import { isRecord, isStoredFileBlocked, mustLeave, readStoredFile } from '../int
 import type { StoreProblem } from '../integrations/stored-file.js'
 import { unknownMembers } from '../integrations/unread-rows.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
+import { ACCOUNT_SPECIFIC_OWED_DROPPED_NOTE, ACCOUNT_SPECIFIC_OWED_FAILED_NOTE, ACCOUNT_SPECIFIC_OWED_FILE, ACCOUNT_SPECIFIC_OWED_NOTE, ACCOUNT_SPECIFIC_OWED_UNPAID_NOTE, ACCOUNT_SPECIFIC_OWED_WORDS, ACCOUNT_SPECIFIC_UNFINISHED_SENTENCE, createAccountSpecificOwed, takes } from './account-specific-owed.js'
+import type { Forget, Owed } from './account-specific-owed.js'
 
 /** The load a grant was given on, as the code grants record it: files Orivon checked, or a page it could not check over https or over http. */
 export type GrantedUnder = 'checked' | 'unchecked-https' | 'unchecked-http'
@@ -46,6 +51,8 @@ export interface AccountSpecificGrant {
   readonly account: GrantedAccount
   readonly duration: 'remembered' | 'this-time'
   readonly givenUnder?: GrantedUnder
+  /** When the person gave it, in milliseconds. A record written before the time was kept says none, and is older than any forget written down. */
+  readonly givenAt?: number
 }
 
 export interface AccountSpecificGrants {
@@ -55,7 +62,7 @@ export interface AccountSpecificGrants {
   get: (principal: string, origin: string, declarationHash: string) => AccountSpecificGrant | undefined
   /** Keeps the grant, replacing any for the same (principal, origin). False when it is not one this store would read back. */
   grant: (grant: AccountSpecificGrant) => boolean
-  /** The switch of the site info: takes the grant back. Whether there was one. */
+  /** The switch of the site info: takes the grant back. Whether there was one. While the file cannot be used it is written down too, and made at the first start that can. */
   revoke: (principal: string, origin: string) => boolean
   /** What the site's integrations may use of an Account now, in the order they were given. */
   ofOrigin: (origin: string) => readonly AccountSpecificGrant[]
@@ -65,11 +72,11 @@ export interface AccountSpecificGrants {
   endVisit: (principal: string) => void
   /** The integration is no longer one the site runs for itself (it was added to the browser): every grant of it ends, whatever its duration. A record of the file this build cannot read stays. */
   dropPrincipal: (principal: string) => void
-  /** The person set aside the record that held the integration: every grant of it, and the records of the file this build cannot read that name it, at any site. */
+  /** The person set aside the record that held the integration: every grant of it, and the records of the file this build cannot read that name it, at any site. Written down while the file cannot be used. */
   forgetPrincipal: (principal: string) => void
-  /** Delete: every grant of an integration of this origin, whatever its duration, except those of the principals `keeps` names (held by a record this build cannot read). How many. */
+  /** Delete: every grant of an integration of this origin, whatever its duration, except those of the principals `keeps` names (held by a record this build cannot read). How many. Throws `ForgetOwed` when the file cannot be used and the forget was written down. */
   forgetOrigin: (origin: string, keeps?: (principal: string) => boolean) => number
-  /** Clear data: every grant, except those of the principals `keeps` names. How many. */
+  /** Clear data: every grant, except those of the principals `keeps` names. How many. Throws `ForgetOwed` as `forgetOrigin` does. */
   forgetAll: (keeps?: (principal: string) => boolean) => number
   /** The person closed the notice that no Account is there to answer: later uses of the same visit fail at once. */
   decline: (principal: string, origin: string) => void
@@ -96,7 +103,7 @@ function isOrigin (value: unknown): value is string {
 /** The grant a value is, or undefined: the file is the person's to edit, so nothing is taken as it stands. */
 function readGrant (value: unknown): AccountSpecificGrant | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
-  const { principal, origin, declarationHash, account, givenUnder } = value as Record<string, unknown>
+  const { principal, origin, declarationHash, account, givenUnder, givenAt } = value as Record<string, unknown>
   if (typeof principal !== 'string' || !isOrigin(origin)) return undefined
   const parsed = parsePrincipal(principal)
   if (parsed?.kind !== 'integration' || parsed.origin !== origin) return undefined
@@ -105,7 +112,8 @@ function readGrant (value: unknown): AccountSpecificGrant | undefined {
   const { entryId, accountId, label } = account as Record<string, unknown>
   if (!text(entryId) || !text(accountId) || !text(label)) return undefined
   if (givenUnder !== undefined && !GRANTED_UNDER.includes(givenUnder)) return undefined
-  return { principal, origin, declarationHash, account: { entryId, accountId, label }, duration: 'remembered', ...(givenUnder === undefined ? {} : { givenUnder: givenUnder as GrantedUnder }) }
+  const at = typeof givenAt === 'number' && Number.isSafeInteger(givenAt) && givenAt >= 0 ? givenAt : undefined
+  return { principal, origin, declarationHash, account: { entryId, accountId, label }, duration: 'remembered', ...(givenUnder === undefined ? {} : { givenUnder: givenUnder as GrantedUnder }), ...(at === undefined ? {} : { givenAt: at }) }
 }
 
 /** The grant as the file keeps it: a remembered one has no `duration`. */
@@ -122,7 +130,7 @@ const shape: KeptShape<AccountSpecificGrant> = {
   keyOf: (grant) => keyOf(grant.principal, grant.origin),
   // A record that says a principal and a site names them; one whose text holds a line break names nothing, since no grant is kept under it.
   nameOf: (value) => isRecord(value) && typeof value['principal'] === 'string' && typeof value['origin'] === 'string' && !value['principal'].includes('\n') && !value['origin'].includes('\n') ? keyOf(value['principal'], value['origin']) : undefined,
-  known: new Set(['principal', 'origin', 'declarationHash', 'account', 'givenUnder']),
+  known: new Set(['principal', 'origin', 'declarationHash', 'account', 'givenUnder', 'givenAt']),
   fingerprintOf: (grant) => grant.declarationHash,
   write: (grant) => JSON.stringify(stored(grant)),
   limit: { max: MAX_ACCOUNT_SPECIFIC_GRANTS, keep: 'last' }
@@ -131,6 +139,10 @@ const shape: KeptShape<AccountSpecificGrant> = {
 export interface AccountSpecificGrantsOptions {
   /** Told, for a report, when records are kept that this build cannot read and when the file is left as it is. The words are fixed, `detail` reaches the log only. */
   readonly noteProblem?: (problem: StoreProblem) => void
+  /** The clock a grant's time is read from. */
+  readonly now?: () => number
+  /** Whether a forget written down spares the grants of `principal`: a record this build cannot read holds it. Judged when the forget is made, not when it was written down. */
+  readonly keeps?: (principal: string) => boolean
 }
 
 export function createAccountSpecificGrants (filePath: string | null, options: AccountSpecificGrantsOptions = {}): AccountSpecificGrants {
@@ -144,6 +156,9 @@ export function createAccountSpecificGrants (filePath: string | null, options: A
   /** A file is there that this build cannot use as a whole, or could not copy: nothing is written over it, and the grants hold for this run. Only bytes that are not JSON, copied and read back, start the store over. */
   let blocked = false
   const writer = filePath === null ? null : new DebouncedWriter(async () => { writeNow() })
+  const now = options.now ?? Date.now
+  /** The forgets written down while the file could not be used; none in a private session, whose grants are in memory. */
+  const owed = filePath === null ? undefined : createAccountSpecificOwed(filePath, (message) => { console.warn(message) })
 
   const changed = (origins: Iterable<string>): void => { for (const origin of new Set(origins)) for (const listener of [...listeners]) listener(origin) }
 
@@ -176,6 +191,7 @@ export function createAccountSpecificGrants (filePath: string | null, options: A
     blocked = mustLeave(read) || isStoredFileBlocked(filePath)
     if (read.kind !== 'read') {
       noteStore(WORDS, read, 0, basename(filePath))
+      if (!blocked) dropOwed(read.kind === 'absent' ? 'the file they were to forget from is not there' : 'the file was started over, with a copy of the old one kept')
       return
     }
     const scanned = scanKept(shape, writtenList(read.file['grants'] as unknown[], read.text, 'grants'), unknownMembers(undefined, read.text, FILE_KEYS))
@@ -185,6 +201,56 @@ export function createAccountSpecificGrants (filePath: string | null, options: A
       console.warn(`[orivon] ${String(layout.kept.length)} Account (specific) grant records this build cannot read or keeps beside a newer one are kept as the file has them`)
       options.noteProblem?.({ summary: 'The file of Account (specific) grants has records that this version of Orivon does not use. They are kept as they are and grant nothing.', code: 'account-specific-kept', detail: `${String(layout.kept.length)} records` })
     }
+    if (!blocked) payOwed()
+  }
+
+  /** A forget the file being left as it is keeps from being made, written down for the first start that can use it. False when it could not be written down. */
+  function oweForget (what: Forget): boolean {
+    const written = owed?.owe(what, now()) === true
+    options.noteProblem?.(written ? { summary: ACCOUNT_SPECIFIC_OWED_NOTE, code: 'account-specific-owed', detail: ACCOUNT_SPECIFIC_OWED_FILE } : { summary: ACCOUNT_SPECIFIC_OWED_FAILED_NOTE, code: 'account-specific-owed-failed', detail: ACCOUNT_SPECIFIC_OWED_FILE })
+    return written
+  }
+
+  /** A Delete or Clear data over a file left as it is: written down, and thrown so that whoever asked says it did not finish. */
+  function refuseWhileBlocked (what: Forget): void {
+    if (!blocked) return
+    const written = oweForget(what)
+    const why = `the file that keeps the Account (specific) grants cannot be changed safely, so this was ${written ? 'written down, and is made at the first start that can read the file' : 'not forgotten, and could not be written down either'}`
+    throw written ? new ForgetOwed(why) : new Error(why)
+  }
+
+  /** A switch or the removal of a record over a file left as it is: written down, and the person's say holds for this run all the same. */
+  function oweWhileBlocked (what: Forget): void {
+    if (blocked) oweForget(what)
+  }
+
+  /** Makes a forget written down: the grants of what it names given at or before its time go, as do the records of the file this build cannot read that name them, and the file is written at once. */
+  function make (what: Owed): void {
+    const spared = (principal: string): boolean => options.keeps?.(principal) === true
+    const gone = remove(
+      (grant) => (grant.givenAt ?? 0) <= what.at && takes(what, grant.principal, grant.origin) && !spared(grant.principal),
+      (principal, origin) => takes(what, principal, origin) && !spared(principal)
+    )
+    if (gone.grants + gone.records > 0) writeNow()
+  }
+
+  function payOwed (): void {
+    if (owed === undefined) return
+    const paid = owed.pay(make)
+    if (paid.made > 0) console.warn(`[orivon] ${String(paid.made)} written down forgets of the Account (specific) grants made`)
+    noteUnpaid(paid, ACCOUNT_SPECIFIC_OWED_WORDS, ACCOUNT_SPECIFIC_UNFINISHED_SENTENCE)
+  }
+
+  /** The store starts without the file the forgets written down were to take grants out of, and a grant given from now on is not theirs to take back. */
+  function dropOwed (why: string): void {
+    const { dropped, left } = owed?.clear() ?? { dropped: 0, left: 0 }
+    if (left !== 0) {
+      console.warn(`[orivon] ${left === undefined ? 'Some' : String(left)} written down forgets of the Account (specific) grants could not be taken off the list, so they are tried at the next start and take nothing given since`)
+      options.noteProblem?.({ summary: ACCOUNT_SPECIFIC_OWED_UNPAID_NOTE, code: 'account-specific-owed-unpaid', detail: `${left === undefined ? 'an unknown number' : String(left)} could not be taken off the list: ${why}` })
+    }
+    if (dropped === 0) return
+    console.warn(`[orivon] ${String(dropped)} written down forgets of the Account (specific) grants dropped: ${why}`)
+    options.noteProblem?.({ summary: ACCOUNT_SPECIFIC_OWED_DROPPED_NOTE, code: 'account-specific-owed-dropped', detail: `${String(dropped)} dropped: ${why}` })
   }
 
   function trim (): void {
@@ -243,7 +309,7 @@ export function createAccountSpecificGrants (filePath: string | null, options: A
       layout = replaced.layout
       if (replaced.dropped > 0 && grant.duration === 'this-time') writer?.schedule()
       held.delete(keyOf(grant.principal, grant.origin))
-      held.set(keyOf(grant.principal, grant.origin), { ...kept, duration: grant.duration })
+      held.set(keyOf(grant.principal, grant.origin), { ...kept, duration: grant.duration, givenAt: kept.givenAt ?? now() })
       declines.delete(keyOf(grant.principal, grant.origin))
       trim()
       if (grant.duration === 'remembered') writer?.schedule()
@@ -253,6 +319,8 @@ export function createAccountSpecificGrants (filePath: string | null, options: A
 
     revoke (principal, origin) {
       const gone = remove((grant) => grant.principal === principal && grant.origin === origin, (p, o) => p === principal && o === origin)
+      // A switch is of a grant the person was shown, which the run holds; the file, left as it is, may hold an older one of the same.
+      if (gone.grants + gone.records > 0) oweWhileBlocked({ kind: 'grant', principal, origin })
       return gone.grants + gone.records > 0
     },
 
@@ -280,16 +348,21 @@ export function createAccountSpecificGrants (filePath: string | null, options: A
     forgetPrincipal (principal) {
       for (const key of [...declines]) if (key.startsWith(`${principal}\n`)) declines.delete(key)
       remove((grant) => grant.principal === principal, (named) => named === principal)
+      oweWhileBlocked({ kind: 'principal', principal })
     },
 
     forgetOrigin (origin, keeps) {
       for (const key of [...declines]) if (key.endsWith(`\n${origin}`) && keeps?.(key.slice(0, key.lastIndexOf('\n'))) !== true) declines.delete(key)
-      return remove((grant) => grant.origin === origin && keeps?.(grant.principal) !== true, (principal, site) => site === origin && keeps?.(principal) !== true).grants
+      const count = remove((grant) => grant.origin === origin && keeps?.(grant.principal) !== true, (principal, site) => site === origin && keeps?.(principal) !== true).grants
+      refuseWhileBlocked({ kind: 'site', origin })
+      return count
     },
 
     forgetAll (keeps) {
       for (const key of [...declines]) if (keeps?.(key.slice(0, key.lastIndexOf('\n'))) !== true) declines.delete(key)
-      return remove((grant) => keeps?.(grant.principal) !== true, (principal) => keeps?.(principal) !== true).grants
+      const count = remove((grant) => keeps?.(grant.principal) !== true, (principal) => keeps?.(principal) !== true).grants
+      refuseWhileBlocked({ kind: 'every-site' })
+      return count
     },
 
     decline (principal, origin) {

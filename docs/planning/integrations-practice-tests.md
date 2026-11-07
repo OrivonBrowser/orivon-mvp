@@ -6725,3 +6725,30 @@ PT-FX-109b-2  A switch-off made while the list of written-down forgets cannot be
   Evidence:  The report's entries after step 2 and the Connections view after step 3 on each system, and the wallet folder's listing after steps 2 and 3
   Status:    open
 ````
+### FX-111b A Delete, Clear data, switch-off or removal that meets an Account (specific) grants file the browser cannot use is written down and made at the first start that can
+
+````
+PT-FX-111b-1  A site deleted while the grants file is of a version the browser does not read loses its Account (specific) grant at the first start that reads the file, on Windows and macOS
+  Added:     2026-11-07, FX-111b, branch wip/int-FX-111b
+  Check:     With integrations/account-specific.json of a version the browser does not read, a Delete of a site whose integration had an Account (specific) grant says in its own sentence that the grants are written down to be forgotten, integrations/account-specific-owed.json holds one entry, and the file of grants is not changed; after the file is put back as the readable one the browser forgets the grant at its next start, the file of owed forgets lists nothing, and a grant the person gave after the Delete is not taken away.
+  Why here:  The unit tests write the file over a temporary folder and restart the store in the same process; only a real profile on each system shows the Delete's sentence in Settings, the owed file beside the real integrations folder, that a quit and a start find the readable file and make the forget before the integration asks, and the report's notes.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site that runs an integration for itself; the integration was let use an Account and the choice remembered; the browser quit. Keep a copy of integrations/account-specific.json as readable.json, then replace the file by {"version": 9, "grants": []}.
+  Steps:     1. Start the browser, open Settings, Web3sites, and delete the fixture site with the two presses. 2. Read what the Delete says, open orivon://report and read the entries for the grants, and look in the integrations folder. 3. Quit, put readable.json back as integrations/account-specific.json, start the browser and open the fixture site so that its integration asks to use an Account. Answer Remember, quit and start the browser again, and open the fixture site.
+  Expected:  Step 2: the Delete finishes with a sentence that says what the integrations run for themselves may use of the person's Account is written down to be forgotten at the first start that can read the file, and offers no Try again; the report names a forget written down, in words with no site and no path; integrations holds account-specific-owed.json with one entry and account-specific.json with the text of the setup. Step 3: the integration asks to use an Account at the first start, as for a site never seen, and not at the second after Remember; account-specific-owed.json lists nothing.
+  Failure:   The Delete named as failed with Try again, or with no sentence of its own, in step 2. The integration using the Account without asking at the first start in step 3: the owed forget was not made, or was made before the file was read. The integration asking again at the second start in step 3: the forget made again took the grant given after the Delete. No entry in the report in step 2: nobody can tell why the Delete did not take at once.
+  Evidence:  A screenshot of the Delete's sentence and of the question in step 3 on each system, the integrations folder's listing after steps 2 and 3, and the report's entries
+  Status:    open
+````
+
+````
+PT-FX-111b-2  A start that finds no grants file drops what was written down for it and keeps a grant given since, on Windows and macOS
+  Added:     2026-11-07, FX-111b, branch wip/int-FX-111b
+  Check:     With a forget of Account (specific) grants written down and the file of grants then deleted, the next start drops the owed forget with a note in the report and takes nothing of a grant given afterwards.
+  Why here:  The unit tests remove the file between two stores of the same process; only a real profile shows the file removed by the person between two real starts, the report's note, and the grant given afterwards still there after a quit and a start.
+  Setup:     The profile of PT-FX-111b-1 at the end of step 2, the browser quit.
+  Steps:     1. Delete integrations/account-specific.json. 2. Start the browser, open orivon://report and read the entries. 3. Open the fixture site so that its integration asks to use an Account, answer Remember, quit, start the browser and open the fixture site.
+  Expected:  Step 2: the report names the forgets written down as dropped because the file they were to take grants out of is not there, in words with no site and no path; integrations holds no account-specific-owed.json entry afterwards. Step 3: the integration asks once, and not again at the second start.
+  Failure:   The integration asking again at the second start in step 3: a forget kept past a start with no file took out what the person did since. No entry in the report in step 2: nobody can tell why the forget did not come.
+  Evidence:  The report's entries after step 2 and the integrations folder's listing after steps 2 and 3, on each system
+  Status:    open
+````
