@@ -131,15 +131,18 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
     })
   })
 
-  /** The page is drawn again once the first arm times out, so that it shows Dismiss as it is and not as it was. */
+  /** The page is drawn again once the first arm of a Dismiss or of a set-aside times out, so that it shows the button as it is and not as it was. */
   function watchExpiry (): void {
     clearTimeout(expiry)
     expiry = undefined
-    const due = arms.nextExpiry()
+    const lapse = armed === undefined ? undefined : armed.at + SET_ASIDE_WINDOW_MS
+    const dismissal = arms.nextExpiry()
+    const due = lapse === undefined || (dismissal !== undefined && dismissal < lapse) ? dismissal : lapse
     if (closed || due === undefined) return
     expiry = setTimeout(() => {
       expiry = undefined
       if (closed) return
+      if (armedNow() === undefined) armed = undefined
       if (page === 'payments' && !panel.isDestroyed()) panel.send(WALLET_POPOVER_CHANGED_CHANNEL, paymentsView())
       else arms.sync(actions.payments.view().items)
       watchExpiry()
@@ -181,6 +184,8 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
 
   panel.ipc.handle(WALLET_POPOVER_COMMAND_CHANNEL, async (event: IpcMainInvokeEvent, command: WalletPopoverCommand): Promise<PopoverView | boolean | undefined> => {
     if (!isFromWalletPopover(event, panel, panelUrl)) return undefined
+    // The first press of a set-aside counts for the second only while the person does nothing else; the height the page reports after each draw is not something they do.
+    if (command.type !== 'setAside' && command.type !== 'contentHeight') armed = undefined
     switch (command.type) {
       case 'summary': {
         const built = await rebuild(true)
@@ -188,16 +193,15 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
       }
       case 'payments':
         page = 'payments'
-        armed = undefined
         return paymentsView()
       case 'back': {
         page = 'wallet'
-        armed = undefined
         const built = await rebuild(true)
         return built === undefined ? undefined : shownView(built)
       }
       case 'setAside':
         setAsidePress(command.payment)
+        watchExpiry()
         return paymentsView()
       case 'askAgain':
       case 'dismiss':
@@ -236,7 +240,6 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
         if (Number.isFinite(command.height)) onContentHeight(command.height)
         return undefined
       case 'close':
-        armed = undefined
         // After the reply: closing destroys this webContents, which would drop an invoke still waiting.
         setImmediate(actions.close)
         return undefined
