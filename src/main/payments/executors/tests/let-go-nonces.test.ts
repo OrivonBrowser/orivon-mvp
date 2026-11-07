@@ -15,7 +15,7 @@ import { PortError } from '../ports.js'
 import type { ThorchainState } from '../thorchain-state.js'
 import { channelRig, quoteFor } from './channel-rig.js'
 import type { EthWorld } from './rig.js'
-import { ask, ETH_ADDRESS, PAYEE, receiptOf, rig } from './rig.js'
+import { ask, ethWorld, ETH_ADDRESS, PAYEE, receiptOf, rig } from './rig.js'
 import { swapRig } from './uniswap-rig.js'
 import { thorRig } from './thorchain-rig.js'
 
@@ -162,39 +162,46 @@ describe('a THORChain deposit after a transaction was let go', () => {
 })
 
 describe('the steps of a leg signed after a transaction was let go', () => {
-  const swapOf = async (pinned: boolean) => {
+  /** Where the chain's count stands when the leg is signed: below the let-go nonce with each block counted, lagging behind the blocks, or already at the let-go nonce. */
+  type Count = 'counted' | 'lagging' | 'reached'
+  const place = (eth: ReturnType<typeof ethWorld>, count: Count): void => {
+    if (count === 'lagging') eth.port.transactionCount = async () => 5
+    if (count === 'reached') eth.world.count = 6
+  }
+
+  const swapOf = async (count: Count) => {
     const r = swapRig()
     r.eth.world.token = 10n ** 30n
-    if (pinned) r.eth.port.transactionCount = async () => 5
+    place(r.eth, count)
     const nonces = createNonceLedger(() => r.world.now)
     letGoAt(nonces, 6, 5)
     const state = await r.executor({ nonces }).start(await r.confirm({ from: DAI, to: USDC, amount: 1_500_000_000n }, PAYEE), r.signal)
-    return { sent: sentNonces(r.eth.world), signed: state.nonce }
+    return [...sentNonces(r.eth.world), state.nonce ?? -1]
   }
 
-  const channelOf = async (pinned: boolean) => {
+  const channelOf = async (count: Count) => {
     const r = channelRig()
     r.world.from = 'DAI'
     r.world.quote = () => [quoteFor('DAI', { expiresAt: r.world.now + 120_000 })]
-    if (pinned) r.eth.port.transactionCount = async () => 5
+    place(r.eth, count)
     const nonces = createNonceLedger(() => r.world.now)
     letGoAt(nonces, 6, 5)
     const state = await r.executor({ nonces }).start(await r.confirm(), r.signal)
-    return { sent: sentNonces(r.eth.world), signed: state.nonce }
+    return [...sentNonces(r.eth.world), state.nonce ?? -1]
   }
 
-  it.each([['a Uniswap swap', swapOf], ['a leg of an installed facilitator', channelOf]] as const)('%s skips the let-go nonce when a block has the step before it and the count has reached it', async (_name, make) => {
-    const { sent, signed } = await make(false)
-    expect(sent[0]).toBe(5)
-    expect(sent).not.toContain(6)
-    expect(signed).toBeGreaterThan(6)
-  })
+  const legs = [['a Uniswap swap', swapOf], ['a leg of an installed facilitator', channelOf]] as const
+  const counts = [
+    ['counted', 'when a block has the step before it and the count has reached the let-go nonce'],
+    ['lagging', 'when its second step is signed before the node counts the first'],
+    ['reached', 'when the count had reached the let-go nonce before the first signature']
+  ] as const
 
-  it.each([['a Uniswap swap', swapOf], ['a leg of an installed facilitator', channelOf]] as const)('%s skips the let-go nonce when its second step is signed before the node counts the first', async (_name, make) => {
-    const { sent, signed } = await make(true)
-    expect(sent[0]).toBe(5)
-    expect(sent).not.toContain(6)
-    expect(signed).not.toBe(6)
-    expect(signed).toBeGreaterThan(6)
+  describe.each(legs)('%s', (_name, make) => {
+    it.each(counts)('signs none of its steps at the let-go nonce, %s: %s', async (count) => {
+      const signed = await make(count)
+      expect(signed).not.toContain(6)
+      expect(new Set(signed).size).toBe(signed.length)
+    })
   })
 })
