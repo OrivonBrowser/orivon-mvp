@@ -20,6 +20,13 @@ const HALF_NAMED = 'sha256:' + '5e'.repeat(32)
 const HALF = 'sha256:' + '6f'.repeat(32)
 const UNSCORED = 'sha256:' + '7a'.repeat(32)
 const PROVIDER_NAME = 'Marking provider'
+/** What the provider's restyle of Web3 says: its own word for the grade, which is not the grade's. */
+const RESTYLE_WORD = 'Proven'
+
+const marksFile = ((): string => {
+  const held = JSON.parse(MARKS_FILE) as { marks: Array<Record<string, unknown>> }
+  return JSON.stringify({ ...held, marks: held.marks.map((entry) => (entry['restyles'] === 'web3' ? { ...entry, label: RESTYLE_WORD } : entry)) })
+})()
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 10 + APP_CLOSE_RACE_MS + 90_000
 
@@ -30,7 +37,7 @@ afterAll(async () => {
 async function startProvider (asked: string[]): Promise<{ server: Server, port: number }> {
   const files = new Map<string, string>([
     ['/score/provider.json', JSON.stringify({ standard: 'orivon-web3-score/1', name: PROVIDER_NAME, bucketHexChars: 2 })],
-    ['/score/marks.json', MARKS_FILE],
+    ['/score/marks.json', marksFile],
     [`/score/website/${bucketOf(NAMED)}.json`, bucketFile(NAMED, 4, undefined, { mark: 'audited' })],
     [`/score/website/${bucketOf(HALF_NAMED)}.json`, bucketFile(HALF_NAMED, 3, undefined, { mark: 'audited' })],
     [`/score/website/${bucketOf(HALF)}.json`, bucketFile(HALF, 3)]
@@ -43,7 +50,7 @@ async function startProvider (asked: string[]): Promise<{ server: Server, port: 
   })
 }
 
-it('a provider\'s marks dress the verdicts it gave, beside Orivon\'s own where it gave none, and are named wherever they show', async () => {
+it('[app:provider-restyle-names-its-grade-freely] a provider\'s marks dress the verdicts it gave, in its own word for the grade, beside Orivon\'s own where it gave none, and are named wherever they show', async () => {
   await runPhase('score-provider-marks', async (check) => {
     const asked: string[] = []
     const provider = await startProvider(asked)
@@ -67,8 +74,8 @@ it('a provider\'s marks dress the verdicts it gave, beside Orivon\'s own where i
       const judged = await readScore(app, '4')
       const bar = await readBarMarks(app, true)
       check(`the shield stays at the judged Level 4, marked "Web3" (${judged.level}/${judged.mark})`, judged.level === '4' && judged.mark === 'Web3')
-      check(`the address bar's mark wears the provider's restyle (${JSON.stringify(bar.graded)})`,
-        bar.graded.look === 'web3' && bar.graded.tone === '#7c3aed' && bar.graded.inkLight === '#4c1d95' && bar.graded.inkDark === '#ddd6fe' && bar.graded.text === 'Web3' && bar.graded.iconDrawn)
+      check(`the address bar's mark wears the provider's restyle, in the provider's own word for the grade (${JSON.stringify(bar.graded)})`,
+        bar.graded.look === 'web3' && bar.graded.tone === '#7c3aed' && bar.graded.inkLight === '#4c1d95' && bar.graded.inkDark === '#ddd6fe' && bar.graded.text === RESTYLE_WORD && bar.graded.iconDrawn)
       check(`the mark's tooltip and accessible name are the shield's words, which name the provider (${bar.graded.title})`,
         bar.graded.title.includes(`judged by ${PROVIDER_NAME}`) && bar.graded.name === bar.graded.title)
       check(`the mark the evaluation names sits beside it as a chip (${JSON.stringify(bar.added)})`,
@@ -77,11 +84,11 @@ it('a provider\'s marks dress the verdicts it gave, beside Orivon\'s own where i
 
       const card = await readCardMarks(app)
       check(`the card marks Level 4 as this site, with the provider's restyle on its row (${JSON.stringify(card)})`,
-        card.row === 'Level 4' && card.graded?.look === 'web3' && card.graded.tone === '#7c3aed' && card.graded.title.includes(PROVIDER_NAME) && card.closed)
+        card.row === 'Level 4' && card.graded?.look === 'web3' && card.graded.tone === '#7c3aed' && card.graded.text === RESTYLE_WORD && card.graded.title.includes(PROVIDER_NAME) && card.closed)
       check(`and the chip beside it, named after the provider (${JSON.stringify(card.added)})`, card.added?.shown === true && card.added.text === 'Audited' && card.added.name.includes(PROVIDER_NAME))
 
       const info = await readInfoMarks(app)
-      check(`the site info shows the same two marks (${JSON.stringify(info)})`, info.length === 2 && info[0]?.look === 'web3' && info[1]?.look === 'audited' && info[1].shown)
+      check(`the site info shows the same two marks (${JSON.stringify(info)})`, info.length === 2 && info[0]?.look === 'web3' && info[0].text === RESTYLE_WORD && info[1]?.look === 'audited' && info[1].shown)
 
       await navigateToFixture(app, `http://127.0.0.1:${String(halfNamed.port)}/`, 'half named fixture')
       const halfJudged = await readScore(app, '3')
