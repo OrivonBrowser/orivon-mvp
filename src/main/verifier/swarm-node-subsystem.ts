@@ -16,6 +16,7 @@ import { createSwarmStorage } from './swarm-storage.js'
 import { throughRouter, throughServer } from './swarm-storage-chain.js'
 import type { LoopbackFetch } from './swarm-storage-chain.js'
 import { createLocalRpcFetch } from '../../protocols/verifier-host/local-rpc-fetch.js'
+import { MAX_UPLOAD_SECONDS } from '../../protocols/swarm-node/upload-clock.js'
 import { createNodeKeySeal } from './swarm-node-key.js'
 import type { NodeKeySeal, NodeKeySealDeps } from './swarm-node-key.js'
 import type { SwarmNodeReading } from '../diagnostics/diagnostics-facts.js'
@@ -81,12 +82,32 @@ export function configureSwarmStorage (options: { changed: () => void }): void {
   storageChanged = options.changed
 }
 
-export const swarmStorage = createSwarmStorage({
-  node: {
-    ensure: async () => ethTestSeam()?.swarmStorage !== undefined ? STAND_IN : await swarmNode.ensure(),
-    state: () => ethTestSeam()?.swarmStorage !== undefined ? STAND_IN : swarmNode.state(),
-    endpoint: () => ethTestSeam()?.swarmStorage?.node ?? swarmNode.endpoint()
+/** The node as storage and publishing reach it: a test build that names a stand-in serves it in the node's place. */
+const node = {
+  ensure: async (): Promise<SwarmNodeState> => ethTestSeam()?.swarmStorage !== undefined ? STAND_IN : await swarmNode.ensure(),
+  state: (): SwarmNodeState => ethTestSeam()?.swarmStorage !== undefined ? STAND_IN : swarmNode.state(),
+  endpoint: (): string => ethTestSeam()?.swarmStorage?.node ?? swarmNode.endpoint()
+}
+
+/** An upload is answered only once every chunk is taken: the longest the browser lets one run, and a little more, with no word from the node. */
+const UPLOAD_IDLE_MS = (MAX_UPLOAD_SECONDS + 60) * 1000
+let uploadFetch: ReturnType<typeof createLocalRpcFetch> | undefined
+
+/** What publishing to Swarm needs of the node: when it is ready, where it is, and the two ways to reach it (an ordinary request, and one that waits for an upload). */
+export const swarmPublishNode = {
+  ...node,
+  fetch: async (url: string, init?: RequestInit): Promise<Response> => {
+    loopbackFetch ??= createLocalRpcFetch({ idleTimeoutMs: NODE_IDLE_MS })
+    return await loopbackFetch(url, init)
   },
+  uploadFetch: async (url: string, init?: RequestInit): Promise<Response> => {
+    uploadFetch ??= createLocalRpcFetch({ idleTimeoutMs: UPLOAD_IDLE_MS })
+    return await uploadFetch(url, init)
+  }
+}
+
+export const swarmStorage = createSwarmStorage({
+  node,
   fetch: loopback,
   address: walletAddress,
   chain: async (body) => {
