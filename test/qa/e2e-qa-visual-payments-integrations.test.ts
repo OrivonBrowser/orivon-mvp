@@ -119,7 +119,6 @@ for (const scheme of SCHEMES) {
         const page = await open(app, chrome)
         check('the Ethereum card says one rule cannot be read', await waitFor(async () => (await cardOf(page, 'Ethereum payments').locator('.rule-unread').count()) === 1, 20_000))
         check('the Lightning card says nothing of the kind', (await cardOf(page, 'Lightning').locator('.rule-unread').count()) === 0)
-        await page.locator('.payment-rules').scrollIntoViewIfNeeded()
         await page.evaluate(() => { document.querySelector('.payment-rules .group-head')?.scrollIntoView({ block: 'start' }) })
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-payments-rules-unread-${scheme}`, {
@@ -140,7 +139,6 @@ for (const scheme of SCHEMES) {
         const page = await open(app, chrome)
         check('the note about the file has its button', await waitFor(async () => (await page.locator('.rule-file [data-key="rules-set-aside"]').count()) === 1, 20_000))
         check('every card says its routes are treated as breaking a rule', (await page.locator('.rule-card .rule-unread').count()) === 3)
-        await page.locator('.payment-rules').scrollIntoViewIfNeeded()
         await page.evaluate(() => { document.querySelector('.payment-rules .group-head')?.scrollIntoView({ block: 'start' }) })
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-payments-rules-file-${scheme}`, {
