@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clipDrawn, HIDDEN_CHARACTERS, SPELLING, TORN_SPELLING, hasHidden, spellHidden, spellQuoted } from '../decoders/hidden-characters.js'
+import { clipDrawn, drawnLine, HIDDEN_CHARACTERS, SPELLING, TORN_SPELLING, hasHidden, spellHidden, spellQuoted } from '../decoders/hidden-characters.js'
 
 const hidden = new RegExp(`[${HIDDEN_CHARACTERS}]`, 'u')
 const named = (points: readonly number[]): Array<readonly [string, string]> => points.map((point) => [String.fromCodePoint(point), `U+${point.toString(16)}`] as const)
@@ -68,5 +68,28 @@ describe('the patterns that recognise a spelling', () => {
     expect(spelled.replace(SPELLING, '')).toBe('')
     for (let cut = 1; cut < spelled.length; cut += 1) expect(TORN_SPELLING.test(spelled.slice(0, cut)), spelled.slice(0, cut)).toBe(true)
     expect(TORN_SPELLING.test(spelled)).toBe(false)
+  })
+})
+
+describe('one line a person reads before a decision', () => {
+  it('spells U+2800, U+3164 and a bidirectional mark, draws a break or a tab as a space and shrinks runs of white space', () => {
+    expect(drawnLine('pay\u2800now', 40)).toBe('pay\\u{2800}now')
+    expect(drawnLine('pay\u3164now', 40)).toBe('pay\\u{3164}now')
+    expect(drawnLine('pay\u202e 5\u200f', 40)).toBe('pay\\u{202e} 5\\u{200f}')
+    expect(drawnLine(' a\n\t b\u2028\u2029c  d ', 40)).toBe('a b c d')
+  })
+
+  it('cuts by what is drawn, on a whole spelling, and ends in the ending that counts toward the length', () => {
+    expect(drawnLine('abcdefghij', 8)).toBe('abcde...')
+    expect(drawnLine('abcdefghij', 8, '\u2026')).toBe('abcdefg\u2026')
+    expect(drawnLine('a\u2800\u2800\u2800', 20)).toBe('a\\u{2800}\\u{2800}...')
+    expect(drawnLine('a\u2800\u2800\u2800', 20).length).toBeLessThanOrEqual(20)
+    expect(drawnLine('\u2800'.repeat(5000), 30)).toBe('\\u{2800}\\u{2800}\\u{2800}...')
+    expect(drawnLine('abcdefghij', 10)).toBe('abcdefghij')
+  })
+
+  it('writes plain ASCII for what it spells, so drawing a drawn line changes nothing', () => {
+    const once = drawnLine('a\u2800\u202eb\u3164', 40)
+    expect(drawnLine(once, 40)).toBe(once)
   })
 })

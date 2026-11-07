@@ -118,4 +118,11 @@ describe('readOffer: the deadline and the reference', () => {
     expect(refusal(request({ reference: 'order-1042' }))).toBeUndefined()
     for (const bad of ['x'.repeat(121), 'line\nbreak', 'bidi‮override', 'zero​width']) expect(refusal(request({ reference: bad })), bad).toBeDefined()
   })
+
+  it('refuses a reference padded with a character that draws as a blank, by the one definition of those', () => {
+    for (const [name, blank] of [['the Braille blank', '\u2800'], ['the Hangul filler', '\u3164'], ['a left-to-right mark', '\u200e'], ['a right-to-left override', '\u202e'], ['a variation selector', '\ufe0f']] as const) {
+      expect(refusal(request({ reference: `order-1042${blank}` })), name).toMatch(/draws as nothing or as a blank/)
+    }
+    expect(refusal(request({ reference: 'order 1042: coffee, \u00e9 and \u4e2d' }))).toBeUndefined()
+  })
 })

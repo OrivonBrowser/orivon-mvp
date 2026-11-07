@@ -5,6 +5,7 @@
 
 import type { PaymentRequest } from '../../contracts/index.js'
 import { PAY_LIMITS } from '../../contracts/index.js'
+import { hasHidden } from '../../standards/decoders/hidden-characters.js'
 import { decodeAddress } from '../../wallet/btc/btc-address.js'
 import { parseAddress } from '../../wallet/sign-payloads/eth-address.js'
 import { BITCOIN_ASSET, ETHEREUM_CODE, ethereumAsset, ETHEREUM_NETWORKS, BITCOIN_CODE, NATIVE_SYMBOL } from '../../payments/assets.js'
@@ -30,8 +31,6 @@ const isUnit = (unit: string): unit is Unit => Object.hasOwn(UNITS, unit)
 
 const SYMBOL = /^[A-Za-z0-9]{1,12}$/
 const DEADLINE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?Z$/
-/** Control, format and separator characters: nothing a person reads, everything that reorders or hides what they do. */
-const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u
 const MAX_REFERENCE = 120
 
 /** One way to be paid, as read. `asset` is the planner's spelling (`USDC`, `USDC@sepolia`, `BTC`). */
@@ -100,7 +99,7 @@ export function readOffer (request: PaymentRequest, now: number): Offer {
     deadlineAt = DEADLINE.test(request.deadline) ? Date.parse(request.deadline) : Number.NaN
     if (!Number.isFinite(deadlineAt)) return refuse('a deadline that is not an ISO 8601 time in UTC')
   }
-  if (request.reference !== undefined && (request.reference.length > MAX_REFERENCE || UNSAFE.test(request.reference))) return refuse('a reference that is long or holds control characters')
+  if (request.reference !== undefined && (request.reference.length > MAX_REFERENCE || hasHidden(request.reference))) return refuse('a reference that is long or holds a character that draws as nothing or as a blank')
 
   const accepts: OfferAccept[] = []
   const priced: PaymentAskAccept[] = []
