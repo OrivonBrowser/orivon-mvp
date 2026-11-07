@@ -101,7 +101,7 @@ siblings), `verifierEthRpc` and `verifierNameRecords` (a name's records for a pa
 `host-supervisor.ts` sends the host a `cancel` for that request. The request stays open until the host answers that the work has stopped, or until its deadline, when a reply that comes later is dropped.
 
 [`launch-rules.ts`](launch-rules.ts) is what the verifier fixes before ready: it maps the namespaces of the profile's installed name
-resolvers (`registry-store.ts`'s `readInstalledNamespacesBeforeReady`, which drops each row `routableResolverRow` refuses: off, revoked,
+resolvers (`registry-store.ts`'s `readInstalledNamespacesBeforeReady`, which drops each row `routableResolverRow` refuses: off or of a stopped integration, revoked,
 reserved or not routable) into the address table once (`mapNamespaces`), then sets `--host-resolver-rules` from the table's routed
 suffixes. The host config hands the host the same list. Chromium reads those rules only at launch, so the table keeps a second set:
 [`namespace-claims.ts`](namespace-claims.ts) claims, at start and at every change of the registry (`claimNamespacesFrom`, which `index.ts`
