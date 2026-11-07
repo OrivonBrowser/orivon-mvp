@@ -191,15 +191,6 @@ describe('the places of a section body', () => {
     expect(scrollTo).not.toHaveBeenCalled()
   })
 
-  it('scrolls the document too, which is what scrolls under 760px', () => {
-    const scrollTo = vi.fn()
-    const { host, bodyOf, navs } = setup()
-    vi.stubGlobal('document', { createElement: () => ({}), scrollingElement: { scrollTo } })
-    host.show(bodyOf('places'))
-    navs['places']?.scrollToTop()
-    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0)
-  })
-
   it('shows another section of Settings through the page, and not once its own section is left', () => {
     const shown: Array<[string, string]> = []
     const { content, bodyOf, navs } = setup()

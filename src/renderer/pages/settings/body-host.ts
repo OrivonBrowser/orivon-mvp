@@ -84,8 +84,6 @@ export class BodyHost {
       scrollToTop: () => {
         if (!alive()) return
         this.content.scrollTop = 0
-        // Under 760px the document scrolls, not `.content`.
-        if (typeof document !== 'undefined') document.scrollingElement?.scrollTo(0, 0)
       },
       showSection: (target, rest = '') => { if (alive()) this.onShowSection(target, rest) },
       places: (places) => {
