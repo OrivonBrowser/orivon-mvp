@@ -108,10 +108,10 @@ suffixes. The host config hands the host the same list. Chromium reads those rul
 calls once `ctx.integrations` exists), the namespaces of the rows that pass the same `routableResolverRow` (`claimedNamespacesOf`).
 `claimedByVerifier(host)`, true for a mapped host and for one under a claimed namespace, is what `session-hooks.ts`'s certificate check
 reads: a name under a namespace installed since launch, which Chromium does not send to the verifier, is accepted only with this run's
-certificate, with one exception: a certificate Chromium verified for that host before it was claimed keeps its verdict for as long as
-the network service caches one (up to 30 minutes), because Electron has no call that forgets it. A claim that adds a namespace ends the
-pooled connections of every session the check is on (`closePooledConnections`), so no socket opened before it carries a name it now guards;
-the cached verdict stays until a guard that cancels a request to a pending name before it connects is built. `claimedByVerifier` ignores one
+certificate. Chromium keeps the verdict it reached for a host before the claim for as long as its network service caches one (up to 30
+minutes), because Electron has no call that forgets it; [`../route/pending-namespace-guard.ts`](../route/pending-namespace-guard.ts)
+cancels a request to a pending name on every session before the cache, the pool and this check are consulted, so that verdict is never used for
+one, and a connection already open when a claim is made is not ended. `claimedByVerifier` ignores one
 trailing dot, which Chromium's rules do not map (`vitalik.eth.` reaches DNS), so that spelling is held to the run's certificate too.
 `routesToVerifier` stays the mapped set, and `pendingNamespaces()` lists the claimed ones that were not mapped: they open
 after the next start (`docs/decisions/ADR-TBD-live-namespaces.md`).

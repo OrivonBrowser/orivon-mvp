@@ -9,7 +9,7 @@ import type { SessionHookInputs } from '../session-hooks.js'
 vi.mock('electron', () => ({ webContents: {} }))
 vi.useFakeTimers()
 
-const { closePooledConnections, installCertificateCheck } = await import('../session-hooks.js')
+const { installCertificateCheck } = await import('../session-hooks.js')
 
 const RUN = 'sha256/run='
 const SYSTEM = 'sha256/system='
@@ -19,7 +19,7 @@ type Verdict = (host: string, presented: string) => number
 /** The verify proc `installCertificateCheck` gives a session, asked for the verdict on a host and the fingerprint it presents. */
 function verdictsOf (addresses: ProtocolAddresses, verifierKnown = true, refusals: string[] = []): Verdict {
   let proc: ((request: unknown, callback: (verdict: number) => void) => void) | undefined
-  const target = { setCertificateVerifyProc: (given: typeof proc) => { proc = given }, closeAllConnections: async () => {} } as unknown as Session
+  const target = { setCertificateVerifyProc: (given: typeof proc) => { proc = given } } as unknown as Session
   const inputs: SessionHookInputs = { fingerprint: () => verifierKnown ? RUN : undefined, hostDown: () => undefined, hostAsleep: () => false, startHost: () => {}, listeningGate: {} as SessionHookInputs['listeningGate'] }
   const noise = vi.spyOn(console, 'error').mockImplementation(() => {})
   installCertificateCheck(target, inputs, addresses)
@@ -108,38 +108,5 @@ describe('the line logged for a refusal', () => {
     const verdict = verdictsOf(table([], []), true, refusals)
     expect(verdict('vitalik.eth.', SYSTEM)).toBe(REJECT)
     expect(refusals).toEqual(['[verifier] refused certificate system= for vitalik.eth.: a name written with a trailing dot is not mapped, so it reaches DNS and not the verifier'])
-  })
-})
-
-describe('closing the pooled connections', () => {
-  const inputs: SessionHookInputs = { fingerprint: () => RUN, hostDown: () => undefined, hostAsleep: () => false, startHost: () => {}, listeningGate: {} as SessionHookInputs['listeningGate'] }
-  const sessionThat = (closes: () => Promise<void>): { session: Session, closed: ReturnType<typeof vi.fn> } => {
-    const closed = vi.fn(closes)
-    return { session: { setCertificateVerifyProc: () => {}, closeAllConnections: closed } as unknown as Session, closed }
-  }
-
-  it('ends the connections of every session the certificate check is on, and of no other', async () => {
-    const first = sessionThat(async () => {})
-    const second = sessionThat(async () => {})
-    const bystander = sessionThat(async () => {})
-    installCertificateCheck(first.session, inputs, table([], []))
-    installCertificateCheck(second.session, inputs, table([], []))
-    await closePooledConnections()
-    expect(first.closed).toHaveBeenCalledTimes(1)
-    expect(second.closed).toHaveBeenCalledTimes(1)
-    expect(bystander.closed).not.toHaveBeenCalled()
-  })
-
-  it('still closes the others when one session cannot, and says so in the log', async () => {
-    const broken = sessionThat(async () => { throw new Error('gone') })
-    const sound = sessionThat(async () => {})
-    installCertificateCheck(broken.session, inputs, table([], []))
-    installCertificateCheck(sound.session, inputs, table([], []))
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    await closePooledConnections()
-    const lines = warn.mock.calls.map((call) => String(call[0]))
-    warn.mockRestore()
-    expect(sound.closed).toHaveBeenCalledTimes(1)
-    expect(lines.filter((line) => line.includes('could not be ended') && line.includes('gone'))).toHaveLength(1)
   })
 })

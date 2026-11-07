@@ -10,7 +10,7 @@ function rows (...namespaces: string[]): IntegrationEntry[] {
   return [...seeded(...namespaces.map((namespace) => installed(resolverDeclaration(`r${namespace.slice(1)}`, [namespace]), namespace)))]
 }
 
-function rig (mapped: readonly string[], initial: IntegrationEntry[], gained: (namespaces: readonly string[]) => void = () => {}) {
+function rig (mapped: readonly string[], initial: IntegrationEntry[]) {
   const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
   addresses.mapNamespaces(installedNamesDescriptor(mapped))
   const listeners = new Set<() => void>()
@@ -21,7 +21,7 @@ function rig (mapped: readonly string[], initial: IntegrationEntry[], gained: (n
     entries: () => entries,
     revocationOf: (entry) => revoked(entry),
     onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } }
-  }, addresses, (line) => lines.push(line), gained)
+  }, addresses, (line) => lines.push(line))
   const change = (next: IntegrationEntry[], withRevoked = revoked): void => { entries = next; revoked = withRevoked; for (const listener of [...listeners]) listener() }
   return { addresses, lines, change, stop, listeners }
 }
@@ -64,32 +64,5 @@ describe('the namespaces resolvers claim while the browser runs', () => {
     change(rows('.orv'))
     expect(addresses.claimedByVerifier('id.orv')).toBe(false)
     expect(addresses.claimedByVerifier('name.sol')).toBe(true)
-  })
-})
-
-describe('a claim that adds a namespace waiting for a restart', () => {
-  it('is told to the caller once, with the new ones, after the claim is in force', () => {
-    const gained = vi.fn<(namespaces: readonly string[]) => void>()
-    const { addresses, change } = rig(['.sol'], rows('.sol'), (namespaces) => { gained(namespaces); expect(addresses.claimedByVerifier('id.orv')).toBe(true) })
-    expect(gained).not.toHaveBeenCalled()
-    change(rows('.sol', '.orv'))
-    expect(gained.mock.calls).toEqual([[['.orv']]])
-    change(rows('.sol', '.orv'))
-    change(rows('.sol', '.orv', '.bonk'))
-    expect(gained.mock.calls).toEqual([[['.orv']], [['.bonk']]])
-  })
-
-  it('is not told for the first claim, for one the launch mapped, or for a namespace that leaves', () => {
-    const gained = vi.fn<(namespaces: readonly string[]) => void>()
-    const { change } = rig([], rows('.orv'), gained)
-    expect(gained).not.toHaveBeenCalled()
-    change(rows('.sol'))
-    expect(gained.mock.calls).toEqual([[['.sol']]])
-    change([])
-    expect(gained).toHaveBeenCalledTimes(1)
-    const mappedBefore = vi.fn<(namespaces: readonly string[]) => void>()
-    const mapped = rig(['.sol'], [], mappedBefore)
-    mapped.change(rows('.sol'))
-    expect(mappedBefore).not.toHaveBeenCalled()
   })
 })

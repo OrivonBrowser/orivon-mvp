@@ -471,9 +471,12 @@ the table, so a mapped namespace is treated as `.eth` is. A second `mapNamespace
 namespace added while the browser runs is not mapped, whatever else happens. The table also keeps the namespaces the installed
 resolvers claim now (`claimNamespaces`, again at every change of the registry): a claimed namespace that was not mapped is pending
 and opens at the next start, and the certificate check accepts for a host under it, as for a mapped host, only this run's
-certificate (`claimedByVerifier`, which ignores one trailing dot, since Chromium does not map that spelling). The exception is a
-certificate Chromium verified for the host before it was claimed: its verdict stays cached for up to 30 minutes, as Electron cannot
-forget it, and a claim that adds a namespace ends the open connections of every session the check is on. A private window starts with the
+certificate (`claimedByVerifier`, which ignores one trailing dot, since Chromium does not map that spelling). Nothing is looked up for
+such a name meanwhile: the pending-name guard cancels every http, https, ws and wss request for a host under it, with or without the
+root dot, before the cache, the pool and the certificate check are consulted, on every session (`src/main/route/pending-namespace-guard.ts`), so a
+verdict Chromium cached for the host before the claim, which Electron cannot forget, is never used for one; the tab says to restart, in the
+words of the install's question; the loopback front refuses the host to a tunnel; and the verifier host claims the namespaces main sends it,
+so its URL fence refuses them too. A connection already open when a claim is made is not ended. A private window starts with the
 copies of the integrations allowed in it already in its folder and reads them the same way; one it adds to its own folder after it
 started is mapped from its next start.
 
