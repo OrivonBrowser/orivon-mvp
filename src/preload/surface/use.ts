@@ -8,9 +8,13 @@ import type { OnAbandon } from './control-call.js'
 import type { MainWorldCodeSpec } from './main-world-bridges.js'
 import type { StreamSource } from './main-world-code-stream.js'
 
-/** One entry per code asked, in order; null when the person granted none of its groups or nothing provides it. */
-export async function useRequestBridge (codes: readonly string[], groups?: readonly string[]): Promise<ReadonlyArray<MainWorldCodeSpec | null>> {
-  return await call('use.request', groups === undefined ? { codes } : { codes, groups }, TIMEOUT_MS.useAsk)
+/**
+ * One entry per code asked, in order; null when the person granted none of its groups or nothing provides it. With `ask` false the browser opens no
+ * question and answers from what the site already holds, so a null may also be a code nobody has been asked about yet.
+ */
+export async function useRequestBridge (codes: readonly string[], groups?: readonly string[], ask = true): Promise<ReadonlyArray<MainWorldCodeSpec | null>> {
+  const payload = { codes, ...(groups === undefined ? {} : { groups }), ...(ask ? {} : { ask: false }) }
+  return await call('use.request', payload, TIMEOUT_MS.useAsk)
 }
 
 /**
