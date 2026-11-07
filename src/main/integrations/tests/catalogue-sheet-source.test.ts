@@ -4,7 +4,7 @@ import type { CatalogueEntry } from '../../../integrations/catalogue-feed.js'
 import type { SheetRequest } from '../../consent/missing-provider-sheet.js'
 import { missingProviderQuestion } from '../../consent/missing-provider-sheet.js'
 import { normaliseSpec } from '../../shell/question/question-spec.js'
-import { catalogueEntries, catalogueSheetSource } from '../catalogue-sheet-source.js'
+import { catalogueEntries, catalogueSheetDepsFor, catalogueSheetSource } from '../catalogue-sheet-source.js'
 import type { CatalogueSheetDeps } from '../catalogue-sheet-source.js'
 import type { CatalogueService, OfferedCandidate } from '../catalogue-service.js'
 import type { InstallRunResult } from '../install-runner.js'
@@ -98,5 +98,45 @@ describe('the catalogue\'s rows in the missing-provider sheet', () => {
     const { source } = build([candidate('a.eth', 'A', 4), candidate('b.eth', 'B', null)])
     const spec = normaliseSpec(missingProviderQuestion(request, await source(request)))
     expect(spec.options?.map((option) => [option.id, option.score, option.selected === true])).toEqual([['catalogue-0', 4, false], ['catalogue-1', null, false], ['explore', undefined, false], ['not-now', undefined, true]])
+  })
+})
+
+describe('an entry name a feed wrote as it is, drawn in the sheet and in the notice', () => {
+  const HIDDEN = '\u200b'.repeat(80)
+
+  it('spells a hidden character in a row and keeps the words around it whole', async () => {
+    const { source } = build([candidate('a.eth', 'Pay\u200bPal'), candidate('b.eth', 'x\u200c'.repeat(40))])
+    const entries = await source(request)
+    expect(entries[0]?.option.message).toBe('Add Pay\\u{200b}Pal to the browser')
+    const second = entries[1]?.option.message ?? ''
+    expect(second.startsWith('Add x\\u{200c}x')).toBe(true)
+    expect(second.endsWith('... to the browser')).toBe(true)
+    expect(second.length).toBeLessThanOrEqual('Add  to the browser'.length + 80)
+  })
+
+  it('cuts a name of spelled characters with the cut mark, never inside a spelling, so "to the browser" stays whole', async () => {
+    const { source } = build([candidate('a.eth', HIDDEN)])
+    const [entry] = await source(request)
+    const message = entry?.option.message ?? ''
+    expect(message).toMatch(/^Add (?:\\u\{200b\})+\.\.\. to the browser$/)
+    expect(message.length).toBeLessThanOrEqual('Add  to the browser'.length + 80)
+    expect(normaliseSpec({ kind: 'consent', message: 'm', buttons: ['OK'], cancelId: 0, options: [{ id: 'o', message, selected: true }] }).options?.[0]?.message).toBe(message)
+  })
+
+  it('titles the refusal notice with the cut name and keeps "was not added" whole through the question cleaning', async () => {
+    const install = async (): Promise<InstallRunResult> => ({ outcome: 'refused', refusals: [{ code: 'no-integrations', words: 'It offers nothing to add.' }] as never })
+    const shown: Array<{ title: string, message: string }> = []
+    const deps = catalogueSheetDepsFor({
+      catalogue: { candidates: () => Promise.resolve([candidate('a.eth', HIDDEN)]) } as never,
+      integrationInstall: { install } as never,
+      showNotice: (notice) => { shown.push(notice) }
+    })
+    const [entry] = await catalogueEntries(deps, { code: 'BTC_NET_0_1' }, false)
+    await entry?.choose({ caller })
+    expect(shown).toHaveLength(1)
+    expect(shown[0]?.title).toMatch(/^(?:\\u\{200b\})+\.\.\. was not added$/)
+    const cleaned = normaliseSpec({ kind: 'notice', title: shown[0]?.title ?? '', message: shown[0]?.message ?? '', buttons: ['OK'], cancelId: 0 })
+    expect(cleaned.title).toBe(shown[0]?.title)
+    expect(cleaned.title?.endsWith(' was not added')).toBe(true)
   })
 })

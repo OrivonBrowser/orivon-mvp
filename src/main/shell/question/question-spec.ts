@@ -177,13 +177,17 @@ export function cleanText (text: string, max: number): string {
   return cut(strip(text), max)
 }
 
+/** Every break that starts a new line when a page's text is drawn: CR LF, CR, next line and the line and paragraph separators. */
+const LINE_ENDS = /\r\n?|[\u0085\u2028\u2029]/gu
+
 /**
  * The text of a page's own `alert()`, `confirm()` or `prompt()`: the page's words (`pageWords`), capped in length and in lines so a page cannot push
- * the buttons off the panel. It is not a record of a decision, and a joiner or a selector is part of how ordinary words are written, so nothing is
- * spelled here; the text the browser writes about a grant, an install, a link or a payment is spelled by `cleanText`.
+ * the buttons off the panel; every line end is read as a line feed first, so a separator the panel draws as a break counts as one. It is not a record
+ * of a decision, and a joiner or a selector is part of how ordinary words are written, so nothing is spelled here; the text the browser writes about
+ * a grant, an install, a link or a payment is spelled by `cleanText`.
  */
 export function sanitizePageText (text: string, maxLength = MAX_PAGE_MESSAGE, maxLines = MAX_PAGE_LINES): string {
-  const lines = pageWords(text).split('\n')
+  const lines = pageWords(text.replace(LINE_ENDS, '\n')).split('\n')
   const kept = lines.length > maxLines ? [...lines.slice(0, maxLines - 1), '...'] : lines
   const joined = kept.join('\n')
   const chars = [...joined]
