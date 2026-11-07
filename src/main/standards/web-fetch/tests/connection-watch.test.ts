@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ConnectedInside, connectionChecked, createConnectLedger } from '../connection-watch.js'
+import { ConnectedInside, connectionChecked, createConnectLedger, ProxyInside } from '../connection-watch.js'
+import type { ReadRoad } from '../proxy-road.js'
 
 const URL_A = 'https://pages.example/article'
 const PUBLIC = '93.184.216.34'
@@ -110,7 +111,7 @@ describe('what a response connected to', () => {
 describe('a send whose responses are judged by where they came from', () => {
   const page = (): Response => new Response('the page', { status: 200, headers: { 'content-type': 'text/plain' } })
 
-  function setup (address: string | undefined, applies = true) {
+  function setup (address: string | undefined, road: ReadRoad = 'server') {
     const ledger = createConnectLedger({ waitMs: 15 })
     const cancel = vi.fn(async () => undefined)
     const body = { cancel } as unknown as ReadableStream<Uint8Array>
@@ -120,7 +121,8 @@ describe('a send whose responses are judged by where they came from', () => {
       Object.defineProperty(response, 'body', { value: body })
       return response
     })
-    return { cancel, send, checked: connectionChecked(send, { ledger, applies: async () => applies }), ledger }
+    const roads = vi.fn(async () => road)
+    return { cancel, send, roads, checked: connectionChecked(send, { ledger, road: roads }), ledger }
   }
 
   it('hands the response on when it came from a public address, and lets the request go', async () => {
@@ -146,16 +148,59 @@ describe('a send whose responses are judged by where they came from', () => {
     expect(cancel).toHaveBeenCalledTimes(1)
   })
 
-  it('judges nothing when the request left for a tunnel or a proxy, whose address is the front\'s or the proxy\'s and not the page\'s', async () => {
-    const { checked, cancel } = setup('127.0.0.1', false)
+  it('judges nothing when the road is a tunnel\'s front, or the open road, whose address is the front\'s or the proxy\'s and not the page\'s', async () => {
+    const { checked, cancel } = setup('127.0.0.1', 'unjudged')
     const response = await checked(URL_A)
     expect(response.status).toBe(200)
     expect(cancel).not.toHaveBeenCalled()
   })
 
+  it('refuses a request whose road is a proxy inside before it is sent, watching nothing, and raises what the record keeps', async () => {
+    const { checked, send, roads, ledger } = setup(PUBLIC, 'inside-proxy')
+    const failure = await checked(URL_A).catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(ProxyInside)
+    expect(failure).toMatchObject({ name: 'ProxyInside', outcome: 'proxy' })
+    expect(send, 'not a request').not.toHaveBeenCalled()
+    expect(roads).toHaveBeenCalledWith(URL_A)
+    expect(ledger.watching(URL_A)).toBe(false)
+  })
+
+  it('asks for the road once, before the request, and judges the response by that one answer', async () => {
+    const { checked, send, roads } = setup(PUBLIC, 'server')
+    roads.mockImplementationOnce(async () => {
+      expect(send, 'the request is not made before the road is known').not.toHaveBeenCalled()
+      return 'server' as const
+    })
+    await checked(URL_A)
+    expect(roads).toHaveBeenCalledTimes(1)
+  })
+
+  it('on a proxy of a public host refuses a response that came from inside, and lets one through whether it came from a public address or said nothing', async () => {
+    const inside = setup('127.0.0.1', 'proxied')
+    await expect(inside.checked(URL_A)).rejects.toMatchObject({ name: 'ConnectedInside', outcome: 'connected-inside' })
+    expect(inside.cancel).toHaveBeenCalledTimes(1)
+    for (const address of [PUBLIC, undefined]) {
+      const run = setup(address, 'proxied')
+      expect((await run.checked(URL_A)).status, String(address)).toBe(200)
+      expect(run.cancel).not.toHaveBeenCalled()
+    }
+  })
+
+  it('stops waiting for the road when the asker leaves, and sends nothing', async () => {
+    const ledger = createConnectLedger()
+    const send = vi.fn(async () => page())
+    const checked = connectionChecked(send, { ledger, road: async () => await new Promise<never>(() => undefined) })
+    const leaving = new AbortController()
+    const pending = checked(URL_A, { signal: leaving.signal }).catch((error: unknown) => error)
+    leaving.abort(new Error('left'))
+    expect(await pending).toMatchObject({ message: 'left' })
+    expect(send).not.toHaveBeenCalled()
+    expect(ledger.watching(URL_A)).toBe(false)
+  })
+
   it('lets a failed request go, and raises what failed', async () => {
     const ledger = createConnectLedger()
-    const checked = connectionChecked(async () => { throw new Error('connection reset') }, { ledger, applies: async () => true })
+    const checked = connectionChecked(async () => { throw new Error('connection reset') }, { ledger, road: async () => 'server' })
     await expect(checked(URL_A)).rejects.toThrow('connection reset')
     expect(ledger.watching(URL_A)).toBe(false)
   })

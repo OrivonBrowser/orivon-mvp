@@ -4,11 +4,20 @@
 
 import { USE_LIMITS } from '../contracts/index.js'
 
+/** The forms a string may be held to besides its length. */
+export const STRING_FORMATS = ['quantity'] as const
+export type StringFormat = typeof STRING_FORMATS[number]
+
+/** A hexadecimal quantity, the form of a JSON-RPC amount: `0x`, then digits with no leading zero (`0x0` for zero), at most 64 of them (256 bits). */
+export const QUANTITY = /^0x(?:0|[1-9a-fA-F][0-9a-fA-F]{0,63})$/
+/** The shortest and the longest a string held to `quantity` can be: `0x0`, and `0x` with 64 digits. */
+export const QUANTITY_LENGTH = { min: 3, max: 66 } as const
+
 export type TypeSpec =
   | { readonly kind: 'boolean' }
   | { readonly kind: 'number' }
   | { readonly kind: 'integer', readonly min: number, readonly max: number }
-  | { readonly kind: 'string', readonly maxLength: number }
+  | { readonly kind: 'string', readonly maxLength: number, readonly format?: StringFormat }
   | { readonly kind: 'bytes', readonly maxBytes: number }
   | { readonly kind: 'enum', readonly values: readonly string[] }
   | { readonly kind: 'nullable', readonly of: TypeSpec }
@@ -77,8 +86,9 @@ function walk (value: unknown, path: string, errors: string[], level = 0): numbe
       return 0
     }
     case 'string':
-      extra(['maxLength'])
+      extra(['maxLength', 'format'])
       checkBound(spec.maxLength, MAX_TYPE_BYTES, `${path}.maxLength`, errors)
+      checkFormat(spec, path, errors)
       return 0
     case 'bytes':
       extra(['maxBytes'])
@@ -107,6 +117,18 @@ function walk (value: unknown, path: string, errors: string[], level = 0): numbe
 function checkBound (value: unknown, ceiling: number, path: string, errors: string[]): void {
   if (!Number.isSafeInteger(value) || (value as number) < 1 || (value as number) > ceiling) {
     errors.push(`${path}: must be a whole number from 1 to ${ceiling}`)
+  }
+}
+
+function checkFormat (spec: Record<string, unknown>, path: string, errors: string[]): void {
+  if (!Object.hasOwn(spec, 'format')) return
+  if (!(STRING_FORMATS as readonly unknown[]).includes(spec.format)) {
+    errors.push(`${path}.format: must be one of ${STRING_FORMATS.join(', ')}`)
+    return
+  }
+  const { maxLength } = spec
+  if (Number.isSafeInteger(maxLength) && ((maxLength as number) < QUANTITY_LENGTH.min || (maxLength as number) > QUANTITY_LENGTH.max)) {
+    errors.push(`${path}.maxLength: a quantity is ${QUANTITY_LENGTH.min} to ${QUANTITY_LENGTH.max} characters`)
   }
 }
 

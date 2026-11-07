@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { USE_LIMITS } from '../../contracts/index.js'
-import { checkArgs, checkResult } from '../call-shape.js'
+import { checkArgs, checkResult, streamChecker } from '../call-shape.js'
 import type { FunctionSpec } from '../module-format.js'
-import type { TypeSpec } from '../type-spec.js'
+import { QUANTITY, type TypeSpec } from '../type-spec.js'
 
 const fn = (args: Array<[string, TypeSpec]>, result: TypeSpec): FunctionSpec => ({
   group: 'g',
@@ -231,5 +231,101 @@ describe('byte limits', () => {
     const many = fn([], { kind: 'array', maxItems: 65_536, items: { kind: 'bytes', maxBytes: 1_000_000 } })
     const items = Array.from({ length: 10 }, () => new Uint8Array(1_000_000))
     expect(checkResult(many, items).ok).toBe(false)
+  })
+})
+
+describe('the quantity format of a string', () => {
+  const quantity: TypeSpec = { kind: 'string', maxLength: 66, format: 'quantity' }
+  const asArgument = fn([['amount', quantity]], { kind: 'boolean' })
+  const asResult = fn([], quantity)
+  const digits = (count: number): string => `0x${'f'.repeat(count)}`
+
+  it.each([
+    ['zero', '0x0'],
+    ['one', '0x1'],
+    ['a value with no leading zero', '0xde0b6b3a7640000'],
+    ['upper case digits', '0xDE0B6B3A7640000'],
+    ['mixed case digits', '0xdE0b6B3a7640000'],
+    ['a digit above nine first', '0xa'],
+    ['64 digits, the largest 256-bit value', digits(64)],
+    ['64 digits led by 1', `0x1${'0'.repeat(63)}`]
+  ])('accepts %s', (_label, value) => {
+    expect(checkResult(asResult, value).ok, value).toBe(true)
+    expect(checkArgs(asArgument, [value]).ok, value).toBe(true)
+  })
+
+  it.each([
+    ['the prefix alone', '0x'],
+    ['a double zero', '0x00'],
+    ['a leading zero before one', '0x01'],
+    ['a leading zero before a longer value', '0x0de0b6b3a7640000'],
+    ['65 digits', digits(65)],
+    ['a decimal string', '1000000000000000000'],
+    ['a decimal string of one digit', '5'],
+    ['a decimal string that starts like a prefix', '0'],
+    ['an empty string', ''],
+    ['an upper case prefix', '0X1'],
+    ['a prefix and a space', '0x 1'],
+    ['a trailing space', '0x1 '],
+    ['a trailing line feed', '0x1\n'],
+    ['a leading space', ' 0x1'],
+    ['a digit past f', '0xg'],
+    ['a minus sign', '-0x1'],
+    ['a plus sign', '+0x1'],
+    ['a fraction', '0x1.5'],
+    ['an exponent', '1e18'],
+    ['a full-width digit', '0x\uff11']
+  ])('refuses %s', (_label, value) => {
+    expect(checkResult(asResult, value).ok, JSON.stringify(value)).toBe(false)
+    expect(checkArgs(asArgument, [value]).ok, JSON.stringify(value)).toBe(false)
+  })
+
+  it.each([
+    ['a number', 1000],
+    ['a number for zero', 0],
+    ['a bigint', 10n],
+    ['null', null],
+    ['an array', ['0x1']],
+    ['bytes', new Uint8Array([1])],
+    ['a boolean', true]
+  ])('refuses %s', (_label, value) => {
+    expect(checkResult(asResult, value).ok).toBe(false)
+    expect(checkArgs(asArgument, [value]).ok).toBe(false)
+  })
+
+  it('still holds the string to its own length', () => {
+    const short = fn([], { kind: 'string', maxLength: 6, format: 'quantity' })
+    expect(checkResult(short, '0xffff').ok).toBe(true)
+    expect(checkResult(short, '0xfffff').ok).toBe(false)
+  })
+
+  it('names the path and the form, never the value', () => {
+    const result = checkResult(fn([], { kind: 'object', fields: { balance: quantity }, optional: [] }), { balance: '123456789' })
+    expect(result).toEqual({ ok: false, reason: 'result.balance: not a hexadecimal quantity' })
+    expect(JSON.stringify(checkArgs(asArgument, ['123456789']))).not.toContain('123456789')
+  })
+
+  it('checks a quantity inside nullable, arrays and objects as it does a bare one', () => {
+    const fees = fn([], { kind: 'object', fields: { base: { kind: 'array', items: quantity, maxItems: 3 }, tip: { kind: 'nullable', of: quantity } }, optional: [] })
+    expect(checkResult(fees, { base: ['0x1', '0x0'], tip: null }).ok).toBe(true)
+    expect(checkResult(fees, { base: ['0x1', '1'], tip: null }).ok).toBe(false)
+    expect(checkResult(fees, { base: [], tip: '0x00' }).ok).toBe(false)
+  })
+
+  it('leaves a string with no format as free as before', () => {
+    expect(checkResult(fn([], { kind: 'string', maxLength: 8 }), '1000').ok).toBe(true)
+  })
+
+  it('is the one pattern the checker and the exported constant share', () => {
+    expect(QUANTITY.test('0x0')).toBe(true)
+    expect(QUANTITY.test('0x00')).toBe(false)
+  })
+
+  it('is a stream item and a final value too', () => {
+    const streaming: FunctionSpec = { ...fn([], { kind: 'boolean' }), result: { kind: 'stream', item: quantity, final: quantity } }
+    const checker = streamChecker(streaming)
+    expect(checker?.item('0x1').ok).toBe(true)
+    expect(checker?.item('1').ok).toBe(false)
+    expect(checker?.final('0x00').ok).toBe(false)
   })
 })

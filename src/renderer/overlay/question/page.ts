@@ -8,7 +8,7 @@ import { grantIcon, isGrantIconKind } from '../../grant-icons.js'
 import type { Overlay, OverlayPage } from '../kit.js'
 import type { QuestionView } from '../../../main/shell/question/question-spec.js'
 import { createArrival } from './arrival.js'
-import { factLines, linkRow, optionList, riskChip, scoreBadge, type OptionList } from './rows.js'
+import { amountControl, factLines, linkRow, optionList, riskChip, scoreBadge, type AmountControl, type OptionList } from './rows.js'
 import { displayOrder, isPageQuestion, isQuestionView, primaryIndex } from './view.js'
 import './question.css'
 
@@ -51,6 +51,8 @@ export const questionPage: OverlayPage = {
     let options: OptionList | undefined
     /** The ids of the rows switched on, in the order main offered them. */
     const switchedOn = new Set<string>()
+    /** The number boxes of the rows that have one, by the row's id: read again at every press, so a number typed a moment before it is in the answer. */
+    const amounts = new Map<string, AmountControl>()
     let pressedTimer: ReturnType<typeof setTimeout> | undefined
     const buttonFor = (index: number): HTMLElement | null => root.querySelector<HTMLElement>(`[data-button="${String(index)}"]`)
 
@@ -149,14 +151,19 @@ export const questionPage: OverlayPage = {
     function choiceRows (view: QuestionView): HTMLElement | undefined {
       if (view.choices === undefined) return undefined
       const note = view.choicesNote === undefined ? undefined : h('p', { className: 'q-note' }, view.choicesNote)
-      const showNote = (): void => { if (note !== undefined) note.hidden = (view.choices ?? []).every((choice) => switchedOn.has(choice.id)) }
+      const showNote = (): void => {
+        if (note !== undefined) note.hidden = (view.choices ?? []).every((choice) => switchedOn.has(choice.id))
+        // A row switched off asks nothing, so its number waits, greyed, until the row is switched on again.
+        for (const [id, control] of amounts) control.setEnabled(switchedOn.has(id))
+      }
       const items = view.choices.map((choice) => {
         const control = choice.fixed === true ? undefined : switchControl(view, choice.id, choice.message, showNote)
+        if (choice.amount !== undefined) amounts.set(choice.id, amountControl(choice.amount, `${choice.message}: ${choice.amount.before} ${choice.amount.after}`.trim(), (value) => { void overlay.request({ type: 'amount', id: view.id, choice: choice.id, value }) }))
         const icon = isGrantIconKind(choice.icon) ? grantIcon(choice.icon) : undefined
-        const text = h('span', { className: 'q-choice-text' }, h('span', { className: 'q-choice-message' }, choice.message), choice.tag === undefined ? undefined : h('span', { className: 'q-choice-tag' }, choice.tag), choice.detail === undefined ? undefined : h('span', { className: 'q-choice-detail' }, choice.detail))
+        const text = h('span', { className: 'q-choice-text' }, h('span', { className: 'q-choice-message' }, choice.message), choice.tag === undefined ? undefined : h('span', { className: 'q-choice-tag' }, choice.tag), choice.detail === undefined ? undefined : h('span', { className: 'q-choice-detail' }, choice.detail), amounts.get(choice.id)?.element)
         return h('li', { className: `q-choice${choice.warning === true ? ' warning' : ''}${choice.fixed === true ? ' fixed' : ''}` }, icon, text, choice.risk === undefined ? undefined : riskChip(choice.risk), control)
       })
-      if (note !== undefined) showNote()
+      showNote()
       return h('div', { className: 'q-choices' }, h('ul', { className: 'q-choice-list' }, ...items), note)
     }
 
@@ -164,6 +171,7 @@ export const questionPage: OverlayPage = {
       // The panel is built afresh at every show, so main holds the switches and hands them back as each row's `on`.
       showing = view
       switchedOn.clear()
+      amounts.clear()
       for (const choice of view.choices ?? []) if (choice.on === true || choice.fixed === true) switchedOn.add(choice.id)
       watched = [...new Set([...view.doublePress, ...view.doublePressWhenRisky])]
       options = view.options === undefined ? undefined : optionList(view.options, (id) => { void overlay.request({ type: 'picked', id: view.id, option: id }) }, () => root.classList.contains('arming'))
@@ -180,7 +188,8 @@ export const questionPage: OverlayPage = {
           ...(text === undefined ? {} : { text: text.value }),
           ...(tick === undefined ? {} : { checkbox: tick.checked }),
           ...(view.choices === undefined ? {} : { chosen: (view.choices ?? []).filter((choice) => switchedOn.has(choice.id)).map((choice) => choice.id) }),
-          ...(options === undefined ? {} : { option: options.selected() })
+          ...(options === undefined ? {} : { option: options.selected() }),
+          ...(amounts.size === 0 ? {} : { amounts: Object.fromEntries([...amounts].map(([id, control]) => [id, control.value()])) })
         })
       }
       if (view.input !== undefined) {
