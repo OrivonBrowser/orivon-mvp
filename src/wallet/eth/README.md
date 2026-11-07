@@ -70,7 +70,7 @@ the amount is in the smallest unit or, if it is an NFT collection, the number of
 
 **Text from a request is never shown raw.** A control or format character, a line or paragraph separator, a character that draws as
 nothing or as a blank (the default-ignorable ones, among them the variation selectors and the Hangul fillers, the Braille blank, and private-use
-and unassigned code points; the one list is `../hidden-characters.ts`), a quote and a bar are spelled out or escaped (`\u{a}`, `\u{202e}`, `\u{3164}`, `\"`, `\|`), and every value is cut to a
+and unassigned code points; the one list is `../../standards/decoders/hidden-characters.ts`, which the Nostr and Bitcoin decoders and the confirmation sheet's cleaning read too), a quote and a bar are spelled out or escaped (`\u{a}`, `\u{202e}`, `\u{3164}`, `\"`, `\|`), and every value is cut to a
 length, so a message cannot fake a row, a warning or the browser's own line, or pad itself out of sight. White space is not spelled: the sheet
 draws a run of it as one space. The registry refuses a line over 500 characters or with such a character, and the decoder keeps
 to both, except for a sign-in.
