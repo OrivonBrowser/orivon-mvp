@@ -5,6 +5,7 @@
 
 import { createHash } from 'node:crypto'
 import { base58btc } from 'multiformats/bases/base58'
+import { HIDDEN_CHARACTERS, VARIATION_SELECTORS } from '../../standards/decoders/hidden-characters.js'
 import { bech32Decode, isBech32Data, regroupBits } from './bech32.js'
 import { accept, MAX_LINK_LENGTH, refuse, type ParseResult } from './result.js'
 
@@ -42,6 +43,8 @@ const AMOUNT = /^(0|[1-9]\d{0,7})(\.\d{1,8})?$/
 const SINGLE = new Set(['amount', 'label', 'message', 'pop'])
 const MAX_SATS = 21_000_000 * 100_000_000
 const UNSAFE_TEXT = /[\p{Cc}\u202a-\u202e\u2066-\u2069\u2028\u2029]/u
+/** What the hand-off refuses in a label or a message: every hidden character except the two joiners and the variation selectors, which a joined emoji or a Persian word is written with. */
+const HANDED_OFF_HIDDEN = new RegExp(String.raw`(?![\u200c\u200d${VARIATION_SELECTORS}])[${HIDDEN_CHARACTERS}]`, 'u')
 const LNO = /^lno1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{20,2000}$/
 const SEGWIT_HRP: Readonly<Record<string, BitcoinNetwork>> = { bc: 'mainnet', tb: 'testnet', bcrt: 'regtest' }
 const BOLT11_HRP = /^ln(bc|tbs|tb|bcrt)(?:\d+[munp]?)?$/
@@ -223,8 +226,11 @@ export function isWellFormedBitcoinUri (uri: string): boolean {
   return parseBitcoinUri(uri).ok
 }
 
-/** Whether `uri` is well formed and neither its label nor its message holds a control or bidirectional character: the form a program or an app may be handed. */
+/**
+ * Whether `uri` is well formed and neither its label nor its message holds a control, a bidirectional mark or any other character that draws as
+ * nothing or as a blank (`HIDDEN_CHARACTERS`; the joiners and the variation selectors stay): the form a program or an app may be handed.
+ */
 export function isPlainBitcoinUri (uri: string): boolean {
   const link = parseBitcoinUri(uri)
-  return link.ok && !UNSAFE_TEXT.test(link.value.label ?? '') && !UNSAFE_TEXT.test(link.value.message ?? '')
+  return link.ok && !HANDED_OFF_HIDDEN.test(link.value.label ?? '') && !HANDED_OFF_HIDDEN.test(link.value.message ?? '')
 }

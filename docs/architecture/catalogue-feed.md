@@ -37,11 +37,11 @@ One JSON file of at most 1 MiB:
 | Field | Required | Meaning |
 |---|---|---|
 | `format` | yes | Exactly `orivon-catalogue/1` |
-| `name` | yes | 1 to 80 characters |
+| `name` | yes | 1 to 80 characters, counted as written (an emoji is one) |
 | `entries` | yes | At most 2000 entries; a longer list refuses the whole feed |
 | `entries[].address` | yes | The site that offers the integration, as an ENS name (`bitcoin-node.orivonstack.eth`) or `ipfs://<cid>`. `ipfs://name.eth` and `https://name.eth` are read as the name |
-| `entries[].name` | yes | 1 to 80 characters, one line |
-| `entries[].summary` | no | At most 280 characters, one line |
+| `entries[].name` | yes | 1 to 80 characters, counted as written, one line |
+| `entries[].summary` | no | At most 280 characters, counted as written, one line |
 | `entries[].provides` | no | What the entry answers. Each list holds at most 16 values and is optional |
 
 `provides` lists: `codes` (standard codes such as `BTC_NET_0_1`, matched by the rules of standard

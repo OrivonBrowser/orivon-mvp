@@ -73,12 +73,14 @@ describe('askableScheme', () => {
 
   it('offers a program or an app a bitcoin: link only when its label and message hold no control or bidirectional character, which only the payment sheet reads', () => {
     const ADDRESS = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'
-    for (const query of ['message=Refund%20%E2%80%AE0001', 'label=Orivon%0AVerified', 'message=a%00b', 'label=a%E2%80%A8b', 'message=a%09b']) {
+    for (const query of ['message=Refund%20%E2%80%AE0001', 'label=Orivon%0AVerified', 'message=a%00b', 'label=a%E2%80%A8b', 'message=a%09b', 'message=a%E2%80%8Fb', 'label=a%E2%80%8Bb', 'message=a%EF%BB%BFb']) {
       const url = `bitcoin:${ADDRESS}?amount=0.001&${query}`
       expect(askableScheme(url), url).toBeNull()
       expect(readableScheme(url), url).toBe('bitcoin')
     }
     const plain = `bitcoin:${ADDRESS}?amount=0.001&label=Orivon&message=Refund%20for%20order%2042`
+    const joined = `bitcoin:${ADDRESS}?amount=0.001&message=${encodeURIComponent('Coffee \u2615\ufe0f \u{1F468}\u200d\u{1F469} \u0645\u06cc\u200c\u062e')}`
+    expect(askableScheme(joined)).toBe('bitcoin')
     expect(askableScheme(plain)).toBe('bitcoin')
     expect(readableScheme(plain)).toBe('bitcoin')
     expect(readableScheme(`bitcoin:${ADDRESS}?amount=1e3&label=a%0Ab`)).toBeNull()
@@ -261,7 +263,9 @@ describe('createExternalLinks with a built-in that holds the scheme', () => {
   it.each([
     ['a bidirectional override', 'message=Refund%20%E2%80%AE0001'],
     ['a line break', 'label=Orivon%0AVerified'],
-    ['a NUL', 'message=a%00b']
+    ['a NUL', 'message=a%00b'],
+    ['a right-to-left mark', 'message=a%E2%80%8Fb'],
+    ['a zero-width space', 'label=a%E2%80%8Bb']
   ])('gives the built-in a link whose message or label holds %s, and hands that link to no app and no program', async (_name, query) => {
     const url = `bitcoin:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq?amount=0.001&${query}`
     const taken = routed({ builtIn: true })

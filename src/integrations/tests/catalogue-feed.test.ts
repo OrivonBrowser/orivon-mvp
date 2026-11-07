@@ -58,11 +58,34 @@ describe('parsing a feed', () => {
     expect(parsed.ok && parsed.feed.entries.map((item) => [item.name, item.summary])).toEqual([[shown, shown]])
   })
 
-  it('counts a name by what is drawn: a spelling takes the characters it is written with', () => {
-    const fits = parseCatalogueFeed(feedOf({ address: `ipfs://${CID}`, name: `${'n'.repeat(72)}\u200b` }))
-    expect(fits.ok && fits.feed.entries[0]?.name).toBe(`${'n'.repeat(72)}\\u{200b}`)
-    const over = parseCatalogueFeed(feedOf({ address: `ipfs://${CID}`, name: `${'n'.repeat(73)}\u200b` }))
+  it('counts a name in the code points the feed wrote, before a spelling adds its characters', () => {
+    const fits = parseCatalogueFeed(feedOf({ address: `ipfs://${CID}`, name: `${'n'.repeat(79)}\u200b` }))
+    expect(fits.ok && fits.feed.entries[0]?.name).toBe(`${'n'.repeat(79)}\\u{200b}`)
+    const over = parseCatalogueFeed(feedOf({ address: `ipfs://${CID}`, name: `${'n'.repeat(80)}\u200b` }))
     expect(over.ok && over.feed.entries).toEqual([])
+  })
+
+  it('keeps 41 emoji in a name, which are 41 drawn characters and 82 UTF-16 units', () => {
+    const name = '\u{1F600}'.repeat(41)
+    const parsed = parseCatalogueFeed(feedOf({ address: `ipfs://${CID}`, name, summary: '\u{1F600}'.repeat(200) }))
+    expect(parsed.ok && parsed.feed.entries.map((item) => [item.name, item.summary])).toEqual([[name, '\u{1F600}'.repeat(200)]])
+    const over = parseCatalogueFeed(feedOf({ address: `ipfs://${CID}`, name: '\u{1F600}'.repeat(81) }))
+    expect(over.ok && over.feed.entries).toEqual([])
+  })
+
+  it('keeps a feed named in 75 Persian characters with 3 non-joiners, and shows the spelling', () => {
+    const word = '\u0645\u06cc\u200c\u062e\u0648'.repeat(3)
+    const name = `${word}${'\u0627'.repeat(75 - [...word].length)}`
+    expect([...name]).toHaveLength(75)
+    const parsed = parseCatalogueFeed({ format: CATALOGUE_FORMAT, name, entries: [] })
+    expect(parsed).toEqual({ ok: true, feed: { name: name.replaceAll('\u200c', '\\u{200c}'), entries: [] } })
+  })
+
+  it('shrinks runs of white space before it counts, and still spells a byte order mark at either end', () => {
+    const spaced = parseCatalogueFeed(feedOf({ address: `ipfs://${CID}`, name: `  a${' \n\t '.repeat(60)}b  ` }))
+    expect(spaced.ok && spaced.feed.entries[0]?.name).toBe('a b')
+    const marked = parseCatalogueFeed(feedOf({ address: `ipfs://${CID}`, name: ' \ufeffa\ufeff ' }))
+    expect(marked.ok && marked.feed.entries[0]?.name).toBe('\\u{feff}a\\u{feff}')
   })
 
   it.each([

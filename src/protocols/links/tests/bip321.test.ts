@@ -200,6 +200,29 @@ describe('isPlainBitcoinUri: what a program or an app may be handed', () => {
     }
   })
 
+  it.each([
+    ['a left-to-right mark', '\u200e'], ['a right-to-left mark', '\u200f'], ['an Arabic letter mark', '\u061c'],
+    ['a zero-width space', '\u200b'], ['a byte order mark', '\ufeff'], ['a word joiner', '\u2060'], ['a tag letter', '\u{e0041}'],
+    ['a Braille blank', '\u2800'], ['a Hangul filler', '\u3164'], ['a private-use character', '\ue000']
+  ])('refuses a label or a message that holds %s, which no program or app is told is there', (_name, character) => {
+    for (const key of ['label', 'message']) {
+      const uri = `bitcoin:${P2PKH}?amount=1&${key}=${encodeURIComponent(`a${character}b`)}`
+      expect(isWellFormedBitcoinUri(uri)).toBe(true)
+      expect(isPlainBitcoinUri(uri), key).toBe(false)
+    }
+  })
+
+  it('refuses a right-to-left mark in a message of a segwit link', () => {
+    expect(isPlainBitcoinUri('bitcoin:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq?amount=0.001&message=a%E2%80%8Fb')).toBe(false)
+  })
+
+  it.each([
+    ['a joined emoji', '\u{1F468}\u200d\u{1F469}\u200d\u{1F467}'], ['a Persian word with its non-joiner', '\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645'],
+    ['an emoji presentation selector', 'Coffee \u2615\ufe0f'], ['an ideographic variation selector', '\u845b\u{e0100}']
+  ])('hands off a label and a message with %s', (_name, text) => {
+    for (const key of ['label', 'message']) expect(isPlainBitcoinUri(`bitcoin:${P2PKH}?amount=1&${key}=${encodeURIComponent(text)}`), key).toBe(true)
+  })
+
   it('accepts a plain label and message, and refuses what is not a link at all', () => {
     expect(isPlainBitcoinUri(`bitcoin:${P2PKH}?amount=1&label=Caf%C3%A9%20%E2%9C%93&message=Donation%20for%20project%20xyz`)).toBe(true)
     expect(isPlainBitcoinUri(`bitcoin:${P2PKH}`)).toBe(true)
