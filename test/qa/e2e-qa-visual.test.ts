@@ -442,9 +442,11 @@ for (const scheme of SCHEMES) {
       await runPhase('visual state of a narrow window', async (check) => {
         expect(await waitFor(() => dashboardOf(app) !== undefined)).toBe(true)
         await (dashboardOf(app) as Page).waitForLoadState('load')
+        await (dashboardOf(app) as Page).waitForSelector('html[data-settled="1"]')
+        await parkNewTabPointer(app)
         expect(findChrome(app)).toBeDefined()
         await state(check, app, `dashboard-800x600-${scheme}`, {
-          expected: 'At 800x600 the toolbar controls and the address bar all fit on one row with nothing cut or overlapping, the dashboard content stays centred and inside the window.',
+          expected: 'At 800x600 the toolbar controls and the address bar all fit on one row with nothing cut or overlapping, the dashboard content stays centred and inside the window. No tile is lit as if the pointer were on it.',
           action: 'Resized the window content to 800x600 on the dashboard.'
         }, { width: 800, height: 600 })
         await state(check, app, `dashboard-500x400-${scheme}`, {
