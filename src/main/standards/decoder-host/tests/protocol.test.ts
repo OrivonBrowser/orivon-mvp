@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { cleanLine } from '../../../shell/confirm-sheet/confirm-spec.js'
 import { cleanFacts, isFromDecoderHost, isToDecoderHost } from '../protocol.js'
 
 describe('cleanFacts', () => {
@@ -6,8 +7,30 @@ describe('cleanFacts', () => {
     expect(cleanFacts(' a \r\n\n b\u2028c\u0085 d ')).toEqual(['a', 'b', 'c', 'd'])
   })
 
-  it('removes control, format and bidirectional characters', () => {
-    expect(cleanFacts('pay\u202e 5\u0000 \u200bUSDC\u2066')).toEqual(['pay 5 USDC'])
+  it('spells a character that draws as nothing inside a sentence, so the sheet draws the line the host counted', () => {
+    const raw = 'send 5\u200e USDC to the address below'
+    expect(cleanFacts(raw)).toEqual(['send 5\\u{200e} USDC to the address below'])
+    expect(cleanFacts(raw)).toEqual([cleanLine(raw, 200)])
+  })
+
+  it('spells control, format, bidirectional and blank-drawing characters and never deletes one', () => {
+    expect(cleanFacts('pay\u202e 5\u0000 \u200bUSDC\u2066')).toEqual(['pay\\u{202e} 5\\u{0} \\u{200b}USDC\\u{2066}'])
+    for (const [character, spelling] of [['\u2800', '\\u{2800}'], ['\u3164', '\\u{3164}'], ['\u200e', '\\u{200e}'], ['\u202e', '\\u{202e}']] as const) {
+      expect(cleanFacts(`a${character}b`), spelling).toEqual([`a${spelling}b`])
+    }
+  })
+
+  it('draws a tab as a space and keeps a leading or trailing hidden character, spelled', () => {
+    expect(cleanFacts('to\tbob')).toEqual(['to bob'])
+    expect(cleanFacts('\ufeffpay 5\u2800')).toEqual(['\\u{feff}pay 5\\u{2800}'])
+  })
+
+  it('cuts a line by what is drawn, on a whole spelling, at the length the sheet draws it', () => {
+    const [line] = cleanFacts(`pay ${'\u200e'.repeat(60)} now`)
+    expect(Array.from(line as string)).toHaveLength(196)
+    expect(line).toBe(`pay ${'\\u{200e}'.repeat(24)}`.trimEnd())
+    expect(cleanLine(line, 200)).toBe(line)
+    expect(cleanFacts(`${'a'.repeat(199)}\u2800`)).toEqual(['a'.repeat(199)])
   })
 
   it('keeps 8 lines of 200 characters and never splits a surrogate pair', () => {
@@ -16,8 +39,9 @@ describe('cleanFacts', () => {
     expect(Array.from(lines[0] as string)).toHaveLength(200)
   })
 
-  it('answers nothing for text with no printable character', () => {
-    expect(cleanFacts('\u0000\u200e \n')).toEqual([])
+  it('answers nothing for text with no character at all, and shows a line made only of hidden ones as what it is', () => {
+    expect(cleanFacts(' \n \r\n')).toEqual([])
+    expect(cleanFacts('\u0000\u200e \n')).toEqual(['\\u{0}\\u{200e}'])
   })
 })
 
@@ -35,6 +59,8 @@ describe('message checks', () => {
   it('accepts the host\'s answers and refuses a malformed one', () => {
     expect(isFromDecoderHost({ type: 'ready' })).toBe(true)
     expect(isFromDecoderHost({ type: 'result', id: 1, ok: true, lines: ['pay\u202e 5'] })).toBe(false)
+    expect(isFromDecoderHost({ type: 'result', id: 1, ok: true, lines: ['pay\u2800 5', 'pay\u3164 5', 'to\tbob'] })).toBe(false)
+    expect(isFromDecoderHost({ type: 'result', id: 1, ok: true, lines: ['pay\\u{202e} 5', 'pay\\u{2800} 5', 'pay\\u{3164} 5'] })).toBe(true)
     expect(isFromDecoderHost({ type: 'result', id: 1, ok: true, lines: [' a'] })).toBe(false)
     expect(isFromDecoderHost({ type: 'result', id: 1, ok: true, lines: ['a\nb'] })).toBe(false)
     expect(isFromDecoderHost({ type: 'result', id: 1, ok: true, lines: [''] })).toBe(false)

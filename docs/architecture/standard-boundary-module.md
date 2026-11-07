@@ -162,8 +162,12 @@ process of its own, in a worker thread per decode; `decodeFacts` in
 
 The file is at most 1 MiB. `checkWasmLimits` (`src/standards/wasm-limits.ts`) reads the sections and refuses
 a file that breaks the ABI's limits before anything is compiled. A decode that runs longer than 250 ms is
-terminated and refused. The facts are cut to 8 lines of 200 characters, with control, format and
-bidirectional characters removed; the runner joins the lines with a line feed.
+terminated and refused. The facts are cut to 8 lines of 200 characters, counted as they are drawn, and
+every character that draws as nothing or as a blank (control, format and bidirectional marks, the
+variation selectors, the Hangul fillers, the Braille blank) is written out as `\u{...}` and never
+dropped, as every confirmation sheet does, so a line is cut at the length it is drawn; a tab is drawn as
+a space. A line made only of such characters is shown as their spelling. The runner joins the lines with a
+line feed.
 
 A `coreAnswered` module, or a module with a `coreAnswered` group, cannot carry a wasm decoder: the core
 answers it, so nothing third-party may explain it.

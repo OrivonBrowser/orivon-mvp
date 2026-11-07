@@ -1,6 +1,7 @@
 // What the main process and the decoder host say to each other over its parent port, and what a decoder's
 // output is cleaned to before it leaves the host. Plain data only: it is structured-cloned.
 
+import { TORN_SPELLING, spellHidden } from '../../../standards/decoders/hidden-characters.js'
 import { MAX_DECODER_BYTES } from '../../../standards/wasm-limits.js'
 
 /** How long one decode may run once its worker is up. */
@@ -75,13 +76,19 @@ export function isFromDecoderHost (message: unknown): message is FromDecoderHost
 }
 
 const LINE_BREAK = /\r\n|[\n\r\u{85}\p{Zl}\p{Zp}]/u
-const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
 
-/** A decoder's output as the lines the confirmation may show: split at line breaks, stripped of control, format and bidirectional characters, cut to 8 lines of 200 characters, blank lines dropped. */
+/**
+ * A decoder's output as the lines the confirmation may show: split at line breaks, a tab drawn as a space, every character that draws as nothing or
+ * as a blank (`HIDDEN_CHARACTERS`) written out as `\u{...}` and never dropped, cut to 8 lines of 200 characters counted as they are drawn (a
+ * spelling counts as the characters it is written with and is never cut through), blank lines dropped. The sheet spells a line again and
+ * changes nothing, so the length the host cut at is the length the sheet draws.
+ */
 export function cleanFacts (text: string): string[] {
   const lines: string[] = []
   for (const raw of text.split(LINE_BREAK)) {
-    const line = Array.from(raw.replace(UNSAFE, '').trim()).slice(0, MAX_FACT_LINE_CHARS).join('').trim()
+    const spelled = spellHidden(raw.replace(/\t/gu, ' ')).trim()
+    const characters = Array.from(spelled)
+    const line = characters.length <= MAX_FACT_LINE_CHARS ? spelled : characters.slice(0, MAX_FACT_LINE_CHARS).join('').replace(TORN_SPELLING, '').trim()
     if (line === '') continue
     lines.push(line)
     if (lines.length === MAX_FACT_LINES) break
