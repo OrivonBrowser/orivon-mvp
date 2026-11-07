@@ -386,7 +386,7 @@ function itemOf (payment: StoredPayment, context: ViewContext, payments: readonl
     title,
     status: finished ? (refunded ? 'stopped' : 'done') : parked ? 'waiting' : 'active',
     legs,
-    now: late?.now ?? (finished ? nowWords(current, at) : lapsed ? DEADLINE_WAIT_NOW : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'fee-not-covered' ? feeWaitWords(current, context.feeWaits?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : waitsForAddress ? addressWaitWords(holderOf(payments, context.waiting?.get(payment.id)), context.holds) : parked && refundAt === -1 ? `It is waiting: ${reasonWords(reason)}.` : nowWords(current, at)),
+    now: late?.now ?? (finished ? nowWords(current, at) : lapsed ? DEADLINE_WAIT_NOW : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'fee-not-covered' ? feeWaitWords(current, context.feeWaits?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : waitsForAddress ? addressWaitWords(holderOf(payments, context.waiting?.get(payment.id)), context.holds) : parked && refundAt === -1 ? (siteSure ? SITE_SURE_WORDS : `It is waiting: ${reasonWords(reason)}.`) : nowWords(current, at)),
     ifItStops: late?.ifItStops ?? (reason === 'fee-not-covered' ? fundsWords(payment) : siteLetGo ? `${ifItStopsWords(current)} ${SITE_HOLD_WORDS}` : ifItStopsWords(current)),
     actions: lapsed ? [] : parked ? ['ask-again', ...siteLetGo ? ['let-go' as const] : []] : finished && (refunded || payment.legs.some(isLatePaid)) || tried ? ['dismiss'] : [],
     ...(tried ? { dismissRisk: dismissRiskOf(current) } : {})
