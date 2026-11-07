@@ -4,8 +4,11 @@ import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET, ethereumAsset } from '../../../../payments/assets.js'
 import { BTC_DESTINATION } from '../../../../payments/facilitators/tests/thorchain-support.js'
 import { createDirectTransferExecutor } from '../direct-transfer.js'
-import { REFUSAL_GRACE_MS } from '../executor.js'
-import { createNonceLedger } from '../nonce-ledger.js'
+import { advanceEthereum } from '../ethereum-transfer.js'
+import { settleHold } from '../ethereum-holds.js'
+import { createGraces, REFUSAL_GRACE_MS } from '../executor.js'
+import { createNonceLedger, GAP_AFTER_MS } from '../nonce-ledger.js'
+import { PortError } from '../ports.js'
 import type { ThorchainState } from '../thorchain-state.js'
 import { earlierStep, heldSteps } from '../../payment-holds.js'
 import { storedLeg } from '../../tests/payments-fixture.js'
@@ -71,5 +74,72 @@ describe('a THORChain deposit that ends unsent while the network holds its allow
     if (step !== undefined) direct.adoptStep?.(step, state.payer)
     expect(fresh.holdOn(approval.txid)).toEqual({})
     expect(fresh.heldAt(KEY, approval.nonce)).toBe(true)
+  })
+})
+
+describe('a THORChain deposit the network drops', () => {
+  /** A token deposit sent, then refused by the network that no longer lists it, long after its last send; `allowanceKnown` says whether the network still lists the allowance. */
+  async function droppedAfterSend (allowanceKnown: boolean) {
+    const r = thorRig()
+    const nonces = createNonceLedger(() => r.clock.now)
+    const executor = r.executor(nonces)
+    const state = await executor.start(await r.confirm({ from: USDC, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), r.signal) as ThorchainState
+    const approval = state.swap.approval
+    if (approval === undefined) throw new Error('a token deposit with no allowance')
+    const sent = await executor.advance(state, r.signal)
+    expect(sent).toMatchObject({ phase: 'broadcast' })
+    if (allowanceKnown) r.eth.world.known.add(approval.txid)
+    r.eth.world.sendError = new PortError('rejected')
+    r.clock.now += GAP_AFTER_MS + REFUSAL_GRACE_MS
+    const ended = await executor.advance(sent, r.signal)
+    const next = await nonces.exclusive(KEY, async (floor) => nonces.free(KEY, Math.max(r.eth.world.count, floor)))
+    return { approval, state, ended, next }
+  }
+
+  /**
+   * A token deposit that never left: signed in this launch, and the network refuses its bytes when they are first sent, after the grace of signing. The step is `advanceEthereum`'s own,
+   * since the deposit's driver ends a signed deposit at its expiry, which falls with that grace, before it gets here.
+   */
+  async function droppedUnsent (allowanceKnown: boolean) {
+    const r = thorRig()
+    const nonces = createNonceLedger(() => r.clock.now)
+    const state = await r.executor(nonces).start(await r.confirm({ from: USDC, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), r.signal) as ThorchainState
+    const approval = state.swap.approval
+    if (approval === undefined) throw new Error('a token deposit with no allowance')
+    if (allowanceKnown) r.eth.world.known.add(approval.txid)
+    r.eth.world.sendError = new PortError('rejected')
+    const graces = createGraces(() => r.clock.now, () => r.clock.now)
+    r.clock.now += REFUSAL_GRACE_MS + 1
+    const ended = await advanceEthereum({ now: () => r.clock.now, graces, testNetworks: () => false, receiptsProvable: () => true, eth: r.ports.eth, sign: r.ports.sign, nonces }, state, r.signal)
+    settleHold(nonces, ended, r.clock.now)
+    const next = await nonces.exclusive(KEY, async (floor) => nonces.free(KEY, Math.max(r.eth.world.count, floor)))
+    return { r, approval, state, ended, next }
+  }
+
+  it('keeps the nonce of an allowance no node lists when the deposit was sent, so the next payment signs at the deposit\'s number and only one of the two can be mined', async () => {
+    const { approval, state, ended, next } = await droppedAfterSend(false)
+    expect(ended).toMatchObject({ phase: 'failed', failure: 'the network dropped the payment' })
+    expect([approval.nonce, state.nonce]).toEqual([5, 6])
+    expect(next).toBe(state.nonce)
+  })
+
+  it('keeps the nonce of an allowance that the network still lists when the deposit was sent', async () => {
+    const { ended, state, next } = await droppedAfterSend(true)
+    expect(ended).toMatchObject({ phase: 'failed' })
+    expect(next).toBe(state.nonce)
+  })
+
+  it('gives back the allowance\'s nonce with its own when the deposit was never sent and no node lists the allowance, so the next payment signs at the allowance\'s number and leaves no gap', async () => {
+    const { r, approval, state, ended, next } = await droppedUnsent(false)
+    expect(ended).toMatchObject({ phase: 'failed', failure: 'the network did not accept the payment' })
+    expect(r.eth.world.sent).toHaveLength(0)
+    expect([approval.nonce, state.nonce]).toEqual([5, 6])
+    expect(next).toBe(approval.nonce)
+  })
+
+  it('keeps the nonce of an allowance that the network lists when the deposit was never sent', async () => {
+    const { ended, state, next } = await droppedUnsent(true)
+    expect(ended).toMatchObject({ phase: 'failed', failure: 'the network did not accept the payment' })
+    expect(next).toBe(state.nonce)
   })
 })

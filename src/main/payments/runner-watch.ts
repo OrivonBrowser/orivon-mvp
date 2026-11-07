@@ -142,7 +142,8 @@ export function createSwapWatch (context: SwapWatchContext): SwapWatch {
     }
     const payment = find(id)
     const now = payment?.legs[at]
-    // The person may have dismissed the payment while the chain was read.
+    // The person may have dismissed the payment while the chain was read: what the read found is acted on by no one, so the log says it.
+    if (payment === undefined && !signal.aborted && eventForWatchedPhase(next.phase) !== undefined) logOutlasted(id, next, log)
     if (signal.aborted || payment === undefined || now === undefined || !isKept(now) || now.held !== held) return
     const event = eventForWatchedPhase(next.phase)
     if (event === undefined) {

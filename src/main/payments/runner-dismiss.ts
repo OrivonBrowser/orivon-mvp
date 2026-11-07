@@ -36,7 +36,7 @@ export function createDismiss (context: DismissContext): (id: string) => boolean
     const payment = context.payments().find((each) => each.id === id)
     if (payment === undefined) return false
     const ended = isEnded(payment)
-    // A payment that holds its address is let go on the second press: the first shows what it does, and that the payment may still be mined.
+    // A payment stuck behind a missing transaction is let go of its address after its next step, never dismissed. Main has kept the two presses apart in time (`dismissRisk`).
     const pressed = giveUps.press(payment, ended)
     if (pressed === 'asked') return true
     if (pressed === 'none' && !payment.legs.some(isTriedSend)) return false

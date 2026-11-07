@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { ALLOWANCE_SENT_FAILURE, NOT_SENT_FAILURE } from '../executors/executor.js'
 import { ADDRESS_WAIT_NOW, feeAssetWords, ifItStopsWords, LOCKUP_DISMISS_RISK, nowWords, paymentsViewOf, reasonWords, SEND_DISMISS_RISK, stopWords, WATCH_DISMISS_RISK } from '../payments-view.js'
+import type { PendingStep } from '../executors/executor.js'
+import type { HoldNote } from '../executors/nonce-ledger.js'
 import type { StopReason } from '../in-progress-model.js'
 import { bitcoinHeld, unresolvedHeld, watchedHeld } from './runner-launch.js'
-import { heldOf, legOf, NOW, paymentOf, storedLeg } from './payments-fixture.js'
+import { heldOf, legOf, NOW, OWN, paymentOf, storedLeg } from './payments-fixture.js'
 
 const none = { parked: new Map<string, StopReason>(), unreadable: [] as string[] }
 const ID = 'a1b2c3d4e5f60718'
@@ -161,6 +163,45 @@ describe('a Bitcoin send that was tried and that no node shows, while its paymen
   it('asks no second press of a dismissal that drops no hold', () => {
     const stopped = paymentOf({ id: ID, legs: [storedLeg({ leg: legOf(true), state: 'failed', stop: 'rejected' })] })
     expect(paymentsViewOf([stopped], none).items[0]?.dismissRisk).toBeUndefined()
+  })
+})
+
+describe('a payment that holds its address for a transaction no block has shown', () => {
+  const EARLIER: PendingStep = { chainId: 1, from: OWN, nonce: 7, txid: `0x${'cd'.repeat(32)}`, sentAt: NOW }
+  const holdsOf = (note: HoldNote | undefined) => ({ holdOn: (txid: string) => txid === EARLIER.txid || txid === heldOf().txid ? note : undefined })
+  const ended = (over: Partial<ReturnType<typeof storedLeg>> = {}) => paymentOf({ id: ID, legs: [storedLeg({ state: 'failed', stop: 'network-failed', pending: EARLIER, ...over })] })
+
+  it('carries the words of what dismissing does as the risk to be read between the two presses of a Dismiss that lets it go', () => {
+    const [item] = paymentsViewOf([ended()], { ...none, holds: holdsOf({}) }).items
+    expect(item).toMatchObject({ status: 'stopped', actions: ['dismiss'], now: 'It stopped: the network did not carry a step.' })
+    expect(item?.dismissRisk).toMatch(/^Dismissing this stops the wait for it\. Orivon will no longer follow it, and it may still be mined later\.$/)
+  })
+
+  it('joins the risk of a kept send to it, so that both are read before the second press', () => {
+    const payment = paymentOf({ id: ID, legs: [storedLeg({ leg: legOf(true), state: 'failed', stop: 'network-failed', held: unresolvedHeld(), pending: EARLIER })] })
+    const [item] = paymentsViewOf([payment], { ...none, holds: holdsOf({}) }).items
+    expect(item?.dismissRisk).toBe(`${SEND_DISMISS_RISK} Dismissing this stops the wait for it. Orivon will no longer follow it, and it may still be mined later.`)
+  })
+
+  it('carries it for a payment that is over and paid late or refunded, which Dismiss removes with its hold', () => {
+    const refunded = paymentOf({ id: ID, legs: [storedLeg({ state: 'refunded', held: heldOf({ phase: 'refunded' }), pending: EARLIER })] })
+    const [item] = paymentsViewOf([refunded], { ...none, holds: holdsOf({}) }).items
+    expect(item).toMatchObject({ status: 'stopped', actions: ['dismiss'] })
+    expect(item?.dismissRisk).toMatch(/stops the wait for it/)
+    expect(paymentsViewOf([refunded], none).items[0]?.dismissRisk).toBeUndefined()
+  })
+
+  it('carries none once the person let it go, or when the ledger knows nothing of it, as a Dismiss of it drops no hold', () => {
+    expect(paymentsViewOf([ended()], { ...none, holds: holdsOf({ letGo: 5 }) }).items[0]?.dismissRisk).toBeUndefined()
+    expect(paymentsViewOf([ended()], { ...none, holds: holdsOf(undefined) }).items[0]?.dismissRisk).toBeUndefined()
+    expect(paymentsViewOf([ended()], none).items[0]?.dismissRisk).toBeUndefined()
+  })
+
+  it('carries the words of what letting go does for a payment stuck behind a missing transaction, whose own words stay as they are', () => {
+    const stuck = paymentOf({ id: ID, legs: [storedLeg({ state: 'broadcast', held: heldOf({ phase: 'broadcast' }) })] })
+    const [item] = paymentsViewOf([stuck], { ...none, holds: holdsOf({ missing: 4 }) }).items
+    expect(item).toMatchObject({ status: 'active', actions: ['dismiss'], now: expect.stringMatching(/^Now: stuck\. It cannot go on without a transaction numbered 4/) })
+    expect(item?.dismissRisk).toBe('Dismissing this lets go of this address. Orivon goes on following this payment. If any payment from this address takes number 4, this one will most likely be paid too, so paying this site again may pay twice.')
   })
 })
 
