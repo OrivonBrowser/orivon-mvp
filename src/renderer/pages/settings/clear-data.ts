@@ -34,12 +34,21 @@ const FAILED_WORDS: Readonly<Record<string, string>> = {
   onTheFly: 'the integrations sites run for themselves',
   keptVersions: 'which new versions of a site\'s integrations you turned down',
   codeGrants: 'what sites may use from your browser',
-  loadChoicesStuck: 'where each site loads from: the choices are cleared, but a forget written down earlier could not be finished, so a choice for some sites is still refused. Restart Orivon; if this stays, move load-choices.json and load-choices-owed.json out of your profile folder',
-  onTheFlyStuck: 'the integrations sites run for themselves: they are cleared, but a forget written down earlier could not be finished, so a choice to run one is still refused. Restart Orivon; if this stays, move on-the-fly.json and on-the-fly-owed.json out of your profile folder',
   walletConnections: 'which sites are connected to your wallet and the addresses they were given',
   walletConnectionsBlocked: 'which sites are connected to your wallet and the addresses they were given: Orivon could not read the file that holds them, so set it aside under Wallet > Connections and clear again',
   accountSpecificGrants: 'what the integrations sites run for themselves may use of your account',
   appData: 'data of Web3sites kept offline'
+}
+
+/** A clear of a store of choices that finished its own work and left a forget it owes unfinished, by the name the main side gives it: what was cleared, and the files the way out moves. */
+const STUCK_WORDS: Readonly<Record<string, { readonly cleared: string, readonly files: string }>> = {
+  loadChoicesStuck: { cleared: 'where each site loads from', files: 'load-choices.json and load-choices-owed.json' },
+  onTheFlyStuck: { cleared: 'the integrations sites run for themselves', files: 'on-the-fly.json and on-the-fly-owed.json' }
+}
+
+const stuckWords = (name: string): string => {
+  const stuck = STUCK_WORDS[name]
+  return stuck === undefined ? '' : `Cleared ${stuck.cleared}, but a forget written down earlier could not be finished, so a choice for a site may still be refused. Restart Orivon; if this stays, move ${stuck.files} out of your profile folder.`
 }
 
 /** What was written down to be cleared at the first start that can, by the name the main side gives it. */
@@ -71,7 +80,11 @@ export function clearWords (outcome: ClearOutcome | null): string {
     case 'refused': return 'That could not be cleared.'
     case 'ok': return 'Cleared.'
     case 'owed': return `Cleared. ${writtenDown(outcome.names)}`
-    case 'failed': return `Could not clear ${outcome.names.map((name) => FAILED_WORDS[name] ?? name).join(', ')}.${outcome.owed === undefined ? '' : ` ${writtenDown(outcome.owed)}`}`
+    case 'failed': {
+      const failed = outcome.names.filter((name) => STUCK_WORDS[name] === undefined)
+      const sentences = [...failed.length === 0 ? [] : [`Could not clear ${failed.map((name) => FAILED_WORDS[name] ?? name).join(', ')}.`], ...outcome.names.filter((name) => STUCK_WORDS[name] !== undefined).map(stuckWords), ...outcome.owed === undefined ? [] : [writtenDown(outcome.owed)]]
+      return sentences.join(' ')
+    }
   }
 }
 

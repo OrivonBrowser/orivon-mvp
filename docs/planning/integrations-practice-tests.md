@@ -7100,8 +7100,8 @@ PT-FX-103c-2  A choice of where a site loads from is refused with both files to 
   Why here:  The unit tests ask the store directly; only a real profile shows the refusal where the person sees it (the site information) and Clear data's sentence in Settings, Privacy, and that moving both files ends the refusal while moving the list alone would bring a deleted choice back.
   Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site, then the browser quit. Write verifier/load-choices-owed.json as {"version":2,"origins":[]}.
   Steps:     1. Start the browser, open the fixture site and read its site information. 2. Try to change where the site loads from and read the answer. 3. In Settings, Privacy, tick Site settings and permissions in Clear data and press Clear. 4. Quit, move load-choices.json and load-choices-owed.json out of the profile folder, start the browser and repeat step 2.
-  Expected:  Step 2: the choice is not kept and the answer ends "Restart Orivon; if this stays, move both load-choices.json and load-choices-owed.json out of your profile folder." Step 3: the sentence reads "Could not clear where each site loads from: the choices are cleared, but a forget written down earlier could not be finished" and ends with the same two files. Step 4: the choice is kept.
-  Failure:   An answer that names one file or none: the person moves the list alone and a deleted choice comes back. A sentence in step 3 that says only "Could not clear where each site loads from": the cause and the way out are missing. A refusal in step 4: the files were not both moved, or the refusal does not clear.
+  Expected:  Step 2: the choice is not kept and the answer ends "Restart Orivon; if this stays, move both load-choices.json and load-choices-owed.json out of your profile folder." Step 3: the sentence reads "Cleared where each site loads from, but a forget written down earlier could not be finished, so a choice for a site may still be refused" and ends with the same two files. Step 4: the choice is kept.
+  Failure:   An answer that names one file or none: the person moves the list alone and a deleted choice comes back. A sentence in step 3 that says only that the clear failed, or that opens with "Could not clear" for choices that were cleared: the cause and the way out are missing, or the sentence contradicts itself. A refusal in step 4: the files were not both moved, or the refusal does not clear.
   Evidence:  A screenshot of the answer in step 2 and of the sentence in step 3 on each system
   Status:    open
 ````
@@ -7291,5 +7291,19 @@ PT-DN-04-1  An installed .eth resolver dragged above Orivon's ENS resolver stays
   Expected:  Step 1: Orivon's ENS resolver is first with a pin in place of a grip, the number 1, and the sentence "Asked first for .eth names, so a resolver you add cannot answer in place of the real ENS name."; the installed resolver is second with a grip and the number 2. Step 2: the row lands second again and the order does not change. Step 3: the page announces that the installed resolver stays below Orivon's ENS resolver, which is asked first, and nothing moves. Step 4: no Move to top. Step 5: no Move to top and no Move to bottom. Step 6: the sentence is whole, wrapped inside the row, and the pin and the grips share one column. Step 7: the page is the one ENS holds, not one the installed resolver says.
   Failure:   The installed resolver above Orivon's ENS resolver at any point. A grip on the ENS row. A sentence that ends in "..." or leaves its row. An entry that moves the ENS row. A name ENS holds opened from the installed resolver.
   Evidence:  A screenshot of the list in step 1 and in step 6 on each system, and a recording of step 2
+  Status:    open
+````
+### FX-103d The choices' owed lists survive a start that finds no file
+
+````
+PT-FX-103d-1  A forget of where a site loads from, written down while its file cannot be used, is made at the start that reads a file put back, even when a start in between found no file, on Windows and macOS
+  Added:     2026-11-07, FX-103d, branch wip/int-FX-103d
+  Check:     With the file of the load choices of a version the browser does not read, a Delete of the fixture site is written down in verifier/load-choices-owed.json; a start that finds the file deleted keeps that list, and a readable file put back after it has the site's choice taken at the start that reads it, while a choice made in a run that found no file stays.
+  Why here:  The unit tests remove and restore the file between two stores of the same process; only a real profile shows the person deleting and putting back a real file between real starts, and the owed list still there after a start with no file.
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a test fixture site; in the site information its source was chosen to be the one that is not the default; the browser quit. Keep a copy of verifier/load-choices.json as readable.json, then replace the file by {"version": 9, "sites": {}}.
+  Steps:     1. Start the browser, delete the fixture site in Settings, Web3sites, with the two presses, and quit. 2. Delete verifier/load-choices.json, start the browser, quit, and read verifier/load-choices-owed.json. 3. Put readable.json back as verifier/load-choices.json, start the browser and read the fixture site's information.
+  Expected:  Step 1: the Delete finishes with a sentence that says the forget is written down. Step 2: load-choices-owed.json still lists the site. Step 3: the site loads from the default source, and load-choices-owed.json lists nothing.
+  Failure:   The chosen source back in step 3: the owed list was dropped at the start that found no file, and the file put back was honoured. No entry in step 2: a start with no file drops what was written down.
+  Evidence:  The verifier folder's listing after steps 2 and 3, and a screenshot of the site information in step 3, on each system
   Status:    open
 ````

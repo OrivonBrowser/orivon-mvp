@@ -227,8 +227,7 @@ are forgotten from the file at the first start that reads it, with the address c
 down, and a forget takes only the records made at or before it (a connection always takes a new time, and a switch-off lives in the record of its connection), so one that is made again, because a payment's
 write did not land or the entry could not be taken off the list, takes nothing made since; a payment that is made but not taken off, and an entry that could not be dropped, are noted in the report. An
 entry names the principals of one origin's integrations once. The list is dropped, with a log
-line and a report note, by a start that finds no file and by the set-aside of the whole file, since a connection made after it would be taken out with the old ones; a Clear data of every site that reads the file
-drops it as well. The Delete says in a sentence of its own what was forgotten and what is left for that start; a forget that could not be written down is `ConnectionsNotRead`, and the
+line and a report note, by the set-aside of the whole file, since a connection made after it would be taken out with the old ones, and by a Clear data of every site that reads the file; a start that finds no file keeps it for a file put back, and the time spares what was made since. The Delete says in a sentence of its own what was forgotten and what is left for that start; a forget that could not be written down is `ConnectionsNotRead`, and the
 Delete says that deleting again cannot help until the file is set aside. A file written is never larger
 than a start reads (`maxFileBytes`): past it the oldest records that carry no switch-off and no unknown key go first, and when switch-offs and kept items alone would fill it nothing
 is written, the change holds for the run, and the report and the Connections view say so.
