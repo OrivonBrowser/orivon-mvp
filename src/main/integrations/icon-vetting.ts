@@ -180,11 +180,16 @@ const WORD_EDGES = /(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})|(?<=\p{L})
 
 /**
  * The table is case-sensitive (a capital I reads as an l), so a name is read as it is and in lower case, and either reading may be the one a person
- * sees. Its words are cut before the case is folded away, so "LedgerConnect" has the word "ledger" as "Ledger Connect" does.
+ * sees. Its words are cut before the case is folded away, so "LedgerConnect" has the word "ledger" as "Ledger Connect" does. A name is also read
+ * with and without the cut at marks, so a raised letter that stands for a letter of the name ("Helⁱos") still reads as that letter, and an invisible
+ * character between two parts never joins them.
  */
-const readingsOf = (name: string): readonly [string[], string[]] => {
-  const typed = cutAtMarks(name).normalize('NFKC').replace(WORD_EDGES, ' ')
-  return [wordsDrawn(typed), wordsDrawn(typed.toLowerCase())]
+const readingsOf = (name: string): string[][] => {
+  const shown = name.replace(/\p{Default_Ignorable_Code_Point}/gu, '')
+  return [shown, cutAtMarks(shown)].flatMap((source) => {
+    const typed = source.normalize('NFKC').replace(WORD_EDGES, ' ')
+    return [wordsDrawn(typed), wordsDrawn(typed.toLowerCase())]
+  })
 }
 
 /**

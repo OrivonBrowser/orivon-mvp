@@ -233,7 +233,9 @@ describe('takesBuiltInPlace', () => {
   it('keeps the name of a service a mark stands for when a trade mark, a modifier letter, a case change or a digit is all that joins it to the rest', () => {
     const marked = ['Ledger\u2122', 'ledger\u2122', 'LEDGER\u2120', 'Ledger\u2120', 'Ledger\u00ae', 'Ledger\u1d39', 'Ledger\u1d40\u1d39', 'Helios\u1d39', 'Helios\u02b0', 'Helios\u2122 Pro', 'Heli\u2122os']
     const joined = ['LedgerConnect', 'MyLedger', 'UniswapV4', 'Ledger2', 'Uniswap4', 'LEDGERConnect', 'ENSTools', 'MyENS', 'MyHeliosApp', '\uff2c\uff45\uff44\uff47\uff45\uff52\uff23\uff4f\uff4e\uff4e\uff45\uff43\uff54', 'L\u0435dgerConnect']
-    for (const name of [...marked, ...joined]) expect(takesBuiltInPlace(name, own, builtIns), name).toBe(true)
+    const letters = ['Hel\u2071os', 'He\u02e1ios', 'Ledg\u1d49r', 'Ledge\u02b3', 'Ledg\u1d31r', 'L\u1d31dger', 'Ledg\u2091r']
+    const unseen = ['Ledger\u00adConnect', 'Uniswap\u00adV4', 'Ledger\ufe0fConnect']
+    for (const name of [...marked, ...joined, ...letters, ...unseen]) expect(takesBuiltInPlace(name, own, builtIns), name).toBe(true)
   })
 
   it('keeps a symbol that draws as a letter inside its word, in whatever width it is typed', () => {
