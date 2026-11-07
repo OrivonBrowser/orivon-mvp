@@ -4,7 +4,7 @@ import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { integrationIdOf } from '../../../trust/integration-subject.js'
 import type { IntegrationIdentity } from '../../../trust/integration-subject.js'
-import { integrationKnownOf, mixedVerdict } from '../../../trust/score-mix.js'
+import { integrationKnownOf, integrationWarningsOf, mixedVerdict } from '../../../trust/score-mix.js'
 import type { IntegrationKnown, MixedVerdict } from '../../../trust/score-mix.js'
 import type { Evaluation, ProviderVerdict } from '../../../trust/score-provider.js'
 import { MAX_ROWS } from '../entry-codec.js'
@@ -72,11 +72,14 @@ function rig (entries: readonly IntegrationEntry[], grantList: readonly Integrat
   const known = new Map<string, IntegrationKnown>()
   // With `holdsBack`, a lookup hides what is known of its integration until it answers, as the client does while the first provider has yet to answer.
   const pending = new Set<string>()
+  // What the later providers have settled for a row whose first provider has yet to answer: the warnings they gave stand, as the client says.
+  const later = new Map<string, readonly ProviderVerdict[]>()
   const asks: Array<{ identity: IntegrationIdentity, answer: (verdict: MixedVerdict | Error) => Promise<void> }> = []
   const changes: number[] = []
   let now = 1_000_000
   const scores: IntegrationVerdictsDeps['scores'] = {
     integrationKnown: (identity) => pending.has(integrationIdOf(identity) ?? '') ? undefined : known.get(integrationIdOf(identity) ?? ''),
+    integrationWarnings: (identity) => integrationWarningsOf(later.get(integrationIdOf(identity) ?? '') ?? []),
     integrationFor: async (identity) => await new Promise<MixedVerdict>((resolve, reject) => {
       if (identity === undefined) throw new Error('asked about no identity')
       if (holdsBack) pending.add(integrationIdOf(identity) ?? '')
@@ -104,7 +107,7 @@ function rig (entries: readonly IntegrationEntry[], grantList: readonly Integrat
     onChange: () => { changes.push(now) },
     now: () => now
   })
-  return { verdicts, asks, known, changes, tick: (ms: number) => { now += ms } }
+  return { verdicts, asks, known, later, changes, tick: (ms: number) => { now += ms } }
 }
 
 beforeEach(() => { vi.useFakeTimers() })
@@ -248,6 +251,19 @@ describe('a first provider that has yet to answer', () => {
     await vi.advanceTimersByTimeAsync(150)
     expect(changes).toHaveLength(1)
     expect(verdicts.judgementOf(entry)).toMatchObject({ kind: 'judged', level: 4, by: 'Kann' })
+  })
+
+  it('holds back the level but not a later provider\'s warning, which the first one\'s answer can only add to', async () => {
+    const { verdicts, asks, later, changes } = rig([entry], [], true)
+    const id = integrationIdOf({ kind: 'builtin', rowId: 'builtin:ethfs' }) ?? ''
+    expect(verdicts.judgementOf(entry)).toEqual({ kind: 'none', why: 'asking' })
+    later.set(id, [judged('Kann', 4, { warnings: [{ kind: 'malware', note: undefined }] })])
+    expect(verdicts.judgementOf(entry)).toEqual({ kind: 'none', why: 'asking', warnings: [{ by: 'Kann', kind: 'malware' }] })
+    expect(verdicts.readings()).toMatchObject([{ outcome: 'asking' }])
+    await asks[0]?.answer(mixed(judged('Attila', 3), judged('Kann', 4, { warnings: [{ kind: 'malware', note: undefined }] })))
+    await vi.advanceTimersByTimeAsync(150)
+    expect(changes).toHaveLength(1)
+    expect(verdicts.judgementOf(entry)).toMatchObject({ kind: 'judged', level: 3, by: 'Attila' })
   })
 })
 

@@ -8,7 +8,7 @@ import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationIdentity } from '../../trust/integration-subject.js'
 import { identityOfInstalled, integrationIdOf } from '../../trust/integration-subject.js'
-import type { IntegrationKnown, MixedVerdict } from '../../trust/score-mix.js'
+import type { IntegrationKnown, MixedVerdict, MixWarning } from '../../trust/score-mix.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { IntegrationScoreReading } from '../diagnostics/diagnostics-facts.js'
 
@@ -17,7 +17,8 @@ export type NoVerdict = 'asking' | 'no-score' | 'no-answer' | 'no-provider' | 'n
 
 export type IntegrationJudgement =
   | ({ readonly kind: 'judged' } & IntegrationKnown)
-  | { readonly kind: 'none', readonly why: NoVerdict }
+  /** `warnings`: what the providers that already answered warn of while the first has yet to answer and no level is known; the row's mark keeps the red "!". */
+  | { readonly kind: 'none', readonly why: NoVerdict, readonly warnings?: readonly MixWarning[] }
 
 export interface IntegrationVerdicts {
   /** The identity a row is judged under: what its install record and declaration name, or the id of its row for a built-in. Undefined when nothing does. */
@@ -33,7 +34,7 @@ export interface IntegrationVerdicts {
 }
 
 export interface IntegrationVerdictsDeps {
-  readonly scores: Pick<MixedScoreClient, 'integrationFor' | 'integrationKnown'>
+  readonly scores: Pick<MixedScoreClient, 'integrationFor' | 'integrationKnown' | 'integrationWarnings'>
   readonly entries: () => readonly IntegrationEntry[]
   readonly grantOf: (principal: Principal) => IntegrationGrant | undefined
   /** An answer changed what a read gives. Several answers that land together are announced once. */
@@ -105,6 +106,9 @@ export function createIntegrationVerdicts (deps: IntegrationVerdictsDeps): Integ
   function judgementFor (id: string, identity: IntegrationIdentity): IntegrationJudgement {
     const known = deps.scores.integrationKnown(identity)
     if (known !== undefined) return { kind: 'judged', ...known }
+    // No level is known only while the first provider has yet to answer or none judged the row; a warning a later provider gave stands in the first case, since the first can only add to it.
+    const warnings = deps.scores.integrationWarnings(identity)
+    if (warnings.length > 0) return { kind: 'none', why: 'asking', warnings }
     const outcome = outcomes.get(id)
     return { kind: 'none', why: outcome === undefined || outcome.why === 'judged' ? 'asking' : outcome.why }
   }

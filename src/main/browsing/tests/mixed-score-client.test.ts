@@ -343,6 +343,29 @@ describe('one integration, mixed', () => {
       expect(client.integrationKnown(SWAP)).not.toHaveProperty('mark')
     })
 
+    it('gives the second provider\'s warning at once, though no level is known yet, and the first one\'s too once it answers', async () => {
+      const files = { ...judge(FIRST.address, 'Attila', { trustlessity: { level: 3 }, warnings: [{ kind: 'drainer' }] }), ...judge(SECOND.address, 'Kann', { trustlessity: { level: 4 }, warnings: [{ kind: 'malware' }] }) }
+      const { client, hold, release } = slowFirst(files)
+      expect(client.integrationWarnings(SWAP)).toEqual([])
+      hold()
+      const asking = client.integrationFor(SWAP)
+      await flush()
+      expect(client.integrationKnown(SWAP)).toBeUndefined()
+      expect(client.integrationWarnings(SWAP)).toEqual([{ by: 'Kann', kind: 'malware' }])
+      release()
+      await asking
+      expect(client.integrationWarnings(SWAP)).toEqual([{ by: 'Attila', kind: 'drainer' }, { by: 'Kann', kind: 'malware' }])
+      client.forget()
+      expect(client.integrationWarnings(SWAP)).toEqual([])
+    })
+
+    it('gives the warnings of the first provider alone when mixing is off', async () => {
+      const files = { ...judge(FIRST.address, 'Attila', { trustlessity: { level: 3 } }), ...judge(SECOND.address, 'Kann', { trustlessity: { level: 4 }, warnings: [{ kind: 'malware' }] }) }
+      const { client } = slowFirst(files, { sources: [FIRST, SECOND], mix: false })
+      await client.integrationFor(SWAP)
+      expect(client.integrationWarnings(SWAP)).toEqual([])
+    })
+
     it('shows the second provider, named, once the first could not be reached, or has no score for it', async () => {
       const second = judge(SECOND.address, 'Kann', { trustlessity: { level: 4 } })
       const down = slowFirst({ ...second, [`${FIRST.address}/provider.json`]: { kind: 'failed', reason: 'down' } })
