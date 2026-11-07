@@ -22,9 +22,11 @@ import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import type { SubsystemContext } from '../registry.js'
 import { forgetStats } from '../verifier/forgotten-stats.js'
-import { forgetCodeFiles, lastingAddresses, loadChoices, principalsKeepingFor, siteDataForgotten } from '../verifier/verifier-subsystem.js'
+import { createPublishedFolders } from '../verifier/published-folders.js'
+import { forgetCodeFiles, ipfsPublishingNode, lastingAddresses, loadChoices, principalsKeepingFor, siteDataForgotten, verifierIpfsPinsIn, verifierIpfsPublishIn } from '../verifier/verifier-subsystem.js'
 import { madeSiteSessions } from '../route/site-routes.js'
 import { modelsSlot } from '../registry-models.js'
+import { pinningSlot } from '../registry-pinning.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
 import { PROFILES, profilePartitionsToClear } from '../route/site-partition.js'
 import type { ShellServices } from '../shell/shell-services.js'
@@ -51,6 +53,8 @@ import { createBusy } from './site-busy.js'
 import type { IgnoredView } from './site-busy.js'
 import { writeArchive, readSiteFiles } from './site-archive-runner.js'
 import { declaredQuota, ensureFilesFolder, filesFolderFor, filesFolderState } from './site-files.js'
+import { publishedStatus } from './published-status.js'
+import type { PublishedSource } from './published-status.js'
 import { web3siteDataDomain } from './web3site-data-domain.js'
 import type { SiteDataStatus } from './web3site-data-domain.js'
 
@@ -89,6 +93,13 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
 
   // Asking never starts the node: a count is left out while it is not running.
   const addressesOf = async (origin: string): Promise<SiteDataStatus['lastingAddresses']> => await addressesQuestion({ isPrivate: services.isPrivate, principalsOf: (each) => lastingAddresses.principalsOf(each, installedPrincipalsOf(ctx.integrations, each)), count: lastingAddresses.count }, origin)
+  // What the panel says of the folders a site published: listed from the node only while it runs, and read at the person's pinning service, if one is set.
+  const publishedFolders = createPublishedFolders({ principalsOf: principalsKeepingFor, profiles: PROFILES, pins: verifierIpfsPinsIn, publish: verifierIpfsPublishIn, nodeReady: ipfsPublishingNode.ready })
+  const publishedSource: PublishedSource = {
+    folders: async (origin) => services.isPrivate ? undefined : await publishedFolders(origin),
+    service: async () => await pinningSlot.get(ctx)?.service.name(),
+    states: async (cids) => await pinningSlot.get(ctx)?.service.states(cids) ?? new Map()
+  }
   // The principals of the origin that may hold a feed key: the site's own, the ones that kept files, and the integrations installed from it.
   const feedPrincipals = (origin: string): string[] => [...new Set([origin, ...principalsKeepingFor(origin), ...installedFrom(ctx.integrations?.entries() ?? [], origin).flatMap(({ principal }) => principal === undefined ? [] : [principal])])]
   const feedsOf = async (origin: string): Promise<number> => {
@@ -233,7 +244,8 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       providedIntegrations: addedBy(origin).map(({ id, name, typeWords }) => ({ id, name, typeWords })),
       providedExtensions: carriedBy(origin).map(({ id, name }) => ({ id, name, typeWords: 'extension' })),
       libraries: ctx.integrations === undefined ? [] : librariesOf(ctx.integrations, origin),
-      swarmFeeds: await feedsOf(origin)
+      swarmFeeds: await feedsOf(origin),
+      ...await publishedStatus(origin, publishedSource).then((published) => published === undefined ? {} : { published })
     }),
     openFolder: async (origin) => {
       if (services.isPrivate) return { ok: false, reason: 'A private window deletes its files when it closes' }
