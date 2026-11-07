@@ -1,6 +1,7 @@
 // Deleting a site's data as an ordered list of named steps, behind a list of refusals checked before any step. See README.md.
 // A step that fails is logged and the others still run: a half-deleted site must not be left half-served.
 // The steps that need a session or the IPFS node are built here from the dependencies they take, so they run under plain vitest.
+import { ForgetOwed } from '../integrations/choices-owed.js'
 import type { Release } from '../integrations/remove-integration.js'
 import type { CopySession } from '../site-storage/site-storage-runner.js'
 
@@ -87,8 +88,22 @@ export function removedConnectionsStep (forget: (origin: string) => void): Delet
  * wallet connections, since it keeps a store apart from the code grants; `forget` is the store's own and throws when the removal could not be kept.
  */
 export function accountSpecificGrantsStep (forget: (origin: string) => void): DeleteStep {
-  return { name: 'what its own integrations may use of your account', run: forget }
+  return {
+    name: 'what its own integrations may use of your account',
+    run: (origin) => {
+      try {
+        forget(origin)
+      } catch (error) {
+        // Written down for the first start that can use the file: said so in its own words, and not offered again.
+        if (error instanceof ForgetOwed) throw new Told(ACCOUNT_SPECIFIC_OWED_DELETE_WORDS)
+        throw error
+      }
+    }
+  }
 }
+
+/** What a Delete says when the file that keeps the Account (specific) grants could not be used but the forget was written down: it is not done yet. */
+export const ACCOUNT_SPECIFIC_OWED_DELETE_WORDS = 'Orivon could not change the file that keeps what the integrations of this site may use of your account, so those permissions are not taken back yet. Taking them back is written down, and is made from the file at the first start that can read it; a version of Orivon that reads the file before then still finds them.'
 
 /** The step that takes the site's permissions back; `forget` is the broker's. An origin it failed for is put in `failed`, which `walletConnectionsStep` reads. */
 export function permissionsStep (forget: (origin: string) => Promise<void> | void, failed: Set<string>): DeleteStep {

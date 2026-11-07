@@ -44,7 +44,8 @@ const FAILED_WORDS: Readonly<Record<string, string>> = {
 const OWED_WORDS: Readonly<Record<string, string>> = {
   loadChoices: 'where each site loads from',
   onTheFly: 'the integrations sites run for themselves',
-  walletConnections: 'which sites are connected to your wallet (the addresses they were given are already forgotten)'
+  walletConnections: 'which sites are connected to your wallet (the addresses they were given are already forgotten)',
+  accountSpecificGrants: 'what the integrations sites run for themselves may use of your account'
 }
 
 interface Selection {

@@ -5,7 +5,7 @@
 // never taken back; a start that read no file drops the list (`connections.ts`), since what the forgets were to take out is not there. An entry with no time is
 // none this build wrote: it stays on the list, takes nothing and is told to a report. The time is the system clock's: a record connected while the clock was
 // ahead has a `connectedAt` later than the time of a Delete made after it, and survives the first payment.
-import { createChoicesOwed } from '../integrations/choices-owed.js'
+import { createChoicesOwed, stampOf, stamped } from '../integrations/choices-owed.js'
 import type { Paid } from '../integrations/choices-owed.js'
 import type { Log } from '../integrations/stored-file.js'
 
@@ -28,8 +28,8 @@ export interface ConnectionsOwedList {
   readonly owe: (forget: Forget, at: number) => boolean
   /** Makes each forget owed with `make` (which throws when it could not be made and kept), then takes it off the list; one `make` threw for, or that this build does not know, stays and is counted as failed. Never throws. */
   readonly pay: (make: (forget: Owed) => void) => Paid
-  /** Takes every forget off the list: what they were to take out is gone. `dropped` is how many came off, `left` how many could not. */
-  readonly clear: () => { readonly dropped: number, readonly left: number }
+  /** Takes every forget off the list: what they were to take out is gone. `dropped` is how many came off, `left` how many could not, or undefined when the list cannot be read and holds a number of them that cannot be told. */
+  readonly clear: () => { readonly dropped: number, readonly left: number | undefined }
   /** Whether the list could not be read: a forget may be owed that `pay` did not see, and a record made before it is then live, however old it is. */
   readonly unreadable: () => boolean
 }
@@ -56,34 +56,32 @@ function integrationOrigin (principal: string): string | undefined {
   return principal.startsWith(INTEGRATION) && hash > INTEGRATION.length ? principal.slice(INTEGRATION.length, hash) : undefined
 }
 
-const STAMP = /^@(\d{1,15})$/
-
 /** A forget as it is written down: with the time it was written down. */
 export type Owed = Forget & { readonly at: number }
 
 /** The entry that writes `owed` down, or undefined when it names nothing, or a part of it cannot be told apart from the next in a line of words. */
 export function entryOf (owed: Owed): string | undefined {
-  const stamp = `@${String(owed.at)}`
   let words: string[]
   if (owed.kind === 'every-site') {
-    words = [EVERY_SITE, stamp]
+    words = [EVERY_SITE]
   } else if (owed.kind === 'site') {
-    words = [SITE, stamp, owed.origin, ...sorted(owed.keeping).map((principal) => shortened(owed.origin, principal))]
+    words = [SITE, owed.origin, ...sorted(owed.keeping).map((principal) => shortened(owed.origin, principal))]
   } else {
     const principals = sorted(owed.principals)
     const origin = principals.map(integrationOrigin).find((each) => each !== undefined)
     if (principals.length === 0) return undefined
-    words = [PRINCIPALS, stamp, origin ?? NO_ORIGIN, ...principals.map((principal) => origin === undefined ? principal : shortened(origin, principal))]
+    words = [PRINCIPALS, origin ?? NO_ORIGIN, ...principals.map((principal) => origin === undefined ? principal : shortened(origin, principal))]
   }
-  return words.every((word) => word.length > 0 && !/\s/.test(word)) ? words.join(' ') : undefined
+  return words.every((word) => word.length > 0 && !/\s/.test(word)) ? stamped(words, owed.at) : undefined
 }
 
 /** The forget an entry writes down, or undefined for one this build did not write, which includes an entry with no time. */
 export function forgetOf (entry: string): Owed | undefined {
-  const [kind, stamp, ...words] = entry.split(' ')
-  const match = STAMP.exec(stamp ?? '')
-  if (match === null || words.some((word) => word.length === 0)) return undefined
-  const at = Number(match[1])
+  const written = stampOf(entry)
+  if (written === undefined) return undefined
+  const [kind, ...words] = written.rest.split(' ')
+  if (words.some((word) => word.length === 0)) return undefined
+  const { at } = written
   if (kind === EVERY_SITE) return words.length === 0 ? { kind: 'every-site', at } : undefined
   const [first, ...others] = words
   if (first === undefined) return undefined
@@ -109,7 +107,7 @@ export function createConnectionsOwed (file: string, log: Log): ConnectionsOwedL
     }),
     clear: () => {
       const dropped = list.clear()
-      return { dropped, left: list.count() }
+      return { dropped, left: list.unreadable() ? undefined : list.count() }
     },
     unreadable: list.unreadable
   }

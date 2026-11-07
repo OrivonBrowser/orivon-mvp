@@ -356,9 +356,9 @@ export function createConnections (options: ConnectionsOptions): Connections {
   /** The store starts without the file the forgets written down were to take records out of (or from the person's say, as a new file), and a connection made from now on is not theirs to take back. */
   function dropOwed (why: string): void {
     const { dropped, left } = owed?.clear() ?? { dropped: 0, left: 0 }
-    if (left > 0) {
-      log(`[wallet] ${String(left)} written down Delete or Clear data of wallet connections could not be taken off the list, so they are tried at the next start and take nothing made since`)
-      options.noteProblem?.({ summary: CONNECTIONS_OWED_UNPAID_WORDS, code: 'connections-owed-unpaid', detail: `${String(left)} could not be taken off the list: ${why}` })
+    if (left !== 0) {
+      log(`[wallet] ${left === undefined ? 'Some' : String(left)} written down Delete or Clear data of wallet connections could not be taken off the list, so they are tried at the next start and take nothing made since`)
+      options.noteProblem?.({ summary: CONNECTIONS_OWED_UNPAID_WORDS, code: 'connections-owed-unpaid', detail: `${left === undefined ? 'an unknown number' : String(left)} could not be taken off the list: ${why}` })
     }
     if (dropped === 0) return
     log(`[wallet] ${String(dropped)} written down Delete or Clear data of wallet connections dropped: ${why}`)
