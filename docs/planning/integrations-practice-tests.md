@@ -6725,3 +6725,18 @@ PT-FX-109b-2  A switch-off made while the list of written-down forgets cannot be
   Evidence:  The report's entries after step 2 and the Connections view after step 3 on each system, and the wallet folder's listing after steps 2 and 3
   Status:    open
 ````
+
+### IXF-06d A look-alike of a built-in's name is found however its words are joined or marked
+
+````
+PT-IXF-06d-1  A name with a trade mark, a raised letter, a case change or a digit joining it to a built-in's never has an icon drawn beside it, in the fonts of each system
+  Added:     2026-11-07, IXF-06d, branch wip/int-IXF-06d
+  Check:     That an integration whose name is a service a bundled mark stands for with a trade mark sign, a raised letter, a joined second word or a version number added is drawn with the letter tile, in the question that adds it and on orivon://settings/integrations, and that names which only share letters with a service are not
+  Why here:  The unit tests cut words by character class; only the fonts of each system show which marks and raised letters a person does not see as part of the word, and whether a name such as Ledger followed by a raised M reads as Ledger
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile, and a site at a .eth name that declares one search engine per name, each naming an icon: the bundled Ledger PNG with one extra text chunk. Names: Ledger with a trade mark sign, Ledger with a service mark sign, Ledger with a raised M, LedgerConnect, MyLedger, UniswapV4, Helios with a raised h, and as controls Heliosphere, EnsembleApp, Lens and Acme feed
+  Steps:     1. Add each engine in turn from its own question and read what is drawn beside the title. 2. Open orivon://settings/integrations, choose Search, and read each row's tile. 3. Write down every name of the first group whose tile or question shows the picture, and every name a person at the screen would take for a built-in's that is not in the list
+  Expected:  Steps 1 and 2: the first group shows no picture in the question and a letter tile on the page, and each of the four controls shows the picture in both. Step 3: the list is empty
+  Failure:   A picture beside a name of the first group: a mark or a raised letter that folds into the word is not cut, and it goes into a unit test. A letter tile beside a control: a case change or a digit was taken for the end of a word that is not a service's name. A name in the second list: it goes into the first group as a unit test
+  Evidence:  A screenshot of the question and of the Search list for each name on each system, and the written lists of step 3
+  Status:    open
+````
