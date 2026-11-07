@@ -397,7 +397,8 @@ shown stays. A site whose only install is a library has it named on the armed li
 runs as the site, so the site's permissions, storage and offline copy it used go with the site. A removal that is refused is named *integrations* or
 *extensions* among what the delete could not do, and the others are still removed; so is a node that did not let go of what a removed
 integration kept, which a second Delete cannot retry: the person is told, without a Try again, that clearing Cached files under Privacy
-reaches them and clears the whole IPFS store. When what a site's last integration left behind (libraries, files) could not be removed, Orivon
+reaches them and clears the whole IPFS store. The lasting IPFS addresses a site made are one more row, ticked unless the person unticks it: ticked, Delete withdraws what the site
+announced and deletes its keys, and a node that cannot be asked keeps the keys, reports the entry as not done and deletes them the next time the node runs. When what a site's last integration left behind (libraries, files) could not be removed, Orivon
 tries again at its next start. An integration the site ran for itself alone, never
 added to the browser, ends with the site. A site that added integrations but holds no permission and is not kept offline is not listed
 in Settings > Web3sites: its integrations are removed in the Integrations page.

@@ -262,7 +262,8 @@ host: the running host is sent `ipfs-lookup` and asks a name service for an IPNS
 `forgetNodeData` (clearing cached data or all history) stops the node, deletes its database once the process has
 exited, replaces the partition salt (`verifier-store.ts`), puts the verifier host to sleep and, once its process has exited (ten
 seconds at most), deletes the Swarm chunk files the host keeps (`forget-node-data.ts`) except those of the salt in force then, which a host
-started meanwhile may hold open. Every step is tried even when an earlier one failed, and the first failure is reported at the end.
+started meanwhile may hold open. Every step is tried even when an earlier one failed, and the first failure is reported at the end. It then tells `forgetEvents` that cached
+data was cleared, which the announcer side answers by forgetting the answers it kept.
 
 **A principal's code reads and keeps in a partition named with its profile and a generation.** `codePartition(principal,
 generation, profile)` (`verifier-requests.ts`) names it for every request of `verifierIpfsGet`, `verifierSwarmGet`, `verifierRecordFetch`,
@@ -290,6 +291,22 @@ other partitions keep their pins; the principal stays recorded, and a removal th
 listed. Both records are emptied with the salt. The name is built in main, so the host
 needs no restart. The partition of the website itself (its mounts, `<origin>`) is named in five places, one of them in the host,
 and is not retired.
+
+**A Delete withdraws what a principal announced, and may delete its lasting addresses.** `createCodeFilesForgetter` takes a `withdraw` step
+([`withdraw-announces.ts`](withdraw-announces.ts)) that runs before it lets go of any pin: for a principal that asked the node to announce a root
+(`CodePartitions.noteAnnounced`, written before the ask, like the record of who kept something), while announcing is on, it lists the roots the node
+announces in each partition of the principal and `unprovide`s each, so a site that is deleted is not left announcing files it no longer keeps. A root the
+node does not announce counts as withdrawn; a node that cannot be asked ends the walk and the Delete says the node may still hold the files. The lasting
+addresses (IPNS keys) are a person's, not a partition's, so they live under the scope at generation 0 and a Delete or a clear does not take them. The
+principals that made one are kept in `keyed-principals.json` ([`keyed-principals.ts`](keyed-principals.ts), which a clear leaves, unlike
+`code-partitions.json`): written atomically before the node is asked for the key, at most 4096 principals with the newest kept, a principal leaving only
+when its keys were deleted, and a file that cannot be read set aside as a copy and then blocking the making of a key until it is mended. [`key-forget.ts`](key-forget.ts)
+is what the Delete question uses: `count` (the keys over the shared scope and each profile's, never starting the node), `forget` (a `key-delete` in every
+scope, an operation only main can send and a page's call is refused) and the debt. A node that cannot be asked keeps the principal recorded as owed, and
+`payKeyDebtsWhenReady` deletes the keys the next time the node is ready, or starts it once after a delay at launch when something is owed.
+[`forgotten-stats.ts`](forgotten-stats.ts) counts the outcomes in fixed words for `orivon://report` and the log; [`forget-events.ts`](forget-events.ts) tells the
+announcer side that something changed or that cached data was cleared, so the hold asks the node again and the answers kept for a caller are forgotten, without
+the announcer importing this directory.
 
 **The Swarm chunks the host kept for a partition go with the partition.** The host keeps verified chunks on disk under the partition they were
 fetched for (`protocols/verifier-host/README.md`), so giving a partition up leaves its rows. `CodePartitions.retire` queues the keys of the

@@ -9,11 +9,11 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
 |---|---|
 | `announcer.ts` | `createAnnouncer`: the five calls, each as the ordered checks below over the node's requests, the check before publishing and the sheet |
 | `yes-sheet.ts` | The sheet that asks the person for their yes: pure over the content id and the asker's origin |
-| `yes-book.ts` | The yes answers kept per (caller, content id) |
+| `yes-book.ts` | The yes answers kept per (caller, content id); `clear()` forgets them all |
 | `stats.ts` | What the report and the log say of announcing |
 | `publishing-hold.ts` | `createPublishingHold`: keeps the IPFS node running while something is published, from the node's own answer; serves the report's block |
 | `publishing-record.ts` | The one-boolean record in the profile (`ipfs-publishing.json`) that says the node held something last time, and how it treats a file it cannot read |
-| `install-announcer.ts` | Builds the process's announcer over the verifier requests, the check and the question panel, and the hold; the one file here that imports `electron`, through `../publish-scan/ask-in-tab.ts` |
+| `install-announcer.ts` | Builds the process's announcer over the verifier requests, the check and the question panel, and the hold, and acts on what a Delete and a clear of cached data tell it (`ForgetNotices`); the one file here that imports `electron`, through `../publish-scan/ask-in-tab.ts` |
 
 ## The order
 
@@ -51,6 +51,26 @@ from the caller's partition at generation 0, and the verifier host makes the nod
 ([`../../protocols/ipfs-node/README.md`](../../protocols/ipfs-node/README.md)). What the node says of its keys and its republishing is asked by `verifierIpfsPublishing`, which
 is not among the operations a page's call can reach (`IpfsPageOp` has no such operation).
 
+## What clearing cached data reaches
+
+Clearing cached files deletes the node's pins and the roots announced for them, so a site published from this computer is offline until it is published again;
+the words of the Cached files option say so. The keys and the node's identity are kept, so publishing again gives the same address, and the record of which
+sites made a key ([`../verifier/keyed-principals.ts`](../verifier/keyed-principals.ts)) is not emptied. What is forgotten with the cache is what was
+answered about it: the yes answers (`yes-book.ts` `clear()`), so announcing the same folder is a new question, the scan's answers kept for a content id, and
+the hold's record of what the node said last, which is read again from the node when it next answers. `install-announcer.ts` learns of the clear through
+`ForgetNotices`, a structural type the process hands in, so this directory imports nothing from the verifier. The words of the option and their test are in
+[`../../renderer/pages/settings/clear-data.ts`](../../renderer/pages/settings/clear-data.ts).
+
+## What a Delete does to what was announced
+
+A Delete of a site withdraws each root the site's code announced (`unprovide`), in every profile it ran in, before the pins under them are let go of
+([`../verifier/withdraw-announces.ts`](../verifier/withdraw-announces.ts)); a node that cannot be asked, or a root it will not withdraw, makes the Delete
+report that the files may still be held, and the hold asks the node again afterwards (`ForgetNotices.onChanged`). The site's lasting addresses are a
+question of their own on the armed Delete, ticked unless the person unticks it, with a count and no name: ticked deletes every key the site's principals made,
+in the shared scope and in each profile's; unticked keeps them, and the site can use them again. A Delete that cannot reach the node keeps the keys and the
+record of who made them and writes the debt down (`keyed-principals.json`), and the next start that finds the node ready pays it
+([`../verifier/key-forget.ts`](../verifier/key-forget.ts)). The yes answers and the scan's answers are kept with the number of times the site's partitions were retired, so after a Delete the same folder is asked about and checked again.
+
 ## Keeping the node running
 
 A site announced from this computer is reachable only while the node runs, and a name lapses unless the node renews it (every 4 hours; a root is
@@ -83,7 +103,9 @@ The page is told `unavailable` when no relay is set or announcing is switched of
 kind, the sheet's answers and whether a relay is set: counts and fixed words. A `keeping` block says whether announcing is on, where the secret that
 seals the node's keys stands, how the node said it keeps them, whether a plain key is left, whether the node is held, the counts of roots and names
 and the renewals by outcome, as of the node's last answer, without starting it. Only the fixed words and whole counts of an answer are carried
-into it, so a content id, a key name or a label in any field of an answer reaches neither the report nor the log. A content id, a key, a name and the
+into it, so a content id, a key name or a label in any field of an answer reaches neither the report nor the log. A `delete` block counts what the last Deletes did
+by outcome (`unprovided`, `unprovide-failed`, `dropped`, `kept-by-choice`, `not-reachable`, `failed`), how many principals have a lasting address, how many are owed for
+removal and whether the record of them is unreadable ([`../verifier/forgotten-stats.ts`](../verifier/forgotten-stats.ts)). A content id, a key, a name and the
 relay's address are not in the report, and not in the log line each outcome writes (`[ipfs-announce] <kind>: <outcome>`, `[ipfs-announce] hold:
 held|released|record-not-kept`). [`../diagnostics/publishing-hook.ts`](../diagnostics/publishing-hook.ts) is how the report reads it.
 

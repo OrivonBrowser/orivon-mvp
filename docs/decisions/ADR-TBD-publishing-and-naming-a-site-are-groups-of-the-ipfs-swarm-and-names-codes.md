@@ -85,6 +85,8 @@ resolve.
   A sustained upload past about 80 MB stalls without a chequebook, so site-sized uploads are what is offered.
 - Persistence beyond this computer needs a pinning provider, settled by a spike: the Pinning Service API with
   `origins`, or a CAR-upload provider.
+- A Delete of a site withdraws each root its code announced, in every profile it ran in, before it lets go of the pins under them. The keys stay unless the
+  person ticks them on the Delete question, and a node that cannot be asked keeps them until it can.
 
 ## What the build of these groups changed
 
@@ -131,7 +133,8 @@ clearing cached data, which deletes the cache's files and no other, leaves them.
   make another secret in its place, so starting again with the right one finds every key as it was. A page is told `unavailable` and nothing more.
 - **A build that does not seal never publishes.** The node is started with `--publish` only when its manifest names both `publish` and `sealed-keys`, and the host
   uses a key route only on a node whose `/health` advertises `ipns` and `sealed-keys`.
-- **What clearing cached data reaches.** The block store and the pins. The announced roots go with the pins they refer to. The keys and the node's identity do not,
+- **What clearing cached data reaches.** The block store and the pins. The announced roots go with the pins they refer to, so a site published from this
+  computer is offline until it is published again, which the Cached files option says. The keys and the node's identity do not,
   so the same label gives the same name afterwards and the next record continues the sequence once the folder is kept and named again. A record that no one
   republishes ends 48 hours after its last send.
 

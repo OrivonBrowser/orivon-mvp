@@ -17,7 +17,7 @@ answer is kept for that caller and that content id. The scan is the browser's: a
 | `references.ts` | The `http(s):` and `//` addresses a visitor's browser would load from HTML, CSS and script; a warning, never a block |
 | `classify.ts` | Which files are opened, by name and by their first bytes |
 | `sheet.ts` | The question the person is shown: pure over the findings |
-| `answers.ts` | The answers kept per (caller, content id) |
+| `answers.ts` | The answers kept per (caller, content id), each with the retirements the caller had when it was given |
 | `stats.ts` | What the report and the log say of the scans |
 | `limits.ts` | Every bound, named |
 | `types.ts` | Findings, the report of a scan, the source a scan reads |
@@ -76,7 +76,8 @@ name, so Exclude names none and the caller imports again without the file.
 
 The sheet offers Exclude, Publish anyway (a second press) and Ask the agent. The answer is kept for the caller and the content id it was given
 for: the same caller publishing the same bytes is not asked twice, and any other content id, or any other caller, asks. A sheet closed without a
-press is no answer and is not kept. The answers live for the run of the browser; they are provisional until the person has used it and says
+press is no answer and is not kept. An answer is kept with the number of times the caller's partitions were retired, so after a Delete of the site, or
+when cached files are cleared (`forgetScanAnswers`), the same bytes are checked and asked about again. The answers live for the run of the browser; they are provisional until the person has used it and says
 whether an answer should outlive a restart. Ask the agent hands the caller the findings and publishes nothing; what the agent does with them is
 the agent's own part.
 
