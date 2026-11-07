@@ -5,8 +5,8 @@ import { mixOperation } from '../../trust/operation-mix.js'
 import type { OperationMix } from '../../trust/operation-mix.js'
 import type { IntegrationIdentity } from '../../trust/integration-subject.js'
 import { providerNameShown } from '../../trust/provider-name.js'
-import { integrationKnownOf, mixedVerdict } from '../../trust/score-mix.js'
-import type { IntegrationKnown, MixedVerdict, ScoreSource } from '../../trust/score-mix.js'
+import { integrationKnownOf, integrationWarningsOf, mixedVerdict } from '../../trust/score-mix.js'
+import type { IntegrationKnown, MixedVerdict, MixWarning, ScoreSource } from '../../trust/score-mix.js'
 import type { ProviderVerdict } from '../../trust/score-provider.js'
 import { ATTILA_ADDRESS, ATTILA_ID } from '../integrations/builtins/scores.js'
 import { createScoreProviderClient } from './score-provider-client.js'
@@ -34,6 +34,8 @@ export interface MixedScoreClient {
   readonly connectionKnown: (id: string, origin?: string) => { readonly level: number, readonly by: string } | undefined
   /** The first provider in the order that judged that integration, from what the providers last settled; asks no one. Undefined when none has, while the first provider in the order is still being asked for the first time (what it says may overturn a later one's word, so none is shown yet), and after `forget`. */
   readonly integrationKnown: (identity: IntegrationIdentity, origin?: string) => IntegrationKnown | undefined
+  /** The warnings of every provider that judged that integration, from what the providers last settled; asks no one. Unlike `integrationKnown` they are given while the first provider in the order is still being asked: a warning is a union, so what it says may add to them and never take one back. Empty when none warns, and after `forget`. */
+  readonly integrationWarnings: (identity: IntegrationIdentity, origin?: string) => readonly MixWarning[]
   /** The first provider's own name; its address when its description cannot be read; undefined with none on. Never throws. */
   readonly providerName: (origin?: string) => Promise<string | undefined>
   /** Forgets the verdicts every provider's client kept for pages. */
@@ -132,6 +134,10 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
     integrationKnown (identity, origin) {
       const { clients: asking, others } = asked(mixOn())
       return integrationKnownOf(shown(asking.map((client) => client.integrationSettled(identity, origin)), others), asking[0]?.integrationPending(identity, origin) === true)
+    },
+    integrationWarnings (identity, origin) {
+      const { clients: asking, others } = asked(mixOn())
+      return integrationWarningsOf(shown(asking.map((client) => client.integrationSettled(identity, origin)), others))
     }
   }
 }

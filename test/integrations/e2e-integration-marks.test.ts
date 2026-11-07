@@ -3,26 +3,31 @@
 // when none has judged it. A built-in is judged like an installed integration. The mark names the provider, carries the red "!"
 // of a warning, and is drawn from what the providers last settled: the list opens at once and redraws as answers land. The
 // provider is a plain static server on loopback (a static build of web3-score-manager is the same), made the one provider on.
-// The lists that are not the generic one wear it too: the rows of the Loading table and the cards of the Extensions type.
+// The lists that are not the generic one wear it too: the rows of the Loading table, the cards of the Extensions type and the
+// cards of the Health view. A row whose first provider has yet to answer keeps the red "!" of a warning a later provider gave.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-marks.test.ts
-import type { Server } from 'node:http'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { Locator } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
-import { describeBuiltIns, entryPath, openIntegrations } from '../support/integrations-page-support.js'
+import { describeBuiltIns, entryPath, openIntegrations, redraw } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { seedExtensions } from '../support/extensions-fixtures.js'
 import type { InstalledExtension } from '../../src/main/extensions/registry.js'
-import { MARKS_FILE } from '../web3/score-provider-support.js'
-import { BUILT_INS, DESK_ID, EXTENSION_VERDICTS, LOAD_VERDICTS, PROVIDER_NAME, marksIn, marksOf, seedMarkedProfile, seedProviderProfile, startProvider } from './integration-marks-support.js'
+import { selfSigned } from '../support/self-signed.js'
+import { MARKS_FILE, bucketOf } from '../web3/score-provider-support.js'
+import type { Closable } from './integration-marks-support.js'
+import { BUILT_INS, DESK_ID, DESK_KEY, EXTENSION_VERDICTS, FIRST_OF_TWO, HEALTH_VERDICTS, LOAD_VERDICTS, NEEDY_ID, PROVIDER_NAME, SECOND_OF_TWO, marksIn, marksOf, seedMarkedProfile, seedNeedyProfile, seedProviderProfile, seedTwoProvidersProfile, startProvider } from './integration-marks-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 const NO_JUDGEMENT = 'No Web3 Score provider has judged this integration'
 
-const close = async (server: Server): Promise<void> => { await new Promise<void>((resolve) => { server.close(() => { resolve() }) }) }
+const close = async (server: Closable): Promise<void> => { await new Promise<void>((resolve) => { server.close(() => { resolve() }) }) }
 
 it('draws on each row the mark its provider gave it, Web? where none did, and the red "!" of a warning, and names the provider', async () => {
   const asked: string[] = []
@@ -179,5 +184,80 @@ it('draws on the card of each extension the mark of its row, and on the card of 
   } finally {
     await closeElectron(app)
     await close(provider.server)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('draws on the card of each integration in the Health view the mark its provider gave it, after the name, and the red "!" of a warning', async () => {
+  const provider = await startProvider([], HEALTH_VERDICTS)
+  const { app, chrome } = await launchShell({ env: { ORIVON_DEV_ORIGINS: '1' }, seedProfile: seedNeedyProfile(provider.address) })
+  try {
+    await describeBuiltIns(app, BUILT_INS)
+    const page = await openIntegrations(app, chrome, '/health')
+    const card = (id: string): Locator => page.locator(`.health-card[data-id="${id}"]`)
+    const arranged = await page.evaluate(async () => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', { type: 'arrangeLoading', rows: [{ id: 'ipfs-node', mode: 'off' }] }))
+    expect(arranged).toMatchObject({ ok: true })
+    await redraw(page)
+    await card(NEEDY_ID).waitFor()
+    await card('builtin:ipfs-node').waitFor()
+
+    // Both cards wear the grade the provider gave, and the installed node its warning.
+    expect(await waitFor(async () => (await marksIn(card(NEEDY_ID))).map((mark) => mark.text).join('|') === 'Web2.5' && (await marksIn(card('builtin:ipfs-node'))).map((mark) => mark.text).join('|') === 'Web3', 15_000)).toBe(true)
+    const [needy] = await marksIn(card(NEEDY_ID))
+    expect(needy).toMatchObject({ text: 'Web2.5', warned: true })
+    expect(needy?.name).toBe(`Integration level 2 (Web2.5), judged by ${PROVIDER_NAME} · Warning: malware (${PROVIDER_NAME})`)
+    expect((await marksIn(card('builtin:ipfs-node')))[0]?.name).toBe(`Integration level 4 (Web3), judged by ${PROVIDER_NAME}`)
+
+    // The mark stands between the name and the type, on the name's line.
+    expect(await card(NEEDY_ID).locator('.card-title > *').evaluateAll((parts) => parts.map((part) => part.className))).toEqual(['card-name', 'row-marks', 'muted card-type'])
+    expect(await card(NEEDY_ID).locator('.card-words').textContent()).toBe('Needs setup: no provider of XMR_0_1')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+    await close(provider.server)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('keeps the red "!" of a later provider\'s warning on a row that still reads as being asked, and gives it the first provider\'s level once that answers', async () => {
+  const FIRST = 'First provider'
+  const SECOND = 'Second provider'
+  let release = (): void => {}
+  const until = new Promise<void>((resolve) => { release = resolve })
+  const firstAsked: string[] = []
+  const secondAsked: string[] = []
+  const tls = selfSigned(mkdtempSync(join(tmpdir(), 'orivon-marks-')), ['127.0.0.1'])
+  const first = await startProvider(firstAsked, FIRST_OF_TWO, undefined, { name: FIRST, tls, hold: { bucket: bucketOf(DESK_KEY), until } })
+  const second = await startProvider(secondAsked, SECOND_OF_TWO, undefined, { name: SECOND, tls })
+  const { app, chrome } = await launchShell({
+    env: { ORIVON_DEV_ORIGINS: '1' },
+    args: [`--ignore-certificate-errors-spki-list=${tls.spki}`],
+    seedProfile: seedTwoProvidersProfile(first.address, second.address, [FIRST, SECOND])
+  })
+  try {
+    await describeBuiltIns(app, BUILT_INS)
+    const page = await openIntegrations(app, chrome, '/type/network-node')
+    const asked = (log: readonly string[]): boolean => log.includes(`/score/integration/${bucketOf(DESK_KEY)}.json`)
+
+    // The second provider answers at once and the first holds its answer. Until it gives it, no level is known, and the row says it is being asked; the second one's warning stands.
+    expect(await waitFor(() => asked(secondAsked) && asked(firstAsked), 20_000)).toBe(true)
+    expect(await waitFor(async () => (await marksOf(page, 'Price desk'))[0]?.warned === true, 20_000)).toBe(true)
+    const [waiting] = await marksOf(page, 'Price desk')
+    expect(waiting).toMatchObject({ text: 'Web?', warned: true })
+    expect(waiting?.name).toBe(`${NO_JUDGEMENT} yet: the providers are still being asked · Warning: malware (${SECOND})`)
+
+    // A row nobody warned of is only Web? while it is asked, with no "!".
+    expect((await marksOf(page, 'Alpha feed'))[0]).toMatchObject({ text: 'Web?', warned: false })
+
+    // Once the first provider answers, its level is the one shown, named, and the warning stays.
+    release()
+    expect(await waitFor(async () => (await marksOf(page, 'Price desk'))[0]?.text === 'Web2.5', 20_000)).toBe(true)
+    const [answered] = await marksOf(page, 'Price desk')
+    expect(answered).toMatchObject({ text: 'Web2.5', warned: true })
+    expect(answered?.name).toBe(`Integration level 3 (Web2.5), judged by ${FIRST} · Warning: malware (${SECOND})`)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    release()
+    await closeElectron(app)
+    await close(first.server)
+    await close(second.server)
   }
 }, QA_TEST_TIMEOUT_MS * 2)

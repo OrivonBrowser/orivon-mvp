@@ -6,7 +6,6 @@
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
-import type { Server } from 'node:http'
 import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { runPhase } from '../support/e2e-helpers.js'
@@ -16,6 +15,7 @@ import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { BUILT_INS, DESK_ID, marksOf, seedMarkedProfile, startProvider } from '../integrations/integration-marks-support.js'
+import type { Closable } from '../integrations/integration-marks-support.js'
 import { MARKS_FILE } from '../web3/score-provider-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
@@ -31,7 +31,7 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
   checkState(check, await captureState(app, name, spec))
 }
 
-const close = async (server: Server): Promise<void> => { await new Promise<void>((resolve) => { server.close(() => { resolve() }) }) }
+const close = async (server: Closable): Promise<void> => { await new Promise<void>((resolve) => { server.close(() => { resolve() }) }) }
 
 for (const scheme of SCHEMES) {
   it(`the rows and the pages of Integrations wear the mark each provider gave the integration (${scheme})`, async () => {
