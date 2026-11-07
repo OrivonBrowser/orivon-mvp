@@ -69,3 +69,9 @@ export const isThorchainState = (state: LegState): state is ThorchainState => {
   const swap = (state as Partial<ThorchainState>).swap
   return state.executor === THORCHAIN_EXECUTOR_ID && typeof swap === 'object' && swap !== null && (swap.stage === 'deposit' || swap.stage === 'swapping')
 }
+
+/** The nonce of the allowance signed ahead of a deposit: it goes back to the ledger with the deposit, and is let go with it. */
+export const approvalNonces = (state: LegState): readonly number[] => {
+  const approval = isThorchainState(state) ? state.swap.approval : undefined
+  return approval === undefined ? [] : [approval.nonce]
+}

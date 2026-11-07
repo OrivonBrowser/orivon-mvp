@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { integrationKnownOf, mixedVerdict, mixVerdicts } from '../score-mix.js'
+import { integrationKnownOf, integrationWarningsOf, mixedVerdict, mixVerdicts } from '../score-mix.js'
 import type { Evaluation, ProviderVerdict, ScoreWarning } from '../score-provider.js'
 
 const evaluation = (level: number, extra: Pick<Evaluation, 'warnings' | 'security' | 'mark'> = {}): Evaluation => ({
@@ -272,10 +272,29 @@ describe('integrationKnownOf: what the providers last settled about one integrat
     expect(known?.warnings).toEqual([{ by: 'Kann', kind: 'phishing' }])
   })
 
-  it('knows nothing while the first provider in the order is still being asked, whatever a later one judged', () => {
+  it('knows no level while the first provider in the order is still being asked, whatever a later one judged', () => {
     expect(integrationKnownOf([judged('Kann', 4)], true)).toBeUndefined()
     expect(integrationKnownOf([judged('Kann', 4, warns('phishing')), judged('Third', 1)], true)).toBeUndefined()
     expect(integrationKnownOf([judged('Kann', 4)], false)).toMatchObject({ level: 4, by: 'Kann' })
     expect(integrationKnownOf([judged('Kann', 4)])).toMatchObject({ level: 4, by: 'Kann' })
+  })
+})
+
+describe('integrationWarningsOf: what the providers that judged it warn of, whether or not the first has answered', () => {
+  it('keeps a later provider\'s warning while the first is still being asked, as a page does', () => {
+    const settled = [judged('Kann', 4, warns('phishing')), judged('Third', 1, warns('malware'))]
+    expect(integrationWarningsOf(settled)).toEqual([{ by: 'Kann', kind: 'phishing' }, { by: 'Third', kind: 'malware' }])
+    expect(mixVerdicts([pending('Attila'), ...settled], true).warnings).toEqual(integrationWarningsOf(settled))
+  })
+
+  it('is every judged provider\'s warning, named, and nothing from a provider that did not judge it', () => {
+    expect(integrationWarningsOf([judged('Attila', 4, warns('malware')), noScore('Kann'), unreachable('Mira'), judged('Zed', 2, { warnings: [{ kind: 'drainer', note: 'takes funds' }] })]))
+      .toEqual([{ by: 'Attila', kind: 'malware' }, { by: 'Zed', kind: 'drainer', note: 'takes funds' }])
+  })
+
+  it('is nothing when no provider warns, judged none, or there is none', () => {
+    expect(integrationWarningsOf([judged('Kann', 4)])).toEqual([])
+    expect(integrationWarningsOf([noScore('Kann'), pending('Third')])).toEqual([])
+    expect(integrationWarningsOf([])).toEqual([])
   })
 })

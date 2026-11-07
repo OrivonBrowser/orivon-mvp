@@ -4,6 +4,7 @@ import type { PaymentRules, RuleContext } from '../../payments/rules.js'
 import type { PaymentsView } from '../wallet/wallet-popover-view.js'
 import type { ConfirmedPayment } from './confirmed-payment.js'
 import type { LegExecutor } from './executors/executor.js'
+import type { NonceLedger } from './executors/nonce-ledger.js'
 import type { StoredPayment } from './in-progress-model.js'
 import type { StoreProblem } from './kept-file.js'
 import type { PendingPayment, Problem } from './runner-problems.js'
@@ -11,7 +12,7 @@ import type { BoltzSwapStore } from './swap-store.js'
 
 export type BeginResult =
   | { readonly ok: true, readonly id: string, readonly outcome: Promise<'paid' | 'failed'>, /** The transaction id of the last leg once the payment ended, for the receipt a page reads; undefined when it did not end paid. */ readonly txid: Promise<string | undefined>, /** The preimage the last leg ended with when it paid a Lightning invoice, for the receipt of that payment; undefined otherwise. */ readonly preimage: Promise<string | undefined> }
-  | { readonly ok: false, readonly reason: 'private' | 'busy' | 'not-confirmed' | 'invalid' | 'no-executor' | 'unwritable', /** With `busy`: the file is full of payments that each keep a send or a swap that is still read, and none can be dropped. */ readonly kept?: true }
+  | { readonly ok: false, readonly reason: 'private' | 'busy' | 'full' | 'not-confirmed' | 'invalid' | 'no-executor' | 'unwritable', /** With `busy`: the file is full of payments that each keep a send or a swap that is still read, and none can be dropped. */ readonly kept?: true }
 
 export interface RunnerDeps {
   /** `<userData>/payments`; left out, nothing is kept. */
@@ -26,6 +27,8 @@ export interface RunnerDeps {
   readonly tabIsLive: (sender: number, origin: string) => boolean
   readonly now: () => number
   readonly delay: (ms: number, signal: AbortSignal) => Promise<void>
+  /** What the nonce ledger the executors share knows of the transactions that hold an address, and the person's word to let one go; left out, nothing is known of them. */
+  readonly holds?: Pick<NonceLedger, 'holdOn' | 'letGo'>
   readonly pollMs?: number
   /** The ids of the Bitcoin transactions the ledger of sends holds. */
   readonly heldSends?: () => ReadonlySet<string>

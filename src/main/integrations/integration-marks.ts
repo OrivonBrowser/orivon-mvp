@@ -20,10 +20,14 @@ export interface MarkFacts {
 /**
  * The mark one judgement earns. A level is drawn as the mark it is on the website scale; the provider's restyle and the mark
  * its evaluation names come from the marks of the provider that gave the level, never another's, and while those are being
- * asked for the first time the graded mark is Orivon's own. No judgement is Web?, with the reason, and never a look.
+ * asked for the first time the graded mark is Orivon's own. No judgement is Web?, with the reason, and never a look; it keeps the
+ * red "!" when a provider that already answered warns, since the first provider's answer can only add to the warnings.
  */
 export function integrationMarkOf (judgement: IntegrationJudgement, marksFor: (address: string) => MarksLookup): IntegrationMark {
-  if (judgement.kind === 'none') return { level: null, why: judgement.why }
+  if (judgement.kind === 'none') {
+    const held = warningNote(judgement.warnings ?? [])
+    return { level: null, why: judgement.why, ...(held === undefined ? {} : { warning: held }) }
+  }
   const { level, by, address, mark, warnings } = judgement
   if (!isScoreLevel(level)) return { level: null, why: 'no-score' }
   const look = lookOf(by, marksFor(address).marks, mark, level, level)

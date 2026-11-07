@@ -20,11 +20,24 @@ export interface Payer {
 const CONFIRMED: unique symbol = Symbol('confirmed leg')
 
 /**
- * A transaction a leg sends before the one it hands back to the runner held: an allowance a swap needs, or an earlier step of an installed facilitator.
+ * A transaction a leg sends before the one it hands back to the runner held: an allowance a swap needs, or an earlier step of an installed facilitator, which is an
+ * allowance of the token it takes in or, when Ether goes in, a call that moves none.
  * It is on its way to the network when the leg is still unsigned, so a leg that ends after it is not one that sent nothing.
  */
 export const SENT_STEPS = ['allowance', 'step'] as const
 export type SentStep = (typeof SENT_STEPS)[number]
+
+/**
+ * An earlier transaction of a leg, sent and not yet shown in a block: the nonce it holds on the paying address, kept with the leg's record so that a launch that
+ * finds the leg ended holds the address for it again. `sentAt` is the wall-clock time of the send.
+ */
+export interface PendingStep {
+  readonly chainId: number
+  readonly from: string
+  readonly nonce: number
+  readonly txid: string
+  readonly sentAt: number
+}
 
 /**
  * A leg the person confirmed, as main hands it to an executor: the leg as quoted and checked, the facilitator's final answer, where it
@@ -36,10 +49,17 @@ export interface ConfirmedLeg {
   readonly prepared: PreparedLeg
   readonly destination: string
   readonly payer: Payer
-  /** Told `true` while the leg waits for an earlier payment from its address to be sent and `false` when it stops, so the runner words the leg's state meanwhile. */
-  readonly waiting?: (waiting: boolean) => void
-  /** Told when the leg sends a transaction ahead of the one it returns (or tries to, and cannot tell whether the network took it), before it waits on its receipt. */
-  readonly sent?: (step: SentStep) => void
+  /**
+   * Told `true` while the leg waits for an earlier payment from its address to go through and `false` when it stops, so the runner words the leg's state meanwhile.
+   * `holder` is the id of the transaction that holds the address, when the ledger knows it, so the words can name the payment.
+   */
+  readonly waiting?: (waiting: boolean, holder?: string) => void
+  /**
+   * Told what the leg has sent ahead of the one it returns, `undefined` when nothing: before each such send (a quit or a crash inside a send whose outcome is not
+   * known leaves the record), and again when the network refused it. `pending` is the transaction of that send until a block shows it, and is absent after.
+   * False when the record could not be kept; the leg then sends nothing. `reportSent` makes the calls.
+   */
+  readonly sent?: (step: SentStep | undefined, pending?: PendingStep) => boolean
   readonly [CONFIRMED]: true
 }
 
@@ -49,6 +69,33 @@ export function confirmedLeg (input: Omit<ConfirmedLeg, typeof CONFIRMED>): Conf
 }
 
 export const isConfirmedLeg = (value: unknown): value is ConfirmedLeg => typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[CONFIRMED] === true
+
+/** What a leg tells the runner of the transactions it sends ahead of its own, kept as the leg goes (`ConfirmedLeg.sent`). */
+export interface SentReport {
+  /** Before a send. False when the record could not be kept: the record is as it was, and nothing is sent. */
+  announce: (step: SentStep, pending: PendingStep) => boolean
+  /** The network took the send, or its outcome is not known: the record keeps it. */
+  went: (step: SentStep) => void
+  /** The network did not take the send that was announced: the record says again what went out before it. */
+  refused: () => void
+  /** A block shows the transaction: the record keeps that it was sent, and no longer that it is not in a block. */
+  mined: () => void
+}
+
+export function reportSent (sent: ConfirmedLeg['sent']): SentReport {
+  let before: SentStep | undefined
+  const back = (): void => { sent?.(before) }
+  return {
+    announce: (step, pending) => {
+      if (sent === undefined || sent(step, pending)) return true
+      back()
+      return false
+    },
+    went: (step) => { before = step },
+    refused: back,
+    mined: back
+  }
+}
 
 /** `refund-pending`: funds are locked and come back only by the person's own refund signature (`LegExecutor.refund`). `refunded`: they came back. */
 export type LegPhase = 'signed' | 'broadcast' | 'confirming' | 'done' | 'failed' | 'refund-pending' | 'refunded'
@@ -114,8 +161,13 @@ export interface LegExecutor {
   start: (input: ConfirmedLeg, signal: AbortSignal) => Promise<LegState>
   /** One step forward from a held state: sends the same bytes again while they are not known to the network, then reads what became of them. Never signs. */
   advance: (state: LegState, signal: AbortSignal) => Promise<LegState>
-  /** Takes back the nonce of a held state at a restart, so a payment started before the next one is mined never shares it. */
+  /** Takes back the nonce of a held state at a restart, so a payment started before the next one is mined never shares it, and holds its address again while the leg is signed or sent and not in a block (`ethereum-holds.ts`). */
   adopt: (state: LegState) => void
+  /**
+   * Takes up, at a restart, an earlier transaction of a leg that the leg's record says was sent and not shown in a block (`PendingStep`), the leg itself having ended:
+   * its nonce is taken back and its address held until a block has the nonce or the network has dropped the transaction. `payer` is the origin the reads are made for.
+   */
+  adoptStep?: (step: PendingStep, payer: string) => void
   /**
    * The runner ended a leg it holds without a step of this executor's (its state could not be saved, or a step refused it), or the person dismissed its payment, including
    * while a step of it was waiting on a node: whatever the executor kept in memory because the leg was signed and unsent, or sent and not shown, is let go, so the address is
@@ -164,16 +216,17 @@ export class LegError extends Error {
   constructor (readonly kind: LegErrorKind, readonly reason: string, readonly code?: RefusalCode) { super(reason) }
 }
 
-/** Why a payment waits for an address that another payment has not sent from yet (signed and held, or still being made), in Orivon's own words. */
-export const HELD_UNSENT_WORDS = 'an earlier payment from this address was not sent yet'
+/** Why a payment waits for an address that another payment has not finished with (signed and held, sent and not in a block, or still being made), in Orivon's own words. */
+export const HELD_UNSENT_WORDS = 'an earlier payment from this address had not gone through yet'
 
 /**
- * A payment could not begin because an earlier one from its address was still not sent after the longest the ledger waits for it, whether that one was held
- * signed and unsent or its turn was still under way: nothing of this leg was signed. The runner ends a first leg with its own reason, keeps its record and logs why, and parks a later one, so the person is told why and
- * not that the network failed.
+ * A payment could not begin because an earlier one from its address had still not gone through after the longest the ledger waits for it, whether that one was
+ * held signed and unsent, sent and not in a block, or its turn was still under way: nothing of this leg was signed. The runner ends a first leg with its own
+ * reason, keeps its record and logs why, and parks a later one, so the person is told why and not that the network failed.
  */
 export class AddressHeldError extends LegError {
-  constructor () { super('unavailable', HELD_UNSENT_WORDS) }
+  /** `holder` is the id of the transaction whose hold was waited for, when the ledger knew it. */
+  constructor (readonly holder?: string) { super('unavailable', HELD_UNSENT_WORDS) }
 }
 
 /**
@@ -244,8 +297,11 @@ export function undelivered<T extends LegState> (state: T): T {
 /** Why a leg is given up before its first send, for the leg's own record. */
 export const NOT_SENT_FAILURE = 'the site stopped accepting the payment before it was sent'
 
-/** Why a deposit is given up before it was sent when the allowance ahead of it is already in the network's hands: that transaction was sent. */
-export const ALLOWANCE_SENT_FAILURE = 'the site stopped accepting the payment before the deposit was sent; its allowance was sent'
+/** What ends the words of why a deposit is given up before it was sent when the allowance ahead of it is already in the network's hands: that transaction was sent. */
+export const ALLOWANCE_SENT_SUFFIX = '; its allowance was sent'
+
+/** Why a deposit is given up before it was sent when the allowance ahead of it is already in the network's hands, and the site's deadline is the reason. */
+export const ALLOWANCE_SENT_FAILURE = `the site stopped accepting the payment before the deposit was sent${ALLOWANCE_SENT_SUFFIX}`
 
 /** Why a Bitcoin send is ended after it was tried: a coin it spends was spent by another transaction that a block has, so it can never be mined. */
 export const SUPERSEDED_FAILURE = 'a coin it spends was spent by another transaction that a block has, so it can no longer be mined'
@@ -345,8 +401,13 @@ export function stampSend<T extends LegState> (graces: Graces, state: T): T {
  * one stepped back only makes the wait longer.
  */
 export function sentLately (state: LegState, graces: Graces): boolean {
-  const wall = graces.now() - Math.max(state.broadcastAt ?? state.signedAt, graces.startedAt) <= REFUSAL_GRACE_MS
-  const monotonic = graces.monotonic() - Math.max(graces.sends.get(state.txid) ?? Number.NEGATIVE_INFINITY, graces.startedMono) <= REFUSAL_GRACE_MS
+  return withinGrace(state.broadcastAt ?? state.signedAt, state.txid, graces)
+}
+
+/** Whether the grace after a send of `txid` made at wall-clock time `at` is still running, on both clocks (`sentLately`). */
+export function withinGrace (at: number, txid: string, graces: Graces): boolean {
+  const wall = graces.now() - Math.max(at, graces.startedAt) <= REFUSAL_GRACE_MS
+  const monotonic = graces.monotonic() - Math.max(graces.sends.get(txid) ?? Number.NEGATIVE_INFINITY, graces.startedMono) <= REFUSAL_GRACE_MS
   return wall || monotonic
 }
 

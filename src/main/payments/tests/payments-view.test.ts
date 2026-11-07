@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ALLOWANCE_SENT_FAILURE, NOT_SENT_FAILURE } from '../executors/executor.js'
-import { feeAssetWords, ifItStopsWords, LOCKUP_DISMISS_RISK, MAX_UNREADABLE_SHOWN, nowWords, paymentsViewOf, PAYMENTS_FILE_WORDS, PAYMENTS_FOREIGN_WORDS, reasonWords, ROOM_PAYMENT_IF_IT_STOPS, ROOM_PAYMENT_WORDS, SEND_DISMISS_RISK, stopWords, SWAP_LOST_WORDS, SWAP_NOT_FOUND_WORDS, SWAPS_BLOCKED_NOTE, SWAPS_FOREIGN_WORDS, SWAPS_WAIT_WORDS, swapInCopyWords, UNREAD_PAYMENT_IF_IT_STOPS, UNREAD_PAYMENT_WORDS, WATCH_DISMISS_RISK } from '../payments-view.js'
+import { ADDRESS_WAIT_NOW, feeAssetWords, ifItStopsWords, LOCKUP_DISMISS_RISK, MAX_UNREADABLE_SHOWN, nowWords, paymentsViewOf, PAYMENTS_FILE_WORDS, PAYMENTS_FOREIGN_WORDS, reasonWords, ROOM_PAYMENT_IF_IT_STOPS, ROOM_PAYMENT_WORDS, SEND_DISMISS_RISK, stopWords, SWAP_LOST_WORDS, SWAP_NOT_FOUND_WORDS, SWAPS_BLOCKED_NOTE, SWAPS_FOREIGN_WORDS, SWAPS_WAIT_WORDS, swapInCopyWords, UNREAD_PAYMENT_IF_IT_STOPS, UNREAD_PAYMENT_WORDS, WATCH_DISMISS_RISK } from '../payments-view.js'
 import type { StopReason } from '../in-progress-model.js'
 import type { ParkReason } from '../payments-view.js'
 import { IN_PROGRESS_ASIDE_WORDS } from '../in-progress-store.js'
@@ -59,13 +59,36 @@ describe('the words of a payment in progress', () => {
 
   it('names what a leg sent ahead of its own transaction, whether or not its own went out', () => {
     const none_ = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'rejected', sent: 'allowance' }), storedLeg({ leg: legOf(true) })] })
-    expect(paymentsViewOf([none_], none).items[0]?.ifItStops).toBe('An allowance was sent, and the payment itself was not: its outcome is in your wallet\'s activity.')
+    expect(paymentsViewOf([none_], none).items[0]?.ifItStops).toBe('An allowance may have been sent, and the payment itself was not: its outcome is in your wallet\'s activity.')
     const step = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'network-failed', sent: 'step' }), storedLeg({ leg: legOf(true) })] })
-    expect(paymentsViewOf([step], none).items[0]?.ifItStops).toBe('An earlier transaction was sent, and the payment itself was not: its outcome is in your wallet\'s activity.')
+    expect(paymentsViewOf([step], none).items[0]?.ifItStops).toBe('An earlier transaction may have been sent, and the payment itself was not: its outcome is in your wallet\'s activity.')
     const both = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'network-failed', sent: 'allowance', held: heldOf({ phase: 'failed' }) }), storedLeg({ leg: legOf(true) })] })
-    expect(paymentsViewOf([both], none).items[0]?.ifItStops).toBe('A transaction was sent, with an allowance ahead of it: its outcome is in your wallet\'s activity.')
+    expect(paymentsViewOf([both], none).items[0]?.ifItStops).toBe('A transaction was sent, and an allowance may have been sent ahead of it: its outcome is in your wallet\'s activity.')
     const parked = paymentOf({ legs: [storedLeg({ state: 'done', held: heldOf({ phase: 'done' }) }), storedLeg({ leg: legOf(true), state: 'awaiting-signature', sent: 'allowance' })] })
-    expect(ifItStopsWords(parked.legs[1] as never)).toBe('If it stops: an allowance was sent for this step and the step itself was not')
+    expect(ifItStopsWords(parked.legs[1] as never)).toBe('If it stops: an allowance may have been sent for this step and the step itself was not')
+  })
+
+  it('names what a later leg sent ahead of its own transaction beside what the earlier legs delivered', () => {
+    const later = paymentOf({ legs: [storedLeg({ state: 'done', held: heldOf({ phase: 'done' }) }), storedLeg({ leg: legOf(true), state: 'failed', stop: 'network-failed', sent: 'step' })] })
+    expect(paymentsViewOf([later], none).items[0]?.ifItStops).toBe('What the earlier steps delivered is in your own wallet. An earlier transaction may have been sent for a later step, and that step itself was not: its outcome is in your wallet\'s activity.')
+    const swapped = paymentOf({ legs: [storedLeg({ state: 'done', sent: 'allowance', held: heldOf({ phase: 'done' }) }), storedLeg({ leg: legOf(true), state: 'failed', stop: 'rejected' })] })
+    expect(paymentsViewOf([swapped], none).items[0]?.ifItStops).toBe('What the earlier steps delivered is in your own wallet.')
+  })
+
+  it('says a payment that stopped for its address did not begin its step', () => {
+    const bare = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'address-held' })] })
+    expect(paymentsViewOf([bare], none).items[0]).toMatchObject({ now: 'It stopped: another payment from the same address had not gone through yet, so this step did not begin.', ifItStops: 'Nothing was sent.' })
+  })
+
+  it('names a transaction a later leg may have sent beside what the earlier legs delivered, even when no earlier transaction of that leg is recorded', () => {
+    const later = paymentOf({ legs: [storedLeg({ state: 'done', held: heldOf({ phase: 'done' }) }), storedLeg({ leg: legOf(true), state: 'failed', stop: 'network-failed', held: heldOf({ phase: 'failed' }) })] })
+    expect(paymentsViewOf([later], none).items[0]?.ifItStops).toBe('What the earlier steps delivered is in your own wallet. A transaction was sent: its outcome is in your wallet\'s activity.')
+  })
+
+  it('words a wait for the address as a wait for an earlier payment to go through, which is true of one that was sent and is not in a block', () => {
+    const waiting = paymentOf({ legs: [storedLeg({ state: 'awaiting-signature' })] })
+    expect(paymentsViewOf([waiting], { ...none, waiting: new Map<string, string | undefined>([[ID, undefined]]) }).items[0]?.now).toBe(ADDRESS_WAIT_NOW)
+    expect(ADDRESS_WAIT_NOW).toBe('Now: waiting for an earlier payment from this address to go through')
   })
 
   it('shows a record it could not read as a card to dismiss, and shows nothing of what it held', () => {
@@ -217,7 +240,7 @@ describe('the words of a payment in progress', () => {
   })
 
   it('has Orivon\'s own sentence for every reason and every state, and never a service\'s text', () => {
-    for (const reason of ['rejected', 'interrupted', 'check-failed', 'fee-not-covered', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'address-held', 'slow', 'unreadable', 'waiting-swaps-file', 'swap-not-found', 'swap-in-copy'] as const) expect(reasonWords(reason)).toMatch(/^[a-z]/)
+    for (const reason of ['rejected', 'interrupted', 'check-failed', 'fee-not-covered', 'rule-broken', 'pays-less', 'deadline-passed', 'delivered-less', 'quote-unavailable', 'network-failed', 'no-executor', 'waiting-signature', 'waiting-refund', 'waiting-refund-account', 'address-held', 'given-up', 'slow', 'unreadable', 'waiting-swaps-file', 'swap-not-found', 'swap-in-copy'] as const) expect(reasonWords(reason)).toMatch(/^[a-z]/)
     for (const state of ['quoted', 'awaiting-signature', 'broadcast', 'confirming', 'done', 'failed', 'refund-pending', 'refunded'] as const) expect(nowWords(storedLeg({ state }), 0).length).toBeGreaterThan(0)
   })
 
