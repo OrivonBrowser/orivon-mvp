@@ -363,7 +363,7 @@ that would move the pin to another tree than the one a kept record of the site r
 integration a kept row or record names (`holdsPrincipal`), and a Delete or Clear data does not forget the code grants, Account use or choice of one that a record naming its
 site holds (`keptByNamedRecord`, over `namedUnreadPrincipalsOf`); a kept record that names a site and no principal
 holds every integration of that site, as a kept row does, one that names no site holds every site from running (`holdsUnreadable`, and `unreadPrincipalsOf` is `unnamed`), though a Delete or Clear data
-forgets the Account use and choice of an integration only it holds, and one whose principal is not the canonical text names no principal. A principal that only a kept
+forgets the Account use and choice of an integration only it holds (a kept row of `installed.json` that names no site is the same: `namedUnreadPrincipalsOf` leaves it out), and one whose principal is not the canonical text names no principal. A principal that only a kept
 record names is held, not installed: the registry change that follows a start ends its host if one runs but drops no Account use and forgets no choice
 (`keptPrincipal`). A kept record whose bundle hash cannot be read as text counts as naming the site's current pin, so an install or update of anything but a
 library that would move the pin is refused. An update that needs the site's files while a kept record names a bundle is refused before any question
