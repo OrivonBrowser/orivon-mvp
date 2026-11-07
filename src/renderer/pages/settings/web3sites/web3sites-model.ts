@@ -73,6 +73,8 @@ export interface SiteDataStatus {
   readonly providedExtensions?: readonly ProvidedItem[]
   /** The libraries the site added: no item of their own, they go with the last of its integrations. The question names them, and the Delete releases only the ones it named. Absent from an older answer. */
   readonly libraries?: readonly LibraryItem[]
+  /** How many Swarm feeds the site publishes under: Delete lists their keys and keeps them unless the person ticks them. Absent from an older answer. */
+  readonly swarmFeeds?: number
 }
 
 /** A library the site added to the browser, as the Delete question names it. */
@@ -83,7 +85,19 @@ export interface LibraryItem {
 
 /** One row of the Delete question: an item the site added to the browser, which stays unless the person ticks it. */
 export interface DeleteItem extends ProvidedItem {
-  readonly kind: 'integration' | 'extension'
+  readonly kind: 'integration' | 'extension' | 'feeds'
+}
+
+/** The row of the Delete question for the keys of a site's Swarm feeds. */
+export const FEED_KEYS_ID = 'swarm-feed-keys'
+
+function feedKeysItem (feeds: number): DeleteItem {
+  return {
+    id: FEED_KEYS_ID,
+    kind: 'feeds',
+    name: feeds === 1 ? 'The key of its Swarm feed' : `The keys of its ${String(feeds)} Swarm feeds`,
+    typeWords: feeds === 1 ? 'its address stops being updated' : 'their addresses stop being updated'
+  }
 }
 
 /** What main answers to an export. */
@@ -255,11 +269,13 @@ export function dataBusyWords (busy: SiteDataStatus['busy']): string | undefined
   return busy === 'copying' ? 'Orivon is copying this site\'s data. Try again when it has finished.' : undefined
 }
 
-/** The integrations and extensions the site added to the browser, in the order the Delete question lists them. */
+/** The integrations and extensions the site added to the browser and the keys of its Swarm feeds, in the order the Delete question lists them. */
 export function deleteItems (status: SiteDataStatus | undefined): readonly DeleteItem[] {
+  const feeds = status?.swarmFeeds ?? 0
   return [
     ...(status?.providedIntegrations ?? []).map((item): DeleteItem => ({ ...item, kind: 'integration' })),
-    ...(status?.providedExtensions ?? []).map((item): DeleteItem => ({ ...item, kind: 'extension' }))
+    ...(status?.providedExtensions ?? []).map((item): DeleteItem => ({ ...item, kind: 'extension' })),
+    ...(feeds > 0 ? [feedKeysItem(feeds)] : [])
   ]
 }
 
@@ -270,7 +286,12 @@ export function hasDeleteQuestion (status: SiteDataStatus | undefined): boolean 
 
 /** The line over the rows of an armed Delete of a site that added something to the browser, or undefined when it added nothing. */
 export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDataStatus | undefined): string | undefined {
-  if (deleteItems(status).length > 0) return `Press again to delete. The integrations and extensions ${domainOf(site)} added to your browser stay there unless you tick them:`
+  const items = deleteItems(status)
+  const added = items.some((item) => item.kind !== 'feeds')
+  const feeds = items.some((item) => item.kind === 'feeds')
+  if (added && feeds) return `Press again to delete. The integrations and extensions ${domainOf(site)} added to your browser, and the keys of its Swarm feeds, stay unless you tick them. Without a key nobody can update that address again:`
+  if (added) return `Press again to delete. The integrations and extensions ${domainOf(site)} added to your browser stay there unless you tick them:`
+  if (feeds) return `Press again to delete. The keys of the Swarm feeds ${domainOf(site)} publishes under stay on this computer unless you tick them. Without a key nobody can update that address again:`
   const libraries = status?.libraries ?? []
   return libraries.length === 0 ? undefined : `Press again to delete. The libraries ${domainOf(site)} added to your browser go with it: ${libraries.map((library) => library.name).join(', ')}.`
 }
@@ -294,17 +315,19 @@ export function libraryWords (site: Pick<SiteRow, 'display'>, status: SiteDataSt
  * and the names of what goes: the items, and the libraries of the site when no integration of it stays (every one listed was ticked, or it listed
  * none), since a library goes with the last integration of its site.
  */
-export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined): { readonly integrations: string[], readonly extensions: string[], readonly libraries: string[], readonly names: string[] } {
+export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined): { readonly integrations: string[], readonly extensions: string[], readonly libraries: string[], readonly feedKeys: boolean, readonly names: string[] } {
   const items = deleteItems(status)
   const chosen = items.filter((item) => ticked?.has(item.id) === true)
   const integrations = chosen.filter((item) => item.kind === 'integration')
   const extensions = chosen.filter((item) => item.kind === 'extension')
+  const feedKeys = chosen.some((item) => item.kind === 'feeds')
   const libraries = librariesGo(status, ticked) ? status?.libraries ?? [] : []
   return {
     integrations: integrations.map((item) => item.id),
     extensions: extensions.map((item) => item.id),
     libraries: libraries.map((library) => library.id),
-    names: [...integrations.map((item) => item.name), ...libraries.map((library) => library.name), ...extensions.map((item) => item.name)]
+    feedKeys,
+    names: [...integrations.map((item) => item.name), ...libraries.map((library) => library.name), ...extensions.map((item) => item.name), ...(feedKeys ? ['the keys of its Swarm feeds'] : [])]
   }
 }
 

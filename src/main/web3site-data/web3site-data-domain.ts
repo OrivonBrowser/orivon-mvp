@@ -33,6 +33,8 @@ export interface SiteDataStatus {
   readonly providedExtensions: readonly ProvidedItem[]
   /** The libraries the site added: no item of their own, they go with the last of its integrations. The question names them, and the Delete releases only the ones it named. */
   readonly libraries: readonly ProvidedLibrary[]
+  /** How many Swarm feeds the site publishes under: their keys stay unless the Delete question is ticked for them. */
+  readonly swarmFeeds: number
 }
 
 export type OpenFolderReply = { readonly ok: true } | { readonly ok: false, readonly reason: string }
@@ -58,8 +60,8 @@ const idsOf = (value: unknown): string[] =>
 /** What a Delete request ticked, and the libraries it showed. Anything unreadable ticks nothing, which keeps every item and every library. */
 export function choiceOf (value: unknown): DeleteChoice {
   if (typeof value !== 'object' || value === null) return KEEP_ALL
-  const { integrations, extensions, libraries } = value as { integrations?: unknown, extensions?: unknown, libraries?: unknown }
-  return { integrations: idsOf(integrations), extensions: idsOf(extensions), libraries: idsOf(libraries) }
+  const { integrations, extensions, libraries, feedKeys } = value as { integrations?: unknown, extensions?: unknown, libraries?: unknown, feedKeys?: unknown }
+  return { integrations: idsOf(integrations), extensions: idsOf(extensions), libraries: idsOf(libraries), ...(feedKeys === true ? { feedKeys: true } : {}) }
 }
 
 export function web3siteDataDomain (deps: Web3siteDataDeps): InternalDomain {
