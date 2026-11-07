@@ -61,7 +61,7 @@ export interface NonceLedger {
   take: (key: string, nonce: number) => void
   /**
    * Gives `nonce` back when the network finally refused its bytes and it is the last one taken: the floor then stands at it, over the nonces that a transaction the person let
-   * go or a passive hold speaks for. A later nonce taken keeps the floor where it is, and so does a later one spoken for. A hold on a later nonce that nothing took yet does not:
+   * go or a passive hold speaks for. A later nonce taken past the ones spoken for keeps the floor where it is. A hold on a later nonce that nothing took yet does not:
    * whoever holds it takes the nonce when its transaction is sent, and only while the floor is where it was.
    */
   release: (key: string, nonce: number) => void

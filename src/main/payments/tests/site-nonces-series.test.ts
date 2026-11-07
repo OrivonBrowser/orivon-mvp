@@ -1,16 +1,18 @@
 // An EthFS series takes its nonces through the door a site's own transaction uses, so it never signs at a nonce a payment holds and a payment never signs at one of its nonces.
 import { describe, expect, it, vi } from 'vitest'
 import { ETHFS_PRINCIPAL } from '../../../broker/policy/principal.js'
+import { USE_LIMITS } from '../../../contracts/standards.js'
 import { encodeUpload } from '../../../protocols/ethfs/encoding.js'
 import { FakeChain } from '../../../protocols/ethfs/tests/chain.test-helpers.js'
 import { planWrite, signable } from '../../../protocols/ethfs/write.js'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { isAddressHeld } from '../../standards/standard-router.js'
 import type { SiteNonceRequest } from '../../wallet/site-nonces.js'
 import { codeOf, ETH_ADDRESS_0, SITE } from '../../wallet/tests/wallet-fixture.js'
 import { PROBE_EVERY_MS } from '../executors/nonce-ledger.js'
 import { siteHoldOf } from '../payment-holds.js'
 import { UNCONFIRMED_HOLD_MS } from '../site-nonces.js'
-import { KEY, nonceOf, pass, site, txidOf, waits, world } from './site-nonces-rig.js'
+import { claimOf, KEY, nonceOf, pass, rawAt, site, txidOf, waits, world } from './site-nonces-rig.js'
 import type { World } from './site-nonces-rig.js'
 
 /** A series of `files` files, two transactions each, as the EthFS node plans it. */
@@ -263,6 +265,18 @@ describe('what the person may let go of beside a series', () => {
     // The browser will still send each of these: letting go of one would hand its nonce to a payment while the series signs on.
     for (const each of raws) expect(siteHoldOf([], txidOf(each), w.ledger)).toBeUndefined()
   })
+
+  it('is offered for a member whose send ended with no answer, which the browser will not send again', async () => {
+    const w = await world(7)
+    w.fixture.auto.answer = 'confirm'
+    const raws = await ask(w, await series(1)) as Uint8Array[]
+    sent(w, raws[0], 'sent')
+    w.pool(raws[0])
+    sent(w, raws[1], 'unknown')
+    w.pool(raws[1])
+    expect(w.ledger.holdOn(txidOf(raws[1]))).toEqual({})
+    expect(siteHoldOf([], txidOf(raws[1]), w.ledger)).toBe(txidOf(raws[1]))
+  })
 })
 
 describe('the room the door keeps for a series', () => {
@@ -290,5 +304,56 @@ describe('the room the door keeps for a series', () => {
     // The series' slots are not counted against the room of the transactions beside it, so the page's slot at 7+256 is still the door's: a page that names its nonce joins it at once.
     const joins = await w.door.claim(member(7 + 256, AbortSignal.timeout(1_000), false)).then((claim) => claim.nonce, () => 'waited')
     expect(joins).toBe(7 + 256)
+  })
+})
+
+describe('the room the door keeps when uploads follow one another on other addresses', () => {
+  /** An upload of `members` transactions from `address`, signed and every send told taken: the slots of a series that has ended. */
+  async function upload (w: World, address: string, members: number): Promise<void> {
+    const raws: Uint8Array[] = []
+    for (let at = 0; at < members; at += 1) {
+      const claim = await w.door.claim(claimOf(address, at === 0 ? undefined : 7 + at, true))
+      const raw = await rawAt(claim.nonce)
+      claim.signed(raw)
+      raws.push(raw)
+    }
+    for (const raw of raws) w.door.sent(address, raw, 'sent')
+  }
+
+  /** Whether a speed-up of the transaction at 7 of `address` is tracked: the door still holds that slot. */
+  async function tracksSpeedUp (w: World, address: string): Promise<boolean> {
+    const claim = await w.door.claim(claimOf(address, 7))
+    const faster = await rawAt(7, 3_000_000_000n)
+    claim.signed(faster)
+    return w.ledger.holdOn(txidOf(faster)) !== undefined
+  }
+
+  it('forgets the oldest slots of the uploads before when a series begins, so the door holds 256 slots beside the one in progress and not 256 for each address', async () => {
+    const w = await world(7)
+    const addresses = ['0x2222222222222222222222222222222222222222', '0x3333333333333333333333333333333333333333', '0x4444444444444444444444444444444444444444']
+    for (const address of addresses) await upload(w, address, 256)
+    expect(await tracksSpeedUp(w, addresses[0] as string)).toBe(false)
+    expect(await tracksSpeedUp(w, addresses[1] as string)).toBe(true)
+    expect(await tracksSpeedUp(w, addresses[2] as string)).toBe(true)
+  })
+
+  it('keeps every slot of an upload whole while it is signed, though the slots of the uploads before are many', async () => {
+    const w = await world(7)
+    const [first, second] = ['0x2222222222222222222222222222222222222222', '0x3333333333333333333333333333333333333333']
+    await upload(w, first as string, 256)
+    await upload(w, second as string, 256)
+    expect(await tracksSpeedUp(w, first as string)).toBe(true)
+    expect(await tracksSpeedUp(w, second as string)).toBe(true)
+  })
+})
+
+describe('how long a site can take to sign', () => {
+  it('is less than the time the door holds an address for a sheet, since a series member that is not signed yet is held for that long alone', () => {
+    const eth = OFFICIAL_MODULES.find((module) => module.code === 'ETH_0_1')
+    for (const fn of ['signTransaction', 'signTransactions']) {
+      const allowed = eth?.functions[fn]?.deadlineMs
+      expect(allowed, fn).toBeDefined()
+      expect(Math.min(allowed ?? Infinity, USE_LIMITS.maxCallMs), fn).toBeLessThan(UNCONFIRMED_HOLD_MS)
+    }
   })
 })
