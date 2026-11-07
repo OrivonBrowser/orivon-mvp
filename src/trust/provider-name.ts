@@ -3,10 +3,14 @@
 // for another provider the person has on, is shown with who said it. Pure. The provider Orivon ships is the caller's to tell
 // by its row's id and address (../main/browsing/mixed-score-client.ts) and never passes through here: its own name holds the browser's.
 
+import { clipDrawn } from '../standards/decoders/hidden-characters.js'
 import { drawnAs } from './reserved-words.js'
 
-/** The longest name a provider gives itself (`parseDescriptor`), which a qualified name stays within. */
+/** The longest name a provider gives itself (`parseDescriptor`). */
 export const MAX_PROVIDER_NAME = 80
+/** The most a qualified name draws as: the smallest cap any reader of it keeps (the question sheet's badge and the confirmation sheet's asker cut a provider at 60), so none of them cuts the qualifier away. */
+export const MAX_QUALIFIED_NAME = 60
+const CUT_MARK = '...'
 /** What follows a name that would pass for the browser's or another provider's, and the short form of it for a place with little room. */
 export const QUALIFIER = ' (as it names itself)'
 export const QUALIFIER_SHORT = ' (self-named)'
@@ -16,12 +20,25 @@ const BROWSER = drawnAs('Orivon').filter((form) => form !== '')
 /**
  * `given`, the name a provider gave itself, or that name with "(as it names itself)" after it when it holds the browser's name or
  * draws as the name of another provider the person has on (`others`: the names their rows give). Drawing as is read as
- * `reservedWordsIn` reads a label, so a lookalike letter, a case or a space makes no second name.
+ * `reservedWordsIn` reads a label, so a lookalike letter, a case or a space makes no second name. The qualified name is written as it is drawn
+ * and holds the qualifier whole within `MAX_QUALIFIED_NAME` characters, whatever the name is made of.
  */
 export function providerNameShown (given: string, others: readonly string[]): string {
   const read = drawnAs(given).filter((form) => form !== '')
   const claimsBrowser = read.some((form) => BROWSER.some((own) => form.includes(own)))
   const claimsOther = others.some((other) => drawnAs(other).some((form) => form !== '' && read.includes(form)))
   if (!claimsBrowser && !claimsOther) return given
-  return `${Array.from(given).slice(0, MAX_PROVIDER_NAME - QUALIFIER.length).join('').trim()}${QUALIFIER}`
+  return `${nameBeforeQualifier(given)}${QUALIFIER}`
+}
+
+/**
+ * `given` as it is drawn (a character that draws as nothing or as a blank spelled as `\u{...}`), cut with a cut mark so that the name and the
+ * qualifier together stay within `MAX_QUALIFIED_NAME` drawn characters. Cutting the drawn form, not the characters sent, is what keeps a
+ * reader that spells the name from cutting the qualifier off the end.
+ */
+function nameBeforeQualifier (given: string): string {
+  const room = MAX_QUALIFIED_NAME - QUALIFIER.length
+  const whole = clipDrawn(given, room)
+  if (!whole.cut) return whole.text.trim()
+  return `${clipDrawn(given, room - CUT_MARK.length).text.trim()}${CUT_MARK}`
 }

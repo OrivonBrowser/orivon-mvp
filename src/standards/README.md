@@ -9,7 +9,7 @@ validated modules (`registry.ts`) and the conformance run (`conformance.ts`). It
 Orivon's own modules as JSON files (`official/`, pinned by the hash of their canonical JSON, `canonical-json.ts`),
 the record types that sources report identities by (`record-types/`, with the format and its validator in
 `record-type.ts`), the one check of what a source reports against the record it was asked to load
-(`record-identity.ts`) and the built-in decoders that need no outside code (`decoders/`), with the one list of characters that draw as nothing or as a blank and the way every reader of text a site chose spells them (`decoders/hidden-characters.ts`: imported by the wallet's readers, the built-in decoder set, the decoder host's cleaning and the confirmation sheet's cleaning, which may not import one another; `drawnLine` is the one-line form the wallet popover, the signing log, the passwords chooser and the permission sheet show a name in). The format
+(`record-identity.ts`) and the built-in decoders that need no outside code (`decoders/`), with the one list of characters that draw as nothing or as a blank and the way every reader of text a site chose spells them (`decoders/hidden-characters.ts`: imported by the wallet's readers, the built-in decoder set, the decoder host's cleaning, the confirmation sheet's cleaning and the Web3 Score provider name's qualifier (`src/trust/provider-name.ts`), which may not import one another; `drawnLine` is the one-line form the wallet popover, the signing log, the passwords chooser and the permission sheet show a name in). The format
 and every rule are written in
 [`standard-boundary-module.md`](../../docs/architecture/standard-boundary-module.md). The grammar of a
 standard code and the rule for who may define one are in

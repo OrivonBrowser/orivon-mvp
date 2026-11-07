@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_PROVIDER_NAME, providerNameShown } from '../provider-name.js'
+import { MAX_PROVIDER_NAME, MAX_QUALIFIED_NAME, QUALIFIER, providerNameShown } from '../provider-name.js'
 
 const QUALIFIED = (name: string): string => `${name} (as it names itself)`
 
@@ -34,6 +34,27 @@ describe('providerNameShown', () => {
     expect(Array.from(shown).length).toBeLessThanOrEqual(MAX_PROVIDER_NAME)
     expect(shown.endsWith(' (as it names itself)')).toBe(true)
     expect(shown.startsWith('Orivonxxx')).toBe(true)
+  })
+
+  it.each([
+    ['seven Braille blanks', `Orivon${'\u2800'.repeat(7)}`],
+    ['seven variation selectors', `Orivon${'\ufe0f'.repeat(7)}`],
+    ['forty supplement selectors', `Orivon${'\u{e0100}'.repeat(40)}`],
+    ['a plain name of seventy characters', `Orivon${'x'.repeat(64)}`]
+  ])('writes %s as drawn, within the cap of the smallest reader, with the qualifier whole and a cut mark', (_what, name) => {
+    const shown = providerNameShown(name, [])
+    expect(shown.endsWith(QUALIFIER)).toBe(true)
+    expect(shown.length).toBeLessThanOrEqual(MAX_QUALIFIED_NAME)
+    expect(shown.slice(0, -QUALIFIER.length).endsWith('...')).toBe(true)
+    expect(shown).not.toMatch(/\\(?:u(?:\{[0-9a-f]*)?)?\.\.\./)
+    expect(shown.startsWith('Orivon')).toBe(true)
+  })
+
+  it('keeps a name that fits in the room as drawn, with a blank-drawing character spelled and no cut mark', () => {
+    expect(providerNameShown('Orivon\u2800', [])).toBe(`Orivon\\u{2800}${QUALIFIER}`)
+    const fits = `Orivon${'x'.repeat(MAX_QUALIFIED_NAME - QUALIFIER.length - 6)}`
+    expect(providerNameShown(fits, [])).toBe(`${fits}${QUALIFIER}`)
+    expect(providerNameShown(`${fits}x`, []).length).toBeLessThanOrEqual(MAX_QUALIFIED_NAME)
   })
 
   it('does not take two names that draw nothing for the same name', () => {

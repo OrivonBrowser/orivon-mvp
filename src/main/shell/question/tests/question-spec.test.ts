@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { providerNameShown, QUALIFIER } from '../../../../trust/provider-name.js'
 import { cleanText, GUARD_MS, MAX_BUTTONS, MAX_CHOICES, MAX_FACTS, MAX_INPUT, MAX_OPTIONS, normaliseSpec, sanitizePageText, viewOf, type QuestionChoice, type QuestionSpec } from '../question-spec.js'
 
 const spec = (over: Partial<QuestionSpec> = {}): QuestionSpec => ({ kind: 'consent', message: 'Allow?', buttons: ['Allow', 'Cancel'], cancelId: 1, ...over })
@@ -57,6 +58,21 @@ describe('the box a person edits and the page gets back', () => {
     const out = normaliseSpec({ ...prompt('x'), message: 'Rename\ufe0f', detail: 'd\u200d' })
     expect(out.message).toBe('Rename\\u{fe0f}')
     expect(out.detail).toBe('d\\u{200d}')
+  })
+})
+
+describe('the badge of a provider that names itself like the browser', () => {
+  const CLAIMING_NAMES: ReadonlyArray<readonly [string, string]> = [
+    ['seven Braille blanks', `Orivon${'\u2800'.repeat(7)}`],
+    ['seven variation selectors', `Orivon${'\ufe0f'.repeat(7)}`],
+    ['forty supplement selectors', `Orivon${'\u{e0100}'.repeat(40)}`],
+    ['a plain name of seventy characters', `Orivon${'x'.repeat(64)}`]
+  ]
+
+  it.each(CLAIMING_NAMES)('keeps the qualifier whole after %s', (_what, name) => {
+    const by = normaliseSpec(spec({ badge: { level: 4, by: providerNameShown(name, []) } })).badge?.by ?? ''
+    expect(by.endsWith(QUALIFIER)).toBe(true)
+    expect(by).toBe(providerNameShown(name, []))
   })
 })
 
