@@ -2,9 +2,10 @@
 // `askQuestion`, the view the panel is drawn from, and the cleaning every
 // string passes through on the way. No `electron` import, so it is unit
 // tested without a window and survives an engine change.
-import { drawnLine, spellHidden, TORN_SPELLING } from '../../../standards/decoders/hidden-characters.js'
+import { spellHidden, TORN_SPELLING } from '../../../standards/decoders/hidden-characters.js'
 import { readIntegrationMark } from '../../../trust/integration-mark.js'
 import { readLook } from '../../../trust/provider-look.js'
+import { providerLine } from '../../../trust/provider-name.js'
 import type { RiskLevel } from '../../consent/risk-scale.js'
 import { doublePressNote, type QuestionBadge, type QuestionChoice, type QuestionOption } from './question-rows.js'
 
@@ -252,8 +253,8 @@ type Fields = Readonly<Record<string, unknown>>
 
 const isFields = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
 
-/** A provider's name as the badge draws it: one line, runs of white space shrunk, hidden characters spelled, cut within MAX_PROVIDER on a whole character. */
-const providerLine = (name: string): string => drawnLine(name, MAX_PROVIDER)
+/** A provider's name as the badge draws it: `providerLine`, cut within MAX_PROVIDER. */
+const badgeName = (name: string): string => providerLine(name, MAX_PROVIDER)
 
 /**
  * An integration asker's mark with the name of its provider, and of the provider of its look, written as the badge draws them. The mark's own reader
@@ -265,8 +266,8 @@ function markWithDrawnNames (mark: unknown): unknown {
   const look = mark['look']
   return {
     ...mark,
-    ...(typeof mark['by'] === 'string' ? { by: providerLine(mark['by']) } : {}),
-    ...(isFields(look) && typeof look['by'] === 'string' ? { look: { ...look, by: providerLine(look['by']) } } : {})
+    ...(typeof mark['by'] === 'string' ? { by: badgeName(mark['by']) } : {}),
+    ...(isFields(look) && typeof look['by'] === 'string' ? { look: { ...look, by: badgeName(look['by']) } } : {})
   }
 }
 
@@ -277,7 +278,7 @@ function cleanBadge (badge: QuestionBadge): QuestionBadge | undefined {
     return integration === undefined ? undefined : { level: integration.level, ...(integration.by === undefined ? {} : { by: integration.by }), integration }
   }
   if (badge.level !== null && !LEVELS.includes(badge.level)) return undefined
-  const by = badge.by === undefined ? '' : providerLine(badge.by)
+  const by = badge.by === undefined ? '' : badgeName(badge.by)
   const look = badge.level === null ? undefined : readLook(badge.look)
   return { level: badge.level, ...(by === '' || badge.level === null ? {} : { by }), ...(look === undefined ? {} : { look }) }
 }

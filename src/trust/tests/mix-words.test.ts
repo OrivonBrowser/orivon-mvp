@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { hasHidden } from '../../standards/decoders/hidden-characters.js'
 import { providerNameShown } from '../provider-name.js'
 import { differenceNote, mixWords, shortName } from '../mix-words.js'
 import { warningFacts, warningLine, warningNote } from '../warning-words.js'
@@ -109,5 +110,50 @@ describe('shortName, a name made to push its words out of the cut', () => {
     expect(line).toBe('Warning from Orivon Scores \u2764\u2026 (as it names itself): wallet drainer')
     expect(warningLine([{ by: qualified, kind: 'drainer' }])).toBe('Warning from Orivon \u2026 (self-named): wallet drainer')
     expect(warningNote([{ by: qualified, kind: 'drainer' }])).toBe('Warning: wallet drainer (Orivon Scores \u2764\u2026 (as it names itself))')
+  })
+})
+
+describe.each([
+  ['variation selectors', '\ufe0f'],
+  ['Braille blanks', '\u2800'],
+  ['Mongolian free variation selectors', '\u180b'],
+  ['supplement selectors', '\u{e0100}']
+])('a name padded with %s, which no descriptor refuses', (_what, pad) => {
+  const padded = `Mira${pad.repeat(34)}Evil`
+  const shown = (text: string): void => {
+    expect(hasHidden(text)).toBe(false)
+    expect(text).toContain('Mira\\u{')
+    expect(text).not.toMatch(/Mira\u2026/)
+    expect(text).not.toMatch(/\\(?:u(?:\{[0-9a-f]*)?)?\u2026/)
+  }
+
+  it('is spelled before the cut in the header, so the padding shows and is never counted as a blank', () => {
+    shown(shortName(padded))
+    shown(shortName(padded, 40))
+    shown(mixWords(mixOf([padded, 4], ['Kann'], []))?.text ?? '')
+  })
+
+  it('is spelled before the cut in the tooltip and in the warning words', () => {
+    shown(differenceNote([{ by: padded, level: 2 }]) ?? '')
+    shown(warningLine([{ by: padded, kind: 'phishing' }]) ?? '')
+    shown(warningFacts([{ by: padded, kind: 'phishing' }])[0] ?? '')
+    shown(warningNote([{ by: padded, kind: 'phishing' }]) ?? '')
+  })
+})
+
+describe('shortName, a provider that took the name of the one the person has on', () => {
+  it('keeps the qualifier whole, and shows the padding of the name before it as what it is where there is room', () => {
+    const qualified = providerNameShown(`Attila${'\ufe00'.repeat(34)}Evil`, ['Attila'])
+    expect(qualified.endsWith(' (as it names itself)')).toBe(true)
+    const tooltip = shortName(qualified, 40)
+    expect(hasHidden(tooltip)).toBe(false)
+    expect(tooltip).toBe('Attila\\u{fe00}\u2026 (as it names itself)')
+    const header = shortName(qualified)
+    expect(hasHidden(header)).toBe(false)
+    expect(header).toMatch(/ \(self-named\)$/)
+  })
+
+  it('cuts a run of combining marks to three before it counts', () => {
+    expect(shortName(`Orivona${'\u0316'.repeat(32)} (as it names itself)`, 40)).toBe(`Orivona${'\u0316'.repeat(3)} (as it names itself)`)
   })
 })

@@ -3,7 +3,7 @@
 // for another provider the person has on, is shown with who said it. Pure. The provider Orivon ships is the caller's to tell
 // by its row's id and address (../main/browsing/mixed-score-client.ts) and never passes through here: its own name holds the browser's.
 
-import { drawnLine } from '../standards/decoders/hidden-characters.js'
+import { drawnLine, MARK_RUN } from '../standards/decoders/hidden-characters.js'
 import { drawnAs } from './reserved-words.js'
 
 /** The longest name a provider gives itself (`parseDescriptor`). */
@@ -17,16 +17,25 @@ export const QUALIFIER_SHORT = ' (self-named)'
 /** What the browser's own name draws as; no provider but the browser is called by it, or by a name that holds it. */
 const BROWSER = drawnAs('Orivon').filter((form) => form !== '')
 
+/** Symbols, modifier symbols, mathematical symbols and the other numbers (a trademark sign, a superscript digit): `drawnAs` folds each into letters, so "Attila(TM)" reads "attilatm". */
+const SYMBOLS = /[\p{So}\p{Sk}\p{Sm}\p{No}]/gu
+/** The fewest letters of another provider's drawn name that a name must hold to claim it: a short name would otherwise be held by every name that has its letters in a row. */
+const MIN_HELD_LETTERS = 4
+
+/** Every way `name` reads for a claim: as `drawnAs` reads it, and as it reads with its symbols and other numbers removed first. `drawnAs` itself keeps them, so the words a label may not spell still read "Web\u00b3" as web3. */
+const claimReadings = (name: string): string[] => [...new Set([...drawnAs(name), ...drawnAs(name.replace(SYMBOLS, ''))])].filter((form) => form !== '')
+
 /**
- * `given`, the name a provider gave itself, or that name with "(as it names itself)" after it when it holds the browser's name or
- * draws as the name of another provider the person has on (`others`: the names their rows give). Drawing as is read as
- * `reservedWordsIn` reads a label, so a lookalike letter, a case or a space makes no second name. The qualified name is written as it is drawn
- * and holds the qualifier whole within `MAX_QUALIFIED_NAME` characters, whatever the name is made of.
+ * `given`, the name a provider gave itself, or that name with "(as it names itself)" after it when it holds the browser's name, draws as the
+ * name of another provider the person has on (`others`: the names their rows give), or holds the whole drawn name of one of four letters or
+ * more ("Attila Official"). Drawing as is read as `reservedWordsIn` reads a label, so a lookalike letter, a case, a space or a trademark sign
+ * makes no second name. The qualified name is written as it is drawn and holds the qualifier whole within `MAX_QUALIFIED_NAME` characters,
+ * whatever the name is made of.
  */
 export function providerNameShown (given: string, others: readonly string[]): string {
-  const read = drawnAs(given).filter((form) => form !== '')
+  const read = claimReadings(given)
   const claimsBrowser = read.some((form) => BROWSER.some((own) => form.includes(own)))
-  const claimsOther = others.some((other) => drawnAs(other).some((form) => form !== '' && read.includes(form)))
+  const claimsOther = others.some((other) => claimReadings(other).some((theirs) => read.some((form) => form === theirs || ([...theirs].length >= MIN_HELD_LETTERS && form.includes(theirs)))))
   if (!claimsBrowser && !claimsOther) return given
   return `${nameBeforeQualifier(given)}${QUALIFIER}`
 }
@@ -42,11 +51,11 @@ export function splitQualifier (line: string): { readonly before: string, readon
 }
 
 /**
- * `given` as one line, as it is drawn (runs of white space shrunk to one space, a character that draws as nothing or as a blank spelled as
- * `\u{...}`), cut with a cut mark so that the name and the qualifier together stay within `MAX_QUALIFIED_NAME` drawn characters. Cutting the
- * drawn form, not the characters sent, is what keeps a reader that spells the name, or one that draws a run of spaces as one, from cutting the
- * qualifier off the end.
+ * A provider's name as one line a person reads before a decision, cut with `ending` so that it stays within `max` drawn characters: runs of white space
+ * shrunk to one space, a character that draws as nothing or as a blank spelled as `\u{...}`, a run of combining marks cut to three, and the cut made on
+ * the drawn form and never inside a spelling. Counting the drawn form, not the characters sent, is what keeps padding from reaching the cut and a cut
+ * from taking the qualifier off the end. `max` may be infinite, for the whole name on one line.
  */
-function nameBeforeQualifier (given: string): string {
-  return drawnLine(given, MAX_QUALIFIED_NAME - QUALIFIER.length, CUT_MARK)
-}
+export const providerLine = (name: string, max: number, ending = CUT_MARK): string => drawnLine(name.replace(MARK_RUN, '$1'), max, ending)
+
+const nameBeforeQualifier = (given: string): string => providerLine(given, MAX_QUALIFIED_NAME - QUALIFIER.length)

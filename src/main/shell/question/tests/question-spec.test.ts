@@ -130,6 +130,15 @@ describe('the provider named in a badge, as a person reads it before granting', 
     expect(integration).toEqual({ level: 4, by: spelled, integration: { level: 4, by: spelled } })
   })
 
+  it('cuts a run of combining marks in the provider to three, as the confirmation sheet does, for a site and for an integration asker', () => {
+    const given = `Orivona${'\u0316'.repeat(32)}`
+    const kept = `Orivona${'\u0316'.repeat(3)}`
+    expect(normaliseSpec(spec({ badge: { level: 4, by: given } })).badge?.by).toBe(kept)
+    const integration = normaliseSpec(spec({ badge: { level: 4, integration: { level: 4, by: given, look: look(given) } } })).badge
+    expect(integration?.integration?.by).toBe(kept)
+    expect(integration?.integration?.look).toEqual(look(kept))
+  })
+
   it('keeps the look of an integration asker whose provider has a hidden character in its name', () => {
     const given = 'Kann⠀ㅤx'
     const badge = normaliseSpec(spec({ badge: { level: 4, integration: { level: 4, by: given, look: look(given) } } })).badge
