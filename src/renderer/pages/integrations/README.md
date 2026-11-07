@@ -1,15 +1,16 @@
 # `src/renderer/pages/integrations/`: the Integrations section of Settings
 
-**What lives here.** The renderer side of the Integrations section of Settings (`orivon://settings/integrations`): the list of
-the type the address names, and the places the section lists in Settings' sidebar, each with how many integrations the type holds.
-`main.ts` is `mountIntegrations`, the section's body: it draws the heading with 'Add from a site...' and the current view, and gives
-Settings the list of places (`places.ts`) to draw under the section's name; Settings owns the address, keeps the body across its
-redraws and tells it when back, forward or a link elsewhere in Settings moved the address. `router.ts` turns an address
-(`/integrations`, `/integrations/type/<type>`, `/integrations/entry/<id>`, `/integrations/health`, `/integrations/loading`) into a place and
+**What lives here.** The renderer side of the Integrations section of Settings (`orivon://settings/integrations`): the index of the
+section's places, each with how many integrations the type holds, and the page of the place the address names.
+`main.ts` is `mountIntegrations`, the section's body: it draws the heading with 'Add from a site...' and the current view, puts a
+link back to the index over every view but the index, and tells Settings whether its line for the section carries the amber dot
+(`Host.attention`); Settings owns the address, keeps the body across its redraws and tells it when back, forward or a link elsewhere in
+Settings moved the address. `router.ts` turns an address
+(`/integrations` is the index, then `/integrations/type/<type>`, `/integrations/entry/<id>`, `/integrations/health`, `/integrations/loading`) into a place and
 back, `section-path.ts` is the section's own path and the conversion to and from what Settings keeps, `state.ts` holds what main last sent,
 `model.ts` is what the views work out from it with no DOM, and `redraw-gate.ts` holds a redraw while a row is being
-dragged. `types.ts` says what a view, an integration's section and a sidebar line are (a line names its glyph, drawn from [`../shared/integration-icons.ts`](../shared/integration-icons.ts) or `../shared/icons.ts`), and `registry.ts` lists them:
-`TYPES`, `SIDEBAR`, `TYPE_VIEWS`, `ENTRY_SECTIONS` and `PAGE_VIEWS`, one line each. `views/` holds the
+dragged. `types.ts` says what a view, an integration's section and an index row are (a row names its glyph, drawn from [`../shared/integration-icons.ts`](../shared/integration-icons.ts) or `../shared/icons.ts`), and `registry.ts` lists them:
+`TYPES`, `INDEX`, `TYPE_VIEWS`, `ENTRY_SECTIONS` and `PAGE_VIEWS`, one line each. `index-model.ts` works out the index's groups, counts and dots from the registry's rows, and `views/index-view.ts` draws them. `views/` also holds the
 generic list of a type (`type-list.ts`), the Scores list with its mixing switch above it (`scores-header.ts`), its row (`row.ts`), 'Add from a site...', the two presses a removal and a way
 back ask for, and the page of one integration (`entry.ts`, with one file for each of its sections in `sections/`, among them the Node runner section of a network node's page, `sections/runner.ts`, which asks main whether the node has one and opens its sheet), the
 Health view (`health.ts`) and the Loading view (`loading.ts`). The Extensions type's views (the list of installed extensions, an extension's details and the keyboard shortcuts) are in [`types/extensions/`](types/extensions/README.md), mounted by one `TYPE_VIEWS` line; its address has places under it (`/type/extension/details?id=`, `/type/extension/shortcuts`), which `router.ts` reads through that folder's router. The words the page puts around what main sends are in
@@ -34,15 +35,18 @@ the section and returns what undoes it (the listener on main's events, the arm t
 place from `host.rest()`, writes it with `host.go` and `host.replace`, hears back, forward and a link elsewhere in Settings
 through `host.onRest`, and scrolls through `host.scrollToTop`; it never reads `location` or `window`, and a view that needs the
 address asks its context (`address()`). Every address a link writes starts with the section's path (`section-path.ts`), so a link
-can be copied and opened in a new tab. The types it lists are given to Settings as places (`host.places`), which Settings draws under
-the section's name, each with the glyph of its line; `Host` and `PlaceLink` in `types.ts` are what it needs, so nothing here imports from Settings.
+can be copied and opened in a new tab. Settings draws one line for the section and nothing under it: the places are listed by the
+index, the page the bare address shows, and every other place has a link back to it above its title. What the body gives Settings is
+whether something needs the person (`host.attention`), for the dot on that one line; `Host` in `types.ts` is what it needs, so nothing here imports from Settings.
+A move between the index and a place keeps the keyboard with the person: the row they opened is gone after the move, so the link back takes it,
+and the link back they used is gone, so the row of the place they left takes it.
 
 **The stylesheet applies inside the section's body only.** `style.css` and the Extensions type's files are written inside
 `.integrations-body`, because Settings draws `.layout`, `.row-control` and `.muted` of its own. The container is the section's body
 element, which takes the whole width of the content.
 
 
-**A feature adds a line, not a branch.** A line in the sidebar, a view for a type that needs more than the list, a
+**A feature adds a line, not a branch.** A row in the index, a view for a type that needs more than the list, a
 section on an integration's page and a view for Health or Loading are each one entry in `registry.ts`. A type whose rows
 need more than a name, a state and a switch (Accounts, Crypto, Address lists) gets a `TYPE_VIEWS` line and keeps the
 domain's commands; the types the page hides are the ones `TYPES` leaves out.
@@ -62,9 +66,9 @@ where to turn it on.
 
 **A row is told apart from the others of its integration by its key.** One integration answers several codes,
 namespaces or schemes, with one row each and one id, so the page names a row by both (`rowKey`), counts an integration
-once in the sidebar however many keys it answers, and moves a row only among the rows of its own key.
+once in the index however many keys it answers, and moves a row only among the rows of its own key.
 
-**The page is drawn from one read of the registry.** The sidebar and the view are drawn together from the same
+**The page is drawn from one read of the registry.** The index, the view and the dot on Settings' line are drawn together from the same
 snapshot, and a change main announces fetches it again. A redraw replaces the nodes, so two things keep it from taking
 something from the person: a press on a grip holds the redraws that arrive until the release (`redraw-gate.ts`), and every control
 carries a `data-focus` key, so the keyboard comes back to it. The armed state of a removal or a way back lives in
@@ -117,7 +121,7 @@ code a row lacks a provider of, when this build has the sheet that finds one; 'R
 Orivon could not start, when this build can open the report (a setup the person owes has none); Remove, with the reason, for an installed
 integration Orivon turned off. A built-in has no way back and no Remove. A row Orivon could not start is worded as its reason alone
 (`Could not start in the background`), not as a setup the person owes. The press sends the row's id, and main decides from the health it reads
-whether anything opens, so a row that has recovered opens nothing. The sidebar's amber dot is lit exactly when Health has a card or a site that records this version of Orivon cannot read are kept for (`Snapshot.kept`, from main's list): each of those has a card of its own above the others, with the words main wrote and a button that sets the records aside after two presses (`setAsideKept`), which main answers with the copy of grants.json it made first; the page keeps that answer's line until the person leaves the view, as the card goes with the records. The first press adds main's `confirm` sentence under the card (what a set-aside ends, and that a newer version of Orivon will no longer find the records), and the line after the second says what could not be finished (`setAsideWords`: the site's leftovers, anything the records held that was not taken back). The copies stay listed under the cards (`Snapshot.copies`, `copyWords`) so the person can find them. A private window lists the card and offers no button.
+whether anything opens, so a row that has recovered opens nothing. The amber dot (on the index's Health row and on Settings' line for the section) is lit exactly when Health has a card or a site that records this version of Orivon cannot read are kept for (`Snapshot.kept`, from main's list): each of those has a card of its own above the others, with the words main wrote and a button that sets the records aside after two presses (`setAsideKept`), which main answers with the copy of grants.json it made first; the page keeps that answer's line until the person leaves the view, as the card goes with the records. The first press adds main's `confirm` sentence under the card (what a set-aside ends, and that a newer version of Orivon will no longer find the records), and the line after the second says what could not be finished (`setAsideWords`: the site's leftovers, anything the records held that was not taken back). The copies stay listed under the cards (`Snapshot.copies`, `copyWords`) so the person can find them. A private window lists the card and offers no button.
 
 **Loading is the load order table, drawn as it is in the shared kit.** The table is the registry's data-gathering rows: it reads
 them from the page's snapshot (`registryTable`) and sends each change, a mode (`setState`), a place (`moveInList`) or a whole
