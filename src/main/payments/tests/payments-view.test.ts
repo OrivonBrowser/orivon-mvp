@@ -278,6 +278,13 @@ describe('a Bitcoin send that was tried and that no node shows, while its paymen
     expect(item).toMatchObject({ status: 'waiting', now: SWAP_LOST_WORDS, actions: ['dismiss'], dismissRisk: LOCKUP_DISMISS_RISK })
   })
 
+  it('offers a lost lockup that the nonce ledger lets go of no action at all, as it does any payment let go', () => {
+    const parked = new Map<string, ParkReason>([[ID, 'swap-not-found']])
+    const [item] = paymentsViewOf([tried({}, legOf(true, 'fake', { mechanism: 'lightning' }))], { ...none, parked, holds: { holdOn: () => ({ letGo: 3 }) } }).items
+    expect(item?.actions).toEqual([])
+    expect(item?.dismissRisk).toBeUndefined()
+  })
+
   it('offers a send parked for another reason a second asking, and no Dismiss', () => {
     const parked = new Map<string, ParkReason>([[ID, 'waiting-signature']])
     const [item] = paymentsViewOf([tried()], { ...none, parked }).items

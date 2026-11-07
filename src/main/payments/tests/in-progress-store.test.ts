@@ -52,11 +52,11 @@ describe('the file of payments in progress', () => {
       change(text.payments[0].legs[0])
       return readFile(JSON.stringify(text), KNOWN)
     }
-    expect(damaged((leg) => { delete leg.sent })).toMatchObject({ payments: [], unreadable: [expect.any(String)] })
-    expect(damaged((leg) => { leg.pending.txid = '0x12' })).toMatchObject({ payments: [], unreadable: [expect.any(String)] })
-    expect(damaged((leg) => { leg.pending.from = 'a service said this' })).toMatchObject({ payments: [], unreadable: [expect.any(String)] })
-    expect(damaged((leg) => { leg.pending.nonce = -1 })).toMatchObject({ payments: [], unreadable: [expect.any(String)] })
-    expect(damaged((leg) => { leg.pending.chainId = 0.5 })).toMatchObject({ payments: [], unreadable: [expect.any(String)] })
+    expect(damaged((leg) => { delete leg.sent })).toMatchObject({ payments: [], layout: { kept: [expect.anything()] } })
+    expect(damaged((leg) => { leg.pending.txid = '0x12' })).toMatchObject({ payments: [], layout: { kept: [expect.anything()] } })
+    expect(damaged((leg) => { leg.pending.from = 'a service said this' })).toMatchObject({ payments: [], layout: { kept: [expect.anything()] } })
+    expect(damaged((leg) => { leg.pending.nonce = -1 })).toMatchObject({ payments: [], layout: { kept: [expect.anything()] } })
+    expect(damaged((leg) => { leg.pending.chainId = 0.5 })).toMatchObject({ payments: [], layout: { kept: [expect.anything()] } })
   })
 
   it('reads back a leg that stopped for a network fee its address could not cover', () => {
