@@ -3,6 +3,7 @@
 import { MAX_CONVERSATIONS, MAX_STORED_BYTES, isOpen } from './bounds.js'
 import type { ConversationSummary, StoredConversation, StoredStep, StoredTask, TaskState } from './bounds.js'
 import { MAX_TASK_STEPS, MAX_TASK_TOKENS } from './budget.js'
+import { callLabel } from './codes/names.js'
 import type { HostMessage } from './protocol.js'
 import type { Usage } from './store.js'
 import { MAX_WORKSPACE_BYTES, MAX_WORKSPACE_FILES } from './workspace/bounds.js'
@@ -190,7 +191,7 @@ function shownTask (task: StoredTask, steered: number): ShownTask {
     if (step.kind === 'steer') return { kind: 'steer', label: 'You added', text: step.text }
     if (step.kind === 'restore') return { kind: 'restore', label: 'You restored', text: step.text }
     number += 1
-    return { kind: 'model', label: `Step ${String(number)}`, text: step.text, calls: step.calls.map((call) => ({ name: call.name, outcome: call.outcome, summary: call.summary })) }
+    return { kind: 'model', label: `Step ${String(number)}`, text: step.text, calls: step.calls.map((call) => ({ name: callLabel(call.name), outcome: call.outcome, summary: call.summary })) }
   })
   const read = task.steps.filter((step) => step.kind === 'steer').length
   return { id: task.id, state: task.state, heading: taskHeading(task), tokens: `${task.tokens.toLocaleString('en-US')} of ${MAX_TASK_TOKENS.toLocaleString('en-US')} tokens`, steps, unread: isOpen(task.state) ? Math.max(0, steered - read) : 0 }

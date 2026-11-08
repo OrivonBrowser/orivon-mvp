@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { NO_TASKS } from '../bounds.js'
 import { parseUsage, usageValue } from '../usage-cookie.js'
+import type { CodeCounts } from '../codes/counts.js'
 import type { WorkspaceCounts } from '../workspace/store.js'
 
 const tasks = { done: 5, stopped: 2, paused: 1, stepLimit: 1, tokenLimit: 0, failed: 1, running: 0, steps: 40, tokens: 9000 }
@@ -53,5 +54,36 @@ describe('the counts of the workspace in the same cookie', () => {
       `${good}\n`,
       '3:2048:4,5120,3,1,2,0,5,1,6,2,3,4,7,8'
     ]) expect(parseUsage(value), value).toBeNull()
+  })
+})
+
+const codes: CodeCounts = {
+  calls: {
+    WEB_FETCH_0_1: { ok: 1, invalid: 2, denied: 3, failed: 4 },
+    NAMES_0_2: { ok: 5, invalid: 0, denied: 0, failed: 0 },
+    IPFS_0_2: { ok: 6, invalid: 7, denied: 8, failed: 9 },
+    SWARM_0_2: { ok: 0, invalid: 0, denied: 1, failed: 0 }
+  },
+  plans: { allowed: 10, declined: 11, failed: 12 }
+}
+
+describe('the counts of the calls of codes in the same cookie', () => {
+  const full = '3:2048:5,2,1,1,0,1,0,40,9000:4,5120,3,1,2,0,5,1,6,2,3,4,7,8:1,2,3,4,5,0,0,0,6,7,8,9,0,0,1,0,10,11,12'
+
+  it('follow the workspace, in a fixed order: each code in the order of its tools by its calls that ended in each way, then the plans', () => {
+    expect(usageValue({ conversations: 3, bytes: 2048, tasks, workspace, codes })).toBe(full)
+  })
+
+  it('are read back as they were written, and absent from a cookie written without them', () => {
+    expect(parseUsage(full)).toEqual({ conversations: 3, bytes: 2048, tasks, workspace, codes })
+    expect(parseUsage(usageValue({ conversations: 3, bytes: 2048, tasks, workspace }))).toEqual({ conversations: 3, bytes: 2048, tasks, workspace })
+  })
+
+  it('are written only beside the workspace\'s counts', () => {
+    expect(usageValue({ conversations: 3, bytes: 2048, tasks, codes })).toBe('3:2048:5,2,1,1,0,1,0,40,9000')
+  })
+
+  it('are read from nothing else: the wrong number of fields, a word or a sign is no counts', () => {
+    for (const value of [`${full},1`, full.slice(0, -3), full.replace('12', 'x'), full.replace('12', '-12'), `${full}:1`]) expect(parseUsage(value), value).toBeNull()
   })
 })

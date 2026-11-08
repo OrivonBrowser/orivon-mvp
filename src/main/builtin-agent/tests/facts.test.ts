@@ -39,14 +39,15 @@ describe('whether the files the browser carries are the ones pinned at the build
 
 const NO_EXPORTS = { saved: 0, cancelled: 0, refused: 0, failed: 0 }
 const WORKSPACE = '4,5120,3,1,2,0,5,1,6,2,3,4,7,8'
+const CODES = '1,2,3,4,5,0,0,0,6,7,8,9,0,0,1,0,10,11,12'
 
 describe('the facts of the built-in agent', () => {
   it('know nothing until they are read, then hold the bundle state and the counts', async () => {
     const bundle = await assembleBundle({ host: 'host()', panel: 'panel()' })
     const facts = createBuiltInFacts({ bundle: () => bundle, usageCookie: async () => '2:512', exports: () => NO_EXPORTS })
-    expect(facts.reading()).toEqual({ bundle: 'absent', bundleHash: null, conversations: null, storageBytes: null, tasks: null, workspace: null, exports: NO_EXPORTS })
+    expect(facts.reading()).toEqual({ bundle: 'absent', bundleHash: null, conversations: null, storageBytes: null, tasks: null, workspace: null, codes: null, exports: NO_EXPORTS })
     await facts.refresh()
-    expect(facts.reading()).toEqual({ bundle: 'matched', bundleHash: bundle.bundleHash, conversations: 2, storageBytes: 512, tasks: null, workspace: null, exports: NO_EXPORTS })
+    expect(facts.reading()).toEqual({ bundle: 'matched', bundleHash: bundle.bundleHash, conversations: 2, storageBytes: 512, tasks: null, workspace: null, codes: null, exports: NO_EXPORTS })
   })
 
   it('hold the counts of the tasks, by how they ended, when the page states them', async () => {
@@ -65,6 +66,21 @@ describe('the facts of the built-in agent', () => {
     expect(facts.reading().exports).toEqual(NO_EXPORTS)
     exports = { saved: 1, cancelled: 0, refused: 0, failed: 0 }
     expect(facts.reading().exports).toEqual({ saved: 1, cancelled: 0, refused: 0, failed: 0 })
+  })
+
+  it('hold the counts of the calls of codes and of the plans, by code and by how each ended', async () => {
+    const bundle = await assembleBundle({ host: 'host()', panel: 'panel()' })
+    const facts = createBuiltInFacts({ bundle: () => bundle, usageCookie: async () => `2:512:3,1,0,1,1,0,0,12,3400:${WORKSPACE}:${CODES}`, exports: () => NO_EXPORTS })
+    await facts.refresh()
+    expect(facts.reading().codes).toEqual({
+      calls: {
+        WEB_FETCH_0_1: { ok: 1, invalid: 2, denied: 3, failed: 4 },
+        NAMES_0_2: { ok: 5, invalid: 0, denied: 0, failed: 0 },
+        IPFS_0_2: { ok: 6, invalid: 7, denied: 8, failed: 9 },
+        SWARM_0_2: { ok: 0, invalid: 0, denied: 1, failed: 0 }
+      },
+      plans: { allowed: 10, declined: 11, failed: 12 }
+    })
   })
 
   it('report no counts for a session that was never made or a cookie that is not theirs', async () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Principal } from '../../../broker/policy/principal.js'
+import { TOOL_CODES } from '../../../builtin-agent/codes/uses.js'
 import { AGENT_DECLARATION, AGENT_NAME, AGENT_ORIGIN } from '../../../builtin-agent/declaration.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
@@ -37,7 +38,7 @@ describe('the first run of the built-in agent', () => {
     expect(granted).toEqual([])
   })
 
-  it('asks in the question an install asks, naming the agent and the one code it uses, with no network of its own', () => {
+  it('asks in the question an install asks, naming the agent and the codes it uses, with no network of its own', () => {
     const { question } = firstRunQuestion(standards)
     expect(question.kind).toBe('consent')
     expect(question.title).toContain(AGENT_NAME)
@@ -53,7 +54,7 @@ describe('the first run of the built-in agent', () => {
     const record = held.get(AGENT_PRINCIPAL)
     expect(record).toMatchObject({ principal: AGENT_PRINCIPAL, origin: AGENT_ORIGIN, declarationId: AGENT_DECLARATION.id, type: 'ai-agent', declarationHash: declarationHashOf(AGENT_DECLARATION), grantedAt: 99 })
     expect(record?.bundleHash).toBeUndefined()
-    expect(record?.uses.map((use) => use.code)).toEqual(['LLM_0_1'])
+    expect(record?.uses.map((use) => use.code)).toEqual(['LLM_0_1', ...TOOL_CODES])
     expect(granted).toEqual([{ principal: AGENT_PRINCIPAL, context: { askedAtInstall: true } }])
   })
 

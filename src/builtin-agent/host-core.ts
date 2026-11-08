@@ -2,11 +2,13 @@
 // AI model, relay the words as they are written and the steps as they are taken, and obey Stop, Pause and the person's added words. Everything
 // outside the page is handed in, so the tests drive it with a store and a model of their own.
 import type { AgentTool } from '@earendil-works/pi-agent-core'
-import { describeFailure } from './answer.js'
+import { describeFailure, instructionsFor } from './answer.js'
 import type { ModelHandle } from './answer.js'
 import { MAX_CONVERSATIONS, MAX_STORED_BYTES, hasRoom, titleOf, withTask } from './bounds.js'
 import type { StoredConversation, StoredTask } from './bounds.js'
 import { outputLimit } from './budget.js'
+import type { CodeAccess } from './codes/access.js'
+import { PLAN_TOOL } from './codes/plan-tool.js'
 import { respondStreamFn } from './model-stream.js'
 import type { HostMessage, PanelMessage } from './protocol.js'
 import type { ConversationStore } from './store.js'
@@ -24,8 +26,10 @@ export interface HostDeps {
   readonly post: (message: HostMessage) => void
   readonly now: () => number
   readonly newId: () => string
-  /** The tools a task is handed besides the workspace's; none that reach the outside are made yet, so the default is none. */
+  /** The tools a task is handed besides the workspace's and the codes'. */
   readonly tools?: () => readonly AgentTool<any>[]
+  /** The codes the person allowed the agent, as tools; without it the agent reaches nothing outside its workspace. */
+  readonly codes?: CodeAccess
   /** The agent's workspace: its files, and the checkpoints the person can restore. Without it the agent has no files. */
   readonly workspace?: WorkspaceStore
 }
@@ -128,12 +132,15 @@ export function createAgentHost (deps: HostDeps): AgentHost {
     const prompt = conversation.messages[conversation.messages.length - 1]?.text ?? ''
     let step = 0
     const own = workspace === undefined ? [] : createWorkspaceTools(workspace, { task: started.id, note: titleOf(prompt), step: () => step })
+    const made = await deps.codes?.tools().catch(() => undefined)
+    const ofCodes = made?.tools ?? []
     const task = startTask({
       id: started.id,
       after: started.after,
       history: conversation.messages.slice(0, -1),
       streamFn: respondStreamFn({ model, conversationId: conversation.id, outputLimit: () => outputLimit(turn.task?.tokens() ?? 0) }),
-      tools: [...own, ...deps.tools?.() ?? []],
+      instructions: instructionsFor({ planned: ofCodes.some((tool) => tool.name === PLAN_TOOL), notAllowed: made?.notAllowed ?? [] }),
+      tools: [...own, ...ofCodes, ...deps.tools?.() ?? []],
       stepped: (number) => { step = number },
       now: deps.now,
       delta: (piece) => { post({ type: 'delta', id: conversation.id, text: piece }) },

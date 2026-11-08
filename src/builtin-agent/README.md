@@ -4,10 +4,11 @@
 person's AI model, and the panel the person types in. The browser bundles each into one script, puts them in a bundle with a
 manifest that declares the agent like any site would, pins it when the browser is built, and serves it from the agent's own
 session (`../main/builtin-agent/`). The agent is a bundle that runs exactly as an installed agent's does: it asks for `LLM_0_1`
-through `orivon.use`, reaches nothing else, and holds no privilege a third party's agent lacks. A message is a task: the loop of
-`pi-agent-core` runs in the hidden page, one `respond` request per step, over the tools the page is handed (the five of its
-workspace, [`workspace/`](workspace/); none that reach the outside yet), within a step limit and a token limit, and the person can
-stop it, pause it and add words to it. The files it writes are its own to keep, and the person can look through them, roll them back
+and for the codes its declaration names through `orivon.use`, reaches only what the person allowed, and holds no privilege a third
+party's agent lacks. A message is a task: the loop of `pi-agent-core` runs in the hidden page, one `respond` request per step, over
+the tools the page is handed (the five of its workspace, [`workspace/`](workspace/); one for each function of a code the person
+allowed it and a `plan` tool, [`codes/`](codes/)), within a step limit and a token limit, and the person can stop it, pause it and
+add words to it. The files it writes are its own to keep, and the person can look through them, roll them back
 and take them out as a folder.
 
 | File | Job |
@@ -26,17 +27,19 @@ and take them out as a folder.
 | `host-core.ts` | What the hidden page does with a message from the panel: keeps the conversation, runs the task, relays it; everything outside the page is handed in |
 | `host.ts` | The hidden page's script: opens the store, settles the tasks a restart cut off, reads the channel, reports the counts |
 | `workspace/` | The agent's files: the path rules, the bounds, the checkpoints and the five tools ([`workspace/README.md`](workspace/README.md)) |
+| `codes/` | The codes the agent may use as tools: one per function of a code the person allowed, built from the standard's module, the `plan` tool, and the counts for a bug report ([`codes/README.md`](codes/README.md)) |
 | `panel-model.ts`, `panel.ts` | The panel's state, the card of a task, the Files view with its checkpoints and the question before a restore, the controls, and their DOM |
 | `pages.ts` | The two documents and the stylesheet |
 | `export-result.ts` | How a save as a folder ended, as the panel's bridge to the browser reports it, and the words the person is told |
-| `usage-cookie.ts` | The name of the cookie in which the hidden page leaves its counts for a bug report (conversations, tasks, workspace), and how they are written and read |
+| `usage-cookie.ts` | The name of the cookie in which the hidden page leaves its counts for a bug report (conversations, tasks, workspace, calls of codes), and how they are written and read |
 
 **Tied to Electron?** No. Every file is plain TypeScript for a Chromium page and runs under plain vitest (the store over
 `fake-indexeddb`); `host.ts` and `panel.ts` are the only files that touch `window`, `document` or `BroadcastChannel`.
 Durable: nothing here would change with the engine.
 
 **What it depends on.** [`../contracts/`](../contracts/) for the declaration's type,
-[`../integrations/reserved-origin.ts`](../integrations/reserved-origin.ts) for the name its origin is built from, and two packages bundled
+[`../integrations/reserved-origin.ts`](../integrations/reserved-origin.ts) for the name its origin is built from,
+[`../standards/`](../standards/) and [`../broker/policy/`](../broker/policy/) for what [`codes/`](codes/) builds its tools from, and two packages bundled
 into `host.js`: `@earendil-works/pi-agent-core`, pinned to an exact version because its API changes between releases, and
 `@earendil-works/pi-ai`, which it needs for its message types and a few small functions. Neither is a native module.
 
