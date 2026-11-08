@@ -189,15 +189,18 @@ in Cyrillic letters are all `web3`. Two characters that draw as one letter read 
 word alike: `vv` and `uu` for `w`, `cl` for `d`, `ri` for `n`, `lo` for `b`, `rn` for `m` (so "Waming" is `warning`), and the
 punctuation that draws a letter (`\/\/`, `\X/`, `\^/` for `w`, `|\|` for `n`, `|_|` for `u`), so "VVeb3", "Vveb3"
 and `\/\/eb3` are `web3` as well. The pairs are the ones in common use, not every one that could be drawn: a label drawn some other way is not
-refused by this rule, and what remains is the provider's name beside every mark it draws.
+refused by this rule, and what remains is the tooltip and accessible name of each mark, which say which provider drew it.
 A mark that restyles a graded mark names that grade in the provider's own words: `Legacy` for `web2`, `Classic`, `Web2 plus` and an
 emoji are drawn as given. Its label may hold the graded mark's own word, read as above (`Web2`, `WEB 2` and `Wéb2` for `web2`,
 `Web2.5` and `Web 2.5` for `web25`, `Web3` and `VVeb3` for `web3`), and no other word the client draws itself: a restyle whose
 label holds another reserved word (`Web3 Legacy` or a Cyrillic `Web3` on a `web2` restyle, `Web?`, `Unprotected`) breaks the file,
-as an added mark's label does. That refusal is all that bounds a restyle's label, so its limit is the rule's: a letter that draws as
-one of a reserved word's and that the table above does not read as it (U+15EF in place of the W of `Web3`) is not found, and the
-restyle is drawn. A restyle dresses the verdicts of its own grade only, and the client names the provider beside every mark it
-draws. An added mark's label is free text beyond the rule above.
+as an added mark's label does. That refusal is all that bounds a restyle's label, so its limit is the rule's, in two classes the rule does not see. One is a
+letter that draws as one of a reserved word's and that the table above does not read as it (U+15EF or U+2C72 in place of the W of
+`Web3`, U+025C in place of its 3). The other is a number spelled out in words (`Web Three`, `Web Two`, `Webthree`). A restyle
+labelled so is drawn. A restyle dresses the verdicts of its own grade only, and a graded mark in a word of its own names the
+client's word for the grade beside it in its tooltip and accessible name ("Legacy (Web2), a mark from P"), as the shield's
+words do ("Website level 1 (Web2), judged by P (its mark: Legacy)"). The provider's name is not drawn beside the plate: the
+address bar names it in the tooltip alone. An added mark's label is free text beyond the rule above.
 Web?, Unprotected and the red "!" that marks a warning are the client's: no mark restyles or adds them.
 
 A client rejects the whole file for a missing or malformed field, a value that breaks a rule above, a repeated `id`, or
@@ -219,7 +222,7 @@ gave like this, and only such a verdict; a level the client observed itself is d
 
 - **The graded mark is always drawn**, and the level alone decides which: Web2 for Level 1, Web2.5 for 2 and 3, Web3 for 4.
   It takes the look of the provider's mark that restyles that grade, when its file has one that reads, and the client's own look
-  otherwise. A restyle never dresses a verdict of another grade: a Level 1 verdict is never drawn in Web3's look.
+  otherwise. A restyle never dresses a verdict of another grade: a Level 1 verdict never takes the look the provider gave its Web3 mark.
 - **A mark the evaluation names is drawn beside it**, never in its place, when it is not a restyle and its ink reads.
 - **An id that adds nothing leaves the verdict as it is.** An id the file does not hold, a mark whose ink falls short, and a
   file the client does not have yet draw no added mark, and the graded mark stands: a mark is how a verdict is drawn, never
@@ -227,7 +230,8 @@ gave like this, and only such a verdict; a level the client observed itself is d
 - **A mark changes nothing else.** The shield's colour, the level, what a mix may unlock, the cap a source puts on a page and
   the counts a client keeps follow the level and never the mark.
 - **It is the provider's.** A client names the provider whose mark it draws wherever it draws one: in the mark's tooltip and
-  accessible name, and in the words of the shield. A mark never feeds the counts of sites by class a client reports.
+  accessible name, and in the words of the shield. A graded mark in a word of the provider's own also names the client's word
+  for the grade there. A mark never feeds the counts of sites by class a client reports.
 
 ### Test vectors
 

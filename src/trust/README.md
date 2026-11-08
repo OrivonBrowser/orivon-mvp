@@ -112,7 +112,9 @@ checked against the words Orivon draws itself after compatibility folding, accen
 and an accented "Web3" are `web3`. A restyle names its grade in the provider's own words ("Legacy" for Web2, "Web2 plus", an
 emoji): its label may hold its own grade's word and no other word Orivon draws itself, so "Web3 Legacy", Cyrillic or Cherokee
 "Web3", "Unprotected" and "Web?" on a Web2 restyle break the file. A restyle applies only to verdicts of its own grade, and the
-level alone chooses the grade, so no restyle makes a Level 1 verdict look like Web3. Ink that cannot be read on its plate leaves
+level alone chooses the grade, so a restyle changes how a verdict is worded and drawn and never which grade it is. A Level 1
+verdict can be drawn as anything the provider names it except another reserved word; it reads as Web3 only through the two
+classes of look-alike that the design notes below name. Ink that cannot be read on its plate leaves
 the mark in the parsed set, flagged `readable: false`, rather than rejecting the file: the set is the provider's and one faint
 colour is not a reason to lose the others, while `resolveMark` still never draws it as given.
 The plate is measured over two fixed grounds, the darkest light surface and the lightest dark one, so a mark that reads
@@ -133,16 +135,22 @@ Unicode's table maps one character to another, so it cannot see that two charact
 the reserved words alike, so a word that holds a pair ("warning" holds "rn") is found written with the one character, and a
 genuine word is never lost to the fold. They are the ones in common use; a provider that finds another still gets an added
 mark's label past this rule. What bounds that is not the rule: an added mark is drawn beside the graded mark and never in its
-place, every surface names the provider beside its mark, and a provider's name is shown with who said it when it would pass
-for the browser's or another provider's (`provider-name.ts`). A new pair goes in the file's table with a test that fails without it.
+place, each mark's tooltip and accessible name say which provider drew it, and a provider's name is shown with who said it
+when it would pass for the browser's or another provider's (`provider-name.ts`). A new pair goes in the file's table with a test that fails without it.
 
-**A restyle's label is bounded by the refusal of the other reserved words.** A restyle takes the graded mark's
-place, so the fold in `reserved-words.ts` is all that stands between its label and the word of another grade. A letter that
-draws as the W or the 3 of Web3 and that Unicode's table lacks (U+15EF, a Canadian syllabics letter drawn as a W, in place of the
-W of Web3) is not found, and a Web2 restyle labelled so is drawn with that label. That is the known limit of the rule, not a
-bug to chase letter by letter: a restyle dresses verdicts of its own grade only, the level alone chooses the grade, and every
-surface names the provider beside its mark. `reserved-words.test.ts` pins the letters named here to this limit, so a table
-that learns one fails the test and the entry goes.
+**A restyle's label is bounded by the refusal of the other reserved words, and by nothing else.** A restyle takes the graded
+mark's place, so the fold in `reserved-words.ts` is all that stands between its label and the word of another grade. What it
+cannot see is the residue, in two classes. The first is a letter that draws as one of Web3's and that Unicode's table lacks:
+U+15EF (a Canadian syllabics letter) and U+2C72 (a Latin capital W with hook) drawn as the W, and U+025C (a reversed open e)
+drawn as the 3, so a Web2 restyle labelled with U+15EF followed by "eb3" is drawn with that label. The second is a number
+written out in words: "Web Three", "Web Two", "Webthree". Neither is chased letter by letter or word by word: a restyle dresses
+verdicts of its own grade only, the level alone chooses the grade, a graded mark in a word of its own says the browser's word
+for the grade beside it in its tooltip and accessible name ("Legacy (Web2), a mark from P"), and the shield's label says the
+grade first ("Website level 1 (Web2), judged by P (its mark: Legacy)"). A person who reads the words reads the grade; only the
+plate alone can mislead, and only in those two classes. `reserved-words.test.ts` pins the letters and the spellings named here
+to this limit, so a table that learns one fails the test and the entry goes. A third edge is the label's case: the table reads
+a capital I as an "l" and a lower-case one as an "i", so each character that reads differently by case is tried both ways, the
+first eight of them (`CASE_CHOICES`) in every combination, and a label is at most 12 characters.
 
 **What a verdict is drawn as is settled once, in main, and handed on typed** ([`provider-look.ts`](provider-look.ts)). A
 `ProviderLook` holds the provider's name, the restyle of the graded mark when the level shown is the grade the provider
