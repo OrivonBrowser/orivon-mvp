@@ -7,7 +7,6 @@
 
 import { join } from 'node:path'
 import { app, session } from 'electron'
-import type { Session } from 'electron'
 import type { Subsystem } from '../registry.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
 import type { EndpointSource, GatherSource, HostLoadChoice, LightClientState, LoadChoice } from '../../protocols/verifier-host/protocol.js'
@@ -292,10 +291,8 @@ function verifierStore (): VerifierStore {
 
 const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, consensus: () => ethServers.consensus() })
 
-const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate }
-
-/** The certificate check on one session, which `session-created` puts on each new one; a restart of Chromium's network service sends it again (`network-service-reapply.ts`). */
-export function installVerifierCertificateCheck (target: Session): void { installCertificateCheck(target, sessionHooks) }
+/** What the hooks read; `network-service-reapply.ts` hands it to the certificate check again after Chromium's network service restarts. */
+export const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate }
 
 const hostConfigInputs: HostConfigInputs = {
   loadOrder: () => loadOrderChoice(),
