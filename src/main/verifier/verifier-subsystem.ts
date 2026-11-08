@@ -6,7 +6,7 @@
 // every such load fails closed and nothing else changes.
 
 import { join } from 'node:path'
-import { app, session } from 'electron'
+import { app, session, type Session } from 'electron'
 import type { Subsystem } from '../registry.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
 import type { EndpointSource, GatherSource, HostLoadChoice, LightClientState, LoadChoice } from '../../protocols/verifier-host/protocol.js'
@@ -293,11 +293,8 @@ function verifierStore (): VerifierStore {
 const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, consensus: () => ethServers.consensus() })
 
 const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate }
-
 /** Puts the certificate check on a session again: the new network service a restart brings starts without it (`network-service-reapply.ts`). */
-export function installCertificateCheck (target: Session): void {
-  certificateCheckWith(target, sessionHooks)
-}
+export const installCertificateCheck = (target: Session): void => { certificateCheckWith(target, sessionHooks) }
 
 const hostConfigInputs: HostConfigInputs = {
   loadOrder: () => loadOrderChoice(),
