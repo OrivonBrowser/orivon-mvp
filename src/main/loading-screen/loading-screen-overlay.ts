@@ -65,6 +65,15 @@ function asAsk (payload: unknown): { url: string, text: SetupText | undefined, s
 
 type Ask = NonNullable<ReturnType<typeof asAsk>>
 
+/** How long after a cover closes the tab's next cover for the same site and route starts from the steps it drew. Beside the host's REDIRECT_FOLLOWED_WITHIN_MS, the other short wait that bridges two requests of one visit. */
+export const REOPENED_WITHIN_MS = 5_000
+
+/** Steps a new cover starts from, and the load they came from (`from`, when it began). */
+interface Kept { readonly steps: LoadSteps | undefined, readonly told: LoadSteps | undefined, readonly from: number | undefined }
+
+/** What a tab's cover drew when it closed, until `forget` fires. */
+interface Closed { readonly ask: Ask, readonly steps: LoadSteps, readonly from: number | undefined, readonly forget: ReturnType<typeof setTimeout> }
+
 /** What the screen says for `ask` now, or undefined when no protocol words a screen for its address. */
 function viewOf (ask: Ask): LoadingScreenView | undefined {
   const screen = ask.text ?? BUILTIN_ADDRESSES.loadingScreenFor(ask.url)
@@ -114,6 +123,10 @@ export const loadingScreenOverlay: OverlayDef = {
     /** The last steps of that load as the screen words them, and the last the page was given. */
     let latest: LoadSteps | undefined
     let given: LoadSteps | undefined
+    /** The tab the cover on screen covers: the one in front when it was shown, since a close does not say which tab's cover it ends. */
+    let covering: string | undefined
+    /** Per tab, what its last cover drew, for REOPENED_WITHIN_MS after the cover closed. */
+    const closedCovers = new Map<string, Closed>()
     const unfollow = (): void => {
       following?.stop()
       following = undefined
@@ -124,10 +137,11 @@ export const loadingScreenOverlay: OverlayDef = {
      * Follows the load of `ask`'s address: the same one keeps its subscription and the steps it was given, and a newer navigation to it (a reload) only moves the cutoff.
      * Another host of the same site on the same route (the endpoint a typed address leaves from, then the origin it redirects to) moves the subscription and keeps the steps;
      * another site or route moves to its own load, plain. Words a caller brought have no load to follow.
+     * A cover shown anew starts from `reopened` when its tab's last cover closed a moment ago over the same site and route.
      * The store may tell what it holds before `onLoadProgress` returns or a moment after; either way it reaches the page after the show that opened the screen, not before it:
      * a page that is warm already would take an earlier report for the previous load's and start over.
      */
-    const follow = (ask: Ask, before: Ask | undefined): void => {
+    const follow = (ask: Ask, before: Ask | undefined, reopened: Kept | undefined): void => {
       const load = ask.text === undefined ? loadOf(ask.url) : undefined
       const key = load === undefined ? undefined : `${load.host} ${load.partition} ${ask.route}`
       if (key !== undefined && key === following?.key) {
@@ -135,9 +149,9 @@ export const loadingScreenOverlay: OverlayDef = {
         return
       }
       const site = siteOf(ask)
-      const kept = before !== undefined && before.text === undefined && ask.text === undefined && before.route === ask.route && site !== undefined && site === siteOf(before)
+      const kept: Kept | undefined = before !== undefined && before.text === undefined && ask.text === undefined && before.route === ask.route && site !== undefined && site === siteOf(before)
         ? { steps: latest, told: given, from: following?.from }
-        : undefined
+        : reopened
       unfollow()
       if (load === undefined || key === undefined) return
       let current = true
@@ -163,8 +177,32 @@ export const loadingScreenOverlay: OverlayDef = {
       latest = kept?.steps
       given = kept?.told
     }
+    /** The steps the tab's last cover drew, when `ask` is for the same site and route and that cover closed within REOPENED_WITHIN_MS. A cover with words takes none and leaves them; any other ask uses them up. */
+    const reopenedFor = (ask: Ask): Kept | undefined => {
+      const tab = covering
+      const entry = ask.text === undefined && tab !== undefined ? closedCovers.get(tab) : undefined
+      if (tab === undefined || entry === undefined) return undefined
+      clearTimeout(entry.forget)
+      closedCovers.delete(tab)
+      const site = siteOf(ask)
+      return entry.ask.route === ask.route && site !== undefined && site === siteOf(entry.ask) ? { steps: entry.steps, told: undefined, from: entry.from } : undefined
+    }
+    /** Keeps what the cover drew for its tab, one entry each, until the window passes. A cover that drew no steps, or showed words, keeps nothing. */
+    const keepForReopening = (): void => {
+      if (covering === undefined || shown === undefined || shown.text !== undefined || latest === undefined) return
+      const tab = covering
+      clearTimeout(closedCovers.get(tab)?.forget)
+      const forget = setTimeout(() => { closedCovers.delete(tab) }, REOPENED_WITHIN_MS)
+      forget.unref()
+      closedCovers.set(tab, { ask: shown, steps: latest, from: following?.from, forget })
+    }
+    const forgetClosedCovers = (): void => {
+      for (const entry of closedCovers.values()) clearTimeout(entry.forget)
+      closedCovers.clear()
+    }
     const stop = (): void => {
       shown = undefined
+      covering = undefined
       stopListening?.()
       stopListening = undefined
       unfollow()
@@ -176,11 +214,12 @@ export const loadingScreenOverlay: OverlayDef = {
         if (ask === undefined || view === undefined) { stop(); close(); return undefined }
         const before = shown
         shown = ask
+        covering = window.tabs.getState().activeTabId ?? undefined
         stopListening ??= onNameSchemeChange(() => {
           const again = shown === undefined ? undefined : viewOf(shown)
           if (again !== undefined) send({ type: 'view', view: again })
         })
-        follow(ask, before)
+        follow(ask, before, reopenedFor(ask))
         given = latest
         return latest === undefined ? view : { ...view, steps: latest }
       },
@@ -188,10 +227,11 @@ export const loadingScreenOverlay: OverlayDef = {
       closed: (reason) => {
         // The view is kept, hidden, for the next cover: its page must not go on counting for nobody.
         send({ type: 'stop' })
+        keepForReopening()
         stop()
         slotClosed(window, LOADING_SCREEN_OVERLAY, reason)
       },
-      disposed: stop
+      disposed: () => { stop(); forgetClosedCovers() }
     }
   }
 }
