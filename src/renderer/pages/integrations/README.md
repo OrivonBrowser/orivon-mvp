@@ -38,6 +38,7 @@ address asks its context (`address()`). Every address a link writes starts with 
 can be copied and opened in a new tab. Settings draws one line for the section and nothing under it: the places are listed by the
 index, the page the bare address shows, and every other place has a link back to it above its title. What the body gives Settings is
 whether something needs the person (`host.attention`), for the dot on that one line; `Host` in `types.ts` is what it needs, so nothing here imports from Settings.
+Settings also asks `attention.ts` (`watchAttention`: a read of the same list with nothing drawn, again after each change main announces), so the line carries the dot while another section is open.
 A move between the index and a place keeps the keyboard with the person: the row they opened is gone after the move, so the link back takes it,
 and the link back they used is gone, so the row of the place they left takes it.
 

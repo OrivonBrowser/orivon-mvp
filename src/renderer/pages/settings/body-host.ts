@@ -29,13 +29,22 @@ export function pageTitle (section: Section, searching: boolean): string {
 export class BodyHost {
   private visit: Visit | null = null
   private rest = ''
+  /** What each section that watches itself (`Section.watchAttention`) said last, by section id. */
+  private readonly watched = new Map<string, boolean>()
 
-  /** `onAttention` runs when the body says whether something in its section needs the person, and that is not what it said last. */
+  /** `onAttention` runs when a body or a section's watch says whether something in the section needs the person, and that is not what it said last. */
   constructor (private readonly content: HTMLElement, private readonly address: BodyAddress, private readonly onAttention: () => void = () => {}, private readonly onShowSection: (section: string, rest: string) => void = () => {}) {}
 
-  /** Whether the body of `section` has said something needs the person: false unless that body is the one on show. */
+  /** Whether something in `section` needs the person: what its body says while the body is on show, else what the section's own watch said last (false for a section with none). */
   needsAttention (section: Section): boolean {
-    return this.visit?.section === section && this.visit.needsAttention
+    return this.visit?.section === section ? this.visit.needsAttention : this.watched.get(section.id) === true
+  }
+
+  /** The watch of `section` says whether something in it needs the person. The sidebar is drawn again when that changes what it shows. */
+  watch (section: Section, needs: boolean): void {
+    if ((this.watched.get(section.id) === true) === needs) return
+    this.watched.set(section.id, needs)
+    if (this.visit?.section !== section) this.onAttention()
   }
 
   /** The address now names `rest` in `section`. A mounted body hears of it, unless it was the one that moved. */
@@ -63,7 +72,7 @@ export class BodyHost {
   }
 
   private enter (section: Section, mount: NonNullable<Section['body']>): Visit {
-    const visit: Visit = { section, element: h('section', { className: 'section section-body' }), listeners: new Set(), needsAttention: false, unmount: () => {} }
+    const visit: Visit = { section, element: h('section', { className: 'section section-body' }), listeners: new Set(), needsAttention: this.watched.get(section.id) === true, unmount: () => {} }
     this.visit = visit
     // A body that outlives its visit (a timer, an answer that arrives late) must not move the address of a section the person left.
     const alive = (): boolean => this.visit === visit

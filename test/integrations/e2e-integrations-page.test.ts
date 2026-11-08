@@ -672,6 +672,21 @@ it('carries the amber dot on the one line of Settings and on the Health row whil
     expect(await page.locator('a.index-row .dot').count()).toBe(0)
     expect(await page.locator('.nav-item.current').getAttribute('aria-label')).toBeNull()
 
+    // From another section of Settings the line is lit by what the registry holds, with no page of Integrations open, and follows it live.
+    await page.locator('a.nav-item[data-nav="appearance"]').click()
+    await page.locator('.integrations-body').waitFor({ state: 'detached' })
+    const line = page.locator('a.nav-item[data-nav="integrations"]')
+    expect(await line.locator('.dot.warn').count()).toBe(0)
+    await request(page, { type: 'setState', id: `${SITE}#mine`, key: CODE, state: 'on' })
+    expect(await waitFor(async () => (await line.locator('.dot.warn').count()) === 1)).toBe(true)
+    expect(await line.getAttribute('aria-label')).toBe('Integrations, something needs your attention')
+    expect(await line.locator('.dot.warn').getAttribute('title')).toBe('Something needs your attention')
+    await request(page, { type: 'setState', id: `${SITE}#mine`, key: CODE, state: 'off' })
+    expect(await waitFor(async () => (await line.locator('.dot.warn').count()) === 0)).toBe(true)
+    expect(await line.getAttribute('aria-label')).toBeNull()
+    await line.click()
+    expect(await waitFor(async () => await onIndex(page))).toBe(true)
+
     // An integration Orivon turned off needs the person: the line of Settings and the Health row both say so.
     await turnOff(app, { [`${SITE}#mine`]: 'It sent addresses away.' })
     await redraw(page)
