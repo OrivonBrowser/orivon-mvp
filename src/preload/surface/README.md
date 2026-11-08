@@ -95,7 +95,9 @@ files (a main-world content script, `chrome.scripting`, a web-accessible script)
 functions. The filter cannot tell an inline script an extension writes into the page from the page's own: it is stopped
 by the page's Content-Security-Policy, which forbids inline scripts only on an origin that holds a grant (T52). A page-side call that is abandoned sends `use.cancel` for its pending
 request (`control-call.ts` picks the cancel by the method's namespace); the contract gives a handle function no
-signal, so nothing abandons one from the page.
+signal, so nothing abandons one from the page. The broker refuses a `use.call` or `use.stream` under an id the frame still has open
+(`../../broker/transport/README.md`), and this side never sends one: every id comes from one counter in `control-call.ts`, and an id a stream
+reserves with `reserveRequestId` is spent by the one request that names it, a second naming it failing `invalid` before anything is sent.
 
 **`orivon.id.requestIdentity` is `orivon.use('NOSTR_0_1')` with a handle of its own.** `main-world-socket.ts` asks and reads the answer; the handle is built by `main-world-streams.ts` from the helpers it is passed (the caller guard, the safe reads, the saved `Object.freeze` and `Array.isArray`, and the one call of the code), so it reads no global the page can replace. The kind `'nostr'` is the only one; any other
 resolves null before anything is asked. It makes one `use.request` for `public-key` and `sign` of `NOSTR_0_1`, so the rows it

@@ -141,6 +141,18 @@ exactly one of `data`, `revert` and `offchainLookup`, and none or two is `invali
 in-flight calls. [`pending-uses.ts`](pending-uses.ts) is a second instance of the pending-dials table: a frame cancels only a
 call it began, and the two kinds never reach each other.
 
+**A `use.call` or `use.stream` cannot take an id its frame still has open.** A cancel and a read name a request by its id, so two
+requests under one id would leave the first without its answer, its items or its cancel. `reusedIdKind`
+([`dispatch/use-stream.ts`](dispatch/use-stream.ts)) is asked in `handleControlRequest` before the request is registered, in the same turn as
+the registration, and finds an id in the table of pending uses (a call, or a stream still being opened) or in the table of open streams, so a
+call and a stream share one set of ids. The second request is `invalid` and never reaches the router or takes a place among the calls in flight;
+the first is left as it was and settles by its own end, and an id is free again once it has. Ids are the frame's and the origin's, so another frame
+may use the same one. The refusal draws nothing from the origin's budget and is counted for `orivon://report` by the method alone
+(`PortTransport.onReusedId`; the production wiring notes it in [`request-id-notes.ts`](../../main/diagnostics/request-id-notes.ts)). The table of
+open streams also never replaces a stream it holds, whoever called it. The page's own preload never sends an id twice (one counter, and an id it
+names was reserved and is spent as it is sent), so a refusal here means a renderer that does not run the preload. Dials have the same table and
+are not held to this.
+
 ### `use.stream`, `use.next` and `use.cancel` of a stream ([`dispatch/use-stream.ts`](dispatch/use-stream.ts))
 
 **A function that streams its result is read one item at a time, when the page asks.** `use.stream` carries `{ code, fn, args }` and answers

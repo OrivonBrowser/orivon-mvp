@@ -38,6 +38,7 @@ import { dispatchWeb } from './dispatch/web.js'
 import { dispatchSecrets } from './dispatch/secrets.js'
 import { dispatchTrust } from './dispatch/trust.js'
 import { dispatchUse } from './dispatch/use.js'
+import { reusedIdKind, reusedIdRefusal } from './dispatch/use-stream.js'
 import { dispatchCompat } from './dispatch/compat.js'
 import { senderCaller } from './sender-caller.js'
 import { envelopeId, isControlMethod, isRequestEnvelope, type ControlCtx } from './ipc-validation.js'
@@ -256,6 +257,14 @@ export async function handleControlRequest (
   // on a call that is refused either way.
   if (attributed !== undefined && principalKind(origin) !== 'extension' && !isAttributedSession(event.senderFrame, event.sender, origin, attributed)) {
     return { id: envelope.id, ok: false, code: 'denied', message: 'this document is not in the session its origin belongs to' }
+  }
+
+  // A use call or stream may not take the id of one the frame still has open: the open one keeps its place, and the refusal draws nothing from
+  // the origin's budget. Checked in the same turn as the `begin` below, so two requests with one id cannot both pass.
+  const reused = event.senderFrame === null ? undefined : reusedIdKind(transport, event.senderFrame, origin, envelope.method, envelope.id)
+  if (reused !== undefined) {
+    transport?.onReusedId?.(reused)
+    return toFailureResponse(envelope.id, reusedIdRefusal())
   }
 
   // A dial or a use call is findable by its request id from here on, even while the limiter below holds it, so a cancel
