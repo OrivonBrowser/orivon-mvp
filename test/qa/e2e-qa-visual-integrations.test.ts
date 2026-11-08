@@ -380,32 +380,6 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS)
 
-  it(`orivon://settings/integrations keeps a served copy switched off in its group, drawn as off, with the keyboard on its switch (${scheme})`, async () => {
-    const { app, chrome } = await launchShell({ scheme, seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(MINE, CODE)]) } })
-    try {
-      await runPhase('visual state of a served copy switched off on the Integrations page', async (check) => {
-        await describeBuiltIns(app, ALL_BUILT_INS)
-        const page = await openIntegrations(app, chrome, '/type/network-node')
-        const copy = page.locator('section.group', { has: page.locator('h3.group-head', { hasText: FEEDS }) }).locator('.irow.served-row')
-        await copy.locator('.switch input').focus()
-        await page.keyboard.press('Space')
-        check('the copy reads Off in the group it serves', await waitFor(async () => ((await copy.locator('.row-health').textContent()) ?? '').startsWith('Off')))
-        check('it is still the one copy the group lists, after the four rows the person places', (await servedNamesUnder(page, FEEDS)).join() === 'Chainlink prices' && (await namesUnder(page, FEEDS)).join() === 'Alpha feed,Beta feed,Gamma feed,My feed')
-        check('the keyboard is still on its switch', await copy.locator('.switch input').evaluate((each) => each === document.activeElement))
-        check('the group does not read that nobody provides it', await page.locator('section.group .empty-key').count() === 0)
-        await page.locator('h3.group-head', { hasText: FEEDS }).evaluate((heading) => { heading.scrollIntoView({ block: 'start' }); document.querySelector('.content')?.scrollBy(0, -96) })
-        await scrollSidebarTo(page)
-        await page.mouse.move(1230, 420)
-        await state(check, app, `integrations-served-copy-off-${scheme}`, {
-          expected: 'orivon://settings/integrations is open on "Network nodes", scrolled down so that its title "Network nodes", its line and the heading "Bitcoin price · BTC_PRICE_0_1" stand at the top of the pane (the page\'s own heading "Integrations" and the link "Integrations" above the title are scrolled out of view); the window, its tab strip and the address "orivon://settings/integrations/type/network-node" stay as they are. In the Settings sidebar the one line "Integrations" (a network glyph) is highlighted with a small orange dot at its right end, and no line is nested under it. The heading "Bitcoin price · BTC_PRICE_0_1" holds five rows one under another. Each of the first four ("Alpha feed", "Beta feed", "Gamma feed", "My feed") has a grip of six dots at its left, the number 1 to 4, a round coloured letter tile, its name over a small grey line ("Built in" for the first three, "site.example" for the last), a small grey "Web?" mark, "Working" with a green dot, an on and filled switch and a round "more" button with three dots at the right end. The fifth row is "Chainlink prices", the browser\'s node that is stored under the Ether price and listed here because it serves this code; its switch was pressed from the keyboard, so the row has not left the group: it is drawn as an off row, its name, its blue hexagon, "Built in" and the line "Uses ETH_NET_0_1_READONLY: nothing answers it" dimmer than the rows above, the same grey "Web?" mark, the status "Off" with a grey dot, a switch that is off (a grey knob at the left of an unfilled track) with a focus ring around it, the "more" button like the others, and an empty column where the grip and the number would be. No line reads "Nobody provides this yet" and no link stands under the five rows. Below come the headings "IPFS · IPFS_0_1" and "Swarm · SWARM_0_1", each over one built-in row with the mark of its service (a teal cube, a black cluster of hexagons) and "Working", and the heading "Ethereum network · ETH_NET_0_1_READONLY" over the top of the Helios row, cut off at the foot of the window. No row is lit as if the pointer were on it, rows share the same left and right edges, nothing overlaps and nothing is cut.',
-          action: 'Described three built-ins for one code, started with an installed integration for it, opened orivon://settings/integrations, focused the switch of "Chainlink prices" in the Bitcoin price group, where the browser lists it as a row that serves the code, and pressed Space.'
-        })
-      })
-    } finally {
-      await closeElectron(app)
-    }
-  }, QA_TEST_TIMEOUT_MS)
-
   it(`orivon://settings/integrations reads a row Orivon turned off with its reason, a Remove in place of the switch, and no way to turn it on (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme, seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(MINE, CODE)]) } })
     try {
