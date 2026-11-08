@@ -658,7 +658,7 @@ names a file it does not serve is refused as it is for `panel`.
   name, the name of a service a mark stands for or a name the browser reads records from, or that holds
   the name of a service or a source as a word or a run of words ("Ledger Connect" holds "Ledger"), is not
   drawn: the page draws the letter tile and the question nothing. Names are read as Unicode's table of
-  lookalikes reads them (`src/trust/confusables.ts`), in lower case and as typed, and compared by their letters and digits, so capitals,
+  lookalikes reads them (`src/protocols/resolution/confusables.ts`), in lower case and as typed, and compared by their letters and digits, so capitals,
   accents, spacing, punctuation, another alphabet's letter that draws the same (a Cyrillic "e" in "Helios") and a width of letter
   do not change the result; "Lens" holds no "ENS", for a word is cut at anything that is not a letter or a digit, at a trade mark sign
   or a raised letter ("Ledger" followed by a trade mark sign holds "Ledger"), where a lower-case letter meets a capital ("LedgerConnect", "MyLedger") and where a letter
