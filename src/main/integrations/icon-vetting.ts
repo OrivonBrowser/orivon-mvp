@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto'
 import { INTEGRATION_LIMITS } from '../../contracts/index.js'
 import { isBuiltinSourceName } from '../../protocols/resolution/records.js'
-import { skeletonOf } from '../../trust/confusables.js'
+import { skeletonOf } from '../../protocols/resolution/confusables.js'
 import { sniffImageType, toDataUrl } from '../browsing/favicon-format.js'
 import type { SniffedImageType } from '../browsing/favicon-format.js'
 import { BUILTIN_MARK_DIGESTS } from './builtins/mark-digests.js'

@@ -2,6 +2,7 @@
 // where each one came from, and the failures both can report. Plain data, so
 // it crosses a MessagePort unchanged. Rationale: README.md's Design notes.
 
+import { skeletonOf } from './confusables.js'
 import { MAX_STEP_BY } from './progress.js'
 
 /**
@@ -50,21 +51,33 @@ export const HELIOS: AnsweredBy = { id: 'helios', provider: 'Helios', proven: tr
 /** The longest `AnsweredBy.provider` a message from the verifier host may carry. */
 export const MAX_NODE_NAME = 64
 
-/** The names of the sources Orivon itself reads a record from, which no installed resolver may be shown as. */
-const BUILTIN_SOURCE_NAMES: ReadonlySet<string> = new Set(['helios', 'orivon', 'orivonsensresolver', 'ens', 'dns', 'theaddress', 'fixture', 'testfixture'])
+/**
+ * The ways `name` reads as letters and digits alone: folded for compatibility (a full-width letter is the plain one), then read as Unicode's table of look-alikes
+ * reads it, as typed and in lower case because the table is case-sensitive (a capital I reads as an l). Spacing, punctuation, accents and the letters of another
+ * script that draw the same make no second name; a name matches when any of its readings does.
+ */
+const comparable = (name: string): string[] => {
+  const folded = name.normalize('NFKC')
+  return [folded, folded.toLowerCase()].map((text) => skeletonOf(text).toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''))
+}
 
-/** A name as it is compared with `BUILTIN_SOURCE_NAMES`: letters and digits only, in lower case, so spacing and punctuation make no second name. */
-const comparable = (name: string): string => name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+/** Every reading of each of `names`, for `readsAs` to compare a name's readings with. */
+const readingsOfAll = (names: Iterable<string>): ReadonlySet<string> => new Set([...names].flatMap(comparable))
+
+const readsAs = (name: string, known: ReadonlySet<string>): boolean => comparable(name).some((reading) => known.has(reading))
+
+/** The names of the sources Orivon itself reads a record from, which no installed resolver may be shown as. */
+const BUILTIN_SOURCES = readingsOfAll(['helios', 'orivon', 'orivonsensresolver', 'ens', 'dns', 'theaddress', 'fixture', 'testfixture'])
 
 /** Whether `name` would read as one of the sources Orivon itself reads records from, in "As <name> said, not proven". */
 export function isBuiltinSourceName (name: string): boolean {
-  return BUILTIN_SOURCE_NAMES.has(comparable(name))
+  return readsAs(name, BUILTIN_SOURCES)
 }
 
 /** The names the built-in resolvers' steps go by on the loading screen. */
 export const RESOLVER_TITLES = { ens: 'ENS', ipfs: 'IPFS', ipns: 'IPNS', swarm: 'Swarm' } as const
 
-const BUILTIN_RESOLVER_TITLES: ReadonlySet<string> = new Set(Object.values(RESOLVER_TITLES).map(comparable))
+const BUILTIN_RESOLVER_TITLES = readingsOfAll(Object.values(RESOLVER_TITLES))
 
 /** What follows the name of an installed resolver that would read as one of Orivon's own. */
 const RESOLVER_QUALIFIER = ' (installed resolver)'
@@ -93,7 +106,7 @@ export function integrationSourceName (name: string): string {
 export function installedResolverTitle (name: string): string {
   const shown = name.replace(UNSHOWABLE_TEXT, '').replace(/\s+/gu, ' ').trim()
   const base = shown === '' ? 'Name resolver' : shown
-  if (!isBuiltinSourceName(base) && !BUILTIN_RESOLVER_TITLES.has(comparable(base))) return base
+  if (!isBuiltinSourceName(base) && !readsAs(base, BUILTIN_RESOLVER_TITLES)) return base
   return `${base.slice(0, MAX_STEP_BY - RESOLVER_QUALIFIER.length).trim()}${RESOLVER_QUALIFIER}`
 }
 

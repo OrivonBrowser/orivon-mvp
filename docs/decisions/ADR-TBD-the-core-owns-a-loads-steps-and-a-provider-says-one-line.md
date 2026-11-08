@@ -24,7 +24,7 @@ for the step the core opened for it and says one line through it.
   `MountedSite.open` for the document's own read. It cannot open, reorder, hide, end or rename a step, or speak as another. A
   report after its step ended, or after its load did, changes nothing. A future integration therefore appears in the right place,
   under its own row or resolver name, with no code of the shell knowing it exists. An installed resolver's title is qualified when it
-  would read as a built-in's (`installedResolverTitle` in `src/protocols/resolution/records.ts`).
+  would read as a built-in's, with look-alike letters of another script or width read as the letters they draw (`installedResolverTitle` in `src/protocols/resolution/records.ts`).
 - **The types are one pure file.** `src/protocols/resolution/progress.ts` holds `LoadProgress` (one load's steps, with an injected
   clock), `openStep` (opens a step as a handle none of whose calls can throw, and opens none for a load nobody watches),
   `NO_PROGRESS` (the load nobody watches: it takes every call and keeps nothing), `lineOf` and `fractionOf` (the text rules), and the
