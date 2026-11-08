@@ -1,8 +1,9 @@
 // Visual QA of the Gnosis Chain server rows in Settings > Web3, in light and in dark, audited, compared with a machine-local pixel baseline and
 // written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The states: the choice on its own while Orivon's servers are
 // asked; Your own servers with an execution address and a beacon address listed, their keys hidden; and the execution list refusing an address in
-// the validator's words. Nothing reads the chain, so nothing is asked of any server. The rows that change from run to run (the age of the checkpoint,
-// the ports of the nodes on this computer) are left out of the comparison.
+// the validator's words. Nothing reads the chain, so nothing is asked of any server. The release's checkpoint is taken to be the same age in every run, so
+// the row that names it reads the same whatever the date, and the same picture an hour later is checked; the row that changes from run to run (the ports of the
+// nodes on this computer) is left out of the comparison, and so is the checkpoint's row, which was recorded before its age was still.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
@@ -14,7 +15,7 @@ import { afterAll, expect, it } from 'vitest'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { captureState, checkState, prepareWindow, SCHEMES, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
+import { captureState, checkState, diffPngs, prepareWindow, SCHEMES, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { openSettings } from '../support/web3sites-kept-support.js'
 
@@ -24,6 +25,32 @@ const OWN_SERVERS = {
   'web3.gnosisServers': 'custom',
   'web3.gnosisRpcs': 'https://rpc.gnosis.example/v3/FAKE-KEY-0123456789abcdef\nhttp://192.168.1.20:8545',
   'web3.gnosisBeacon': 'https://beacon.gnosis.example/FAKE-KEY-0123456789abcdef'
+}
+
+/** A test build takes the release's own checkpoint to be this many days old, whenever the run is: the row that names its age reads "12 hours" on every date. */
+const STILL_CHECKPOINT = { ORIVON_TEST_SHIPPED_CHECKPOINT_AGE_DAYS: '0.5' }
+
+const AN_HOUR_MS = 3_600_000
+
+/** The words of the checkpoint's row once the page has them, and the page as it is drawn. */
+async function checkpointRow (settings: Page): Promise<{ words: string, picture: Buffer, servers: Rect }> {
+  const rowWords = async (): Promise<string> => ((await settings.locator('#row-web3-checkpoint').textContent()) ?? '').trim()
+  await waitFor(async () => (await rowWords()).includes('Checkpoint'))
+  const box = await settings.locator('#row-web3-servers').boundingBox() as Rect
+  return { words: await rowWords(), picture: await settings.screenshot(), servers: { x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width) + 1, height: Math.ceil(box.height) + 1 } }
+}
+
+/** Moves the main process's clock on by an hour, opens the page again, and says whether the row and the whole page read as they did before. */
+async function sameAnHourLater (check: Check, app: ElectronApplication, settings: Page): Promise<void> {
+  const before = await checkpointRow(settings)
+  await app.evaluate((_electron, ms) => { const real = Date.now; Date.now = () => real() + ms }, AN_HOUR_MS)
+  await settings.reload()
+  await settings.waitForSelector('#row-web3-gnosis-servers select')
+  await showRows(settings)
+  const after = await checkpointRow(settings)
+  check(`the checkpoint row reads the same an hour later (${before.words} / ${after.words})`, before.words === after.words && before.words.startsWith('Checkpoint 12 hours old'))
+  const diff = diffPngs(before.picture, after.picture, { ignore: [before.servers] })
+  check('and the page is the same picture, pixel for pixel, but for the row of the nodes\' ports', !diff.sizeMismatch && diff.diffPixels === 0)
 }
 
 /** The window is taller for the lists, so the whole of the three rows is in the picture. */
@@ -56,7 +83,7 @@ async function showRows (settings: Page): Promise<void> {
 
 for (const scheme of SCHEMES) {
   it(`Settings > Web3 shows the Gnosis Chain choice on its own while Orivon's servers are asked (${scheme})`, async () => {
-    const { app, chrome } = await launchShell({ scheme })
+    const { app, chrome } = await launchShell({ scheme, env: STILL_CHECKPOINT })
     try {
       await runPhase('visual state of the Gnosis Chain choice', async (check) => {
         const settings = await openSettings(app, chrome, '/web3')
@@ -69,6 +96,7 @@ for (const scheme of SCHEMES) {
           action: 'Opened orivon://settings/web3 on a fresh profile and scrolled the Gnosis Chain servers row to the top.',
           ignore: [await rectOf(app, settings, 'web3-checkpoint'), await rectOf(app, settings, 'web3-servers')]
         })
+        await sameAnHourLater(check, app, settings)
       })
     } finally {
       await closeElectron(app)
@@ -78,6 +106,7 @@ for (const scheme of SCHEMES) {
   it(`Settings > Web3 lists the person's own Gnosis Chain servers with their keys hidden, and the list refuses a bad address in words (${scheme})`, async () => {
     const { app, chrome } = await launchShell({
       scheme,
+      env: STILL_CHECKPOINT,
       seedProfile: async (dir: string) => {
         await mkdir(dir, { recursive: true })
         await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: OWN_SERVERS }))
