@@ -7513,3 +7513,17 @@ PT-DN-03-2  An installed app that holds a reach grant for the claimed namespace 
   Status:    open
 ````
 
+### LP-08 An EthFS load says what it is reading
+
+````
+PT-LP-08-1  A real eth:// load names the Ethereum node and counts the chunks it reads and checks on the loading screen, on Windows and macOS
+  Added:     2026-11-08, LP-08, branch wip/int-LP-08
+  Check:     That the loading screen of a file stored in EthFS names the node or light client it asks as the person named it (never a path, a key or a private address), counts the file's chunks read of how many, with the bar following, ends on the full count "checked", and that the page step then shows the same count, for the light client alone and for an Ethereum node put first that is slow to answer.
+  Why here:  The unit tests use a fake node that answers at once. Only a real node and a real chain show the count moving at the pace a person sees, a node that passes the read on while the screen is up, and whether a node's name from the person's own list reads well in the line.
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable. An EthFS file of 100 KB or more on Ethereum mainnet (a page stored through ethfs.xyz), its eth://0x address, and a .eth name whose content.ethfs record holds it. For the second run, an Ethereum node added in Settings under a name with a web address in it, put first in the order.
+  Steps:     1. Open the eth:// address and watch the loading screen. 2. Open the .eth name the same way. 3. Add the node, put it first, open the address again, and watch.
+  Expected:  Steps 1 and 2: the content step says "Asking <the light client> for the file", then "Reading N chunks from <it>", then "<it>: <size>, i of N chunks read" with the bar following, and ends on "N of N chunks checked"; the page step shows that count again. Step 3: the line names the node by its name or by its host alone, and if the node cannot serve the file the next line says "Asking <next> for the file; <the node> could not serve it".
+  Failure:   A line that names a path, a token, a user name or an address on the local network; a count that goes down, or a bar that goes back; a page step that shows nothing about the chunks; a count of the first node carried over to the second.
+  Evidence:  A screen recording of steps 1 and 3 on each system, and the report's lines for the load
+  Status:    open
+````
