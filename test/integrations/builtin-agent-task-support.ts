@@ -19,8 +19,14 @@ export interface Script {
 
 const USAGE = { inputTokens: 100, outputTokens: 10 }
 
-/** The tools the agent offers the model with each request, in the order it offers them: the five of its workspace. */
-export const WORKSPACE_TOOLS = 'list_files,read_file,write_file,edit_file,search_files'
+/** The tools of the workspace's files, in the order the agent offers them. */
+export const FILE_TOOLS = 'list_files,read_file,write_file,edit_file,search_files'
+
+/** The two tools that start a site from a template and build it. */
+export const SITE_TOOLS = 'new_site,build'
+
+/** The tools the agent offers the model with each request, in the order it offers them: the five of its workspace's files, then the two that make a site. */
+export const WORKSPACE_TOOLS = `${FILE_TOOLS},${SITE_TOOLS}`
 
 /** A step that writes `text` and then asks for a tool the agent was not given, after `wait` milliseconds. */
 export const toolStep = (id: string, text = 'Working.', wait = 0): Script =>

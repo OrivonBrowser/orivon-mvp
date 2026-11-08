@@ -94,7 +94,7 @@ describe('what the resolver refuses, seen as a failed build', () => {
   it('fails a file of a kind it cannot read, in words that list the kinds', async () => {
     const outcome = await build({ 'src/main.jsx': 'import logo from "./logo.png"\nconsole.log(logo)\n', 'src/logo.png': 'not text' })
     expect(outcome.ok).toBe(false)
-    expect(problemsOf(outcome)[0]?.words).toContain('.png')
+    expect(problemsOf(outcome)[0]?.words).toContain('a build reads .js, .jsx, .mjs, .ts, .tsx, .json, .css and .txt files only')
   })
 
   it('fails with the check, not the import, when a package of the set failed its pin', async () => {

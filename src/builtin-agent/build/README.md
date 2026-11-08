@@ -62,7 +62,9 @@ anywhere. So the module is gzipped, written as base64 into the script, and the s
 bundle. `ESBUILD_LIBRARY` (`lib.esbuild@0.28.2` and the SHA-256 of `esbuild.wasm`) names it in the form a library reference has,
 and the worker unpacks it, hashes it and compiles it only when the hash is that one; a module that does not match is never run and
 a build says the bundler could not start. An update of `esbuild-wasm` changes the hash, and a test fails until the reference names
-the new one. The manifest of the agent's bundle does not declare the module as a library: a declared library is served to a page by
+the new one. The module is 14 MB of WebAssembly, 3.7 MB gzipped and 5 MB as base64, so the browser's main chunk carries about 5 MB
+more text than it did, and the worker's script is read only when the page starts the worker for a first build. The manifest of the
+agent's bundle does not declare the module as a library: a declared library is served to a page by
 hash through the library route, which the agent's host does not use because it would be a request.
 
 **The curated set is two files of one package, provisional.** `preact` and `preact/hooks` are single ES modules with no
