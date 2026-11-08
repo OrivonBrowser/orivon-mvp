@@ -147,8 +147,6 @@ whole channel keeps (the integration is told what its own call carries and nothi
   step only, never with another load's steps.
 - **A page step keeps the source's last line after it ends.** The core ends a content step with its own words and replaces the last
   line; the page step ends with no line of the core's, so what the source last said ("a.gateway: 1.2 KB, 5 blocks checked") stays.
-- **The EthFS source says no lines of its own.** Its content step shows its label and the core's words at the end, and its page step
-  the server's bytes-sent line; it is silent in between.
 - A report cannot say which name was slow or which installed integration was: it tells the kind of name, the stage and the time. A
   bug report about a slow load is read by the stage and the step's time, not by the page.
 - The member of the context is part of the product surface every integration is written against. A browser that hands out a
