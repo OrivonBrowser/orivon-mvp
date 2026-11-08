@@ -1,6 +1,6 @@
 # ADR-TBD: The core owns a load's steps, and a provider says one line of its own step
 
-- **Status:** accepted. The tunnel step's tie to a load and the length of the window in which a page load takes an unclaimed mount are *provisional*; each is named below with what would settle it
+- **Status:** accepted. The length of the window in which a page load takes an unclaimed mount is *provisional*; it is named below with what would settle it
 - **Date:** 2026-11-07
 - **Type:** architecture / security
 - **Decided by:** owner (the request that the loading screen say, at every second, what is happening and what takes the time, in one standard way every integration plugs into; and the layout: a ruler of the stages plus the current step, with the elapsed time and a thin bar toward the step's limit); AI recommendation for the shape below
@@ -135,10 +135,13 @@ whole channel keeps (the integration is told what its own call carries and nothi
 
 ## Consequences
 
-- **A tunnel's first-connection step is listed on every watched load of that table while the tunnel is cold.** A request is not
-  tied to the load that sent it, so the step ("Connecting through <tunnel>") is listed when any request of the table goes out through
-  a tunnel that has answered nothing yet, the load's own or another's, and ends at the first response, or with the load. A load that
-  sends none before the tunnel answers lists none (`TunnelLatch`, `src/protocols/verifier-host/tunnel-latch.ts`).
+- **A tunnel's first-connection step is listed on the load whose request waits on it.** A mount's proof of the name and its walk, and
+  the read of the document the server makes after it, run as that load's work (one `AsyncLocalStorage`, entered by `Sites` and by
+  `serve/server.ts`), so a request that goes out through a tunnel that has answered nothing yet is the load's, and the step
+  ("Connecting through <tunnel>") is listed on that load alone. It ends at the first response any request through the tunnel brings,
+  or with the load. A request sent outside any load tells none: a light client's own sync loop, and a refresh several loads share. A
+  load that waits on the tunnel only through such work lists no Connecting step, and its name step words the wait (`TunnelLatch`,
+  `src/protocols/verifier-host/tunnel-latch.ts`).
 - **The 3 s window can miss.** A page load takes a mount nobody claimed while it goes and for `JUST_OVER_MS` after it is over,
   because the first visit's read of the manifest, started by the same navigation, can be over before the document's request
   reaches the host. When the document arrives later than that, its load lists the page step only and the earlier steps are not
@@ -158,8 +161,6 @@ whole channel keeps (the integration is told what its own call carries and nothi
 - **The 3 s window.** The value is a measurement of one case (the first visit's manifest read against the document's TLS
   request), not a bound. It is settled by how often a first visit's load lists the page step only, which a report's `loads` shows
   by its stages, or by a navigation start main tells the host, which makes the rule exact.
-- **The untied tunnel latch.** It settles when a request carries the load it was sent for, so that a cold tunnel's step is listed
-  on the load that waits on it alone; or when a measurement shows the step on a neighbouring load misleads no one.
 
 ## Reversibility
 

@@ -14,7 +14,7 @@ import { openStep } from '../../resolution/progress.js'
 import type { LoadProgress, LoadStep, StepHandle, StepReport } from '../../resolution/progress.js'
 import { bytesText } from '../../resolution/progress-words.js'
 import { IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, rootId } from '../../resolution/records.js'
-import type { GatheredFile } from '../../resolution/providers.js'
+import type { GatheredFile, GatherRange } from '../../resolution/providers.js'
 import { MAX_ADDRESS_NAME } from '../../address.js'
 import type { ProtocolAddresses } from '../../address.js'
 import type { ProtocolRegistry } from '../../registry.js'
@@ -25,6 +25,7 @@ import type { RunCertificate } from './certificate.js'
 import { ERROR_PAGE_CSP, renderErrorPage } from './error-pages.js'
 import type { ErrorPage, SourceOffer } from './error-pages.js'
 import { CONSENT_PATH, SourceConsent } from '../gateway-consent.js'
+import { inLoad } from '../tunnel-latch.js'
 import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './buffer-budget.js'
 import { expectedLeafOf } from './leaf-check.js'
@@ -298,7 +299,9 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // The gatherer that reads the document says what it is doing on the page's step, and the bytes this server has sent are only said while it has said nothing.
     let gathererSpoke = false
     const gathererReport: StepReport | undefined = page === undefined ? undefined : (detail, fraction) => { gathererSpoke = true; page?.report(detail, fraction) }
-    file = await readWithRetries(async () => await site.open(url.pathname, undefined, left.signal, gathererReport), plan.route, plan.left, plan.retries)
+    // The document's own read is the load's request: it is what a tunnel that has answered nothing yet is waited on for, when the mount sent none.
+    const open = async (range: GatherRange | undefined): Promise<GatheredFile> => await inLoad(loading, async () => await site.open(url.pathname, range, left.signal, gathererReport))
+    file = await readWithRetries(async () => await open(undefined), plan.route, plan.left, plan.retries)
     // A directory is served at its slash form, whether as its index.html or as a listing of its entries.
     if (!url.pathname.endsWith('/') && ((file.servedPath.length > 1 && file.servedPath.endsWith('/')) || (file.servedPath.endsWith('/index.html') && !url.pathname.endsWith('/index.html')))) {
       await release(file)
@@ -335,9 +338,9 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     const reopenRange = range.kind === 'satisfiable' && expectedLeaf === undefined ? range.range : undefined
     if (reopenRange !== undefined) {
       await release(file)
-      file = await readWithRetries(async () => await site.open(url.pathname, reopenRange, left.signal, gathererReport), plan.route, plan.left, plan.retries)
+      file = await readWithRetries(async () => await open(reopenRange), plan.route, plan.left, plan.retries)
     }
-    const reopen = async (): Promise<GatheredFile> => await site.open(url.pathname, reopenRange, left.signal, gathererReport)
+    const reopen = async (): Promise<GatheredFile> => await open(reopenRange)
     const length = range.kind === 'satisfiable' ? range.range.end - range.range.start + 1 : file.size
     const headers: Record<string, string> = { ...common, 'content-length': String(length) }
     if (range.kind === 'satisfiable') headers['content-range'] = `bytes ${String(range.range.start)}-${String(range.range.end)}/${String(file.size)}`
