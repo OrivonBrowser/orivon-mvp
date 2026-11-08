@@ -33,6 +33,22 @@ export interface AgentWorkspaceCounts {
   }
 }
 
+/** How the builds of sites ended and which templates sites were started from, as counts: never the name of a folder or a file, or a word of a site. */
+export interface AgentBuildCounts {
+  readonly endings: {
+    readonly ok: number
+    readonly import: number
+    readonly source: number
+    readonly check: number
+    readonly time: number
+    readonly files: number
+    readonly bytes: number
+    readonly refused: number
+    readonly failed: number
+  }
+  readonly templates: { readonly static: number, readonly app: number }
+}
+
 /** How the saves of the workspace as a folder ended, since the browser started. */
 export interface AgentExportCounts {
   readonly saved: number
@@ -53,6 +69,8 @@ export interface BuiltInAgentReading {
   readonly tasks: AgentTaskCounts | null
   /** The workspace it keeps; null while its session has not said or says nothing of one. */
   readonly workspace: AgentWorkspaceCounts | null
+  /** The sites it built, by how each build ended and by template; null while its session has not said or says nothing of builds. */
+  readonly builds: AgentBuildCounts | null
   readonly exports: AgentExportCounts
 }
 
@@ -72,8 +90,13 @@ function workspaceStated ({ files, bytes, checkpoints, restores, calls }: AgentW
   }
 }
 
+function buildsStated ({ endings, templates }: AgentBuildCounts): AgentBuildCounts {
+  const { ok, import: imports, source, check, time, files, bytes, refused, failed } = endings
+  return { endings: { ok, import: imports, source, check, time, files, bytes, refused, failed }, templates: { static: templates.static, app: templates.app } }
+}
+
 /** The reading restated field by field, so a reader that knows more cannot put it in a report. */
-export function builtInStated ({ bundle, bundleHash, conversations, storageBytes, tasks, workspace, exports }: BuiltInAgentReading): BuiltInAgentReading {
+export function builtInStated ({ bundle, bundleHash, conversations, storageBytes, tasks, workspace, builds, exports }: BuiltInAgentReading): BuiltInAgentReading {
   return {
     bundle,
     bundleHash,
@@ -81,6 +104,7 @@ export function builtInStated ({ bundle, bundleHash, conversations, storageBytes
     storageBytes,
     tasks: tasks === null ? null : taskCountsStated(tasks),
     workspace: workspace === null ? null : workspaceStated(workspace),
+    builds: builds === null ? null : buildsStated(builds),
     exports: { saved: exports.saved, cancelled: exports.cancelled, refused: exports.refused, failed: exports.failed }
   }
 }

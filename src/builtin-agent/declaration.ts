@@ -15,6 +15,8 @@ export const AGENT_APP_ID = `agent.${RESERVED_HOST}`
 
 export const AGENT_ENTRY = 'index.html'
 export const AGENT_PANEL = 'panel.html'
+/** The script of the one worker the hidden page starts, to bundle a site, as the path it is served at. */
+export const BUILD_WORKER_PATH = '/build-worker.js'
 
 export const AGENT_DECLARATION: AiAgentIntegration = {
   type: 'ai-agent',
