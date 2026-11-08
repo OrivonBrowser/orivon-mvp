@@ -12,6 +12,8 @@ import type { HostMessage, PanelMessage } from './protocol.js'
 import type { ConversationStore } from './store.js'
 import { startTask } from './task.js'
 import type { RunningTask } from './task.js'
+import { createWorkspaceTools } from './workspace/tools.js'
+import type { CheckpointInfo, WorkspaceStore } from './workspace/store.js'
 
 export type { ModelHandle }
 
@@ -22,8 +24,10 @@ export interface HostDeps {
   readonly post: (message: HostMessage) => void
   readonly now: () => number
   readonly newId: () => string
-  /** The tools a task is handed; none that reach the outside are made yet, so the default is none. */
+  /** The tools a task is handed besides the workspace's; none that reach the outside are made yet, so the default is none. */
   readonly tools?: () => readonly AgentTool<any>[]
+  /** The agent's workspace: its files, and the checkpoints the person can restore. Without it the agent has no files. */
+  readonly workspace?: WorkspaceStore
 }
 
 export interface AgentHost {
@@ -47,12 +51,35 @@ const MIB = 1024 * 1024
 export const droppedNotice = (dropped: number): string =>
   `${String(dropped)} of the oldest conversations ${dropped === 1 ? 'was' : 'were'} deleted: the agent keeps at most ${String(MAX_CONVERSATIONS)} conversations or ${String(MAX_STORED_BYTES / MIB)} MiB.`
 
+const plural = (count: number, word: string): string => `${String(count)} ${word}${count === 1 ? '' : 's'}`
+
+/** Which checkpoint a restore went back to, in words: before a step of a task, or before an earlier restore. */
+const whereTo = (at: CheckpointInfo): string => at.kind === 'restore' ? 'how it was before an earlier restore' : `how it was before step ${String(at.step)} of ${at.note === '' ? 'a task' : `"${at.note}"`}`
+
+/** What the person is told, and what a task records, of a restore: where to and what that changed. */
+export const restoredWords = (at: CheckpointInfo): string => `Put the workspace back to ${whereTo(at)}.`
+
+/** What the model reads at its next step after a restore: the files may be other than it left them. */
+export const restoredForModel = (at: CheckpointInfo): string =>
+  `The person put your workspace back to ${whereTo(at)}. Files you wrote or edited since may have changed or gone: list the files and read what you need again before you rely on them.`
+
+export const NO_FILES_NOTICE = 'The workspace holds no files.'
+export const GONE_NOTICE = 'That checkpoint is gone: the agent keeps only the newest ones.'
+export const SAME_NOTICE = 'The workspace is already as it was then.'
+
 export const NO_TASK_NOTICE = 'The agent is not working on a task now. Send your words as a message.'
 export const LATE_NOTICE = 'The task had ended before it read your last words. Send them as a new message.'
 
 export function createAgentHost (deps: HostDeps): AgentHost {
   const { store, post } = deps
+  const { workspace } = deps
   let running: Running | undefined
+
+  const postWorkspace = async (): Promise<void> => {
+    if (workspace === undefined) return
+    post({ type: 'workspace', files: await workspace.files(), checkpoints: await workspace.checkpoints() })
+  }
+  workspace?.onChange(() => { postWorkspace().catch((error: unknown) => { console.error('[orivon-agent]', error) }) })
 
   const postList = async (): Promise<void> => { post({ type: 'list', conversations: await store.list(), usage: await store.usage() }) }
   const keep = async (conversation: StoredConversation): Promise<void> => {
@@ -98,16 +125,20 @@ export function createAgentHost (deps: HostDeps): AgentHost {
   async function work (turn: Running, conversation: StoredConversation, model: ModelHandle): Promise<void> {
     const started: StoredTask = { id: deps.newId(), after: conversation.messages.length - 1, state: 'running', startedAt: deps.now(), tokens: 0, steps: [] }
     await write(turn, withTask(conversation, started))
+    const prompt = conversation.messages[conversation.messages.length - 1]?.text ?? ''
+    let step = 0
+    const own = workspace === undefined ? [] : createWorkspaceTools(workspace, { task: started.id, note: titleOf(prompt), step: () => step })
     const task = startTask({
       id: started.id,
       after: started.after,
       history: conversation.messages.slice(0, -1),
       streamFn: respondStreamFn({ model, conversationId: conversation.id, outputLimit: () => outputLimit(turn.task?.tokens() ?? 0) }),
-      tools: deps.tools?.() ?? [],
+      tools: [...own, ...deps.tools?.() ?? []],
+      stepped: (number) => { step = number },
       now: deps.now,
       delta: (piece) => { post({ type: 'delta', id: conversation.id, text: piece }) },
       changed: (record) => { void write(turn, withTask(turn.conversation ?? conversation, record)) }
-    }, conversation.messages[conversation.messages.length - 1]?.text ?? '')
+    }, prompt)
     turn.task = task
     if (turn.stopWanted) task.stop()
     const result = await task.done
@@ -122,13 +153,44 @@ export function createAgentHost (deps: HostDeps): AgentHost {
     await postList()
   }
 
+  /** Puts the workspace back to checkpoint `seq`. A task under way is paused first and records the restore and tells the model; with none, the restore is recorded in the latest task of conversation `id`. */
+  async function restore (seq: number, id: string | null): Promise<void> {
+    if (workspace === undefined) return
+    const turn = running
+    turn?.task?.pause()
+    const result = await workspace.restore(seq)
+    if (!result.ok) { post({ type: 'notice', text: result.reason === 'gone' ? GONE_NOTICE : SAME_NOTICE }); return }
+    const shown = restoredWords(result.restored)
+    post({ type: 'notice', text: shown })
+    if (turn?.task?.restored(shown, restoredForModel(result.restored)) === true) return
+    const target = turn !== undefined ? undefined : id === null ? undefined : await store.get(id)
+    const last = target?.tasks?.at(-1)
+    if (target === undefined || last === undefined) return
+    const recorded = withTask({ ...target, updatedAt: deps.now() }, { ...last, steps: [...last.steps, { kind: 'restore', text: shown }] })
+    await keep(recorded)
+    post({ type: 'conversation', conversation: recorded, streaming: '' })
+  }
+
   return {
     handle: async (message) => {
       switch (message.type) {
         case 'hello':
           post({ type: 'ready', busy: running?.id ?? null })
           await postList()
+          await postWorkspace()
           return
+        case 'workspace':
+          await postWorkspace()
+          return
+        case 'restore':
+          await restore(message.seq, message.id)
+          return
+        case 'export': {
+          const files = await workspace?.readAll() ?? []
+          if (files.length === 0) post({ type: 'notice', text: NO_FILES_NOTICE })
+          else post({ type: 'export-files', files })
+          return
+        }
         case 'open': {
           const conversation = running?.id === message.id && running.conversation !== undefined ? running.conversation : await store.get(message.id)
           if (conversation === undefined) failed(message.id, 'unavailable', 'That conversation is gone.')

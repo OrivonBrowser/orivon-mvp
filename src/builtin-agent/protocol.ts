@@ -3,6 +3,7 @@
 import { MAX_MESSAGE_CHARS, NO_TASKS } from './bounds.js'
 import type { ConversationSummary, StoredConversation, TaskCounts, TaskState } from './bounds.js'
 import type { Usage } from './store.js'
+import type { CheckpointInfo, FileInfo } from './workspace/store.js'
 
 export const CHANNEL = 'orivon-agent'
 
@@ -20,6 +21,17 @@ export type PanelMessage =
   /** Words for the agent to read at its next step. */
   | { readonly type: 'steer', readonly text: string }
   | { readonly type: 'remove', readonly id: string }
+  /** Asks for the workspace's files and checkpoints. */
+  | { readonly type: 'workspace' }
+  /** Puts the workspace back to checkpoint `seq`; the restore is recorded in the task under way, else in the latest of conversation `id`. */
+  | { readonly type: 'restore', readonly seq: number, readonly id: string | null }
+  /** Asks for the files, to be saved as a folder. */
+  | { readonly type: 'export' }
+
+export interface ExportFile {
+  readonly path: string
+  readonly text: string
+}
 
 export type HostMessage =
   /** The page has just come up: a panel that opened before it says hello again. */
@@ -31,6 +43,9 @@ export type HostMessage =
   | { readonly type: 'done', readonly id: string, readonly stopReason: string }
   | { readonly type: 'failed', readonly id: string | null, readonly code: FailureCode, readonly message: string }
   | { readonly type: 'notice', readonly text: string }
+  | { readonly type: 'workspace', readonly files: readonly FileInfo[], readonly checkpoints: readonly CheckpointInfo[] }
+  /** Every file with its text, sent to the panels after one of them asked to save them as a folder. */
+  | { readonly type: 'export-files', readonly files: readonly ExportFile[] }
 
 const MAX_ID_CHARS = 128
 
@@ -48,6 +63,12 @@ export function parsePanelMessage (data: unknown): PanelMessage | null {
     case 'steer': return typeof data.text === 'string' && data.text.trim() !== '' && data.text.length <= MAX_MESSAGE_CHARS ? { type: 'steer', text: data.text } : null
     case 'open': return isId(data.id) ? { type: 'open', id: data.id } : null
     case 'remove': return isId(data.id) ? { type: 'remove', id: data.id } : null
+    case 'workspace': return { type: 'workspace' }
+    case 'export': return { type: 'export' }
+    case 'restore':
+      if (typeof data.seq !== 'number' || !Number.isSafeInteger(data.seq) || data.seq < 0) return null
+      if (data.id !== null && !isId(data.id)) return null
+      return { type: 'restore', seq: data.seq, id: data.id }
     case 'send':
       if (typeof data.text !== 'string' || data.text.trim() === '' || data.text.length > MAX_MESSAGE_CHARS) return null
       if (data.id !== null && !isId(data.id)) return null
@@ -66,7 +87,7 @@ const isCall = (value: unknown): boolean =>
 
 const isStep = (value: unknown): boolean => {
   if (!isRecord(value) || typeof value.text !== 'string') return false
-  if (value.kind === 'steer') return true
+  if (value.kind === 'steer' || value.kind === 'restore') return true
   return value.kind === 'model' && typeof value.tokens === 'number' && Array.isArray(value.calls) && value.calls.every(isCall)
 }
 
@@ -79,6 +100,19 @@ const isConversation = (value: unknown): value is StoredConversation =>
   typeof value.updatedAt === 'number' && Array.isArray(value.messages) &&
   value.messages.every((message) => isRecord(message) && (message.role === 'user' || message.role === 'assistant') && typeof message.text === 'string') &&
   (value.tasks === undefined || (Array.isArray(value.tasks) && value.tasks.every(isTask)))
+
+const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((each) => typeof each === 'string')
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+
+const isFile = (value: unknown): value is FileInfo => isRecord(value) && typeof value.path === 'string' && isCount(value.bytes)
+
+const isCheckpoint = (value: unknown): value is CheckpointInfo =>
+  isRecord(value) && isCount(value.seq) && (value.kind === 'step' || value.kind === 'restore') && typeof value.task === 'string' && isCount(value.step) &&
+  typeof value.note === 'string' && typeof value.at === 'number' && isCount(value.added) && isCount(value.changed) && isCount(value.removed) &&
+  isRecord(value.paths) && isStrings(value.paths.added) && isStrings(value.paths.changed) && isStrings(value.paths.removed) &&
+  isRecord(value.effect) && isCount(value.effect.removed) && isCount(value.effect.restored) && isCount(value.effect.reverted)
+
+const isExportFile = (value: unknown): value is ExportFile => isRecord(value) && typeof value.path === 'string' && typeof value.text === 'string'
 
 const COUNTS: readonly (keyof TaskCounts)[] = ['done', 'stopped', 'paused', 'stepLimit', 'tokenLimit', 'failed', 'running', 'steps', 'tokens']
 
@@ -110,6 +144,9 @@ export function parseHostMessage (data: unknown): HostMessage | null {
       if (typeof data.code !== 'string' || !FAILURES.includes(data.code) || typeof data.message !== 'string') return null
       return { type: 'failed', id: typeof data.id === 'string' ? data.id : null, code: data.code as FailureCode, message: data.message }
     case 'notice': return typeof data.text === 'string' ? { type: 'notice', text: data.text } : null
+    case 'workspace':
+      return Array.isArray(data.files) && data.files.every(isFile) && Array.isArray(data.checkpoints) && data.checkpoints.every(isCheckpoint) ? { type: 'workspace', files: data.files, checkpoints: data.checkpoints } : null
+    case 'export-files': return Array.isArray(data.files) && data.files.every(isExportFile) ? { type: 'export-files', files: data.files.map(({ path, text }) => ({ path, text })) } : null
     default: return null
   }
 }

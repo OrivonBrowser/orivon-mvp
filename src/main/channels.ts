@@ -289,3 +289,9 @@ export const INTEGRATION_PANEL_CHANNEL = 'orivon-integration-panel:message'
 
 /** The launch argument that names the address a confirmation's panel was opened at; its preload exposes `orivonPanel` at that address only. */
 export const INTEGRATION_PANEL_URL_ARGUMENT = '--orivon-panel-url='
+
+/** The one channel the built-in agent's panel speaks to the browser on (src/preload/agent-panel.ts): its request to save the workspace as a folder. */
+export const AGENT_PANEL_CHANNEL = 'orivon-agent-panel:message'
+
+/** The launch argument that names the address the agent's panel was opened at; its preload exposes `orivonAgentPanel` at that address only. */
+export const AGENT_PANEL_URL_ARGUMENT = '--orivon-agent-panel-url='

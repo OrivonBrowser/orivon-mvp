@@ -1,6 +1,7 @@
 // The AI agent's panel: the agent in use is an entry of the side panel's picker in every window, shown as a page of the agent in
 // the session of its host, under the browser's frame (its name, its site, Stop). What the entry shows, and when, is decided here;
 // ./agent-page.ts says which agent and ./agent-notices.ts what the entry says when it has no page. Tied to Electron.
+import { join } from 'node:path'
 import { session as electronSession } from 'electron'
 import type { Principal } from '../../broker/policy/principal.js'
 import { agentInUse } from '../../integrations/registry-model.js'
@@ -15,11 +16,13 @@ import { agentsOn, onAgentSwitch } from '../integrations/agent-switch.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import { onGuestChosen, panelOf, setGuestEntries } from '../side-panel/side-panel-host.js'
 import type { ShellWindow } from '../shell/window-registry.js'
+import { AGENT_PANEL_URL_ARGUMENT } from '../channels.js'
 import { AGENT_ENTRY, AGENT_TITLE, setAgentOffered } from './agent-entry.js'
 import { noticeOf } from './agent-notices.js'
 import type { NoticeCause, NoticeGoes } from './agent-notices.js'
 import { agentStateOf, chosenAgent, chosenPrincipal } from './agent-page.js'
 import type { AgentWork, LastEnd } from './agent-work.js'
+import type { FolderExporter } from './folder-exporter.js'
 
 /** The publisher name the picker keeps this entry under, apart from the extensions'. */
 const ENTRY_SOURCE = 'ai-agent'
@@ -33,6 +36,8 @@ export interface AgentPanelDeps {
   readonly work: AgentWork
   /** The agent that comes with the browser is granted nothing until the person says: `ensureGrants` asks, in `window`, what it may use if they have not answered. */
   readonly builtIn?: { readonly ensureGrants: (window: ShellWindow) => Promise<unknown> }
+  /** Lets the built-in agent's panel save its workspace as a folder. An installed agent's panel is given nothing of the kind. */
+  readonly folders?: FolderExporter
 }
 
 /** One window's panel of the agent. */
@@ -155,6 +160,15 @@ export function createAgentPanel (deps: AgentPanelDeps): AgentPanel {
           stackedByOwner: true,
           // The side panel places the page below its frame; nothing here puts it in the window.
           placement: () => null,
+          ...(page.builtIn && deps.folders !== undefined
+            ? {
+                preload: {
+                  path: join(import.meta.dirname, '../preload/agent-panel.js'),
+                  arguments: [`${AGENT_PANEL_URL_ARGUMENT}${page.url}`],
+                  beforeLoad: (contents: Electron.WebContents) => { deps.folders?.attach(contents, page.url, window) }
+                }
+              }
+            : {}),
           onClosed: (reason) => { ended(window, entry, reason) }
         })
       } catch (error) {

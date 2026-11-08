@@ -3,7 +3,7 @@
 // counts come from the agent's session: its hidden page writes them into a cookie of that session after each change, and the browser reads that.
 import { parseUsage } from '../../builtin-agent/usage-cookie.js'
 import { resolveVerifiedBundle } from '../../loader/serve/serve.js'
-import type { BuiltInAgentReading } from '../diagnostics/builtin-agent-reading.js'
+import type { AgentExportCounts, BuiltInAgentReading } from '../diagnostics/builtin-agent-reading.js'
 import type { EmbeddedBundle } from './assemble.js'
 import { embeddedStorage } from './bundle-storage.js'
 
@@ -25,6 +25,8 @@ export interface BuiltInFactsDeps {
   readonly bundle: () => EmbeddedBundle
   /** The cookie value the agent's session holds, or undefined when there is none or the session has never been made. */
   readonly usageCookie: () => Promise<string | undefined>
+  /** How the saves of the workspace as a folder ended; the browser tallies them, the agent's session does not know. */
+  readonly exports: () => AgentExportCounts
 }
 
 export interface BuiltInFacts {
@@ -35,14 +37,14 @@ export interface BuiltInFacts {
 }
 
 export function createBuiltInFacts (deps: BuiltInFactsDeps): BuiltInFacts {
-  let held: BuiltInAgentReading = { bundle: 'absent', bundleHash: null, conversations: null, storageBytes: null, tasks: null }
+  let held: Omit<BuiltInAgentReading, 'exports'> = { bundle: 'absent', bundleHash: null, conversations: null, storageBytes: null, tasks: null, workspace: null }
   return {
-    reading: () => held,
+    reading: () => ({ ...held, exports: deps.exports() }),
     refresh: async () => {
       const bundle = await bundleStateOf(deps.bundle)
       const cookie = await deps.usageCookie()
       const usage = cookie === undefined ? null : parseUsage(cookie)
-      held = { ...bundle, conversations: usage?.conversations ?? null, storageBytes: usage?.bytes ?? null, tasks: usage?.tasks ?? null }
+      held = { ...bundle, conversations: usage?.conversations ?? null, storageBytes: usage?.bytes ?? null, tasks: usage?.tasks ?? null, workspace: usage?.workspace ?? null }
     }
   }
 }

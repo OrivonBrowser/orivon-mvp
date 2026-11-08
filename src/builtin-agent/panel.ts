@@ -2,10 +2,17 @@
 // text box. It draws what panel-model.ts says and sends what the person does to the hidden page over a BroadcastChannel; it holds no
 // conversation of its own and reaches nothing else.
 import { MAX_MESSAGE_CHARS } from './bounds.js'
-import { INITIAL, reduce, shownItems, taskControl, usageLine, waiting } from './panel-model.js'
+import { exportWords, parseExportResult } from './export-result.js'
+import { INITIAL, checkpointChanges, checkpointTitle, kib, reduce, restoreQuestion, shownItems, taskControl, usageLine, waiting, workspaceLine } from './panel-model.js'
 import type { PanelEvent, PanelState, ShownTask } from './panel-model.js'
 import { CHANNEL, parseHostMessage } from './protocol.js'
-import type { PanelMessage } from './protocol.js'
+import type { ExportFile, PanelMessage } from './protocol.js'
+import type { CheckpointInfo } from './workspace/store.js'
+
+/** The one thing the browser lends this page beyond the channel: saving files into a folder the person picks, on their press. */
+interface FolderBridge {
+  saveFolder: (files: readonly ExportFile[]) => Promise<unknown>
+}
 
 const channel = new BroadcastChannel(CHANNEL)
 let state: PanelState = INITIAL
@@ -32,7 +39,16 @@ const view = {
   none: byId('none'),
   conversations: byId('conversations'),
   usage: byId('usage'),
-  history: byId<HTMLButtonElement>('history')
+  history: byId<HTMLButtonElement>('history'),
+  workspace: byId<HTMLButtonElement>('workspace'),
+  files: byId('files'),
+  workspaceLine: byId('workspace-line'),
+  export: byId<HTMLButtonElement>('export'),
+  exportResult: byId('export-result'),
+  noFiles: byId('no-files'),
+  fileList: byId('file-list'),
+  noCheckpoints: byId('no-checkpoints'),
+  checkpoints: byId('checkpoints')
 }
 
 const tell = (message: PanelMessage): void => { channel.postMessage(message) }
@@ -116,13 +132,60 @@ function drawList (): void {
   view.usage.textContent = usageLine(state.usage)
 }
 
+function drawCheckpoint (info: CheckpointInfo): HTMLElement {
+  const item = element('li', 'checkpoint', '')
+  item.dataset.seq = String(info.seq)
+  item.dataset.kind = info.kind
+  item.append(element('span', 'checkpoint-title', checkpointTitle(info)), element('span', 'checkpoint-changes', checkpointChanges(info)), element('span', 'checkpoint-when', new Date(info.at).toLocaleString()))
+  const row = element('div', 'row', '')
+  if (state.restoring === info.seq) {
+    const question = element('p', 'question', restoreQuestion(info))
+    question.setAttribute('role', 'group')
+    const confirm = element('button', 'confirm-restore', 'Restore')
+    confirm.addEventListener('click', () => {
+      dispatch({ kind: 'drop-restore' })
+      tell({ type: 'restore', seq: info.seq, id: state.current?.id ?? null })
+    })
+    const keep = element('button', 'keep-files', 'Keep the files as they are')
+    keep.addEventListener('click', () => { dispatch({ kind: 'drop-restore' }) })
+    row.append(confirm, keep)
+    item.append(question)
+  } else {
+    const restore = element('button', 'restore', 'Restore')
+    restore.setAttribute('aria-label', `Restore the workspace to ${checkpointTitle(info).toLowerCase()}`)
+    restore.addEventListener('click', () => { dispatch({ kind: 'ask-restore', seq: info.seq }) })
+    row.append(restore)
+  }
+  item.append(row)
+  return item
+}
+
+function drawFiles (): void {
+  const files = state.workspace?.files ?? []
+  const checkpoints = state.workspace?.checkpoints ?? []
+  view.workspaceLine.textContent = workspaceLine(state.workspace)
+  view.noFiles.hidden = files.length > 0
+  view.fileList.replaceChildren(...files.map((file) => {
+    const item = element('li', 'file', '')
+    item.append(element('span', 'file-path', file.path), element('span', 'file-size', kib(file.bytes)))
+    return item
+  }))
+  view.export.disabled = state.exporting || files.length === 0
+  view.export.textContent = state.exporting ? 'Saving...' : 'Save as a folder'
+  show(view.exportResult, state.exported)
+  view.noCheckpoints.hidden = checkpoints.length > 0
+  view.checkpoints.replaceChildren(...checkpoints.map(drawCheckpoint))
+}
+
 function render (): void {
   show(view.status, state.connected ? null : 'Starting the agent...')
   show(view.notice, state.notice)
   show(view.error, state.error)
   view.chat.hidden = state.view !== 'chat'
   view.list.hidden = state.view !== 'list'
+  view.files.hidden = state.view !== 'files'
   view.history.textContent = state.view === 'list' ? 'Back' : 'Conversations'
+  view.workspace.textContent = state.view === 'files' ? 'Back' : 'Files'
   const control = taskControl(state)
   view.send.hidden = state.busy
   view.steer.hidden = !state.busy
@@ -133,6 +196,7 @@ function render (): void {
   view.field.disabled = !state.connected
   drawMessages()
   drawList()
+  drawFiles()
 }
 
 function dispatch (event: PanelEvent): void {
@@ -153,11 +217,27 @@ function submit (): void {
   tell({ type: 'send', id: state.current?.id ?? null, text })
 }
 
+/** Hands the files the hidden page sent to the browser's folder picker. The press that asked for them is still fresh: the browser checks that. */
+async function saveFolder (files: readonly ExportFile[]): Promise<void> {
+  const bridge = (window as unknown as { orivonAgentPanel?: FolderBridge }).orivonAgentPanel
+  if (bridge === undefined) {
+    dispatch({ kind: 'exported', words: 'This build cannot save a folder from here.' })
+    return
+  }
+  try {
+    dispatch({ kind: 'exported', words: exportWords(parseExportResult(await bridge.saveFolder(files))) })
+  } catch {
+    dispatch({ kind: 'exported', words: exportWords(null) })
+  }
+}
+
 channel.onmessage = (event: MessageEvent<unknown>) => {
   const message = parseHostMessage(event.data)
   if (message === null) return
+  const asked = state.exporting
   dispatch({ kind: 'host', message })
   if (message.type === 'up') tell({ type: 'hello' })
+  if (message.type === 'export-files' && asked) void saveFolder(message.files)
 }
 byId('form').addEventListener('submit', (event) => { event.preventDefault(); submit() })
 view.field.addEventListener('keydown', (event) => {
@@ -168,6 +248,15 @@ view.pause.addEventListener('click', () => { tell({ type: 'pause' }) })
 view.resume.addEventListener('click', () => { tell({ type: 'resume' }) })
 byId('new').addEventListener('click', () => { dispatch({ kind: 'new' }); view.field.focus() })
 view.history.addEventListener('click', () => { dispatch({ kind: 'show', view: state.view === 'list' ? 'chat' : 'list' }) })
+view.workspace.addEventListener('click', () => {
+  const opening = state.view !== 'files'
+  dispatch({ kind: 'show', view: opening ? 'files' : 'chat' })
+  if (opening) tell({ type: 'workspace' })
+})
+view.export.addEventListener('click', () => {
+  dispatch({ kind: 'exporting' })
+  tell({ type: 'export' })
+})
 view.notice.addEventListener('click', () => { dispatch({ kind: 'dismiss' }) })
 render()
 tell({ type: 'hello' })

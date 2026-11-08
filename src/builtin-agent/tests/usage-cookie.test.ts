@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { NO_TASKS } from '../bounds.js'
 import { parseUsage, usageValue } from '../usage-cookie.js'
+import type { WorkspaceCounts } from '../workspace/store.js'
 
 const tasks = { done: 5, stopped: 2, paused: 1, stepLimit: 1, tokenLimit: 0, failed: 1, running: 0, steps: 40, tokens: 9000 }
 
@@ -21,5 +22,36 @@ describe('the counts the hidden page leaves for a bug report', () => {
 
   it('are read from nothing else: a value with the wrong number of fields or a word in it is no counts', () => {
     for (const value of ['3:2048:1,2,3', '3:2048:1,2,3,4,5,6,7,8,9,10', '3:2048:a,b,c,d,e,f,g,h,i', '3:2048:what is my balance', '3:2048:1,2,3,4,5,6,7,8,-9', '3:2048:1,2,3,4,5,6,7,8,9:1']) expect(parseUsage(value), value).toBeNull()
+  })
+})
+
+const workspace: WorkspaceCounts = {
+  files: 4, bytes: 5120, checkpoints: 3, restores: 1,
+  calls: { list_files: { ok: 2, error: 0 }, read_file: { ok: 5, error: 1 }, write_file: { ok: 6, error: 2 }, edit_file: { ok: 3, error: 4 }, search_files: { ok: 7, error: 8 } }
+}
+
+describe('the counts of the workspace in the same cookie', () => {
+  it('follow the tasks, in a fixed order: what it holds, then each tool in the order of the tools by calls that worked and calls that failed', () => {
+    expect(usageValue({ conversations: 3, bytes: 2048, tasks, workspace })).toBe('3:2048:5,2,1,1,0,1,0,40,9000:4,5120,3,1,2,0,5,1,6,2,3,4,7,8')
+  })
+
+  it('are read back as they were written, and absent from a cookie written without them', () => {
+    expect(parseUsage(usageValue({ conversations: 3, bytes: 2048, tasks, workspace }))).toEqual({ conversations: 3, bytes: 2048, tasks, workspace })
+    expect(parseUsage(usageValue({ conversations: 3, bytes: 2048, tasks }))).toEqual({ conversations: 3, bytes: 2048, tasks })
+  })
+
+  it('are read from nothing else: the wrong number of fields, a word, a sign or a workspace with no tasks is no counts', () => {
+    const good = '3:2048:5,2,1,1,0,1,0,40,9000:4,5120,3,1,2,0,5,1,6,2,3,4,7,8'
+    expect(parseUsage(good)).not.toBeNull()
+    for (const value of [
+      '3:2048:5,2,1,1,0,1,0,40,9000:4,5120,3,1,2,0,5,1,6,2,3,4,7',
+      '3:2048:5,2,1,1,0,1,0,40,9000:4,5120,3,1,2,0,5,1,6,2,3,4,7,8,9',
+      '3:2048:5,2,1,1,0,1,0,40,9000:4,5120,3,1,2,0,5,1,6,2,3,4,7,x',
+      '3:2048:5,2,1,1,0,1,0,40,9000:4,5120,3,1,2,0,5,1,6,2,3,4,7,-8',
+      '3:2048:5,2,1,1,0,1,0,40,9000:the plan.html',
+      `${good}:1`,
+      `${good}\n`,
+      '3:2048:4,5120,3,1,2,0,5,1,6,2,3,4,7,8'
+    ]) expect(parseUsage(value), value).toBeNull()
   })
 })

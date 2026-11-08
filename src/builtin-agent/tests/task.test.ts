@@ -339,3 +339,52 @@ describe('a task that fails', () => {
     expect(result.task.state).toBe('failed')
   })
 })
+
+describe('the workspace\'s hooks into a task', () => {
+  it('tells which step is under way before the tools of that step run', async () => {
+    const seen: string[] = []
+    const reader = fakeTool('read_page', () => { seen.push('tool'); return 'page' })
+    const stream = scripted([{ calls: [{ id: 'c1', name: 'read_page' }] }, { calls: [{ id: 'c2', name: 'read_page' }] }, { text: ['done'] }])
+    const task = startTask({
+      id: 't1', after: 0, history: [], streamFn: stream.fn, tools: [reader.tool], now: () => 1, delta: () => {}, changed: () => {},
+      stepped: (step) => { seen.push(`step ${String(step)}`) }
+    }, 'go')
+    await task.done
+    expect(seen).toEqual(['step 1', 'tool', 'step 2', 'tool', 'step 3'])
+  })
+
+  it('records a restore at once, tells the model at its next step, and never shows it as words the person added', async () => {
+    const reader = fakeTool('read_page', 'page')
+    const gate = deferred()
+    const run = begin([{ calls: [{ id: 'c1', name: 'read_page' }], until: gate.promise }, { text: ['Looked again.'] }], { tools: [reader.tool] })
+    await settled()
+    expect(run.task.restored('Put the workspace back.', 'The person restored your files.')).toBe(true)
+    expect(run.records.at(-1)?.steps.at(-1)).toEqual({ kind: 'restore', text: 'Put the workspace back.' })
+    gate.open()
+    const result = await run.task.done
+    expect(run.stream.seen[1]?.at(-1)).toMatchObject({ role: 'user', content: 'The person restored your files.' })
+    expect(result.task.steps.map((step) => step.kind)).toEqual(['restore', 'model', 'model'])
+    expect(result.unread).toEqual([])
+  })
+
+  it('records a restore in a paused task and holds the model\'s note until the person resumes', async () => {
+    const reader = fakeTool('read_page', 'page')
+    const gate = deferred()
+    const run = begin([{ calls: [{ id: 'c1', name: 'read_page' }], until: gate.promise }, { text: ['ok'] }], { tools: [reader.tool] })
+    await settled()
+    run.task.pause()
+    run.task.restored('Put the workspace back.', 'note for the model')
+    gate.open()
+    await settled()
+    expect(run.stream.calls()).toBe(1)
+    run.task.resume()
+    await run.task.done
+    expect(run.stream.seen[1]?.at(-1)).toMatchObject({ content: 'note for the model' })
+  })
+
+  it('refuses a restore once the task has ended', async () => {
+    const run = begin([{ text: ['done'] }])
+    await run.task.done
+    expect(run.task.restored('x', 'y')).toBe(false)
+  })
+})

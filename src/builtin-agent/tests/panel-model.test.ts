@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { INITIAL, latestTask, reduce, shownItems, shownMessages, taskControl, taskHeading, usageLine, waiting, worthShowing } from '../panel-model.js'
+import { INITIAL, checkpointChanges, checkpointTitle, latestTask, reduce, restoreQuestion, shownItems, shownMessages, taskControl, taskHeading, usageLine, waiting, workspaceLine, worthShowing } from '../panel-model.js'
 import type { PanelEvent, PanelState } from '../panel-model.js'
 import type { HostMessage } from '../protocol.js'
 import { NO_TASKS } from '../bounds.js'
 import type { StoredConversation, StoredStep, StoredTask } from '../bounds.js'
+import type { CheckpointInfo } from '../workspace/store.js'
 
 const conversation = (messages: StoredConversation['messages'] = [{ role: 'user', text: 'hi' }]): StoredConversation => ({ id: 'a', title: 'hi', createdAt: 1, updatedAt: 1, messages })
 const host = (message: HostMessage): PanelEvent => ({ kind: 'host', message })
@@ -179,3 +180,66 @@ describe('what the built-in agent panel shows of a task', () => {
   })
 })
 
+describe('what the panel shows of the workspace', () => {
+  const point = (over: Partial<CheckpointInfo> = {}): CheckpointInfo => ({
+    seq: 3, kind: 'step', task: 't1', step: 2, note: 'Build a page', at: 5, added: 2, changed: 1, removed: 0,
+    paths: { added: ['index.html', 'style.css'], changed: ['app.js'], removed: [] }, effect: { removed: 2, restored: 0, reverted: 1 }, ...over
+  })
+  const view = (checkpoints: CheckpointInfo[] = [point()]) => host({ type: 'workspace', files: [{ path: 'a.txt', bytes: 2048 }], checkpoints })
+
+  it('keeps the files and checkpoints the hidden page sends', () => {
+    expect(run([view()]).workspace).toEqual({ files: [{ path: 'a.txt', bytes: 2048 }], checkpoints: [point()] })
+    expect(INITIAL.workspace).toBeNull()
+  })
+
+  it('says how much the workspace holds against what it may hold', () => {
+    expect(workspaceLine(run([view()]).workspace)).toBe('1 of 100 files, 2.0 KiB of 2 MiB')
+    expect(workspaceLine(null)).toBe('')
+  })
+
+  it('names a checkpoint by the step and task it was taken before, and a restore as such', () => {
+    expect(checkpointTitle(point())).toBe('Before step 2 of "Build a page"')
+    expect(checkpointTitle(point({ note: '' }))).toBe('Before step 2 of a task')
+    expect(checkpointTitle(point({ kind: 'restore' }))).toBe('Before a restore')
+  })
+
+  it('says what a step changed: the files added, changed and removed, with the first paths', () => {
+    expect(checkpointChanges(point())).toBe('Added 2 (index.html, style.css); Changed 1 (app.js).')
+    expect(checkpointChanges(point({ added: 0, changed: 0, removed: 1, paths: { added: [], changed: [], removed: ['old.txt'] } }))).toBe('Removed 1 (old.txt).')
+    expect(checkpointChanges(point({ added: 9, paths: { added: ['a', 'b'], changed: [], removed: [] }, changed: 0 }))).toBe('Added 9 (a, b, ...).')
+    expect(checkpointChanges(point({ added: 0, changed: 0, removed: 0 }))).toBe('No file changed.')
+  })
+
+  it('asks before a restore what it does to the files there are now, and that it can be undone', () => {
+    expect(restoreQuestion(point())).toBe('Put the workspace back to how it was before step 2 of "Build a page"? 2 files will be removed, 1 file will go back to the earlier text. What it holds now is kept as a checkpoint, so you can undo this.')
+    expect(restoreQuestion(point({ kind: 'restore', effect: { removed: 0, restored: 1, reverted: 0 } }))).toContain('how it was before that restore? 1 file will come back.')
+  })
+
+  it('asks about one checkpoint at a time, drops the question when asked again elsewhere, and forgets a checkpoint that is gone', () => {
+    let state = run([view(), { kind: 'ask-restore', seq: 3 }])
+    expect(state.restoring).toBe(3)
+    state = run([{ kind: 'drop-restore' }], state)
+    expect(state.restoring).toBeNull()
+    state = run([{ kind: 'ask-restore', seq: 3 }, view([])], state)
+    expect(state.restoring).toBeNull()
+    state = run([view(), { kind: 'ask-restore', seq: 3 }, { kind: 'show', view: 'chat' }], state)
+    expect(state.restoring).toBeNull()
+  })
+
+  it('follows a save as a folder from the press to the words it ended with', () => {
+    let state = run([{ kind: 'exporting' }])
+    expect(state).toMatchObject({ exporting: true, exported: null })
+    state = run([{ kind: 'exported', words: 'Saved 3 files.' }], state)
+    expect(state).toMatchObject({ exporting: false, exported: 'Saved 3 files.' })
+    expect(run([{ kind: 'exporting' }, host({ type: 'notice', text: 'The workspace holds no files.' })]).exporting).toBe(false)
+  })
+
+  it('shows a restore as a step of the task, with a card of its own', () => {
+    const restore: StoredStep = { kind: 'restore', text: 'Put the workspace back to how it was before step 2.' }
+    const task: StoredTask = { id: 't1', after: 0, state: 'done', startedAt: 1, tokens: 3, steps: [restore] }
+    expect(worthShowing(task)).toBe(true)
+    const state = run([host({ type: 'conversation', conversation: { ...conversation([{ role: 'user', text: 'hi' }]), tasks: [task] }, streaming: '' })])
+    const item = shownItems(state).find((each) => each.kind === 'task')
+    expect(item?.kind === 'task' ? item.task.steps : []).toEqual([{ kind: 'restore', label: 'You restored', text: restore.text }])
+  })
+})

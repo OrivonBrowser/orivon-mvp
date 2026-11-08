@@ -125,6 +125,16 @@ export interface AgentReport {
     readonly storageBytes: number | null
     /** The tasks it keeps by how they ended, with their steps and tokens. */
     readonly tasks: { readonly done: number, readonly stopped: number, readonly paused: number, readonly stepLimit: number, readonly tokenLimit: number, readonly failed: number, readonly running: number, readonly steps: number, readonly tokens: number } | null
+    /** What its workspace holds and how its tools were called, as counts. */
+    readonly workspace: {
+      readonly files: number
+      readonly bytes: number
+      readonly checkpoints: number
+      readonly restores: number
+      readonly calls: Readonly<Record<string, { readonly ok: number, readonly error: number }>>
+    } | null
+    /** How its saves as a folder ended since the browser started. */
+    readonly exports: { readonly saved: number, readonly cancelled: number, readonly refused: number, readonly failed: number }
   }
 }
 
