@@ -71,8 +71,8 @@ export const REOPENED_WITHIN_MS = 5_000
 /** Steps a new cover starts from, and the load they came from (`from`, when it began). */
 interface Kept { readonly steps: LoadSteps | undefined, readonly told: LoadSteps | undefined, readonly from: number | undefined }
 
-/** What a tab's cover drew when it closed, until `forget` fires. */
-interface Closed { readonly ask: Ask, readonly steps: LoadSteps, readonly from: number | undefined, readonly forget: ReturnType<typeof setTimeout> }
+/** What a tab's cover drew, until `forget` fires. `parked`: words replaced the cover while it was up, so `forget` is unset until the words go. */
+interface Closed { readonly ask: Ask, readonly steps: LoadSteps, readonly from: number | undefined, readonly parked: boolean, readonly forget: ReturnType<typeof setTimeout> | undefined }
 
 /** What the screen says for `ask` now, or undefined when no protocol words a screen for its address. */
 function viewOf (ask: Ask): LoadingScreenView | undefined {
@@ -177,7 +177,7 @@ export const loadingScreenOverlay: OverlayDef = {
       latest = kept?.steps
       given = kept?.told
     }
-    /** The steps the tab's last cover drew, when `ask` is for the same site and route and that cover closed within REOPENED_WITHIN_MS. A cover with words takes none and leaves them; any other ask uses them up. */
+    /** The steps the tab's last cover drew, when `ask` is for the same site and route and that cover closed within REOPENED_WITHIN_MS, or words replaced it and are up still. A cover with words takes none and leaves them; any other ask uses them up. */
     const reopenedFor = (ask: Ask): Kept | undefined => {
       const tab = covering
       const entry = ask.text === undefined && tab !== undefined ? closedCovers.get(tab) : undefined
@@ -187,14 +187,34 @@ export const loadingScreenOverlay: OverlayDef = {
       const site = siteOf(ask)
       return entry.ask.route === ask.route && site !== undefined && site === siteOf(entry.ask) ? { steps: entry.steps, told: undefined, from: entry.from } : undefined
     }
-    /** Keeps what the cover drew for its tab, one entry each, until the window passes. A cover that drew no steps, or showed words, keeps nothing. */
-    const keepForReopening = (): void => {
-      if (covering === undefined || shown === undefined || shown.text !== undefined || latest === undefined) return
-      const tab = covering
-      clearTimeout(closedCovers.get(tab)?.forget)
+    const forgetLater = (tab: string): ReturnType<typeof setTimeout> => {
       const forget = setTimeout(() => { closedCovers.delete(tab) }, REOPENED_WITHIN_MS)
       forget.unref()
-      closedCovers.set(tab, { ask: shown, steps: latest, from: following?.from, forget })
+      return forget
+    }
+    /** Files `entry` under `tab`, one each, forgotten REOPENED_WITHIN_MS from now unless it is parked. */
+    const keep = (tab: string, entry: Omit<Closed, 'forget'>): void => {
+      clearTimeout(closedCovers.get(tab)?.forget)
+      closedCovers.set(tab, { ...entry, forget: entry.parked ? undefined : forgetLater(tab) })
+    }
+    /** Keeps what the cover drew for its tab until the window passes. A cover that drew no steps, or showed words, keeps nothing. */
+    const keepForReopening = (): void => {
+      if (covering === undefined || shown === undefined || shown.text !== undefined || latest === undefined) return
+      keep(covering, { ask: shown, steps: latest, from: following?.from, parked: false })
+    }
+    /**
+     * Words are about to cover the tab, replacing `before` still up. If `before` drew steps they are parked under `covered`, the tab it covered, with no clock: words can stay up as long as a
+     * person takes to answer, and nothing waits on them. Steps parked earlier and set to be forgotten when the words went are held again now that words are up again.
+     */
+    const parkUnderWords = (before: Ask | undefined, covered: string | undefined): void => {
+      const held = covering === undefined ? undefined : closedCovers.get(covering)
+      if (covering !== undefined && held?.parked === true) keep(covering, held)
+      if (before === undefined || before.text !== undefined || covered === undefined || latest === undefined) return
+      keep(covered, { ask: before, steps: latest, from: following?.from, parked: true })
+    }
+    /** No cover is up: every parked entry now waits out the window. */
+    const startParkedWindows = (): void => {
+      for (const [tab, entry] of closedCovers) if (entry.forget === undefined) closedCovers.set(tab, { ...entry, forget: forgetLater(tab) })
     }
     const forgetClosedCovers = (): void => {
       for (const entry of closedCovers.values()) clearTimeout(entry.forget)
@@ -206,6 +226,7 @@ export const loadingScreenOverlay: OverlayDef = {
       stopListening?.()
       stopListening = undefined
       unfollow()
+      startParkedWindows()
     }
     return {
       show: (payload): LoadingScreenView | undefined => {
@@ -213,8 +234,10 @@ export const loadingScreenOverlay: OverlayDef = {
         const view = ask === undefined ? undefined : viewOf(ask)
         if (ask === undefined || view === undefined) { stop(); close(); return undefined }
         const before = shown
+        const covered = covering
         shown = ask
         covering = window.tabs.getState().activeTabId ?? undefined
+        if (ask.text !== undefined) parkUnderWords(before, covered)
         stopListening ??= onNameSchemeChange(() => {
           const again = shown === undefined ? undefined : viewOf(shown)
           if (again !== undefined) send({ type: 'view', view: again })
@@ -231,7 +254,7 @@ export const loadingScreenOverlay: OverlayDef = {
         stop()
         slotClosed(window, LOADING_SCREEN_OVERLAY, reason)
       },
-      disposed: () => { stop(); forgetClosedCovers() }
+      disposed: () => { forgetClosedCovers(); stop() }
     }
   }
 }
