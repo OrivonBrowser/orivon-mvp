@@ -1,4 +1,5 @@
-// orivon://settings/integrations in the running shell: the types down the left with their counts, the built-ins listed under their key
+// orivon://settings/integrations in the running shell: the index of the section's places with their counts and Settings' one line for it
+// (the flow from the line to the index, a place and back by the link and by Back, by the keyboard alone, and the dot), the built-ins listed under their key
 // and in their order with no way to remove one, a drag by the grip that keeps the order across a relaunch, Escape in the
 // middle of a drag, a change from elsewhere that waits for the drop, Alt+Up / Alt+Down on a grip, Make default, back to the
 // built-in, the two presses a removal takes, and a private window, which lists what runs there and moves rows for itself
@@ -12,9 +13,10 @@ import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import type { Integration } from '../../src/contracts/index.js'
 import { codeGrantStorageFor } from '../../src/broker/grants/node-code-grant-storage.js'
 import { REVOCATION_FORMAT } from '../../src/integrations/revocations.js'
-import { ALL_BUILT_INS, CODE, FEEDS, MINE, SITE, builtIn, countHeld, describeBuiltIns, dragBefore, installedRow, namesUnder, openIntegrations, pressRowMenu, redraw, seedInstalled, servedNamesUnder, turnOff } from '../support/integrations-page-support.js'
+import { ALL_BUILT_INS, CODE, FEEDS, MINE, SITE, backLink, builtIn, countHeld, describeBuiltIns, dragBefore, indexRow, installedRow, namesUnder, openFromIndex, openIntegrations, openPlace, pressRowMenu, redraw, seedInstalled, servedNamesUnder, sidebarDots, turnOff } from '../support/integrations-page-support.js'
 import { launchShell, startServer, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
 
@@ -37,7 +39,9 @@ const withMineGranted = {
   }
 }
 
-const sideLabels = async (page: Page): Promise<string[]> => await page.locator('.nav-sub .nav-label').allTextContents()
+/** The place the specs list their built-ins under, which the bare address does not open: it is the index. */
+const NODES = '/type/network-node'
+const indexLabels = async (page: Page): Promise<string[]> => await page.locator('a.index-row .index-label').allTextContents()
 const feedsGroup = (page: Page) => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: FEEDS }) })
 const positions = async (page: Page): Promise<string[]> => await feedsGroup(page).locator('.irow .row-pos').allTextContents()
 const saidTo = async (page: Page): Promise<string> => (await page.locator('p[aria-live="polite"]').textContent()) ?? ''
@@ -54,14 +58,20 @@ async function menuOf (page: Page, name: string): Promise<string[]> {
 const request = async (page: Page, command: object): Promise<unknown> =>
   await page.evaluate(async (body) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', body), command)
 
-it('lists the types with their counts and the built-ins under their key, in their order, with no way to remove one', async () => {
+it('lists the types with their counts in the index, and the built-ins of one under their key, in their order, with no way to remove one', async () => {
   const { app, chrome } = await launch()
   try {
     const page = await openIntegrations(app, chrome)
-    expect(await sideLabels(page)).toEqual(['Network nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'Payments', 'Standards', 'Accounts', 'Crypto', 'Address lists', 'Extensions', 'Libraries', 'Health'])
-    expect(await page.locator('.nav-sub[aria-current="page"] .nav-label').textContent()).toBe('Network nodes')
-    expect(await page.locator('.nav-sub', { hasText: 'Network nodes' }).locator('.nav-count').textContent()).toBe(String(await countHeld(app, 'network-node')))
-    expect(await page.locator('.nav-sub', { hasText: 'Dashboard' }).locator('.nav-count').textContent()).toBe(String(await countHeld(app, 'dashboard')))
+    expect(await indexLabels(page)).toEqual(['Network nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'Payments', 'Standards', 'Accounts', 'Crypto', 'Address lists', 'Extensions', 'Libraries', 'Health'])
+    expect(await page.locator('.type-title').count()).toBe(0)
+    expect(await indexRow(page, 'Network nodes').locator('.index-count').textContent()).toBe(String(await countHeld(app, 'network-node')))
+    expect(await indexRow(page, 'Dashboard').locator('.index-count').textContent()).toBe(String(await countHeld(app, 'dashboard')))
+    expect(await indexRow(page, 'Loading').locator('.index-count').count()).toBe(0)
+    expect(await page.locator('ul.index-list').count()).toBe(2)
+    expect(await page.locator('ul.index-list').nth(1).locator('a.index-row').allTextContents()).toEqual(['Health'])
+    await openFromIndex(page, 'Network nodes')
+    expect(await page.locator('.nav-item.current .nav-label').textContent()).toBe('Integrations')
+    expect(await page.locator('.nav-item').filter({ hasText: 'Network nodes' }).count()).toBe(0)
     expect(await page.locator('.integrations-head h2').textContent()).toBe('Integrations')
     expect(await page.locator('.integrations-head .intro').textContent()).toBe('What your browser uses for each job. Sites ask for these; you choose who answers.')
     expect(await page.locator('.type-title').textContent()).toBe('Network nodes')
@@ -110,7 +120,7 @@ it('moves a row by a pointer drag of its grip, and the order is the same after a
   const first = await launch()
   let profile = ''
   try {
-    const page = await openIntegrations(first.app, first.chrome)
+    const page = await openIntegrations(first.app, first.chrome, NODES)
     await dragBefore(page, 'Gamma feed', 'Alpha feed')
     expect(await row(page, 'Gamma feed').evaluate((each) => each.classList.contains('drag-lifted'))).toBe(true)
     expect(await feedsGroup(page).locator('.drop-line:not([hidden])').count()).toBe(1)
@@ -126,7 +136,7 @@ it('moves a row by a pointer drag of its grip, and the order is the same after a
   }
   const second = await launch({ reuseProfile: profile })
   try {
-    const page = await openIntegrations(second.app, second.chrome)
+    const page = await openIntegrations(second.app, second.chrome, NODES)
     expect(await namesUnder(page, FEEDS)).toEqual(['Gamma feed', 'Alpha feed', 'Beta feed'])
     expect(mainOutput(second.app)).not.toContain('uncaught exception')
   } finally {
@@ -137,7 +147,7 @@ it('moves a row by a pointer drag of its grip, and the order is the same after a
 it('puts everything back on Escape in the middle of a drag, and holds a change from elsewhere until the drop', async () => {
   const { app, chrome } = await launch()
   try {
-    const page = await openIntegrations(app, chrome)
+    const page = await openIntegrations(app, chrome, NODES)
     await dragBefore(page, 'Beta feed', 'Alpha feed')
     await page.keyboard.press('Escape')
     await page.mouse.up()
@@ -162,7 +172,7 @@ it('puts everything back on Escape in the middle of a drag, and holds a change f
 it('draws again for a change none of its rows shows, and the rows it already has stay the same elements', async () => {
   const { app, chrome } = await launch()
   try {
-    const page = await openIntegrations(app, chrome)
+    const page = await openIntegrations(app, chrome, NODES)
     const names = ['Alpha feed', 'Beta feed', 'Gamma feed']
     expect(await namesUnder(page, FEEDS)).toEqual(names)
     // Tag each row and the list's frame: a draw makes the frame again, and a row that keeps its element keeps its tag.
@@ -187,7 +197,7 @@ it('draws again for a change none of its rows shows, and the rows it already has
 it('holds a change from elsewhere from the press on a grip, before the pointer has moved far enough to drag', async () => {
   const { app, chrome } = await launch()
   try {
-    const page = await openIntegrations(app, chrome)
+    const page = await openIntegrations(app, chrome, NODES)
     const grip = row(page, 'Gamma feed').locator('.drag-grip')
     await row(page, 'Gamma feed').evaluate((each) => { each.scrollIntoView({ block: 'nearest' }) })
     const box = await grip.boundingBox()
@@ -210,7 +220,7 @@ it('holds a change from elsewhere from the press on a grip, before the pointer h
 it('moves a row with Alt+Up and Alt+Down on its grip, keeps the keyboard there and says where the row went', async () => {
   const { app, chrome } = await launch()
   try {
-    const page = await openIntegrations(app, chrome)
+    const page = await openIntegrations(app, chrome, NODES)
     await row(page, 'Gamma feed').locator('.drag-grip').focus()
     await page.keyboard.press('Alt+ArrowUp')
     expect(await orderIs(page, 'Alpha feed', 'Gamma feed', 'Beta feed')).toBe(true)
@@ -237,7 +247,7 @@ it('moves a row with Alt+Up and Alt+Down on its grip, keeps the keyboard there a
 it('switches a row off and on, goes back to the built-in on a second press, and makes another dashboard the default', async () => {
   const { app, chrome } = await launch(withMine)
   try {
-    const page = await openIntegrations(app, chrome)
+    const page = await openIntegrations(app, chrome, NODES)
     expect(await namesUnder(page, FEEDS)).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed', 'My feed'])
     expect(await row(page, 'My feed').locator('.row-origin').textContent()).toBe('site.example')
     // Nothing to go back to while every built-in is on and first.
@@ -255,7 +265,7 @@ it('switches a row off and on, goes back to the built-in on a second press, and 
     expect(await waitFor(async () => (await row(page, 'Alpha feed').locator('.row-health').textContent()) === 'Working')).toBe(true)
     expect(await feedsGroup(page).locator('.back-to').count()).toBe(0)
 
-    await page.locator('.nav-sub', { hasText: 'Dashboard' }).click()
+    await openPlace(page, 'Dashboard')
     expect(await page.locator('.type-title').textContent()).toBe('Dashboard')
     expect(new URL(page.url()).pathname).toBe('/integrations/type/dashboard')
     expect(await row(page, 'Calm tab').getByRole('button', { name: 'Make Calm tab the default' }).count()).toBe(1)
@@ -273,7 +283,7 @@ it('switches a row off and on, goes back to the built-in on a second press, and 
 it('removes an installed integration on a second press and its record with it, and never removes a built-in', async () => {
   const { app, chrome } = await launch(withMineGranted)
   try {
-    const page = await openIntegrations(app, chrome)
+    const page = await openIntegrations(app, chrome, NODES)
     const userData = await app.evaluate(({ app: electron }) => electron.getPath('userData'))
     const principal = MINE_PRINCIPAL
     // The integration holds a code grant of its own; removing it takes the grant with it.
@@ -310,7 +320,7 @@ it('reads a row Orivon turned off with the reason, offers it no switch, and remo
   const MINE_ID = 'https://site.example#mine'
   const { app, chrome } = await launch(withMine)
   try {
-    const page = await openIntegrations(app, chrome)
+    const page = await openIntegrations(app, chrome, NODES)
     await turnOff(app, { [MINE_ID]: 'It sent addresses away.', 'builtin:beta-feed': BETA_REASON })
     await redraw(page)
 
@@ -369,7 +379,7 @@ it('reads a row the real revocation list turned off as turned off by Orivon, wit
   })
   const { app, chrome } = await launch({ ...withMine, env: { ORIVON_TEST_REVOCATIONS_URL: `${server.origin}/revocations.json` } })
   try {
-    const page = await openIntegrations(app, chrome)
+    const page = await openIntegrations(app, chrome, NODES)
     expect(await waitFor(async () => (await row(page, 'My feed').locator('.row-health').textContent()) === `Turned off by Orivon: ${reason}`, 30_000)).toBe(true)
     expect(await row(page, 'My feed').locator('.switch').count()).toBe(0)
     expect(await row(page, 'My feed').getByRole('button', { name: 'Remove My feed' }).count()).toBe(1)
@@ -386,7 +396,7 @@ it('lists what runs in a private window under the words that say why nothing is 
   const { app, chrome } = await launch({ args: ['--orivon-private'], seedProfile: (dir: string) => { home = dir; seedInstalled(dir, [installedRow(MINE, CODE)], ['https://site.example#mine']) } })
   try {
     const before = readHome(home)
-    const page = await openIntegrations(app, chrome)
+    const page = await openIntegrations(app, chrome, NODES)
     expect(await page.locator('.banner.info').textContent()).toBe('Integrations are added, removed and allowed in a normal window.')
     expect(await namesUnder(page, FEEDS)).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed', 'My feed'])
     expect(await page.locator('.add-from-site').isVisible()).toBe(false)
@@ -429,7 +439,7 @@ it('draws the mark a built-in names beside its name, on its row and on its own p
       { ...builtIn('Beta feed', 'network-node', CODE), icon: 'not-bundled' },
       { ...builtIn('Gamma feed', 'network-node', CODE), icon: 'uniswap' }
     ])
-    const page = await openIntegrations(app, chrome)
+    const page = await openIntegrations(app, chrome, NODES)
     expect(await namesUnder(page, FEEDS)).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed'])
     expect(await drawn(row(page, 'Alpha feed').locator('img.row-tile.service-mark'))).toBe(true)
     expect(await drawn(row(page, 'Gamma feed').locator('img.row-tile.service-mark'))).toBe(true)
@@ -458,6 +468,164 @@ it('draws the uses line on the name resolver and on the Crypto rows as it does u
     await crypto.waitForSelector('.irow')
     expect(await row(crypto, 'Orivon Ethereum').locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY: nothing answers it'])
     expect(await row(crypto, 'Orivon Bitcoin').locator('.row-uses').allTextContents()).toEqual(['Uses BTC_NET_0_1_READONLY when there is one'])
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+const SECTION = 'orivon://settings/integrations'
+/** An installed node that calls a code nothing answers, so it cannot answer until the person acts: Health holds a card for it. */
+const NEEDY: Integration = { ...MINE, uses: [{ code: 'XMR_0_1', why: 'Pays in Monero' }] }
+/** The page's history moves one entry, as the browser's back button moves it. */
+const back = async (page: Page): Promise<void> => { await page.evaluate(() => { history.go(-1) }) }
+const onIndex = async (page: Page): Promise<boolean> => await page.locator('.integrations-body .index-list').first().isVisible() && await backLink(page).count() === 0
+const focusedLabel = async (page: Page): Promise<string> =>
+  await page.evaluate(() => document.activeElement?.querySelector('.index-label')?.textContent ?? document.activeElement?.getAttribute('aria-label') ?? '')
+
+it('goes from Settings\' one line for Integrations to the index, from a row to its section, and back by the link over the title and by Back', async () => {
+  const { app, chrome } = await launch()
+  try {
+    const page = await openIntegrations(app, chrome, '/loading')
+    // The section is one line of the sidebar, with nothing under it, on a place as on the index.
+    expect(await page.locator('.nav-item[data-nav^="integrations"]').count()).toBe(1)
+    expect(await page.locator('.nav-item.current .nav-label').textContent()).toBe('Integrations')
+    expect(await page.locator('.nav-item', { hasText: 'Loading' }).count()).toBe(0)
+    // The link over the place's title is the way to the index.
+    expect(await backLink(page).textContent()).toBe('Integrations')
+    expect(await backLink(page).getAttribute('aria-label')).toBe('Back to Integrations')
+    await backLink(page).click()
+    expect(await waitFor(async () => await onIndex(page))).toBe(true)
+    expect(page.url()).toBe(SECTION)
+    expect(await page.locator('.nav-item.current .nav-label').textContent()).toBe('Integrations')
+
+    // Away to another section of Settings and back by the sidebar's line: the index.
+    await page.locator('a.nav-item[data-nav="appearance"]').click()
+    await page.locator('.integrations-body').waitFor({ state: 'detached' })
+    await page.locator('a.nav-item[data-nav="integrations"]').click()
+    expect(await waitFor(async () => await onIndex(page))).toBe(true)
+    expect(page.url()).toBe(SECTION)
+    expect(await page.locator('.type-title').count()).toBe(0)
+
+    // A row opens its section, and Back returns to the index.
+    await openFromIndex(page, 'Scores')
+    expect(page.url()).toBe(`${SECTION}/type/web3-score`)
+    expect(await page.locator('.type-title').textContent()).toBe('Scores')
+    expect(await page.locator('.nav-item.current .nav-label').textContent()).toBe('Integrations')
+    await back(page)
+    expect(await waitFor(async () => await onIndex(page))).toBe(true)
+    expect(page.url()).toBe(SECTION)
+
+    // The link adds an entry of its own: Back from the index it led to returns to the section.
+    await openFromIndex(page, 'Health')
+    await backLink(page).click()
+    expect(await waitFor(async () => await onIndex(page))).toBe(true)
+    await back(page)
+    expect(await waitFor(() => page.url() === `${SECTION}/health`)).toBe(true)
+    expect(await backLink(page).isVisible()).toBe(true)
+    expect(app.windows().filter((window) => window.url().startsWith('orivon://settings'))).toHaveLength(1)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('shows the index for the bare address and for an address that names no place or a type the page hides, and every other place under the link back', async () => {
+  const { app, chrome } = await launch()
+  try {
+    const page = await openIntegrations(app, chrome)
+    expect(await page.locator('a.index-row').count()).toBe(17)
+    expect(await page.locator('.integrations-body .view .group').count()).toBe(0)
+    await page.close()
+    const hidden = await openIntegrations(app, chrome, '/type/data-gathering')
+    expect(await onIndex(hidden)).toBe(true)
+    await hidden.close()
+    const unknown = await openIntegrations(app, chrome, '/type/nothing')
+    expect(await waitFor(() => unknown.url() === SECTION)).toBe(true)
+    expect(await onIndex(unknown)).toBe(true)
+    await unknown.close()
+    for (const path of ['/type/network-node', '/loading', '/health', '/type/extension', '/type/extension/shortcuts']) {
+      const place = await openIntegrations(app, chrome, path)
+      expect(await backLink(place).isVisible(), path).toBe(true)
+      expect(await onIndex(place), path).toBe(false)
+      await place.close()
+    }
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('goes from the index to a section and back with the keyboard alone, and the keyboard follows the person', async () => {
+  const { app, chrome } = await launch()
+  try {
+    const page = await openIntegrations(app, chrome)
+    await indexRow(page, 'Network nodes').focus()
+    await page.keyboard.press('Tab')
+    expect(await focusedLabel(page)).toBe('Name resolution')
+    await page.keyboard.press('Tab')
+    expect(await focusedLabel(page)).toBe('Loading')
+    expect(await page.evaluate(() => document.activeElement?.matches(':focus-visible'))).toBe(true)
+    // Enter opens the row; the row is gone, so the keyboard is on the link back, which is drawn with a focus ring.
+    await page.keyboard.press('Enter')
+    await backLink(page).waitFor()
+    expect(page.url()).toBe(`${SECTION}/loading`)
+    expect(await focusedLabel(page)).toBe('Back to Integrations')
+    expect(await page.evaluate(() => document.activeElement?.matches(':focus-visible'))).toBe(true)
+    // Enter on the link returns to the index with the keyboard on the row it left.
+    await page.keyboard.press('Enter')
+    expect(await waitFor(async () => await onIndex(page))).toBe(true)
+    expect(page.url()).toBe(SECTION)
+    expect(await focusedLabel(page)).toBe('Loading')
+    // Shift+Tab walks the rows up, and Enter opens the one it stands on.
+    await page.keyboard.press('Shift+Tab')
+    expect(await focusedLabel(page)).toBe('Name resolution')
+    await page.keyboard.press('Enter')
+    await backLink(page).waitFor()
+    expect(page.url()).toBe(`${SECTION}/type/name-resolution`)
+    expect(await page.locator('.type-title').textContent()).toBe('Name resolution')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('carries the amber dot on the one line of Settings and on the Health row while something needs the person, on the index and on every section, and puts it out when nothing does', async () => {
+  const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(NEEDY, CODE)]) } })
+  try {
+    const page = await openIntegrations(app, chrome, '/health')
+    expect(await waitFor(async () => (await page.locator(`.health-card[data-id="${SITE}#mine"]`).count()) === 1)).toBe(true)
+    // Switching off every row that has a card leaves nothing that is not working.
+    for (const id of await page.locator('.health-card').evaluateAll((all) => all.map((each) => (each as HTMLElement).dataset['id'] ?? ''))) {
+      const keys = await page.evaluate(async (wanted) => {
+        const list = await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', { type: 'list' }) as { rows: Array<{ id: string, key: string }> }
+        return list.rows.filter((each) => each.id === wanted).map((each) => each.key)
+      }, id)
+      for (const key of keys) await request(page, { type: 'setState', id, key, state: 'off' })
+    }
+    expect(await waitFor(async () => (await page.locator('.health-ok').count()) === 1)).toBe(true)
+    expect(await sidebarDots(page)).toBe(0)
+    await backLink(page).click()
+    expect(await waitFor(async () => await onIndex(page))).toBe(true)
+    expect(await page.locator('a.index-row .dot').count()).toBe(0)
+    expect(await page.locator('.nav-item.current').getAttribute('aria-label')).toBeNull()
+
+    // An integration Orivon turned off needs the person: the line of Settings and the Health row both say so.
+    await turnOff(app, { [`${SITE}#mine`]: 'It sent addresses away.' })
+    await redraw(page)
+    expect(await waitFor(async () => await sidebarDots(page) === 1)).toBe(true)
+    expect(await page.locator('a.index-row .dot.warn').count()).toBe(1)
+    expect(await indexRow(page, 'Health').locator('.dot.warn').count()).toBe(1)
+    expect(await indexRow(page, 'Health').getAttribute('aria-label')).toBe('Health, something needs your attention')
+    expect(await page.locator('.nav-item.current').getAttribute('aria-label')).toBe('Integrations, something needs your attention')
+    expect(await page.locator('.nav-item.current .dot.warn').getAttribute('title')).toBe('Something needs your attention')
+
+    // The line keeps the dot on every section, and the index's Health row is where it leads.
+    await openFromIndex(page, 'Scores')
+    expect(await sidebarDots(page)).toBe(1)
+    await openPlace(page, 'Health')
+    expect(await sidebarDots(page)).toBe(1)
+    expect(await page.locator('.health-card').count()).toBeGreaterThan(0)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

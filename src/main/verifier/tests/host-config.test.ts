@@ -66,7 +66,7 @@ describe('swarmEndpoints', () => {
 
 describe('buildHostConfig', () => {
   let chunkPlace: { readonly dir: string, readonly salt: string } | undefined
-  const store = { ipnsSequences: () => ({}), partitionSalt: () => 'salt', swarmFeedIndexes: () => ({}), swarmChunks: () => chunkPlace } as unknown as VerifierStore
+  const store = { ipnsSequences: () => ({}), partitionSalt: () => 'salt', swarmFeedIndexes: () => ({}), allNameSchemes: () => ({ 'page.eth': 'ipfs' }), swarmChunks: () => chunkPlace } as unknown as VerifierStore
   const inputs = (ipfsSource: 'node' | 'gateways'): HostConfigInputs => ({
     loadOrder: () => withIpfsSource(DEFAULT_LOAD_ORDER, ipfsSource),
     installedSources: { forHost: () => [], gatherForHost: () => [] },
@@ -102,6 +102,10 @@ describe('buildHostConfig', () => {
     vi.mocked(ethTestSeam).mockReturnValue(seam())
     await buildHostConfig(inputs('node'))
     expect(recordHttpDirectFor, 'a test build asks with its seam').toHaveBeenLastCalledWith(true)
+  })
+
+  it('hands the host the scheme each name was last found under, so its own pages spell a name as the address bar does', async () => {
+    expect((await buildHostConfig(inputs('node'))).nameSchemes).toEqual({ 'page.eth': 'ipfs' })
   })
 
   it('hands the host the namespaces main learned at launch, the same list the resolver rules were composed from', async () => {

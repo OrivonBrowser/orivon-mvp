@@ -490,3 +490,199 @@ describe('the nonce ledger', () => {
     })
   })
 })
+
+describe('the floor read without waiting', () => {
+  it('is the lowest nonce the payments left free, whatever holds or runs are in the way', async () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    expect(ledger.floorOf('k')).toBe(0)
+    ledger.take('k', 6)
+    ledger.hold('k', 7, time.now() + 90_000)
+    const run = ledger.exclusive('k', async (floor) => floor)
+    expect(ledger.floorOf('k')).toBe(7)
+    expect(ledger.floorOf('other')).toBe(0)
+    time.advance(90_000)
+    expect(await run).toBe(7)
+  })
+})
+
+describe('what a signer that does not queue may read of a key', () => {
+  it('lists the holds of a key, lowest nonce first, with the probe each carries, and not the ones that ran out', () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    const probe = async (): Promise<boolean> => false
+    expect(ledger.holdsOf('k')).toEqual([])
+    ledger.hold('k', 9, time.now() + 90_000, { settled: probe })
+    ledger.hold('k', 7, time.now() + 1_000)
+    ledger.hold('other', 3, time.now() + 90_000)
+    expect(ledger.holdsOf('k')).toEqual([{ nonce: 7 }, { nonce: 9, settled: probe }])
+    time.advance(1_000)
+    expect(ledger.holdsOf('k')).toEqual([{ nonce: 9, settled: probe }])
+    ledger.unhold('k', 9)
+    expect(ledger.holdsOf('k')).toEqual([])
+    ledger.hold('k', 9, time.now() + 90_000)
+    expect(ledger.holdsOf('k')).toEqual([{ nonce: 9 }])
+  })
+
+  it('does not hand what a hold that ran out carried to the hold set at its nonce afterwards, though nothing looked at the key in between', () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    const probe = async (): Promise<boolean> => false
+    ledger.hold('k', 7, time.now() + 1_000, { settled: probe, txid: '0xold' })
+    time.advance(1_001)
+    ledger.hold('k', 7, time.now() + 90_000)
+    expect(ledger.holdsOf('k')).toEqual([{ nonce: 7 }])
+    expect(ledger.holdOn('0xold')).toBeUndefined()
+    ledger.hold('k', 7, time.now() + 90_000, { txid: '0xnew' })
+    ledger.hold('k', 7, time.now() + 90_000)
+    expect(ledger.holdOn('0xnew')).toBeDefined()
+  })
+
+  it('gives a hold made again for a nonce the probe it is given and none otherwise, and keeps its transaction and its gap through a renewal', async () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    const probe = async (): Promise<boolean> => false
+    ledger.hold('k', 7, time.now() + 90_000, { settled: probe, txid: '0xsite' })
+    ledger.hold('k', 7, time.now() + 90_000, { txid: '0xpayment' })
+    expect(ledger.holdsOf('k')).toEqual([{ nonce: 7 }])
+    expect(ledger.holdOn('0xpayment')).toBeDefined()
+    expect(ledger.holdOn('0xsite')).toBeUndefined()
+    ledger.hold('k', 7, time.now() + 90_000, { settled: probe })
+    expect(ledger.holdsOf('k')).toEqual([{ nonce: 7, settled: probe }])
+    expect(ledger.holdOn('0xpayment')).toBeDefined()
+    ledger.hold('k', 7, time.now() + 90_000)
+    expect(ledger.holdsOf('k')).toEqual([{ nonce: 7 }])
+  })
+
+  it('tracks a passive hold without making a run wait for it, names a hold a run waits for before it, and counts its nonce as spoken for', async () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    ledger.hold('k', 7, time.now() + 90_000, { txid: '0xsent', passive: true })
+    expect(ledger.heldAt('k', 7)).toBe(true)
+    expect(ledger.holdOn('0xsent')).toEqual({ passive: true })
+    expect(await ledger.exclusive('k', async (floor) => floor)).toBe(0)
+    ledger.take('k', 6)
+    expect(ledger.floorOf('k')).toBe(8)
+    ledger.hold('k', 11, time.now() + 90_000, { txid: '0xwaited' })
+    const holders: Array<string | undefined> = []
+    const waiting = ledger.exclusive('k', async (floor) => floor, undefined, (on, holder) => { if (on) holders.push(holder) })
+    await later(5)
+    expect(holders.filter((holder) => holder !== undefined)).toEqual(['0xwaited'])
+    ledger.unhold('k', 11)
+    expect(await waiting).toBe(8)
+  })
+
+  it('lets a run that waits for a hold go on when that hold becomes passive, and waits again for it when it is made again without', async () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    ledger.hold('k', 7, time.now() + 90_000, { txid: '0xsent' })
+    let began = false
+    const waiting = ledger.exclusive('k', async (floor) => { began = true; return floor })
+    await later(5)
+    expect(began).toBe(false)
+    ledger.hold('k', 7, time.now() + 90_000, { txid: '0xsent', passive: true })
+    await waiting
+    expect(began).toBe(true)
+    ledger.hold('k', 7, time.now() + 90_000, { txid: '0xsent' })
+    let again = false
+    void ledger.exclusive('k', async () => { again = true })
+    await later(5)
+    expect(again).toBe(false)
+  })
+
+  it('ends a passive hold when its probe says a block has it, as the next run that begins asks', async () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    let mined = false
+    ledger.hold('k', 7, time.now() + 90_000, { txid: '0xsent', passive: true, settled: async () => mined })
+    await ledger.exclusive('k', async () => 0)
+    expect(ledger.heldAt('k', 7)).toBe(true)
+    mined = true
+    await ledger.exclusive('k', async () => 0)
+    expect(ledger.heldAt('k', 7)).toBe(false)
+  })
+
+  it('asks the probe of the passive hold at one nonce alone, lets it go when the chain shows it over, and leaves every other hold as it is', async () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    const asked: number[] = []
+    let over = false
+    ledger.hold('k', 7, time.now() + 90_000, { txid: '0xsent', passive: true, settled: async () => { asked.push(7); return over } })
+    ledger.hold('k', 8, time.now() + 90_000, { txid: '0xwaited', settled: async () => { asked.push(8); return true } })
+    ledger.hold('k', 9, time.now() + 90_000, { txid: '0xnoprobe', passive: true })
+    await ledger.askPassive('k', 7)
+    expect(ledger.heldAt('k', 7)).toBe(true)
+    over = true
+    await ledger.askPassive('k', 8)
+    await ledger.askPassive('k', 9)
+    await ledger.askPassive('other', 7)
+    expect(asked).toEqual([7])
+    time.advance(PROBE_EVERY_MS)
+    await ledger.askPassive('k', 7)
+    expect(ledger.heldAt('k', 7)).toBe(false)
+    expect([ledger.heldAt('k', 8), ledger.heldAt('k', 9)]).toEqual([true, true])
+    expect(asked).toEqual([7, 7])
+  })
+
+  it('asks the probe of a passive hold once in the time a payment that waits would, however often the legs behind its nonce step', async () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    let asked = 0
+    ledger.hold('k', 7, time.now() + 3_600_000, { txid: '0xsent', passive: true, settled: async () => { asked += 1; return false } })
+    for (let step = 0; step < 5; step += 1) await ledger.askPassive('k', 7)
+    expect(asked).toBe(1)
+    time.advance(PROBE_EVERY_MS - 1)
+    await ledger.askPassive('k', 7)
+    expect(asked).toBe(1)
+    time.advance(1)
+    await ledger.askPassive('k', 7)
+    expect(asked).toBe(2)
+  })
+
+  it('keeps a passive hold whose probe fails when it is asked at its nonce', async () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    ledger.hold('k', 7, time.now() + 90_000, { txid: '0xsent', passive: true, settled: async () => { throw new Error('down') } })
+    await ledger.askPassive('k', 7)
+    expect(ledger.heldAt('k', 7)).toBe(true)
+  })
+
+  it('says a key is working from the moment its work is let past the queue and the holds until the work ends, and not while it only waits', async () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    ledger.hold('k', 7, time.now() + 90_000)
+    let finish: () => void = () => {}
+    const gate = new Promise<void>((resolve) => { finish = resolve })
+    const run = ledger.exclusive('k', async (floor) => { await gate; return floor })
+    const behind = ledger.exclusive('k', async (floor) => floor)
+    await later(5)
+    expect(ledger.working('k')).toBe(false)
+    ledger.unhold('k', 7)
+    await later(5)
+    expect(ledger.working('k')).toBe(true)
+    expect(ledger.working('other')).toBe(false)
+    finish()
+    await run
+    await behind
+    expect(ledger.working('k')).toBe(false)
+  })
+
+  it('says a key is no longer working when its work threw, and when a run behind it gave up while it worked', async () => {
+    const time = fakeTime(5)
+    const ledger = createNonceLedger(time.now, time.after)
+    await expect(ledger.exclusive('k', async () => { throw new Error('declined') })).rejects.toThrow('declined')
+    expect(ledger.working('k')).toBe(false)
+    let finish: () => void = () => {}
+    const gate = new Promise<void>((resolve) => { finish = resolve })
+    const run = ledger.exclusive('k', async () => { await gate })
+    await later(5)
+    const gone = new AbortController()
+    const behind = ledger.exclusive('k', async () => 0, gone.signal)
+    gone.abort()
+    await expect(behind).rejects.toThrow()
+    expect(ledger.working('k')).toBe(true)
+    finish()
+    await run
+    expect(ledger.working('k')).toBe(false)
+  })
+})

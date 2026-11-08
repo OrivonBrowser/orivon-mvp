@@ -42,13 +42,20 @@ function attemptOf (provider: string, error: unknown): Attempt {
   return { provider, failure: 'unavailable', message: error instanceof Error ? error.message : String(error), sourceFault: false }
 }
 
-function exhausted (what: string, attempts: readonly Attempt[], installed?: InstalledRows): ResolutionError {
+function exhausted (what: string, attempts: readonly Attempt[], installed?: InstalledRows, said?: string): ResolutionError {
   const reasons = attempts.map((a) => `${rowNameOf(a.provider, installed)}: ${a.message}`).join('; ')
   const failure = mostSpecificFailure(attempts.map((a) => a.failure))
   // The offer survives only while nothing worse than "could not get it" was found: a lie or a missing name is not cured by asking a gateway. A source fault is kept only when every unverifiable attempt was one.
   if (failure === 'unavailable' && attempts.some((a) => a.offersGateways === true)) return new GatewaysOffered(`${what} (${reasons})`)
   const sourceFault = failure === 'unverifiable' && attempts.filter((a) => a.failure === 'unverifiable').every((a) => a.sourceFault)
-  return new ResolutionError(failure, `${what} (${reasons})`, sourceFault)
+  return new ResolutionError(failure, `${what} (${reasons})`, sourceFault, failure === 'not-found' ? said : undefined)
+}
+
+const WORDS_OF_LIST = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' })
+
+/** What the page of a name with nothing to open says: who looked, by the name a person knows them by, and that none had a usable answer. */
+function nothingFoundWords (name: string, resolvers: readonly string[]): string | undefined {
+  return resolvers.length === 0 ? undefined : `No record was found for ${name}: ${WORDS_OF_LIST.format(resolvers)} gave no usable answer.`
 }
 
 /** A web server's files are checked against the DDOC record of the name, so its row is handed that record with the one it loads; so is a source that says it checks files that way. */
@@ -215,9 +222,13 @@ export class ProtocolRegistry {
   async resolve (host: string, signal?: AbortSignal, progress?: LoadProgress): Promise<ResolvedName> {
     const served = this.addresses.servedName(host)
     const candidates = served === undefined ? [] : this.resolversFor(served.namespace)
-    if (served === undefined || candidates.length === 0) throw new ResolutionError('not-found', `no resolver handles ${host}`)
+    if (served === undefined || candidates.length === 0) {
+      const said = served?.namespace.startsWith('.') === true ? `No name resolver is on for ${served.namespace} names, so ${served.name} cannot be looked up.` : undefined
+      throw new ResolutionError('not-found', `no resolver handles ${host}`, false, said)
+    }
     const label = served.namespace.endsWith(':') ? 'Reading the address' : `Finding where ${served.name} points`
     const attempts: Attempt[] = []
+    const foundNothing: string[] = []
     for (const resolver of candidates) {
       const step = openStep(progress, { stage: 'name', by: titleOf(resolver), label })
       try {
@@ -228,14 +239,16 @@ export class ProtocolRegistry {
           return answered
         }
         attempts.push({ provider: resolver.id, failure: 'not-found', message: 'no usable record', sourceFault: false })
+        foundNothing.push(titleOf(resolver))
         step?.failed('no usable record')
       } catch (error) {
         const attempt = attemptOf(resolver.id, error)
         attempts.push(attempt)
+        if (attempt.failure === 'not-found') foundNothing.push(titleOf(resolver))
         step?.failed(attempt.message)
       }
     }
-    throw exhausted(`${served.name} could not be resolved`, attempts)
+    throw exhausted(`${served.name} could not be resolved`, attempts, undefined, nothingFoundWords(served.name, foundNothing))
   }
 
   /**

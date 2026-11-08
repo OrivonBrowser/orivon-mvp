@@ -8,6 +8,7 @@ import { ENS } from '../../../ens/descriptor.js'
 import { SITE_TTL_MS, Sites, STALE_SERVE_MS } from '../sites.js'
 import { JUST_OVER_MS } from '../page-load-steps.js'
 import type { TunnelOfTable } from '../sites.js'
+import { TunnelLatch } from '../../tunnel-latch.js'
 import type { TunnelWatch } from '../../tunnel-latch.js'
 
 const P = 'https://top.example'
@@ -18,14 +19,14 @@ const site: MountedSite = { gatherer: 'stub', root: { kind: 'ipfs', cid: CID_A }
 interface Made { readonly host: string, readonly partition: string, readonly progress: LoadProgress, readonly stepsAtClaim: readonly string[] }
 
 /** A table whose loads are recorded in a `LoadProgress`, and a note of each one a page load claimed (the loads told to main). The name resolves through one resolver and one source until told otherwise. */
-function table (tunnel?: TunnelOfTable): { sites: Sites, made: Made[], control: { resolve: () => Promise<NameRecord[]> }, clock: { now: number } } {
+function table (tunnel?: TunnelOfTable, mountsPerPartition?: number): { sites: Sites, made: Made[], control: { resolve: (name: string) => Promise<NameRecord[]> }, clock: { now: number } } {
   const made: Made[] = []
-  const control = { resolve: async (): Promise<NameRecord[]> => [record] }
+  const control = { resolve: async (_name: string): Promise<NameRecord[]> => [record] }
   const clock = { now: 0 }
-  const resolver: NameResolver = { id: 'stub', title: 'ENS', namespaces: ['.eth'], resolve: async () => await control.resolve() }
+  const resolver: NameResolver = { id: 'stub', title: 'ENS', namespaces: ['.eth'], resolve: async (name) => await control.resolve(name) }
   const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => site }
   const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [{ row: 'ipfs-node', gatherer }] })])
-  const sites = new Sites(registry, () => clock.now, undefined, undefined, undefined, undefined, undefined, undefined, (progress, host, partition) => {
+  const sites = new Sites(registry, () => clock.now, undefined, undefined, undefined, undefined, undefined, mountsPerPartition, (progress, host, partition) => {
     made.push({ host, partition, progress, stepsAtClaim: progress.snapshot().steps.map((step) => step.stage) })
   }, tunnel)
   return { sites, made, control, clock }
@@ -280,12 +281,12 @@ describe('Sites: the steps of a load', () => {
   })
 })
 
-/** A tunnel's latch the test drives, which counts the watchers a load leaves. */
+/** A tunnel's latch the test drives, which counts the watchers a load leaves and tells every watcher of each request: which load a request is for is `TunnelLatch`'s, tested apart. */
 function fakeLatch (answered = false) {
   const watchers = new Set<TunnelWatch>()
   let done = answered
   return {
-    latch: { hasAnswered: () => done, watch: (watch: TunnelWatch) => { watchers.add(watch); return () => { watchers.delete(watch) } } },
+    latch: { hasAnswered: () => done, watch: (_load: object, watch: TunnelWatch) => { watchers.add(watch); return () => { watchers.delete(watch) } } },
     ask: () => { if (!done) [...watchers].forEach((watch) => { watch.asked() }) },
     answer: () => { if (!done) { done = true; [...watchers].forEach((watch) => { watch.answered() }) } },
     waiting: () => watchers.size
@@ -418,5 +419,118 @@ describe('Sites: the wait for a tunnel that has answered nothing yet', () => {
     await cold.sites.get('b.eth', undefined, false, true)
     expect(cold.made).toHaveLength(0)
     expect(tunnel.waiting()).toBe(0)
+  })
+})
+
+describe('Sites: a cold tunnel is waited on by the load whose request goes through it', () => {
+  /** A table on a real latch, and a request through the tunnel that is answered once `open` is called. */
+  function onOneTunnel (mountsPerPartition?: number) {
+    const latch = new TunnelLatch()
+    let open!: () => void
+    const opened = new Promise<void>((resolve) => { open = resolve })
+    const request = latch.watching(async () => { await opened; return new Response('ok') })
+    return { latch, open, request, ...table({ name: 'Nym', latch }, mountsPerPartition) }
+  }
+  /** A resolver answer the test lets through when it likes. */
+  function held () {
+    let release!: () => void
+    const wait = new Promise<void>((resolve) => { release = resolve })
+    return { wait, release }
+  }
+  const loadOf = (made: readonly Made[], host: string): Made | undefined => made.find((found) => found.host === host)
+  const stagesOfHost = (made: readonly Made[], host: string): string[] | undefined => stagesOf(loadOf(made, host)?.progress)
+
+  it('lists the step on the load that sends the request and on no other load of the table', async () => {
+    const { sites, made, control, request, open } = onOneTunnel()
+    const other = held()
+    const send = held()
+    control.resolve = async (name) => {
+      if (name === 'a.eth') {
+        await send.wait
+        await request('https://gateway.example/a')
+      } else await other.wait
+      return [record]
+    }
+    const a = sites.get('a.eth', P, false, true)
+    const b = sites.get('b.eth', P, false, true)
+    await turn()
+    send.release()
+    await turn()
+    expect(stagesOfHost(made, 'a.eth')).toEqual(['route', 'name'])
+    expect(stagesOfHost(made, 'b.eth')).toEqual(['name'])
+    open()
+    await turn()
+    expect(loadOf(made, 'a.eth')?.progress.snapshot().steps[0]).toMatchObject({ stage: 'route', state: 'done', detail: 'connected' })
+    expect(stagesOfHost(made, 'b.eth')).toEqual(['name'])
+    other.release()
+    await Promise.all([a, b])
+    expect(stagesOfHost(made, 'a.eth')).toEqual(['route', 'name', 'content'])
+    expect(stagesOfHost(made, 'b.eth')).toEqual(['name', 'content'])
+  })
+
+  it('lists it on no load for a request that no load sent', async () => {
+    const { sites, made, control, request, latch, open } = onOneTunnel()
+    const waiting = held()
+    control.resolve = async () => { await waiting.wait; return [record] }
+    const loading = sites.get('a.eth', P, false, true)
+    await turn()
+    void request('https://gateway.example/shared-refresh')
+    await turn()
+    expect(stagesOfHost(made, 'a.eth')).toEqual(['name'])
+    expect(latch.watchers()).toBe(1)
+    open()
+    waiting.release()
+    await loading
+    expect(stagesOfHost(made, 'a.eth')).toEqual(['name', 'content'])
+  })
+
+  it('ends the step at the first answer or with its load, and leaves no watcher', async () => {
+    const { sites, made, control, request, latch } = onOneTunnel()
+    control.resolve = async () => { void request('https://gateway.example/a'); return [record] }
+    await sites.get('a.eth', P, false, true)
+    expect(loadOf(made, 'a.eth')?.progress.snapshot().steps[0]).toMatchObject({ stage: 'route', state: 'running' })
+    expect(latch.watchers()).toBe(1)
+    loadOf(made, 'a.eth')?.progress.end('loaded')
+    expect(loadOf(made, 'a.eth')?.progress.snapshot().steps[0]).toMatchObject({ stage: 'route', state: 'skipped' })
+    expect(latch.watchers()).toBe(0)
+  })
+
+  it('tells nothing of a request a timer sends after the load that started the timer ended', async () => {
+    const { sites, made, control, request, latch, open } = onOneTunnel()
+    const waiting = held()
+    control.resolve = async (name) => {
+      if (name === 'a.eth') setTimeout(() => { void request('https://gateway.example/late') }, 20)
+      else await waiting.wait
+      return [record]
+    }
+    await sites.get('a.eth', P, false, true)
+    loadOf(made, 'a.eth')?.progress.end('loaded')
+    const later = sites.get('b.eth', P, false, true)
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(stagesOfHost(made, 'b.eth')).toEqual(['name'])
+    expect(latch.watchers()).toBe(1)
+    open()
+    waiting.release()
+    await later
+  })
+
+  it('attributes the request of a mount that waited for a slot to its own load', async () => {
+    const { sites, made, control, request, open } = onOneTunnel(1)
+    const first = held()
+    control.resolve = async (name) => {
+      if (name === 'a.eth') await first.wait
+      else void request('https://gateway.example/b')
+      return [record]
+    }
+    const a = sites.get('a.eth', P, false, true)
+    const b = sites.get('b.eth', P, false, true)
+    await turn()
+    expect(stagesOfHost(made, 'b.eth')).toEqual([])
+    first.release()
+    await a
+    loadOf(made, 'a.eth')?.progress.end('loaded')
+    await b
+    expect(stagesOfHost(made, 'b.eth')).toEqual(['route', 'name', 'content'])
+    open()
   })
 })

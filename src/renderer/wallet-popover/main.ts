@@ -18,6 +18,7 @@ interface OrivonWallet {
   back: () => Promise<PopoverView | null>
   askAgain: (payment: string) => Promise<PopoverView | null>
   dismiss: (payment: string) => Promise<PopoverView | null>
+  letGo: (payment: string) => Promise<PopoverView | null>
   setAside: (payment: string) => Promise<PopoverView | null>
   armDismiss: (payment: string) => Promise<PopoverView | null>
   close: () => void
@@ -40,12 +41,22 @@ const page = must(document.querySelector<HTMLElement>('#page'), '#page missing')
 
 closeOnEscape(document, () => { wallet.close() })
 
-/** Measured from where the content ends, not from any element's own height: `.page` fills the popover, so its own height can grow but never shrink. `.page` is what scrolls, so its scroll offset is added back: a focus that scrolled the page to a button below the fold would otherwise measure the viewport it is already in. */
+/**
+ * Measured from where the content ends, not from any element's own height: `.page` fills the popover, so its own height can grow but never shrink. It is measured at its natural height, where it has nothing to scroll: cut short by the popover it keeps a scroll bar that narrows its text, so a warning wraps onto a line the popover no longer needs once it is as tall as the page, and the blocks a focus scrolled past lie above the viewport. The scroll offset goes back after, for a page taller than the room it is given.
+ */
 function reportContentHeight (): void {
+  const scrolled = page.scrollTop
+  page.style.height = 'auto'
   let bottom = 0
   for (const child of page.children) bottom = Math.max(bottom, child.getBoundingClientRect().bottom)
-  wallet.reportHeight(Math.ceil(bottom + page.scrollTop + parseFloat(getComputedStyle(page).paddingBottom)))
+  const padding = parseFloat(getComputedStyle(page).paddingBottom)
+  page.style.height = ''
+  page.scrollTop = scrolled
+  wallet.reportHeight(Math.ceil(bottom + padding))
 }
+
+// A page that kept its scroll bar while the popover was too short keeps it at the new height, as long as the narrower text still overflows: measuring again, from a page that has none, is what lets it go.
+new ResizeObserver(() => { if (page.childElementCount > 0) reportContentHeight() }).observe(page)
 
 function show (view: PopoverView): void {
   const kept = document.activeElement instanceof HTMLElement ? document.activeElement.dataset['key'] : undefined
@@ -64,6 +75,7 @@ function show (view: PopoverView): void {
     backToWallet: () => { void wallet.back().then(showIf) },
     askAgain: (payment) => { void wallet.askAgain(payment).then(showIf) },
     dismiss: (payment) => { void wallet.dismiss(payment).then(showIf) },
+    letGo: (payment) => { void wallet.letGo(payment).then(showIf) },
     setAside: (payment) => { void wallet.setAside(payment).then(showIf) },
     armDismiss: (payment) => { void wallet.armDismiss(payment).then(showIf) }
   }))

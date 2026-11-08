@@ -5,6 +5,7 @@
 import { spellHidden, TORN_SPELLING } from '../../../standards/decoders/hidden-characters.js'
 import { readIntegrationMark } from '../../../trust/integration-mark.js'
 import { readLook } from '../../../trust/provider-look.js'
+import { providerLine } from '../../../trust/provider-name.js'
 import type { RiskLevel } from '../../consent/risk-scale.js'
 import { doublePressNote, type QuestionBadge, type QuestionChoice, type QuestionOption } from './question-rows.js'
 
@@ -177,13 +178,17 @@ export function cleanText (text: string, max: number): string {
   return cut(strip(text), max)
 }
 
+/** Every break that starts a new line when a page's text is drawn: CR LF, CR, next line and the line and paragraph separators. */
+const LINE_ENDS = /\r\n?|[\u0085\u2028\u2029]/gu
+
 /**
  * The text of a page's own `alert()`, `confirm()` or `prompt()`: the page's words (`pageWords`), capped in length and in lines so a page cannot push
- * the buttons off the panel. It is not a record of a decision, and a joiner or a selector is part of how ordinary words are written, so nothing is
- * spelled here; the text the browser writes about a grant, an install, a link or a payment is spelled by `cleanText`.
+ * the buttons off the panel; every line end is read as a line feed first, so a separator the panel draws as a break counts as one. It is not a record
+ * of a decision, and a joiner or a selector is part of how ordinary words are written, so nothing is spelled here; the text the browser writes about
+ * a grant, an install, a link or a payment is spelled by `cleanText`.
  */
 export function sanitizePageText (text: string, maxLength = MAX_PAGE_MESSAGE, maxLines = MAX_PAGE_LINES): string {
-  const lines = pageWords(text).split('\n')
+  const lines = pageWords(text.replace(LINE_ENDS, '\n')).split('\n')
   const kept = lines.length > maxLines ? [...lines.slice(0, maxLines - 1), '...'] : lines
   const joined = kept.join('\n')
   const chars = [...joined]
@@ -248,14 +253,36 @@ function cleanOptions (options: readonly QuestionOption[]): readonly QuestionOpt
   return kept.map(({ marked: _marked, ...option }, index) => index === picked ? { ...option, selected: true } : option)
 }
 
+type Fields = Readonly<Record<string, unknown>>
+
+const isFields = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** A provider's name as the badge draws it: `providerLine`, cut within MAX_PROVIDER. */
+const badgeName = (name: string): string => providerLine(name, MAX_PROVIDER)
+
+/**
+ * An integration asker's mark with the name of its provider, and of the provider of its look, written as the badge draws them. The mark's own reader
+ * refuses a name that holds a character that draws as blank, and a refused mark leaves the person no level at all; spelled, the name is plain text,
+ * the level stays, and the look still names the same provider as the mark.
+ */
+function markWithDrawnNames (mark: unknown): unknown {
+  if (!isFields(mark)) return mark
+  const look = mark['look']
+  return {
+    ...mark,
+    ...(typeof mark['by'] === 'string' ? { by: badgeName(mark['by']) } : {}),
+    ...(isFields(look) && typeof look['by'] === 'string' ? { look: { ...look, by: badgeName(look['by']) } } : {})
+  }
+}
+
 /** A score badge main computed: a level from 1 to 4 or none (`Not rated`), the provider's name when one judged and how it draws its verdict, read again here. For an integration asker the mark stands for all three. Anything else is no badge. */
 function cleanBadge (badge: QuestionBadge): QuestionBadge | undefined {
   if (badge.integration !== undefined) {
-    const integration = readIntegrationMark(badge.integration)
+    const integration = readIntegrationMark(markWithDrawnNames(badge.integration))
     return integration === undefined ? undefined : { level: integration.level, ...(integration.by === undefined ? {} : { by: integration.by }), integration }
   }
   if (badge.level !== null && !LEVELS.includes(badge.level)) return undefined
-  const by = badge.by === undefined ? '' : cleanText(badge.by, MAX_PROVIDER).trim()
+  const by = badge.by === undefined ? '' : badgeName(badge.by)
   const look = badge.level === null ? undefined : readLook(badge.look)
   return { level: badge.level, ...(by === '' || badge.level === null ? {} : { by }), ...(look === undefined ? {} : { look }) }
 }

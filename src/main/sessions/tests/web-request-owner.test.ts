@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Session, WebRequestFilter } from 'electron'
-import { RUN_LAST, webRequestOwnerFor } from '../web-request-owner.js'
+import { reserveWebRequest, RUN_LAST, webRequestOwnerFor } from '../web-request-owner.js'
 
 type Listener<D, R> = (details: D, callback: (result: R) => void) => void
 
@@ -238,5 +238,44 @@ describe('webRequestOwnerFor', () => {
 
     handleA.remove()
     expect(webRequest.onBeforeRequest).toHaveBeenLastCalledWith(FILTER_B, expect.any(Function))
+  })
+})
+
+describe('a session whose webRequest one module drives directly', () => {
+  it('keeps the handlers registered on its owner but never calls Electron for it again, so a guard added or taken away later cannot replace that module\'s listener', () => {
+    const { session, webRequest } = fakeSession()
+    const owner = webRequestOwnerFor(session)
+    const before = owner.onBeforeRequest(1, FILTER_A, () => true, () => ({}))
+    expect(webRequest.onBeforeRequest).toHaveBeenCalledTimes(1)
+
+    reserveWebRequest(session, ['onBeforeRequest', 'onBeforeSendHeaders', 'onHeadersReceived'])
+    const later = owner.onBeforeRequest(2, FILTER_B, () => true, () => ({}))
+    owner.onBeforeSendHeaders(1, FILTER_A, () => true, (_d, current) => current)
+    owner.onHeadersReceived(1, FILTER_A, () => true, (_d, current) => current)
+    before.remove()
+    later.remove()
+    expect(webRequest.onBeforeRequest).toHaveBeenCalledTimes(1)
+    expect(webRequest.onBeforeSendHeaders).not.toHaveBeenCalled()
+    expect(webRequest.onHeadersReceived).not.toHaveBeenCalled()
+  })
+
+  it('leaves an event the module did not reserve to its owner, so a handler added for it is applied', () => {
+    const { session, webRequest } = fakeSession()
+    reserveWebRequest(session, ['onBeforeRequest'])
+    const owner = webRequestOwnerFor(session)
+    owner.onBeforeRequest(1, FILTER_A, () => true, () => ({}))
+    owner.onBeforeSendHeaders(1, FILTER_A, () => true, (_d, current) => current)
+    owner.onHeadersReceived(1, FILTER_A, () => true, (_d, current) => current)
+    expect(webRequest.onBeforeRequest).not.toHaveBeenCalled()
+    expect(webRequest.onBeforeSendHeaders).toHaveBeenCalledTimes(1)
+    expect(webRequest.onHeadersReceived).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves every other session to its owner', () => {
+    const reserved = fakeSession()
+    const other = fakeSession()
+    reserveWebRequest(reserved.session, ['onBeforeRequest'])
+    webRequestOwnerFor(other.session).onBeforeRequest(1, FILTER_A, () => true, () => ({}))
+    expect(other.webRequest.onBeforeRequest).toHaveBeenCalledTimes(1)
   })
 })

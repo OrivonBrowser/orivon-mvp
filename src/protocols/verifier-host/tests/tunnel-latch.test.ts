@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { TunnelLatch } from '../tunnel-latch.js'
+import { TunnelLatch, inLoad } from '../tunnel-latch.js'
 import type { WebFetch } from '../egress.js'
 
 const answering: WebFetch = async () => new Response('ok')
 const refusing: WebFetch = async () => { throw new Error('the tunnel is down') }
+const tick = async (ms = 0): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, ms)) }
 
-/** Everything a watcher is told, in order. */
-function watched (latch: TunnelLatch): { told: string[], stop: () => void } {
+/** Everything a watcher of `load` is told, in order. */
+function watched (latch: TunnelLatch, load: object): { told: string[], stop: () => void } {
   const told: string[] = []
-  const stop = latch.watch({ asked: () => { told.push('asked') }, answered: () => { told.push('answered') } })
+  const stop = latch.watch(load, { asked: () => { told.push('asked') }, answered: () => { told.push('answered') } })
   return { told, stop }
 }
 
@@ -20,32 +21,64 @@ describe('TunnelLatch', () => {
     expect(latch.hasAnswered()).toBe(true)
   })
 
-  it('tells a watcher of each request while none was answered, and once of the first answer', async () => {
+  it('tells a watcher of each request of its load while none was answered, and once of the first answer', async () => {
     const latch = new TunnelLatch()
-    const { told } = watched(latch)
+    const load = {}
+    const { told } = watched(latch, load)
     const fetch = latch.watching(answering)
-    await fetch('https://a.example/1')
-    await fetch('https://a.example/2')
+    await inLoad(load, async () => { await fetch('https://a.example/1'); await fetch('https://a.example/2') })
     expect(told).toEqual(['asked', 'answered'])
+  })
+
+  it('tells only the watcher of the load a request is for, and every watcher of the first answer', async () => {
+    const latch = new TunnelLatch()
+    const mine = {}
+    const theirs = {}
+    const first = watched(latch, mine)
+    const second = watched(latch, theirs)
+    await inLoad(mine, async () => await latch.watching(answering)('https://a.example/1'))
+    expect(first.told).toEqual(['asked', 'answered'])
+    expect(second.told).toEqual(['answered'])
+  })
+
+  it('tells no watcher of a request that is no load\'s, and still counts its answer', async () => {
+    const latch = new TunnelLatch()
+    const { told } = watched(latch, {})
+    await latch.watching(answering)('https://a.example/1')
+    expect(told).toEqual(['answered'])
+    expect(latch.hasAnswered()).toBe(true)
+  })
+
+  it('tells nobody of a request sent for no load, whatever load surrounds the call', async () => {
+    const latch = new TunnelLatch()
+    const { told } = watched(latch, {})
+    await inLoad(undefined, async () => await latch.watching(refusing)('https://a.example/1').catch(() => {}))
+    expect(told).toEqual([])
   })
 
   it('does not count a request that failed as an answer', async () => {
     const latch = new TunnelLatch()
-    const { told } = watched(latch)
+    const load = {}
+    const { told } = watched(latch, load)
     const fetch = latch.watching(refusing)
-    await expect(fetch('https://a.example/1')).rejects.toThrow('the tunnel is down')
-    await expect(fetch('https://a.example/2')).rejects.toThrow('the tunnel is down')
+    await inLoad(load, async () => {
+      await expect(fetch('https://a.example/1')).rejects.toThrow('the tunnel is down')
+      await expect(fetch('https://a.example/2')).rejects.toThrow('the tunnel is down')
+    })
     expect(latch.hasAnswered()).toBe(false)
     expect(told).toEqual(['asked', 'asked'])
   })
 
   it('counts a request to this computer as neither asked nor answered, since no tunnel carries it', async () => {
     const latch = new TunnelLatch()
-    const { told } = watched(latch)
+    const load = {}
+    const { told } = watched(latch, load)
     const fetch = latch.watching(answering)
-    await fetch('http://127.0.0.1:5001/api/v0/block/get')
-    await fetch('http://localhost:5001/x')
-    await fetch('http://[::1]:5001/x')
+    await inLoad(load, async () => {
+      await fetch('http://127.0.0.1:5001/api/v0/block/get')
+      await fetch('http://localhost:5001/x')
+      await fetch('http://[::1]:5001/x')
+    })
     expect(latch.hasAnswered()).toBe(false)
     expect(told).toEqual([])
   })
@@ -62,27 +95,67 @@ describe('TunnelLatch', () => {
 
   it('stops telling a watcher that stopped watching, and holds no watcher after', async () => {
     const latch = new TunnelLatch()
-    const { told, stop } = watched(latch)
+    const load = {}
+    const { told, stop } = watched(latch, load)
     stop()
-    await latch.watching(answering)('https://a.example/1')
+    await inLoad(load, async () => await latch.watching(answering)('https://a.example/1'))
     expect(told).toEqual([])
     expect(latch.watchers()).toBe(0)
   })
 
   it('is not stopped by a watcher that throws', async () => {
     const latch = new TunnelLatch()
-    latch.watch({ asked: () => { throw new Error('a watcher\'s bug') }, answered: () => { throw new Error('a watcher\'s bug') } })
-    const { told } = watched(latch)
-    await latch.watching(answering)('https://a.example/1')
+    const load = {}
+    latch.watch(load, { asked: () => { throw new Error('a watcher\'s bug') }, answered: () => { throw new Error('a watcher\'s bug') } })
+    const { told } = watched(latch, load)
+    await inLoad(load, async () => await latch.watching(answering)('https://a.example/1'))
     expect(told).toEqual(['asked', 'answered'])
   })
 
   it('tells nobody of requests once answered', async () => {
     const latch = new TunnelLatch()
+    const load = {}
     const fetch = latch.watching(answering)
     await fetch('https://a.example/1')
-    const { told } = watched(latch)
-    await fetch('https://a.example/2')
+    const { told } = watched(latch, load)
+    await inLoad(load, async () => await fetch('https://a.example/2'))
     expect(told).toEqual([])
+  })
+
+  it('tells a load of a request its work sends after waiting, and tells nothing of one a timer started in it sends once the watch was let go of', async () => {
+    const latch = new TunnelLatch()
+    const load = {}
+    const { told, stop } = watched(latch, load)
+    const fetch = latch.watching(refusing)
+    inLoad(load, () => {
+      setTimeout(() => { void fetch('https://a.example/late').catch(() => {}) }, 10)
+      void tick(1).then(async () => await fetch('https://a.example/soon').catch(() => {}))
+    })
+    await tick(5)
+    expect(told).toEqual(['asked'])
+    stop()
+    await tick(20)
+    expect(told).toEqual(['asked'])
+  })
+
+  it('tells a later load nothing of a request a timer sent that an earlier load started', async () => {
+    const latch = new TunnelLatch()
+    const fetch = latch.watching(refusing)
+    inLoad({}, () => { setTimeout(() => { void fetch('https://a.example/late').catch(() => {}) }, 10) })
+    const { told } = watched(latch, {})
+    await tick(30)
+    expect(told).toEqual([])
+  })
+
+  it('keeps the watches of one load apart from another\'s when they run at once', async () => {
+    const latch = new TunnelLatch()
+    const first = {}
+    const second = {}
+    const one = watched(latch, first)
+    const two = watched(latch, second)
+    const slow = latch.watching(async () => { await tick(5); return new Response('ok') })
+    await Promise.all([inLoad(first, async () => await slow('https://a.example/1')), inLoad(second, async () => { await tick(1); return await latch.watching(refusing)('https://a.example/2').catch(() => {}) })])
+    expect(one.told).toEqual(['asked', 'answered'])
+    expect(two.told).toEqual(['asked', 'answered'])
   })
 })

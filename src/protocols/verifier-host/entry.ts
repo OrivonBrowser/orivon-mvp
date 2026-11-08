@@ -94,6 +94,10 @@ function main (): void {
       host?.then((running) => { running.ipfsLookup(message.allowed) }, () => {})
       return
     }
+    if (message.type === 'name-schemes') {
+      host?.then((running) => { running.nameSchemes(message.schemes) }, () => {})
+      return
+    }
     if (message.type === 'load-order') {
       host?.then((running) => { running.loadOrder(message.order) }, () => {})
       return

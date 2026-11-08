@@ -1,23 +1,28 @@
 // The Integrations UI, drawn into the body of Settings' Integrations section: a heading with 'Add from a site...', and the view
-// the address names (router.ts). The types it lists are places of the section, so Settings' sidebar draws them under the
-// section's name (`Host.places`). Every address is a place in Settings (`orivon://settings/integrations/type/network-node`), so
-// the address bar says where the person is and a link goes straight to it. The registry is fetched once and drawn into the view
-// and the sidebar together; a change main announces fetches it again, except while a row is being dragged, when the redraw waits
-// for the drop.
+// the address names (router.ts): the index of the section's places, or one of them with a link back to the index above it.
+// Every address is a place in Settings (`orivon://settings/integrations/type/network-node`), so the address bar says where the
+// person is and a link goes straight to it. The registry is fetched once and drawn into the view, and tells Settings whether its
+// line for the section carries the amber dot; a change main announces fetches it again, except while a row is being dragged, when
+// the redraw waits for the drop.
 import { h, replaceChildren } from '../shared/dom.js'
+import { chevronLeftIcon } from '../shared/icons.js'
 import { redrawKeepingFocus } from '../shared/keep-focus.js'
-import { placeLinks } from './places.js'
-import { infoFor, PAGE_VIEWS, SIDEBAR, viewFor } from './registry.js'
+import { rowFor } from './index-model.js'
+import { needsAttention } from './model.js'
+import { infoFor, INDEX, PAGE_VIEWS, viewFor } from './registry.js'
 import { RedrawGate } from './redraw-gate.js'
 import { pathFor, placeFor } from './router.js'
 import type { Place } from './router.js'
-import { addressOfRest, restOfAddress } from './section-path.js'
+import { addressOfRest, restOfAddress, SECTION_PATH } from './section-path.js'
 import { PageState } from './state.js'
 import type { Host, PageContext, TypeInfo } from './types.js'
 import { addFromSite } from './views/add-from-site.js'
+import { indexKey } from './views/index-view.js'
 import { disarm, onArmChange } from './views/two-press.js'
 
 export const SUBTITLE = 'What your browser uses for each job. Sites ask for these; you choose who answers.'
+/** The key under which a redraw gives the keyboard back to the link above a section's title. */
+const BACK_KEY = 'index-back'
 const PRIVATE_WORDS = 'Integrations are added, removed and allowed in a normal window.'
 
 /** Draws the UI into `root` and returns what undoes it. */
@@ -29,6 +34,9 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
   const banner = h('div', { className: 'banner info', role: 'status', textContent: PRIVATE_WORDS, hidden: true })
   /** Over every view but Health, which says the same in its first card: the words are main's, with the file and the way out. */
   const blocked = h('div', { className: 'banner error blocked', role: 'alert', hidden: true })
+  /** Over every view but the index: the way back to it. */
+  const crumb = h('nav', { className: 'crumb', hidden: true })
+  crumb.setAttribute('aria-label', 'Back')
   const content = h('div', { className: 'view' })
   const live = h('p', { className: 'visually-hidden', role: 'status' })
   live.setAttribute('aria-live', 'polite')
@@ -46,11 +54,35 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
     return [url.pathname, url.search]
   }
 
-  /** The place to draw: the first type for an address that names none, or a type this UI hides. */
+  /** The place to draw: the index for an address that names a type this UI hides. */
   function drawnPlace (): Place {
-    if (place.view !== 'type') return place
-    const info = infoFor(place.type)
-    return { view: 'type', type: (info ?? (infoFor(null) as TypeInfo)).type, ...(place.extension === undefined ? {} : { extension: place.extension }) }
+    return place.view === 'type' && infoFor(place.type) === undefined ? { view: 'index' } : place
+  }
+
+  function backLink (): HTMLElement {
+    const link = h('a', {
+      className: 'link-btn back-link',
+      href: SECTION_PATH,
+      onclick: (event: MouseEvent) => { event.preventDefault(); navigate(SECTION_PATH) }
+    }, chevronLeftIcon(), 'Integrations')
+    link.setAttribute('aria-label', 'Back to Integrations')
+    link.dataset['focus'] = BACK_KEY
+    return link
+  }
+
+  /**
+   * The keyboard stays with the person across a move between the index and a section: a row they opened is gone, so it goes to
+   * the link back, and the link they used is gone, so it goes to the row of the section they left. A move that did not take
+   * the keyboard from this page leaves it where it is.
+   */
+  function settleFocus (before: Place, hadFocus: boolean): void {
+    if (!hadFocus || root.contains(document.activeElement)) return
+    const now = drawnPlace()
+    if (before.view === 'index' && now.view !== 'index') root.querySelector<HTMLElement>(`[data-focus="${BACK_KEY}"]`)?.focus()
+    else if (before.view !== 'index' && now.view === 'index') {
+      const id = rowFor(INDEX, before)
+      if (id !== null) root.querySelector<HTMLElement>(`[data-focus="${CSS.escape(indexKey(id))}"]`)?.focus()
+    }
   }
 
   function context (keepRows: boolean): PageContext {
@@ -83,7 +115,9 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
     const ctx = context(!rebuildRows)
     rebuildRows = false
     const current = drawnPlace()
-    host.places(placeLinks(SIDEBAR, current, state.snapshot))
+    host.attention(needsAttention(state.snapshot))
+    replaceChildren(crumb, current.view === 'index' ? null : backLink())
+    crumb.hidden = current.view === 'index'
     banner.hidden = !state.isPrivate
     blocked.hidden = state.snapshot.blocked === undefined || current.view === 'health'
     blocked.textContent = state.snapshot.blocked ?? ''
@@ -123,12 +157,15 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
   function navigate (path: string): void {
     const rest = restOfAddress(path)
     if (rest === null) return
+    const before = drawnPlace()
+    const hadFocus = root.contains(document.activeElement)
     host.go(rest)
     place = placeNow()
     notice.hidden = true
     rebuildRows = true
     draw()
     host.scrollToTop()
+    settleFocus(before, hadFocus)
   }
 
   async function start (): Promise<void> {
@@ -144,10 +181,13 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
 
   // Back and forward, and a link elsewhere in Settings, move the address without the UI doing it.
   const stopHearing = host.onRest(() => {
+    const before = drawnPlace()
+    const hadFocus = root.contains(document.activeElement)
     place = placeNow()
     notice.hidden = true
     rebuildRows = true
     draw()
+    settleFocus(before, hadFocus)
   })
 
   root.classList.add('integrations-body')
@@ -155,7 +195,7 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
     h('header', { className: 'integrations-head' },
       h('div', { className: 'integrations-head-text' }, h('h2', { textContent: 'Integrations' }), h('p', { className: 'intro', textContent: SUBTITLE })),
       adding.element),
-    h('div', { className: 'pane' }, notice, blocked, banner, content),
+    h('div', { className: 'pane' }, crumb, notice, blocked, banner, content),
     live)
   void start()
 

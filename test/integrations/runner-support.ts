@@ -70,7 +70,7 @@ export async function launchRunnerSite (options: { readonly scheme?: 'light' | '
     node: integrationPrincipal(origin, component ? 'echo' : 'node') ?? '',
     nodeName,
     openEntry: async () => {
-      const page = await openIntegrations(running, chrome)
+      const page = await openIntegrations(running, chrome, '/type/network-node')
       const row = page.locator('.irow', { hasText: nodeName })
       await pressRowMenu(row)
       await page.locator('.row-menu .row-menu-item', { hasText: 'Details' }).click()

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SiteTrust } from '../../main/browsing/site-trust.js'
+import { providerNameShown } from '../../trust/provider-name.js'
 import { NO_MIX } from '../../trust/score-mix.js'
 import type { Mix } from '../../trust/score-mix.js'
 import { connectionLabel, showsCertificate, trustGlance, warningGlance } from '../site-info/main-view.js'
@@ -82,6 +83,22 @@ describe('trustGlance: the line under the connection row', () => {
     expect(text(trust)).toBe('Web3 Score · Website L4 (judged by The Very Long P…) · Delivery D2 · Connections ?')
   })
 
+  it('reads a name padded with characters that draw as nothing as the spelled characters it holds, never as a name cut to its first word', () => {
+    const named = (name: string): SiteTrust => judgedBy(4, [], { judged: { status: 'judged', provider: { name, address: 'x' } } } as unknown as Partial<SiteTrust>)
+    for (const pad of ['\ufe00', '\u2800', '\u180b', '\u{e0100}']) {
+      const line = text(named(`Att${pad.repeat(34)}Evil`))
+      expect(line).not.toContain(pad)
+      expect(line).toMatch(/^Web3 Score \u00b7 Website L4 \(judged by Att\\u\{[0-9a-f]+\}/)
+    }
+  })
+
+  it('keeps the qualifier of a provider that names itself like another, whole at the cut, whatever its name is padded with', () => {
+    const named = (name: string): SiteTrust => judgedBy(4, [], { judged: { status: 'judged', provider: { name, address: 'x' } } } as unknown as Partial<SiteTrust> )
+    const padded = providerNameShown(`Attila${'\u2800'.repeat(34)}Evil Labs`, ['Attila'])
+    expect(text(named(padded))).toMatch(/\(judged by [^)]*\u2026 \(self-named\)\)/)
+    expect(text(named(providerNameShown('Attila', ['Attila'])))).toContain('(judged by Attila (self-named))')
+  })
+
   it('names no provider for a level that is not one a provider judged, only how many say another level', () => {
     expect(text(judgedBy(2, [4], { judgedShown: false }))).toBe('Web3 Score · Website L2 · 1 of 2 says L4 · Delivery D2 · Connections ?')
     expect(amber(judgedBy(2, [4], { judgedShown: false }))).toEqual(['1 of 2 says L4'])
@@ -105,6 +122,13 @@ describe('warningGlance: the red line under the glance', () => {
 
   it('names the provider and the kind', () => {
     expect(warningGlance(warned({ by: 'Attila', kind: 'phishing' }))).toBe('Warning from Attila: phishing')
+  })
+
+  it('writes a name padded with characters that draw as nothing as what they are, and keeps the qualifier of a self-named provider whole', () => {
+    const line = warningGlance(warned({ by: `Attila${'\ufe00'.repeat(34)}Evil`, kind: 'phishing' })) ?? ''
+    expect(line).not.toContain('\ufe00')
+    expect(line).toMatch(/^Warning from Attila\\u\{fe00\}/)
+    expect(warningGlance(warned({ by: providerNameShown('Attila', ['Attila']), kind: 'phishing' }))).toBe('Warning from Attila (self-named): phishing')
   })
 
   it('counts the warnings after the first, and cuts a long provider name to the header\'s room', () => {

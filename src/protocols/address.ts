@@ -61,6 +61,7 @@ export class ProtocolAddresses {
   private mapped: readonly string[] | undefined
   /** The domains installed resolvers claim now, replaced at each `claimNamespaces`. */
   private claimed: readonly string[] = []
+  private readonly claimListeners = new Set<() => void>()
   private readonly loadingScreens: ReadonlyMap<Namespace, LoadingScreen>
   private learnedScheme: (name: string) => string | undefined = () => undefined
 
@@ -106,7 +107,16 @@ export class ProtocolAddresses {
    * since a reserved one (`.com`) claimed here would hold every host under it to the run's certificate.
    */
   claimNamespaces (installed: ProtocolDescriptor | undefined): void {
-    this.claimed = (installed?.topLevelDomains ?? []).filter((domain) => !this.served.has(domain))
+    const next = (installed?.topLevelDomains ?? []).filter((domain) => !this.served.has(domain))
+    const changed = next.length !== this.claimed.length || next.some((domain, index) => domain !== this.claimed[index])
+    this.claimed = next
+    if (changed) for (const listener of [...this.claimListeners]) listener()
+  }
+
+  /** Calls `listener` after each `claimNamespaces` that changed the claimed set, so what acts on `pendingNamespaces` follows it at once. Returns how to stop. */
+  onClaimsChanged (listener: () => void): () => void {
+    this.claimListeners.add(listener)
+    return () => { this.claimListeners.delete(listener) }
   }
 
   /** The claimed namespaces (`.orv`) that were not mapped at launch, in the order they were claimed: they open after the next start. */
@@ -154,8 +164,9 @@ export class ProtocolAddresses {
 
   /**
    * Whether `host` is one the verifier serves or is to serve: mapped, or under a namespace a resolver claims now, whether
-   * or not Chromium sent it here. In this build only the certificate check reads it, and accepts this run's certificate
-   * alone for such a host. One trailing dot is ignored (`vitalik.eth.` is `vitalik.eth`), unlike in `routesToVerifier`:
+   * or not Chromium sent it here. The certificate check accepts this run's certificate alone for such a host, no tunnel's
+   * front carries it, the verifier host never fetches it, and the guard on every session cancels a request to one that
+   * is only claimed (`pendingNamespaces`). One trailing dot is ignored (`vitalik.eth.` is `vitalik.eth`), unlike in `routesToVerifier`:
    * Chromium's rules do not map that spelling, so it reaches DNS, and an answer that is false here would let the system's
    * certificate through for a name that reads as the verifier's.
    */

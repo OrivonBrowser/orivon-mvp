@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CodeGrantCaller } from '../../../broker/use-contracts.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
-import { createWalletNotice, IMPORT_ADDRESS, INTEGRATIONS_ADDRESS, KEYRING_WORDS, NO_ACCOUNT_WORDS, noticeSpec, PRIVATE_WINDOW_WORDS, WALLET_ADDRESS } from '../wallet-notice.js'
+import { createWalletNotice, IMPORT_ADDRESS, ACCOUNTS_ADDRESS, KEYRING_WORDS, NO_ACCOUNT_WORDS, noticeSpec, PRIVATE_WINDOW_WORDS, WALLET_ADDRESS } from '../wallet-notice.js'
 
 const ORIGIN = 'https://dapp.example'
 const caller = (id: unknown): CodeGrantCaller => ({ window: () => undefined, stillOn: () => true, id })
@@ -66,7 +66,7 @@ describe('showing the notice', () => {
       asked.answer(clicked(button))
       await done
     }
-    expect(opened).toEqual([IMPORT_ADDRESS, WALLET_ADDRESS, INTEGRATIONS_ADDRESS])
+    expect(opened).toEqual([IMPORT_ADDRESS, WALLET_ADDRESS, ACCOUNTS_ADDRESS])
   })
 
   it('does not open a tab when the notice ended without a click (a way out)', async () => {

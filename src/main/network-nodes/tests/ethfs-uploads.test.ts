@@ -1,13 +1,26 @@
 import { describe, expect, it, vi } from 'vitest'
+import { fail } from '../../../broker/errors.js'
+import { addressHeld } from '../../standards/standard-router.js'
 import { MAX_KEPT_PER_OWNER, createUploadStore, plainReason, unsignedReason } from '../ethfs-uploads.js'
 import type { UploadStart, UploadWire } from '../ethfs-uploads.js'
+import type { SendOutcome, SiteNonces } from '../../wallet/site-nonces.js'
 
 const POINTER = '0x0000000000000000000000000000000000000001'
 const OWNER = 'https://bisq.eth\n'
 const SIGNER = '1:0x9858effd232b4033e47d90003d41ec34ecaeda94'
 const coded = (code: string): Error => Object.assign(new Error(code), { code })
 
-function rig (wire: Partial<UploadWire> = {}, options: { pollMs?: number, mineTimeoutMs?: number } = {}, sign?: UploadStart['sign']) {
+/** A door that only records how each send of a series was told to have ended: the signed byte, and the outcome. */
+function recordingDoor () {
+  const told: Array<[string, number, SendOutcome]> = []
+  const nonces: SiteNonces = {
+    claim: async () => { throw new Error('a series is claimed by the wallet, not by the record') },
+    sent: (address, raw, outcome) => { told.push([address, raw[0] as number, outcome]) }
+  }
+  return { told, nonces }
+}
+
+function rig (wire: Partial<UploadWire> = {}, options: { pollMs?: number, mineTimeoutMs?: number, nonces?: SiteNonces } = {}, sign?: UploadStart['sign']) {
   let time = 1_000
   const logs: string[] = []
   const sleeps: number[] = []
@@ -447,7 +460,90 @@ describe('the words for a failed call', () => {
     expect(unsignedReason({ code: 'denied' })).toBeUndefined()
     expect(unsignedReason({ code: 'closed' })).toBeUndefined()
     expect(unsignedReason({ code: 'timeout' })).toContain('not answered in time')
+    expect(unsignedReason(addressHeld(fail('limit', 'x')))).toContain('earlier transaction')
+    // The router's meter, its cap on calls in flight, its depth and the wallet's reads of a site are limits too, and none of them says a transaction is in the way.
+    expect(unsignedReason(fail('limit', 'x'))).toContain('could not sign')
     expect(unsignedReason({ code: 'unavailable' })).toContain('could not sign')
     expect(unsignedReason(new Error('x'))).toContain('could not sign')
+  })
+})
+
+describe('the sends of a series, told to the door of the site\'s transactions', () => {
+  const ADDRESS = '0x9858effd232b4033e47d90003d41ec34ecaeda94'
+
+  it('tells each send that the network took, in order, with the address the series was signed from', async () => {
+    const door = recordingDoor()
+    const { store, start } = rig({}, { nonces: door.nonces })
+    await settled(store, store.start(OWNER, start(['chunk', 'chunk', 'file'])).id)
+    expect(door.told).toEqual([[ADDRESS, 1, 'sent'], [ADDRESS, 2, 'sent'], [ADDRESS, 3, 'sent']])
+  })
+
+  it('tells that a send the network refused was not sent, and so is every transaction after it, which no send will ever reach', async () => {
+    const door = recordingDoor()
+    const { store, start } = rig({ send: async (raw) => { if (raw[0] === 2) throw coded('invalid'); return '0xaa' } }, { nonces: door.nonces })
+    await settled(store, store.start(OWNER, start(['chunk', 'chunk', 'file', 'file'])).id)
+    expect(door.told).toEqual([[ADDRESS, 1, 'sent'], [ADDRESS, 2, 'not-sent'], [ADDRESS, 3, 'not-sent'], [ADDRESS, 4, 'not-sent']])
+  })
+
+  it('tells that a send which gave no answer may have been sent, and that the transactions after it were not', async () => {
+    const door = recordingDoor()
+    const { store, start } = rig({ send: async (raw) => { if (raw[0] === 2) throw coded('timeout'); return '0xaa' } }, { nonces: door.nonces })
+    await settled(store, store.start(OWNER, start(['chunk', 'chunk', 'file'])).id)
+    expect(door.told).toEqual([[ADDRESS, 1, 'sent'], [ADDRESS, 2, 'unknown'], [ADDRESS, 3, 'not-sent']])
+  })
+
+  it('tells that nothing was sent when the series ends at a transaction that was mined and reverted, for the ones after it', async () => {
+    const door = recordingDoor()
+    const { store, start } = rig({ receipt: async () => ({ status: 0 }) }, { nonces: door.nonces })
+    await settled(store, store.start(OWNER, start(['file', 'file', 'file'])).id)
+    expect(door.told).toEqual([[ADDRESS, 1, 'sent'], [ADDRESS, 2, 'not-sent'], [ADDRESS, 3, 'not-sent']])
+  })
+
+  it('tells that every transaction was not sent when the series is cancelled after the signature and before the first send', async () => {
+    const door = recordingDoor()
+    let release: (raw: Uint8Array[]) => void = () => {}
+    const { store, start } = rig({}, { nonces: door.nonces }, async () => await new Promise<Uint8Array[]>((resolve) => { release = resolve }))
+    const first = store.start(OWNER, start())
+    expect(store.cancel(OWNER, first.id)).toBe(true)
+    release([Uint8Array.of(1), Uint8Array.of(2)])
+    await vi.waitFor(() => { expect(door.told).toEqual([[ADDRESS, 1, 'not-sent'], [ADDRESS, 2, 'not-sent']]) })
+  })
+
+  it('tells that the transactions after a stopped one were not sent, and that the stopped one was, once the node has it', async () => {
+    const door = recordingDoor()
+    let mined = false
+    const { store, start } = rig({ receipt: async () => mined ? { status: 1 } : null }, { nonces: door.nonces, mineTimeoutMs: 10 ** 12 })
+    const first = store.start(OWNER, start(['chunk', 'chunk', 'file']))
+    await vi.waitFor(() => { expect(store.status(OWNER, first.id)?.steps[0]?.state).toBe('sent') })
+    store.cancel(OWNER, first.id)
+    mined = true
+    await vi.waitFor(() => { expect(door.told).toEqual([[ADDRESS, 1, 'sent'], [ADDRESS, 2, 'not-sent'], [ADDRESS, 3, 'not-sent']]) })
+  })
+
+  it('tells that a transaction handed to the node when the series was stopped may have been sent when the node never answered, and was not when it refused', async () => {
+    for (const [code, outcome] of [['timeout', 'unknown'], ['invalid', 'not-sent']] as const) {
+      const door = recordingDoor()
+      let refuse: (error: Error) => void = () => {}
+      const { store, start } = rig({ send: async () => await new Promise<string>((_, reject) => { refuse = reject }) }, { nonces: door.nonces })
+      const first = store.start(OWNER, start(['chunk', 'file']))
+      await vi.waitFor(() => { expect(store.status(OWNER, first.id)?.state).toBe('sending') })
+      store.cancel(OWNER, first.id)
+      refuse(coded(code))
+      await vi.waitFor(() => { expect(door.told).toEqual([[ADDRESS, 1, outcome], [ADDRESS, 2, 'not-sent']]) })
+    }
+  })
+
+  it('tells that every transaction was not sent when the wallet signs another number than were planned', async () => {
+    const door = recordingDoor()
+    const { store, start } = rig({}, { nonces: door.nonces }, async () => [Uint8Array.of(1)])
+    await settled(store, store.start(OWNER, start()).id)
+    expect(door.told).toEqual([[ADDRESS, 1, 'not-sent']])
+  })
+
+  it('tells nothing when nothing was signed', async () => {
+    const door = recordingDoor()
+    const { store, start } = rig({}, { nonces: door.nonces }, async () => { throw coded('denied') })
+    await settled(store, store.start(OWNER, start()).id)
+    expect(door.told).toEqual([])
   })
 })

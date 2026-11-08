@@ -14,6 +14,8 @@ const MAX_SOURCE_CHARS = 40
 export interface PieceNoun {
   readonly one: string
   readonly many: string
+  /** What has been done to the pieces counted. Default: "checked". */
+  readonly done?: string
 }
 
 /** The host of `address`, with its port, and nothing that follows it (no user, path, query or fragment); undefined when `address` is not an address. */
@@ -26,7 +28,13 @@ export function hostOf (address: string): string | undefined {
   }
 }
 
-const clipped = (name: string): string => name.length <= MAX_SOURCE_CHARS ? name : `${name.slice(0, MAX_SOURCE_CHARS - 1)}...`
+export const clipped = (name: string): string => name.length <= MAX_SOURCE_CHARS ? name : `${name.slice(0, MAX_SOURCE_CHARS - 1)}...`
+
+/** The line a tally says ("a.gateway: 1.2 KB, 5 blocks checked"), or "5 of 12 blocks checked" when the total is known. */
+export function countLine (source: string, bytes: number, pieces: number, noun: PieceNoun, total?: number): string {
+  const count = total === undefined ? `${String(pieces)} ${pieces === 1 ? noun.one : noun.many}` : `${String(pieces)} of ${String(total)} ${total === 1 ? noun.one : noun.many}`
+  return `${clipped(source)}: ${bytesText(bytes)}, ${count} ${noun.done ?? 'checked'}`
+}
 
 export class PieceTally {
   private pieces = 0
@@ -34,6 +42,7 @@ export class PieceTally {
   private answered: string | undefined
   private lastAt = Number.NEGATIVE_INFINITY
   private unsaid = false
+  private total: number | undefined
 
   /**
    * `sourceOf` names the source in a line from the address of the last one that sent a piece (undefined before any did): a node by its
@@ -51,7 +60,12 @@ export class PieceTally {
     this.answered = address
   }
 
-  /** One more piece checked, of `bytes`. */
+  /** How many pieces the read has in all, once that is known: the lines then say "5 of 12" and how far along that is. */
+  plan (total: number): void {
+    this.total = total
+  }
+
+  /** One more piece counted, of `bytes`. */
   add (bytes: number): void {
     this.pieces++
     this.bytes += bytes
@@ -67,6 +81,7 @@ export class PieceTally {
   private say (): void {
     this.unsaid = false
     this.lastAt = this.now()
-    this.report(`${clipped(this.sourceOf(this.answered))}: ${bytesText(this.bytes)}, ${String(this.pieces)} ${this.pieces === 1 ? this.noun.one : this.noun.many} checked`)
+    const along = this.total === undefined || this.total <= 0 ? undefined : Math.min(1, this.pieces / this.total)
+    this.report(countLine(this.sourceOf(this.answered), this.bytes, this.pieces, this.noun, this.total), along)
   }
 }

@@ -1,6 +1,7 @@
 // The spec the payment sheet is asked with, read from the offer by the browser and never by the page.
 import { LIGHTNING } from '../../payments/facilitators/boltz.js'
 import { sameAsset } from '../../payments/types.js'
+import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { ProviderLook } from '../../trust/provider-look.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
 import type { ConfirmSpec } from '../shell/confirm-sheet/confirm-spec.js'
@@ -17,7 +18,7 @@ function groupedSats (value: string): string {
   return sats.toString().replace(/\B(?=(\d{3})+$)/g, ',')
 }
 
-/** The spec the sheet is asked with: who asks and for how much (read by the browser, not by the page), whether the page's files were checked, and the frame of the rows. */
+/** The spec the sheet is asked with: who asks (named as the address bar spells the site; the payment itself stays under `origin`) and for how much (read by the browser, not by the page), whether the page's files were checked, and the frame of the rows. */
 export function specOf (origin: string, site: { readonly level: ScoreLevel | null, readonly provider?: string, readonly look?: ProviderLook }, offer: PayOffer, unprotected: boolean, frame: PaymentFrame): ConfirmSpec {
   const amount = priceWords(offer.amount.value, offer.amount.unit)
   const rows = [
@@ -26,7 +27,7 @@ export function specOf (origin: string, site: { readonly level: ScoreLevel | nul
     ...(offer.deadlineAt === undefined ? [] : [{ label: 'Pay by', value: new Date(offer.deadlineAt).toISOString(), payload: true }])
   ]
   return {
-    asker: { kind: 'site', origin, scoreLevel: site.level, ...(site.provider === undefined ? {} : { provider: site.provider }), ...(site.look === undefined ? {} : { look: site.look }) },
+    asker: { kind: 'site', origin: BUILTIN_ADDRESSES.displayOrigin(origin), scoreLevel: site.level, ...(site.provider === undefined ? {} : { provider: site.provider }), ...(site.look === undefined ? {} : { look: site.look }) },
     verb: lightningOnly(offer) ? `pay ${groupedSats(offer.amount.value)} sats (Lightning)` : `pay ${amount}`,
     code: 'PAY_0_1',
     facts: { headline: `Pay ${amount}`, rows, chips: [] },

@@ -1,0 +1,151 @@
+// Where a site's own Ethereum transaction stands among the transactions of its address. The nonce is taken through the payments' ledger (`site-nonces.ts`) and put
+// into the transaction the Crypto is asked to prepare, so the Crypto and the Account see a number and nothing of the ledger; a payment's own signature
+// names its nonce, holds the ledger's turn itself, and never comes here.
+import { fail, isOrivonErrorLike } from '../../broker/errors.js'
+import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
+import type { EthNetCall } from '../../wallet/eth/eth-crypto.js'
+import type { ConfirmRow } from '../shell/confirm-sheet/confirm-spec.js'
+import { addressHeld } from '../standards/standard-router.js'
+import type { ProviderContext } from '../standards/standard-router.js'
+import { rootOf } from './asking-place.js'
+import type { AddressHolder, SiteNonces } from './site-nonces.js'
+import type { Session } from './wallet-session.js'
+
+/** What the sheet says of a transaction that goes behind another of its address. */
+export const GOES_AFTER: ConfirmRow = { label: 'Order', value: 'Goes after an earlier transaction from this address that is not in a block yet' }
+
+/** What the sheet says of a transaction whose nonce an earlier transaction of its address, not in a block yet, already uses. */
+export const REPLACES: ConfirmRow = { label: 'Order', value: 'Replaces an earlier transaction from this address that is not in a block yet' }
+
+/**
+ * The longest a site's transaction waits for its address, and never more than half of what is left of the call. The call has 60 seconds in all, and a wait that
+ * used them up would end in the router's `timeout` with no sheet drawn and no word; this ends well before, with an answer that says a transaction is in the way. The code
+ * is `limit`, the contract's resource limit, which here is the cap on the transactions of one address in flight: ETH_0_1 lists no codes per function, so any of the
+ * contract's may be answered, and `unavailable` would tell a page that speaks EIP-1193 that the wallet is disconnected.
+ */
+export const WAIT_FOR_ADDRESS_MS = 20_000
+
+/** What a site's transaction, or a series, ends with when an earlier transaction of its address is still in the way: the marked `limit`, which the router passes on. */
+export const addressInTheWay = (): Error => addressHeld(fail('limit', 'an earlier transaction from this address has not gone through yet'))
+
+/** How long a call with `leftMs` left waits for its address at most. */
+export const patienceOf = (leftMs: number): number => Math.max(0, Math.min(WAIT_FOR_ADDRESS_MS, leftMs / 2))
+
+export interface SiteTransactionDeps {
+  readonly nonces: SiteNonces
+  readonly log: (message: string) => void
+  readonly now: () => number
+}
+
+export interface PlacedTransaction {
+  /** The arguments of the call, with the nonce the transaction signs at. */
+  readonly args: readonly unknown[]
+  /** Rows the sheet shows besides what the Crypto read from the bytes. */
+  readonly rows: readonly ConfirmRow[]
+  /** Whether the nonce is one an earlier transaction of the address, not in a block yet, already uses. */
+  readonly replaces: boolean
+  /** The signature was made and the bytes (`raw`, when the answer was a signed transaction) are on their way to the person's page: the address stays held until the send is told or a block has the nonce. */
+  readonly signed: (raw?: Uint8Array) => void
+  /** The call ended with no signature, or with bytes nobody will send: the address is let go and no nonce stays taken. */
+  readonly unsigned: () => void
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Uint8Array)
+
+const HOLDER_WORDS: Readonly<Record<AddressHolder, string>> = {
+  site: 'an earlier transaction of a site that is not told over',
+  other: 'a payment, or a turn ahead of it'
+}
+
+const seconds = (ms: number): string => String(Math.round(ms / 1000))
+
+/**
+ * Takes the place of the transaction `args` asks to sign, after every payment of the address in flight. Nothing is taken for a call whose arguments the Crypto
+ * is to refuse, or for a payment's own. A wait is logged when it begins and when it ends, with what held the address, and never the address, an amount or a site.
+ */
+export async function placeTransaction (
+  deps: SiteTransactionDeps,
+  job: { readonly session: Session, readonly context: ProviderContext, readonly net: EthNetCall, readonly args: readonly unknown[], readonly sendsLater?: true }
+): Promise<PlacedTransaction | undefined> {
+  const { session, context, net } = job
+  if (session.parties.caller === PAYMENTS_PRINCIPAL && session.parties.internal === true) return undefined
+  const [transaction] = job.args
+  if (job.args.length !== 1 || !isRecord(transaction)) return undefined
+  const named = transaction['nonce']
+  if (named !== undefined && !(typeof named === 'number' && Number.isSafeInteger(named) && named >= 0)) return undefined
+
+  const unavailable = (): never => { throw fail('unavailable', 'no provider can answer this call now') }
+  const patience = patienceOf(context.deadlineAt - deps.now())
+  const impatient = new AbortController()
+  const timer = setTimeout(() => { impatient.abort() }, patience)
+  let failed: 'the chain' | 'the count of the address' | undefined
+  let began: number | undefined
+  let waitedMs = 0
+  let heldBy: AddressHolder = 'other'
+  const waited = (then: string): void => {
+    if (began === undefined) return
+    deps.log(`[wallet] a site transaction waited ${seconds(waitedMs)} s for its address, held by ${HOLDER_WORDS[heldBy]}, and ${then}`)
+    began = undefined
+  }
+  /** A read of the node that must give a number; what it could not give is told in the log. */
+  const asked = async (what: NonNullable<typeof failed>, fn: string, args: readonly unknown[], valid: (value: number) => boolean): Promise<number> => {
+    let value: unknown
+    try {
+      value = await net(fn, args)
+    } catch (error) {
+      failed = what
+      throw error
+    }
+    if (typeof value === 'number' && Number.isSafeInteger(value) && valid(value)) return value
+    failed = what
+    return unavailable()
+  }
+  try {
+    const chainId = await asked('the chain', 'chainId', [], (value) => value > 0)
+    const claim = await deps.nonces.claim({
+      chainId,
+      origin: rootOf(session.parties),
+      address: session.text,
+      ...(named === undefined ? {} : { given: named }),
+      ...(job.sendsLater === true ? { sendsLater: true as const } : {}),
+      latest: async () => await asked('the count of the address', 'getTransactionCount', [session.text, 'latest'], (value) => value >= 0),
+      signal: AbortSignal.any([context.signal, impatient.signal]),
+      waiting: (on, by) => {
+        if (on) {
+          if (by !== undefined) heldBy = by
+          if (began !== undefined) return
+          began = deps.now()
+          deps.log('[wallet] a site transaction waits for its address to be free of earlier transactions')
+          return
+        }
+        if (began !== undefined) waitedMs = deps.now() - began
+      }
+    })
+    waited('went on')
+    if (claim.ahead > 0) deps.log(`[wallet] a site transaction takes a nonce ${String(claim.ahead)} above the node's count: earlier transactions of its address are not in a block yet`)
+    if (claim.replaces) deps.log('[wallet] a site transaction names a nonce an earlier transaction of its address, not in a block yet, already uses: it replaces it')
+    return {
+      args: named === undefined ? [{ ...transaction, nonce: claim.nonce }] : job.args,
+      rows: [...claim.ahead > 0 ? [GOES_AFTER] : [], ...claim.replaces ? [REPLACES] : []],
+      replaces: claim.replaces,
+      signed: claim.signed,
+      unsigned: claim.unsigned
+    }
+  } catch (error) {
+    if (began !== undefined) waitedMs = Math.max(waitedMs, deps.now() - began)
+    if (context.signal.aborted) {
+      waited('the page left')
+      throw fail('closed', 'the call is no longer wanted')
+    }
+    if (impatient.signal.aborted && began !== undefined) {
+      waited(`gave up at the limit of ${seconds(patience)} s`)
+      throw addressInTheWay()
+    }
+    waited('failed')
+    deps.log(`[wallet] a site transaction was not signed: ${failed === undefined ? 'its place among the transactions of its address could not be taken' : `the node did not give ${failed}`}`)
+    if (isOrivonErrorLike(error)) throw error
+    return unavailable()
+  } finally {
+    clearTimeout(timer)
+  }
+}

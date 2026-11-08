@@ -338,6 +338,10 @@ it('[app:ethereum-send-transaction-confirms-and-broadcasts] asks for the sign an
   expect(read.asker).toContain(new URL(where.server.origin).host)
   expect(read.headline).toContain('Send 1 ETH')
   expect(read.shellRows.join(' ').toLowerCase()).toContain(RECIPIENT)
+  // The fee is a ceiling written in at most three significant digits, not the eighteen places of gas times the fee cap.
+  const fee = /^Fee: up to ([\d.]+) ETH$/.exec(read.shellRows.find((row) => row.startsWith('Fee: ')) ?? '')?.[1] ?? ''
+  expect(Number(fee)).toBeGreaterThan(0)
+  expect(fee.replace('.', '').replace(/^0+/, '').length).toBeLessThanOrEqual(3)
   await pressConfirm(sheet)
   const sent = await sending
   expect(sent.ok).toBe(true)

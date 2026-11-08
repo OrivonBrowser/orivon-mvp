@@ -19,6 +19,9 @@ export const OFF_SUFFIX = '(off in your order)'
 /** Failed sources the Loaded from block names before it counts the rest. */
 export const FAILED_SHOWN = 3
 
+/** The name a site's heading writes, without its scheme: the page asks where the name loads from, and the scheme is one answer to that. */
+export const nameWithoutScheme = (heading: string): string => heading.replace(/^[a-z]+:\/\//, '')
+
 export const introText = (name: string): string => `Where Orivon loads ${name} from. Only this site changes; the order for every site is in ${LOAD_ORDER_PLACE.short}.`
 
 export interface FailedLine {

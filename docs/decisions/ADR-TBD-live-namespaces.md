@@ -1,6 +1,6 @@
 # ADR-TBD: The namespaces Chromium maps are fixed at launch; which of them are served changes at once
 
-- **Status:** accepted. The two sets, the one row check, the certificate check, the launch map (installed rows in any state, the known list) and the restart offer asked only outside the map are built; the hold on a pending name is decided here and built after them (*provisional* until it lands)
+- **Status:** accepted. The two sets, the one row check, the certificate check, the launch map (installed rows in any state, the known list), the restart offer asked only outside the map and the hold on a pending name (the tab guard, the tunnel's front and the host's URL fence) are built
 - **Date:** 2026-11-07
 - **Type:** architecture / security
 - **Decided by:** owner (the curated launch list over a proxy auto-config script, after a measured comparison of the two); AI recommendation for the shape below
@@ -30,11 +30,6 @@ this name to the verifier" and "a resolver serves this name" stopped being one f
   verifier's certificate of this run, never one the system trusts, whether or not Chromium sent it to the verifier. A
   process that answers for a pending name over DNS cannot present it. One trailing dot is ignored by this check alone
   (`vitalik.eth.` is judged as `vitalik.eth`): Chromium does not map that spelling, so it reaches DNS.
-  Residual: Electron has no call that forgets a certificate verdict, so a host under a pending namespace whose certificate
-  Chromium verified before the claim keeps that verdict for as long as the network service caches it (up to 30 minutes), and the
-  HTTP cache may serve its pages as well. A host under a mapped namespace has none: Chromium has sent it to the verifier since
-  the start. A claim that gains a namespace ends every pooled connection and every request in flight on the sessions
-  the check is installed on, so no open socket survives it; the cached verdict stays until the guard named below lands.
 - **The list of known namespaces.** The launch maps, besides the installed rows in any state that are not revoked, the
   release's list of well-known Web3 namespaces (`src/protocols/known-namespaces.ts`). It has one entry in this build, `.orv`,
   the namespace of the Orivon ID site's resolver, an official Orivon site. A namespace is listed when an integration Orivon's
@@ -45,9 +40,21 @@ this name to the verifier" and "a resolver serves this name" stopped being one f
   once only if its namespace was mapped while it was off. Revoked, reserved and unroutable rows are still refused, each on its
   own. A test build may name more namespaces to map (`ORIVON_TEST_KNOWN_NAMESPACES`), which `check:dev-grant-absent` proves
   absent from an ordinary build.
-- **The hold on a pending name (decided, not yet built).** A namespace nobody mapped needs the next start, and is held (pending)
-  until then in every session: a page for it is not loaded and a tunnel does not carry it. The hold cancels a request to a
-  pending name before any connection is made, which is what ends the residual above.
+- **A pending name is held before the cache, the pool and the certificate check.** The tab guard cancels every http, https,
+  ws and wss request for a host under a pending namespace, with or without the root dots, that Chromium's web-request events
+  see, before any lookup (`src/main/route/pending-namespace-guard.ts`: on every session through its web-request owner, in the
+  embed session and in an isolated web context by the same test; the internal-pages session cancels every request to the
+  network but its dev server's already), and the sheet over the tab says to restart. The reach path of an app, which dials
+  from main with Node and so knows nothing of Chromium's resolver rules, refuses a pending host in the dial itself
+  (`src/loader/reach/reach.ts`, told which hosts by main), which covers a web context, a pinned or live app and every hop of
+  a redirect. So a certificate verdict Chromium cached for the host before the claim, an HTTP cache entry for it and a pooled
+  connection to it are never consulted for a new request the person or a page makes. A host under a mapped namespace has no
+  such verdict: Chromium has sent it to the verifier since the start. A connection that was already open when the claim was
+  made (a WebSocket, a stream), a request already past the guard, a page restored from the back-forward cache and a tab
+  already open are not touched: the claim ends none. The loopback front answers
+  `403` to a `CONNECT` or a forwarded request for a claimed host, so no tunnel carries one. The verifier host claims the
+  namespaces of the resolvers main tells it of (the rows that are on), and its URL fence refuses a claimed host as a mapped one;
+  a pending namespace whose rows are all off is known to main alone.
 
 ## Context
 

@@ -1,5 +1,6 @@
 // What the sheet over a page that failed to load says, as a fixed table by Chromium's network error code. The only
 // other text on it is the tab's own address and the error's short name, which is checked to be one.
+import { restartQuestion } from '../integrations/restart-offer.js'
 
 export interface LoadErrorText {
   readonly title: string
@@ -45,8 +46,18 @@ const ONION_NEEDS_TOR: LoadErrorText = { title: UNREACHABLE, body: 'An onion add
 
 const DEFAULT_TEXT: LoadErrorText = { title: 'This page couldn\'t be loaded', body: 'Something went wrong while loading it. Trying again may help.' }
 
-/** `onion`: the load was cancelled because its address is an onion address and the tab's session does not go through the person's own SOCKS5 tunnel. */
-export function loadErrorText (code: number, onion = false): LoadErrorText {
+/** The words of the question an install asks after it adds a resolver for `namespace` (`.orv`), which say the same thing: the name opens after a restart. */
+function heldText (namespace: string): LoadErrorText {
+  const asked = restartQuestion([namespace])
+  return { title: 'This name opens after a restart', body: [asked.message, asked.detail].filter((part) => part !== undefined).join(' ') }
+}
+
+/**
+ * `onion`: the load was cancelled because its address is an onion address and the tab's session does not go through the person's own SOCKS5 tunnel.
+ * `held`: it was cancelled because its address is under that namespace (`.orv`), which a resolver claims and the browser opens after its next start.
+ */
+export function loadErrorText (code: number, onion = false, held?: string): LoadErrorText {
+  if (held !== undefined) return heldText(held)
   if (onion) return ONION_NEEDS_TOR
   return BY_CODE.get(code) ?? DEFAULT_TEXT
 }

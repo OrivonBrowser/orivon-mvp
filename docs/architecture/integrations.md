@@ -481,10 +481,16 @@ A second `mapNamespaces` is refused: Chromium reads the rules once, so a namespa
 runs, whatever else happens. The table also keeps the namespaces the installed resolvers claim now (`claimNamespaces`, again at
 every change of the registry): a claimed namespace that was not mapped is pending and opens at the next start, and the
 certificate check accepts for a host under it, as for a mapped host, only this run's certificate (`claimedByVerifier`, which ignores
-one trailing dot, since Chromium does not map that spelling). The exception is a host under a pending namespace whose certificate
-Chromium verified before the claim: its verdict stays cached for up to 30 minutes, as Electron cannot forget it, and a claim that
-adds a namespace ends the open connections of every session the check is on. A host under a mapped namespace has no such verdict, since
-Chromium has sent it to the verifier since the start. A private
+one trailing dot, since Chromium does not map that spelling). No new request that Chromium's web-request events see is looked up for a
+pending name meanwhile: the pending-name guard cancels every http, https, ws and wss request for a host under it, with or without root dots,
+before the cache, the pool and the certificate check are consulted, on every session (`src/main/route/pending-namespace-guard.ts`), so a
+verdict Chromium cached for the host before the claim, which Electron cannot forget, is never used for a new request; an app's reach, which
+dials from main, refuses the host in its dial; the tab says to restart, in the words of the install's question; the loopback front refuses
+the host to a tunnel; and the verifier host claims the namespaces main sends it, so its URL fence refuses them too. A connection already
+open when a claim is made, a page restored from the back-forward cache and a tab already open are not touched, and what the network
+service fetches on its own account (Reporting and NEL uploads, AIA certificate fetches) and a service worker registered for the host
+before the claim are not audited. A host under a mapped
+namespace has no cached verdict to guard against, since Chromium has sent it to the verifier since the start. A private
 window starts with the copies of the integrations allowed in it already in its folder and reads them the same way; one it adds to
 its own folder after it started is mapped from its next start.
 
@@ -506,9 +512,12 @@ unless another resolver is on for it. The namespace stays mapped to the verifier
 ## The page
 
 The Integrations section of Settings, `orivon://settings/integrations`, is where the registry is read and changed. Settings' own
-sidebar lists the types under the section's name, each with an icon of its own and how many integrations it holds, and Health last; the content shows the
-chosen type with its rows under a heading for each key, in the person's order, across the full width. Every place is below the
-section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`), and `orivon://integrations/...` and
+sidebar has one line for it, lit on every page of the section, with the amber dot when something needs the person. The section opens on an
+index: a row for each type, each with an icon of its own, how many integrations it holds and a chevron, then Loading and Libraries among them in
+the registry's order, and Health last in a group of its own, with the dot when something needs the person. A row opens that place, which shows the
+chosen type with its rows under a heading for each key, in the person's order, across the full width, under a link "< Integrations" that returns to the
+index (the Back button does too). Every place is below the
+section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`), the bare address is the index, and `orivon://integrations/...` and
 `orivon://extensions/...` open the matching place there. The `integrations` and `extensions` domains answer the Settings page, so
 the Settings document can call them; main checks every field of each call again. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, the Web3 mark the providers gave it, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
 switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down (a group that keeps one row first, as `.eth` keeps Orivon's own ENS resolver, draws a pin
@@ -649,7 +658,7 @@ names a file it does not serve is refused as it is for `panel`.
   name, the name of a service a mark stands for or a name the browser reads records from, or that holds
   the name of a service or a source as a word or a run of words ("Ledger Connect" holds "Ledger"), is not
   drawn: the page draws the letter tile and the question nothing. Names are read as Unicode's table of
-  lookalikes reads them (`src/trust/confusables.ts`), in lower case and as typed, and compared by their letters and digits, so capitals,
+  lookalikes reads them (`src/protocols/resolution/confusables.ts`), in lower case and as typed, and compared by their letters and digits, so capitals,
   accents, spacing, punctuation, another alphabet's letter that draws the same (a Cyrillic "e" in "Helios") and a width of letter
   do not change the result; "Lens" holds no "ENS", for a word is cut at anything that is not a letter or a digit, at a trade mark sign
   or a raised letter ("Ledger" followed by a trade mark sign holds "Ledger"), where a lower-case letter meets a capital ("LedgerConnect", "MyLedger") and where a letter
