@@ -16,7 +16,7 @@ const SNAPSHOT: Snapshot = {
   gaps: []
 }
 
-describe('the sidebar counts and the groups of a type', () => {
+describe('the index counts and the groups of a type', () => {
   it('counts an integration once however many keys it answers', () => {
     expect(countOf(SNAPSHOT, 'network-node')).toBe(2)
     expect(countOf(SNAPSHOT, 'tunnel')).toBe(1)

@@ -1,4 +1,4 @@
-// What the page works out from the registry's rows, with no DOM: the counts in the sidebar, the groups of a type, where
+// What the page works out from the registry's rows, with no DOM: the counts in the index, the groups of a type, where
 // a dropped or nudged row lands, and the words said for it. Everything the views decide that a test can pin is here.
 import { recordTypeName } from '../../../protocols/resolution/record-type-words.js'
 import type { IntegrationGroup, IntegrationRow, IntegrationType, RowHealth, ServingRow, Snapshot } from './types.js'
@@ -220,7 +220,7 @@ export function problemRows (snapshot: Snapshot): IntegrationRow[] {
   return [...first.values()].sort((a, b) => rank(a) - rank(b))
 }
 
-/** Whether any integration needs the person, a list it could not use is set aside, or records this version cannot read hold a site's integrations: the sidebar's Health item shows the amber dot. */
+/** Whether any integration needs the person, a list it could not use is set aside, or records this version cannot read hold a site's integrations: Settings' line for Integrations and the index's Health row show the amber dot. */
 export const needsAttention = (snapshot: Snapshot): boolean => snapshot.blocked !== undefined || problemRows(snapshot).length > 0 || (snapshot.kept?.length ?? 0) > 0 || snapshot.keptNoSite !== undefined
 
 /** What main says after a set-aside beyond the copy: how the release of what the site left behind ended, and whether everything the records held was taken back. */
