@@ -78,9 +78,52 @@ describe('reservedWordsIn, a pair that spans a boundary', () => {
   })
 })
 
-describe('reservedWordsIn, the look-alikes Unicode\'s table lacks', () => {
+describe('reservedWordsIn, the warning with a capital I beside a capital of another script', () => {
+  it.each(['WARNING', 'WAR\u{1D6B4}ING', 'WAR\u2C9AING', 'W\u13AARNING', 'W\uAB7Arning', 'WARN\u0399NG', 'WAR\u039DING', 'Warn1ng'])('reads %j as the warning', (label) => {
+    expect(reservedWordsIn(label)).toEqual(['warning'])
+  })
+})
+
+describe('reservedWordsIn, a label whose characters each read right in a different case', () => {
+  // A Greek capital nu reads as an n only as a capital, and a capital sho only as a lower-case letter reads as a p.
+  it.each(['U\u039D\u03F7ROTECTED', 'UNPROTECTED', 'U\u039D\u03F7ROTECTEd'])('reads %j as Unprotected', (label) => {
+    expect(reservedWordsIn(label)).toEqual(['unprotected'])
+  })
+})
+
+describe('reservedWordsIn, a character that stands for a number or a mark', () => {
+  it.each([
+    ['Web\u2161', 'web2'], ['Web\u2162', 'web3'], ['Web\u2171', 'web2'], ['Web\u2172', 'web3'], ['Web III', 'web3'], ['Web II', 'web2'], ['WEB-III', 'web3'],
+    ['Web\u2160\u2160\u2160', 'web3'], ['Web\u2777', 'web2'], ['Web\u2778', 'web3'], ['Web\u2781', 'web2'], ['Web\u278C', 'web3'], ['Web\u24F6', 'web2'], ['Web\u24F7', 'web3'],
+    ['Web\u2476', 'web3'], ['Web\u2489', 'web2'], ['Web\u2462', 'web3']
+  ])('reads %j as %j', (label, word) => {
+    expect(reservedWordsIn(label)).toEqual([word])
+  })
+
+  it('reads Roman numerals for 2.5 as the Web2.5 mark', () => {
+    expect(reservedWordsIn('Web \u2161.\u2164')).toEqual(['web25'])
+  })
+
+  it.each(['Web\u203D', 'Web\u2E2E', 'Web\u00BF', 'Web\u1367', 'Web\u2370', 'Web \u2370'])('reads %j as Web?', (label) => {
+    expect(reservedWordsIn(label)).toEqual(['web?'])
+  })
+
+  it.each([['\u26A0', ['!']], ['\u26A0\uFE0F', ['!']], ['Legacy \u26A0', ['!']]])('reads %j as the warning\'s mark', (label, words) => {
+    expect(reservedWordsIn(label)).toEqual(words)
+  })
+
+  it.each(['Web1', 'Web \u2160', 'Web \u2163', 'Web 25', 'Web \u2465', 'Webinar', 'Wellness'])('leaves %j alone', (label) => {
+    expect(reservedWordsIn(label)).toEqual(label === 'Web 25' ? ['web25'] : [])
+  })
+})
+
+describe('reservedWordsIn, the look-alikes Unicode\'s table lacks, and the numbers spelled out', () => {
   // The limit README.md's Design notes names: a letter that draws as the W or the 3 of Web3 and that UTS #39 does not map to it is not found.
   it.each(['\u15EFeb3', '\u2C72eb3', 'Web\u025C'])('finds nothing in %j', (label) => {
+    expect(reservedWordsIn(label)).toEqual([])
+  })
+
+  it.each(['Web Three', 'Web Two', 'Webthree', 'Web Twenty-five'])('finds nothing in %j, a number spelled out', (label) => {
     expect(reservedWordsIn(label)).toEqual([])
   })
 })

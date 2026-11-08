@@ -228,6 +228,152 @@
       []
     ],
     [
+      "Webꝫ",
+      [
+        "web3"
+      ]
+    ],
+    [
+      "Webⳅ",
+      [
+        "web3"
+      ]
+    ],
+    [
+      "⍵eb3",
+      [
+        "web3"
+      ]
+    ],
+    [
+      "Weᏼ3",
+      [
+        "web3"
+      ]
+    ],
+    [
+      "Webϩ",
+      [
+        "web2"
+      ]
+    ],
+    [
+      "WAR𝚴ING",
+      [
+        "warning"
+      ]
+    ],
+    [
+      "WARⲚING",
+      [
+        "warning"
+      ]
+    ],
+    [
+      "WᎪRNING",
+      [
+        "warning"
+      ]
+    ],
+    [
+      "Wꭺrning",
+      [
+        "warning"
+      ]
+    ],
+    [
+      "WARNING",
+      [
+        "warning"
+      ]
+    ],
+    [
+      "UΝϷROTECTED",
+      [
+        "unprotected"
+      ]
+    ],
+    [
+      "WebⅢ",
+      [
+        "web3"
+      ]
+    ],
+    [
+      "Web III",
+      [
+        "web3"
+      ]
+    ],
+    [
+      "Web II",
+      [
+        "web2"
+      ]
+    ],
+    [
+      "Web❸",
+      [
+        "web3"
+      ]
+    ],
+    [
+      "Web⓶",
+      [
+        "web2"
+      ]
+    ],
+    [
+      "Web Ⅱ.Ⅴ",
+      [
+        "web25"
+      ]
+    ],
+    [
+      "Web‽",
+      [
+        "web?"
+      ]
+    ],
+    [
+      "Web⸮",
+      [
+        "web?"
+      ]
+    ],
+    [
+      "Web¿",
+      [
+        "web?"
+      ]
+    ],
+    [
+      "Web፧",
+      [
+        "web?"
+      ]
+    ],
+    [
+      "Web⍰",
+      [
+        "web?"
+      ]
+    ],
+    [
+      "⚠",
+      [
+        "!"
+      ]
+    ],
+    [
+      "Web Three",
+      []
+    ],
+    [
+      "Web Two",
+      []
+    ],
+    [
       "Legacy",
       []
     ],
@@ -778,8 +924,8 @@
   "copies": {
     "confusables.json": "ff39d1cc9a2b920736da3a591c86a6b470ba88a01b02448d879d6e859947cba1",
     "confusables.LICENSE.txt": "e1a67090945c3197db90b0bcd0267c405a4add91b5c1d21c24b778d6759ac08f",
-    "confusables.ts": "054f35a5a2aff9c2c1e8d0119cb5b0a7110d6390864f613025165eb31f51332b",
+    "confusables.ts": "80d2dad4016f492c3c3242255eec715d333a9e765916a55e7e15080e6be05869",
     "mark-values.ts": "c7dc56ac71dc75f484b5d027817637d89865ee7facbe0a6a2d12d9bfad45987e",
-    "reserved-words.ts": "e6d3d9f16677c8e2721afdcee139310c4af263564f5bcce49058aaa8e32e7e9d"
+    "reserved-words.ts": "d95a93424b52857a86ed6c9752136dc0a21f94d4e0f08d71f17fe3e6e7d684e4"
   }
 }

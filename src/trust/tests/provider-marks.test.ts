@@ -241,6 +241,20 @@ describe('parseMarks: a restyle names its grade in the provider\'s own words, an
     expect(malformed(restyle(label, restyles))).toMatch(/word Orivon draws itself/)
   })
 
+  it.each([
+    ['Web\uA76B', 'web2'], ['Web\u2CC5', 'web2'], ['\u2375eb3', 'web2'], ['We\u13FC3', 'web2'], ['Web\u03E9', 'web3'],
+    ['WAR\u{1D6B4}ING', 'web2'], ['WAR\u2C9AING', 'web3'], ['W\u13AARNING', 'web2'], ['W\uAB7Arning', 'web25'], ['WARNING', 'web2'],
+    ['Web\u2162', 'web2'], ['Web III', 'web2'], ['Web\u2778', 'web2'], ['Web\u24F7', 'web25'], ['Web\u203D', 'web2'], ['Web\u2E2E', 'web3'], ['\u26A0', 'web3'], ['Web\u00BF', 'web25']
+  ])('refuses the whole file for the label %j on a restyle of %s, which a character the table reads again or a mark of the fold spells out', (label, restyles) => {
+    expect(malformed(restyle(label, restyles))).toMatch(/word Orivon draws itself/)
+  })
+
+  it.each(['Web Three', 'Web Two', 'Webthree'])('draws a Web2 restyle labelled %j, a number spelled out that the fold does not read', (label) => {
+    const read = restyle(label, 'web2')
+    if (read.kind !== 'ok') throw new Error(`${label}: ${read.reason}`)
+    expect(restyleOf(read.marks, 'web2')).toMatchObject({ label })
+  })
+
   it('holds an added mark\'s label to the same refusal, and draws it beside the graded mark and never in its place', () => {
     const set = parsed([mark({ id: 'plain', label: OUTSIDE_THE_TABLE[0], ...web3Look })])
     expect(addedOf(set, 'plain')).toMatchObject({ label: OUTSIDE_THE_TABLE[0] })
