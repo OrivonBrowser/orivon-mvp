@@ -37,28 +37,42 @@ describe('whether the files the browser carries are the ones pinned at the build
   })
 })
 
+const NO_EXPORTS = { saved: 0, cancelled: 0, refused: 0, failed: 0 }
+const WORKSPACE = '4,5120,3,1,2,0,5,1,6,2,3,4,7,8'
+
 describe('the facts of the built-in agent', () => {
   it('know nothing until they are read, then hold the bundle state and the counts', async () => {
     const bundle = await assembleBundle({ host: 'host()', panel: 'panel()' })
-    const facts = createBuiltInFacts({ bundle: () => bundle, usageCookie: async () => '2:512' })
-    expect(facts.reading()).toEqual({ bundle: 'absent', bundleHash: null, conversations: null, storageBytes: null, tasks: null })
+    const facts = createBuiltInFacts({ bundle: () => bundle, usageCookie: async () => '2:512', exports: () => NO_EXPORTS })
+    expect(facts.reading()).toEqual({ bundle: 'absent', bundleHash: null, conversations: null, storageBytes: null, tasks: null, workspace: null, exports: NO_EXPORTS })
     await facts.refresh()
-    expect(facts.reading()).toEqual({ bundle: 'matched', bundleHash: bundle.bundleHash, conversations: 2, storageBytes: 512, tasks: null })
+    expect(facts.reading()).toEqual({ bundle: 'matched', bundleHash: bundle.bundleHash, conversations: 2, storageBytes: 512, tasks: null, workspace: null, exports: NO_EXPORTS })
   })
 
   it('hold the counts of the tasks, by how they ended, when the page states them', async () => {
     const bundle = await assembleBundle({ host: 'host()', panel: 'panel()' })
-    const facts = createBuiltInFacts({ bundle: () => bundle, usageCookie: async () => '2:512:3,1,0,1,1,0,0,12,3400' })
+    const facts = createBuiltInFacts({ bundle: () => bundle, usageCookie: async () => '2:512:3,1,0,1,1,0,0,12,3400', exports: () => NO_EXPORTS })
     await facts.refresh()
     expect(facts.reading()).toMatchObject({ conversations: 2, tasks: { done: 3, stopped: 1, paused: 0, stepLimit: 1, tokenLimit: 1, failed: 0, running: 0, steps: 12, tokens: 3400 } })
   })
 
+  it('hold the counts of the workspace, and the saves as a folder the browser tallied, read afresh each time', async () => {
+    const bundle = await assembleBundle({ host: 'host()', panel: 'panel()' })
+    let exports = NO_EXPORTS
+    const facts = createBuiltInFacts({ bundle: () => bundle, usageCookie: async () => `2:512:3,1,0,1,1,0,0,12,3400:${WORKSPACE}`, exports: () => exports })
+    await facts.refresh()
+    expect(facts.reading().workspace).toEqual({ files: 4, bytes: 5120, checkpoints: 3, restores: 1, calls: { list_files: { ok: 2, error: 0 }, read_file: { ok: 5, error: 1 }, write_file: { ok: 6, error: 2 }, edit_file: { ok: 3, error: 4 }, search_files: { ok: 7, error: 8 } } })
+    expect(facts.reading().exports).toEqual(NO_EXPORTS)
+    exports = { saved: 1, cancelled: 0, refused: 0, failed: 0 }
+    expect(facts.reading().exports).toEqual({ saved: 1, cancelled: 0, refused: 0, failed: 0 })
+  })
+
   it('report no counts for a session that was never made or a cookie that is not theirs', async () => {
     const bundle = await assembleBundle({ host: 'host()', panel: 'panel()' })
-    const never = createBuiltInFacts({ bundle: () => bundle, usageCookie: async () => undefined })
+    const never = createBuiltInFacts({ bundle: () => bundle, usageCookie: async () => undefined, exports: () => NO_EXPORTS })
     await never.refresh()
     expect(never.reading()).toMatchObject({ bundle: 'matched', conversations: null, storageBytes: null, tasks: null })
-    const garbled = createBuiltInFacts({ bundle: () => bundle, usageCookie: async () => 'my secret question' })
+    const garbled = createBuiltInFacts({ bundle: () => bundle, usageCookie: async () => 'my secret question', exports: () => NO_EXPORTS })
     await garbled.refresh()
     expect(garbled.reading()).toMatchObject({ conversations: null, storageBytes: null })
   })

@@ -5,8 +5,10 @@ person's AI model, and the panel the person types in. The browser bundles each i
 manifest that declares the agent like any site would, pins it when the browser is built, and serves it from the agent's own
 session (`../main/builtin-agent/`). The agent is a bundle that runs exactly as an installed agent's does: it asks for `LLM_0_1`
 through `orivon.use`, reaches nothing else, and holds no privilege a third party's agent lacks. A message is a task: the loop of
-`pi-agent-core` runs in the hidden page, one `respond` request per step, over the tools the page is handed (none that reach the
-outside yet), within a step limit and a token limit, and the person can stop it, pause it and add words to it.
+`pi-agent-core` runs in the hidden page, one `respond` request per step, over the tools the page is handed (the five of its
+workspace, [`workspace/`](workspace/); none that reach the outside yet), within a step limit and a token limit, and the person can
+stop it, pause it and add words to it. The files it writes are its own to keep, and the person can look through them, roll them back
+and take them out as a folder.
 
 | File | Job |
 |---|---|
@@ -23,9 +25,11 @@ outside yet), within a step limit and a token limit, and the person can stop it,
 | `transcript.ts` | The earlier messages of a conversation as the loop's messages |
 | `host-core.ts` | What the hidden page does with a message from the panel: keeps the conversation, runs the task, relays it; everything outside the page is handed in |
 | `host.ts` | The hidden page's script: opens the store, settles the tasks a restart cut off, reads the channel, reports the counts |
-| `panel-model.ts`, `panel.ts` | The panel's state, the card of a task, the controls, and their DOM |
+| `workspace/` | The agent's files: the path rules, the bounds, the checkpoints and the five tools ([`workspace/README.md`](workspace/README.md)) |
+| `panel-model.ts`, `panel.ts` | The panel's state, the card of a task, the Files view with its checkpoints and the question before a restore, the controls, and their DOM |
 | `pages.ts` | The two documents and the stylesheet |
-| `usage-cookie.ts` | The name of the cookie in which the hidden page leaves its counts for a bug report, and how they are written and read |
+| `export-result.ts` | How a save as a folder ended, as the panel's bridge to the browser reports it, and the words the person is told |
+| `usage-cookie.ts` | The name of the cookie in which the hidden page leaves its counts for a bug report (conversations, tasks, workspace), and how they are written and read |
 
 **Tied to Electron?** No. Every file is plain TypeScript for a Chromium page and runs under plain vitest (the store over
 `fake-indexeddb`); `host.ts` and `panel.ts` are the only files that touch `window`, `document` or `BroadcastChannel`.
@@ -91,3 +95,13 @@ the answer itself, so it gets no card; the card appears once a step asked for a 
 step, the task paused, a limit ended it, or a restart cut it off. A task the person has just added words to gets its card at once, so
 the words are seen waiting.
 
+**The Files view is the panel's, and Save as a folder is the browser's.** The panel can show the workspace because the hidden page
+sends it the file list and the checkpoints whenever they change; it cannot read a file. A save as a folder is the one thing the panel
+cannot do alone, since a page of the sealed session may not write to the person's computer: the hidden page sends the files to the
+panel on request, and the panel hands them to the browser through a bridge that exists in the built-in agent's panel only
+([`../main/agent-panel/`](../main/agent-panel/)). The browser asks the person for the folder, checks every path again, and writes
+nothing outside it.
+
+**A restore is a step of the task and a note to the model.** The person's Restore pauses a running task, puts the files back, and is
+recorded as a step of the task, shown as the person's own act. The model is told at its next step that the files may have changed,
+so it lists and reads again before it relies on what it remembers.

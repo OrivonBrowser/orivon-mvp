@@ -13,6 +13,7 @@ import { seatDataDeleted } from '../builtin-agent/delete-data.js'
 import { builtInGrants } from '../builtin-agent/grant-seam.js'
 import { createAgentPanel } from './agent-panel.js'
 import { createAgentWork } from './agent-work.js'
+import { createFolderExporter } from './folder-exporter.js'
 
 export const installAgentPanel: ShellInstaller = {
   name: 'agent-panel',
@@ -32,15 +33,17 @@ export const installAgentPanel: ShellInstaller = {
       now: Date.now,
       log: (message) => { console.warn(message) }
     })
+    const folders = createFolderExporter()
     const panel = createAgentPanel({
       integrations,
       windows: () => services.windows.all().filter((entry) => !entry.window.isDestroyed()),
       start: async (principal) => await integrationHost.start(principal),
       tunnelOf: (target) => routes.controller.tunnelOf(target),
       work,
+      folders,
       ...(ctx.broker === undefined ? {} : { builtIn: builtInGrants({ integrations, use: ctx.broker.use, standards }) })
     })
-    const builtIn = createBuiltInFacts({ bundle: embeddedBundle, usageCookie: async () => await readUsageCookie(app.getPath('userData')) })
+    const builtIn = createBuiltInFacts({ bundle: embeddedBundle, usageCookie: async () => await readUsageCookie(app.getPath('userData')), exports: folders.counts })
     setAgentRefresh(builtIn.refresh)
     seatDataDeleted(panel.dataDeleted)
     setAgentReader(() => {

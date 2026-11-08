@@ -13,6 +13,11 @@ describe('what the built-in agent tells the model and the person', () => {
     expect(INSTRUCTIONS).toContain('tools you are given')
   })
 
+  it('tells the model it has a workspace of its own, and that its reach stops there', () => {
+    expect(INSTRUCTIONS).toContain('workspace of your own')
+    expect(INSTRUCTIONS).toContain('read files outside it')
+  })
+
   it('starts a task from the newest 200 messages, which leaves the code\'s 1024 for the task itself', () => {
     expect(MAX_CONTEXT_MESSAGES).toBe(200)
   })
