@@ -86,7 +86,7 @@ export function createFace (host: HTMLElement, attr: string, onPress: () => void
     else delete button.dataset['warned']
     row.classList.toggle('warns', draw.warned)
     button.textContent = LABEL_OF[draw.mark]
-    paintLook(button, draw.look?.graded, draw.look?.by)
+    paintLook(button, draw.look?.graded, draw.look?.by, LABEL_OF[draw.mark])
     button.title = draw.words
     button.setAttribute('aria-label', draw.words)
     paintAddedMark(chip, draw.look)

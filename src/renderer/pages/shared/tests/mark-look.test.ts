@@ -34,6 +34,18 @@ describe('paintLook: a provider\'s mark on an element', () => {
     expect(lookWords(style(), 'A provider')).toBe('Web3, a mark from A provider')
   })
 
+  it('names the browser\'s word for the grade beside the provider\'s when the label is not the grade\'s', () => {
+    const el = mark()
+    paintLook(el, style({ label: 'Legacy', note: 'Checked by hand.' }), 'A provider', 'Web2')
+    expect(el.title).toBe('Legacy (Web2), a mark from A provider: Checked by hand.')
+    expect(lookWords(style({ label: 'Legacy' }), 'A provider', 'Web2')).toBe('Legacy (Web2), a mark from A provider')
+  })
+
+  it('does not say a grade twice when the label is the grade\'s own word', () => {
+    expect(lookWords(style({ label: 'Web2' }), 'A provider', 'Web2')).toBe('Web2, a mark from A provider')
+    expect(lookWords(style(), 'A provider')).toBe('Web3, a mark from A provider')
+  })
+
   it('builds the icon with createElementNS on the fixed view box and writes the label as text', () => {
     const el = mark()
     paintLook(el, style({ icon: 'M 12 2 L 22 22 L 2 22 Z', label: '<b>x</b>' }), 'A provider')
