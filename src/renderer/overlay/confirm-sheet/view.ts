@@ -84,6 +84,14 @@ export function askerScoreText (level: number | null, provider: string | undefin
   return provider === undefined ? `L${String(level)}` : `L${String(level)} · ${provider}`
 }
 
+/** The word on the button that refuses. */
+export const REJECT_LABEL = 'Reject'
+
+/** The line over the buttons: it names the two that answer by the words they wear, so it can never send the person to a button that is not there. */
+export function answerNote (view: Pick<ConfirmView, 'confirmLabel'>): string {
+  return `Only ${REJECT_LABEL} and ${view.confirmLabel} here answer`
+}
+
 /** What the accepting button says: the label, then (for a pair of presses) that it takes two. */
 export function confirmButtonText (view: Pick<ConfirmView, 'confirmLabel' | 'doublePress'>): string {
   return view.doublePress ? `${view.confirmLabel} (press twice)` : view.confirmLabel
