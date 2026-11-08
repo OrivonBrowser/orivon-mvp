@@ -481,10 +481,16 @@ A second `mapNamespaces` is refused: Chromium reads the rules once, so a namespa
 runs, whatever else happens. The table also keeps the namespaces the installed resolvers claim now (`claimNamespaces`, again at
 every change of the registry): a claimed namespace that was not mapped is pending and opens at the next start, and the
 certificate check accepts for a host under it, as for a mapped host, only this run's certificate (`claimedByVerifier`, which ignores
-one trailing dot, since Chromium does not map that spelling). The exception is a host under a pending namespace whose certificate
-Chromium verified before the claim: its verdict stays cached for up to 30 minutes, as Electron cannot forget it, and a claim that
-adds a namespace ends the open connections of every session the check is on. A host under a mapped namespace has no such verdict, since
-Chromium has sent it to the verifier since the start. A private
+one trailing dot, since Chromium does not map that spelling). No new request that Chromium's web-request events see is looked up for a
+pending name meanwhile: the pending-name guard cancels every http, https, ws and wss request for a host under it, with or without root dots,
+before the cache, the pool and the certificate check are consulted, on every session (`src/main/route/pending-namespace-guard.ts`), so a
+verdict Chromium cached for the host before the claim, which Electron cannot forget, is never used for a new request; an app's reach, which
+dials from main, refuses the host in its dial; the tab says to restart, in the words of the install's question; the loopback front refuses
+the host to a tunnel; and the verifier host claims the namespaces main sends it, so its URL fence refuses them too. A connection already
+open when a claim is made, a page restored from the back-forward cache and a tab already open are not touched, and what the network
+service fetches on its own account (Reporting and NEL uploads, AIA certificate fetches) and a service worker registered for the host
+before the claim are not audited. A host under a mapped
+namespace has no cached verdict to guard against, since Chromium has sent it to the verifier since the start. A private
 window starts with the copies of the integrations allowed in it already in its folder and reads them the same way; one it adds to
 its own folder after it started is mapped from its next start.
 

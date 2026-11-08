@@ -7485,3 +7485,31 @@ PT-FX-115-2  The "Nothing here" page of a name with no record says in plain word
   Evidence:  A screenshot of the page at steps 2 and 4 on each system, and the report's lines for the load
   Status:    open
 ````
+### DN-03 A namespace claimed after launch is held, never sent to DNS or a tunnel, until the next start
+
+````
+PT-DN-03-1  A name under a namespace installed in the run shows the restart sheet and leaves nothing on the network, directly and with the whole browser on a tunnel, on Windows and macOS
+  Added:     2026-11-07, DN-03, branch wip/int-DN-03
+  Check:     That after a name resolver for a namespace the release does not list is installed, a name under it (typed in the address bar, named by a page's picture, script, frame or link, with and without a root dot) is neither looked up by the system's resolver nor handed to a tunnel's exit, that the tab says to restart in the words of the install's question, and that the name opens after the restart
+  Why here:  The end-to-end specs stand a counting server in for the system's resolver and a SOCKS5 fixture for the tunnel's exit, on Chromium's hermetic rules. Only a real build on each system, with its own resolver, search domains and secure-DNS setting, and a capture of the network interface, show that no query and no connection leaves the computer for the name
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, a packet capture running on the active interface with a filter for DNS (and for the proxy's address, for step 5), and a proxy you can watch (a local SOCKS5 server that logs each request) set as the tunnel in Settings, Network. A Web3site that offers a name resolver for a namespace the release does not list, and a web page that names `http://picture.site.<namespace>/a.png`, `https://script.site.<namespace>/a.js` and a frame, a prefetch and a ping under the same namespace
+  Steps:     1. Start the browser. Open `https://site.<namespace>/` and read the capture. 2. Install the resolver from its Web3site (Add to browser) and answer Later to the restart question. 3. Open `https://site.<namespace>/`, `http://site.<namespace>/` and `https://site.<namespace>./`, and then the page that names the hosts. Read the tab and the capture. 4. Remove the resolver in Settings, Integrations, open the name again, install it again and answer Later. 5. Turn the whole browser on the tunnel and repeat step 3. 6. Install and answer Restart now, and open the name
+  Expected:  Step 1: an ordinary "can't be reached" sheet, and a query for the name in the capture (the control). Step 3: the sheet reads "This name opens after a restart" and "Restart Orivon to open .<namespace> names.", the tab still names the address, and the capture holds no query and no connection for any host under the namespace, however the page names it. Step 4: with the resolver removed the name is any other name again (a query is seen), and once it is installed again it is held again. Step 5: the same as step 3, and the proxy's log holds no request for a host under the namespace. Step 6: the name opens, served by the resolver
+  Failure:   A query or a connection for a host under the namespace seen in the capture, or a request for one in the proxy's log, after step 2: the hold is not on that path. A sheet that does not say to restart, or a tab that shows another address. A name that is still held after the restart
+  Evidence:  The capture of steps 1, 3 and 5 filtered on the namespace, the proxy's log, and a screenshot of the sheet on each system
+  Status:    open
+````
+
+````
+PT-DN-03-2  An installed app that holds a reach grant for the claimed namespace is refused the name in its web context and in its own page, and nothing leaves the computer, on Windows and macOS
+  Added:     2026-11-07, DN-03, branch wip/int-DN-03
+  Check:     That an app granted `https.connect` for `*.<namespace>`, whose page and whose isolated web context fetch `https://x.<namespace>/` after a resolver for the namespace was installed in the run and the restart question answered Later, is told the request failed and causes no DNS query and no connection to a proxy or tunnel exit, and that after the restart the same fetch reaches the verifier
+  Why here:  The app's third-party requests are dialled from the main process with the system's own lookup, which Chromium's resolver rules do not reach, so only a real build on each system with a capture of the network interface shows that the lookup is never made
+  Setup:     The setup of PT-DN-03-1, and an installed app that holds `https.connect` for `*.<namespace>:443` and prints the outcome of a `fetch` of `https://x.<namespace>/` made by its page and by a web context it opens (`orivon.web.openContext`)
+  Steps:     1. Install the resolver and answer Later. 2. Make the app print the outcome of both fetches, with the capture running, and again with the whole browser on the tunnel. 3. Restart the browser and repeat
+  Expected:  Step 2: both fetches fail, the capture holds no query and no connection for any host under the namespace, and the proxy's log holds no request for one. Step 3: the fetches are answered by the verifier
+  Failure:   A query for the name in the capture, or a request for it in the proxy's log, at step 2: the reach path dialled a name it should have refused
+  Evidence:  The app's printed outcomes, the capture filtered on the namespace and the proxy's log
+  Status:    open
+````
+

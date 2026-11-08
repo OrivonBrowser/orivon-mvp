@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Broker } from '../../../broker/broker-contracts.js'
 import type { Grant } from '../../../contracts/index.js'
+import type { RouteProvider } from '../../../broker/route/provider.js'
+import { setReachHold, setReachRoute } from '../reach-route.js'
 import { reachOnlyHandlerFor } from '../serve.js'
 
 // ADR-0019's whole network path for an isolated context (spec item 5), split
@@ -94,5 +96,33 @@ describe('reachOnlyHandlerFor', () => {
     const response = await handler(new Request('https://granted.example/'))
 
     expect(response.status).toBe(404)
+  })
+})
+
+describe('reachOnlyHandlerFor -- a host main holds back', () => {
+  afterEach(() => {
+    setReachHold(() => false)
+    setReachRoute(() => undefined)
+  })
+
+  /** A route that records the names it is asked to carry and carries none. */
+  function recordingRoute (asked: string[]): RouteProvider {
+    return { connect: async (host, port) => { asked.push(`${host}:${String(port)}`); throw new Error('no route here') } }
+  }
+
+  it('is refused for a granted host before the route is asked, and the same host is dialled once it is not held', async () => {
+    const asked: string[] = []
+    setReachRoute(() => ({ provider: recordingRoute(asked) }))
+    const handler = reachOnlyHandlerFor(fakeBroker([grant(['x.pending.test:443'])]), OPENER)
+
+    setReachHold((host) => host === 'x.pending.test')
+    const held = await handler(new Request('https://x.pending.test/'))
+    expect(held.status).toBe(404)
+    expect(await held.text()).toContain('looked up by no one')
+    expect(asked).toEqual([])
+
+    setReachHold(() => false)
+    await handler(new Request('https://x.pending.test/'))
+    expect(asked).toEqual(['x.pending.test:443'])
   })
 })

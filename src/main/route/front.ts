@@ -9,6 +9,8 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo, Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
 import type { RouteProvider } from '../../broker/route/provider.js'
+import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { heldHost } from './pending-namespace-guard.js'
 
 export interface RouteFront {
   readonly port: number
@@ -26,6 +28,8 @@ export interface RouteFrontOptions {
   readonly provider: () => RouteProvider | undefined
   /** Called once when the front stops listening, whoever closed it. */
   readonly onClosed?: () => void
+  /** Whether a host is one the verifier serves or is to serve, which no route carries (the address table's claimed set). Testing only: absent, the browser's own table decides. */
+  readonly held?: (host: string) => boolean
   /** Testing only. */
   readonly secret?: string
 }
@@ -76,6 +80,7 @@ function refuse (socket: Duplex, status: string, extraHeaders = ''): void {
 
 export async function startRouteFront (options: RouteFrontOptions): Promise<RouteFront> {
   const secret = options.secret ?? randomBytes(24).toString('hex')
+  const held = options.held ?? ((host: string) => heldHost(host, BUILTIN_ADDRESSES))
   const expected = `Basic ${Buffer.from(`${USERNAME}:${secret}`).toString('base64')}`
   const live = new Set<Duplex>()
   const authorised = (req: IncomingMessage): boolean => {
@@ -89,8 +94,13 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
     }
   }
 
-  /** The stream to `host:port` through the app's route, or the status line that says why there is none. */
+  /**
+   * The stream to `host:port` through the app's route, or the status line that says why there is none. A host the verifier
+   * serves or is to serve (a name under a namespace that opens only after a restart is one) is refused before the route is
+   * asked: the route's far end would look the name up.
+   */
   async function open (host: string, port: number, signal: AbortSignal): Promise<{ socket: Socket } | { status: string }> {
+    if (held(host)) return { status: '403 Forbidden' }
     const provider = options.provider()
     if (provider === undefined) return { status: '503 Service Unavailable' }
     try {
