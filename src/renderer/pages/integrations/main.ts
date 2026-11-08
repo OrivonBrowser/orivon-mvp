@@ -72,15 +72,15 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
 
   /**
    * The keyboard stays with the person across a move between the index and a section: a row they opened is gone, so it goes to
-   * the link back, and the link they used is gone, so it goes to the row of the section they left. A move that did not take
-   * the keyboard from this page leaves it where it is.
+   * the link back, and the link they used is gone, so it goes to the row of the section they left (for an integration's own page,
+   * the row of its type). A move that did not take the keyboard from this page leaves it where it is.
    */
   function settleFocus (before: Place, hadFocus: boolean): void {
     if (!hadFocus || root.contains(document.activeElement)) return
     const now = drawnPlace()
     if (before.view === 'index' && now.view !== 'index') root.querySelector<HTMLElement>(`[data-focus="${BACK_KEY}"]`)?.focus()
     else if (before.view !== 'index' && now.view === 'index') {
-      const id = rowFor(INDEX, before)
+      const id = rowFor(INDEX, before, state.snapshot.rows)
       if (id !== null) root.querySelector<HTMLElement>(`[data-focus="${CSS.escape(indexKey(id))}"]`)?.focus()
     }
   }

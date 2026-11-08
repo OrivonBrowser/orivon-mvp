@@ -646,6 +646,15 @@ it('goes from the index to a section and back with the keyboard alone, and the k
     await backLink(page).waitFor()
     expect(page.url()).toBe(`${SECTION}/type/name-resolution`)
     expect(await page.locator('.type-title').textContent()).toBe('Name resolution')
+    // An integration's own page is under the row of its type: the link back returns the keyboard to that row.
+    await page.locator('.irow', { hasText: 'Second resolver' }).locator('.row-name').focus()
+    await page.keyboard.press('Enter')
+    expect(await waitFor(() => page.url().startsWith(`${SECTION}/entry/`))).toBe(true)
+    await backLink(page).focus()
+    await page.keyboard.press('Enter')
+    expect(await waitFor(async () => await onIndex(page))).toBe(true)
+    expect(await waitFor(async () => await focusedLabel(page) === 'Name resolution')).toBe(true)
+    expect(await page.evaluate(() => document.activeElement?.matches(':focus-visible'))).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

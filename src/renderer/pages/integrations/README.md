@@ -40,7 +40,7 @@ index, the page the bare address shows, and every other place has a link back to
 whether something needs the person (`host.attention`), for the dot on that one line; `Host` in `types.ts` is what it needs, so nothing here imports from Settings.
 Settings also asks `attention.ts` (`watchAttention`: a read of the same list with nothing drawn, again after each change main announces), so the line carries the dot while another section is open.
 A move between the index and a place keeps the keyboard with the person: the row they opened is gone after the move, so the link back takes it,
-and the link back they used is gone, so the row of the place they left takes it.
+and the link back they used is gone, so the row of the place they left takes it (the row of its type, for an integration's own page).
 
 **The stylesheet applies inside the section's body only.** `style.css` and the Extensions type's files are written inside
 `.integrations-body`, because Settings draws `.layout`, `.row-control` and `.muted` of its own. The container is the section's body
