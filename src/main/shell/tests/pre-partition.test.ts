@@ -150,14 +150,14 @@ describe('repartitionBeforeCommit', () => {
       const event = rig(dashboard).fire(name, { url: 'https://away.eth/index.html' })
       expect(event.preventDefault).toHaveBeenCalled()
       await new Promise((resolve) => setImmediate(resolve))
-      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://away.eth/index.html', undefined)
+      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://away.eth/index.html', undefined, false, undefined)
     })
 
     it('moves to the partition of an app the link leads to', async () => {
       partitionChanged.mockReturnValue({ to: 'persist:app-1' })
       expect(rig(dashboard).fire('will-navigate').preventDefault).toHaveBeenCalled()
       await new Promise((resolve) => setImmediate(resolve))
-      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1')
+      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1', false, undefined)
     })
 
     it('leaves a link that stays in the session of the dashboard', () => {
