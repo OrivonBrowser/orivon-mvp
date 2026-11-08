@@ -19,6 +19,7 @@ import { switchNames } from './run-facts.js'
 import type { RunFacts } from './run-facts.js'
 import { childGoneLine, childProcessName, isOrdinaryEnd, processName, rendererGoneLine } from './shell-console.js'
 import { attachShellPageLog } from './shell-page-log.js'
+import { isNetworkServiceEnd } from '../sessions/network-service-restart.js'
 import { isShellSchemeUrl } from '../shell/shell-session.js'
 
 let service: DiagnosticsService | undefined
@@ -110,7 +111,7 @@ export function startDiagnostics (runtime: { readonly dir: string, readonly isPr
       })
     })
     app.on('child-process-gone', (_event, details) => {
-      if (isOrdinaryEnd('child', details.reason, quitting)) return
+      if (isOrdinaryEnd(isNetworkServiceEnd(details) ? 'network-service' : 'child', details.reason, quitting)) return
       const name = childProcessName({ type: details.type, serviceName: details.serviceName, name: details.name })
       console.error(childGoneLine({ type: details.type, serviceName: details.serviceName, name: details.name, reason: details.reason, exitCode: details.exitCode }))
       started.record({ kind: 'child-process', process: name, reason: details.reason, exitCode: details.exitCode, message: `The ${name} process ended: ${details.reason}.`, stack: '' })

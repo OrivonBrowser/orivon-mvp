@@ -41,14 +41,17 @@ function profileWithStates (states: Readonly<Record<string, IntegrationEntry['st
 interface Launch {
   readonly switches: Map<string, string>
   readonly addresses: ProtocolAddresses
+  /** The environment the launch was given, in which a proxy it names is told not to carry the mapped names. */
+  readonly env: Record<string, string | undefined>
 }
 
 function launch (userData: string, existing = HERMETIC, testNamespaces: readonly string[] = []): Launch {
   const switches = new Map<string, string>()
   const app = { getPath: () => userData, commandLine: { getSwitchValue: () => existing, appendSwitch: (name: string, value?: string) => { switches.set(name, value ?? '') } } }
   const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
-  setLaunchRules(app as unknown as Parameters<typeof setLaunchRules>[0], { addresses, port: () => PORT, testNamespaces: () => testNamespaces })
-  return { switches, addresses }
+  const env: Record<string, string | undefined> = { http_proxy: 'http://127.0.0.1:3128' }
+  setLaunchRules(app as unknown as Parameters<typeof setLaunchRules>[0], { addresses, port: () => PORT, testNamespaces: () => testNamespaces, env })
+  return { switches, addresses, env }
 }
 
 const rulesOf = (run: Launch): string => run.switches.get('host-resolver-rules') ?? ''
@@ -59,6 +62,12 @@ describe('the rules a launch sets', () => {
     expect(rulesOf(run)).toBe(`MAP *.eth 127.0.0.1:${String(PORT)},${KNOWN.join(',')},MAP *.fixturens 127.0.0.1:${String(PORT)},MAP *.orivon 127.0.0.1:${String(PORT)},MAP *.localhost 127.0.0.1,${HERMETIC},${ONION.join(',')}`)
     expect(run.addresses.routesToVerifier('site.fixturens')).toBe(true)
     expect(run.addresses.mappedNamespaces()).toEqual([...KNOWN_NAMESPACES, '.fixturens'])
+  })
+
+  it('tell a proxy the environment names not to carry a mapped namespace, installed ones included', () => {
+    const run = launch(profileWith([resolverDeclaration('fixture', ['.fixturens']), '.fixturens']))
+    expect(run.env.no_proxy?.split(',')).toEqual(expect.arrayContaining(['.eth', '.fixturens']))
+    expect(run.env.http_proxy).toBe('http://127.0.0.1:3128')
   })
 
   it('are the built-in ones and the known namespaces when the profile holds no resolver', () => {

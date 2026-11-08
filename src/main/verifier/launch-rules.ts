@@ -15,12 +15,14 @@ import { KNOWN_NAMESPACES } from '../../protocols/known-namespaces.js'
 import type { ProtocolAddresses } from '../../protocols/address.js'
 import { loopbackPort } from './loopback-port.js'
 import { testKnownNamespaces } from './namespace-test-seam.js'
-import { composeResolverRules } from './resolver-rules.js'
+import { answerNamesHere } from './resolver-rules.js'
 
 /** Where the other launch inputs come from; each defaults to what the running browser uses. */
 export interface LaunchRuleInputs {
   readonly addresses?: ProtocolAddresses
   readonly port?: () => number
+  /** The environment a proxy named there is exempted from carrying these names in; the process's own by default. */
+  readonly env?: Record<string, string | undefined>
   /** The namespaces a test build was asked to map besides the known list; none in an ordinary build. */
   readonly testNamespaces?: () => readonly string[]
 }
@@ -39,7 +41,6 @@ export function setLaunchRules (app: Pick<App, 'getPath' | 'commandLine'>, input
   log(`[integrations] namespaces routed at launch: ${mapped.join(', ')} (${String(installed.length)} from installed resolvers)`)
   addresses.mapNamespaces(installedNamesDescriptor(mapped))
   const dev = devEthNames()
-  const existing = app.commandLine.getSwitchValue('host-resolver-rules')
-  app.commandLine.appendSwitch('host-resolver-rules', composeResolverRules({ devClauses: dev.rules, port: (inputs.port ?? loopbackPort)(), suffixes: addresses.routedSuffixes(), existing }))
+  answerNamesHere(app.commandLine, inputs.env ?? process.env, { devClauses: dev.rules, port: (inputs.port ?? loopbackPort)(), suffixes: addresses.routedSuffixes() })
   if (dev.secureOrigins !== '') app.commandLine.appendSwitch('unsafely-treat-insecure-origin-as-secure', dev.secureOrigins)
 }
