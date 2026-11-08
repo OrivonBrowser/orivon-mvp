@@ -7574,3 +7574,31 @@ PT-S11-22-4  The bug report counts how name changes ended and holds no name, add
   Evidence:  The preview's nameChanges block and the search's output, on each system
   Status:    open
 ````
+
+### S11-25c The confirmation's line over its buttons names the buttons it shows, and a quit while the agent's model is answering ends the task as stopped
+
+````
+PT-S11-25c-1  The line over the buttons of a confirmation names the button the sheet shows, for a site and for an AI agent, on every system
+  Added:     2026-11-09, S11-25c, branch wip/int-S11-25c
+  Check:     That the small line over the two buttons of a confirmation sheet reads "Only Reject and <the accepting button's word> here answer", with Sign on a site's signature, the word the account chose where it chose one, and Allow on an AI agent's write or spend, and that the button it names is the one on the sheet
+  Why here:  The unit tests check the words and the end-to-end tests read a sheet drawn by a fixture. Only a person reading a real sheet, in a real window, on each system's fonts, finds a line that names a button that is not there, or one that wraps or crowds the buttons now that its last word changed
+  Setup:     A test build on Windows, macOS and Linux with an AI agent turned on and granted a model; a site that asks to sign a message (any signing site, such as the Web3site of PT-S11-22-1); the agent asked to keep a file through IPFS, so that it draws its plan card and then a sheet
+  Steps:     1. Open the site's signature sheet and read the line over the buttons and the accepting button, in light and in dark. 2. Press Reject. 3. Ask the agent to keep a file, press Go ahead on the plan card and read the line over the buttons and the accepting button on its sheet. 4. Press Reject
+  Expected:  Step 1: the line reads "Only Reject and Sign here answer" and the accepting button reads Sign (or Sign (press twice) at a high risk). Step 3: the line reads "Only Reject and Allow here answer" and the button reads Allow. In both, the line is one line, grey, and does not touch the buttons at the sheet's narrowest
+  Failure:   A line that names Confirm, or any word the button does not wear. A line that wraps over the buttons. A line on the plan card or on a Close-only sheet that says Reject and an accepting word it does not have
+  Evidence:  The two sheets in light and dark on each system
+  Status:    open
+````
+
+````
+PT-S11-25c-2  A quit while a real model is answering the agent ends the task as stopped, not failed, and the report says so, on every system
+  Added:     2026-11-09, S11-25c, branch wip/int-S11-25c
+  Check:     That quitting the browser while the built-in AI agent waits on a real model's answer, then starting it again on the same profile, shows the task stopped with the steps it took, counts it as stopped and not as failed in the bug report, and asks the model nothing by itself
+  Why here:  The end-to-end test scripts a model that answers in the same process tree. Only a real provider over the real network, with a real quit by the window's close button, the menu and the system's own quit, shows that the browser answers the agent's request before the provider's connection is dropped, and that a slow provider does not leave the task as a fault
+  Setup:     A test build on Windows, macOS and Linux with AI agents on and a real model chosen (a hosted provider with the tester's own key, and on one system a model on this computer); the built-in agent allowed to use it
+  Steps:     1. Ask the agent for something long (an essay of several pages) and, while the words are still arriving, quit the browser: once by closing the last window, once from the menu, once with the system's quit (Cmd+Q, or logging out on a system that asks the browser to close). 2. Start the browser again, open the agent's panel and its history, and open that conversation. 3. Open orivon://report, type a description and read the preview. 4. Wait a minute with the panel open
+  Expected:  Step 2: the task's card reads Stopped, with the steps and words it had when the browser quit, and the box takes a message. Step 3: the agent's task counts include the task as stopped, none as failed and none as running. Step 4: the provider's usage page shows no request after the quit
+  Failure:   A task that reads Failed, or that the card says the provider could not be reached. A task still running after the restart, or one that asks the model again by itself. A quit that waits more than a few seconds for the agent
+  Evidence:  The card after each quit, the report's preview and the provider's usage page, on each system
+  Status:    open
+````
