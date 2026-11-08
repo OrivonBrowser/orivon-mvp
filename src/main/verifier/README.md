@@ -30,7 +30,7 @@ import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../READM
 [`../../standards/`](../../standards/) (`record-identity.ts`, which checks a source's report against its record again after the host did; `risk-table.ts`, the risk a grant is held at; `registry.ts`, type only),
 [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts) and [`../../broker/grants/code-grant-storage.ts`](../../broker/grants/code-grant-storage.ts) (type only, `GivenUnder`),
 [`../standards/standards-service.ts`](../standards/standards-service.ts) (type only) and [`../browsing/site-trust.ts`](../browsing/site-trust.ts) (type only, the evidence a page's trust is built from),
-[`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts), [`../route/site-partition.ts`](../route/site-partition.ts) (the profile names, and `PROFILES` for the partitions a forget walks), [`../route/tab-tunnel.ts`](../route/tab-tunnel.ts) (the profile a tab's tunnel choice puts a website in, and the choice of the tab that shows it), [`../auth/note-certificate.ts`](../auth/note-certificate.ts) (told which certificate each connection presented, from the verify proc), [`../consent/`](../consent/) (`broad-grants.ts`, `unchecked-source-prompt.ts` and `request-grant.ts`'s `DialogCaller`, for the question a held load asks), [`../install/dialog-caller.ts`](../install/dialog-caller.ts) (handed in through `index.ts`, never imported here), the broker's types ([`../../broker/broker-contracts.ts`](../../broker/broker-contracts.ts), `policy/request-grant.ts`'s `isCapabilityKind`), the top-level
+[`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts), [`../route/site-partition.ts`](../route/site-partition.ts) (the profile names, and `PROFILES` for the partitions a forget walks), [`../route/tab-tunnel.ts`](../route/tab-tunnel.ts) (the profile a tab's tunnel choice puts a website in, and the choice of the tab that shows it), [`../sessions/network-service-runner.ts`](../sessions/network-service-runner.ts) (`network-service-reapply.ts` registers the certificate check and the host's sleep there, to be sent again when Chromium's network service restarts), [`../auth/note-certificate.ts`](../auth/note-certificate.ts) (told which certificate each connection presented, from the verify proc), [`../consent/`](../consent/) (`broad-grants.ts`, `unchecked-source-prompt.ts` and `request-grant.ts`'s `DialogCaller`, for the question a held load asks), [`../install/dialog-caller.ts`](../install/dialog-caller.ts) (handed in through `index.ts`, never imported here), the broker's types ([`../../broker/broker-contracts.ts`](../../broker/broker-contracts.ts), `policy/request-grant.ts`'s `isCapabilityKind`), the top-level
 `registry.ts`, `node:fs`, `node:fs/promises`, `node:net`, `node:path`, and `multiformats` (`cid`,
 `bases/base36`) for the same IPNS-key shape check `ipfs/ipns.ts` applies, never that file itself
 (this directory's own boundary, below).
@@ -100,12 +100,14 @@ siblings), `verifierEthRpc` and `verifierNameRecords` (a name's records for a pa
 
 [`launch-rules.ts`](launch-rules.ts) is what the verifier fixes before ready: it learns the namespaces of the profile's installed name
 resolvers (`registry-store.ts`'s `readInstalledNamespacesBeforeReady`, which drops each row that is off, revoked, reserved or not
-routable) into the address table once, then sets `--host-resolver-rules` from the table's routed suffixes. The host config hands the
+routable) into the address table once, then sets `--host-resolver-rules` from the table's routed suffixes and exempts them from a proxy of the environment (`answerNamesHere` in `resolver-rules.ts`). The host config hands the
 host the same list, so a namespace added while the browser runs is routed from the next start.
 
 Each file's own header covers its rule (one owner of `--host-resolver-rules`, the synchronous
 port probe, `.localhost` names to IPv4 loopback so a local-pattern page cannot reach a server on `[::1]`, fingerprint-only certificates, request deadlines and backoff, the checkpoint's age).
 What is here has no other home.
+
+**The names the verifier serves are added to `no_proxy` before Chromium starts.** On Linux with no desktop proxy setting Chromium takes its proxy from `http_proxy`, `https_proxy`, `all_proxy` and `auto_proxy`, and an entry in `no_proxy` makes a host direct for the first three (a PAC address in `auto_proxy` is not measured: the guard in `../route/` cancels a name it sends to a proxy all the same). `launch-rules.ts`, which `verifier-subsystem.ts`'s `beforeReady` calls, appends `.suffix` for every routed suffix to both spellings ([`no-proxy.ts`](no-proxy.ts)): the person's own entries stay first and untouched, a suffix already exempted is not added twice, and a spelling that is unset starts from the other's value so a program that reads only that one keeps the person's list. The leading dot is the form Chromium, curl, Go and Python all read as a suffix, where `*.suffix` is Chromium's own. Children Orivon forks, and what `shell.openExternal` and `openPath` start, inherit the variable; no child process is known to request these names. A desktop, Windows or macOS proxy ignores the environment, and `../route/verifier-name-guard.ts` keeps the names from it ([`egress.md`](../../../docs/architecture/egress.md) section Names the verifier serves, behind a proxy the system sets, says how).
 
 **The partition stamp is on every session that can reach the verifier over Chromium's own
 networking, never on one an installed app's own content intercepts.** On the default session it
@@ -174,7 +176,9 @@ kept session. An embed guest's session is not covered. Making Chromium accept th
 host) would end the race for good, and is a change to the certificate check.
 
 **The certificate check goes on every session, through `session-created`.** A partition without
-it cannot load any host the verifier serves.
+it cannot load any host the verifier serves. A network service that restarts starts without it, so the check goes on each
+session again when that session's own context answers, and the host is put to sleep, so its next request starts one (its own `net`
+context ended with the old service; the IPFS and Swarm nodes stop with it and start again at their next ask); requests wait meanwhile ([`../sessions/README.md`](../sessions/README.md), the network service's design note).
 
 **The proxy check runs in main, not in the host** ([`proxy-check.ts`](proxy-check.ts), asked by [`host-proxy.ts`](host-proxy.ts), which also hands the host the tunnel's front while the whole browser is on the tunnel, and the tunnel profile's front for the fetches of a website in that profile). It needs
 `app.resolveProxy`, and a `utilityProcess` has no `session` to ask. It runs once per host start,

@@ -5,6 +5,7 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { sheetWords } from '../diagnostics/problem-hook.js'
 import type { NewProblem } from '../diagnostics/problem-notes.js'
 import { INTERNAL_SCHEME } from '../pages/internal-pages.js'
+import type { LoadRefusal } from '../route/load-refusals.js'
 import { isTunnelRefusal, isWorded } from './load-error-text.js'
 import type { LoadErrorText } from './load-error-text.js'
 
@@ -21,9 +22,9 @@ export function isOrivonAddress (url: string): boolean {
   return scheme === INTERNAL_SCHEME || BUILTIN_ADDRESSES.servesScheme(scheme)
 }
 
-/** Whether a failed load may be Orivon's: a code the sheet has no words for, a tunnel that did not carry the page, or an address Orivon resolves itself. A load refused for being an onion address is the person's tunnel setting, which the sheet explains. */
-export function mayBeOrivonsFailure (failure: { readonly code: number, readonly url: string, readonly onion: boolean }): boolean {
-  if (failure.onion) return false
+/** Whether a failed load may be Orivon's: a code the sheet has no words for, a tunnel that did not carry the page, or an address Orivon resolves itself. A load Orivon cancelled before sending it (an onion address outside the person's tunnel, a name a system proxy would see) is a setting the sheet explains. */
+export function mayBeOrivonsFailure (failure: { readonly code: number, readonly url: string, readonly refusal: LoadRefusal | undefined }): boolean {
+  if (failure.refusal !== undefined) return false
   return !isWorded(failure.code) || isTunnelRefusal(failure.code) || isOrivonAddress(failure.url)
 }
 

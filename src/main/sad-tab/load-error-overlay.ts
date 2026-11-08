@@ -4,8 +4,9 @@
 import { BoundedNotes, noteProblem, problemReportPath } from '../diagnostics/problem-hook.js'
 import type { OverlayDef, OverlayHandler, OverlayWindow } from '../overlays/overlay-types.js'
 import { slotClosed } from '../overlays/tab-slots.js'
+import type { LoadRefusal } from '../route/load-refusals.js'
 import { ADDRESS_LIMIT } from './sad-tab-text.js'
-import { isErrorName, loadErrorText } from './load-error-text.js'
+import { isErrorName, isLoadRefusal, loadErrorText } from './load-error-text.js'
 import { loadErrorProblem, mayBeOrivonsFailure } from './load-error-report.js'
 import { LOAD_ERROR_OVERLAY } from './load-error-watch.js'
 
@@ -19,11 +20,11 @@ export interface LoadErrorView {
   readonly canReport: boolean
 }
 
-function asPayload (payload: unknown): { code: number, name: string, onion: boolean, url: string } | undefined {
+function asPayload (payload: unknown): { code: number, name: string, refusal: LoadRefusal | undefined, url: string } | undefined {
   if (typeof payload !== 'object' || payload === null) return undefined
-  const { code, name, onion, url } = payload as { code?: unknown, name?: unknown, onion?: unknown, url?: unknown }
+  const { code, name, refusal, url } = payload as { code?: unknown, name?: unknown, refusal?: unknown, url?: unknown }
   if (typeof code !== 'number' || !Number.isInteger(code) || code >= 0 || (name !== '' && !isErrorName(name))) return undefined
-  return { code, name, onion: onion === true, url: typeof url === 'string' ? url : '' }
+  return { code, name, refusal: isLoadRefusal(refusal) ? refusal : undefined, url: typeof url === 'string' ? url : '' }
 }
 
 /** The one command the sheet takes besides Try again. */
@@ -55,7 +56,7 @@ export const loadErrorOverlay: OverlayDef = {
         problem = undefined
         if (asked === undefined) return undefined
         const address = state.tabs.find((tab) => tab.id === tabId)?.displayUrl ?? ''
-        const text = loadErrorText(asked.code, asked.onion)
+        const text = loadErrorText(asked.code, asked.refusal)
         if (mayBeOrivonsFailure(asked)) problem = noted.once(`${tabId ?? ''} ${String(asked.code)} ${asked.url}`, () => noteProblem(loadErrorProblem(text, asked)))
         return { ...text, address: address.slice(0, ADDRESS_LIMIT), name: asked.name, canReport: problem !== undefined }
       },

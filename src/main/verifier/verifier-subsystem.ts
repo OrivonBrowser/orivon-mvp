@@ -7,6 +7,7 @@
 
 import { join } from 'node:path'
 import { app, session } from 'electron'
+import type { Session } from 'electron'
 import type { Subsystem } from '../registry.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
 import type { EndpointSource, GatherSource, HostLoadChoice, LightClientState, LoadChoice } from '../../protocols/verifier-host/protocol.js'
@@ -116,8 +117,8 @@ let ipfsLookupServiceChoice: () => boolean = () => true
 let nodeRowWasOff = false
 /** The Ethereum servers the light client asks: Orivon's, or the person's. Read at each host start and each time a view is drawn. */
 const ethServers = new EthServersSource()
-/** Puts the host to sleep so that its next request rebuilds its config. Set once the host exists. */
-let idleHost: () => void = () => {}
+/** Puts the host to sleep so that its next request rebuilds its config; does nothing before the host exists. */
+export function idleHost (): void { supervisor?.idle() }
 /** The routes, published after this subsystem starts: read when the host's config is built. */
 let routesOf: () => RouteService | undefined = () => undefined
 
@@ -293,6 +294,9 @@ const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () =>
 
 const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate }
 
+/** The certificate check on one session, which `session-created` puts on each new one; a restart of Chromium's network service sends it again (`network-service-reapply.ts`). */
+export function installVerifierCertificateCheck (target: Session): void { installCertificateCheck(target, sessionHooks) }
+
 const hostConfigInputs: HostConfigInputs = {
   loadOrder: () => loadOrderChoice(),
   installedSources,
@@ -457,7 +461,6 @@ export const verifierSubsystem: Subsystem = {
       }
     })
     supervisor = host
-    idleHost = () => { host.idle() }
     const asks = createNodeAsks(NODES, (notice) => { host.send(notice) })
     for (const [name, node] of NODES) {
       node.onChange(() => {

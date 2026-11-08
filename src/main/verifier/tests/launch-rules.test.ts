@@ -27,14 +27,16 @@ function profileWith (...rows: Array<Parameters<typeof installed>>): string {
 interface Launch {
   readonly switches: Map<string, string>
   readonly addresses: ProtocolAddresses
+  readonly env: Record<string, string | undefined>
 }
 
 function launch (userData: string, existing = HERMETIC): Launch {
   const switches = new Map<string, string>()
   const app = { getPath: () => userData, commandLine: { getSwitchValue: () => existing, appendSwitch: (name: string, value?: string) => { switches.set(name, value ?? '') } } }
   const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
-  setLaunchRules(app as unknown as Parameters<typeof setLaunchRules>[0], { addresses, port: () => PORT })
-  return { switches, addresses }
+  const env: Record<string, string | undefined> = { http_proxy: 'http://127.0.0.1:3128' }
+  setLaunchRules(app as unknown as Parameters<typeof setLaunchRules>[0], { addresses, port: () => PORT, env })
+  return { switches, addresses, env }
 }
 
 const rulesOf = (run: Launch): string => run.switches.get('host-resolver-rules') ?? ''
@@ -45,6 +47,13 @@ describe('the rules a launch sets', () => {
     expect(rulesOf(run)).toBe(`MAP *.eth 127.0.0.1:${String(PORT)},MAP *.fixturens 127.0.0.1:${String(PORT)},MAP *.orivon 127.0.0.1:${String(PORT)},MAP *.localhost 127.0.0.1,${HERMETIC},${ONION.join(',')}`)
     expect(run.addresses.routesToVerifier('site.fixturens')).toBe(true)
     expect(run.addresses.learnedNamespaces()).toEqual(['.fixturens'])
+  })
+
+  it('keep a proxy of the environment from every name they map, the installed namespaces among them', () => {
+    const run = launch(profileWith([resolverDeclaration('fixture', ['.fixturens']), '.fixturens']))
+    expect(run.env['no_proxy']).toBe('.eth,.fixturens,.orivon')
+    expect(run.env['NO_PROXY']).toBe('.eth,.fixturens,.orivon')
+    expect(run.env['http_proxy']).toBe('http://127.0.0.1:3128')
   })
 
   it('are the built-in ones alone when the profile holds no resolver', () => {

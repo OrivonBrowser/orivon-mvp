@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import type { LoadRefusal } from '../../route/load-refusals.js'
 import { isOrivonAddress, loadErrorProblem, mayBeOrivonsFailure } from '../load-error-report.js'
 import { isTunnelRefusal, isWorded, loadErrorText } from '../load-error-text.js'
 
-const fails = (code: number, url: string, onion = false): boolean => mayBeOrivonsFailure({ code, url, onion })
+const fails = (code: number, url: string, refusal?: LoadRefusal): boolean => mayBeOrivonsFailure({ code, url, refusal })
 
 describe('which load failures may be Orivon\'s', () => {
   it('leaves an ordinary unreachable web site to the site, for every code the sheet has words for', () => {
@@ -40,9 +41,9 @@ describe('which load failures may be Orivon\'s', () => {
     }
   })
 
-  it('stays out of a load cancelled for being an onion address, which the sheet explains as a tunnel setting', () => {
-    expect(fails(-20, 'http://abc.onion/', true)).toBe(false)
-    expect(fails(-999, 'https://abc.eth/', true)).toBe(false)
+  it('stays out of a load Orivon cancelled before sending it, which the sheet explains as a setting', () => {
+    expect(fails(-20, 'http://abc.onion/', 'onion')).toBe(false)
+    for (const refusal of ['would-see', 'unsure', 'plain'] as const) expect(fails(-999, 'https://abc.eth/', refusal), refusal).toBe(false)
   })
 
   it('tells an address of Orivon\'s from a web site\'s', () => {
