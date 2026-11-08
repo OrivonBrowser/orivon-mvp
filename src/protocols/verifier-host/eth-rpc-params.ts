@@ -7,8 +7,10 @@ import { MAX_ETH_METHOD, MAX_ETH_PARAMS } from './protocol.js'
 const ADDRESS = /^0x[0-9a-f]{40}$/i
 const HASH = /^0x[0-9a-f]{64}$/i
 const HEX_DATA = /^0x(?:[0-9a-f]{2})*$/i
-/** A quantity of at most 64 bits, without leading zeros. */
-export const HEX_QUANTITY = /^0x(?:0|[1-9a-f][0-9a-f]{0,15})$/i
+/** A quantity of at most 256 bits (64 hex digits), without leading zeros. The standard modules hold an amount to the same form (`QUANTITY`, src/standards/type-spec.ts); a test keeps the two together. */
+export const HEX_QUANTITY = /^0x(?:0|[1-9a-f][0-9a-f]{0,63})$/i
+/** A block number: a quantity of at most 64 bits, which no chain's blocks pass. */
+export const HEX_BLOCK_NUMBER = /^0x(?:0|[1-9a-f][0-9a-f]{0,15})$/i
 const NAMED_BLOCKS: ReadonlySet<unknown> = new Set(['latest', 'finalized', 'safe', 'earliest'])
 
 /** The wording of the refusals a caller may act on; the built-in provider matches these rather than its own copy. */
@@ -40,7 +42,7 @@ const isAddress: Check = (value) => typeof value === 'string' && ADDRESS.test(va
 const isHash: Check = (value) => typeof value === 'string' && HASH.test(value)
 const isQuantity: Check = (value) => typeof value === 'string' && HEX_QUANTITY.test(value)
 /** A block by number or by name; `pending` is a block no light client has proved. */
-export const isBlockTag: Check = (value) => NAMED_BLOCKS.has(value) || isQuantity(value)
+export const isBlockTag: Check = (value) => NAMED_BLOCKS.has(value) || (typeof value === 'string' && HEX_BLOCK_NUMBER.test(value))
 const isCallData: Check = (value) => typeof value === 'string' && value.length <= 2 + 2 * MAX_CALL_DATA_BYTES && HEX_DATA.test(value)
 const isFlag: Check = (value) => typeof value === 'boolean'
 /** A signed transaction: at least a byte, at most as many as call data may carry. */
