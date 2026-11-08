@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { copyWords, countOf, dropIndex, firstPlace, groupsOf, healthCard, healthWords, loadSources, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, placeKey, problemRows, refusalWords, rowKey, rowsOf, servedRowsOf, setAsideRefusalWords, setAsideWords, showsRemove, staysBelowWords, turnedOffWords, typeNoun, withIcons } from '../model.js'
+import { copyWords, countOf, dropIndex, firstPlace, groupKeyOf, groupsOf, healthCard, healthWords, keepServed, loadSources, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, placeKey, problemRows, refusalWords, rowKey, rowsOf, servedRowsOf, setAsideRefusalWords, setAsideWords, showsRemove, staysBelowWords, turnedOffWords, typeNoun, withIcons } from '../model.js'
 import type { IntegrationGroup, IntegrationRow, Snapshot } from '../types.js'
 
 function row (id: string, key: string, order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow {
@@ -68,6 +68,65 @@ describe('a row listed under a key it serves', () => {
       }
     }
     expect(places.size).toBe(5)
+  })
+})
+
+describe('a row listed under a key it serves that is switched off', () => {
+  const READONLY = 'ETH_NET_0_1_READONLY'
+  const helios = (state: IntegrationRow['state'] = 'on'): IntegrationRow => row('builtin:helios', 'ETH_NET_0_1', 0, { state })
+  const second = (state: IntegrationRow['state'] = 'on'): IntegrationRow => row('second', 'ETH_NET_0_1', 1, { state })
+  /** What main sends: a row that is off is in no group's `servedBy`. */
+  const sent = (rows: IntegrationRow[], serving: string[]): Snapshot => ({
+    rows,
+    groups: [group('ETH_NET_0_1'), group(READONLY, { servedBy: serving.map((id) => ({ id, key: 'ETH_NET_0_1' })) })],
+    gaps: []
+  })
+  const listedIn = (snapshot: Snapshot): string[] => servedRowsOf(snapshot, snapshot.groups[1] as IntegrationGroup).map((each) => each.id)
+
+  it('lists the same rows as main sends the first time and remembers them by group', () => {
+    const first = keepServed(sent([helios(), second()], ['builtin:helios', 'second']), new Map())
+    expect(listedIn(first.snapshot)).toEqual(['builtin:helios', 'second'])
+    expect(first.listed.get(groupKeyOf(group(READONLY)))).toEqual([{ id: 'builtin:helios', key: 'ETH_NET_0_1' }, { id: 'second', key: 'ETH_NET_0_1' }])
+  })
+
+  it('keeps it in the group once its switch turns it off, in its place among the others, until the lists are forgotten', () => {
+    const first = keepServed(sent([helios(), second()], ['builtin:helios', 'second']), new Map())
+    const off = keepServed(sent([helios('off'), second()], ['second']), first.listed)
+    expect(listedIn(off.snapshot)).toEqual(['builtin:helios', 'second'])
+    expect(off.snapshot.groups[1]?.servedBy).toHaveLength(2)
+    // Another change main announces: it stays, and it does not move below the row that still serves.
+    const again = keepServed(sent([helios('off'), second()], ['second']), off.listed)
+    expect(listedIn(again.snapshot)).toEqual(['builtin:helios', 'second'])
+    // The page drawn from scratch lists only what serves.
+    expect(listedIn(keepServed(sent([helios('off'), second()], ['second']), new Map()).snapshot)).toEqual(['second'])
+  })
+
+  it('is listed as it serves when its switch is turned back on, with no second copy of it', () => {
+    const first = keepServed(sent([helios(), second()], ['builtin:helios', 'second']), new Map())
+    const off = keepServed(sent([helios('off'), second()], ['second']), first.listed)
+    const back = sent([helios(), second()], ['builtin:helios', 'second'])
+    const on = keepServed(back, off.listed)
+    expect(listedIn(on.snapshot)).toEqual(['builtin:helios', 'second'])
+    expect(on.snapshot.groups[1]?.servedBy).toBe(back.groups[1]?.servedBy)
+    expect(on.listed.get(groupKeyOf(group(READONLY)))).toHaveLength(2)
+  })
+
+  it('does not stay when it stopped serving without being switched off, or when the registry no longer holds it', () => {
+    const first = keepServed(sent([helios(), second()], ['builtin:helios', 'second']), new Map())
+    expect(listedIn(keepServed(sent([helios(), second()], ['second']), first.listed).snapshot)).toEqual(['second'])
+    expect(listedIn(keepServed(sent([second()], ['second']), first.listed).snapshot)).toEqual(['second'])
+  })
+
+  it('does not list in a group a row it never listed, though that row is off', () => {
+    const first = keepServed(sent([helios('off'), second()], ['second']), new Map())
+    expect(listedIn(first.snapshot)).toEqual(['second'])
+  })
+
+  it('leaves the group of the key it is stored under as it is, which lists the row as its own', () => {
+    const first = keepServed(sent([helios(), second()], ['builtin:helios']), new Map())
+    const off = keepServed(sent([helios('off'), second()], []), first.listed)
+    expect(rowsOf(off.snapshot, { type: 'network-node', key: 'ETH_NET_0_1' }).map((each) => [each.id, each.state])).toEqual([['builtin:helios', 'off'], ['second', 'on']])
+    expect(off.snapshot.groups[0]?.servedBy).toEqual([])
   })
 })
 

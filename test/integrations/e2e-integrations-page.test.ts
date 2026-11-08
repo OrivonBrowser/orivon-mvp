@@ -86,7 +86,8 @@ it('lists the types with their counts in the index, and the built-ins of one und
     expect(await row(page, 'Alpha feed').locator('.switch input').getAttribute('aria-label')).toBe('Alpha feed is on')
 
     // A code the browser knows a module for is listed with the rows that serve it, whichever key they are stored under: the Bitcoin node of
-    // BTC_NET_0_1 serves the read-only profile too. Once that node is off nothing serves the profile, and the group says so.
+    // BTC_NET_0_1 serves the read-only profile too. Switched off, it stays in the profile's group drawn as off (it serves nothing meanwhile),
+    // and is the one row there again, as it serves, once it is switched on.
     const profile = 'Bitcoin network \u00b7 BTC_NET_0_1_READONLY'
     const group = (heading: string | RegExp) => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) })
     const served = group(profile)
@@ -95,10 +96,12 @@ it('lists the types with their counts in the index, and the built-ins of one und
     expect(await served.locator('.empty-key').count()).toBe(0)
     const nodeSwitch = group(/BTC_NET_0_1$/).locator('.irow', { hasText: 'mempool.space' }).locator('.switch')
     await nodeSwitch.click()
-    expect(await waitFor(async () => (await served.locator('.empty-key span').textContent()) === 'Nobody provides this yet')).toBe(true)
-    expect(await served.getByRole('button', { name: /^Find one/ }).count()).toBe(1)
+    expect(await waitFor(async () => (await served.locator('.irow.served-row.off .row-health').textContent()) === 'Off')).toBe(true)
+    expect(await servedNamesUnder(page, profile)).toEqual(['mempool.space (Bitcoin)'])
+    expect(await served.locator('.empty-key').count()).toBe(0)
     await nodeSwitch.click()
-    expect(await waitFor(async () => (await servedNamesUnder(page, profile)).join() === 'mempool.space (Bitcoin)')).toBe(true)
+    expect(await waitFor(async () => (await served.locator('.irow.served-row:not(.off)').count()) === 1)).toBe(true)
+    expect(await servedNamesUnder(page, profile)).toEqual(['mempool.space (Bitcoin)'])
 
     // A built-in's menu names where it can move, and has no Remove.
     expect(await menuOf(page, 'Alpha feed')).toEqual(['Details', 'Move to bottom'])
@@ -110,6 +113,65 @@ it('lists the types with their counts in the index, and the built-ins of one und
     expect(await page.locator('.add-from-site').isVisible()).toBe(true)
     expect(await page.getByRole('button', { name: 'Add from a site…' }).isVisible()).toBe(true)
     expect(await page.locator('.banner.info').isVisible()).toBe(false)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('keeps a copy that serves a group in it when its switch turns it off, drawn as off with the keyboard on that switch, until the page is opened again', async () => {
+  const { app, chrome } = await launch()
+  try {
+    const page = await openIntegrations(app, chrome, NODES)
+    const profile = 'Bitcoin network \u00b7 BTC_NET_0_1_READONLY'
+    const group = (heading: string | RegExp) => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) })
+    const served = group(profile)
+    const copy = served.locator('.irow.served-row', { hasText: 'mempool.space' })
+    const home = group(/BTC_NET_0_1$/).locator('.irow', { hasText: 'mempool.space' })
+    const onCopySwitch = async (): Promise<boolean> => await copy.locator('.switch input').evaluate((each) => each === document.activeElement)
+    expect(await servedNamesUnder(page, profile)).toEqual(['mempool.space (Bitcoin)'])
+
+    // Switched off by the keyboard in the group it serves: the row stays, drawn as off, and the keyboard is still on its switch.
+    await copy.locator('.switch input').focus()
+    await page.keyboard.press('Space')
+    expect(await waitFor(async () => (await copy.locator('.row-health').textContent()) === 'Off')).toBe(true)
+    expect(await waitFor(onCopySwitch)).toBe(true)
+    expect(await copy.locator('.switch input').getAttribute('aria-label')).toBe('mempool.space (Bitcoin) is off')
+    expect(await copy.evaluate((each) => each.classList.contains('off'))).toBe(true)
+    expect(await copy.locator('.drag-grip').count()).toBe(0)
+    expect(await served.locator('.empty-key').count()).toBe(0)
+    // It is the one stored row: the group it is stored under draws it as off too, in its place.
+    expect(await home.locator('.row-health').textContent()).toBe('Off')
+    expect(await home.locator('.switch input').isChecked()).toBe(false)
+
+    // Switched on again in place, it is the row it was, and the keyboard has not moved.
+    await page.keyboard.press('Space')
+    expect(await waitFor(async () => await copy.locator('.switch input').isChecked())).toBe(true)
+    expect(await copy.evaluate((each) => each.classList.contains('off'))).toBe(false)
+    expect(await onCopySwitch()).toBe(true)
+    expect(await servedNamesUnder(page, profile)).toEqual(['mempool.space (Bitcoin)'])
+    expect(await home.locator('.switch input').isChecked()).toBe(true)
+
+    // Off once more, it stays through a change of the registry that none of the rows shows, and is gone when the page is opened again.
+    await page.keyboard.press('Space')
+    expect(await waitFor(async () => (await copy.locator('.row-health').textContent()) === 'Off')).toBe(true)
+    await request(page, { type: 'setState', id: 'builtin:alpha-feed', key: CODE, state: 'off' })
+    expect(await waitFor(async () => (await row(page, 'Alpha feed').locator('.row-health').textContent()) === 'Off')).toBe(true)
+    expect(await servedNamesUnder(page, profile)).toEqual(['mempool.space (Bitcoin)'])
+    await redraw(page)
+    expect(await waitFor(async () => (await served.locator('.empty-key span').textContent()) === 'Nobody provides this yet')).toBe(true)
+    expect(await servedNamesUnder(page, profile)).toEqual([])
+    expect(await served.getByRole('button', { name: /^Find one/ }).count()).toBe(1)
+    expect(await home.locator('.row-health').textContent()).toBe('Off')
+
+    // Switched on from the group it is stored under, it serves the profile again and is listed; off from there, it stays in the profile's group until that place is left.
+    await home.locator('.switch').click()
+    expect(await waitFor(async () => (await servedNamesUnder(page, profile)).join() === 'mempool.space (Bitcoin)')).toBe(true)
+    await home.locator('.switch').click()
+    expect(await waitFor(async () => (await copy.locator('.row-health').textContent()) === 'Off')).toBe(true)
+    await openPlace(page, 'Network nodes')
+    expect(await waitFor(async () => (await servedNamesUnder(page, profile)).length === 0)).toBe(true)
+    expect(await served.locator('.empty-key').count()).toBe(1)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

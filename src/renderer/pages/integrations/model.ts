@@ -1,7 +1,7 @@
 // What the page works out from the registry's rows, with no DOM: the counts in the sidebar, the groups of a type, where
 // a dropped or nudged row lands, and the words said for it. Everything the views decide that a test can pin is here.
 import { recordTypeName } from '../../../protocols/resolution/record-type-words.js'
-import type { IntegrationGroup, IntegrationRow, IntegrationType, RowHealth, Snapshot } from './types.js'
+import type { IntegrationGroup, IntegrationRow, IntegrationType, RowHealth, ServingRow, Snapshot } from './types.js'
 
 /** A row, told apart from the others of its integration by its key. */
 export const rowKey = (row: Pick<IntegrationRow, 'id' | 'key'>): string => `${row.id}\n${row.key}`
@@ -65,6 +65,33 @@ export function loadSources (snapshot: Snapshot): LoadSource[] {
     placeholder: true
   }))
   return [...snapshot.rows, ...places]
+}
+
+/** The rows each group has listed as serving it, by `groupKeyOf`, in the order drawn. */
+export type ServedLists = ReadonlyMap<string, readonly ServingRow[]>
+
+export const groupKeyOf = (group: Pick<IntegrationGroup, 'type' | 'key'>): string => `${group.type}\n${group.key}`
+
+/**
+ * `snapshot` with each group still listing a row it listed in `listed` that is switched off now: main lists only the rows that
+ * serve, so a served copy switched off would leave its group under the person's hand. It stays, in its place among the others, drawn
+ * as an off row, until the page is drawn from scratch with no `listed`. A row the registry no longer holds, or that is off no
+ * longer yet serves nothing here, is dropped. Gives back the lists to pass the next time.
+ */
+export function keepServed (snapshot: Snapshot, listed: ServedLists): { readonly snapshot: Snapshot, readonly listed: ServedLists } {
+  const held = new Map(snapshot.rows.map((row) => [rowKey(row), row]))
+  const placeOf = (served: ServingRow): number => held.get(rowKey(served))?.order ?? Number.MAX_SAFE_INTEGER
+  const next = new Map<string, readonly ServingRow[]>()
+  const groups = snapshot.groups.map((group) => {
+    const key = groupKeyOf(group)
+    const serving = new Set(group.servedBy.map(rowKey))
+    const stays = (listed.get(key) ?? []).filter((served) => !serving.has(rowKey(served)) && held.get(rowKey(served))?.state === 'off')
+    // A stable sort by the person's order: the rows that serve keep main's order among themselves, and an off row sits where its order puts it.
+    const servedBy = stays.length === 0 ? group.servedBy : [...group.servedBy, ...stays].sort((a, b) => placeOf(a) - placeOf(b))
+    next.set(key, servedBy)
+    return servedBy === group.servedBy ? group : { ...group, servedBy }
+  })
+  return { snapshot: { ...snapshot, groups }, listed: next }
 }
 
 /** The rows of one group, in the person's order. */

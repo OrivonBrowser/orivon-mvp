@@ -112,9 +112,12 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
 
   function draw (): void {
     if (ended) return
+    const current = drawnPlace()
+    const id = pathFor(current)
+    // A place drawn from scratch lists the copies that serve it as they serve now: one switched off in the last view is gone from it.
+    if (shown !== null && shown.id !== id) state.forgetServed()
     const ctx = context(!rebuildRows)
     rebuildRows = false
-    const current = drawnPlace()
     host.attention(needsAttention(state.snapshot))
     replaceChildren(crumb, current.view === 'index' ? null : backLink())
     crumb.hidden = current.view === 'index'
@@ -122,7 +125,6 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
     blocked.hidden = state.snapshot.blocked === undefined || current.view === 'health'
     blocked.textContent = state.snapshot.blocked ?? ''
     adding.update(ctx)
-    const id = pathFor(current)
     if (shown !== null && shown.id !== id) shown.leave?.()
     if (current.view === 'type') {
       const info = infoFor(current.type) as TypeInfo

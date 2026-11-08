@@ -84,6 +84,14 @@ shows what the registry holds; so does a row whose type words or controls it its
 those read more than the row. A row whose words did change is made again. A press on a grip holds the redraws from the press
 (`onGrab` of the drag engine), not from the first move that starts the drag.
 
+**A copy that serves a group stays in it when its switch turns it off, until the page is drawn from scratch.** Main lists in `servedBy`
+only the rows that are on, so a copy switched off would leave its group under the hand that pressed its switch, with the keyboard on a
+control that is gone. `PageState` keeps what each group has listed (`keepServed` in `model.ts`) and puts a listed copy that is off back
+in the group's `servedBy`, in the place its order gives, drawn as any off row; the router is not told, so it serves nothing meanwhile. A
+change main announces, a command's answer and a switch turned back on keep the list; a place drawn from scratch (`main.ts` `draw`, when the
+place differs from the last one) and a new visit to Settings start with only what serves. A row that stopped serving without being switched
+off, or that the registry no longer holds, does not stay. The row under its own key is listed whatever its state, so it needs nothing.
+
 **The order is the person's, kept by main.** A drop or an Alt+Up / Alt+Down names the place the row should land among the
 rows of its key (`dropIndex` counts it once the row is lifted out) and main renumbers the group; the page waits for the
 registry to say where the row went before it moves anything, and takes one keyboard move at a time.
