@@ -103,7 +103,7 @@ describe('the shared mark stylesheet', () => {
 
 describe('every other stylesheet under src/renderer', () => {
   const others = stylesheets().filter((file) => file !== SHARED)
-  const PLACEMENT = /^(display|vertical-align|order|align-self|justify-self|margin(-[a-z]+)*)$/
+  const PLACEMENT = /^(display|vertical-align|order|align-self|justify-self|flex-shrink|margin(-[a-z]+)*)$/
 
   it('declares no level colour and no shield colour by level', () => {
     expect(others.length).toBeGreaterThan(40)

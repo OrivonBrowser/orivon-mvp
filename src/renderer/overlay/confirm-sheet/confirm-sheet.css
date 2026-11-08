@@ -24,7 +24,7 @@ body[data-overlay='confirm-sheet'] .cs-internal { font-weight: 600; }
 body[data-overlay='confirm-sheet'] .cs-badge { flex: 0 1 auto; min-width: 0; max-width: 100%; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--wink); overflow-wrap: anywhere; }
 body[data-overlay='confirm-sheet'] .cs-badge-text { min-width: 0; }
 body[data-overlay='confirm-sheet'] .cs-badge .provider-qualifier, body[data-overlay='confirm-sheet'] .cs-op .provider-qualifier { white-space: nowrap; }
-body[data-overlay='confirm-sheet'] .cs-badge .web3-mark { flex: none; }
+body[data-overlay='confirm-sheet'] .cs-badge .web3-mark { flex-shrink: 0; }
 body[data-overlay='confirm-sheet'] .cs-badge .web3-shield { width: 16px; height: 16px; flex: none; }
 body[data-overlay='confirm-sheet'] .cs-badge .web3-shield:not([data-level]) { color: var(--wink-dim); }
 body[data-overlay='confirm-sheet'] .cs-asks { font-size: 13.5px; color: var(--wink); overflow-wrap: anywhere; }
