@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NAV_ICON } from '../../settings/nav.js'
-import { SIDEBAR, TYPES } from '../registry.js'
-import type { SidebarItem } from '../types.js'
+import { INDEX, TYPES } from '../registry.js'
+import type { IndexItem } from '../types.js'
 
 // There is no DOM under vitest: a document that only builds elements is enough to see which glyph was drawn.
 class FakeElement {
@@ -17,11 +17,11 @@ class FakeElement {
 beforeEach(() => { vi.stubGlobal('document', { createElementNS: (_ns: string, tag: string) => new FakeElement(tag) }) })
 afterEach(() => { vi.unstubAllGlobals() })
 
-const lines = SIDEBAR.filter((item): item is SidebarItem => item !== 'separator')
+const lines = INDEX.filter((item): item is IndexItem => item !== 'separator')
 const drawn = (build: () => SVGSVGElement): FakeElement => build() as unknown as FakeElement
 const shape = (el: FakeElement): string => JSON.stringify(el.children.map((child) => [child.tag, [...child.attributes.entries()]]))
 
-describe('the icons of the Integrations sidebar', () => {
+describe('the icons of the Integrations index', () => {
   it('gives every line an icon of its own, in the style of the other icons of these pages', () => {
     for (const line of lines) {
       const glyph = drawn(line.icon)
@@ -43,7 +43,7 @@ describe('the icons of the Integrations sidebar', () => {
     for (const line of lines) expect(line.icon(), line.id).not.toBe(line.icon())
   })
 
-  it('has a line for each type the page lists, and Loading and Health beside them', () => {
+  it('has a row for each type the page lists, and Loading and Health beside them', () => {
     const ids = lines.map((line) => line.id)
     for (const info of TYPES) expect(ids, info.type).toContain(info.type)
     expect(ids).toEqual(expect.arrayContaining(['loading', 'health']))
@@ -51,9 +51,9 @@ describe('the icons of the Integrations sidebar', () => {
 
   it('marks Integrations in Settings with the network glyph, which is not the puzzle of Extensions', () => {
     const section = shape(drawn(NAV_ICON['integrations'] as () => SVGSVGElement))
-    const extensions = lines.find((line) => line.id === 'extension') as SidebarItem
+    const extensions = lines.find((line) => line.id === 'extension') as IndexItem
     expect(section).not.toBe(shape(drawn(extensions.icon)))
-    expect(section).toBe(shape(drawn((lines.find((line) => line.id === 'network-node') as SidebarItem).icon)))
+    expect(section).toBe(shape(drawn((lines.find((line) => line.id === 'network-node') as IndexItem).icon)))
     for (const [id, build] of Object.entries(NAV_ICON)) {
       if (id !== 'integrations') expect(shape(drawn(build)), id).not.toBe(section)
     }

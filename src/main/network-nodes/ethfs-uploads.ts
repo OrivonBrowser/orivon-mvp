@@ -4,9 +4,14 @@
 // mined, because a file is only created once its chunks exist. One series at a time holds a signing address: its nonces follow one another from
 // the account's next one, so a second series from the same address would sign the nonces the first still holds. The record is what `uploadStatus`
 // answers, with a plain reason for a step that failed, and what a report of the problem reads (the log line). A series the person stopped keeps its
-// account for as long as a transaction of it can still mine: one handed to the node, whose answer may be on its way, counts as one sent.
+// account for as long as a transaction of it can still mine: one handed to the node, whose answer may be on its way, counts as one sent. The wallet holds the
+// nonces of the series in the door a site's own transaction takes its nonce through, and the record tells that door how each send ended (and that a transaction
+// it never sends was not), so a payment from the account is signed after the sent ones and never at a nonce a transaction of the series may still be mined at.
 
 import { randomUUID } from 'node:crypto'
+import { isAddressHeld } from '../standards/standard-router.js'
+import { sendOutcomeOf, siteNonces } from '../wallet/site-nonces.js'
+import type { SendOutcome, SiteNonces } from '../wallet/site-nonces.js'
 
 export type StepKind = 'chunk' | 'file' | 'manifest'
 export type StepState = 'waiting' | 'sent' | 'mined' | 'failed' | 'skipped'
@@ -64,6 +69,8 @@ export interface UploadStart {
 }
 
 export interface UploadStoreOptions {
+  /** The door the nonces of a series are held in, told how each send ended; the wallet's own when left out. */
+  readonly nonces?: SiteNonces
   readonly pollMs?: number
   /** How long one transaction is waited for before the series stops. */
   readonly mineTimeoutMs?: number
@@ -91,6 +98,10 @@ interface Job {
   sending: UploadStep | undefined
   /** Until when the account is held for a transaction the node was handed and never answered for, after the series was stopped. */
   holdUntil: number | undefined
+  /** The signed transactions of the series, once the wallet answered; the door holds a nonce for each until its send is told. */
+  bytes: readonly Uint8Array[]
+  /** The steps whose send the door was told about. */
+  readonly told: Set<number>
   state: Exclude<UploadState, 'stopping'>
   finishedAt: number | undefined
 }
@@ -110,6 +121,8 @@ export function plainReason (error: unknown): string {
 /** Why the series was not signed, in words a person can act on; undefined when the person did not confirm it, which is no fault. */
 export function unsignedReason (error: unknown): string | undefined {
   const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
+  // A `limit` is also the router's meter, its cap on calls in flight and the wallet's reads of a site: only the wait for the address says an earlier transaction was in the way.
+  if (code === 'limit' && isAddressHeld(error)) return 'an earlier transaction from this account, or a payment, had not gone through yet, so the series was not signed: try again once it is in a block'
   switch (code) {
     case 'denied':
     case 'closed': return undefined
@@ -134,6 +147,7 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
   const jobs = new Map<string, Job>()
   const pollMs = options.pollMs ?? POLL_MS
   const mineTimeoutMs = options.mineTimeoutMs ?? MINE_TIMEOUT_MS
+  const door = options.nonces ?? siteNonces
 
   /** Whether a transaction of a series that is not in flight can still mine: one handed to the node, one sent and not seen mined, one whose hand-over was never answered. */
   const outstanding = (job: Job): boolean => job.sending !== undefined || job.steps.some((step) => step.state === 'sent') || (job.holdUntil !== undefined && ports.now() < job.holdUntil)
@@ -145,6 +159,19 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
     files: job.files,
     steps: job.steps.map(({ kind, pointer, hash, state, error }) => ({ kind, pointer, hash, state, error }))
   })
+
+  /** Tells the door how the send of the step `at` ended, once: the address is the signer's, spelled after the chain and a colon. */
+  function tell (job: Job, at: number, outcome: SendOutcome): void {
+    const bytes = job.bytes[at]
+    if (bytes === undefined || job.told.has(at) || job.signer === undefined) return
+    job.told.add(at)
+    door.sent(job.signer.slice(job.signer.indexOf(':') + 1), bytes, outcome)
+  }
+
+  /** Tells the door that every transaction whose send it was not told about was not sent: the series is over, and the nonces it holds for them go. */
+  function tellRest (job: Job): void {
+    for (let at = 0; at < job.bytes.length; at += 1) tell(job, at, 'not-sent')
+  }
 
   function sweep (): void {
     const time = ports.now()
@@ -191,6 +218,7 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
   async function signed (job: Job, start: UploadStart): Promise<readonly Uint8Array[] | undefined> {
     try {
       const raw = await start.sign(job.abort.signal)
+      job.bytes = raw
       job.abort.signal.throwIfAborted()
       if (raw.length !== job.steps.length) throw new Error('the wallet signed another number of transactions than were planned')
       return raw
@@ -236,6 +264,7 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
         try {
           hash = await wire.send(raw[at] as Uint8Array, job.abort.signal)
         } catch (error) {
+          tell(job, at, sendOutcomeOf(error))
           if (job.stopped) {
             unansweredWhileStopped(job, step, at, error)
             return
@@ -248,6 +277,7 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
         } finally {
           job.sending = undefined
         }
+        tell(job, at, 'sent')
         step.hash = hash
         step.state = 'sent'
         const receipt = await mined(job, wire, hash)
@@ -281,6 +311,10 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
         return
       }
       conclude(job, 'cancelled')
+    } finally {
+      tellRest(job)
+      // The record is kept for an hour, and a series carries up to 17 MB of signed bytes that nothing reads now.
+      job.bytes = []
     }
   }
 
@@ -298,6 +332,8 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
         stopped: false,
         sending: undefined,
         holdUntil: undefined,
+        bytes: [],
+        told: new Set(),
         state: 'awaiting-confirmation',
         finishedAt: undefined
       }
@@ -307,7 +343,7 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
     },
     finished (owner, chainId, files) {
       sweep()
-      const job: Job = { id: randomUUID(), owner, signer: undefined, chainId, files, steps: [], abort: new AbortController(), stopped: false, sending: undefined, holdUntil: undefined, state: 'nothing-to-send', finishedAt: ports.now() }
+      const job: Job = { id: randomUUID(), owner, signer: undefined, chainId, files, steps: [], abort: new AbortController(), stopped: false, sending: undefined, holdUntil: undefined, bytes: [], told: new Set(), state: 'nothing-to-send', finishedAt: ports.now() }
       jobs.set(job.id, job)
       return progressOf(job)
     },

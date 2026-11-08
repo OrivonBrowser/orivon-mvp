@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { Principal } from '../../../broker/policy/principal.js'
+import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import type { ServedParties } from '../../standards/standard-router.js'
 import { askingFor, originOf, placeOf, rootOf } from '../asking-place.js'
 import type { PlaceDeps } from '../asking-place.js'
@@ -97,5 +98,40 @@ describe('who the sheet names', () => {
     const parties = { caller: INTEGRATION }
     const asking = await askingFor(placeOf(parties, deps()), parties, score)
     expect(asking.asker).toEqual({ kind: 'internal', label: 'The integration from https://attila.example' })
+  })
+})
+
+describe('the spelling of the site the sheet names', () => {
+  const NAME = 'https://id.orivonstack.eth' as Principal
+  const NAME_INTEGRATION = 'integration:https://id.orivonstack.eth#scores' as Principal
+  const score = async (): Promise<{ level: 3 }> => ({ level: 3 })
+  const learnIpfs = (): void => { BUILTIN_ADDRESSES.learnSchemes(() => 'ipfs') }
+
+  afterEach(() => { BUILTIN_ADDRESSES.learnSchemes(() => undefined) })
+
+  it('is the address the person reads in the address bar, while the place keeps the origin every grant and decision is made under', async () => {
+    learnIpfs()
+    const parties = { caller: NAME, page: page({}, NAME) }
+    const place = placeOf(parties, deps())
+    expect(place).toMatchObject({ kind: 'tab', root: NAME })
+    expect(await askingFor(place, parties, score)).toEqual({ asker: { kind: 'site', origin: 'ipfs://id.orivonstack.eth', scoreLevel: 3 } })
+  })
+
+  it('is the origin itself where the address bar shows it as it is: a name whose network is not learned, and any other site', async () => {
+    const parties = { caller: NAME, page: page({}, NAME) }
+    expect(await askingFor(placeOf(parties, deps()), parties, score)).toMatchObject({ asker: { origin: NAME } })
+    learnIpfs()
+    const shop = { caller: SITE, page: page({}, SITE) }
+    expect(await askingFor(placeOf(shop, deps()), shop, score)).toMatchObject({ asker: { origin: SITE } })
+  })
+
+  it('is the address of the site an integration works for and of the integration, in both lines of the sheet', async () => {
+    learnIpfs()
+    const held = { alive: true, origin: NAME as string }
+    const parties = { caller: INTEGRATION, onBehalfOf: NAME, sender: 3 }
+    const nested = await askingFor(placeOf(parties, { ...deps(new Map([[3, held]])) }), parties, score)
+    expect(nested).toEqual({ asker: { kind: 'internal', label: 'The integration from https://attila.example' }, onBehalfOf: 'ipfs://id.orivonstack.eth' })
+    const anchored = await askingFor(placeOf({ caller: NAME_INTEGRATION }, deps()), { caller: NAME_INTEGRATION }, score)
+    expect(anchored.asker).toEqual({ kind: 'internal', label: 'The integration from ipfs://id.orivonstack.eth' })
   })
 })

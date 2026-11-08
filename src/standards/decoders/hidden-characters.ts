@@ -21,6 +21,9 @@ export const LINE_BREAKS = /[\n\r\t\u0085\u2028\u2029]/gu
 const EACH = new RegExp(`[${HIDDEN_CHARACTERS}]`, 'gu')
 const ANY = new RegExp(`[${HIDDEN_CHARACTERS}]`, 'u')
 
+/** A run of combining marks past the third, which draw far outside the letter they sit on: `$1` keeps the first three. */
+export const MARK_RUN = /(\p{M}{3})\p{M}+/gu
+
 /** The end of a text cut inside a spelling (`\u{28`, or just `\`), which would read as a different character. */
 export const TORN_SPELLING = /\\(?:u(?:\{[0-9a-f]*)?)?$/
 

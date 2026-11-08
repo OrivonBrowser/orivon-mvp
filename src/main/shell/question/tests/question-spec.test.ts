@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { providerNameShown, QUALIFIER } from '../../../../trust/provider-name.js'
+import type { ProviderLook } from '../../../../trust/provider-look.js'
 import { cleanText, GUARD_MS, MAX_BUTTONS, MAX_CHOICES, MAX_FACTS, MAX_INPUT, MAX_OPTIONS, normaliseSpec, sanitizePageText, viewOf, type QuestionChoice, type QuestionSpec } from '../question-spec.js'
 
 const spec = (over: Partial<QuestionSpec> = {}): QuestionSpec => ({ kind: 'consent', message: 'Allow?', buttons: ['Allow', 'Cancel'], cancelId: 1, ...over })
@@ -46,7 +47,7 @@ describe('the words of a page\'s own alert, confirm and prompt', () => {
   })
 
   it('removes a bidirectional override and every control but line feed and tab, as before, and keeps the other characters', () => {
-    expect(normaliseSpec(page('pay\u202e 1000\u0007 to\u0085 evil\u2066')).message).toBe('pay 1000 to evil')
+    expect(normaliseSpec(page('pay\u202e 1000\u0007 to\u0090 evil\u2066')).message).toBe('pay 1000 to evil')
     expect(sanitizePageText('a\u061cb\u200ec\u200fd\r\ne\tf\rg')).toBe('abcd\ne\tf\ng')
     expect(sanitizePageText('p\u2800q\u3164r\ufe0fs')).toBe('p\u2800q\u3164r\ufe0fs')
   })
@@ -99,12 +100,79 @@ describe('the badge of a provider that names itself like the browser', () => {
   })
 })
 
+describe('the provider named in a badge, as a person reads it before granting', () => {
+  const look = (by: string): ProviderLook => ({ by, level: 4, graded: undefined, added: { id: 'audited', label: 'Audited', tone: '#2563eb', ink: { light: '#1e3a8a', dark: '#bfdbfe' }, icon: undefined, note: undefined } })
+
+  it('counts a run of white space as one space, so a name padded to be cut short keeps the words after the padding', () => {
+    expect(normaliseSpec(spec({ badge: { level: 4, by: `Attila${' '.repeat(60)}Evil Labs` } })).badge?.by).toBe('Attila Evil Labs')
+    expect(normaliseSpec(spec({ badge: { level: 4, by: `Attila${'  \t'.repeat(30)}Evil Labs` } })).badge?.by).toBe('Attila Evil Labs')
+    const long = normaliseSpec(spec({ badge: { level: 4, by: `Attila ${'x'.repeat(80)}` } })).badge?.by ?? ''
+    expect(long).toBe(`Attila ${'x'.repeat(50)}...`)
+  })
+
+  it('keeps a qualified name whole, the qualifier included, and never cuts it inside a spelling', () => {
+    const qualified = providerNameShown(`Orivon${' '.repeat(40)}Labs`, [])
+    expect(normaliseSpec(spec({ badge: { level: 4, by: qualified } })).badge?.by).toBe(qualified)
+    expect(qualified).toBe(`Orivon Labs${QUALIFIER}`)
+    const spelled = providerNameShown(`Orivon${'⠀'.repeat(6)}`, [])
+    expect(normaliseSpec(spec({ badge: { level: 4, by: spelled } })).badge?.by).toBe(spelled)
+  })
+
+  it.each([
+    ['five Braille blanks', 'Kann⠀⠀⠀⠀⠀x', 'Kann\\u{2800}\\u{2800}\\u{2800}\\u{2800}\\u{2800}x'],
+    ['the Hangul filler', 'Kannㅤx', 'Kann\\u{3164}x'],
+    ['a left-to-right mark', 'Kann‎x', 'Kann\\u{200e}x'],
+    ['an emoji with its presentation selector', 'Kann ❤️', 'Kann ❤\\u{fe0f}']
+  ])('spells %s in the provider of an integration asker and keeps the level, as it does for a site', (_what, given, spelled) => {
+    const site = normaliseSpec(spec({ badge: { level: 4, by: given } })).badge
+    expect(site).toMatchObject({ level: 4, by: spelled })
+    const integration = normaliseSpec(spec({ badge: { level: 4, integration: { level: 4, by: given } } })).badge
+    expect(integration).toEqual({ level: 4, by: spelled, integration: { level: 4, by: spelled } })
+  })
+
+  it('cuts a run of combining marks in the provider to three, as the confirmation sheet does, for a site and for an integration asker', () => {
+    const given = `Orivona${'\u0316'.repeat(32)}`
+    const kept = `Orivona${'\u0316'.repeat(3)}`
+    expect(normaliseSpec(spec({ badge: { level: 4, by: given } })).badge?.by).toBe(kept)
+    const integration = normaliseSpec(spec({ badge: { level: 4, integration: { level: 4, by: given, look: look(given) } } })).badge
+    expect(integration?.integration?.by).toBe(kept)
+    expect(integration?.integration?.look).toEqual(look(kept))
+  })
+
+  it('keeps the look of an integration asker whose provider has a hidden character in its name', () => {
+    const given = 'Kann⠀ㅤx'
+    const badge = normaliseSpec(spec({ badge: { level: 4, integration: { level: 4, by: given, look: look(given) } } })).badge
+    expect(badge?.integration?.look).toEqual(look('Kann\\u{2800}\\u{3164}x'))
+    expect(badge?.integration?.by).toBe('Kann\\u{2800}\\u{3164}x')
+    const other = normaliseSpec(spec({ badge: { level: 4, integration: { level: 4, by: given, look: look('Kann') } } })).badge
+    expect(other?.integration?.look).toBeUndefined()
+  })
+
+  it('keeps the whole of an integration asker\'s qualified provider and cuts an unqualified one on a spelling, never inside it', () => {
+    const qualified = providerNameShown(`Orivon${'⠀'.repeat(3)}`, [])
+    expect(normaliseSpec(spec({ badge: { level: 4, integration: { level: 4, by: qualified } } })).badge?.integration?.by).toBe(qualified)
+    const cut = normaliseSpec(spec({ badge: { level: 4, integration: { level: 4, by: `Kann${'⠀'.repeat(20)}` } } })).badge?.by ?? ''
+    expect(cut.endsWith('...')).toBe(true)
+    expect(cut).not.toMatch(/\\(?:u(?:\{[0-9a-f]*)?)?\.\.\.$/)
+    expect(Array.from(cut).length).toBeLessThanOrEqual(60)
+  })
+})
+
 describe('sanitizePageText', () => {
   it('caps the number of lines, so a page cannot push the buttons off the panel', () => {
     const lines = Array.from({ length: 40 }, (_, i) => `line ${i}`).join('\n')
     const out = sanitizePageText(lines)
     expect(out.split('\n')).toHaveLength(12)
     expect(out.endsWith('\n...')).toBe(true)
+  })
+
+  it.each([
+    ['a line and paragraph separator', '\u2028'], ['a paragraph separator', '\u2029'], ['a next line', '\u0085'], ['a carriage return', '\r'], ['a carriage return and a line feed', '\r\n']
+  ])('counts %s as a line, so a page cannot hide the buttons behind one line of separators', (_name, end) => {
+    const out = sanitizePageText(`x${end.repeat(50)}y`)
+    expect(out.split('\n')).toHaveLength(12)
+    expect(out.endsWith('\n...')).toBe(true)
+    expect(sanitizePageText(`a${end}b${end}c`)).toBe('a\nb\nc')
   })
 
   it('caps the length, with the mark counted within it and a backslash of the page left alone', () => {

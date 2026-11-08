@@ -7,7 +7,7 @@
 @import './sites/sites.css';
 @import './web3sites/web3sites.css';
 @import './engines.css';
-@import './nav-places.css';
+@import './nav-attention.css';
 @import '../integrations/style.css';
 
 /* One window-tall frame: the document never scrolls, the content column and the sidebar's list do. The frame, the sidebar

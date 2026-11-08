@@ -17,7 +17,7 @@ const NEEDS_SETUP_HINT = 'Open the Integrations page and read the row of the Acc
 const PRIVATE_HINT = "To use an Account here, turn on 'Allow in private windows' for it in a normal window."
 export const IMPORT_ADDRESS = 'orivon://wallet/import'
 export const WALLET_ADDRESS = 'orivon://wallet'
-export const INTEGRATIONS_ADDRESS = 'orivon://integrations'
+export const ACCOUNTS_ADDRESS = 'orivon://integrations/type/account'
 
 /** The question for one case. The origin is shown as every other question shows it, computed from the committed address. */
 export function noticeSpec (reason: WalletUnavailable, origin: string): QuestionSpec {
@@ -56,7 +56,7 @@ export function createWalletNotice (deps: WalletNoticeDeps): WalletNotice {
         if (result.clicked !== true) return
         if (reason === 'needs-keyring' && result.response === 0) deps.openTab(IMPORT_ADDRESS, caller)
         else if (reason === 'no-account' && result.response === 0) deps.openTab(WALLET_ADDRESS, caller)
-        else if (reason === 'needs-setup' && result.response === 0) deps.openTab(INTEGRATIONS_ADDRESS, caller)
+        else if (reason === 'needs-setup' && result.response === 0) deps.openTab(ACCOUNTS_ADDRESS, caller)
       },
       (error: unknown) => { console.error('[wallet] the notice could not be shown:', error) }
     ).then(ended)

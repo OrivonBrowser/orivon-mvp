@@ -48,21 +48,74 @@ describe('parsing a feed', () => {
   })
 
   it.each([
-    ['a zero-width space', 'Pay\u200bPal', 'Pay\\u{200b}Pal'],
-    ['a Braille blank', 'Pay\u2800Pal', 'Pay\\u{2800}Pal'],
-    ['a Hangul filler', 'Pay\u3164Pal', 'Pay\\u{3164}Pal'],
-    ['a right-to-left mark', 'Pay\u200fPal', 'Pay\\u{200f}Pal'],
-    ['a line break, a tab and a line separator', 'Pay\n\tPal\u2028Co', 'Pay Pal Co']
-  ])('spells %s in a name and a summary instead of blanking it, so the person reads what the sheet draws', (_name, written, shown) => {
+    ['a zero-width space', 'Pay\u200bPal'],
+    ['a Braille blank', 'Pay\u2800Pal'],
+    ['a Hangul filler', 'Pay\u3164Pal'],
+    ['a right-to-left mark', 'Pay\u200fPal'],
+    ['a non-joiner and a joiner', 'Pay\u200c\u200dPal']
+  ])('keeps %s in a name and a summary as the feed wrote it, for whoever draws it to spell', (_name, written) => {
     const parsed = parseCatalogueFeed(feedOf({ address: `ipfs://${CID}`, name: written, summary: written }))
-    expect(parsed.ok && parsed.feed.entries.map((item) => [item.name, item.summary])).toEqual([[shown, shown]])
+    expect(parsed.ok && parsed.feed.entries.map((item) => [item.name, item.summary])).toEqual([[written, written]])
   })
 
-  it('counts a name by what is drawn: a spelling takes the characters it is written with', () => {
-    const fits = parseCatalogueFeed(feedOf({ address: `ipfs://${CID}`, name: `${'n'.repeat(72)}\u200b` }))
-    expect(fits.ok && fits.feed.entries[0]?.name).toBe(`${'n'.repeat(72)}\\u{200b}`)
-    const over = parseCatalogueFeed(feedOf({ address: `ipfs://${CID}`, name: `${'n'.repeat(73)}\u200b` }))
+  it('reads a line break, a tab and a line separator as a space', () => {
+    const parsed = parseCatalogueFeed(feedOf({ address: `ipfs://${CID}`, name: 'Pay\n\tPal\u2028Co', summary: 'Pay\r\nPal\u0085Co' }))
+    expect(parsed.ok && parsed.feed.entries.map((item) => [item.name, item.summary])).toEqual([['Pay Pal Co', 'Pay Pal Co']])
+  })
+
+  it('counts a name in the code points the feed wrote', () => {
+    const fits = parseCatalogueFeed(feedOf({ address: `ipfs://${CID}`, name: `${'n'.repeat(79)}\u200b` }))
+    expect(fits.ok && fits.feed.entries[0]?.name).toBe(`${'n'.repeat(79)}\u200b`)
+    const over = parseCatalogueFeed(feedOf({ address: `ipfs://${CID}`, name: `${'n'.repeat(80)}\u200b` }))
     expect(over.ok && over.feed.entries).toEqual([])
+  })
+
+  it('keeps 41 emoji in a name, which are 41 drawn characters and 82 UTF-16 units', () => {
+    const name = '\u{1F600}'.repeat(41)
+    const parsed = parseCatalogueFeed(feedOf({ address: `ipfs://${CID}`, name, summary: '\u{1F600}'.repeat(200) }))
+    expect(parsed.ok && parsed.feed.entries.map((item) => [item.name, item.summary])).toEqual([[name, '\u{1F600}'.repeat(200)]])
+    const over = parseCatalogueFeed(feedOf({ address: `ipfs://${CID}`, name: '\u{1F600}'.repeat(81) }))
+    expect(over.ok && over.feed.entries).toEqual([])
+  })
+
+  it('shrinks runs of white space before it counts, and keeps a byte order mark at either end', () => {
+    const spaced = parseCatalogueFeed(feedOf({ address: `ipfs://${CID}`, name: `  a${' \n\t '.repeat(60)}b  ` }))
+    expect(spaced.ok && spaced.feed.entries[0]?.name).toBe('a b')
+    const marked = parseCatalogueFeed(feedOf({ address: `ipfs://${CID}`, name: ' \ufeffa\ufeff ' }))
+    expect(marked.ok && marked.feed.entries[0]?.name).toBe('\ufeffa\ufeff')
+  })
+
+  describe('a feed that is stored and read again', () => {
+    const PERSIAN = `${'\u0645\u06cc\u200c\u062e\u0648'.repeat(3)}${'\u0627'.repeat(60)}`
+    const entryFeed = (name: string, summary = ''): unknown => feedOf({ address: `ipfs://${CID}`, name, summary })
+
+    it.each([
+      ['a 75-character Persian feed name with 3 non-joiners', { format: CATALOGUE_FORMAT, name: PERSIAN, entries: [] }],
+      ['an entry named by 40 letters each followed by a non-joiner', entryFeed('x\u200c'.repeat(40))],
+      ['entries made of zero-width spaces', entryFeed('\u200b'.repeat(80), '\u200b'.repeat(280))]
+    ])('comes back unchanged for %s', (_name, raw) => {
+      const first = parseCatalogueFeed(raw)
+      expect(first.ok).toBe(true)
+      expect(first.ok && parseCatalogueFeedText(serializeCatalogueFeed(first.feed))).toEqual(first)
+    })
+
+    it('keeps a 75-character Persian feed name with its non-joiners, and an entry of 40 letters each followed by one', () => {
+      expect([...PERSIAN]).toHaveLength(75)
+      expect(parseCatalogueFeed({ format: CATALOGUE_FORMAT, name: PERSIAN, entries: [] })).toEqual({ ok: true, feed: { name: PERSIAN, entries: [] } })
+      const parsed = parseCatalogueFeed(entryFeed('x\u200c'.repeat(40)))
+      expect(parsed.ok && parsed.feed.entries.map((item) => item.name)).toEqual(['x\u200c'.repeat(40)])
+    })
+
+    it('comes back unchanged, and within the size a feed may be, for a feed full of zero-width spaces', () => {
+      const entries = Array.from({ length: 1200 }, (_, index) => ({ address: `node${String(index)}.eth`, name: `n${'\u200b'.repeat(79)}`, summary: '\u200b'.repeat(280) }))
+      const raw = feedOf(...entries)
+      expect(JSON.stringify(raw).length).toBeLessThan(MAX_FEED_BYTES)
+      const first = parseCatalogueFeed(raw)
+      expect(first.ok && first.feed.entries).toHaveLength(1200)
+      const text = first.ok ? serializeCatalogueFeed(first.feed) : ''
+      expect(text.length).toBeLessThan(MAX_FEED_BYTES)
+      expect(parseCatalogueFeedText(text)).toEqual(first)
+    })
   })
 
   it.each([

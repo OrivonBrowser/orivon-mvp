@@ -39,12 +39,12 @@ import { isOriginPinnedSync, isOriginServedFromCacheSync, prepareAppSessionOrSto
 
 export { beforeAppSessionServes, forEachAppSession, prepareAppSession, isOriginPinnedSync, isOriginServedFromCacheSync, registerAppOrigin, retireAppOrigin } from './app-partitions.js'
 import { saveCheckRecord } from '../fetch/update-check.js'
-import type { AppRequestHandler, AuthoriseReach } from '../serve/serve.js'
+import type { AppRequestHandler, AuthoriseReach, ReachDial } from '../serve/serve.js'
 import type { LibrarySource } from '../serve/library-route.js'
 import { cspHeaderValue } from '../serve/csp.js'
 import type { CspOptions } from '../serve/csp.js'
 import { nodeReachDial } from '../reach/reach.js'
-import { reachRouteOf } from './reach-route.js'
+import { reachHeld, reachRouteOf } from './reach-route.js'
 import { createRedirectChains } from '../reach/redirects.js'
 import { createReachSlotPool } from '../reach/slots.js'
 import type { ReachSlotPool } from '../reach/slots.js'
@@ -207,6 +207,11 @@ export async function liveCspHeaderFor (broker: Broker, origin: string, options:
   return cspHeaderValue(await grantedConnectPatternsFor(broker, origin), await secureHeaderPatternsFor(broker, origin), { ...options, ownListenerMedia, appFiles })
 }
 
+/** The dial of `origin`'s third-party reach: through its route when it has one, and never to a host main holds back (`setReachHold`). */
+function reachDialFor (origin: string): ReachDial {
+  return nodeReachDial({ routeProvider: reachRouteOf(origin), held: reachHeld })
+}
+
 /**
  * THE live authorisation gate for a third-party request (serve.ts's
  * `AuthoriseReach`). Reads `origin`'s `https.connect` grant fresh, straight
@@ -259,7 +264,7 @@ function authoriseReachFor (broker: Broker, origin: string): AuthoriseReach {
  */
 export function reachOnlyHandlerFor (broker: Broker, opener: string): (request: Request) => Promise<Response> {
   const authoriseReach = authoriseReachFor(broker, opener)
-  const reachDial = nodeReachDial({ routeProvider: reachRouteOf(opener) })
+  const reachDial = reachDialFor(opener)
   const { reserve, release } = reachSlotsFor(broker, opener)
   const options = { redirects: createRedirectChains() }
   return async (request: Request): Promise<Response> =>
@@ -284,7 +289,7 @@ export async function serveLiveFor (bundle: LiveBundle, broker?: Broker): Promis
     grantedSecurePatterns: broker === undefined ? undefined : async () => await secureHeaderPatternsFor(broker, origin),
     grantedMediaSources: broker === undefined ? undefined : async () => await liveMediaSources(broker, origin),
     authoriseReach: broker === undefined ? undefined : authoriseReachFor(broker, origin),
-    reachDial: nodeReachDial({ routeProvider: reachRouteOf(origin) }),
+    reachDial: reachDialFor(origin),
     reserveReachSlot: reachSlots?.reserve,
     releaseReachSlot: reachSlots?.release
   })
@@ -381,7 +386,7 @@ export async function registerServingFor (storage: LoaderStorage, origin: string
     broker === undefined ? undefined : async () => await grantedConnectPatternsFor(broker, origin),
     broker === undefined ? undefined : async () => await secureHeaderPatternsFor(broker, origin),
     broker === undefined ? undefined : authoriseReachFor(broker, origin),
-    nodeReachDial({ routeProvider: reachRouteOf(origin) }),
+    reachDialFor(origin),
     tracker.record,
     reachSlots?.reserve,
     reachSlots?.release,

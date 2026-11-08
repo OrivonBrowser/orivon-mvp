@@ -20,6 +20,8 @@ export interface LoadErrorDeps {
   readonly claimed?: (contentsId: number, url: string, code: number) => boolean
   /** The load was cancelled because its address is an onion address and the tab's session does not go through the person's own SOCKS5 tunnel, which the sheet then says. */
   readonly onionRefused?: (contentsId: number, url: string) => boolean
+  /** The namespace (`.orv`) the load was cancelled for, when its address is under one that a resolver claims and the browser opens only after its next start, which the sheet then says. */
+  readonly heldNamespace?: (contentsId: number, url: string) => string | undefined
   /** The tab is about to move to another session and load this address there, so the failure is not the page's last word. Asked with the partition the tab is in now. */
   readonly movesTab?: (partition: string | undefined, url: string, code: number) => boolean
 }
@@ -30,6 +32,11 @@ const watched = new WeakMap<WebContents, () => void>()
 /** Other web contents took the tab's place (a first visit let in as an app, a sleeping tab): this one's sheet is about a page the tab no longer shows. */
 export function forgetLoadErrors (contents: WebContents): void {
   watched.get(contents)?.()
+}
+
+const heldIn = (deps: LoadErrorDeps, contentsId: number, url: string): { held?: string } => {
+  const held = deps.heldNamespace?.(contentsId, url)
+  return held === undefined ? {} : { held }
 }
 
 export function watchLoadErrors (contents: WebContents, deps: LoadErrorDeps): void {
@@ -55,7 +62,7 @@ export function watchLoadErrors (contents: WebContents, deps: LoadErrorDeps): vo
       tabId: found.tabId,
       slot: 'center',
       overlay: LOAD_ERROR_OVERLAY,
-      payload: { code, name: isErrorName(name) ? name : '', url, ...(deps.onionRefused?.(contents.id, url) === true ? { onion: true } : {}) },
+      payload: { code, name: isErrorName(name) ? name : '', url, ...(deps.onionRefused?.(contents.id, url) === true ? { onion: true } : {}), ...heldIn(deps, contents.id, url) },
       closed: () => { pending = undefined }
     })
   })

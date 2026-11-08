@@ -10,7 +10,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput } from '../support/launch-electron.mjs'
 import { bindingOf, keyCapsOf } from '../support/e2e-helpers.js'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { openIntegrations } from '../support/integrations-page-support.js'
+import { backLink, indexRow, openIntegrations } from '../support/integrations-page-support.js'
 import { savedLoadOrder } from '../support/load-order-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { startIngest, telemetryHomeFolder } from '../support/telemetry-ingest.js'
@@ -154,27 +154,35 @@ it('summarises the load order, shows the node\'s state, and hides the lookup ser
   }
 }, TEST_TIMEOUT_MS)
 
-it('lists Integrations in the Privacy and accounts group of the sidebar, draws the whole section in the page, and lists its types under its name', async () => {
+it('lists Integrations in the Privacy and accounts group of the sidebar as one line, draws the whole section in the page, and lists its types in an index that opens each one', async () => {
   const { app, chrome } = await launched()
   try {
     const page = await openSettings(app, chrome, '/integrations')
-    await page.waitForSelector('.integrations-body .type-title')
+    await page.waitForSelector('.integrations-body .index-list')
+    // Settings' sidebar has Integrations as one line: none of the section's places is a line of it.
+    const sidebarLines = await page.locator('.nav-item').count()
+    const sidebarLabels = await page.locator('.nav-item .nav-label').allTextContents()
+    expect(sidebarLabels.filter((label) => label === 'Integrations')).toHaveLength(1)
+    for (const place of ['Network nodes', 'Loading', 'Health']) expect(sidebarLabels).not.toContain(place)
     expect(await page.locator('.nav-group').allTextContents()).toContain('Privacy and accounts')
-    expect(await page.locator('.nav-item.current:not(.nav-sub) .nav-label').textContent()).toBe('Integrations')
+    expect(await page.locator('.nav-item.current .nav-label').textContent()).toBe('Integrations')
     expect(await page.locator('.nav-item.current svg').count()).toBe(1)
     expect(await page.locator('.integrations-body h2').first().textContent()).toBe('Integrations')
     expect(await page.locator('.integrations-body p.intro').textContent()).toBe('What your browser uses for each job. Sites ask for these; you choose who answers.')
     expect(await page.title()).toBe('Integrations')
     expect(await page.locator('#row-integrations-open').count()).toBe(0)
-    // The types are places of the section, listed in Settings' own sidebar; picking one stays in this tab.
-    const labels = await page.locator('.nav-sub .nav-label').allTextContents()
+    // The types are rows of the section's index, not lines of Settings' sidebar; picking one stays in this tab.
+    expect(await page.locator('.nav-list .nav-count').count()).toBe(0)
+    expect(await page.locator('.nav-item').count()).toBe(sidebarLines)
+    const labels = await page.locator('.index-row .index-label').allTextContents()
     expect(labels.slice(0, 3)).toEqual(['Network nodes', 'Name resolution', 'Loading'])
     expect(labels.at(-1)).toBe('Health')
-    expect(await page.locator('.nav-sub[aria-current="page"] .nav-label').textContent()).toBe('Network nodes')
-    await page.locator('.nav-sub', { hasText: 'Scores' }).click()
+    await indexRow(page, 'Scores').click()
     await page.waitForFunction(() => document.querySelector('.integrations-body .type-title')?.textContent === 'Scores')
     expect(page.url()).toBe('orivon://settings/integrations/type/web3-score')
-    expect(await page.locator('.nav-sub[aria-current="page"] .nav-label').textContent()).toBe('Scores')
+    expect(await page.locator('.nav-item.current .nav-label').textContent()).toBe('Integrations')
+    expect(await page.locator('.nav-item').count()).toBe(sidebarLines)
+    expect(await backLink(page).isVisible()).toBe(true)
     expect(app.windows().filter((w) => w.url().startsWith('orivon://settings'))).toHaveLength(1)
     // A search finds a type and opens it.
     await page.locator('input.search').fill('loading')

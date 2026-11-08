@@ -29,6 +29,7 @@ export type WalletPopoverCommand =
   /** A button of one payment of the view last sent, named by the id that view gave it. */
   | { type: 'askAgain', payment: string }
   | { type: 'dismiss', payment: string }
+  | { type: 'letGo', payment: string }
   /** One press of the button that sets aside a file this version does not read: main does it on the second, soon after the first. */
   | { type: 'setAside', payment: string }
   /** The first of the two presses of a Dismiss that carries a risk: main arms the item, and honours `dismiss` for it only some time after and not too long after. */
@@ -45,7 +46,7 @@ const TARGETS: readonly unknown[] = ['wallet', 'backup', 'import']
 /** What main does for the popover; each is the window's own, never something the page names. */
 export interface WalletPopoverActions {
   readonly summary: Pick<WalletSummary, 'addressOf' | 'build'>
-  readonly payments: Pick<PaymentsFeedDoor, 'view' | 'askAgain' | 'dismiss' | 'setAside' | 'onChange'>
+  readonly payments: Pick<PaymentsFeedDoor, 'view' | 'askAgain' | 'dismiss' | 'letGo' | 'setAside' | 'onChange'>
   /** Calls `listener` when a balance lands. Returns the removal. */
   readonly onBalances: (listener: () => void) => () => void
   readonly copy: (text: string) => void
@@ -131,15 +132,18 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
     })
   })
 
-  /** The page is drawn again once the first arm times out, so that it shows Dismiss as it is and not as it was. */
+  /** The page is drawn again once the first arm of a Dismiss or of a set-aside times out, so that it shows the button as it is and not as it was. */
   function watchExpiry (): void {
     clearTimeout(expiry)
     expiry = undefined
-    const due = arms.nextExpiry()
+    const lapse = armed === undefined ? undefined : armed.at + SET_ASIDE_WINDOW_MS
+    const dismissal = arms.nextExpiry()
+    const due = lapse === undefined || (dismissal !== undefined && dismissal < lapse) ? dismissal : lapse
     if (closed || due === undefined) return
     expiry = setTimeout(() => {
       expiry = undefined
       if (closed) return
+      if (armedNow() === undefined) armed = undefined
       if (page === 'payments' && !panel.isDestroyed()) panel.send(WALLET_POPOVER_CHANGED_CHANNEL, paymentsView())
       else arms.sync(actions.payments.view().items)
       watchExpiry()
@@ -157,13 +161,15 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
    * A button of a payment is honoured only for the payment and the action the view offers now. A Dismiss that carries a risk is honoured only for an item armed by `armDismiss`
    * at least `DISMISS_GAP_MS` ago and less than `DISMISS_ARM_MS` ago, and unchanged since: a press that comes too soon starts the pair over, and one with no arm does nothing.
    */
-  function paymentAction (id: unknown, action: 'ask-again' | 'dismiss' | 'arm-dismiss'): boolean {
+  function paymentAction (id: unknown, action: 'ask-again' | 'dismiss' | 'let-go' | 'arm-dismiss'): boolean {
     if (typeof id !== 'string') return false
     const item = actions.payments.view().items.find((candidate) => candidate.id === id)
     if (item === undefined) return false
     if (action === 'arm-dismiss') return arms.arm(item)
     if (!item.actions.includes(action)) return false
-    return action === 'ask-again' ? actions.payments.askAgain(id) : arms.press(item) === 'dismiss' && actions.payments.dismiss(id)
+    if (action === 'ask-again') return actions.payments.askAgain(id)
+    if (action === 'let-go') return actions.payments.letGo(id)
+    return arms.press(item) === 'dismiss' && actions.payments.dismiss(id)
   }
 
   /** The set-aside button of a row the view offered: the first press arms it, and a second after a short guard and within the window does it. */
@@ -181,6 +187,8 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
 
   panel.ipc.handle(WALLET_POPOVER_COMMAND_CHANNEL, async (event: IpcMainInvokeEvent, command: WalletPopoverCommand): Promise<PopoverView | boolean | undefined> => {
     if (!isFromWalletPopover(event, panel, panelUrl)) return undefined
+    // The first press of a set-aside counts for the second only while the person does nothing else; the height the page reports after each draw is not something they do.
+    if (command.type !== 'setAside' && command.type !== 'contentHeight') armed = undefined
     switch (command.type) {
       case 'summary': {
         const built = await rebuild(true)
@@ -188,21 +196,21 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
       }
       case 'payments':
         page = 'payments'
-        armed = undefined
         return paymentsView()
       case 'back': {
         page = 'wallet'
-        armed = undefined
         const built = await rebuild(true)
         return built === undefined ? undefined : shownView(built)
       }
       case 'setAside':
         setAsidePress(command.payment)
+        watchExpiry()
         return paymentsView()
       case 'askAgain':
       case 'dismiss':
+      case 'letGo':
       case 'armDismiss':
-        paymentAction(command.payment, command.type === 'askAgain' ? 'ask-again' : command.type === 'dismiss' ? 'dismiss' : 'arm-dismiss')
+        paymentAction(command.payment, command.type === 'askAgain' ? 'ask-again' : command.type === 'dismiss' ? 'dismiss' : command.type === 'letGo' ? 'let-go' : 'arm-dismiss')
         watchExpiry()
         return paymentsView()
       case 'copyAddress': {
@@ -236,7 +244,6 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
         if (Number.isFinite(command.height)) onContentHeight(command.height)
         return undefined
       case 'close':
-        armed = undefined
         // After the reply: closing destroys this webContents, which would drop an invoke still waiting.
         setImmediate(actions.close)
         return undefined

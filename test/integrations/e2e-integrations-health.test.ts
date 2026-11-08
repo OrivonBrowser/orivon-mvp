@@ -18,7 +18,7 @@ import { hostPartition } from '../../src/main/integration-host/host-partition.js
 import { blockedItem, blockedWords } from '../../src/main/integrations/blocked-lists.js'
 import { ARM_MIN_MS } from '../../src/main/integrations/new-list-desk.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
-import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, namesUnder, openIntegrations, redraw, seedInstalled, turnOff } from '../support/integrations-page-support.js'
+import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, namesUnder, openIntegrations, openPlace, redraw, seedInstalled, sidebarDots, turnOff } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { answerQuestion, questionGone, readQuestion, waitQuestion } from '../support/question-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
@@ -51,9 +51,9 @@ const card = (page: Page, id: string) => page.locator(`.health-card[data-id="${i
 const buttons = async (page: Page, id: string): Promise<string[]> => (await card(page, id).locator('.card-actions .btn').allTextContents()).map((text) => text.trim())
 const cardIds = async (page: Page): Promise<string[]> => await page.locator('.health-card').evaluateAll((all) => all.map((each) => (each as HTMLElement).dataset['id'] ?? ''))
 
-/** Opens the Health view by its sidebar item, as a person does. */
+/** Opens the Health view by its row of the index, as a person does. */
 async function openHealth (page: Page): Promise<void> {
-  await page.locator('.nav-sub', { hasText: 'Health' }).click()
+  await openPlace(page, 'Health')
   await page.waitForSelector('h2.type-title:has-text("Health")')
 }
 
@@ -71,7 +71,7 @@ it('makes a card for the IPFS node when its row is Off in Loading, with Details,
 
     await openHealth(page)
     expect(await waitFor(async () => (await cardIds(page)).includes(IPFS_NODE))).toBe(true)
-    expect(await page.locator('.nav-sub', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(1)
+    expect(await sidebarDots(page)).toBe(1)
     const ipfs = card(page, IPFS_NODE)
     expect(await ipfs.locator('.card-name').textContent()).toBe("Orivon's IPFS node")
     expect(await ipfs.locator('.card-type').textContent()).toBe('Network node · Built in')
@@ -82,7 +82,7 @@ it('makes a card for the IPFS node when its row is Off in Loading, with Details,
     expect(await waitFor(() => new URL(page.url()).pathname === `/integrations/entry/${encodeURIComponent(IPFS_NODE)}`)).toBe(true)
     expect(await page.locator('h2.type-title').textContent()).toBe("Orivon's IPFS node")
 
-    await page.locator('.nav-sub', { hasText: 'Loading' }).click()
+    await openPlace(page, 'Loading')
     await page.locator('.load-order .lo-row[data-id="ipfs-node"] .segmented button', { hasText: /^On$/ }).click()
     await openHealth(page)
     expect(await waitFor(async () => !(await cardIds(page)).includes(IPFS_NODE))).toBe(true)
@@ -110,7 +110,7 @@ it('offers an installed integration that cannot answer the built-in instead, on 
     await card(page, NEEDY_ID).locator('.btn.armed').click()
     // The built-ins are above it again, so the way back is gone and the card stays: it still cannot answer.
     expect(await waitFor(async () => (await buttons(page, NEEDY_ID)).join() === 'Details,Find one')).toBe(true)
-    await page.locator('.nav-sub', { hasText: 'Network nodes' }).click()
+    await openPlace(page, 'Network nodes')
     await page.waitForSelector('section.group')
     const names = await namesUnder(page, CODE)
     expect(names).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed', 'My feed'])
@@ -209,7 +209,7 @@ it('says everything is working once nothing is wrong, and a row the person switc
     expect(await waitFor(async () => (await page.locator('.health-ok').count()) === 1)).toBe(true)
     expect(await page.locator('.health-ok').textContent()).toBe('Everything is working.')
     expect(await page.locator('.health-card').count()).toBe(0)
-    expect(await page.locator('.nav-sub', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(0)
+    expect(await sidebarDots(page)).toBe(0)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
@@ -288,7 +288,7 @@ it('lists the site a record this version cannot read is kept for, with what it h
     const page = await openIntegrations(app, chrome, '/health')
     const kept = page.locator(`.kept-card[data-kept="${KEPT_SITE}"]`)
     await kept.waitFor()
-    expect(await page.locator('.nav-sub', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(1)
+    expect(await sidebarDots(page)).toBe(1)
     expect(await page.locator('.health-ok').count()).toBe(0)
     expect(await kept.locator('.card-name').textContent()).toBe(KEPT_SITE)
     const words = await kept.locator('.card-words').textContent() ?? ''
@@ -311,7 +311,7 @@ it('lists the site a record this version cannot read is kept for, with what it h
     // What else is not working is not the record's to say: the words of a clean page and the dot follow the cards that remain.
     const others = await page.locator('.health-card').count()
     expect(await page.locator('.health-ok').count()).toBe(others === 0 ? 1 : 0)
-    expect(await page.locator('.nav-sub', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(others === 0 ? 0 : 1)
+    expect(await sidebarDots(page)).toBe(others === 0 ? 0 : 1)
 
     const copy = readdirSync(join(dir, 'integrations')).find((name) => /^grants\.set-aside-\d+\.json$/.test(name))
     expect(copy).toBeDefined()
@@ -477,7 +477,7 @@ it('keeps a list another version wrote: says so over a view and in a card of Hea
     expect(await banner.textContent()).toBe(words)
     expect(words).toContain('Integrations, Health says how')
     expect(words).not.toContain('Try again')
-    expect(await page.locator('.nav-sub', { hasText: 'Health' }).locator('.dot.warn').count()).toBe(1)
+    expect(await sidebarDots(page)).toBe(1)
 
     // Health says it in its first card, with the report button, and not twice.
     await openHealth(page)

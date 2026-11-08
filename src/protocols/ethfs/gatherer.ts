@@ -9,7 +9,10 @@ import { mostSpecificFailure, ResolutionError } from '../resolution/records.js'
 import type { NameRecord, ResolutionFailure } from '../resolution/records.js'
 import { deadlineSignal, unlessAborted } from '../resolution/timing.js'
 import { subDeadlineMs } from '../resolution/walk.js'
+import { NodeReading, nodeNamed, servedLine } from './lines.js'
+import type { Served } from './lines.js'
 import { type EthfsNode, type EthfsNodes, latestBlockTag, readerOver } from './node-reader.js'
+import { DATA_OFFSET } from './file.js'
 import { type EthfsLimits, withLimits } from './limits.js'
 import { readEthfsFile } from './read.js'
 import { EthfsRefused } from './refused.js'
@@ -21,6 +24,8 @@ export interface EthfsGathererOptions {
   /** How long one mount may take in all, read at each mount: every node but the last gets a share of what is left. Default: 45 s. */
   readonly budgetMs?: () => number
   readonly limits?: Partial<EthfsLimits>
+  /** The clock the pace of the lines a watched load shows follows. Default: the system's. */
+  readonly now?: () => number
   /** A line for the report log; no line names a file. */
   readonly log?: (line: string) => void
 }
@@ -80,42 +85,50 @@ export function createEthfsGatherer (options: EthfsGathererOptions): DataGathere
   const log = options.log ?? (() => {})
 
   /** One read through one node, at the one block it has: the file, decoded. */
-  async function readVia (entry: EthfsNode, pointer: string, signal: AbortSignal, deadlineAt: number): Promise<Uint8Array> {
+  async function readVia (entry: EthfsNode, pointer: string, signal: AbortSignal, deadlineAt: number, reading: NodeReading): Promise<Uint8Array> {
     const call = { signal, deadlineAt }
     const block = await latestBlockTag(entry.provider, call)
-    const read = await readEthfsFile(readerOver(entry.provider, call), { pointer }, { block, signal, limits, allowUnverifiable: entry.proven })
+    const read = await readEthfsFile(reading.watching(readerOver(entry.provider, call)), { pointer }, { block, signal, limits, allowUnverifiable: entry.proven })
     return fileOfStored(read.bytes, limits.maxDecodedBytes)
   }
 
   return {
     id: 'ethfs',
     supports: (records) => ethfsRecord(records) !== undefined,
-    async mount (name, records, signal = new AbortController().signal): Promise<MountedSite> {
+    async mount (name, records, signal = new AbortController().signal, _partition, hints): Promise<MountedSite> {
       const named = ethfsRecord(records)
       if (named === undefined) throw new ResolutionError('unsupported', `no record of ${name} names an EthFS file`)
       const { record, pointer } = named
       const nodes = options.ethNet({ host: name })
       if (nodes.length === 0) throw new ResolutionError('unavailable', 'no Ethereum node is set to answer')
       const deadlineAt = Date.now() + (options.budgetMs?.() ?? MOUNT_BUDGET_MS)
+      const report = hints?.report
       const failures: ResolutionError[] = []
       let file: Uint8Array | undefined
+      let served: Served | undefined
+      let passed: string | undefined
       for (const [index, entry] of nodes.entries()) {
         signal.throwIfAborted()
         // The last node has what is left of the time; one before it has a share, so a node that never answers leaves the next some.
         const left = nodes.length - index
         const share = left <= 1 ? undefined : subDeadlineMs(deadlineAt - Date.now(), left)
         const limited = share === undefined ? undefined : deadlineSignal(signal, share)
+        const reading = new NodeReading(nodeNamed(entry.name), report, options.now, pointer.toLowerCase(), limits.maxChunkBytes + DATA_OFFSET)
+        report?.(passed === undefined ? `Asking ${reading.source} for the file` : `Asking ${reading.source} for the file; ${passed} could not serve it`)
         try {
-          const work = readVia(entry, pointer, limited?.signal ?? signal, share === undefined ? deadlineAt : Date.now() + share)
+          const work = readVia(entry, pointer, limited?.signal ?? signal, share === undefined ? deadlineAt : Date.now() + share, reading)
           file = await (limited === undefined ? work : unlessAborted(work, limited.timeout))
+          served = reading.finish()
           break
         } catch (error) {
+          reading.abandon()
           signal.throwIfAborted()
           const timedOut = limited?.timeout.aborted === true && !signal.aborted
           const failure = timedOut ? new ResolutionError('unavailable', `${entry.name} did not answer within ${String(Math.round((share ?? 0) / 100) / 10)} s`) : failureOf(error, entry.proven)
           if (isFinal(failure, entry)) throw failure
           log(`ethfs: ${entry.name} could not serve a file (${failure.failure}); asking the next Ethereum node`)
           failures.push(failure)
+          passed = reading.source
         } finally {
           limited?.dispose()
         }
@@ -125,14 +138,17 @@ export function createEthfsGatherer (options: EthfsGathererOptions): DataGathere
         throw failures.find((failure) => failure.failure === kind) ?? failures[0] ?? new ResolutionError('unavailable', 'no Ethereum node answered')
       }
       const held = file
+      const readFrom = served
       const contentType = contentTypeOfFile(held)
       return {
         gatherer: 'ethfs',
         root: { identity: `ethfs:${pointer.slice(2)}` },
         pointers: [firstStep(name, record)],
-        async open (path, range): Promise<GatheredFile> {
+        async open (path, range, _openSignal, openReport): Promise<GatheredFile> {
           const segments = pathSegments(path)
           if (segments === undefined || segments.length > 0) throw new ResolutionError('not-found', `${path} is not in this site: an EthFS address is one file`)
+          // The file was read and checked when the site was mounted, so the document's read is that count, said once.
+          if (readFrom !== undefined) openReport?.(servedLine(readFrom), 1)
           return { servedPath: '/', size: held.length, ...(contentType !== undefined && { contentType }), body: bodyOf(held, range) }
         },
         ddoc (): DdocReport {

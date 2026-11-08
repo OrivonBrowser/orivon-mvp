@@ -1,5 +1,5 @@
 {
-  "about": "Cases both Orivon's reader and Attila's validator must answer alike. The expected values are what Orivon's own functions (src/trust/mark-values.ts, src/trust/reserved-words.ts) return. `copies` holds the SHA-256 of each file Attila copies from src/trust/, read as UTF-8 with every line that starts with `import ` left out: Orivon's tests hold its files to these hashes and Attila's tests hold its copies to them, so a change to either file fails both until the copy and this file change together.",
+  "about": "Cases both Orivon's reader and Attila's validator must answer alike. The expected values are what Orivon's own functions (src/trust/mark-values.ts, src/trust/reserved-words.ts) return. `copies` holds the SHA-256 of each file Attila copies from src/trust/ (the confusables.* files from src/protocols/resolution/), read as UTF-8 with every line that starts with `import ` left out: Orivon's tests hold its files to these hashes and Attila's tests hold its copies to them, so a change to either file fails both until the copy and this file change together.",
   "surfaces": {
     "light": "#e4e4eb",
     "dark": "#35294b"

@@ -35,6 +35,12 @@ export interface ReachDialOptions {
    * request is carried by the route, with the name unresolved here, and fails when the route cannot carry it.
    */
   readonly routeProvider?: () => RouteProvider | undefined
+  /**
+   * Read for every request, so for every hop of a redirect: whether `host` is a name that must be looked up by no one, a name
+   * under a namespace that is claimed but not served yet. A held host fails the request before anything is read, resolved or
+   * carried by a route, since either would tell a resolver or a tunnel's exit the name.
+   */
+  readonly held?: (host: string) => boolean
 }
 
 /**
@@ -176,6 +182,7 @@ function routedConnection (provider: RouteProvider, host: string, port: number, 
 export function nodeReachDial (options: ReachDialOptions = {}): ReachDial {
   const idleTimeoutMs = options.idleTimeoutMs ?? REACH_IDLE_TIMEOUT_MS
   return async (request, host, port) => {
+    if (options.held?.(host) === true) throw new Error('a name under a namespace that opens after a restart is looked up by no one')
     const url = new URL(request.url)
     const body = await readCappedBody(request)
     const bodyLength = body?.length ?? 0

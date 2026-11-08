@@ -1,7 +1,7 @@
 // The words Orivon draws itself, and whether a provider's mark label spells one. Apart from mark-values.ts because it
 // carries Unicode's table of lookalikes, which only the process that reads a provider's file needs. Pure.
 
-import { skeletonOf } from './confusables.js'
+import { skeletonOf } from '../protocols/resolution/confusables.js'
 
 /** The words Orivon draws itself: the three graded marks, Web?, Unprotected, and the warning and its "!". `web25` is Web2.5 once its dot is gone. Longer words come before the shorter ones they begin with. */
 const WORDS = ['web25', 'web2', 'web3', 'web?', 'unprotected', 'warning', '!']

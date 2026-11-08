@@ -1,6 +1,6 @@
 # ADR-TBD: The core owns a load's steps, and a provider says one line of its own step
 
-- **Status:** accepted. The tunnel step's tie to a load and the length of the window in which a page load takes an unclaimed mount are *provisional*; each is named below with what would settle it
+- **Status:** accepted. The length of the window in which a page load takes an unclaimed mount is *provisional*; it is named below with what would settle it
 - **Date:** 2026-11-07
 - **Type:** architecture / security
 - **Decided by:** owner (the request that the loading screen say, at every second, what is happening and what takes the time, in one standard way every integration plugs into; and the layout: a ruler of the stages plus the current step, with the elapsed time and a thin bar toward the step's limit); AI recommendation for the shape below
@@ -24,7 +24,7 @@ for the step the core opened for it and says one line through it.
   `MountedSite.open` for the document's own read. It cannot open, reorder, hide, end or rename a step, or speak as another. A
   report after its step ended, or after its load did, changes nothing. A future integration therefore appears in the right place,
   under its own row or resolver name, with no code of the shell knowing it exists. An installed resolver's title is qualified when it
-  would read as a built-in's (`installedResolverTitle` in `src/protocols/resolution/records.ts`).
+  would read as a built-in's, with look-alike letters of another script or width read as the letters they draw (`installedResolverTitle` in `src/protocols/resolution/records.ts`).
 - **The types are one pure file.** `src/protocols/resolution/progress.ts` holds `LoadProgress` (one load's steps, with an injected
   clock), `openStep` (opens a step as a handle none of whose calls can throw, and opens none for a load nobody watches),
   `NO_PROGRESS` (the load nobody watches: it takes every call and keeps nothing), `lineOf` and `fractionOf` (the text rules), and the
@@ -86,7 +86,7 @@ for the step the core opened for it and says one line through it.
     them, so their resolver or source is handed no report and an installed one is asked for no lines. An update check with no
     record kept, or one too old to serve, is an ordinary mount: it records and is never claimed.
 - **The screen.** The overlay follows the load of the address it shows, by host, the partition of the page and the route of the tab,
-  and ignores steps of a load that began before the navigation. It draws a ruler of the stages the load has, the current step with
+  and ignores steps of a load that ended before the navigation began; a load still going is followed whenever it began, and a screen already up keeps the steps it draws when it is asked for the same address again (a reload), until the new navigation's load reports; a cover that closed keeps them for 5 s for its tab, so one shown again for the same site and route in that time starts from them. It draws a ruler of the stages the load has, the current step with
   who does it and its elapsed time, a thin bar (the fraction a source reported, else the share of the step's limit gone by, else a
   sliding hairline) and one line of what failed before. It draws every string as text. This is the shell's choice of presentation,
   not the contract's: a provider's line reaches it only as a step's detail.
@@ -135,10 +135,13 @@ whole channel keeps (the integration is told what its own call carries and nothi
 
 ## Consequences
 
-- **A tunnel's first-connection step is listed on every watched load of that table while the tunnel is cold.** A request is not
-  tied to the load that sent it, so the step ("Connecting through <tunnel>") is listed when any request of the table goes out through
-  a tunnel that has answered nothing yet, the load's own or another's, and ends at the first response, or with the load. A load that
-  sends none before the tunnel answers lists none (`TunnelLatch`, `src/protocols/verifier-host/tunnel-latch.ts`).
+- **A tunnel's first-connection step is listed on the load whose request waits on it.** A mount's proof of the name and its walk, and
+  the read of the document the server makes after it, run as that load's work (one `AsyncLocalStorage`, entered by `Sites` and by
+  `serve/server.ts`), so a request that goes out through a tunnel that has answered nothing yet is the load's, and the step
+  ("Connecting through <tunnel>") is listed on that load alone. It ends at the first response any request through the tunnel brings,
+  or with the load. A request sent outside any load tells none: a light client's own sync loop, and a refresh several loads share. A
+  load that waits on the tunnel only through such work lists no Connecting step, and its name step words the wait (`TunnelLatch`,
+  `src/protocols/verifier-host/tunnel-latch.ts`).
 - **The 3 s window can miss.** A page load takes a mount nobody claimed while it goes and for `JUST_OVER_MS` after it is over,
   because the first visit's read of the manifest, started by the same navigation, can be over before the document's request
   reaches the host. When the document arrives later than that, its load lists the page step only and the earlier steps are not
@@ -147,8 +150,6 @@ whole channel keeps (the integration is told what its own call carries and nothi
   step only, never with another load's steps.
 - **A page step keeps the source's last line after it ends.** The core ends a content step with its own words and replaces the last
   line; the page step ends with no line of the core's, so what the source last said ("a.gateway: 1.2 KB, 5 blocks checked") stays.
-- **The EthFS source says no lines of its own.** Its content step shows its label and the core's words at the end, and its page step
-  the server's bytes-sent line; it is silent in between.
 - A report cannot say which name was slow or which installed integration was: it tells the kind of name, the stage and the time. A
   bug report about a slow load is read by the stage and the step's time, not by the page.
 - The member of the context is part of the product surface every integration is written against. A browser that hands out a
@@ -160,8 +161,6 @@ whole channel keeps (the integration is told what its own call carries and nothi
 - **The 3 s window.** The value is a measurement of one case (the first visit's manifest read against the document's TLS
   request), not a bound. It is settled by how often a first visit's load lists the page step only, which a report's `loads` shows
   by its stages, or by a navigation start main tells the host, which makes the rule exact.
-- **The untied tunnel latch.** It settles when a request carries the load it was sent for, so that a cold tunnel's step is listed
-  on the load that waits on it alone; or when a measurement shows the step on a neighbouring load misleads no one.
 
 ## Reversibility
 

@@ -92,7 +92,7 @@ hands the lookup to `BUILTIN_ADDRESSES.learnSchemes` once at launch, and a chang
 (`onNameSchemeChange`, in [`name-scheme-events.ts`](name-scheme-events.ts), apart from the subsystem so a
 screen can listen without importing Electron). Every window pushes its state again, and the loading screen
 words itself again, so an address follows a name learned mid-load or moved to another network. The Settings and
-permissions pages run their own copy of the address module, which learns nothing, so they show a `.eth` name as its plain origin. The list is a record of the names visited, so "Clear browsing data" empties it (`forgetNameSchemes`) with the cache and with all history.
+permissions pages run their own copy of the address module, which learns nothing, so they show a `.eth` name as its plain origin. The verifier host runs its own copy as well: its config carries the kept schemes at start, it adds each scheme it chooses, and a `name-schemes` message replaces them when "Clear browsing data" empties the list, so the pages it serves ("Nothing here") spell a name as the address bar does. The list is a record of the names visited, so "Clear browsing data" empties it (`forgetNameSchemes`) with the cache and with all history.
 
 [`verifier-requests.ts`](verifier-requests.ts) is how the loader and the shell ask the host: `requestHost` starts it,
 waits on the listening gate and sends the request; `verifierContentAddress` and `verifierEthContentCid` are built on it,
@@ -113,11 +113,11 @@ the same list. The table keeps a second set for what Chromium cannot be told lat
 calls once `ctx.integrations` exists), the namespaces of the rows that pass the same `routableResolverRow` (`claimedNamespacesOf`).
 `claimedByVerifier(host)`, true for a mapped host and for one under a claimed namespace, is what `session-hooks.ts`'s certificate check
 reads: a name under a namespace installed since launch, which Chromium does not send to the verifier, is accepted only with this run's
-certificate, with one exception: a pending host (under a namespace outside the launch map) whose certificate Chromium verified before it was
-claimed keeps its verdict for as long as the network service caches one (up to 30 minutes), because Electron has no call that forgets it;
-a host under a mapped namespace has none, since Chromium has sent it to the verifier since the start. A claim that adds a namespace ends the
-pooled connections of every session the check is on (`closePooledConnections`), so no socket opened before it carries a name it now guards;
-the cached verdict stays until a guard that cancels a request to a pending name before it connects is built. `claimedByVerifier` ignores one
+certificate. Chromium keeps the verdict it reached for a pending host (under a namespace outside the launch map) before the claim for as long as its
+network service caches one (up to 30 minutes), because Electron has no call that forgets it; a host under a mapped namespace has none, since
+Chromium has sent it to the verifier since the start. [`../route/pending-namespace-guard.ts`](../route/pending-namespace-guard.ts)
+cancels a new request to a pending name that Chromium's web-request events see, on every session, before the cache, the pool and this check are consulted, so that verdict is never used for
+one; a connection already open when a claim is made, a page restored from the back-forward cache and a tab already open are not touched. `claimedByVerifier` ignores one
 trailing dot, which Chromium's rules do not map (`vitalik.eth.` reaches DNS), so that spelling is held to the run's certificate too.
 `routesToVerifier` stays the mapped set, and `pendingNamespaces()` lists the claimed ones that were not mapped: they open
 after the next start (`docs/decisions/ADR-TBD-live-namespaces.md`). The install's offer to restart

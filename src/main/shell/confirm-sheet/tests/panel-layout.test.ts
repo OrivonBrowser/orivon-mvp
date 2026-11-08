@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { FOOT_PX, GAP_PX, LABEL_PX, MAX_TOP_PX, MIN_SIDE_PX, PANEL_SHEET_HEIGHT, PANEL_SHEET_WIDTH, SHEET_MIN_PX, SIDE_PX, bandsOf, panelRectFor, roomForPanelSheet, roomForSheet, topBand } from '../panel-layout.js'
+import { FOOT_PX, GAP_PX, LABEL_PX, MAX_TOP_PX, MIN_SIDE_PX, PANEL_SHEET_HEIGHT, PANEL_SHEET_WIDTH, SHEET_MIN_PX, SIDE_PX, bandsOf, headLines, panelRectFor, roomForPanelSheet, roomForSheet, topBand } from '../panel-layout.js'
+import { providerNameShown } from '../../../../trust/provider-name.js'
 import { SPEC } from './confirm-support.js'
 
 const BANDS = { top: 200, label: LABEL_PX, foot: FOOT_PX, height: PANEL_SHEET_HEIGHT }
@@ -23,9 +24,45 @@ describe('the band the asker and the facts take', () => {
     expect(topBand({ ...SPEC, verb: 'send '.repeat(30) })).toBeGreaterThan(topBand(SPEC))
   })
 
+  it('counts the lines a long provider name takes beside the origin and in the operation line, and none for a name that fits', () => {
+    const named = (provider: string): number => topBand({ ...SPEC, asker: { kind: 'site', origin: 'https://bisq.eth', scoreLevel: 4, provider }, operationScore: { level: 4, provider } })
+    expect(named('Attila')).toBe(topBand(SPEC))
+    const wide = providerNameShown(`Orivon ${'\u2015'.repeat(32)}`, [])
+    expect(named(wide)).toBeGreaterThan(named('Attila') + 16)
+  })
+
   it('leaves the panel at least its least height even at the most the band can be', () => {
     expect(PANEL_SHEET_HEIGHT - MAX_TOP_PX - LABEL_PX - FOOT_PX).toBeGreaterThanOrEqual(140)
     expect(bandsOf(SPEC)).toEqual({ top: topBand(SPEC), label: LABEL_PX, foot: FOOT_PX, height: PANEL_SHEET_HEIGHT })
+  })
+})
+
+describe('the lines the head draws for the asker\'s badge and the operation\'s score', () => {
+  const WIDE = providerNameShown(`Orivon ${'\u2015'.repeat(32)}`, [])
+  const asked = (origin: string, provider: string, operation: string = provider): typeof SPEC => ({ ...SPEC, asker: { kind: 'site', origin, scoreLevel: 4, provider }, operationScore: { level: 4, provider: operation } })
+  const unrated = (origin: string): typeof SPEC => ({ ...SPEC, asker: { kind: 'site', origin, scoreLevel: null }, operationScore: 'not rated' })
+
+  it('puts the badge beside an origin of thirty-seven characters when it fits there, and adds nothing to the band', () => {
+    const origin = 'https://integrations.example-dapp.eth'
+    expect(headLines(asked(origin, 'Attila')).badge).toBe(0)
+    expect(topBand(asked(origin, 'Attila'))).toBe(topBand(unrated(origin)))
+  })
+
+  it('gives the badge a line of its own when the origin and it cannot share a row, and more than one when its name is wide', () => {
+    expect(headLines(asked(`https://${'this-is-a-really-long-origin-name-for-a-site'}.example.org`, 'A provider that names itself with a long name')).badge).toBe(1)
+    expect(headLines(asked('https://bisq.eth', WIDE)).badge).toBe(2)
+  })
+
+  it('wraps the operation\'s score in the column a wide badge leaves it, not in a fixed one', () => {
+    expect(headLines(asked('https://bisq.eth', 'Attila')).operation).toBe(1)
+    expect(headLines(asked('https://bisq.eth', 'A provider that names itself with a long name')).operation).toBe(2)
+    expect(headLines(asked('https://bisq.eth', WIDE)).operation).toBe(4)
+    expect(headLines(unrated('https://bisq.eth')).operation).toBe(1)
+  })
+
+  it('counts a long verb or a long origin against the operation\'s column too, since the left column keeps what it wants', () => {
+    const wordy = { ...asked('https://bisq.eth', 'A provider of scores for pages'), verb: 'send '.repeat(30) }
+    expect(headLines(wordy).operation).toBeGreaterThan(headLines(asked('https://bisq.eth', 'A provider of scores for pages')).operation)
   })
 })
 

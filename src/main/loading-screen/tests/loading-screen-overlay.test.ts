@@ -5,18 +5,20 @@ import type { LoadSteps } from '../../../protocols/resolution/progress.js'
 import type { OverlayWindow } from '../../overlays/overlay-types.js'
 import { announceNameSchemeChange } from '../../verifier/name-scheme-events.js'
 import { recordLoadProgress } from '../load-progress-store.js'
-import { loadingScreenOverlay } from '../loading-screen-overlay.js'
+import { loadingScreenOverlay, REOPENED_WITHIN_MS } from '../loading-screen-overlay.js'
 
 const slotClosed = vi.hoisted(() => vi.fn())
 vi.mock('../../overlays/tab-slots.js', () => ({ slotClosed }))
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 
-function rig (): { handler: ReturnType<typeof loadingScreenOverlay.attach>, close: ReturnType<typeof vi.fn>, send: ReturnType<typeof vi.fn>, window: unknown } {
+/** `front` is the tab the window shows: a cover is only ever shown over the tab in front. */
+function rig (): { handler: ReturnType<typeof loadingScreenOverlay.attach>, close: ReturnType<typeof vi.fn>, send: ReturnType<typeof vi.fn>, window: unknown, front: { id: string | null } } {
   const close = vi.fn()
   const send = vi.fn()
-  const window = {}
-  return { handler: loadingScreenOverlay.attach({ window, close, send } as unknown as OverlayWindow), close, send, window }
+  const front: { id: string | null } = { id: 'tab-1' }
+  const window = { tabs: { getState: () => ({ activeTabId: front.id }) } }
+  return { handler: loadingScreenOverlay.attach({ window, close, send } as unknown as OverlayWindow), close, send, window, front }
 }
 
 /** Teaches the shared address module which scheme each name lives under, and tells whoever listens. */
@@ -280,30 +282,207 @@ describe('the loading-screen overlay', () => {
       expect(send.mock.calls).toEqual([[{ type: 'stop' }]])
     })
 
-    it('ignores a load that started before the navigation it covers, and takes the first that started with it', async () => {
+    it('ignores a load that ended before the navigation it covers, and takes the first that started with it', async () => {
       recordLoadProgress(hostOf(13), `https://${hostOf(13)}`, 'direct', steps(9000, { ended: 'loaded' }))
       const { handler, send } = rig()
       expect(showing(handler, { url: urlOf(13), startedAt: 10_000 })).not.toHaveProperty('steps')
       await Promise.resolve()
-      expect(send).not.toHaveBeenCalled()
-      recordLoadProgress(hostOf(13), `https://${hostOf(13)}`, 'direct', steps(9500))
       expect(send).not.toHaveBeenCalled()
       recordLoadProgress(hostOf(13), `https://${hostOf(13)}`, 'direct', steps(10_000))
       expect(send).toHaveBeenCalledTimes(1)
       expect(send).toHaveBeenLastCalledWith({ type: 'steps', steps: steps(10_000) })
     })
 
-    it('treats the same address shown for a newer navigation as another load, plain until that load reports', async () => {
+    it('follows a load still running that began before the navigation, since the document is served from it, and its end', async () => {
+      recordLoadProgress(hostOf(19), `https://${hostOf(19)}`, 'direct', steps(9000))
       const { handler, send } = rig()
-      showing(handler, { url: urlOf(14), startedAt: 1000 })
-      recordLoadProgress(hostOf(14), `https://${hostOf(14)}`, 'direct', steps(1500, { ended: 'loaded' }))
-      expect(send).toHaveBeenCalledTimes(1)
-      expect(showing(handler, { url: urlOf(14), startedAt: 5000 })).not.toHaveProperty('steps')
+      expect(showing(handler, { url: urlOf(19), startedAt: 10_000 })).not.toHaveProperty('steps')
       await Promise.resolve()
       expect(send).toHaveBeenCalledTimes(1)
-      recordLoadProgress(hostOf(14), `https://${hostOf(14)}`, 'direct', steps(5100))
+      expect(send).toHaveBeenLastCalledWith({ type: 'steps', steps: steps(9000) })
+      recordLoadProgress(hostOf(19), `https://${hostOf(19)}`, 'direct', steps(9000, { ended: 'loaded' }))
+      expect(send).toHaveBeenCalledTimes(2)
+      expect(send).toHaveBeenLastCalledWith({ type: 'steps', steps: expect.objectContaining({ ended: 'loaded', steps: expect.arrayContaining([expect.objectContaining({ label: 'Showing the page' })]) }) })
+    })
+
+    it('keeps the steps on screen when the same address is shown for a newer navigation while its load goes, and follows that load to its end', () => {
+      const { handler, send } = rig()
+      showing(handler, { url: urlOf(14), startedAt: 1000 })
+      recordLoadProgress(hostOf(14), `https://${hostOf(14)}`, 'direct', steps(1100))
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(showing(handler, { url: urlOf(14), startedAt: 5000 })).toMatchObject({ steps: steps(1100) })
+      expect(send).toHaveBeenCalledTimes(1)
+      recordLoadProgress(hostOf(14), `https://${hostOf(14)}`, 'direct', steps(1100, { ended: 'loaded' }))
+      expect(send).toHaveBeenCalledTimes(2)
+      expect(send).toHaveBeenLastCalledWith({ type: 'steps', steps: expect.objectContaining({ startedAt: 1100, ended: 'loaded' }) })
+    })
+
+    it('keeps the steps of a load that ended on screen when the same address is shown for a newer navigation, until that navigation\'s load reports', async () => {
+      const { handler, send } = rig()
+      showing(handler, { url: urlOf(20), startedAt: 1000 })
+      recordLoadProgress(hostOf(20), `https://${hostOf(20)}`, 'direct', steps(1500, { ended: 'loaded' }))
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(showing(handler, { url: urlOf(20), startedAt: 5000 })).toMatchObject({ steps: expect.objectContaining({ startedAt: 1500, ended: 'loaded' }) })
+      await Promise.resolve()
+      expect(send).toHaveBeenCalledTimes(1)
+      recordLoadProgress(hostOf(20), `https://${hostOf(20)}`, 'direct', steps(5100))
       expect(send).toHaveBeenCalledTimes(2)
       expect(send).toHaveBeenLastCalledWith({ type: 'steps', steps: steps(5100) })
+    })
+
+    it('keeps the steps on screen across the endpoint a typed address leaves from, which reads as the same site', () => {
+      const { handler, send } = rig()
+      showing(handler, { url: urlOf(23), startedAt: 1000 })
+      recordLoadProgress(hostOf(23), `https://${hostOf(23)}`, 'direct', steps(1100))
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(showing(handler, { url: `https://ipfs.orivon/${labelOf(23)}/`, startedAt: 5000 })).toMatchObject({ address: `ipfs://${labelOf(23)}/`, steps: steps(1100) })
+      expect(showing(handler, { url: urlOf(23, '/'), startedAt: 5000 })).toMatchObject({ steps: steps(1100) })
+      recordLoadProgress(hostOf(23), `https://${hostOf(23)}`, 'direct', steps(5100))
+      expect(send).toHaveBeenCalledTimes(2)
+      expect(send).toHaveBeenLastCalledWith({ type: 'steps', steps: steps(5100) })
+    })
+
+    it('does not keep the steps across the endpoint for another site, or over another route', () => {
+      const { handler } = rig()
+      showing(handler, { url: urlOf(25), startedAt: 1000 })
+      recordLoadProgress(hostOf(25), `https://${hostOf(25)}`, 'direct', steps(1100))
+      expect(showing(handler, { url: `https://ipfs.orivon/${labelOf(26)}/`, startedAt: 5000 })).not.toHaveProperty('steps')
+      showing(handler, { url: urlOf(25), startedAt: 6000 })
+      recordLoadProgress(hostOf(25), `https://${hostOf(25)}`, 'direct', steps(6100))
+      expect(showing(handler, { url: `https://ipfs.orivon/${labelOf(25)}/`, startedAt: 7000, route: 'nym' })).not.toHaveProperty('steps')
+    })
+
+    it('does not show the failed end of the load it followed once a newer navigation covers: that load was aborted', () => {
+      const { handler, send } = rig()
+      showing(handler, { url: urlOf(24), startedAt: 1000 })
+      recordLoadProgress(hostOf(24), `https://${hostOf(24)}`, 'direct', steps(1100))
+      showing(handler, { url: urlOf(24), startedAt: 5000 })
+      recordLoadProgress(hostOf(24), `https://${hostOf(24)}`, 'direct', steps(1100, { ended: 'failed' }))
+      expect(send).toHaveBeenCalledTimes(1)
+      recordLoadProgress(hostOf(24), `https://${hostOf(24)}`, 'direct', steps(5100))
+      expect(send).toHaveBeenCalledTimes(2)
+    })
+
+    it('shows no steps again for a newer navigation when none had been told, and takes the load that started with it', () => {
+      const { handler, send } = rig()
+      showing(handler, { url: urlOf(21), startedAt: 1000 })
+      expect(showing(handler, { url: urlOf(21), startedAt: 5000 })).not.toHaveProperty('steps')
+      recordLoadProgress(hostOf(21), `https://${hostOf(21)}`, 'direct', steps(5100))
+      expect(send).toHaveBeenCalledTimes(1)
+    })
+
+    it('never takes the steps of an earlier load as its own once the cover closed for longer than the window: the next cover starts plain', async () => {
+      const { handler, send } = rig()
+      showing(handler, { url: urlOf(22), startedAt: 1000 })
+      recordLoadProgress(hostOf(22), `https://${hostOf(22)}`, 'direct', steps(1100, { ended: 'loaded' }))
+      handler.closed?.('tab-switch')
+      vi.advanceTimersByTime(REOPENED_WITHIN_MS)
+      expect(showing(handler, { url: urlOf(22), startedAt: 5000 })).not.toHaveProperty('steps')
+      await Promise.resolve()
+      expect(send.mock.calls.filter(([event]) => (event as { type: string }).type === 'steps')).toHaveLength(1)
+    })
+
+    describe('a cover shown again after it closed', () => {
+      const stepsToldBy = (send: ReturnType<typeof rig>['send']): number[] =>
+        send.mock.calls.map(([event]) => event as { type: string, steps?: LoadSteps }).filter((event) => event.type === 'steps').map((event) => event.steps!.startedAt)
+      /** A cover over `url` that drew the steps of a load that ended well, and closed. */
+      const drewAndClosed = (handler: ReturnType<typeof rig>['handler'], n: number): void => {
+        showing(handler, { url: urlOf(n), startedAt: 1000 })
+        recordLoadProgress(hostOf(n), `https://${hostOf(n)}`, 'direct', steps(1100, { ended: 'loaded' }))
+        handler.closed?.('request')
+      }
+
+      it('starts from the steps it drew, at once, when it is for the same tab, site and route within the window, and follows the new load', async () => {
+        const { handler, send } = rig()
+        drewAndClosed(handler, 30)
+        vi.advanceTimersByTime(REOPENED_WITHIN_MS - 1)
+        expect(showing(handler, { url: urlOf(30), startedAt: 5000 })).toMatchObject({ steps: expect.objectContaining({ startedAt: 1100, ended: 'loaded' }) })
+        await Promise.resolve()
+        recordLoadProgress(hostOf(30), `https://${hostOf(30)}`, 'direct', steps(5100))
+        expect(send).toHaveBeenLastCalledWith({ type: 'steps', steps: steps(5100) })
+      })
+
+      it('keeps the steps across the endpoint a typed address leaves from, which reads as the same site', () => {
+        const { handler } = rig()
+        drewAndClosed(handler, 31)
+        expect(showing(handler, { url: `https://ipfs.orivon/${labelOf(31)}/`, startedAt: 5000 })).toMatchObject({ address: `ipfs://${labelOf(31)}/`, steps: expect.objectContaining({ startedAt: 1100 }) })
+      })
+
+      it('starts plain past the window, and drops what it kept then', () => {
+        const { handler } = rig()
+        drewAndClosed(handler, 32)
+        expect(vi.getTimerCount()).toBe(1)
+        vi.advanceTimersByTime(REOPENED_WITHIN_MS)
+        expect(vi.getTimerCount()).toBe(0)
+        expect(showing(handler, { url: urlOf(32), startedAt: 5000 })).not.toHaveProperty('steps')
+      })
+
+      it('starts plain for another site, and uses up what was kept', () => {
+        const { handler } = rig()
+        drewAndClosed(handler, 33)
+        expect(showing(handler, { url: urlOf(34), startedAt: 5000 })).not.toHaveProperty('steps')
+        handler.closed?.('request')
+        expect(showing(handler, { url: urlOf(33), startedAt: 6000 })).not.toHaveProperty('steps')
+      })
+
+      it('starts plain for another route', () => {
+        const { handler } = rig()
+        drewAndClosed(handler, 40)
+        expect(showing(handler, { url: urlOf(40), startedAt: 5000, route: 'nym' })).not.toHaveProperty('steps')
+      })
+
+      it('starts plain for words a caller brought, and leaves what was kept for the cover that follows', () => {
+        const { handler } = rig()
+        drewAndClosed(handler, 41)
+        expect(showing(handler, { url: urlOf(41), text: { title: 'Setting up', detail: '', busy: true }, startedAt: 5000 })).not.toHaveProperty('steps')
+        handler.closed?.('request')
+        expect(showing(handler, { url: urlOf(41), startedAt: 6000 })).toMatchObject({ steps: expect.objectContaining({ startedAt: 1100 }) })
+      })
+
+      it('keeps one entry for each tab: another tab starts plain and leaves the first tab\'s steps for it', () => {
+        const { handler, front } = rig()
+        drewAndClosed(handler, 35)
+        front.id = 'tab-2'
+        expect(showing(handler, { url: urlOf(35), startedAt: 5000 })).not.toHaveProperty('steps')
+        handler.closed?.('tab-switch')
+        expect(vi.getTimerCount()).toBe(1)
+        drewAndClosed(handler, 36)
+        expect(vi.getTimerCount()).toBe(2)
+        drewAndClosed(handler, 42)
+        expect(vi.getTimerCount()).toBe(2)
+        front.id = 'tab-1'
+        expect(showing(handler, { url: urlOf(35), startedAt: 6000 })).toMatchObject({ steps: expect.objectContaining({ startedAt: 1100 }) })
+        expect(vi.getTimerCount()).toBe(1)
+      })
+
+      it('keeps nothing of a cover that drew no steps, or of one with words, or for a window with no tab in front', () => {
+        const { handler, front } = rig()
+        showing(handler, { url: urlOf(37), startedAt: 1000 })
+        handler.closed?.('request')
+        showing(handler, { url: urlOf(37), text: { title: 'Setting up', detail: '', busy: true }, startedAt: 2000 })
+        handler.closed?.('request')
+        front.id = null
+        drewAndClosed(handler, 37)
+        expect(vi.getTimerCount()).toBe(0)
+      })
+
+      it('lets go of everything it kept when the overlay is disposed', () => {
+        const { handler } = rig()
+        drewAndClosed(handler, 38)
+        handler.disposed?.()
+        expect(vi.getTimerCount()).toBe(0)
+      })
+
+      it('never takes an earlier visit\'s ended load for the new navigation\'s own: only the load it showed is told again', async () => {
+        const { handler, send } = rig()
+        drewAndClosed(handler, 39)
+        recordLoadProgress(hostOf(39), `https://${hostOf(39)}`, 'direct', steps(2000, { ended: 'loaded' }))
+        expect(showing(handler, { url: urlOf(39), startedAt: 5000 })).toMatchObject({ steps: expect.objectContaining({ startedAt: 1100 }) })
+        await Promise.resolve()
+        expect(stepsToldBy(send)).not.toContain(2000)
+        recordLoadProgress(hostOf(39), `https://${hostOf(39)}`, 'direct', steps(5100))
+        expect(stepsToldBy(send).at(-1)).toBe(5100)
+      })
     })
 
     it('keeps the cutoff of the navigation when a redirect asks again for the same load', () => {

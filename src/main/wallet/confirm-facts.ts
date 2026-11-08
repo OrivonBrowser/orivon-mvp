@@ -86,6 +86,13 @@ export function withWarnings (facts: ConfirmFacts, warnings: readonly string[]):
   return { ...facts, chips: chips.slice(0, MAX_CHIPS) }
 }
 
+/** `rows` the shell wrote about the request, after the rows the decoder read: the shell's own words, which are not in the bytes and not the page's, so the sheet draws them as its facts under any label. They never give way: when the strip is full it is the decoder's last rows that do. */
+export function withRows (facts: ConfirmFacts, rows: readonly ConfirmRow[]): ConfirmFacts {
+  if (rows.length === 0) return facts
+  const own = rows.slice(0, MAX_ROWS).map((row): ConfirmRow => ({ label: row.label, value: row.value, shell: true }))
+  return { ...facts, rows: [...facts.rows.slice(0, MAX_ROWS - own.length), ...own] }
+}
+
 /** `notes` after the rows the decoder read: text that came with the request, drawn as the request's own and never as a fact the bytes state. The notes give way when the strip is full. */
 export function withNotes (facts: ConfirmFacts, notes: readonly ConfirmRow[]): ConfirmFacts {
   if (notes.length === 0) return facts

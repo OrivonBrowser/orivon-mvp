@@ -9,7 +9,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { openIntegrations } from '../support/integrations-page-support.js'
+import { backLink, openIntegrations } from '../support/integrations-page-support.js'
 import { savedLoadOrder } from '../support/load-order-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -213,14 +213,14 @@ it('changes a row\'s mode at once, and asks for a second press before the HTTP r
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('opens the table from the address the rest of the browser points people at, with Loading lit in the sidebar', async () => {
+it('opens the table from the address the rest of the browser points people at, under the link back to the index', async () => {
   const { app, chrome } = await launchShell()
   try {
     expect(LOAD_ORDER_PLACE.url).toBe('orivon://settings/integrations/loading')
     const page = await openIntegrations(app, chrome, '/loading')
     await page.waitForSelector(ROWS)
     expect(await page.locator(ROWS).count()).toBe(7)
-    expect(await page.locator('.nav-sub[aria-current="page"]').textContent()).toContain('Loading')
+    expect(await backLink(page).isVisible()).toBe(true)
     expect(await page.locator('h2.type-title').textContent()).toBe('Loading')
     expect(page.url()).toBe(LOAD_ORDER_PLACE.url)
   } finally {

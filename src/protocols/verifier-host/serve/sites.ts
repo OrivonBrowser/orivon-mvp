@@ -410,7 +410,8 @@ export class Sites {
     const order = this.order
     let timer: ReturnType<typeof setTimeout> | undefined
     let stage: MountStage = 'waiting for a free slot'
-    const work = this.inTurn(partition, async () => await this.mounting.run(async () => {
+    // The requests of the proof and the walk are this load's own, so a tunnel that has answered nothing yet is waited on by this load alone.
+    const work = this.steps.asLoad(progress, async () => await this.inTurn(partition, async () => await this.mounting.run(async () => {
       controller.signal.throwIfAborted()
       stage = 'proving the name'
       const resolved = fixed?.names ?? await this.registry.resolve(host, controller.signal, progress)
@@ -433,7 +434,7 @@ export class Sites {
       // A mount with no partition is served once and never kept, so nothing would ever read what its comparisons found.
       const crossCheck = choice.crossCheck && partition !== undefined ? this.crossCheckOf(resolved.name, resolved.records, site, candidates, order, partition, choice) : undefined
       return { site, resolver: resolved.resolver, mountedAt: this.now(), candidates, recordTypes: loadableTypes(resolved.records), ...(crossCheck !== undefined && { crossCheck }), ...(progress !== NO_PROGRESS && { progress }) }
-    }))
+    })))
     const deadline = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
         console.error(`[verifier] a name was not verified within ${String(timeoutMs / 1000)} s while ${stage}`)
