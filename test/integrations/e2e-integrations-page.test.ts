@@ -146,13 +146,15 @@ it('keeps a copy that serves a group in it when its switch turns it off, drawn a
 
     // Switched on again in place, it is the row it was, and the keyboard has not moved.
     await page.keyboard.press('Space')
-    expect(await waitFor(async () => await copy.locator('.switch input').isChecked())).toBe(true)
-    expect(await copy.evaluate((each) => each.classList.contains('off'))).toBe(false)
+    // The browser flips the copy's checkbox at once; only the redraw takes the row's off look away, reads it as on and switches the row under its own key on.
+    const redrawnOn = async (): Promise<boolean> => (await copy.locator('.row-health').textContent()) !== 'Off' && !(await copy.evaluate((each) => each.classList.contains('off'))) && await home.locator('.switch input').isChecked()
+    expect(await waitFor(redrawnOn)).toBe(true)
+    expect(await copy.locator('.switch input').isChecked()).toBe(true)
     expect(await onCopySwitch()).toBe(true)
     expect(await servedNamesUnder(page, profile)).toEqual(['mempool.space (Bitcoin)'])
     expect(await home.locator('.switch input').isChecked()).toBe(true)
 
-    // Off once more, it stays through a change of the registry that none of the rows shows, and is gone when the page is opened again.
+    // Off once more, it stays through a change to another row, and is gone when the page is opened again.
     await page.keyboard.press('Space')
     expect(await waitFor(async () => (await copy.locator('.row-health').textContent()) === 'Off')).toBe(true)
     await request(page, { type: 'setState', id: 'builtin:alpha-feed', key: CODE, state: 'off' })
