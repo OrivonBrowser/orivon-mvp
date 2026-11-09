@@ -1,13 +1,17 @@
 // A link of a scheme more than two apps can take asks with a list to pick from, not a row of buttons, and the app picked with
 // Always ticked is the default for the scheme: kept in the registry of integrations, taken back from Settings. A choice an
 // earlier version kept in `scheme-handlers.json` is still the default after the move into the registry. An ordinary
-// loopback website holds the links and each is a real click. NOTHING LAUNCHES: the OS openers are stubs on PATH that record
-// their argument, and every question is the panel under the address bar, read and answered by its real buttons.
+// loopback website holds the links and each is a real click or a real `window.open`. NOTHING LAUNCHES: every question is the
+// panel under the address bar, read and answered by its real buttons, and the system's app is never reached. A clicked link
+// the person sends to the system is launched by Chromium itself: on Linux through `xdg-open` and its siblings, which are stubs
+// on PATH that record their argument. Windows hands it to its shell and macOS to `open`, which no script on PATH can stand in
+// for, so there that answer is Cancel. A page's own `window.open` reaches `shell.openExternal` on every system, replaced by a
+// recorder, so the system's app is chosen and observed everywhere.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-link-scheme-picker.test.ts
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { appManifest, grantApp, startAppServer, type AppServer } from '../app-behaviours/app-behaviour-support.js'
@@ -22,13 +26,14 @@ const HTML = 'text/html; charset=utf-8'
 const JS = 'text/javascript'
 const NOSTR = 'nostr:npub10elfcs4fr0l0r8af98jlmgdh9c8tcxjvz9qkw038js35mp4dma8qzvjptg'
 const NOSTR_AGAIN = 'nostr:npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6'
+const NOSTR_OPENED = 'nostr:npub1s5r5lcfx4dm9dw0gzcjz6u2nyrdt8ppv3kfk5vyqukfwc3h7vqfqm56xnd'
 const MAGNET = `magnet:?xt=urn:btih:${'a'.repeat(40)}`
 const NAMES = ['Alpha wallet', 'Beta wallet', 'Gamma wallet'] as const
 const SYSTEM = 'Your system\'s app'
 
 const APP_SCRIPT = 'window.__links = []\norivon.app.onOpenUrl(function (url) { window.__links.push(url) })\n'
 const APP_PAGE = '<!doctype html><title>wallet</title><body>wallet<script src="/app.js"></script></body>'
-const SITE_PAGE = `<!doctype html><title>links</title><body><a id="first" href="${NOSTR}">pay</a><a id="again" href="${NOSTR_AGAIN}">pay more</a><a id="magnet" href="${MAGNET}">magnet</a></body>`
+const SITE_PAGE = `<!doctype html><title>links</title><body><a id="first" href="${NOSTR}">pay</a><a id="again" href="${NOSTR_AGAIN}">pay more</a><a id="magnet" href="${MAGNET}">magnet</a><button id="open" onclick="window.open('${NOSTR_OPENED}')">open</button></body>`
 
 let wallets: AppServer[]
 let site: AppServer
@@ -44,6 +49,9 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
+/** Whether a link launched through Chromium's opener can be observed: only Linux runs a program found on PATH. */
+const OPENERS_ON_PATH = process.platform !== 'win32' && process.platform !== 'darwin'
+
 /** `xdg-open` and its siblings on PATH, recording what they are given and launching nothing. */
 function stubOpeners (): { dir: string, launched: () => string } {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-e2e-openers-'))
@@ -58,13 +66,23 @@ function stubOpeners (): { dir: string, launched: () => string } {
 
 async function launchWith (protocols: ReadonlyArray<{ server: AppServer, name: string, scheme: string }>, seed?: (dir: string) => void): Promise<{ app: ElectronApplication, chrome: Page, launched: () => string }> {
   const openers = stubOpeners()
-  const { app, chrome } = await launchShell({ env: { PATH: `${openers.dir}:${process.env['PATH'] ?? ''}` }, ...(seed === undefined ? {} : { seedProfile: seed }) })
+  const { app, chrome } = await launchShell({ ...(OPENERS_ON_PATH ? { env: { PATH: `${openers.dir}${delimiter}${process.env['PATH'] ?? ''}` } } : {}), ...(seed === undefined ? {} : { seedProfile: seed }) })
   await stubNativeDialogs(app)
   for (const { server, name, scheme } of protocols) {
     await grantApp(app, server.origin, { ...appManifest(`picker-${name.split(' ')[0]?.toLowerCase() ?? 'app'}`, { fs: { quotaBytes: 1024 }, protocols: [scheme] }), name }, [{ capability: 'fs', patterns: [] }])
   }
   return { app, chrome, launched: openers.launched }
 }
+
+/** Replaces `shell.openExternal`, the call a page's own `window.open` of a link ends in, with a recorder that launches nothing. */
+async function stubOpenExternal (app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ shell }) => {
+    const g = globalThis as unknown as { __opened: string[] }
+    g.__opened = []
+    shell.openExternal = (async (url: string) => { g.__opened.push(url) }) as typeof shell.openExternal
+  })
+}
+const openedBySystem = async (app: ElectronApplication): Promise<string[]> => await app.evaluate(() => (globalThis as unknown as { __opened: string[] }).__opened)
 
 const linksOf = async (view: Page): Promise<string[]> => await evaluateRetrying(view, () => (window as unknown as { __links?: string[] }).__links ?? [])
 const viewOf = (app: ElectronApplication, chrome: Page, server: AppServer): Page | undefined => findViewShowing(app, chrome, `${server.origin}/`)
@@ -92,8 +110,27 @@ it('[app:scheme-link-three-handlers-pick-one] [app:scheme-link-always-skips-the-
       check('[app:scheme-link-three-handlers-pick-one] each app\'s address is beneath its name', wallets.every((server, index) => details[index] === `http://${hostOf(server)}`), JSON.stringify(details))
       check('[app:scheme-link-three-handlers-pick-one] the buttons are Cancel and Open, with the box for Always', said.buttons.join('|') === 'Cancel|Open' && /nostr: links/.test(await panel.locator('.q-check').innerText()), JSON.stringify(said))
 
+      if (OPENERS_ON_PATH) {
+        await answerQuestion(app, 'Open')
+        check('[app:scheme-link-three-handlers-pick-one] Open with the system\'s app selected hands the clicked link to the system and to no app', await waitFor(() => launched().includes(NOSTR)) && wallets.every((server) => viewOf(app, chrome, server) === undefined), launched())
+      } else {
+        await answerQuestion(app, 'Cancel')
+        check('[app:scheme-link-three-handlers-pick-one] Cancel on a clicked link hands it to no app', await waitFor(async () => await questionGone(app)) && wallets.every((server) => viewOf(app, chrome, server) === undefined))
+      }
+
+      // A page's own window.open is the same link and the same question; its system choice is seen on every system.
+      await stubOpenExternal(app)
+      const tabsBeforeOpen = (await tabIds(chrome)).length
+      await backToSite(chrome, siteView, siteTab)
+      await siteView.click('#open')
+      const opening = await waitQuestion(app)
+      await opening.waitForSelector('.q:not(.arming)')
+      const openingSaid = await readQuestion(opening)
+      check('[app:scheme-link-three-handlers-pick-one] a window.open of the link asks the same list, with the system\'s app selected', openingSaid.options.join('|') === [...NAMES, SYSTEM].join('|') && openingSaid.picked === SYSTEM, JSON.stringify(openingSaid))
       await answerQuestion(app, 'Open')
-      check('[app:scheme-link-three-handlers-pick-one] Open with the system\'s app selected hands the link to the system and to no app', await waitFor(() => launched().includes(NOSTR)) && wallets.every((server) => viewOf(app, chrome, server) === undefined), launched())
+      check('[app:scheme-link-three-handlers-pick-one] Open with the system\'s app selected hands exactly that link to the system', await waitFor(async () => (await openedBySystem(app)).length === 1) && (await openedBySystem(app))[0] === NOSTR_OPENED, JSON.stringify(await openedBySystem(app)))
+      await delay(ABSENCE_SETTLE_MS)
+      check('[app:scheme-link-three-handlers-pick-one] choosing the system\'s app sends no app the link and opens no tab', wallets.every((server) => viewOf(app, chrome, server) === undefined) && (await openedBySystem(app)).length === 1 && (await tabIds(chrome)).length === tabsBeforeOpen, JSON.stringify(await openedBySystem(app)))
 
       await backToSite(chrome, siteView, siteTab)
       await siteView.click('#again')
