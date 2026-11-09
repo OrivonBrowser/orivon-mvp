@@ -15,7 +15,9 @@ beforeEach(() => {
 })
 afterEach(() => { rmSync(dir, { recursive: true, force: true }) })
 
-describe('machine lock', () => {
+// The lock is flock(1) of util-linux, and it guards the virtual HID devices, which are made through uhid: both exist on Linux only,
+// and `virtualHidAvailable()` refuses every other system before the lock is asked for. Windows has no flock; macOS ships none.
+describe.skipIf(process.platform !== 'linux')('machine lock', () => {
   it('keeps a second taker out while the first holds it, names the file and why, and lets it in once the first lets go', async () => {
     const first = await acquireMachineLock(path, 5)
     await expect(acquireMachineLock(path, 1)).rejects.toThrow(new RegExp(`${path} was not free within 1 s.*another run is using virtual devices`))
