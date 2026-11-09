@@ -10,7 +10,7 @@ import { CHECK_WORDS, GENERIC_YES, badgeOfType, rowNameOf, rowTypeOf, rowWordsOf
 import type { InstalledRows, LoadRow } from './resolution/load-order.js'
 import { GatewaysOffered, IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, SourceOffered, mostSpecificFailure, sourceOffered } from './resolution/records.js'
 import type { ContentIdentity, ContentRoot, NameRecord, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from './resolution/records.js'
-import type { DataGatherer, MountedSite, NameResolver, Namespace, ServedFrom } from './resolution/providers.js'
+import type { DataGatherer, MountedSite, NameResolver, Namespace, ResolveOptions, ServedFrom } from './resolution/providers.js'
 import { openStep } from './resolution/progress.js'
 import type { LoadProgress } from './resolution/progress.js'
 import { deadlineSignal, unlessAborted } from './resolution/timing.js'
@@ -211,8 +211,8 @@ export class ProtocolRegistry {
     return canonical === undefined ? name.toLowerCase() : canonical(name)
   }
 
-  /** `progress` lists a name step for each resolver tried, each handed the report of its own. */
-  async resolve (host: string, signal?: AbortSignal, progress?: LoadProgress): Promise<ResolvedName> {
+  /** `progress` lists a name step for each resolver tried, each handed the report of its own; `options` is handed to each resolver as it is. */
+  async resolve (host: string, signal?: AbortSignal, progress?: LoadProgress, options?: ResolveOptions): Promise<ResolvedName> {
     const served = this.addresses.servedName(host)
     const candidates = served === undefined ? [] : this.resolversFor(served.namespace)
     if (served === undefined || candidates.length === 0) throw new ResolutionError('not-found', `no resolver handles ${host}`)
@@ -221,7 +221,7 @@ export class ProtocolRegistry {
     for (const resolver of candidates) {
       const step = openStep(progress, { stage: 'name', by: titleOf(resolver), label })
       try {
-        const records = await resolver.resolve(served.name, signal, step?.report)
+        const records = await resolver.resolve(served.name, signal, step?.report, options)
         if (records.length > 0) {
           const answered = { name: served.name, resolver: resolver.answeredBy?.(records) ?? resolver.id, records }
           step?.done(foundWords(records))

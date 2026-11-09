@@ -4,6 +4,7 @@
 // `../../names/`: the person's wallet signs the change and the person's Ethereum code broadcasts it.
 
 import { fail } from '../../../broker/errors.js'
+import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/ens/offchain-words.js'
 import { ENS_NAME } from '../../integrations/builtins/name-resolution.js'
 import type { NameRecords } from '../../names/name-records.js'
 import type { CodeProvider } from '../standard-router.js'
@@ -13,6 +14,10 @@ export const ENS_PROVIDER_ID = 'builtin-ens'
 
 /** The principal whose request the whole chain serves: the party the call is for, else its caller. */
 const rootOf = (parties: { readonly caller: string, readonly onBehalfOf?: string }): string => parties.onBehalfOf ?? parties.caller
+
+/** Whether an AI agent makes the call: it is the caller, or the party the chain serves. */
+const servesAgent = (env: BuiltinEnvironment, parties: { readonly caller: string, readonly onBehalfOf?: string }): boolean =>
+  env.isAgent !== undefined && [parties.caller, parties.onBehalfOf].some((party) => party !== undefined && env.isAgent?.(party) === true)
 
 /** `changes` makes `setRecord` work; without it `setRecord` is unavailable. */
 export function createEnsNamesProvider (verifier: BuiltinVerifier, env: BuiltinEnvironment, changes?: NameRecords): CodeProvider {
@@ -30,8 +35,15 @@ export function createEnsNamesProvider (verifier: BuiltinVerifier, env: BuiltinE
       }
       if (fn !== 'resolve') throw fail('unavailable', 'no provider can answer this call now')
       const parties = servedForHost(env, context)
-      const reply = await verifier.verifierNameRecords(routeOriginOf(parties) ?? parties.caller, args[0] as string, msLeft(env, context), context.signal, parties.sender)
-      if (!reply.ok) return failedWith(codeFailureCode(reply.failure))
+      const lookup = [routeOriginOf(parties) ?? parties.caller, args[0] as string, msLeft(env, context), context.signal, parties.sender] as const
+      // The name an AI agent looks up is the model's choice, so a name answered by a server its resolver names gets no request: that server would be sent what the model put in the name.
+      const reply = servesAgent(env, parties) ? await verifier.verifierNameRecords(...lookup, false) : await verifier.verifierNameRecords(...lookup)
+      if (!reply.ok) {
+        const refused = reply.failure === 'unavailable' && reply.reason === OFFCHAIN_NOT_FOLLOWED
+        env.noteNameLookup?.(refused ? 'refusedOffchain' : 'failed')
+        return refused ? failedWith('unavailable', OFFCHAIN_NOT_FOLLOWED) : failedWith(codeFailureCode(reply.failure))
+      }
+      env.noteNameLookup?.('answered')
       // Rebuilt field by field: what the page is handed is the module's shape and not whatever else a reply carried.
       const { ownerDefault, records, provenance } = reply
       return {

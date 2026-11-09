@@ -123,3 +123,25 @@ export async function nodeQuestion (app: ElectronApplication, name: string, node
   }, timeoutMs)
   return found
 }
+
+/**
+ * The call a node answers to read `name`, whose records are onchain, with the IPFS site `root` as its contenthash: the one multicall of every
+ * record, answered at once. A resolver told to follow no offchain lookup sends exactly this call and no other.
+ */
+export async function onchainCallsFor (name: string, root: string): Promise<Record<string, CallEntry>> {
+  const contenthash = ipfsContenthash(root)
+  const calls: Record<string, CallEntry> = {}
+  const recording: Eip1193Provider = {
+    async request ({ method, params }) {
+      if (method === 'eth_getBlockByNumber') return { number: toHex(HEAD) }
+      const [transaction] = params as [{ data: Hex }]
+      const inner = (decodeFunctionData({ abi: universalResolverAbi, data: transaction.data }).args as readonly [Hex, Hex, readonly string[]])[1]
+      const data = followed(inner, contenthash)
+      calls[transaction.data] = { data }
+      return data
+    }
+  }
+  const entry: EthNetEntry = { id: 'n1', name: 'recording', proven: false, followsOffchain: true, provider: recording }
+  await createEnsResolver({ ethNet: () => [entry], ccipRequest: noCcip }).resolve(name, undefined, undefined, { ccipRead: false })
+  return calls
+}

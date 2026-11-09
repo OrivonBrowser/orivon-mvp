@@ -122,7 +122,7 @@ export function offResolver (reason: string): NameResolver {
 
 /** The ENS resolver of a host whose light client does not run: `over` the person's nodes while there are any, and `off`, which says why none can answer, when there are not. */
 export function ensOrOff (over: NameResolver, off: NameResolver, hasNodes: () => boolean): NameResolver {
-  return { id: 'ens', title: RESOLVER_TITLES.ens, namespaces: ['.eth'], unprovenAnswerBy: (outcome) => over.unprovenAnswerBy?.(outcome), resolve: async (host, signal, report) => await (hasNodes() ? over : off).resolve(host, signal, report) }
+  return { id: 'ens', title: RESOLVER_TITLES.ens, namespaces: ['.eth'], unprovenAnswerBy: (outcome) => over.unprovenAnswerBy?.(outcome), resolve: async (host, signal, report, options) => await (hasNodes() ? over : off).resolve(host, signal, report, options) }
 }
 
 /** What the shell can change while the host runs. */
