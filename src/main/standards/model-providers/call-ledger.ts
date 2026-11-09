@@ -26,6 +26,11 @@ export type LedgerOutcome = StopReason | FailureKind | 'invalid'
 const STOPS: readonly string[] = ['end', 'tool', 'length', 'refused', 'cancelled']
 const OUTCOMES: ReadonlySet<string> = new Set([...STOPS, ...FAILURE_KINDS, 'invalid'])
 
+/** What an entry names as its model when the call asked for one the connection does not list: the id asked for is never kept, because a caller chooses it. */
+export const UNLISTED_MODEL = 'unlisted'
+/** What an entry names as its model when the call asked for none and the connection lists none. */
+export const NO_MODEL = 'none'
+
 export interface LedgerEntry {
   /** When the call began (milliseconds since the epoch). */
   readonly at: number
@@ -33,6 +38,7 @@ export interface LedgerEntry {
   readonly caller: string
   /** The id of the connection that answered. */
   readonly provider: string
+  /** The id of a model the connection lists (the one the call asked for, else its first), or `UNLISTED_MODEL` or `NO_MODEL`. */
   readonly model: string
   /** The origin the request went to, without path or query. */
   readonly destination: string
