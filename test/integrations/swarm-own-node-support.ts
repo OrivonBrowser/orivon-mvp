@@ -60,17 +60,21 @@ export function bytesOfTar (archive: Uint8Array): Record<string, Uint8Array> {
   return files
 }
 
-const listen = async (server: Server): Promise<number> => {
-  await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve) })
+/** Listens on a port of the system's choosing: on 127.0.0.1 alone, or, for `everywhere`, on every interface (IPv6 and IPv4 where the system has both, IPv4 alone where it has no IPv6). */
+export async function listenOn (server: Server, everywhere = false): Promise<number> {
+  const bind = async (host: string): Promise<void> => { await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(0, host, resolve) }) }
+  if (!everywhere) await bind('127.0.0.1')
+  else await bind('::').catch(async () => { await bind('0.0.0.0') })
   return (server.address() as AddressInfo).port
 }
+const listen = async (server: Server): Promise<number> => await listenOn(server)
 
 const close = async (server: Server): Promise<void> => { await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() }) }
 
 /** What a node over TLS answers with: the certificate for the names it is reached by. */
 export interface BeeTls { readonly cert: string, readonly key: string }
 
-export async function startOwnBee (options: { readonly token?: string, readonly tls?: BeeTls, readonly cacheable?: boolean } = {}): Promise<OwnBee> {
+export async function startOwnBee (options: { readonly token?: string, readonly tls?: BeeTls, readonly cacheable?: boolean, readonly everywhere?: boolean } = {}): Promise<OwnBee> {
   const seen: Recorded[] = []
   const chunks = new Map<string, Uint8Array>()
   const folders = new Map<string, Record<string, Uint8Array>>()
@@ -113,7 +117,7 @@ export async function startOwnBee (options: { readonly token?: string, readonly 
   }
   const server: Server = options.tls === undefined ? createServer(handle) : createSecureServer(options.tls, handle)
   server.on('tlsClientError', () => {})
-  bee.port = await listen(server)
+  bee.port = await listenOn(server, options.everywhere === true)
   bee.origin = `${options.tls === undefined ? 'http' : 'https'}://127.0.0.1:${String(bee.port)}`
   bee.posts = (prefix) => seen.filter((each) => each.method === 'POST' && each.path.startsWith(prefix))
   bee.gets = (prefix) => seen.filter((each) => each.method === 'GET' && each.path.startsWith(prefix))
