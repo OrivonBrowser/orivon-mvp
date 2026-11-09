@@ -24,7 +24,7 @@ declare global {
 
 /**
  * The program a test build was told to use, as the only place the finder looks: `ORIVON_TEST_CLAUDE_CODE` holds `{"program": <path>, "args": [<leading
- * arguments>]}`. The program is still judged by its header bytes and its version, so a fixture is a real native program too. Undefined in any other build.
+ * arguments>]}`. The program is still judged by its header bytes, its mode and its version, so a fixture is a real native program too; who owns it and the folders it is in is not, since the runtime that stands in for it is wherever the test runner's is. Undefined in any other build.
  */
 export function testProgramCandidates (env: NodeJS.ProcessEnv): readonly ProgramCandidate[] | undefined {
   if (!SEAM_ENABLED) return undefined
@@ -34,7 +34,7 @@ export function testProgramCandidates (env: NodeJS.ProcessEnv): readonly Program
     const parsed = JSON.parse(raw) as { program?: unknown, args?: unknown }
     if (typeof parsed.program !== 'string' || parsed.program === '') return undefined
     const args = Array.isArray(parsed.args) ? parsed.args.filter((arg): arg is string => typeof arg === 'string') : []
-    return [{ path: parsed.program, kind: 'test-program', leadingArgs: args }]
+    return [{ path: parsed.program, kind: 'test-program', leadingArgs: args, ownersUnchecked: true }]
   } catch {
     return undefined
   }
