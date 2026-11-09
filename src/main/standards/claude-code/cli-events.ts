@@ -8,6 +8,7 @@ import { BRIDGE_SERVER_NAME, BRIDGE_TOOL_PREFIX } from './limits.js'
 export type CliEvent = Record<string, unknown>
 
 const isRecord = (value: unknown): value is CliEvent => typeof value === 'object' && value !== null && !Array.isArray(value)
+const isEmptyList = (value: unknown): boolean => Array.isArray(value) && value.length === 0
 const num = (value: unknown): number => typeof value === 'number' && Number.isFinite(value) ? value : 0
 
 /** A line of output as an event, or undefined when it is not a JSON object. */
@@ -21,15 +22,23 @@ export function parseLine (line: string): CliEvent | undefined {
   }
 }
 
-/** Why the first event a session prints is not what was asked for, or undefined when it is: no API key, no tools but the bridge's, the bridge connected. */
-export function startupProblem (init: CliEvent, expectedTools: ReadonlySet<string>, version: string): string | undefined {
-  if (init['apiKeySource'] !== 'none') return 'the program reports an API key behind its login'
+/** Why the first event of a session is not what was asked for, as a fixed word: it reaches a bug report, so it names no path, account or word of the program. */
+export type StartupRefusal = 'api-key-behind-login' | 'tools-not-the-bridges' | 'slash-commands-listed' | 'bridge-not-connected' | 'program-changed'
+
+/**
+ * Why the first event a session prints is not what was asked for, or undefined when it is: no API key, no tools but the bridge's, no slash command and
+ * no skill, the bridge connected. The program prints it only after it has read the first turn, so the check of commands is the backstop of
+ * `--disable-slash-commands` and of the framing of every turn (`conversation.ts`): a program that lists one is ended, and what it already ran is not undone.
+ */
+export function startupProblem (init: CliEvent, expectedTools: ReadonlySet<string>, version: string): StartupRefusal | undefined {
+  if (init['apiKeySource'] !== 'none') return 'api-key-behind-login'
   const tools = Array.isArray(init['tools']) ? init['tools'] : undefined
-  if (tools === undefined || tools.length !== expectedTools.size || !tools.every((tool) => typeof tool === 'string' && expectedTools.has(tool))) return 'the program lists tools other than the bridge\'s'
+  if (tools === undefined || tools.length !== expectedTools.size || !tools.every((tool) => typeof tool === 'string' && expectedTools.has(tool))) return 'tools-not-the-bridges'
+  if (!isEmptyList(init['slash_commands']) || !isEmptyList(init['skills'])) return 'slash-commands-listed'
   const servers = Array.isArray(init['mcp_servers']) ? init['mcp_servers'] : []
   const bridge = servers.filter(isRecord).find((server) => server['name'] === BRIDGE_SERVER_NAME)
-  if (servers.length !== 1 || bridge?.['status'] !== 'connected') return 'the program did not connect to the bridge alone'
-  if (init['claude_code_version'] !== undefined && init['claude_code_version'] !== version) return 'the program is not the version that was checked'
+  if (servers.length !== 1 || bridge?.['status'] !== 'connected') return 'bridge-not-connected'
+  if (init['claude_code_version'] !== undefined && init['claude_code_version'] !== version) return 'program-changed'
   return undefined
 }
 

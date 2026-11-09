@@ -27,14 +27,14 @@ export const START_TIMEOUT_MS = 60 * 1000
 /** After the first tool call of an answer, how long to wait for the others the program made in the same breath. */
 export const TOOL_BATCH_MS = 1000
 
-/** The longest instructions the program is started with: they travel in its command line, which Windows caps at 32767 characters. */
+/** The longest instructions a call may carry: this provider's own bound, the same on every system. */
 export const MAX_INSTRUCTIONS_CHARS = 24_000
 /** The most a line of the program's output, a request of the bridge and a captured output may hold. */
 export const MAX_LINE_BYTES = 8 * 1024 * 1024
 export const MAX_BRIDGE_BODY_BYTES = 1_200_000
 export const MAX_CAPTURE_BYTES = 64 * 1024
 
-/** What the program's own prompt weighs in input tokens with the short `--system-prompt` every start passes: one measured run, 609. The program's default prompt, about 3,500, is never used. */
+/** What the program's own prompt weighs in input tokens with the short system prompt every start passes: one measured run, 609, with the prompt given inline (*provisional*: a run with the file form of it settles it). The program's default prompt, about 3,500, is never used. */
 export const PROGRAM_PROMPT_TOKENS = 609
 /** The most tools a request may offer, which is `LLM_0_1`'s own bound (`tests/claude-usage.test.ts` holds them equal). */
 export const MAX_OFFERED_TOOLS = 128
