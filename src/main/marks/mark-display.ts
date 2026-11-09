@@ -29,17 +29,23 @@ export const reasonOf = (outcome: MarkOutcome): NeutralReason | undefined =>
 
 const gradedOf = (page: PageMark): MarkGrade => page.level === null ? 'unscored' : siteClassOfLevel(page.level)
 
+/** Whether the element draws the red "!": some provider warns about the subject. */
+const warnedOf = (page: PageMark): boolean => page.warnings.length > 0
+
 /** The mark the verdict adds beside the graded one, as a page reads it. */
 function addedMarks (page: PageMark): readonly AddedMark[] {
   const added = page.look?.added
   return added === undefined ? [] : [{ id: added.id, label: added.label }]
 }
 
-/** What a granted page reads: the standard shape, whoever the provider is and however its marks look. */
+/**
+ * What a granted page reads: the standard shape, whoever the provider is and however its marks look. `warned` is on a
+ * graded verdict only: a Web? element draws the "!" for a warning, but its result stays what every neutral reason answers.
+ */
 export function resultOf (page: PageMark): MarkResult {
   if (page.level === null) return { graded: 'unscored' }
   const marks = addedMarks(page)
-  return { graded: gradedOf(page), level: page.level, ...(page.provider === null ? {} : { provider: page.provider }), ...(marks.length === 0 ? {} : { providerMarks: marks }) }
+  return { graded: gradedOf(page), level: page.level, ...(page.provider === null ? {} : { provider: page.provider }), ...(marks.length === 0 ? {} : { providerMarks: marks }), ...(warnedOf(page) ? { warned: true as const } : {}) }
 }
 
 /** The label the graded mark reads: the provider's restyle of it when it has one. */
@@ -64,7 +70,7 @@ export function drawOf (slot: number, version: number, outcome: MarkOutcome, gra
     slot,
     v: version,
     mark: gradedOf(page),
-    warned: page.warnings.length > 0,
+    warned: warnedOf(page),
     look: page.level === null ? undefined : page.look,
     words: wordsOf(page),
     result: granted ? resultOf(page) : undefined

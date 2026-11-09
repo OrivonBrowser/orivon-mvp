@@ -11,13 +11,13 @@
  * person's Web3 Score providers decide what to show for it, and the browser
  * draws what the lead provider resolves, Web2 included. Web? (`'unscored'`)
  * is drawn only when no provider judged the subject, or the subject is past
- * `MARK_LIMITS.perDocument` or the origin's allowance. A subject any provider
- * warns about draws the red "!"; `MarkResult` does not carry the warning
- * (provisional: the owner may add an optional `warned`).
+ * `MARK_LIMITS.perDocument` or the origin's allowance. A subject a provider
+ * warns about draws the red "!", Web? included; a graded verdict's result says
+ * so as `MarkResult.warned`, and a Web? result never does.
  *
  * Needs the page's live `trust.score` grant, the one `orivon.trust.websiteScore`
- * needs. Without it every element draws Web?, asks no provider and fires no
- * event. Works in a tab's top frame only: a frame inside the page, a
+ * needs. Without it every element draws Web? with no "!", asks no provider and
+ * fires no event. Works in a tab's top frame only: a frame inside the page, a
  * `<webview>` guest and an extension's page leave the element as written.
  * The element's own content is for a browser that does not know it; Orivon
  * does not draw it.
@@ -25,11 +25,12 @@
  * The page sets none of the mark's look: colours, label, shape, font, text
  * fill, case and spacing are the browser's and the provider's, drawn in a root
  * the page cannot reach, on a span whose inherited text properties the browser
- * sets. The mark is as wide, as tall and as scrollable with the "!" as without
- * it, so its size says nothing about the person's providers. The page can still
- * hide, cover or distort the element through its ancestors, and draw a
- * look-alike; a real mark is the one a press of the person opens a card for,
- * at the toolbar's own mark.
+ * sets. The mark is as wide, as tall and as scrollable with the "!" as
+ * without it: a Web? result never says whether a provider warns, so its box
+ * must not either, and a mark does not move when a warning arrives or goes.
+ * The page can still hide, cover or distort the element through its
+ * ancestors, and draw a look-alike; a real mark is the one a press of the
+ * person opens a card for, at the toolbar's own mark.
  */
 export interface OrivonMarkAttributes {
   /**
@@ -92,6 +93,22 @@ export interface MarkResult {
   readonly provider?: string
   /** The marks that verdict adds beside the graded one. Absent when it adds none. */
   readonly providerMarks?: readonly AddedMark[]
+  /**
+   * `true` when the verdict is graded and a provider the person uses warns
+   * about the subject, which is when the element draws the red "!". Absent
+   * otherwise, so a subject nobody warns about and every `'unscored'` result
+   * carry nothing: a Web? element still draws the "!" for a warning, but every
+   * reason for Web? answers alike. The lead provider need not be the one that
+   * warns, and with the person's mixing off only the first provider's
+   * warnings count (`OrivonTrust.websiteScore` words the same rule for the
+   * level). `OrivonTrust.mark` answers what an element would draw and has no
+   * per-document cap, so for a subject past `MARK_LIMITS.perDocument` it
+   * returns `warned` where the element, drawn Web?, shows no "!". Whether a
+   * provider warns is a fingerprint of the person's settings, which is why a
+   * result needs the grant. The result changes, and the event fires, when only
+   * this changes.
+   */
+  readonly warned?: true
 }
 
 /**

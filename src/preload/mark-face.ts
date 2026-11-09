@@ -25,8 +25,9 @@ const LABEL_OF: Readonly<Record<MarkGrade, string>> = { web3: MARK_LABELS.web3, 
 
 /**
  * Nothing here depends on the result: a rule in the span's `:host` can be read by the page through `getComputedStyle`.
- * Whether a provider warns is not the page's to measure: the shared sheet's "!" adds its gap, width and margin to the mark
- * (5 + 14 - 2 pixels), so a mark with none ends in an empty item that takes the same room less the row's own gap (17 - 6).
+ * A Web? mark's warning is not in the result, so it is not the page's to measure, and a mark does not move when a warning
+ * arrives: the shared sheet's "!" adds its gap, width and margin to the mark (5 + 14 - 2 pixels), so a mark with none ends in
+ * an empty item that takes the same room less the row's own gap (17 - 6).
  */
 export const FACE_CSS = `
 :host { display: block; }

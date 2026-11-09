@@ -57,10 +57,16 @@ raised are decided as follows.
    never the requested mark. A provider turned off yields no marks, so an id it defined is not honoured, and ids are
    not namespaced: they are read in the lead provider's file, which the page cannot name.
 6. **The result.** A page holding the grant reads the result in one fixed shape, whoever the provider is:
-   `{ graded: 'web3' | 'web25' | 'web2' | 'unscored', level?: 1-4, provider?: name, providerMarks?: [{ id, label }] }`,
+   `{ graded: 'web3' | 'web25' | 'web2' | 'unscored', level?: 1-4, provider?: name, providerMarks?: [{ id, label }], warned?: true }`,
    through `orivon.trust.mark(of)` and the `orivon-mark-change` event on the element. A provider's styling never changes
-   that shape. The result does not carry the warning (*provisional*: settled by the owner deciding whether to add an
-   optional `warned`); the "!" and the card show it, and a page that wants it asks `websiteScore`'s provider itself. The
+   that shape. The result carries `warned: true` only on a graded verdict whose element draws the red "!", a warning any
+   provider the person uses gave for the subject; it is absent otherwise, and a page without the grant reads no result.
+   A Web? result never carries it, though a Web? element draws the "!" for a warning: a warning comes only from a provider
+   that judged the subject, so on a Web? it could only mean a judged level not counted at the address named, and a granted
+   page could probe the person's name resolution and routing through names it chooses. Every neutral reason still answers
+   alike. `orivon.trust.mark` answers what an element would draw with no per-document cap, so it can return `warned`
+   for a subject an element past the cap draws without the "!". Whether a provider warns is a fingerprint of the person's
+   settings, which is why it sits behind the grant. The
    "!" reaches the page by no route the DOM offers: the mark has the same box with or without it (a mark with none ends in
    an empty item that takes the "!" slot's room), and the "!" is generated content and never text. The closed root protects the drawing, not the result: the page cannot restyle, redraw or read the pixels
    through the DOM. A granted page reads the same verdict through `orivon.trust.mark` and the event, so this is hardening
@@ -129,13 +135,14 @@ preload:
 
 This ADR claims nothing beyond that, and names each limit:
 
-- What a page can still read back of the drawing is the grade and what the result already carries, and nothing of the
-  warning. It can read the span's computed style (the browser's own values) and the closed root's `:host` rules through
+- What a page can still read back of the drawing is the grade and what the result carries, which for a page holding the
+  grant includes `warned` on a graded verdict. It can read the span's computed style (the browser's own values) and the closed root's `:host` rules through
   `getComputedStyle`, and, on the host element, read it through `ElementInternals` or a pre-seeded serializable declarative
   root; it can find the label's text, which is real text so that a screen reader says it, with `window.find`; and it can
   measure the box, which follows the label, the provider's look and the added mark, all of them in the result. It cannot
-  learn from the box, the text or a selection whether any provider warns: the mark is as wide with the "!" as without, the
-  "!" is generated content (`window.find` does not match it and a selection does not hold it), and a page that shrinks the element
+  learn from the box, the text or a selection whether a provider warns about a Web? subject, which the result leaves out
+  on purpose: the mark is as wide with the "!" as without, which also keeps a mark from moving when a warning arrives or
+  goes, the "!" is generated content (`window.find` does not match it and a selection does not hold it), and a page that shrinks the element
   to its content, to its minimum or to a pixel reads the same width, height and scroll width either way. What it cannot
   read through the DOM is on the screen: anyone who sees the mark sees the "!", a page the person lets capture its tab
   (`getDisplayMedia`, element capture) or an embedding app's `capturePage()` included. That is why the element is gated by
@@ -189,9 +196,11 @@ page can already say the first with a number it fetched. Only the browser can do
 can draw every pixel of a look-alike, so the design keeps a real mark checkable by a press that opens a card at the toolbar
 line, where a page cannot draw. The isolated world is the one place a page's own scripts cannot wrap the code that draws.
 
-Owning the drawing and not the result is the honest split. The result is a verdict the page could already have fetched; the
-owner wants a page to be able to use it, and a shape that never varies with the provider (`graded`, `level`, `provider`,
-`providerMarks`) lets a page rely on it while each provider decides how it looks. The grant is the whole privacy decision:
+Owning the drawing and not the result is the honest split. The result is a verdict the page could already have fetched
+(the level and the provider come from `websiteScore`) plus what the verdict adds: the marks it names and, on a graded
+verdict, whether a provider warns, which `websiteScore` does not give and the grant therefore gates. The owner wants a
+page to be able to use it, and a shape that never varies with the provider (`graded`, `level`, `provider`,
+`providerMarks`, `warned`) lets a page rely on it while each provider decides how it looks. The grant is the whole privacy decision:
 the person agreed to let this site have providers asked about sites it names, and an element is another way of naming one.
 
 ## Consequences
