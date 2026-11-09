@@ -441,6 +441,13 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `FACILITATOR_0_1` | payment | `quote` (read, risk 2): `quote`; `prepare` (write, risk 4): `prepare`; `status` (read, risk 2): `status` | `browserOnly` as a whole; only the browser's payments call it, and the providers are the payment facilitators the person installed. `quote` carries the pair and the amount alone; `prepare` is called once the person has paid and carries where the leg's output goes; amounts are strings of base units. `status` is asked with the id of the person's deposit, and the payout it names counts only if it carries that id, in its input or in a log of a contract the quote named. The browser bounds every answer against the quote it asked for |
 | `DATA_GATHERING_0_1` | data-gathering | `gather` (risk 2, `browserOnly`): `mount`, `read`, `report`; `fetch` (risk 2): `fetch` | `keyedBy` the `recordType` argument, kind `record-type`; the `fetch` group is `coreAnswered` |
 
+**The amounts of `ETH_0_1.signTransaction`** (`gasPrice`, `maxFeePerGas`, `maxPriorityFeePerGas`, `value`) are strings of at most 66 characters
+and do not declare the `quantity` format, which the amounts of `ETH_NET_0_1` do. The Ethereum Crypto holds each to `0x` and one to 64 hexadecimal
+digits, and to 256 bits, before it reads the network or reaches an Account, and answers `bad-arguments` for any other; the `window.ethereum` shim holds
+the same form before it calls. A wrong amount therefore never reaches a sheet or a signature, and the format would add only a refusal of a leading zero
+(`0x00`), which both of those accept. *Provisional*: it holds until an installed Crypto answers `ETH_0_1` and takes the amounts in
+a form its own check does not hold, which would make the format worth the new pin of the module.
+
 **Wait words.** `waitWords` completes the status line: a module with `"your Ethereum node"` shows "Asking
 your Ethereum node...".
 

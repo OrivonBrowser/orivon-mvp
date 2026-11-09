@@ -6,6 +6,7 @@ import type { CodeGrantCaller, RoutedStream, UseAuthorization, UseCtx } from '..
 import { fail } from '../../errors.js'
 import type { Broker } from '../../broker-contracts.js'
 import type { UseCallParams, UseNextParams } from '../use-validation.js'
+import type { PortTransport } from '../relay/port-transport.js'
 import { pageCall } from './use.js'
 
 /** How often a stream is checked for a page that has left. */
@@ -27,6 +28,22 @@ const open = new WeakMap<object, Map<string, OpenStream>>()
 const keyOf = (origin: string, requestId: string): string => `${origin}\n${requestId}`
 
 const denied = (): Error => fail('denied', 'this code is not granted to this caller')
+const REUSED_ID = 'this request id is already open for this page'
+
+/**
+ * The kind of a `use.call` or `use.stream` request that names an id the frame still has open, or undefined for any other request. A
+ * request waiting for its answer is in the transport's table of uses, and a stream that opened is in this file's table; the id is open
+ * while either holds it, whichever kind holds it, because a `use.cancel` names an id and ends whatever it finds under it. Looked up by the
+ * frame and the origin derived for it, so the ids of other frames are no concern of this one.
+ */
+export function reusedIdKind (transport: PortTransport | undefined, frame: object, origin: string, method: string, requestId: string): 'use.call' | 'use.stream' | undefined {
+  if (method !== 'use.call' && method !== 'use.stream') return undefined
+  const held = transport?.uses.holds(frame, origin, requestId) === true || open.get(frame)?.has(keyOf(origin, requestId)) === true
+  return held ? method : undefined
+}
+
+/** What a refused request is told: the id is the page's own and is not echoed. */
+export const reusedIdRefusal = (): Error => fail('invalid', REUSED_ID)
 
 /**
  * Opens a stream for the page: the same checks and the same caller, depth and page as `use.call`, then the router's stream, which answers once
@@ -81,6 +98,11 @@ export async function openStream (
     const frames = open.get(frame) ?? new Map<string, OpenStream>()
     open.set(frame, frames)
     const key = keyOf(origin, requestId)
+    // The front door refuses an id in use before the router is asked; this is the table's own guard, so a stream already held is never replaced.
+    if (frames.has(key)) {
+      stream.cancel()
+      throw reusedIdRefusal()
+    }
     const endAt = Date.now() + USE_LIMITS.maxStreamMs + STREAM_WATCH_MS
     let watch: ReturnType<typeof setInterval> | undefined
     const drop = (): void => {

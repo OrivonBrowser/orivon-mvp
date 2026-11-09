@@ -7574,7 +7574,46 @@ PT-S11-22-4  The bug report counts how name changes ended and holds no name, add
   Evidence:  The preview's nameChanges block and the search's output, on each system
   Status:    open
 ````
+### S11-25a A frame cannot reuse an open request id, a page can simulate a call with a value past 18.4 ether, and the keys' types are refused the person's AI model
 
+````
+PT-S11-25a-1  Two streams read at the same time, in one page and in two tabs, each get their own items, on every system
+  Added:     2026-11-09, S11-25a, branch wip/int-S11-25a
+  Check:     That a page which opens two streams of one granted function at once reads each stream's own items in order, and that a second tab of the same site does the same with the same function, with nothing of one in the other
+  Why here:  The unit tests drive the broker with doubles and the preload with a mocked transport. Only the real shell shows the request ids the page's own preload sends, now that a second request under an open id is refused, keep two live streams, and two frames, apart on each system
+  Setup:     A test build of this branch on Windows, macOS and Linux; the scripted language model of the step 11 test sites (or any integration that provides a code whose function streams) installed, and a Web3site that holds the code; two tabs of that site
+  Steps:     1. In tab 1 call the streaming function twice without awaiting the first, and read both loops to their end together. 2. In tab 2 start the same two calls while tab 1's are running. 3. Cancel one loop in tab 1 half way and read the other to its end
+  Expected:  Each loop reads only the items its own call asked for, in the order sent, then its final value, in both tabs; cancelling one loop ends only that one, and the other reads on to its end. No call fails invalid
+  Failure:   Items of one loop in another, a loop that never ends, a cancel that ends both, or an invalid answer to a call the page made once
+  Evidence:  The items each of the four loops read, and the cancelled loop's end, on each system
+  Status:    open
+````
+
+````
+PT-S11-25a-2  A simulated call with a value of 20 ether is answered, not refused, by the real light client
+  Added:     2026-11-09, S11-25a, branch wip/int-S11-25a
+  Check:     That a call simulated through ETH_NET_0_1 with a value above 18.4 ether reaches the light client and is answered, and that a value of more than 64 hexadecimal digits is refused before the client is asked
+  Why here:  The unit tests ask a double for the client. Only the real client and a real chain show that a value past 64 bits is carried to the execution server whole, and what the node answers for it
+  Setup:     A test build of this branch on any system, the Ethereum light client synced on the main network; a page that holds the read group of ETH_NET_0_1
+  Steps:     1. Call call({ to: <an address with no code>, value: '0x1158e460913d00000' }) (20 ether). 2. Call it with value '0x' followed by 64 'f'. 3. Call it with value '0x' followed by 65 'f'
+  Expected:  Steps 1 and 2: an answer (empty data for an address with no code), or a revert from the node, and never a refusal of the value. Step 3: refused invalid, and the light client's log shows no request for it
+  Failure:   Step 1 or 2 refused, as a value past 64 bits was before. Step 3 answered
+  Evidence:  The three answers, and the light client's log lines for them, on one system
+  Status:    open
+````
+
+````
+PT-S11-25a-3  A Crypto that declares the person's AI model is refused when the person adds it, on every system
+  Added:     2026-11-09, S11-25a, branch wip/int-S11-25a
+  Check:     That a site which offers a Crypto, an Address list or an Account that declares LLM_0_1 among its uses is refused in the question to add it, with words that name the model, and that nothing of it is installed
+  Why here:  The unit tests read Orivon's own definition of the code and call the check directly. Only a real site offering a real declaration shows the refusal reaching the person in the window, in words they can read, and that nothing is left installed or granted
+  Setup:     A test build of this branch on Windows, macOS and Linux; a test site that offers a Crypto whose uses name LLM_0_1 (copy the on-the-fly Crypto test site and add the use)
+  Steps:     1. Open the site and press Add to browser on the Crypto. 2. Read the words. 3. Open Settings, Integrations
+  Expected:  Step 1 and 2: Add is refused, with a sentence that a crypto cannot use LLM_0_1, which can send what it sees out through your AI model. Step 3: no row for the Crypto, and no grant of the code for the site
+  Failure:   The Crypto is offered or installed, or the words name something else, or a row or a grant is left behind
+  Evidence:  The refusal in the window and the Integrations page, on each system
+  Status:    open
+````
 ### S11-12b The built-in agent's tools are the functions of the codes the person allowed it: a real model reads them, declares a plan before it writes, and the person's answer decides
 
 ````

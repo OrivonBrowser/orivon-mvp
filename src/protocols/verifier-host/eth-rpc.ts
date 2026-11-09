@@ -9,7 +9,7 @@ import { causes, pinnedTo } from '../ens/resolver.js'
 import type { CcipRequest, Eip1193Provider } from '../ens/resolver.js'
 import { EgressRefused, allowlisted } from './egress.js'
 import type { WebFetch } from './egress.js'
-import { ASK_SMALLER_RANGE, HEX_QUANTITY, LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS, ethRpcRefusal, isProvenMethod } from './eth-rpc-params.js'
+import { ASK_SMALLER_RANGE, HEX_BLOCK_NUMBER, LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS, ethRpcRefusal, isProvenMethod } from './eth-rpc-params.js'
 import { AnswerTooLarge, FIRST_PIECE_BLOCKS, REPLY_MARGIN_MS, readLogs, rangeTooLarge } from './log-reads.js'
 import { ETH_NETWORKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, clipMessage } from './protocol.js'
 import { SEND_METHOD, SendFailure, createSingleSend } from './light-client/single-send.js'
@@ -139,10 +139,10 @@ function withBlock (method: string, params: readonly unknown[]): readonly unknow
 
 /** The number a block parameter stands for, asking the client for the newest block of a name. */
 async function blockNumber (tag: unknown, provider: Eip1193Provider): Promise<bigint> {
-  if (typeof tag === 'string' && HEX_QUANTITY.test(tag)) return BigInt(tag)
+  if (typeof tag === 'string' && HEX_BLOCK_NUMBER.test(tag)) return BigInt(tag)
   if (tag === 'earliest') return 0n
   const block = await provider.request({ method: 'eth_getBlockByNumber', params: [tag ?? 'latest', false] }) as { number?: unknown } | null
-  if (typeof block?.number !== 'string' || !HEX_QUANTITY.test(block.number)) throw new ResolutionError('unavailable', 'the light client returned no verified block')
+  if (typeof block?.number !== 'string' || !HEX_BLOCK_NUMBER.test(block.number)) throw new ResolutionError('unavailable', 'the light client returned no verified block')
   return BigInt(block.number)
 }
 
@@ -161,7 +161,7 @@ function answeredBy (request: EthRpcRequest, source: EthSource): EthAnsweredBy {
   const proven = isProvenMethod(request.method)
   const index = BLOCK_PARAMETER[request.method]
   const tag = index === undefined ? undefined : request.params[index]
-  if (typeof tag === 'string' && HEX_QUANTITY.test(tag)) return { provider: 'helios', proven, block: Number(BigInt(tag)), ...network }
+  if (typeof tag === 'string' && HEX_BLOCK_NUMBER.test(tag)) return { provider: 'helios', proven, block: Number(BigInt(tag)), ...network }
   const state = source.status()
   return { provider: 'helios', proven, ...(index !== undefined && (tag === undefined || tag === 'latest') && state.state === 'synced' && { block: state.block }), ...network }
 }

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const invoke = vi.fn()
 vi.mock('electron', () => ({ ipcRenderer: { invoke: (...args: unknown[]) => invoke(...args) } }))
 
-const { call } = await import('../control-call.js')
+const { call, reserveRequestId, sendCancel } = await import('../control-call.js')
 
 beforeEach(() => { invoke.mockReset() })
 
@@ -65,5 +65,36 @@ describe('call() -- a call the page can abandon', () => {
     await call('net.connect', {}, 1_000, (listener) => { abandon = listener })
 
     expect(() => { abandon() }).not.toThrow()
+  })
+})
+
+describe('the ids of requests', () => {
+  const idsSent = (): string[] => invoke.mock.calls.map((args) => (args[1] as { id: string }).id)
+
+  it('are never sent twice, whatever mix of calls, streams and cancels the page makes', async () => {
+    invoke.mockResolvedValue({ id: 'x', ok: true, result: undefined })
+    for (let round = 0; round < 25; round++) {
+      let abandon!: () => void
+      await call('use.call', {}, 1_000, (listener) => { abandon = listener })
+      abandon()
+      await call('use.stream', {}, 1_000, undefined, reserveRequestId())
+      sendCancel('orivon:control', 'use.cancel', 'r1')
+      await call('use.next', { requestId: 'r1' }, 1_000)
+    }
+
+    const ids = idsSent()
+    expect(ids).toHaveLength(125)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it('may be named only once, and only if they were reserved: a second request under one is refused here and never sent', async () => {
+    invoke.mockResolvedValue({ id: 'x', ok: true, result: undefined })
+    const id = reserveRequestId()
+
+    await call('use.stream', {}, 1_000, undefined, id)
+    await expect(call('use.stream', {}, 1_000, undefined, id)).rejects.toMatchObject({ name: 'OrivonError', code: 'invalid' })
+    await expect(call('use.call', {}, 1_000, undefined, 'r-never-reserved')).rejects.toMatchObject({ name: 'OrivonError', code: 'invalid' })
+
+    expect(idsSent()).toEqual([id])
   })
 })
