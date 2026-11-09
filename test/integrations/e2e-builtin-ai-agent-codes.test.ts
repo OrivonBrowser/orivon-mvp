@@ -15,7 +15,7 @@ import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs } from
 import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
 import { reportedAgent } from './ai-agent-panel-support.js'
 import { lastAnswer, say } from './builtin-agent-support.js'
-import { NOTE, WHY, agentBox, callStep, cidOf, launchWithNode, newCard, planCard, requestsTo, startAgentWithout } from './builtin-agent-codes-support.js'
+import { NOTE, PLAN_MESSAGE, WHY, agentBox, callStep, cidOf, launchWithNode, newCard, planCard, requestsTo, startAgentWithout } from './builtin-agent-codes-support.js'
 import type { CodesRun } from './builtin-agent-codes-support.js'
 import { WORKSPACE_TOOLS, cardsOf, finalStep, queueScripts, startAgent } from './builtin-agent-task-support.js'
 import { modelWhen } from './model-support.js'
@@ -114,6 +114,8 @@ it('[app:builtin-ai-agent-code-reads-run-with-no-question-and-reach-the-model-as
       const first = await planCard(app)
       check(`the plan is a card that names the agent and the step in the group's own words (${JSON.stringify([first.title, first.detail])})`, first.title === `${AGENT_NAME} plans these steps` && first.detail.includes('Keep files on this computer through IPFS (add), asks you each time'))
       check('and shows the agent\'s reason as its own words, with Not now first and Go ahead second', first.detail.includes(`The agent says: "${WHY}"`) && first.buttons.join() === 'Not now,Go ahead')
+      check(`the message says what the card is and names no agent, and the facts count the steps in words (${JSON.stringify([first.message, first.facts])})`,
+        first.message === PLAN_MESSAGE && first.facts.join('|') === `Agent: ${AGENT_NAME}|Steps: 1, and it asks you each time`)
       await answerQuestion(app, 'Go ahead')
       const sheet = await waitConfirm(app)
       const facts = await readConfirm(sheet)

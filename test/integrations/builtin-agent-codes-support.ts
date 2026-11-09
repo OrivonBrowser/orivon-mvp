@@ -21,6 +21,8 @@ import type { Card, Script } from './builtin-agent-task-support.js'
 
 export const NOTE = 'a note the agent keeps for the person'
 export const WHY = 'Keep the note the person asked for.'
+/** What the plan card says it is, which names no agent: the title and the Agent fact do. */
+export const PLAN_MESSAGE = 'These are the steps it plans. You are asked again before each step that changes something. The agent\'s reasons below are its own words, not the browser\'s.'
 
 const USAGE = { inputTokens: 100, outputTokens: 10 }
 
@@ -90,14 +92,14 @@ export async function startAgentWithout (run: ModelRun, off: readonly string[]):
 }
 
 /** What the plan card of the browser showed. */
-export interface PlanCard { readonly title: string, readonly detail: string, readonly buttons: string[], readonly message: string }
+export interface PlanCard { readonly title: string, readonly detail: string, readonly buttons: string[], readonly message: string, readonly facts: string[] }
 
 /** Waits for the plan card, past its guard, and says what it showed; the caller presses. */
 export async function planCard (app: ElectronApplication): Promise<PlanCard> {
   const page = await waitQuestion(app)
   await page.waitForSelector('.q:not(.arming)')
   const said = await readQuestion(page)
-  return { title: said.title, detail: said.detail, buttons: said.buttons, message: said.message }
+  return { title: said.title, detail: said.detail, buttons: said.buttons, message: said.message, facts: said.facts }
 }
 
 /** Waits until the conversation shows more than `before` cards and the last is in `state`, and gives it: the card of the task just sent, never that of the one before. */

@@ -60,6 +60,16 @@ function detailOf (steps: readonly CardStep[]): string {
   return lines.join('\n')
 }
 
+/** The facts line that counts the steps: how many there are, and in words how many of them ask each time. */
+function stepsFact (steps: number, asking: number): string {
+  const count = `Steps: ${String(steps)}`
+  if (steps === 0) return count
+  if (asking === 0) return `${count}, ${steps === 1 ? 'and it does not ask you' : 'and none asks you'}`
+  if (steps === 1) return `${count}, and it asks you each time`
+  if (asking === steps) return `${count}, and ${steps === 2 ? 'both' : 'all of them'} ask you each time`
+  return `${count}, and ${String(asking)} of them ${asking === 1 ? 'asks' : 'ask'} you each time`
+}
+
 export function planCardSpec (card: PlanCard): QuestionSpec {
   const agent = cleanLine(card.agent, MAX_NAME)
   const asking = card.steps.filter((step) => step.asks).length
@@ -69,9 +79,9 @@ export function planCardSpec (card: PlanCard): QuestionSpec {
     title: `${agent} ${card.changed ? CHANGED_TITLE_END : PLAN_TITLE_END}`,
     message: card.changed
       ? `This call is not in the plan you accepted. Go ahead adds it, and you are asked again before it happens. The agent's reasons below are its own words, not the browser's.`
-      : `The AI agent ${agent} plans these steps. You are asked again before each step that changes something. The agent's reasons below are its own words, not the browser's.`,
+      : `These are the steps it plans. You are asked again before each step that changes something. The agent's reasons below are its own words, not the browser's.`,
     detail: detailOf(card.steps),
-    facts: [`Agent: ${agent}`, `Steps: ${String(card.steps.length)}, ${String(asking)} ask${asking === 1 ? 's' : ''} you each time`],
+    facts: [`Agent: ${agent}`, stepsFact(card.steps.length, asking)],
     buttons: ['Not now', 'Go ahead'],
     cancelId: NOT_NOW,
     guarded: [GO_AHEAD],
