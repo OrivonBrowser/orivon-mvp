@@ -10,7 +10,7 @@ import { MAX_CALL_SUMMARY_CHARS, MAX_STEP_TEXT_CHARS, isOpen } from './bounds.js
 import type { StoredCall, StoredMessage, StoredStep, StoredTask, TaskState } from './bounds.js'
 import { MAX_CALLS_PER_STEP, endWords, limitReached } from './budget.js'
 import type { LimitHit } from './budget.js'
-import { cardOf } from './codes/results.js'
+import { cardOf, planOf } from './codes/results.js'
 import { AGENT_MODEL } from './model-stream.js'
 import { historyMessages } from './transcript.js'
 
@@ -123,7 +123,8 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
     if (step === undefined || !isModel(step)) return
     // A call of a code shows the person its outcome in words of its own, never what it answered.
     const summary = (cardOf(event.result?.details) ?? contentText(Array.isArray(event.result?.content) ? event.result.content : [], '\n')).slice(0, MAX_CALL_SUMMARY_CHARS)
-    steps[index] = { ...step, calls: step.calls.map((call) => call.id === event.toolCallId ? { ...call, outcome: event.isError ? 'error' as const : 'ok' as const, summary } : call) }
+    const plan = planOf(event.result?.details)
+    steps[index] = { ...step, calls: step.calls.map((call) => call.id === event.toolCallId ? { ...call, outcome: event.isError ? 'error' as const : 'ok' as const, summary, ...(plan === null ? {} : { plan }) } : call) }
     emit()
   }
 

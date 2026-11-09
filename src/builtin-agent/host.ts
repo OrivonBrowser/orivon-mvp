@@ -12,7 +12,9 @@ import type { CodeCounts } from './codes/counts.js'
 import { createAgentHost } from './host-core.js'
 import type { ModelHandle } from './host-core.js'
 import { CHANNEL, parsePanelMessage } from './protocol.js'
+import { LAST_TASK_PARTS, lastTaskCookie, lastTaskValues } from './last-task.js'
 import { openConversationStore } from './store.js'
+import type { ConversationStore } from './store.js'
 import type { Usage } from './store.js'
 import { USAGE_COOKIE, usageValue } from './usage-cookie.js'
 import { openWorkspaceStore } from './workspace/store.js'
@@ -39,6 +41,15 @@ function report (): void {
   document.cookie = `${USAGE_COOKIE}=${usageValue(usage)}; path=/; max-age=31536000; secure; samesite=strict`
 }
 
+/** Leaves the task that started last in cookies of this session, for the person who chooses to include it in a bug report; the browser reads them only then. */
+async function reportTask (store: ConversationStore): Promise<void> {
+  const values = lastTaskValues(await store.latestTask())
+  for (let part = 0; part < LAST_TASK_PARTS; part++) {
+    const value = values[part]
+    document.cookie = `${lastTaskCookie(part)}=${value ?? ''}; path=/; max-age=${value === undefined ? '0' : '31536000'}; secure; samesite=strict`
+  }
+}
+
 async function start (): Promise<void> {
   const store = await openConversationStore()
   const workspace = await openWorkspaceStore()
@@ -48,6 +59,11 @@ async function start (): Promise<void> {
   workspaceCounts = await workspace.usage()
   buildCounts = buildCountsOf(await workspace.tallies())
   report()
+  let taskReport: Promise<void> = Promise.resolve()
+  const reportLastTask = (): void => {
+    taskReport = taskReport.then(async () => { await reportTask(store) }).catch((error: unknown) => { console.error('[orivon-agent]', error) })
+  }
+  reportLastTask()
   const reportWorkspace = (): void => {
     Promise.all([workspace.usage(), workspace.tallies()])
       .then(([counts, tallies]) => { workspaceCounts = counts; buildCounts = buildCountsOf(tallies); report() })
@@ -71,6 +87,7 @@ async function start (): Promise<void> {
     post: (message) => {
       if (message.type === 'list') { kept = message.usage; report() }
       if (message.type === 'list' || message.type === 'workspace') reportWorkspace()
+      if (message.type === 'list' || message.type === 'conversation') reportLastTask()
       channel.postMessage(message)
     },
     now: () => Date.now(),

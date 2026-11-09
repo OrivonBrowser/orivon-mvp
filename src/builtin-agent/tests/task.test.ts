@@ -105,6 +105,22 @@ describe('a task of several steps', () => {
     expect(step?.kind === 'model' ? step.calls[0] : null).toMatchObject({ outcome: 'error', summary: 'it broke' })
   })
 
+  it('keeps the calls a plan declared, a code and a function each, with the call that declared them', async () => {
+    const planner = fakeTool('plan', 'The person allowed the plan.', { details: { card: 'the person allowed it', plan: [{ code: 'IPFS_0_2', fn: 'add', why: 'a reason of the model' }, { nothing: true }] } })
+    const run = begin([{ calls: [{ id: 'p1', name: 'plan' }] }, { text: ['ok'] }], { tools: [planner.tool] })
+    const step = modelSteps((await run.task.done).task)[0]
+    const call = step?.kind === 'model' ? step.calls[0] : null
+    expect(call).toMatchObject({ name: 'plan', outcome: 'ok', summary: 'the person allowed it', plan: [{ code: 'IPFS_0_2', fn: 'add' }] })
+    expect(JSON.stringify(call)).not.toContain('reason of the model')
+  })
+
+  it('keeps no plan for a call whose details declare none', async () => {
+    const reader = fakeTool('read_page', 'text', { details: { card: 'x' } })
+    const run = begin([{ calls: [{ id: 'c1', name: 'read_page' }] }, { text: ['ok'] }], { tools: [reader.tool] })
+    const step = modelSteps((await run.task.done).task)[0]
+    expect(step?.kind === 'model' ? step.calls[0] : null).not.toHaveProperty('plan')
+  })
+
   it('keeps of a tool\'s answer only what the person is shown', async () => {
     const wide = fakeTool('read_page', 'x'.repeat(5000))
     const run = begin([{ calls: [{ id: 'c1', name: 'read_page' }] }, { text: ['ok'] }], { tools: [wide.tool] })

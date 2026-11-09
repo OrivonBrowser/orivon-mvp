@@ -62,7 +62,7 @@ export const FACTS: DiagnosticsFacts = {
   problems: [PROBLEM, OTHER_PROBLEM]
 }
 
-export const CHOICES: ReportChoices = { crashId: CRASH.id, problemId: null, description: '  It crashed.  ', contact: ' ann@example.org ', diagnostics: true, log: true, page: true, dump: true }
+export const CHOICES: ReportChoices = { crashId: CRASH.id, problemId: null, description: '  It crashed.  ', contact: ' ann@example.org ', diagnostics: true, log: true, page: true, dump: true, agentTask: false }
 
 export function sources (overrides: Partial<ReportSources> = {}): ReportSources {
   return {

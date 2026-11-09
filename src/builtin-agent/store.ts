@@ -2,6 +2,8 @@
 // removing the agent's data takes them with it, and no backup or sync reads that session.
 import { conversationBytes, countTasks, isOpen, pruneToCaps, summaryOf } from './bounds.js'
 import type { ConversationSummary, StoredConversation, TaskCounts } from './bounds.js'
+import { lastTaskOf } from './last-task.js'
+import type { LastTask } from './last-task.js'
 
 export const DATABASE = 'orivon-agent'
 const STORE = 'conversations'
@@ -20,6 +22,8 @@ export interface ConversationStore {
   save: (conversation: StoredConversation) => Promise<{ readonly dropped: number }>
   remove: (id: string) => Promise<void>
   usage: () => Promise<Usage>
+  /** The task that started last, as a person may include it in a bug report; null when none has run. */
+  latestTask: () => Promise<LastTask | null>
   /** Marks every task still open as stopped by the agent being closed, and says how many; a task is never resumed. */
   settleTasks: () => Promise<number>
 }
@@ -71,6 +75,7 @@ export async function openConversationStore (factory: IDBFactory = indexedDB): P
       const held = await all()
       return { conversations: held.length, bytes: held.reduce((sum, conversation) => sum + conversationBytes(conversation), 0), tasks: countTasks(held) }
     },
+    latestTask: async () => lastTaskOf(await all()),
     settleTasks: async () => {
       const transaction = database.transaction(STORE, 'readwrite')
       const store = transaction.objectStore(STORE)

@@ -3,6 +3,7 @@
 // words Orivon itself showed for a failure it noted (problem-notes.ts) and the status word of each node it runs, and the
 // notice lists the groups (docs/privacy/notice.md, "Bug reports you send"). Pure, so the shape is tested.
 import type { X11Reading } from '../graphics/x11-vulkan.js'
+import type { AgentModelCall } from './agent-model-calls.js'
 import { agentSummary } from './agent-summary.js'
 import type { AgentAsksReading } from './agent-summary.js'
 import { SETTINGS } from '../settings/schema.js'
@@ -249,12 +250,18 @@ export interface ExtensionReading {
   readonly enabled: boolean
 }
 
+export type AgentType = 'built-in' | 'installed'
+
 /** The AI agent as a report states it: the Settings switch, the declaration id of the agent in use, whether a panel of it is open, and how its work last ended. Never what it was asked or answered. */
 export interface AgentReading {
   readonly switchOn: boolean
   readonly inUse: string | null
+  /** Whether the agent in use is the one that comes with the browser or one the person installed; absent while none is in use. */
+  readonly type?: AgentType
   readonly panelOpen: boolean
   readonly lastEnd: { readonly by: 'stop' | 'switch-off', readonly calls: number, readonly secondsAgo: number } | null
+  /** The model calls the agents made, by the kind of connection, the model and how each ended, with their tokens: counts only. */
+  readonly modelCalls?: readonly AgentModelCall[]
   readonly builtIn?: BuiltInAgentReading
   /** How the questions the browser asked the person about an agent's plans and calls ended: counts by section, never a call, an argument or a word the agent wrote. */
   readonly asks?: AgentAsksReading

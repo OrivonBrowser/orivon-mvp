@@ -8,8 +8,15 @@ import type { StopReason } from './model-types.js'
 
 /** The most entries kept; the oldest go first. */
 export const MAX_LEDGER_ENTRIES = 1000
-/** An entry is dropped after this long. */
-export const MAX_LEDGER_AGE_MS = 30 * 24 * 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+/** An entry is dropped after this long, or sooner when the person's history is kept for less. */
+export const MAX_LEDGER_AGE_MS = 30 * DAY_MS
+
+/** How long calls are kept when the history is kept `retentionDays` days (the setting's own words, `forever` among them): the thirty days, or the history's own span when that is shorter. */
+export function ledgerAgeBound (retentionDays: string): number {
+  const days = Number(retentionDays)
+  return Number.isFinite(days) && days > 0 ? Math.min(MAX_LEDGER_AGE_MS, days * DAY_MS) : MAX_LEDGER_AGE_MS
+}
 /** The longest any text field of an entry may be. */
 export const MAX_LEDGER_FIELD = 200
 const MAX_TOKENS = 1_000_000_000
@@ -59,12 +66,16 @@ export interface CallLedger {
   forgetBetween (from: number, to: number): void
   /** Forgets the calls of the site at `origin`: those it made, and those of the integrations it offers. */
   forgetSite (origin: string): void
+  /** The age bound the options give has changed: forgets what it now leaves out, saves, and tells the listeners when it forgot anything. */
+  retentionChanged (): void
   /** Told after every change to the record. Returns the removal. */
   onChange (listener: () => void): () => void
 }
 
 export interface CallLedgerOptions {
   readonly now: () => number
+  /** How long a call is kept, read at each trim; `MAX_LEDGER_AGE_MS` when absent. The person's history retention gives it. */
+  readonly maxAgeMs?: () => number
   readonly storage?: LedgerStorage
   /** A private session records nothing. */
   readonly privateSession?: boolean
@@ -138,7 +149,7 @@ export function createCallLedger (options: CallLedgerOptions): CallLedger {
 
   /** Drops what is too old, then what is over the bound, oldest first. */
   function trim (): void {
-    const oldest = now() - MAX_LEDGER_AGE_MS
+    const oldest = now() - Math.min(MAX_LEDGER_AGE_MS, options.maxAgeMs?.() ?? MAX_LEDGER_AGE_MS)
     kept = kept.filter((entry) => entry.at >= oldest).slice(-MAX_LEDGER_ENTRIES)
   }
   function persist (): void {
@@ -149,7 +160,10 @@ export function createCallLedger (options: CallLedgerOptions): CallLedger {
       console.error('[models] the call record could not be saved:', error instanceof Error ? error.message : 'unknown error')
     }
   }
+  const loaded = kept.length
   trim()
+  // A shorter retention than the file was written under leaves nothing on disk past it.
+  if (kept.length < loaded) persist()
   const listeners = new Set<() => void>()
   const changed = (): void => {
     for (const listener of [...listeners]) {
@@ -192,6 +206,13 @@ export function createCallLedger (options: CallLedgerOptions): CallLedger {
     },
     forgetSite (origin) {
       kept = kept.filter((entry) => siteOfCaller(entry.caller) !== origin)
+      persist()
+      changed()
+    },
+    retentionChanged () {
+      const before = kept.length
+      trim()
+      if (kept.length === before) return
       persist()
       changed()
     },

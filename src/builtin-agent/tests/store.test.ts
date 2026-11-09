@@ -81,6 +81,20 @@ describe('the conversations of the built-in agent, in the IndexedDB of its own s
       expect((await store.usage()).tasks).toMatchObject({ done: 1, stopped: 2, running: 0, paused: 0 })
     })
 
+    it('gives the task that started last across the conversations, and none once its conversation is deleted or when none has run', async () => {
+      const store = await openConversationStore(new IDBFactory())
+      expect(await store.latestTask()).toBeNull()
+      await store.save(conversation('a', 1))
+      expect(await store.latestTask()).toBeNull()
+      await store.save(withTasks('a', [task('1', 'done', { startedAt: 10 })]))
+      await store.save({ ...withTasks('b', [task('2', 'failed', { startedAt: 20 })]), messages: [{ role: 'user', text: 'second question' }] })
+      expect(await store.latestTask()).toMatchObject({ state: 'failed', message: 'second question' })
+      await store.remove('b')
+      expect(await store.latestTask()).toMatchObject({ state: 'done', message: 'hello' })
+      await store.remove('a')
+      expect(await store.latestTask()).toBeNull()
+    })
+
     it('counts the tasks among the bytes a conversation takes, so the caps hold for them', async () => {
       const store = await openConversationStore(new IDBFactory())
       const bare = conversation('a', 1)
