@@ -81,6 +81,7 @@ export function installProvidedCallSeam (component: Pick<ProvidedComponent, 'imp
       const implementation = component.implementations.get(code)?.[fn]
       if (typeof implementation !== 'function') return { ok: false, code: 'unavailable', message: `${code} ${fn} is not provided` }
       const use = (async (asked: string) => answers[asked] === undefined ? await component.use(asked as never) : Object.fromEntries(Object.entries(answers[asked]).map(([name, value]) => [name, async () => value]))) as unknown as OrivonUse
+      // A call from outside the page serves no page load, so what it says of itself goes nowhere.
       const context: ProvidedCallContext = { depth: 1, deadlineAt: Date.now() + deadlineMs, signal: new AbortController().signal, use, progress: () => {} }
       try {
         return { ok: true, value: await (implementation as (...rest: unknown[]) => Promise<unknown>)(context, ...args) }

@@ -1,6 +1,7 @@
 // What the main process and the decoder host say to each other over its parent port, and what a decoder's
 // output is cleaned to before it leaves the host. Plain data only: it is structured-cloned.
 
+import { TORN_SPELLING, spellHidden } from '../../../standards/decoders/hidden-characters.js'
 import { MAX_DECODER_BYTES } from '../../../standards/wasm-limits.js'
 
 /** How long one decode may run once its worker is up. */
@@ -75,16 +76,34 @@ export function isFromDecoderHost (message: unknown): message is FromDecoderHost
 }
 
 const LINE_BREAK = /\r\n|[\n\r\u{85}\p{Zl}\p{Zp}]/u
-const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
+/** What a line cut at the most ends in; it counts within `MAX_FACT_LINE_CHARS`. */
+const CUT_MARK = '...'
 
-/** A decoder's output as the lines the confirmation may show: split at line breaks, stripped of control, format and bidirectional characters, cut to 8 lines of 200 characters, blank lines dropped. */
+/** `spelled` as it may stand on a line: whole, or cut to 200 characters with the mark counted within them, never inside a spelling. */
+function fitLine (spelled: string): string {
+  const characters = Array.from(spelled)
+  return characters.length <= MAX_FACT_LINE_CHARS ? spelled : `${characters.slice(0, MAX_FACT_LINE_CHARS - CUT_MARK.length).join('').replace(TORN_SPELLING, '').trimEnd()}${CUT_MARK}`
+}
+
+/**
+ * A decoder's output as the lines the confirmation may show: split at line breaks, a tab drawn as a space, every character that draws as nothing or
+ * as a blank (`HIDDEN_CHARACTERS`) written out as `\u{...}` and never dropped, each run of white space shrunk to one space and the ends trimmed
+ * (as the sheet's own cleaning does) before anything is counted, so padding cannot push a clause off the line. A line over 200 characters, counted
+ * as drawn (a spelling counts as the characters it is written with and is never cut through), is cut to 200 with `...` counted within them, and
+ * at most 8 lines are kept; blank lines are dropped. When a later line is left out, the last one kept ends in the same mark, so a line of hidden
+ * characters cannot push a decoder's own line away unseen. Nothing is thus cut or left out without the mark showing. The sheet also shrinks a run
+ * of more than three combining marks, which the host counts in full: it may cut a line the sheet would have drawn whole, always with the mark.
+ */
 export function cleanFacts (text: string): string[] {
   const lines: string[] = []
   for (const raw of text.split(LINE_BREAK)) {
-    const line = Array.from(raw.replace(UNSAFE, '').trim()).slice(0, MAX_FACT_LINE_CHARS).join('').trim()
+    const line = fitLine(spellHidden(raw.replace(/\t/gu, ' ')).replace(/\s+/gu, ' ').trim())
     if (line === '') continue
+    if (lines.length === MAX_FACT_LINES) {
+      lines[MAX_FACT_LINES - 1] = fitLine(`${lines[MAX_FACT_LINES - 1]}${CUT_MARK}`)
+      break
+    }
     lines.push(line)
-    if (lines.length === MAX_FACT_LINES) break
   }
   return lines
 }

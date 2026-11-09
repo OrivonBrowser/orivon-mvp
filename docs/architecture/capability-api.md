@@ -375,7 +375,7 @@ orivon.secrets.decrypt(ciphertext)   // => Promise<Uint8Array>  'invalid' for by
 orivon.trust.websiteScore(address)   // => Promise<{ provider: string | null, level: 1 | 2 | 3 | 4 | null }>
                                       //   the provider's judged Website level for the content `address`
                                       //   names; needs the `trust.score` grant
-orivon.trust.mark(of)                // => Promise<{ graded, level?, provider?, providerMarks? }>
+orivon.trust.mark(of)                // => Promise<{ graded, level?, provider?, providerMarks?, warned? }>
                                       //   what an <orivon-mark of> element would draw for `of`, in the
                                       //   one shape every provider answers in; needs the `trust.score` grant
 
@@ -456,19 +456,26 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > judged the subject: none on, no evaluation, no answer, a name that did not resolve, a level not
 > counted at that address (the cases `websiteScore` answers `level: null`), or an element past the 64-subject cap or the origin's allowance; and by every element of a
 > page with no live `trust.score` grant, which asks no provider and fires no event. Unprotected is
-> about how a page itself was served and is never placeable. Any provider's warning that names the subject draws the red "!" on the element and is listed in the card; the result below does not carry it (*provisional*: the owner may add an optional `warned`). The tooltip, the accessible name and the
+> about how a page itself was served and is never placeable. Any provider's warning that names the subject draws the red "!" on the element, Web? included, and is listed in the card; the result below says so as `warned` for a graded verdict and never for Web?. The tooltip, the accessible name and the
 > card name the provider.
 >
 > **A granted page can read the result, in one shape.** `orivon.trust.mark(of)` and the bubbling
 > `orivon-mark-change` `CustomEvent` on the element (`detail`; fired when the result first arrives
 > and each time it changes) carry `{ graded: 'web3' | 'web25' | 'web2' | 'unscored', level?: 1 | 2 | 3
-> | 4, provider?: string, providerMarks?: { id, label }[] }`. The shape is the same for every provider
+> | 4, provider?: string, providerMarks?: { id, label }[], warned?: true }`. The shape is the same for every provider
 > and whatever its mark looks like; a provider's styling never changes it. `level` and `provider` are
 > present when a provider judged the subject, and `providerMarks` lists the marks that verdict adds
-> beside the graded one (an id and a plain label of at most 12 characters). `orivon.trust.mark` rejects `denied`
+> beside the graded one (an id and a plain label of at most 12 characters). `warned` is `true` only on a graded verdict
+> that a provider the person uses warns about, which is when the element draws the red "!", and absent otherwise, never
+> `false`. A Web? result never carries it, though a Web? element still draws the "!" for a warning, so every reason for
+> Web? answers alike: a warning on a Web? could only mean a judged level not counted at the address named, and a page
+> could then probe the person's name settings. The lead provider need not be the one that warns, and with mixing off only
+> the first provider's warnings count. `orivon.trust.mark` answers what an element would draw and has no per-document cap,
+> so for a subject past the 64-subject cap it returns `warned` where the element, drawn Web?, shows no "!". The event
+> fires when only `warned` changes. `orivon.trust.mark` rejects `denied`
 > with no live grant, `invalid` for a value that is not a string, and `limit` past the allowance
 > `websiteScore` shares; any other failure resolves `unscored`. The provider's name is a fingerprint
-> of the person's settings, which is why the result needs the grant.
+> of the person's settings, as is whether a provider warns, which is why the result needs the grant.
 >
 > **The drawing is the browser's, and a real mark is checked by a press.** The browser draws into a
 > closed shadow root on a span it makes inside the element, so a page cannot restyle or redraw the

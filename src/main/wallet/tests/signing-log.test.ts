@@ -81,6 +81,24 @@ describe('what a line holds', () => {
     expect(headline.startsWith('Send')).toBe(true)
   })
 
+  it('keeps the headline as the confirmation drew it: U+2800, U+3164 and a bidirectional mark are spelled, never dropped or drawn as a space', () => {
+    const log = new SigningLog({ dir })
+    log.append(entry({ headline: 'Send\u2800 1 ETH\u3164to\u202e 0xabc' }))
+    const kept = (JSON.parse(linesOf()[0] ?? '') as { headline: string }).headline
+    expect(kept).toBe('Send\\u{2800} 1 ETH\\u{3164}to\\u{202e} 0xabc')
+    expect(log.page({ limit: 5 }).entries[0]?.entry.headline).toBe(kept)
+    expect(new SigningLog({ dir }).page({ limit: 5 }).entries[0]?.entry.headline).toBe(kept)
+  })
+
+  it('cuts a headline by what is drawn and on a whole spelling', () => {
+    const log = new SigningLog({ dir })
+    log.append(entry({ headline: `Send ${'\u2800'.repeat(300)}` }))
+    const kept = (JSON.parse(linesOf()[0] ?? '') as { headline: string }).headline
+    expect(kept.length).toBeLessThanOrEqual(200)
+    expect(kept.endsWith('...')).toBe(true)
+    expect(kept.slice(0, -3).replace(/\\u\{2800\}/g, '')).toBe('Send ')
+  })
+
   it('refuses a line that names no real outcome, kind, operation or time, and writes nothing for it', () => {
     const log = new SigningLog({ dir })
     for (const bad of [

@@ -220,7 +220,7 @@ for (const scheme of SCHEMES) {
         const extensionsPage = await openInternal(app, chrome, 'settings', '/integrations/type/extension')
         await extensionsPage.waitForSelector('.ext-view .ext-list')
         await state(check, app, `extensions-page-empty-${scheme}`, {
-          expected: 'The Extensions type of orivon://settings/integrations is open: the Settings sidebar with Extensions marked under Integrations, the title "Extensions" and its line, the tabs "My extensions" and "Keyboard shortcuts", the "Developer mode" switch and the "Install from file" button, and one card for uBlock Origin with a small grey "Web?" mark beside its name, the chip "Built in", the line "Off." and a "Turn on" button, since no extension is installed on a fresh profile that has not been given the one Orivon ships.',
+          expected: 'The Extensions type of orivon://settings/integrations is open: the Settings sidebar with its one line "Integrations" marked, the link "Integrations" over the title "Extensions" and its line, the tabs "My extensions" and "Keyboard shortcuts", the "Developer mode" switch and the "Install from file" button, and one card for uBlock Origin with a small grey "Web?" mark beside its name, the chip "Built in", the line "Off." and a "Turn on" button, since no extension is installed on a fresh profile that has not been given the one Orivon ships.',
           action: 'Opened the Extensions type of orivon://settings/integrations on a fresh profile.'
         })
 

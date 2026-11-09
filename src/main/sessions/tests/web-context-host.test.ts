@@ -1,5 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Session } from 'electron'
 import type { Broker } from '../../../broker/broker-contracts.js'
+import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { installedNamesDescriptor } from '../../../protocols/installed-names.js'
+import { webRequestOwnerFor } from '../web-request-owner.js'
 
 // web-context-host.ts imports `session`/`WebContentsView` from 'electron' at
 // module scope, so even a pure-logic test cannot import it without mocking
@@ -445,6 +449,41 @@ describe('createWebContextHost -- open', () => {
     const httpsCallback = vi.fn()
     listener({ url: 'https://example.com/x', resourceType: 'xhr' }, httpsCallback)
     expect(httpsCallback).toHaveBeenCalledWith({})
+  })
+
+  describe('a name under a namespace that opens after a restart', () => {
+    beforeEach(() => { BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.orv'])) })
+    afterEach(() => { BUILTIN_ADDRESSES.claimNamespaces(undefined) })
+
+    it('is cancelled by the session\'s listener before the reach handler is asked, over https as over a socket, and any other host is let through', async () => {
+      setNextWebContents(ORIGIN)
+      const host = createWebContextHost(stubBroker)
+      await host.open(OPENER, ORIGIN, { width: 100, height: 100 })
+
+      const contextSession = sessionsByPartition.get(fromPartitionCalls[0] as string) as FakeSession
+      const listener = contextSession.webRequest.onBeforeRequest.mock.calls[0]?.[0] as
+        (details: { url: string, resourceType: string }, callback: (response: { cancel?: boolean }) => void) => void
+      for (const [url, resourceType] of [['https://id.orv/', 'xhr'], ['https://x.id.orv./a', 'fetch'], ['http://id.orv/', 'script']]) {
+        const callback = vi.fn()
+        listener({ url: url as string, resourceType: resourceType as string }, callback)
+        expect(callback, url).toHaveBeenCalledWith({ cancel: true })
+      }
+      const other = vi.fn()
+      listener({ url: 'https://example.org/x', resourceType: 'xhr' }, other)
+      expect(other).toHaveBeenCalledWith({})
+    })
+  })
+
+  it('keeps the session\'s own listener when the web-request owner is given a handler, or loses one, later', async () => {
+    setNextWebContents(ORIGIN)
+    const host = createWebContextHost(stubBroker)
+    await host.open(OPENER, ORIGIN, { width: 100, height: 100 })
+
+    const contextSession = sessionsByPartition.get(fromPartitionCalls[0] as string) as FakeSession
+    expect(contextSession.webRequest.onBeforeRequest).toHaveBeenCalledTimes(1)
+    const guard = webRequestOwnerFor(contextSession as unknown as Session).onBeforeRequest(0, { urls: ['https://*/*'] }, () => true, (_details, current) => current)
+    guard.remove()
+    expect(contextSession.webRequest.onBeforeRequest).toHaveBeenCalledTimes(1)
   })
 
   it('registers https (CORS-wrapped, reach-only) and http (a flat refusal) on the context session', async () => {

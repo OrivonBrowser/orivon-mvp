@@ -23,6 +23,10 @@ import type { NetReads } from './net-reads.js'
 import { confirmAndCipher, confirmAndSign } from './sign-flow.js'
 import { memoized, signPlan } from './sign-plan.js'
 import type { SignFlowDeps } from './sign-flow.js'
+import { siteNonces } from './site-nonces.js'
+import type { SiteNonces } from './site-nonces.js'
+import { placeTransaction } from './site-transaction.js'
+import type { SiteTransactionDeps } from './site-transaction.js'
 import { mustBeWanted, openSession, partiesOfCall } from './wallet-session.js'
 import type { Session, SessionDeps } from './wallet-session.js'
 import type { InstalledCryptos } from './installed-cryptos.js'
@@ -32,6 +36,10 @@ export interface WalletProvidersDeps extends SessionDeps {
   readonly service: Pick<WalletService, 'siteAddress' | 'accountOf' | 'usableLists' | 'ownIndexes'>
   readonly reads: Pick<NetReads, 'eth' | 'transaction'>
   readonly flow: SignFlowDeps
+  /** Where a site's own transaction takes its nonce among the payments of its address; the door the payments provide when left out. */
+  readonly nonces?: SiteNonces
+  /** Where the wallet writes a line the report can show, with no address or amount in it; the console's warning when left out. */
+  readonly log?: (message: string) => void
   /** The Crypto the person installed in place of the build's (Ethereum and Nostr), when the registry's active Crypto of the code is one. Left out, the build's answers. */
   readonly cryptos?: Pick<InstalledCryptos, 'cryptoFor'>
   /** The name changes the browser is making, for the one transaction each builds. Left out, the names caller signs nothing. */
@@ -74,6 +82,10 @@ function nameChangeOf (deps: WalletProvidersDeps, parties: ServedParties, fn: st
   return held
 }
 
+/** Where a site's transaction, or a member of a series, takes its place among the transactions of its address. */
+const placingOf = (deps: WalletProvidersDeps): SiteTransactionDeps =>
+  ({ nonces: deps.nonces ?? siteNonces, log: deps.log ?? ((message) => { console.warn(message) }), now: deps.flow.now })
+
 function ethProvider (deps: WalletProvidersDeps): CodeProvider {
   const code = 'ETH_0_1'
   return {
@@ -97,11 +109,31 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
       const use = verb === undefined && fn !== 'signTransactions' && parties.caller !== ETHFS_PRINCIPAL ? 'address' : 'key'
       const session = await openSession(deps, crypto, code, context, use)
       if (fn === 'getAddresses') return [session.text]
-      if (fn === 'signTransactions') return await signPlan(deps.flow, { session, context, crypto, net, transactions: args[0] as readonly unknown[] })
+      if (fn === 'signTransactions') {
+        const place = async (member: readonly unknown[]) => await placeTransaction(placingOf(deps), { session, context, net, args: member, sendsLater: true })
+        return await signPlan(deps.flow, { session, context, crypto, transactions: args[0] as readonly unknown[], place })
+      }
       if (verb === undefined) return unknownFunction()
-      const ready = await prepared(crypto, fn, args, session)
-      const signature = await confirmAndSign(deps.flow, { session, context, code, verb, request: ready.request, style: 'parts', ...(change === undefined ? {} : { eth: { nameChange: change } }) })
-      return await finished(crypto, fn, args, ready.carry, signature)
+      const placed = fn === 'signTransaction'
+        ? await placeTransaction(placingOf(deps), { session, context, net, args })
+        : undefined
+      const asked = placed?.args ?? args
+      try {
+        const ready = await prepared(crypto, fn, asked, session)
+        const signature = await confirmAndSign(deps.flow, {
+          session, context, code, verb, request: ready.request, style: 'parts',
+          ...(placed === undefined || placed.rows.length === 0 ? {} : { rows: placed.rows }),
+          ...(change === undefined ? {} : { eth: { nameChange: change } })
+        })
+        const answer = await finished(crypto, fn, asked, ready.carry, signature)
+        // A page that left, or a deadline that landed, while the key was used never reads the answer, so nobody will send what was signed.
+        if (context.signal.aborted) placed?.unsigned()
+        else placed?.signed(answer instanceof Uint8Array ? answer : undefined)
+        return answer
+      } catch (error) {
+        placed?.unsigned()
+        throw error
+      }
     }
   }
 }

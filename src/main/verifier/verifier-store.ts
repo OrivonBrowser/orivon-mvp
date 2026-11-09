@@ -151,6 +151,11 @@ export class VerifierStore {
     this.feeds.save(feed, index)
   }
 
+  /** Every name's kept scheme, for a host that starts: its own pages spell a name by it. */
+  allNameSchemes (): Record<string, string> {
+    return this.nameSchemes.all()
+  }
+
   /** The address scheme the content of a `.eth` name was last found under, from memory once loaded. */
   nameScheme (name: string): string | undefined {
     return this.nameSchemes.get(name)

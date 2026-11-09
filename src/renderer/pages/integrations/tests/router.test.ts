@@ -1,18 +1,24 @@
 import { describe, expect, it } from 'vitest'
+import { INTEGRATION_TYPES } from '../../../../contracts/integrations.js'
 import { pathFor, placeFor, restFor } from '../router.js'
 import { SECTION_PATH } from '../section-path.js'
 
 const IN = SECTION_PATH
 
 describe('placeFor', () => {
-  it('reads the section itself as the first type, with nothing to correct', () => {
-    expect(placeFor(IN, '')).toEqual({ place: { view: 'type', type: null }, canonical: null })
+  it('reads the section itself as the index, with nothing to correct', () => {
+    expect(placeFor(IN, '')).toEqual({ place: { view: 'index' }, canonical: null })
   })
 
   it('corrects a trailing slash, and an address outside the section, to the section itself', () => {
-    expect(placeFor(`${IN}/`)).toEqual({ place: { view: 'type', type: null }, canonical: IN })
-    expect(placeFor('/type/network-node')).toEqual({ place: { view: 'type', type: null }, canonical: IN })
-    expect(placeFor('/integrationsx/health')).toEqual({ place: { view: 'type', type: null }, canonical: IN })
+    expect(placeFor(`${IN}/`)).toEqual({ place: { view: 'index' }, canonical: IN })
+    expect(placeFor('/type/network-node')).toEqual({ place: { view: 'index' }, canonical: IN })
+    expect(placeFor('/integrationsx/health')).toEqual({ place: { view: 'index' }, canonical: IN })
+  })
+
+  it('does not take the bare address for the first type: only an address that names the type is its list', () => {
+    expect(placeFor(IN).place).not.toMatchObject({ view: 'type' })
+    expect(placeFor(`${IN}/type/network-node`).place).toEqual({ view: 'type', type: 'network-node' })
   })
 
   it.each([
@@ -23,6 +29,10 @@ describe('placeFor', () => {
     ['/models', { view: 'models' }]
   ])('reads %s', (path, place) => {
     expect(placeFor(`${IN}${path}`)).toEqual({ place, canonical: null })
+  })
+
+  it('reads the address of every type as that type\'s list, and the address of an extension as it did', () => {
+    for (const type of INTEGRATION_TYPES) expect(placeFor(`${IN}/type/${type}`), type).toEqual({ place: { view: 'type', type }, canonical: null })
   })
 
   it('reads an entry by its id, whatever the id holds', () => {
@@ -38,8 +48,8 @@ describe('placeFor', () => {
     ['/entry/%E0%A4%A'],
     [`/entry/${'x'.repeat(2000)}`],
     ['/somewhere/else']
-  ])('sends %s to the first type and says the address to show', (path) => {
-    expect(placeFor(`${IN}${path}`)).toEqual({ place: { view: 'type', type: null }, canonical: IN })
+  ])('sends %s to the index and says the address to show', (path) => {
+    expect(placeFor(`${IN}${path}`)).toEqual({ place: { view: 'index' }, canonical: IN })
   })
 
   it.each([
@@ -75,7 +85,7 @@ describe('placeFor', () => {
 
 describe('pathFor', () => {
   it('is the inverse of placeFor', () => {
-    for (const path of ['', '/type/dashboard', '/type/extension', '/type/extension/shortcuts', '/health', '/loading', `/entry/${encodeURIComponent('https://a.example#b')}`]) {
+    for (const path of ['', '/type/dashboard', '/type/library', '/type/web3-score', '/type/extension', '/type/extension/shortcuts', '/health', '/loading', `/entry/${encodeURIComponent('https://a.example#b')}`]) {
       expect(pathFor(placeFor(`${IN}${path}`).place)).toBe(`${IN}${path}`)
     }
     const url = new URL(`${IN}/type/extension/details?id=a%20b%26c`, 'orivon://settings')
@@ -84,7 +94,7 @@ describe('pathFor', () => {
 
   it('starts every address with the section it sits in, and restFor leaves that part out', () => {
     expect(pathFor({ view: 'type', type: 'network-node' })).toBe('/integrations/type/network-node')
-    expect(restFor({ view: 'type', type: null })).toBe('')
+    expect(restFor({ view: 'index' })).toBe('')
     expect(restFor({ view: 'type', type: 'network-node' })).toBe('/type/network-node')
     expect(restFor({ view: 'type', type: 'extension', extension: { view: 'details', id: 'a b' } })).toBe('/type/extension/details?id=a%20b')
     expect(restFor({ view: 'health' })).toBe('/health')

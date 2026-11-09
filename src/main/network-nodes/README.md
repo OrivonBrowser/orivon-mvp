@@ -19,7 +19,8 @@ network, and [`main-nodes.ts`](main-nodes.ts) gives it Electron's sessions and t
 
 **Tied to Electron.** Only `main-nodes.ts`. The rest runs under plain vitest, over the fetch it is given.
 
-**What it depends on.** [`../standards/`](../standards/) (the provider type, the environment of a built-in provider and the router's `callInternal`),
+**What it depends on.** [`../standards/`](../standards/) (the provider type, the environment of a built-in provider, the router's `callInternal` and its mark of a `limit` that is a wait for the account),
+[`../wallet/site-nonces.ts`](../wallet/site-nonces.ts) (the door a series tells how each send ended, and how a failed send is read),
 [`../../wallet/eth/chainlink.ts`](../../wallet/eth/chainlink.ts) (the feeds, and what makes an answer a price),
 [`../route/`](../route/) (`own-requests.ts`, the tunnel's route for a node), [`../verifier/node-route.ts`](../verifier/node-route.ts)
 (the setting that sends the nodes through the tunnel), [`../../protocols/`](../../protocols/), [`../../payments/clients/`](../../payments/clients/)

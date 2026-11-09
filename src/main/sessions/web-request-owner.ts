@@ -68,6 +68,25 @@ export interface WebRequestHandlerHandle {
   readonly remove: () => void
 }
 
+/** The eight events of a session's `webRequest`, by the name Electron gives each. */
+export type WebRequestEventName = 'onBeforeRequest' | 'onBeforeSendHeaders' | 'onHeadersReceived' | 'onSendHeaders' | 'onResponseStarted' | 'onBeforeRedirect' | 'onCompleted' | 'onErrorOccurred'
+
+/** The events of a session that one module sets with Electron's own calls (the embed session, the internal-pages session, an isolated web context). */
+const reserved = new WeakMap<Session, ReadonlySet<WebRequestEventName>>()
+
+const isReserved = (target: Session, event: WebRequestEventName): boolean => reserved.get(target)?.has(event) === true
+
+/**
+ * Says that one module sets Electron's own listeners for `events` of `target`'s `webRequest` directly, because nothing else
+ * is meant to touch them. The owner still keeps the handlers registered for those events, but never calls Electron for them
+ * again: a handler added or taken away later (a guard that follows a setting) would otherwise replace the listener that module
+ * set, and a handler kept this way is never run, so the module makes any test of its own. Every other event of the session is
+ * left to the owner. Call it before that module's own registration, naming exactly the events it sets.
+ */
+export function reserveWebRequest (target: Session, events: readonly WebRequestEventName[]): void {
+  reserved.set(target, new Set([...(reserved.get(target) ?? []), ...events]))
+}
+
 export interface WebRequestOwner {
   readonly onBeforeRequest: (order: number, filter: WebRequestFilter, matches: (url: string) => boolean, run: BeforeRequestHandler) => WebRequestHandlerHandle
   readonly onBeforeSendHeaders: (order: number, filter: WebRequestFilter, matches: (url: string) => boolean, run: BeforeSendHeadersHandler) => WebRequestHandlerHandle
@@ -181,6 +200,7 @@ function makeOwner (target: Session): WebRequestOwner {
   const headersReceived: Array<Registered<OnHeadersReceivedListenerDetails, ResponseHeadersResult>> = []
 
   function registerBeforeRequest (): void {
+    if (isReserved(target, 'onBeforeRequest')) return
     if (beforeRequest.length === 0) {
       target.webRequest.onBeforeRequest(null)
       return
@@ -197,6 +217,7 @@ function makeOwner (target: Session): WebRequestOwner {
   }
 
   function registerBeforeSendHeaders (): void {
+    if (isReserved(target, 'onBeforeSendHeaders')) return
     if (beforeSendHeaders.length === 0) {
       target.webRequest.onBeforeSendHeaders(null)
       return
@@ -218,6 +239,7 @@ function makeOwner (target: Session): WebRequestOwner {
   }
 
   function registerHeadersReceived (): void {
+    if (isReserved(target, 'onHeadersReceived')) return
     if (headersReceived.length === 0) {
       target.webRequest.onHeadersReceived(null)
       return
@@ -240,22 +262,27 @@ function makeOwner (target: Session): WebRequestOwner {
   const { webRequest } = target
   return {
     onSendHeaders: makeObserverEvent<OnSendHeadersListenerDetails>('onSendHeaders', (r) => {
+      if (isReserved(target, 'onSendHeaders')) return
       if (r === null) webRequest.onSendHeaders(null)
       else webRequest.onSendHeaders(r.filter, r.listener)
     }),
     onResponseStarted: makeObserverEvent<OnResponseStartedListenerDetails>('onResponseStarted', (r) => {
+      if (isReserved(target, 'onResponseStarted')) return
       if (r === null) webRequest.onResponseStarted(null)
       else webRequest.onResponseStarted(r.filter, r.listener)
     }),
     onBeforeRedirect: makeObserverEvent<OnBeforeRedirectListenerDetails>('onBeforeRedirect', (r) => {
+      if (isReserved(target, 'onBeforeRedirect')) return
       if (r === null) webRequest.onBeforeRedirect(null)
       else webRequest.onBeforeRedirect(r.filter, r.listener)
     }),
     onCompleted: makeObserverEvent<OnCompletedListenerDetails>('onCompleted', (r) => {
+      if (isReserved(target, 'onCompleted')) return
       if (r === null) webRequest.onCompleted(null)
       else webRequest.onCompleted(r.filter, r.listener)
     }),
     onErrorOccurred: makeObserverEvent<OnErrorOccurredListenerDetails>('onErrorOccurred', (r) => {
+      if (isReserved(target, 'onErrorOccurred')) return
       if (r === null) webRequest.onErrorOccurred(null)
       else webRequest.onErrorOccurred(r.filter, r.listener)
     }),

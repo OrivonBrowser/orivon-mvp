@@ -3,8 +3,9 @@
 // broadcasts through the person's Ethereum network code, never a key or a server of its own: it can do without both, and then
 // only that change is unavailable.
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
+import { ENS_RESOLVER_ID } from '../../../integrations/registry-model.js'
 
-export const ENS_ID = 'builtin:ens'
+export const ENS_ID = ENS_RESOLVER_ID
 /** What the person reads for the ENS resolver, on its row and in the question its provider answers. */
 export const ENS_NAME = "Orivon's ENS resolver"
 

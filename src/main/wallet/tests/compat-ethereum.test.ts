@@ -2,105 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fail } from '../../../broker/errors.js'
 import type { CompatReply } from '../../../broker/transport/compat-validation.js'
 import type { CompatTools } from '../../../broker/transport/control-ctx.js'
-import { createEthereumCompat, createEthereumEvents } from '../compat-ethereum.js'
+import { createEthereumEvents } from '../compat-ethereum.js'
 import { createCompatEvents } from '../compat-events.js'
-import type { EthereumCompatDeps } from '../compat-ethereum.js'
-import type { WalletUnavailable } from '../wallet-notice.js'
 import { LOG_RANGE_LARGE_WORDS, LOG_RANGE_SLOW_WORDS } from '../../standards/page-words.js'
 
-const ORIGIN = 'https://dapp.example'
-const MINE = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
-const OTHER = '0x1111111111111111111111111111111111111111'
-const GROUPS: Record<string, readonly string[]> = { ETH_0_1: ['addresses', 'sign'], ETH_NET_0_1_READONLY: ['read'], ETH_NET_0_1: ['read', 'broadcast'] }
-const SIGNATURE = new Uint8Array(65).fill(0xab)
-const RAW = new Uint8Array([2, 1, 2, 3])
-const HASH = `0x${'cd'.repeat(32)}`
-
-interface World {
-  readonly held: Set<string>
-  readonly asks: Array<{ codes: readonly string[], groups: readonly string[] }>
-  readonly calls: Array<{ code: string, fn: string, args: readonly unknown[] }>
-  readonly revoked: string[]
-  /** The question places held now (a notice open). */
-  readonly holds: number
-  readonly abandon: AbortController
-  /** Ends the notice as the question's own clock does (`noticeSignal`). */
-  readonly noticeEnds: AbortController
-  /** What the shim recorded as declined, as `tools.decline` was told. */
-  readonly declines: Array<{ codes: readonly string[], groups: readonly string[] }>
-  readonly tools: CompatTools
-}
-
-interface WorldOptions {
-  readonly tab?: unknown
-  /** What the person answers; the default allows every row asked. */
-  readonly ask?: (codes: readonly string[], groups: readonly string[], world: World) => Promise<void> | void
-  readonly call?: (code: string, fn: string, args: readonly unknown[], world: World) => Promise<unknown> | unknown
-  readonly held?: readonly string[]
-  /** Another question of the frame is open, so the notice cannot take its place. */
-  readonly questionOpen?: boolean
-  /** Whether the tab is still on the origin; the page left when this answers false. */
-  readonly stillOn?: () => boolean
-  /** The visit was already declined (a Not now earlier, on this or another code). */
-  readonly declined?: boolean
-}
-
-const row = (code: string, group: string): string => `${code}/${group}`
-const CONNECTED = [row('ETH_0_1', 'addresses'), row('ETH_NET_0_1_READONLY', 'read')]
-
-function allowAll (codes: readonly string[], groups: readonly string[], world: World): void {
-  for (const code of codes) for (const group of groups) if (GROUPS[code]?.includes(group) === true) world.held.add(row(code, group))
-}
-
-function worldOf (options: WorldOptions = {}): World {
-  const held = new Set<string>(options.held ?? [])
-  const abandon = new AbortController()
-  const noticeEnds = new AbortController()
-  const noticeSignal = AbortSignal.any([abandon.signal, noticeEnds.signal])
-  let declined = options.declined === true
-  const world: { -readonly [K in keyof World]: World[K] } = { held, asks: [], calls: [], revoked: [], holds: 0, abandon, noticeEnds, declines: [], tools: undefined as unknown as CompatTools }
-  world.tools = {
-    abandoned: abandon.signal,
-    noticeSignal: () => noticeSignal,
-    declined: () => declined,
-    decline: (codes, groups) => { world.declines.push({ codes, groups }); declined = true },
-    caller: { window: () => undefined, stillOn: options.stillOn ?? (() => true), id: options.tab ?? 'tab' },
-    holds: (code, group) => held.has(row(code, group)),
-    payGrant: async () => await Promise.reject(new Error('window.ethereum asks for no payment')),
-    ask: async (codes, groups) => {
-      world.asks.push({ codes, groups })
-      await (options.ask ?? allowAll)(codes, groups, world)
-    },
-    call: async (code, fn, args) => {
-      world.calls.push({ code, fn, args })
-      if (options.call !== undefined) return await options.call(code, fn, args, world)
-      if (fn === 'getAddresses') return [MINE]
-      if (fn === 'signMessage' || fn === 'signTypedData') return SIGNATURE
-      if (fn === 'signTransaction') return RAW
-      if (fn === 'sendRawTransaction') return HASH
-      return null
-    },
-    holdQuestion: () => { if (options.questionOpen === true) throw fail('limit', 'a question is already open for this page'); world.holds += 1; return () => { world.holds -= 1 } },
-    revoke: (code, group) => { world.revoked.push(row(code, group)); return held.delete(row(code, group)) }
-  }
-  return world
-}
-
-function handlerOf (overrides: Partial<EthereumCompatDeps> = {}) {
-  const noticed: Array<{ reason: WalletUnavailable, origin: string }> = []
-  const gone: string[] = []
-  const deps: EthereumCompatDeps = {
-    provided: () => true,
-    whyUnavailable: () => 'no-account',
-    notice: async (reason, origin) => { noticed.push({ reason, origin }) },
-    disconnected: (origin) => { gone.push(origin) },
-    ...overrides
-  }
-  return { handle: createEthereumCompat(deps), noticed, gone }
-}
-
-const ok = (result: unknown): CompatReply => ({ ok: true, result })
-const refused = (code: number): CompatReply => ({ ok: false, code, message: expect.any(String) as unknown as string })
+import { CONNECTED, HASH, MINE, ORIGIN, OTHER, RAW, SIGNATURE, allowAll, handlerOf, ok, refused, row, worldOf } from './compat-ethereum-support.js'
+import type { World, WorldOptions } from './compat-ethereum-support.js'
 
 describe('what answers without a connection', () => {
   it('gives the chain and the network version to a page that was never connected, with no question and no call', async () => {

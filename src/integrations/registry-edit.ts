@@ -6,7 +6,7 @@ import type { LibraryRef } from '../libraries/library-ref.js'
 import { isolationKeyFromUrl } from '../broker/policy/origin.js'
 import { extensionPrincipal, integrationPrincipal } from '../broker/policy/principal.js'
 import { parseStandardCode } from '../broker/policy/standard-code.js'
-import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, ONE_LIST_TYPES, STATES_BY_GROUP, entriesOf, entriesOfType, findEntry, groupOf, keysOf, scopeOfKey, widgetKey } from './registry-model.js'
+import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, ONE_LIST_TYPES, STATES_BY_GROUP, entriesOf, entriesOfType, findEntry, groupOf, keysOf, pinnedFirstId, scopeOfKey, widgetKey } from './registry-model.js'
 import type { EntryRef, EntryState, EntryUse, IntegrationEntry } from './registry-model.js'
 import { SHA256, identityOf } from './registry-identity.js'
 
@@ -294,14 +294,25 @@ export function addExtension (entries: readonly IntegrationEntry[], input: NewEx
   return done(commit(entries, 'extension', EXTENSION_KEY, [...members, row]))
 }
 
-/** Moves a row to a place among the rows of its key, counted from 0. */
+/**
+ * Moves a row to a place among the rows of its key, counted from 0. A key that pins a row first (`pinnedFirstId`) keeps it there: the
+ * pinned row accepts only place 0, and any other row asked for place 0 lands at 1, below it.
+ */
 export function move (entries: readonly IntegrationEntry[], ref: EntryRef, toIndex: number): RegistryEdit {
   const row = findEntry(entries, ref)
   if (row === undefined) return refuse('unknown-entry')
   if (!Number.isInteger(toIndex) || toIndex < 0) return refuse('invalid-position')
   const others = entriesOf(entries, row.type, row.key).filter((member) => member.id !== row.id)
-  others.splice(Math.min(toIndex, others.length), 0, row)
-  return done(commit(entries, row.type, row.key, others))
+  const pinned = pinnedFirstId(row.type, row.key)
+  if (pinned === row.id) return toIndex === 0 ? done(commit(entries, row.type, row.key, [row, ...others])) : refuse('invalid-position')
+  const lead = others.find((member) => member.id === pinned)
+  if (lead === undefined) {
+    others.splice(Math.min(toIndex, others.length), 0, row)
+    return done(commit(entries, row.type, row.key, others))
+  }
+  const rest = others.filter((member) => member !== lead)
+  rest.splice(Math.min(Math.max(toIndex - 1, 0), rest.length), 0, row)
+  return done(commit(entries, row.type, row.key, [lead, ...rest]))
 }
 
 /**

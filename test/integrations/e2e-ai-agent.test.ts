@@ -18,7 +18,7 @@ import { readInstalledEntries } from '../../src/main/integrations/registry-store
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
-import { openIntegrations } from '../support/integrations-page-support.js'
+import { indexCount, indexRow, openFromIndex, openIntegrations } from '../support/integrations-page-support.js'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchPhase, profileOf } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
@@ -88,8 +88,9 @@ it('[app:ai-agent-runs-sealed-with-no-network] [app:ai-agent-one-in-use-replace-
       const userData = profileOf(app)
 
       // ---- 1. before any agent is added: the browser's own is the one in use, and the only row ----
-      const page = await openIntegrations(app, chrome, '/type/ai-agent')
-      check('the sidebar has a line for the AI agent', await page.locator('.nav-sub', { hasText: 'AI agent' }).count() === 1)
+      const page = await openIntegrations(app, chrome)
+      check('the index has a row for the AI agent', await indexRow(page, 'AI agent').count() === 1)
+      await openFromIndex(page, 'AI agent')
       check('the list shows the agent that comes with the browser as the one in use', await waitFor(async () => await page.locator('.irow', { hasText: BUILT_IN_NAME }).locator('.default-badge').isVisible().catch(() => false), 20_000))
       check('and it is the only row, with no empty block and no "Nothing here yet"', await page.locator('.irow').count() === 1 && await page.locator('.empty-state').count() === 0 && !(await page.getByText('Nothing here yet').isVisible().catch(() => false)))
 
@@ -116,7 +117,8 @@ it('[app:ai-agent-runs-sealed-with-no-network] [app:ai-agent-one-in-use-replace-
       check(`it is the one in use (${JSON.stringify(agentRows(userData))})`, await waitFor(() => JSON.stringify(agentRows(userData)) === JSON.stringify([[NAME_A, 'on']]), 20_000))
       check('the list shows it with the Default badge, and the browser\'s own agent idle', await waitFor(async () =>
         await page.locator('.irow', { hasText: NAME_A }).locator('.default-badge').isVisible().catch(() => false) && await page.locator('.irow', { hasText: BUILT_IN_NAME }).locator('.row-idle').isVisible().catch(() => false), 20_000))
-      check('the sidebar counts two', await waitFor(async () => (await page.locator('.nav-sub', { hasText: 'AI agent' }).locator('.nav-count').textContent().catch(() => '')) === '2', 20_000))
+      check('the index counts two', await waitFor(async () => (await indexCount(page, 'AI agent').catch(() => '')) === '2', 20_000))
+      await openFromIndex(page, 'AI agent')
 
       // ---- 3. it runs: a hidden page in a session of its own, handed no network ----
       const started = await hosting<Started>(app, 'start', PRINCIPAL_A)

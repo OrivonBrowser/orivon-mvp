@@ -7,7 +7,7 @@
 // on to another, the built-in resolver of a `.eth` name included, which would ask this host for the same name again.
 
 import { CODE_CALL_FAILURES, ETH_READONLY_CODE, MAX_NAMES_CALL_MS, NAMES_CODE, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
-import type { CodeCallFailure, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
+import type { CallProgressMessage, CodeCallFailure, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
 import { ETH_NET_PROVIDER_ID } from '../standards/builtin-providers/eth-net.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 import { isOnBehalfOfLoad } from './host-messages.js'
@@ -29,6 +29,8 @@ export interface CodeCallDeps {
   /** The installed name resolver's provider and namespace behind a handle, from the list main last sent the host. */
   readonly resolverOf: (handle: string) => NamesRoute | undefined
   readonly reply: (message: CodeReply) => void
+  /** Tells the host a line the provider of a call said of what it is doing, for a call the host asked the lines of. */
+  readonly line?: (message: CallProgressMessage) => void
 }
 
 export interface CodeCallAnswerer {
@@ -92,13 +94,17 @@ export function createCodeCallAnswerer (deps: CodeCallDeps): CodeCallAnswerer {
       timer.unref()
       const held: OpenCall = { controller, timer }
       open.set(id, held)
+      // Only while the call is open: a line that comes after the reply, or after the host stopped waiting, is not told.
+      const progress = call.progress === true && deps.line !== undefined
+        ? (detail: string, fraction?: number): void => { if (open.get(id) === held) deps.line?.({ type: 'call-progress', kind: 'code', id, detail, ...(fraction === undefined ? {} : { fraction }) }) }
+        : undefined
       const finish = (reply: CodeReply): void => {
         if (open.get(id) !== held) return
         clearTimeout(timer)
         open.delete(id)
         deps.reply(reply)
       }
-      router.callInternal('internal:verifier', call.code, call.fn, call.args, { onBehalfOf: call.onBehalfOf, provider, signal: controller.signal }).then(
+      router.callInternal('internal:verifier', call.code, call.fn, call.args, { onBehalfOf: call.onBehalfOf, provider, signal: controller.signal, ...(progress === undefined ? {} : { progress }) }).then(
         (value) => { finish({ type: 'code-reply', id, ok: true, value }) },
         (error: unknown) => { finish({ type: 'code-reply', id, ok: false, code: late ? 'timeout' : failureOf(error) }) }
       )

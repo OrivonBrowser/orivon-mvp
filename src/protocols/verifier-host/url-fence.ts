@@ -62,8 +62,8 @@ export async function checkUrl (raw: string, host: FenceHost, policy: FencePolic
     if (onThisComputer || isPublicUnicast(name)) return { ok: true, addresses: [name] }
     return { ok: false, refusal: `${name} is not a public address` }
   }
-  // A protocol host resolves to the verifier itself, never to a public server.
-  if (BUILTIN_ADDRESSES.routesToVerifier(name)) return { ok: false, refusal: `${name} is not a public name` }
+  // A protocol host resolves to the verifier itself, never to a public server; so does a name under a namespace an installed resolver claims, which Chromium may not have been told to send here.
+  if (BUILTIN_ADDRESSES.claimedByVerifier(name)) return { ok: false, refusal: `${name} is not a public name` }
   // No resolver is asked about an onion name, here or at the far end of a tunnel: its answer would tell it which hidden service a name points at.
   if (isOnionHost(name)) return { ok: false, refusal: `${name} is an onion address, which no resolver is asked about` }
   if (onThisComputer) return { ok: true, addresses: ['127.0.0.1'] }

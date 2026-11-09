@@ -19,7 +19,7 @@ describe('the door to the payments in progress', () => {
     const stop = paymentsFeed.onChange(() => { heard += 1 })
     const changes = new Set<() => void>()
     const asked: string[] = []
-    const feed: PaymentsFeed = { view: () => VIEW, askAgain: () => true, dismiss: () => true, setAside: (id) => { asked.push(id); return true }, stuckOf: () => ({ reason: 'a payment is stuck: x', since: 1 }) }
+    const feed: PaymentsFeed = { view: () => VIEW, askAgain: () => true, dismiss: () => true, letGo: () => true, setAside: (id) => { asked.push(id); return true }, stuckOf: () => ({ reason: 'a payment is stuck: x', since: 1 }) }
     providePaymentsFeed(feed, (listener) => { changes.add(listener); return () => { changes.delete(listener) } })
     expect(heard).toBe(1)
     expect(paymentsFeed.view()).toBe(VIEW)
@@ -37,7 +37,7 @@ describe('the door to the payments in progress', () => {
   it('shows a private window no way to set a file aside, and does none for it', () => {
     const FILE: PaymentsView = { items: [{ id: 'swaps-file', title: 'Lightning swaps', status: 'stopped', legs: [], now: 'x', ifItStops: 'y', actions: ['set-aside'] }, { id: 'p1', title: 'A payment', status: 'waiting', legs: [], now: 'x', ifItStops: 'y', actions: ['ask-again', 'set-aside'] }], active: 1 }
     const asked: string[] = []
-    const feed: PaymentsFeed = { view: () => FILE, askAgain: () => true, dismiss: () => true, setAside: (id) => { asked.push(id); return true }, stuckOf: () => undefined }
+    const feed: PaymentsFeed = { view: () => FILE, askAgain: () => true, dismiss: () => true, letGo: () => true, setAside: (id) => { asked.push(id); return true }, stuckOf: () => undefined }
     providePaymentsFeed(feed, () => () => {})
     const inPrivate = privatePaymentsFeed(paymentsFeed)
     expect(inPrivate.view().items.map((item) => item.actions)).toEqual([[], ['ask-again']])
@@ -51,7 +51,7 @@ describe('the door to the payments in progress', () => {
     let heard = 0
     const quiet = paymentsFeed.onChange(() => { throw new Error('broken') })
     const loud = paymentsFeed.onChange(() => { heard += 1 })
-    providePaymentsFeed({ view: () => VIEW, askAgain: () => false, dismiss: () => false, setAside: () => false, stuckOf: () => undefined }, () => () => {})
+    providePaymentsFeed({ view: () => VIEW, askAgain: () => false, dismiss: () => false, letGo: () => false, setAside: () => false, stuckOf: () => undefined }, () => () => {})
     expect(heard).toBe(1)
     quiet()
     loud()

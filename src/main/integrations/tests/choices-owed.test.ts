@@ -187,6 +187,24 @@ describe('what a payment that could not finish says to a report', () => {
   })
 })
 
+describe('what a list that cannot be used says to a report', () => {
+  const withStore = { ...WORDS, storeFile: 'things.json' }
+
+  it('names the list alone when it was started over, since the store\'s file was not touched', () => {
+    const path = pathIn()
+    writeFileSync(join(path, '..', WORDS.file), '{ not json')
+    createChoicesOwed(path, withStore, () => {}).entries()
+    expect(noted).toEqual([expect.objectContaining({ area: 'things-owed', code: 'set-aside', detail: 'things-owed.json' })])
+  })
+
+  it('names both files when it is left as it is, since the way out moves them together', () => {
+    const path = pathIn()
+    writeFileSync(join(path, '..', WORDS.file), '{"version":9,"origins":[]}')
+    createChoicesOwed(path, withStore, () => {}).entries()
+    expect(noted).toEqual([expect.objectContaining({ area: 'things-owed', code: 'blocked', detail: 'things.json and things-owed.json' })])
+  })
+})
+
 describe('the time an entry was written down at', () => {
   it('is the second word, @ and milliseconds, and the entry without it is what the other entries are told apart by', () => {
     expect(stampOf('site @100 https://a.example #feed')).toEqual({ at: 100, rest: 'site https://a.example #feed' })

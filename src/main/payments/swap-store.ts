@@ -19,6 +19,7 @@ import { unknownMembers } from '../integrations/unread-rows.js'
 import { asideCopiesOf, copyVerified, findFile, isJson, keptWords, legacyItems, moveAsideKeeping, putBackWords, repeatsMember, sameJson } from './kept-file.js'
 import type { SetAsideResult, StoreProblem } from './kept-file.js'
 import { copyBeside } from '../integrations/stored-file.js'
+import { readSkipped, swapsCopyUnreadableWords, writeSkipped } from './swap-unread-copies.js'
 
 export const SWAP_FILE = 'boltz-swaps.json'
 /** The version of the file this build writes; version 1, which had no refund address in a record, is read as well. */
@@ -248,6 +249,10 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
   let unseen = false
   /** Whether a report was told of a copy already, so that one made now is not told twice. */
   let reported = false
+  /** The copies of the file that could not be read when last tried, the ones the counter already went past what they may name (in this run, or in an earlier one that kept their names), and whether those names are still to be kept. */
+  const unreadCopies = new Set<string>()
+  const wentPast = new Set<string>()
+  let namesOwed = false
 
   const copies = (): string[] => asideCopiesOf(dir, SWAP_ASIDE_PREFIX)
 
@@ -333,14 +338,18 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
 
   /**
    * The copies of the file kept beside it name refund indexes the file may no longer hold (it was deleted or renamed while Orivon was closed, or a copy was put back under its
-   * name), so the counter goes past every one, and is written when that moved it. A copy past what is read, or that cannot be, is passed over: it was not made by this store.
+   * name), so the counter goes past every one, and is written when that moved it. A copy past what is read, or half written, is passed over: it was not made by this store. A copy
+   * that could not be read (a lock held by a scan or a sync client) is remembered, tried again before an index is handed out, and counts as a file never seen until it reads
+   * (also if it is gone by then: only a copy read as text is let go).
    */
-  function takeIndexesOfCopies (): void {
+  function takeIndexesOfCopies (names: readonly string[]): void {
     if (dir === undefined) return
     const before = nextIndex
-    for (const copy of copies()) {
+    for (const copy of names) {
       const found = findFile(join(dir, copy), MAX_SALVAGE_BYTES, 'a copy of the swaps file')
       if (found.kind === 'text') nextIndex = Math.max(nextIndex, usedIndexes(found.text))
+      if (found.kind === 'unusable' && found.code === 'unreadable') unreadCopies.add(copy)
+      else if (found.kind !== 'absent') unreadCopies.delete(copy)
     }
     if (nextIndex !== before && blocked === undefined) keepCounter()
   }
@@ -355,7 +364,11 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
   }
 
   load()
-  takeIndexesOfCopies()
+  takeIndexesOfCopies(copies())
+  if (dir !== undefined && unreadCopies.size > 0) {
+    for (const name of readSkipped(dir)) if (unreadCopies.has(name)) wentPast.add(name)
+    options.noteProblem?.({ summary: swapsCopyUnreadableWords(unreadCopies.size), code: 'swaps-copy-unreadable', detail: SWAP_FILE })
+  }
   if (!reported && copies().length > 0) options.noteProblem?.({ summary: swapsAsideCopiesWords(copies().length), code: 'swaps-aside-copies', detail: SWAP_FILE })
 
   /**
@@ -426,11 +439,22 @@ export function openSwapStore (options: SwapStoreOptions): BoltzSwapStore {
     },
     takeIndex () {
       readAgain()
+      if (unreadCopies.size > 0) {
+        takeIndexesOfCopies([...unreadCopies])
+        const owing = [...unreadCopies].filter((name) => !wentPast.has(name))
+        if (owing.length > 0) {
+          for (const name of owing) wentPast.add(name)
+          nextIndex = Math.min(MAX_INDEX + 1, nextIndex + INDEX_JUMP)
+          namesOwed = true
+        }
+      }
       if (nextIndex > MAX_INDEX) throw new RangeError('the refund keys are used up')
       const index = nextIndex
       // The counter moves before the write is tried, so an index whose write failed is lost, never given out twice.
       nextIndex += 1
       commit(swaps, layout)
+      // The names follow the counter that is now on disk: a jump whose names were not kept costs the jump again at the next start, and nothing worse.
+      if (namesOwed && dir !== undefined) namesOwed = !writeSkipped(dir, [...wentPast].filter((name) => unreadCopies.has(name)), log)
       return index
     },
     save: async (made) => {

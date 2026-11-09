@@ -53,7 +53,7 @@ a document is fixed for its life, so only the session can be wrong.
 [`../../loader/electron/serve.ts`](../../loader/electron/serve.ts),
 [`../../protocols/builtin.ts`](../../protocols/builtin.ts), [`../shell/`](../shell/) (the native
 question `external-link-prompt.ts`; `showing-window.ts`;
-`exclusive-access-notice.ts`; `lock-navigation.ts`; `tab-partition.ts`'s `partitionForTab`), [`../route/`](../route/)'s `tab-tunnel.ts` (`tabChoiceOfContents`, the tunnel choice of a tab, which the shell supplies), [`../local-files/`](../local-files/)'s `partition.ts`, the
+`exclusive-access-notice.ts`; `lock-navigation.ts`; `tab-partition.ts`'s `partitionForTab`), [`../route/`](../route/)'s `tab-tunnel.ts` (`tabChoiceOfContents`, the tunnel choice of a tab, which the shell supplies) and `pending-namespace-guard.ts` (`pendingNamespaceOf`, the test an isolated web context makes of a request), [`../local-files/`](../local-files/)'s `partition.ts`, the
 top-level `registry.ts`. Only `permission-gate.ts`, `web-context-host.ts`, `web-request-owner.ts`,
 `score-filter-gate.ts`, `own-listener-media-gate.ts`, `local-node-port-gate.ts`, `own-node-gate.ts`, `app-files-by-url.ts` and `session-attribution.ts` import `electron`: the decision files, `web-request-compose.ts`
 included, are unit-tested under plain vitest.
@@ -231,6 +231,12 @@ dispatcher (`../extensions/web-request-dispatch.ts`). The embed session
 ([`../pages/internal-session.ts`](../pages/internal-session.ts)) and an isolated `WebContext`
 session (`web-context-host.ts`, above) register directly instead: each is the only thing that
 ever touches its own session's `webRequest`, so there is nothing there for an owner to arbitrate.
+Each says so with `reserveWebRequest(session, events)` before its own registration, naming exactly the events it sets,
+because a handler added to the owner later (the pending-name guard follows the claim) would otherwise
+replace the listener that module set: for those events the owner still keeps the handlers registered on a reserved
+session, never runs them and never calls Electron for them again, and every other event of the session stays the owner's.
+The embed session and an isolated web context make the pending-name test themselves
+(`../route/pending-namespace-guard.ts`); the internal-pages session cancels every request to the network but its dev server's already.
 The sealed host of an integration ([`../integration-host/`](../integration-host/)) registers through the owner: the route guard and the local-node port gate are registered on every session the runtime creates, its own included, and its seal runs ahead of both.
 
 **The five observer events fan out and answer nothing.** Electron's `onSendHeaders`,

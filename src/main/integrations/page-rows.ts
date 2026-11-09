@@ -12,7 +12,7 @@ import type { IntegrationMark } from '../../trust/integration-mark.js'
 import { accountKeyWords } from './account-words.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
-import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, entriesOf, allowedInPrivateWindows, groupOf as kindOf } from '../../integrations/registry-model.js'
+import { BROWSER_SCOPE, DEFAULTED_TYPES, ENS_FIRST_WORDS, KEY_KIND_BY_TYPE, entriesOf, allowedInPrivateWindows, groupOf as kindOf, pinnedFirstId, withPinnedFirst } from '../../integrations/registry-model.js'
 import type { EntryState, GroupKind, IntegrationEntry } from '../../integrations/registry-model.js'
 import { usesFactsOf } from './uses-facts.js'
 import type { UseVia, UsesSource } from './uses-facts.js'
@@ -139,6 +139,8 @@ export interface PageGroup {
   readonly servedBy: readonly ServingRow[]
   readonly canGoBack: boolean
   readonly backWords: 'Back to built-in' | 'Ask each time'
+  /** The id of the row this group keeps first whatever the person does (`pinnedFirstId`): it has no grip, and no row can be placed above it. Absent for a group that pins none. */
+  readonly pinnedFirst?: string
 }
 
 /**
@@ -256,6 +258,7 @@ function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, k
   const servedBy = onePerIntegration(servingRows(entries.filter((row) => row.type === type), key, { revoked })).filter((row) => !own.has(row.id))
   const back = backToBuiltIn(entries, type, key)
   const changes = back.ok && JSON.stringify(entriesOf(back.entries, type, key)) !== JSON.stringify(rows)
+  const pinned = pinnedFirstId(type, key)
   // A link scheme goes back to asking each time unless a built-in app of the browser's own comes before that row; any
   // other group with no built-in has nothing to go back to.
   const asks = type === 'link-scheme' && (firstBuiltIn === undefined || firstBuiltIn.id === askEachTimeId(key))
@@ -269,7 +272,8 @@ function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, k
     empty: rows.length === 0 && servedBy.length === 0,
     servedBy: servedBy.map(({ id, key: storedKey }) => ({ id, key: storedKey })),
     canGoBack,
-    backWords: asks ? 'Ask each time' : 'Back to built-in'
+    backWords: asks ? 'Ask each time' : 'Back to built-in',
+    ...(pinned !== undefined && rows.some((row) => row.id === pinned) ? { pinnedFirst: pinned } : {})
   }
 }
 
@@ -289,10 +293,10 @@ export function pageList (
   }
   const revoked = (entry: IntegrationEntry): boolean => turnedOffOf(entry) !== undefined
   const groups = [...seen.values()].map(({ type, key }) => groupOf(entries, type, key, modules, revoked))
-  const rows = groups.flatMap((group) => entriesOf(entries, group.type, group.key)).map((entry): PageRow => {
+  const rows = groups.flatMap((group) => withPinnedFirst(entriesOf(entries, group.type, group.key), group.type, group.key)).map((entry): PageRow => {
     const health = healthOf(entry)
     const turnedOff = turnedOffOf(entry)
-    const note = entry.note ?? accountKeyWords(entry.declaration)
+    const note = entry.note ?? accountKeyWords(entry.declaration) ?? (pinnedFirstId(entry.type, entry.key) === entry.id ? ENS_FIRST_WORDS : undefined)
     const uses = entry.type === 'extension' ? [] : usesFactsOf(entry, entries, usesSource.grantOf(entry), usesSource.browser).map((fact): PageUse => ({
       code: fact.code,
       optional: fact.optional,

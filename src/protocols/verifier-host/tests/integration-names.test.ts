@@ -17,6 +17,7 @@ import { LoadProgress } from '../../resolution/progress.js'
 import type { StepReport } from '../../resolution/progress.js'
 import { createNodeAsker } from '../node-asker.js'
 import type { FromHost, HostConfig, NameResolverEntry, TunnelRoute } from '../protocol.js'
+import { BUILTIN_ADDRESSES } from '../../builtin.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
 
@@ -97,6 +98,24 @@ describe('a name of an installed resolver\'s namespace', () => {
     expect(await down.host.answer({ kind: 'name-records', name: 'site.fixturens' })).toMatchObject({ ok: false, failure: 'unavailable', reason: expect.stringContaining('Fixture names') })
   })
 
+  it('says on its not-found page, in words, which resolver gave no usable answer, and never a resolver\'s id', async () => {
+    const { host } = await hostWith({}, { r1: { ownerDefault: null, records: [] } })
+    const page = await get(host.port, 'site.fixturens')
+    expect(page.status).toBe(404)
+    expect(page.body).toContain('No record was found for site.fixturens: Fixture names gave no usable answer.')
+    expect(page.body).not.toContain('name-resolver')
+    expect(page.body).not.toContain('no usable record')
+  })
+
+  it('says on its not-found page that no resolver is on for the namespace, once the last one is switched off', async () => {
+    const { host } = await hostWith()
+    host.nameResolvers([])
+    const page = await get(host.port, 'site.fixturens')
+    expect(page.status).toBe(404)
+    expect(page.body).toContain('No name resolver is on for .fixturens names, so site.fixturens cannot be looked up.')
+    expect(page.body).not.toContain('no resolver handles')
+  })
+
   it('is read from the next list as soon as the person changes it, with nothing served from the old one', async () => {
     const { host, calls } = await hostWith()
     expect((await get(host.port, 'site.fixturens')).status).toBe(200)
@@ -116,6 +135,34 @@ describe('a name of an installed resolver\'s namespace', () => {
     expect(await uses.host.answer({ kind: 'name-records', name: 'site.fixturens' })).toMatchObject({ ok: true })
     const plain = await hostWith()
     expect((await get(plain.host.port, 'site.fixturens', 'nym')).status).toBe(200)
+  })
+})
+
+describe('the not-found page of a name that loaded before', () => {
+  const NOT_HERE = '<code>https://site.fixturens</code>'
+  const AS_ON_IPFS = '<code>ipfs://site.fixturens</code>'
+
+  it('spells the name as the address bar does once its content came from IPFS, and as its origin before any did', async () => {
+    const { host } = await hostWith()
+    host.nameResolvers([])
+    expect((await get(host.port, 'site.fixturens')).body).toContain(NOT_HERE)
+    host.nameResolvers([ENTRY])
+    expect((await get(host.port, 'site.fixturens')).status).toBe(200)
+    host.nameResolvers([])
+    expect((await get(host.port, 'site.fixturens')).body).toContain(AS_ON_IPFS)
+  })
+
+  it('spells a name an earlier run loaded the same way, from what main stored', async () => {
+    const { host } = await hostWith({ nameSchemes: { 'site.fixturens': 'ipfs' }, nameResolvers: [] })
+    expect((await get(host.port, 'site.fixturens')).body).toContain(AS_ON_IPFS)
+  })
+
+  it('goes back to the origin when main forgets the names, and ignores a scheme no protocol serves', async () => {
+    const { host } = await hostWith({ nameSchemes: { 'site.fixturens': 'ipfs' }, nameResolvers: [] })
+    host.nameSchemes({})
+    expect((await get(host.port, 'site.fixturens')).body).toContain(NOT_HERE)
+    host.nameSchemes({ 'site.fixturens': 'gopher' })
+    expect((await get(host.port, 'site.fixturens')).body).toContain(NOT_HERE)
   })
 })
 
@@ -265,6 +312,54 @@ describe('an installed resolver of a namespace a built-in resolver serves, in th
   })
 })
 
+describe('the order of the installed resolvers of one namespace', () => {
+  const ETH = describeProtocol({ id: 'eth-order', schemes: [], topLevelDomains: ['eth'] })
+  const SOL = describeProtocol({ id: 'sol-order', schemes: [], topLevelDomains: ['sol'] })
+  const entry = (namespace: string, handle: string, name: string): NameResolverEntry => ({ namespace, handle, name, reaches: false })
+
+  /** The registry over `protocol` with the installed resolvers `entries`, each of which has records for a name unless its handle is in `empty`. `handles` is every resolver asked so far, in order. */
+  function registryOver (protocol: Protocol, entries: readonly NameResolverEntry[], empty: readonly string[] = []): { readonly names: ReturnType<typeof createIntegrationNames>, readonly handles: string[], readonly resolve: (name: string) => Promise<{ readonly resolver?: string, readonly records: readonly NameRecord[] }> } {
+    const handles: string[] = []
+    const names = createIntegrationNames(entries, createNodeAsker(() => undefined))
+    const asker = { ask: async (call: { readonly provider: string }) => { handles.push(call.provider); return { ownerDefault: empty.includes(call.provider) ? null : { type: 'ipfs', value: `ipfs://${CID}` }, records: [] } } }
+    const [wrapped] = withIntegrationNames([protocol], { ...names, asker: asker as never }, { tunnelled: false, allowLoopback: false, budgetMs: () => 5000 })
+    const registry = new ProtocolRegistry([wrapped as Protocol])
+    return { names, handles, resolve: async (name) => await registry.resolve(name) }
+  }
+
+  it('asks the built-in resolver of .eth first, whatever the order the installed ones are in, and the installed ones only when it found nothing', async () => {
+    const found = [{ type: 'ipfs', key: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'fixture' } } as unknown as NameRecord]
+    const builtIn = (records: NameRecord[]): Protocol => defineProtocol(ETH, { resolvers: [{ id: 'built-in', namespaces: ['.eth'], resolve: async () => records } as NameResolver] })
+    const first = entry('.eth', 'ra', 'First eth names')
+    const second = entry('.eth', 'rb', 'Second eth names')
+    for (const order of [[first, second], [second, first]]) {
+      const answered = registryOver(builtIn(found), order)
+      expect((await answered.resolve('bisq.eth')).resolver).toBe('built-in')
+      expect(answered.handles).toEqual([])
+    }
+    const ahead = registryOver(builtIn([]), [first, second], ['ra'])
+    await ahead.resolve('bisq.eth')
+    expect(ahead.handles).toEqual(['ra', 'rb'])
+    const behind = registryOver(builtIn([]), [second, first], ['ra'])
+    await behind.resolve('bisq.eth')
+    expect(behind.handles).toEqual(['rb'])
+  })
+
+  it('follows the stored order for a namespace no built-in resolver serves, so a reorder changes which one answers the next name', async () => {
+    const first = entry('.sol', 'ra', 'First')
+    const second = entry('.sol', 'rb', 'Second')
+    const over = registryOver(defineProtocol(SOL, { resolvers: [] }), [first, second])
+    const before = await over.resolve('bob.sol')
+    expect(over.handles).toEqual(['ra'])
+    expect(before.records[0]?.provenance).toMatchObject({ provider: 'First' })
+    over.handles.length = 0
+    over.names.set([second, first])
+    const after = await over.resolve('bob.sol')
+    expect(over.handles).toEqual(['rb'])
+    expect(after.records[0]?.provenance).toMatchObject({ provider: 'Second' })
+  })
+})
+
 describe('the list of resolvers in the config', () => {
   it('keeps a well-formed entry and drops, on its own, one that is not', async () => {
     const bad = [{ namespace: 'fixturens', handle: 'r5', name: 'No dot', reaches: false }, { namespace: '.fixturens', handle: 'R!', name: 'Bad handle', reaches: false }, { namespace: '.fixturens', handle: 'r6', name: '', reaches: false }, { namespace: '.fixturens', handle: 'r7', name: 'No flag' }, null, 'r8']
@@ -278,5 +373,40 @@ describe('the list of resolvers in the config', () => {
     await get(host.port, 'site.fixturens')
     const provenance = await host.answer({ kind: 'mount', host: 'site.fixturens', partition: 'https://site.fixturens' })
     expect(provenance).toMatchObject({ pointers: [{ provenance: { via: 'integration', provider: 'Helios (installed resolver)', proven: false } }] })
+  })
+})
+
+describe('the namespaces the host claims from the list of resolvers', () => {
+  const ORV: NameResolverEntry = { namespace: '.orv', handle: 'r9', name: 'Orivon IDs', reaches: false }
+  const COM: NameResolverEntry = { namespace: '.com', handle: 'r10', name: 'Public names', reaches: false }
+  const SOL: NameResolverEntry = { namespace: '.sol', handle: 'r11', name: 'Sol names', reaches: false }
+  afterEach(() => { BUILTIN_ADDRESSES.claimNamespaces(undefined) })
+
+  it('claims the namespace of each resolver it is started with, which a URL fence then holds', async () => {
+    await hostWith({ nameResolvers: [ENTRY, ORV] })
+    expect(BUILTIN_ADDRESSES.claimedByVerifier('id.orv')).toBe(true)
+    expect(BUILTIN_ADDRESSES.claimedByVerifier('site.fixturens')).toBe(true)
+    expect(BUILTIN_ADDRESSES.claimedByVerifier('example.org')).toBe(false)
+  })
+
+  it('claims again at each change of the list, so a namespace installed or removed while it runs is held or let go at once', async () => {
+    const { host } = await hostWith({ nameResolvers: [ENTRY] })
+    expect(BUILTIN_ADDRESSES.claimedByVerifier('id.orv')).toBe(false)
+    host.nameResolvers([ENTRY, ORV])
+    expect(BUILTIN_ADDRESSES.claimedByVerifier('id.orv')).toBe(true)
+    host.nameResolvers([SOL])
+    expect(BUILTIN_ADDRESSES.claimedByVerifier('id.orv')).toBe(false)
+    expect(BUILTIN_ADDRESSES.claimedByVerifier('name.sol')).toBe(true)
+    host.nameResolvers([])
+    expect(BUILTIN_ADDRESSES.claimedByVerifier('name.sol')).toBe(false)
+  })
+
+  it('never claims a namespace ICANN delegates or a protocol serves, whatever the list holds: a claimed .com would fence every public site', async () => {
+    const { host } = await hostWith({ nameResolvers: [COM, ETH_ENTRY, ORV] })
+    expect(BUILTIN_ADDRESSES.claimedByVerifier('example.com')).toBe(false)
+    expect(BUILTIN_ADDRESSES.pendingNamespaces()).toEqual(['.orv'])
+    host.nameResolvers([COM, { ...ETH_ENTRY, namespace: '.onion' }, { ...ORV, handle: 'r12', namespace: '.localhost' }])
+    expect(BUILTIN_ADDRESSES.pendingNamespaces()).toEqual([])
+    expect(BUILTIN_ADDRESSES.claimedByVerifier('example.com')).toBe(false)
   })
 })

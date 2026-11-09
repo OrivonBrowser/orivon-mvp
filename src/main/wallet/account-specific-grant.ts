@@ -19,7 +19,7 @@ import { isRecord, isStoredFileBlocked, mustLeave, readStoredFile } from '../int
 import type { StoreProblem } from '../integrations/stored-file.js'
 import { unknownMembers } from '../integrations/unread-rows.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
-import { ACCOUNT_SPECIFIC_OWED_DROPPED_NOTE, ACCOUNT_SPECIFIC_OWED_FAILED_NOTE, ACCOUNT_SPECIFIC_OWED_FILE, ACCOUNT_SPECIFIC_OWED_NOTE, ACCOUNT_SPECIFIC_OWED_UNPAID_NOTE, ACCOUNT_SPECIFIC_OWED_WORDS, ACCOUNT_SPECIFIC_UNFINISHED_SENTENCE, createAccountSpecificOwed, takes } from './account-specific-owed.js'
+import { ACCOUNT_SPECIFIC_OWED_DETAIL, ACCOUNT_SPECIFIC_OWED_DROPPED_NOTE, ACCOUNT_SPECIFIC_OWED_FAILED_NOTE, ACCOUNT_SPECIFIC_OWED_FILE, ACCOUNT_SPECIFIC_OWED_NOTE, ACCOUNT_SPECIFIC_OWED_UNPAID_NOTE, ACCOUNT_SPECIFIC_OWED_WORDS, ACCOUNT_SPECIFIC_UNFINISHED_SENTENCE, createAccountSpecificOwed, takes } from './account-specific-owed.js'
 import type { Forget, Owed } from './account-specific-owed.js'
 
 /** The load a grant was given on, as the code grants record it: files Orivon checked, or a page it could not check over https or over http. */
@@ -214,7 +214,7 @@ export function createAccountSpecificGrants (filePath: string | null, options: A
   /** A forget the file being left as it is keeps from being made, written down for the first start that can use it. False when it could not be written down. */
   function oweForget (what: Forget): boolean {
     const written = owed?.owe(what, now()) === true
-    options.noteProblem?.(written ? { summary: ACCOUNT_SPECIFIC_OWED_NOTE, code: 'account-specific-owed', detail: ACCOUNT_SPECIFIC_OWED_FILE } : { summary: ACCOUNT_SPECIFIC_OWED_FAILED_NOTE, code: 'account-specific-owed-failed', detail: ACCOUNT_SPECIFIC_OWED_FILE })
+    options.noteProblem?.(written ? { summary: ACCOUNT_SPECIFIC_OWED_NOTE, code: 'account-specific-owed', detail: ACCOUNT_SPECIFIC_OWED_DETAIL } : { summary: ACCOUNT_SPECIFIC_OWED_FAILED_NOTE, code: 'account-specific-owed-failed', detail: ACCOUNT_SPECIFIC_OWED_FILE })
     return written
   }
 

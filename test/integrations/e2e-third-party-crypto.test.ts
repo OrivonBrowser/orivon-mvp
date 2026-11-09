@@ -193,8 +193,9 @@ it('asks before it replaces the built-in Crypto, changes nothing on Keep, and on
     expect(said.message).toContain('Integrations > Crypto')
     expect(said.buttons.map((label) => label.replace(/\s*\(.*\)$/, ''))).toEqual(['Keep Orivon Nostr', 'Replace'])
     await answerQuestion(app, 'Keep Orivon Nostr')
-    await page.locator('.banner.error:not([hidden])').waitFor()
-    expect(await page.locator('.banner.error').textContent()).toBe('Orivon Nostr stays as it was: you did not replace it.')
+    // The page always holds a second, hidden error banner (the kept list), so the notice is the one that is not it.
+    await page.locator('.banner.error:not(.blocked):not([hidden])').waitFor()
+    expect(await page.locator('.banner.error:not(.blocked)').textContent()).toBe('Orivon Nostr stays as it was: you did not replace it.')
     expect(await row(page, 'Orivon Nostr').locator('.default-badge').textContent()).toBe('Default')
 
     await makeDefault(page, 'Test Nostr').click()

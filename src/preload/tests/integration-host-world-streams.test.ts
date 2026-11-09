@@ -25,6 +25,7 @@ function stand (extra: Partial<HostBridge> = {}): { api: Api, provided: Provided
     use: async (codes) => await Promise.resolve(codes.map((code) => ({ code, functions: ['getBlockHeight', 'watchBlocks'], streams: ['watchBlocks'] }))),
     callCode: async () => await Promise.resolve(42),
     callStream: (code, fn, args, serving) => { streamed.push([code, fn, args, serving]); return { next: async () => await Promise.resolve({ done: true, value: undefined }), cancel: () => {} } },
+    progress: () => {},
     ...extra
   }
   const target: { orivonIntegration?: unknown } = {}
@@ -208,7 +209,8 @@ describe('a handle\'s function that streams its result, in the document', () => 
     const target: { orivonIntegration?: unknown } = {}
     installHostApi({
       provide: () => {}, use: async () => await Promise.resolve([{ code: CODE, functions: ['watchBlocks'], streams: ['watchBlocks'] }]), callCode: async () => await Promise.resolve(1),
-      callStream: () => ({ next: async () => await Promise.resolve({ done: true, value: undefined }), cancel: () => {} })
+      callStream: () => ({ next: async () => await Promise.resolve({ done: true, value: undefined }), cancel: () => {} }),
+      progress: () => {}
     }, target)
     const handle = await (target.orivonIntegration as Api).use(CODE)
 

@@ -5,6 +5,7 @@ import { DEFAULTED_TYPES, ONE_LIST_TYPES, STATES_BY_GROUP, allowedInPrivateWindo
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { add } from '../../integrations/registry-edit.js'
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import { MAX_ROWS, choiceOf } from './entry-codec.js'
 import type { BuiltInChoice, GroupRef } from './entry-codec.js'
 import type { Log } from './stored-file.js'
@@ -117,6 +118,16 @@ export function privateView (entries: readonly IntegrationEntry[], handBack: rea
     if (standby !== undefined) promoted.set(standby, { ...standby, state: 'on' })
   }
   return allowed.map((entry) => promoted.get(entry) ?? entry)
+}
+
+/**
+ * `rows` with each row of a stopped integration (one whose publisher the person has yet to accept) switched off, as everything
+ * that reads the registry sees it; the same array when none is stopped. The launch's read of the file does not apply it: a
+ * row that is off is mapped, so a stop changes no namespace the launch maps.
+ */
+export function withStops (rows: readonly IntegrationEntry[], stops: ReadonlySet<Principal>): readonly IntegrationEntry[] {
+  if (stops.size === 0 || !rows.some((entry) => entry.principal !== undefined && stops.has(entry.principal) && entry.state !== 'off')) return rows
+  return rows.map((entry) => entry.principal !== undefined && stops.has(entry.principal) && entry.state !== 'off' ? { ...entry, state: 'off' as const } : entry)
 }
 
 /**

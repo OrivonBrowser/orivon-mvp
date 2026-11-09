@@ -1,15 +1,28 @@
-// Whether a tunnel has carried a request that was answered. A load that goes through a tunnel nobody has used yet waits for the first
-// connection, which is the slow one; once any request through the tunnel has come back, the tunnel is open and no later load waits on it.
+// Whether a tunnel has carried a request that was answered, and which load a request that goes out through it belongs to. A load that goes through a
+// tunnel nobody has used yet waits for the first connection, which is the slow one; once any request through the tunnel has come back, the tunnel is
+// open and no later load waits on it.
 
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { isLoopbackHost } from '../../broker/policy/origin.js'
 import type { WebFetch } from './egress.js'
 
 /** What a load that watches a tunnel is told. */
 export interface TunnelWatch {
-  /** A request goes out through the tunnel while none has been answered. The latch does not know whose request it is, so every watching load is told. */
+  /** A request of the watched load goes out through the tunnel while none has been answered. */
   readonly asked: () => void
-  /** The first response any request through the tunnel brought. */
+  /** The first response any request through the tunnel brought, whichever load sent it. */
   readonly answered: () => void
+}
+
+/** The load whose work is running, which the requests it sends are for. */
+const running = new AsyncLocalStorage<object>()
+
+/**
+ * Runs `run` as the work of `load`: a request that `run` sends through a tunnel, and any work it starts (a timer, a promise it leaves pending), is
+ * the load's, for as long as a watch on `load` is held. Absent `load`: `run` is no load's work.
+ */
+export function inLoad<T> (load: object | undefined, run: () => T): T {
+  return load === undefined ? run() : running.run(load, run)
 }
 
 /** Whether `url` names this computer, which no tunnel carries a request to. */
@@ -23,7 +36,7 @@ function onThisComputer (url: string): boolean {
 
 export class TunnelLatch {
   private answeredYet = false
-  private readonly listening = new Set<TunnelWatch>()
+  private readonly listening = new Map<object, Set<TunnelWatch>>()
 
   hasAnswered (): boolean {
     return this.answeredYet
@@ -31,31 +44,53 @@ export class TunnelLatch {
 
   /** How many watchers are waiting, for a test that a load leaves none. */
   watchers (): number {
-    return this.listening.size
+    let count = 0
+    for (const watches of this.listening.values()) count += watches.size
+    return count
   }
 
-  /** Tells `watch` of each request that goes out while none has been answered, and once of the first answer. Returns how to stop. */
-  watch (watch: TunnelWatch): () => void {
-    this.listening.add(watch)
-    return () => { this.listening.delete(watch) }
+  /**
+   * Tells `watch` of each request `load` sends while none has been answered, and of the first answer. A request sent outside `inLoad`, or for another
+   * load, is not `load`'s: a light client's own sync loop and a refresh several loads share tell no load. Returns how to stop.
+   */
+  watch (load: object, watch: TunnelWatch): () => void {
+    let watches = this.listening.get(load)
+    if (watches === undefined) {
+      watches = new Set()
+      this.listening.set(load, watches)
+    }
+    watches.add(watch)
+    return () => {
+      watches.delete(watch)
+      if (watches.size === 0 && this.listening.get(load) === watches) this.listening.delete(load)
+    }
   }
 
-  /** `fetch` as it was, telling the watchers of the requests it sends and of the first answer it brings. A watcher's failure never reaches a request. */
+  /** `fetch` as it was, telling the load a request is for, and every watcher of the first answer it brings. A watcher's failure never reaches a request. */
   watching (fetch: WebFetch): WebFetch {
     return async (url, init) => {
       const carried = !onThisComputer(url)
-      if (carried && !this.answeredYet) this.tell((watch) => { watch.asked() })
+      if (carried && !this.answeredYet) this.ask(running.getStore())
       const response = await fetch(url, init)
       if (carried && !this.answeredYet) {
         this.answeredYet = true
-        this.tell((watch) => { watch.answered() })
+        this.answer()
       }
       return response
     }
   }
 
-  private tell (each: (watch: TunnelWatch) => void): void {
-    for (const watch of [...this.listening]) {
+  private ask (load: object | undefined): void {
+    const watches = load === undefined ? undefined : this.listening.get(load)
+    if (watches !== undefined) this.tell(watches, (watch) => { watch.asked() })
+  }
+
+  private answer (): void {
+    this.tell([...this.listening.values()].flatMap((watches) => [...watches]), (watch) => { watch.answered() })
+  }
+
+  private tell (watches: Iterable<TunnelWatch>, each: (watch: TunnelWatch) => void): void {
+    for (const watch of watches) {
       try {
         each(watch)
       } catch {

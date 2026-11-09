@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { AGENT_BLURB } from '../agent-words.js'
 import { countOf, typeNoun } from '../model.js'
-import { SIDEBAR, TYPE_VIEWS, infoFor } from '../registry.js'
+import { INDEX, TYPE_VIEWS, infoFor } from '../registry.js'
 import { placeFor } from '../router.js'
 import type { IntegrationRow, Snapshot } from '../types.js'
 
@@ -10,8 +10,8 @@ const agent = (id: string, state: IntegrationRow['state']): IntegrationRow => ({
 })
 
 describe('the AI agent in the Integrations page', () => {
-  it('has a line in the sidebar that counts the agents installed, a list of its own and an address', () => {
-    const line = SIDEBAR.find((item) => item !== 'separator' && item.id === 'ai-agent')
+  it('has a row in the index that counts the agents installed, a list of its own and an address', () => {
+    const line = INDEX.find((item) => item !== 'separator' && item.id === 'ai-agent')
     expect(line).toMatchObject({ label: 'AI agent', place: { view: 'type', type: 'ai-agent' } })
     const snapshot: Snapshot = { rows: [agent('a', 'on'), agent('b', 'idle')], groups: [], gaps: [] }
     expect(line !== 'separator' && line?.count?.(snapshot)).toBe(2)

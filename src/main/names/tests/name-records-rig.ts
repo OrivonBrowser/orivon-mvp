@@ -76,6 +76,8 @@ export interface Rig {
   }
   readonly state: { published: readonly string[] | Error, bookMissing: boolean }
   readonly waits: number[]
+  /** How each send of signed bytes ended, as the wallet's nonce door was told. */
+  readonly told: Array<{ readonly address: string, readonly raw: Uint8Array, readonly outcome: string }>
   call: SetRecordCall
 }
 
@@ -88,6 +90,7 @@ export function rig (over: Partial<Chain> = {}, parts: { deadlineMs?: number } =
   const forgotten: string[] = []
   const reads: Rig['reads'] = []
   const waits: number[] = []
+  const told: Rig['told'] = []
   const book = createNameChangeBook()
   const stats = new NameChangeStats((line) => { lines.push(line) })
   const state: Rig['state'] = { published: [], bookMissing: false }
@@ -136,13 +139,14 @@ export function rig (over: Partial<Chain> = {}, parts: { deadlineMs?: number } =
     provenRead,
     forget: async (host) => { forgotten.push(host) },
     book: () => state.bookMissing ? undefined : book,
+    nonces: { sent: (address, raw, outcome) => { told.push({ address, raw, outcome }) } },
     published: async () => { if (state.published instanceof Error) throw state.published; return state.published },
     stats,
     now: () => clock.now,
     wait: async (ms) => { waits.push(ms); clock.now += ms }
   }
   const call: SetRecordCall = { caller: SITE, root: SITE, origin: 'https://site.example', sender: 4, depth: 0, deadlineAt: clock.now + (parts.deadlineMs ?? 60_000), signal: new AbortController().signal }
-  return { records: createNameRecords(deps), chain, stats, lines, routed, held, book, forgotten, reads, clock, router, state, waits, call }
+  return { records: createNameRecords(deps), chain, stats, lines, routed, held, book, forgotten, reads, clock, router, state, waits, told, call }
 }
 
 /** The calldata a change of `name` to the contenthash `hash` signs. */

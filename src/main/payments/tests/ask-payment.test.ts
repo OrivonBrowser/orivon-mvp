@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Facilitator } from '../../../payments/facilitator.js'
 import type { Leg } from '../../../payments/types.js'
+import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { AMOUNTS_CHANGED_WORDS, BUSY_WORDS, DEADLINE_PASSED_WORDS, FULL_WORDS, KEPT_FULL_WORDS, NO_ROUTE_WORDS, NOT_PREPARED_WORDS, NOT_READY_WORDS, NOT_STARTED_WORDS, PRICE_CHANGED_WORDS, REFRESH_MARGIN_MS, TOO_LATE_WORDS } from '../ask-payment.js'
 import { ADDRESS_WAIT_NOW } from '../payments-view.js'
 import type { ConfirmedPayment } from '../runner.js'
@@ -8,6 +9,8 @@ import { NOW, SITE, PAYEE, OWN, ETH, USDC, DAI, hop, setup, NEVER_CUSTODIAL, ask
 import type { Opened, Ready } from './ask-payment-rig.js'
 
 describe('the rows of the sheet', () => {
+  afterEach(() => { BUILTIN_ADDRESSES.learnSchemes(() => undefined) })
+
   it('lists the routes ranked, the first selected, with the rule line and the amount, and asks on the tab that held the page', async () => {
     const made = setup({ rules: NEVER_CUSTODIAL })
     const { result } = await asked(made)
@@ -22,6 +25,17 @@ describe('the rows of the sheet', () => {
     expect(made.opens[0]?.spec).toMatchObject({ asker: { kind: 'site', origin: SITE, scoreLevel: 4 }, verb: 'pay 25.00 USD', code: 'PAY_0_1', confirmLabel: 'Pay with 1', risk: 'medium' })
     made.opens[0]?.answer('reject')
     await expect(result).resolves.toEqual({ kind: 'closed' })
+  })
+
+  it('names the site as the address bar spells it, while the payment is made for the origin', async () => {
+    BUILTIN_ADDRESSES.learnSchemes(() => 'ipfs')
+    const made = setup()
+    const { result, pay } = await asked(made)
+    expect(made.opens[0]?.spec.asker).toMatchObject({ kind: 'site', origin: 'ipfs://shop.eth' })
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await result
+    expect(made.begun[0]?.payer).toEqual({ origin: SITE, sender: 7 })
   })
 
   it('marks the sheet of a page whose files nothing checked, at a risk that takes two presses, and marks none that was checked', async () => {

@@ -18,6 +18,7 @@ import { isTurnedOff } from '../integrations/turned-off.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
 import { createPublisherReader } from '../integrations/publisher-reader.js'
 import { createReleasesOwed } from '../integrations/releases-owed.js'
+import { mappedBy } from '../integrations/restart-offer.js'
 import { createUpdateKept } from '../integrations/update-kept.js'
 import { restoreInstalledStandards } from '../integrations/restore-standards.js'
 import { createWidgetAdder } from '../dashboard/widget-entries.js'
@@ -95,7 +96,7 @@ export const integrationInstallSubsystem: Subsystem = {
       // The extensions a site carries are installed by the extension subsystem, which starts before this one.
       ...(ctx.extensions === undefined ? {} : { siteExtensions: siteExtensionsOf(ctx.extensions) }),
       // A private session cannot start again, and adds no integrations.
-      ...(ctx.privateSession ? {} : { restartOffer: { routed: (namespace: string) => BUILTIN_ADDRESSES.routedSuffixes().includes(namespace.slice(1)), restart: () => { relaunchBrowser(ctx.app) } } }),
+      ...(ctx.privateSession ? {} : { restartOffer: { routed: mappedBy(BUILTIN_ADDRESSES), restart: () => { relaunchBrowser(ctx.app) } } }),
       // Before any grant, record or file of the integration is touched: the host stops, its session is cleared, and only then does the removal go on.
       endHost: async (principal: Principal) => { await ctx.integrationHost?.end(principal) },
       // For the whole removal, so a call that waited for the host's end finds nothing to start while the row is still listed.

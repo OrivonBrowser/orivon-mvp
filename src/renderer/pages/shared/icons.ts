@@ -179,6 +179,10 @@ export function chevronRightIcon (): SVGSVGElement {
   return icon((el) => { el.append(path('M9 18l6-6-6-6', '2')) })
 }
 
+export function chevronLeftIcon (): SVGSVGElement {
+  return icon((el) => { el.append(path('M15 18l-6-6 6-6', '2')) })
+}
+
 export function chevronDownIcon (): SVGSVGElement {
   return icon((el) => { el.append(path('M6 9l6 6 6-6', '2')) })
 }

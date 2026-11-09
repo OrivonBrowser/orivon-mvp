@@ -4,13 +4,14 @@
 // router the broker holds has no way to make one. The router never tells a caller which provider answered.
 
 import { domainToASCII } from 'node:url'
-import { fail } from '../../broker/errors.js'
+import { fail, isOrivonErrorLike } from '../../broker/errors.js'
 import { isInternalPrincipal, parsePrincipal, type Principal } from '../../broker/policy/principal.js'
 import { USE_LIMITS, type OrivonErrorCode } from '../../contracts/index.js'
 import { MAX_CALL_DEPTH, nested, topLevel, type CallContext } from '../../standards/call-context.js'
 import { streamChecker } from '../../standards/call-shape.js'
 import { isStreamResult, type FunctionSpec, type StandardModule } from '../../standards/module-format.js'
 import type { RoutedStream, UseCall } from '../../broker/use-contracts.js'
+import type { LineSink } from '../../integrations/progress-line.js'
 import { noteWrongForm } from './answer-form-notes.js'
 import { pageLimitWords, pageUnavailableWords } from './page-words.js'
 import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
@@ -44,6 +45,31 @@ export function unreadableAnswer<T extends Error> (error: T): T {
 
 /** Whether `error` is the router's answer-shape failure (`unreadableAnswer`), as opposed to an `invalid` a provider raised. */
 export const isUnreadableAnswer = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[UNREADABLE] === true
+
+const CRASHED = Symbol('provider crash')
+
+/** Marks the `unavailable` the router ends a walk with after a provider threw something that is no error of ours: that provider may have done what it was asked. */
+export function providerCrashed<T extends Error> (error: T): T {
+  Object.defineProperty(error, CRASHED, { value: true })
+  return error
+}
+
+/** Whether `error` is the end of a walk after a provider crashed (`providerCrashed`), as opposed to an `unavailable` a provider chose to raise, which says nothing was done. */
+export const isProviderCrash = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[CRASHED] === true
+
+const ADDRESS_HELD = Symbol('address held')
+
+/**
+ * Marks the `limit` the wallet raises when a transaction it was asked to sign waited for its address to be free of earlier transactions, and ran out of patience. The router passes
+ * the mark on to the caller, because `limit` is also the router's own answer to a meter, a cap on calls in flight and a depth, and a caller that words what went wrong needs to tell them apart.
+ */
+export function addressHeld<T extends Error> (error: T): T {
+  Object.defineProperty(error, ADDRESS_HELD, { value: true })
+  return error
+}
+
+/** Whether `error` is the end of a wait for an address held by earlier transactions (`addressHeld`), as opposed to any other `limit`. */
+export const isAddressHeld = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[ADDRESS_HELD] === true
 
 /** Whether `provider` answers the functions of `group` of the module `moduleCode`. */
 export function answersGroup (provider: CodeProvider, moduleCode: string, group: string): boolean {
@@ -103,6 +129,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   const parents = new WeakMap<ProviderContext, CallContext>()
   /** The contexts handed out for a call that came through `callInternal`. */
   const internals = new WeakSet<ProviderContext>()
+  /** Where the lines of the provider answering a chain's first call go, by the chain's context; a nested context has none. */
+  const lines = new WeakMap<CallContext, LineSink>()
   /** Provider calls whose work has not ended, per principal and code, and the calls in flight by the principal that made them (what `cancelCallsOf` ends). */
   const { hold, count: running, track, cancel } = createProviderWork(now)
 
@@ -205,7 +233,10 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     if (late && deadlineAt - asked >= MIN_BUDGET_TO_STRIKE_MS) outcomes?.()?.missed(provider.id, asked)
     if (late && kind === 'unavailable') throw fail('timeout', wordsFor('timeout'))
     // A page may be told how to narrow a log query that cannot be answered, in the few words of `page-words.ts`; any other `limit` reads as every limit does.
-    if (kind !== 'unavailable') throw fail(kind, (kind === 'limit' ? pageLimitWords(error) : undefined) ?? wordsFor(kind))
+    if (kind !== 'unavailable') {
+      const refusal = fail(kind, (kind === 'limit' ? pageLimitWords(error) : undefined) ?? wordsFor(kind))
+      throw kind === 'limit' && isAddressHeld(error) ? addressHeld(refusal) : refusal
+    }
     return pageUnavailableWords(error)
   }
 
@@ -237,6 +268,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     })
     const payment = paymentWalk(() => fallbackToPerRequest?.() === true)
     let words: string | undefined
+    let crashed = false
     try {
       for (const provider of list) {
         if (context.deadlineAt <= now()) throw fail('timeout', wordsFor('timeout'))
@@ -253,6 +285,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         try {
           value = await settle(work, context, controller, abandoned)
         } catch (error) {
+          if (!isOrivonErrorLike(error)) crashed = true
           words = afterMiss(error, provider, asked, context.deadlineAt, abandoned, false)
           metered?.unspent()
           payment.missed(provider)
@@ -266,7 +299,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         metered?.value(value)
         return value
       }
-      throw fail('unavailable', words ?? wordsFor('unavailable'))
+      const unanswered = fail('unavailable', words ?? wordsFor('unavailable'))
+      throw crashed ? providerCrashed(unanswered) : unanswered
     } catch (error) {
       metered?.failed()
       throw error
@@ -389,7 +423,11 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   /** The context of a call the browser's own code makes: a fresh chain, or one level inside the call `options.parent` is, with what is left of its time. */
   function internalContext (principal: Principal, found: Declared, options: InternalCallOptions): CallContext {
     const started = now()
-    if (options.parent === undefined) return topLevel(principal, started, found.deadlineMs, options.onBehalfOf, options.sender, options.sender === undefined ? options.background : undefined)
+    if (options.parent === undefined) {
+      const context = topLevel(principal, started, found.deadlineMs, options.onBehalfOf, options.sender, options.sender === undefined ? options.background : undefined)
+      if (options.progress !== undefined) lines.set(context, options.progress)
+      return context
+    }
     const parent = parents.get(options.parent as ProviderContext) ?? ('caller' in options.parent ? options.parent : undefined)
     if (parent === undefined) throw fail('invalid', wordsFor('invalid'))
     const next = nested(parent, principal, started)
@@ -419,7 +457,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
             ...(served.page === undefined ? {} : { page: served.page }),
             ...(served.sender === undefined ? {} : { sender: served.sender }),
             ...(served.background === undefined ? {} : { background: served.background }),
-            ...(internals.has(context) ? { internal: true as const } : {})
+            ...(internals.has(context) ? { internal: true as const } : {}),
+            ...(lines.has(served) ? { progress: lines.get(served) as LineSink } : {})
           }
     },
     hasProvider: (code, caller) => hasProviderFor(code, isInternalPrincipal(caller), caller),

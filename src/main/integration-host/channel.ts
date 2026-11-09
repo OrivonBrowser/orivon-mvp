@@ -12,10 +12,13 @@ import type { OrivonErrorCode } from '../../contracts/index.js'
 import { ACCOUNT_CODE } from '../../integrations/dependency-graph.js'
 import { parseFromIntegration } from '../../integrations/host-protocol.js'
 import type { FromIntegration, ToIntegration } from '../../integrations/host-protocol.js'
+import type { LineSink } from '../../integrations/progress-line.js'
 import { nested, topLevel } from '../../standards/call-context.js'
 import type { CallContext } from '../../standards/call-context.js'
 import { createAgentSteps } from './channel-agent.js'
 import type { ChannelAgentDoor } from './channel-agent.js'
+import { linesOf, passLine } from './channel-progress.js'
+import type { CallLines } from './channel-progress.js'
 import { createInboundStream, createOutboundStreams } from './channel-streams.js'
 import type { InboundStream, PreparedStream } from './channel-streams.js'
 
@@ -82,6 +85,8 @@ export interface InboundCall {
   readonly signal: AbortSignal
   /** The call as the browser holds it: nested calls the integration makes while answering are made inside it. Never sent. */
   readonly serves: CallContext
+  /** Where main relays the lines the integration says of this call, when the call serves a page load someone may watch; without it, main drops them. Nothing of it is sent. */
+  readonly progress?: LineSink
 }
 
 export interface IntegrationChannel {
@@ -97,6 +102,8 @@ export interface IntegrationChannel {
 
 interface Pending {
   readonly serves: CallContext
+  /** Where the lines said of this call go, and the pace they are taken at. */
+  readonly lines: CallLines
   /** Aborts when the call ends in any way, which withdraws the calls made inside it. */
   readonly ended: AbortController
   readonly finish: (outcome: { readonly ok: true, readonly value: unknown } | { readonly ok: false, readonly error: unknown }) => void
@@ -205,6 +212,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
         const onAbandoned = (): void => { cancel(fail('closed', 'the call is no longer wanted')) }
         const held: Pending = {
           serves: request.serves,
+          lines: linesOf(request.progress),
           ended,
           finish,
           inbound: undefined,
@@ -221,7 +229,8 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
         timer = setTimeout(() => { cancel(fail('timeout', 'the call took too long')) }, Math.max(0, request.deadlineAt - now()))
         timer.unref?.()
         request.signal.addEventListener('abort', onAbandoned, { once: true })
-        if (!send({ type: 'call', id, code: target, fn: request.fn, args: [...request.args], depth: request.depth, deadlineAt: request.deadlineAt })) {
+        const call: ToIntegration = { type: 'call', id, code: target, fn: request.fn, args: [...request.args], depth: request.depth, deadlineAt: request.deadlineAt }
+        if (!send(call)) {
           finish({ ok: false, error: fail('unavailable', 'the call could not be posted to the host') })
         }
       })
@@ -260,6 +269,17 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       return
     }
     held.finish({ ok: true, value: message.value })
+  }
+
+  /** A line of a call the document is answering goes to the sink of the load that call serves; a call that ended, a call nobody listens to and a flood are dropped. */
+  function onProgress (message: Extract<FromIntegration, { type: 'progress' }>): void {
+    const held = pending.get(message.id)
+    if (held === undefined) {
+      // A call that ended already is answered late by an honest page; an id never issued is not.
+      if (message.id >= nextId) deps.strike('a progress line for a call the browser never made')
+      return
+    }
+    passLine(held.lines, now(), message.detail, message.fraction)
   }
 
   /** The functions the Account's door gives for `code`, or null when `code` is not the Account's or the door is not offered to this host. */
@@ -423,6 +443,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       case 'pull': outStreams.pull(message.id); return
       case 'cancel': outStreams.cancel(message.id); return
       case 'tunnel-opened': return
+      case 'progress': onProgress(message); return
       case 'background-ended': deps.backgroundEnded?.(message.failure); return
       case 'use':
       case 'plan':

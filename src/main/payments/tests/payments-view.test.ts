@@ -80,7 +80,7 @@ describe('the words of a payment in progress', () => {
 
   it('says a payment that stopped for its address did not begin its step', () => {
     const bare = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'address-held' })] })
-    expect(paymentsViewOf([bare], none).items[0]).toMatchObject({ now: 'It stopped: another payment from the same address had not gone through yet, so this step did not begin.', ifItStops: 'Nothing was sent.' })
+    expect(paymentsViewOf([bare], none).items[0]).toMatchObject({ now: 'It stopped: another payment from the same address, or a transaction a site sent from it, had not gone through yet, so this step did not begin.', ifItStops: 'Nothing was sent.' })
   })
 
   it('names a transaction a later leg may have sent beside what the earlier legs delivered, even when no earlier transaction of that leg is recorded', () => {
@@ -161,7 +161,16 @@ describe('the words of a payment in progress', () => {
     expect(view.items.map((item) => [item.id, item.actions])).toEqual([['swaps-aside', []]])
     expect(view.items[0]?.now).toContain('boltz-swaps.json.unreadable-2')
     expect(view.items[0]?.now).toContain('2 copies')
-    expect(view.items[0]?.ifItStops).toContain('keep the copy')
+    expect(view.items[0]?.ifItStops).toContain('keep every copy')
+    expect(view.items[0]?.ifItStops).not.toContain('keep the copy')
+    expect(paymentsViewOf([], { ...none, asideSwaps: ['boltz-swaps.json.unreadable-1'] }).items[0]?.ifItStops).toContain('keep the copy')
+  })
+
+  it('names no copy it does not know when the refund waits for one before the copies are listed, and speaks of one copy, not of several', () => {
+    const due = paymentOf({ legs: [storedLeg({ state: 'refund-pending', held: heldOf({ phase: 'refund-pending', refundAfterBlock: 870_123 }) })] })
+    const now = paymentsViewOf([due], { ...none, swapInCopy: new Set([ID]), asideSwaps: [] }).items[0]?.now ?? ''
+    expect(now).toMatch(/a copy of that file is kept beside it\. Keep that copy: the swap may be in it/)
+    expect(now).not.toMatch(/copies of that file|the latest as/)
   })
 
   it('says, wherever a copy is to be put back under the name of its file, to rename the file that is there now first and keep both', () => {
@@ -212,6 +221,32 @@ describe('the words of a payment in progress', () => {
     expect(long).not.toMatch(/[\u202E\n]/)
     expect(long.length).toBeLessThan(250)
     expect(paymentsViewOf([due], { ...none, parked: new Map<string, StopReason>([[ID, 'waiting-refund']]) }).items[0]?.now).toBe('Now: your refund is waiting for your signature')
+  })
+
+  it('offers Let go for a payment that stopped for a transaction a site sent while that hold is in force, and for no other holder', () => {
+    const SITE_TX = `0x${'5e'.repeat(32)}`
+    const stopped = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'address-held' })] })
+    const holds = { holdOn: (txid: string) => txid === SITE_TX || txid === heldOf().txid ? {} : undefined }
+    const view = (context: Partial<Parameters<typeof paymentsViewOf>[1]>, payments = [stopped]) => paymentsViewOf(payments, { ...none, holds, ...context }).items[0]
+    expect(view({ heldBy: new Map([[ID, SITE_TX]]) })).toMatchObject({ actions: ['dismiss', 'let-go'], now: 'It stopped: another payment from the same address, or a transaction a site sent from it, had not gone through yet, so this step did not begin.' })
+    expect(view({ heldBy: new Map([[ID, SITE_TX]]) })?.ifItStops).toMatch(/may then replace it.*restarts, the wait ends the same way/)
+    expect(view({ heldBy: new Map([[ID, SITE_TX]]), letGoArmed: new Set([ID]) })?.now).toMatch(/^Press Let go again to stop waiting for the site's transaction/)
+    expect(view({})?.actions).toEqual(['dismiss'])
+    expect(view({ heldBy: new Map([[ID, `0x${'11'.repeat(32)}`]]) })?.actions).toEqual(['dismiss'])
+    const mine = paymentOf({ id: 'ffffffffffffffff', legs: [storedLeg({ state: 'confirming', held: heldOf({ phase: 'broadcast' }) })] })
+    expect(view({ heldBy: new Map([[ID, heldOf().txid]]) }, [stopped, mine])?.actions).toEqual(['dismiss'])
+    const waiting = paymentOf({ legs: [storedLeg({ state: 'done', held: heldOf({ phase: 'done', txid: `0x${'01'.repeat(32)}` }) }), storedLeg({ leg: legOf(true), state: 'awaiting-signature' })] })
+    expect(paymentsViewOf([waiting], { ...none, holds, parked: new Map<string, StopReason>([[ID, 'address-held']]), heldBy: new Map([[ID, SITE_TX]]) }).items[0]).toMatchObject({ status: 'waiting', actions: ['ask-again', 'let-go'] })
+  })
+
+  it('shows what the second press of Let go does on a later leg that waits for its address, as it does on a payment that stopped', () => {
+    const SITE_TX = `0x${'5e'.repeat(32)}`
+    const waiting = paymentOf({ legs: [storedLeg({ state: 'done', held: heldOf({ phase: 'done', txid: `0x${'01'.repeat(32)}` }) }), storedLeg({ leg: legOf(true), state: 'awaiting-signature' })] })
+    const view = (context: Partial<Parameters<typeof paymentsViewOf>[1]>) => paymentsViewOf([waiting], { ...none, holds: { holdOn: (txid: string) => txid === SITE_TX ? {} : undefined }, parked: new Map<string, StopReason>([[ID, 'address-held']]), heldBy: new Map([[ID, SITE_TX]]), ...context }).items[0]
+    expect(view({})?.now).toMatch(/^It is waiting: another payment from the same address/)
+    expect(view({ letGoArmed: new Set([ID]) })).toMatchObject({ status: 'waiting', actions: ['ask-again', 'let-go'] })
+    expect(view({ letGoArmed: new Set([ID]) })?.now).toMatch(/^Press Let go again to stop waiting for the site's transaction/)
+    expect(view({ letGoArmed: new Set(['ffffffffffffffff']) })?.now).toMatch(/^It is waiting:/)
   })
 
   it('names the first saved payments it cannot read and counts the rest in the last, so a file of thousands is a short list', () => {

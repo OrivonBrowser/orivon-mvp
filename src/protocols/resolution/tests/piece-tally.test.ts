@@ -65,6 +65,50 @@ describe('PieceTally', () => {
   })
 })
 
+describe('PieceTally with a known total', () => {
+  function plannedOn (total: number) {
+    let clock = 0
+    const lines: Array<{ readonly line: string, readonly fraction: number | undefined }> = []
+    const tally = new PieceTally((line, fraction) => { lines.push({ line, fraction }) }, BLOCKS, () => 'a.gateway', () => clock)
+    tally.plan(total)
+    return { tally, lines, advance: (ms: number) => { clock += ms } }
+  }
+
+  it('says how many of the total were checked, with the fraction done', () => {
+    const { tally, lines, advance } = plannedOn(4)
+    tally.add(1024)
+    advance(REPORT_INTERVAL_MS)
+    tally.add(1024)
+    expect(lines).toEqual([
+      { line: 'a.gateway: 1 KB, 1 of 4 blocks checked', fraction: 0.25 },
+      { line: 'a.gateway: 2 KB, 2 of 4 blocks checked', fraction: 0.5 }
+    ])
+  })
+
+  it('says a total of one in the singular, and never a fraction past 1', () => {
+    const { tally, lines } = plannedOn(1)
+    tally.add(10)
+    tally.add(10)
+    tally.flush()
+    expect(lines.map((each) => each.line)).toEqual(['a.gateway: 10 B, 1 of 1 block checked', 'a.gateway: 20 B, 2 of 1 block checked'])
+    expect(lines.every((each) => each.fraction === 1)).toBe(true)
+  })
+
+  it('says what was done to the pieces in the noun it is given', () => {
+    const lines: string[] = []
+    const tally = new PieceTally((line) => { lines.push(line) }, { ...BLOCKS, done: 'read' }, () => 'a.gateway', () => 0)
+    tally.plan(3)
+    tally.add(10)
+    expect(lines).toEqual(['a.gateway: 10 B, 1 of 3 blocks read'])
+  })
+
+  it('says no fraction when no total was planned', () => {
+    const { tally, lines } = tallyOn()
+    tally.add(1)
+    expect(lines).toEqual(['a.gateway: 1 B, 1 block checked'])
+  })
+})
+
 describe('hostOf', () => {
   it('keeps the host and port and nothing after or before them', () => {
     expect(hostOf('https://user:pass@gw.example:8443/ipfs/x?token=1#f')).toBe('gw.example:8443')

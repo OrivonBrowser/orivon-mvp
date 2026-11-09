@@ -44,6 +44,8 @@ const ASYNC_GLUE_NAMES = new Set(ASYNC_IMPORTS.map(glueName))
 
 /** What a logic component imports of the browser and exports for it to call (resources/wit/orivon-integration.wit). */
 export const REACTOR_IMPORT = 'orivon:integration/uses'
+/** The import with which a component says what a call is doing; it answers at once and suspends nowhere, so it is not one of the asynchronous imports. */
+export const PROGRESS_IMPORT = 'orivon:integration/progress'
 export const REACTOR_EXPORT = 'orivon:integration/provider'
 const REACTOR_ASYNC_IMPORTS: readonly string[] = [`${REACTOR_IMPORT}#call`]
 const REACTOR_ASYNC_EXPORTS: readonly string[] = [`${REACTOR_EXPORT}#call`]
