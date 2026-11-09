@@ -1,6 +1,7 @@
 // Draws the report form once and keeps it in step with the state. The form is built a single time, so typing in
 // it is never interrupted by a redraw; only the parts that depend on the state are updated when it changes.
 import { h, replaceChildren } from '../shared/dom.js'
+import { DIAGNOSTICS_HINT } from './hint-words.js'
 import { ReportState } from './state.js'
 import type { CrashRow, ProblemRow, SentRow, TestKind } from './state.js'
 
@@ -68,7 +69,7 @@ export function mountReport (root: HTMLElement, state: ReportState): void {
   const crashSelect = h('select', { className: 'select', id: 'report-crash' })
   const what = h('textarea', { className: 'textarea', id: 'report-what', rows: 6, placeholder: 'What were you doing, what did you expect, what happened instead?' })
   const contact = h('input', { className: 'text', id: 'report-contact', type: 'text', placeholder: 'An email address or a handle, if you want an answer' })
-  const diagnosticsHint = 'Versions, the computer and its graphics, the extensions installed, how many connections each app has open, whether each node Orivon runs is on and what its card says, the type of each integration and whether a Web3 Score provider judged it, and why not where it did not, settings that are switches or choices, how many servers of their own the Ethereum and Gnosis Chain light clients are set to ask (never an address), how many reads of logs over a range of blocks each chain answered or refused (never what was asked), what the AI agent did as counts (whether one is on and which kind, how its tasks, model calls by kind of connection and model with their tokens, tool calls, plans and builds ended: never what was asked or answered), the crashes recorded here, and the problems Orivon noticed in this session, in the words it showed. No page addresses and nothing you typed.'
+  const diagnosticsHint = DIAGNOSTICS_HINT
   const diagnostics = box('report-diagnostics', 'Technical details', diagnosticsHint)
   const log = box('report-log', 'Recent log', 'The last lines Orivon wrote about what it was doing. A line can name a page or a file Orivon was working with. Your home folder is replaced by ~.')
   const page = box('report-page', 'The crashed page\'s address', 'Which page was open in the tab that crashed.')
