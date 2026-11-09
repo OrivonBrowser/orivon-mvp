@@ -32,7 +32,6 @@ import type { Impostor, OwnBee } from './swarm-own-node-support.js'
 const CODE = 'SWARM_0_2'
 const GOOD = { 'index.html': '<!doctype html><title>garden</title><body>tomatoes in May</body>', 'style.css': 'body { color: #123 }' }
 const REFERENCE = /^[0-9a-f]{64}$/
-const REFERENCE_A = 'cd'.repeat(32)
 const NEXT_REFERENCE = 'ab'.repeat(32)
 
 let app: ElectronApplication
@@ -215,8 +214,10 @@ it('[app:swarm-own-node-publishes] uploads a kept site through the node the pers
   const feed = (made as { value: Made }).value
   expect(bee.posts('/feeds').at(-1)?.path).toBe(`/feeds/${feed.owner}/${feed.topic}`)
   expect(bee.posts('/feeds').at(-1)?.headers['swarm-postage-batch-id']).toBe(OWN_BATCH)
-  expect(await callOnce(site, feeding, 'feedUpdate', ['my-site', REFERENCE_A])).toEqual({ ok: true, value: { owner: feed.owner, index: 0 } })
-  expect(await updateAt(bee.chunks, feed.owner, feed.topic, 0n)).toEqual({ reference: REFERENCE_A })
+  // The first update points at the folder the page just uploaded, which needs no question; the second at a reference it did not upload, which asks.
+  const uploadedReference = (done as { value: { reference: string } }).value.reference
+  expect(await callOnce(site, feeding, 'feedUpdate', ['my-site', uploadedReference])).toEqual({ ok: true, value: { owner: feed.owner, index: 0 } })
+  expect(await updateAt(bee.chunks, feed.owner, feed.topic, 0n)).toEqual({ reference: uploadedReference })
   const socs = bee.posts('/soc')
   expect(socs).toHaveLength(1)
   expect(socs[0]?.path.startsWith(`/soc/${feed.owner}/`)).toBe(true)
@@ -229,9 +230,12 @@ it('[app:swarm-own-node-publishes] uploads a kept site through the node the pers
 
   // The same feed is updated from either node: the key and the label make it, not the node.
   await choose(await openSettings(app, chrome, '/swarm-storage'), 'builtin')
-  const again = await visit(app, chrome, `${site.origin}/`)
+  // An address no other tab shows, so the page found is the one in front: a sheet for a tab behind waits for its tab.
+  const again = await visit(app, chrome, `${site.origin}/?again`)
   expect(await callOnce(site, again, 'feedCreate', ['my-site'])).toEqual({ ok: true, value: feed })
-  expect(await callOnce(site, again, 'feedUpdate', ['my-site', NEXT_REFERENCE])).toEqual({ ok: true, value: { owner: feed.owner, index: 1 } })
+  const pointed = await callAnswering(site, again, 'feedUpdate', ['my-site', NEXT_REFERENCE], 'Point the feed')
+  expect(pointed.said.title).toBe('Point this feed at something not uploaded here?')
+  expect(pointed.outcome).toEqual({ ok: true, value: { owner: feed.owner, index: 1 } })
   expect(world.node.posts('/soc')).toHaveLength(1)
   expect(world.node.posts('/soc')[0]?.path.startsWith(`/soc/${feed.owner}/`)).toBe(true)
   expect(world.node.posts('/soc')[0]?.headers['swarm-postage-batch-id']).toBe(BATCH)

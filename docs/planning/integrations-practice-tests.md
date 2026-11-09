@@ -7823,18 +7823,110 @@ PT-S11-25d-1  Someone who has not seen the card says, from the card alone, which
   Status:    open
 ````
 
-### S11-25h A real Swarm node's reads of the chain all fit the size bounds, and the report says when one did not
+### S11-25f The Swarm node spends only what its sheets show: a price that adds up, bounded feed writes, and a feed that points only at what was checked
 
 ````
-PT-S11-25h-1  A real Swarm node, through its history scan and a storage purchase, asks the chain nothing the bounds drop
-  Added:     2026-11-09, S11-25h, branch wip/int-S11-25h
-  Check:     That the real Swarm node, started from a fresh profile with a funded wallet, reads the chain for its history and for a purchase of storage without one call being dropped for its size: the report's chain calls show no `oversized`, and the purchase is offered as before
-  Why here:  The tests prove each bound with calls of the sizes the standard allows. Only the real node shows whether any call it makes, a history scan over many windows or a purchase's transaction, is larger than the bounds (provisional: the standard's largest values and a little room) allow
-  Setup:     A package of this branch on Windows, macOS and Linux; a fresh profile; a wallet with a little xDAI and xBZZ on Gnosis Chain; the Swarm node switched on (a Swarm address opened once to start it); the browser's Gnosis Chain light client synced
-  Steps:     1. Open a Swarm address and wait until the node is ready. 2. In Settings, begin a purchase of storage and confirm it. 3. Open orivon://report, write a description and read the Swarm node block of the preview.
-  Expected:  Step 3: the node's calls for the chain are listed by function with `ok` counts and no `oversized` anywhere, and the purchase went as it did before this change
-  Failure:   An `oversized` count under any function, or a purchase that stops with the node waiting on a call that was dropped (the node answers after the call timeout)
-  Evidence:  The Swarm node block of the report's preview on each system, and the node's log lines around any wait
+PT-S11-25f-1  A person who is shown a refused price understands that nothing was bought and what to do next
+  Added:     2026-11-09, S11-25f, branch wip/int-S11-25f
+  Check:     That the words shown when the node's price does not add up ("The node answered with a price that does not add up, so nothing was bought. Try again in a moment.") are read as a refusal by the browser, not as a price, and that the person neither pays nor believes they paid
+  Why here:  The tests prove the words, that no question is asked and that the gate stays shut. Only a reader shows whether "does not add up" is read as "the node's number was wrong", and whether the person then tries again, waits, or fears for their money
+  Setup:     A test build of this branch started with ORIVON_TEST_SWARM_STORAGE naming a stand-in for the Swarm node whose quote answers a price one PLUR short of its amount per chunk times 2^depth; a fresh profile; one person who has not seen the Swarm storage section, asked to talk aloud
+  Steps:     1. Open Settings, Swarm storage, and choose a size and a time. 2. Press Get a price, then Buy storage. 3. Ask the person: "Did anything get bought? What would you do now?" 4. Repeat in the dark theme
+  Expected:  The page shows the words above in the problem line, in both themes, with no price and no confirmation. The person says nothing was bought and that they would wait or try again; the stand-in saw no purchase request
+  Failure:   The person thinks a price was shown and not accepted, or that money left the wallet. The words are cut off or hidden by the layout in either theme
+  Evidence:  A screenshot of the section in each theme, the stand-in's request log, and what the person said, word for word
+  Status:    open
+````
+
+````
+PT-S11-25f-2  The sheet that asks before a feed is pointed at a reference not uploaded from this computer is understood, and a Not now is felt as safe
+  Added:     2026-11-09, S11-25f, branch wip/int-S11-25f
+  Check:     That a person reading "Point this feed at something not uploaded here?" understands that whoever opens the feed's address will see whatever that reference holds, and that Orivon has not checked it, and that they choose Not now unless they know the reference
+  Why here:  The tests prove the sheet appears, names the short reference and the feed, and that Not now sends nothing. Only a reader shows whether the three lines under the sentence say it plainly, in both themes, and whether the person can tell this sheet from the upload sheet they have seen before
+  Setup:     A package of this branch on Windows, macOS and Linux; a fresh profile; storage bought; a site that keeps a folder, uploads it, makes a feed and then updates the feed with a reference it copied from somewhere else; one person who has not seen the sheet
+  Steps:     1. Run the site so it uploads its folder and points its feed at the upload (no sheet appears). 2. Run it so it points the feed at a reference from elsewhere. 3. Ask the person: "What is this asking? What happens if you say Point the feed? What if you say Not now?" 4. Say Not now, then run it again and say Point the feed. 5. Repeat in the dark theme
+  Expected:  Step 1: no sheet. Step 2: the sheet names the feed's owner and the reference in short form and says it was not uploaded from this computer. Step 3: the person says the feed would show something Orivon has not looked at. Step 4: Not now leaves the feed where it was; the second time the sheet asks again; after Point the feed the same reference is not asked about again
+  Failure:   The person cannot say what the feed would show, or takes the sheet for the upload's. A Not now that still moves the feed
+  Evidence:  A screenshot of the sheet in each theme, the node's request log for each step, and what the person said, word for word
+  Status:    open
+````
+
+````
+PT-S11-25f-3  A site that publishes as a person really does in a day never meets the bound, and one that loops meets it in words
+  Added:     2026-11-09, S11-25f, branch wip/int-S11-25f
+  Check:     That the bounds (eight feeds a site, 48 feed writes a day on one batch; both provisional) are well above what a real site's owner does in a working day and well below what fills a small batch in minutes
+  Why here:  The numbers are chosen from reasoning about ordinary use. Only a person publishing a real site over real days shows whether 48 is too tight for someone who publishes many times in a day, or too loose to protect a small batch
+  Setup:     A package of this branch; a real Swarm batch of the smallest size; a site the owner works on, published to Swarm and its feed updated on each publish, for several days; the report's Swarm block read at the end of each day
+  Steps:     1. Work on the site as on any day and publish whenever it is worth it, counting the publishes. 2. At the end of the day read the report's feed updates and its bounded count. 3. One day, run a script that updates the feed in a loop, and read what the site is told and what the batch shows afterwards
+  Expected:  Days of ordinary work end with a bounded count of zero. The loop is stopped by the bound with the words that name it, and the batch's fill grew by about the day's bound and no more
+  Failure:   An ordinary day that meets the bound (the number is too low). A loop that fills the batch before the bound stops it (the write costs more chunks than the bound assumes)
+  Evidence:  The publish count of each day, the report's counts, and the batch's fill before and after the loop
+  Status:    open
+````
+
+````
+PT-S11-25f-4  The bug report counts refused prices, feed writes past a bound and feed targets asked about, and holds none of the references
+  Added:     2026-11-09, S11-25f, branch wip/int-S11-25f
+  Check:     That after a session in which a price was refused, a feed write was refused by a bound and a feed target was asked about, the preview of orivon://report states each as a count and the saved file holds no reference, address, amount, batch, label or time
+  Why here:  The end-to-end specs check the counts of scripted sessions. Only a real session shows that the counts agree with what the person saw, and that nothing a site chose reaches the file
+  Setup:     The sessions of PT-S11-25f-1 and PT-S11-25f-2, still open, and a site whose feed label and reference are recognisable
+  Steps:     1. Open orivon://report, type a description and read the Swarm blocks of the preview. 2. Save the report and search the file for the reference, the feed's label, the owner's address, the batch's number and the amount of the price
+  Expected:  Step 1: the purchases of the node's block count the refused quote; the publishing block counts the target sheet asked about and the feed writes by how they ended (done, bounded, declined). Step 2: none of the strings is in the file
+  Failure:   A count that does not match what the person saw. Any of the strings in the file
+  Evidence:  The preview's Swarm blocks and the search's output
+  Status:    open
+````
+### S11-25g A site's deletion lets go only of the pins Orivon made, the check before publishing reads every entry of a folder, and the list of what leaves the computer is whole
+
+````
+PT-S11-25g-1  A real pinning service gives back the name Orivon sent with a pin, so a Delete lets go of Orivon's pin and of nothing else
+  Added:     2026-11-09, S11-25g, branch wip/int-S11-25g
+  Check:     That at each pinning service the owner uses, a pin made by Orivon is listed with the name Orivon gave it ("Orivon" and the start of the content id) and a pin the person makes in the service's own console for the same folder keeps its own name, so that Delete and "stop announcing" remove the first and leave the second
+  Why here:  The tests use a service that echoes names. A hosted service may drop, shorten or rewrite a name, and then Orivon's pin would never be recognised as its own: the Delete would say nothing was held and the paid copy would stay at the service until the person removed it there
+  Setup:     A package of this branch; a fresh profile; a relay set and announcing on; an account at each hosted pinning service the owner uses (and one on this computer), connected under Settings, Pinning service; a small site published from Orivon
+  Steps:     1. Publish the site and wait for the pin to read pinned. 2. In the service's own console, open the pin and read its name. 3. Pin the same folder again in the console under the name "my backup". 4. In Orivon, stop announcing the folder (or Delete the site). 5. Reload the service's console
+  Expected:  Step 2: the name is "Orivon " and the first 16 characters of the content id. Step 5: the pin Orivon made is gone and "my backup" is still there; Orivon's report counts one release as released
+  Failure:   Step 2: another name or none (note how the service writes it). Step 5: Orivon's pin is still there and the Delete says nothing was held, or "my backup" is gone
+  Evidence:  The console's list of pins before and after, for each service, and the release counts in the saved report
+  Status:    open
+````
+
+````
+PT-S11-25g-2  A person reads the Delete question of a site whose integrations publish Swarm feeds and says whose keys go
+  Added:     2026-11-09, S11-25g, branch wip/int-S11-25g
+  Check:     That a person who has not seen the Delete question reads the row for the keys of the Swarm feeds, with one integration ticked and one not, and says that the ticked integration's keys go and the other's stay
+  Why here:  The tests prove the exact words and which keys are dropped. Only a reader shows whether "and those of the integrations ticked above" is understood as the rows above and not as every integration of the site
+  Setup:     A package of this branch on Windows, macOS and Linux; a site that offers two integrations that each publish a Swarm feed, and publishes one of its own; both integrations added; one person who has not seen the question before
+  Steps:     1. Open Settings, Web3sites, the site, and press Delete once. 2. Tick one integration and the row for the keys, leave the other integration unticked. 3. Ask the person: "Which keys will go if you press again?" 4. Press again, then open the integration that stayed and publish an update to its feed
+  Expected:  Step 3: the person says the site's own keys and the ticked integration's, not the other's. Step 4: the integration that stayed can still update its feed
+  Failure:   The person says every key of every integration will go. The integration that stayed can no longer update its feed
+  Evidence:  The question as a screenshot in both themes, what the person said word for word, and the feed update's result
+  Status:    open
+````
+
+````
+PT-S11-25g-3  A folder that lists one file name twice, imported into a real IPFS node, is either refused or stopped by the check before publishing
+  Added:     2026-11-09, S11-25g, branch wip/int-S11-25g
+  Check:     That a hand-built folder whose directory lists two links of the same name, brought in as a CAR by a page, ends in the check's sheet that names the shared path (or is refused by the node), and that no content of the folder is announced before the person answers
+  Why here:  The end-to-end spec uses a fixture that stands for the node. Only the node Orivon ships shows whether its import accepts such a folder at all, and whether a gateway of the network serves the first link or the second
+  Setup:     A package of this branch with the IPFS node of the release; a fresh profile; a page granted the IPFS publishing code that can import a CAR; the CAR of a folder with two links named config.js (the first holding a harmless line, the second a line that looks like an access key)
+  Steps:     1. Import the CAR and note the answer. 2. Ask to announce the folder and read the sheet. 3. Choose Ask the agent. 4. Read the page's answer and the report's counts of the check
+  Expected:  Step 1: either the node refuses the import (note its words) or it keeps the folder. Step 2: if kept, the sheet lists "config.js: this folder names two entries alike, so only one of them can be checked" under Not checked and does not show the line that looks like a key. Step 3: nothing is announced. Step 4: the page is told the finding by kind and path, and the report counts one unreadable finding and no path or content id
+  Failure:   The folder is announced with no sheet. The sheet shows the line that looks like a key
+  Evidence:  The import's answer, the sheet as a screenshot and the report's counts
+  Status:    open
+````
+
+````
+PT-S11-25g-4  What leaves the computer while a site is published and Swarm content is read matches the rows of the egress list
+  Added:     2026-11-09, S11-25g, branch wip/int-S11-25g
+  Check:     That a capture of the browser's connections while a site is published (relay set, announcing on, a pinning service connected) and while a page reads Swarm content shows only the peers and servers the rows for the IPFS node, the pinning service, Gnosis Chain and its checkpoint describe, and that each row says what the capture shows it reveals
+  Why here:  The guard checks that every file that reaches the network has a row, not that a row is complete. Only a capture shows a peer, a server or a request no row names
+  Setup:     A package of this branch on Windows, macOS and Linux; a fresh profile; a relay and a pinning service set; a packet capture or a firewall log of the browser's processes; a site published and a Swarm site visited
+  Steps:     1. Start the capture, publish the site, wait for the pin to read pinned, and leave it running for a quarter of an hour. 2. Visit a Swarm site and stop the capture. 3. List every remote address by process and match each to a row in docs/architecture/egress.md, section Protocols and the rows for the pinning service and the verifier
+  Expected:  Every address belongs to a row; the relay is the one set; the Gnosis servers are Orivon's or the ones set under Settings, Web3
+  Failure:   An address or a request kind no row names. A row that says something the capture does not show
+  Evidence:  The capture's connection list with the matching row beside each address
   Status:    open
 ````
 ### FX-88 An integration row this build cannot read is kept, byte for byte, through every save of the registry
@@ -9673,57 +9765,18 @@ PT-IXF-25-1  A row that needs setup reads its whole reason, and a Uses line read
   Evidence:  A screenshot of Network nodes and of Payments in the wide and the narrow window on each system
   Status:    open
 ````
-### S11-25g A site's deletion lets go only of the pins Orivon made, the check before publishing reads every entry of a folder, and the list of what leaves the computer is whole
+### S11-25h A real Swarm node's reads of the chain all fit the size bounds, and the report says when one did not
 
 ````
-PT-S11-25g-1  A real pinning service gives back the name Orivon sent with a pin, so a Delete lets go of Orivon's pin and of nothing else
-  Added:     2026-11-09, S11-25g, branch wip/int-S11-25g
-  Check:     That at each pinning service the owner uses, a pin made by Orivon is listed with the name Orivon gave it ("Orivon" and the start of the content id) and a pin the person makes in the service's own console for the same folder keeps its own name, so that Delete and "stop announcing" remove the first and leave the second
-  Why here:  The tests use a service that echoes names. A hosted service may drop, shorten or rewrite a name, and then Orivon's pin would never be recognised as its own: the Delete would say nothing was held and the paid copy would stay at the service until the person removed it there
-  Setup:     A package of this branch; a fresh profile; a relay set and announcing on; an account at each hosted pinning service the owner uses (and one on this computer), connected under Settings, Pinning service; a small site published from Orivon
-  Steps:     1. Publish the site and wait for the pin to read pinned. 2. In the service's own console, open the pin and read its name. 3. Pin the same folder again in the console under the name "my backup". 4. In Orivon, stop announcing the folder (or Delete the site). 5. Reload the service's console
-  Expected:  Step 2: the name is "Orivon " and the first 16 characters of the content id. Step 5: the pin Orivon made is gone and "my backup" is still there; Orivon's report counts one release as released
-  Failure:   Step 2: another name or none (note how the service writes it). Step 5: Orivon's pin is still there and the Delete says nothing was held, or "my backup" is gone
-  Evidence:  The console's list of pins before and after, for each service, and the release counts in the saved report
-  Status:    open
-````
-
-````
-PT-S11-25g-2  A person reads the Delete question of a site whose integrations publish Swarm feeds and says whose keys go
-  Added:     2026-11-09, S11-25g, branch wip/int-S11-25g
-  Check:     That a person who has not seen the Delete question reads the row for the keys of the Swarm feeds, with one integration ticked and one not, and says that the ticked integration's keys go and the other's stay
-  Why here:  The tests prove the exact words and which keys are dropped. Only a reader shows whether "and those of the integrations ticked above" is understood as the rows above and not as every integration of the site
-  Setup:     A package of this branch on Windows, macOS and Linux; a site that offers two integrations that each publish a Swarm feed, and publishes one of its own; both integrations added; one person who has not seen the question before
-  Steps:     1. Open Settings, Web3sites, the site, and press Delete once. 2. Tick one integration and the row for the keys, leave the other integration unticked. 3. Ask the person: "Which keys will go if you press again?" 4. Press again, then open the integration that stayed and publish an update to its feed
-  Expected:  Step 3: the person says the site's own keys and the ticked integration's, not the other's. Step 4: the integration that stayed can still update its feed
-  Failure:   The person says every key of every integration will go. The integration that stayed can no longer update its feed
-  Evidence:  The question as a screenshot in both themes, what the person said word for word, and the feed update's result
-  Status:    open
-````
-
-````
-PT-S11-25g-3  A folder that lists one file name twice, imported into a real IPFS node, is either refused or stopped by the check before publishing
-  Added:     2026-11-09, S11-25g, branch wip/int-S11-25g
-  Check:     That a hand-built folder whose directory lists two links of the same name, brought in as a CAR by a page, ends in the check's sheet that names the shared path (or is refused by the node), and that no content of the folder is announced before the person answers
-  Why here:  The end-to-end spec uses a fixture that stands for the node. Only the node Orivon ships shows whether its import accepts such a folder at all, and whether a gateway of the network serves the first link or the second
-  Setup:     A package of this branch with the IPFS node of the release; a fresh profile; a page granted the IPFS publishing code that can import a CAR; the CAR of a folder with two links named config.js (the first holding a harmless line, the second a line that looks like an access key)
-  Steps:     1. Import the CAR and note the answer. 2. Ask to announce the folder and read the sheet. 3. Choose Ask the agent. 4. Read the page's answer and the report's counts of the check
-  Expected:  Step 1: either the node refuses the import (note its words) or it keeps the folder. Step 2: if kept, the sheet lists "config.js: this folder names two entries alike, so only one of them can be checked" under Not checked and does not show the line that looks like a key. Step 3: nothing is announced. Step 4: the page is told the finding by kind and path, and the report counts one unreadable finding and no path or content id
-  Failure:   The folder is announced with no sheet. The sheet shows the line that looks like a key
-  Evidence:  The import's answer, the sheet as a screenshot and the report's counts
-  Status:    open
-````
-
-````
-PT-S11-25g-4  What leaves the computer while a site is published and Swarm content is read matches the rows of the egress list
-  Added:     2026-11-09, S11-25g, branch wip/int-S11-25g
-  Check:     That a capture of the browser's connections while a site is published (relay set, announcing on, a pinning service connected) and while a page reads Swarm content shows only the peers and servers the rows for the IPFS node, the pinning service, Gnosis Chain and its checkpoint describe, and that each row says what the capture shows it reveals
-  Why here:  The guard checks that every file that reaches the network has a row, not that a row is complete. Only a capture shows a peer, a server or a request no row names
-  Setup:     A package of this branch on Windows, macOS and Linux; a fresh profile; a relay and a pinning service set; a packet capture or a firewall log of the browser's processes; a site published and a Swarm site visited
-  Steps:     1. Start the capture, publish the site, wait for the pin to read pinned, and leave it running for a quarter of an hour. 2. Visit a Swarm site and stop the capture. 3. List every remote address by process and match each to a row in docs/architecture/egress.md, section Protocols and the rows for the pinning service and the verifier
-  Expected:  Every address belongs to a row; the relay is the one set; the Gnosis servers are Orivon's or the ones set under Settings, Web3
-  Failure:   An address or a request kind no row names. A row that says something the capture does not show
-  Evidence:  The capture's connection list with the matching row beside each address
+PT-S11-25h-1  A real Swarm node, through its history scan and a storage purchase, asks the chain nothing the bounds drop
+  Added:     2026-11-09, S11-25h, branch wip/int-S11-25h
+  Check:     That the real Swarm node, started from a fresh profile with a funded wallet, reads the chain for its history and for a purchase of storage without one call being dropped for its size: the report's chain calls show no `oversized`, and the purchase is offered as before
+  Why here:  The tests prove each bound with calls of the sizes the standard allows. Only the real node shows whether any call it makes, a history scan over many windows or a purchase's transaction, is larger than the bounds (provisional: the standard's largest values and a little room) allow
+  Setup:     A package of this branch on Windows, macOS and Linux; a fresh profile; a wallet with a little xDAI and xBZZ on Gnosis Chain; the Swarm node switched on (a Swarm address opened once to start it); the browser's Gnosis Chain light client synced
+  Steps:     1. Open a Swarm address and wait until the node is ready. 2. In Settings, begin a purchase of storage and confirm it. 3. Open orivon://report, write a description and read the Swarm node block of the preview.
+  Expected:  Step 3: the node's calls for the chain are listed by function with `ok` counts and no `oversized` anywhere, and the purchase went as it did before this change
+  Failure:   An `oversized` count under any function, or a purchase that stops with the node waiting on a call that was dropped (the node answers after the call timeout)
+  Evidence:  The Swarm node block of the report's preview on each system, and the node's log lines around any wait
   Status:    open
 ````
 ### S11-25j A spent Claude plan rests until the time the Models page names, and a conversation id reaches a service only as a key of its caller, on every system

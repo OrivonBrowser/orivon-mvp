@@ -1,7 +1,7 @@
 // A publisher over fakes: a node that records what it is sent, a kept folder, a check and a sheet the test answers, and a real feed-key store over a
 // fake keyring. Each test builds its own, so nothing is shared between them.
 
-import { vi } from 'vitest'
+import { expect, vi } from 'vitest'
 import { feedUpdateAddress } from '../../../protocols/swarm/chunk.js'
 import type { SignedUpdate } from '../../../protocols/swarm/feed-update.js'
 import type { Stamp } from '../../../protocols/swarm-node/storage-plan.js'
@@ -133,6 +133,10 @@ export interface Kit {
   ownWords: string | undefined
   retirements: number
   askBefore: boolean
+  /** Runs when a sheet is put to the person, before it is answered. */
+  onAsk: ((spec: QuestionSpec) => void) | undefined
+  /** A sheet that cannot be shown: the question rejects. */
+  askFails: boolean
 }
 
 export interface KitOptions {
@@ -164,7 +168,9 @@ export function kit (options: KitOptions = {}): Kit {
     ownNamed: true,
     ownWords: undefined,
     retirements: 0,
-    askBefore: true
+    askBefore: true,
+    onAsk: undefined,
+    askFails: false
   }
   const deps: PublisherDeps = {
     node,
@@ -180,6 +186,8 @@ export function kit (options: KitOptions = {}): Kit {
     },
     ask: async (_sender, spec): Promise<QuestionResult> => {
       state.asked.push(spec)
+      state.onAsk?.(spec)
+      if (state.askFails) throw new Error('the panel could not be shown')
       return state.answer === NOT_NOW ? { response: NOT_NOW, checkboxChecked: false } : { response: state.answer, checkboxChecked: false, clicked: true }
     },
     feeds, jobs, yes, stats,
@@ -197,4 +205,9 @@ export function gate<T> (): { promise: Promise<T>, open: (value: T) => void } {
   let open: (value: T) => void = () => {}
   const promise = new Promise<T>((resolve) => { open = resolve })
   return { promise, open }
+}
+
+/** Notes `references` as ones SITE got from a finished upload, so a feed may be pointed at them with no question. */
+export async function uploadedBefore (k: Pick<Kit, 'feeds'>, ...references: string[]): Promise<void> {
+  for (const reference of references) expect(await k.feeds.noteUploaded(SITE, reference)).toBe(true)
 }

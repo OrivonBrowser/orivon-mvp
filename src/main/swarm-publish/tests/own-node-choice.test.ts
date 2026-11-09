@@ -9,7 +9,7 @@ import { createCredentialVault } from '../../standards/model-providers/credentia
 import { NODE_WORDS } from '../own-node/words.js'
 import { SwarmPublishStats } from '../stats.js'
 import { targetOf } from '../target.js'
-import { BATCH, CID, OWN_SHOWN, REFERENCE, SITE, call, fakeNode, kit, stamp } from './kit.js'
+import { BATCH, CID, OWN_SHOWN, REFERENCE, SITE, call, fakeNode, kit, stamp, uploadedBefore } from './kit.js'
 
 const TARGET = 'cd'.repeat(32)
 let dir: string
@@ -211,6 +211,7 @@ describe('uploading through the node the person named', () => {
 describe('feeds through the node the person named', () => {
   it('posts the manifest to their node under their batch, and signs updates with the browser\'s key for the same feed', async () => {
     const k = kit({ vault: sealed() })
+    await uploadedBefore(k, TARGET, 'ee'.repeat(32))
     k.chosen = 'own'
     const feed = await k.publisher.feedCreate(call(), 'site')
     expect(k.ownNode.manifests).toEqual([{ owner: feed.owner, topic: feed.topic, batchId: BATCH }])
@@ -226,6 +227,7 @@ describe('feeds through the node the person named', () => {
 
   it('is the same feed from either node: the owner and topic are the browser\'s key and the label, not the node\'s', async () => {
     const k = kit({ vault: sealed() })
+    await uploadedBefore(k, TARGET, 'ee'.repeat(32))
     const throughBuiltin = await k.publisher.feedCreate(call(), 'site')
     k.chosen = 'own'
     const throughOwn = await k.publisher.feedCreate(call(), 'site')
@@ -251,6 +253,7 @@ describe('feeds through the node the person named', () => {
 
   it('tells the person to give a token when their node refuses an update, and keeps the feed\'s index where it was', async () => {
     const k = kit({ vault: sealed() })
+    await uploadedBefore(k, TARGET, 'ee'.repeat(32))
     k.chosen = 'own'
     await k.publisher.feedCreate(call(), 'site')
     k.ownNode.updateAnswer = async () => ({ ok: false, because: 'unauthorized' })
@@ -269,6 +272,7 @@ describe('feeds through the node the person named', () => {
 describe('what the report and the log keep of their node', () => {
   it('holds counts and fixed words only: no address, token, reference, content id or batch', async () => {
     const k = kit({ vault: sealed() })
+    await uploadedBefore(k, TARGET)
     k.chosen = 'own'
     const feed = await k.publisher.feedCreate(call(), 'private-label')
     await k.publisher.feedUpdate(call(), 'private-label', TARGET)
