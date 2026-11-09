@@ -7,6 +7,7 @@
 // Values convert as the standard's provider does, in reverse: a quantity of a request that the standard types as an integer (gas, nonce)
 // becomes a number and data becomes bytes, and an answer's integers and bytes become quantities and hexadecimal.
 
+import { MAX_CHAIN_BODY_CHARS, MAX_CHAIN_DATA_BYTES, MAX_CHAIN_FILTER_ADDRESSES, MAX_CHAIN_FILTER_TOPICS } from '../local-node/chain-limits.js'
 import { CHAIN_FAILURES } from '../local-node/protocol.js'
 import type { ChainFailure, ChainResult } from '../local-node/protocol.js'
 
@@ -101,6 +102,7 @@ function integerOf (value: unknown, what: string): number {
 
 function bytesOf (value: unknown, what: string): Uint8Array {
   if (typeof value !== 'string' || !HEX.test(value)) return bad(`${what} must be hexadecimal data`)
+  if (value.length > 2 + 2 * MAX_CHAIN_DATA_BYTES) return bad(`${what} must be at most ${String(MAX_CHAIN_DATA_BYTES)} bytes`)
   return Uint8Array.from(Buffer.from(value.slice(2), 'hex'))
 }
 
@@ -134,9 +136,11 @@ function filterOf (value: unknown): Record<string, unknown> {
     toBlock: value['toBlock'] === undefined ? 'latest' : text(value['toBlock'], 'toBlock')
   }
   const { address, topics } = value
+  if (Array.isArray(address) && address.length > MAX_CHAIN_FILTER_ADDRESSES) return bad(`the filter must name at most ${String(MAX_CHAIN_FILTER_ADDRESSES)} addresses`)
   if (address !== undefined && address !== null) filter['address'] = typeof address === 'string' ? [address] : Array.isArray(address) ? address.map((one) => text(one, 'an address')) : bad('the address must be a string or a list')
   if (topics !== undefined && topics !== null) {
     if (!Array.isArray(topics)) return bad('the topics must be a list')
+    if (topics.length > MAX_CHAIN_FILTER_TOPICS) return bad(`the filter must have at most ${String(MAX_CHAIN_FILTER_TOPICS)} topics`)
     filter['topics'] = topics.map((topic) => topic === null ? null : typeof topic === 'string' ? topic : bad('a topic that is a list is not served'))
   }
   return filter
@@ -260,6 +264,8 @@ export function requestedMethod (body: string): string | undefined {
  * `call` is asked once per request, and `eth_sendRawTransaction` is never asked twice.
  */
 export async function answerRpc (body: string, call: ChainCall): Promise<string> {
+  // Before it is read: a request this long holds a datum the standard would refuse, and the call made of it would be as large.
+  if (body.length > MAX_CHAIN_BODY_CHARS) return refuse(null, FAILURE_CODES.invalid, FAILURE_WORDS.invalid)
   let request: unknown
   try {
     request = JSON.parse(body)
