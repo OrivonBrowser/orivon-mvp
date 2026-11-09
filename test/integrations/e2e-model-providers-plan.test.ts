@@ -4,7 +4,7 @@
 //
 // What it proves: the code of the sign-in is taken from the tab before it is requested, so the port the redirect names is never connected to; the plan is asked
 // with the access token the service issued, renewed once when it had run out, and with none of the fields the route rejects, nothing stored and the instructions
-// not sent as a `system` item, and the output limit a request names kept on the stream; a spent plan is paused, before the first item and after it, and the call walks on without spending a per-request balance; a spent
+// not sent as a `system` item, and the output limit a request names kept on the stream; the id a caller gives its conversation reaches the route only as a key of that caller; a spent plan is paused, before the first item and after it, and the call walks on without spending a per-request balance; a spent
 // refresh token is "needs sign-in" until the person signs in again as the same client; removing the connection revokes the refresh token before it is deleted.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-model-providers-plan.test.ts
@@ -140,6 +140,20 @@ it('[app:model-plan-answers-through-the-responses-route] the plan answers an int
   expect(cut.final, 'the route sent "Hello" and ", ": 7 bytes, and a token can be one byte').toMatchObject({ stopReason: 'length', usage: { outputTokens: 7 } })
   expect(plan.responses.seen[0]!.body, 'max_output_tokens is not sent').not.toHaveProperty('max_output_tokens')
   expect((await calls()).at(-1)).toMatchObject({ provider: connection.id, outcome: 'length', outputTokens: 7 })
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:model-conversation-id-reaches-a-service-as-a-key-of-its-caller] the id a caller gives its conversation is never sent to a service as written: the route is sent one opaque key for it, the same on every call of the conversation and another for another conversation', async () => {
+  plan.responses.seen.length = 0
+  const first = await run.chat(asker, 'script:plain', { conversationId: 'talk-of-the-asker' })
+  const again = await run.chat(asker, 'script:plain', { conversationId: 'talk-of-the-asker' })
+  const other = await run.chat(asker, 'script:plain', { conversationId: 'another-talk' })
+  for (const answer of [first, again, other]) expect(answer.error).toBeNull()
+  const keys = plan.responses.seen.map((seen) => seen.body['prompt_cache_key'])
+  expect(keys).toHaveLength(3)
+  expect(keys[0]).toMatch(/^[A-Za-z0-9_-]{43}$/)
+  expect(keys[1], 'one caller and one conversation make one key').toBe(keys[0])
+  expect(keys[2]).not.toBe(keys[0])
+  expect(JSON.stringify(plan.responses.seen), 'neither the id nor the caller is on the wire').not.toMatch(/talk-of-the-asker|another-talk|scripted-model/)
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:model-plan-usage-limit-pauses-new-requests] a spent plan is marked "usage limit", asks nothing more until the person tries again, and the call walks on without spending a per-request balance, both before the first item and when the limit arrives in the stream', async () => {
