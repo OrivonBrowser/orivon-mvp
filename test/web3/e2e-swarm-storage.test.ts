@@ -18,7 +18,7 @@ import { afterAll, expect, it } from 'vitest'
 import { bzzWords, xdaiWords } from '../../src/protocols/swarm-node/storage-plan.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, launchElectron } from '../support/launch-electron.mjs'
-import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, clickAddressBarRetrying, waitForAddressBarStable } from '../support/e2e-helpers.js'
@@ -134,6 +134,55 @@ it('[app:swarm-node-pays-only-for-a-purchase-the-person-confirmed] shows the wal
         block.broadcasts.refused['other-contract'] === 1 && block.broadcasts.refused['wrong-sender'] === 1, JSON.stringify(block.broadcasts))
       check('the report counts the purchases by how they ended, and the batch in fixed words', block.storage.purchases['bought'] === 1 && block.storage.purchases['declined'] === 1 && block.storage.batch === 'usable', JSON.stringify(block.storage))
       check('the report holds no address, no amount and no batch', !text.includes(NODE_ADDRESS.slice(2)) && !text.includes(perChunk(DAYS).toString()) && !text.includes(plan.toString()) && !text.includes('abababab'))
+      check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+    })
+  } finally {
+    await closeElectron(app)
+    await fixtures.close()
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:swarm-node-refuses-a-price-that-does-not-add-up] refuses a quote whose price is not what its depth and amount per chunk come to, or whose depth or days are not the ones asked, before the person is asked and before anything is paid', async () => {
+  const fixtures: StorageFixtures = await startFixtures()
+  const { app, chrome } = await launchStorageShell(fixtures)
+  try {
+    await stubNativeDialogs(app)
+    await runPhase('a steered quote', async (check) => {
+      const plan = planCost(DAYS, DEPTH)
+      fixtures.wallet.xdai = 10n ** 17n
+      fixtures.wallet.xbzz = 10n ** 16n
+      const settings = await openStorage(app, chrome)
+      await settings.getByRole('button', { name: 'Check the balance' }).click()
+      check('a funded wallet shows its balance', await waitFor(async () => (await words(settings, '.storage-balance')) === '0.1 xDAI for fees, and 1 xBZZ for storage'), await words(settings, '.storage-balance'))
+      await settings.click('#storage-quote')
+      await ended(settings)
+      check('an honest quote is shown and Buy is offered', await waitFor(async () => await settings.locator('#storage-buy').isEnabled()) && (await words(settings, '#storage-quote-words')).includes(`costs ${bzzWords(plan)}`))
+
+      // The node now steers: a small price for a deep batch, a deeper batch than the size chosen, and more days than asked.
+      const steered: Array<[string, (quote: Record<string, unknown>) => Record<string, unknown>]> = [
+        ['a price below what the amount per chunk comes to', (quote) => ({ ...quote, planCostPlur: '1' })],
+        ['a price above what the amount per chunk comes to', (quote) => ({ ...quote, planCostPlur: (plan + 1n).toString() })],
+        ['a deeper batch than the size chosen', (quote) => ({ ...quote, depth: DEPTH + 4, planCostPlur: (BigInt(quote['amountPerChunk'] as string) << BigInt(DEPTH + 4)).toString() })],
+        ['more days than asked', (quote) => ({ ...quote, days: DAYS + 1 })]
+      ]
+      let refused = 0
+      for (const [what, reshape] of steered) {
+        fixtures.reshapeQuote = reshape
+        await settings.click('#storage-buy')
+        const problem = await waitFor(async () => (await words(settings, '.problem[role="status"]')).includes('does not add up'), 30_000)
+        await ended(settings)
+        refused += problem ? 1 : 0
+        check(`${what} is refused in words that say the price does not add up`, problem, await words(settings, '.problem[role="status"]'))
+        check(`${what} raised no question`, await questionGone(app))
+      }
+      check('every steered quote was refused', refused === steered.length)
+      check('nothing was sent to buy', !fixtures.requests.some((request) => request.startsWith('POST')), fixtures.requests.join('; '))
+      const during = await broadcast(app, await transactions.approval(plan, 1))
+      check('the gate stayed shut: a transaction the node sends is refused', during.failure === 'denied', JSON.stringify(during))
+
+      const { block, text } = await swarmNodeInReport(app, chrome, 'A steered quote')
+      check('the report counts the refused quotes and no purchase', block.storage.purchases['quote-refused'] === steered.length && (block.storage.purchases['bought'] ?? 0) === 0, JSON.stringify(block.storage))
+      check('the report holds no address and no amount', !text.includes(NODE_ADDRESS.slice(2)) && !text.includes(plan.toString()) && !text.includes(perChunk(DAYS).toString()))
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
     })
   } finally {

@@ -1,7 +1,7 @@
 // Visual QA of publishing a site to Swarm, in light and in dark, audited, compared with a machine-local pixel baseline and written to
 // qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The states: the sheet that asks for the person's yes, over the site's
-// page; the upload under way in Settings, Swarm storage; the same upload waiting for the network's credit; the same upload done; and the notice
-// that says there is no storage to publish with. The Swarm node is a stand-in of the suite and the site's address is a port that changes with
+// page; the upload under way in Settings, Swarm storage; the same upload waiting for the network's credit; the same upload done; the sheet that
+// asks before a feed is pointed at a reference the site did not upload here; and the notice that says there is no storage to publish with. The Swarm node is a stand-in of the suite and the site's address is a port that changes with
 // every run, so the places it is drawn are left out of the comparison.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
@@ -124,6 +124,26 @@ for (const scheme of SCHEMES) {
           action: 'Released the stand-in node\'s answer; the upload ended well.',
           ignore: [await where()]
         })
+
+        // A feed pointed at a reference this site did not upload from this computer: the sheet that asks first, over the site's page.
+        await chrome.locator(`.tab[data-id="${siteTab}"]`).click()
+        const made = await runCode(site, view, 'SWARM_0_2', [{ fn: 'feedCreate', args: ['my-site'] }])
+        check('the feed was made', made.steps[0]?.ok === true)
+        const pointing = runCode(site, view, 'SWARM_0_2', [{ fn: 'feedUpdate', args: ['my-site', 'cd'.repeat(32)] }])
+        const target = await waitQuestion(app)
+        await target.waitForSelector('.q:not(.arming)')
+        const asked = await readQuestion(target)
+        check('the sheet asks about a reference not uploaded here and offers Not now or Point the feed', asked.title === 'Point this feed at something not uploaded here?' && asked.buttons.join('|') === 'Not now|Point the feed' && asked.facts.length === 3, JSON.stringify(asked))
+        const targetFit = await panelFits(target)
+        check('the card sits inside its view', targetFit.fits, targetFit.detail)
+        await state(check, app, `swarm-publish-feed-target-${scheme}`, {
+          expected: 'The site\'s page behind and a question panel under the address pill at the top left. Its heading reads "Point this feed at something not uploaded here?", with the site\'s own address as the origin line above it (left out of the comparison); under it, in the warning colour, the sentence that the site wants its Swarm feed, the lasting address it publishes under, to show a reference it did not upload from this computer; three fact lines: "Point the feed of 0x" with the owner\'s short address "at cdcdcdcd...cdcd on Swarm", "Not uploaded from this computer, so not checked before publishing" and "Whoever opens the feed\'s address would see what it holds"; two buttons, "Not now" with the focus ring and "Point the feed" in the primary colour. Nothing is cut off.',
+          action: 'The site made a feed and asked to point it at a reference it never uploaded; the sheet\'s guard has run out.',
+          pointer: 'keep',
+          ignore: [SITE_ADDRESS, await rectIn(app, target, '.q-origin', 'overlay=question')]
+        })
+        await answerQuestion(app, 'Not now')
+        check('Not now sent nothing to the feed', (await pointing).steps[0]?.ok === false && world.node.posts('/soc').length === 0)
 
         // No storage: the notice says where to buy it.
         world.node.batches = []
