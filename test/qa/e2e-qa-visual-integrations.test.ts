@@ -33,7 +33,7 @@ import { missingProviderQuestion } from '../../src/main/consent/missing-provider
 import { linkPickerQuestion } from '../../src/main/shell/link-picker-question.js'
 import type { ElectronApplication, Locator } from 'playwright'
 import type { Integration } from '../../src/contracts/index.js'
-import { ALL_BUILT_INS, MINE, CODE, FEEDS, builtIn, describeBuiltIns, installedRow, namesUnder, openIntegrations, redraw, seedInstalled, scrollSidebarTo, servedNamesUnder, turnOff } from '../support/integrations-page-support.js'
+import { ALL_BUILT_INS, MINE, CODE, FEEDS, builtIn, describeBuiltIns, installedRow, namesUnder, openIntegrations, redraw, rowFacts, rowNamed, seedInstalled, scrollSidebarTo, servedNamesUnder, turnOff } from '../support/integrations-page-support.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { serializeBuiltInChoices } from '../../src/main/integrations/entry-codec.js'
@@ -63,8 +63,6 @@ afterAll(async () => {
   await server.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
-
-const row = (page: Page, name: string) => page.locator('.irow', { hasText: name })
 
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
   await prepareWindow(app)
@@ -362,8 +360,8 @@ for (const scheme of SCHEMES) {
       await runPhase('visual state of the network nodes on the Integrations page', async (check) => {
         await describeBuiltIns(app, ALL_BUILT_INS)
         const page = await openIntegrations(app, chrome, '/type/network-node')
-        await row(page, 'Beta feed').locator('.switch').click()
-        check('the second row reads Off', await waitFor(async () => (await row(page, 'Beta feed').locator('.row-health').textContent()) === 'Off'))
+        await rowNamed(page, 'Beta feed').locator('.switch').click()
+        check('the second row reads Off', await waitFor(async () => (await rowNamed(page, 'Beta feed').locator('.row-health').textContent()) === 'Off'))
         check('the four rows are in order under the code', (await namesUnder(page, FEEDS)).join() === 'Alpha feed,Beta feed,Gamma feed,My feed', (await namesUnder(page, FEEDS)).join())
         check('the browser\'s Chainlink prices ends the list as a row that serves the code', (await servedNamesUnder(page, FEEDS)).join() === 'Chainlink prices', (await servedNamesUnder(page, FEEDS)).join())
         // The browser ships rows of its own above these, so the list is scrolled to the group the state is about.
@@ -388,7 +386,7 @@ for (const scheme of SCHEMES) {
         const page = await openIntegrations(app, chrome, '/type/network-node')
         await turnOff(app, { 'https://site.example#mine': 'It sent addresses away.', 'builtin:beta-feed': 'Its provider was compromised.' })
         await redraw(page)
-        check('the installed row reads why Orivon turned it off', (await row(page, 'My feed').locator('.row-health').textContent()) === 'Turned off by Orivon: It sent addresses away.')
+        check('the installed row reads why Orivon turned it off', (await rowNamed(page, 'My feed').locator('.row-health').textContent()) === 'Turned off by Orivon: It sent addresses away.')
         check('only the two rows Orivon left on have a switch', (await page.locator('.irow', { hasText: /feed/ }).locator('.switch').count()) === 2)
         check('only the installed row has a Remove', (await page.getByRole('button', { name: /^Remove/ }).count()) === 1)
         await page.locator('h3.group-head', { hasText: FEEDS }).evaluate((heading) => { heading.scrollIntoView({ block: 'start' }); document.querySelector('.content')?.scrollBy(0, -96) })
@@ -415,24 +413,13 @@ for (const scheme of SCHEMES) {
       await runPhase('visual state of the link schemes on the Integrations page', async (check) => {
         await describeBuiltIns(app, [builtIn('Torrents in Orivon', 'link-scheme', 'magnet')])
         const page = await openIntegrations(app, chrome, '/type/link-scheme')
-        await row(page, 'Seedbox').getByRole('button', { name: 'Make Seedbox the default' }).click()
-        check('Seedbox reads Default', await waitFor(async () => (await row(page, 'Seedbox').locator('.default-badge').count()) === 1))
-        check('Relay client, the only app for its scheme, reads Default from the start', await row(page, 'Relay client').locator('.default-badge').count() === 1)
+        await rowNamed(page, 'Seedbox').getByRole('button', { name: 'Make Seedbox the default' }).click()
+        check('Seedbox reads Default', await waitFor(async () => (await rowNamed(page, 'Seedbox').locator('.default-badge').count()) === 1))
+        check('Relay client, the only app for its scheme, reads Default from the start', await rowNamed(page, 'Relay client').locator('.default-badge').count() === 1)
         await page.mouse.move(1230, 420)
         check('each group offers its way back: the built-in, and asking each time', (await page.locator('.back-to').allTextContents()).join('|') === 'Back to built-in|Ask each time', (await page.locator('.back-to').allTextContents()).join('|'))
-        // The rows of the bitcoin group stand under the window's foot, so the page is asked what they say.
-        const bitcoin = await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: 'bitcoin: links' }) }).locator('.irow').evaluateAll((items) => items.map((item) => ({
-          name: item.querySelector('.row-name')?.textContent ?? '',
-          origin: item.querySelector('.row-origin')?.textContent ?? '',
-          health: item.querySelector('.row-health')?.textContent ?? '',
-          badge: item.querySelectorAll('.default-badge').length,
-          makeDefault: [...item.querySelectorAll('button')].some((button) => button.textContent === 'Make default'),
-          orivonMark: item.querySelectorAll('img.row-tile.service-mark').length
-        })))
-        check('the bitcoin group reads the payment sheet as the Default one and "Ask each time" with Make default, each with the Orivon mark', JSON.stringify(bitcoin) === JSON.stringify([
-          { name: 'Orivon payment sheet (built in)', origin: 'Built in', health: 'Working', badge: 1, makeDefault: false, orivonMark: 1 },
-          { name: 'Ask each time', origin: 'Built in', health: 'Not the one in use', badge: 0, makeDefault: true, orivonMark: 1 }
-        ]), JSON.stringify(bitcoin))
+        const bitcoin = JSON.stringify(await rowFacts(page, 'bitcoin: links'))
+        check('the bitcoin group, which stands under the window, reads the payment sheet as the Default one and "Ask each time" with Make default, each with the Orivon mark', bitcoin === JSON.stringify([{ name: 'Orivon payment sheet (built in)', origin: 'Built in', health: 'Working', badge: 1, makeDefault: false, orivonMark: 1 }, { name: 'Ask each time', origin: 'Built in', health: 'Not the one in use', badge: 0, makeDefault: true, orivonMark: 1 }]), bitcoin)
         await state(check, app, `integrations-link-schemes-${scheme}`, {
           expected: 'orivon://settings/integrations/type/link-scheme is open on "Link schemes". In the Settings sidebar the one line "Integrations" (a network glyph) is highlighted at the foot of the list with a small orange dot at its right end, and no line is nested under it. The pane shows the page\'s heading "Integrations" with its grey line and the button "Add from a site..." at the right, under them a small link "Integrations" in the accent colour with a chevron pointing left before it, then the title "Link schemes" and the sentence "Links such as mailto: and magnet: open in the one you choose here, or the browser asks each time." Groups, each under a small heading. "magnet: links" holds three rows: "Seedbox" (small grey "site.example", status "Working") with a green "Default" badge where a button would be, then "Torrents in Orivon" and "Ask each time" (small grey "Built in", status "Not the one in use" with a grey dot), each with a small outlined button "Make default"; no row is lit as if the pointer were on it; each row ends with a round "more" button. Under that group a small link "Back to built-in". "nostr: links" holds "Relay client" ("relay.example", "Working") with the green "Default" badge, then "Ask each time" with "Make default", and under it a small link "Ask each time". A third group, "bitcoin: links", has only its small heading at the foot of the window, with the top edge of its first row, "Orivon payment sheet (built in)" ("Built in", "Working", the green "Default" badge), showing under it; that row and the "Ask each time" row with "Make default" after it are below the window, so the page is read for them: the payment sheet row says "Built in", "Working", wears the green "Default" badge and the round blue Orivon mark, and the "Ask each time" row has "Make default" and the same mark. There is no grip and no number on the rows (the choice is one, not an order) and no switch. The rows of "Ask each time" carry the round blue Orivon mark where the other rows have a coloured letter tile (the payment sheet row\'s mark is below the window and is read from the page). Nothing overlaps and nothing is cut except by the window edge.',
           action: 'Described one built-in for the magnet scheme, started with an installed integration for magnet and one for nostr, opened the Link schemes list and pressed Make default on the one for magnet.'
