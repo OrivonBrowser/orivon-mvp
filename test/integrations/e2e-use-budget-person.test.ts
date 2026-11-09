@@ -8,7 +8,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { answerQuestion, noNativeDialogs, readAmounts, readQuestion, stubNativeDialogs, typeAmount, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, noNativeDialogs, pressLabelled, questionGone, readAmounts, readQuestion, stubNativeDialogs, typeAmount, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { openWeb3site } from '../support/web3sites-support.js'
@@ -48,7 +48,20 @@ it('[app:use-budget-asked-in-question] the question for a metered group says the
 
   expect(await typeAmount(panel, rows[0]?.id ?? '', '5,000,000,000'), 'a number over the ceiling is put back to it').toBe('1,000,000,000')
   expect(await typeAmount(panel, rows[0]?.id ?? '', '0'), 'and one under the floor to the floor').toBe('1')
+  expect(await typeAmount(panel, rows[0]?.id ?? '', '50.000'), 'a dot that groups thousands is read as thousands, as the comma is').toBe('50,000')
+
+  const box = panel.locator('.q-amount-input')
+  const allow = panel.locator('.q .btn-row .btn', { hasText: 'Allow on this site' })
+  expect(await typeAmount(panel, rows[0]?.id ?? '', 'lots'), 'text that is no number stays as typed, and is not put back to the default').toBe('lots')
+  expect(await box.getAttribute('aria-invalid')).toBe('true')
+  expect(await panel.locator('.q-amount-problem').textContent(), 'the box says what it wants').toBe('Enter a whole number from 1 to 1,000,000,000.')
+  expect(await allow.getAttribute('aria-disabled'), 'the button that grants says it waits, and why').toBe('true')
+  expect(await allow.getAttribute('title')).toBe('Enter a whole number from 1 to 1,000,000,000.')
+  await pressLabelled(panel, 'Allow on this site')
+  expect(await questionGone(run.app), 'a press on it grants nothing: the question is still there').toBe(false)
+  expect(await box.inputValue(), 'with the text as it was typed').toBe('lots')
   expect(await typeAmount(panel, rows[0]?.id ?? '', '100'), 'the person lowers it').toBe('100')
+  expect(await allow.getAttribute('aria-disabled'), 'and the button is ready again').toBeNull()
   await answerQuestion(run.app, 'Allow on this site')
   expect(await asked.outcome).toMatchObject({ handles: [{ code: METER_CODE }] })
 
