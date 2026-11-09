@@ -3,6 +3,7 @@
 // which is cut to plain text first. Pure over the `fetch` it is given.
 
 import { canonicalCid } from '../../protocols/ipfs/names.js'
+import { HostedRefused } from '../route/hosted-road.js'
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
@@ -17,7 +18,7 @@ const DEFAULT_TIMEOUT_MS = 15_000
 const STATUSES = ['queued', 'pinning', 'pinned', 'failed'] as const
 export type PinStatusName = typeof STATUSES[number]
 
-export type FailureKind = 'token' | 'funds' | 'refused' | 'rate' | 'server' | 'network' | 'timeout' | 'shape' | 'redirect'
+export type FailureKind = 'token' | 'funds' | 'refused' | 'rate' | 'server' | 'network' | 'timeout' | 'shape' | 'redirect' | 'local-address'
 export interface WireFailure {
   readonly kind: FailureKind
   readonly words: string
@@ -60,7 +61,8 @@ export const FAILURE_WORDS: Readonly<Record<FailureKind, string>> = {
   network: 'the service could not be reached',
   timeout: 'the service did not answer in time',
   shape: 'this is not how a pinning service answers',
-  redirect: 'the service answered with a redirect, which is not followed'
+  redirect: 'the service answered with a redirect, which is not followed',
+  'local-address': 'the road to the service leads to this computer or a local network, or could not be told, so it was not used'
 }
 
 const failure = (kind: FailureKind, extra = ''): { readonly ok: false, readonly failure: WireFailure } => ({ ok: false, failure: { kind, words: extra === '' ? FAILURE_WORDS[kind] : `${FAILURE_WORDS[kind]} (${extra})` } })
@@ -135,6 +137,7 @@ export function createPinWire (options: PinWireOptions): PinWire {
       response = await options.fetch(`${base}${path}`, { method, headers, redirect: 'error', signal: stop, ...(body !== undefined && { body: JSON.stringify(body) }) })
     } catch (error) {
       if (stop.aborted) return failure('timeout')
+      if (error instanceof HostedRefused && error.reason !== 'unresolved') return failure('local-address')
       return /redirect/iu.test(error instanceof Error ? error.message : '') ? failure('redirect') : failure('network')
     }
     try {

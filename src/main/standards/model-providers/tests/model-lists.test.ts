@@ -2,6 +2,7 @@
 // (invented ids and figures in the documented fields), the limits taken from the service, then the catalogue, then the stated default, and the
 // failure kind a refused list is read as.
 import { describe, expect, it } from 'vitest'
+import { HostedRefused } from '../../../route/hosted-road.js'
 import { guardedFetch } from '../guarded-fetch.js'
 import type { Fetch } from '../guarded-fetch.js'
 import { DEFAULT_LIMITS, LIST_MAX_BYTES, SHOW_MAX_BYTES, listModels } from '../model-lists.js'
@@ -218,6 +219,18 @@ describe('a list that fails', () => {
   it('says a server that is not there is not there', async () => {
     const down: Fetch = async () => { throw new Error('connect ECONNREFUSED 127.0.0.1:11434') }
     expect(await list('ollama', 'http://127.0.0.1:11434/v1', down, { key: undefined })).toEqual({ ok: false, failure: 'connection' })
+  })
+
+  it('says a road that refused the request for where its server is is that, and not a server that is not there', async () => {
+    for (const reason of ['inside', 'connected-inside', 'unobserved', 'proxy'] as const) {
+      const refused: Fetch = async () => { throw new HostedRefused(reason) }
+      expect(await list('openai', 'https://api.openai.com/v1', refused), reason).toEqual({ ok: false, failure: 'local-address' })
+    }
+  })
+
+  it('says a name that could not be looked up is a server that could not be reached', async () => {
+    const unresolved: Fetch = async () => { throw new HostedRefused('unresolved') }
+    expect(await list('openai', 'https://api.openai.com/v1', unresolved)).toEqual({ ok: false, failure: 'connection' })
   })
 
   it('refuses an answer that is not a list, and a list with nothing that answers a conversation', async () => {

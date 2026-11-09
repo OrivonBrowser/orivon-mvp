@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ConnectedInside, connectionChecked, createConnectLedger, ProxyInside } from '../connection-watch.js'
+import { ConnectedInside, connectionChecked, createConnectLedger, ProxyInside, ReachRefused } from '../connection-watch.js'
 import type { ReadRoad } from '../proxy-road.js'
 
 const URL_A = 'https://pages.example/article'
@@ -203,5 +203,62 @@ describe('a send whose responses are judged by where they came from', () => {
     const checked = connectionChecked(async () => { throw new Error('connection reset') }, { ledger, road: async () => 'server' })
     await expect(checked(URL_A)).rejects.toThrow('connection reset')
     expect(ledger.watching(URL_A)).toBe(false)
+  })
+})
+
+describe('a send whose name is looked up before the request is made', () => {
+  const reply = (): Response => new Response('the page', { status: 200 })
+
+  function setup (refusal: 'inside' | 'unresolved' | undefined, road: ReadRoad = 'server') {
+    const ledger = createConnectLedger({ waitMs: 15 })
+    const send = vi.fn(async (url: string) => { ledger.reached(url, PUBLIC); return reply() })
+    const reach = vi.fn(async () => refusal)
+    return { send, reach, ledger, checked: connectionChecked(send, { ledger, road: async () => road, reach }) }
+  }
+
+  it('sends nothing and raises the refusal when the lookup says the name leads inside, and watches nothing', async () => {
+    for (const refusal of ['inside', 'unresolved'] as const) {
+      const { checked, send, reach, ledger } = setup(refusal)
+      const failure = await checked(URL_A).catch((error: unknown) => error)
+      expect(failure, refusal).toBeInstanceOf(ReachRefused)
+      expect(failure).toMatchObject({ name: 'ReachRefused', outcome: refusal })
+      expect(reach).toHaveBeenCalledWith(URL_A)
+      expect(send, 'not a request').not.toHaveBeenCalled()
+      expect(ledger.watching(URL_A)).toBe(false)
+    }
+  })
+
+  it('sends the request when the lookup finds nothing wrong, and still judges where it connected', async () => {
+    const { checked, send } = setup(undefined)
+    expect((await checked(URL_A)).status).toBe(200)
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('looks the name up only for a request that leaves by the server\'s own road: a proxy or a tunnel resolves the name elsewhere', async () => {
+    for (const road of ['proxied', 'unjudged'] as const) {
+      const { checked, reach } = setup('inside', road)
+      expect((await checked(URL_A)).status, road).toBe(200)
+      expect(reach, road).not.toHaveBeenCalled()
+    }
+    const inside = setup('inside', 'inside-proxy')
+    await expect(inside.checked(URL_A)).rejects.toBeInstanceOf(ProxyInside)
+    expect(inside.reach, 'a proxy inside is refused before the name is looked up').not.toHaveBeenCalled()
+  })
+
+  it('stops waiting for the lookup when the asker leaves, and sends nothing', async () => {
+    const ledger = createConnectLedger()
+    const send = vi.fn(async () => reply())
+    const checked = connectionChecked(send, { ledger, road: async () => 'server', reach: async () => await new Promise<never>(() => undefined) })
+    const leaving = new AbortController()
+    const pending = checked(URL_A, { signal: leaving.signal }).catch((error: unknown) => error)
+    leaving.abort(new Error('left'))
+    expect(await pending).toMatchObject({ message: 'left' })
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('looks nothing up for a send that was given no lookup, as the page reader and the Swarm node do', async () => {
+    const ledger = createConnectLedger({ waitMs: 15 })
+    const send = vi.fn(async (url: string) => { ledger.reached(url, PUBLIC); return reply() })
+    expect((await connectionChecked(send, { ledger, road: async () => 'server' })(URL_A)).status).toBe(200)
   })
 })
