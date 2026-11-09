@@ -33,6 +33,7 @@ no more network than the page has.
 | `panel-model.ts`, `panel.ts` | The panel's state, the card of a task, the Files view with its checkpoints and the question before a restore, the controls, and their DOM |
 | `pages.ts` | The two documents and the stylesheet |
 | `export-result.ts` | How a save as a folder ended, as the panel's bridge to the browser reports it, and the words the person is told |
+| `last-task.ts` | The most recent task in the form a person may put in a bug report (what they asked, the answer, how it ended, each step as tokens and calls by code, function and outcome), cut to `MAX_INCLUDED_TASK_BYTES`, and the cookies the hidden page leaves it in and the browser reads it from |
 | `usage-cookie.ts` | The name of the cookie in which the hidden page leaves its counts for a bug report (conversations, tasks, workspace, builds, calls of codes), and how they are written and read |
 
 **Tied to Electron?** No. Every file is plain TypeScript for a Chromium page and runs under plain vitest (the store over
@@ -119,3 +120,10 @@ nothing outside it.
 **A restore is a step of the task and a note to the model.** The person's Restore pauses a running task, puts the files back, and is
 recorded as a step of the task, shown as the person's own act. The model is told at its next step that the files may have changed,
 so it lists and reads again before it relies on what it remembers.
+
+**What a bug report may hold of a task is the person's choice, and the browser never reads a conversation.** The counts in the usage cookie are what a report
+states by default. The last task (`last-task.ts`) is written to two more cookies of the same session after each change, and read by the browser only when the
+person ticks the box for it on `orivon://report`, where the form shows it in full, quoted line by line under two marks, before anything is sent. It holds the
+words of the task's first message and answer, which the person is already looking at in the panel, and the steps as code, function and outcome: never the words
+the agent wrote between steps nor what a tool answered. A task stays readable only in the session the agent keeps it in, so "Delete its data" removes it with
+the conversations; an installed agent's conversation lives in that agent's session and is never read.

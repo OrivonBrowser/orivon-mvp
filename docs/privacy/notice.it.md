@@ -162,7 +162,7 @@ casella per ogni parte che puoi lasciare fuori.
 |---|---|
 | `schema` | La versione della struttura del messaggio, un numero |
 | `reportId` | Un identificativo casuale creato con la segnalazione, mostrato nell'anteprima del modulo e di nuovo dopo l'invio perché tu possa citarla. Non è collegato all'ID di installazione della telemetria né ad altro sul tuo computer |
-| `description` | Ciò che hai scritto sul problema |
+| `description` | Ciò che hai scritto sul problema. Se spunti **L'ultima attività dell'agente IA** (mai spuntata all'apertura del modulo, e offerta solo quando l'agente incluso in Orivon ha svolto un'attività), contiene anche, dopo le tue parole e tra due righe di segno (`--- AI agent task, included by you ---` e `--- end of the AI agent task ---`), ciò che hai chiesto all'agente nella sua ultima attività, ciò che ha risposto e ciascun passo come token usati e chiamate fatte (il codice, la funzione e come è finita ognuna), al massimo 4 KB. Non contiene mai ciò che ha risposto uno strumento né le parole scritte dall'agente tra i passi. Il modulo la mostra per intero prima di inviare qualsiasi cosa. Un agente IA che hai installato tiene la sua conversazione nella sua sessione, e Orivon non la legge mai |
 | `contact` | Come raggiungerti, se l'hai scritto: un indirizzo email, o un nome su GitHub o Matrix. Vuoto se non l'hai scritto |
 | `version` | La versione di Orivon Browser |
 | `crash.kind` | Quando la segnalazione riguarda un problema registrato da Orivon: se Orivon stesso ha incontrato un errore, se una pagina o un'altra parte di Orivon si è fermata, o se Orivon si è chiuso in modo inatteso. L'intera parte `crash` è vuota quando non scegli un problema registrato |

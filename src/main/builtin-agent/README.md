@@ -53,3 +53,7 @@ pinned them, and `agentStateOf` does not require one of the built-in agent for t
 **Facts reach main through a cookie because main cannot run code in a sealed host.** The hidden page writes its counts (conversations
 and bytes, then tasks by how they ended with their steps and tokens, then the workspace's files, bytes, checkpoints, restores and each tool's calls by outcome, then the builds by how each ended and the sites by template, then the calls of each code by outcome and the plans by outcome; never content, an argument, a result or a path) into a cookie of its own session after each change; `readUsageCookie` reads it only when the session already exists, so
 asking never creates a partition on disk.
+
+**The last task is read from cookies too, and only for a person who asked.** `readLastTask` in `facts-seam.ts` reads the two cookies in which the hidden page leaves
+its most recent task (`../../builtin-agent/last-task.ts`) and parses them as untrusted text. It runs when the person ticks the AI agent's task on the report form, never
+when the form opens or a report is built without the box; the counts of `facts.ts` need no word of a task.

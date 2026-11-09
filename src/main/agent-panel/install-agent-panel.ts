@@ -2,14 +2,14 @@
 // agent's panel over the registry, the host pool and the standards' router. Without them there is nothing to start.
 import { app } from 'electron'
 import { agentFloors } from '../agent-floor/seat.js'
-import { setAgentReader, setAgentRefresh } from '../diagnostics/agent-hook.js'
+import { setAgentReader, setAgentRefresh, setAgentTaskReader } from '../diagnostics/agent-hook.js'
 import { agentModelCallsOf } from '../diagnostics/model-hook.js'
 import { closePanelsOf } from '../integration-host/panel-view.js'
 import { agentSwitchChanged, seatAgentSwitch } from '../integrations/agent-switch.js'
 import type { ShellInstaller } from '../shell/shell-installers.js'
 import { embeddedBundle } from '../builtin-agent/embedded.js'
 import { createBuiltInFacts } from '../builtin-agent/facts.js'
-import { readUsageCookie } from '../builtin-agent/facts-seam.js'
+import { readLastTask, readUsageCookie } from '../builtin-agent/facts-seam.js'
 import { seatDataDeleted } from '../builtin-agent/delete-data.js'
 import { builtInGrants } from '../builtin-agent/grant-seam.js'
 import { createAgentPanel } from './agent-panel.js'
@@ -56,6 +56,7 @@ export const installAgentPanel: ShellInstaller = {
     })
     const builtIn = createBuiltInFacts({ bundle: embeddedBundle, usageCookie: async () => await readUsageCookie(app.getPath('userData')), exports: folders.counts })
     setAgentRefresh(builtIn.refresh)
+    setAgentTaskReader(async () => await readLastTask(app.getPath('userData')))
     seatDataDeleted(panel.dataDeleted)
     setAgentReader(() => {
       const facts = panel.reading()

@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest'
+import type { StoredConversation, StoredStep, StoredTask } from '../bounds.js'
+import { LAST_TASK_PARTS, MAX_INCLUDED_TASK_BYTES, lastTaskOf, lastTaskValues, parseLastTask } from '../last-task.js'
+
+const bytes = (text: string): number => new TextEncoder().encode(text).length
+const model = (tokens: number, ...calls: Array<[string, 'ok' | 'error' | 'pending', string?]>): StoredStep => ({ kind: 'model', text: 'my private reasoning', tokens, calls: calls.map(([name, outcome, summary], index) => ({ id: `c${String(index)}`, name, outcome, summary: summary ?? 'card words' })) })
+const task = (over: Partial<StoredTask> = {}): StoredTask => ({ id: 't1', after: 0, state: 'done', startedAt: 100, tokens: 700, steps: [model(300, ['IPFS_0_2__get', 'ok', 'the note says secret things']), model(400)], ...over })
+const conversation = (over: Partial<StoredConversation> = {}): StoredConversation => ({
+  id: 'c1', title: 'Read the note', createdAt: 1, updatedAt: 2,
+  messages: [{ role: 'user', text: 'Read the note' }, { role: 'assistant', text: 'The note is read.' }],
+  tasks: [task()],
+  ...over
+})
+
+describe('the most recent task, as the person may include it', () => {
+  it('is the task with the latest start, across every conversation', () => {
+    const older = conversation({ id: 'a', tasks: [task({ id: 'old', startedAt: 10 })] })
+    const newer = conversation({ id: 'b', messages: [{ role: 'user', text: 'Second' }, { role: 'assistant', text: 'Done second.' }], tasks: [task({ id: 'new', startedAt: 500 })] })
+    expect(lastTaskOf([newer, older])?.message).toBe('Second')
+    expect(lastTaskOf([older, newer])?.message).toBe('Second')
+  })
+
+  it('holds the person\'s message, the agent\'s answer, how it ended, and each step as its tokens and its calls by code, function and outcome', () => {
+    expect(lastTaskOf([conversation()])).toEqual({
+      state: 'done',
+      message: 'Read the note',
+      answer: 'The note is read.',
+      tokens: 700,
+      steps: [{ tokens: 300, calls: [{ label: 'IPFS_0_2 get', outcome: 'ok' }] }, { tokens: 400, calls: [] }]
+    })
+  })
+
+  it('leaves out the words the agent wrote in its steps and what its tools answered', () => {
+    const text = JSON.stringify(lastTaskOf([conversation()]))
+    expect(text).not.toMatch(/private reasoning|secret things|card words/)
+  })
+
+  it('has no answer while the task is under way, and none when the next message is the person\'s own', () => {
+    expect(lastTaskOf([conversation({ messages: [{ role: 'user', text: 'Read the note' }], tasks: [task({ state: 'running' })] })])?.answer).toBeNull()
+    expect(lastTaskOf([conversation({ messages: [{ role: 'user', text: 'Read the note' }, { role: 'user', text: 'Again' }] })])?.answer).toBeNull()
+  })
+
+  it('is none when no conversation has run a task', () => {
+    expect(lastTaskOf([])).toBeNull()
+    expect(lastTaskOf([{ id: 'c1', title: 't', createdAt: 1, updatedAt: 2, messages: [{ role: 'user', text: 'hello' }] }])).toBeNull()
+  })
+
+  it('is cut to fit the bound in bytes, whatever the person and the agent wrote', () => {
+    const long = 'é'.repeat(8000)
+    const wide = conversation({ messages: [{ role: 'user', text: long }, { role: 'assistant', text: long }], tasks: [task({ steps: Array.from({ length: 10 }, () => model(10, ...Array.from({ length: 8 }, (_unused, index): [string, 'ok'] => [`WEB_FETCH_0_1__fetchText${String(index)}`, 'ok']))) })] })
+    const found = lastTaskOf([wide])
+    expect(found).not.toBeNull()
+    expect(bytes(JSON.stringify(found))).toBeLessThanOrEqual(MAX_INCLUDED_TASK_BYTES)
+    expect(found?.message.length).toBeGreaterThan(0)
+  })
+})
+
+describe('what the hidden page leaves in cookies', () => {
+  it('is read back as it was written, in at most the cookies the form has', () => {
+    const found = lastTaskOf([conversation({ messages: [{ role: 'user', text: 'Lire la note, s\'il vous plaît: 日本語' }, { role: 'assistant', text: 'Fait.' }] })])
+    const values = lastTaskValues(found)
+    expect(values.length).toBeGreaterThan(0)
+    expect(values.length).toBeLessThanOrEqual(LAST_TASK_PARTS)
+    expect(parseLastTask(values)).toEqual(found)
+  })
+
+  it('fits every cookie in the size a cookie may have, even for the largest task', () => {
+    const long = '日'.repeat(8000)
+    const found = lastTaskOf([conversation({ messages: [{ role: 'user', text: long }, { role: 'assistant', text: long }] })])
+    for (const value of lastTaskValues(found)) expect(value.length).toBeLessThanOrEqual(3000)
+    expect(parseLastTask(lastTaskValues(found))).toEqual(found)
+  })
+
+  it('is no cookie at all for no task', () => {
+    expect(lastTaskValues(null)).toEqual([])
+    expect(parseLastTask([])).toBeNull()
+  })
+
+  it('is read from nothing else: a value that is not what the page writes is no task', () => {
+    const good = lastTaskValues(lastTaskOf([conversation()]))
+    expect(parseLastTask(good)).not.toBeNull()
+    const json = (value: unknown): string[] => [Buffer.from(JSON.stringify(value)).toString('base64url')]
+    for (const value of [
+      ['not base64 at all!'],
+      ['AAAA'],
+      [`${good.join('')}x`],
+      json({ state: 'done' }),
+      json({ state: 'exploded', message: 'a', answer: null, tokens: 1, steps: [] }),
+      json({ state: 'done', message: 5, answer: null, tokens: 1, steps: [] }),
+      json({ state: 'done', message: 'a', answer: null, tokens: 1, steps: [{ tokens: 1, calls: [{ label: 'x', outcome: 'maybe' }] }] }),
+      json([1, 2]),
+      json(null)
+    ]) expect(parseLastTask(value), JSON.stringify(value)).toBeNull()
+  })
+
+  it('reads no more than the page could have written: a word past the cap is cut, and so are the steps and the calls', () => {
+    const json = (value: unknown): string[] => [Buffer.from(JSON.stringify(value)).toString('base64url')]
+    const big = parseLastTask(json({ state: 'done', message: 'm'.repeat(9000), answer: 'a'.repeat(9000), tokens: 5, steps: Array.from({ length: 40 }, () => ({ tokens: 1, calls: Array.from({ length: 40 }, () => ({ label: 'l'.repeat(500), outcome: 'ok' })) })) }))
+    expect(big).not.toBeNull()
+    expect(bytes(JSON.stringify(big))).toBeLessThanOrEqual(MAX_INCLUDED_TASK_BYTES * 2)
+    expect(big?.message.length).toBeLessThan(9000)
+  })
+
+  it('drops a member the page did not write', () => {
+    const json = (value: unknown): string[] => [Buffer.from(JSON.stringify(value)).toString('base64url')]
+    const read = parseLastTask(json({ state: 'done', message: 'm', answer: null, tokens: 5, steps: [], file: '/home/someone/secret.txt', extra: { a: 1 } }))
+    expect(Object.keys(read ?? {})).toEqual(['state', 'message', 'answer', 'tokens', 'steps'])
+  })
+})
