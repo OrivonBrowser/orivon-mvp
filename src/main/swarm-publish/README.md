@@ -15,10 +15,12 @@ with nothing sent.
 | `node-api.ts` | The requests made of the Swarm node: batches, `/bzz`, `/feeds`, `/soc`, `/chunks` |
 | `kept-folder.ts` | A kept folder listed and read through the host's reads, within the bounds the check before publishing used |
 | `uploads.ts` | The uploads running or just ended, held apart from the call that began them |
-| `feed-keys.ts` | The key of each feed, sealed by the secret store |
+| `feed-keys.ts` | The key of each feed, sealed by the secret store, and how many feeds a caller may have |
+| `feed-limits.ts` | What a caller may stamp on a batch in a day, and the references it uploaded: two records per caller kept beside the keys |
+| `feed-target.ts` | Whether a feed may be pointed at a reference: one the caller uploaded here, or one the person said yes to |
 | `batch-pick.ts` | Which batch a request is stamped with, and the batches as a site sees them |
 | `notifier.ts` | The notice that says why nothing was sent, shown at most once in a while for one site |
-| `yes-sheet.ts` | The sheet that asks the person for their yes, and the notice: pure over what they are given |
+| `yes-sheet.ts` | The sheets that ask the person for their yes (to an upload, and to a feed pointed at what was not uploaded here), and the notice: pure over what they are given |
 | `stats.ts`, `words.ts` | What the report and the log say; the words and the one error shape a call is refused with |
 | `target.ts` | Which node one call goes to: the browser's own, or the one the person named; read once when the call begins |
 | `own-node/` | The node the person named: its address rule, token, bounded requests, check and read-back (its README) |
@@ -84,10 +86,22 @@ pending, and the next update asks the network where the feed ends rather than gu
 cannot read is left as it is and never signs. "Clear cached data" never reaches a feed key; deleting a site asks, and says the address stops
 being updated.
 
+A feed write stamps chunks on the person's batch with no sheet of its own, so three bounds stand where the upload's sheet does not (`feed-limits.ts`,
+`feed-target.ts`; the numbers are provisional and named constants there):
+
+- A caller has at most eight feeds. A ninth label is `unavailable`, in words that name the eight, and makes no key and posts nothing.
+- A caller stamps at most 48 writes (a manifest or an update) on one batch in any day, kept with the keys so a restart does not reset it. The write
+  after that is `unavailable`, in words that name the bound, with no mark, no index moved and nothing posted. A count this version cannot read refuses
+  the write rather than start from zero.
+- A feed is pointed only at a reference its caller got from a finished upload here, or at one the person said yes to on a sheet that says it was not
+  uploaded from this computer and was not checked. The yes is kept per (caller, reference, network) like the upload's; Not now sends nothing and is
+  asked again. The references an upload returned are kept per caller (the newest 32), noted before the upload's answer is given.
+
 ## The report
 
-`orivon://report` states uploads by how they ended, feed makings and updates by how they ended, the verdicts, the sheet's answers and where the
-keys stand: counts and fixed words. A block for the node the person named says which node publishes, how its last check ended, the checks by outcome,
+`orivon://report` states uploads by how they ended, feed makings and updates by how they ended (including those past a bound, `bounded`, and those the
+person said Not now to, `declined`), the verdicts, the sheet's answers (including how often a feed's target was asked about) and where the keys stand:
+counts and fixed words. A block for the node the person named says which node publishes, how its last check ended, the checks by outcome,
 its uploads, feed makings, updates and read-backs by outcome, and the requests by its name that were cancelled for where the name connected (by kind
 alone). A content id, a reference, a feed's owner or topic, a label, a batch's number, the node's address and its token are not in it, nor in the log
 line each outcome writes (`[swarm-publish] upload: <outcome>`). [`../diagnostics/swarm-publish-hook.ts`](../diagnostics/swarm-publish-hook.ts) is
@@ -107,6 +121,10 @@ how the report reads it.
   be able to sign for a site's address.
 - **The pending mark.** The index is moved only after a post is known to have landed. After a post of unknown end the mark stays, and the next
   update finds the end of the feed with `nextUpdateIndex`, which believes a remembered index only when the update before it is there and it is not.
+- **A write is counted before it is made, and a count that cannot be read refuses it.** Whether a post that did not answer reached the network is not
+  known, so it counts as made; the count is written before the post so a crash cannot lose it. A record of a later version is left as it is and
+  stops the caller's feed writes until its feeds are removed, because a count that starts again from zero is the bound not holding. The list of
+  uploaded references fails the other way: one that cannot be read vouches for nothing, so the person is asked.
 
 **Tied to Electron?** Only `install-publisher.ts`. The rest is durable: it takes the node's requests, the check, the function that asks and the
 log, so a test hands it fakes.
@@ -119,6 +137,7 @@ log, so a test hands it fakes.
 (the archive, the batches, the clock), [`../../protocols/ipfs/names.ts`](../../protocols/ipfs/names.ts).
 
 **What it must never import.** `electron` and `../verifier/` outside `install-publisher.ts`; anything that opens a connection of its own. Nothing
-here uploads a content id the caller was not shown a sheet for, or one the check did not pass, and nothing here signs with a key the node holds.
+here uploads a content id the caller was not shown a sheet for, or one the check did not pass, points a feed at a reference its caller neither
+uploaded here nor was shown a sheet for, and nothing here signs with a key the node holds.
 
 **Owner stream.** `broker`.

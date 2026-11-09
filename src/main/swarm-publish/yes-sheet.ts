@@ -2,7 +2,7 @@
 // sheet names the site (the panel's header), the folder by its short form, what the upload takes of which batch and how long the batch lasts (the
 // words of the `swarm-publish` decoder), and that what is uploaded stays fetchable and cannot be taken back. Pure over what it is given.
 
-import { decodeSwarmPublish, uploadPayload } from '../../standards/decoders/swarm-publish.js'
+import { decodeSwarmPublish, feedUpdatePayload, uploadPayload } from '../../standards/decoders/swarm-publish.js'
 import { shortCid } from '../preview/preview-rules.js'
 import type { QuestionSpec } from '../shell/question/question-spec.js'
 
@@ -13,6 +13,7 @@ export const PUBLISH = 1
 export const TITLE = 'Publish this site to Swarm?'
 export const NOTICE_TITLE = 'Publishing to Swarm is not ready'
 export const PREVIEW_LINK = 'Open a preview of what will be published'
+export const TARGET_TITLE = 'Point this feed at something not uploaded here?'
 
 export interface UploadSheet {
   readonly cid: string
@@ -48,6 +49,38 @@ export function swarmYesSheet (sheet: UploadSheet): QuestionSpec {
     ],
     link: PREVIEW_LINK,
     buttons: ['Not now', 'Publish'],
+    cancelId: NOT_NOW,
+    guarded: [PUBLISH],
+    focus: NOT_NOW
+  }
+}
+
+export interface TargetSheet {
+  readonly origin: string | undefined
+  /** The feed's owner and the reference it will show: lowercase hexadecimal. */
+  readonly owner: string
+  readonly reference: string
+  /** The address of the node the person named, as it may be shown, when the update goes through it. */
+  readonly ownNode?: string
+}
+
+/** The sheet that asks before a feed is pointed at a reference this site did not upload from this computer, which Orivon has not checked. */
+export function swarmTargetSheet (sheet: TargetSheet): QuestionSpec {
+  const update = decodeSwarmPublish(feedUpdatePayload(sheet.owner, sheet.reference)) ?? 'Point the feed at a reference on Swarm'
+  return {
+    kind: 'consent',
+    warning: true,
+    title: TARGET_TITLE,
+    ...(sheet.origin === undefined ? {} : { origin: sheet.origin }),
+    message: sheet.ownNode === undefined
+      ? 'This site wants its Swarm feed, the lasting address it publishes under, to show a reference it did not upload from this computer.'
+      : `This site wants its Swarm feed, the lasting address it publishes under, to show a reference it did not upload from this computer, through your own Swarm node at ${sheet.ownNode}.`,
+    facts: [
+      update,
+      'Not uploaded from this computer, so not checked before publishing',
+      'Whoever opens the feed\'s address would see what it holds'
+    ],
+    buttons: ['Not now', 'Point the feed'],
     cancelId: NOT_NOW,
     guarded: [PUBLISH],
     focus: NOT_NOW

@@ -11,11 +11,13 @@ import type { NodeKind } from './ports.js'
 /** How an upload ended: `paused-then-done` is one that stalled on the network's credit and finished anyway. */
 export const UPLOAD_OUTCOMES = ['done', 'paused-then-done', 'failed', 'gate-refused', 'declined', 'no-batch', 'invalid', 'unavailable', 'stopped'] as const
 export type UploadOutcome = typeof UPLOAD_OUTCOMES[number]
-export const FEED_OUTCOMES = ['done', 'again', 'failed', 'no-batch', 'invalid', 'unavailable', 'unreadable', 'stopped'] as const
+/** How a feed making or update ended: `bounded` is one past what a site may spend or have, `declined` one the person said Not now to. */
+export const FEED_OUTCOMES = ['done', 'again', 'failed', 'no-batch', 'invalid', 'unavailable', 'unreadable', 'stopped', 'bounded', 'declined'] as const
 export type FeedOutcome = typeof FEED_OUTCOMES[number]
 export const VERDICT_KINDS = ['ok', 'exclude', 'ask-agent', 'dismissed', 'unscanned'] as const
 export type SwarmVerdict = typeof VERDICT_KINDS[number]
-export const SHEET_ANSWERS = ['asked', 'publish', 'not-now', 'remembered', 'switched-off', 'previewed', 'notice'] as const
+/** `target-asked` is the sheet that asks before a feed is pointed at a reference that was not uploaded from this computer. */
+export const SHEET_ANSWERS = ['asked', 'publish', 'not-now', 'remembered', 'switched-off', 'previewed', 'notice', 'target-asked'] as const
 export type SwarmSheetAnswer = typeof SHEET_ANSWERS[number]
 /** Where a feed key stood when it was made or read: sealed by the secret store, held for this run only, or a record this version cannot read. */
 export const KEY_STANDING = ['sealed', 'session', 'unreadable'] as const
