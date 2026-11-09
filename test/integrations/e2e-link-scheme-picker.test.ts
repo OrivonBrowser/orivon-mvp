@@ -114,7 +114,9 @@ it('[app:scheme-link-three-handlers-pick-one] [app:scheme-link-always-skips-the-
         check('[app:scheme-link-three-handlers-pick-one] Open with the system\'s app selected hands the clicked link to the system and to no app', await waitFor(() => launched().includes(NOSTR)) && wallets.every((server) => viewOf(app, chrome, server) === undefined), launched())
       } else {
         await answerQuestion(app, 'Cancel')
-        check('[app:scheme-link-three-handlers-pick-one] Cancel on a clicked link hands it to no app', await waitFor(async () => await questionGone(app)) && wallets.every((server) => viewOf(app, chrome, server) === undefined))
+        const closed = await waitFor(async () => await questionGone(app))
+        await delay(ABSENCE_SETTLE_MS)
+        check('[app:scheme-link-three-handlers-pick-one] Cancel on a clicked link hands it to no app', closed && wallets.every((server) => viewOf(app, chrome, server) === undefined))
       }
 
       // A page's own window.open is the same link and the same question; its system choice is seen on every system.

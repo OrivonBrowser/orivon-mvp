@@ -14,7 +14,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS, launchElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, switchRow, waitQuestion } from '../support/question-support.js'
 import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { pageValue, savedGrants, watchPages, withDeclaredTree } from '../web3/first-visit-support.js'
+import { pageAt, pageValue, savedGrants, watchPages, withDeclaredTree } from '../web3/first-visit-support.js'
 import { leaveBitcoinUnprovided, readRows } from './use-support.js'
 
 const STANDARDS = ['BTC_NET_0_1', 'WEB3_SCORE_0_1']
@@ -59,7 +59,10 @@ type Running = Awaited<ReturnType<typeof launchElectron>>
  * Node globals only the app's document has are what say it is the one.
  */
 async function startUse (app: Running, url: string, codes: readonly string[]): Promise<void> {
-  const isApp = await waitFor(async () => await pageValue(app, url, 'typeof window.orivon === "object" && typeof process !== "undefined" && document.body?.dataset.app === "ran"') === true, 30_000)
+  const isApp = await waitFor(async () => {
+    const facts = await pageAt(app, url)
+    return facts?.ran === 'ran' && facts.hasProcess && await pageValue(app, url, 'typeof window.orivon === "object"') === true
+  }, 30_000)
   expect(isApp).toBe(true)
   expect(await pageValue(app, url, `window.__use = undefined; window.postMessage({ useCodes: ${JSON.stringify(codes)} }, '*'); 1`)).toBe(1)
 }
