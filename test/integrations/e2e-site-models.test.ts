@@ -153,7 +153,11 @@ it('[app:llm-0-1-site-refusals-name-no-provider] a plan\'s usage limit, a model 
   expect(choosing, 'the request of the code has no field that names a connection').toEqual({ ...nothing, error: { code: 'invalid', message: 'respond: request.provider: not a field of this object' } })
 
   fixture.forget()
-  expect(textOf(await ask()), 'the plan is asked again with the next call').toBe('Hello, world')
+  expect(await ask(), 'a plan that is spent rests: the next call is refused in the same words').toEqual({ ...nothing, error: REFUSED })
+  expect(started(), 'and the program is not started for it').toBe(0)
+  expect(posts(), 'nor a connection paid per request asked in its place').toBe(0)
+  await claudeHook<void>(run.app, 'resume')
+  expect(textOf(await ask()), 'the plan is asked again once the person asks').toBe('Hello, world')
   expect(started()).toBeGreaterThan(0)
 }, QA_TEST_TIMEOUT_MS)
 
@@ -214,6 +218,6 @@ it('[app:llm-0-1-report-counts-the-calls-of-sites] orivon://report states how th
   })).toBe(true)
   const byKind = Object.fromEntries(readings.map((reading) => [reading['kind'] as string, reading]))
   expect(byKind['anthropic']).toMatchObject({ billing: 'per-request', local: false, siteCalls: { end: 1 } })
-  expect(byKind['claude-code']).toMatchObject({ billing: 'subscription', local: true, siteCalls: { end: 3, 'usage-limit': 1, auth: 1 } })
+  expect(byKind['claude-code']).toMatchObject({ billing: 'subscription', local: true, siteCalls: { end: 3, 'usage-limit': 2, auth: 1 } })
   expect(JSON.stringify(readings), 'counts and fixed words only').not.toMatch(/model-site|model-poor|127\.0\.0\.1|script:|Hello|claude-sonnet|sonnet/)
 }, QA_TEST_TIMEOUT_MS)

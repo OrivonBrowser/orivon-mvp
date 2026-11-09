@@ -16,23 +16,9 @@ describe('the rate buckets', () => {
     expect(spend(buckets, 'site', 'ETH_NET_0_1', false, 100)).toBe(REFILL_PER_SECOND)
   })
 
-  it('give the browser\'s own reads of Gnosis Chain a larger burst and a faster refill than a page gets', () => {
-    let now = 0
-    const buckets = createRateBuckets(() => now)
-    const own = spend(buckets, 'internal:browser', 'GNOSIS_NET_0_1', true, 1000)
-    expect(own).toBeGreaterThan(BUCKET_CAPACITY)
-    now += 1000
-    expect(spend(buckets, 'internal:browser', 'GNOSIS_NET_0_1', true, 1000)).toBeGreaterThan(REFILL_PER_SECOND)
-  })
-
-  it('bound the browser\'s own reads of Gnosis Chain all the same: a process that asks for more than the allowance is refused', () => {
-    let now = 0
-    const buckets = createRateBuckets(() => now)
-    const burst = spend(buckets, 'internal:browser', 'GNOSIS_NET_0_1', true, 100_000)
-    expect(burst).toBeLessThan(100_000)
-    // A second later only a second's refill has come back.
-    now += 1000
-    expect(spend(buckets, 'internal:browser', 'GNOSIS_NET_0_1', true, 100_000)).toBeLessThan(burst)
+  it('give the browser\'s own reads of Gnosis Chain no allowance: the Swarm node\'s reads serve no request, so the router meters none of them (standard-router.test.ts pins it), and its code keeps the default', () => {
+    const buckets = createRateBuckets(() => 0)
+    expect(spend(buckets, 'internal:browser', 'GNOSIS_NET_0_1', true, 1000)).toBe(BUCKET_CAPACITY)
   })
 
   it('keep the default for a page that asks Gnosis Chain\'s code, which no allowance of the browser\'s own reaches', () => {
@@ -46,12 +32,11 @@ describe('the rate buckets', () => {
     expect(spend(buckets, 'internal:browser:data', 'DATA_GATHERING_0_1', true, 2000)).toBe(1024)
   })
 
-  it('refill an allowance at its own rate, and forget a bucket that has refilled completely', () => {
+  it('refill an allowance at the default rate, which is the only one any code has', () => {
     let now = 0
     const buckets = createRateBuckets(() => now)
-    const burst = spend(buckets, 'internal:browser', 'GNOSIS_NET_0_1', true, 100_000)
-    now += 10_000
-    // A whole burst is back well before the default rate would have brought it.
-    expect(spend(buckets, 'internal:browser', 'GNOSIS_NET_0_1', true, 100_000)).toBe(burst)
+    expect(spend(buckets, 'internal:browser', 'BTC_NET_0_1', true, 100_000)).toBe(384)
+    now += 1000
+    expect(spend(buckets, 'internal:browser', 'BTC_NET_0_1', true, 100_000)).toBe(REFILL_PER_SECOND)
   })
 })

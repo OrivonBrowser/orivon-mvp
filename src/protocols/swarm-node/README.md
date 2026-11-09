@@ -80,7 +80,8 @@ reached by a `chain-call` message from the utility process, and it makes the cal
 browser itself; while nothing answers `GNOSIS_NET_0_1` (the browser's own Gnosis Chain light client has no checkpoint, or is switched off), every call is `unavailable`, which the node reads as "no
 chain configured". Any other method, a malformed request and a batch answer a JSON-RPC error that is never `-32000`:
 the node reads that code as "this source cannot cover the request" and sends it again to its own URL, which for a
-transaction is a second broadcast. A failure of the call answers an error that names the failure's code in words.
+transaction is a second broadcast. A failure of the call answers an error that names the failure's code in words. A request over the bounds of
+[`../local-node/chain-limits.ts`](../local-node/chain-limits.ts) (the text, the data, the addresses and the topics) answers `invalid` before a call is made of it.
 
 **A call waits on the node's one thread.** The component runs on one thread and the import suspends it through
 JSPI, so while a call is pending the node serves nothing: its API, its network and its timers wait. Measured with
@@ -224,7 +225,7 @@ after the start.
 
 **What a report says of the node.** `orivon://report` carries `swarmNode` ([`../../main/diagnostics/swarm-node-hook.ts`](../../main/diagnostics/swarm-node-hook.ts)):
 whether a chain is configured (read from the YAML text the node is given), where the key stands (`kept`, `session` or `unused`),
-whether a plain key of an earlier version is still kept (`plainLeft`) and the node's calls for the chain in this run, counted by function and by how each ended, the broadcasts the gate passed and
+whether a plain key of an earlier version is still kept (`plainLeft`) and the node's calls for the chain in this run, counted by function and by how each ended (`ok`, a failure's code, or `oversized` for a call main dropped for its size), the broadcasts the gate passed and
 those it refused, counted by reason, the purchases of storage counted by how each ended (`bought`, `declined`, `not-funded`,
 `not-ready`, `busy`, `node-refused`, `failed`, `quote-refused`) and the newest batch's state in fixed words. Never an address, a key, a password,
 an amount, a batch or an argument of a call.
