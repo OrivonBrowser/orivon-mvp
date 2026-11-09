@@ -5,9 +5,13 @@
 import type { OrivonInternal } from '../../shared/bridge.js'
 import { coalesce } from '../../shared/coalesce.js'
 import type { SettingsPart } from '../settings-parts.js'
-import { budgetKey, dataBusyWords, deletedWithFailuresWords, deletedWords, deleteFailureWords, exportedWords, exportFailureWords, domainOf, importedWords, hasDeleteQuestion, importFailureWords, listOf, openFolderFailureWords, refusedWords, removalOf } from './web3sites-model.js'
+import { budgetKey, dataBusyWords, deletedWithFailuresWords, deletedWords, deleteFailureWords, domainOf, firstTicked, hasDeleteQuestion, listOf, openFolderFailureWords, refusedWords, removalOf } from './web3sites-model.js'
+import { exportedWords, exportFailureWords, importedWords, importFailureWords } from './data-transfer-words.js'
 import type { BudgetRow } from '../../../../main/standards/budget-rows.js'
 import type { CapabilityRow, ExportReply, IdentityStorage, ImportOutcome, ImportReply, SiteDataStatus, SiteList, SiteRow, SiteTunnel } from './web3sites-model.js'
+
+/** What a kind of link that stayed is told when main gave no words. */
+const LINK_REFUSED = 'Orivon could not take that back. Try again.'
 
 /** A second press after this long starts over. */
 export const ARM_MS = 4000
@@ -28,6 +32,8 @@ export class Web3sitesPart implements SettingsPart {
   readonly open = new Set<string>()
   /** Capabilities whose last switch was refused, by the way it was moved (true: on), so the row can say what could not be done until the next press. */
   readonly capabilityRefused = new Map<string, boolean>()
+  /** What main said of a kind of link it did not take back, by `origin|scheme`, until the next press: the words of a file of the registry that cannot be used, or a plain refusal. */
+  readonly linkRefused = new Map<string, string>()
   /** Capabilities whose switch has a request under way: the row holds its switch until main has answered, so a quick second press cannot cross the first. */
   readonly capabilityBusy = new Set<string>()
   /** Metered groups whose daily limit has a change under way, by `budgetKey`: the row holds its box until main has answered. */
@@ -71,7 +77,7 @@ export class Web3sitesPart implements SettingsPart {
   private again = false
   private readonly reload: () => void
 
-  constructor (private readonly bridge: OrivonInternal, private readonly notify: () => void) {
+  constructor (private readonly bridge: OrivonInternal, private readonly notify: () => void, private readonly show: (section: string, rest: string) => void = () => {}) {
     // A bulk revoke or an install granting several capabilities at once fires `apps.changed` once per grant:
     // coalesced, it costs one refetch, not one per grant.
     this.reload = coalesce(() => { void this.fetch() })
@@ -274,7 +280,7 @@ export class Web3sitesPart implements SettingsPart {
     if (this.deleting.has(origin)) return
     if (this.armedDelete !== origin) {
       this.armedDelete = origin
-      this.ticked.delete(origin)
+      this.ticked.set(origin, new Set(firstTicked(this.dataStatus.get(origin))))
       this.addressesKept.delete(origin)
       this.unfinished.delete(origin)
       this.dataProblem.delete(origin)
@@ -287,13 +293,13 @@ export class Web3sitesPart implements SettingsPart {
     clearTimeout(this.armTimer)
     this.armedDelete = null
     const site = this.sites?.find((row) => row.origin === origin)
-    const { integrations, extensions, libraries, addresses, feedKeys, names } = removalOf(this.dataStatus.get(origin), this.ticked.get(origin), this.addressesKept.has(origin))
+    const { integrations, extensions, libraries, keptRecords, addresses, feedKeys, names } = removalOf(this.dataStatus.get(origin), this.ticked.get(origin), this.addressesKept.has(origin))
     this.ticked.delete(origin)
     this.addressesKept.delete(origin)
     this.deleting.add(origin)
     this.notify()
     try {
-      const remove = integrations.length + extensions.length + libraries.length === 0 && !addresses && !feedKeys ? {} : { remove: { integrations, extensions, libraries, ...(addresses && { addresses }), ...(feedKeys ? { feedKeys } : {}) } }
+      const remove = integrations.length + extensions.length + libraries.length === 0 && !keptRecords && !addresses && !feedKeys ? {} : { remove: { integrations, extensions, libraries, keptRecords, ...(addresses && { addresses }), ...(feedKeys ? { feedKeys } : {}) } }
       const reply = await this.bridge.request('web3siteData', { type: 'delete', origin, ...remove }) as { ok?: unknown, failed?: unknown, later?: unknown, refused?: unknown } | undefined
       this.unfinished.delete(origin)
       if (reply?.ok === true) {
@@ -341,13 +347,20 @@ export class Web3sitesPart implements SettingsPart {
   }
 
   async forgetLink (origin: string, scheme: string): Promise<void> {
-    await this.bridge.request('apps', { type: 'forgetLink', origin, scheme })
+    const key = `${origin}|${scheme}`
+    this.linkRefused.delete(key)
+    try {
+      const reply = await this.bridge.request('apps', { type: 'forgetLink', origin, scheme }) as { ok?: unknown, detail?: unknown } | undefined
+      if (reply?.ok !== true) this.linkRefused.set(key, typeof reply?.detail === 'string' ? reply.detail : LINK_REFUSED)
+    } catch {
+      this.linkRefused.set(key, LINK_REFUSED)
+    }
     await this.fetch()
   }
 
-  /** Takes the person to the Link schemes list of the Integrations page, where the app each kind of link opens in is chosen. */
-  async openLinkSchemes (): Promise<void> {
-    await this.bridge.request('pages', { type: 'open', page: 'integrations', path: '/type/link-scheme' })
+  /** Takes the person to the Link schemes list of Integrations, where the app each kind of link opens in is chosen. */
+  openLinkSchemes (): void {
+    this.show('integrations', '/type/link-scheme')
   }
 
   async forgetDevice (origin: string, key: string): Promise<void> {

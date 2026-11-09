@@ -8,7 +8,9 @@ import { Bolt11Error, decodeBolt11 } from '../lightning/bolt11.js'
 import type { Bolt11Invoice, InvoiceNetwork } from '../lightning/bolt11.js'
 import { BoltzError } from '../clients/boltz.js'
 import type { BoltzCall, BoltzClient, SubmarinePair } from '../clients/boltz.js'
+import { FeeUnreadable } from '../facilitator.js'
 import type { Facilitator, PrepareDetails, PreparedLeg } from '../facilitator.js'
+import { btcPricedRate, btcRateInBounds } from '../fees.js'
 import type { AssetRef, Leg, LegRequest, QuotedLeg } from '../types.js'
 import { sameAsset } from '../types.js'
 import { SwapRefused, verifySwap } from './boltz-tree.js'
@@ -114,6 +116,11 @@ export interface BoltzDeps {
   readonly tipHeight: (signal?: AbortSignal) => Promise<number>
   readonly refundKeys: RefundKeySource
   readonly swaps: SwapStore
+  /**
+   * Satoshis per virtual byte the lockup is built at, or null. Given, a leg states the network fee of the lockup beside its input and is quoted only at a
+   * rate a payment is built under; left out, a leg is offered on its input alone.
+   */
+  readonly bitcoinFeeRate?: (signal?: AbortSignal) => Promise<number | null>
 }
 
 /** The service's fee on `sats`, rounded up to a whole satoshi, as the service rounds it. */
@@ -159,6 +166,8 @@ export function createBoltzFacilitator (deps: BoltzDeps): Facilitator {
       const pair = await serviceCall(async () => await deps.service.pairs(call(signal)), signal)
       if (request.amount < BigInt(pair.minimalSats) || request.amount > BigInt(pair.maximalSats)) return []
       const fee = feeOf(request.amount, pair)
+      const rate = deps.bitcoinFeeRate === undefined ? undefined : await deps.bitcoinFeeRate(signal).catch((): null => null)
+      if (rate !== undefined && !btcRateInBounds(rate)) throw new FeeUnreadable()
       return [{
         from: BITCOIN,
         to: LIGHTNING,
@@ -166,6 +175,8 @@ export function createBoltzFacilitator (deps: BoltzDeps): Facilitator {
         input: request.amount + fee,
         output: request.amount,
         fee: { asset: BITCOIN, amount: fee },
+        // The fee above is the service's and is inside the input; the lockup is a payment of that input from the person's coins, and the network charges for it on top.
+        ...(rate === undefined ? {} : { network: { kind: 'bitcoin' as const, rate: btcPricedRate(rate) } }),
         expiresAt: deps.now() + QUOTE_LIFETIME_MS,
         duration: { expected: LOCKUP_CONFIRMATION_SECONDS, worst: SWAP_TIMEOUT_MAX_BLOCKS * SECONDS_PER_BLOCK },
         custody: 'time-locked',

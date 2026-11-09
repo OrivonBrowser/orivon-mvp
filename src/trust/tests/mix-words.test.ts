@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { providerNameShown } from '../provider-name.js'
 import { differenceNote, mixWords, shortName } from '../mix-words.js'
 import { NO_MIX } from '../score-mix.js'
 import type { Mix } from '../score-mix.js'
@@ -61,6 +62,13 @@ describe('shortName', () => {
     expect(shortName('Seventeen chars ok')).toBe('Seventeen chars…')
     expect(shortName('Seventeen chars ok').length).toBe(16)
     expect(shortName('A name that is long', 8)).toBe('A name …')
+  })
+
+  it('keeps the qualifier of a provider that names itself like the browser, whole where there is room and short where there is not', () => {
+    const qualified = providerNameShown('Orivon Security Team', [])
+    expect(shortName(qualified)).toMatch(/\(self-named\)$/)
+    expect(shortName(qualified, 40)).toMatch(/\(as it names itself\)$/)
+    expect(shortName(providerNameShown('Attila', ['Attila']))).toMatch(/\(self-named\)$/)
   })
 
   it('does not cut a character in two', () => {

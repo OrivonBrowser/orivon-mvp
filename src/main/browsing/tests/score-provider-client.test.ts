@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { bucketOf, createScoreProviderClient, providerBase } from '../score-provider-client.js'
+import { bucketOf, createScoreProviderClient, providerBase, SETTLED_KEPT } from '../score-provider-client.js'
+import { MAX_ROWS } from '../../integrations/entry-codec.js'
 import { DIRECT_ROUTE, RouteMeter, TUNNEL_PROFILE } from '../../../protocols/route-pace.js'
 import type { FetchedJson } from '../score-provider-client.js'
 import type { IntegrationIdentity } from '../../../trust/integration-subject.js'
@@ -41,6 +42,7 @@ describe('bucketOf', () => {
     expect(bucketOf('arw:7hY2dQxLwq0tZ5Nf_3vKpB8mR1cJ4sEoUaGiTkWnXyA', 8)).toBe('68d3be4e')
     expect(bucketOf(`btmh:1220${'0123456789abcdef'.repeat(4)}`, 8)).toBe('26e6b79d')
     expect(bucketOf('btih:0123456789abcdef0123456789abcdef01234567', 8)).toBe('4f44e2c6')
+    expect(bucketOf('ethfs:0123456789abcdef0123456789abcdef01234567', 8)).toBe('5386d69d')
   })
 })
 
@@ -444,6 +446,9 @@ describe('the connection of an installed integration', () => {
   })
 })
 
+/** More than the built-in rows Orivon ships. */
+const BUILT_INS_ROOM = 256
+
 describe('one integration', () => {
   const HEX = 'ab'.repeat(32)
   const PINNED: IntegrationIdentity = { kind: 'pinned', bundleHash: `sha256:${HEX}`, declarationId: 'swap-quotes' }
@@ -541,9 +546,12 @@ describe('one integration', () => {
     expect(integrationSettled(PINNED)).toMatchObject({ status: 'judged' })
   })
 
-  it('remembers 256 integrations\' verdicts, the oldest first to go, past the 64 a connection map holds', async () => {
+  it('remembers the verdicts of more integrations than a profile can hold rows, the oldest first to go past that, apart from the 64 a connection map holds', async () => {
+    const kept = SETTLED_KEPT.integration
+    // A list asks for every row on each redraw: a map smaller than the list evicts a row the list is about to ask for again.
+    expect(kept).toBeGreaterThan(MAX_ROWS + BUILT_INS_ROOM)
     const files: Record<string, FetchedJson> = { [`${BASE}/provider.json`]: ok(DESCRIPTOR) }
-    const hashes = Array.from({ length: 257 }, (_, i) => i.toString(16).padStart(64, '0'))
+    const hashes = Array.from({ length: kept + 1 }, (_, i) => i.toString(16).padStart(64, '0'))
     const entries = new Map<string, unknown[]>()
     for (const hash of hashes) {
       const id = `integration:decl:${hash}`
@@ -553,9 +561,120 @@ describe('one integration', () => {
     const { integrationVerdictFor, integrationSettled } = integrationClient(files)
     for (const hash of hashes) await integrationVerdictFor({ kind: 'declaration', hash })
     const settled = hashes.map((hash) => integrationSettled({ kind: 'declaration', hash })?.status)
-    expect(settled.filter((status) => status === 'judged')).toHaveLength(256)
+    expect(settled.filter((status) => status === 'judged')).toHaveLength(kept)
     expect(settled[0]).toBeUndefined()
-    expect(settled[256]).toBe('judged')
+    expect(settled[kept]).toBe('judged')
+    expect(settled[MAX_ROWS + BUILT_INS_ROOM]).toBe('judged')
+  })
+
+  describe('integrationPending: the provider has yet to answer for the integration', () => {
+    /** A client whose bucket files wait between `hold()` and `release()`. */
+    function heldClient (files: Record<string, FetchedJson>) {
+      let gate: Promise<void> | undefined
+      let open = (): void => {}
+      const client = createScoreProviderClient({
+        providerAddress: () => BASE,
+        isDevEthName: () => false,
+        fetchJson: async (url) => { if (gate !== undefined && !url.endsWith('provider.json')) await gate; return files[url] ?? { kind: 'missing' } },
+        now: () => 0
+      })
+      return {
+        client,
+        hold: () => { gate = new Promise<void>((resolve) => { open = resolve }) },
+        release: () => { open(); gate = undefined }
+      }
+    }
+    const flush = async (): Promise<void> => { await new Promise<void>((resolve) => { setTimeout(resolve, 0) }) }
+
+    it('is true while the first lookup waits, and false once it settled, found no score or could not be answered', async () => {
+      const found = heldClient(withIntegration(PINNED_ID))
+      expect(found.client.integrationPending(PINNED)).toBe(true)
+      found.hold()
+      const asking = found.client.integrationVerdictFor(PINNED)
+      await flush()
+      expect(found.client.integrationPending(PINNED)).toBe(true)
+      found.release()
+      await asking
+      expect(found.client.integrationPending(PINNED)).toBe(false)
+      expect(found.client.integrationSettled(PINNED)).toMatchObject({ status: 'judged' })
+
+      const none = heldClient({ [`${BASE}/provider.json`]: ok(DESCRIPTOR) })
+      none.hold()
+      const askingNone = none.client.integrationVerdictFor(PINNED)
+      await flush()
+      expect(none.client.integrationPending(PINNED)).toBe(true)
+      none.release()
+      await askingNone
+      expect(none.client.integrationPending(PINNED)).toBe(false)
+
+      const down = heldClient({ ...withIntegration(PINNED_ID), [`${BASE}/integration/${bucket(PINNED_ID)}.json`]: { kind: 'failed', reason: 'down' } })
+      down.hold()
+      const askingDown = down.client.integrationVerdictFor(PINNED)
+      await flush()
+      expect(down.client.integrationPending(PINNED)).toBe(true)
+      down.release()
+      expect(await askingDown).toMatchObject({ status: 'unreachable' })
+      expect(down.client.integrationPending(PINNED)).toBe(false)
+    })
+
+    it('is false while a settled verdict is asked for again, since that one still stands', async () => {
+      const files = withIntegration(PINNED_ID)
+      const clock = { t: 0 }
+      const client = createScoreProviderClient({
+        providerAddress: () => BASE,
+        isDevEthName: () => false,
+        fetchJson: async (url) => { if (url.includes('/integration/') && clock.t > 0) await new Promise<void>(() => {}); return files[url] ?? { kind: 'missing' } },
+        now: () => clock.t
+      })
+      await client.integrationVerdictFor(PINNED)
+      clock.t = 11 * 60_000
+      void client.integrationVerdictFor(PINNED)
+      await flush()
+      expect(client.integrationSettled(PINNED)).toMatchObject({ status: 'judged' })
+      expect(client.integrationPending(PINNED)).toBe(false)
+    })
+
+    it('is false while a failure is asked for again: the provider has answered, with no answer', async () => {
+      const files: Record<string, FetchedJson> = { ...withIntegration(PINNED_ID), [`${BASE}/integration/${bucket(PINNED_ID)}.json`]: { kind: 'failed', reason: 'down' } }
+      const clock = { t: 0 }
+      let hold = false
+      const client = createScoreProviderClient({
+        providerAddress: () => BASE,
+        isDevEthName: () => false,
+        fetchJson: async (url) => { if (hold && url.includes('/integration/')) await new Promise<void>(() => {}); return files[url] ?? { kind: 'missing' } },
+        now: () => clock.t
+      })
+      expect(await client.integrationVerdictFor(PINNED)).toMatchObject({ status: 'unreachable' })
+      hold = true
+      clock.t = 61_000
+      void client.integrationVerdictFor(PINNED)
+      await flush()
+      expect(client.integrationPending(PINNED)).toBe(false)
+    })
+
+    it('is true again after forget though the lookup was under way', async () => {
+      const held = heldClient(withIntegration(PINNED_ID))
+      held.hold()
+      const asking = held.client.integrationVerdictFor(PINNED)
+      await flush()
+      expect(held.client.integrationPending(PINNED)).toBe(true)
+      held.client.forget()
+      expect(held.client.integrationPending(PINNED)).toBe(true)
+      held.release()
+      await asking
+      expect(held.client.integrationPending(PINNED)).toBe(true)
+      expect(held.client.integrationSettled(PINNED)).toBeUndefined()
+    })
+
+    it('is not settled by a page lookup: the subject keeps them apart', async () => {
+      const held = heldClient({ ...withIntegration(PINNED_ID), ...withAsgardex })
+      held.hold()
+      const asking = held.client.verdictFor(ASGARDEX)
+      await flush()
+      expect(held.client.integrationPending(PINNED)).toBe(true)
+      held.release()
+      await asking
+    })
   })
 
   it('keeps what the provider last settled while it cannot be asked, and replaces it by the next answer', async () => {

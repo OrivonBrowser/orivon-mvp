@@ -1,7 +1,7 @@
 // Visual QA of orivon://wallet: the accounts (the launch's own account with its amber "Not backed up", an imported one, and
 // Saved passwords with no phrase to handle) and a recovery phrase on screen after the double press, the views of the
 // addresses sites are given (the table of addresses with its groups, the connected sites, the signing log), and the wallet's
-// three types in orivon://integrations (Accounts, Crypto, Address lists), each in light and in dark, audited, compared
+// three types in orivon://settings/integrations (Accounts, Crypto, Address lists), each in light and in dark, audited, compared
 // with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
@@ -111,6 +111,72 @@ for (const scheme of SCHEMES) {
   }, QA_TEST_TIMEOUT_MS * 2)
 }
 
+for (const scheme of SCHEMES) {
+  it(`orivon://wallet leaves a file of accounts that another version wrote as it is, and offers the one way out (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({
+      scheme,
+      env: { ORIVON_TEST_PASSWORD_KEYRING: '1', ORIVON_TEST_WALLET_MNEMONIC: '' },
+      seedProfile: async (dir) => {
+        await mkdir(join(dir, 'wallet'), { recursive: true })
+        await writeFile(join(dir, 'wallet', 'keystore.json'), JSON.stringify({ version: 2, accounts: [{ id: 'future', sealed: 'AAAA', kdf: 'v2' }] }))
+      }
+    })
+    try {
+      await runPhase('visual state of the wallet page over a file of another version', async (check) => {
+        const page = await openWallet(app, chrome)
+        await page.locator('.view .banner.error').waitFor()
+        check('the buttons that make an account are not on the page', (await page.getByRole('button', { name: 'Create account' }).count()) === 0 && (await page.getByRole('link', { name: 'Import recovery phrase' }).count()) === 0)
+        check('the page says where the copy is and offers the one way out', /a copy was kept in the wallet folder of your profile as keystore\.json\.unreadable-\d+-[0-9a-f]+\./.test((await page.locator('.view .banner.error p').textContent()) ?? '') && (await page.getByRole('button', { name: 'Set the saved accounts aside and start again...' }).count()) === 1)
+        // The copy is named by the time it was made and eight random digits, which differ on every run: the picture holds a name of the same length.
+        await page.evaluate(() => {
+          const words = document.querySelector('.view .banner.error p') as HTMLElement
+          words.textContent = (words.textContent ?? '').replace(/keystore\.json\.unreadable-\d+-[0-9a-f]+/, 'keystore.json.unreadable-1700000000000-0a1b2c3d')
+        })
+        await page.mouse.move(1270, 20)
+        await state(check, app, `wallet-accounts-blocked-${scheme}`, {
+          expected: 'orivon://wallet is open: the heading "Wallet" with a grey line under it, a left column with four lines "Accounts" (selected), "Addresses", "Connections" and "Activity", and on the right the heading "Accounts" with no buttons at its right. Under it a framed red banner holds one paragraph that says the file that holds the accounts is not one this version of Orivon can read, that it was left as it is, that a copy was kept in the wallet folder of the profile as keystore.json.unreadable-1700000000000-0a1b2c3d, and that no account can be created or imported until this is settled; under the paragraph, inside the banner, a plain button "Set the saved accounts aside and start again...". Under the banner one framed card "Saved passwords (this computer)" with the grey line "Saved passwords", a sentence about where the saved logins are kept and one button "Open Saved passwords". There is no line that says "No accounts yet" and no "Create account" or "Import recovery phrase" button. The words are whole, the button sits inside the banner with space around it, the banner and the card share the same left and right edges and nothing overlaps or is cut.',
+          action: 'Opened orivon://wallet in a profile whose wallet/keystore.json is a file of version 2, which this version cannot read, and waited for the banner.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
+}
+
+for (const scheme of SCHEMES) {
+  it(`orivon://wallet leaves a file of Account keys that another version wrote as it is, and offers the one way out (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({
+      scheme,
+      env: { ORIVON_TEST_PASSWORD_KEYRING: '1', ORIVON_TEST_WALLET_MNEMONIC: '' },
+      seedProfile: async (dir) => {
+        await mkdir(join(dir, 'wallet'), { recursive: true })
+        await writeFile(join(dir, 'wallet', 'account-keys.json'), JSON.stringify({ version: 2, pins: {} }))
+      }
+    })
+    try {
+      await runPhase('visual state of the wallet page over a file of Account keys of another version', async (check) => {
+        const page = await openWallet(app, chrome)
+        await page.locator('.view .banner.error').waitFor()
+        check('the account made at the first start has a card', await waitFor(async () => (await page.locator('.acard').count()) === 2))
+        check('the page says where the copy is and offers the one way out', /a copy was kept in the wallet folder of your profile as account-keys\.json\.unreadable-\d+\./.test((await page.locator('.view .banner.error p').textContent()) ?? '') && (await page.getByRole('button', { name: 'Set the saved Account keys aside and start again...' }).count()) === 1)
+        // The copy is named by the time it was made, which differs on every run: the picture holds a name of the same length.
+        await page.evaluate(() => {
+          const words = document.querySelector('.view .banner.error p') as HTMLElement
+          words.textContent = (words.textContent ?? '').replace(/account-keys\.json\.unreadable-\d+/, 'account-keys.json.unreadable-1700000000000')
+        })
+        await page.mouse.move(1270, 20)
+        await state(check, app, `wallet-keys-blocked-${scheme}`, {
+          expected: 'orivon://wallet is open: the heading "Wallet" with a grey line under it, a left column with four lines "Accounts" (selected), "Addresses", "Connections" and "Activity", and on the right the heading "Accounts" with the buttons "Create account" and "Import recovery phrase" at its right. Under it a framed red banner holds one paragraph that says the file of keys saved for installed Accounts is not one this version of Orivon can read, that it was left as it is, that a copy was kept in the wallet folder of the profile as account-keys.json.unreadable-1700000000000, that no Account is held to a key until this is settled, and what setting it aside means; under the paragraph, inside the banner, a plain button "Set the saved Account keys aside and start again...". Under the banner two framed cards one under another with the same width: "Main account", with the grey line "Recovery phrase on this computer · created" and a date (the day it ran, left out of the comparison) and the buttons "Rename" and "Remove...", and "Saved passwords (this computer)" with its sentence and the button "Open Saved passwords". The words are whole, the button sits inside the banner with space around it, the banner and the cards share the same left and right edges and nothing overlaps or is cut.',
+          action: 'Opened orivon://wallet in a profile whose wallet/account-keys.json is a file of version 2, which this version cannot read, and waited for the banner and the first account.'
+        }, page)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
+}
+
 // The fixture sites are named by their origin, whose port is different on every run: each rectangle covers the text that holds one.
 const LABEL_OF_THE_SEPARATE_SITE: Rect = { x: 930, y: 408, width: 190, height: 44 }
 const GROUP_OF_THE_SEPARATE_SITE: Rect[] = [{ x: 392, y: 656, width: 260, height: 26 }, { x: 392, y: 688, width: 240, height: 24 }]
@@ -196,8 +262,45 @@ for (const scheme of SCHEMES) {
   }, QA_TEST_TIMEOUT_MS * 3)
 }
 
+// Items of the connections file that this build does not use: one in a form it does not know, the second of a caller and code the file repeats, a record with a key it does not know, and a member of the file itself.
+const UNREAD_ITEMS = [
+  '{"principal":"https://shop.example","code":"ETH_0_1","connectedAt":1,"how":"trusted","switchedOff":["sign"]}',
+  '{"principal":"https://other.example","code":"ETH_0_1","connectedAt":1,"how":"asked","switchedOff":[]}',
+  '{"principal":"https://other.example","code":"ETH_0_1","connectedAt":2,"how":"asked","switchedOff":["sign"]}',
+  '{"principal":"https://third.example","code":"ETH_0_1","connectedAt":1,"how":"asked","switchedOff":[],"future":1}'
+]
+
 for (const scheme of SCHEMES) {
-  it(`orivon://integrations lists the Accounts, the Crypto and the Address lists of the wallet (${scheme})`, async () => {
+  it(`orivon://wallet lists what the connections file keeps and does not use, and offers to set it aside (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({
+      scheme,
+      env: { ORIVON_TEST_PASSWORD_KEYRING: '1' },
+      seedProfile: async (dir: string) => {
+        await mkdir(join(dir, 'wallet'), { recursive: true })
+        await writeFile(join(dir, 'wallet', 'connections.json'), `{"version":1,"paused":true,"records":[${UNREAD_ITEMS.join(',')}]}`)
+      }
+    })
+    try {
+      await runPhase('visual state of the connections view with records it does not use', async (check) => {
+        const page = await openWallet(app, chrome, '/connections')
+        await page.waitForSelector('.unread')
+        await page.evaluate(() => { window.scrollTo(0, 0) })
+        await page.mouse.move(1270, 20)
+        check('the card lists the four items kept, each with its site and why', (await page.locator('.unread-items li').count()) === 4)
+        check('the card fits the pane: no sideways scroll', await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth))
+        await state(check, app, `wallet-connections-unread-${scheme}`, {
+          expected: 'orivon://wallet at /connections: the left column with "Connections" selected and, on the right, the heading "Connections". Under it a framed card with an orange border and a faint orange wash. Its heading "Items Orivon does not use" is in dark orange. Under it a paragraph that starts "The file holds 4 items that this version of Orivon does not use" and ends "A connection already remembered stays.", then four lines: "https://shop.example" in bold followed by "is in a form this version does not know", "https://other.example" in bold followed by "is followed by a later record of the same site and code", "https://third.example" in bold followed by "has a key this version does not know", and "the file itself" in bold followed by "has a member this version does not know". At the bottom of the card a small red-outlined button "Set these items aside...". Below the card the grey words "No site is connected to your wallet." The words are whole, nothing is cut or overlaps, and the card ends inside the pane.',
+          action: 'Opened orivon://wallet/connections in a profile whose connections file holds a record in a form this build does not know, a repeated record, a record with a key it does not know and a member of the file it does not know.'
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
+}
+
+for (const scheme of SCHEMES) {
+  it(`orivon://settings/integrations lists the Accounts, the Crypto and the Address lists of the wallet (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme, env: { ORIVON_TEST_PASSWORD_KEYRING: '1' }, seedProfile: seedRivals })
     try {
       await runPhase('visual states of the wallet types', async (check) => {
@@ -205,21 +308,21 @@ for (const scheme of SCHEMES) {
         check('the three Accounts are listed', await waitFor(async () => (await page.locator('.irow').count()) === 3))
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-accounts-${scheme}`, {
-          expected: 'orivon://integrations is open on "Accounts": the heading "Integrations" with its grey line, a left column of types with "Accounts" selected and its count 3, and on the right the heading "Accounts" over the grey line "Accounts hold your keys and sign what you confirm.". One framed list of three rows, each with a round coloured letter tile, a bold name over a small grey line, a status with a small coloured dot, and at the right end a switch and a round "more" button. "Main account (this computer)" has the grey line "Recovery phrase on this computer · Built in" and a plain button "Manage in Wallet" before its switch; "Ledger Nano" has "Hardware device · site.example" and no such button; "Saved passwords (this computer)" has "Saved passwords · Built in" and the button. The rows share the same left and right edges, the words are whole and nothing overlaps or is cut.',
-          action: 'Started a profile with an installed Account, opened orivon://integrations at its Accounts list and waited for the three rows.'
+          expected: 'orivon://settings/integrations is open on "Accounts": the heading "Integrations" with its grey line, the types nested under Integrations in the Settings sidebar with "Accounts" selected and its count 3, and in the content the heading "Accounts" over the grey line "Accounts hold your keys and sign what you confirm.". One framed list of three rows, each with a round tile at the left (the Orivon logo on the two built-in rows, a letter "L" on "Ledger Nano"), a bold name over a small grey line, a small grey "Web?" pill, a status with a small green dot, and at the right end a switch and a round "more" button. "Main account (this computer)" has the grey line "Recovery phrase on this computer · Built in" and a plain button "Manage in Wallet" before its switch; "Ledger Nano" has "Hardware device · site.example" and no such button; "Saved passwords (this computer)" has "Saved passwords · Built in" and the button. The rows share the same left and right edges, the words are whole and nothing overlaps or is cut.',
+          action: 'Started a profile with an installed Account, opened orivon://settings/integrations at its Accounts list and waited for the three rows.'
         })
 
-        await page.locator('.side-item', { hasText: 'Crypto' }).dispatchEvent('click')
+        await page.locator('.nav-sub', { hasText: 'Crypto' }).dispatchEvent('click')
         await page.waitForSelector('.type-title:text-is("Crypto")')
         await state(check, app, `integrations-crypto-${scheme}`, {
-          expected: 'orivon://integrations is open on "Crypto": "Crypto" selected in the left column, the heading "Crypto" and the grey line "One integration answers each coin\'s rules. The others stay idle.". Under it a group for each coin, headed by small grey words such as "Bitcoin · BTC_0_1", each over a framed list. Under the Bitcoin heading two rows: "Orivon Bitcoin" with the grey line "Built in" and a green "Default" pill at its right, and "Other Bitcoin" with the grey line "site.example", the grey word "Idle" and a plain button "Make default". Every row has a status with a small dot and a round "more" button. Nothing overlaps or is cut.',
+          expected: 'orivon://settings/integrations is open on "Crypto": "Crypto" selected among the types nested under Integrations in the Settings sidebar, the heading "Crypto" and the grey line "One integration answers each coin\'s rules. The others stay idle.". Under it a group for each coin, headed by small grey words such as "Bitcoin · BTC_0_1", each over a framed list. Under the Bitcoin heading two rows: "Orivon Bitcoin" with the grey line "Built in" over a second grey line "Uses BTC_NET_0_1_READONLY when there is one" and a green "Default" pill at its right, and "Other Bitcoin" with the grey line "site.example", the grey word "Idle" and a plain button "Make default". Under the Ethereum heading "Orivon Ethereum" has a second line "Uses ETH_NET_0_1_READONLY: nothing answers it", with "Uses" in grey and the rest, from the code on, in amber like its status "Needs setup: no Ethereum node", read in full on two lines beside an orange dot, because this run keeps the light client off. Every row has a status with a small dot and a round "more" button. Nothing overlaps or is cut.',
           action: 'Opened the Crypto list of the same profile, which holds a Bitcoin rival installed beside the built-in one.'
         })
 
-        await page.locator('.side-item', { hasText: 'Address lists' }).dispatchEvent('click')
+        await page.locator('.nav-sub', { hasText: 'Address lists' }).dispatchEvent('click')
         await page.waitForSelector('.type-title:text-is("Address lists")')
         await state(check, app, `integrations-address-lists-${scheme}`, {
-          expected: 'orivon://integrations is open on "Address lists": "Address lists" selected in the left column, the heading "Address lists" and the grey line "Which addresses sites see for each coin.". Under it a group for each coin, headed by small grey words such as "Ethereum · ETH_0_1". Under that heading three rows without a grip: "Ethereum (MetaMask path)" over the grey line "m/44\'/60\'/0\'/0/i · Built in" with a green "Default" pill, then "Ledger Live path" over "m/44\'/60\'/i\'/0/0 · Built in" and "Legacy path" over "m/44\'/60\'/0\'/i · Built in", each of those with a plain button "Make default". Every row ends with a switch (on) and a round "more" button. Nothing overlaps or is cut.',
+          expected: 'orivon://settings/integrations is open on "Address lists": "Address lists" selected among the types nested under Integrations in the Settings sidebar, the heading "Address lists" and the grey line "Which addresses sites see for each coin.". Under it a group for each coin, headed by small grey words such as "Ethereum · ETH_0_1". Under that heading three rows without a grip: "Ethereum (MetaMask path)" over the grey line "m/44\'/60\'/0\'/0/i · Built in" with a green "Default" pill, then "Ledger Live path" over "m/44\'/60\'/i\'/0/0 · Built in" and "Legacy path" over "m/44\'/60\'/0\'/i · Built in", each of those with a plain button "Make default". Every row ends with a switch (on) and a round "more" button. Nothing overlaps or is cut.',
           action: 'Opened the Address lists of the same profile.'
         })
       })
@@ -230,7 +333,7 @@ for (const scheme of SCHEMES) {
 }
 
 for (const scheme of SCHEMES) {
-  it(`orivon://integrations says in a private window that the built-in Account is not available there (${scheme})`, async () => {
+  it(`orivon://settings/integrations says in a private window that the built-in Account is not available there (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme, args: ['--orivon-private'], env: { ORIVON_TEST_PASSWORD_KEYRING: '1' }, seedProfile: seedAccountRow(false) })
     try {
       await runPhase('visual state of the Accounts list in a private window', async (check) => {
@@ -238,8 +341,8 @@ for (const scheme of SCHEMES) {
         check('the list says the Account is not available', await waitFor(async () => (await page.locator('.irow.unavailable').count()) === 1))
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-accounts-private-${scheme}`, {
-          expected: 'orivon://integrations is open in a private window on "Accounts": the page keeps its heading and left column of types with "Accounts" selected, and a framed lavender banner at the top of the content that reads "Integrations are added, removed and allowed in a normal window.". Under the heading "Accounts" and its grey line "Accounts hold your keys and sign what you confirm." stands one framed row: a round coloured letter tile "M", the bold name "Main account (this computer)" over the small grey line "Recovery phrase on this computer · Built in", and at the right, with a small grey dot, the words "Not available in a private window" with no switch and no button. Under the frame a grey line says where to turn it on: "To use it here, turn on Allow in private windows for it in a normal window, under Integrations.". The words are whole and nothing overlaps or is cut.',
-          action: 'Started a private window on a profile whose built-in Account is not allowed there and opened orivon://integrations at its Accounts list.'
+          expected: 'orivon://settings/integrations is open in a private window on "Accounts": the section keeps its heading and the types nested under Integrations in the Settings sidebar, with "Accounts" selected, and a framed lavender banner at the top of the content that reads "Integrations are added, removed and allowed in a normal window.". Under the heading "Accounts" and its grey line "Accounts hold your keys and sign what you confirm." stands one framed row: a round tile with the Orivon logo, the bold name "Main account (this computer)" over the small grey line "Recovery phrase on this computer · Built in", and at the right, with a small grey dot, the words "Not available in a private window" with no switch and no button. Under the frame a grey line says where to turn it on: "To use it here, turn on Allow in private windows for it in a normal window, under Integrations.". The words are whole and nothing overlaps or is cut.',
+          action: 'Started a private window on a profile whose built-in Account is not allowed there and opened orivon://settings/integrations at its Accounts list.'
         })
       })
     } finally {

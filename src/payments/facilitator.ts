@@ -1,6 +1,14 @@
 import type { AssetRef, Leg, LegFee, LegRequest, Mechanism, QuotedLeg } from './types.js'
 
 /**
+ * What a quote throws when the going network fee could not be read, or is above what the browser pays: the leg is not offered, and the person is told that, not that
+ * nothing they hold can pay. Any other failure of a quote is a quoter that failed.
+ */
+export class FeeUnreadable extends Error {
+  override readonly name = 'FeeUnreadable'
+}
+
+/**
  * What the route planner asks of a facilitator. `quote` takes the pair and the amount and
  * nothing else, so it serves ranking and every render of the sheet without telling the
  * facilitator who pays or who is paid.

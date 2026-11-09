@@ -27,6 +27,7 @@ import { bookmarkAllTabsOverlay, bookmarkEditOverlay } from '../shell/bookmark-b
 import { bookmarkFolderOverlay } from '../shell/bookmarks-bar/folder-overlay.js'
 import { passwordFillOverlay, passwordSuggestOverlay } from '../passwords/chooser-overlays.js'
 import { passwordSaveOverlay } from '../passwords/password-overlays.js'
+import { markCardOverlay } from '../marks/mark-card-overlay.js'
 import { menuOverlay } from '../shell/menu-overlay.js'
 import { questionOverlay, questionSheetOverlay } from '../shell/question/question-overlay.js'
 import { omniboxOverlay } from '../omnibox/omnibox-overlay.js'
@@ -59,6 +60,7 @@ export const OVERLAYS: readonly OverlayDef[] = [
   linkStatusOverlay,
   loadErrorOverlay,
   loadingScreenOverlay,
+  markCardOverlay,
   menuOverlay,
   omniboxOverlay,
   passwordFillOverlay,

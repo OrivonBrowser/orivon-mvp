@@ -6,9 +6,9 @@ import { h } from '../../shared/dom.js'
 import { refusalWords } from '../model.js'
 import {
   FEE_LIMIT_WORDS, FEE_UNIT, LAST_FACILITATOR_WORDS, NEVER_CUSTODIAL, NO_SHIELDING, ONLY_FACILITATORS, PREFER_LIGHTNING, RULES_INTRO, RULE_TYPES,
-  SHIELD_THROUGH, TYPE_TITLE, firstFacilitators, offersPreferLightning, parseFeeLimit, ruleOf, ruleWords, toggledFacilitators
+  SET_ASIDE_RULES_LABEL, SHIELD_THROUGH, TYPE_TITLE, fileWords, firstFacilitators, offersPreferLightning, parseFeeLimit, ruleOf, ruleWords, toggledFacilitators, unreadWords
 } from '../payment-rules.js'
-import type { PaymentRules, PaymentType, Rule, RuleKind } from '../payment-rules.js'
+import type { PaymentRules, PaymentType, Rule, RuleKind, UnreadRules } from '../payment-rules.js'
 import type { IntegrationRow, PageContext, Reply } from '../types.js'
 
 /** What main answers to `paymentRules`. */
@@ -17,6 +17,8 @@ export interface RulesAnswer {
   readonly rules: PaymentRules
   /** The protocols a facilitator that is on can shield through. */
   readonly shielding: readonly string[]
+  /** Where the file holds rules this version cannot read; left out when it holds none. */
+  readonly unread?: UnreadRules
 }
 
 /** What every line of the rules needs: the page, the way to ask for the rules again, what main last said, and the facilitators the person has. */
@@ -37,7 +39,8 @@ const focusKey = (type: PaymentType, kind: RuleKind, part: string): string => `r
 function send (lines: Lines, type: PaymentType, kind: RuleKind, rule: Rule | null, done?: () => void): void {
   void lines.ctx.request<Reply | undefined>('setPaymentRule', { paymentType: type, kind, rule }).then((reply) => {
     const answer: Reply = reply ?? { ok: false, reason: 'invalid-request' }
-    lines.ctx.say(answer.ok ? null : refusalWords(answer.reason, answer.detail))
+    // A person who pressed Keep has done nothing wrong: the switch goes back to what is kept.
+    lines.ctx.say(answer.ok || answer.reason === 'declined' ? null : refusalWords(answer.reason, answer.detail))
     done?.()
     lines.reload()
   })
@@ -150,7 +153,27 @@ function card (lines: Lines, type: PaymentType): HTMLElement {
     facilitatorsLine(lines, type),
     shieldLine(lines, type))
   list.setAttribute('aria-label', `Rules for ${TYPE_TITLE[type]}`)
-  return h('section', { className: 'rule-card' }, h('h4', { className: 'rule-card-title', textContent: TYPE_TITLE[type] }), list)
+  const unread = unreadWords(lines.answer.unread, type)
+  const note = unread === undefined ? null : h('p', { className: 'rule-unread', role: 'note', textContent: unread })
+  return h('section', { className: 'rule-card' }, h('h4', { className: 'rule-card-title', textContent: TYPE_TITLE[type] }), note, list)
+}
+
+/** The words about a file this version does not read, and the button that sets it aside; main asks the person two presses before it does. */
+function fileNote (lines: Lines): HTMLElement | null {
+  const { unread } = lines.answer
+  const words = fileWords(unread)
+  if (words === undefined) return null
+  const set = unread?.canSetAside === true
+    ? h('button', { type: 'button', className: 'btn small', textContent: SET_ASIDE_RULES_LABEL, onclick: () => {
+      void lines.ctx.request<Reply | undefined>('setAsidePaymentRules').then((reply) => {
+        const answer: Reply = reply ?? { ok: false, reason: 'invalid-request' }
+        lines.ctx.say(answer.ok || answer.reason === 'declined' ? null : refusalWords(answer.reason, answer.detail))
+        lines.reload()
+      })
+    } })
+    : null
+  if (set !== null) set.dataset['key'] = 'rules-set-aside'
+  return h('div', { className: 'rule-file', role: 'note' }, h('p', { className: 'rule-unread', textContent: words }), set)
 }
 
 /** The Rules part of the Payments list: a card for each payment type, over the facilitators the person has. `reload` asks for the rules again and draws them. */
@@ -160,5 +183,6 @@ export function paymentRulesSection (ctx: PageContext, answer: RulesAnswer, relo
   return h('section', { className: 'group payment-rules' },
     h('h3', { className: 'group-head', textContent: 'Rules' }),
     h('p', { className: 'muted rules-intro', textContent: RULES_INTRO }),
+    fileNote(lines),
     h('div', { className: 'rule-cards' }, ...RULE_TYPES.map((type) => card(lines, type))))
 }

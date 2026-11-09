@@ -73,7 +73,7 @@ describe('Web3sitesPart Delete of a site that made lasting IPFS addresses', () =
   it('asks for them to go by default: nothing is ticked and the second press sends them', async () => {
     const { apps, request } = await armed()
     await apps.pressDelete(ORIGIN)
-    expect(deletes(request)).toEqual([{ type: 'delete', origin: ORIGIN, remove: { integrations: [], extensions: [], libraries: [], addresses: true } }])
+    expect(deletes(request)).toEqual([{ type: 'delete', origin: ORIGIN, remove: { integrations: [], extensions: [], libraries: [], keptRecords: false, addresses: true } }])
     expect(apps.deleted.get('permissions')).toBe('Deleted site.example: its files, browser storage, permissions and offline copy. Removed from your browser too: its lasting IPFS addresses.')
   })
 
@@ -92,7 +92,7 @@ describe('Web3sitesPart Delete of a site that made lasting IPFS addresses', () =
     apps.tickAddresses(ORIGIN, true)
     apps.tick(ORIGIN, score.id, true)
     await apps.pressDelete(ORIGIN)
-    expect(deletes(request)).toEqual([{ type: 'delete', origin: ORIGIN, remove: { integrations: [score.id], extensions: [], libraries: [], addresses: true } }])
+    expect(deletes(request)).toEqual([{ type: 'delete', origin: ORIGIN, remove: { integrations: [score.id], extensions: [], libraries: [], keptRecords: false, addresses: true } }])
   })
 
   it('forgets an unticking when the Delete is armed anew, and when the wait ends', async () => {

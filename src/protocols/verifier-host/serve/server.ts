@@ -9,6 +9,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { TLSSocket } from 'node:tls'
 import { isDnsLabel } from '../../resolution/dns-name.js'
 import { loadedUnderOf } from '../../resolution/loaded-under.js'
+import { rowNameOf } from '../../resolution/load-order.js'
+import { openStep } from '../../resolution/progress.js'
+import type { LoadProgress, LoadStep, StepHandle, StepReport } from '../../resolution/progress.js'
+import { bytesText } from '../../resolution/progress-words.js'
 import { IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, rootId } from '../../resolution/records.js'
 import type { GatheredFile } from '../../resolution/providers.js'
 import { MAX_ADDRESS_NAME } from '../../address.js'
@@ -35,6 +39,34 @@ import { BUFFERED_RESPONSE_DEADLINE_MS, FRAME_ANCESTORS_SELF_CSP, PUBLIC_ADDRESS
 import type { ReadPlan } from './send-body.js'
 
 export { BUFFERED_RESPONSE_DEADLINE_MS } from './send-body.js'
+
+/** How long a load stays open after its document was answered by a redirect to its folder: a browser follows one at once, so a load still waiting then has nobody coming for it. */
+export const REDIRECT_FOLLOWED_WITHIN_MS = 5_000
+
+/** Ends `loading` as loaded once `REDIRECT_FOLLOWED_WITHIN_MS` has passed, unless a step was listed after the one that ended last now: the request that followed the redirect has opened its own, and ends the load itself. */
+function endUnlessFollowed (loading: LoadProgress): void {
+  const lastStep = (): LoadStep | undefined => loading.snapshot().steps.at(-1)
+  const skipped = lastStep()
+  if (skipped === undefined) return
+  setTimeout(() => {
+    try {
+      const last = lastStep()
+      if (last?.stage === skipped.stage && last.label === skipped.label && last.startedMs === skipped.startedMs) loading.end('loaded')
+    } catch (error) {
+      // A fault of the steps never reaches the host, which would otherwise end with the load.
+      console.error('[verifier] could not end a load whose redirect nobody followed:', error)
+    }
+  }, REDIRECT_FOLLOWED_WITHIN_MS).unref()
+}
+
+/** What a page step says when its document was not sent whole: the answer it was given, or that the body was cut. */
+function unsentWord (status: number): string {
+  if (status < 400) return 'Only part of it was sent'
+  if (status === 416) return 'The range asked for is not in the file'
+  if (status === 502) return 'The file is not the one its tree names'
+  if (status === 503) return 'The verifier was too busy to send it'
+  return `Answered ${String(status)}`
+}
 
 /** A host with no port or the default one: every other port would be another origin for the same name. */
 const HOST = /^([\x21-\x39\x3b-\x7e]+)(?::443)?$/
@@ -209,6 +241,11 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   let file: GatheredFile
   let root: string | undefined
   let servedByNode = false
+  let loading: LoadProgress | undefined
+  let page: StepHandle | undefined
+  let failed = false
+  /** The document is answered by a redirect to its folder's slash form: the request that follows it reads the file and ends the load. */
+  let redirected = false
   const partition = partitionOf(req, host)
   // The choice made for this site holds in its own partition only: another site's page that embeds it would otherwise load it through a source the person never agreed to there, and learn from the result that they chose one.
   const choice = partition === `https://${host}` ? loadChoiceOf(req) : NO_CHOICE
@@ -220,9 +257,12 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     const named = typeof expected === 'string' && partition !== undefined ? await sites.held?.(host, partition, route, expected) : undefined
     // Only the shell's own reads (no fetch metadata) may ask where the name points now: a page's request names a root it chose, and is held to the one its document came from.
     const fromShell = req.headers['sec-fetch-site'] === undefined || req.headers['sec-fetch-site'] === 'none'
-    const { site, crossCheck } = named ?? (typeof expected === 'string' && fromShell
+    const found = named ?? (typeof expected === 'string' && fromShell
       ? await sites.latest(host, partition, route, isNavigation(req), choice)
       : await sites.get(host, partition, route, isNavigation(req), isDocumentLoad(req), choice))
+    const { site, crossCheck } = found
+    // The steps of the load this document ends: the page's own file is the last of them, and its answer is the end of the load.
+    if (isDocumentLoad(req)) loading = found.progress
     // The root names the page in a header and an ETag, so an identity a source chose is text before it is used as one.
     if (site.root !== undefined && 'identity' in site.root && !IDENTITY_TEXT.test(site.root.identity)) throw new ResolutionError('unverifiable', 'the source named its content in a way a score provider cannot file it', true)
     root = site.root === undefined ? undefined : rootId(site.root)
@@ -251,11 +291,18 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     }
     // A page's file is read again when nothing answered. The page itself is not, since its error page offers Try again and the person's own request starts anew; nor is an install's read, which has its own way to try again.
     const plan: ReadPlan = { route: paceOf(route, routes), left: left.signal, retries: isNavigation(req) || typeof expected === 'string' ? 0 : FILE_RETRIES }
-    file = await readWithRetries(async () => await site.open(url.pathname, undefined, left.signal), plan.route, plan.left, plan.retries)
+    page = openStep(loading, { stage: 'page', by: site.servedFrom?.source === undefined ? 'Orivon' : rowNameOf(site.servedFrom.source, registry.installedRows()), label: url.pathname === '/' ? 'Fetching the page' : `Fetching ${url.pathname}` })
+    // The gatherer that reads the document says what it is doing on the page's step, and the bytes this server has sent are only said while it has said nothing.
+    let gathererSpoke = false
+    const gathererReport: StepReport | undefined = page === undefined ? undefined : (detail, fraction) => { gathererSpoke = true; page?.report(detail, fraction) }
+    file = await readWithRetries(async () => await site.open(url.pathname, undefined, left.signal, gathererReport), plan.route, plan.left, plan.retries)
     // A directory is served at its slash form, whether as its index.html or as a listing of its entries.
     if (!url.pathname.endsWith('/') && ((file.servedPath.length > 1 && file.servedPath.endsWith('/')) || (file.servedPath.endsWith('/index.html') && !url.pathname.endsWith('/index.html')))) {
       await release(file)
       res.writeHead(301, { location: `${url.pathname}/${url.search}`, 'cache-control': 'no-cache' }).end()
+      redirected = true
+      page?.skipped('Moved to the address of its folder')
+      if (loading !== undefined) endUnlessFollowed(loading)
       return
     }
     // A file that cannot be compared (a listing, or one streamed because it is too large to hold) is not sent again for the comparison's sake.
@@ -285,15 +332,15 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     const reopenRange = range.kind === 'satisfiable' && expectedLeaf === undefined ? range.range : undefined
     if (reopenRange !== undefined) {
       await release(file)
-      file = await readWithRetries(async () => await site.open(url.pathname, reopenRange, left.signal), plan.route, plan.left, plan.retries)
+      file = await readWithRetries(async () => await site.open(url.pathname, reopenRange, left.signal, gathererReport), plan.route, plan.left, plan.retries)
     }
-    const reopen = async (): Promise<GatheredFile> => await site.open(url.pathname, reopenRange, left.signal)
+    const reopen = async (): Promise<GatheredFile> => await site.open(url.pathname, reopenRange, left.signal, gathererReport)
     const length = range.kind === 'satisfiable' ? range.range.end - range.range.start + 1 : file.size
     const headers: Record<string, string> = { ...common, 'content-length': String(length) }
     if (range.kind === 'satisfiable') headers['content-range'] = `bytes ${String(range.range.start)}-${String(range.range.end)}/${String(file.size)}`
     const status = range.kind === 'satisfiable' ? 206 : 200
     if (expectedLeaf !== undefined) {
-      await sendChecked(res, host, req.url ?? url.pathname, expectedLeaf, status, headers, file, reopen, range.kind === 'satisfiable' ? range.range : undefined, req.method === 'HEAD', budget, partition, bufferedResponseDeadlineMs, plan)
+      failed = !await sendChecked(res, host, req.url ?? url.pathname, expectedLeaf, status, headers, file, reopen, range.kind === 'satisfiable' ? range.range : undefined, req.method === 'HEAD', budget, partition, bufferedResponseDeadlineMs, plan)
       return
     }
     if (req.method === 'HEAD') {
@@ -303,14 +350,22 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     }
     // Only a file sent whole is compared with a second source: the hash of a range, or of a listing the protocol made, is of no file.
     const whole = crossCheck?.wants(url.pathname) !== true || range.kind === 'satisfiable' || file.listing === true ? undefined : (digest: string): void => { crossCheck.compare(url.pathname, digest) }
-    await sendBody(res, status, headers, file, reopen, length, budget, partition, bufferedResponseDeadlineMs, typeof expected === 'string', plan, whole)
+    const step = page
+    const received = step === undefined ? undefined : (total: number): void => { if (!gathererSpoke) step.report(bytesText(total), length > 0 ? Math.min(1, total / length) : undefined) }
+    failed = !await sendBody(res, status, headers, file, reopen, length, budget, partition, bufferedResponseDeadlineMs, typeof expected === 'string', plan, whole, received)
   } catch (error) {
+    failed = true
+    page?.failed(error instanceof Error ? error.message : 'the document could not be read')
     if (res.headersSent) res.destroy()
     else {
       // Told to the shell before the page is sent, so the question is on its way as the holding page arrives.
       if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), ...(error.node !== undefined && { node: error.node }), ...(error.resolver === true && { resolver: true as const }), navigation: asksForPage(req) })
       sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, route !== 'direct'))
     }
+  } finally {
+    if (failed || res.statusCode >= 400) page?.failed(unsentWord(res.statusCode))
+    page?.done()
+    if (!redirected) loading?.end(failed || res.statusCode >= 400 ? 'failed' : 'loaded')
   }
 }
 

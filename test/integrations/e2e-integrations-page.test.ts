@@ -1,4 +1,4 @@
-// orivon://integrations in the running shell: the types down the left with their counts, the built-ins listed under their key
+// orivon://settings/integrations in the running shell: the types down the left with their counts, the built-ins listed under their key
 // and in their order with no way to remove one, a drag by the grip that keeps the order across a relaunch, Escape in the
 // middle of a drag, a change from elsewhere that waits for the drop, Alt+Up / Alt+Down on a grip, Make default, back to the
 // built-in, the two presses a removal takes, and a private window, which lists what runs there and moves rows for itself
@@ -37,7 +37,7 @@ const withMineGranted = {
   }
 }
 
-const sideLabels = async (page: Page): Promise<string[]> => await page.locator('.side-item .side-label').allTextContents()
+const sideLabels = async (page: Page): Promise<string[]> => await page.locator('.nav-sub .nav-label').allTextContents()
 const feedsGroup = (page: Page) => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: FEEDS }) })
 const positions = async (page: Page): Promise<string[]> => await feedsGroup(page).locator('.irow .row-pos').allTextContents()
 const saidTo = async (page: Page): Promise<string> => (await page.locator('p[aria-live="polite"]').textContent()) ?? ''
@@ -59,11 +59,11 @@ it('lists the types with their counts and the built-ins under their key, in thei
   try {
     const page = await openIntegrations(app, chrome)
     expect(await sideLabels(page)).toEqual(['Network nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'AI agent', 'Models', 'Payments', 'Standards', 'Accounts', 'Crypto', 'Address lists', 'Extensions', 'Libraries', 'Health'])
-    expect(await page.locator('.side-item[aria-current="page"] .side-label').textContent()).toBe('Network nodes')
-    expect(await page.locator('.side-item', { hasText: 'Network nodes' }).locator('.side-count').textContent()).toBe(String(await countHeld(app, 'network-node')))
-    expect(await page.locator('.side-item', { hasText: 'Dashboard' }).locator('.side-count').textContent()).toBe(String(await countHeld(app, 'dashboard')))
-    expect(await page.locator('h1').textContent()).toBe('Integrations')
-    expect(await page.locator('.subtitle').textContent()).toBe('What your browser uses for each job. Sites ask for these; you choose who answers.')
+    expect(await page.locator('.nav-sub[aria-current="page"] .nav-label').textContent()).toBe('Network nodes')
+    expect(await page.locator('.nav-sub', { hasText: 'Network nodes' }).locator('.nav-count').textContent()).toBe(String(await countHeld(app, 'network-node')))
+    expect(await page.locator('.nav-sub', { hasText: 'Dashboard' }).locator('.nav-count').textContent()).toBe(String(await countHeld(app, 'dashboard')))
+    expect(await page.locator('.integrations-head h2').textContent()).toBe('Integrations')
+    expect(await page.locator('.integrations-head .intro').textContent()).toBe('What your browser uses for each job. Sites ask for these; you choose who answers.')
     expect(await page.locator('.type-title').textContent()).toBe('Network nodes')
     expect(await page.locator('.type-blurb').textContent()).toBe('Network nodes reach blockchains and storage networks for your sites. The first one that answers is used.')
 
@@ -159,6 +159,54 @@ it('puts everything back on Escape in the middle of a drag, and holds a change f
   }
 }, QA_TEST_TIMEOUT_MS)
 
+it('draws again for a change none of its rows shows, and the rows it already has stay the same elements', async () => {
+  const { app, chrome } = await launch()
+  try {
+    const page = await openIntegrations(app, chrome)
+    const names = ['Alpha feed', 'Beta feed', 'Gamma feed']
+    expect(await namesUnder(page, FEEDS)).toEqual(names)
+    // Tag each row and the list's frame: a draw makes the frame again, and a row that keeps its element keeps its tag.
+    await page.evaluate((wanted) => {
+      for (const element of document.querySelectorAll<HTMLElement>('.irow')) {
+        if (wanted.some((name) => element.textContent?.includes(name) === true)) element.dataset['kept'] = 'yes'
+      }
+      document.querySelector('.groups')?.setAttribute('data-drawn', 'before')
+    }, names)
+    // The Scores switch is on the Scores list: no network node shows it, but main announces its change to the whole section.
+    const mixed = ((await request(page, { type: 'list' })) as { scoreMix?: boolean }).scoreMix === true
+    expect(await request(page, { type: 'setScoreMix', on: !mixed })).toEqual({ ok: true })
+    expect(await waitFor(async () => await page.locator('.groups').getAttribute('data-drawn') === null)).toBe(true)
+    for (const name of names) expect(await row(page, name).getAttribute('data-kept')).toBe('yes')
+    expect(await namesUnder(page, FEEDS)).toEqual(names)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('holds a change from elsewhere from the press on a grip, before the pointer has moved far enough to drag', async () => {
+  const { app, chrome } = await launch()
+  try {
+    const page = await openIntegrations(app, chrome)
+    const grip = row(page, 'Gamma feed').locator('.drag-grip')
+    await row(page, 'Gamma feed').evaluate((each) => { each.scrollIntoView({ block: 'nearest' }) })
+    const box = await grip.boundingBox()
+    if (box === null) throw new Error('the list is not drawn')
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await row(page, 'Gamma feed').evaluate((each) => { each.setAttribute('data-marked', 'yes') })
+    await describeBuiltIns(app, [...ALL_BUILT_INS, builtIn('Late feed', 'network-node', CODE)])
+    await delay(800)
+    expect(await row(page, 'Gamma feed').getAttribute('data-marked')).toBe('yes')
+    expect(await row(page, 'Late feed').count()).toBe(0)
+    await page.mouse.up()
+    expect(await orderIs(page, 'Alpha feed', 'Beta feed', 'Gamma feed', 'Late feed')).toBe(true)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
 it('moves a row with Alt+Up and Alt+Down on its grip, keeps the keyboard there and says where the row went', async () => {
   const { app, chrome } = await launch()
   try {
@@ -207,9 +255,9 @@ it('switches a row off and on, goes back to the built-in on a second press, and 
     expect(await waitFor(async () => (await row(page, 'Alpha feed').locator('.row-health').textContent()) === 'Working')).toBe(true)
     expect(await feedsGroup(page).locator('.back-to').count()).toBe(0)
 
-    await page.locator('.side-item', { hasText: 'Dashboard' }).click()
+    await page.locator('.nav-sub', { hasText: 'Dashboard' }).click()
     expect(await page.locator('.type-title').textContent()).toBe('Dashboard')
-    expect(new URL(page.url()).pathname).toBe('/type/dashboard')
+    expect(new URL(page.url()).pathname).toBe('/integrations/type/dashboard')
     expect(await row(page, 'Calm tab').getByRole('button', { name: 'Make Calm tab the default' }).count()).toBe(1)
     await row(page, 'Calm tab').getByRole('button', { name: 'Make Calm tab the default' }).click()
     expect(await waitFor(async () => (await row(page, 'Calm tab').locator('.default-badge').count()) === 1)).toBe(true)
@@ -256,12 +304,14 @@ it('removes an installed integration on a second press and its record with it, a
   }
 }, QA_TEST_TIMEOUT_MS)
 
+const BETA_REASON = 'Its provider was compromised and sent every address it was asked about to a server nobody had named.'
+
 it('reads a row Orivon turned off with the reason, offers it no switch, and removes an installed one on a second press', async () => {
   const MINE_ID = 'https://site.example#mine'
   const { app, chrome } = await launch(withMine)
   try {
     const page = await openIntegrations(app, chrome)
-    await turnOff(app, { [MINE_ID]: 'It sent addresses away.', 'builtin:beta-feed': 'Its provider was compromised.' })
+    await turnOff(app, { [MINE_ID]: 'It sent addresses away.', 'builtin:beta-feed': BETA_REASON })
     await redraw(page)
 
     expect(await row(page, 'My feed').locator('.row-health').textContent()).toBe('Turned off by Orivon: It sent addresses away.')
@@ -271,7 +321,22 @@ it('reads a row Orivon turned off with the reason, offers it no switch, and remo
     await page.keyboard.press('Escape')
 
     // A built-in Orivon turned off stays: it has the words and no switch, and nothing to remove it with.
-    expect(await row(page, 'Beta feed').locator('.row-health').textContent()).toBe('Turned off by Orivon: Its provider was compromised.')
+    expect(await row(page, 'Beta feed').locator('.row-health').textContent()).toBe(`Turned off by Orivon: ${BETA_REASON}`)
+    // A reason over sixty characters takes a line of its own under the name, inside the row.
+    const beta = await row(page, 'Beta feed').evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      const at = (selector: string): DOMRect => (el.querySelector(selector) as HTMLElement).getBoundingClientRect()
+      const health = el.querySelector('.row-health') as HTMLElement
+      const control = el.querySelector('.row-control, .btn.icon') as HTMLElement | null
+      const controlBox = control?.getBoundingClientRect()
+      return {
+        long: health.classList.contains('long'),
+        belowName: at('.row-health').top >= at('.row-main').bottom,
+        controlInside: controlBox === undefined || (controlBox.left >= box.left && controlBox.right <= box.right && controlBox.bottom <= box.bottom),
+        padding: getComputedStyle(health).paddingLeft
+      }
+    })
+    expect(beta).toEqual({ long: true, belowName: true, controlInside: true, padding: '4px' })
     expect(await row(page, 'Beta feed').locator('.switch').count()).toBe(0)
     expect(await row(page, 'Beta feed').getByRole('button', { name: /^Remove/ }).count()).toBe(0)
     expect(await menuOf(page, 'Beta feed')).toEqual(['Details', 'Move to top', 'Move to bottom'])
@@ -375,6 +440,24 @@ it('draws the mark a built-in names beside its name, on its row and on its own p
     await row(page, 'Alpha feed').locator('a.row-name').click()
     await page.waitForSelector('.entry-title')
     expect(await drawn(page.locator('.entry-title img.row-tile.service-mark'))).toBe(true)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('draws the uses line on the name resolver and on the Crypto rows as it does under Network nodes', async () => {
+  const { app, chrome } = await launch()
+  try {
+    // The e2e build keeps the light client off, so Helios is on and answers nothing, and the line says so as the status of the row does. The resolver also uses the person's Ethereum Crypto and network code to change where a name points, when there are such.
+    const names = await openIntegrations(app, chrome, '/type/name-resolution')
+    expect(await row(names, "Orivon's ENS resolver").locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY: nothing answers it, ETH_0_1 when there is one, ETH_NET_0_1 when there is one'])
+    expect(await row(names, "Orivon's ENS resolver").locator('.row-uses .uses-warn').count()).toBe(1)
+    await names.close()
+    const crypto = await openIntegrations(app, chrome, '/type/crypto')
+    await crypto.waitForSelector('.irow')
+    expect(await row(crypto, 'Orivon Ethereum').locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY: nothing answers it'])
+    expect(await row(crypto, 'Orivon Bitcoin').locator('.row-uses').allTextContents()).toEqual(['Uses BTC_NET_0_1_READONLY when there is one'])
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

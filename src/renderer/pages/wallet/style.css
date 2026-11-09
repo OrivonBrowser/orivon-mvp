@@ -67,6 +67,9 @@ a.acard-name:hover { text-decoration: underline; }
 .field + .field { margin-top: 12px; }
 .phrase-box { width: 100%; max-width: 560px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; resize: vertical; }
 .view > .banner, .create > .banner { margin: 0; }
+.view > .banner + * { margin-top: 12px; }
+.banner > p { margin: 0; }
+.banner > .view-actions { margin-top: 10px; }
 .view > .field, .view > .form-error, .view > .create-actions { margin-top: 12px; }
 
 @media (max-width: 720px) {
@@ -122,3 +125,12 @@ a.acard-name:hover { text-decoration: underline; }
 .code-title { min-width: 72px; color: var(--wink-dim); font-size: 13px; }
 .site-switches { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .site-switch { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; color: var(--wink); }
+
+.unread { display: grid; gap: 10px; padding: 14px 16px; margin-bottom: 14px; border: 1px solid var(--wwarn); border-radius: var(--wradius); background: var(--wwarn-wash); }
+.unread h3 { margin: 0; color: var(--wwarn-text); font-size: 16px; font-weight: 600; }
+.unread p { margin: 0; }
+.unread-words { color: var(--wink); font-size: 14px; }
+.unread-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13.5px; }
+.unread-name { color: var(--wink-strong); font-weight: 600; overflow-wrap: anywhere; }
+.unread-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.unread-done { margin: 0 0 14px; color: var(--wok-text); font-size: 14px; }

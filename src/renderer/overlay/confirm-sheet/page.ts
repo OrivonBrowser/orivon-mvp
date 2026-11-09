@@ -5,12 +5,12 @@
 // The same sheet carries an Account's panel opened to set the Account up: a title, the panel and one Close, and no button that answers.
 import { h, replaceChildren } from '../../pages/shared/dom.js'
 import { stopIcon } from '../../pages/shared/icons.js'
-import { paintMark, paintShield, web3Shield } from '../../web3-shield.js'
+import { paintAddedMark, paintMark, paintShield, web3Shield } from '../../web3-shield.js'
 import type { ConfirmPhase, ConfirmRow, ConfirmView } from '../../../main/shell/confirm-sheet/confirm-spec.js'
 import type { Overlay, OverlayPage } from '../kit.js'
 import { paymentBody, paymentFoot } from './payment-view.js'
 import type { PaymentActions, PaymentPageState } from './payment-view.js'
-import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asStrip, confirmButtonText, isConfirmView, operationScoreText, REJECT_LABEL, shownByParts, shownByText, stripLine, UNPROTECTED_LINE } from './view.js'
+import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asStrip, confirmButtonText, isConfirmView, isRoom, operationScoreText, REJECT_LABEL, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE } from './view.js'
 import type { StripView } from './view.js'
 import './confirm-sheet.css'
 
@@ -29,11 +29,18 @@ function asker (view: ConfirmView): HTMLElement {
   if (view.asker.kind === 'internal') {
     return h('div', { className: 'cs-asker' }, h('span', { className: 'cs-origin cs-internal' }, view.asker.label))
   }
-  const { origin, scoreLevel, provider } = view.asker
+  const { origin, scoreLevel, provider, look } = view.asker
   const shield = web3Shield()
   paintShield(shield, scoreLevel)
   const badge = h('span', { className: 'cs-badge' }, shield, h('span', { className: 'cs-badge-text' }, askerScoreText(scoreLevel, provider)))
   badge.setAttribute('aria-label', scoreLevel === null ? 'Web3 Score: not rated' : `Web3 Score level ${String(scoreLevel)}${provider === undefined ? '' : `, judged by ${provider}`}`)
+  if (scoreLevel !== null && look !== undefined) {
+    const graded = h('span', { className: 'web3-mark small' })
+    paintMark(graded, scoreLevel, false, false, false, look)
+    const added = h('span', { className: 'web3-mark small', hidden: true })
+    paintAddedMark(added, look)
+    badge.append(graded, added)
+  }
   const initial = origin.replace(/^[a-z][a-z0-9+.-]*:\/\//iu, '').charAt(0).toUpperCase()
   return h('div', { className: 'cs-asker' }, h('span', { className: 'cs-mark', ariaHidden: 'true' }, initial), h('span', { className: 'cs-origin' }, origin), badge)
 }
@@ -70,9 +77,10 @@ function factsStrip (view: ConfirmView): HTMLElement {
       h('div', { className: 'cs-headline-row' }, h('h1', { className: 'cs-headline', id: 'cs-headline' }, view.facts.headline), risk),
       view.unprotected === true ? unprotectedNote() : null,
       view.facts.chips.length === 0 ? null : h('ul', { className: 'cs-chips' }, ...view.facts.chips.map((chip) => h('li', { className: `cs-chip ${chip.kind}` }, chip.kind === 'danger' ? stopIcon() : null, chip.text))),
-      shellRows.length === 0 ? null : rowList(shellRows, 'cs-rows'),
-      payloadRows.length === 0 ? null : h('div', { className: 'cs-payload' }, h('p', { className: 'cs-payload-caption' }, 'From the request'), rowList(payloadRows, 'cs-rows cs-payload-rows')),
-      view.agentWords === undefined ? null : h('div', { className: 'cs-payload cs-agent' }, h('p', { className: 'cs-payload-caption' }, AGENT_CAPTION), h('p', { className: 'cs-agent-words' }, view.agentWords === '' ? AGENT_NO_REASON : view.agentWords))))
+      shellRows.length === 0 && payloadRows.length === 0 && view.agentWords === undefined ? null : h('div', { className: 'cs-facts-scroll' },
+        shellRows.length === 0 ? null : rowList(shellRows, 'cs-rows'),
+        payloadRows.length === 0 ? null : h('div', { className: 'cs-payload' }, h('p', { className: 'cs-payload-caption' }, 'From the request'), rowList(payloadRows, 'cs-rows cs-payload-rows')),
+        view.agentWords === undefined ? null : h('div', { className: 'cs-payload cs-agent' }, h('p', { className: 'cs-payload-caption' }, AGENT_CAPTION), h('p', { className: 'cs-agent-words' }, view.agentWords === '' ? AGENT_NO_REASON : view.agentWords)))))
   strip.dataset['risk'] = view.risk
   return strip
 }
@@ -94,7 +102,7 @@ function panelBody (view: ConfirmView, slot: HTMLElement, strips: HTMLElement): 
 function body (view: ConfirmView): HTMLElement {
   const detail = (label: string, value: string): HTMLElement[] => [h('dt', null, label), h('dd', null, value)]
   const who = view.asker.kind === 'site' ? view.asker.origin : view.asker.label
-  return h('section', { className: 'cs-body', ariaLabel: 'Details' },
+  return h('section', { className: 'cs-body cs-body-details', ariaLabel: 'Details' },
     h('h2', { className: 'cs-body-title' }, 'Details'),
     h('dl', { className: 'cs-details' }, ...detail('Asked by', who), ...(view.onBehalfOf === undefined ? [] : detail('For', view.onBehalfOf)), ...detail('Through', view.code)))
 }
@@ -238,6 +246,13 @@ export const confirmSheetPage: OverlayPage = {
     }
     window.addEventListener('resize', reportFrame)
 
+    /** Bounds the sheet to the room the window leaves it, and marks it tight when that is too little to pin its headline and buttons over scrolling rows. */
+    function bound (room: number): void {
+      root.style.setProperty('--cs-room', `${String(room)}px`)
+      if (room < TIGHT_ROOM_PX && root.dataset['panel'] === undefined) root.dataset['tight'] = ''
+      else delete root.dataset['tight']
+    }
+
     /** Draws the sheet for the person; the report that it is on screen and the focus are `draw`'s. */
     function paint (view: ConfirmView): void {
       const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset['key'] : undefined
@@ -251,7 +266,9 @@ export const confirmSheetPage: OverlayPage = {
       root.className = 'cs'
       root.dataset['phase'] = view.phase
       delete root.dataset['panel']
+      delete root.dataset['tight']
       root.removeAttribute('style')
+      if (view.room !== undefined) bound(view.room)
       root.setAttribute('aria-labelledby', 'cs-headline')
       const panel = view.body.kind === 'integration' ? view.panel : undefined
       const setup = view.setup === true
@@ -313,6 +330,14 @@ export const confirmSheetPage: OverlayPage = {
         button.textContent = againButtonText(showing)
         clearTimeout(againTimer)
         againTimer = setTimeout(restoreConfirm, ms)
+      }
+      if (type === 'room') {
+        // The window changed size: the sheet is bounded to the room it leaves, and only its rows scroll. (The sheet with a panel has a height of its own, which the variable does not touch.)
+        const { id, room } = event as { id?: unknown, room?: unknown }
+        if (id === showing.id && isRoom(room)) {
+          showing = { ...showing, room }
+          bound(room)
+        }
       }
       if (type === 'no-panel') {
         const { id, noRoom } = event as { id?: unknown, noRoom?: unknown }

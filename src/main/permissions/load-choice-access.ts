@@ -10,6 +10,8 @@ export interface LoadChoiceAccess {
   /** False when the row is not one of the table. */
   readonly setFrom: (origin: string, row: string | undefined) => boolean
   readonly setCrossCheck: (origin: string, on: boolean) => boolean
+  /** Why a choice for the site was not kept, in words the person reads, or undefined when the store would take one. */
+  readonly refusalOf?: (origin: string) => string | undefined
   /** The order the verifier loads by now. */
   readonly order: () => readonly LoadRow[]
   /** What the rows an installed integration brought are called and load. */

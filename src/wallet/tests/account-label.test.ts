@@ -12,6 +12,12 @@ describe('the label of an account an Account holds', () => {
     expect(cleanAccountLabel('a b c')).toBe('a b c')
   })
 
+  it('loses the characters that draw as a blank, so a label cannot be padded out to push the origin line away', () => {
+    for (const blank of ['\u2800', '\u3164', '\u115f', '\u1160', '\uffa0', '\u034f', '\ufe0f']) {
+      expect(cleanAccountLabel(`Pay${blank.repeat(30)}me`), `U+${blank.codePointAt(0)?.toString(16) ?? ''}`).toBe('Pay me')
+    }
+  })
+
   it('loses the brackets the browser draws its own place in', () => {
     expect(cleanAccountLabel('Main (acct.example)')).toBe('Main acct.example')
     expect(cleanAccountLabel('[x]{y}')).toBe('x y')

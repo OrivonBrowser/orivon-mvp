@@ -77,6 +77,7 @@ export interface OverlayHandler {
   show?: (payload: unknown) => unknown
   /** Untrusted: the page sends anything, so validate every field and run only listed commands. */
   request: (command: unknown) => unknown
+  /** Runs once the overlay is closed. What `send` says from here still reaches a page that is ready, as its last word (a warm view stays, hidden); a page not ready yet is told nothing. */
   closed?: (reason: OverlayCloseReason) => void
   /** Runs for every key pressed down in this overlay's page, before the page sees it; returning true drops the key. */
   key?: (key: OverlayKey) => boolean

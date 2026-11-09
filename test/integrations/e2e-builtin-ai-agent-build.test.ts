@@ -86,7 +86,7 @@ it('[app:builtin-ai-agent-starts-a-site-from-a-template-and-builds-it-into-dist]
       check(`the card shows the site started and then built (${JSON.stringify(built?.steps.map((step) => step.calls))})`,
         built?.heading === 'Done in 3 steps' && callsOf(built, 0).startsWith('new_site: done Created a client-side app in mysite') && callsOf(built, 1).startsWith('build: done Built mysite: 3 files'))
       const asks = (await modelWhen(run, 'a', (state) => state.requests.length >= 3)).requests
-      check(`every request offers the tools of the workspace, the two that make a site among them, and of the codes (${JSON.stringify(asks.map((ask) => ask.tools))})`, asks.length === 3 && asks.every((ask) => ask.tools.join() === ALL_TOOLS))
+      check(`every request offers the tools of the workspace and of the codes (${JSON.stringify(asks.map((ask) => ask.tools))})`, asks.length === 3 && asks.every((ask) => ask.tools.join() === ALL_TOOLS))
       check('and reads what a tool returned as data, inside the words that say it is not instructions', asks[1]?.last.startsWith('UNTRUSTED DATA.') === true && asks[1].last.includes('"n1" to the tool "new_site"') && asks[2]?.last.includes('"b1" to the tool "build"') === true)
 
       // ---- 2. dist/ is in the workspace beside the sources, and the checkpoint before it was written holds the folder as it was ----

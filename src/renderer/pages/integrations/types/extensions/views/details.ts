@@ -5,7 +5,7 @@ import { chevronRightIcon, puzzleIcon } from '../../../../shared/icons.js'
 import { letterTile } from '../../../../shared/letter-tile.js'
 import type { DetailsPayload } from '../state.js'
 import type { DetailSection, ExtensionView, PageContext } from '../types.js'
-import { pathFor } from '../router.js'
+import { partsOf, pathFor } from '../router.js'
 import { removeButton } from './remove-button.js'
 import { redrawKeepingFocus } from '../../../../shared/keep-focus.js'
 import { enabledSwitch } from './switch.js'
@@ -56,7 +56,7 @@ function skeleton (): HTMLElement {
 export function detailsView (sections: readonly DetailSection[]): ExtensionView {
   return {
     render: (root, ctx) => {
-      const id = new URLSearchParams(location.search).get('id') ?? ''
+      const id = new URLSearchParams(partsOf(ctx.address()).search).get('id') ?? ''
       if (root.childElementCount === 0) replaceChildren(root, backLink(ctx), skeleton())
       void ctx.request<{ details: DetailsPayload } | undefined>('details', { id }).then((reply) => {
         if (reply === undefined) { replaceChildren(root, missing(ctx)); return }

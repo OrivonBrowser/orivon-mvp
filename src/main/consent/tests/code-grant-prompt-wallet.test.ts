@@ -29,16 +29,26 @@ function plan (...codes: Array<[string, string[]]>): CodeGrantPlan {
 const specOf = (): QuestionSpec => askQuestion.mock.calls[0]?.[1] as QuestionSpec
 const pressed = (response: number, rest: Partial<QuestionResult> = {}): QuestionResult => ({ response, checkboxChecked: false, clicked: true, chosen: ['r0', 'r1'], ...rest })
 
-function fakeWallet (offer: Partial<ConnectOffer> = {}): { wallet: WalletConnect, settled: Array<[string, unknown]>, asked: unknown[] } {
+/** A wallet whose marks of the asking site are known, or not: the prompt reads that from the wallet itself, whatever its offer says. */
+function fakeWallet (offer: Partial<ConnectOffer> = {}, unknown = false): { wallet: WalletConnect, settled: Array<[string, unknown]>, asked: unknown[], marksAsked: string[] } {
   const settled: Array<[string, unknown]> = []
   const asked: unknown[] = []
+  const marksAsked: string[] = []
   const wallet: WalletConnect = {
     offer: async (principal, display, rows, facts) => {
       asked.push({ principal, display, rows, facts })
       return { silent: false, lines: ['Address: 0x9858EfFD…EcaEda94 (Main account)'], separateLabel: 'Use a separate address for this site', settle: async (how, answer) => { settled.push([how, answer]) }, ...offer }
-    }
+    },
+    marksUnknown: (principal) => { marksAsked.push(principal); return unknown }
   }
-  return { wallet, settled, asked }
+  return { wallet, settled, asked, marksAsked }
+}
+
+/** A wallet with no offer to make: nothing arrives, it throws, or it is never answered. */
+const NO_OFFER: Record<string, WalletConnect['offer']> = {
+  'has nothing to offer': async () => undefined,
+  'cannot read its address': async () => { throw new Error('locked') },
+  'is slower than the question waits': async () => await new Promise<never>(() => {})
 }
 
 beforeEach(() => { askQuestion.mockReset(); holdNavigation.mockReset().mockReturnValue(() => {}) })
@@ -67,7 +77,7 @@ describe('a question answered without being drawn', () => {
     const { wallet, settled } = fakeWallet({ silent: true })
     let gone = false
     const leaving: CodeGrantCaller = { window: () => undefined, stillOn: () => !gone, contents: () => ({}) }
-    const slow: WalletConnect = { offer: async (...args) => { const offer = await wallet.offer(...args); gone = true; return offer } }
+    const slow: WalletConnect = { offer: async (...args) => { const offer = await wallet.offer(...args); gone = true; return offer }, marksUnknown: () => false }
     await expect(createCodeGrantPrompt({ factsOf, softeningFor: lookup(unlocked), wallet: slow })(ORIGIN, plan(['ETH_0_1', ['addresses']]), leaving, signal())).rejects.toMatchObject({ code: 'closed' })
     expect(settled).toEqual([])
   })
@@ -122,6 +132,59 @@ describe('a question the person is asked', () => {
     expect(settled).toMatchObject([['asked', { decision: 'this-time', groups: [{ code: 'ETH_0_1', groups: ['addresses', 'sign'] }] }]])
   })
 
+  it('offers this time only, and gives the page no grant to keep, while what the person switched off could not be read', async () => {
+    const { wallet, settled, marksAsked } = fakeWallet({}, true)
+    askQuestion.mockResolvedValueOnce(pressed(2))
+    const answer = await createCodeGrantPrompt({ factsOf, softeningFor: lookup(unlocked), wallet })(ORIGIN, plan(['ETH_0_1', ['addresses', 'sign']]), caller(), signal())
+
+    expect(specOf().buttons).toEqual(['Not now', 'Only this time'])
+    expect(specOf().detail).toContain('this time only')
+    expect(answer).toMatchObject({ decision: 'this-time' })
+    expect(settled).toMatchObject([['asked', { decision: 'this-time' }]])
+    expect(marksAsked).toEqual([ORIGIN])
+  })
+
+  it.each(Object.keys(NO_OFFER))('offers this time only, and gives the page no grant to keep, while the marks are not known and the wallet %s', async (name) => {
+    vi.useFakeTimers()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const wallet: WalletConnect = { offer: NO_OFFER[name] as WalletConnect['offer'], marksUnknown: () => true }
+      askQuestion.mockResolvedValueOnce(pressed(2))
+      const drawn = createCodeGrantPrompt({ factsOf, softeningFor: lookup(unlocked), wallet })(ORIGIN, plan(['ETH_0_1', ['addresses', 'sign']]), caller(), signal())
+      await vi.advanceTimersByTimeAsync(3_100)
+      const answer = await drawn
+
+      expect(specOf().buttons).toEqual(['Not now', 'Only this time'])
+      expect(specOf().detail).toContain('this time only')
+      expect(specOf()).not.toHaveProperty('checkboxLabel')
+      expect(answer).toMatchObject({ decision: 'this-time' })
+    } finally {
+      vi.useRealTimers()
+      error.mockRestore()
+    }
+  })
+
+  it('does not answer for the person while the marks are not known, whatever the wallet\'s offer says', async () => {
+    const { wallet, settled } = fakeWallet({ silent: true }, true)
+    askQuestion.mockResolvedValueOnce(pressed(2))
+    const answer = await createCodeGrantPrompt({ factsOf, softeningFor: lookup(unlocked), wallet })(ORIGIN, plan(['ETH_0_1', ['addresses', 'sign']]), caller(), signal())
+
+    expect(askQuestion).toHaveBeenCalledTimes(1)
+    expect(specOf().buttons).toEqual(['Not now', 'Only this time'])
+    expect(answer).toMatchObject({ decision: 'this-time' })
+    expect(settled).toMatchObject([['asked', { decision: 'this-time' }]])
+  })
+
+  it('leaves a question with no wallet code in it as it was, whatever the marks', async () => {
+    const { wallet, marksAsked } = fakeWallet({}, true)
+    askQuestion.mockResolvedValueOnce(pressed(2))
+    const answer = await createCodeGrantPrompt({ factsOf, wallet })(ORIGIN, plan(['IPFS_0_1', ['store']]), caller(), signal())
+
+    expect(specOf().buttons).toEqual(['Not now', 'Only this time', 'Allow on this site'])
+    expect(answer).toMatchObject({ decision: 'remembered' })
+    expect(marksAsked).toEqual([])
+  })
+
   it('offers the accounts as the pick-one instead of the lists, each named with where it is kept, and hands the wallet the pick as an account', async () => {
     const accounts = { code: 'ETH_0_1', selected: 'a0', offers: [{ id: 'a0', label: 'Main account', where: 'this computer', address: '0x9858…Eda94' }, { id: 'a1', label: 'Savings', where: 'acct.example', address: null }] }
     const lists = { code: 'ETH_0_1', selected: 'x', offers: [{ id: 'x', label: 'X', address: null }, { id: 'y', label: 'Y', address: null }] }
@@ -152,7 +215,7 @@ describe('a question the person is asked', () => {
   it('asks the plain question when the wallet is slow, and settles the asker when it aborts', async () => {
     vi.useFakeTimers()
     try {
-      const never: WalletConnect = { offer: async () => await new Promise<never>(() => {}) }
+      const never: WalletConnect = { offer: async () => await new Promise<never>(() => {}), marksUnknown: () => false }
       askQuestion.mockResolvedValue(pressed(0))
       const drawn = createCodeGrantPrompt({ factsOf, wallet: never })(ORIGIN, plan(['ETH_0_1', ['addresses']]), caller(), signal())
       await vi.advanceTimersByTimeAsync(3_100)
@@ -173,8 +236,8 @@ describe('a question the person is asked', () => {
 
   it('is the plain question when the wallet offers nothing or cannot say', async () => {
     askQuestion.mockResolvedValue(pressed(0))
-    const none: WalletConnect = { offer: async () => undefined }
-    const broken: WalletConnect = { offer: async () => { throw new Error('locked') } }
+    const none: WalletConnect = { offer: async () => undefined, marksUnknown: () => false }
+    const broken: WalletConnect = { offer: async () => { throw new Error('locked') }, marksUnknown: () => false }
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     await createCodeGrantPrompt({ factsOf, wallet: none })(ORIGIN, plan(['ETH_0_1', ['addresses']]), caller(), signal())
     await createCodeGrantPrompt({ factsOf, wallet: broken })(ORIGIN, plan(['ETH_0_1', ['addresses']]), caller(), signal())
