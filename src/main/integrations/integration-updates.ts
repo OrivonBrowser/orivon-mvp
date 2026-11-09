@@ -4,6 +4,7 @@
 // site's integrations until the person accepts it. Both are looked at from the origins the integrations came from, never from an
 // open tab, and compared with what was accepted at the add, never with the site's own pin.
 import { judgePublisher, publisherWords } from '../../integrations/publisher.js'
+import { BoundedNotes, noteProblem } from '../diagnostics/problem-hook.js'
 import type { Publisher, StopReason } from '../../integrations/publisher.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
@@ -16,7 +17,9 @@ import type { ItemAnswer } from './install-prompt.js'
 import type { PublisherReader } from './publisher-reader.js'
 import type { PlanItem, Refusal } from './install-plan.js'
 import { nameNotProven } from './install-refusals.js'
+import { keptBundleOf } from './kept-bundle.js'
 import { offerRestart, resolversAddedBy } from './restart-offer.js'
+import { noteRefusedAdds } from './unread-problems.js'
 import type { Turns } from './turns.js'
 import type { UpdateKept } from './update-kept.js'
 import { installedOf, planUpdate } from './update-plan.js'
@@ -70,6 +73,8 @@ export interface IntegrationUpdates {
    * The name resolvers the update gave a new namespace are pushed onto `added`, for the install to offer the restart for once its turn is released.
    */
   beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none' | { readonly refused: Refusal }>
+  /** Why the newer version of `origin` is not applied, when the integrations of the site are held back by a record this version cannot read; undefined when nothing holds them back. */
+  heldBack: (origin: string) => string | undefined
   /** Forgets the version of `origin` the person kept, so the same version is asked about again. */
   forgetKept: (origin: string) => void
   /** Forgets every version the person kept. */
@@ -83,6 +88,9 @@ const ROUNDS = 2
 
 /** What the person is told when an update they pressed could not go on because the name behind the site was not proven. */
 const NOT_PROVEN = 'Who publishes this site could not be proven just now, so nothing was updated. Try again when Helios, the Ethereum light client, has synced.'
+
+/** The words a report carries when the integrations of a site are held back: fixed, since a report names no site. */
+const HELD_BACK = 'An integration this version of Orivon cannot read runs from the files of a site, so the integrations of that site are not updated.'
 
 /** Whether a baseline is of a kind a read that was not proven could have contradicted: an account that owns a name, or the key a DNS name names. */
 const comparable = (baseline: Publisher | undefined): boolean => baseline?.kind === 'ens' || baseline?.kind === 'dnslink'
@@ -100,6 +108,10 @@ function sameBasis (a: UpdatePlan, b: UpdatePlan): boolean {
 
 export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: Turns): IntegrationUpdates {
   const checking = new Set<string>()
+  /** Why the newer version of a site is not applied, by site, while a record this version cannot read holds its integrations back. */
+  const heldBack = new Map<string, string>()
+  /** The notes made for the sites held back, so the report is told once for each version offered and not at every look. */
+  const noted = new BoundedNotes()
   const planDeps = { ...deps, skipRunnableGate: true }
   const heldAt = (origin: string): readonly InstalledRow[] => installedOf(deps.integrations.entries(), origin)
   const callerOf = (origin: string, given: DialogCaller | undefined): DialogCaller | undefined => given ?? deps.callerFor?.(origin)
@@ -189,15 +201,30 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
 
   async function plan (origin: string, hintedUrl: string): Promise<UpdatePlan | undefined> {
     const planned = await buildInstallPlan(planDeps, { hintedUrl, boundMs: BOUND_MS })
-    return planned.ok && planned.plan.origin === origin ? planUpdate(deps, heldAt(origin), planned.plan) : undefined
+    return planned.ok && planned.plan.origin === origin ? planUpdate(deps, heldAt(origin), planned.plan, await keptBundleOf(deps, origin)) : undefined
+  }
+
+  /** Records that a record this version cannot read holds the site's integrations back, and notes it once for the version offered, where the person and a report can read it. */
+  function holdBack (update: UpdatePlan, words: string): void {
+    heldBack.set(update.origin, words)
+    noted.once(`${update.origin}\n${update.offeredKey}`, () => noteProblem({ area: 'integration', summary: HELD_BACK, code: 'update-held-back', detail: `${update.origin} ${words}` }))
   }
 
   async function offer (origin: string, caller: DialogCaller | undefined, signal: AbortSignal | undefined): Promise<UpdateOutcome> {
     for (let round = 0; round < ROUNDS; round += 1) {
       const update = await plan(origin, origin)
-      if (update === undefined || !update.asks) return { outcome: 'none' }
+      // A site that cannot be read now says nothing about a hold a record keeps: the line stays until a plan that was made says otherwise.
+      if (update === undefined) return { outcome: 'none' }
+      if (!update.asks) {
+        heldBack.delete(origin)
+        return { outcome: 'none' }
+      }
+      const kept = update.refusals.find((refusal) => refusal.code === 'kept-bundle')
+      if (kept === undefined) heldBack.delete(origin)
+      else holdBack(update, kept.words)
       if (update.refusals.length > 0) {
         console.warn(`[integrations] ${origin} offers a version that is not offered to the person: ${update.refusals.map((refusal) => refusal.words).join(' ')}`)
+        noteRefusedAdds(update.refusals.map((refusal) => refusal.code))
         return { outcome: 'refused', words: update.refusals.map((refusal) => refusal.words) }
       }
       if (deps.kept.has(origin, update.offeredKey)) return { outcome: 'kept' }
@@ -279,6 +306,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
   return {
     check,
     review,
+    heldBack: (origin) => deps.integrations.grants.keepsBundleOf(origin) ? heldBack.get(origin) : undefined,
     forgetKept: (origin) => { deps.kept.forget(origin) },
     forgetAllKept: () => { deps.kept.forgetAll() },
     origins: () => [...new Set(deps.integrations.entries().flatMap((entry) => entry.builtIn || entry.origin === undefined ? [] : [entry.origin]))],
@@ -291,8 +319,11 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
       const looked = await checkPublisher(origin, held, signal)
       if (looked === 'unproven') return { refused: nameNotProven(NOT_PROVEN) }
       if (looked !== 'ok') return 'none'
-      const update = planUpdate(deps, held, planned.plan)
-      if (update.refusals[0] !== undefined) return { refused: update.refusals[0] }
+      const update = planUpdate(deps, held, planned.plan, await keptBundleOf(deps, origin))
+      if (update.refusals[0] !== undefined) {
+        noteRefusedAdds(update.refusals.map((refusal) => refusal.code))
+        return { refused: update.refusals[0] }
+      }
       if (nameUnproven(update)) {
         console.warn(`[integrations] ${origin} was not updated before the add: ${NOT_PROVEN}`)
         return { refused: nameNotProven(NOT_PROVEN) }

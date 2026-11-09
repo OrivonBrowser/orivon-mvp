@@ -1,6 +1,6 @@
 // The shapes of the record values two namespaces share, as text: an ENS text
 // record and a DNSLink value both name an Arweave transaction, a torrent or a
-// web server this way. Pure, so neither namespace imports the other.
+// web server this way, and an `eth://` address and an ENS record both name an EthFS file. Pure, so neither namespace imports the other.
 
 const ARWEAVE_ID = /^[A-Za-z0-9_-]{43}$/
 const HEX_40 = /^[0-9a-fA-F]{40}$/
@@ -13,6 +13,17 @@ const SHA256_PREFIX = '1220'
 /** An Arweave transaction id: 43 characters of base64url, exactly. */
 export function parseArweaveId (text: string): string | undefined {
   return ARWEAVE_ID.test(text) ? text : undefined
+}
+
+const ETH_URL = /^eth:\/\/(0x[0-9a-fA-F]{40})$/
+
+/**
+ * The File pointer an `eth://0x<40 hex>` address names, in lower case: the one form of that address, with nothing after it. A
+ * filename, a path, a query, a fragment, another scheme or a pointer of the wrong length give nothing.
+ */
+export function parseEthUrl (text: string): string | undefined {
+  const match = ETH_URL.exec(text)
+  return match === null ? undefined : (match[1] as string).toLowerCase()
 }
 
 /** 32 base32 characters (160 bits) as 40 lowercase hex characters. */

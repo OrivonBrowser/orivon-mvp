@@ -4,7 +4,10 @@
 import { CID } from 'multiformats/cid'
 import { ResolutionError } from '../resolution/records.js'
 import type { NameRecord, PointerStep } from '../resolution/records.js'
-import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountedSite, Refusal } from '../resolution/providers.js'
+import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountHints, MountedSite, Refusal } from '../resolution/providers.js'
+import { PieceTally } from '../resolution/piece-tally.js'
+import type { StepReport } from '../resolution/progress.js'
+import { rowWordsOf } from '../resolution/load-order.js'
 import { pathSegments } from '../resolution/path-segments.js'
 import { firstStep } from '../resolution/pointer-chain.js'
 import { BlockCache, NO_BLOCK_MEMORY } from '../gateways/cache.js'
@@ -55,7 +58,14 @@ export interface SwarmGathererOptions {
   readonly memory?: BlockMemory
   /** Where a chunk read from the node is checked against its address (the store behind `memory` has its own). Unset, in the thread that reads it. */
   readonly checker?: ChunkChecker
+  /** How a load that is watched names this source in the lines it reports, in the words a person reads. Unset: the node by its row's name. */
+  readonly sourceName?: string
+  /** The clock the pace of those lines follows. Default: the system's. */
+  readonly now?: () => number
 }
+
+/** What Swarm's pieces are called in a progress line. */
+const CHUNKS = { one: 'chunk', many: 'chunks' } as const
 
 const DEFAULT_INDEX_DOCUMENT = 'index.html'
 /** A media type, optionally with a charset: nothing a header could be split on. */
@@ -142,26 +152,47 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
   return {
     id: 'swarm',
     supports: (records) => swarmRecord(records) !== undefined,
-    async mount (name, records, signal = new AbortController().signal, partition?: string): Promise<MountedSite> {
+    async mount (name, records, signal = new AbortController().signal, partition?: string, hints?: MountHints): Promise<MountedSite> {
       const record = swarmRecord(records)
       if (record === undefined) throw new ResolutionError('unsupported', `no record of ${name} names Swarm content`)
       if (deps === undefined) throw new ResolutionError('unavailable', 'this build has no Swarm node to load from yet, so Swarm content cannot be opened')
       const startedAt = Date.now()
+      // Cleared when the mount is done: the mount's step ends with it, and the site that outlives it holds nothing of the load's progress.
+      let report = hints?.report
+      const sourceNamed = options.sourceName ?? rowWordsOf('swarm-node')?.source ?? 'your Swarm node'
+      const pieces = report === undefined ? undefined : new PieceTally(report, CHUNKS, () => sourceNamed, options.now)
       const node = startNode(options.beforeMount, signal)
       const fromDisk = newTally()
-      if (options.holdMounts === true) await node.ready(signal, fromDisk)
-      const sourceOf = (tally: Tally, waitingOn: NodeStart): ChunkSource => {
-        const ready = async (reader: AbortSignal): Promise<void> => { await waitingOn.ready(reader, tally) }
-        const checking: ChunkDeps = { ...deps, checker: tallied(options.checker ?? CHECK_HERE, tally.checks) }
-        return partition === undefined ? new ChunkSource(checking, NO_BLOCK_MEMORY, '', ready) : new ChunkSource(checking, counted(memory, tally), partition, ready)
+      /** Says once to the report `to` gives that the node is still starting, when it is: a read that finds it ready says nothing. */
+      const waitingSaid = (to: () => StepReport | undefined): ((on: NodeStart) => void) => {
+        let said = false
+        return (on) => {
+          const say = to()
+          if (say === undefined || said || !on.waiting()) return
+          said = true
+          say(`Waiting for ${sourceNamed} to start`)
+        }
       }
-      const source = sourceOf(fromDisk, node)
+      const sayWaiting = waitingSaid(() => report)
+      if (options.holdMounts === true) {
+        sayWaiting(node)
+        await node.ready(signal, fromDisk)
+      }
+      const sourceOf = (tally: Tally, waitingOn: NodeStart, counting: PieceTally | undefined, say: (on: NodeStart) => void): ChunkSource => {
+        const ready = async (reader: AbortSignal): Promise<void> => {
+          say(waitingOn)
+          await waitingOn.ready(reader, tally)
+        }
+        const checking: ChunkDeps = { ...deps, checker: tallied(options.checker ?? CHECK_HERE, tally.checks) }
+        return partition === undefined ? new ChunkSource(checking, NO_BLOCK_MEMORY, '', ready, counting) : new ChunkSource(checking, counted(memory, tally), partition, ready, counting)
+      }
+      const source = sourceOf(fromDisk, node, pieces, sayWaiting)
       const refusals: Refusal[] = []
       const onRefusal = (refusal: Refusal): void => { refusals.push(refusal) }
       const nodes = new Map<string, ManifestNode>()
 
       /** Nodes are read under whichever request asked, and kept only once whole. */
-      const loaderFor = (forSignal: AbortSignal, from: ChunkSource = source) => async (reference: string): Promise<ManifestNode> => {
+      const loaderFor = (forSignal: AbortSignal, from: ChunkSource) => async (reference: string): Promise<ManifestNode> => {
         const kept = nodes.get(reference)
         if (kept !== undefined) return kept
         const file = await openFile(async (address) => await from.get(address, forSignal, onRefusal), reference, { maxBytes: limits.maxManifestNodeBytes, maxTreeDepth: limits.maxTreeDepth }, (parent, leaves) => from.leaves(parent, leaves, forSignal, onRefusal))
@@ -183,6 +214,8 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
           }
         }
         // Nothing usable is kept, so the answer is the network's, and the node has to be there to give it.
+        report?.(`Asking ${sourceNamed} for the newest update of a feed`)
+        sayWaiting(node)
         await node.ready(signal, fromDisk)
         const resolved = await resolveFeed(feed, deps, options.feedIndexes, signal, onRefusal)
         if (keeping !== undefined && partition !== undefined) keeping.keep(feed, partition, resolved)
@@ -192,8 +225,9 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
       let root = rootOf(record)
       const pointers: PointerStep[] = [firstStep(name, record)]
       let indexDocument = DEFAULT_INDEX_DOCUMENT
+      report?.(`Reading the site's index from ${sourceNamed}`)
       for (let hops = 0; ; hops++) {
-        const entry = await lookup(root, '/', loaderFor(signal), limits.maxNodesPerLookup, false)
+        const entry = await lookup(root, '/', loaderFor(signal, source), limits.maxNodesPerLookup, false)
         const feed = feedOf(entry?.metadata)
         if (feed === undefined) {
           indexDocument = entry?.metadata?.['website-index-document'] ?? DEFAULT_INDEX_DOCUMENT
@@ -204,6 +238,8 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
         pointers.push(resolved.step)
         root = resolved.root
       }
+      pieces?.flush()
+      report = undefined
       options.log?.(`swarm: a site mounted in ${String(Date.now() - startedAt)} ms (${nodeNote(fromDisk)}, ${String(pointers.length - 1)} feeds followed${keptNote(fromKept)}${fromDisk.checks.describe()}${diskNote(fromDisk.chunks)})`)
       let failedResource: string | undefined
 
@@ -243,15 +279,20 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
         root: { kind: 'swarm', cid: referenceCid(root) },
         pointers,
         hasNewer: () => newerKept,
-        async open (path, range, openSignal = signal) {
+        async open (path, range, openSignal = signal, openReport) {
           let file: GatheredFile
           const fileDisk = newTally()
+          // The read a page step lists is counted on its own, so what the page's other files check is never said as the document's.
+          const own = openReport === undefined ? undefined : new PieceTally(openReport, CHUNKS, () => sourceNamed, options.now)
+          const say = waitingSaid(() => openReport)
           // The node's answer to the mount's ask is not its answer now, and every read of this file waits on one ask.
           const waitingOn = node.again()
           try {
-            file = await openUnchecked(path, range, openSignal, sourceOf(fileDisk, waitingOn), sourceOf(fromDisk, waitingOn))
+            file = await openUnchecked(path, range, openSignal, sourceOf(fileDisk, waitingOn, own, say), sourceOf(fromDisk, waitingOn, own, say))
           } catch (error) {
             return noteFailure(error, path)
+          } finally {
+            own?.flush()
           }
           const body = file.body
           const openedAt = Date.now()
@@ -267,6 +308,8 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
                 if (read >= LOGGED_FILE_BYTES) options.log?.(`swarm: a file read, ${String(read)} bytes in ${String(Date.now() - openedAt)} ms${fileDisk.waitedMs === undefined ? '' : `, ${nodeNote(fileDisk)}`}${fileDisk.checks.describe()}${diskNote(fileDisk.chunks)}`)
               } catch (error) {
                 noteFailure(error, path)
+              } finally {
+                own?.flush()
               }
             })()
           }

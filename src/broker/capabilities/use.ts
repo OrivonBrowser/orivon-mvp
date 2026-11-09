@@ -234,6 +234,7 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
     },
 
     budgets,
+    integrationPrincipals: () => ledger.integrationPrincipals(),
 
     revoke (origin, code, group) {
       const principal = canonical(origin)

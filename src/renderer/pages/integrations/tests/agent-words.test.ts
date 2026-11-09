@@ -18,7 +18,7 @@ describe('the AI agent in the Integrations page', () => {
     expect(line !== 'separator' && line?.count?.({ rows: [], groups: [], gaps: [] })).toBe(0)
     expect(TYPE_VIEWS['ai-agent']).toBeDefined()
     expect(infoFor('ai-agent')?.blurb).toBe(AGENT_BLURB)
-    expect(placeFor('/type/ai-agent').place).toEqual({ view: 'type', type: 'ai-agent' })
+    expect(placeFor('/integrations/type/ai-agent').place).toEqual({ view: 'type', type: 'ai-agent' })
   })
 
   it('names an agent by its type noun wherever a row says its type', () => {

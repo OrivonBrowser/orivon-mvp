@@ -3,12 +3,7 @@
 const SCHEME = 'eth://'
 const POINTER = /^0x[0-9a-fA-F]{40}$/
 
-/** The pointer an `eth://` URL names, lower-case; `undefined` for anything else (another scheme, a path, a query, a fragment, a trailing slash, a filename). */
-export function parseEthUrl (text: string): string | undefined {
-  if (!text.startsWith(SCHEME)) return undefined
-  const pointer = text.slice(SCHEME.length)
-  return POINTER.test(pointer) ? pointer.toLowerCase() : undefined
-}
+export { parseEthUrl } from '../resolution/pointer-text.js'
 
 /** The one spelling of the address: `eth://` and the pointer in lower case. */
 export function formatEthUrl (pointer: string): string {

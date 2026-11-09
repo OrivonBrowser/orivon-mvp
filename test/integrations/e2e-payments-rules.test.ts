@@ -1,17 +1,18 @@
-// The Payments list of orivon://integrations in the running shell: the facilitators in the person's order with a switch and a grip each
+// The Payments list of orivon://settings/integrations in the running shell: the facilitators in the person's order with a switch and a grip each
 // (the built-in direct transfer first, the facilitator the spec describes last), moved by Alt+Down, and the rules for each payment type, all off to begin with. A rule the
 // person turns on is kept in the profile, shown again after a relaunch, and refused by main when a page forges one it would not
 // read back. A private window runs no payment: it lists no facilitator, says payments are not available there, and shows no rules. The sheet that ranks
 // routes by these rules and this order is covered below the page, in src/main/payments/tests/payment-rules-services.test.ts.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-payments-rules.test.ts
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { builtIn, describeBuiltIns, namesUnder, openIntegrations } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { answeringWith, questionGone, waitQuestion } from '../support/question-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
@@ -66,13 +67,13 @@ it('lists the facilitators with the direct transfer first, and moves one by the 
   const { app, chrome } = await launch()
   try {
     const page = await openPayments(app, chrome)
-    expect(await page.locator('.side-item[aria-current="page"] .side-label').textContent()).toBe('Payments')
+    expect(await page.locator('.nav-sub[aria-current="page"] .nav-label').textContent()).toBe('Payments')
     expect(await page.locator('.type-title').textContent()).toBe('Payments')
     const names = await namesUnder(page, 'Facilitators')
     expect(names[0]).toBe(DIRECT)
     expect(names.at(-1)).toBe(SECOND)
     expect(names.length).toBeGreaterThan(2)
-    expect(await page.locator('.side-item', { hasText: 'Payments' }).locator('.side-count').textContent()).toBe(String(names.length))
+    expect(await page.locator('.nav-sub', { hasText: 'Payments' }).locator('.nav-count').textContent()).toBe(String(names.length))
     expect(await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: 'Facilitators' }) }).locator('.irow .row-pos').allTextContents()).toEqual(names.map((_, at) => String(at + 1)))
     expect(await row(page, DIRECT).locator('.row-origin').textContent()).toBe('Built in')
     expect(await row(page, DIRECT).locator('.switch input').getAttribute('aria-label')).toBe(`${DIRECT} is on`)
@@ -114,10 +115,11 @@ it('shows every rule off, keeps the ones turned on in the profile, and shows the
     expect(await line(page, 'Ethereum payments', 'Never use custodial routes').locator('input[type="checkbox"]').getAttribute('aria-label')).toBe('Never use custodial routes is on for Ethereum payments')
     expect(await isOn(page, 'Bitcoin on-chain', 'Never use custodial routes')).toBe(false)
 
+    // The page always holds a second, hidden error banner (the kept list), so the rule's own banner is the one that is not it.
     // A fee limit is typed first, then turned on; an amount that is not above zero is said in words and the switch stays off.
     await card(page, 'Bitcoin on-chain').locator('.rule-limit').fill('0')
     await switchOf(page, 'Bitcoin on-chain', 'in fees').click()
-    expect(await waitFor(async () => (await page.locator('.banner.error').textContent()) === FEE_WORDS)).toBe(true)
+    expect(await waitFor(async () => (await page.locator('.banner.error:not(.blocked)').textContent()) === FEE_WORDS)).toBe(true)
     expect(await isOn(page, 'Bitcoin on-chain', 'in fees')).toBe(false)
     await card(page, 'Ethereum payments').locator('.rule-limit').fill('4.50')
     await drawn(page, async () => { await switchOf(page, 'Ethereum payments', 'in fees').click() })
@@ -146,7 +148,7 @@ it('shows every rule off, keeps the ones turned on in the profile, and shows the
     }
     expect(named).toEqual([DIRECT_ID])
     await chipOf(DIRECT).click()
-    expect(await waitFor(async () => (await page.locator('.banner.error').textContent()) === 'Keep at least one facilitator, or turn this rule off.')).toBe(true)
+    expect(await waitFor(async () => (await page.locator('.banner.error:not(.blocked)').textContent()) === 'Keep at least one facilitator, or turn this rule off.')).toBe(true)
     expect(rulesOnDisk(profile)['lightning']).toEqual([{ kind: 'only-facilitators', ids: [DIRECT_ID] }])
     expect(mainOutput(first.app)).not.toContain('uncaught exception')
   } finally {
@@ -212,6 +214,62 @@ it('draws a stored shield rule as on and lets it be cleared, and presses a chip 
     expect(JSON.stringify(rulesOnDisk(profile)['ethereum'])).not.toContain('builtin:gone')
     await drawn(page, async () => { await switchOf(page, 'Ethereum payments', 'Always shield through').click() })
     expect(await waitFor(() => !JSON.stringify(rulesOnDisk(profile)['ethereum']).includes('always-shield-through'))).toBe(true)
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('treats every route as breaking a rule while the rules file is of a version it does not read, and moves it aside only through the question with two presses', async () => {
+  const newer = JSON.stringify({ version: 2, rules: { ethereum: [{ kind: 'never-custodial' }] } })
+  const { app, chrome } = await launch({ seedProfile: (dir: string) => { mkdirSync(dirname(rulesFile(dir)), { recursive: true }); writeFileSync(rulesFile(dir), newer) } })
+  try {
+    const page = await openPayments(app, chrome)
+    const profile = profileDirOf(app) ?? ''
+    const copiesOf = (): string[] => readdirSync(dirname(rulesFile(profile))).filter((name) => name.startsWith('rules.json.corrupt'))
+    await page.waitForSelector('.rule-file [data-key="rules-set-aside"]')
+    expect(await page.locator('.rule-file').textContent()).toContain('not one this version reads')
+    expect(copiesOf()).toHaveLength(1)
+    // Nothing is written over the file while it is blocked, and no rule changes.
+    expect(await request(page, { type: 'setPaymentRule', paymentType: 'ethereum', kind: 'max-fee', rule: { kind: 'max-fee', limit: '5', unit: 'USD' } })).toEqual({ ok: false, reason: 'not-saved' })
+    expect(readFileSync(rulesFile(profile), 'utf8')).toBe(newer)
+    // A question that is cancelled changes nothing.
+    expect(await answeringWith(app, 'Cancel', request(page, { type: 'setAsidePaymentRules' }))).toEqual({ ok: false, reason: 'declined' })
+    expect(readFileSync(rulesFile(profile), 'utf8')).toBe(newer)
+    // The button of the question takes two presses, and then the file moves to its copy and the rules start empty.
+    expect(await answeringWith(app, 'Set aside the rules file (press twice)', request(page, { type: 'setAsidePaymentRules' }))).toEqual({ ok: true })
+    expect(existsSync(rulesFile(profile))).toBe(false)
+    expect(copiesOf()).toHaveLength(1)
+    expect(readFileSync(join(dirname(rulesFile(profile)), copiesOf()[0] as string), 'utf8')).toBe(newer)
+    expect(await request(page, { type: 'paymentRules' })).toMatchObject({ ok: true, rules: { ethereum: [], 'bitcoin-onchain': [], lightning: [] }, unread: { whole: false, canSetAside: false, aside: copiesOf() } })
+    expect(await request(page, { type: 'setPaymentRule', paymentType: 'ethereum', kind: 'never-custodial', rule: { kind: 'never-custodial' } })).toEqual({ ok: true })
+    expect(rulesOnDisk(profile)['ethereum']).toEqual([{ kind: 'never-custodial' }])
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('asks before a rule it cannot read is replaced, and leaves the file as it was when the answer is Keep', async () => {
+  const kept = JSON.stringify({ version: 1, rules: { ethereum: { 'never-custodial': true }, 'bitcoin-onchain': [], lightning: [] } })
+  const { app, chrome } = await launch({ seedProfile: (dir: string) => { mkdirSync(dirname(rulesFile(dir)), { recursive: true }); writeFileSync(rulesFile(dir), kept) } })
+  try {
+    const page = await openPayments(app, chrome)
+    const profile = profileDirOf(app) ?? ''
+    expect(await card(page, 'Ethereum payments').locator('.rule-unread').textContent()).toMatch(/replaces an unread one of its kind.*Orivon asks you first/)
+    const prefer = { type: 'setPaymentRule', paymentType: 'ethereum', kind: 'prefer-lightning', rule: { kind: 'prefer-lightning' } }
+    expect(await answeringWith(app, 'Keep', request(page, prefer))).toEqual({ ok: false, reason: 'declined' })
+    expect(readFileSync(rulesFile(profile), 'utf8')).toBe(kept)
+    // The switch draws what is kept: a Keep turns it back off, and says nothing is wrong.
+    await drawn(page, async () => {
+      await answeringWith(app, 'Keep', (async () => {
+        await switchOf(page, 'Ethereum payments', 'Prefer Lightning').click()
+        await waitQuestion(app)
+        await waitFor(async () => await questionGone(app))
+      })())
+    })
+    expect(await isOn(page, 'Ethereum payments', 'Prefer Lightning')).toBe(false)
+    expect(readFileSync(rulesFile(profile), 'utf8')).toBe(kept)
+    expect(await answeringWith(app, 'Replace (press twice)', request(page, prefer))).toEqual({ ok: true })
+    expect(rulesOnDisk(profile)['ethereum']).toEqual([{ kind: 'prefer-lightning' }])
   } finally {
     await closeElectron(app)
   }

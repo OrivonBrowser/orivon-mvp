@@ -9,6 +9,7 @@ import { offEthSource } from './eth-rpc.js'
 import type { EthSource } from './eth-rpc.js'
 import { lightClientFetch } from './light-client/lane-fetch.js'
 import { GNOSIS_IDLE_MS, GNOSIS_OFF_REASON } from './protocol.js'
+import { DIRECT_LIGHT_CLIENT_PACE } from './pace.js'
 import type { HostConfig, LightClientState, TunnelRoute } from './protocol.js'
 import type { HostDeps, LightClient } from './service.js'
 
@@ -53,7 +54,7 @@ function lazyClient (gnosis: GnosisConfig, deps: HostDeps, checkpoints: Checkpoi
     reach.send,
     (message) => { if (message.type === 'status') tell(message.status) },
     undefined,
-    { syncWaitMs: GNOSIS_SYNC_WAIT_MS, startAfterMs: 0, maxRetryMs: RETRY_MS, releaseOnFailure: true },
+    { ...DIRECT_LIGHT_CLIENT_PACE, syncWaitMs: GNOSIS_SYNC_WAIT_MS, startAfterMs: 0, maxRetryMs: RETRY_MS, releaseOnFailure: true },
     async () => await checkpoints.ask('gnosis')
   )
 

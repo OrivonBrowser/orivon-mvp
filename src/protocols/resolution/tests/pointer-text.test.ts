@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dnslinkRecordType, isAbsoluteUrlOf, parseArweaveId, parseDdocTxt, parseMagnet, shortDnslinkValue } from '../pointer-text.js'
+import { dnslinkRecordType, isAbsoluteUrlOf, parseArweaveId, parseDdocTxt, parseEthUrl, parseMagnet, shortDnslinkValue } from '../pointer-text.js'
 
 const ID = 'ZnV0dXJlLW9mLXRoZS13ZWItMDEyMzQ1Njc4OWFiY2Q'
 const HEX_V1 = '0123456789abcdef0123456789abcdef01234567'
@@ -20,6 +20,21 @@ describe('parseArweaveId', () => {
     expect(parseArweaveId(`${ID}/index.html`)).toBeUndefined()
     expect(parseArweaveId(` ${ID.slice(1)}`)).toBeUndefined()
     expect(parseArweaveId('')).toBeUndefined()
+  })
+})
+
+describe('parseEthUrl', () => {
+  const POINTER = `0x${HEX_V1}`
+
+  it('reads eth:// and the 40 hexadecimal digits of a File pointer, in lower case', () => {
+    expect(parseEthUrl(`eth://${POINTER}`)).toBe(POINTER)
+    expect(parseEthUrl(`eth://0x${HEX_V1.toUpperCase()}`)).toBe(POINTER)
+  })
+
+  it('refuses a filename, a path, a query, a fragment, a short or long pointer, another scheme and a space', () => {
+    for (const value of ['', 'eth://', 'eth://snake.svg', `eth://${POINTER}/`, `eth://${POINTER}/a`, `eth://${POINTER}?a`, `eth://${POINTER}#a`, `eth://${POINTER.slice(0, -1)}`, `eth://${POINTER}0`, `eth://${HEX_V1}`, `ETH://${POINTER}`, `ethfs://${POINTER}`, `eth://${POINTER} `, `eth://${POINTER}\n`]) {
+      expect(parseEthUrl(value), JSON.stringify(value)).toBeUndefined()
+    }
   })
 })
 

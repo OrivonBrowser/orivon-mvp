@@ -66,7 +66,9 @@ export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensions
     // A wallet that cannot say what it would give is no wallet for this question: the plain one is asked.
     const offer = wallet === undefined ? undefined : await withinOffer(wallet.offer(origin, display, content.rows, { unlock: softening.unlock === true, autoConnectOn: softening.autoConnect === true }), signal)
     if (signal.aborted || !caller.stillOn(origin)) throw fail('closed', 'the page that asked has left')
-    if (offer?.silent === true) {
+    // Read here, not through the offer: an offer that is slow, fails or has nothing to say must not turn into a grant that is kept for a site whose switch-offs are not known.
+    const thisTimeOnly = wallet !== undefined && content.rows.some((row) => isWalletConnectCode(row.code)) && wallet.marksUnknown(origin)
+    if (offer?.silent === true && !thisTimeOnly) {
       // Kept before the answer is returned: a page given the grant before its address choice is kept could read the wrong one.
       const groups = groupsOf(content.rows, () => true)
       await settled(() => offer.settle('level-4', { codes: [...new Set(content.rows.map((row) => row.code))], separate: false, decision: 'remembered', groups }))
@@ -74,14 +76,14 @@ export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensions
     }
     const release = holdCaller(caller)
     try {
-      const result = await askCaller(caller, codeGrantQuestion(display, content, softening, names, offer), signal)
+      const result = await askCaller(caller, codeGrantQuestion(display, content, softening, names, offer, thisTimeOnly), signal)
       if (result.clicked !== true) throw fail('closed', 'the question was closed without an answer')
       if (result.response === NOT_NOW) return { decision: 'not-now', groups: [] }
       if (result.response !== ONLY_THIS_TIME && result.response !== ALLOW_ON_THIS_SITE) throw fail('closed', 'the question was closed without an answer')
       const chosen = new Set(result.chosen ?? [])
       const groups = groupsOf(content.rows, (index) => chosen.has(`r${String(index)}`), result.amounts)
       const walletCodes = groups.map((entry) => entry.code).filter(isWalletConnectCode)
-      const answer: CodeGrantAnswer = { decision: result.response === ONLY_THIS_TIME ? 'this-time' : 'remembered', groups }
+      const answer: CodeGrantAnswer = { decision: result.response === ONLY_THIS_TIME || thisTimeOnly ? 'this-time' : 'remembered', groups }
       if (offer !== undefined && walletCodes.length > 0) {
         await settled(() => offer.settle('asked', { codes: walletCodes, separate: result.checkboxChecked, decision: answer.decision, groups, ...(result.option === undefined ? {} : offer.accounts === undefined ? { listId: result.option } : { account: result.option }) }))
       }

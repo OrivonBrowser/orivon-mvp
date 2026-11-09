@@ -1,23 +1,68 @@
-import type { Section } from '../model.js'
+// The Integrations section is a body (../../integrations/main.ts) that draws its own heading and views. Its rows are not
+// listed on the page: each is a place of the body, so a search for 'nodes' or 'loading' finds it and opens it.
+import { mountIntegrations, SUBTITLE } from '../../integrations/main.js'
+import { MODELS_BLURB } from '../../integrations/model-words.js'
+import { SIDEBAR, TYPES } from '../../integrations/registry.js'
+import { restFor } from '../../integrations/router.js'
+import type { SidebarItem } from '../../integrations/types.js'
+import type { Row, Section } from '../model.js'
+
+/** What the sidebar's lines that are not a type say of themselves. */
+const OTHER_WORDS: Readonly<Record<string, string>> = {
+  loading: 'Load sites from, in this order: IPFS, Swarm, HTTPS and the other sources Orivon tries.',
+  models: MODELS_BLURB,
+  health: 'What is not working, and what you can do about it.'
+}
+
+/** Words a person might search for that a place's label and line do not use. */
+const KEYWORDS: Readonly<Record<string, readonly string[]>> = {
+  'network-node': ['nodes', 'node', 'blockchain', 'ethereum', 'bitcoin', 'ipfs', 'swarm', 'rpc', 'helios'],
+  'name-resolution': ['names', 'name', 'resolvers', 'resolver', 'ens', 'dns'],
+  loading: ['load order', 'sources', 'source', 'ipfs', 'swarm', 'https', 'gateways', 'priority', 'contenthash'],
+  'web3-score': ['scores', 'score', 'providers', 'provider', 'shields', 'trust', 'levels', 'mix', 'attila'],
+  tunnel: ['tunnel', 'vpn', 'proxy', 'nym', 'tor', 'privacy'],
+  catalogue: ['catalogues', 'explore', 'suggestions'],
+  search: ['search engine', 'engines', 'address bar'],
+  dashboard: ['new tab', 'home', 'widgets'],
+  'link-scheme': ['links', 'link handlers', 'mailto', 'magnet', 'handlers'],
+  'ai-agent': ['ai', 'agent', 'assistant', 'llm', 'chat', 'intent', 'side panel', 'stop', 'switch'],
+  models: ['model', 'llm', 'api key', 'claude', 'chatgpt', 'ollama', 'server', 'plan', 'tokens'],
+  payment: ['payments', 'pay', 'facilitators', 'rules', 'fee'],
+  standard: ['standards', 'codes', 'eth_net_0_1'],
+  account: ['accounts', 'keys', 'wallet', 'sign', 'ledger'],
+  crypto: ['coins', 'bitcoin', 'ethereum'],
+  'address-list': ['addresses', 'coins', 'derivation'],
+  extension: ['extensions', 'chrome', 'addons', 'plugins', 'puzzle', 'crx', 'shortcuts'],
+  library: ['libraries', 'shared copies', 'storage'],
+  health: ['problems', 'failing', 'report', 'not working']
+}
+
+function rowOf (item: SidebarItem): Row {
+  const info = TYPES.find((each) => each.type === item.id)
+  return {
+    id: `integrations-${item.id}`,
+    label: item.label,
+    help: info?.blurb ?? OTHER_WORDS[item.id] ?? '',
+    keywords: ['integrations', ...(KEYWORDS[item.id] ?? [])],
+    rest: restFor(item.place),
+    control: { type: 'info', text: () => '' }
+  }
+}
 
 export const integrations: Section = {
   id: 'integrations',
   title: 'Integrations',
-  intro: 'Choose what your browser uses for each job: nodes, scores, loading, search and more.',
+  intro: SUBTITLE,
   rows: [
     {
-      id: 'integrations-open',
-      label: 'Integrations',
-      help: 'The nodes, name resolvers, Web3 Score providers, tunnels, catalogues, search engines and link handlers your browser uses, in the order it asks them. Turn one off, put another first, add one from a site, or go back to the built-in.',
-      keywords: ['integrations', 'nodes', 'node', 'scores', 'score', 'providers', 'loading', 'load order', 'resolvers', 'names', 'tunnel', 'catalogue', 'search', 'link handlers', 'standards', 'health', 'extensions', 'puzzle', 'add'],
-      control: { type: 'action', label: 'Open Integrations', run: async (state) => { await state.openPage('integrations') } }
+      id: 'integrations-add',
+      label: 'Add an integration from a site',
+      help: 'Install a node, name resolver, Web3 Score provider, tunnel, search engine or link handler that a site offers.',
+      keywords: ['integrations', 'add', 'install', 'from a site', 'remove', 'back to the built-in'],
+      rest: '',
+      control: { type: 'info', text: () => '' }
     },
-    {
-      id: 'ai-agent',
-      label: 'AI agent',
-      help: 'Lets the AI agent you chose in Integrations run and answer you in the side panel. An agent never has a network of its own: everything it does for you is a call to a standard, under the permissions you gave it. Turning this off stops what it is doing and ends it. Adding an agent from a site turns this on.',
-      keywords: ['ai', 'agent', 'assistant', 'llm', 'model', 'chat', 'intent', 'integrations', 'side panel', 'stop'],
-      control: { type: 'toggle', key: 'ai.agent' }
-    }
-  ]
+    ...SIDEBAR.filter((item): item is SidebarItem => item !== 'separator').map(rowOf)
+  ],
+  body: mountIntegrations
 }

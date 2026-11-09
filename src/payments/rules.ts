@@ -2,17 +2,22 @@ import type { LegFee, PaymentAsk, PaymentType, Route } from './types.js'
 import { PAYMENT_TYPES } from './types.js'
 import { parseUnits } from './units.js'
 
-/** A rule a person sets for one payment type. Every rule is an allow or a deny list; none is on until the person sets it. */
+/**
+ * A rule a person sets for one payment type. Every rule is an allow or a deny list; none is on until the person sets it. `unread` is none of them: it stands for
+ * a rule the store kept that this version cannot read, so that a rule it cannot judge refuses rather than allows. It breaks every route of its type, and only the
+ * person naming it in `ignoreOnce` for one payment lifts it. A person never sets it.
+ */
 export type Rule =
   | { readonly kind: 'never-custodial' }
   | { readonly kind: 'max-fee'; /** A decimal in the ask's unit. */ readonly limit: string; readonly unit?: string }
   | { readonly kind: 'prefer-lightning' }
   | { readonly kind: 'only-facilitators'; readonly ids: readonly string[] }
   | { readonly kind: 'always-shield-through'; readonly protocol: string }
+  | { readonly kind: 'unread' }
 
 export type RuleKind = Rule['kind']
 
-export const RULE_KINDS: readonly RuleKind[] = ['never-custodial', 'max-fee', 'prefer-lightning', 'only-facilitators', 'always-shield-through']
+export const RULE_KINDS: readonly RuleKind[] = ['never-custodial', 'max-fee', 'prefer-lightning', 'only-facilitators', 'always-shield-through', 'unread']
 
 export type PaymentRules = Readonly<Record<PaymentType, readonly Rule[]>>
 
@@ -74,6 +79,7 @@ function breaks(rule: Rule, route: Route, context: RuleContext): boolean {
       return typeof rule.protocol !== 'string' || rule.protocol === '' || !route.legs.some((leg) => leg.protocol === rule.protocol)
     case 'prefer-lightning':
       return false
+    case 'unread':
     default:
       return true
   }

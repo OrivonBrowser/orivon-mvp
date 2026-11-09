@@ -41,6 +41,8 @@ export type ToIntegration =
  */
 export type FromIntegration =
   | { readonly type: 'ready', readonly provides: readonly string[], readonly tunnel?: true }
+  /** The host's preload refused to take `code` because the implementation lacks `missing`, functions of the standard that the integration was built without. */
+  | { readonly type: 'lacks', readonly code: string, readonly missing: readonly string[] }
   | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly value: unknown }
   /** The function returned an async iterable: the integration holds it under `id` and gives its items to a `pull` one at a time. */
   | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly stream: true }
@@ -119,6 +121,13 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       if (data.tunnel === undefined) return { ok: true, message: { type, provides: [...data.provides as string[]] } }
       if (data.tunnel !== true) return refuse(undefined, 'tunnel is true when the integration registered its opener')
       return { ok: true, message: { type, provides: [...data.provides as string[]], tunnel: true } }
+    }
+    case 'lacks': {
+      const extra = keysOnly(data, ['type', 'code', 'missing'])
+      if (extra !== undefined) return refuse(undefined, extra)
+      if (typeof data.code !== 'string' || parseStandardCode(data.code) === null) return refuse(undefined, 'lacks names a standard code')
+      if (!isCodeList(data.missing, MAX_PROVIDED, isUsableName)) return refuse(undefined, 'missing is a list of function names')
+      return { ok: true, message: { type, code: data.code, missing: [...data.missing] } }
     }
     case 'reply': {
       const extra = keysOnly(data, ['type', 'id', 'ok', 'value', 'code', 'stream'])

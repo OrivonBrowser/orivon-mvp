@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { builtinDecoders } from '../../../main/standards/builtin-decoders.js'
 import { ethPayload } from '../../sign-payloads/eth.js'
 import { decodeEth, readEthPayload } from '../eth-decoder.js'
-import { factsLine, MAX_FACTS_LINE } from '../eth-facts.js'
+import { factsLine, MAX_FACTS_LINE, MAX_SIGN_IN_LINE } from '../eth-facts.js'
 import { PERMIT2 } from '../eth-known.js'
 import { vectors } from './vector-rows.js'
 
@@ -31,15 +31,15 @@ const message = (value: string | Uint8Array): Uint8Array => ethPayload('eth-pers
 const typed = (request: unknown): Uint8Array => ethPayload('eth-typed-data', text(JSON.stringify(request)))
 
 /** The one line a person reads, and the checks every line must pass. */
-function line (payload: Uint8Array): string {
+function line (payload: Uint8Array, max = MAX_FACTS_LINE): string {
   const facts = decodeEth(payload)
   expect(facts, 'the payload is read').not.toBeNull()
-  expectSafe(facts as string)
+  expectSafe(facts as string, max)
   return facts as string
 }
 
-function expectSafe (facts: string): void {
-  expect(facts.length).toBeLessThanOrEqual(MAX_FACTS_LINE)
+function expectSafe (facts: string, max = MAX_FACTS_LINE): void {
+  expect(facts.length).toBeLessThanOrEqual(max)
   expect(facts).not.toMatch(/[\p{Cc}\p{Cf}\u2028\u2029]/u)
 }
 
@@ -449,11 +449,19 @@ describe('the decoder as the browser registers it', () => {
     const payloads = [
       call(USDC, '095ea7b3', addressWord(SPENDER), word(UINT256_MAX)),
       message('é'.repeat(900)),
-      message(`${SIGN_IN.join('\n').replace('Sign in to Example.', 'x'.repeat(400))}`),
       typed(vectors.typedData[1]?.typedData),
       typed(vectors.typedData[2]?.typedData)
     ]
-    for (const payload of payloads) expectSafe(line(payload))
+    for (const payload of payloads) {
+      expectSafe(line(payload))
+      expect(builtinDecoders.decode('eth-0-1', payload).ok).toBe(true)
+    }
+  })
+
+  it('lets a sign-in alone run past 500 characters, up to the line the registry takes for it, and the registry accepts it', () => {
+    const payload = message(`${SIGN_IN.join('\n').replace('Sign in to Example.', 'x'.repeat(400))}`)
+    expect(line(payload, MAX_SIGN_IN_LINE).length).toBeGreaterThan(MAX_FACTS_LINE)
+    expect(builtinDecoders.decode('eth-0-1', payload).ok).toBe(true)
   })
 })
 

@@ -26,6 +26,12 @@ describe('isConfirmView and the Unprotected mark', () => {
     for (const bad of [false, 'yes', 1, null]) expect(isConfirmView({ ...VIEW, unprotected: bad })).toBe(false)
   })
 
+  it('takes the room main sends for the sheet as a number of pixels, or none, and nothing else', () => {
+    expect(isConfirmView({ ...VIEW, room: 468 })).toBe(true)
+    expect(isConfirmView({ ...VIEW, room: 280 })).toBe(true)
+    for (const bad of ['468', -1, Number.NaN, Infinity, 100_000, null, {}]) expect(isConfirmView({ ...VIEW, room: bad })).toBe(false)
+  })
+
   it('takes the words of an AI agent as text, empty or not, and nothing else', () => {
     expect(isConfirmView({ ...VIEW, agentWords: 'Keep the note' })).toBe(true)
     expect(isConfirmView({ ...VIEW, agentWords: '' })).toBe(true)
@@ -35,5 +41,15 @@ describe('isConfirmView and the Unprotected mark', () => {
   it('says what the mark means without naming a cause the sheet cannot know', () => {
     expect(UNPROTECTED_LINE).toContain('plain HTTP')
     expect(UNPROTECTED_LINE).toContain('nothing could check')
+  })
+})
+
+describe('isConfirmView and the sentences about earlier payments', () => {
+  const PAYMENT = { kind: 'payment', amount: '25.00 USD', routes: [], canWaive: false, waived: false, earlier: ['An earlier payment may still arrive.'] }
+
+  it('takes a payment body whose earlier payments are a list of text, empty or not, and nothing else', () => {
+    expect(isConfirmView({ ...VIEW, body: PAYMENT })).toBe(true)
+    expect(isConfirmView({ ...VIEW, body: { ...PAYMENT, earlier: [] } })).toBe(true)
+    for (const bad of [undefined, 'An earlier payment', [1], [null], {}]) expect(isConfirmView({ ...VIEW, body: { ...PAYMENT, earlier: bad } })).toBe(false)
   })
 })

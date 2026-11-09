@@ -2,13 +2,15 @@
 // caller was given for the code, the Account that holds its key and the key's public half. The caller is the principal
 // the router derived, never a word the call carried, and the key's path and scheme come from that caller's address choice.
 import { fail } from '../../broker/errors.js'
-import { NAMES_PRINCIPAL, PAYMENTS_PRINCIPAL, parsePrincipal } from '../../broker/policy/principal.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
+import { ETHFS_PRINCIPAL, NAMES_PRINCIPAL, WALLET_SERVED_INTERNALS, parsePrincipal } from '../../broker/policy/principal.js'
 import type { AccountProvider } from '../../wallet/account.js'
 import { isChoicePrincipal } from '../../wallet/address-groups.js'
 import type { CryptoProvider, SigningSource } from '../../wallet/crypto.js'
 import type { SiteAddress } from '../../wallet/triage.js'
 import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { rootOf } from './asking-place.js'
+import type { NeedsSetupNotice } from './needs-setup-notice.js'
 import type { WalletService } from './wallet-service.js'
 
 export interface Session {
@@ -28,6 +30,8 @@ export interface Session {
 export interface SessionDeps {
   readonly service: Pick<WalletService, 'siteAddress' | 'accountOf'>
   readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
+  /** Tells the person, on the tab of the page, that the Account a call to sign would use needs setup. Left out, the reason reaches a report and the Account's row alone. */
+  readonly needsSetup?: NeedsSetupNotice
 }
 
 /** Throws when the call's answer is no longer wanted: its deadline came, or the page cancelled it. */
@@ -42,18 +46,40 @@ const NAME_CHANGE_CODE = 'ETH_0_1'
 export function partiesOfCall (deps: Pick<SessionDeps, 'partiesOf'>, context: ProviderContext, code?: string): ServedParties {
   const parties = deps.partiesOf(context)
   if (parties === undefined) throw fail('unavailable', 'no provider can answer this call now')
-  // The payments caller is the one internal principal the wallet answers as it answers a site: with the main address, on the paying site's
-  // behalf, and only for a call main made through `callInternal`, never for a call whose caller merely carries that name.
+  // The payments and EthFS callers are the internal principals the wallet answers as it answers a site: with the main address, on the
+  // site's behalf, and only for a call main made through `callInternal`, never for a call whose caller merely carries that name.
   // The names caller is the same kind of internal caller, for Ethereum alone: a name change signs one transaction, and no other code is its to use.
-  const actsForSite = parties.internal === true && (parties.caller === PAYMENTS_PRINCIPAL || (parties.caller === NAMES_PRINCIPAL && code === NAME_CHANGE_CODE))
+  const actsForSite = parties.internal === true && (WALLET_SERVED_INTERNALS.includes(parties.caller) || (parties.caller === NAMES_PRINCIPAL && code === NAME_CHANGE_CODE))
   if (!actsForSite && (!isChoicePrincipal(parties.caller) || parsePrincipal(parties.caller) === null)) throw fail('denied', 'this call is not allowed')
   return parties
 }
 
-export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvider, 'addressFromKey'>, code: string, context: ProviderContext): Promise<Session> {
+/** The Accounts a report was told of, per set of deps: an Account that needs setup is said once, and again if it works in between. */
+const told = new WeakMap<object, Set<string>>()
+
+/**
+ * The page that asked is answered `unavailable` in the router's one wording, which names no provider, so the reason reaches the person by other ways: the notice on the page's
+ * tab when the call is to sign (`openSession`), the row of the Account on the Integrations page, and a report note, fixed words and no name, once for as long as the Account
+ * needs setup. The sheet says it when one is open (`sign-flow.ts`).
+ */
+function tellNeedsSetup (deps: SessionDeps, accountEntryId: string): void {
+  const entries = told.get(deps) ?? new Set<string>()
+  told.set(deps, entries)
+  if (!entries.has(accountEntryId)) {
+    entries.add(accountEntryId)
+    noteProblem({ area: 'wallet', summary: 'A site asked to use an Account that needs setup, and was refused. Open the Integrations page and read the row of the Account to see why.', code: 'account-needs-setup', detail: 'an installed Account answered needs-setup' })
+  }
+}
+
+/** What a call opens a session for: only an address, or a key to sign, encrypt or decrypt with. A site that asks for the second of an Account that needs setup is told on its tab. */
+export type SessionUse = 'address' | 'key'
+
+export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvider, 'addressFromKey'>, code: string, context: ProviderContext, use: SessionUse = 'address'): Promise<Session> {
   const parties = partiesOfCall(deps, context, code)
   const principal = parties.caller
-  const found = await deps.service.siteAddress(principal, code)
+  // EthFS stores for a site, so it signs from the address that site was given, never from the main one a separate address keeps apart.
+  const addressOf = parties.caller === ETHFS_PRINCIPAL && parties.onBehalfOf !== undefined ? rootOf(parties) : principal
+  const found = await deps.service.siteAddress(addressOf, code)
   mustBeWanted(context)
   if (!found.ok) throw fail('unavailable', 'no provider can answer this call now')
   const { address } = found
@@ -61,7 +87,14 @@ export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvide
   if (account === undefined) throw fail('unavailable', 'no provider can answer this call now')
   const key = await account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path }, { serving: context })
   mustBeWanted(context)
-  if (!key.ok) throw fail('unavailable', 'no provider can answer this call now')
+  if (!key.ok) {
+    if (key.reason === 'needs-setup') {
+      tellNeedsSetup(deps, address.accountEntryId)
+      if (use === 'key') await deps.needsSetup?.(parties, context)
+    }
+    throw fail('unavailable', 'no provider can answer this call now')
+  }
+  told.get(deps)?.delete(address.accountEntryId)
   const text = await crypto.addressFromKey(key.publicKey, { path: address.path, ...(address.format === undefined ? {} : { format: address.format }) })
   if (text === null) throw fail('unavailable', 'no provider can answer this call now')
   return {
@@ -76,9 +109,10 @@ export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvide
   }
 }
 
-/** Whether the Account still holds the same key at the path the person confirmed. */
-export async function holdsSameKey (session: Session): Promise<boolean> {
+/** Whether the Account still holds the same key at the path the person confirmed: `needs-setup` when it answers that it cannot be trusted with a key now. */
+export async function heldKeyState (session: Session): Promise<'same' | 'changed' | 'needs-setup'> {
   const { address } = session
   const key = await session.account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path }).catch(() => null)
-  return key !== null && key.ok && key.publicKey.length === session.publicKey.length && key.publicKey.every((byte, at) => byte === session.publicKey[at])
+  if (key !== null && !key.ok && key.reason === 'needs-setup') return 'needs-setup'
+  return key !== null && key.ok && key.publicKey.length === session.publicKey.length && key.publicKey.every((byte, at) => byte === session.publicKey[at]) ? 'same' : 'changed'
 }

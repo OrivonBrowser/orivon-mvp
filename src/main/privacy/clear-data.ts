@@ -25,9 +25,12 @@ export interface ClearRequest {
 }
 
 export interface ClearResult {
+  /** Whether everything asked for was cleared now: nothing failed and nothing is written down for later. */
   readonly ok: boolean
   /** What could not be cleared, by the name the page uses for it. */
   readonly failed: readonly string[]
+  /** What could not be cleared now and was written down to be cleared at the first start that can, by the name the page uses for it. Left out when there is none. */
+  readonly owed?: readonly string[]
 }
 
 export interface ClearDeps {
@@ -57,8 +60,10 @@ export interface ClearDeps {
   readonly endOnTheFlyHosts?: () => Promise<void>
   /** What each site was let use from the browser by standard code, remembered or not: forgotten with site settings. An integration's grants stay. */
   readonly forgetCodeGrants?: () => Promise<void>
-  /** How each site came to be connected to the wallet, the codes the person switched off and the address choices kept for sites, with site settings and only once the code grants are forgotten. An integration's stay. */
+  /** How each site came to be connected to the wallet, the codes the person switched off and the address choices kept for sites, with site settings and only once the code grants are forgotten. An integration's stay. Throws an error with `owed` true when the file could not be read and the forget was written down. */
   readonly forgetWalletConnections?: () => void
+  /** Whether the wallet could not read its file of connections, which only setting the file aside lets go of: a failure to forget them is then named for that cause. */
+  readonly walletConnectionsBlocked?: () => boolean
   /** What the integrations sites run for themselves may use of an Account: every "Account (specific)" grant, with site settings. Throws when the removal could not be kept. */
   readonly forgetAccountSpecificGrants?: () => void
   /** The Website level each site last earned, which stays while a site cannot be looked at again: forgotten with site data, the cache and all history. */
@@ -78,15 +83,28 @@ export function parseClearRequest (value: unknown): ClearRequest | null {
   return { history: history as HistoryRange, siteData: siteData as boolean, cache: cache as boolean, zoomLevels: zoomLevels as boolean, appData: appData as boolean, siteSettings: siteSettings as boolean }
 }
 
+/** Whether a step threw because what it was to forget could not be forgotten yet and was written down to be forgotten later (an error with `owed` true), which is not a failure. */
+const wasWrittenDown = (error: unknown): boolean => error instanceof Error && (error as { owed?: unknown }).owed === true
+
+/** Whether a step cleared what it holds but still owes a forget it could not finish, or a list it cannot read (an error with `stuck` true): the page names the cause and the way out. */
+const wasStuck = (error: unknown): boolean => error instanceof Error && (error as { stuck?: unknown }).stuck === true
+
 export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps): Promise<ClearResult> {
   const failed: string[] = []
-  const attempt = async (name: string, run: () => void | Promise<void>): Promise<boolean> => {
+  const owed: string[] = []
+  /** Runs a step. One that wrote its forget down for later is listed under `owedName` (its own name when left out) and still counts as done for what depends on it. */
+  const attempt = async (name: string, run: () => void | Promise<void>, owedName = name): Promise<boolean> => {
     try {
       await run()
       return true
     } catch (error) {
+      if (wasWrittenDown(error)) {
+        console.warn(`[orivon] clearing ${name} was written down to be made later: ${(error as Error).message}`)
+        owed.push(owedName)
+        return true
+      }
       console.error(`[orivon] clearing ${name} failed:`, error)
-      failed.push(name)
+      failed.push(wasStuck(error) ? `${name}Stuck` : name)
       return false
     }
   }
@@ -122,8 +140,9 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
   if (request.siteSettings) {
     const grantsForgotten = await attempt('codeGrants', async () => { await deps.forgetCodeGrants?.() })
     // Not while the grants stay: a site left holding a grant would be connected to an address the person already let go of.
-    if (grantsForgotten) await attempt('walletConnections', () => { deps.forgetWalletConnections?.() })
-    else if (deps.forgetWalletConnections !== undefined) failed.push('walletConnections')
+    const connections = deps.walletConnectionsBlocked?.() === true ? 'walletConnectionsBlocked' : 'walletConnections'
+    if (grantsForgotten) await attempt(connections, () => { deps.forgetWalletConnections?.() }, 'walletConnections')
+    else if (deps.forgetWalletConnections !== undefined) failed.push(connections)
     await attempt('accountSpecificGrants', () => { deps.forgetAccountSpecificGrants?.() })
   }
   if (request.siteSettings) await attempt('siteSettings', () => { deps.siteSettings.resetAll() })
@@ -132,5 +151,5 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
       for (const session of await deps.appSessions()) await session.clearData()
     })
   }
-  return { ok: failed.length === 0, failed }
+  return { ok: failed.length === 0 && owed.length === 0, failed, ...(owed.length > 0 && { owed }) }
 }

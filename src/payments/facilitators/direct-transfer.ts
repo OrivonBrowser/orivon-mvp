@@ -7,10 +7,12 @@ import { isPinnedContract } from '../../wallet/eth/tokens.js'
 import { decodeAddress } from '../../wallet/btc/btc-address.js'
 import { BITCOIN_ASSET, ETHEREUM_CODE, NATIVE_SYMBOL, readDirectAsset } from '../assets.js'
 import type { DirectAsset } from '../assets.js'
+import { FeeUnreadable } from '../facilitator.js'
 import type { Facilitator, PrepareDetails, PreparedLeg } from '../facilitator.js'
-import { btcFeeOf, btcRateInBounds, ethFeeOf, ethFeesInBounds, ETHER_TRANSFER_GAS, TOKEN_TRANSFER_GAS_ESTIMATE } from '../fees.js'
+import { btcFeeOf, btcPricedRate, btcRateInBounds, ethFeeOf, ethFeesInBounds, ETHER_TRANSFER_GAS, TOKEN_TRANSFER_GAS_ESTIMATE } from '../fees.js'
+import { gasReserve } from '../gas-reserve.js'
 import type { EthFees } from '../fees.js'
-import type { AssetRef, Leg, LegRequest, QuotedLeg } from '../types.js'
+import type { AssetRef, Leg, LegRequest, NetworkCost, QuotedLeg } from '../types.js'
 import { sameAsset } from '../types.js'
 import { isUnits } from '../units.js'
 
@@ -26,6 +28,11 @@ const ETHEREUM_DURATION = { expected: 60, worst: 1800 }
 const BITCOIN_DURATION = { expected: 600, worst: 7200 }
 
 const IF_IT_FAILS = 'Nothing leaves your wallet until you confirm each signature. A transaction the network never mines leaves your funds where they were.'
+
+interface Cost {
+  readonly fee: bigint
+  readonly network: NetworkCost
+}
 
 export type DirectRefusalReason = 'leg' | 'destination' | 'lost-funds' | 'amount'
 
@@ -63,15 +70,26 @@ export function createDirectTransferFacilitator (deps: DirectTransferDeps): Faci
     return usable(asset, deps.testNetworks()) ? asset : undefined
   }
 
-  async function feeFor (asset: DirectAsset, signal: AbortSignal | undefined): Promise<bigint | null> {
+  /**
+   * The fee the sheet shows and what the network charges on top of the amount, from one read of the going fee; null when no route can be offered, and a `FeeUnreadable` when the
+   * going fee could not be read. The network charge is the most gas the executor would sign for the transfer: a payee that is a contract can need more than an account does.
+   */
+  async function costOf (asset: DirectAsset, signal: AbortSignal | undefined): Promise<Cost | null> {
     if (asset.kind === 'bitcoin') {
-      const rate = await deps.bitcoinFeeRate(signal)
-      return btcRateInBounds(rate) ? btcFeeOf(rate) : null
+      const rate = await deps.bitcoinFeeRate(signal).catch((): null => null)
+      if (!btcRateInBounds(rate)) throw new FeeUnreadable()
+      return { fee: btcFeeOf(rate), network: { kind: 'bitcoin', rate: btcPricedRate(rate) } }
     }
     if (!asset.test && !deps.receiptsProvable()) return null
     if (await deps.ethereumChain(signal) !== asset.chainId) return null
-    const fees = await deps.ethereumFees(signal)
-    return ethFeesInBounds(fees) ? ethFeeOf(asset.kind === 'ether' ? ETHER_TRANSFER_GAS : TOKEN_TRANSFER_GAS_ESTIMATE, fees) : null
+    const fees = await deps.ethereumFees(signal).catch((): null => null)
+    if (!ethFeesInBounds(fees)) throw new FeeUnreadable()
+    const gas = { kind: 'gas', asset: nativeOf(asset) } as const
+    const network: NetworkCost = asset.kind === 'ether'
+      ? { ...gas, amount: gasReserve({ kind: 'ether-transfer', payee: 'account' }, fees), contractAmount: gasReserve({ kind: 'ether-transfer', payee: 'contract' }, fees) }
+      : { ...gas, amount: gasReserve({ kind: 'token-transfer' }, fees) }
+    // The sheet shows the fee a plain transfer has; the network charge is the cap the executor signs under.
+    return { fee: ethFeeOf(asset.kind === 'ether' ? ETHER_TRANSFER_GAS : TOKEN_TRANSFER_GAS_ESTIMATE, fees), network }
   }
 
   return {
@@ -83,20 +101,22 @@ export function createDirectTransferFacilitator (deps: DirectTransferDeps): Faci
     async quote (request: LegRequest, signal): Promise<readonly QuotedLeg[]> {
       const asset = direct(request.from, request.to)
       if (asset === undefined || !isUnits(request.amount)) return []
-      let fee: bigint | null
+      let cost: Cost | null
       try {
-        fee = await feeFor(asset, signal)
-      } catch {
+        cost = await costOf(asset, signal)
+      } catch (error) {
+        if (error instanceof FeeUnreadable) throw error
         return []
       }
-      if (fee === null) return []
+      if (cost === null) return []
       return [{
         from: request.from,
         to: request.to,
         mechanism: 'transfer',
         input: request.amount,
         output: request.amount,
-        fee: { asset: nativeOf(asset), amount: fee },
+        fee: { asset: nativeOf(asset), amount: cost.fee },
+        network: cost.network,
         expiresAt: deps.now() + QUOTE_LIFETIME_MS,
         duration: asset.kind === 'bitcoin' ? BITCOIN_DURATION : ETHEREUM_DURATION,
         custody: 'none',

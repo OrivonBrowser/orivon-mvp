@@ -9,7 +9,7 @@ import { PortError } from '../ports.js'
 import { CHANNEL_EXECUTOR_ID, MIN_LEFT_MS, paidTo } from '../facilitator-channel.js'
 import { ATTACKER, channelRig, CONTRACT, DAI, DAI_INPUT, ETH_INPUT, OUTPUT, paidFor, PAYOUT, paying, USDC, word } from './channel-rig.js'
 import type { ChannelRig } from './channel-rig.js'
-import { ETH_ADDRESS, NOW, PAYEE, receiptOf } from './rig.js'
+import { ETH_ADDRESS, NOW, PAYEE, receiptOf, waitsForAddress } from './rig.js'
 
 const refusal = async (promise: Promise<unknown>): Promise<LegError> => {
   const error: unknown = await promise.then(() => undefined, (caught: unknown) => caught)
@@ -243,7 +243,7 @@ describe('a leg of an installed facilitator that is paid in a token', () => {
     expect(signing).toHaveLength(1)
   })
 
-  it('keeps the nonce of an allowance whose send timed out or was cut off by a quit, since the network may still take it, and gives it back when the network refused it', async () => {
+  it('keeps the address and the nonce of an allowance whose send timed out or was cut off by a quit, since the network may still take it, and gives a nonce back when the network refused it', async () => {
     const r = channelRig()
     r.world.from = 'DAI'
     const signing = asked(r)
@@ -253,6 +253,8 @@ describe('a leg of an installed facilitator that is paid in a token', () => {
     expect((await refusal(executor.start(leg, r.signal))).kind).toBe('unavailable')
     r.eth.world.sendError = new PortError('rejected')
     r.world.now = NOW
+    expect(await waitsForAddress(async (signal) => await executor.start(leg, signal), () => r.eth.world.signs)).toBe(true)
+    r.eth.world.count = 6
     expect((await refusal(executor.start(leg, r.signal))).kind).toBe('unavailable')
     r.eth.world.sendError = null
     r.world.now = NOW

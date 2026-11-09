@@ -6,7 +6,7 @@ import type { BaseWindow } from 'electron'
 import { configureLinkRouting } from '../sessions/permission-gate.js'
 import type { SubsystemContext } from '../registry.js'
 import { publishSchemeHost } from '../registry.js'
-import { chooseLinkApp, confirmSchemeDefault } from '../shell/external-link-prompt.js'
+import { chooseLinkApp, confirmSchemeDefault, tellLinkChoice } from '../shell/external-link-prompt.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { declaredHandlers } from '../integrations/link-scheme-rows.js'
 import { createAppDirectory } from './app-directory.js'
@@ -23,6 +23,7 @@ export function installSchemeRouting (ctx: SubsystemContext, shell: Pick<ShellSe
     queue: new OpenUrlQueue(),
     chooseApp: async (_window, question, apps, tab) => await chooseLinkApp({ contents: tab }, question, apps),
     confirmDefault: async (tab, question) => await confirmSchemeDefault({ contents: tab }, question),
+    tell: async (tab, words) => { await tellLinkChoice({ contents: tab }, words) },
     showApp: (origin, from) => { showApp(shell.windows, origin, from) },
     entries: () => ctx.integrations?.entries() ?? [],
     builtIns: builtinHandlers(builtIns)

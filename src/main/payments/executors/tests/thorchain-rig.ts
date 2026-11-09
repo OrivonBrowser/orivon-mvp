@@ -11,7 +11,7 @@ import { createNode, deps, LIMITS, ROUTER } from '../../../../payments/facilitat
 import type { Node } from '../../../../payments/facilitators/tests/thorchain-support.js'
 import { decodeAddress } from '../../../../wallet/btc/btc-address.js'
 import { dataScriptOf } from '../../../../wallet/btc/btc-build.js'
-import { readPsbt, viewOutputs } from '../../../../wallet/btc/psbt-inspect.js'
+import { readPsbt, viewInputsForFee, viewOutputs } from '../../../../wallet/btc/psbt-inspect.js'
 import { buildPsbt, funding } from '../../../../wallet/btc/tests/psbt-fixtures.js'
 import { depositLog, transferFailedLog, transferOutLog } from '../../../../wallet/eth/thorchain-calls.js'
 import type { ConfirmedLeg, Payer } from '../executor.js'
@@ -22,6 +22,7 @@ import type { NonceLedger } from '../nonce-ledger.js'
 import { createThorchainExecutor } from '../thorchain.js'
 import type { BitcoinTransaction, DepositOutput, ThorchainPorts } from '../thorchain-ports.js'
 import type { ThorchainState } from '../thorchain-state.js'
+import type { UnresolvedSends } from '../unresolved-sends.js'
 import { BTC_ADDRESS, BTC_FUNDS, btcWorld, ETH_ADDRESS, ethWorld, NOW, PAYER } from './rig.js'
 
 export { NOW }
@@ -38,6 +39,8 @@ export interface Chain {
   bitcoin: Map<string, BitcoinTransaction>
   /** The outputs the wallet was asked to build, in order. */
   asked: DepositOutput[][]
+  /** The fee rate each of those builds was asked for. */
+  rates: number[]
   /** Changes the outputs the wallet builds, to stand for a wallet that misbehaves. */
   tamper: (outputs: { script: Uint8Array, amount: bigint }[]) => { script: Uint8Array, amount: bigint }[]
   statusFor: string[]
@@ -58,7 +61,7 @@ export function thorRig () {
   const eth = ethWorld()
   const btc = btcWorld()
   btc.world.coins = [{ txid: COIN_TXID, index: 0, sats: Number(BTC_FUNDS), address: BTC_ADDRESS }]
-  const chain: Chain = { status: null, bitcoin: new Map(), asked: [], tamper: (outputs) => outputs, statusFor: [], code: new Map(), codeReads: [], codeFails: false }
+  const chain: Chain = { status: null, bitcoin: new Map(), asked: [], rates: [], tamper: (outputs) => outputs, statusFor: [], code: new Map(), codeReads: [], codeFails: false }
   const settings = { receiptsProvable: true }
   /** The time the executors read; a test moves it to let a quote or a deposit lapse. */
   const clock = { now: NOW, skew: 0 }
@@ -73,7 +76,9 @@ export function thorRig () {
         if (btc.world.declines) throw new LegError('declined', 'the person closed the sheet')
         const read = readPsbt(psbt)
         const tx = new Transaction({ allowUnknownOutputs: true, allowUnknownInputs: true, disableScriptCheck: true })
-        tx.addInput({ txid: COIN_TXID, index: 0, witnessUtxo: { script: own.script, amount: BTC_FUNDS } })
+        const views = read === null ? [] : viewInputsForFee(read)
+        const spent = btc.world.signInputs(views.map((view) => view.outpoint))
+        for (const [at, outpoint] of (views.length === 0 ? [`${COIN_TXID}:0`] : spent).entries()) tx.addInput({ txid: outpoint.split(':')[0] ?? COIN_TXID, index: Number(outpoint.split(':')[1] ?? 0), witnessUtxo: { script: own.script, amount: views[at]?.amount ?? views[0]?.amount ?? BTC_FUNDS } })
         for (const output of btc.world.tamperOutputs(read === null ? [] : viewOutputs(read).map((view) => ({ script: view.script, amount: view.amount })))) tx.addOutput({ script: output.script, amount: output.amount })
         tx.sign(key)
         tx.finalize()
@@ -85,13 +90,16 @@ export function thorRig () {
       inboundAddresses: async () => await node.reads.inboundAddresses(),
       depositStatus: async (hash) => { chain.statusFor.push(hash); return chain.status }
     },
-    async buildDeposit (outputs, _rate) {
+    async buildDeposit (outputs, rate, coins) {
       chain.asked.push([...outputs])
+      chain.rates.push(rate)
       const wanted = outputs.map((output) => 'data' in output
         ? { script: dataScriptOf(hexToBytes(output.data)), amount: 0n }
         : { script: decodeAddress(output.address)?.script ?? new Uint8Array(), amount: BigInt(output.amountSats) })
       const paid = wanted.reduce((sum, output) => sum + output.amount, 0n)
-      const built = buildPsbt([{ script: own.script, amount: BTC_FUNDS, proof: true }], chain.tamper([...wanted, { script: own.script, amount: BTC_FUNDS - paid - btc.world.feeSats }]))
+      const [coin] = btc.world.pick(coins, paid)
+      const funds = coin === undefined ? BTC_FUNDS : BigInt(coin.sats)
+      const built = buildPsbt([{ script: own.script, amount: funds, proof: true }], chain.tamper([...wanted, { script: own.script, amount: funds - paid - btc.world.feeSats }]), { salt: coin === undefined ? 1 : btc.world.salts.get(coin.txid) ?? 1 })
       return { psbt: built.bytes, changeAddress: btc.world.changeAddress }
     },
     bitcoinTransaction: async (txid) => chain.bitcoin.get(txid) ?? null,
@@ -101,8 +109,8 @@ export function thorRig () {
       return chain.code.get(address.toLowerCase()) ?? new Uint8Array()
     }
   }
-  const facilitator = createThorchainFacilitator(deps(node, { thornode: node.reads, code: async (address, stop) => await ports.code(address, stop ?? new AbortController().signal) }))
-  const executor = (nonces?: NonceLedger): ReturnType<typeof createThorchainExecutor> => createThorchainExecutor({ now: () => clock.now, monotonic: () => clock.now - clock.skew, receiptsProvable: () => settings.receiptsProvable, portsFor: () => ports, ...(nonces === undefined ? {} : { nonces }) })
+  const facilitator = createThorchainFacilitator(deps(node, { thornode: node.reads, code: async (address, stop) => await ports.code(address, stop ?? new AbortController().signal), ethereumFees: async () => eth.world.fees, bitcoinFeeRate: async () => btc.world.rate }))
+  const executor = (nonces?: NonceLedger, unresolved?: UnresolvedSends): ReturnType<typeof createThorchainExecutor> => createThorchainExecutor({ now: () => clock.now, monotonic: () => clock.now - clock.skew, receiptsProvable: () => settings.receiptsProvable, portsFor: () => ports, ...(nonces === undefined ? {} : { nonces }), ...(unresolved === undefined ? {} : { unresolved }) })
   return {
     node, eth, btc, chain, settings, clock, ports, facilitator, executor, signal: new AbortController().signal,
     async confirm (request: LegRequest, destination: string, payer: Payer = PAYER): Promise<ConfirmedLeg> {

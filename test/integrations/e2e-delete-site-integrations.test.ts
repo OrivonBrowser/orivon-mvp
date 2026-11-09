@@ -135,7 +135,7 @@ it('[app:integration-remove-clears-grants] [app:site-delete-keeps-what-it-added-
       // Nothing ticked: the site's data goes, and everything it added stays.
       await remove.click()
       check('the second press deletes: the row leaves the list', await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Score site' }).count() === 0, 60_000))
-      check('and the list says nothing was removed from the browser', /^Deleted .+: its files, browser storage, permissions and offline copy\.$/.test(await settings.locator('li.w3s-status').first().textContent() ?? ''))
+      check('and the list says nothing was removed from the browser', await waitFor(async () => /^Deleted .+: its files, browser storage, permissions and offline copy\.$/.test(await settings.locator('li.w3s-status').first().textContent() ?? ''), 15_000))
       check(`the three integrations are still installed (${JSON.stringify(installedIds(userData))})`, installedIds(userData).length === 3)
       check('with their records and the code grant the provider held', readStoredGrants(userData).length === 3 && codesOf(userData, 'score').length === 1)
       check('and the files they run from', existsSync(join(bundleDirectory(userData), 'pin.json')))

@@ -312,6 +312,49 @@ describe('health', () => {
     expect(manager.failing(id)).toMatchObject({ kind: 'malformed' })
   })
 
+  it('notes the functions a host lacked until a host provides the code, and logs them for the report', () => {
+    const { manager, logs, changes, send } = rig({ installed: ['a'] })
+    const id = principalOf('a')
+    manager.noteLack(id, 'BTC_NET_0_1', ['getOutspend'])
+    manager.noteLack(id, 'ETH_NET_0_1', ['call'])
+    expect(manager.lacksOf(id)).toEqual([{ code: 'BTC_NET_0_1', missing: ['getOutspend'] }, { code: 'ETH_NET_0_1', missing: ['call'] }])
+    expect(logs.some((line) => line.includes('lacks getOutspend'))).toBe(true)
+    expect(changes).toContain(id)
+    manager.noteLack(id, 'BTC_NET_0_1', ['getOutspend', 'getRaw'])
+    expect(manager.lacksOf(id)[0]).toEqual({ code: 'BTC_NET_0_1', missing: ['getOutspend', 'getRaw'] })
+    manager.noteLack(id, 'ETH_NET_0_1', [])
+    expect(manager.lacksOf(id)).toEqual([{ code: 'BTC_NET_0_1', missing: ['getOutspend', 'getRaw'] }])
+    send('a', { kind: 'up' })
+    send('a', { kind: 'exit' })
+    expect(manager.lacksOf(id)).toEqual([{ code: 'BTC_NET_0_1', missing: ['getOutspend', 'getRaw'] }])
+    manager.noteLack(id, 'BTC_NET_0_1', [])
+    expect(manager.lacksOf(id)).toEqual([])
+    manager.noteLack(id, 'BTC_NET_0_1', ['getOutspend'])
+    manager.forget(id)
+    expect(manager.lacksOf(id)).toEqual([])
+  })
+
+  it('notes a lack that has not changed without a second line in the log or a second word about the host\'s health', () => {
+    const { manager, logs, changes } = rig({ installed: ['a'] })
+    const id = principalOf('a')
+    manager.noteLack(id, 'BTC_NET_0_1', ['getOutspend'])
+    const lines = logs.length
+    const told = changes.length
+    manager.noteLack(id, 'BTC_NET_0_1', ['getOutspend'])
+    expect(logs).toHaveLength(lines)
+    expect(changes).toHaveLength(told)
+    expect(manager.lacksOf(id)).toEqual([{ code: 'BTC_NET_0_1', missing: ['getOutspend'] }])
+    manager.noteLack(id, 'BTC_NET_0_1', ['getOutspend', 'getRaw'])
+    expect(logs).toHaveLength(lines + 1)
+    expect(changes).toHaveLength(told + 1)
+  })
+
+  it('keeps no note for a provider that is not an integration', () => {
+    const { manager } = rig({ installed: ['a'] })
+    manager.noteLack('ipfs-provider', 'IPFS_0_1', ['add'])
+    expect(manager.lacksOf('ipfs-provider')).toEqual([])
+  })
+
   it('keeps no record for a provider that is not an integration, such as a built-in node', () => {
     const { manager } = rig({ installed: ['a'] })
     for (let miss = 0; miss < 5; miss++) manager.outcomes.missed('ipfs-provider')
