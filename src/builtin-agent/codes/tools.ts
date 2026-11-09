@@ -11,7 +11,8 @@ import type { FunctionSpec, GroupSpec, StandardModule } from '../../standards/mo
 import { MAX_TOOL_DESCRIPTION_CHARS } from '../request.js'
 import { toolNameOf } from './names.js'
 import { argsFrom, parametersOf } from './schema.js'
-import { refusalOf, resultText } from './results.js'
+import { isDeclined } from './declines.js'
+import { REFUSED_CARD, refusalOf, resultText } from './results.js'
 import type { CallCard, CallOutcome } from './results.js'
 
 export interface CodeToolsDeps {
@@ -25,8 +26,8 @@ export interface CodeTools {
   readonly left: readonly string[]
 }
 
-const answered = (text: string, card: string, isError: boolean): AgentToolResult<CallCard> =>
-  ({ content: [{ type: 'text', text }], details: { card }, ...(isError ? { isError: true } : {}) })
+const answered = (text: string, card: string, isError: boolean, declined = false): AgentToolResult<CallCard> =>
+  ({ content: [{ type: 'text', text }], details: { card, ...(declined ? { declined: true as const } : {}) }, ...(isError ? { isError: true } : {}) })
 
 /** What the tool says to the model about a function: the group's words, the module's, and what the person is asked before it is called. */
 function describeFunction (module: StandardModule, fn: string, spec: FunctionSpec, group: GroupSpec): string {
@@ -79,12 +80,17 @@ export function toolsOfCode (handle: CodeHandle, module: StandardModule, deps: C
         if (signal?.aborted === true) return answered('The call was not made: the agent was stopped.', 'not made: the agent was stopped', true)
         try {
           const value = await call(...checked.args)
+          // The model is told the answer the provider gave, word for word; only the person's card and the report read it as their no.
+          if (isDeclined(module.code, fn, value)) {
+            count('declined')
+            return answered(resultText(value), REFUSED_CARD, false, true)
+          }
           count('ok')
           return answered(resultText(value), '', false)
         } catch (error) {
           const refusal = refusalOf(error)
           count(refusal.outcome)
-          return answered(refusal.words, refusal.card, true)
+          return answered(refusal.words, refusal.card, true, refusal.declined === true)
         }
       }
     })

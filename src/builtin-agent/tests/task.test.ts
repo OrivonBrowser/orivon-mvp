@@ -114,6 +114,16 @@ describe('a task of several steps', () => {
     expect(JSON.stringify(call)).not.toContain('reason of the model')
   })
 
+  it('keeps a call whose result says the person said no as declined, with the card\'s words, and reads nothing but a true mark as that', async () => {
+    const answered = fakeTool('provide', '{"verdict":"declined"}', { details: { card: 'refused: the person did not allow it', declined: true } })
+    const odd = fakeTool('later', 'ok', { details: { card: 'x', declined: 'true' } })
+    const plain = fakeTool('read_page', 'text')
+    const run = begin([{ calls: [{ id: 'c1', name: 'provide' }, { id: 'c2', name: 'later' }, { id: 'c3', name: 'read_page' }] }, { text: ['ok'] }], { tools: [answered.tool, odd.tool, plain.tool] })
+    const step = modelSteps((await run.task.done).task)[0]
+    const calls = step?.kind === 'model' ? step.calls : []
+    expect(calls.map((call) => [call.name, call.outcome, call.summary])).toEqual([['provide', 'declined', 'refused: the person did not allow it'], ['later', 'ok', 'x'], ['read_page', 'ok', 'text']])
+  })
+
   it('keeps no plan for a call whose details declare none', async () => {
     const reader = fakeTool('read_page', 'text', { details: { card: 'x' } })
     const run = begin([{ calls: [{ id: 'c1', name: 'read_page' }] }, { text: ['ok'] }], { tools: [reader.tool] })

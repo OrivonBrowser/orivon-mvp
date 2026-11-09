@@ -152,7 +152,7 @@ export interface AgentReport {
     readonly builds?: { readonly endings: Readonly<Record<string, number>>, readonly templates: Readonly<Record<string, number>> } | null
     /** How its calls of codes ended, by code, and how its plans ended, as counts. */
     readonly codes: {
-      readonly calls: Readonly<Record<string, { readonly ok: number, readonly invalid: number, readonly denied: number, readonly failed: number }>>
+      readonly calls: Readonly<Record<string, { readonly ok: number, readonly invalid: number, readonly denied: number, readonly failed: number, readonly declined: number }>>
       readonly plans: { readonly allowed: number, readonly declined: number, readonly failed: number }
     } | null
     /** How its saves as a folder ended since the browser started. */

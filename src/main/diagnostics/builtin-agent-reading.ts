@@ -56,6 +56,8 @@ export interface AgentCallOutcomes {
   readonly invalid: number
   readonly denied: number
   readonly failed: number
+  /** Calls that resolved with the person's no as their answer (`denied` counts the rejections that say it). */
+  readonly declined: number
 }
 
 /** How the agent's calls of codes ended, by code, and how its plans ended: counts only, never an argument, a result or a word the agent wrote. */
@@ -112,12 +114,12 @@ function buildsStated ({ endings, templates }: AgentBuildCounts): AgentBuildCoun
   return { endings: { ok, import: imports, source, check, time, files, bytes, refused, failed }, templates: { static: templates.static, app: templates.app } }
 }
 
-/** Only the codes the agent has tools for, each with its four counts: a reader that put any other key or value in its place is dropped. */
+/** Only the codes the agent has tools for, each with its five counts: a reader that put any other key or value in its place is dropped. */
 function codesStated ({ calls, plans }: AgentCodeCounts): AgentCodeCounts {
   return {
     calls: Object.fromEntries(TOOL_CODES.flatMap((code) => {
       const held = calls[code]
-      return held === undefined ? [] : [[code, { ok: held.ok, invalid: held.invalid, denied: held.denied, failed: held.failed }]]
+      return held === undefined ? [] : [[code, { ok: held.ok, invalid: held.invalid, denied: held.denied, failed: held.failed, declined: held.declined }]]
     })),
     plans: { allowed: plans.allowed, declined: plans.declined, failed: plans.failed }
   }

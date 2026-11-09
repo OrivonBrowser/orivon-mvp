@@ -131,7 +131,7 @@ button[type="submit"] { background: var(--accent); color: var(--accent-fg); bord
 .step-text, .call-summary { white-space: pre-wrap; overflow-wrap: anywhere; display: block; }
 .step[data-kind="steer"] .step-text { font-style: italic; }
 .calls { list-style: none; margin: 2px 0 0; padding: 0 0 0 12px; }
-.call[data-outcome="error"] .call-name { color: var(--danger); }
+.call[data-outcome="error"] .call-name, .call[data-outcome="declined"] .call-name { color: var(--danger); }
 .who { display: block; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; }
 form { display: flex; flex-direction: column; gap: 8px; }
@@ -144,7 +144,7 @@ textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px s
 .record-task[data-state="step-limit"], .record-task[data-state="token-limit"], .record-task[data-state="failed"] { border-left-color: var(--limit); }
 .record-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .record-calls { list-style: none; margin: 2px 0 0; padding: 0 0 0 12px; }
-.record-call[data-outcome="error"] .record-call-text { color: var(--danger); }
+.record-call[data-outcome="error"] .record-call-text, .record-call[data-outcome="declined"] .record-call-text { color: var(--danger); }
 .record-answer, .record-plan-step, .record-ended { color: var(--muted); font-size: 12px; display: block; overflow-wrap: anywhere; }
 .record-plan { list-style: none; margin: 0; padding: 0 0 0 12px; }
 .plain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }

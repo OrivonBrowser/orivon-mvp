@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { INITIAL, checkpointChanges, checkpointTitle, latestTask, reduce, restoreQuestion, shownItems, shownMessages, taskControl, taskHeading, usageLine, waiting, workspaceLine, worthShowing } from '../panel-model.js'
+import { CALL_WORDS, INITIAL, checkpointChanges, checkpointTitle, latestTask, reduce, restoreQuestion, shownItems, shownMessages, taskControl, taskHeading, usageLine, waiting, workspaceLine, worthShowing } from '../panel-model.js'
 import type { PanelEvent, PanelState } from '../panel-model.js'
 import type { HostMessage } from '../protocol.js'
 import { NO_TASKS } from '../bounds.js'
-import type { StoredConversation, StoredStep, StoredTask } from '../bounds.js'
+import type { StoredCall, StoredConversation, StoredStep, StoredTask } from '../bounds.js'
 import type { CheckpointInfo } from '../workspace/store.js'
 
 const conversation = (messages: StoredConversation['messages'] = [{ role: 'user', text: 'hi' }]): StoredConversation => ({ id: 'a', title: 'hi', createdAt: 1, updatedAt: 1, messages })
@@ -94,7 +94,7 @@ describe('what the built-in agent panel shows', () => {
   })
 })
 
-const call = (name: string, outcome: 'pending' | 'ok' | 'error' = 'ok', summary = ''): StoredStep & { kind: 'model' } => ({ kind: 'model', text: '', calls: [{ id: `${name}-1`, name, outcome, summary }], tokens: 10 })
+const call = (name: string, outcome: StoredCall['outcome'] = 'ok', summary = ''): StoredStep & { kind: 'model' } => ({ kind: 'model', text: '', calls: [{ id: `${name}-1`, name, outcome, summary }], tokens: 10 })
 const plain: StoredStep = { kind: 'model', text: 'Hello', calls: [], tokens: 10 }
 const taskOf = (state: StoredTask['state'], steps: readonly StoredStep[], more: Partial<StoredTask> = {}): StoredTask => ({ id: 't1', after: 0, state, startedAt: 1, tokens: 1234, steps, ...more })
 const withTask = (task: StoredTask, messages: StoredConversation['messages'] = [{ role: 'user', text: 'hi' }]): StoredConversation => ({ ...conversation(messages), tasks: [task] })
@@ -131,6 +131,51 @@ describe('what the built-in agent panel shows of a task', () => {
     expect(taskHeading(taskOf('failed', []))).toBe('Failed after 0 steps')
   })
 
+  describe('a task that ended with the person saying no', () => {
+    const no = (name = 'IPFS_0_2__provide'): StoredStep => call(name, 'declined', 'refused: the person did not allow it')
+    const plan = (outcome: StoredCall['outcome']): StoredStep => call('plan', outcome, outcome === 'ok' ? 'the person allowed it' : 'the person did not allow it')
+
+    it('is not headed Done when its last call was declined and nothing but a plan ended well', () => {
+      expect(taskHeading(taskOf('done', [plan('declined'), plain]))).toBe('Nothing done after 2 steps: you said no')
+      expect(taskHeading(taskOf('done', [plan('ok'), no(), plain]))).toBe('Nothing done after 3 steps: you said no')
+      expect(taskHeading(taskOf('done', [no()]))).toBe('Nothing done after 1 step: you said no')
+      expect(taskHeading(taskOf('done', [plan('ok'), call('NAMES_0_2__setRecord', 'declined'), { kind: 'steer', text: 'now' }, plain]))).toBe('Nothing done after 3 steps: you said no')
+    })
+
+    it('stays Done when something else ended well: a call of a code, or a tool of the agent\'s own', () => {
+      expect(taskHeading(taskOf('done', [call('IPFS_0_2__add'), plan('ok'), no(), plain]))).toBe('Done in 4 steps')
+      expect(taskHeading(taskOf('done', [call('write_file'), no()]))).toBe('Done in 2 steps')
+    })
+
+    it('stays Done when the last call was not declined, however many were before it', () => {
+      expect(taskHeading(taskOf('done', [no(), call('IPFS_0_2__add')]))).toBe('Done in 2 steps')
+      expect(taskHeading(taskOf('done', [no(), call('IPFS_0_2__add', 'error', 'failed')]))).toBe('Done in 2 steps')
+      expect(taskHeading(taskOf('done', [plan('declined'), call('IPFS_0_2__add', 'pending')]))).toBe('Done in 2 steps')
+      expect(taskHeading(taskOf('done', [plain]))).toBe('Done in 1 step')
+    })
+
+    it('keeps the words of every other ending, which are not the person\'s no', () => {
+      for (const state of ['running', 'paused', 'stopped', 'step-limit', 'token-limit', 'failed'] as const) {
+        expect(taskHeading(taskOf(state, [no()])), state).toBe(taskHeading(taskOf(state, [plain])))
+      }
+    })
+
+    it('shows the call as declined on the card, with the browser\'s words under it', () => {
+      const task = taskOf('done', [plan('ok'), no('NAMES_0_2__setRecord'), plain])
+      const state = run([host({ type: 'conversation', conversation: withTask(task), streaming: '' })])
+      const card = shownItems(state).find((item) => item.kind === 'task')
+      const calls = card?.kind === 'task' ? card.task.steps.flatMap((step) => step.kind === 'model' ? step.calls : []) : []
+      expect(calls.map((each) => [each.name, each.outcome, CALL_WORDS[each.outcome], each.summary])).toEqual([
+        ['plan', 'ok', 'done', 'the person allowed it'], ['NAMES_0_2 setRecord', 'declined', 'declined', 'refused: the person did not allow it']
+      ])
+      expect(card?.kind === 'task' ? card.task.heading : '').toBe('Nothing done after 3 steps: you said no')
+    })
+  })
+
+  it('names how a call stands in one word each', () => {
+    expect(CALL_WORDS).toEqual({ pending: 'running', ok: 'done', error: 'failed', declined: 'declined' })
+  })
+
   it('puts the card after the message that began the task and before its answer', () => {
     const task = taskOf('done', [call('read_page', 'ok', 'A page'), plain])
     const state = run([host({ type: 'conversation', conversation: withTask(task, [{ role: 'user', text: 'hi' }, { role: 'assistant', text: 'Hello' }]), streaming: '' })])
@@ -145,12 +190,12 @@ describe('what the built-in agent panel shows of a task', () => {
   })
 
   it('names a call of a code by its code and function, and a tool of its own by its name', () => {
-    const task = taskOf('done', [call('IPFS_0_2__get', 'ok'), call('NAMES_0_2__setRecord', 'error', 'refused: the person did not allow it'), call('plan', 'ok', 'the person allowed it'), call('made_up__thing', 'ok')])
+    const task = taskOf('done', [call('IPFS_0_2__get', 'ok'), call('NAMES_0_2__setRecord', 'declined', 'refused: the person did not allow it'), call('plan', 'ok', 'the person allowed it'), call('made_up__thing', 'ok')])
     const card = shownItems(run([host({ type: 'conversation', conversation: withTask(task), streaming: '' })])).find((item) => item.kind === 'task')
     const calls = card?.kind === 'task' ? card.task.steps.flatMap((step) => step.kind === 'model' ? step.calls : []) : []
     expect(calls).toEqual([
       { name: 'IPFS_0_2 get', outcome: 'ok', summary: '' },
-      { name: 'NAMES_0_2 setRecord', outcome: 'error', summary: 'refused: the person did not allow it' },
+      { name: 'NAMES_0_2 setRecord', outcome: 'declined', summary: 'refused: the person did not allow it' },
       { name: 'plan', outcome: 'ok', summary: 'the person allowed it' },
       { name: 'made_up__thing', outcome: 'ok', summary: '' }
     ])

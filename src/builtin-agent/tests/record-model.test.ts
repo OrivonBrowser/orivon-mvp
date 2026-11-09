@@ -28,20 +28,28 @@ describe('the record of what the built-in agent did', () => {
 
   it('shows a call of a code as its code, its function and how it ended, with the words the browser gave for a refusal', () => {
     const [shown] = recordOf(conversation([task('t1', 'done', [model([
-      call('IPFS_0_2__add'), call('NAMES_0_2__setRecord', 'error', 'refused: the person did not allow it'), call('WEB_FETCH_0_1__fetchText', 'pending')
+      call('IPFS_0_2__add'), call('NAMES_0_2__setRecord', 'declined', 'refused: the person did not allow it'), call('IPFS_0_2__get', 'error', 'failed: took too long'), call('WEB_FETCH_0_1__fetchText', 'pending')
     ])])]))
     expect(shown?.steps[0]?.calls).toEqual([
       { text: 'IPFS_0_2 add: done', outcome: 'ok', answer: '', plan: [] },
-      { text: 'NAMES_0_2 setRecord: failed', outcome: 'error', answer: 'refused: the person did not allow it', plan: [] },
+      { text: 'NAMES_0_2 setRecord: declined', outcome: 'declined', answer: 'refused: the person did not allow it', plan: [] },
+      { text: 'IPFS_0_2 get: failed', outcome: 'error', answer: 'failed: took too long', plan: [] },
       { text: 'WEB_FETCH_0_1 fetchText: running', outcome: 'pending', answer: '', plan: [] }
     ])
   })
 
   it('shows a plan with its calls and the answer the person gave, and a plan still waiting as waiting', () => {
     const steps = [{ code: 'IPFS_0_2', fn: 'add' }, { code: 'NAMES_0_2', fn: 'setRecord' }]
-    const [shown] = recordOf(conversation([task('t1', 'done', [model([call('plan', 'error', 'the person did not allow it', steps)]), model([call('plan', 'pending', '', steps)])])]))
-    expect(shown?.steps[0]?.calls[0]).toEqual({ text: 'Plan of 2 calls: the person did not allow it', outcome: 'error', answer: '', plan: ['IPFS_0_2 add', 'NAMES_0_2 setRecord'] })
+    const [shown] = recordOf(conversation([task('t1', 'done', [model([call('plan', 'declined', 'the person did not allow it', steps)]), model([call('plan', 'pending', '', steps)])])]))
+    expect(shown?.steps[0]?.calls[0]).toEqual({ text: 'Plan of 2 calls: the person did not allow it', outcome: 'declined', answer: '', plan: ['IPFS_0_2 add', 'NAMES_0_2 setRecord'] })
     expect(shown?.steps[1]?.calls[0]).toMatchObject({ text: 'Plan of 2 calls: waiting for your answer', outcome: 'pending' })
+  })
+
+  it('heads a task that ended on the person\'s no with that, and not with Done', () => {
+    const [shown] = recordOf(conversation([task('t1', 'done', [model([call('plan', 'ok', 'the person allowed it')]), model([call('IPFS_0_2__provide', 'declined', 'refused: the person did not allow it')]), model()])]))
+    expect(shown).toMatchObject({ state: 'done', heading: 'Nothing done after 3 steps: you said no' })
+    const [worked] = recordOf(conversation([task('t1', 'done', [model([call('IPFS_0_2__add')]), model([call('IPFS_0_2__provide', 'declined')])])]))
+    expect(worked?.heading).toBe('Done in 2 steps')
   })
 
   it('shows a plan that kept no list of calls without a count', () => {

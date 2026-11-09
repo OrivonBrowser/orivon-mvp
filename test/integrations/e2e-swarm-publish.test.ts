@@ -379,7 +379,7 @@ it('[app:swarm-code-feed-points-at-what-was-checked] points a feed with no quest
   expect(declined.said.buttons).toEqual(['Not now', 'Point the feed'])
   expect(declined.said.facts.join('\n')).toContain(`${OTHER_REFERENCE.slice(0, 8)}...${OTHER_REFERENCE.slice(-4)}`)
   expect(`${declined.said.message} ${declined.said.facts.join(' ')}`).toMatch(/not upload(ed)? from this computer/i)
-  expect(declined.outcome).toEqual({ ok: false, code: 'unavailable' })
+  expect(declined.outcome).toEqual({ ok: false, code: 'denied' })
   expect(node.posts('/soc')).toHaveLength(posted)
   expect(await updateAt(feed.owner, feed.topic, 1n)).toBeUndefined()
 

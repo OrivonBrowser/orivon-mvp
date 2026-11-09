@@ -51,7 +51,7 @@ describe('a feed update to a reference that was not uploaded from this computer'
   it('sends nothing on Not now: no post, no index moved, no pending mark, nothing counted against the day', async () => {
     const k = await withFeed()
     k.answer = NOT_NOW
-    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('chose not to') as string })
+    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'denied', message: expect.stringContaining('chose not to') as string })
     expect(k.node.updates).toHaveLength(0)
     const found = await k.feeds.find(SITE, 'site')
     expect(found.state === 'ok' && [found.record.next, found.record.pending]).toEqual([0n, undefined])
@@ -137,7 +137,7 @@ describe('a feed update to a reference that was not uploaded from this computer'
   it('reads a sheet that could not be shown as Not now', async () => {
     const k = await withFeed()
     k.askFails = true
-    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('chose not to') as string })
+    await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'denied', message: expect.stringContaining('chose not to') as string })
     expect(k.node.updates).toHaveLength(0)
   })
 })

@@ -4,8 +4,11 @@ import { AGENT_PLAN_LIMITS } from '../../contracts/index.js'
 import type { StoredPlanStep } from '../bounds.js'
 import { MAX_TOOL_NAME_CHARS } from './names.js'
 
-/** How a call of a code ended, as the report counts it: `invalid` is a call the agent did not send. */
-export type CallOutcome = 'ok' | 'invalid' | 'denied' | 'failed'
+/**
+ * How a call of a code ended, as the report counts it: `invalid` is a call the agent did not send; `denied` is a rejection that says the person refused (a Reject on a
+ * sheet, a withdrawn grant, a Stop); `declined` is a call that resolved with the person's no as its answer (declines.ts).
+ */
+export type CallOutcome = 'ok' | 'invalid' | 'denied' | 'declined' | 'failed'
 
 /** The most bytes of a result of bytes that are looked at; the model is shown less than that (untrusted.ts). */
 const MAX_BYTES_READ = 16 * 1024
@@ -13,6 +16,8 @@ const MAX_BYTES_READ = 16 * 1024
 /** A tool result carries this as its details when its words on the card are not the words the model reads. */
 export interface CallCard {
   readonly card: string
+  /** Set when the call ended in the person's no, whether it resolved with one or was rejected `denied`: the task keeps it as `declined`, not as `ok` or `error`. */
+  readonly declined?: true
   /** The calls of a plan, as the plan tool declared them. */
   readonly plan?: readonly StoredPlanStep[]
 }
@@ -25,6 +30,11 @@ export function cardOf (details: unknown): string | null {
   if (typeof details !== 'object' || details === null) return null
   const { card } = details as { card?: unknown }
   return typeof card === 'string' ? card : null
+}
+
+/** Whether a result's details say the call ended in the person's no. Only the one member of the form `CallCard` gives counts, and only as `true`. */
+export function declinedOf (details: unknown): boolean {
+  return typeof details === 'object' && details !== null && (details as { declined?: unknown }).declined === true
 }
 
 /** The code and function of each call a result's details declare as a plan, or null when it declares none. Anything else the details hold is left out. */
@@ -73,7 +83,12 @@ export interface Refusal {
   readonly words: string
   /** What the card shows. */
   readonly card: string
+  /** The call ended because the person said no, which the card, the record and the report read as `declined` and not as a failure. */
+  readonly declined?: true
 }
+
+/** What the card shows for a call the person refused, whether the browser rejected it or its answer was the refusal. */
+export const REFUSED_CARD = 'refused: the person did not allow it'
 
 const DENIED = 'The call was refused: the person did not allow it. Do not make it again; go on without it, or tell the person what you could not do.'
 
@@ -81,7 +96,7 @@ const DENIED = 'The call was refused: the person did not allow it. Do not make i
 export function refusalOf (error: unknown): Refusal {
   const code = typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'string' ? (error as { code: string }).code : ''
   switch (code) {
-    case 'denied': return { outcome: 'denied', words: DENIED, card: 'refused: the person did not allow it' }
+    case 'denied': return { outcome: 'denied', words: DENIED, card: REFUSED_CARD, declined: true }
     case 'revoked': return { outcome: 'denied', words: 'The call was refused: the person has withdrawn what this tool needs. Go on without it.', card: 'refused: no longer allowed' }
     case 'closed': return { outcome: 'denied', words: 'The call ended because the agent was stopped.', card: 'ended: the agent was stopped' }
     case 'invalid': return { outcome: 'failed', words: 'The call failed: the browser found it not valid for this code. Check the arguments against the tool\'s description.', card: 'failed: not valid for this code' }

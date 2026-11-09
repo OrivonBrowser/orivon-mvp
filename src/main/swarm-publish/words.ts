@@ -1,6 +1,6 @@
 // The words a call is refused with, and the one error shape it throws. A refusal of what the caller may not ask is `invalid`, the same whatever the
 // reason, so a caller learns nothing about folders and feeds that are not its own; a refusal for a reason the person can mend is `unavailable`, in
-// words that say what to do.
+// words that say what to do; the person's own no to a question the call put is `denied`.
 
 import { fail } from '../../broker/errors.js'
 import type { OrivonError } from '../../contracts/index.js'
@@ -19,6 +19,11 @@ export function refused (): never {
 
 export function unavailable (words: string): never {
   throw fail('unavailable', words)
+}
+
+/** The person said no to a question the call put to them. It is `denied` and not `unavailable`, which a caller reads as "try again later". */
+export function declined (words: string): never {
+  throw fail('denied', words)
 }
 
 const UNKNOWN_FAILURE = 'Orivon could not do that just now. Try again in a moment.'
