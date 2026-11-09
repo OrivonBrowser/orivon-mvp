@@ -130,6 +130,12 @@ A plan call keeps the code and function of each of its steps (`StoredCall.plan`)
 the task card and out of the record, because it may hold a page's words or the person's files. The record is built from what the agent keeps in its own
 session and goes with the conversation.
 
+**A call the person said no to is `declined` on the card, in the Record and in the report, and not `failed`.** That covers a Reject on a sheet, a plan the
+person did not allow, and a call whose answer is the person's no (`codes/declines.ts`). A task that ended on its own with no call but a plan having gone
+ahead, and with a declined call last, is headed "Nothing done after N steps: you said no" instead of "Done in N steps" (`endedOnNo` in `panel-model.ts`);
+its state is still `done`. The stored outcome of a call is one of `CALL_ENDS` (`bounds.ts`), which the host message parser and the last task's parser
+(`protocol.ts`, `last-task.ts`) check a word against, so an outcome word they do not know is refused.
+
 **What a bug report may hold of a task is the person's choice, and the browser never reads a conversation.** The counts in the usage cookie are what a report
 states by default. The last task (`last-task.ts`) is written to two more cookies of the same session after each change, and read by the browser only when the
 person ticks the box for it on `orivon://report`, where the form shows it in full, quoted line by line under two marks, before anything is sent. It holds the
