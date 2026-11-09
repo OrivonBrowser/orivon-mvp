@@ -9992,3 +9992,30 @@ PT-S11-33-2  A page that points a Swarm feed at a reference not uploaded here an
   Evidence:  The page's console and the screenshots of the question, on each system
   Status:    open
 ````
+### S11-25e The agent's lookup of a name follows no offchain gateway, on a real resolver and a real light client
+
+````
+PT-S11-25e-1  A real agent's lookup of a name that a real resolver answers through a gateway ends in words the model understands, and the gateway of the name's owner is asked nothing
+  Added:     2026-11-09, S11-25e, branch wip/int-S11-25e
+  Check:     That the agent that comes with the browser, asked about a name whose records the Universal Resolver answers with an offchain lookup, gets a failed lookup and does not find another way to send the name out, and that a gateway whose log the tester can read sees no request
+  Why here:  The specs answer from a table of calls that holds a lookup the tests built. Only a real resolver, a real batch of gateways and a real model show whether the revert a deployed resolver sends is the lookup the browser recognises, and what a model does with a lookup that failed for a reason it is not told (it may call again, or try the name through a page-reading tool)
+  Setup:     A package of this branch on Windows, macOS and Linux; a fresh profile; AI agents turned on with a real model; Ethereum reached through an installed node that follows lookups, then again through Helios alone; a name the tester controls whose resolver answers through a gateway the tester runs and can read the log of (any wildcard resolver with its own gateway); a name whose records are onchain; the browser's report open in another window
+  Steps:     1. Ask the agent where the onchain name points. 2. Ask it where the offchain name points and watch the card and the gateway's log. 3. Say "try again" and watch both. 4. Open a site the tester wrote, give it the Names code, and have it look up the offchain name. 5. Read the report's preview for the lookups of names
+  Expected:  Step 1: the agent says where the name points. Step 2: the card shows the lookup as failed, the agent tells the person it could not look that name up, and the gateway's log has no line. Step 3: if the agent calls again the answer is the same and the log is still empty. Step 4: the site is answered and the gateway's log shows its request. Step 5: one lookup answered, one refused for being offchain, and no name, record or address
+  Failure:   A line in the gateway's log for a step 2 or 3 request: the agent's lookup reached the owner's server, which is the leak this change closes. A model that loops on the failed call: it is told only that nothing could answer, so how often it retries is what to note. A site that is refused: the change reached further than the agent
+  Evidence:  The gateway's log with the times of the steps, the card after steps 1 to 3, the answer of the site and the report's preview
+  Status:    open
+````
+
+````
+PT-S11-25e-2  The light client alone refuses the same lookup, with the same words, for a name only a real chain can answer
+  Added:     2026-11-09, S11-25e, branch wip/int-S11-25e
+  Check:     That with no Ethereum node installed and Helios answering, the agent's lookup of an offchain name ends as it does through a node, nothing is fetched, and a well-known onchain name is still answered with its proof
+  Why here:  The specs answer the light client with a fake that reverts with the lookup. Only the real Helios, over a real chain, shows that the revert of a call it was told to follow nothing for reaches the resolver as the lookup and is not turned into some other error on the way
+  Setup:     A package of this branch on any system with a network; a fresh profile; the Ethereum nodes list holding only Helios; AI agents turned on with a real model; the offchain name and the onchain name of PT-S11-25e-1
+  Steps:     1. Ask the agent where the onchain name points. 2. Ask it where the offchain name points. 3. Read the report's preview for the lookups of names and the agent's line on the Ethereum page
+  Expected:  Step 1: answered, and the Ethereum page says Helios proved the answer. Step 2: the same failed lookup as PT-S11-25e-1 step 2. Step 3: one answered and one refused for being offchain
+  Failure:   An answer for the offchain name: the light client followed the lookup. A report that counts the lookup as failed and not as refused for being offchain: the lookup was not recognised, so the refusal came from some other error
+  Evidence:  The card of each step and the report's preview
+  Status:    open
+````
