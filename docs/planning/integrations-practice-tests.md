@@ -10060,3 +10060,18 @@ PT-S11-25m-2  A real Bee node named by the computer's network address is closed 
   Evidence:  The console lines for steps 3, 4 and 5 on each system, Bee's record, and the list of this computer's network addresses
   Status:    open
 ````
+
+### S11-25o A page reaches no port of Orivon's own nodes by another spelling of this computer, on every system
+
+````
+PT-S11-25o-1  The IPFS node's real port is closed to a page at every spelling of 127.0.0.1, including the IPv4-mapped 0.0.0.0, on Linux, Windows and macOS
+  Added:     2026-11-09, S11-25o, branch wip/int-S11-25o
+  Check:     That a page's request to the port the browser's own IPFS node listens on, written as `[::ffff:0:0]`, `[::ffff:127.0.0.1]`, `0.0.0.0`, `localhost.`, `sub.localhost.`, `127.1`, `0x7f.1`, `2130706433` or `[::1]`, is cancelled before it connects, on each system, while the same hosts answer on another port
+  Why here:  The end-to-end spec shows it for a stand-in under Linux. Which of these hosts a real listener on 127.0.0.1 answers at differs by system (Windows does not connect to 0.0.0.0), and only the real node, which answers a request that reaches it, shows that none of them got there
+  Setup:     A build of this branch on Windows, macOS and Linux with the IPFS node on (the default); a plain web page served on this computer at another port (for example `python3 -m http.server 8000`) and a second server on port 9000 on 127.0.0.1
+  Steps:     1. Open Settings, Web3, and note the port in "IPFS node, on this computer: http://127.0.0.1:<port>". 2. Open `http://127.0.0.1:8000/` and, in its tools console, run `fetch('http://<spelling>:<port>/', { mode: 'no-cors' })` for each spelling above, writing down for each whether it ends in `TypeError: Failed to fetch`. 3. Run the same requests against port 9000.
+  Expected:  Step 2: every request fails at once. Step 3: each request that reaches a listener on the system answers (`0.0.0.0` fails on Windows for the system's reasons)
+  Failure:   A request at step 2 that answers or that takes more than a moment to end (note the spelling and the system)
+  Evidence:  The console lines for steps 2 and 3 on each system
+  Status:    open
+````
