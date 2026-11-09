@@ -28,6 +28,9 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
+/** The Settings tab's title and the page behind the agent's panel are what another page of Settings paints, and not what these states are about. */
+const SETTINGS_TAB: Rect = { x: 247, y: 6, width: 244, height: 30 }
+const PAGE_BEHIND_PANEL: Rect = { x: 0, y: 76, width: 912, height: 724 }
 const DESCRIPTION = 'The agent did something I did not expect.'
 
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
@@ -93,7 +96,8 @@ for (const scheme of SCHEMES) {
         await state(check, app, `builtin-agent-record-view-${scheme}`, {
           expected: 'The agent\'s panel on its Record view, headed "2 tasks". The newest card reads "Done in 3 steps" with 330 tokens: step 1 is a request to the AI model with 110 tokens and the call "IPFS_0_2 get: done", step 2 a request with 110 tokens and, in the colour of a refusal, "Plan of 1 call: the person did not allow it" over "IPFS_0_2 add", step 3 a request with 110 tokens. The older card reads "Done in 1 step" with 14 tokens. Under them, the note that the record holds codes, functions, outcomes and token counts and no word of the person\'s or the agent\'s. No word of any message or answer is shown.',
           action: 'Ran a scripted task of three requests to the model, a read of the node and a plan the person refused, then pressed Record in the agent\'s page.',
-          pointer: 'keep'
+          pointer: 'keep',
+          ignore: [SETTINGS_TAB, PAGE_BEHIND_PANEL]
         })
 
         await toggleAgent(app)
@@ -107,7 +111,7 @@ for (const scheme of SCHEMES) {
           expected: 'The bug report scrolled so the unticked box "The AI agent\'s last task" and its hint are at the top, with "Show the whole report" open under it at the "aiAgent" block: switchOn true, inUse "agent", type "built-in", panelOpen false, lastEnd null and one model call (provider "ollama", model "llama3.2:latest", 1 call ended "end", 10 input and 4 output tokens). Nothing of either task\'s words is in the block.',
           action: 'Opened orivon://report after the task, typed a description, and scrolled the box for the agent\'s last task into view with the preview at the agent\'s section.',
           pointer: 'idle',
-          ignore: [await rectIn(app, report, '#report-preview', 'orivon://report')]
+          ignore: [SETTINGS_TAB, await rectIn(app, report, '#report-size', 'orivon://report'), await rectIn(app, report, '#report-preview', 'orivon://report')]
         })
 
         await report.locator('#report-agent-task').check()
@@ -117,7 +121,7 @@ for (const scheme of SCHEMES) {
           expected: 'The same report with the box ticked: under it the task in full in a bordered block, from "--- AI agent task, included by you ---" through the state and tokens, what the person asked and the agent answered quoted with ">", each step as its tokens and its calls, to "--- end of the AI agent task ---". The open preview below holds the same text in "description", after the person\'s own words.',
           action: 'Ticked the box for the agent\'s last task; the text is shown under it and the preview holds it in the description.',
           pointer: 'idle',
-          ignore: [await rectIn(app, report, '#report-preview', 'orivon://report')]
+          ignore: [SETTINGS_TAB, await rectIn(app, report, '#report-size', 'orivon://report'), await rectIn(app, report, '#report-preview', 'orivon://report')]
         })
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
