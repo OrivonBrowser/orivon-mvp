@@ -44,7 +44,7 @@ describe('the watch of Integrations for Settings\' line', () => {
   it('says at once, with no page drawn, whether something needs the person, from one read of the registry', async () => {
     const fake = fakeBridge([FAILING])
     const said: boolean[] = []
-    watchAttention((needs) => { said.push(needs) }, fake.bridge)
+    watchAttention((needs) => { said.push(needs) }, () => false, fake.bridge)
     await settle()
     expect(fake.asked).toEqual([{ type: 'list' }])
     expect(said).toEqual([true])
@@ -53,7 +53,7 @@ describe('the watch of Integrations for Settings\' line', () => {
   it('says again after each change main announces, and puts the dot out when nothing needs the person', async () => {
     const fake = fakeBridge([WORKING, FAILING, WORKING])
     const said: boolean[] = []
-    watchAttention((needs) => { said.push(needs) }, fake.bridge)
+    watchAttention((needs) => { said.push(needs) }, () => false, fake.bridge)
     await settle()
     fake.emit('integrations.changed')
     await settle()
@@ -68,7 +68,7 @@ describe('the watch of Integrations for Settings\' line', () => {
   it('folds the changes that arrive during a read into one more read', async () => {
     const fake = fakeBridge([WORKING, FAILING, WORKING])
     const said: boolean[] = []
-    watchAttention((needs) => { said.push(needs) }, fake.bridge)
+    watchAttention((needs) => { said.push(needs) }, () => false, fake.bridge)
     await settle()
     fake.holdAnswers()
     fake.emit('integrations.changed')
@@ -83,7 +83,7 @@ describe('the watch of Integrations for Settings\' line', () => {
   it('keeps what it said when a read fails or the reply is not a list', async () => {
     const fake = fakeBridge([FAILING, 'fail', 'not-a-list', FAILING])
     const said: boolean[] = []
-    watchAttention((needs) => { said.push(needs) }, fake.bridge)
+    watchAttention((needs) => { said.push(needs) }, () => false, fake.bridge)
     await settle()
     fake.emit('integrations.changed')
     await settle()
@@ -94,15 +94,35 @@ describe('the watch of Integrations for Settings\' line', () => {
     expect(said).toEqual([true, true])
   })
 
-  it('stops listening to main and says nothing more once it is stopped', async () => {
-    const fake = fakeBridge([FAILING, WORKING])
+  it('still reads the change announced during a read that fails', async () => {
+    const fake = fakeBridge(['fail', FAILING, WORKING])
     const said: boolean[] = []
-    const stop = watchAttention((needs) => { said.push(needs) }, fake.bridge)
+    fake.holdAnswers()
+    watchAttention((needs) => { said.push(needs) }, () => false, fake.bridge)
+    fake.emit('integrations.changed')
+    fake.releaseAnswers()
     await settle()
-    stop()
-    expect(fake.listeners.size).toBe(0)
+    expect(fake.asked).toHaveLength(2)
+    expect(said).toEqual([true])
+    // And the watch is not left reading: the next announcement is read.
     fake.emit('integrations.changed')
     await settle()
+    expect(fake.asked).toHaveLength(3)
+    expect(said).toEqual([true, false])
+  })
+
+  it('reads nothing while the body of the section is on show, and reads again once it is not', async () => {
+    const fake = fakeBridge([FAILING, WORKING])
+    const said: boolean[] = []
+    let shown = true
+    watchAttention((needs) => { said.push(needs) }, () => shown, fake.bridge)
+    fake.emit('integrations.changed')
+    await settle()
+    expect(fake.asked).toEqual([])
+    shown = false
+    fake.emit('integrations.changed')
+    await settle()
+    expect(fake.asked).toEqual([{ type: 'list' }])
     expect(said).toEqual([true])
   })
 })

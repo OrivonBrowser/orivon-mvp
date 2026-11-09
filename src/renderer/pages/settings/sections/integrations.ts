@@ -62,5 +62,5 @@ export const integrations: Section = {
     ...INDEX.filter((item): item is IndexItem => item !== 'separator').map(rowOf)
   ],
   body: mountIntegrations,
-  watchAttention: (set) => watchAttention(set)
+  watchAttention: (set, shown) => { watchAttention(set, shown) }
 }

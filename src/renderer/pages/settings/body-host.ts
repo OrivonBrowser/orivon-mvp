@@ -35,9 +35,14 @@ export class BodyHost {
   /** `onAttention` runs when a body or a section's watch says whether something in the section needs the person, and that is not what it said last. */
   constructor (private readonly content: HTMLElement, private readonly address: BodyAddress, private readonly onAttention: () => void = () => {}, private readonly onShowSection: (section: string, rest: string) => void = () => {}) {}
 
-  /** Whether something in `section` needs the person: what its body says while the body is on show, else what the section's own watch said last (false for a section with none). */
+  /** Whether something in `section` needs the person: what its body says while the body is on show, else what the section's own watch said last, or its body when it was left (false for a section with none). */
   needsAttention (section: Section): boolean {
     return this.visit?.section === section ? this.visit.needsAttention : this.watched.get(section.id) === true
+  }
+
+  /** Whether the body of `section` is on show: it reports for itself then, and the section's watch reads nothing. */
+  shows (section: Section): boolean {
+    return this.visit?.section === section
   }
 
   /** The watch of `section` says whether something in it needs the person. The sidebar is drawn again when that changes what it shows. */
@@ -68,6 +73,8 @@ export class BodyHost {
   private leave (): void {
     const visit = this.visit
     this.visit = null
+    // The watch read nothing while the body was on show, so the line carries on from what the body last said.
+    if (visit?.section.watchAttention !== undefined) this.watched.set(visit.section.id, visit.needsAttention)
     visit?.unmount()
   }
 

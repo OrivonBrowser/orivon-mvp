@@ -178,7 +178,7 @@ function showRowFromHash (): void {
 async function start (): Promise<void> {
   await state.load()
   sections = sectionsFor(state)
-  for (const section of sections) section.watchAttention?.((needs) => { bodies.watch(section, needs) })
+  for (const section of sections) section.watchAttention?.((needs) => { bodies.watch(section, needs) }, () => bodies.shows(section))
   state.onShowSection((id, rest) => {
     const section = sections.find((each) => each.id === id)
     if (section !== undefined) go(section, undefined, rest)

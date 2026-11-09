@@ -285,11 +285,11 @@ describe('the attention dot of a section that watches itself', () => {
     expect(host.needsAttention(places)).toBe(true)
   })
 
-  it('gives way to the body while it is on show, and is back when the person leaves', () => {
+  it('gives way to the body while it is on show, and keeps what the body last said when the person leaves', () => {
     const { content, bodyOf, navs } = setup()
     const told = vi.fn()
     const host = new BodyHost(content as unknown as HTMLElement, { push: vi.fn(), replace: vi.fn() }, told)
-    const places = bodyOf('places')
+    const places: Section = { ...bodyOf('places'), watchAttention: () => {} }
     host.watch(places, true)
     host.show(places)
     told.mockClear()
@@ -300,7 +300,42 @@ describe('the attention dot of a section that watches itself', () => {
     expect(host.needsAttention(places)).toBe(false)
     expect(told).toHaveBeenCalledTimes(1)
     host.show(PLAIN)
+    expect(host.needsAttention(places)).toBe(false)
+    navs['places']?.attention(true)
+    expect(host.needsAttention(places)).toBe(false)
+  })
+
+  it('carries a body\'s last answer over when it is left, and the watch speaks from then on', () => {
+    const { content, bodyOf, navs } = setup()
+    const host = new BodyHost(content as unknown as HTMLElement, { push: vi.fn(), replace: vi.fn() })
+    const places: Section = { ...bodyOf('places'), watchAttention: () => {} }
+    host.show(places)
+    navs['places']?.attention(true)
+    host.show(PLAIN)
     expect(host.needsAttention(places)).toBe(true)
+    host.watch(places, false)
+    expect(host.needsAttention(places)).toBe(false)
+  })
+
+  it('gives a section with no watch no dot once its body is left', () => {
+    const { content, bodyOf, navs } = setup()
+    const host = new BodyHost(content as unknown as HTMLElement, { push: vi.fn(), replace: vi.fn() })
+    const places = bodyOf('places')
+    host.show(places)
+    navs['places']?.attention(true)
+    expect(host.needsAttention(places)).toBe(true)
+    host.show(PLAIN)
+    expect(host.needsAttention(places)).toBe(false)
+  })
+
+  it('says whether the body of a section is on show', () => {
+    const { host, bodyOf } = setup()
+    const places = bodyOf('places')
+    expect(host.shows(places)).toBe(false)
+    host.show(places)
+    expect(host.shows(places)).toBe(true)
+    host.show(PLAIN)
+    expect(host.shows(places)).toBe(false)
   })
 })
 
