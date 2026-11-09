@@ -7742,3 +7742,44 @@ PT-S11-15-5  The bug report counts a real session's builds and templates, and a 
   Evidence:  The preview's agent block and the search's output
   Status:    open
 ````
+
+### S11-23 The bug report states the AI agent in counts and kinds, adds its last task only when the person ticks the box, and the panel keeps a record of what each task did
+
+````
+PT-S11-23-1  After a real session with a real model, the Record view tells what the agent did in the order it did it, and a report sent from it holds counts and no words
+  Added:     2026-11-09, S11-23, branch wip/int-S11-23
+  Check:     That after a real model has worked on a task with several steps (a read, a plan the person answers, a call that is refused or fails) the Record view of the panel lists each request to the model, each call as a code, a function and how it ended, and the plan with the answer, and that the preview of orivon://report states the same task in counts and kinds with no word of it
+  Why here:  The end-to-end spec drives scripted steps with fixed words. Only a real model, whose steps and wording vary, shows that the record agrees with what the cards showed and that no sentence the model wrote reaches the record or the report
+  Setup:     A package of this branch on one system, a fresh profile, AI agents turned on, a real model connected through any kind of connection, the agent allowed the web, IPFS and names codes
+  Steps:     1. Ask the agent to read a page you name, look up a .eth name and keep a note on IPFS. 2. Answer Not now to the plan or Go ahead and Reject on one call. 3. Press Record in the panel and read the list against the task's card. 4. Open orivon://report in the same window, type a few words and read the AI agent block of the preview. 5. Search the preview for the page's address, the name you looked up, the note's words and a sentence the model wrote
+  Expected:  Step 3: one task, a step for each request to the model with its tokens, each call as the code, the function and done or failed, the plan with the calls it listed and the answer you gave, in the order of the card. Step 4: the kind of agent (built in), the model calls by kind of connection and model with the calls that ended and the calls that asked for a tool, the tokens, the tasks, the calls by code and the plans by outcome. Step 5: none of them is in the preview
+  Failure:   A step the card showed and the record did not, or the other way round. A model name that is the name of a connection or an address. Any address, name, note word or sentence in the preview
+  Evidence:  The Record view and the card side by side, and the preview's AI agent block with the search's output
+  Status:    open
+````
+
+````
+PT-S11-23-2  The last task joins a report only when the box is ticked, is shown in full first, and a long task is cut inside its bound
+  Added:     2026-11-09, S11-23, branch wip/int-S11-23
+  Check:     That the box for the agent's last task is off every time orivon://report opens, that ticking it shows the message, the answer and the steps in the preview before anything is sent, that the text is marked as yours and cut to its bound for a long task, and that sending with it ticked sends exactly what the preview showed
+  Why here:  The end-to-end spec never sends. Only a person reading the preview with a real task in front of them can say whether the text they are asked to include is the text they expected, and only a real send shows that the report that arrives is the one that was shown
+  Setup:     The session of PT-S11-23-1, then a second task with a message of about 7,000 characters (paste a long article), with the report server of your own test environment or a saved copy of the report
+  Steps:     1. Open orivon://report and read the box for the agent's last task, then close the page and open it again. 2. Tick it and read the text under it and the same text in the preview. 3. Type a description and send, or save, the report. 4. Open the sent report and compare its description with the preview. 5. Open orivon://report again
+  Expected:  Step 1: the box is off both times and no text of the task is shown. Step 2: the text begins and ends with a line that says you included it, every line of your message and the answer starts with "> ", the steps list tokens, codes, functions and outcomes, and a long message is cut so the whole text stays within 4 KiB. Step 4: the description is your words, a blank line and the same text. Step 5: the box is off again
+  Failure:   The box on when the page opens. Words of the task in a report that was not ticked. A report that differs from the preview. A text over 4 KiB. A line of the message that looks like the mark that ends the text
+  Evidence:  The two readings of the box, the shown text, the preview, and the sent or saved report
+  Status:    open
+````
+
+````
+PT-S11-23-3  With an agent you installed in use, the report says it holds nothing of the agent's conversation, and the ledger of model calls follows a shorter history setting
+  Added:     2026-11-09, S11-23, branch wip/int-S11-23
+  Check:     That with an installed AI agent in use the report names it as installed, offers no task to include and says the browser never reads its conversation, and that the record of model calls shrinks when the history setting is shortened
+  Why here:  The end-to-end spec runs the built-in agent. An installed agent is a third party's page with its own storage, so only a real one shows that nothing of its conversation is offered. The ledger's file on disk and the setting are read together over days only on a real profile
+  Setup:     An installed AI agent from a site you trust in use, and a profile that has made model calls on three different days (or a copy of its model-calls file whose dates you set back by hand)
+  Steps:     1. With the installed agent in use, open orivon://report and read the section for the agent. 2. Switch back to the built-in agent and open the report again. 3. In Settings set the history to 7 days, then open the file of model calls in the profile folder and read the dates of its entries. 4. Set it to Forever and make one more call
+  Expected:  Step 1: the agent is named as installed, no box for a task is offered, and a line says its conversation stays in its own session and is never read. Step 2: the box for the last task is offered, off. Step 3: no entry older than 7 days is left, and the report's model calls count only what is left. Step 4: the file keeps up to 30 days again, never more
+  Failure:   A box or a text for an installed agent's conversation. An entry older than the setting in the file after step 3. Entries older than 30 days after step 4
+  Evidence:  The report's agent section in both cases and the dates of the entries before and after
+  Status:    open
+````
