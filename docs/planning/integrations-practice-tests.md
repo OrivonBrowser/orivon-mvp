@@ -7850,3 +7850,16 @@ PT-S11-25g-2  A person reads the Delete question of a site whose integrations pu
   Evidence:  The question as a screenshot in both themes, what the person said word for word, and the feed update's result
   Status:    open
 ````
+
+````
+PT-S11-25g-3  A folder that lists one file name twice, imported into a real IPFS node, is either refused or stopped by the check before publishing
+  Added:     2026-11-09, S11-25g, branch wip/int-S11-25g
+  Check:     That a hand-built folder whose directory lists two links of the same name, brought in as a CAR by a page, ends in the check's sheet that names the shared path (or is refused by the node), and that no content of the folder is announced before the person answers
+  Why here:  The end-to-end spec uses a fixture that stands for the node. Only the node Orivon ships shows whether its import accepts such a folder at all, and whether a gateway of the network serves the first link or the second
+  Setup:     A package of this branch with the IPFS node of the release; a fresh profile; a page granted the IPFS publishing code that can import a CAR; the CAR of a folder with two links named config.js (the first holding a harmless line, the second a line that looks like an access key)
+  Steps:     1. Import the CAR and note the answer. 2. Ask to announce the folder and read the sheet. 3. Choose Ask the agent. 4. Read the page's answer and the report's counts of the check
+  Expected:  Step 1: either the node refuses the import (note its words) or it keeps the folder. Step 2: if kept, the sheet lists "config.js: this folder names two entries alike, so only one of them can be checked" under Not checked and does not show the line that looks like a key. Step 3: nothing is announced. Step 4: the page is told the finding by kind and path, and the report counts one unreadable finding and no path or content id
+  Failure:   The folder is announced with no sheet. The sheet shows the line that looks like a key
+  Evidence:  The import's answer, the sheet as a screenshot and the report's counts
+  Status:    open
+````
