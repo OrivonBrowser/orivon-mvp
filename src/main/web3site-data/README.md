@@ -17,12 +17,13 @@ none of its integrations'; `sparedNoter` notes it once for the report; for recor
 `keptRecords`, which sets them aside as the Health view does when the person left the row ticked, and spares them otherwise; with the row ticked it names the
 libraries the site added, since setting the rows aside frees the site, and the release it owes is written down before the rows go),
 and `delete-plan.ts` is the order every step of a Delete runs in (`deleteStepsOf`, over a record that names each step, so one cannot be left
-out or moved without a test failing) with the step that forgets where the site was chosen to take links.
+out or moved without a test failing) with the step that forgets where the site was chosen to take links. `feed-principals.ts` says whose Swarm feed keys a Delete
+drops.
 `published-status.ts` reads the folders a site published from this computer and what the person's pinning service holds of each, for the panel,
 over injected sources. `web3site-data-domain.ts` is the `web3siteData` channel of the Settings page
 (`status`, `openFolder`, `export`, `import`, `openSite`, `delete`), and `web3site-data-runner.ts` builds the lists on the real machine.
 
-**Tied to Electron**, except `site-files.ts`, `site-busy.ts`, `delete-site-data.ts`, `delete-plan.ts`, `integration-steps.ts`, `published-status.ts`, `web3site-data-domain.ts`, `site-archive.ts`, `site-archive-runner.ts`, `site-archive-reader.ts`, `export-site.ts`, `import-folder.ts`, `files-swap.ts`, `import-questions.ts` and `import-site.ts`, which
+**Tied to Electron**, except `site-files.ts`, `site-busy.ts`, `delete-site-data.ts`, `delete-plan.ts`, `integration-steps.ts`, `feed-principals.ts`, `published-status.ts`, `web3site-data-domain.ts`, `site-archive.ts`, `site-archive-runner.ts`, `site-archive-reader.ts`, `export-site.ts`, `import-folder.ts`, `files-swap.ts`, `import-questions.ts` and `import-site.ts`, which
 take every dependency as a parameter and run under plain vitest. The runner is the only file that imports `electron`.
 Owner stream: `shell`.
 
@@ -57,6 +58,11 @@ key once none remains; unticked, it keeps them and says so in a line under the r
 written keeps the keys, reports the entry as not done in a sentence of its own with no Try again, and writes the debt down so the next start pays it
 ([`../verifier/key-forget.ts`](../verifier/key-forget.ts)). The step counts its outcomes into `orivon://report` (`../verifier/forgotten-stats.ts`) without a key, an address
 or a label.
+
+**Feed keys follow the integrations ticked.** A feed key is the only way to update a Swarm feed, so a Delete that ticked the keys drops those of the site's own principals (the
+site, and the ones that kept files) and of the integrations the person ticked, never those of an integration that stays installed (`feedKeyPrincipals`). The step runs after the
+removals: which integrations are still installed is read then, so one whose removal was refused keeps its keys too. The question counts every feed (`swarmFeeds`) and says how
+many belong to integrations installed from the site (`integrationFeeds`), so its row reads "and those of the integrations ticked above" when there are any.
 
 **Three places a later store, view or reason plugs in, each by adding one entry.**
 

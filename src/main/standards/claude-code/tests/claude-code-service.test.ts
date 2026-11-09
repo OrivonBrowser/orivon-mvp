@@ -257,6 +257,27 @@ describe('what the Models page is told of the connection', () => {
     expect(service.view().state).toBe('usage-limit')
   })
 
+  it('rests a spent plan: a call is answered usage-limit and counted in the report with no check made and no program started, until Try again now or a check that passes', async () => {
+    const ask = async (script: string) => await read(await providers[0]?.call('LLM_0_1', 'respond', [request([user(script)])], context()))
+    await atItsLimit()
+    const resting = service.view()
+    const [checked, started] = [checks, run.starts().length]
+    for (let held = 0; held < 2; held += 1) expect((await ask('script:plain')).error).toMatchObject({ code: 'unavailable', platformCode: 'usage-limit' })
+    expect(checks, 'the program was not looked for').toBe(checked)
+    expect(run.starts(), 'the program was not started').toHaveLength(started)
+    expect(service.view(), 'a held call moves nothing the page shows').toMatchObject({ state: 'usage-limit', retryAt: resting.retryAt, since: resting.since })
+    expect(service.conditionOf(CLAUDE_ROW_ID)).toMatchObject({ strikes: 1 })
+    expect(service.status()).toMatchObject({ calls: 3, outcomes: { 'usage-limit': 3 }, siteCalls: { 'usage-limit': 3 } })
+
+    service.resume()
+    expect((await ask('script:plain')).final).toMatchObject({ stopReason: 'end' })
+    expect(service.view().state).toBe('connected')
+    expect((await ask('script:plan-limit')).error).toMatchObject({ platformCode: 'usage-limit' })
+    expect((await ask('script:plain')).error).toMatchObject({ platformCode: 'usage-limit' })
+    await service.check()
+    expect((await ask('script:plain')).final).toMatchObject({ stopReason: 'end' })
+  })
+
   it('counts the calls of the program from a time on, and none when it was asked nothing', async () => {
     await service.connect()
     expect(service.usageSince(0)).toBeUndefined()

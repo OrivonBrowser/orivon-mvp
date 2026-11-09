@@ -2,7 +2,7 @@
 // in a throw: ask the service to keep a folder (after the announce has succeeded), ask it to let one go, and read what it holds. `pinned` is shown only
 // when the service lists a pin for exactly that content id as pinned and, if the person gave the service's gateway, the gateway serves the folder's first block.
 
-import { CID_BATCH, FAILURE_WORDS, createPinWire } from './pin-wire.js'
+import { CID_BATCH, FAILURE_WORDS, createPinWire, madeByOrivon } from './pin-wire.js'
 import type { Fetch, PinStatusName, PinWire, WirePin } from './pin-wire.js'
 import { verifyRoot } from './gateway-check.js'
 import { isLocalAddress } from './pinning-connection.js'
@@ -46,12 +46,13 @@ export interface PinningService {
   name: () => Promise<string | undefined>
   /** Asks the service to keep the folder, hinting where it can fetch it from. */
   keep: (cid: string, origins: readonly string[], signal?: AbortSignal) => Promise<KeepOutcome>
-  /** Asks the service to let go of the folder, unless `others` says another caller still keeps or announces it. */
+  /** Asks the service to let go of the pins the browser made of the folder (never one the person made), unless `others` says another caller still keeps or announces it. */
   release: (cid: string, signal?: AbortSignal, others?: KeptByOthers) => Promise<ReleaseOutcome>
   /**
-   * Asks the service to let go of each folder it holds of these that `others` does not say another caller still keeps or announces (without `others` none is
-   * spared): `released` when any was, `kept-for-another` when every one was spared, `unchecked` when `others` could not tell (nothing is asked then), the first
-   * failure when the service could not be asked or refused. The service is asked nothing, and `others` nothing, while no service is set.
+   * Asks the service to let go of the pins the browser made of each of these folders that `others` does not say another caller still keeps or announces (without
+   * `others` none is spared): `released` when any pin was removed, `nothing-held` when the service listed none of the browser's, `kept-for-another` when every
+   * folder was spared, `unchecked` when `others` could not tell (nothing is asked then), the first failure when the service could not be asked or refused. The
+   * service is asked nothing, and `others` nothing, while no service is set.
    */
   releaseMany: (cids: readonly string[], signal?: AbortSignal, others?: KeptByOthers) => Promise<ReleaseOutcome>
   /** What the service holds of each folder, in the order asked. */
@@ -101,7 +102,10 @@ export function createPinningService (deps: PinningServiceDeps): PinningService 
     }
   }
 
-  /** Removes every pin of these folders at the service: `released` when any was, `nothing-held` when none, the first failure otherwise. */
+  /**
+   * Removes the pins the browser made of these folders at the service: `released` when any was, `nothing-held` when none, the first failure otherwise. A pin the
+   * person made at the service for the same folder is not the browser's, and stays.
+   */
   async function removeAll (settings: PinningSettings, free: ReadonlySet<string>, signal: AbortSignal | undefined): Promise<ReleaseOutcome> {
     const wire = wireOf(settings)
     const cids = [...free]
@@ -109,7 +113,7 @@ export function createPinningService (deps: PinningServiceDeps): PinningService 
     for (let from = 0; from < cids.length; from += CID_BATCH) {
       const found = await wire.find(cids.slice(from, from + CID_BATCH), signal)
       if (!found.ok) return found.failure.kind
-      for (const pin of found.value.filter((item) => free.has(item.cid))) {
+      for (const pin of found.value.filter((item) => free.has(item.cid) && madeByOrivon(item))) {
         const gone = await wire.remove(pin.requestId, signal)
         if (!gone.ok) return gone.failure.kind
         removed += 1
@@ -150,7 +154,7 @@ export function createPinningService (deps: PinningServiceDeps): PinningService 
         if (!found.ok) { words = found.failure.words; return found.failure.kind }
         const mine = found.value.filter((pin) => pin.cid === cid)
         if (mine.some((pin) => pin.status !== 'failed')) return 'already-held'
-        for (const stale of mine) {
+        for (const stale of mine.filter(madeByOrivon)) {
           const gone = await wire.remove(stale.requestId, signal)
           if (!gone.ok) { words = gone.failure.words; return gone.failure.kind }
         }

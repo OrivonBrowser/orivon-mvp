@@ -5,7 +5,8 @@
 //
 // What it proves: an API-key login is refused at the connect and at the start of a session; an integration reads a streamed answer with its usage; a tool
 // call the program makes comes out as a `toolCall` item that ends the turn, and the next `respond` of the same conversation carries the result into the
-// same process; the integration leaving its stream ends the process and the program it started; a spent plan answers `usage-limit` and the call walks on;
+// same process; the integration leaving its stream ends the process and the program it started; a spent plan answers `usage-limit` and the call walks on, and
+// the plan rests, starting no program, until the time the Models page names or the person asks again;
 // the report's reading and the profile hold no path, token or content; a message that begins with a slash reaches the program as words, never as one
 // of its commands, and a program that lists commands is refused and counted; disconnecting ends every session and removes the row and the provider.
 //
@@ -183,11 +184,41 @@ it('[app:claude-code-usage-limit-walks-on-before-the-first-item] a spent plan an
   expect((await calls()).find((entry) => entry.provider === CLAUDE_CODE_ID && entry.outcome === 'usage-limit')).toBeDefined()
   expect(await status()).toMatchObject({ state: 'usage-limit', reason: 'usage-limit' })
 
+  await claudeHook<void>(run.app, 'resume')
   await run.reset()
   const recovered = await run.chat(asker, 'script:plain')
   expect(joined(recovered)).toBe('Hello, world')
   expect((await run.state('a')).started).toEqual([])
   expect((await status())?.state).toBe('connected')
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:claude-code-spent-plan-rests-until-asked-again] a spent plan is not asked again until the time the page names or the person asks: a call in between is answered usage-limit before any program is started, moves neither that time nor the failures, is counted in the report, and the next provider answers', async () => {
+  fixture.forget()
+  await run.reset()
+  expect(joined(await run.chat(asker, 'script:plan-limit')), 'the plan is spent: the next provider answered').toBe('Hello, world')
+  expect(fixture.starts(), 'the call that found the plan spent started the program').toHaveLength(1)
+  const resting = await view()
+  expect(resting).toMatchObject({ state: 'usage-limit', reason: 'usage-limit' })
+  expect(resting.retryAt, 'the page names a time').toBeGreaterThan(Date.now())
+  const before = (await status())?.outcomes['usage-limit']
+
+  await run.reset()
+  const held = await run.chat(asker, 'script:plain')
+  expect(joined(held), 'the next provider answered').toBe('Hello, world')
+  expect(held.error).toBeNull()
+  expect((await modelWhen(run, 'a', (state) => state.started.length === 1)).started).toEqual(['respond'])
+  expect(fixture.starts(), 'no program was started for the held call').toHaveLength(1)
+  expect(await view(), 'a held call moves neither the time nor the state').toMatchObject({ state: 'usage-limit', retryAt: resting.retryAt })
+  expect((await calls()).at(-1)).toMatchObject({ provider: CLAUDE_CODE_ID, outcome: 'usage-limit', inputTokens: 0, outputTokens: 0 })
+  expect((await status())?.outcomes['usage-limit'], 'the report counts it').toBe((before ?? 0) + 1)
+
+  await claudeHook<CheckSummary>(run.app, 'check')
+  expect(await view(), 'Check again ends the rest').toMatchObject({ state: 'connected' })
+  await run.reset()
+  const asked = await run.chat(asker, 'script:plain')
+  expect(joined(asked)).toBe('Hello, world')
+  expect((await run.state('a')).started, 'Claude answered again').toEqual([])
+  expect(fixture.starts(), 'the program was started for it').toHaveLength(2)
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:claude-code-login-is-checked-before-each-session] a login that became an API key after the connect is refused when the next session would start: the program is never given a conversation, and the call walks on', async () => {

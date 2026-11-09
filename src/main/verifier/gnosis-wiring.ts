@@ -17,6 +17,8 @@ export interface GnosisWiringDeps {
   readonly get: (url: string, local?: string) => Promise<unknown>
   /** The time a checkpoint's age is measured against, in ms; the true time when absent. A test build replaying recorded answers sets it. */
   readonly now?: () => number
+  /** Where a line for the main log goes when the build's files cannot be found: no client runs to report that, and the reason is in no other log. */
+  readonly note?: (line: LightClientLogLine) => void
 }
 
 export function createGnosisWiring (deps: GnosisWiringDeps) {
@@ -51,7 +53,9 @@ export function createGnosisWiring (deps: GnosisWiringDeps) {
       servers,
       artifact: async () => {
         const found = await locateGnosisClient()
+        const before = filesProblem
         filesProblem = found.ok ? undefined : found.reason
+        if (filesProblem !== undefined && filesProblem !== before) deps.note?.({ level: 'error', text: `Gnosis light client failed: ${filesProblem}` })
         return found
       },
       files: gnosisClientFiles

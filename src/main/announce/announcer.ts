@@ -71,7 +71,7 @@ export interface PublishedSite {
   readonly announced: 'no' | 'pending' | 'yes'
   /** The names whose newest record points at it. */
   readonly names: readonly string[]
-  /** What the pinning service the person chose holds of it, as the browser read it; `none` when no service is set or it was never asked. */
+  /** What the pinning service the person chose holds of it, as the browser read it; `none` when no service is set, when this caller never announced the folder, or when it was never asked. */
   readonly pin: PinReading
 }
 
@@ -354,7 +354,9 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         const asked = deps.relaySet() && announcing()
         const announced = asked ? await providedBy(call) : { provided: [], reachable: false }
         const keys = asked ? await keysOf(call) : []
-        const held = await pinsOf(await serviceOf() === undefined ? undefined : deps.pinning, roots, AbortSignal.any([call.signal, AbortSignal.timeout(PIN_READ_MS)]))
+        // The service is asked only about folders this caller announced: a root it merely keeps would let it ask, one content id at a time, what the person's service holds.
+        const announcedRoots = new Set(announced.provided.map((item) => item.cid))
+        const held = await pinsOf(await serviceOf() === undefined ? undefined : deps.pinning, roots.filter((cid) => announcedRoots.has(cid)), AbortSignal.any([call.signal, AbortSignal.timeout(PIN_READ_MS)]))
         const sites = roots.map((cid): PublishedSite => {
           const entry = announced.provided.find((item) => item.cid === cid)
           return {

@@ -30,6 +30,9 @@ const FAILURE_WORDS: Readonly<Record<ReadFailure, string>> = {
 const ASKABLE = /^[^\x00-\x1f\x7f\\?#/]+$/
 const askable = (name: string): boolean => name !== '.' && name !== '..' && ASKABLE.test(name)
 
+/** A folder can list one name twice, and a read by path reaches only the first of them, while the whole folder is what gets published. */
+const TWICE_WORDS = 'this folder names two entries alike, so only one of them can be checked'
+
 const clip = (text: string): string => text.length > MAX_FINDING_TEXT ? `${text.slice(0, MAX_FINDING_TEXT - 1)}…` : text
 
 const join = (folder: string, name: string): string => folder === '' ? name : `${folder}/${name}`
@@ -74,9 +77,12 @@ class Scan {
     if (answer.kind === 'file') return await this.file(path, 0)
     if (answer.more) this.limit(`entries ${path}`, path, `this folder holds more than ${String(MAX_FOLDER_ENTRIES)} entries; the rest are unchecked`, false)
     const entries = [...answer.entries].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+    const twice = new Set(entries.filter((entry, at) => at > 0 && entry.name === entries[at - 1]?.name).map((entry) => entry.name))
+    for (const name of twice) this.add({ kind: 'unreadable', severity: 'block', path: join(path, name), reason: TWICE_WORDS })
     const files: Array<{ readonly path: string, readonly size: number }> = []
     const folders: string[] = []
     for (const entry of entries) {
+      if (twice.has(entry.name)) continue
       const path_ = join(path, entry.name)
       if (entry.kind === 'other') this.add({ kind: 'unreadable', severity: 'block', path: path_, reason: 'this is neither a file nor a folder the scan can open' })
       else if (!askable(entry.name)) this.add({ kind: 'unreadable', severity: 'block', path: path_, reason: `this ${entry.kind}'s name cannot be asked for, so ${entry.kind === 'file' ? 'it is' : 'what is in it is'} unchecked` })

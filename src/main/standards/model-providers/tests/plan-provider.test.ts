@@ -108,7 +108,9 @@ describe('what the route is sent', () => {
     expect(body['stream']).toBe(true)
     expect(body['model']).toBe('gpt-5.5')
     for (const field of REJECTED_FIELDS) expect(Object.hasOwn(body, field), field).toBe(false)
-    expect(body['prompt_cache_key']).toBe('conversation-1')
+    expect(body['prompt_cache_key'], 'a key of the caller, not the id the caller wrote').toMatch(/^[A-Za-z0-9_-]{43}$/)
+    await respond(r, ask('Hello again', { conversationId: 'conversation-1' }))
+    expect(r.route.seen[1]?.body?.['prompt_cache_key'], 'one caller and one id make one key').toBe(body['prompt_cache_key'])
     expect((body['tools'] as Array<{ type: string }>).map((tool) => tool.type)).toEqual(['function'])
   })
 

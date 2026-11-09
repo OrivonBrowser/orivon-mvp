@@ -17,7 +17,7 @@ offers the caller's tools. The program is the only one this process starts on a 
 | `cli-events.ts`, `event-queue.ts`, `claude-segment.ts` | the program's stream-json lines into the items, usage and stop of `LLM_0_1`, and its failures into the failure kinds |
 | `conversation.ts` | the signatures that say whether a call continues a session or needs a new one, the transcript a new one is started with, and the one place a turn is written to the program |
 | `claude-session.ts`, `session-manager.ts` | one process with its bridge and private folder, and the bound sessions: lease, finish, idle sweep, end all |
-| `claude-provider.ts` | `createClaudeProvider`: the `CodeProvider`, its cancel, its deadline, its health and its record |
+| `claude-provider.ts` | `createClaudeProvider`: the `CodeProvider`, its cancel, its deadline, its health (a spent plan rests) and its record |
 | `claude-code-service.ts`, `connection-flag.ts` | connecting (every check passes first), the kept flag, disconnecting, the row's condition and the reading a bug report states |
 
 The wiring that is tied to Electron is [`../install-claude-code.ts`](../install-claude-code.ts) and the test seam [`../../dev/dev-claude-code.ts`](../../dev/dev-claude-code.ts), nothing else.
@@ -92,3 +92,7 @@ use settles them. `KILL_GRACE_MS` (2 seconds) is how long a polite end is given.
 
 **A stop kills the process and everything it started.** On Linux and macOS the process leads its own group and the group is signalled (the polite signal, then the hard one after the grace). On Windows the tree is ended
 with `taskkill /T /F`. The hard end is scheduled only when the process was still there after the polite one.
+
+**A spent plan rests until the time the Models page names.** When a call finds the plan spent, the connection is `usage-limit` and the page says when Orivon asks again: ten minutes on (`USAGE_PROBE_MS`), since the program states no time at which the limit lifts. Until then a call is answered `usage-limit`, before any item, without looking for the program, reading its login, starting it or sending a request, and the router goes on to the next provider the person allowed. A held call is in the record and the report's counts as `usage-limit`, and it moves neither that time nor the count of failures. Try again now ends the rest, and so does the time; a check of the program that passes clears the condition too. The words of the program that mean a spent plan are read broadly (`cli-events.ts`), so a misread can hold a plan that is not spent for as long as ten minutes.
+
+**A session's key is the key of the caller.** The session a conversation continues in is found by the caller and the conversation id the caller wrote, through `../model-providers/conversation-key.ts`, as the service of a connection is given it. The program is never told the key.

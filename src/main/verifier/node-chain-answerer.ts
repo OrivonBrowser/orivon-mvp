@@ -35,12 +35,14 @@ export interface NodeChainDeps {
   readonly timeoutMs?: number
 }
 
-/** How the calls of this run ended, by function and outcome: `ok`, or a failure's code. A function the node was not allowed to ask is counted as `other`. */
+/** How the calls of this run ended, by function and outcome: `ok`, a failure's code, or `oversized` for a call dropped for its size. A function the node was not allowed to ask is counted as `other`. */
 export type ChainCallCounts = Readonly<Record<string, Readonly<Record<string, number>>>>
 
 export interface NodeChainAnswerer {
   /** Makes the call and gives its outcome to `reply`, once, unless `stop` came first. */
   answer: (call: NodeChainCall, reply: (result: ChainResult) => void) => void
+  /** Counts a call of `fn` that main dropped for its size before reading it; nothing is answered. */
+  dropped: (fn: string) => void
   /** The process is gone: every call in flight is stopped and none is replied. */
   stop: () => void
   /** The calls answered so far, counted by function and outcome. A call stopped by `stop` is not counted: nobody was told its outcome. */
@@ -64,13 +66,13 @@ export function createNodeChainAnswerer (deps: NodeChainDeps): NodeChainAnswerer
   const open = new Set<OpenCall>()
   const timeoutMs = deps.timeoutMs ?? CHAIN_CALL_TIMEOUT_MS
   const tally = new Map<string, Map<string, number>>()
-  const count = (fn: string, result: ChainResult): void => {
+  const note = (fn: string, outcome: string): void => {
     const name = deps.functions.has(fn) ? fn : 'other'
     const outcomes = tally.get(name) ?? new Map<string, number>()
-    const outcome = result.ok ? 'ok' : result.failure
     outcomes.set(outcome, (outcomes.get(outcome) ?? 0) + 1)
     tally.set(name, outcomes)
   }
+  const count = (fn: string, result: ChainResult): void => { note(fn, result.ok ? 'ok' : result.failure) }
 
   return {
     answer (call, reply) {
@@ -107,6 +109,9 @@ export function createNodeChainAnswerer (deps: NodeChainDeps): NodeChainAnswerer
         (value) => { finish({ ok: true, value }) },
         (error: unknown) => { finish({ ok: false, failure: failureOf(error) }) }
       )
+    },
+    dropped (fn) {
+      note(fn, 'oversized')
     },
     stop () {
       for (const call of open) {

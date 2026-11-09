@@ -1,8 +1,9 @@
 import { readdirSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createCallLedger } from '../../model-providers/call-ledger.js'
-import { failureError } from '../../model-providers/failure-kinds.js'
-import { createModelHealth } from '../../model-providers/model-health.js'
+import { FAILURE_WORDS, failureError } from '../../model-providers/failure-kinds.js'
+import type { FailureKind } from '../../model-providers/failure-kinds.js'
+import { createModelHealth, USAGE_PROBE_MS } from '../../model-providers/model-health.js'
 import { createClaudeProvider } from '../claude-provider.js'
 import type { StartupRefusal } from '../cli-events.js'
 import { launchArguments } from '../launch-args.js'
@@ -18,12 +19,18 @@ let ledger: ReturnType<typeof createCallLedger>
 let health: ReturnType<typeof createModelHealth>
 let provider: ReturnType<typeof createClaudeProvider>
 let caller = 'site:https://one.eth'
+/** How many times a call asked for the program: the checks that find it and read its login are made then. */
+let programAsked = 0
+/** How every failed call ended, as the report counts them. */
+let failures: FailureKind[] = []
 
-function build (over: { program?: () => Promise<never>, startRefused?: (why: StartupRefusal) => void } = {}): void {
+function build (over: { program?: () => Promise<never>, healthNow?: () => number, startRefused?: (why: StartupRefusal) => void } = {}): void {
   ledger = createCallLedger({ now: Date.now })
-  health = createModelHealth(Date.now)
-  manager = createSessionManager({ program: over.program ?? (async () => run.program), env: () => ({ HOME: '/home/person', PATH: '/usr/bin' }), workDir: run.workDir, now: Date.now, ...(over.startRefused === undefined ? {} : { onStartRefused: over.startRefused }) })
-  provider = createClaudeProvider({ manager, ledger, health, partiesOf: () => ({ caller }), now: Date.now })
+  health = createModelHealth(over.healthNow ?? Date.now)
+  programAsked = 0
+  failures = []
+  manager = createSessionManager({ program: over.program ?? (async () => { programAsked += 1; return run.program }), env: () => ({ HOME: '/home/person', PATH: '/usr/bin' }), workDir: run.workDir, now: Date.now, ...(over.startRefused === undefined ? {} : { onStartRefused: over.startRefused }) })
+  provider = createClaudeProvider({ manager, ledger, health, partiesOf: () => ({ caller }), now: Date.now, onFailure: (kind) => { failures.push(kind) } })
 }
 
 const respond = async (req: ReturnType<typeof request>, ctx = context()): Promise<ReturnType<typeof read>> => await read(await provider.call('LLM_0_1', 'respond', [req], ctx))
@@ -241,11 +248,114 @@ describe('cancel', () => {
   })
 })
 
+describe('a spent plan rests', () => {
+  const spend = async (): Promise<void> => {
+    expect((await respond(request([user('script:plan-limit')]))).error).toMatchObject({ platformCode: 'usage-limit' })
+  }
+
+  it('until the time the page names: a call is answered usage-limit before the program is found or started, and the time and the strikes stay as they were', async () => {
+    await spend()
+    const resting = health.conditionOf(CLAUDE_CODE_ID)
+    expect(resting).toMatchObject({ state: 'usage-limit', strikes: 1 })
+    expect(resting?.probeAt).toBeGreaterThan(Date.now())
+    expect(run.starts()).toHaveLength(1)
+    expect(programAsked).toBe(1)
+    for (const script of ['script:plain', 'script:plan-limit']) {
+      const held = await respond(request([user(script)], { conversationId: 'held' }))
+      expect(held.items).toEqual([])
+      expect(held.error).toMatchObject({ code: 'unavailable', platformCode: 'usage-limit', message: FAILURE_WORDS['usage-limit'] })
+    }
+    expect(run.starts(), 'no program was started').toHaveLength(1)
+    expect(programAsked, 'the program was not even looked for').toBe(1)
+    expect(manager.open()).toBe(0)
+    expect(health.conditionOf(CLAUDE_CODE_ID), 'a call that was held moves neither the time nor the count').toEqual(resting)
+  })
+
+  it('and counts every call it answered usage-limit in the record and in the failures a report states', async () => {
+    await spend()
+    await respond(request([user('script:plain')]))
+    await respond(request([user('script:plain')]))
+    expect(ledger.entries().map((entry) => entry.outcome)).toEqual(['usage-limit', 'usage-limit', 'usage-limit'])
+    expect(failures).toEqual(['usage-limit', 'usage-limit', 'usage-limit'])
+  })
+
+  it('until the time passes: the first call at the time starts the program, and its answer clears the condition', async () => {
+    let at = Date.now()
+    build({ healthNow: () => at })
+    await spend()
+    at += USAGE_PROBE_MS - 1
+    expect((await respond(request([user('script:plain')]))).error).toMatchObject({ platformCode: 'usage-limit' })
+    expect(run.starts()).toHaveLength(1)
+    at += 1
+    const answer = await respond(request([user('script:plain')]))
+    expect(answer.final).toMatchObject({ stopReason: 'end' })
+    expect(run.starts()).toHaveLength(2)
+    expect(health.stateOf(CLAUDE_CODE_ID)).toBe('connected')
+  })
+
+  it('until the person asks again: the next call after resume starts the program, and a plan still spent rests again for the full spacing', async () => {
+    let at = Date.now()
+    build({ healthNow: () => at })
+    await spend()
+    health.resume(CLAUDE_CODE_ID)
+    const answer = await respond(request([user('script:plain')]))
+    expect(answer.final).toMatchObject({ stopReason: 'end' })
+    expect(run.starts()).toHaveLength(2)
+
+    await spend()
+    at += 1_000
+    health.resume(CLAUDE_CODE_ID)
+    await spend()
+    expect(health.conditionOf(CLAUDE_CODE_ID)?.probeAt).toBe(at + USAGE_PROBE_MS)
+    expect((await respond(request([user('script:plain')]))).error).toMatchObject({ platformCode: 'usage-limit' })
+    expect(run.starts()).toHaveLength(4)
+  })
+
+  it('and does not hide a failure of another kind: a connection that fails or needs a sign-in is still asked', async () => {
+    expect((await respond(request([user('script:signed-out')]))).error).toMatchObject({ platformCode: 'auth' })
+    expect((await respond(request([user('script:plain')]))).final).toMatchObject({ stopReason: 'end' })
+    expect(run.starts()).toHaveLength(2)
+  })
+})
+
+describe('a conversation id', () => {
+  /** The keys the manager was given for each call, from a manager that holds no session. */
+  function keysOf (): Array<string | undefined> {
+    const keys: Array<string | undefined> = []
+    const none: SessionManager = { ...manager, lease: async (_request, _model, key) => { keys.push(key); throw failureError('connection') } }
+    provider = createClaudeProvider({ manager: none, ledger, health, partiesOf: () => ({ caller }), now: Date.now })
+    return keys
+  }
+  const ask = async (conversationId?: string): Promise<void> => {
+    await respond(request([user('hello')], conversationId === undefined ? {} : { conversationId }))
+  }
+
+  it('is a key of the caller before the manager sees it: the same for one caller twice, another for a caller that chose the same id, and none for a call with no id', async () => {
+    const keys = keysOf()
+    await ask('talk')
+    await ask('talk')
+    caller = 'site:https://two.eth'
+    await ask('talk')
+    await ask()
+    const [first, again, other, none] = keys
+    expect(first).toBeDefined()
+    expect(again).toBe(first)
+    expect(other).toBeDefined()
+    expect(other).not.toBe(first)
+    expect(none).toBeUndefined()
+    for (const key of [first, other]) {
+      expect(key).not.toContain('talk')
+      expect(key).not.toMatch(/one\.eth|two\.eth/)
+    }
+  })
+})
+
 describe('failures are kinds', () => {
   it('maps a spent plan to usage-limit, a signed-out program to auth and a crash to connection, and ends the session', async () => {
     const plan = await respond(request([user('script:plan-limit')], { conversationId: 'f1' }))
     expect(plan.error).toMatchObject({ code: 'unavailable', platformCode: 'usage-limit' })
     expect(health.conditionOf(CLAUDE_CODE_ID)).toMatchObject({ state: 'usage-limit', reason: 'usage-limit' })
+    health.resume(CLAUDE_CODE_ID)
     const out = await respond(request([user('script:signed-out')], { conversationId: 'f2' }))
     expect(out.error).toMatchObject({ platformCode: 'auth' })
     expect(health.conditionOf(CLAUDE_CODE_ID)).toMatchObject({ state: 'needs-sign-in' })
