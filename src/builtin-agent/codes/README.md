@@ -13,7 +13,7 @@ calls it is about to make to the person before it makes them.
 | `modules.ts` | The module of each of those codes (its functions, shapes and groups), bundled from the standards the browser ships |
 | `names.ts` | The name of a tool from its code and function, its inverse, and the label the panel shows for a call |
 | `schema.ts` | A parameter schema from the argument shapes of a function, and the positional arguments back from what the model gave |
-| `results.ts` | A result or a refusal as text for the model, and as the outcome and card words the person sees |
+| `results.ts` | A result or a refusal as text for the model, and as the outcome and card words the person sees; and the code and function of each call of a plan, which the task keeps for its record |
 | `tools.ts` | The tools of one code: the argument check before any call, the call, and how it is counted |
 | `plan-tool.ts` | The `plan` tool: the steps handed unchanged to the browser, and what each answer of the person means to the model |
 | `access.ts` | The tools of a task: which codes are allowed now, the tools of those, the `plan` tool, and the codes that are not allowed |

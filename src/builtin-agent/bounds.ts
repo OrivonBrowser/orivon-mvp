@@ -30,12 +30,20 @@ export const MAX_STEP_TEXT_CHARS = 1000
 /** What a step keeps of what a tool answered, to show the person; the model reads more (untrusted.ts). */
 export const MAX_CALL_SUMMARY_CHARS = 300
 
+/** One call of a plan: the code and the function, and no word of the reason the model gave. */
+export interface StoredPlanStep {
+  readonly code: string
+  readonly fn: string
+}
+
 export interface StoredCall {
   readonly id: string
   readonly name: string
   /** `pending` until the tool has answered. */
   readonly outcome: 'pending' | 'ok' | 'error'
   readonly summary: string
+  /** The calls a plan tool call declared, for the record of the task. */
+  readonly plan?: readonly StoredPlanStep[]
 }
 
 /** One entry of a task: a request to the model and the tool calls it asked for, words the person added while the task ran, or a restore of the workspace. */
@@ -101,7 +109,7 @@ export interface ConversationSummary {
 const encoder = new TextEncoder()
 const bytesOf = (text: string): number => encoder.encode(text).length
 
-const stepBytes = (step: StoredStep): number => STEP_OVERHEAD_BYTES + bytesOf(step.text) + (step.kind !== 'model' ? 0 : step.calls.reduce((sum, call) => sum + bytesOf(call.id) + bytesOf(call.name) + bytesOf(call.summary) + STEP_OVERHEAD_BYTES, 0))
+const stepBytes = (step: StoredStep): number => STEP_OVERHEAD_BYTES + bytesOf(step.text) + (step.kind !== 'model' ? 0 : step.calls.reduce((sum, call) => sum + bytesOf(call.id) + bytesOf(call.name) + bytesOf(call.summary) + STEP_OVERHEAD_BYTES + (call.plan ?? []).reduce((each, planned) => each + bytesOf(planned.code) + bytesOf(planned.fn), 0), 0))
 const taskBytes = (task: StoredTask): number => TASK_OVERHEAD_BYTES + bytesOf(task.error ?? '') + task.steps.reduce((sum, step) => sum + stepBytes(step), 0)
 
 export function conversationBytes (conversation: StoredConversation): number {

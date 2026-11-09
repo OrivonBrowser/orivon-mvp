@@ -6,6 +6,8 @@ import { exportWords, parseExportResult } from './export-result.js'
 import { INITIAL, checkpointChanges, checkpointTitle, kib, reduce, restoreQuestion, shownItems, taskControl, usageLine, waiting, workspaceLine } from './panel-model.js'
 import type { PanelEvent, PanelState, ShownTask } from './panel-model.js'
 import { CHANNEL, parseHostMessage } from './protocol.js'
+import { recordOf, recordTitle } from './record-model.js'
+import type { RecordCall, RecordTask } from './record-model.js'
 import type { ExportFile, PanelMessage } from './protocol.js'
 import type { CheckpointInfo } from './workspace/store.js'
 
@@ -48,7 +50,12 @@ const view = {
   noFiles: byId('no-files'),
   fileList: byId('file-list'),
   noCheckpoints: byId('no-checkpoints'),
-  checkpoints: byId('checkpoints')
+  checkpoints: byId('checkpoints'),
+  record: byId('record'),
+  recordButton: byId<HTMLButtonElement>('record-button'),
+  recordLine: byId('record-line'),
+  noRecord: byId('no-record'),
+  recordTasks: byId('record-tasks')
 }
 
 const tell = (message: PanelMessage): void => { channel.postMessage(message) }
@@ -160,6 +167,46 @@ function drawCheckpoint (info: CheckpointInfo): HTMLElement {
   return item
 }
 
+function drawRecordCall (call: RecordCall): HTMLElement {
+  const line = element('li', 'record-call', '')
+  line.dataset.outcome = call.outcome
+  line.append(element('span', 'record-call-text', call.text), ...(call.answer === '' ? [] : [element('span', 'record-answer', call.answer)]))
+  if (call.plan.length > 0) {
+    const plan = element('ul', 'record-plan', '')
+    plan.append(...call.plan.map((each) => element('li', 'record-plan-step', each)))
+    line.append(plan)
+  }
+  return line
+}
+
+function drawRecordTask (task: RecordTask): HTMLElement {
+  const item = element('li', 'record-task', '')
+  item.dataset.state = task.state
+  item.append(element('span', 'task-heading', task.heading), element('span', 'task-tokens', task.tokens))
+  const steps = element('ol', 'record-steps', '')
+  for (const step of task.steps) {
+    const row = element('li', 'record-step', '')
+    row.dataset.kind = step.kind
+    row.append(element('span', 'step-label', step.text))
+    if (step.calls.length > 0) {
+      const calls = element('ul', 'record-calls', '')
+      calls.append(...step.calls.map(drawRecordCall))
+      row.append(calls)
+    }
+    steps.append(row)
+  }
+  item.append(steps)
+  if (task.ended !== null) item.append(element('span', 'record-ended', task.ended))
+  return item
+}
+
+function drawRecord (): void {
+  const tasks = recordOf(state.current)
+  view.recordLine.textContent = recordTitle(tasks.length)
+  view.noRecord.hidden = tasks.length > 0
+  view.recordTasks.replaceChildren(...tasks.map(drawRecordTask))
+}
+
 function drawFiles (): void {
   const files = state.workspace?.files ?? []
   const checkpoints = state.workspace?.checkpoints ?? []
@@ -184,8 +231,10 @@ function render (): void {
   view.chat.hidden = state.view !== 'chat'
   view.list.hidden = state.view !== 'list'
   view.files.hidden = state.view !== 'files'
+  view.record.hidden = state.view !== 'record'
   view.history.textContent = state.view === 'list' ? 'Back' : 'Conversations'
   view.workspace.textContent = state.view === 'files' ? 'Back' : 'Files'
+  view.recordButton.textContent = state.view === 'record' ? 'Back' : 'Record'
   const control = taskControl(state)
   view.send.hidden = state.busy
   view.steer.hidden = !state.busy
@@ -197,6 +246,7 @@ function render (): void {
   drawMessages()
   drawList()
   drawFiles()
+  drawRecord()
 }
 
 function dispatch (event: PanelEvent): void {
@@ -253,6 +303,7 @@ view.workspace.addEventListener('click', () => {
   dispatch({ kind: 'show', view: opening ? 'files' : 'chat' })
   if (opening) tell({ type: 'workspace' })
 })
+view.recordButton.addEventListener('click', () => { dispatch({ kind: 'show', view: state.view === 'record' ? 'chat' : 'record' }) })
 view.export.addEventListener('click', () => {
   dispatch({ kind: 'exporting' })
   tell({ type: 'export' })

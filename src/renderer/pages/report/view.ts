@@ -68,12 +68,15 @@ export function mountReport (root: HTMLElement, state: ReportState): void {
   const crashSelect = h('select', { className: 'select', id: 'report-crash' })
   const what = h('textarea', { className: 'textarea', id: 'report-what', rows: 6, placeholder: 'What were you doing, what did you expect, what happened instead?' })
   const contact = h('input', { className: 'text', id: 'report-contact', type: 'text', placeholder: 'An email address or a handle, if you want an answer' })
-  const diagnosticsHint = 'Versions, the computer and its graphics, the extensions installed, how many connections each app has open, whether each node Orivon runs is on and what its card says, the type of each integration and whether a Web3 Score provider judged it, and why not where it did not, settings that are switches or choices, how many servers of their own the Ethereum and Gnosis Chain light clients are set to ask (never an address), how many reads of logs over a range of blocks each chain answered or refused (never what was asked), the crashes recorded here, and the problems Orivon noticed in this session, in the words it showed. No page addresses and nothing you typed.'
+  const diagnosticsHint = 'Versions, the computer and its graphics, the extensions installed, how many connections each app has open, whether each node Orivon runs is on and what its card says, the type of each integration and whether a Web3 Score provider judged it, and why not where it did not, settings that are switches or choices, how many servers of their own the Ethereum and Gnosis Chain light clients are set to ask (never an address), how many reads of logs over a range of blocks each chain answered or refused (never what was asked), what the AI agent did as counts (whether one is on and which kind, how its tasks, model calls by kind of connection and model with their tokens, tool calls, plans and builds ended: never what was asked or answered), the crashes recorded here, and the problems Orivon noticed in this session, in the words it showed. No page addresses and nothing you typed.'
   const diagnostics = box('report-diagnostics', 'Technical details', diagnosticsHint)
   const log = box('report-log', 'Recent log', 'The last lines Orivon wrote about what it was doing. A line can name a page or a file Orivon was working with. Your home folder is replaced by ~.')
   const page = box('report-page', 'The crashed page\'s address', 'Which page was open in the tab that crashed.')
   const dump = box('report-dump', 'The crash dump', 'A memory snapshot of the crashed process. It may hold fragments of pages that were open.')
-  const includes = h('div', { className: 'includes' }, diagnostics.row, log.row, page.row, dump.row)
+  const agentTask = box('report-agent-task', 'The AI agent\'s last task', 'The words you wrote to the agent that comes with Orivon in its latest task, its answer, and each step as the code, the function and how the call ended, added under what you wrote, up to 4 KB. Never what a tool answered or the words between steps. It is shown in full below before anything is sent.')
+  const agentShown = h('pre', { className: 'raw-body task-shown', id: 'report-agent-task-text', tabIndex: 0, hidden: true, textContent: '' })
+  const agentInstalled = h('p', { className: 'hint', id: 'report-agent-installed', hidden: true, textContent: 'The AI agent in use is one you installed. It keeps its conversation in its own session, and Orivon never reads it, so there is none to include.' })
+  const includes = h('div', { className: 'includes' }, diagnostics.row, log.row, page.row, dump.row, agentTask.row, agentShown, agentInstalled)
   const raw = h('pre', { className: 'raw-body', id: 'report-preview', tabIndex: 0, textContent: '' })
   const rawSize = h('span', { className: 'hint', id: 'report-size' })
   const copyButton = h('button', { className: 'btn', type: 'button', id: 'report-copy', textContent: 'Copy as text' })
@@ -97,6 +100,7 @@ export function mountReport (root: HTMLElement, state: ReportState): void {
   log.input.addEventListener('change', () => { state.set({ log: log.input.checked }) })
   page.input.addEventListener('change', () => { state.set({ page: page.input.checked }) })
   dump.input.addEventListener('change', () => { state.set({ dump: dump.input.checked }) })
+  agentTask.input.addEventListener('change', () => { state.set({ agentTask: agentTask.input.checked }) })
   sendButton.onclick = () => { void state.send() }
   copyButton.onclick = () => { void state.copy().then((ok) => { flash(copyButton, 'Copy as text', ok ? 'Copied' : 'Could not copy') }) }
 
@@ -211,6 +215,12 @@ export function mountReport (root: HTMLElement, state: ReportState): void {
     dump.row.hidden = crash === undefined || crash.dumpBytes === null
     dump.input.checked = choices.dump
     dump.label.textContent = crash?.dumpBytes == null ? 'The crash dump' : `The crash dump (${formatSize(crash.dumpBytes)})`
+    agentTask.row.hidden = info?.agent?.task !== true
+    agentTask.input.checked = choices.agentTask
+    agentInstalled.hidden = info?.agent?.installed !== true
+    const taskShown = choices.agentTask ? preview?.agentTask ?? null : null
+    agentShown.hidden = taskShown === null
+    agentShown.textContent = taskShown ?? ''
     raw.textContent = preview?.text ?? ''
     rawSize.textContent = preview === null ? '' : `${formatSize(preview.bytes)} as sent`
     sendButton.disabled = !state.canSend

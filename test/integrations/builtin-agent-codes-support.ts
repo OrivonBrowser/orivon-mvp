@@ -37,13 +37,13 @@ export interface CodesRun {
 }
 
 /** The shell with a fixture node that adds and keeps content, holding a folder with the note, and the scripted models. */
-export async function launchWithNode (options: Pick<LaunchOptions, 'scheme'> = {}): Promise<CodesRun> {
+export async function launchWithNode (options: Pick<LaunchOptions, 'scheme' | 'env'> = {}): Promise<CodesRun> {
   const tree = await withDeclaredTree(scriptedModelBundle())
   const node = await startFixtureGateway({ docs: { 'index.html': '<!doctype html><title>docs</title>', 'note.txt': NOTE }, v1: tree }, { features: 'add,pin' })
   let run: ModelRun | undefined
   try {
     const rig = await startRig({ v1: tree }, {})
-    run = await launchModels({ rig, ...options, env: { ORIVON_TEST_IPFS_NODE: node.url, ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500' } })
+    run = await launchModels({ rig, ...options, env: { ...options.env, ORIVON_TEST_IPFS_NODE: node.url, ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500' } })
   } catch (error) {
     await node.close()
     throw error

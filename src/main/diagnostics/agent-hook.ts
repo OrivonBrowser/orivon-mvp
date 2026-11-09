@@ -1,5 +1,6 @@
 // How a report reads the AI agent's state, without importing the agent's panel: src/main/agent-panel/ fills the reader once, when it
 // starts. Before that, and in a unit test, the switch reads off and no agent is in use.
+import type { LastTask } from '../../builtin-agent/last-task.js'
 import type { AgentReading } from './diagnostics-facts.js'
 
 const NONE: AgentReading = { switchOn: false, inUse: null, panelOpen: false, lastEnd: null }
@@ -30,5 +31,21 @@ export function agentReading (): AgentReading {
     return reader()
   } catch {
     return NONE
+  }
+}
+
+let taskReader: () => Promise<LastTask | null> = async () => null
+
+/** What reads the built-in agent's last task from its own session, set once by the agent's panel. Only a report whose person ticked the box asks. */
+export function setAgentTaskReader (next: typeof taskReader): void {
+  taskReader = next
+}
+
+/** The built-in agent's last task, or null when there is none or it cannot be read: a report that cannot is still a report. */
+export async function agentTaskReading (): Promise<LastTask | null> {
+  try {
+    return await taskReader()
+  } catch {
+    return null
   }
 }
