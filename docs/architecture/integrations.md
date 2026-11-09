@@ -214,7 +214,8 @@ writes it. A private window reads the order from its copy of `builtins.json`, an
 
 The verifier host builds the order it walks from the registry, the Load from page of the site info lists the registry's
 rows the walk can load the site from, and the second source of a cross-check is the next row in the registry that is On and can load the site. The verifier
-re-reads the order when a mode or a place changes, and for no other change of the registry.
+re-reads the order when a mode or a place changes. A source that loads by asking a server, added, removed or pointed elsewhere, sleeps the
+host so the next load starts it with the new set; no other change of the registry reaches it.
 
 A record type a site can be loaded from (`src/standards/record-types/`) that no built-in row gathers has a place in the list of its
 own, a placeholder row (`placeholder` on the entry, built in, always Off, never a source): `list` sends the type as an empty group
@@ -463,50 +464,91 @@ Each entry point refuses a private window before it reads an address, with the i
 
 A `name-resolution` integration claims namespaces, each a dot and a label (`.sol`), and answers `NAMES_0_1` for the names
 under them. Chromium maps the names a protocol serves to the verifier once, when the browser starts
-(`--host-resolver-rules`), so a namespace opens from the start after its resolver was added and not before.
+(`--host-resolver-rules`). A resolver added for a namespace that was mapped at that start works at once, and so do its
+reordering, its switch and its removal; a resolver added for any other namespace opens it from the next start.
 
 **What a resolver may claim.** The install checks refuse each namespace that is reserved: the special-use names (`.localhost`,
 `.local`, `.test`, `.onion` and the rest of RFC 6761, 6762, 7686 and 8375), the names networks use inside themselves (`.lan`,
-`.localdomain`, `.home`, `.corp`, `.mail`, `.intranet`, `.private`), every top-level domain ICANN delegates (`.com`) and `.orivon`. They also
+`.localdomain`, `.home`, `.corp`, `.mail`, `.intranet`, `.private`), every top-level domain ICANN delegates (`.com`), every
+two-letter label (ICANN keeps those for country codes, delegated or not) and `.orivon`. They also
 refuse each namespace Orivon cannot route: the label starts with a letter, holds letters, digits and hyphens, and does not end in
 a hyphen, so `.123` is refused, since a host such as `10.0.0.123` would then be a routed name and fail the certificate check. A
-namespace a built-in serves (`.eth`) may be claimed; the resolver's row lands below the built-in's in the person's order. The
-checks run for an install.
+namespace a built-in serves (`.eth`) may be claimed; the resolver's row lands below the built-in's in the person's order, and stays
+there (section The order of resolvers). The checks run for an install.
 
-**At launch.** Before Electron is ready, the browser reads the namespaces of the profile's installed resolver rows
-(`readInstalledNamespacesBeforeReady`). The file is a person's, and its value ends up in a command-line switch where one stray
-`EXCLUDE` clause would unmap every host, so each row is read again: a row that is off, that the revocation list in force names,
-or whose namespace is reserved or not routable is left out on its own, never the list. What is left is learned once into the
-address table (`ProtocolAddresses.learnNamespaces`), and `--host-resolver-rules` is composed from the table's routed suffixes: the
-developer names first, then every routed suffix to the verifier's loopback port, `.localhost` to IPv4, and last the rules the
-command line already carried. The omnibox, the partition stamp, the certificate check and the names the verifier serves all read
-the table, so a learned namespace is treated as `.eth` is. A second `learnNamespaces` is refused: a namespace added while the
-browser runs is not routed, whatever else happens. A private window starts with the copies of the integrations allowed in it
-already in its folder and reads them the same way; one it adds to its own folder after it started is mapped from its next start.
+**The order of resolvers.** The resolvers of one namespace are asked in the order the person sees them in the list, the first that
+holds records for the name answering it. Main hands the host the list again whenever the registry changes it (`name-resolvers`), and
+the host reads it for each name, so installing, switching, removing or moving a resolver of a namespace the browser already routes
+applies to the next load of a name with no restart. `.eth` is the one namespace with a resolver of the browser's own, and Orivon's ENS
+resolver is asked first for a `.eth` name whatever the person did, an installed resolver of `.eth` only when ENS found nothing
+(`afterBuiltIn`): a name another resolver serves under `.eth` could otherwise stand in for a real ENS name. The list therefore keeps
+ENS's row first in its group: it has a pin where the others have a grip, the sentence 'Asked first for .eth names, so a resolver you add
+cannot answer in place of the real ENS name.' beside it, and no menu entry that moves it; a resolver nudged, dragged or moved to the top
+of the group lands just below it, and a request to move ENS's row anywhere but first is refused (`pinnedFirstId`, `move`). A group
+read from a file that holds it lower is drawn with it first.
 
-**In the verifier host.** `HostConfig.namespaces` carries the list main learned, the host reads each entry again, and every
+**At launch.** Before Electron is ready, the browser maps the namespaces of three sources, once, into the address table
+(`ProtocolAddresses.mapNamespaces`): the release's known list (`src/protocols/known-namespaces.ts`, `.orv` the one entry, the
+namespace of the Orivon ID site's resolver), the one a test build names (`ORIVON_TEST_KNOWN_NAMESPACES`, absent from an ordinary
+build), and the profile's installed resolver rows (`readInstalledNamespacesBeforeReady`) in any state, off included. A namespace
+is listed when an integration Orivon's own catalogue offers serves it; each entry is neither reserved nor a top-level domain
+ICANN delegates, and fits the namespace grammar, which a unit test checks over every entry. The installed file is a person's, and
+its value ends up in a command-line switch where one stray `EXCLUDE` clause would unmap every host, so each row is read again: a row that
+the revocation list in force names, or whose namespace is reserved or not routable, is left out on its own, never the list
+(`routableResolverRow`, the one check the live claim below uses too). A row that is off is mapped, because Chromium reads the
+rules once: switching it on later works at once only if its namespace was mapped while it was off. A row of a stopped integration
+(the person has yet to accept its new publisher) reads as off and is mapped like any off row: it answers nothing, so a name under its
+namespace is answered 'Nothing here' and never goes to DNS. So a namespace is taken from
+DNS for the whole run when it is on the known list or a resolver is installed for it, and goes back to DNS at the first start
+after its last row is removed or revoked.
+`--host-resolver-rules` is composed from the table's routed suffixes: the developer names first, then every routed suffix to the
+verifier's loopback port, `.localhost` to IPv4, and last the rules the command line already carried. The omnibox, the partition
+stamp, the certificate check and the names the verifier serves all read the table, so a mapped namespace is treated as `.eth` is.
+A second `mapNamespaces` is refused: Chromium reads the rules once, so a namespace outside the map is not mapped while the browser
+runs, whatever else happens. The table also keeps the namespaces the installed resolvers claim now (`claimNamespaces`, again at
+every change of the registry): a claimed namespace that was not mapped is pending and opens at the next start, and the
+certificate check accepts for a host under it, as for a mapped host, only this run's certificate (`claimedByVerifier`, which ignores
+one trailing dot, since Chromium does not map that spelling). No new request that Chromium's web-request events see is looked up for a
+pending name meanwhile: the pending-name guard cancels every http, https, ws and wss request for a host under it, with or without root dots,
+before the cache, the pool and the certificate check are consulted, on every session (`src/main/route/pending-namespace-guard.ts`), so a
+verdict Chromium cached for the host before the claim, which Electron cannot forget, is never used for a new request; an app's reach, which
+dials from main, refuses the host in its dial; the tab says to restart, in the words of the install's question; the loopback front refuses
+the host to a tunnel; and the verifier host claims the namespaces main sends it, so its URL fence refuses them too. A connection already
+open when a claim is made, a page restored from the back-forward cache and a tab already open are not touched, and what the network
+service fetches on its own account (Reporting and NEL uploads, AIA certificate fetches) and a service worker registered for the host
+before the claim are not audited. A host under a mapped
+namespace has no cached verdict to guard against, since Chromium has sent it to the verifier since the start. A private
+window starts with the copies of the integrations allowed in it already in its folder and reads them the same way; one it adds to
+its own folder after it started is mapped from its next start.
+
+**In the verifier host.** `HostConfig.namespaces` carries the list main mapped, the host reads each entry again, and every
 protocol registry it makes (the direct one and each tunnel's) adds the `installed-names` protocol built from it, so main and the
 host name the same hosts. The protocol has no resolver of its own: a name under a namespace nothing resolves answers 'Nothing
 here'.
 
-**After an install.** A resolver added for a namespace this run does not route draws a second question after the rows are
-written: 'Restart Orivon to open .sol names.' with Later and Restart now. The rows are kept whatever the answer. Restart now
+**After an install.** A resolver added for a namespace outside the launch map draws a second question after the rows are
+written: 'Restart Orivon to open .sol names.' with Later and Restart now. A resolver for a namespace in the map draws none: its
+names are answered by it from the moment its row is written. The rows are kept whatever the answer. Restart now
 starts the browser again with the switches it started with (the profile, the data directory) and without the addresses and files
 it was started with, and closes this run the way a quit does, so the stores flush. A private window adds no integrations and so
 asks nothing.
 
-**After a removal.** The row, the record and the grants go at once. The namespace stays mapped to the verifier until the next
-start, and a name under it answers 'Nothing here'.
+**After a removal.** The row, the record and the grants go at once, and a name under the namespace answers 'Nothing here'
+unless another resolver is on for it. The namespace stays mapped to the verifier until the next start.
 
 ## The page
 
 The Integrations section of Settings, `orivon://settings/integrations`, is where the registry is read and changed. Settings' own
-sidebar lists the types under the section's name, each with an icon of its own and how many integrations it holds, and Health last; the content shows the
-chosen type with its rows under a heading for each key, in the person's order, across the full width. Every place is below the
-section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`, `/models`), and `orivon://integrations/...` and
+sidebar has one line for it, lit on every page of the section, with the amber dot when something needs the person. The section opens on an
+index: a row for each type, each with an icon of its own, how many integrations it holds and a chevron, then Loading, Models and Libraries among them in
+the registry's order, and Health last in a group of its own, with the dot when something needs the person. A row opens that place, which shows the
+chosen type with its rows under a heading for each key, in the person's order, across the full width, under a link "< Integrations" that returns to the
+index (the Back button does too). Every place is below the
+section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`, `/models`), the bare address is the index, and `orivon://integrations/...` and
 `orivon://extensions/...` open the matching place there. The `integrations` and `extensions` domains answer the Settings page, so
 the Settings document can call them; main checks every field of each call again. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, the Web3 mark the providers gave it, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
-switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down, and each
+switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down (a group that keeps one row first, as `.eth` keeps Orivon's own ENS resolver, draws a pin
+where that row's grip would be and puts no row above it), and each
 exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
 
 A group lists every row that serves its code, not only the rows stored under it. The rule is the router's (`satisfiesCode`,
@@ -643,7 +685,7 @@ names a file it does not serve is refused as it is for `panel`.
   name, the name of a service a mark stands for or a name the browser reads records from, or that holds
   the name of a service or a source as a word or a run of words ("Ledger Connect" holds "Ledger"), is not
   drawn: the page draws the letter tile and the question nothing. Names are read as Unicode's table of
-  lookalikes reads them (`src/trust/confusables.ts`), in lower case and as typed, and compared by their letters and digits, so capitals,
+  lookalikes reads them (`src/protocols/resolution/confusables.ts`), in lower case and as typed, and compared by their letters and digits, so capitals,
   accents, spacing, punctuation, another alphabet's letter that draws the same (a Cyrillic "e" in "Helios") and a width of letter
   do not change the result; "Lens" holds no "ENS", for a word is cut at anything that is not a letter or a digit, at a trade mark sign
   or a raised letter ("Ledger" followed by a trade mark sign holds "Ledger"), where a lower-case letter meets a capital ("LedgerConnect", "MyLedger") and where a letter

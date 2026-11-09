@@ -19,7 +19,7 @@ import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import type { ProviderContext } from '../standards/standard-router.js'
 import { askingFor, originOf, placeOf } from './asking-place.js'
 import type { Place, PlaceDeps, SiteScore } from './asking-place.js'
-import { factsFromLine, UNREADABLE_FACTS, withNotes, withWarnings } from './confirm-facts.js'
+import { factsFromLine, UNREADABLE_FACTS, withNotes, withRows, withWarnings } from './confirm-facts.js'
 import type { FactsStyle } from './confirm-facts.js'
 import { rateOperation } from './operation-rating.js'
 import type { ScoreOf } from './operation-rating.js'
@@ -61,6 +61,8 @@ export interface SignJob extends Common {
   readonly eth?: EthDecoderContext
   /** The facts shown when the code's decoder gives none, in place of the wallet's own: a code the wallet does not read at all words its own refusal to. */
   readonly unreadable?: ConfirmFacts
+  /** Rows the shell itself adds about the request, such as where it stands among the transactions of its address; drawn as the shell's, not as the request's. */
+  readonly rows?: readonly ConfirmRow[]
   /** Words that came with the request and are no part of its bytes (a payment link's label), drawn after the facts as the request's own. */
   readonly notes?: readonly ConfirmRow[]
 }
@@ -180,7 +182,7 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
   mustBeWanted(context)
   const screening = screenPayload({ payloadType: request.payloadType, payload: request.payload, origin: originOf(session.principal), ...(job.btc === undefined ? {} : { btc: job.btc }) })
   const read = outcome.ok ? withWarnings(factsFromLine(outcome.facts, job.style), screening.warnings) : job.unreadable ?? UNREADABLE_FACTS
-  const facts = job.notes === undefined ? read : withNotes(read, job.notes)
+  const facts = withNotes(withRows(read, job.rows ?? []), job.notes ?? [])
   const operationScore = await rateOperation(screening, deps.scoreOf, originOf(session.root))
   const { spec, place } = await frame(deps, job, facts, outcome.ok ? screening.risk : 'severe', operationScore)
   const signature = await confirmed(deps, {

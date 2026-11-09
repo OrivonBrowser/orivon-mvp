@@ -5,6 +5,7 @@
 // The same sheet carries an Account's panel opened to set the Account up: a title, the panel and one Close, and no button that answers.
 import { h, replaceChildren } from '../../pages/shared/dom.js'
 import { stopIcon } from '../../pages/shared/icons.js'
+import { withQualifier } from '../../pages/shared/provider-name-view.js'
 import { paintAddedMark, paintMark, paintShield, web3Shield } from '../../web3-shield.js'
 import type { ConfirmPhase, ConfirmRow, ConfirmView } from '../../../main/shell/confirm-sheet/confirm-spec.js'
 import type { Overlay, OverlayPage } from '../kit.js'
@@ -32,7 +33,7 @@ function asker (view: ConfirmView): HTMLElement {
   const { origin, scoreLevel, provider, look } = view.asker
   const shield = web3Shield()
   paintShield(shield, scoreLevel)
-  const badge = h('span', { className: 'cs-badge' }, shield, h('span', { className: 'cs-badge-text' }, askerScoreText(scoreLevel, provider)))
+  const badge = h('span', { className: 'cs-badge' }, shield, h('span', { className: 'cs-badge-text' }, ...withQualifier(askerScoreText(scoreLevel, provider))))
   badge.setAttribute('aria-label', scoreLevel === null ? 'Web3 Score: not rated' : `Web3 Score level ${String(scoreLevel)}${provider === undefined ? '' : `, judged by ${provider}`}`)
   if (scoreLevel !== null && look !== undefined) {
     const graded = h('span', { className: 'web3-mark small' })
@@ -42,7 +43,7 @@ function asker (view: ConfirmView): HTMLElement {
     badge.append(graded, added)
   }
   const initial = origin.replace(/^[a-z][a-z0-9+.-]*:\/\//iu, '').charAt(0).toUpperCase()
-  return h('div', { className: 'cs-asker' }, h('span', { className: 'cs-mark', ariaHidden: 'true' }, initial), h('span', { className: 'cs-origin' }, origin), badge)
+  return h('div', { className: 'cs-asker' }, h('div', { className: 'cs-who' }, h('span', { className: 'cs-mark', ariaHidden: 'true' }, initial), h('span', { className: 'cs-origin' }, origin)), badge)
 }
 
 /** Who asks and what is asked, the first band of a signature. */
@@ -51,7 +52,7 @@ function signatureHead (view: ConfirmView): HTMLElement {
   return h('header', { className: 'cs-head' },
     h('div', { className: 'cs-head-main' }, asker(view), h('p', { className: 'cs-asks' }, asksLine(view)), view.onBehalfOf === undefined ? null : h('p', { className: 'cs-onbehalf' }, `for ${view.onBehalfOf}`),
       view.step === undefined ? null : h('p', { className: 'cs-step' }, view.step)),
-    h('div', { className: 'cs-head-side' }, rule === undefined ? null : h('p', { className: 'cs-rule' }, rule), h('p', { className: 'cs-op' }, operationScoreText(view.operationScore))))
+    h('div', { className: 'cs-head-side' }, rule === undefined ? null : h('p', { className: 'cs-rule' }, rule), h('p', { className: 'cs-op' }, ...withQualifier(operationScoreText(view.operationScore)))))
 }
 
 /** The title of a setup: the Account's name and the word setup, in the shell's voice. */

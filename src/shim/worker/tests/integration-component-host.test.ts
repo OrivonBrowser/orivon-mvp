@@ -233,6 +233,61 @@ describe('the host document\'s half of a component', () => {
   })
 })
 
+describe('the lines a component says of the call it serves', () => {
+  async function serving () {
+    const lines: Array<[string, number | undefined]> = []
+    const { host, workers, context } = rig()
+    const result = host.call('C', 'add', [1, 1], context({ progress: (detail, fraction) => { lines.push([detail, fraction]) } }))
+    await ready((await settledWorker(workers))!)
+    const worker = workers[0]!
+    return { worker, id: worker.calls()[0]!.id, lines, result, host }
+  }
+
+  it('hands a line the Worker names the call by to the progress of that call\'s context', async () => {
+    const { worker, id, lines, result } = await serving()
+    worker.emit({ type: 'component-progress', serving: id, detail: '3 of 5 chunks', fraction: 0.6 })
+    worker.emit({ type: 'component-progress', serving: id, detail: 'no fraction' })
+    expect(lines).toEqual([['3 of 5 chunks', 0.6], ['no fraction', undefined]])
+    await answer(worker, id)
+    await result
+  })
+
+  it('drops a line that names another call, one that comes after the call ended, and one that is not text', async () => {
+    const { worker, id, lines, result } = await serving()
+    worker.emit({ type: 'component-progress', serving: id + 1, detail: 'another call' })
+    worker.emit({ type: 'component-progress', serving: id, detail: 7 as unknown as string })
+    worker.emit({ type: 'component-progress', serving: id, detail: undefined as unknown as string })
+    await answer(worker, id)
+    await result
+    worker.emit({ type: 'component-progress', serving: id, detail: 'too late' })
+    expect(lines).toEqual([])
+  })
+
+  it('is not hurt by a progress that throws: the call still answers', async () => {
+    const { host, workers, context } = rig()
+    const result = host.call('C', 'add', [1, 1], context({ progress: () => { throw new Error('the bridge broke') } }))
+    await ready((await settledWorker(workers))!)
+    const worker = workers[0]!
+    const id = worker.calls()[0]!.id
+    worker.emit({ type: 'component-progress', serving: id, detail: 'a line' })
+    await answer(worker, id, integer(2))
+    expect(await result).toBe(2)
+  })
+
+  it('takes no line from the background instance, which serves no call', async () => {
+    const lines: string[] = []
+    const { host, workers, context } = rig()
+    void host.call('C', 'add', [1, 1], context({ progress: (detail) => { lines.push(detail) } }))
+    await ready((await settledWorker(workers))!)
+    const started = host.background.start()
+    await settled()
+    await ready(workers[1]!, true)
+    await started
+    workers[1]!.emit({ type: 'component-progress', serving: workers[0]!.calls()[0]!.id, detail: 'from the background' })
+    expect(lines).toEqual([])
+  })
+})
+
 describe('the background instance', () => {
   it('starts a second Worker in its own role and says whether the component has something to run there', async () => {
     const { host, workers } = rig()

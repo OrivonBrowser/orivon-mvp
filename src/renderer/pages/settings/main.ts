@@ -7,7 +7,7 @@ import { h, replaceChildren } from '../shared/dom.js'
 import { onArmEnded } from '../shared/armed.js'
 import { BodyHost, pageTitle } from './body-host.js'
 import type { Row, Section } from './model.js'
-import { groupLabelFor, NAV_ICON, placeLink, shownPlaceKey } from './nav.js'
+import { attentionDot, groupLabelFor, NAV_ICON } from './nav.js'
 import { pathFor, placeFor, rowFromHash } from './router.js'
 import { renderRow } from './rows.js'
 import { searchRows } from './search.js'
@@ -20,7 +20,7 @@ const isShown = (row: Row): boolean => row.visible?.(state) ?? true
 
 const nav = h('ul', { className: 'nav-list' })
 const content = h('main', { className: 'content', tabIndex: -1 })
-// The place the sidebar last scrolled to, so a redraw of the same place leaves the scroll alone.
+// The section the sidebar last scrolled to, so a redraw of the same section leaves the scroll alone.
 let lastShownKey = ''
 const search = h('input', { className: 'text search', type: 'search', placeholder: 'Search settings', autocomplete: 'off', spellcheck: false })
 search.setAttribute('aria-label', 'Search settings')
@@ -81,7 +81,7 @@ function renderSearchBody (query: string): HTMLElement {
 
 /** The sidebar list: a muted group heading before the first section of each
  * group, then the section itself, icon and label together in its `.nav-item`,
- * and under the current section the places its body gave (Integrations' types). */
+ * with the amber dot when something in the section needs the person, whichever section is open. */
 function renderNav (): void {
   // The list is drawn again for every change of the page; the keyboard stays on the link it was on.
   const focused = document.activeElement instanceof HTMLElement && nav.contains(document.activeElement) ? document.activeElement.dataset['nav'] : undefined
@@ -92,29 +92,23 @@ function renderNav (): void {
     const groupLabel = groupLabelFor(section, previous)
     if (groupLabel !== null) items.push(h('li', { className: 'nav-group', textContent: groupLabel }))
     const drawIcon = NAV_ICON[section.id]
+    const attention = bodies.needsAttention(section)
     const link = h('a', {
       className: section.id === current.id && !searching ? 'nav-item current' : 'nav-item',
       href: pathFor(section),
       onclick: (event: MouseEvent) => { event.preventDefault(); go(section) }
-    }, drawIcon === undefined ? null : drawIcon(), h('span', { className: 'nav-label', textContent: section.title }))
+    }, drawIcon === undefined ? null : drawIcon(), h('span', { className: 'nav-label', textContent: section.title }), attention ? attentionDot() : null)
     link.dataset['nav'] = section.id
+    if (attention) link.setAttribute('aria-label', `${section.title}, something needs your attention`)
     items.push(h('li', null, link))
-    if (section.id === current.id) {
-      for (const place of bodies.placesOf(section)) {
-        const sub = placeLink(section, place, searching, (rest) => { go(section, undefined, rest) })
-        sub.dataset['nav'] = `${section.id}:${place.id}`
-        items.push(h('li', null, sub))
-      }
-    }
     previous = section
   }
   replaceChildren(nav, ...items)
   if (focused !== undefined) nav.querySelector<HTMLElement>(`[data-nav="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true })
   // A strip that scrolls sideways keeps the current section in view.
-  const shownKey = shownPlaceKey(current.id, bodies.placesOf(current))
-  if (shownKey !== lastShownKey) {
-    lastShownKey = shownKey
-    ;(nav.querySelector('.nav-sub[aria-current="page"]') ?? nav.querySelector('.nav-item.current'))?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  if (current.id !== lastShownKey) {
+    lastShownKey = current.id
+    nav.querySelector('.nav-item.current')?.scrollIntoView({ block: 'nearest', inline: 'center' })
   }
 }
 
@@ -184,6 +178,7 @@ function showRowFromHash (): void {
 async function start (): Promise<void> {
   await state.load()
   sections = sectionsFor(state)
+  for (const section of sections) section.watchAttention?.((needs) => { bodies.watch(section, needs) }, () => bodies.shows(section))
   state.onShowSection((id, rest) => {
     const section = sections.find((each) => each.id === id)
     if (section !== undefined) go(section, undefined, rest)

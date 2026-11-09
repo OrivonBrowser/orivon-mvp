@@ -44,6 +44,7 @@ import { ipfsAdd, ipfsImport, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.
 import { ipfsPublish } from './ipfs-publish.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { answerEthRpc, fixtureEthSource, offEthSource } from './eth-rpc.js'
+import { claimNamespacesOf } from './claimed-names.js'
 import { nameRecords } from './name-records.js'
 import { nameOwner } from './name-owner.js'
 import { dnslinkValuesOf } from './dnslink-values.js'
@@ -123,6 +124,8 @@ export interface RunningHost {
   node: (notice: NodeNotice) => void
   /** Whether a name service may be asked for an IPNS record after the IPFS node, from the next lookup. */
   ipfsLookup: (allowed: boolean) => void
+  /** Main cleared what it kept of where each name's content lives, or replaced it: the pages spell names by these from the next one. */
+  nameSchemes: (schemes: Readonly<Record<string, string>>) => void
   /** The person changed the load order: no mount made under the old one is served again, and the next one follows this. */
   loadOrder: (order: readonly LoadRow[]) => void
   /** The person changed their Ethereum nodes: no mount resolved under the old order is served again, and the next name is read through this one. */
@@ -133,6 +136,8 @@ export interface RunningHost {
   codeReply: (reply: Extract<ToHost, { type: 'code-reply' }>) => void
   /** Main's answer to a call to a source that runs as a page. */
   gatherReply: (message: Extract<ToHost, { type: 'gather-reply' }>) => void
+  /** A line an installed integration says of a call the host made to it (a name resolver, a source that runs as a page), for the step the host listed for that call. */
+  callProgress: (message: Extract<ToHost, { type: 'call-progress' }>) => void
   /** Main's answer to a test network's light client asking for a checkpoint. */
   checkpointGiven: (message: Extract<ToHost, { type: 'checkpoint-given' }>) => void
 }
@@ -166,8 +171,13 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, ethNodes)
   // The installed name resolvers are asked through main the way the Ethereum nodes other than the light client are: one asker, so call ids never repeat.
   const names = createIntegrationNames(config.nameResolvers, ethNodes.asker)
+  // A name under a namespace a resolver claims is never fetched here, whether or not Chromium sends it: the claim is what the URL fence reads.
+  claimNamespacesOf(names.entries())
   const namesOn = (via: RoutePace, tunnelled: boolean): Parameters<typeof withIntegrationNames>[2] => ({ tunnelled, allowLoopback: loopbackAllowed(config, deps), budgetMs: () => paceOn(via).mountTimeoutMs })
   const registry = new ProtocolRegistry(withIntegrationNames(withInstalledNames(protocols, config.namespaces), names, namesOn(route, false)))
+  // Its own pages spell a name the way the address bar does: by the scheme main kept from earlier runs, then by the row this host chose for it.
+  const learned = new Map(Object.entries(config.nameSchemes ?? {}))
+  registry.addresses.learnSchemes((name) => learned.get(name))
   // The protocols of a tunnel are started at the first request of a website in its profile: a person who uses one tunnel never pays for the other's.
   const tunnelSets = new Map<TunnelRoute, TunnelSet>()
   // A top-level-domain name is shown by where its content lives, which is known once a row is chosen for its records.
@@ -175,7 +185,10 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     const made = new Sites(of, Date.now, () => paceOn(via).mountTimeoutMs, (host, row) => {
       const served = of.addresses.servedName(host)
       const scheme = schemeOfRow(row, of.typeOfRow(row))
-      if (served?.namespace.startsWith('.') === true && scheme !== undefined) deps.post({ type: 'name-scheme', host: served.name, scheme })
+      if (served?.namespace.startsWith('.') !== true || scheme === undefined) return
+      if (scheme === '') learned.delete(served.name)
+      else learned.set(served.name, scheme)
+      deps.post({ type: 'name-scheme', host: served.name, scheme })
     }, (site, partition) => mustRemount(site, consent.pending(partition)), (partition, row) => consent.take(partition, row), code ? codeOrderOf(order, of.installedRows()) : order, code ? MAX_MOUNTS_PER_PRINCIPAL : undefined,
     // The reads of a principal's code are no page load: only a website's load is listed on the loading screen.
     code ? undefined : (progress, host, partition) => { postProgress(progress, host, partition, travels, deps.post) },
@@ -277,7 +290,12 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     answer,
     node: (notice) => { nodes.notice(notice) },
     ipfsLookup: (allowed) => { controls.lookupService = allowed },
+    nameSchemes: (schemes) => {
+      learned.clear()
+      for (const [name, scheme] of Object.entries(schemes)) learned.set(name, scheme)
+    },
     gatherReply: (message) => { stores.gather.reply(message) },
+    callProgress: (message) => { ethNodes.asker.progress(message); stores.gather.progress(message) },
     checkpointGiven: (message) => { checkpointAsker.reply(message) },
     loadOrder: (next) => {
       order = next
@@ -290,6 +308,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     },
     nameResolvers: (resolvers) => {
       names.set(resolvers)
+      claimNamespacesOf(names.entries())
       // A name resolved through a resolver the person has since moved or removed is not served again: the mounts are made anew, under the list as it is.
       for (const { sites: table, code, registry: of } of everySites) table.setOrder(code ? codeOrderOf(order, of.installedRows()) : order)
     },

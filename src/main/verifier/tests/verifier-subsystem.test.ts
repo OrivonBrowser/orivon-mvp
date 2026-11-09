@@ -637,5 +637,6 @@ describe('the verifier subsystem', () => {
     await forgetNameSchemes()
     expect(BUILTIN_ADDRESSES.displayUrl('https://swarm.eth/')).toBe('https://swarm.eth/')
     expect(changed).toHaveBeenCalledTimes(2)
+    expect(forks()[0]?.sent).toContainEqual({ type: 'name-schemes', schemes: {} })
   })
 })

@@ -19,14 +19,29 @@ describe('resultOf', () => {
     expect(resultOf(judged(4, { look: { by: 'Test provider', level: 4, graded: WEB3, added: AUDITED } }))).toEqual({ graded: 'web3', level: 4, provider: 'Test provider', providerMarks: [{ id: 'audited', label: 'Audited' }] })
   })
 
-  it('is Web? for every neutral answer, whatever the reason or the warning', () => {
+  it('is Web? and nothing else for every neutral answer no provider warns about, whatever the reason', () => {
     for (const why of ['no-provider', 'names-nothing', 'not-judged', 'not-counted'] as const) {
-      expect(resultOf(neutralMark(why, [{ by: 'P', kind: 'phishing' }]))).toEqual({ graded: 'unscored' })
+      expect(Object.entries(resultOf(neutralMark(why)))).toEqual([['graded', 'unscored']])
     }
   })
 
-  it('does not carry the warning', () => {
-    expect(Object.keys(resultOf(judged(4, { warnings: [{ by: 'P', kind: 'drainer' }] })))).not.toContain('warned')
+  it('carries warned: true on a graded verdict a provider warns about, and the rest of the shape as it was', () => {
+    const warnings = [{ by: 'Other', kind: 'drainer' as const }]
+    expect(resultOf(judged(4, { look: { by: 'Test provider', level: 4, graded: WEB3, added: AUDITED }, warnings }))).toEqual({ graded: 'web3', level: 4, provider: 'Test provider', providerMarks: [{ id: 'audited', label: 'Audited' }], warned: true })
+    expect(resultOf(judged(2, { warnings }))).toEqual({ graded: 'web25', level: 2, provider: 'Test provider', warned: true })
+    expect(resultOf(judged(1, { warnings }))).toEqual({ graded: 'web2', level: 1, provider: 'Test provider', warned: true })
+  })
+
+  it('never carries warned on Web?, whatever the reason it is Web? and though a provider warns, so every neutral reason answers alike', () => {
+    const warnings = [{ by: 'Other', kind: 'drainer' as const }]
+    for (const why of ['no-provider', 'names-nothing', 'not-judged', 'not-counted'] as const) {
+      expect(Object.entries(resultOf(neutralMark(why, warnings)))).toEqual([['graded', 'unscored']])
+    }
+  })
+
+  it('leaves warned out, rather than false, when no provider warns', () => {
+    expect(Object.keys(resultOf(judged(4)))).not.toContain('warned')
+    expect(Object.keys(resultOf(neutralMark('not-judged')))).not.toContain('warned')
   })
 })
 
@@ -35,7 +50,7 @@ describe('drawOf', () => {
     const draw = drawOf(3, 7, askedOutcome(judged(4, { look: { by: 'Test provider', level: 4, graded: WEB3, added: AUDITED }, warnings: [{ by: 'Other', kind: 'phishing' }] })), true)
     expect(draw).toMatchObject({ slot: 3, v: 7, mark: 'web3', warned: true })
     expect(draw.look?.added?.label).toBe('Audited')
-    expect(draw.result).toEqual({ graded: 'web3', level: 4, provider: 'Test provider', providerMarks: [{ id: 'audited', label: 'Audited' }] })
+    expect(draw.result).toEqual({ graded: 'web3', level: 4, provider: 'Test provider', providerMarks: [{ id: 'audited', label: 'Audited' }], warned: true })
     expect(readDraw(JSON.parse(JSON.stringify(draw)))?.slot).toBe(3)
   })
 
@@ -55,8 +70,35 @@ describe('drawOf', () => {
     }
   })
 
-  it('draws the "!" on a neutral mark a provider warned about', () => {
-    expect(drawOf(0, 1, askedOutcome(neutralMark('not-judged', [{ by: 'P', kind: 'malware' }])), true)).toMatchObject({ mark: 'unscored', warned: true, result: { graded: 'unscored' } })
+  it('draws the "!" on a neutral mark a provider warned about, and the result is the one every Web? answers', () => {
+    const draw = drawOf(0, 1, askedOutcome(neutralMark('not-counted', [{ by: 'P', kind: 'malware' }])), true)
+    expect(draw).toMatchObject({ mark: 'unscored', warned: true })
+    expect(draw.result).toEqual(drawOf(0, 1, askedOutcome(neutralMark('not-judged')), true).result)
+    expect(Object.entries(draw.result ?? {})).toEqual([['graded', 'unscored']])
+  })
+
+  it('reads warned in the result exactly when a graded mark draws the "!", over every mark a granted page may be given', () => {
+    const warnings = [{ by: 'P', kind: 'phishing' as const }]
+    const pages = [judged(1), judged(4, { warnings }), judged(2, { warnings }), neutralMark('not-judged'), neutralMark('not-judged', warnings), neutralMark('not-counted', warnings), neutralMark('no-provider')]
+    for (const page of pages) {
+      const draw = drawOf(0, 1, askedOutcome(page), true)
+      expect(draw.result?.warned === true).toBe(draw.warned && draw.mark !== 'unscored')
+      expect(draw.result?.warned === undefined || draw.result.warned === true).toBe(true)
+      expect(readDraw(JSON.parse(JSON.stringify(draw)))?.result).toEqual(draw.result)
+    }
+  })
+
+  it('carries no warned for a bound that kept the lookup from asking, which no provider warned about', () => {
+    for (const reason of ['over-cap', 'over-allowance', 'names-nothing', 'not-judged', 'no-grant'] as const) {
+      const draw = drawOf(0, 1, neutralOutcome(reason), true)
+      expect(draw.warned).toBe(false)
+      expect(Object.keys(draw.result ?? {})).toEqual(['graded'])
+    }
+  })
+
+  it('reads nothing, and draws no "!", for a page without the grant, whatever the providers said', () => {
+    const draw = drawOf(0, 1, askedOutcome(judged(3, { warnings: [{ by: 'P', kind: 'phishing' }] })), false)
+    expect(draw).toMatchObject({ warned: false, result: undefined })
   })
 })
 

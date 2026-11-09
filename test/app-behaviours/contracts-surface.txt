@@ -876,6 +876,7 @@ export interface MarkResult {
   readonly level?: 1 | 2 | 3 | 4
   readonly provider?: string
   readonly providerMarks?: readonly AddedMark[]
+  readonly warned?: true
 }
 export interface MarkEventMap {
   readonly 'orivon-mark-change': CustomEvent<MarkResult>

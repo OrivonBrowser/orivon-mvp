@@ -4,11 +4,13 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ProtocolAddresses } from '../../../protocols/address.js'
 import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
+import { KNOWN_NAMESPACES } from '../../../protocols/known-namespaces.js'
 import { REVOCATION_FORMAT } from '../../../integrations/revocations.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import { RegistryStore } from '../../integrations/registry-store.js'
 import { setPrivateWindows } from '../../../integrations/registry-edit.js'
 import { ORIGIN, builtIn, installed, resolverDeclaration, seeded } from '../../integrations/tests/support.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { copyPrivateIntegrations } from '../../launch/private-integrations.js'
 import { setLaunchRules } from '../launch-rules.js'
 
@@ -17,9 +19,21 @@ const HERMETIC = 'MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'
 /** The clauses `composeResolverRules` puts last, after whatever the command line already carried: every onion name is not found. */
 const ONION = ['MAP *.onion ~NOTFOUND', 'MAP *.onion. ~NOTFOUND', 'MAP onion ~NOTFOUND']
 
+/** The clauses for the known namespaces, which every launch maps whatever the profile holds. */
+const KNOWN = KNOWN_NAMESPACES.map((namespace) => `MAP *${namespace} 127.0.0.1:${String(PORT)}`)
+
 function profileWith (...rows: Array<Parameters<typeof installed>>): string {
   const userData = mkdtempSync(join(tmpdir(), 'orivon-launch-'))
   const entries = seeded(builtIn('ens', 'name-resolution', '.eth'), ...rows.map((row) => installed(...row)))
+  new RegistryStore(userData, { writable: true, log: () => {} }).save([], entries)
+  return userData
+}
+
+/** A profile whose resolver rows are in the states `states` gives by namespace, `on` for a namespace it does not name. */
+function profileWithStates (states: Readonly<Record<string, IntegrationEntry['state']>>): string {
+  const userData = mkdtempSync(join(tmpdir(), 'orivon-launch-'))
+  const entries = seeded(builtIn('ens', 'name-resolution', '.eth'), ...Object.keys(states).map((namespace) => installed(resolverDeclaration(`row${namespace.slice(1)}`, [namespace]), namespace)))
+    .map((entry) => ({ ...entry, state: states[entry.key] ?? entry.state }))
   new RegistryStore(userData, { writable: true, log: () => {} }).save([], entries)
   return userData
 }
@@ -29,11 +43,11 @@ interface Launch {
   readonly addresses: ProtocolAddresses
 }
 
-function launch (userData: string, existing = HERMETIC): Launch {
+function launch (userData: string, existing = HERMETIC, testNamespaces: readonly string[] = []): Launch {
   const switches = new Map<string, string>()
   const app = { getPath: () => userData, commandLine: { getSwitchValue: () => existing, appendSwitch: (name: string, value?: string) => { switches.set(name, value ?? '') } } }
   const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
-  setLaunchRules(app as unknown as Parameters<typeof setLaunchRules>[0], { addresses, port: () => PORT })
+  setLaunchRules(app as unknown as Parameters<typeof setLaunchRules>[0], { addresses, port: () => PORT, testNamespaces: () => testNamespaces })
   return { switches, addresses }
 }
 
@@ -42,20 +56,56 @@ const rulesOf = (run: Launch): string => run.switches.get('host-resolver-rules')
 describe('the rules a launch sets', () => {
   it('map an installed namespace to the verifier with the built-in ones, before the rules the command line already carried', () => {
     const run = launch(profileWith([resolverDeclaration('fixture', ['.fixturens']), '.fixturens']))
-    expect(rulesOf(run)).toBe(`MAP *.eth 127.0.0.1:${String(PORT)},MAP *.fixturens 127.0.0.1:${String(PORT)},MAP *.orivon 127.0.0.1:${String(PORT)},MAP *.localhost 127.0.0.1,${HERMETIC},${ONION.join(',')}`)
+    expect(rulesOf(run)).toBe(`MAP *.eth 127.0.0.1:${String(PORT)},${KNOWN.join(',')},MAP *.fixturens 127.0.0.1:${String(PORT)},MAP *.orivon 127.0.0.1:${String(PORT)},MAP *.localhost 127.0.0.1,${HERMETIC},${ONION.join(',')}`)
     expect(run.addresses.routesToVerifier('site.fixturens')).toBe(true)
-    expect(run.addresses.learnedNamespaces()).toEqual(['.fixturens'])
+    expect(run.addresses.mappedNamespaces()).toEqual([...KNOWN_NAMESPACES, '.fixturens'])
   })
 
-  it('are the built-in ones alone when the profile holds no resolver', () => {
+  it('are the built-in ones and the known namespaces when the profile holds no resolver', () => {
     const run = launch(profileWith())
-    expect(rulesOf(run)).toBe(`MAP *.eth 127.0.0.1:${String(PORT)},MAP *.orivon 127.0.0.1:${String(PORT)},MAP *.localhost 127.0.0.1,${HERMETIC},${ONION.join(',')}`)
-    expect(run.addresses.learnedNamespaces()).toEqual([])
+    expect(rulesOf(run)).toBe(`MAP *.eth 127.0.0.1:${String(PORT)},${KNOWN.join(',')},MAP *.orivon 127.0.0.1:${String(PORT)},MAP *.localhost 127.0.0.1,${HERMETIC},${ONION.join(',')}`)
+    expect(run.addresses.mappedNamespaces()).toEqual([...KNOWN_NAMESPACES])
+  })
+
+  it('map .orv before any resolver for it is installed, so the Orivon ID site\'s resolver works the moment it is added', () => {
+    const run = launch(profileWith())
+    expect(run.addresses.routesToVerifier('alice.orv')).toBe(true)
+    expect(run.addresses.routedSuffixes()).toContain('orv')
+    expect(run.addresses.pendingNamespaces()).toEqual([])
+  })
+
+  it('map a known namespace once when a resolver for it is installed as well', () => {
+    const run = launch(profileWith([resolverDeclaration('orv', ['.orv']), '.orv']))
+    expect(run.addresses.mappedNamespaces()).toEqual([...KNOWN_NAMESPACES])
+    expect(rulesOf(run).split(',').filter((clause) => clause.startsWith('MAP *.orv '))).toHaveLength(1)
+  })
+
+  it('map a known namespace whose resolver the revocation list turns off, since the list is Orivon\'s decision and not the resolver\'s', () => {
+    const orv = resolverDeclaration('orv', ['.orv'])
+    const userData = profileWith([orv, '.orv'])
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(join(userData, 'integrations', 'revocations.json'), JSON.stringify({ format: REVOCATION_FORMAT, issued: new Date().toISOString(), entries: [{ kind: 'hash', value: declarationHashOf(orv), reason: 'It was withdrawn.' }] }))
+    const run = launch(userData)
+    expect(run.addresses.mappedNamespaces()).toEqual([...KNOWN_NAMESPACES])
+    expect(run.addresses.claimedByVerifier('alice.orv')).toBe(true)
+  })
+
+  it('map the namespace of a row that is off, so switching it on later needs no restart', () => {
+    const run = launch(profileWithStates({ '.sleeping': 'off', '.awake': 'on' }))
+    expect(run.addresses.mappedNamespaces()).toEqual([...KNOWN_NAMESPACES, '.sleeping', '.awake'])
+    expect(rulesOf(run)).toContain(`MAP *.sleeping 127.0.0.1:${String(PORT)}`)
+    expect(run.addresses.routesToVerifier('name.sleeping')).toBe(true)
+  })
+
+  it('map the namespaces a test build names, after the known ones and before the installed ones, each once', () => {
+    const run = launch(profileWith([resolverDeclaration('fixture', ['.fixturens']), '.fixturens']), HERMETIC, ['.seamns', '.orv', '.fixturens'])
+    expect(run.addresses.mappedNamespaces()).toEqual([...KNOWN_NAMESPACES, '.seamns', '.fixturens'])
+    expect(rulesOf(run)).toContain(`MAP *.seamns 127.0.0.1:${String(PORT)}`)
   })
 
   it('read the copies a private session was given as they read a profile, and an empty folder as none', () => {
     const run = launch(mkdtempSync(join(tmpdir(), 'orivon-launch-')))
-    expect(run.addresses.learnedNamespaces()).toEqual([])
+    expect(run.addresses.mappedNamespaces()).toEqual([...KNOWN_NAMESPACES])
     expect(rulesOf(run)).toContain('MAP *.eth')
   })
 
@@ -68,16 +118,16 @@ describe('the rules a launch sets', () => {
     const privateDir = mkdtempSync(join(tmpdir(), 'orivon-launch-private-'))
     expect(copyPrivateIntegrations(home, privateDir)).toEqual([`${ORIGIN}#shown`])
     const run = launch(privateDir)
-    expect(run.addresses.learnedNamespaces()).toEqual(['.sol'])
+    expect(run.addresses.mappedNamespaces()).toEqual([...KNOWN_NAMESPACES, '.sol'])
     expect(rulesOf(run)).not.toContain('*.bonk')
   })
 
   it('leave out what is reserved or unroutable, each on its own, and never put a clause that is not a plain mapping in the switch', () => {
     const rows = ['.com', '.lan', '.123', '.localhost', '.a-'].map((namespace, index): Parameters<typeof installed> => [resolverDeclaration(`bad${String(index)}`, [namespace]), namespace])
     const run = launch(profileWith(...rows, [resolverDeclaration('good', ['.sol']), '.sol']))
-    expect(run.addresses.learnedNamespaces()).toEqual(['.sol'])
+    expect(run.addresses.mappedNamespaces()).toEqual([...KNOWN_NAMESPACES, '.sol'])
     const clauses = rulesOf(run).split(',')
-    expect(clauses).toEqual([`MAP *.eth 127.0.0.1:${String(PORT)}`, `MAP *.sol 127.0.0.1:${String(PORT)}`, `MAP *.orivon 127.0.0.1:${String(PORT)}`, 'MAP *.localhost 127.0.0.1', 'MAP * ~NOTFOUND', ' EXCLUDE 127.0.0.1', ...ONION])
+    expect(clauses).toEqual([`MAP *.eth 127.0.0.1:${String(PORT)}`, ...KNOWN, `MAP *.sol 127.0.0.1:${String(PORT)}`, `MAP *.orivon 127.0.0.1:${String(PORT)}`, 'MAP *.localhost 127.0.0.1', 'MAP * ~NOTFOUND', ' EXCLUDE 127.0.0.1', ...ONION])
   })
 
   it('leave out a resolver the revocation list the profile holds turns off', () => {
@@ -86,7 +136,7 @@ describe('the rules a launch sets', () => {
     mkdirSync(join(userData, 'integrations'), { recursive: true })
     writeFileSync(join(userData, 'integrations', 'revocations.json'), JSON.stringify({ format: REVOCATION_FORMAT, issued: new Date().toISOString(), entries: [{ kind: 'hash', value: declarationHashOf(sol), reason: 'It was withdrawn.' }] }))
     const run = launch(userData)
-    expect(run.addresses.learnedNamespaces()).toEqual(['.bonk'])
+    expect(run.addresses.mappedNamespaces()).toEqual([...KNOWN_NAMESPACES, '.bonk'])
     expect(rulesOf(run)).not.toContain('*.sol')
   })
 
@@ -98,7 +148,7 @@ describe('the rules a launch sets', () => {
     new RegistryStore(userData, { writable: true, log: () => {} }).save([], entries)
     expect(run.addresses.routesToVerifier('name.sol')).toBe(false)
     expect(run.addresses.routedSuffixes()).not.toContain('sol')
-    expect(() => { run.addresses.learnNamespaces(undefined) }).toThrow(/once/)
+    expect(() => { run.addresses.mapNamespaces(undefined) }).toThrow(/once/)
     expect(rulesOf(run)).toBe(rules)
     expect(launch(userData).addresses.routesToVerifier('name.sol')).toBe(true)
   })

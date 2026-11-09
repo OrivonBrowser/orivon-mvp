@@ -1,6 +1,6 @@
 /**
- * Writes `src/trust/confusables.json` from Unicode's `confusables.txt` (UTS #39, the "MA" table), the data a provider's
- * mark label is read against (`src/trust/confusables.ts`). Not a guard: a developer step, run when Unicode publishes a new
+ * Writes `src/protocols/resolution/confusables.json` from Unicode's `confusables.txt` (UTS #39, the "MA" table), the data a provider's
+ * mark label is read against (`src/protocols/resolution/confusables.ts`). Not a guard: a developer step, run when Unicode publishes a new
  * version.
  *
  *   node scripts/gen-confusables.mjs <path to confusables.txt>          writes the JSON
@@ -15,9 +15,9 @@ import { fileURLToPath } from 'node:url'
 import { isInvokedDirectly } from './cli.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
-export const OUTPUT = join(here, '..', 'src', 'trust', 'confusables.json')
+export const OUTPUT = join(here, '..', 'src', 'protocols', 'resolution', 'confusables.json')
 
-export const NOTICE = join(here, '..', 'src', 'trust', 'confusables.LICENSE.txt')
+export const NOTICE = join(here, '..', 'src', 'protocols', 'resolution', 'confusables.LICENSE.txt')
 
 const SOURCE = 'https://www.unicode.org/Public/security/latest/confusables.txt'
 const LICENCE = 'Unicode License v3, https://www.unicode.org/license.txt'
@@ -67,7 +67,7 @@ if (isInvokedDirectly(import.meta.url)) {
   const rendered = renderConfusables(parseConfusables(readFileSync(input, 'utf8')))
   if (check) {
     const same = readFileSync(OUTPUT, 'utf8') === rendered
-    console.log(same ? 'src/trust/confusables.json matches the file' : 'src/trust/confusables.json differs from the file')
+    console.log(same ? 'src/protocols/resolution/confusables.json matches the file' : 'src/protocols/resolution/confusables.json differs from the file')
     process.exit(same ? 0 : 1)
   }
   writeFileSync(OUTPUT, rendered)

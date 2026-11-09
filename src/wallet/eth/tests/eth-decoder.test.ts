@@ -19,7 +19,7 @@ const addressWord = (address: string): string => address.slice(2).toLowerCase().
 
 const base = { type: 'eip1559', chainId: 1, nonce: 9, gas: 100_000n, maxFeePerGas: 30_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n } as const
 
-interface Fields { to?: `0x${string}` | null, data?: `0x${string}`, value?: bigint, chainId?: number, gas?: bigint, maxFeePerGas?: bigint }
+interface Fields { to?: `0x${string}` | null, data?: `0x${string}`, value?: bigint, chainId?: number, gas?: bigint, maxFeePerGas?: bigint, maxPriorityFeePerGas?: bigint }
 
 function transaction (fields: Fields): Uint8Array {
   const merged = { ...base, ...fields } as TransactionSerializable
@@ -66,6 +66,26 @@ describe('the facts of a transaction', () => {
   it('names the coin of another network and says when it does not know one', () => {
     expect(line(transaction({ chainId: 137, to: SPENDER, value: 5n * 10n ** 17n }))).toContain('Send 0.5 POL')
     expect(line(transaction({ chainId: 999_999, to: SPENDER, value: 1n }))).toContain("of the network's own coin")
+  })
+
+  it('writes the fee as a ceiling in three significant digits, never below what it is a ceiling of and never nothing', () => {
+    // 100 000 gas at 689 596 492 wei is 0.0000689596492 of a coin: the 18 places the sum carries are not a figure to read.
+    expect(line(transaction({ to: SPENDER, gas: 100_000n, maxFeePerGas: 689_596_492n, maxPriorityFeePerGas: 1n }))).toContain('Fee: up to 0.000069 ETH')
+    expect(line(transaction({ to: SPENDER, gas: 1n, maxFeePerGas: 1_001n, maxPriorityFeePerGas: 1n }))).toContain('Fee: up to 0.00000000000000101 ETH')
+    expect(line(transaction({ to: SPENDER, gas: 1n, maxFeePerGas: 1n, maxPriorityFeePerGas: 1n }))).toContain('Fee: up to 0.000000000000000001 ETH')
+    expect(line(transaction({ to: SPENDER, gas: 21_000n, maxFeePerGas: 30_000_000_000n }))).toContain('Fee: up to 0.00063 ETH')
+    expect(line(transaction({ to: SPENDER, gas: 1n, maxFeePerGas: 9_996n, maxPriorityFeePerGas: 1n }))).toContain('Fee: up to 0.00000000000001 ETH')
+  })
+
+  it('never cuts the whole part of a fee, and writes a large one up to the next whole coin', () => {
+    expect(line(transaction({ to: SPENDER, gas: 1_000_000n, maxFeePerGas: 12_345_678_900_000_000n }))).toContain('Fee: up to 12346 ETH')
+  })
+
+  it('writes the fee of a contract call, and of a call a router reader names, the same way', () => {
+    const facts = readEthPayload(call(USDC, 'a9059cbb', addressWord(SPENDER), word(5n)))
+    expect(facts?.rows.find((row) => row.label === 'Fee')?.value).toBe('up to 0.003 ETH')
+    const unknown = readEthPayload(transaction({ to: SPENDER, data: '0xf14fcbc8', gas: 100_000n, maxFeePerGas: 689_596_492n, maxPriorityFeePerGas: 1n }))
+    expect(unknown?.rows.find((row) => row.label === 'Fee')?.value).toBe('up to 0.000069 ETH')
   })
 
   it('calls out a very high network fee', () => {

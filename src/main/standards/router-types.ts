@@ -2,6 +2,7 @@
 // doors into the router and its options. Types only, so a provider imports them without the router.
 import type { Principal } from '../../broker/policy/principal.js'
 import type { RoutedStream, UseBudgets, UseCall, UseRouter } from '../../broker/use-contracts.js'
+import type { LineSink } from '../../integrations/progress-line.js'
 import type { ProviderOutcomes } from '../../integrations/strikes.js'
 import type { CallContext, CallingPage } from '../../standards/call-context.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
@@ -79,6 +80,11 @@ export interface InternalCallOptions {
   readonly parent?: CallContext | ProviderContext
   /** Fires when the answer is no longer wanted. */
   readonly signal?: AbortSignal
+  /**
+   * Where the lines the provider says of what it is doing go, when this call serves a page load someone watches. Only the first call of a chain has one: a
+   * call made inside it (a `parent` is given) serves the same load but is not the step the person reads, and its lines are not that step's.
+   */
+  readonly progress?: LineSink
 }
 
 /** Whom a call serves, as the browser's own providers need it: the principal whose space the work happens in, and the party of the chain. */
@@ -93,6 +99,8 @@ export interface ServedParties {
   readonly background?: true
   /** Set when the call came through `callInternal`, which only main-process code can make: a caller's name alone never says so. */
   readonly internal?: true
+  /** Where the lines of the provider answering this call go; see `InternalCallOptions.progress`. */
+  readonly progress?: LineSink
 }
 
 /** A `UseRouter` that carries streams, as this module's router always does. */

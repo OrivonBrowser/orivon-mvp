@@ -25,6 +25,7 @@ import { createMnemonicAccount } from '../mnemonic-account.js'
 import { createNeedsSetupNotice } from '../needs-setup-notice.js'
 import type { NameChangeBook } from '../name-change-book.js'
 import { createNetReads } from '../net-reads.js'
+import type { SiteNonces } from '../site-nonces.js'
 import type { SignFlowDeps } from '../sign-flow.js'
 import { createTriageStore } from '../triage-store.js'
 import { createWalletDecoder } from '../wallet-decode.js'
@@ -74,7 +75,14 @@ export interface CallOptions {
   readonly deadlineMs?: number
 }
 
-export async function walletFixture (extra: { readonly nameChanges?: NameChangeBook } = {}) {
+export interface FixtureOptions {
+  /** The door a site's transaction takes its nonce through; the build's own when left out. */
+  readonly nonces?: SiteNonces
+  /** The name changes the browser is making, for the names caller's one transaction each; left out, the names caller signs nothing. */
+  readonly nameChanges?: NameChangeBook
+}
+
+export async function walletFixture (options: FixtureOptions = {}) {
   const made = make()
   const created = await made.keystore.importPhrase({ phrase: PHRASE_A, label: 'Main account' })
   if (!created.ok) throw new Error(created.reason)
@@ -155,6 +163,7 @@ export async function walletFixture (extra: { readonly nameChanges?: NameChangeB
   const ethNet = netProvider('ETH_NET_0_1', (fn, args) => reply.eth(fn, args))
   const btcNet = netProvider('BTC_NET_0_1', (fn, args) => reply.btc(fn, args))
 
+  const logs: string[] = []
   const holder: { table: ProviderTable | undefined } = { table: undefined }
   const router = createStandardRouter({ registry: registry.asView(), providers: { providersFor: (code, caller) => holder.table?.providersFor(code, caller) ?? [], coreFor: () => [] }, now: Date.now })
   const notices: ShownNotice[] = []
@@ -174,7 +183,9 @@ export async function walletFixture (extra: { readonly nameChanges?: NameChangeB
     }),
     reads: createNetReads({ callInternal: (...call) => router.callInternal(...call), now: Date.now, routedApp: () => false }),
     flow,
-    ...extra
+    log: (message) => { logs.push(message) },
+    ...(options.nonces === undefined ? {} : { nonces: options.nonces }),
+    ...(options.nameChanges === undefined ? {} : { nameChanges: options.nameChanges })
   })
   const byCode = (code: string): CodeProvider[] => [...wallet, ethNet, btcNet].filter((provider) => provider.codes.includes(code))
   holder.table = { providersFor: byCode, coreFor: () => [] }
@@ -197,7 +208,7 @@ export async function walletFixture (extra: { readonly nameChanges?: NameChangeB
     return router.forBroker.call(routed, abandoned)
   }
 
-  return { ...made, accountId: created.account.id, account, operate, cipher, signerJobs, integrations, triage, service, router, sheets, auto, notices, noticeAuto, newTab, tabs, scores, scored, log, reply, netCalls, call, flow, wallet }
+  return { ...made, accountId: created.account.id, account, operate, cipher, signerJobs, integrations, triage, service, router, sheets, auto, notices, noticeAuto, newTab, tabs, scores, scored, log, reply, netCalls, call, flow, wallet, logs }
 }
 
 export type WalletFixture = Awaited<ReturnType<typeof walletFixture>>

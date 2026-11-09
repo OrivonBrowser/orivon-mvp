@@ -73,7 +73,9 @@ function readAdded (value: unknown): AddedMark | undefined {
 function readResult (value: unknown): MarkResult | undefined {
   if (!isFields(value) || !GRADES.includes(value['graded'])) return undefined
   const graded = value['graded'] as MarkGrade
-  const { level, provider, providerMarks } = value
+  const { level, provider, providerMarks, warned } = value
+  // `warned` is on a graded verdict only; Web? answers alike whatever its reason (src/main/marks/README.md).
+  if (warned !== undefined && (warned !== true || graded === 'unscored')) return undefined
   if (level !== undefined && level !== 1 && level !== 2 && level !== 3 && level !== 4) return undefined
   const name = provider === undefined ? undefined : plainText(provider, 1, 80)
   if (provider !== undefined && name === undefined) return undefined
@@ -83,7 +85,8 @@ function readResult (value: unknown): MarkResult | undefined {
     graded,
     ...(level === undefined ? {} : { level }),
     ...(name === undefined ? {} : { provider: name }),
-    ...(marks === undefined || marks.length === 0 ? {} : { providerMarks: marks as AddedMark[] })
+    ...(marks === undefined || marks.length === 0 ? {} : { providerMarks: marks as AddedMark[] }),
+    ...(warned === true ? { warned } : {})
   }
 }
 

@@ -3,6 +3,7 @@
 
 import { LoadProgress, NO_PROGRESS, openStep } from '../../resolution/progress.js'
 import type { StepHandle } from '../../resolution/progress.js'
+import { inLoad } from '../tunnel-latch.js'
 import type { TunnelLatch } from '../tunnel-latch.js'
 
 /** A tunnel a load may wait on: what the person calls it, and the latch that says whether a request through it has been answered yet. */
@@ -88,11 +89,20 @@ export class PageLoadSteps {
   }
 
   /**
-   * Watches the tunnel for a load that starts while nobody has used it yet: the wait is listed as the load's first step when a request goes out
-   * through the tunnel, and ended at the first answer. The request is not tied to the load, so a load watching a cold tunnel lists the step once any
-   * request of the table goes out through it, its own (a name, a record, the document the server reads after the mount) or another load's; a load
-   * that sends none before the tunnel answers lists none. The watch lasts until the tunnel answers or the load ends. A joined mount shares the step of
-   * the load that began it; a table that is no tunnel's, a tunnel that has answered, and a load nobody records list none. Returns the way to stop watching.
+   * Runs `run`, the work of the mount that records `progress`, as that load's: a request it sends through the table's tunnel is the load's own, which
+   * `listConnecting` hears. Work that belongs to no mount (a light client's sync loop, a refresh several loads share) is no load's and is heard by none.
+   */
+  asLoad<T> (progress: LoadProgress, run: () => T): T {
+    return this.tunnel === undefined || progress === NO_PROGRESS ? run() : inLoad(progress, run)
+  }
+
+  /**
+   * Watches the tunnel for a load that starts while nobody has used it yet: the wait is listed as the load's first step when a request the load
+   * sends (`asLoad`: its name, its records, the document the server reads after the mount) goes out through the tunnel, and ended at the first
+   * answer, whichever load's request brought it. A request of another load, or of none, does not list it; so a load that waits on a tunnel only through
+   * work outside any load (a light client syncing for the name) lists none, and its name step words that wait. The watch lasts until the tunnel answers
+   * or the load ends. A joined mount shares the step of the load that began it; a table that is no tunnel's, a tunnel that has answered, and a load
+   * nobody records list none. Returns the way to stop watching.
    */
   listConnecting (progress: LoadProgress): () => void {
     const { tunnel } = this
@@ -101,7 +111,7 @@ export class PageLoadSteps {
     const watching: Array<() => void> = []
     const stop = (): void => { watching.splice(0).forEach((off) => { off() }) }
     watching.push(
-      tunnel.latch.watch({
+      tunnel.latch.watch(progress, {
         asked: () => {
           if (step !== undefined) return
           step = openStep(progress, { stage: 'route', by: tunnel.name, label: `Connecting through ${tunnel.name}` })

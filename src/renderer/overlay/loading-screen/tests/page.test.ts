@@ -127,6 +127,17 @@ describe('the loading screen page, once main says it stopped', () => {
     mounted.shown({ ...view(), steps: loadSteps([NAME_DONE, CONTENT_RUNNING]) })
     expect(vi.getTimerCount()).toBe(1)
   })
+
+  it('keeps the ruler and the step when it is shown again with the steps, as a cover asked for the same address again is', () => {
+    const { mounted, find, content } = rig()
+    mounted.shown({ ...view(), steps: loadSteps([NAME_DONE, CONTENT_RUNNING]) })
+    const marks = content.querySelectorAll('.loading-screen-stage')
+    mounted.shown({ ...view(), steps: loadSteps([NAME_DONE, CONTENT_RUNNING]) })
+    expect(find('.loading-screen').dataset['mode']).toBe('steps')
+    expect(content.querySelectorAll('.loading-screen-stage')).toEqual(marks)
+    expect(find('.loading-screen-by').textContent).toBe("Orivon's IPFS node")
+    expect(vi.getTimerCount()).toBe(1)
+  })
 })
 
 describe('the loading screen page, as read by a screen reader', () => {

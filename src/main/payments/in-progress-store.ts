@@ -12,7 +12,7 @@ import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { copyBeside } from '../integrations/stored-file.js'
 import { dropKept, NO_KEPT } from '../integrations/kept-list.js'
 import type { KeptLayout } from '../integrations/kept-list.js'
-import { composeFile, EMPTY_FILE, MAX_FILE_BYTES, readFile } from './in-progress-model.js'
+import { composeFile, EMPTY_FILE, MAX_FILE_BYTES, readFile, readsBack } from './in-progress-model.js'
 import type { StoredPayment } from './in-progress-model.js'
 import { asideCopiesOf, copyVerified, findFile, isJson, keptWords, moveAsideKeeping, putBackWords } from './kept-file.js'
 import type { SetAsideResult, StoreProblem } from './kept-file.js'
@@ -45,8 +45,13 @@ export interface InProgressStoreOptions {
 export interface InProgressStore {
   /** What the file held when it was opened: the payments read, and whether the file was bytes that are no JSON, copied and then started again with none. */
   readonly loaded: { readonly payments: readonly StoredPayment[], readonly whole: boolean }
-  /** Replaces the file with `payments` and the records kept. False when it could not be written: the caller must not go on to send what it was about to. */
+  /**
+   * Replaces the file with `payments` and the records kept. False when it could not be written: the caller must not go on to send what it was about to. A payment that
+   * the next start would not read back (`reads`) is written as it was last written, and a report is told once.
+   */
   write: (payments: readonly StoredPayment[]) => boolean
+  /** Whether `payment` is read back as it stands when the file is read at the next start. */
+  reads: (payment: StoredPayment) => boolean
   /** How many records the file keeps as it has them because this version does not read them, or reads them only in part. */
   kept: () => number
   /** Takes the kept record `at` out of the file, `payments` being the ones now kept. False when there is none, or the file could not be written. */
@@ -114,6 +119,11 @@ export function openInProgressStore (options: InProgressStoreOptions): InProgres
     }
   }
 
+  /** Each payment as the file last held it, and the ones a report was told of: a payment that would not be read back is written as it was, never as a state no version follows. */
+  const lastWritten = new Map<string, StoredPayment>(loaded.payments.map((payment) => [payment.id, payment]))
+  const told = new Set<string>()
+  const reads = (payment: StoredPayment): boolean => readsBack(payment, options.knownExecutors)
+
   /** A file this version does not read stays where it is, with a copy beside it when one can be made, and the person may set it aside. */
   function foreign (why: string): void {
     try { copyBeside(pathOf(), IN_PROGRESS_ASIDE_PREFIX, String(now())) } catch (error) { log(`[payments] no copy of the payments in progress file could be kept: ${(error as Error).message}`) }
@@ -129,7 +139,16 @@ export function openInProgressStore (options: InProgressStoreOptions): InProgres
       return false
     }
     try {
-      const composed = composeFile(payments, kept)
+      const held = payments.map((payment) => {
+        if (reads(payment)) return payment
+        if (!told.has(payment.id)) {
+          told.add(payment.id)
+          log('[payments] the state a payment is in would not be read back at the next start, so the file keeps it as it was last written')
+          note(IN_PROGRESS_UNREADABLE_WRITE_WORDS, 'in-progress-unreadable-write', IN_PROGRESS_FILE)
+        }
+        return lastWritten.get(payment.id) ?? payment
+      })
+      const composed = composeFile(held, kept)
       if (Buffer.byteLength(composed.text) > MAX_FILE_BYTES) {
         log('[payments] the payments in progress file is as large as it is read at, so nothing more is written to it')
         note(IN_PROGRESS_FULL_WORDS, 'in-progress-full', `${String(Buffer.byteLength(composed.text))} bytes`)
@@ -138,6 +157,8 @@ export function openInProgressStore (options: InProgressStoreOptions): InProgres
       mkdirSync(dir, { recursive: true, mode: 0o700 })
       writeFileAtomic(pathOf(), composed.text, 0o600)
       layout = composed.layout
+      lastWritten.clear()
+      for (const payment of held) lastWritten.set(payment.id, payment)
       return true
     } catch (error) {
       log(`[payments] the payments in progress could not be saved: ${(error as Error).message}`)
@@ -147,6 +168,7 @@ export function openInProgressStore (options: InProgressStoreOptions): InProgres
 
   return {
     loaded,
+    reads,
     write (payments) {
       // What the file repeats of a payment that is gone goes with it: a repeat left behind would be read as that payment at the next start.
       const gone = new Set(layout.order.filter((id) => !payments.some((payment) => payment.id === id)))

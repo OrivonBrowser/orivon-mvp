@@ -104,7 +104,7 @@ hands the lookup to `BUILTIN_ADDRESSES.learnSchemes` once at launch, and a chang
 (`onNameSchemeChange`, in [`name-scheme-events.ts`](name-scheme-events.ts), apart from the subsystem so a
 screen can listen without importing Electron). Every window pushes its state again, and the loading screen
 words itself again, so an address follows a name learned mid-load or moved to another network. The Settings and
-permissions pages run their own copy of the address module, which learns nothing, so they show a `.eth` name as its plain origin. The list is a record of the names visited, so "Clear browsing data" empties it (`forgetNameSchemes`) with the cache and with all history.
+permissions pages run their own copy of the address module, which learns nothing, so they show a `.eth` name as its plain origin. The verifier host runs its own copy as well: its config carries the kept schemes at start, it adds each scheme it chooses, and a `name-schemes` message replaces them when "Clear browsing data" empties the list, so the pages it serves ("Nothing here") spell a name as the address bar does. The list is a record of the names visited, so "Clear browsing data" empties it (`forgetNameSchemes`) with the cache and with all history.
 
 [`verifier-requests.ts`](verifier-requests.ts) is how the loader and the shell ask the host: `requestHost` starts it,
 waits on the listening gate and sends the request; `verifierContentAddress` and `verifierEthContentCid` are built on it,
@@ -112,10 +112,28 @@ and `verifier-subsystem.ts` re-exports all three. The reads and keeps for a prin
 siblings), `verifierEthRpc` and `verifierNameRecords` (a name's records for a page's `NAMES_0_1` call, on the route of the page's origin) take the signal of the call that asked: when it fires, or the request's deadline passes,
 `host-supervisor.ts` sends the host a `cancel` for that request. The request stays open until the host answers that the work has stopped, or until its deadline, when a reply that comes later is dropped.
 
-[`launch-rules.ts`](launch-rules.ts) is what the verifier fixes before ready: it learns the namespaces of the profile's installed name
-resolvers (`registry-store.ts`'s `readInstalledNamespacesBeforeReady`, which drops each row that is off, revoked, reserved or not
-routable) into the address table once, then sets `--host-resolver-rules` from the table's routed suffixes. The host config hands the
-host the same list, so a namespace added while the browser runs is routed from the next start.
+[`launch-rules.ts`](launch-rules.ts) is what the verifier fixes before ready: it maps into the address table, once
+(`mapNamespaces`), the release's known namespaces (`../../protocols/known-namespaces.ts`: `.orv`, the namespace of the Orivon ID
+site's resolver, is the one entry), the ones a test build names ([`namespace-test-seam.ts`](namespace-test-seam.ts):
+`ORIVON_TEST_KNOWN_NAMESPACES`, compiled out of an ordinary build and listed in `check:dev-grant-absent`) and the namespaces of
+the profile's installed resolvers (`registry-store.ts`'s `readInstalledNamespacesBeforeReady`), then sets
+`--host-resolver-rules` from the table's routed suffixes. An installed row is mapped in any state, off included, and dropped only
+when `routableResolverRow` refuses it (revoked, reserved, not routable): Chromium reads the rules once, so a resolver added or
+switched on for a mapped namespace works at once and one for any other waits for the next start. The host config hands the host
+the same list. The table keeps a second set for what Chromium cannot be told later:
+[`namespace-claims.ts`](namespace-claims.ts) claims, at start and at every change of the registry (`claimNamespacesFrom`, which `index.ts`
+calls once `ctx.integrations` exists), the namespaces of the rows that pass the same `routableResolverRow` (`claimedNamespacesOf`).
+`claimedByVerifier(host)`, true for a mapped host and for one under a claimed namespace, is what `session-hooks.ts`'s certificate check
+reads: a name under a namespace installed since launch, which Chromium does not send to the verifier, is accepted only with this run's
+certificate. Chromium keeps the verdict it reached for a pending host (under a namespace outside the launch map) before the claim for as long as its
+network service caches one (up to 30 minutes), because Electron has no call that forgets it; a host under a mapped namespace has none, since
+Chromium has sent it to the verifier since the start. [`../route/pending-namespace-guard.ts`](../route/pending-namespace-guard.ts)
+cancels a new request to a pending name that Chromium's web-request events see, on every session, before the cache, the pool and this check are consulted, so that verdict is never used for
+one; a connection already open when a claim is made, a page restored from the back-forward cache and a tab already open are not touched. `claimedByVerifier` ignores one
+trailing dot, which Chromium's rules do not map (`vitalik.eth.` reaches DNS), so that spelling is held to the run's certificate too.
+`routesToVerifier` stays the mapped set, and `pendingNamespaces()` lists the claimed ones that were not mapped: they open
+after the next start (`docs/decisions/ADR-TBD-live-namespaces.md`). The install's offer to restart
+(`../integrations/restart-offer.ts`) is asked only for a namespace outside the mapped set.
 
 Each file's own header covers its rule (one owner of `--host-resolver-rules`, the synchronous
 port probe, `.localhost` names to IPv4 loopback so a local-pattern page cannot reach a server on `[::1]`, fingerprint-only certificates, request deadlines and backoff, the checkpoint's age).
@@ -294,7 +312,7 @@ removal of a profile's storage and a Delete ask the node and end in an error tha
 that can name partitions again, for every principal of the site, before any request goes through (`afterOwed` of [`kept-in-the-node.ts`](kept-in-the-node.ts) lifts the gate afterwards, and the
 payer asks the node without the wait, `beforeSettled`, and gives up after `OWED_PAY_MS` with a log line, so the gate is not held past a request's own wait: what is left stays owed); it keeps the debt while the file is still unusable. Only a stopped store owes: a generation this build cannot read for one partition
 fails that principal's Delete (`PartitionUnnamed`) and owes nothing. Clear data deletes both files. While the file of the load choices is left as it is, `get` answers with the check across sources on, and `forget`, `forgetConfirmedGrants` and `forgetAll`
-refuse with an error and owe the forget (`../integrations/choices-owed.ts`, `load-choices-owed.json`), made at the first load that reads the file; a load that finds no file, or starts over bytes that are not JSON, drops the debt, since the choice it was to take out is not there. A choice for a site whose forget a load made and could not take off the list is refused (`refusalOf`) until the forget is made once more and taken off, and every choice is refused while the list cannot be read.
+refuse with an error and owe the forget (`../integrations/choices-owed.ts`, `load-choices-owed.json`), made at the first load that reads the file; a load that starts over bytes that are not JSON drops the debt, since the choice it was to take out is not there, and a load that finds no file keeps it for a file put back (`unfinishedFor` makes it again before a choice for its site is kept). A choice for a site whose forget a load made and could not take off the list is refused (`refusalOf`) until the forget is made once more and taken off, and every choice is refused while the list cannot be read.
 `createCodeFilesForgetter` is the per-principal forget (unpin every pin, then retire), called by the Delete of a site for each
 principal of it. It does not follow the site's profile, because a site may have kept in a profile it has left: it lists and
 unpins the principal's partition outside any profile and in every profile in `PROFILES` (`route/site-partition.ts`), by
@@ -403,3 +421,9 @@ none is mainnet, or their beacon server did not give the bootstrap). A clock tha
 failing beside a server of theirs, and a failure the host cannot place get the reason alone. A change to the servers
 puts a running host to sleep only while the light client is on, since a host started without one holds no servers
 (`verifier-subsystem.ts`'s `ethServersChanged`).
+
+**A line from an installed resolver or source is forwarded only while the call that asked for it is open.** The code-call and gather
+answerers give the call a place for its lines only when the host said it has a step to put them on (`progress: true`), and send each
+as a `call-progress` while the call is still in their table of open calls; the integration says its lines of every call alike, and
+main drops those of a call with no such place. A gather call is also tied to the host generation that asked: a
+line that arrives after the host restarted is dropped, so it cannot land on a step of the new host's call that reuses the id.

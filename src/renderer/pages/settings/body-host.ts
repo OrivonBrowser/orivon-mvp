@@ -2,7 +2,7 @@
 // redraws: it is drawn once per visit, left alone while it is on the page, and
 // undone when the person leaves the section.
 import { h } from '../shared/dom.js'
-import type { Section, SectionNav, SectionPlace } from './model.js'
+import type { Section, SectionNav } from './model.js'
 import { pathFor, restOf } from './router.js'
 
 /** Where the page writes an address, so the host needs no browser. */
@@ -15,7 +15,7 @@ interface Visit {
   readonly section: Section
   readonly element: HTMLElement
   readonly listeners: Set<(rest: string) => void>
-  places: readonly SectionPlace[]
+  needsAttention: boolean
   unmount: () => void
 }
 
@@ -29,13 +29,27 @@ export function pageTitle (section: Section, searching: boolean): string {
 export class BodyHost {
   private visit: Visit | null = null
   private rest = ''
+  /** What each section that watches itself (`Section.watchAttention`) said last, by section id. */
+  private readonly watched = new Map<string, boolean>()
 
-  /** `onPlaces` runs when the body gives the sidebar a new list of its places. */
-  constructor (private readonly content: HTMLElement, private readonly address: BodyAddress, private readonly onPlaces: () => void = () => {}, private readonly onShowSection: (section: string, rest: string) => void = () => {}) {}
+  /** `onAttention` runs when a body or a section's watch says whether something in the section needs the person, and that is not what it said last. */
+  constructor (private readonly content: HTMLElement, private readonly address: BodyAddress, private readonly onAttention: () => void = () => {}, private readonly onShowSection: (section: string, rest: string) => void = () => {}) {}
 
-  /** The places the body of `section` has given the sidebar, none unless that body is the one on show. */
-  placesOf (section: Section): readonly SectionPlace[] {
-    return this.visit?.section === section ? this.visit.places : []
+  /** Whether something in `section` needs the person: what its body says while the body is on show, else what the section's own watch said last, or its body when it was left (false for a section with none). */
+  needsAttention (section: Section): boolean {
+    return this.visit?.section === section ? this.visit.needsAttention : this.watched.get(section.id) === true
+  }
+
+  /** Whether the body of `section` is on show: it reports for itself then, and the section's watch reads nothing. */
+  shows (section: Section): boolean {
+    return this.visit?.section === section
+  }
+
+  /** The watch of `section` says whether something in it needs the person. The sidebar is drawn again when that changes what it shows. */
+  watch (section: Section, needs: boolean): void {
+    if ((this.watched.get(section.id) === true) === needs) return
+    this.watched.set(section.id, needs)
+    if (this.visit?.section !== section) this.onAttention()
   }
 
   /** The address now names `rest` in `section`. A mounted body hears of it, unless it was the one that moved. */
@@ -59,11 +73,13 @@ export class BodyHost {
   private leave (): void {
     const visit = this.visit
     this.visit = null
+    // The watch read nothing while the body was on show, so the line carries on from what the body last said.
+    if (visit?.section.watchAttention !== undefined) this.watched.set(visit.section.id, visit.needsAttention)
     visit?.unmount()
   }
 
   private enter (section: Section, mount: NonNullable<Section['body']>): Visit {
-    const visit: Visit = { section, element: h('section', { className: 'section section-body' }), listeners: new Set(), places: [], unmount: () => {} }
+    const visit: Visit = { section, element: h('section', { className: 'section section-body' }), listeners: new Set(), needsAttention: this.watched.get(section.id) === true, unmount: () => {} }
     this.visit = visit
     // A body that outlives its visit (a timer, an answer that arrives late) must not move the address of a section the person left.
     const alive = (): boolean => this.visit === visit
@@ -89,10 +105,10 @@ export class BodyHost {
         if (frame !== null) frame.scrollTop = 0
       },
       showSection: (target, rest = '') => { if (alive()) this.onShowSection(target, rest) },
-      places: (places) => {
-        if (!alive()) return
-        visit.places = places
-        this.onPlaces()
+      attention: (needs) => {
+        if (!alive() || visit.needsAttention === needs) return
+        visit.needsAttention = needs
+        this.onAttention()
       }
     }
     // Attached before it is drawn, so a first draw can focus, scroll to a hash and measure.

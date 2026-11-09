@@ -19,7 +19,7 @@ import { GrantStore } from './grant-store.js'
 import type { SetAsideCopy } from './kept-grants.js'
 import { keptMethods } from './kept-service.js'
 import type { KeptSiteAll } from './kept-rows.js'
-import { choiceKey, choicesToKeep, privateView, repaired, withBuiltIns } from './registry-assembly.js'
+import { choiceKey, choicesToKeep, privateView, repaired, withBuiltIns, withStops } from './registry-assembly.js'
 import { RegistryStore, isKept } from './registry-store.js'
 import { NewListDesk } from './new-list-desk.js'
 import type { NewListResult } from './new-list-desk.js'
@@ -193,12 +193,6 @@ const refused = (reason: ChangeRefusal): ChangeResult => ({ ok: false, reason })
 function notedRefusal (reason: ChangeRefusal, code: string): ChangeResult {
   noteRefusedAdd(code)
   return refused(reason)
-}
-
-/** `rows` with each row of a stopped integration switched off; the same array when none is stopped. */
-function withStops (rows: readonly IntegrationEntry[], stops: ReadonlySet<Principal>): readonly IntegrationEntry[] {
-  if (stops.size === 0 || !rows.some((entry) => entry.principal !== undefined && stops.has(entry.principal) && entry.state !== 'off')) return rows
-  return rows.map((entry) => entry.principal !== undefined && stops.has(entry.principal) && entry.state !== 'off' ? { ...entry, state: 'off' as const } : entry)
 }
 
 /** Whether a change left the same rows, each with the same answer to the private-windows switch. */

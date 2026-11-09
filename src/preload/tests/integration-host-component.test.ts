@@ -80,6 +80,34 @@ describe('a component\'s host document', () => {
   })
 })
 
+describe('the lines a component says of a call, in the document', () => {
+  /** A component that says a line, naming the call it serves, before it answers. */
+  class TalkingWorker extends FakeWorker {
+    lines: Array<{ detail: string, fraction?: number }> = [{ detail: '3 of 5 chunks', fraction: 0.6 }, { detail: 'x'.repeat(2_000) }]
+    override postMessage (message: ToComponent): void {
+      if (message.type === 'component-call') for (const line of this.lines) this.emit({ type: 'component-progress', serving: message.id, ...line })
+      super.postMessage(message)
+    }
+  }
+
+  const callMessage = (id: number) => ({ type: 'call', id, code: 'CALC_0_1@calc.example', fn: 'add', args: [], depth: 1, deadlineAt: Date.now() + 5000 })
+  const progressOf = (posted: unknown[]) => posted.filter((message) => (message as { type?: unknown }).type === 'progress')
+
+  it('reach the browser as progress messages of the call, cleaned and cut', async () => {
+    const runtime = createHostRuntime(LAUNCH.codes)
+    provideComponent(runtime, LAUNCH, () => new TalkingWorker())
+    const { port, posted } = recordedPort()
+    runtime.accept(port)
+    port.onmessage?.({ data: callMessage(9) })
+    await flush()
+    const lines = progressOf(posted) as Array<{ id: number, detail: string, fraction?: number }>
+    expect(lines).toHaveLength(2)
+    expect(lines[0]).toEqual({ type: 'progress', id: 9, detail: '3 of 5 chunks', fraction: 0.6 })
+    expect(lines[1]?.detail).toHaveLength(100)
+    expect(posted.at(-1)).toMatchObject({ type: 'reply', id: 9, ok: true })
+  })
+})
+
 /** The end of a channel that remembers what the document sent. */
 function recordedPort (): { port: Parameters<ReturnType<typeof createHostRuntime>['accept']>[0], posted: unknown[] } {
   const posted: unknown[] = []

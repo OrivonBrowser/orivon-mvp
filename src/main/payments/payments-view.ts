@@ -9,7 +9,7 @@ import type { HoldNote } from './executors/nonce-ledger.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 import { isFinishedState } from './leg-states.js'
 import { putBackWords } from './kept-file.js'
-import { heldSteps, letGoOf, stuckBehind } from './payment-holds.js'
+import { heldSteps, letGoOf, siteHoldOf, stuckBehind } from './payment-holds.js'
 import type { HoldsRead } from './payment-holds.js'
 import { assetWords as networkAssetWords } from './payment-routes.js'
 
@@ -34,7 +34,7 @@ const REASON_WORDS: Readonly<Record<ProblemReason, string>> = {
   'waiting-signature': 'it is waiting for your signature',
   'waiting-refund': 'your refund is waiting for your signature',
   'waiting-refund-account': 'your refund waits for the Account the swap was made with to be the main Account',
-  'address-held': 'another payment from the same address had not gone through yet, so this step did not begin',
+  'address-held': 'another payment from the same address, or a transaction a site sent from it, had not gone through yet, so this step did not begin',
   'given-up': 'you let it go while it waited behind a missing transaction, and the network did not carry it',
   slow: 'a step is taking longer than expected',
   'send-arrived': 'an earlier payment from the same address has since been shown by the network, so this one was not made',
@@ -238,6 +238,10 @@ const STUCK_WORDS = (missing: number): string => `Now: stuck. It cannot go on wi
 const PAID_TOO = (missing: number): string => `If any payment from this address takes number ${String(missing)}, this one will most likely be paid too, so paying this site again may pay twice.`
 const STUCK_STOPS = (missing: number): string => `If you dismiss it: the next payment from this address takes number ${String(missing)}, and Orivon goes on following this one. ${PAID_TOO(missing)}`
 
+/** What a payment that stopped for a transaction a site sent from its address says of it and of what Let go does, and what the first press of Let go shows (the second does it). */
+const SITE_HOLD_WORDS = 'A transaction a site sent from this address was not in a block yet, so this payment did not begin. Let go stops waiting for it, and a payment from this address may then replace it, so the site\'s transaction may not be paid. Orivon keeps this wait in memory only: when it restarts, the wait ends the same way.'
+const SITE_SURE_WORDS = 'Press Let go again to stop waiting for the site\'s transaction. A payment from this address may then replace it, and it may not be paid.'
+
 /** What dismissing a payment that holds its address risks, read between the two presses of Dismiss (`dismissRisk`): the second press does it. */
 const SURE_WORDS = 'Dismissing this stops the wait for it. Orivon will no longer follow it, and it may still be mined later.'
 const SURE_STUCK_WORDS = (missing: number): string => `Dismissing this lets go of this address. Orivon goes on following this payment. ${PAID_TOO(missing)}`
@@ -263,9 +267,9 @@ export const SWAPS_WAIT_WORDS = 'Now: Orivon cannot use its file of Lightning sw
 
 export const SWAP_NOT_FOUND_WORDS = 'Now: Orivon cannot find the swap this refund is of in its file of Lightning swaps, so it cannot refund it here. If the file holds a record this version cannot read, a newer version of Orivon may read it as this swap: keep boltz-swaps.json and do not edit it.'
 
-/** The refund waits for a swap that is not in the file while copies of the file are kept beside it, `copy` the latest of `copies`: the swap may be in any, which no version reads where it is. */
-export const swapInCopyWords = (copy: string, refund = true, copies = 1): string => {
-  const kept = copies === 1 ? `a copy of that file is kept beside it as ${copy}. Keep that copy: the swap may be in it. No version reads it where it is` : `copies of that file are kept beside it, the latest as ${copy}. Keep every copy: the swap may be in any of them. No version reads a copy where it is`
+/** The refund waits for a swap that is not in the file while copies of the file are kept beside it, `copy` the latest of `copies` (undefined before the copies are listed): the swap may be in any, which no version reads where it is. */
+export const swapInCopyWords = (copy: string | undefined, refund = true, copies = 1): string => {
+  const kept = copies <= 1 ? `a copy of that file is kept beside it${copy === undefined ? '' : ` as ${copy}`}. Keep that copy: the swap may be in it. No version reads it where it is` : `copies of that file are kept beside it, the latest as ${copy ?? 'one of them'}. Keep every copy: the swap may be in any of them. No version reads a copy where it is`
   return `Now: Orivon cannot find the swap this ${refund ? 'refund' : 'payment'} is of in its file of Lightning swaps, ${refund ? '' : 'so it cannot follow it, or refund it if it stalls, '}but ${kept}: ${putBackWords('boltz-swaps.json', 'the swaps made since', { listed: true })}, to ${refund ? 'refund' : 'follow and refund'} this swap.`
 }
 
@@ -278,7 +282,7 @@ const KEPT_SWAPS_IF_IT_STOPS = 'If one is a swap of yours with coins locked to i
 
 const asideSwapsWords = (copies: readonly string[]): string => `Orivon keeps ${copies.length === 1 ? 'a copy' : `${String(copies.length)} copies`} of its file of Lightning swaps beside it, the latest ${copies[copies.length - 1] ?? ''}. A swap that was only in ${copies.length === 1 ? 'it' : 'one'} is not refunded by this version.`
 
-const ASIDE_SWAPS_IF_IT_STOPS = `If one is a swap of yours with coins locked to it, keep the copy and do not edit it. No version reads it where it is: ${putBackWords('boltz-swaps.json', 'the swaps made since', { listed: true })}, to refund it.`
+const asideSwapsIfItStops = (copies: number): string => `If one is a swap of yours with coins locked to it, keep ${copies === 1 ? 'the copy' : 'every copy'} and do not edit ${copies === 1 ? 'it' : 'them'}. No version reads ${copies === 1 ? 'it' : 'a copy'} where it is: ${putBackWords('boltz-swaps.json', 'the swaps made since', { listed: true })}, to refund it.`
 
 export const PAYMENTS_FILE_WORDS = 'Orivon could not read its file of payments in progress, or keep a copy of it, so it starts no payment and does not follow the payments in it, refunds included, until it can. Close any program that holds payments/in-progress.json in your profile folder and make sure Orivon may change it, then restart Orivon. Do not delete the file: it may hold a payment or a refund that is under way.'
 
@@ -363,6 +367,10 @@ export interface ViewContext {
   readonly waiting?: ReadonlyMap<string, string | undefined>
   /** What the nonce ledger knows of the transactions that hold an address. */
   readonly holds?: HoldsRead
+  /** The transaction that held the address of each payment that stopped for it, while main remembers it. */
+  readonly heldBy?: ReadonlyMap<string, string>
+  /** Payments whose Let go was pressed once and waits for the second press. */
+  readonly letGoArmed?: ReadonlySet<string>
   /** The Account a parked refund waits for, by payment id, for a swap that kept its name. */
   readonly accounts?: ReadonlyMap<string, string>
   /** How many saved payments could not be read, which the panel names by `unreadable-<n>`; a file set aside as a whole counts as one more, after them. */
@@ -403,8 +411,8 @@ function itemOf (payment: StoredPayment, context: ViewContext, payments: readonl
   const reason = context.parked.get(payment.id)
   const parked = reason !== undefined
   const waitsOnFile = context.swapsWait?.has(payment.id) === true
-  const copiesKept = context.asideSwaps?.length ?? 1
-  const inCopy = context.swapInCopy?.has(payment.id) === true ? (context.asideSwaps ?? []).at(-1) ?? 'a copy' : undefined
+  const copiesKept = context.asideSwaps ?? []
+  const inCopy = context.swapInCopy?.has(payment.id) === true
   const lost = reason === 'swap-not-found'
   const title = titleOf(payment)
   const failedAt = payment.legs.findIndex((stored) => stored.state === 'failed')
@@ -414,6 +422,9 @@ function itemOf (payment: StoredPayment, context: ViewContext, payments: readonl
   const current = payment.legs[at] as StoredLeg
   const refunding = current.state === 'refund-pending'
   const waitsForAddress = context.waiting?.has(payment.id) === true && current.state === 'awaiting-signature'
+  // A payment that stopped for its address, or waits for it to be free, while a transaction of a site is what holds it can be let go of the wait.
+  const siteLetGo = siteHoldOf(payments, context.heldBy?.get(payment.id), context.holds) !== undefined && (failedAt !== -1 ? current.stop === 'address-held' : reason === 'address-held')
+  const siteSure = siteLetGo && context.letGoArmed?.has(payment.id) === true
   // A leg that waits for the network fee asks for no signature of the person's now, and holds nothing on the tab it was paid on: it reads as waiting, as one held for its address does.
   const waitsForFee = reason === 'fee-not-covered' && current.state === 'awaiting-signature'
   const legs = payment.legs.map((stored, index) => ({ icon: (waitsForAddress || waitsForFee) && index === at ? 'waiting' as const : icon(stored, parked), text: legText(stored.leg) }))
@@ -426,9 +437,9 @@ function itemOf (payment: StoredPayment, context: ViewContext, payments: readonl
       title,
       status: 'stopped',
       legs,
-      now: kept?.now ?? `It stopped: ${stopWords(current)}.`,
-      ifItStops: holding ? `${kept?.ifItStops ?? fundsWords(payment)} ${HELD_STEP_WORDS}` : kept?.ifItStops ?? fundsWords(payment),
-      actions: ['dismiss'],
+      now: kept?.now ?? (siteSure ? SITE_SURE_WORDS : `It stopped: ${stopWords(current)}.`),
+      ifItStops: [kept?.ifItStops ?? fundsWords(payment), ...holding ? [HELD_STEP_WORDS] : [], ...siteLetGo ? [SITE_HOLD_WORDS] : []].join(' '),
+      actions: siteLetGo ? ['dismiss', 'let-go'] : ['dismiss'],
       ...(risk === '' ? {} : { dismissRisk: risk })
     }
   }
@@ -451,11 +462,11 @@ function itemOf (payment: StoredPayment, context: ViewContext, payments: readonl
   return {
     id: payment.id,
     title,
-    status: finished ? (refunded ? 'stopped' : 'done') : parked || waitsOnFile || inCopy !== undefined ? 'waiting' : 'active',
+    status: finished ? (refunded ? 'stopped' : 'done') : parked || waitsOnFile || inCopy ? 'waiting' : 'active',
     legs,
-    now: late?.now ?? (waitsOnFile ? SWAPS_WAIT_WORDS : inCopy !== undefined ? swapInCopyWords(inCopy, refunding, copiesKept) : lost ? (refunding ? SWAP_NOT_FOUND_WORDS : SWAP_LOST_WORDS) : finished ? nowWords(current, at) : lapsed ? DEADLINE_WAIT_NOW : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'fee-not-covered' ? feeWaitWords(current, context.feeWaits?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : waitsForAddress ? addressWaitWords(holderOf(payments, context.waiting?.get(payment.id)), context.holds) : parked && refundAt === -1 ? `It is waiting: ${reasonWords(reason)}.` : nowWords(current, at)),
-    ifItStops: late?.ifItStops ?? (reason === 'fee-not-covered' ? fundsWords(payment) : ifItStopsWords(current)),
-    actions: lapsed ? [] : parked && !lost ? ['ask-again'] : dismissable || tried ? ['dismiss'] : [],
+    now: late?.now ?? (waitsOnFile ? SWAPS_WAIT_WORDS : inCopy ? swapInCopyWords(copiesKept.at(-1), refunding, copiesKept.length) : lost ? (refunding ? SWAP_NOT_FOUND_WORDS : SWAP_LOST_WORDS) : finished ? nowWords(current, at) : lapsed ? DEADLINE_WAIT_NOW : reason === 'waiting-refund-account' ? refundAccountWords(context.accounts?.get(payment.id)) : reason === 'fee-not-covered' ? feeWaitWords(current, context.feeWaits?.get(payment.id)) : reason === 'waiting-signature' && refundAt === -1 ? 'Now: waiting for your signature' : waitsForAddress ? addressWaitWords(holderOf(payments, context.waiting?.get(payment.id)), context.holds) : parked && refundAt === -1 ? (siteSure ? SITE_SURE_WORDS : `It is waiting: ${reasonWords(reason)}.`) : nowWords(current, at)),
+    ifItStops: late?.ifItStops ?? (reason === 'fee-not-covered' ? fundsWords(payment) : siteLetGo ? `${ifItStopsWords(current)} ${SITE_HOLD_WORDS}` : ifItStopsWords(current)),
+    actions: lapsed ? [] : parked && !lost ? ['ask-again', ...siteLetGo ? ['let-go' as const] : []] : dismissable || tried ? ['dismiss'] : [],
     ...(tried ? { dismissRisk: dismissRiskOf(current) } : dismissable && heldSteps(payment, context.holds).length > 0 ? { dismissRisk: SURE_WORDS } : {})
   }
 }
@@ -482,7 +493,7 @@ export function paymentsViewOf (payments: readonly StoredPayment[], context: Vie
     ...(context.fileBlocked === true ? [{ id: 'payments-file', title: 'Saved payments', status: 'stopped' as const, legs: [], now: context.fileCanSetAside === true ? PAYMENTS_FOREIGN_WORDS : PAYMENTS_FILE_WORDS, ifItStops: context.fileCanSetAside === true ? PAYMENTS_FOREIGN_IF_IT_STOPS : 'Nothing was done with it.', actions: context.fileCanSetAside === true ? ['set-aside' as const] : [] }] : []),
     ...(context.swapsBlocked === true ? [{ id: 'swaps-file', title: 'Lightning swaps', status: 'stopped' as const, legs: [], now: context.swapsCanSetAside === true ? SWAPS_FOREIGN_WORDS : SWAPS_BLOCKED_NOTE, ifItStops: context.swapsCanSetAside === true ? SWAPS_FOREIGN_IF_IT_STOPS : 'Nothing was done with it.', actions: context.swapsCanSetAside === true ? ['set-aside' as const] : [] }] : []),
     ...(kept === 0 ? [] : [{ id: 'kept-swaps', title: 'Lightning swaps', status: 'stopped' as const, legs: [], now: keptSwapsWords(kept), ifItStops: KEPT_SWAPS_IF_IT_STOPS, actions: [] }]),
-    ...(aside.length === 0 || context.swapsBlocked === true ? [] : [{ id: 'swaps-aside', title: 'Lightning swaps', status: 'stopped' as const, legs: [], now: asideSwapsWords(aside), ifItStops: ASIDE_SWAPS_IF_IT_STOPS, actions: [] }])
+    ...(aside.length === 0 || context.swapsBlocked === true ? [] : [{ id: 'swaps-aside', title: 'Lightning swaps', status: 'stopped' as const, legs: [], now: asideSwapsWords(aside), ifItStops: asideSwapsIfItStops(aside.length), actions: [] }])
   ]
   return { items: [...items, ...unreadable, ...notes], active: payments.filter((payment) => isActive(payment)).length }
 }

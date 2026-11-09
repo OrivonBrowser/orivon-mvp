@@ -21,7 +21,7 @@ const NEWER: LoadSteps = { startedAt: 1000, steps: [...KEPT.steps, { stage: 'con
 
 function rig (): { handler: ReturnType<typeof loadingScreenOverlay.attach>, send: ReturnType<typeof vi.fn> } {
   const send = vi.fn()
-  return { handler: loadingScreenOverlay.attach({ window: {}, close: vi.fn(), send } as unknown as OverlayWindow), send }
+  return { handler: loadingScreenOverlay.attach({ window: { tabs: { getState: () => ({ activeTabId: 'tab-1' }) } }, close: vi.fn(), send } as unknown as OverlayWindow), send }
 }
 
 beforeEach(() => {

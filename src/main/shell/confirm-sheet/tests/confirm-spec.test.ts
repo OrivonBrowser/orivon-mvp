@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { providerNameShown, QUALIFIER } from '../../../../trust/provider-name.js'
 import { cleanConfirmSpec, cleanLine, cleanPanelName, MAX_ROW_VALUE, MAX_ROWS, needsTwoPresses, viewOf, type ConfirmSpec } from '../confirm-spec.js'
 import { MAX_EARLIER_LENGTH } from '../payment-body.js'
 
@@ -19,6 +20,43 @@ const SPEC: ConfirmSpec = {
   risk: 'high',
   body: { kind: 'shell' }
 }
+
+describe('the provider of an asker that names itself like the browser', () => {
+  const CLAIMING_NAMES: ReadonlyArray<readonly [string, string]> = [
+    ['seven Braille blanks', `Orivon${'\u2800'.repeat(7)}`],
+    ['seven variation selectors', `Orivon${'\ufe0f'.repeat(7)}`],
+    ['forty supplement selectors', `Orivon${'\u{e0100}'.repeat(40)}`],
+    ['a plain name of seventy characters', `Orivon${'x'.repeat(64)}`]
+  ]
+
+  it.each(CLAIMING_NAMES)('keeps the qualifier whole after %s', (_what, name) => {
+    const provider = providerNameShown(name, [])
+    const cleaned = cleanConfirmSpec({ ...SPEC, asker: { kind: 'site', origin: 'https://a.eth', scoreLevel: 4, provider }, operationScore: { level: 3, provider } })
+    const asker = cleaned.asker
+    expect(asker.kind === 'site' ? asker.provider : undefined).toBe(provider)
+    expect(provider.endsWith(QUALIFIER)).toBe(true)
+    expect(cleaned.operationScore).toEqual({ level: 3, provider })
+  })
+})
+
+describe('the provider of an asker whose name is padded', () => {
+  const padded = `Attila${' '.repeat(60)}Evil Labs`
+  const asked = (provider: string): ReturnType<typeof cleanConfirmSpec> => cleanConfirmSpec({ ...SPEC, asker: { kind: 'site', origin: 'https://a.eth', scoreLevel: 4, provider }, operationScore: { level: 3, provider } })
+
+  it('counts a run of white space as one space, so the words after the padding are shown in the badge and in the operation', () => {
+    const cleaned = asked(padded)
+    expect(cleaned.asker.kind === 'site' ? cleaned.asker.provider : undefined).toBe('Attila Evil Labs')
+    expect(cleaned.operationScore).toEqual({ level: 3, provider: 'Attila Evil Labs' })
+  })
+
+  it('keeps a qualified name of the widest letters whole, since only the characters it holds are counted', () => {
+    const provider = providerNameShown(`Orivon ${'\u2015'.repeat(32)}`, [])
+    const cleaned = asked(provider)
+    expect(provider.endsWith(QUALIFIER)).toBe(true)
+    expect(cleaned.asker.kind === 'site' ? cleaned.asker.provider : undefined).toBe(provider)
+    expect(cleaned.operationScore).toEqual({ level: 3, provider })
+  })
+})
 
 describe('the asker\'s look', () => {
   const style = { id: 'audited', label: 'Audited', tone: '#2563eb', ink: { light: '#1e3a8a', dark: '#bfdbfe' }, icon: undefined, note: undefined }
@@ -114,6 +152,16 @@ describe('cleanConfirmSpec', () => {
   it('makes a flagged row the payload\'s even under a shell label', () => {
     const cleaned = cleanConfirmSpec({ ...SPEC, facts: { ...SPEC.facts, rows: [{ label: 'Network', value: 'Ethereum', payload: true }] } })
     expect(cleaned.facts.rows).toEqual([{ label: 'Network', value: 'Ethereum', payload: true }])
+  })
+
+  it('draws a row the browser marked as its own in the shell\'s style under any label, and drops the mark', () => {
+    const cleaned = cleanConfirmSpec({ ...SPEC, facts: { ...SPEC.facts, rows: [...SPEC.facts.rows, { label: 'Order', value: 'Goes after another', shell: true }] } })
+    expect(cleaned.facts.rows.at(-1)).toEqual({ label: 'Order', value: 'Goes after another' })
+  })
+
+  it('keeps a row flagged as the payload\'s the payload\'s under the browser\'s mark', () => {
+    const cleaned = cleanConfirmSpec({ ...SPEC, facts: { ...SPEC.facts, rows: [{ label: 'Order', value: 'x', payload: true, shell: true }] } })
+    expect(cleaned.facts.rows).toEqual([{ label: 'Order', value: 'x', payload: true }])
   })
 
   it('cleans a payload that carries a newline, a bidi override and a line reading Low risk', () => {

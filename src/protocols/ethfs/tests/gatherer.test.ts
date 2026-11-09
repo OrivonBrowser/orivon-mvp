@@ -1,6 +1,8 @@
 import { bytesToHex } from 'viem'
 import { describe, expect, it } from 'vitest'
 import type { EthfsNode } from '../node-reader.js'
+import { REPORT_INTERVAL_MS } from '../../resolution/piece-tally.js'
+import { bytesText } from '../../resolution/progress-words.js'
 import { ResolutionError } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import { encodeBase64, encodeUpload } from '../encoding.js'
@@ -254,5 +256,139 @@ describe('a mount that is cancelled', () => {
     controller.abort(new Error('cancelled'))
     await expect(mounting).rejects.toThrow('cancelled')
     expect(second.asked).toHaveLength(0)
+  })
+})
+
+interface Said {
+  readonly line: string
+  readonly fraction: number | undefined
+}
+
+/** A step's report that keeps what it is told, and a clock that moves a whole interval at each reading, so every chunk says its count. */
+function watched () {
+  const said: Said[] = []
+  let clock = 0
+  return {
+    said,
+    report: (line: string, fraction?: number): void => { said.push({ line, fraction }) },
+    now: (): number => (clock += REPORT_INTERVAL_MS)
+  }
+}
+
+/** The chunks a stored file is read in (every contract but the File's own) and the content bytes they hold. */
+function chunksOf (chain: FakeChain, pointer: string): { readonly chunks: number, readonly bytes: number } {
+  const held = [...chain.codes].filter(([address]) => address !== pointer)
+  return { chunks: held.length, bytes: held.reduce((sum, [, code]) => sum + code.length - 1, 0) }
+}
+
+describe('an EthFS load that is watched', () => {
+  it('says the node it asks, then how many chunks it reads, the chunks read with the bytes and the fraction done, and last that they are checked', async () => {
+    const { chain, pointer } = chainWith(encodeUpload(PAGE, 'page.html').content, 20)
+    const { chunks, bytes } = chunksOf(chain, pointer)
+    const { said, report, now } = watched()
+    await createEthfsGatherer({ ethNet: () => [new FakeNode(chain).entry('Helios', true)], now }).mount('n', [recordFor(pointer)], undefined, undefined, { report })
+    expect(chunks).toBeGreaterThan(2)
+    expect(said[0]).toEqual({ line: 'Asking Helios for the file', fraction: undefined })
+    expect(said[1]).toEqual({ line: `Reading ${String(chunks)} chunks from Helios`, fraction: 0 })
+    const arriving = said.slice(2, -1)
+    expect(arriving).toHaveLength(chunks)
+    for (const [index, each] of arriving.entries()) {
+      expect(each.fraction).toBeCloseTo((index + 1) / chunks)
+      expect(each.line).toMatch(new RegExp(`^Helios: .+, ${String(index + 1)} of ${String(chunks)} chunks read$`))
+    }
+    expect(said.at(-1)).toEqual({ line: `Helios: ${bytesText(bytes)}, ${String(chunks)} of ${String(chunks)} chunks checked`, fraction: 1 })
+  })
+
+  it('builds a line only when one is due, and still ends on the full count', async () => {
+    const { chain, pointer } = chainWith(encodeUpload(PAGE, 'page.html').content, 20)
+    const { chunks } = chunksOf(chain, pointer)
+    const said: string[] = []
+    await createEthfsGatherer({ ethNet: () => [new FakeNode(chain).entry('Helios', true)], now: () => 0 }).mount('n', [recordFor(pointer)], undefined, undefined, { report: (line) => { said.push(line) } })
+    expect(chunks).toBeGreaterThan(2)
+    expect(said.filter((line) => line.endsWith('chunks read'))).toEqual([expect.stringMatching(/, 1 of \d+ chunks read$/)])
+    expect(said.at(-1)).toMatch(new RegExp(`, ${String(chunks)} of ${String(chunks)} chunks checked$`))
+  })
+
+  it('says a one-chunk file in the singular', async () => {
+    const { chain, pointer } = chainWith(PAGE)
+    const { said, report, now } = watched()
+    await createEthfsGatherer({ ethNet: () => [new FakeNode(chain).entry('Helios', true)], now }).mount('n', [recordFor(pointer)], undefined, undefined, { report })
+    expect(said.map((each) => each.line)).toEqual([
+      'Asking Helios for the file',
+      'Reading 1 chunk from Helios',
+      `Helios: ${bytesText(PAGE.length)}, 1 of 1 chunk read`,
+      `Helios: ${bytesText(PAGE.length)}, 1 of 1 chunk checked`
+    ])
+  })
+
+  it('says the same count on the document read, owns that step with one line, and says nothing for a read handed no report', async () => {
+    const { chain, pointer } = chainWith(encodeUpload(PAGE, 'page.html').content, 20)
+    const { chunks, bytes } = chunksOf(chain, pointer)
+    const mount = watched()
+    const site = await createEthfsGatherer({ ethNet: () => [new FakeNode(chain).entry('Helios', true)], now: mount.now }).mount('n', [recordFor(pointer)], undefined, undefined, { report: mount.report })
+    const mountLines = mount.said.length
+    const page: Said[] = []
+    const file = await site.open('/', undefined, undefined, (line, fraction) => { page.push({ line, fraction }) })
+    for await (const part of file.body) expect(part.length).toBeGreaterThan(0)
+    expect(page).toEqual([{ line: `Helios: ${bytesText(bytes)}, ${String(chunks)} of ${String(chunks)} chunks checked`, fraction: 1 }])
+    await site.open('/')
+    expect((await failureOf(site.open('/a/b', undefined, undefined, (line, fraction) => { page.push({ line, fraction }) }))).failure).toBe('not-found')
+    expect(page).toHaveLength(1)
+    expect(mount.said).toHaveLength(mountLines)
+  })
+
+  it('names the node that served the file after another one could not, and counts only that node\'s chunks', async () => {
+    const { chain, pointer } = chainWith(encodeUpload(PAGE, 'page.html').content, 20)
+    const { chunks } = chunksOf(chain, pointer)
+    const chunk = [...chain.codes.keys()].find((address) => address !== pointer) as string
+    const tampered = new Uint8Array(chain.codes.get(chunk) as Uint8Array)
+    tampered[3] = (tampered[3] as number) ^ 1
+    const liar = new FakeNode(chain)
+    liar.lies.set(chunk, tampered)
+    const { said, report, now } = watched()
+    await createEthfsGatherer({ ethNet: () => [liar.entry('Liar'), new FakeNode(chain).entry('Honest')], now }).mount('n', [recordFor(pointer)], undefined, undefined, { report })
+    const lines = said.map((each) => each.line)
+    const failover = lines.indexOf('Asking Honest for the file; Liar could not serve it')
+    expect(lines[0]).toBe('Asking Liar for the file')
+    expect(failover).toBeGreaterThan(0)
+    expect(lines.slice(failover + 1).some((line) => line.includes('Liar'))).toBe(false)
+    expect(lines.at(-1)).toMatch(new RegExp(`^Honest: .+, ${String(chunks)} of ${String(chunks)} chunks checked$`))
+    expect(said.every((each) => each.fraction === undefined || (each.fraction >= 0 && each.fraction <= 1))).toBe(true)
+  })
+
+  it('says a node the person named by a web address by its host, and a private or numeric one without it', async () => {
+    const { chain, pointer } = chainWith(PAGE)
+    const named: Array<readonly [string, string]> = [
+      ['https://user:secret@rpc.example.org:8545/v2/KEY?token=1', 'rpc.example.org:8545'],
+      ['http://192.168.1.4:8545/', 'your Ethereum node'],
+      ['http://localhost:8545', 'your Ethereum node'],
+      ['http://[::1]:8545/', 'your Ethereum node'],
+      ['http://my-node.local/rpc', 'your Ethereum node'],
+      ['My own node', 'My own node']
+    ]
+    for (const [name, expected] of named) {
+      const { said, report, now } = watched()
+      await createEthfsGatherer({ ethNet: () => [new FakeNode(chain).entry(name)], now }).mount('n', [recordFor(pointer)], undefined, undefined, { report })
+      expect(said.map((each) => each.line)).toContain(`Asking ${expected} for the file`)
+      expect(said.some((each) => /secret|KEY|token|192\.168|\[::1\]|\/rpc|v2/.test(each.line))).toBe(false)
+    }
+  })
+
+  it('cuts a long node name so the count at the end of the line stays', async () => {
+    const { chain, pointer } = chainWith(PAGE)
+    const { said, report, now } = watched()
+    await createEthfsGatherer({ ethNet: () => [new FakeNode(chain).entry('N'.repeat(64))], now }).mount('n', [recordFor(pointer)], undefined, undefined, { report })
+    expect(said.at(-1)?.line).toMatch(/\.\.\.: .+, 1 of 1 chunk checked$/)
+  })
+
+  it('says nothing more once the mount has failed', async () => {
+    const down = new FakeNode(new FakeChain())
+    down.down = true
+    const { said, report, now } = watched()
+    await failureOf(createEthfsGatherer({ ethNet: () => [down.entry('A'), down.entry('B')], now }).mount('n', [recordFor(`0x${'11'.repeat(20)}`)], undefined, undefined, { report }))
+    const told = said.length
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(said).toHaveLength(told)
+    expect(said.map((each) => each.line)).toEqual(['Asking A for the file', 'Asking B for the file; A could not serve it'])
   })
 })

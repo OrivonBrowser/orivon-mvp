@@ -93,7 +93,7 @@ Unprotected) and a client that shows a provider's marks with the provider's name
   mark the evaluation names), and hands the surfaces only typed values, read again at each process boundary. Every surface
   that draws one names the provider. A mark never feeds the usage report's site class.
 - A label is read against Unicode's table of characters that look alike (UTS #39, `confusables.txt`, Unicode License v3,
-  vendored as `src/trust/confusables.json` by `scripts/gen-confusables.mjs`) in place of a hand-picked list, and every
+  vendored as `src/protocols/resolution/confusables.json` by `scripts/gen-confusables.mjs`) in place of a hand-picked list, and every
   free-text field a provider sends (its name, an evaluation's name, version, summary, part names and notes) is plain text.
   The vendored table is updated by hand when Unicode publishes a version. The table maps one character to one, so the
   reading also folds the pairs of characters that draw as one letter ("vv" for "w", "rn" for "m") and the punctuation

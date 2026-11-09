@@ -30,6 +30,8 @@ import { boltzTestUrl } from '../verifier/test-seam.js'
 import { providePaymentsFeed } from '../wallet/payments-feed.js'
 import { walletReaders } from '../wallet/wallet-readers.js'
 import type { WalletReaders } from '../wallet/wallet-readers.js'
+import { provideSiteNonces } from '../wallet/site-nonces.js'
+import type { SiteNonces } from '../wallet/site-nonces.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
 import { boltzSource } from './boltz-source.js'
 import { directTransferSource } from './direct-transfer-source.js'
@@ -58,6 +60,7 @@ import type { StoredPayment } from './in-progress-model.js'
 import { createPaymentRunner } from './runner.js'
 import type { PaymentRunner, SwapsFile } from './runner.js'
 import { reasonWords } from './payments-view.js'
+import { createSiteNonces } from './site-nonces.js'
 import { openSwapStore } from './swap-store.js'
 import { createPaymentRulesSettings } from './payment-rules-settings.js'
 import type { PaymentRulesSettings } from './payment-rules-settings.js'
@@ -87,6 +90,8 @@ export interface PaymentsServices {
   readonly priority: () => readonly string[]
   /** What the Integrations page reads and changes of the rules. */
   readonly ruleSettings: PaymentRulesSettings
+  /** How a site's own Ethereum transaction takes its nonce after the payments of its address: the one nonce ledger the executors share. */
+  readonly siteNonces: SiteNonces
   /** The file of Lightning swaps: why it cannot be read now, how many of its records are kept unread, and the copies of it that were set aside. */
   readonly swapsFile: SwapsFile
   /** Takes the next refund key index of the file of Lightning swaps, which rewrites the file. Only a test build has it, for its seam to have the real file written. */
@@ -239,6 +244,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
     rules: rules.rules,
     priority: registry.priority,
     ruleSettings,
+    siteNonces: createSiteNonces(nonces, { reads: (origin) => portsFor(origin).eth }),
     swapsFile: { blocked: boltzSwaps.blocked, kept: boltzSwaps.kept, aside: boltzSwaps.aside, canSetAside: boltzSwaps.canSetAside, setAside: boltzSwaps.setAside },
     ...(devSeamEnabled ? { takeRefundIndex: boltzSwaps.takeIndex } : {}),
     holds: nonces,
@@ -324,6 +330,7 @@ export const paymentsSubsystem: Subsystem = {
       boltzNetwork: boltzTestUrl() === undefined ? 'mainnet' : 'regtest'
     })
     const services = base
+    provideSiteNonces(services.siteNonces)
     const dev = devPaymentsSeam(services)
     if (dev?.rules !== undefined) providePaymentRules(dev.rules)
     // A test build also plans over the fake facilitators, so a payment sheet has routes to rank with no network.
@@ -351,6 +358,7 @@ export const paymentsSubsystem: Subsystem = {
       view: made.view,
       askAgain: made.askAgain,
       dismiss: made.dismiss,
+      letGo: made.letGo,
       setAside: made.setAside,
       stuckOf: (facilitatorId) => {
         const problem = made.problems().find((entry) => entry.facilitator === facilitatorId)
@@ -362,7 +370,7 @@ export const paymentsSubsystem: Subsystem = {
 
 /** The rules as the Integrations page reaches them: the services are read at each call, because the page starts before they do. */
 export const livePaymentRules: PaymentRulesSettings = {
-  unread: () => started?.ruleSettings.unread() ?? { whole: false, canSetAside: false, aside: [], kept: { ethereum: 0, 'bitcoin-onchain': 0, lightning: 0 } },
+  unread: () => started?.ruleSettings.unread() ?? { whole: false, canSetAside: false, copied: false, aside: [], kept: { ethereum: 0, 'bitcoin-onchain': 0, lightning: 0 } },
   rules: () => started?.ruleSettings.rules() ?? NO_RULES,
   shielding: () => started?.ruleSettings.shielding() ?? [],
   set: (paymentType, kind, rule, replacing) => started?.ruleSettings.set(paymentType, kind, rule, replacing) ?? 'not-saved',

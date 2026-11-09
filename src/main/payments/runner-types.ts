@@ -51,6 +51,8 @@ export interface PaymentRunner {
   view: () => PaymentsView
   askAgain: (id: string) => boolean
   dismiss: (id: string) => boolean
+  /** The person's word to stop waiting for a transaction a site sent from the address that held a payment back: the first press shows what it does, the second lets the hold go. */
+  letGo: (id: string) => boolean
   /** The person's choice to set aside the file of payments in progress (`payments-file`) or the file of Lightning swaps (`swaps-file`) that this version does not read. True when it was moved. */
   setAside: (id: string) => boolean
   problems: () => readonly Problem[]

@@ -2,8 +2,10 @@
 // `askQuestion`, the view the panel is drawn from, and the cleaning every
 // string passes through on the way. No `electron` import, so it is unit
 // tested without a window and survives an engine change.
+import { spellHidden, TORN_SPELLING } from '../../../standards/decoders/hidden-characters.js'
 import { readIntegrationMark } from '../../../trust/integration-mark.js'
 import { readLook } from '../../../trust/provider-look.js'
+import { providerLine } from '../../../trust/provider-name.js'
 import type { RiskLevel } from '../../consent/risk-scale.js'
 import { amountAllows, doublePressNote, type QuestionAmount, type QuestionBadge, type QuestionChoice, type QuestionOption } from './question-rows.js'
 
@@ -149,30 +151,55 @@ const MAX_ICON = 87_500
 const MAX_PAGE_MESSAGE = 1000
 const MAX_PAGE_LINES = 12
 
+/** Line ends unified, a tab drawn as a space and every character that draws as nothing or as a blank spelled as `\u{...}`; line breaks stay. */
+function strip (text: string): string {
+  return text.replace(/\r\n?/gu, '\n').split('\n').map((line) => spellHidden(line.replace(/\t/gu, ' '))).join('\n')
+}
+
 /** Bidirectional controls: they reorder what is drawn around them, so a page could make its text read as another's. */
-const BIDI = /[؜‎‏‪-‮⁦-⁩]/gu
+const BIDI = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu
 const CONTROLS = /\p{Cc}/gu
 
-/** Line ends unified, bidi marks and every control but newline and tab removed. */
-function strip (text: string): string {
+/** A page's own words: line ends unified, the bidirectional controls and every control but newline and tab removed, and nothing spelled, so the page's characters (an emoji's selector, a joiner) reach the person as it wrote them. */
+function pageWords (text: string): string {
   return text.replace(/\r\n?/gu, '\n').replace(BIDI, '').replace(CONTROLS, (char) => char === '\n' || char === '\t' ? char : '')
+}
+
+/**
+ * The text of a box the person edits and the page gets back (a page's `prompt()` default), not text they read to decide: the page's own words,
+ * so pressing OK hands the page its own characters and not their escapes. Cut to `max` characters on a whole character.
+ */
+export function cleanInput (text: string, max: number): string {
+  const kept = pageWords(text)
+  const chars = [...kept]
+  return chars.length <= max ? kept : chars.slice(0, max).join('')
 }
 
 function cut (text: string, max: number): string {
   const chars = [...text]
-  return chars.length <= max ? text : `${chars.slice(0, max - 3).join('')}...`
+  return chars.length <= max ? text : `${chars.slice(0, max - 3).join('').replace(TORN_SPELLING, '')}...`
 }
 
-/** Text a caller wrote: controls and bidi marks gone, length capped; line breaks stay. */
+/** Text a caller wrote: hidden characters spelled, length capped; line breaks stay. */
 export function cleanText (text: string, max: number): string {
   return cut(strip(text), max)
 }
 
-/** Text a page wrote: cleaned as `cleanText`, and also capped in lines, so a page cannot push the buttons off the panel. */
+/** Every break that starts a new line when a page's text is drawn: CR LF, CR, next line and the line and paragraph separators. */
+const LINE_ENDS = /\r\n?|[\u0085\u2028\u2029]/gu
+
+/**
+ * The text of a page's own `alert()`, `confirm()` or `prompt()`: the page's words (`pageWords`), capped in length and in lines so a page cannot push
+ * the buttons off the panel; every line end is read as a line feed first, so a separator the panel draws as a break counts as one. It is not a record
+ * of a decision, and a joiner or a selector is part of how ordinary words are written, so nothing is spelled here; the text the browser writes about
+ * a grant, an install, a link or a payment is spelled by `cleanText`.
+ */
 export function sanitizePageText (text: string, maxLength = MAX_PAGE_MESSAGE, maxLines = MAX_PAGE_LINES): string {
-  const lines = strip(text).split('\n')
+  const lines = pageWords(text.replace(LINE_ENDS, '\n')).split('\n')
   const kept = lines.length > maxLines ? [...lines.slice(0, maxLines - 1), '...'] : lines
-  return cut(kept.join('\n'), maxLength)
+  const joined = kept.join('\n')
+  const chars = [...joined]
+  return chars.length <= maxLength ? joined : `${chars.slice(0, maxLength - 3).join('')}...`
 }
 
 export const isPageKind = (kind: QuestionKind): boolean => kind.startsWith('page-')
@@ -241,14 +268,36 @@ function cleanOptions (options: readonly QuestionOption[]): readonly QuestionOpt
   return kept.map(({ marked: _marked, ...option }, index) => index === picked ? { ...option, selected: true } : option)
 }
 
+type Fields = Readonly<Record<string, unknown>>
+
+const isFields = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** A provider's name as the badge draws it: `providerLine`, cut within MAX_PROVIDER. */
+const badgeName = (name: string): string => providerLine(name, MAX_PROVIDER)
+
+/**
+ * An integration asker's mark with the name of its provider, and of the provider of its look, written as the badge draws them. The mark's own reader
+ * refuses a name that holds a character that draws as blank, and a refused mark leaves the person no level at all; spelled, the name is plain text,
+ * the level stays, and the look still names the same provider as the mark.
+ */
+function markWithDrawnNames (mark: unknown): unknown {
+  if (!isFields(mark)) return mark
+  const look = mark['look']
+  return {
+    ...mark,
+    ...(typeof mark['by'] === 'string' ? { by: badgeName(mark['by']) } : {}),
+    ...(isFields(look) && typeof look['by'] === 'string' ? { look: { ...look, by: badgeName(look['by']) } } : {})
+  }
+}
+
 /** A score badge main computed: a level from 1 to 4 or none (`Not rated`), the provider's name when one judged and how it draws its verdict, read again here. For an integration asker the mark stands for all three. Anything else is no badge. */
 function cleanBadge (badge: QuestionBadge): QuestionBadge | undefined {
   if (badge.integration !== undefined) {
-    const integration = readIntegrationMark(badge.integration)
+    const integration = readIntegrationMark(markWithDrawnNames(badge.integration))
     return integration === undefined ? undefined : { level: integration.level, ...(integration.by === undefined ? {} : { by: integration.by }), integration }
   }
   if (badge.level !== null && !LEVELS.includes(badge.level)) return undefined
-  const by = badge.by === undefined ? '' : cleanText(badge.by, MAX_PROVIDER).trim()
+  const by = badge.by === undefined ? '' : badgeName(badge.by)
   const look = badge.level === null ? undefined : readLook(badge.look)
   return { level: badge.level, ...(by === '' || badge.level === null ? {} : { by }), ...(look === undefined ? {} : { look }) }
 }
@@ -285,7 +334,7 @@ export function normaliseSpec (spec: QuestionSpec): QuestionSpec {
     ...(whenRisky.length === 0 ? {} : { doublePressWhenRisky: whenRisky }),
     ...(spec.doublePressNote === undefined || doublePress.length === 0 ? {} : { doublePressNote: cleanText(spec.doublePressNote, MAX_NOTE) }),
     focus: wanted === 'dialog' || inRange(wanted, buttons.length) ? wanted : 'dialog',
-    ...(spec.input === undefined ? {} : { input: { initial: cleanText(spec.input.initial, MAX_INPUT) } }),
+    ...(spec.input === undefined ? {} : { input: { initial: cleanInput(spec.input.initial, MAX_INPUT) } }),
     ...(spec.checkboxLabel === undefined ? {} : { checkboxLabel: cleanText(spec.checkboxLabel, MAX_LABEL) }),
     ...(spec.choices === undefined ? {} : { choices: cleanChoices(spec.choices) }),
     ...(spec.choicesNote === undefined ? {} : { choicesNote: cleanText(spec.choicesNote, MAX_MESSAGE) }),

@@ -1,13 +1,14 @@
 // The Integrations section is a body (../../integrations/main.ts) that draws its own heading and views. Its rows are not
 // listed on the page: each is a place of the body, so a search for 'nodes' or 'loading' finds it and opens it.
+import { watchAttention } from '../../integrations/attention.js'
 import { mountIntegrations, SUBTITLE } from '../../integrations/main.js'
 import { MODELS_BLURB } from '../../integrations/model-words.js'
-import { SIDEBAR, TYPES } from '../../integrations/registry.js'
+import { INDEX, TYPES } from '../../integrations/registry.js'
 import { restFor } from '../../integrations/router.js'
-import type { SidebarItem } from '../../integrations/types.js'
+import type { IndexItem } from '../../integrations/types.js'
 import type { Row, Section } from '../model.js'
 
-/** What the sidebar's lines that are not a type say of themselves. */
+/** What the index's rows that are not a type say of themselves. */
 const OTHER_WORDS: Readonly<Record<string, string>> = {
   loading: 'Load sites from, in this order: IPFS, Swarm, HTTPS and the other sources Orivon tries.',
   models: MODELS_BLURB,
@@ -37,7 +38,7 @@ const KEYWORDS: Readonly<Record<string, readonly string[]>> = {
   health: ['problems', 'failing', 'report', 'not working']
 }
 
-function rowOf (item: SidebarItem): Row {
+function rowOf (item: IndexItem): Row {
   const info = TYPES.find((each) => each.type === item.id)
   return {
     id: `integrations-${item.id}`,
@@ -62,7 +63,8 @@ export const integrations: Section = {
       rest: '',
       control: { type: 'info', text: () => '' }
     },
-    ...SIDEBAR.filter((item): item is SidebarItem => item !== 'separator').map(rowOf)
+    ...INDEX.filter((item): item is IndexItem => item !== 'separator').map(rowOf)
   ],
-  body: mountIntegrations
+  body: mountIntegrations,
+  watchAttention: (set, shown) => { watchAttention(set, shown) }
 }

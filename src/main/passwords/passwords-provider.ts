@@ -3,6 +3,7 @@
 // A call that names an Account goes to that Account alone; if that Account cannot answer, the call is denied, never
 // handed to another Account or another provider, so a typed password reaches only the vault it was saved for.
 import { fail } from '../../broker/errors.js'
+import { drawnLine } from '../../standards/decoders/hidden-characters.js'
 import type { AccountProvider } from '../../wallet/account.js'
 import { PASSWORDS_PROVIDER_ID } from '../integrations/builtins/passwords.js'
 import { servedBy } from '../standards/builtin-providers/environment.js'
@@ -38,14 +39,13 @@ export interface PasswordsProviderOptions {
 export const LIST_WAIT_MS = 4000
 const MAX_LISTED = 256
 const MAX_NAME = 120
-const UNSAFE = /[\p{Cc}\p{Cf}\u2028\u2029]/gu
 const DENIED = 'this call is not allowed'
 
 /** The handle the other calls name an Account by: the row of its provider and its own id, which two providers may share. */
 export const accountHandle = (ref: Pick<VaultAccountRef, 'entryId' | 'accountId'>): string => `${ref.entryId} ${ref.accountId}`
 
-/** A name the Account chose or the registry gave, as one line the person can read. */
-const readable = (name: string): string => name.replace(UNSAFE, '').trim().slice(0, MAX_NAME) || 'Saved passwords'
+/** A name the Account chose or the registry gave, as one line the person can read: a character that draws as nothing or as a blank is spelled `\u{...}`, and a name with no character at all is the plain one. */
+const readable = (name: string): string => drawnLine(name, MAX_NAME) || 'Saved passwords'
 
 export function createPasswordsProvider ({ env, accounts, installed }: PasswordsProviderOptions): CodeProvider {
   /** The answer of one Account, or undefined when it refused, failed or answered with something that is not the answer. */

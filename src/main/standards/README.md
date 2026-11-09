@@ -168,3 +168,9 @@ the provider worked on it (nothing answers, the asker left first) counts nothing
 what it was asked to. A call under way when the budget is crossed finishes: the router never counts ahead of the answer, so the
 overshoot is at most the calls in flight at that moment. The count is keyed by the module's code, so a profile of it cannot
 multiply the budget, and it is the broker's `use.budgets`, not a router field, that holds the budget and the day's count.
+
+**The sink of a load's lines is kept by the router, not on the `CallContext`.** [`standard-router.ts`](standard-router.ts) keeps it in a
+`WeakMap` keyed by the context of a call that the browser itself starts for a load (`callInternal` with no parent), and hands it to a
+provider as `ServedParties.progress`. A call that another call makes (`nested()` builds its context from scratch) has no entry, so an
+integration asked on behalf of another integration, or by a page's own `orivon.use`, is never given a way to write to the screen. The
+context is the shape every provider sees, and a field there would be a field of the contract.

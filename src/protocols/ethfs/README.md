@@ -24,6 +24,7 @@ Ethereum nodes the person chose. A File is a one-file site: `eth://0x<pointer>` 
 | [`protocol.ts`](protocol.ts), [`descriptor.ts`](descriptor.ts) | The protocol: the `eth` scheme, the address resolver and the one built-in source, the `ethfs` row of the load order |
 | [`address-resolver.ts`](address-resolver.ts) | `eth://0x<pointer>` as the one record that names the File; any other spelling is refused with the form to write |
 | [`gatherer.ts`](gatherer.ts) | `mount`: the nodes in the person's order, one block per node, `readEthfsFile` at that block, the file; a node that withholds passes the read on, one that lies is skipped, one that proves its answers ends it |
+| [`lines.ts`](lines.ts) | What a watched load says: the node asked, the chunks read of how many, then checked; `nodeNamed`, `NodeReading` and `servedLine` |
 | [`node-reader.ts`](node-reader.ts) | An Ethereum node (an EIP-1193 provider) as an `EthfsReader`, and the block tag every read of one file is pinned to |
 | [`stored.ts`](stored.ts) | What the stored text of a File is once read the way the web uploader writes it, and the media type of a file that has no name |
 
@@ -115,6 +116,16 @@ a contract's code has a part no address commits to: a node that proves its answe
 passes the read to the next. A File over a bound of the library ends the read whatever node reads it. An empty answer for
 the File's own address looks the same from a File that does not exist and from a node that holds no state, which is why only
 a proven node's counts.
+
+**A watched load says which node it asks and how far the chunks have come.** A mount handed a report says "Asking Helios for the file", then
+"Reading 12 chunks from Helios" (fraction 0), then "Helios: 1.2 KB, 3 of 12 chunks read" with the fraction done as each chunk arrives, and last
+"Helios: 5.4 KB, 12 of 12 chunks checked" once `readEthfsFile` has held every one against its pointer. A node that passes the read on is
+named once, in the line that asks the next ("Asking B for the file; A could not serve it"), and the next node's count starts from nothing.
+The document's read is handed a report of its own and says the same last count once, because the file was read when the site was mounted.
+The count follows [`PieceTally`](../resolution/piece-tally.ts)'s wording and pace. A node is named as its row is, by the name the person
+gave it; a name that is a web address is said by its host alone, and not at all when that host is a number or a local name, so no line names a
+path, a key or a private address. The counts come from the reads that go to the node, not from hooks in `readEthfsFile`: the Web3site that
+carries a bundle of that file would otherwise have to be made again for a change only the loading screen reads.
 
 **What the stored text is wrapped in is read from the text, because an address carries no filename.** A File named by
 `eth://0x<pointer>` has no `.gz` or `.html` to read it by, so [`stored.ts`](stored.ts) takes the text as the web uploader writes it

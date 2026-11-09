@@ -55,8 +55,12 @@ describe('the cases the provider checker also answers', () => {
 
 // The provider checker holds its copies of these files to the same hashes: the SHA-256 of each file's text with its import
 // lines left out. A change to a file here fails this test until the hash is changed in the cases file and the checker copies both.
+// The look-alike table is beside the name resolvers, which read it too; the rest is in this directory.
 describe('the files the provider checker copies', () => {
-  const sha = (file: string): string => createHash('sha256').update(readFileSync(join(__dirname, '..', file), 'utf8').split('\n').filter((line) => !line.startsWith('import ')).join('\n')).digest('hex')
+  const sha = (file: string): string => {
+    const folder = file.startsWith('confusables.') ? join(__dirname, '..', '..', 'protocols', 'resolution') : join(__dirname, '..')
+    return createHash('sha256').update(readFileSync(join(folder, file), 'utf8').split('\n').filter((line) => !line.startsWith('import ')).join('\n')).digest('hex')
+  }
 
   it('are the text the cases hold the hash of', () => {
     expect(Object.keys(cases.copies).sort()).toEqual(['confusables.LICENSE.txt', 'confusables.json', 'confusables.ts', 'mark-values.ts', 'reserved-words.ts'])

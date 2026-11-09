@@ -1,5 +1,6 @@
 // What the wallet popover is sent, and the words and numbers it is made of. Plain data: the popover draws it and decides
 // nothing. Pure: no Electron, no clock, no read.
+import { drawnLine } from '../../standards/decoders/hidden-characters.js'
 import type { WalletNetwork } from './balances.js'
 
 export type PopoverChain = 'ethereum' | 'bitcoin' | 'nostr'
@@ -63,8 +64,8 @@ export interface PaymentLegView {
   readonly text: string
 }
 
-/** What a button of one payment asks main to do: ask the signature again, take a finished payment off the list, or set aside a file this version does not read (two presses, counted by main). */
-export type PaymentAction = 'ask-again' | 'dismiss' | 'set-aside'
+/** What a button of one payment asks main to do: ask the signature again, take a finished payment off the list, stop waiting for a transaction a site sent from its address, or set aside a file this version does not read (two presses, counted by main). */
+export type PaymentAction = 'ask-again' | 'dismiss' | 'let-go' | 'set-aside'
 
 export interface PaymentItemView {
   /** The row id the panel names a payment by; main looks the payment up from it. */
@@ -141,11 +142,7 @@ export function shortAddress (address: string): string {
   return address.length <= 12 ? address : `${address.slice(0, 6)}..${address.slice(-4)}`
 }
 
-const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
-
-/** Text a provider or a site wrote, as the popover may show it: no control or bidirectional marks, one line, bounded. */
+/** Text a provider or a site wrote, as the popover may show it: one line, bounded, a character that draws as nothing or as a blank spelled `\u{...}`. */
 export function shown (text: string, max: number): string {
-  const clean = text.replace(UNSAFE, ' ').replace(/\s+/g, ' ').trim()
-  const chars = [...clean]
-  return chars.length <= max ? clean : `${chars.slice(0, max - 3).join('')}...`
+  return drawnLine(text, max)
 }

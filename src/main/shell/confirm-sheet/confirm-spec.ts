@@ -4,7 +4,7 @@
 // Three parts: the frame (who asks, the asker's Web3 Score, the operation's score, the risk) and the facts strip are
 // the shell's; only the body between them can be an integration's, and the sheet's own buttons answer. Everything
 // here is read from what main holds, never from the page that asked or the integration that will sign.
-import { LINE_BREAKS, SPELLING, TORN_SPELLING, spellHidden } from '../../../standards/decoders/hidden-characters.js'
+import { LINE_BREAKS, MARK_RUN, SPELLING, TORN_SPELLING, spellHidden } from '../../../standards/decoders/hidden-characters.js'
 import { readLook } from '../../../trust/provider-look.js'
 import type { ProviderLook } from '../../../trust/provider-look.js'
 import type { ScoreLevel } from '../../../trust/website-level.js'
@@ -26,8 +26,11 @@ export type ConfirmAsker =
 /** The score of the operation itself (the contract being called), or that none could be had in time. */
 export type OperationScore = 'not rated' | { readonly level: ScoreLevel, readonly provider?: string }
 
-/** One line of the facts strip. `payload` marks a value that came out of the signed bytes (a message, a field name, a Nostr preview). */
-export interface ConfirmRow { readonly label: string, readonly value: string, readonly payload?: boolean }
+/**
+ * One line of the facts strip. `payload` marks a value that came out of the signed bytes (a message, a field name, a Nostr preview). `shell` marks a line the
+ * browser's own code wrote about the request: it is drawn as the shell's whatever its label, which a line read from the request's words can never be.
+ */
+export interface ConfirmRow { readonly label: string, readonly value: string, readonly payload?: boolean, readonly shell?: true }
 
 /** A flag on the operation: `danger` is black on red with a stop icon, `caution` is amber. */
 export interface ConfirmChip { readonly kind: 'danger' | 'caution', readonly text: string }
@@ -156,8 +159,6 @@ export const SHELL_LABELS: ReadonlySet<string> = new Set(['Network', 'From', 'To
 const RISKS: readonly string[] = ['low', 'medium', 'high', 'severe']
 const LEVELS: readonly unknown[] = [1, 2, 3, 4]
 
-const MARK_RUN = /(\p{M}{3})\p{M}+/gu
-
 /**
  * One line of text a payload or a decoder wrote: line breaks become a space, every character that draws as nothing or as a blank
  * (control, format and bidirectional marks, the variation selectors, the Hangul fillers, the Braille blank) is spelled as `\u{...}` and never
@@ -194,9 +195,10 @@ function cleanOperationScore (score: OperationScore): OperationScore {
 }
 
 /**
- * The rows, cleaned. A row is drawn in the shell's style only when its label is one of `SHELL_LABELS`, it is the first
- * row with that label and the decoder did not flag it as the payload's; everything else is drawn in the style a
- * shell row never has, so a field name that spells 'To' or 'Fee' cannot pass for the shell's own line.
+ * The rows, cleaned. A row is drawn in the shell's style only when the browser's code marked it `shell`, or its label is one
+ * of `SHELL_LABELS`, it is the first row with that label and the decoder did not flag it as the payload's; everything else
+ * is drawn in the style a shell row never has, so a field name that spells 'To' or 'Fee' cannot pass for the shell's own line.
+ * A row flagged as the payload's stays the payload's under a `shell` mark.
  */
 function cleanRows (rows: readonly ConfirmRow[]): readonly ConfirmRow[] {
   const taken = new Set<string>()
@@ -206,7 +208,7 @@ function cleanRows (rows: readonly ConfirmRow[]): readonly ConfirmRow[] {
     const label = cleanLine(row.label, MAX_LABEL)
     const value = cleanLine(row.value, MAX_ROW_VALUE)
     if (label === '' && value === '') continue
-    const shell = SHELL_LABELS.has(label) && !taken.has(label) && row.payload !== true
+    const shell = row.payload !== true && (row.shell === true || (SHELL_LABELS.has(label) && !taken.has(label)))
     if (SHELL_LABELS.has(label)) taken.add(label)
     kept.push({ label, value, ...(shell ? {} : { payload: true }) })
   }

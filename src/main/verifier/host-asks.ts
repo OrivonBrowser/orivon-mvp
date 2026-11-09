@@ -78,7 +78,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     reaches: (providerId) => integrations().some((row) => row.principal === providerId && entryUses(row).length > 0),
     send: (resolvers) => { send({ type: 'name-resolvers', resolvers }) }
   })
-  const calls = createCodeCallAnswerer({ router: () => standards()?.router, providerOf: ethereumNodes.providerOf, resolverOf: nameResolvers.routeOf, reply: send })
+  const calls = createCodeCallAnswerer({ router: () => standards()?.router, providerOf: ethereumNodes.providerOf, resolverOf: nameResolvers.routeOf, reply: send, line: send })
   let generation = 0
   const gathers = createGatherAnswerer({
     call: async (principal, code, fn, args, options) => {
@@ -98,7 +98,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
       codeCancel: (id) => { calls.cancel(id) },
       gatherCall: (message) => {
         const asked = generation
-        gathers.answer(message, asked).then((answer) => {
+        gathers.answer(message, asked, (line) => { if (asked === generation) reply(line) }).then((answer) => {
           if (asked !== generation) return
           reply(answer.ok ? { type: 'gather-reply', id: message.id, ok: true, value: answer.value } : { type: 'gather-reply', id: message.id, ok: false, code: answer.code })
         }).catch((error: unknown) => { console.error('[verifier] could not answer a source call:', error) })

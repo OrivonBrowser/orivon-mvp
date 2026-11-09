@@ -1,7 +1,7 @@
-// What the page works out from the registry's rows, with no DOM: the counts in the sidebar, the groups of a type, where
+// What the page works out from the registry's rows, with no DOM: the counts in the index, the groups of a type, where
 // a dropped or nudged row lands, and the words said for it. Everything the views decide that a test can pin is here.
 import { recordTypeName } from '../../../protocols/resolution/record-type-words.js'
-import type { IntegrationGroup, IntegrationRow, IntegrationType, RowHealth, Snapshot } from './types.js'
+import type { IntegrationGroup, IntegrationRow, IntegrationType, RowHealth, ServingRow, Snapshot } from './types.js'
 
 /** A row, told apart from the others of its integration by its key. */
 export const rowKey = (row: Pick<IntegrationRow, 'id' | 'key'>): string => `${row.id}\n${row.key}`
@@ -67,6 +67,52 @@ export function loadSources (snapshot: Snapshot): LoadSource[] {
   return [...snapshot.rows, ...places]
 }
 
+/** The rows each group has listed as serving it, by `groupKeyOf`, in the order drawn. */
+export type ServedLists = ReadonlyMap<string, readonly ServingRow[]>
+
+export const groupKeyOf = (group: Pick<IntegrationGroup, 'type' | 'key'>): string => `${group.type}\n${group.key}`
+
+/**
+ * `snapshot` with each group still listing a row it listed in `listed` that is switched off now: main lists only the rows that
+ * serve, so a served copy switched off would leave its group under the person's hand. It stays, in its place among the others, drawn
+ * as an off row, until the page is drawn from scratch with no `listed`. A row the registry no longer holds, or that is not off, is
+ * dropped. Gives back the lists to pass the next time.
+ */
+export function keepServed (snapshot: Snapshot, listed: ServedLists): { readonly snapshot: Snapshot, readonly listed: ServedLists } {
+  const held = new Map(snapshot.rows.map((row) => [rowKey(row), row]))
+  const orderOf = (served: ServingRow): number => held.get(rowKey(served))?.order ?? Number.MAX_SAFE_INTEGER
+  const next = new Map<string, readonly ServingRow[]>()
+  const groups = snapshot.groups.map((group) => {
+    const key = groupKeyOf(group)
+    const before = listed.get(key) ?? []
+    const serving = new Set(group.servedBy.map(rowKey))
+    const stays = before.filter((served) => !serving.has(rowKey(served)) && held.get(rowKey(served))?.state === 'off')
+    const servedBy = stays.length === 0 ? group.servedBy : mergeStays(group.servedBy, stays, orderOf, before.map(rowKey))
+    next.set(key, servedBy)
+    return servedBy === group.servedBy ? group : { ...group, servedBy }
+  })
+  return { snapshot: { ...snapshot, groups }, listed: next }
+}
+
+/**
+ * `stays` placed among `serving` by the person's order. The rows that serve keep main's order among themselves; an off row sits
+ * where its order puts it, and ahead of a row of an equal order that it was listed before (`before`, the keys as last listed): the
+ * order counts within a key, so the rows of two keys often tie.
+ */
+function mergeStays (serving: readonly ServingRow[], stays: readonly ServingRow[], orderOf: (served: ServingRow) => number, before: readonly string[]): ServingRow[] {
+  const wasAt = (served: ServingRow): number => {
+    const at = before.indexOf(rowKey(served))
+    return at === -1 ? Number.MAX_SAFE_INTEGER : at
+  }
+  const goesBefore = (stay: ServingRow, served: ServingRow): boolean => (orderOf(stay) - orderOf(served) || wasAt(stay) - wasAt(served)) < 0
+  const merged = [...serving]
+  for (const stay of [...stays].sort((a, b) => orderOf(a) - orderOf(b) || wasAt(a) - wasAt(b))) {
+    const at = merged.findIndex((served) => goesBefore(stay, served))
+    merged.splice(at === -1 ? merged.length : at, 0, stay)
+  }
+  return merged
+}
+
 /** The rows of one group, in the person's order. */
 export function rowsOf (snapshot: Snapshot, group: Pick<IntegrationGroup, 'type' | 'key'>): IntegrationRow[] {
   return snapshot.rows.filter((row) => row.type === group.type && row.key === group.key).sort((a, b) => a.order - b.order)
@@ -86,12 +132,22 @@ export function dropIndex (rows: readonly IntegrationRow[], id: string, index: n
   return from !== -1 && index > from ? index - 1 : index
 }
 
-/** The place a row nudged by `delta` lands, or null at the end of the list or for a row that is not in it. */
-export function nudgedIndex (rows: readonly IntegrationRow[], id: string, delta: -1 | 1): number | null {
+/** The first place a row may take in `group`: 1 while the row the group keeps first heads `rows`, else 0. */
+export function firstPlace (group: Pick<IntegrationGroup, 'pinnedFirst'>, rows: readonly IntegrationRow[]): number {
+  return group.pinnedFirst !== undefined && rows[0]?.id === group.pinnedFirst ? 1 : 0
+}
+
+/** The place a row nudged by `delta` lands, or null at the end of the list, above the first place `firstPlace` gives, or for a row that is not in it. */
+export function nudgedIndex (rows: readonly IntegrationRow[], id: string, delta: -1 | 1, first = 0): number | null {
   const from = rows.findIndex((row) => row.id === id)
   if (from === -1) return null
   const to = from + delta
-  return to < 0 || to >= rows.length ? null : to
+  return to < first || to >= rows.length ? null : to
+}
+
+/** What a screen reader hears when a row is asked to go above the row its group keeps first. */
+export function staysBelowWords (name: string, firstName: string): string {
+  return `${name} stays below ${firstName}, which is asked first`
 }
 
 /** What a screen reader hears after a move: 'MINE moved to 2 of 5'. */
@@ -184,7 +240,7 @@ export function problemRows (snapshot: Snapshot): IntegrationRow[] {
   return [...first.values()].sort((a, b) => rank(a) - rank(b))
 }
 
-/** Whether any integration needs the person, a list it could not use is set aside, or records this version cannot read hold a site's integrations: the sidebar's Health item shows the amber dot. */
+/** Whether any integration needs the person, a list it could not use is set aside, or records this version cannot read hold a site's integrations: Settings' line for Integrations and the index's Health row show the amber dot. */
 export const needsAttention = (snapshot: Snapshot): boolean => snapshot.blocked !== undefined || problemRows(snapshot).length > 0 || (snapshot.kept?.length ?? 0) > 0 || snapshot.keptNoSite !== undefined
 
 /** What main says after a set-aside beyond the copy: how the release of what the site left behind ended, and whether everything the records held was taken back. */

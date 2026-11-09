@@ -21,9 +21,9 @@ export function isOrivonAddress (url: string): boolean {
   return scheme === INTERNAL_SCHEME || BUILTIN_ADDRESSES.servesScheme(scheme)
 }
 
-/** Whether a failed load may be Orivon's: a code the sheet has no words for, a tunnel that did not carry the page, or an address Orivon resolves itself. A load refused for being an onion address is the person's tunnel setting, which the sheet explains. */
-export function mayBeOrivonsFailure (failure: { readonly code: number, readonly url: string, readonly onion: boolean }): boolean {
-  if (failure.onion) return false
+/** Whether a failed load may be Orivon's: a code the sheet has no words for, a tunnel that did not carry the page, or an address Orivon resolves itself. A load refused for being an onion address is the person's tunnel setting, which the sheet explains; one held for a namespace that opens after a restart is a wait the sheet explains. */
+export function mayBeOrivonsFailure (failure: { readonly code: number, readonly url: string, readonly onion: boolean, readonly held?: string | undefined }): boolean {
+  if (failure.onion || failure.held !== undefined) return false
   return !isWorded(failure.code) || isTunnelRefusal(failure.code) || isOrivonAddress(failure.url)
 }
 

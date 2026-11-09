@@ -14,14 +14,17 @@ interface Provided { code: string, names: readonly string[], dispatch: HostDispa
 
 type Writable<T> = { -readonly [K in keyof T]: T[K] }
 
-function fakeBridge (): Writable<HostBridge> & { provided: Provided[], used: unknown[][], called: unknown[][] } {
+function fakeBridge (): Writable<HostBridge> & { provided: Provided[], used: unknown[][], called: unknown[][], lines: unknown[][] } {
   const provided: Provided[] = []
   const used: unknown[][] = []
   const called: unknown[][] = []
+  const lines: unknown[][] = []
   return {
     provided,
     used,
     called,
+    lines,
+    progress: (id, detail, fraction) => { lines.push([id, detail, fraction]) },
     provide: (code, names, dispatch, abort, pull) => { provided.push({ code, names, dispatch, abort, pull }) },
     use: async (codes, groups) => { used.push([codes, groups]); return await Promise.resolve(codes.map((code) => code === CODE ? { code, functions: ['chainId', 'getBalance'] } : null)) },
     callCode: async (code, fn, args, serving) => { called.push([code, fn, args, serving]); return await Promise.resolve(42) },
@@ -132,6 +135,29 @@ describe('a call dispatched to a provided function', () => {
   it('hands a progress that returns nothing and never throws, whatever it is given', async () => {
     const { run } = provideOne({ getBalance: (context: { progress: (...args: unknown[]) => unknown }) => [context.progress('asking a node', 0.5), context.progress(), context.progress(7, 'x'), context.progress('x'.repeat(500))] })
     await expect(run('getBalance')).resolves.toEqual({ ok: true, value: [undefined, undefined, undefined, undefined] })
+  })
+
+  it('carries a line to the bridge with the id of the call it is made in, as text and a number alone, and cut before it crosses', async () => {
+    const { bridge, run } = provideOne({
+      getBalance: (context: { progress: (...args: unknown[]) => unknown }) => {
+        context.progress('asking a node', 0.5)
+        context.progress('no fraction')
+        context.progress('odd fraction', '0.5')
+        context.progress({ toString: () => 'object' }, 0.2)
+        context.progress(undefined)
+        context.progress('y'.repeat(100_000))
+      }
+    })
+    await run('getBalance')
+    expect(bridge.lines).toEqual([[7, 'asking a node', 0.5], [7, 'no fraction', undefined], [7, 'odd fraction', undefined], [7, 'y'.repeat(1024), undefined]])
+  })
+
+  it('lets a bridge that throws, or one that returns something, change nothing the integration sees', async () => {
+    const bridge = fakeBridge()
+    bridge.progress = () => { throw new Error('the channel broke') }
+    stand(bridge).api.provide(CODE, { getBalance: (context: { progress: (...args: unknown[]) => unknown }) => context.progress('a line') })
+    const entry = bridge.provided[0] as Provided
+    await expect(entry.dispatch(7, 'getBalance', 1, 5000, [])).resolves.toEqual({ ok: true, value: undefined })
   })
 
   it('answers the code of an error it threw, read here before the bridge can drop it, whether it threw or rejected', async () => {

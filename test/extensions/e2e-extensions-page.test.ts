@@ -105,7 +105,7 @@ it('lists installed extensions with their updater sentence, toggles one off, rem
     expect(await page.title()).toBe('Integrations')
     expect(page.url()).toBe('orivon://settings/integrations/type/extension')
     expect(await page.evaluate(() => (window as unknown as { orivonInternal: { page: string } }).orivonInternal.page)).toBe('settings')
-    expect(await page.locator('.nav-sub[aria-current="page"]').textContent()).toContain('Extensions')
+    expect(await page.locator('.nav-item.current .nav-label').textContent()).toBe('Integrations')
 
     // Both fixtures are listed with their name and version; Details opens a
     // view of its own with the updater sentence, and the back link returns.
@@ -119,7 +119,7 @@ it('lists installed extensions with their updater sentence, toggles one off, rem
       await page.waitForSelector('.d-head h2')
       expect(await page.locator('.d-head h2').textContent()).toBe(entry.name)
       expect(page.url()).toContain(`/type/extension/details?id=${entry.id}`)
-      expect(await page.locator('.nav-sub[aria-current="page"]').textContent()).toContain('Extensions')
+      expect(await page.locator('.nav-item.current .nav-label').textContent()).toBe('Integrations')
       expect(await page.locator('.card > h3').first().textContent()).toBe('About')
       const showsUpdater = await waitFor(async () =>
         (await page.locator('.ext-details').textContent() ?? '').includes(`Reload it from ${sourceFolder} to pick up changes.`))

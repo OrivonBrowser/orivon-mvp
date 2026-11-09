@@ -104,41 +104,83 @@ export async function pressRowMenu (row: Locator): Promise<void> {
   await row.locator('.btn.icon').click()
 }
 
+/** What stands on the page once the section has drawn its first view: the index's lists, or the link back that every other place has. */
+const DRAWN = '.integrations-body .index-list, .integrations-body .back-link'
+
 /** Draws the page again, as a new document, once it is open. */
 export async function redraw (page: Page): Promise<void> {
   await page.reload()
-  await page.waitForSelector('.nav-sub')
+  await page.waitForSelector(DRAWN)
 }
 
-/** How many integrations of `type` the browser holds, one for each id: what the sidebar counts. */
+/** The row of the index that opens `label`. */
+export const indexRow = (page: Page, label: string): Locator => page.locator('a.index-row', { has: page.locator('.index-label', { hasText: new RegExp(`^${label}$`) }) })
+
+/** The link above a place's title that goes back to the index. */
+export const backLink = (page: Page): Locator => page.locator('.integrations-body .back-link')
+
+/** A press: `quietly` sends the click to the element without moving the pointer there, so no row stands lit under it in a picture taken after. */
+const press = async (target: Locator, quietly: boolean): Promise<void> => {
+  if (quietly) await target.dispatchEvent('click')
+  else await target.click()
+}
+
+/** From the index, opens the place `label` by its row and waits until the place has drawn. */
+export async function openFromIndex (page: Page, label: string, quietly = false): Promise<void> {
+  await press(indexRow(page, label), quietly)
+  await backLink(page).waitFor()
+}
+
+/** Opens the place `label` from wherever the page is, as a person does: back to the index by the link over a place's title, then its row. */
+export async function openPlace (page: Page, label: string, quietly = false): Promise<void> {
+  if (await backLink(page).count() > 0) {
+    await press(backLink(page), quietly)
+    await page.waitForSelector('.integrations-body .index-list')
+  }
+  await openFromIndex(page, label, quietly)
+}
+
+/** The count the index shows beside `label`, read from the index: the page goes back to it by the link when it is on a place. */
+export async function indexCount (page: Page, label: string): Promise<string | null> {
+  if (await backLink(page).count() > 0) {
+    await backLink(page).click()
+    await page.waitForSelector('.integrations-body .index-list')
+  }
+  return await indexRow(page, label).locator('.index-count').textContent()
+}
+
+/** How many amber dots Settings' line for Integrations carries: one while something in the section needs the person. */
+export const sidebarDots = async (page: Page): Promise<number> => await page.locator('.nav-item.current .dot.warn').count()
+
+/** How many integrations of `type` the browser holds, one for each id: what the index counts. */
 export async function countHeld (app: ElectronApplication, type: string): Promise<number> {
   return await app.evaluate((_, wanted) => new Set((globalThis as unknown as { __orivonDevIntegrations: { entries: () => Array<{ id: string, type: string }> } }).__orivonDevIntegrations
     .entries().filter((entry) => entry.type === wanted).map((entry) => entry.id)).size, type)
 }
 
 /**
- * Scrolls Settings' sidebar list, and nothing else, so that the first element of it matching `selector` stands at its top
- * (`.nav-item.current` is the Integrations section's own line, `.nav-sub` the first type nested under it). `scrollIntoView`
+ * Scrolls Settings' sidebar list, and nothing else, by the distance of the current line (the Integrations section's own) from the
+ * top of the list. Only a few lines follow it, so the list stops at its end with the line near the top, not at it. `scrollIntoView`
  * would also move the sidebar's clipped frame and leave a blank band at the foot of the page.
  */
-export async function scrollSidebarTo (page: Page, selector: '.nav-item.current' | '.nav-sub'): Promise<void> {
-  await page.locator('.nav-scroll').evaluate((list, wanted) => {
-    const line = list.querySelector(wanted)
+export async function scrollSidebarTo (page: Page): Promise<void> {
+  await page.locator('.nav-scroll').evaluate((list) => {
+    const line = list.querySelector('.nav-item.current')
     if (line !== null) list.scrollTop += line.getBoundingClientRect().top - list.getBoundingClientRect().top
-  }, selector)
+  })
 }
 
 /** The window that shows Settings, if one is open. */
 export const settingsPage = (app: ElectronApplication): Page | undefined => app.windows().find((window) => !window.isClosed() && window.url().startsWith('orivon://settings'))
 
-/** Opens the Integrations section of Settings at `path` (`/`, `/type/network-node`, `/entry/<id>`, ...) from the chrome and returns the page, drawn. */
+/** Opens the Integrations section of Settings at `path` (`/` is the index, then `/type/network-node`, `/entry/<id>`, ...) from the chrome and returns the page, drawn. */
 export async function openIntegrations (app: ElectronApplication, chrome: Page, path = '/'): Promise<Page> {
   const at = `/integrations${path === '/' ? '' : path}`
   await chrome.evaluate((where) => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', where) }, at)
   expect(await waitFor(() => settingsPage(app)?.url().startsWith('orivon://settings/integrations') === true)).toBe(true)
   const page = settingsPage(app) as Page
   await page.waitForLoadState('load')
-  await page.waitForSelector('.nav-sub')
+  await page.waitForSelector(DRAWN)
   return page
 }
 

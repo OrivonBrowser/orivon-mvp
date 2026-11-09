@@ -46,7 +46,7 @@ optionally one block list and one set of marks.
 | Field | Required | Meaning |
 |---|---|---|
 | `standard` | yes | Exactly `orivon-web3-score/1` |
-| `name` | yes | 1 to 80 characters. Shown beside every level this provider judges. A client shows the name with "(as it names itself)" after it when the name holds Orivon's, or reads as the name of another provider the person has on (case, spacing, accents and letters that look alike make no second name), so a provider cannot be credited as the browser or as another provider |
+| `name` | yes | 1 to 80 characters. Shown beside every level this provider judges. A client shows the name with "(as it names itself)" after it when the name holds Orivon's, reads as the name of another provider the person has on, or holds the whole name of one of four letters or more ("Attila Official") (case, spacing, accents, letters that look alike and a trademark sign or a superscript digit make no second name), so a provider cannot be credited as the browser or as another provider. The name before the qualifier is written as it is drawn (a character that draws as nothing or as a blank is spelled as `\u{...}`, a run of white space is one space, a run of combining marks keeps three) and cut with `...` so that the whole, qualifier included, is at most 60 characters, which the badge of the question and of the confirmation sheet and the operation line of the sheet show whole. A sheet or panel too narrow for the whole line wraps the name before the qualifier and draws the qualifier unbroken. Four places cut a qualified name shorter: the site info header and the red warning line under it (16 characters), and the shield's tooltip and the warning fact of the question (40). Each spells a hidden character before it counts, cuts only the name before the qualifier, and keeps the qualifier whole, as "(self-named)" in the 16 |
 | `bucketHexChars` | yes | 1 or 2: how many hex characters name a bucket (16 or 256 buckets). A client refuses any other value, for the reason section What the provider learns gives |
 | `about` | no | An address where a person reads who runs the provider and how it judges |
 
@@ -538,8 +538,9 @@ What follows bounds this build of Orivon, not the standard.
   for `of`, an address as `websiteScore` reads it or an identifier of a type [Identifiers](#identifiers) lists for a `website`: the
   graded mark the level gives, in the provider's own look of it once the client reads its `marks.json`, and the mark the
   evaluation names beside it. Web? is drawn when no provider judged the subject, and for a page without the grant, which
-  asks nobody. The page can read what was drawn in one shape, `graded`, `level`, `provider`, `providerMarks`
-  (`capability-api.md`), whatever the provider's marks look like. Nothing in a provider's files changes for this.
+  asks nobody. The page can read what was drawn in one shape, `graded`, `level`, `provider`, `providerMarks`, and
+  `warned` on a graded verdict whose element draws the red "!" for a warning any provider gave, never on Web? (`capability-api.md`),
+  whatever the provider's marks look like. Nothing in a provider's files changes for this.
 - **Each integration is asked about by itself.** The providers that are on are asked for the `integration` bucket of every
   integration the browser lists, built-in or installed, under the identifier [Integration identifiers](#integration-identifiers)
   gives it. The verdict shown is the first provider's in the person's order that judged it, named, with that provider's mark

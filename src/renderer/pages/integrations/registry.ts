@@ -1,4 +1,4 @@
-// The one place a feature plugs into the Integrations page: a line in the sidebar, a view for a type that needs more
+// The one place a feature plugs into the Integrations page: a row in the index, a view for a type that needs more
 // than the generic list, a section on an integration's page, a view for the places that are not a type's list. Add a
 // line to the list that fits, in order; no other file changes.
 import { AGENT_BLURB } from './agent-words.js'
@@ -7,9 +7,10 @@ import { atSignIcon, badgeCheckIcon, bookUserIcon, coinsIcon, cpuIcon, creditCar
 import { LIBRARIES_BLURB } from './library-words.js'
 import { countOf, needsAttention } from './model.js'
 import type { Place } from './router.js'
-import type { EntrySection, IntegrationType, PageView, SidebarItem, TypeInfo, TypeView } from './types.js'
+import type { EntrySection, IntegrationType, PageView, IndexItem, TypeInfo, TypeView } from './types.js'
 import { entryView } from './views/entry.js'
 import { healthView } from './views/health.js'
+import { indexView } from './views/index-view.js'
 import { loadingView } from './views/loading.js'
 import { modelsView } from './views/models.js'
 import { aboutSection } from './views/sections/about.js'
@@ -35,9 +36,9 @@ import { typeListView } from './views/type-list.js'
 import { extensionsView } from './types/extensions/view.js'
 import { paymentsView } from './views/payments.js'
 
-export type { EntrySection, PageContext, PageView, SidebarItem, TypeInfo, TypeView } from './types.js'
+export type { EntrySection, PageContext, PageView, IndexItem, TypeInfo, TypeView } from './types.js'
 
-/** The types the page lists, in the sidebar's order. A type left out is hidden: its rows are not drawn and its address shows the first type. */
+/** The types the page lists, in the index's order. A type left out is hidden: its rows are not drawn and its address shows the index. */
 export const TYPES: readonly TypeInfo[] = [
   { type: 'network-node', label: 'Network nodes', blurb: 'Network nodes reach blockchains and storage networks for your sites. The first one that answers is used.' },
   { type: 'name-resolution', label: 'Name resolution', blurb: 'Name resolvers turn names such as vitalik.eth into the records that say where a site is. The first one that answers is used.' },
@@ -57,13 +58,13 @@ export const TYPES: readonly TypeInfo[] = [
   { type: 'library', label: 'Libraries', blurb: LIBRARIES_BLURB }
 ]
 
-const typeLine = (type: IntegrationType, icon: SidebarItem['icon']): SidebarItem => {
+const typeLine = (type: IntegrationType, icon: IndexItem['icon']): IndexItem => {
   const info = TYPES.find((each) => each.type === type) as TypeInfo
   return { id: type, label: info.label, place: { view: 'type', type }, icon, count: (snapshot) => countOf(snapshot, type) }
 }
 
-/** One per line, top to bottom; 'separator' draws a hairline. */
-export const SIDEBAR: ReadonlyArray<SidebarItem | 'separator'> = [
+/** One per row of the index, top to bottom; 'separator' ends a group. */
+export const INDEX: ReadonlyArray<IndexItem | 'separator'> = [
   typeLine('network-node', networkTreeIcon),
   typeLine('name-resolution', atSignIcon),
   { id: 'loading', label: 'Loading', place: { view: 'loading' }, icon: listOrderedIcon },
@@ -122,6 +123,7 @@ type OtherView = Exclude<Place['view'], 'type'>
 
 /** The views that are not a type's list. */
 export const PAGE_VIEWS: Readonly<Record<OtherView, PageView>> = {
+  index: indexView(INDEX),
   entry: entryView(sortedSections),
   health: healthView,
   loading: loadingView,
@@ -129,8 +131,8 @@ export const PAGE_VIEWS: Readonly<Record<OtherView, PageView>> = {
 }
 
 /** What a type is called and says, or undefined for one the page hides. */
-export function infoFor (type: IntegrationType | null): TypeInfo | undefined {
-  return type === null ? TYPES[0] : TYPES.find((each) => each.type === type)
+export function infoFor (type: IntegrationType): TypeInfo | undefined {
+  return TYPES.find((each) => each.type === type)
 }
 
 export function viewFor (type: IntegrationType): TypeView {

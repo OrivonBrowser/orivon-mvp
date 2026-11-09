@@ -14,7 +14,7 @@ import { readThorchainRouterCall } from './decoders/thorchain-router.js'
 import { readUniversalRouterCall } from './decoders/universal-router.js'
 import { clip, factsLine, MAX_SIGN_IN_LINE, shortAddress } from './eth-facts.js'
 import type { EthReading, FactRow } from './eth-facts.js'
-import { chainName, nativeAmount } from './eth-known.js'
+import { chainName, nativeAmount, nativeFee } from './eth-known.js'
 import { parseSignIn, signInReading } from './eth-siwe.js'
 import { typedDataReading } from './eth-typed-facts.js'
 
@@ -36,7 +36,7 @@ function chainNumber (chainId: bigint): { chainId: number } | Record<string, nev
   return chainId <= BigInt(Number.MAX_SAFE_INTEGER) ? { chainId: Number(chainId) } : {}
 }
 
-const feeRow = (tx: EthTransaction): FactRow => ({ label: 'Fee', value: `up to ${nativeAmount(tx.chainId, tx.gasLimit * tx.maxFeePerGas)}` })
+const feeRow = (tx: EthTransaction): FactRow => ({ label: 'Fee', value: `up to ${nativeFee(tx.chainId, tx.gasLimit * tx.maxFeePerGas)}` })
 
 function transactionRows (tx: EthTransaction, to: string | null): FactRow[] {
   const rows: FactRow[] = [{ label: 'Network', value: chainName(tx.chainId) }]

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LOAD_ORDER_PLACE, ROW_WORDS } from '../../protocols/resolution/load-order.js'
 import type { LoadedFrom } from '../../main/verifier/name-evidence.js'
 import type { SiteLoading } from '../../main/browsing/site-loading.js'
-import { choiceNote, failedLines, FAILED_SHOWN, hasSecondSource, introText, loadFromRadios, ORDER_RADIO } from '../site-info/loading-model.js'
+import { choiceNote, failedLines, FAILED_SHOWN, hasSecondSource, introText, loadFromRadios, nameWithoutScheme, ORDER_RADIO } from '../site-info/loading-model.js'
 
 // The words and the radios of the Load from page; the DOM is covered by test/sites/e2e-site-info-load-from.test.ts.
 
@@ -22,6 +22,7 @@ const loading = (overrides: Partial<SiteLoading> = {}): SiteLoading => ({
 describe('the Load from page words', () => {
   it('points to the load order table by the place the table is in, never by a name written here', () => {
     expect(ORDER_RADIO).toBe(`Your order in ${LOAD_ORDER_PLACE.short}`)
+    for (const heading of ['https://pick.eth', 'ipfs://pick.eth', 'bzz://pick.eth', 'pick.eth']) expect(nameWithoutScheme(heading)).toBe('pick.eth')
     expect(introText('pick.eth')).toBe(`Where Orivon loads pick.eth from. Only this site changes; the order for every site is in ${LOAD_ORDER_PLACE.short}.`)
   })
 
