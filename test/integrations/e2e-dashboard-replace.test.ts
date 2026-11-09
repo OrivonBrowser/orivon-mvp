@@ -16,7 +16,7 @@ import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } f
 import { delay, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, evaluateInShowing, runPhase } from '../support/e2e-helpers.js'
 import { runCommand } from '../support/auth-support.js'
-import { openIntegrations } from '../support/integrations-page-support.js'
+import { announceRegistryChange, openIntegrations } from '../support/integrations-page-support.js'
 import { launchShell } from '../support/qa-helpers.js'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
@@ -130,7 +130,14 @@ it('[app:dashboard-integration-gets-no-newtab-bridge] [app:integration-list-0-1-
       check('Orivon\'s own is the one in use', await radios.first().isChecked())
       const row = page.locator('.dashboard-choice-row', { hasText: 'Fixture dashboard' })
       await row.locator('input').check()
-      await page.locator('[data-focus="dashboard:use"]').click()
+      // The registry can change while the person chooses (a score answers, a health read ends): main announces it and the page draws again, so the pick and Use come through that draw.
+      const drawnBefore = await row.locator('input').elementHandle()
+      await announceRegistryChange(app)
+      expect(await waitFor(() => drawnBefore!.evaluate((node) => !node.isConnected), 20_000)).toBe(true)
+      const useButton = page.locator('[data-focus="dashboard:use"]')
+      const afterDraw = { picked: await row.locator('input').isChecked(), useEnabled: await useButton.isEnabled() }
+      check(`a draw main announced keeps the row picked and Use on (${JSON.stringify(afterDraw)})`, afterDraw.picked && afterDraw.useEnabled)
+      await useButton.click()
       const asked = await waitQuestion(app)
       await asked.waitForSelector('.q:not(.arming)')
       const question = await readQuestion(asked)
