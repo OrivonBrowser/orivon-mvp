@@ -168,7 +168,9 @@ describe('the signatures of one swap, or of one leg of an installed facilitator'
     }
     const leg = await r.confirm({ from: ethereumAsset('mainnet', 'DAI'), to: ethereumAsset('mainnet', 'USDC'), amount: 1_500_000_000n }, PAYEE)
     r.eth.world.token = leg.leg.input
-    await r.executor({ nonces }).start(leg, r.signal)
+    // The swap holds its address once signed, and the payment that asked meanwhile waits for that hold too: the chain shows the swap in a block.
+    const state = await r.executor({ nonces }).start(leg, r.signal)
+    nonces.unhold(KEY, state.nonce as number)
     await nonces.exclusive(KEY, async () => undefined)
     expect(events.filter((event) => event === 'sign').length).toBeGreaterThan(1)
     expect(events[events.length - 1]).toBe('other')
@@ -189,7 +191,8 @@ describe('the signatures of one swap, or of one leg of an installed facilitator'
       }
       return await base(transaction, payer, signal)
     }
-    await r.executor({ nonces }).start(await r.confirm(PAYEE), r.signal)
+    const state = await r.executor({ nonces }).start(await r.confirm(PAYEE), r.signal)
+    nonces.unhold(KEY, state.nonce as number)
     await nonces.exclusive(KEY, async () => undefined)
     expect(events.filter((event) => event === 'sign').length).toBeGreaterThan(1)
     expect(events[events.length - 1]).toBe('other')
@@ -236,6 +239,8 @@ describe('a leg the runner ends without a step of its own', () => {
   it.each(signed)('gives the nonce of %s back when nothing of it reached the network, and only that one', async (_name, make) => {
     const { nonces, executor, state } = await make()
     const nonce = state.nonce as number
+    // The leg holds its address: the chain shows it in a block for the floor to be read, and the nonce stays taken.
+    nonces.unhold(KEY, nonce)
     expect(await floorOf(nonces)).toBe(nonce + 1)
     executor.release?.(state)
     // The nonces of the sequence's earlier transactions, sent and mined, stay taken: the next payment signs at this one, behind no gap.
@@ -248,6 +253,7 @@ describe('a leg the runner ends without a step of its own', () => {
     nonces.take(test, 9)
     executor.release?.({ ...state, chainId: 11155111, nonce: 9 })
     expect(await nonces.exclusive(test, async (floor) => floor)).toBe(9)
+    nonces.unhold(KEY, state.nonce as number)
     expect(await floorOf(nonces)).toBe((state.nonce as number) + 1)
   })
 

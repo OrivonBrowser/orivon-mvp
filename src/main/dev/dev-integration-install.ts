@@ -46,6 +46,8 @@ export interface IntegrationHostSeam extends HostCallSeam, LifetimeSeam {
   start: (principal: Principal) => Promise<{ readonly ok: boolean, readonly reason?: string, readonly detail?: string }>
   /** Ends it as removing the integration does. */
   end: (principal: Principal) => Promise<void>
+  /** Puts its host to sleep as an idle host is: its process leaves and its storage stays, so the next start finds what the document kept. */
+  sleep: (principal: Principal) => Promise<void>
   /** Where the loopback SOCKS5 server of a tunnel integration listens, and the password it takes; starts it when it does not run. */
   tunnelServer: (principal: Principal) => Promise<{ readonly port: number, readonly secret: string }>
   /** The principals whose host holds a view now. */
@@ -141,6 +143,7 @@ export function installIntegrationHostSeam (install: InstallRunDeps, host: Integ
       return result.ok ? { ok: true } : { ok: false, reason: result.reason, ...(result.detail === undefined ? {} : { detail: result.detail }) }
     },
     end: async (principal) => { await host.end(principal) },
+    sleep: async (principal) => { await host.sleep(principal) },
     tunnelServer: async (principal) => await host.tunnels.endpoint(principal),
     live: () => host.live(),
     hosts: () => webContents.getAllWebContents().filter((candidate) => isIntegrationHost(candidate) && !candidate.isDestroyed()).map((candidate) => ({

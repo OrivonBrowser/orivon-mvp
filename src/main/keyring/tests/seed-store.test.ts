@@ -160,6 +160,38 @@ describe('SeedStore -- restart', () => {
   })
 })
 
+describe('SeedStore -- what the file holds beyond the seed', () => {
+  it('writes the keys of the file it does not know back as they were, when the seed is sealed anew', async () => {
+    const safeStorage = workingSafeStorage()
+    const ciphertext = (await safeStorage.encryptStringAsync('ab'.repeat(32))).toString('base64')
+    writeFileSync(path, `{ "version": 1, "note": { "a": 1.50 }, "ciphertext": "${ciphertext}", "kdf": [ 2, 3.0 ], "odd": "a}\\"{,]", "n": 12345678901234567890 }`)
+    const rotating: SafeStorageLike = { ...safeStorage, decryptStringAsync: async (encrypted) => ({ shouldReEncrypt: true, result: encrypted.toString('utf8').slice(4) }) }
+    const { seed } = await new SeedStore(path, rotating).resolve()
+    expect(Buffer.from(seed).toString('hex')).toBe('ab'.repeat(32))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const text = readFileSync(path, 'utf8')
+    expect(text).toContain('"note":{ "a": 1.50 }')
+    expect(text).toContain('"kdf":[ 2, 3.0 ]')
+    expect(text).toContain('"odd":"a}\\"{,]"')
+    expect(text).toContain('"n":12345678901234567890')
+    expect((JSON.parse(text) as { ciphertext: string }).ciphertext).toBe(ciphertext)
+    expect(Buffer.from((await new SeedStore(path, safeStorage).resolve()).seed).toString('hex')).toBe('ab'.repeat(32))
+  })
+
+  it.each([
+    ['a seal the keyring will not open', JSON.stringify({ version: 1, ciphertext: 'AAAA', kdf: 'v2' })],
+    ['a file of another version', JSON.stringify({ version: 2, sealed: 'AAAA' })],
+    ['a file that is not JSON', '{ "version": 1, "ciphertext": ']
+  ])('leaves %s byte for byte, with no copy beside it and nothing written over it', async (_name, text) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    writeFileSync(path, text)
+    const { persistent } = await new SeedStore(path, workingSafeStorage()).resolve()
+    expect(persistent).toBe(false)
+    expect(readFileSync(path, 'utf8')).toBe(text)
+    expect(readdirSync(dir)).toEqual(['seed.json'])
+  })
+})
+
 describe('SeedStore -- never overwrites a file it cannot make sense of', () => {
   it('falls back to a session-only seed, and leaves the file untouched, when decryption fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})

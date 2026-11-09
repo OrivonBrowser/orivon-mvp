@@ -103,7 +103,10 @@ it('[app:widgets-0-1-lists-added-widgets] a widget a site brings is added from i
       // ---- 5. removing the row takes the widget away and leaves the site's other widget to add ----
       await running.evaluate((_, id) => { (globalThis as unknown as { __orivonDevIntegrationInstall: { remove: (id: string) => void } }).__orivonDevIntegrationInstall.remove(id) }, `${origin}#widget:weather`)
       check('the widget is removed', await waitFor(async () => (await widgetRows(running)).length === 0, 30_000))
-      const removals = await running.evaluate(() => (globalThis as unknown as { __orivonDevIntegrationInstall: { removals: Array<{ ok: boolean }> } }).__orivonDevIntegrationInstall.removals)
+      // The row leaves the list before the removal has finished its own cleanup, so its outcome is waited for, not read at once.
+      const removalsSoFar = async (): Promise<Array<{ ok: boolean }>> => await running.evaluate(() => (globalThis as unknown as { __orivonDevIntegrationInstall: { removals: Array<{ ok: boolean }> } }).__orivonDevIntegrationInstall.removals)
+      await waitFor(async () => (await removalsSoFar()).length > 0, 30_000)
+      const removals = await removalsSoFar()
       check(`the removal succeeded (${JSON.stringify(removals)})`, removals.length === 1 && removals[0]?.ok === true)
       // The Integrations page is a tab of its own, with no site popover: back to the site's tab for it.
       await runCommand(chrome, 'tab.previous')

@@ -47,6 +47,9 @@ export interface SwapApproval {
   readonly nonce: number
 }
 
+/** The most addresses a swap keeps for its refund: the file of payments in progress reads no more, so a deposit that spends from more is not made. */
+export const MAX_REFUND_ADDRESSES = 8
+
 export interface SwapProgress {
   /** `deposit`: the transaction is being sent and mined. `swapping`: the deposit is in, and the payout is looked for. */
   readonly stage: 'deposit' | 'swapping'
@@ -65,4 +68,10 @@ export interface ThorchainState extends LegState {
 export const isThorchainState = (state: LegState): state is ThorchainState => {
   const swap = (state as Partial<ThorchainState>).swap
   return state.executor === THORCHAIN_EXECUTOR_ID && typeof swap === 'object' && swap !== null && (swap.stage === 'deposit' || swap.stage === 'swapping')
+}
+
+/** The nonce of the allowance signed ahead of a deposit: it goes back to the ledger with the deposit, and is let go with it. */
+export const approvalNonces = (state: LegState): readonly number[] => {
+  const approval = isThorchainState(state) ? state.swap.approval : undefined
+  return approval === undefined ? [] : [approval.nonce]
 }

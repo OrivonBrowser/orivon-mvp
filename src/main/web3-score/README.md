@@ -10,7 +10,7 @@ A site's own score is the site-info popup's Web3 Score page ([`../permissions/`]
 
 **Tied to Electron.** No: it needs only the overlay types and the window's tabs.
 
-**What it depends on.** [`../overlays/`](../overlays/) (`overlay-types.ts`), [`../browsing/`](../browsing/) (`omnibox.ts`, to make the address a URL) and [`../dev/`](../dev/) (`eth-resolver.ts`), and the type of a chrome action from [`../shell/`](../shell/).
+**What it depends on.** [`../overlays/`](../overlays/) (`overlay-types.ts`), [`../browsing/`](../browsing/) (`omnibox.ts`, to make the address a URL) and [`../dev/`](../dev/) (`eth-resolver.ts`), the type of a chrome action from [`../shell/`](../shell/), and [`../marks/`](../marks/) (`mark-pulse.ts`: whether the tab in front has `<orivon-mark>` elements, which the card offers to pulse so the person can tell the browser's marks from a page's drawings).
 
 **What it must never import.** The renderer, or a value from the shell: the shell lists this feature
 (`overlays/overlays.ts`, `shell/press-stamps.ts`), not the other way round.

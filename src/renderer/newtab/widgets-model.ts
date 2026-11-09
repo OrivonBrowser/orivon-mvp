@@ -15,6 +15,8 @@ export interface WidgetList {
   readonly widgets: readonly WidgetInfo[]
   /** Whether the list can be changed from here: main says no in a private window. */
   readonly editable: boolean
+  /** Why the order cannot be changed now, in main's words, when it cannot; absent when it can. */
+  readonly orderHeld?: string
 }
 
 /** What the page draws until main has answered, and for an answer it cannot read. */
@@ -23,6 +25,8 @@ export const NO_WIDGETS: WidgetList = { widgets: [], editable: false }
 /** The most widgets the page lists: main places no more at once. */
 const MAX_WIDGETS = 8
 const MAX_TEXT = 320
+/** The most a sentence of main's may be: the words of a note are longer than a name. */
+const MAX_NOTE = 400
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= MAX_TEXT
 const room = (value: unknown): number | null => typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
@@ -30,7 +34,7 @@ const room = (value: unknown): number | null => typeof value === 'number' && Num
 /** The list out of what main answered; a record that is not one is left out, and anything else is none, so the page never fails to draw. */
 export function readWidgets (answer: unknown): WidgetList {
   if (typeof answer !== 'object' || answer === null) return NO_WIDGETS
-  const { widgets, editable } = answer as Record<string, unknown>
+  const { widgets, editable, orderHeld } = answer as Record<string, unknown>
   if (!Array.isArray(widgets)) return NO_WIDGETS
   const seen = new Set<string>()
   const found: WidgetInfo[] = []
@@ -42,7 +46,13 @@ export function readWidgets (answer: unknown): WidgetList {
     found.push({ id, name, origin, minWidth: room(minWidth), minHeight: room(minHeight) })
     if (found.length === MAX_WIDGETS) break
   }
-  return { widgets: found, editable: editable === true }
+  return { widgets: found, editable: editable === true, ...(typeof orderHeld === 'string' && orderHeld.length > 0 && orderHeld.length <= MAX_NOTE ? { orderHeld } : {}) }
+}
+
+/** Which way the widget at `index` of `list` can move: not past an end of the list, and not at all while main says the order is held, which `why` then says. */
+export function movesOf (list: WidgetList, index: number): { readonly up: boolean, readonly down: boolean, readonly why?: string } {
+  if (list.orderHeld !== undefined) return { up: false, down: false, why: list.orderHeld }
+  return { up: index > 0, down: index < list.widgets.length - 1 }
 }
 
 /** The handle of a placement out of what main answered, or null when the widget could not be placed. */

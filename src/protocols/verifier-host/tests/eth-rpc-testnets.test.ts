@@ -3,7 +3,8 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WebFetch } from '../egress.js'
-import type { CheckpointRenewal, ClientLane, LightClientPace } from '../light-client/light-client.js'
+import type { CheckpointRenewal, ClientLane } from '../light-client/light-client.js'
+import type { LightClientPace } from '../pace.js'
 import { TESTNETS_OFF_REASON } from '../protocol.js'
 import type { EthNetwork, EthRpcReply, FromHost, HostConfig, LightClientConfig, TunnelRoute } from '../protocol.js'
 import { startHost } from '../service.js'

@@ -40,7 +40,7 @@ const aiSwitch = (page: Page) => page.locator('#row-ai-agent input[type=checkbox
 
 /** Opens Settings in front, where the switch can be pressed (a tab behind another cannot be clicked), and presses the switch of the AI agent row. */
 async function pressAgentSwitch (app: ElectronApplication, chrome: Page): Promise<void> {
-  const page = await openSettings(app, chrome, '/integrations')
+  const page = await openSettings(app, chrome, '/integrations/type/ai-agent')
   await page.waitForSelector('#row-ai-agent .switch')
   await page.locator('#row-ai-agent .switch').click()
 }
@@ -75,9 +75,9 @@ it('[app:ai-agent-panel-beside-page-framed-by-browser] [app:ai-agent-off-by-defa
       const userData = profileOf(app)
 
       // ---- 1. a fresh profile: AI agents are off, no host runs, and the entry says the browser's own agent is off ----
-      const settings = await openSettings(app, chrome, '/integrations')
+      const settings = await openSettings(app, chrome, '/integrations/type/ai-agent')
       await settings.waitForSelector('#row-ai-agent')
-      check('the Settings row "AI agent" is there and off in a fresh profile', await settings.locator('#row-ai-agent').textContent().then((text) => (text ?? '').includes('AI agent')) && !(await aiSwitch(settings).isChecked()))
+      check('the switch of AI agents is there, on the AI agent place of Integrations, and off in a fresh profile', await settings.locator('#row-ai-agent').textContent().then((text) => (text ?? '').includes('AI agent')) && !(await aiSwitch(settings).isChecked()))
       check('and no agent host runs', (await live(app)).length === 0 && (await hostPages(app)).length === 0)
       check('no toolbar button is offered while AI agents are off, though the browser\'s own agent is the one chosen', !(await chrome.locator('#ai-agent').isVisible()))
 

@@ -5,14 +5,15 @@
 // proves that by looking for __orivonDevEthFixtures in the output.
 
 import { ETH_NETWORKS } from '../../protocols/verifier-host/protocol.js'
-import type { EthNetwork, EthRpcReply, EthTestNetwork } from '../../protocols/verifier-host/protocol.js'
+import type { EthNetwork, EthRpcReply, EthTestNetwork, FetchRoute } from '../../protocols/verifier-host/protocol.js'
+import type { LoadSteps } from '../../protocols/resolution/progress.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
 
 // `var`, not `let`/`const`: TypeScript requires it for a `declare global` augmentation.
 declare global {
-  var __orivonDevEthFixtures: { readonly fixtures: EthFixtures, listening: boolean, start?: () => void, idle?: () => void, ethRpc?: EthRpcAsker, nodeBroadcast?: NodeBroadcast } | undefined
+  var __orivonDevEthFixtures: { readonly fixtures: EthFixtures, listening: boolean, start?: () => void, idle?: () => void, ethRpc?: EthRpcAsker, nodeBroadcast?: NodeBroadcast, loadProgress?: LoadProgressTeller } | undefined
 }
 
 /** A transaction the Swarm node would send, given as hex, put through the node's chain answerer as the node's own call is: its answer is `ok`, or the failure that ended it (`denied` when the broadcast gate refused it). */
@@ -20,6 +21,9 @@ export type NodeBroadcast = (rawHex: string) => Promise<{ readonly ok: boolean, 
 
 /** A read of Ethereum on `network`, asked of the verifier host as a wallet would, for a suite that has no page to ask it with (a page names no network). */
 export type EthRpcAsker = (network: EthNetwork, method: string, params: readonly unknown[]) => Promise<EthRpcReply>
+
+/** What the verifier host's `load-progress` message does in main: the steps of the load of `host` in `partition` over `route`, as a host that reports them. */
+export type LoadProgressTeller = (host: string, partition: string, route: FetchRoute, steps: LoadSteps) => void
 
 /** A fixture name's content: its contenthash, or an object of its records keyed `contenthash` and the ENS text keys. */
 export type EthFixtures = Readonly<Record<string, string | Readonly<Record<string, string>>>>
@@ -134,6 +138,15 @@ export function exposeNodeBroadcast (send: NodeBroadcast): void {
   globalThis.__orivonDevEthFixtures.nodeBroadcast = send
 }
 
+/**
+ * Test builds only: lets a suite tell main the steps of a load as the verifier host would, for a state a fixture cannot hold still (a source
+ * that failed while the next is tried, a question waiting), so the loading screen is read in it through the whole of main's path.
+ */
+export function exposeLoadProgress (tell: LoadProgressTeller): void {
+  if (!SEAM_ENABLED || ethTestSeam() === undefined || globalThis.__orivonDevEthFixtures === undefined) return
+  globalThis.__orivonDevEthFixtures.loadProgress = tell
+}
+
 /** Lets a test build's suite see when the verifier can answer, rather than guess with a delay. */
 export function noteVerifierListening (listening: boolean): void {
   if (!SEAM_ENABLED || globalThis.__orivonDevEthFixtures === undefined) return
@@ -190,6 +203,19 @@ export function scoreAnswerKeptMs (): number | undefined {
 export function scoreFilterStartDelayMs (): number | undefined {
   if (!SEAM_ENABLED) return 20_000
   const raw = process.env['ORIVON_TEST_SCORE_FILTERS_DELAY_MS']
+  if (raw === undefined || raw.trim() === '') return undefined
+  const delay = Number(raw)
+  return Number.isFinite(delay) && delay >= 0 ? delay : undefined
+}
+
+/**
+ * How long after the browser starts the marks of the Web3 Score providers are first asked for, as `scoreFilterStartDelayMs`
+ * says for the block lists: 20 seconds in an ordinary build, and in a test build none unless a suite sets
+ * `ORIVON_TEST_SCORE_MARKS_DELAY_MS`.
+ */
+export function scoreMarksStartDelayMs (): number | undefined {
+  if (!SEAM_ENABLED) return 20_000
+  const raw = process.env['ORIVON_TEST_SCORE_MARKS_DELAY_MS']
   if (raw === undefined || raw.trim() === '') return undefined
   const delay = Number(raw)
   return Number.isFinite(delay) && delay >= 0 ? delay : undefined

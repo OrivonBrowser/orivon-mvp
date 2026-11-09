@@ -106,7 +106,7 @@ function provenLine (provenance: Provenance): string {
   }
 }
 
-/** What an `ipfs://`, `ipns://` or `bzz://` address itself establishes: only a CID names the content outright. */
+/** What an `ipfs://`, `ipns://`, `bzz://` or `eth://` address itself establishes: only a CID names the content outright. */
 function addressLine (pointer: ContentPointer, viaFeed: boolean): string {
   switch (pointer.kind) {
     case 'ipfs': return "The address is the content's own hash"
@@ -116,6 +116,7 @@ function addressLine (pointer: ContentPointer, viaFeed: boolean): string {
     case 'url': return `The address names a web server (${new URL(pointer.url).host}), which nothing proves`
     case 'arweave': return 'The address names Arweave content'
     case 'magnet': return 'The address names a torrent, by its info-hash'
+    case 'ethfs': return 'The address names an EthFS file, by the pointer of its File'
     case 'ddoc-root': return 'The address names a DDOC bundle, by its hash'
     case 'link': return 'The address is a link, which is shown and never loaded'
     case 'unsupported': return `The address names ${pointer.protocol} content, which this build cannot load`
@@ -170,7 +171,7 @@ function refusedReport (provenance: SiteProvenance): string | undefined {
 }
 
 /**
- * A CID, a DDOC hash tree that was checked, the identity (`arw:`, `btmh:`, `btih:`) a source reported and the record allows, or only the web server the
+ * A CID, a DDOC hash tree that was checked, the identity (`arw:`, `btmh:`, `btih:`, `ethfs:`) a source reported and the record allows, or only the web server the
  * record named. A report the record does not allow is no evidence of anything.
  */
 function contentOf (provenance: SiteProvenance, pointersVerified: boolean): ContentEvidence | undefined {

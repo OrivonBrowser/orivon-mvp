@@ -5,13 +5,14 @@
 // number of bytes being kept as four bytes big-endian followed by the optional
 // file name as UTF-8, and for a pin or an unpin the content id as ASCII.
 
+import { clipDrawn, spellQuoted } from './hidden-characters.js'
 import type { BuiltinDecoder } from './types.js'
 
 const ADD = 1
 const PIN = 2
 const UNPIN = 3
 const CID = /^b[a-z2-7]{58,200}$/
-const UNSAFE_NAME = /[\p{Cc}\p{Cf}\u2028\u2029]/u
+const UNSAFE_NAME = /\p{Cc}/u
 const MAX_NAME_SHOWN = 40
 // The action byte and the longest content id the CID pattern admits (201 characters).
 const MAX_CID_PAYLOAD = 202
@@ -43,8 +44,8 @@ function addFacts (payload: Uint8Array): string | null {
     return null
   }
   if (name.length === 0 || UNSAFE_NAME.test(name)) return null
-  const shown = name.length > MAX_NAME_SHOWN ? `${name.slice(0, MAX_NAME_SHOWN)}...` : name
-  return `Keep ${JSON.stringify(shown)} (${size(count)}) on this computer (IPFS)`
+  const { text, cut } = clipDrawn(name, MAX_NAME_SHOWN, spellQuoted)
+  return `Keep "${text}${cut ? '...' : ''}" (${size(count)}) on this computer (IPFS)`
 }
 
 function cidFacts (payload: Uint8Array, action: (cid: string) => string): string | null {

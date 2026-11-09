@@ -1,4 +1,4 @@
-// Every way to ask for orivon://extensions lands on the Extensions type of orivon://integrations: the address typed in
+// Every way to ask for orivon://extensions lands on the Extensions type of orivon://settings/integrations: the address typed in
 // the bar (with a place below it and with a query), the chrome:// spelling and a tab saved by a session on it. Each answer
 // is the page itself, the tab's address and the view that was asked for. A bookmark or a history entry never holds an
 // orivon:// address (the stores keep web and file addresses only), so those two have nothing to move.

@@ -362,7 +362,7 @@ describe('installing the standards', () => {
   it('lists the integrations with the health they have for themselves, never the payment a facilitator is stuck on', async () => {
     const { ctx, standards, integrations } = setup(undefined, undefined, true)
     const stuck = { status: 'failing' as const, reason: 'a payment is stuck: it is waiting for your signature', since: 7, strikes: 1 }
-    publishIntegrationHealth(ctx, { healthOf: () => stuck, listedHealthOf: () => ({ status: 'working' }), onChange: () => () => {} })
+    publishIntegrationHealth(ctx, { healthOf: () => stuck, listedHealthOf: () => ({ status: 'working' }), serves: () => true, onChange: () => () => {} })
     chooseDashboard(ctx, SITE)
     const session = {}
     markDashboardSession(session, SITE)

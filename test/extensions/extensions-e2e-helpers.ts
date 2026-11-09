@@ -16,24 +16,24 @@ import { readRegistry } from '../../src/main/extensions/registry-runner.js'
 import { resolveSlotKey } from '../../src/main/extensions/install-runner.js'
 import { generateId } from '../../vendor/electron-chrome-web-store/src/browser/id.js'
 
-/** The address of the Extensions type of the Integrations page, which every place below it starts with. */
-export const EXTENSIONS_PAGE_URL = 'orivon://integrations/type/extension'
+/** The address of the Extensions type of Integrations in Settings, which every place below it starts with. */
+export const EXTENSIONS_PAGE_URL = 'orivon://settings/integrations/type/extension'
 
-/** The window that shows the Extensions type of the Integrations page, if one is open. */
+/** The window that shows the Extensions type of Integrations, if one is open. */
 export function findExtensionsPage (app: ElectronApplication): Page | undefined {
   return app.windows().find((window) => window.url().startsWith(EXTENSIONS_PAGE_URL))
 }
 
-/** Opens the Extensions type of the Integrations page, or the place below it that `rest` names (`/details?id=<id>`,
+/** Opens the Extensions type of Integrations, or the place below it that `rest` names (`/details?id=<id>`,
  * `/shortcuts`), the way the shell's own links do, and returns the page once its extensions are drawn. */
 export async function openExtensionsPage (app: ElectronApplication, rest = '/', chrome: Page = findChrome(app)): Promise<Page> {
   await chrome.evaluate((path) => {
-    (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('integrations', path)
-  }, `/type/extension${rest === '/' ? '' : rest}`)
+    (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', path)
+  }, `/integrations/type/extension${rest === '/' ? '' : rest}`)
   return await waitForExtensionsPage(app)
 }
 
-/** Waits for the Extensions type of the Integrations page to be open and to have drawn what it lists. */
+/** Waits for the Extensions type of Integrations to be open and to have drawn what it lists. */
 export async function waitForExtensionsPage (app: ElectronApplication): Promise<Page> {
   expect(await waitFor(() => findExtensionsPage(app) !== undefined)).toBe(true)
   const page = findExtensionsPage(app) as Page

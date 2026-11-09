@@ -8,17 +8,20 @@ import { limitOf, swapMemo } from '../../../payments/facilitators/thorchain-memo
 import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
 import type { SwapQuoteRequest } from '../../../payments/clients/thornode.js'
 import type { BtcNetwork } from '../../../wallet/btc/btc-address.js'
-import { abandonBitcoin } from './bitcoin-transfer.js'
+import { abandonBitcoin, watchSend } from './bitcoin-transfer.js'
 import { adoptEthereum } from './ethereum-transfer.js'
 import type { ConfirmedLeg, LegExecutor, LegState } from './executor.js'
-import { createGraces, failed, isAbsorbing, isConfirmedLeg, LegError, refuse, undelivered } from './executor.js'
+import { createGraces, endedAs, failed, isAbsorbing, isConfirmedLeg, LegError, refuse, sendRecorded, undelivered } from './executor.js'
 import { createNonceLedger } from './nonce-ledger.js'
 import type { NonceLedger } from './nonce-ledger.js'
 import { advanceSwap } from './thorchain-outbound.js'
 import { advanceBitcoinDeposit, bitcoinDepositRefusal, startBitcoinDeposit } from './thorchain-bitcoin.js'
-import { abandonEthereumDeposit, advanceEthereumDeposit, releaseHold, settleHold, startEthereumDeposit } from './thorchain-ethereum.js'
+import { settleHold, watchGap } from './ethereum-holds.js'
+import { abandonEthereumDeposit, advanceEthereumDeposit, releaseDeposit, startEthereumDeposit } from './thorchain-ethereum.js'
 import type { ThorchainPorts } from './thorchain-ports.js'
-import { DEPOSIT_VALID_MS, isThorchainState, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
+import { createUnresolvedSends } from './unresolved-sends.js'
+import type { UnresolvedSends } from './unresolved-sends.js'
+import { approvalNonces, DEPOSIT_VALID_MS, isThorchainState, THORCHAIN_EXECUTOR_ID } from './thorchain-state.js'
 import type { SwapPayout, ThorchainState } from './thorchain-state.js'
 
 export { DEPOSIT_VALID_MS }
@@ -35,15 +38,23 @@ export interface ThorchainExecutorDeps {
   readonly bitcoinNetwork?: BtcNetwork
   /** The ledger of nonces shared with the direct transfer, so a payment of either takes the next free nonce of an address and not one the other holds. */
   readonly nonces?: NonceLedger
+  /** The Bitcoin sends that were tried and that no node shows, shared with the direct transfer: a new payment is built against the coins they spend. */
+  readonly unresolved?: UnresolvedSends
 }
 
 /** A service that did not answer is a leg that did not start, whatever the service said. */
 const asLegError = (error: unknown): LegError => error instanceof LegError ? error : new LegError('unavailable', 'a service the payment needs did not answer')
 
 export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecutor {
-  const nonces = deps.nonces ?? createNonceLedger(deps.now)
+  const nonces = deps.nonces ?? createNonceLedger(deps.monotonic)
   const network = deps.bitcoinNetwork ?? 'mainnet'
   const graces = createGraces(deps.now, deps.monotonic)
+  const unresolved = deps.unresolved ?? createUnresolvedSends()
+  const bitcoinFor = (ports: ThorchainPorts): Parameters<typeof startBitcoinDeposit>[0] => ({ now: deps.now, graces, ports, unresolved })
+  const tracked = <T extends LegState>(state: T, signal?: AbortSignal): T => {
+    if (state.network === 'bitcoin') unresolved.track(state, sendRecorded(state, graces), signal)
+    return state
+  }
   const ethereumFor = (ports: ThorchainPorts): Parameters<typeof startEthereumDeposit>[0] => ({ now: deps.now, graces, receiptsProvable: deps.receiptsProvable, ports, nonces })
 
   async function begin (input: ConfirmedLeg, signal: AbortSignal): Promise<ThorchainState> {
@@ -78,7 +89,7 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
     const payout: SwapPayout = { chain: to.chain, kind: to.kind, destination, notation: to.notation, ...(to.token === undefined ? {} : { token: to.token.contract }), minimum: prepared.output.toString() }
     if (from.chain === 'BTC') {
       const gasRate = vault.gasRate === null ? 0 : Number(vault.gasRate)
-      return await startBitcoinDeposit({ now: deps.now, graces, ports }, input, { vault: vault.address, memo, amountSats: amount, gasRate }, payout, signal)
+      return await startBitcoinDeposit(bitcoinFor(ports), input, { vault: vault.address, memo, amountSats: amount, gasRate }, payout, signal)
     }
     const router = ethereumRouter()
     if (prepared.target.toLowerCase() !== router.toLowerCase()) return refuse('the prepared leg does not deposit to the router the browser trusts')
@@ -86,18 +97,17 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
     return await startEthereumDeposit(ethereumFor(ports), input, { router, vault: vault.address, memo, amount: leg.input, asset: from, expiration }, payout, signal)
   }
 
-  async function step (state: LegState, signal: AbortSignal): Promise<LegState> {
+  async function step (state: LegState, ports: ThorchainPorts, signal: AbortSignal): Promise<LegState> {
     if (!isThorchainState(state)) return refuse('not a leg of THORChain')
     if (isAbsorbing(state.phase)) return state
-    const ports = deps.portsFor(state.payer)
     if (state.swap.stage === 'swapping') return await advanceSwap({ ports }, state, signal)
     if (state.network === 'ethereum') return await advanceEthereumDeposit(ethereumFor(ports), state, signal)
-    const doubt = await bitcoinDepositRefusal({ now: deps.now, graces, ports }, state, signal)
+    const doubt = await bitcoinDepositRefusal(bitcoinFor(ports), state, signal)
     if (doubt !== undefined) {
-      const ended: ThorchainState = 'stop' in doubt ? { ...failed(state, doubt.stop), swap: state.swap } : state
+      const ended: ThorchainState = 'stop' in doubt ? { ...(doubt.ending === undefined ? failed(state, doubt.stop) : endedAs(state, doubt.ending)), swap: state.swap } : state
       return ended
     }
-    const held = await advanceBitcoinDeposit({ now: deps.now, graces, ports }, state, signal)
+    const held = await advanceBitcoinDeposit(bitcoinFor(ports), state, signal)
     if (held.phase !== 'done') return held
     const swapping: ThorchainState = { ...undelivered(held), phase: 'confirming', swap: { ...state.swap, stage: 'swapping' } }
     return swapping
@@ -114,13 +124,17 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
     },
     async advance (state, signal) {
       try {
-        const next = await step(state, signal)
-        if (isThorchainState(next)) settleHold(nonces, next, deps.now())
+        const ports = deps.portsFor(state.payer)
+        const next = tracked(await step(state, ports, signal), signal)
+        if (isThorchainState(next)) {
+          settleHold(nonces, next, deps.now(), DEPOSIT_VALID_MS)
+          await watchGap({ nonces, now: deps.now, eth: ports.eth }, next, signal, approvalNonces(next))
+        }
         return next
       } catch (error) {
         // A step that could not read leaves the state as it was: the runner asks again, and the bytes held are the same.
         if (error instanceof LegError && error.kind === 'refused') throw error
-        if (isThorchainState(state)) settleHold(nonces, state, deps.now())
+        if (isThorchainState(state)) settleHold(nonces, state, deps.now(), DEPOSIT_VALID_MS)
         return state
       }
     },
@@ -130,18 +144,25 @@ export function createThorchainExecutor (deps: ThorchainExecutorDeps): LegExecut
       const ports = deps.portsFor(state.payer)
       if (state.network === 'ethereum') {
         const ended = await abandonEthereumDeposit(ethereumFor(ports), state, signal)
-        settleHold(nonces, ended ?? state, deps.now())
+        settleHold(nonces, ended ?? state, deps.now(), DEPOSIT_VALID_MS)
         return ended
       }
-      const gone = await abandonBitcoin({ now: deps.now, graces, btc: ports.btc, sign: ports.sign }, state, signal)
-      return gone === undefined ? undefined : { ...gone, swap: state.swap }
+      const gone = await abandonBitcoin({ now: deps.now, graces, btc: ports.btc, sign: ports.sign, unresolved }, state, signal)
+      return gone === undefined ? undefined : tracked({ ...gone, swap: state.swap }, signal)
     },
     adopt: (state) => {
       adoptEthereum(nonces, state)
-      if (isThorchainState(state)) settleHold(nonces, state, deps.now())
+      if (isThorchainState(state)) { settleHold(nonces, state, deps.now(), DEPOSIT_VALID_MS); tracked(state) }
     },
-    release: (state) => {
-      if (isThorchainState(state)) releaseHold(nonces, state, graces)
+    release: (state, dismissed) => {
+      if (!isThorchainState(state)) return
+      if (state.network === 'bitcoin' && (dismissed === true || !sendRecorded(state, graces))) unresolved.forget(state.txid)
+      releaseDeposit(nonces, state, graces)
+    },
+    async watch (state, signal) {
+      if (!isThorchainState(state) || state.network !== 'bitcoin') return state
+      const next: ThorchainState = { ...await watchSend({ now: deps.now, graces, btc: deps.portsFor(state.payer).btc, unresolved }, state, signal), swap: state.swap }
+      return next
     }
   }
 }

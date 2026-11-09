@@ -103,7 +103,7 @@ export function modelsDomain (deps: ModelsDomainDeps): InternalDomain {
   }
 
   return {
-    pages: ['integrations'],
+    pages: ['settings'],
     handle: async (command) => {
       const request = (typeof command === 'object' && command !== null ? command : {}) as Record<string, unknown>
       const models = deps.models()

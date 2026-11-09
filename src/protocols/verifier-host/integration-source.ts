@@ -17,7 +17,7 @@ import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountedSite, 
 import { GatherCallFailed } from './gather-asker.js'
 import type { GatherAsker } from './gather-asker.js'
 import { partitionStoreKey } from './partition-key.js'
-import { inertContentType, servedContentType } from './record-source.js'
+import { inertContentType, servedContentType } from './served-type.js'
 import type { ByteBudget } from './record-source.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './serve/buffer-budget.js'
 import {

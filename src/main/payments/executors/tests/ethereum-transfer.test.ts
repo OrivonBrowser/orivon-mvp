@@ -8,7 +8,7 @@ import { confirmedLeg, LegError, REFUSAL_GRACE_MS } from '../executor.js'
 import type { ConfirmedLeg, LegExecutor, LegState } from '../executor.js'
 import { PortError } from '../ports.js'
 import type { EthWorld, Rig } from './rig.js'
-import { ask, ETH_ADDRESS, FEES, NOW, PAYEE, PAYER, receiptOf, rig, USDC } from './rig.js'
+import { ask, ETH_ADDRESS, FEES, NOW, PAYEE, PAYER, receiptOf, rig, USDC, waitsForAddress } from './rig.js'
 
 const ETH = ethereumAsset('mainnet', 'ETH')
 const USDC_ASSET = ethereumAsset('mainnet', 'USDC')
@@ -214,17 +214,51 @@ describe('an Ether transfer', () => {
     expect(await executor.abandon?.(state, r.signal)).toMatchObject({ phase: 'failed' })
   })
 
-  it('gives nonces out one at a time to payments started together, and keeps them across a restart', async () => {
+  it('gives nonces out one at a time to payments started together, each after the one before is in a block, and reads the chain\'s count at the next launch', async () => {
     const r = rig()
     const executor = r.executor()
     const legs = await Promise.all([r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.confirm(ask(ETH, ONE_TENTH), PAYEE)])
-    const states = await Promise.all(legs.map(async (leg) => await executor.start(leg, r.signal)))
+    const begun = legs.map(async (leg) => await executor.start(leg, r.signal))
+    const states: LegState[] = []
+    const ended: LegState[] = []
+    for (const pending of begun) {
+      const state = await pending
+      expect(r.eth.world.signs).toBe(states.length + 1)
+      states.push(state)
+      r.eth.world.count = (state.nonce ?? 0) + 1
+      r.eth.world.receipts.set(state.txid, { receipt: receiptOf(state.txid, 1), verified: true })
+      ended.push(await executor.advance(state, r.signal))
+    }
+    expect(ended.map((state) => state.phase)).toEqual(['done', 'done', 'done'])
     expect(states.map((state) => state.nonce)).toEqual([5, 6, 7])
     expect(new Set(states.map((state) => state.txid)).size).toBe(3)
     const restarted = r.executor()
-    for (const state of states) restarted.adopt(state)
+    for (const state of ended) restarted.adopt(state)
     const next = await restarted.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)
     expect(next.nonce).toBe(8)
+  })
+
+  it('signs the nonce after a payment of the launch before even when the network still shows the count before it once that payment is in a block', async () => {
+    const r = rig()
+    const signed = await r.executor().start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)
+    const restarted = r.executor()
+    restarted.adopt(signed)
+    r.eth.world.receipts.set(signed.txid, { receipt: receiptOf(signed.txid, 1), verified: true })
+    expect((await restarted.advance(signed, r.signal)).phase).toBe('done')
+    expect(r.eth.world.count).toBe(signed.nonce)
+    expect((await restarted.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)).nonce).toBe((signed.nonce ?? 0) + 1)
+  })
+
+  it('keeps a payment that is signed or sent from a launch before waiting at the next launch, and the one after it signs the next nonce', async () => {
+    const r = rig()
+    const signed = await r.executor().start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)
+    const restarted = r.executor()
+    restarted.adopt(signed)
+    expect(await waitsForAddress(async (signal) => await restarted.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), signal), () => r.eth.world.signs)).toBe(true)
+    r.eth.world.count = 6
+    r.eth.world.receipts.set(signed.txid, { receipt: receiptOf(signed.txid, 1), verified: true })
+    expect((await restarted.advance(signed, r.signal)).phase).toBe('done')
+    expect((await restarted.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)).nonce).toBe(6)
   })
 
   it('does not take a nonce for a signature the person declined', async () => {
@@ -454,7 +488,7 @@ describe('an Ether transfer whose send may have reached the node', () => {
     r.clock.now = NOW + 10 * MINUTE + 5_000
     r.eth.world.sendError = new PortError('rejected')
     expect(await executor.advance(tried, r.signal)).toEqual(tried)
-    expect((await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)).nonce).toBe(6)
+    expect(await waitsForAddress(async (signal) => await executor.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), signal), () => r.eth.world.signs)).toBe(true)
   })
 
   it('keeps the leg signed and stamps the time of a send that timed out', async () => {
@@ -562,7 +596,7 @@ describe('an Ether transfer whose send may have reached the node', () => {
     relaunched.adopt(signed)
     r.eth.world.sendError = new PortError('rejected')
     expect(await relaunched.advance(signed, r.signal)).toEqual(signed)
-    expect((await relaunched.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), r.signal)).nonce).toBe(6)
+    expect(await waitsForAddress(async (signal) => await relaunched.start(await r.confirm(ask(ETH, ONE_TENTH), PAYEE), signal), () => r.eth.world.signs)).toBe(true)
     r.clock.now = NOW + 21 * MINUTE + REFUSAL_GRACE_MS
     expect((await relaunched.advance(signed, r.signal)).phase).toBe('signed')
     r.clock.now += 1

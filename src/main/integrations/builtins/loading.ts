@@ -19,6 +19,9 @@ import type { GatherSourceFacts } from '../../verifier/gather-answerer.js'
 
 export { loadEntryId }
 
+/** The built-in rows that read Ethereum, and so use the read-only code of whichever node the person put first: the rows' own words say which. */
+const READS_ETHEREUM: readonly string[] = ['ethfs']
+
 /** The built-in rows, each starting in the place and the mode the recommended order gives it. */
 export const loadingSource = (): readonly NewBuiltIn[] =>
   BUILTIN_ROWS.map((row, position) => ({
@@ -28,6 +31,7 @@ export const loadingSource = (): readonly NewBuiltIn[] =>
     key: row.type,
     name: rowNameOf(row.id),
     state: DEFAULT_LOAD_ORDER.find((each) => each.id === row.id)?.mode ?? 'on',
+    ...(READS_ETHEREUM.includes(row.id) && { uses: [{ code: 'ETH_NET_0_1_READONLY' as const }] }),
     position,
     installedAt: 0
   }))

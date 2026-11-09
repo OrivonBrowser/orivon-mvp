@@ -19,7 +19,8 @@ import { DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER } from '../../../../l
 import { leafOf } from '../../../../loader/leaf-hash.js'
 import { createRunCertificate } from '../certificate.js'
 import { createVerifierServer } from '../server.js'
-import { RoutedSites, Sites } from '../sites.js'
+import { Sites } from '../sites.js'
+import { RoutedSites } from '../routed-sites.js'
 
 const ROOT = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const FILE_BYTES = 24 * 1024 * 1024

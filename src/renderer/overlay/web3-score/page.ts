@@ -5,9 +5,9 @@
 // Unprotected mark on its row, as the address bar does.
 import { h } from '../../pages/shared/dom.js'
 import type { ScoreLevel } from '../../../trust/website-level.js'
-import { paintMark, paintShield, web3Shield } from '../../web3-shield.js'
+import { paintAddedMark, paintMark, paintShield, web3Shield } from '../../web3-shield.js'
 import type { Overlay, OverlayPage } from '../kit.js'
-import { thisSiteOf } from './view.js'
+import { marksOf, thisSiteOf } from './view.js'
 import './web3-score.css'
 
 /** The scale in the root README.md, in the words of someone who has never heard of it; each level keeps the one before. */
@@ -23,10 +23,11 @@ function levelRow ({ level, meaning }: { level: ScoreLevel, meaning: string }): 
   paintShield(shield, level)
   const mark = h('span', { className: 'web3-mark small' })
   paintMark(mark, level)
+  const added = h('span', { className: 'web3-mark small ws-added', hidden: true })
   const row = h('li', { className: 'ws-level' },
     shield,
     h('div', { className: 'ws-level-text' },
-      h('div', { className: 'ws-level-head' }, h('span', { className: 'ws-level-name' }, `Level ${String(level)}`), mark),
+      h('div', { className: 'ws-level-head' }, h('span', { className: 'ws-level-name' }, `Level ${String(level)}`), mark, added),
       h('p', { className: 'ws-level-meaning' }, meaning)))
   row.dataset['level'] = String(level)
   return row
@@ -44,6 +45,8 @@ export const web3ScorePage: OverlayPage = {
     const icon = web3Shield()
     const provider = h('button', { type: 'button', className: 'link-btn', onclick: () => { void overlay.request({ type: 'provider' }) } }, 'Choose a score provider')
     const learn = h('button', { type: 'button', className: 'link-btn', onclick: () => { void overlay.request({ type: 'learn' }) } }, 'How scores work')
+    const pulse = h('button', { type: 'button', className: 'link-btn ws-pulse', onclick: () => { void overlay.request({ type: 'marks' }) } }, 'Show this page\'s marks')
+    const marks = h('div', { className: 'ws-foot ws-foot-marks' })
     const levels = LEVELS.map(levelRow)
     const note = providerNote()
     content.append(h('div', { className: 'ws', role: 'dialog', ariaLabel: 'Web3 Score' },
@@ -51,14 +54,20 @@ export const web3ScorePage: OverlayPage = {
       h('p', { className: 'ws-lead' }, 'Open a site and this shield shows its Web3 Score: how little you have to trust the people behind it.'),
       h('ol', { className: 'ws-levels' }, ...levels),
       note,
-      h('div', { className: 'ws-foot' }, provider, learn)))
+      h('div', { className: 'ws-foot' }, provider, learn),
+      marks))
     return {
       shown (reply) {
+        marks.replaceChildren(...(marksOf(reply) ? [pulse] : []))
         const site = thisSiteOf(reply)
         for (const row of levels) {
           const here = site !== null && row.dataset['level'] === String(site.level)
           const mark = row.querySelector<HTMLElement>('.web3-mark')
-          if (mark !== null) paintMark(mark, Number(row.dataset['level']) as ScoreLevel, false, site !== null && here && site.unprotected)
+          const added = row.querySelector<HTMLElement>('.ws-added')
+          // The provider that judged the site draws its row's marks as the address bar draws them.
+          const look = here ? site?.look : undefined
+          if (mark !== null) paintMark(mark, Number(row.dataset['level']) as ScoreLevel, false, site !== null && here && site.unprotected, false, look)
+          if (added !== null) paintAddedMark(added, look)
           row.classList.toggle('ws-here', here)
           row.querySelector('.ws-here-tag')?.remove()
           if (here) row.querySelector('.ws-level-head')?.append(h('span', { className: 'ws-here-tag' }, 'This site'))

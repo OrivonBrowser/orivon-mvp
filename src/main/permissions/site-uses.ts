@@ -50,6 +50,8 @@ export interface BringsRow {
   readonly typeWords: string
   /** False in a private window: the row is listed and cannot be added there. */
   readonly addable: boolean
+  /** Present when a record this version of Orivon cannot read holds the integration: why it does not run for the site, and the way out, in words. */
+  readonly held?: string
   /** True for a widget, which is a page of the site and not an integration: the main page counts it apart. */
   readonly widget?: true
   /** Present when the site lets the person run it for that site alone with no install: the first code it provides, which the row names. */
@@ -155,9 +157,9 @@ export function carriedIds (origin: string, sources: readonly ExtensionSource[])
  * registry's rows yet, once, in the order the manifest lists them. `installed` holds the registry ids (`<origin>#<id>`). A
  * declaration the browser cannot add yet is listed all the same; the install says why when the person presses Add to browser.
  * The widgets the manifest lists follow the integrations, each once, unless the registry holds it already (`<origin>#widget:<id>`).
- * `accountOf` is the label of the account a declaration's integration was let use, when it was.
+ * `accountOf` is the label of the account a declaration's integration was let use, when it was; `heldOf` the words saying why a record this version cannot read holds it, when one does.
  */
-export function bringsRows (origin: string, declared: readonly Integration[] | undefined, installed: ReadonlySet<string>, addable: boolean, widgets?: readonly IntegrationWidget[], accountOf: (declarationId: string) => string | undefined = () => undefined): readonly BringsRow[] {
+export function bringsRows (origin: string, declared: readonly Integration[] | undefined, installed: ReadonlySet<string>, addable: boolean, widgets?: readonly IntegrationWidget[], accountOf: (declarationId: string) => string | undefined = () => undefined, heldOf: (declarationId: string) => string | undefined = () => undefined): readonly BringsRow[] {
   const seen = new Set<string>()
   const rows: BringsRow[] = []
   for (const declaration of declared ?? []) {
@@ -167,7 +169,9 @@ export function bringsRows (origin: string, declared: readonly Integration[] | u
     seen.add(declaration.id)
     const code = declaration.onTheFly === true ? providesOf(declaration)[0] : undefined
     const account = code === undefined ? undefined : accountOf(declaration.id)
-    rows.push({ id: declaration.id, name: declaration.name, typeWords: typeWords(declaration.type), addable, ...(code === undefined ? {} : { onTheFly: { code, ...(account === undefined ? {} : { account }) } }) })
+    // Only what the site runs on the fly is held back by a record: any other row is added to the browser, and the install says what holds it.
+    const held = code === undefined ? undefined : heldOf(declaration.id)
+    rows.push({ id: declaration.id, name: declaration.name, typeWords: typeWords(declaration.type), addable, ...(held === undefined ? {} : { held }), ...(code === undefined ? {} : { onTheFly: { code, ...(account === undefined ? {} : { account }) } }) })
   }
   for (const widget of widgets ?? []) {
     const id = widgetKey(widget.id)
