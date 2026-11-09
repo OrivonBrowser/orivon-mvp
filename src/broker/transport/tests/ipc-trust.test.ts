@@ -61,3 +61,41 @@ describe('trust.websiteScore', () => {
     expect(response).toMatchObject({ ok: false, code: 'invalid' })
   })
 })
+
+describe('trust.mark', () => {
+  it('asks the lookup with the sender-frame origin and the subject, once the grant holds', async () => {
+    const calls: BrokerCall[] = []
+    const asked: Array<[string, string]> = []
+    const ctx = { requestGrant: undefined, websiteMark: async (origin: string, of: string) => { asked.push([origin, of]); return { graded: 'web25' as const, level: 3 as const, provider: 'P' } } }
+    const response = await handleControlRequest(stubBroker(calls, GRANTED), frameFor(APP), envelope('trust.mark', { of: 'cid:bafy' }), undefined, undefined, ctx)
+
+    expect(response).toEqual({ id: 'req-1', ok: true, result: { graded: 'web25', level: 3, provider: 'P' } })
+    expect(asked).toEqual([[APP, 'cid:bafy']])
+    expect(calls).toEqual([{ method: 'trust.requireScoreGrant', origin: APP, args: undefined }])
+  })
+
+  it('refuses denied without a grant, and never reaches the lookup', async () => {
+    const asked: string[] = []
+    const ctx = { requestGrant: undefined, websiteMark: async (_origin: string, of: string) => { asked.push(of); return { graded: 'unscored' as const } } }
+    const response = await handleControlRequest(stubBroker([], REFUSED), frameFor(APP), envelope('trust.mark', { of: 'scored.eth' }), undefined, undefined, ctx)
+
+    expect(response).toEqual({ id: 'req-1', ok: false, code: 'denied', message: expect.any(String) })
+    expect(asked).toEqual([])
+  })
+
+  it('rejects a payload whose subject is not a string as invalid, before the grant is read', async () => {
+    const calls: BrokerCall[] = []
+    for (const payload of [{}, { of: 42 }, { address: 'scored.eth' }, null, 'ipfs://x']) {
+      const response = await handleControlRequest(stubBroker(calls, GRANTED), frameFor(APP), envelope('trust.mark', payload))
+      expect(response).toEqual({ id: 'req-1', ok: false, code: 'invalid', message: expect.any(String) })
+    }
+    expect(calls).toEqual([])
+  })
+
+  it('fails internal when the lookup was never wired, and crosses its limit refusal as the closed code', async () => {
+    expect(await handleControlRequest(stubBroker([], GRANTED), frameFor(APP), envelope('trust.mark', { of: 'a.eth' }), undefined, undefined, { requestGrant: undefined })).toMatchObject({ ok: false, code: 'internal' })
+    const ctx = { requestGrant: undefined, websiteMark: async () => { throw fail('limit', 'too frequent') } }
+    expect(await handleControlRequest(stubBroker([], GRANTED), frameFor(APP), envelope('trust.mark', { of: 'a.eth' }), undefined, undefined, ctx)).toEqual({ id: 'req-1', ok: false, code: 'limit', message: 'too frequent' })
+  })
+})
+

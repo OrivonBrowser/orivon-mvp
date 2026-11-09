@@ -108,7 +108,7 @@ export interface NetworkFacts {
     readonly process?: ProcessFacts
   }
   /** `enabled` is the node being the IPFS source; `gatewaysOn` is the gateways row being On, which is what an Off node means for the person. */
-  readonly ipfs: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn: boolean }
+  readonly ipfs: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn: boolean, readonly unusable?: boolean }
   /** `plainKeyLeft`: a key an earlier version left in plain hex is still on this computer, because no secret store has sealed it yet. */
   readonly swarm: NodeFacts & { readonly enabled: boolean, readonly plainKeyLeft?: boolean }
   readonly nym: {
@@ -232,11 +232,16 @@ const PLAIN_KEY_NOTE = 'A key from an earlier version is still kept unprotected 
 const withKeyNote = (card: NetworkCard, facts: { readonly plainKeyLeft?: boolean }): NetworkCard =>
   facts.plainKeyLeft === true ? { ...card, note: card.note === undefined ? PLAIN_KEY_NOTE : `${card.note} ${PLAIN_KEY_NOTE}` } : card
 
-/** The card of an IPFS or Swarm node: the two differ in their words, their switch and whether they count peers. */
-function nodeCard (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn?: boolean, readonly plainKeyLeft?: boolean }, now: number): NetworkCard {
-  return withKeyNote(nodeCardOf(kind, facts, now), facts)
+/** What a switch that cannot move says while a file of the registry cannot be used: the switch changes a built-in's choice, which that file would have to record. */
+const FILE_UNUSABLE = 'A file of your integrations cannot be used, so this switch cannot be changed. Integrations, Health says which file and how to go on.'
+
+/** The card of an IPFS or Swarm node, with the note a key kept unprotected adds, and its switch held while a file of the registry cannot be used. */
+function nodeCard (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn?: boolean, readonly unusable?: boolean, readonly plainKeyLeft?: boolean }, now: number): NetworkCard {
+  const card = withKeyNote(nodeCardOf(kind, facts, now), facts)
+  return facts.unusable === true ? { ...card, disabled: true, note: card.note === undefined ? FILE_UNUSABLE : `${card.note} ${FILE_UNUSABLE}` } : card
 }
 
+/** The card of an IPFS or Swarm node: the two differ in their words, their switch and whether they count peers. */
 function nodeCardOf (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn?: boolean }, now: number): NetworkCard {
   const ipfs = kind === 'ipfs'
   const base = {

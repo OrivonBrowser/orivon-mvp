@@ -1,6 +1,7 @@
 /* The load order table: one 44px row per source inside one hairline box, each with a grip, a type badge,
-   the source, a note cut to one line, and the On / Ask / Off control at the right edge. A record type no source
-   gathers yet has a quieter row of its own with a grip and a Find one button in place of the control. */
+   the source, a note cut to one line, the Web3 mark the providers gave it and the On / Ask / Off control at
+   the right edge. A record type no source gathers yet has a quieter row of its own with a grip and a Find
+   one button in place of the control. */
 
 .load-order { display: grid; gap: 10px; width: 100%; }
 
@@ -20,7 +21,7 @@
 
 .lo-row, .lo-empty {
   display: grid;
-  grid-template-columns: 24px 68px minmax(0, 170px) minmax(0, 1fr) auto;
+  grid-template-columns: 24px 68px minmax(0, 170px) minmax(0, 1fr) auto auto;
   align-items: center;
   column-gap: 10px;
   box-sizing: border-box;
@@ -47,12 +48,14 @@
 }
 .lo-note-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lo-note .badge { flex: none; }
-.lo-seg { grid-column: 5; justify-self: end; }
+.lo-marks { grid-column: 5; display: inline-flex; align-items: center; gap: 6px; justify-self: end; }
+.lo-marks[hidden] { display: none; }
+.lo-seg { grid-column: 6; justify-self: end; }
 .lo-seg > button { min-width: 48px; font-size: 13px; }
 
 /* A record type no source gathers yet: it keeps its place in the order and has no mode. */
-.lo-empty .lo-source { grid-column: 3 / 5; font-weight: 400; color: var(--wink-dim); }
-.lo-empty .lo-find { grid-column: 5; justify-self: end; }
+.lo-empty .lo-source { grid-column: 3 / 6; font-weight: 400; color: var(--wink-dim); }
+.lo-empty .lo-find { grid-column: 6; justify-self: end; }
 
 /* An Off row is dimmed; its grip and its control stay as clear as any. */
 .lo-row.off .lo-badge, .lo-row.off .lo-source, .lo-row.off .lo-note { opacity: 0.6; }
@@ -79,6 +82,7 @@
   .lo-row.no-badge .lo-source { grid-column: 2 / 4; }
   .lo-note { grid-column: 2 / -1; grid-row: 2; align-items: flex-start; }
   .lo-note-text { white-space: normal; overflow: visible; }
+  .lo-marks { grid-column: 2 / -1; grid-row: 3; justify-self: start; }
   .lo-seg { grid-column: 4; grid-row: 1; }
   .lo-row .drag-grip, .lo-empty .drag-grip { grid-column: 1; grid-row: 1; }
 }

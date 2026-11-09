@@ -9,6 +9,7 @@ import type { PinRecord } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { Loader } from '../../loader/index.js'
 import type { DeliveryLevel, PinCoverageEvidence } from '../../trust/delivery-ladder.js'
+import type { MarksLookup } from '../../trust/provider-marks.js'
 import type { MixedVerdict } from '../../trust/score-mix.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
 import { placementOf } from '../browsing/site-home.js'
@@ -44,6 +45,8 @@ export interface SiteTrustSources {
   readonly localDdocHashFor: (origin: string) => Promise<string | undefined>
   /** The chosen Web3 Score provider's verdict (`../browsing/score-provider-client.ts`). */
   readonly providerVerdictFor: (id: string | undefined, waitMs: number, origin?: string) => Promise<MixedVerdict>
+  /** The marks the provider at an address publishes, as the browser holds them (`../browsing/provider-marks-lists.ts`); without it every verdict is drawn with Orivon's own marks. */
+  readonly marksFor?: (address: string) => MarksLookup
   /** Where the person chose each site loads from; without it nothing can be chosen. */
   readonly loadChoices?: LoadChoiceAccess
   /** The level of a source an installed integration brought, as the Web3 Score providers rate it; without it such a source counts as unrated. */
@@ -146,7 +149,8 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
       const { verdict, mix } = await trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin)
       const at = shownAt(origin, judgedId, localDevHash !== undefined)
       const cap = await sourceCapOf(name?.loadedFrom, trustSources.sourceLevelFor, PROVIDER_WAIT_MS)
-      return withProviderVerdict(loading === undefined ? trust : { ...trust, loading }, verdict, await placementOf(loader, origin, pin, trust.level.assessable, verdict, at, PROVIDER_WAIT_MS), mix, cap)
+      const marks = verdict.status === 'judged' ? trustSources.marksFor?.(verdict.provider.address) : undefined
+      return withProviderVerdict(loading === undefined ? trust : { ...trust, loading }, verdict, await placementOf(loader, origin, pin, trust.level.assessable, verdict, at, PROVIDER_WAIT_MS), mix, cap, marks)
     },
 
     async servedUnprotectedFor (url, webContentsId) {

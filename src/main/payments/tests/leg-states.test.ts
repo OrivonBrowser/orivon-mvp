@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canStep, eventForPhase, IllegalMove, isAbsorbingState, isFinishedState, RUN_EVENTS, RUN_STATES, step } from '../leg-states.js'
+import { canStep, eventForPhase, eventForWatchedPhase, IllegalMove, isAbsorbingState, isFinishedState, RUN_EVENTS, RUN_STATES, step, stepWatched } from '../leg-states.js'
 import type { RunEvent, RunState } from '../leg-states.js'
 
 /** Every move the table allows, written out: a move not on this list must throw. */
@@ -95,5 +95,24 @@ describe('the state table of a leg', () => {
     expect(eventForPhase('done', 'failed')).toBeUndefined()
     expect(eventForPhase('refunded', 'refunded')).toBeUndefined()
     expect(eventForPhase('broadcast', 'nonsense')).toBeUndefined()
+  })
+})
+
+describe('the one way out of failed: a lockup that is watched', () => {
+  it('leaves failed absorbing for every event of the table, and opens only three moves for a leg whose lockup or send is watched', () => {
+    for (const event of RUN_EVENTS) {
+      expect(canStep('failed', event)).toBe(false)
+      if (event === 'refund-due') expect(stepWatched(event)).toBe('refund-pending')
+      else if (event === 'finished') expect(stepWatched(event)).toBe('done')
+      else if (event === 'seen') expect(stepWatched(event)).toBe('confirming')
+      else expect(() => stepWatched(event), event).toThrow(IllegalMove)
+    }
+  })
+
+  it('reads a phase of the executor as the event a watched leg takes, and as nothing from any other phase', () => {
+    expect(eventForWatchedPhase('refund-pending')).toBe('refund-due')
+    expect(eventForWatchedPhase('done')).toBe('finished')
+    expect(eventForWatchedPhase('confirming')).toBe('seen')
+    for (const phase of ['signed', 'broadcast', 'failed', 'refunded']) expect(eventForWatchedPhase(phase), phase).toBeUndefined()
   })
 })

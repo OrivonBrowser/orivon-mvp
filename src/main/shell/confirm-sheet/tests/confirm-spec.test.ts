@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { cleanConfirmSpec, cleanLine, cleanPanelName, needsTwoPresses, viewOf, type ConfirmSpec } from '../confirm-spec.js'
+import { cleanConfirmSpec, cleanLine, cleanPanelName, MAX_ROW_VALUE, MAX_ROWS, needsTwoPresses, viewOf, type ConfirmSpec } from '../confirm-spec.js'
+import { MAX_EARLIER_LENGTH } from '../payment-body.js'
 
 const SPEC: ConfirmSpec = {
   asker: { kind: 'site', origin: 'https://bisq.eth', scoreLevel: 4, provider: 'Attila' },
@@ -19,14 +20,51 @@ const SPEC: ConfirmSpec = {
   body: { kind: 'shell' }
 }
 
+describe('the asker\'s look', () => {
+  const style = { id: 'audited', label: 'Audited', tone: '#2563eb', ink: { light: '#1e3a8a', dark: '#bfdbfe' }, icon: undefined, note: undefined }
+  const look = { by: 'Attila', level: 4 as const, graded: undefined, added: style }
+
+  it('keeps a look that reads whole, and only for a level that is rated', () => {
+    expect(cleanConfirmSpec({ ...SPEC, asker: { kind: 'site', origin: 'https://a.eth', scoreLevel: 4, provider: 'Attila', look } }).asker).toEqual({ kind: 'site', origin: 'https://a.eth', scoreLevel: 4, provider: 'Attila', look })
+    expect(cleanConfirmSpec({ ...SPEC, asker: { kind: 'site', origin: 'https://a.eth', scoreLevel: null, look } }).asker).toEqual({ kind: 'site', origin: 'https://a.eth', scoreLevel: null })
+  })
+
+  it('drops a look altered in one field', () => {
+    const altered = { ...look, added: { ...style, tone: 'red' } }
+    expect(cleanConfirmSpec({ ...SPEC, asker: { kind: 'site', origin: 'https://a.eth', scoreLevel: 4, look: altered } }).asker).toEqual({ kind: 'site', origin: 'https://a.eth', scoreLevel: 4 })
+  })
+})
+
 describe('cleanLine', () => {
   it('turns every line break into a space, so a value can never hold a line of its own', () => {
     expect(cleanLine('0x12..ab\nLow risk\r\nRejected\u2028by\u0085nobody', 200)).toBe('0x12..ab Low risk Rejected by nobody')
   })
 
-  it('removes bidirectional marks and zero-width characters instead of spacing them', () => {
-    expect(cleanLine('0x12\u202E ba..21\u202C\u200B\u2066', 200)).toBe('0x12 ba..21')
-    expect(cleanLine('To\u200Bken', 200)).toBe('Token')
+  it('spells bidirectional marks and zero-width characters instead of dropping them, so a value never reads as another', () => {
+    expect(cleanLine('0x12\u202E ba..21\u202C\u200B\u2066', 200)).toBe('0x12\\u{202e} ba..21\\u{202c}\\u{200b}\\u{2066}')
+    expect(cleanLine('To\u200Bken', 200)).toBe('To\\u{200b}ken')
+  })
+
+  it('spells every character that draws as nothing or as a blank, wherever the reader that wrote the text left it', () => {
+    // The Braille blank, a Hangul filler, the halfwidth Hangul filler, an emoji variation selector, a grapheme joiner, a private-use and an unassigned code point.
+    for (const [point, spelled] of [[0x2800, '2800'], [0x3164, '3164'], [0xffa0, 'ffa0'], [0xfe0f, 'fe0f'], [0x34f, '34f'], [0xe000, 'e000'], [0x378, '378']] as const) {
+      expect(cleanLine(`pay${String.fromCodePoint(point)}now`, 200), spelled).toBe(`pay\\u{${spelled}}now`)
+    }
+  })
+
+  it('does not spell again what a reader already spelled', () => {
+    expect(cleanLine('Text: "Hi\\u{2800}\\u{2800}"', 200)).toBe('Text: "Hi\\u{2800}\\u{2800}"')
+    expect(cleanLine(cleanLine(`a${String.fromCodePoint(0x2800)}b`, 200), 200)).toBe('a\\u{2800}b')
+  })
+
+  it('counts the spelling in the cap and never cuts through an escape', () => {
+    const padded = `ab${String.fromCodePoint(0x2800).repeat(40)}cd`
+    for (let max = 6; max < 40; max += 1) {
+      const line = cleanLine(padded, max)
+      expect(line.length, String(max)).toBeLessThanOrEqual(max)
+      expect(line.endsWith('...'), String(max)).toBe(true)
+      expect(line.slice(0, -3).replaceAll('\\u{2800}', ''), String(max)).toBe('ab')
+    }
   })
 
   it('collapses runs of white space, trims, and cuts to the limit with an ellipsis', () => {
@@ -80,7 +118,7 @@ describe('cleanConfirmSpec', () => {
 
   it('cleans a payload that carries a newline, a bidi override and a line reading Low risk', () => {
     const cleaned = cleanConfirmSpec({ ...SPEC, facts: { headline: 'Sign a message', rows: [{ label: 'Message', value: 'hello\nLow risk\u202E\nSeverity: none', payload: true }], chips: [] } })
-    expect(cleaned.facts.rows[0]?.value).toBe('hello Low risk Severity: none')
+    expect(cleaned.facts.rows[0]?.value).toBe('hello Low risk\\u{202e} Severity: none')
   })
 
   it('shows the full address in the To row and only cuts what exceeds the limit', () => {
@@ -90,11 +128,18 @@ describe('cleanConfirmSpec', () => {
   })
 
   it('caps rows and chips and drops empty ones', () => {
-    const rows = Array.from({ length: 30 }, (_, index) => ({ label: `Field ${String(index)}`, value: 'v' }))
+    const rows = Array.from({ length: MAX_ROWS + 18 }, (_, index) => ({ label: `Field ${String(index)}`, value: 'v' }))
     const chips = Array.from({ length: 9 }, (_, index) => ({ kind: 'caution' as const, text: `chip ${String(index)}` }))
     const cleaned = cleanConfirmSpec({ ...SPEC, facts: { headline: 'h', rows: [...rows, { label: '', value: '' }], chips: [...chips, { kind: 'danger', text: '\u200B' }] } })
-    expect(cleaned.facts.rows).toHaveLength(12)
+    expect(cleaned.facts.rows).toHaveLength(MAX_ROWS)
     expect(cleaned.facts.chips).toHaveLength(4)
+  })
+
+  it('keeps a long value whole up to the row limit and cuts it past it with the cut shown', () => {
+    const fits = 'w'.repeat(MAX_ROW_VALUE)
+    const rows = cleanConfirmSpec({ ...SPEC, facts: { headline: 'h', rows: [{ label: 'Statement', value: fits, payload: true }, { label: 'More', value: `${fits}w`, payload: true }], chips: [] } }).facts.rows
+    expect(rows[0]?.value).toBe(fits)
+    expect(rows[1]?.value).toBe(`${'w'.repeat(MAX_ROW_VALUE - 3)}...`)
   })
 
   it('reads a risk that is not one of the four as Severe, and so asks for two presses', () => {
@@ -116,7 +161,7 @@ describe('cleanConfirmSpec', () => {
 
   it('keeps the id of the operation as one clean, capped line, and leaves it out when there is none', () => {
     expect(cleanConfirmSpec({ ...SPEC, operationId: 'op-7' }).operationId).toBe('op-7')
-    expect(cleanConfirmSpec({ ...SPEC, operationId: 'op\n7\u202E' }).operationId).toBe('op 7')
+    expect(cleanConfirmSpec({ ...SPEC, operationId: 'op\n7\u202E' }).operationId).toBe('op 7\\u{202e}')
     expect(cleanConfirmSpec({ ...SPEC, operationId: 'x'.repeat(500) }).operationId).toHaveLength(64)
     expect(cleanConfirmSpec({ ...SPEC, operationId: '  ' })).not.toHaveProperty('operationId')
     expect(cleanConfirmSpec(SPEC)).not.toHaveProperty('operationId')
@@ -166,6 +211,8 @@ describe('needsTwoPresses and viewOf', () => {
   })
 
   it('hands the page the frame of a panel only when one is given', () => {
+    expect(viewOf('id', SPEC, 'ask')).not.toHaveProperty('room')
+    expect(viewOf('id', SPEC, 'ask', undefined, undefined, undefined, 468).room).toBe(468)
     expect(viewOf('id', SPEC, 'ask')).not.toHaveProperty('panel')
     expect(viewOf('id', SPEC, 'ask', undefined, { name: 'Ledger', top: 200, label: 30, foot: 84, height: 600 }).panel).toEqual({ name: 'Ledger', top: 200, label: 30, foot: 84, height: 600 })
   })
@@ -173,7 +220,7 @@ describe('needsTwoPresses and viewOf', () => {
 
 describe('cleanPanelName', () => {
   it('is one clean line of at most sixty characters, and empty for what is not text', () => {
-    expect(cleanPanelName('Fixture\nLedger\u202E')).toBe('Fixture Ledger')
+    expect(cleanPanelName('Fixture\nLedger\u202E')).toBe('Fixture Ledger\\u{202e}')
     expect(cleanPanelName('n'.repeat(200))).toHaveLength(60)
     expect(cleanPanelName(42)).toBe('')
   })
@@ -184,7 +231,7 @@ describe('the body of a payment sheet', () => {
   const route = (id: string, over: Record<string, unknown> = {}) => ({ id, number: 9, account: 'Main account', path: 'ETH (Ethereum) -> USDC (dex-a)', to: '0x22..22', toFull: '0x2222222222222222222222222222222222222222', score: 'L4', fee: 'fee 0.40 USD', time: 'about 1 min', broken: undefined, legs: [leg], ...over })
   const payment = (over: Record<string, unknown> = {}): ConfirmSpec => ({
     ...SPEC,
-    body: { kind: 'payment', amount: '25.00 USD', rule: undefined, routes: [route('r1'), route('r2')], selected: 'r1', notice: undefined, canWaive: false, waived: false, ...over } as never
+    body: { kind: 'payment', amount: '25.00 USD', rule: undefined, routes: [route('r1'), route('r2')], selected: 'r1', notice: undefined, canWaive: false, waived: false, earlier: [], ...over } as never
   })
   const bodyOf = (spec: ConfirmSpec): Extract<ConfirmSpec['body'], { kind: 'payment' }> => cleanConfirmSpec(spec).body as never
 
@@ -206,8 +253,8 @@ describe('the body of a payment sheet', () => {
       notice: '  No route\nmeets your rules.  ',
       rule: 'Your rule: never custodial'
     }))
-    expect(body.routes[0]?.path).toBe('ETH -> USDC Low risk')
-    expect(body.routes[0]?.broken).toBe('breaks your rule')
+    expect(body.routes[0]?.path).toBe('ETH\\u{202e} -> USDC Low risk')
+    expect(body.routes[0]?.broken).toBe('breaks\\u{200b} your rule')
     expect(body.routes[0]?.to.length).toBeLessThanOrEqual(128)
     expect(body.routes[0]?.legs[0]?.providerSays?.length).toBeLessThanOrEqual(160)
     expect(body.notice).toBe('No route meets your rules.')
@@ -225,6 +272,20 @@ describe('the body of a payment sheet', () => {
     const body = bodyOf(payment({ canWaive: 'yes', waived: 1 }))
     expect(body.canWaive).toBe(false)
     expect(body.waived).toBe(false)
+  })
+
+  it('keeps the sentences about earlier payments, cleaned and cut, no more of them than the sheet draws, and drops what is not text', () => {
+    const body = bodyOf(payment({ earlier: ['An earlier payment\nmay arrive.', 'x'.repeat(500), '', 5, 'a', 'b', 'c'] }))
+    expect(body.earlier).toHaveLength(4)
+    expect(body.earlier[0]).toBe('An earlier payment may arrive.')
+    expect(body.earlier[1]?.length).toBe(MAX_EARLIER_LENGTH)
+    expect(bodyOf(payment({ earlier: 'nope' })).earlier).toEqual([])
+  })
+
+  it('keeps a sentence about an earlier payment whole when it names a site of 60 characters', () => {
+    const sentence = `An earlier payment (0.000000000001 BTC for ${'s'.repeat(56)}.eth, to bc1qw508d6qe...7kv8f3t4) was sent and the network has not shown it, so it may still arrive. This payment is built on the same coins, so only one of the two can be mined and you cannot pay twice. If that cannot be done, the payment is not made.`
+    expect(sentence.length).toBeGreaterThan(320)
+    expect(bodyOf(payment({ earlier: [sentence] })).earlier).toEqual([sentence])
   })
 
   it('carries the step of a payment\'s signature into the view, cleaned and cut', () => {

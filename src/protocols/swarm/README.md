@@ -140,3 +140,5 @@ intermediate payload that is not a whole number of references.
 
 **Named limits**, each refused in words: encrypted references, Mantaray 0.1, epoch feeds, and a
 manifest's `website-error-document`.
+
+**What the gatherer reports of a load.** Handed `MountHints.report`, it says "Reading the site's index from <source>", "Asking <source> for the newest update of a feed", "Waiting for <source> to start" (once, and only while the node is still starting: `NodeStart.waiting`), and from `ChunkSource` "<source>: 12 KB, 3 chunks checked" (a `PieceTally`, [`../resolution/piece-tally.ts`](../resolution/piece-tally.ts)), counting the chunks taken from an endpoint or from the disk. The source is the node by its row's name, or the name an installed source was given (`sourceName`), never the endpoint's address. The mount's tally ends with the mount. A read of a file, which `open` is handed a report for only for a page's document, counts on a tally of its own and says to that report alone, "Waiting for <source> to start" included; a read handed none says nothing, counts nowhere and keeps no reference to the mount's report.

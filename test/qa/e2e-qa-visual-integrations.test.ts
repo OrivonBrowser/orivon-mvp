@@ -1,7 +1,7 @@
 // Visual QA of what the Integrations work adds to the question panel: a risk chip on every row (Low grey, Medium amber,
 // High red, Severe black on red with a stop icon, never green), the asker's score beside the origin, short fact lines, the
 // line that says a high-risk row makes a button need two presses, a pick-one list, and the sheet for a code nothing provides;
-// and of orivon://integrations with the network nodes (an ordered list under a code, a row switched off, a code nobody
+// and of orivon://settings/integrations with the network nodes (an ordered list under a code, a row switched off, a code nobody
 // answers) and the link schemes (a built-in and an installed integration for one scheme, and what going back looks like),
 // and of the site info popover's Uses page, reached by a site's real asks. A question is asked through the e2e build's
 // test hook and the page's rows are described through its own, in light and in dark, audited, compared with a machine-local
@@ -15,13 +15,14 @@ import { join } from 'node:path'
 import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
+import { loadingColumnMasks } from '../support/loading-screen-masks.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, panelFits, readQuestion, readSwitches, stubNativeDialogs, switchRow, waitDoubleNote, waitQuestion } from '../support/question-support.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, type FixtureServer } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import type { QuestionSpec } from '../../src/main/shell/question/question-spec.js'
+import { DOUBLE_PRESS_MS, type QuestionSpec } from '../../src/main/shell/question/question-spec.js'
 import type { CodeGrantPlan } from '../../src/broker/use-contracts.js'
 import { manifestWith } from '../../src/broker/tests/index.test-helpers.js'
 import { codeGrantQuestion, describeCodeGrant } from '../../src/main/consent/code-grant-words.js'
@@ -30,9 +31,9 @@ import { describeInstallPanel, installConsentQuestion } from '../../src/main/con
 import { hidInstallQuestion, installQuestion } from '../support/install-question-support.js'
 import { missingProviderQuestion } from '../../src/main/consent/missing-provider-sheet.js'
 import { linkPickerQuestion } from '../../src/main/shell/link-picker-question.js'
-import type { ElectronApplication } from 'playwright'
+import type { ElectronApplication, Locator } from 'playwright'
 import type { Integration } from '../../src/contracts/index.js'
-import { ALL_BUILT_INS, MINE, CODE, FEEDS, builtIn, describeBuiltIns, installedRow, namesUnder, openIntegrations, redraw, seedInstalled, servedNamesUnder, turnOff } from '../support/integrations-page-support.js'
+import { ALL_BUILT_INS, MINE, CODE, FEEDS, builtIn, describeBuiltIns, installedRow, namesUnder, openIntegrations, redraw, seedInstalled, scrollSidebarTo, servedNamesUnder, turnOff } from '../support/integrations-page-support.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { serializeBuiltInChoices } from '../../src/main/integrations/entry-codec.js'
@@ -43,8 +44,7 @@ import { askUseTracked, closeSiteInfo, dismissMissingProviderSheet, leaveBitcoin
 
 /** The address text of a fixture page: its port changes on every run. */
 const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
-/** The loading screen's progress bar moves, and the tab's loading ring turns. */
-const LOADING_BAR: Rect = { x: 540, y: 430, width: 200, height: 24 }
+/** The tab's loading ring turns. */
 const TAB_ICON: Rect = { x: 10, y: 8, width: 30, height: 26 }
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
@@ -69,6 +69,19 @@ const row = (page: Page, name: string) => page.locator('.irow', { hasText: name 
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
   await prepareWindow(app)
   checkState(check, await captureState(app, name, spec))
+}
+
+/**
+ * Presses `button` until the panel has given `answers` answers. A double press counts only when its second press comes within the
+ * panel's window of the first, and the screenshot of the armed state is taken in between: a loaded machine can outlast the window, and
+ * then the press only arms the button again, so it is pressed once more.
+ */
+async function pressToAnswer (app: ElectronApplication, button: Locator, answers: number): Promise<boolean> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await button.click().catch(() => undefined)
+    if (await waitFor(async () => (await devQuestionResults(app)).length === answers, Math.floor(DOUBLE_PRESS_MS / 3))) return true
+  }
+  return await waitFor(async () => (await devQuestionResults(app)).length === answers, 4_000)
 }
 
 /** The colour the badge's shield is drawn in, as the page computes it. */
@@ -207,8 +220,7 @@ for (const scheme of SCHEMES) {
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
         })
-        await armed.locator('.q .btn-row .btn[data-button="2"]').click().catch(() => undefined)
-        expect(await waitFor(async () => (await devQuestionResults(app)).length === 2)).toBe(true)
+        expect(await pressToAnswer(app, armed.locator('.q .btn-row .btn[data-button="2"]'), 2)).toBe(true)
         check('the second press answered with the rows left on', JSON.stringify((await devQuestionResults(app))[1]?.chosen) === JSON.stringify(['read', 'sign', 'wipe']))
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
@@ -335,8 +347,7 @@ for (const scheme of SCHEMES) {
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
         })
-        await panel.locator('.q .btn-row .btn[data-button="2"]').click().catch(() => undefined)
-        expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+        expect(await pressToAnswer(app, panel.locator('.q .btn-row .btn[data-button="2"]'), 1)).toBe(true)
         check('the second press answered with both rows left on', JSON.stringify((await devQuestionResults(app))[0]?.chosen) === JSON.stringify(['r0', 'r1']))
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
@@ -345,7 +356,7 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS * 2)
 
-  it(`orivon://integrations lists the network nodes in their order, with one switched off and a code nobody answers (${scheme})`, async () => {
+  it(`orivon://settings/integrations lists the network nodes in their order, with one switched off and a code nobody answers (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme, seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(MINE, CODE)]) } })
     try {
       await runPhase('visual state of the network nodes on the Integrations page', async (check) => {
@@ -356,11 +367,12 @@ for (const scheme of SCHEMES) {
         check('the four rows are in order under the code', (await namesUnder(page, FEEDS)).join() === 'Alpha feed,Beta feed,Gamma feed,My feed', (await namesUnder(page, FEEDS)).join())
         check('the browser\'s Chainlink prices ends the list as a row that serves the code', (await servedNamesUnder(page, FEEDS)).join() === 'Chainlink prices', (await servedNamesUnder(page, FEEDS)).join())
         // The browser ships rows of its own above these, so the list is scrolled to the group the state is about.
-        await page.locator('h3.group-head', { hasText: FEEDS }).evaluate((heading) => { heading.scrollIntoView({ block: 'start' }); window.scrollBy(0, -96) })
+        await page.locator('h3.group-head', { hasText: FEEDS }).evaluate((heading) => { heading.scrollIntoView({ block: 'start' }); document.querySelector('.content')?.scrollBy(0, -96) })
+        await scrollSidebarTo(page, '.nav-sub')
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-network-nodes-${scheme}`, {
-          expected: 'orivon://integrations is open on "Network nodes", scrolled down so that the heading "Bitcoin price · BTC_PRICE_0_1" sits near the top of the page; the window, its tab strip and the address "orivon://integrations/" stay as they are. At the left a column of types that stays in place while the page scrolls: Network nodes selected (highlighted), then Name resolution, Loading, Scores, Tunnel, Catalogue, Search, Dashboard, Link schemes, Payments, Standards, Accounts, Crypto, Address lists, Extensions, Libraries, a hairline, and Health; each but Loading, Libraries and Health has a small count at its right end. The heading "Bitcoin price · BTC_PRICE_0_1" holds five rows one under another: each of the first four has a grip of six dots at its left, the number 1 to 4, a round coloured letter tile, the name ("Alpha feed", "Beta feed", "Gamma feed", "My feed") over a small grey line ("Built in" for the first three, "site.example" for the last), a status ("Working", "Off", "Working", "Working") with a small coloured dot, a switch (on and filled, except the second, which is off) and a round "more" button with three dots at the right end. The fifth row is "Chainlink prices" over "Built in" and the grey line "· through your Ethereum node", with the blue hexagon of Chainlink in place of a letter tile, the amber status "Needs setup: no Ethereum..." cut short by an ellipsis, a switch that is on and the "more" button like the others, and an empty column where the grip and the number would be, because its place is under the Ether price. The second row is drawn dimmer than the others, and no row is lit as if the pointer were on it. Under the five rows a small link "Back to built-in" at the left (the second row is off, so there is something to go back to). Below the link come the headings "IPFS · IPFS_0_1" and "Swarm · SWARM_0_1", each over one built-in row with the mark of its service (a teal cube, a black cluster of hexagons), and the heading "Ethereum network · ETH_NET_0_1_READONLY" over the top of a row cut off at the foot of the window. There is no "Add from a site" button. Rows share the same left and right edges, nothing overlaps and nothing is cut',
-          action: 'Described three built-ins for one code, started with an installed integration for it, opened orivon://integrations and switched the second built-in off.'
+          expected: 'orivon://settings/integrations is open on "Network nodes", scrolled down so that the heading "Bitcoin price · BTC_PRICE_0_1" sits near the top of the page; the window, its tab strip and the address "orivon://settings/integrations/" stay as they are. In the Settings sidebar, nested under Integrations, the types, each with a small outline icon before its name: Network nodes (selected, highlighted, its icon three squares joined by a bar), then Name resolution, Loading, Scores, Tunnel, Catalogue, Search, Dashboard, Link schemes, Payments, Standards, Accounts, Crypto, Address lists, Extensions, Libraries and Health, with no separator line before Health; each but Loading, Libraries and Health has a small count at its right end. The heading "Bitcoin price · BTC_PRICE_0_1" holds five rows one under another: each of the first four has a grip of six dots at its left, the number 1 to 4, a round coloured letter tile, the name ("Alpha feed", "Beta feed", "Gamma feed", "My feed") over a small grey line ("Built in" for the first three, "site.example" for the last), a small grey "Web?" mark (a grey dot before the word, as no provider has judged these rows), a status ("Working", "Off", "Working", "Working") with a small coloured dot, a switch (on and filled, except the second, which is off) and a round "more" button with three dots at the right end. The fifth row is "Chainlink prices" over "Built in" and a second line "Uses ETH_NET_0_1_READONLY: nothing answers it", with "Uses" in grey and the rest, from the code on, in amber like the status, because this run keeps the light client off, with the blue hexagon of Chainlink in place of a letter tile, the same grey "Web?" mark, the amber status "Needs setup: no Ethereum node" read in full on two lines beside its orange dot, the dot level with the first line, a switch that is on and the "more" button like the others, and an empty column where the grip and the number would be, because its place is under the Ether price. The second row is drawn dimmer than the others, and no row is lit as if the pointer were on it. Under the five rows a small link "Back to built-in" at the left (the second row is off, so there is something to go back to). Below the link come the headings "IPFS · IPFS_0_1" and "Swarm · SWARM_0_1", each over one built-in row with the mark of its service (a teal cube, a black cluster of hexagons) and the same grey "Web?" mark, and the heading "Ethereum network · ETH_NET_0_1_READONLY" over the top of a row cut off at the foot of the window. There is no "Add from a site" button. Rows share the same left and right edges, nothing overlaps and nothing is cut',
+          action: 'Described three built-ins for one code, started with an installed integration for it, opened orivon://settings/integrations and switched the second built-in off.'
         })
       })
     } finally {
@@ -368,7 +380,7 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS)
 
-  it(`orivon://integrations reads a row Orivon turned off with its reason, a Remove in place of the switch, and no way to turn it on (${scheme})`, async () => {
+  it(`orivon://settings/integrations reads a row Orivon turned off with its reason, a Remove in place of the switch, and no way to turn it on (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme, seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(MINE, CODE)]) } })
     try {
       await runPhase('visual state of a row Orivon turned off on the Integrations page', async (check) => {
@@ -379,11 +391,12 @@ for (const scheme of SCHEMES) {
         check('the installed row reads why Orivon turned it off', (await row(page, 'My feed').locator('.row-health').textContent()) === 'Turned off by Orivon: It sent addresses away.')
         check('only the two rows Orivon left on have a switch', (await page.locator('.irow', { hasText: /feed/ }).locator('.switch').count()) === 2)
         check('only the installed row has a Remove', (await page.getByRole('button', { name: /^Remove/ }).count()) === 1)
-        await page.locator('h3.group-head', { hasText: FEEDS }).evaluate((heading) => { heading.scrollIntoView({ block: 'start' }); window.scrollBy(0, -96) })
+        await page.locator('h3.group-head', { hasText: FEEDS }).evaluate((heading) => { heading.scrollIntoView({ block: 'start' }); document.querySelector('.content')?.scrollBy(0, -96) })
+        await scrollSidebarTo(page, '.nav-sub')
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-turned-off-${scheme}`, {
-          expected: 'orivon://integrations is open on "Network nodes", scrolled down so that the heading "Bitcoin price · BTC_PRICE_0_1" sits near the top of the page. The heading holds five rows one under another, the first four each with a grip, its number 1 to 4, a round letter tile, its name ("Alpha feed", "Beta feed", "Gamma feed", "My feed") over a small grey line ("Built in" for the first three, "site.example" for the last) and a round "more" button at the right end. "Alpha feed" and "Gamma feed" read "Working" with a green dot and have an on switch. "Beta feed" reads "Turned off by Orivon: Its provider was compromised." and "My feed" reads "Turned off by Orivon: It sent addresses away.", each in full-strength text (not dimmed like an off row) that wraps onto a second line inside the same status column as the other rows, with a grey dot, never green; neither has a switch. "My feed" has a small red-outlined button "Remove" where a switch would be; "Beta feed" has nothing there. The fifth row is "Chainlink prices" over "Built in" and the grey line "· through your Ethereum node", with the blue hexagon of Chainlink in place of a letter tile, the amber status "Needs setup: no Ethereum..." cut short by an ellipsis, an on switch and the "more" button, and an empty column where the grip and the number would be, because it is stored under the Ether price. Below the box come "IPFS · IPFS_0_1" and "Swarm · SWARM_0_1", each over one built-in row with the mark of its service (a teal cube, a black cluster of hexagons), then "Ethereum network · ETH_NET_0_1_READONLY" over the top of a row cut off at the foot of the window. In the column of types at the left, Health carries a small amber dot after its name, since two integrations need the person. No row is lit as if the pointer were on it, rows share the same left and right edges, nothing overlaps and nothing is cut.',
-          action: 'Described three built-ins for one code, started with an installed integration for it, opened orivon://integrations, marked the second built-in and the installed integration as turned off by Orivon, and drew the page again.'
+          expected: 'orivon://settings/integrations is open on "Network nodes", scrolled down so that the heading "Bitcoin price · BTC_PRICE_0_1" sits near the top of the page. The heading holds five rows one under another, the first four each with a grip, its number 1 to 4, a round letter tile, its name ("Alpha feed", "Beta feed", "Gamma feed", "My feed") over a small grey line ("Built in" for the first three, "site.example" for the last) and a round "more" button at the right end. "Alpha feed" and "Gamma feed" read "Working" with a green dot and have an on switch. "Beta feed" reads "Turned off by Orivon: Its provider was compromised." and "My feed" reads "Turned off by Orivon: It sent addresses away.", each in full-strength text (not dimmed like an off row) that wraps onto a second line inside the same status column as the other rows, with a grey dot level with its first line, never green; neither has a switch. "My feed" has a small red-outlined button "Remove" where a switch would be; "Beta feed" has nothing there. The fifth row is "Chainlink prices" over "Built in" and a second line "Uses ETH_NET_0_1_READONLY: nothing answers it", with "Uses" in grey and the rest, from the code on, in amber like the status, because this run keeps the light client off, with the blue hexagon of Chainlink in place of a letter tile, the amber status "Needs setup: no Ethereum node" read in full on two lines beside its orange dot, the dot level with the first line, an on switch and the "more" button, and an empty column where the grip and the number would be, because it is stored under the Ether price. Below the box come "IPFS · IPFS_0_1" and "Swarm · SWARM_0_1", each over one built-in row with the mark of its service (a teal cube, a black cluster of hexagons), then "Ethereum network · ETH_NET_0_1_READONLY" over the top of a row cut off at the foot of the window. Among the types nested under Integrations in the Settings sidebar, each with a small outline icon before its name, Health (a pulse line) carries a small amber dot after its name, since two integrations need the person. No row is lit as if the pointer were on it, rows share the same left and right edges, nothing overlaps and nothing is cut.',
+          action: 'Described three built-ins for one code, started with an installed integration for it, opened orivon://settings/integrations, marked the second built-in and the installed integration as turned off by Orivon, and drew the page again.'
         })
       })
     } finally {
@@ -391,7 +404,7 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS)
 
-  it(`orivon://integrations lists the link schemes with the active one marked and what going back says (${scheme})`, async () => {
+  it(`orivon://settings/integrations lists the link schemes with the active one marked and what going back says (${scheme})`, async () => {
     const seedbox: Integration = { type: 'link-scheme', id: 'seedbox', name: 'Seedbox', schemes: ['magnet'] }
     const relay: Integration = { type: 'link-scheme', id: 'relay-client', name: 'Relay client', schemes: ['nostr'] }
     const { app, chrome } = await launchShell({
@@ -408,7 +421,7 @@ for (const scheme of SCHEMES) {
         await page.mouse.move(1230, 420)
         check('each group offers its way back: the built-in, and asking each time', (await page.locator('.back-to').allTextContents()).join('|') === 'Back to built-in|Ask each time', (await page.locator('.back-to').allTextContents()).join('|'))
         await state(check, app, `integrations-link-schemes-${scheme}`, {
-          expected: 'orivon://integrations is open on "Link schemes", selected in the column at the left (count 7). The pane shows the title "Link schemes" and the sentence "Links such as mailto: and magnet: open in the one you choose here, or the browser asks each time." Groups, each under a small heading. "magnet: links" holds three rows: "Seedbox" (small grey "site.example", status "Working") with a green "Default" badge where a button would be, then "Torrents in Orivon" and "Ask each time" (small grey "Built in", status "Not the one in use" with a grey dot), each with a small outlined button "Make default"; no row is lit as if the pointer were on it; each row ends with a round "more" button. Under that group a small link "Back to built-in". "nostr: links" holds "Relay client" ("relay.example", "Working") with the green "Default" badge, then "Ask each time" with "Make default", and under it a small link "Ask each time". A third group, "bitcoin: links", starts at the bottom edge with "Orivon payment sheet (built in)" first ("Built in", "Working") carrying the green "Default" badge, then "Ask each time" with "Make default", and may be cut by the window. There is no grip and no number on the rows (the choice is one, not an order) and no switch. The rows of "Ask each time" and "Orivon payment sheet (built in)" carry the round blue Orivon mark where the other rows have a coloured letter tile. Nothing overlaps and nothing is cut except by the window edge.',
+          expected: 'orivon://settings/integrations is open on "Link schemes", selected among the types nested under Integrations in the Settings sidebar (count 7), each with a small outline icon before its name (a chain link before Link schemes). The pane shows the title "Link schemes" and the sentence "Links such as mailto: and magnet: open in the one you choose here, or the browser asks each time." Groups, each under a small heading. "magnet: links" holds three rows: "Seedbox" (small grey "site.example", status "Working") with a green "Default" badge where a button would be, then "Torrents in Orivon" and "Ask each time" (small grey "Built in", status "Not the one in use" with a grey dot), each with a small outlined button "Make default"; no row is lit as if the pointer were on it; each row ends with a round "more" button. Under that group a small link "Back to built-in". "nostr: links" holds "Relay client" ("relay.example", "Working") with the green "Default" badge, then "Ask each time" with "Make default", and under it a small link "Ask each time". A third group, "bitcoin: links", starts at the bottom edge with "Orivon payment sheet (built in)" first ("Built in", "Working") carrying the green "Default" badge, then "Ask each time" with "Make default", and may be cut by the window. There is no grip and no number on the rows (the choice is one, not an order) and no switch. The rows of "Ask each time" and "Orivon payment sheet (built in)" carry the round blue Orivon mark where the other rows have a coloured letter tile. Nothing overlaps and nothing is cut except by the window edge.',
           action: 'Described one built-in for the magnet scheme, started with an installed integration for magnet and one for nostr, opened the Link schemes list and pressed Make default on the one for magnet.'
         })
       })
@@ -503,28 +516,29 @@ for (const scheme of SCHEMES) {
           return { role: region?.getAttribute('role'), live: region?.getAttribute('aria-live'), clipped: text !== null && text.scrollWidth > text.clientWidth }
         })
         check('it is a polite status region and its words are not cut', live.role === 'status' && live.live === 'polite' && !live.clipped, JSON.stringify(live))
-        // The spinner and the tab's loading ring would differ in every capture.
+        // The spinner and the tab's loading ring would differ in every capture; the loading screen's seconds and bar are masked by what they cover.
         await chrome.emulateMedia({ reducedMotion: 'reduce' })
+        await prepareWindow(app)
         await state(check, app, `toolbar-integration-chip-${scheme}`, {
-          expected: 'The window shows one tab, loading (a ring where its icon is), still titled "Fixture page", with the address bar still reading the loopback address of that page. The page area shows the browser\'s loading screen: "Loading", the address "https://slow.eth/", a thin progress bar and one dim line of text. At the right end of the address pill, before the orange "Web2" mark and so before the tunnel button, sits a small rounded chip in the pill\'s dim text colour on a faint grey plate: a 12 px ring (a spinner, held still) on its left and the words "Asking your Ethereum node..." beside it, in the same small bold type as the Web2 mark, which stands just to its right. The chip is level with the other marks of the pill, its words are whole with no ellipsis and no letter cut at the bottom, and nothing in the pill overlaps or is cut. The words are readable in this colour scheme.',
+          expected: 'The window shows one tab, loading (a ring where its icon is), still titled "Fixture page", with the address bar still reading the loopback address of that page. The page area shows the browser\'s loading screen, one centred column: the bold title "Loading", the dim address "https://slow.eth/", a ruler of three marks joined by a line, "Name" lit as the stage in progress (a filled accent dot with a soft halo, its word bold) and "Content" and "Page" empty grey rings with grey words, then the bold line "fixture, then ENS" followed by a dim count of seconds that rises while the load is held, the dim line "Finding where slow.eth points" and, last, a thin short bar with a segment of the accent colour on a pale track. At the right end of the address pill, before the orange "Web2" mark and so before the tunnel button, sits a small rounded chip in the pill\'s dim text colour on a faint grey plate: a 12 px ring (a spinner, held still) on its left and the words "Asking your Ethereum node..." beside it, in the same small bold type as the Web2 mark, which stands just to its right. The chip is level with the other marks of the pill, its words are whole with no ellipsis and no letter cut at the bottom, and nothing in the pill overlaps or is cut. The words are readable in this colour scheme.',
           action: 'Typed a .eth name whose resolution the test holds for 30 seconds, and waited for the chip.',
           audit: { pages: [chrome] },
-          ignore: [FIXTURE_ADDRESS, LOADING_BAR, TAB_ICON]
+          ignore: [FIXTURE_ADDRESS, TAB_ICON, ...await loadingColumnMasks(app)]
         })
         // A narrower window: the words are cut short, then the chip is the ring alone, and at the floor it takes the level mark's place.
         await prepareWindow(app, { width: 700, height: 500 })
         checkState(check, await captureState(app, `toolbar-integration-chip-mid-${scheme}`, {
-          expected: 'At 700 by 500 the toolbar is one row and the address pill still shows its address at the start: the shield, the key and the address text, which is cut short. At the right end of the pill, before the orange "Web2" mark and the tunnel button, the chip is there with its ring and its words cut short with an ellipsis ("Asking your..."), level with the mark, which follows it, with nothing overlapping, cut or pushed out of the pill. The loading screen is centred in the page area.',
+          expected: 'At 700 by 500 the toolbar is one row and the address pill still shows its address at the start: the shield, the key and the address text, which is cut short. At the right end of the pill, before the orange "Web2" mark and the tunnel button, the chip is there with its ring and its words cut short with an ellipsis ("Asking your..."), level with the mark, which follows it, with nothing overlapping, cut or pushed out of the pill. The loading screen stays centred in the page area, whole, with its title, address, ruler of three marks, step line with its count, dim line and bar.',
           action: 'Shrank the window to 700 by 500 while the chip showed.',
           audit: { pages: [chrome] },
-          ignore: [FIXTURE_ADDRESS, TAB_ICON, { x: 260, y: 281, width: 180, height: 24 }]
+          ignore: [FIXTURE_ADDRESS, TAB_ICON, ...await loadingColumnMasks(app)]
         }))
         await prepareWindow(app, { width: 500, height: 400 })
         checkState(check, await captureState(app, `toolbar-integration-chip-narrow-${scheme}`, {
-          expected: 'At 500 by 400, the least room a window has, the toolbar is still one row. In the address pill the shield and the key come first, and at its right end the "Web2" mark is gone: the chip, a small rounded plate holding only its ring (held still), stands in its place before the tunnel button, with no words drawn. The pill holds everything inside its border, and the tunnel button, the Extensions button, the side-panel button and the menu button follow it without one covering another. The loading screen fills the page area.',
+          expected: 'At 500 by 400, the least room a window has, the toolbar is still one row. In the address pill the shield and the key come first, and at its right end the "Web2" mark is gone: the chip, a small rounded plate holding only its ring (held still), stands in its place before the tunnel button, with no words drawn. The pill holds everything inside its border, and the tunnel button, the Extensions button, the side-panel button and the menu button follow it without one covering another. The loading screen is centred in the page area with its title, address, ruler of three marks, step line with its count, dim line and bar all whole.',
           action: 'Shrank the window to its smallest size, 500 by 400, while the chip showed.',
           audit: { pages: [chrome] },
-          ignore: [FIXTURE_ADDRESS, TAB_ICON, { x: 160, y: 230, width: 180, height: 24 }]
+          ignore: [FIXTURE_ADDRESS, TAB_ICON, ...await loadingColumnMasks(app)]
         }))
       })
     } finally {

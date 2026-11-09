@@ -4,6 +4,7 @@
 import { ResolutionError } from '../resolution/records.js'
 import type { NameRecord, PointerStep } from '../resolution/records.js'
 import type { DataGatherer, DdocReport, MountHints, MountedSite, Refusal } from '../resolution/providers.js'
+import type { StepReport } from '../resolution/progress.js'
 import { BlockSource } from './blockstore.js'
 import { BlockCache, NO_BLOCK_MEMORY } from '../gateways/cache.js'
 import type { ResolveTxt } from './dnslink.js'
@@ -17,6 +18,8 @@ import type { IpfsLimits } from './limits.js'
 import { retryWhileWanted } from '../gateways/fetch-passes.js'
 import type { PatientRetry } from '../gateways/fetch-passes.js'
 import type { RoutePace } from '../route-pace.js'
+import { PieceTally, hostOf } from '../resolution/piece-tally.js'
+import { rowWordsOf } from '../resolution/load-order.js'
 import { followPointer } from './pointers.js'
 import { firstStep } from '../resolution/pointer-chain.js'
 import type { PointerResolvers } from './pointers.js'
@@ -47,7 +50,16 @@ export interface IpfsGathererOptions {
    * every other's and never a plain origin. A mount with no partition sends none, and the node then keeps nothing.
    */
   readonly storeKey?: { readonly header: string, readonly key: (partition: string) => string }
+  /** How a load that is watched names this source in the lines it reports, in the words a person reads. Unset: the node by its row's name, a gateway by its host. */
+  readonly sourceName?: string
+  /** The clock the pace of those lines follows. Default: the system's. */
+  readonly now?: () => number
 }
+
+/** What IPFS's pieces are called in a progress line. */
+const BLOCKS = { one: 'block', many: 'blocks' } as const
+/** What a line names the gateways before one has sent a block. */
+const GATEWAYS_NAME = 'public gateways'
 
 /** What the one endpoint of a local node takes at once: what three gateways would, since each block it lacks is a lookup of its own. */
 export const LOCAL_NODE_CONCURRENCY = 12
@@ -88,6 +100,7 @@ export const LOCAL_NODE_BLOCK_RETRY: PatientRetry = { waitMs: LOCAL_NODE_MISS_ME
 /** How long an IPNS record may take from a local node on a direct connection (about 10 s measured): short enough that a name service is asked within a mount's 45 s when the node has nothing. A slower route stretches it, as it does every wait here. */
 export const LOCAL_NODE_RECORD_TIMEOUT_MS = 15_000
 
+const DNSLINK_LABEL = /^_dnslink\./i
 const LOADABLE = new Set(['ipfs', 'ipns-key', 'dnslink'])
 
 function loadable (records: readonly NameRecord[]): NameRecord | undefined {
@@ -109,14 +122,24 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
     return async (url, init) => await options.fetch(url, nodeOrigins.has(new URL(url).origin) ? { ...init, headers: { ...init.headers, [keyed.header]: value } } : init)
   }
 
-  const resolversFor = (fetch: Fetch): PointerResolvers => ({
+  /** The name a progress line gives the source: the one it was configured with, the node by its row's name, or the gateway that sent the last block. */
+  const sourceNamed = (answeredBy: string | undefined): string =>
+    options.sourceName ?? (local ? rowWordsOf('ipfs-node')?.source ?? 'your IPFS node' : answeredBy === undefined ? GATEWAYS_NAME : hostOf(answeredBy) ?? GATEWAYS_NAME)
+
+  const resolversFor = (fetch: Fetch, report: StepReport | undefined): PointerResolvers => ({
     ipns: async (key: string, signal: AbortSignal, onRefusal: (refusal: Refusal) => void) => {
+      report?.('Looking up the IPNS record')
       const named = options.ipnsNameServices
       const once = async (): Promise<VerifiedIpnsRecord> => await resolveIpnsKey(key, fetch, { pool, nameServices: typeof named === 'function' ? named() : named ?? [] }, options.ipnsSequences, limits, signal, onRefusal)
       // A node that found no record answers the same for as long as it remembers the miss, as it does for a block.
       return limits.blockRetry === undefined ? await once() : await retryWhileWanted(once, retryOn(limits.blockRetry, pool.route), () => pool.now(), signal)
     },
-    resolveTxt: options.resolveTxt,
+    resolveTxt: report === undefined
+      ? options.resolveTxt
+      : async (name, signal) => {
+        if (DNSLINK_LABEL.test(name)) report(`Reading the DNSLink of ${name.replace(DNSLINK_LABEL, '')}`)
+        return await options.resolveTxt(name, signal)
+      },
     maxHops: limits.maxPointerHops
   })
 
@@ -125,12 +148,14 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
     supports: (records) => loadable(records) !== undefined,
     async mount (name, records, signal = new AbortController().signal, partition?: string, hints?: MountHints): Promise<MountedSite> {
       const fetch = fetchFor(partition)
-      let source = partition === undefined ? new BlockSource(fetch, pool, limits, NO_BLOCK_MEMORY, UNKEPT) : new BlockSource(fetch, pool, limits, cache, partition)
+      const report = hints?.report
+      const tally = report === undefined ? undefined : new PieceTally(report, BLOCKS, sourceNamed, options.now)
+      let source = partition === undefined ? new BlockSource(fetch, pool, limits, NO_BLOCK_MEMORY, UNKEPT, tally) : new BlockSource(fetch, pool, limits, cache, partition, tally)
       const record = loadable(records)
       if (record === undefined) throw new ResolutionError('unsupported', `no record of ${name} names IPFS content`)
       const refusals: Refusal[] = []
       const onRefusal = (refusal: Refusal): void => { refusals.push(refusal) }
-      const { root, steps } = await followPointer(record.pointer, resolversFor(fetch), signal, onRefusal)
+      const { root, steps } = await followPointer(record.pointer, resolversFor(fetch, report), signal, onRefusal)
       try {
         checkCidAccepted(root)
       } catch (error) {
@@ -138,11 +163,15 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
       }
       // With another row or value to fall back on, content is taken only once its root is served: the walk moves on only from a mount that fails.
       if (hints?.fallback === true) {
+        report?.(`Asking ${sourceNamed(undefined)} for the first block`)
         const held = await probeRoot(source, root, record.pointer.kind === 'dnslink' ? record.pointer.target : undefined, signal, onRefusal)
-        if (partition === undefined) source = new BlockSource(fetch, pool, limits, holdingBlock(root.toString(), held), UNKEPT)
+        tally?.flush()
+        if (partition === undefined) source = new BlockSource(fetch, pool, limits, holdingBlock(root.toString(), held), UNKEPT, tally)
       }
       const pointers: PointerStep[] = [firstStep(name, record), ...steps]
       let failedResource: string | undefined
+      // The mount's step ends with the mount: a read handed no report counts nowhere, and nothing the site keeps holds the load's step alive.
+      const reading = source.counting(undefined)
 
       /** Only a lie or a broken limit fails DDOC; nobody answering, or a missing path, does not. */
       const noteFailure = (error: unknown, path: string): never => {
@@ -154,12 +183,16 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
         gatherer: 'ipfs',
         root: { kind: 'ipfs', cid: root.toV1().toString() },
         pointers,
-        async open (path, range, openSignal = signal) {
+        async open (path, range, openSignal = signal, openReport) {
+          // The read a page step lists is counted on its own, so what the page's other files check is never said as the document's.
+          const own = openReport === undefined ? undefined : new PieceTally(openReport, BLOCKS, sourceNamed, options.now)
           let file
           try {
-            file = await openPath(source, root, path, range, openSignal, onRefusal)
+            file = await openPath(own === undefined ? reading : reading.counting(own), root, path, range, openSignal, onRefusal)
           } catch (error) {
             return noteFailure(error, path)
+          } finally {
+            own?.flush()
           }
           const body = file.body
           return {
@@ -172,13 +205,15 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
                 yield * body
               } catch (error) {
                 noteFailure(error, path)
+              } finally {
+                own?.flush()
               }
             })()
           }
         },
         async folder (path, folderSignal = signal) {
           try {
-            return await folderEntries(source, root, path, folderSignal, onRefusal)
+            return await folderEntries(reading, root, path, folderSignal, onRefusal)
           } catch (error) {
             return noteFailure(error, path)
           }

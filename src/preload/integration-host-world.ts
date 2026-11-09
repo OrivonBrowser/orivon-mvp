@@ -21,6 +21,8 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     return revived
   }
   const invalid = (message: string): Error => revive({ code: 'invalid', message })
+  /** What a call's `progress` does until the browser carries a line to the screen: nothing, and never throws. */
+  const ignoreProgress = (): void => {}
   // The name rule of src/standards/type-spec.ts, which this body cannot import: a name that reaches a prototype or breaks a promise is never a function of a handle.
   const NAME = /^[a-z][A-Za-z0-9]{0,63}$/
   const RESERVED = ['then', 'catch', 'finally', 'constructor', 'prototype', 'toString', 'valueOf', 'toJSON', 'code', 'hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable', 'toLocaleString', '__proto__']
@@ -128,7 +130,7 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
       running.set(id, controller)
       let streaming = false
       try {
-        const context = Object.freeze({ depth, deadlineAt, signal: controller.signal, use: useFor(id) })
+        const context = Object.freeze({ depth, deadlineAt, signal: controller.signal, use: useFor(id), progress: ignoreProgress })
         const value = await functions[fn]!(context, ...args)
         if (isAsyncIterable(value)) {
           const iterator = value[Symbol.asyncIterator]()

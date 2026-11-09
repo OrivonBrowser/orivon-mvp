@@ -41,10 +41,20 @@ export interface SupportedAsset {
   readonly decimals: number
 }
 
+/** The coins a holding of Bitcoin is made of: how many a payment of an amount takes decides what the network charges for it. */
+export interface HeldCoins {
+  /** Satoshis of each coin one payment can be built from. */
+  readonly sats: readonly number[]
+  /** The kind of address they sit at, which decides the size of an input and of the change. */
+  readonly kind: 'p2wpkh' | 'p2tr'
+}
+
 /** What the person holds in one asset. It never reaches a facilitator. */
 export interface Holding {
   readonly asset: AssetRef
   readonly balance: bigint
+  /** For Bitcoin, the coins `balance` is the sum of. Absent, the holding is priced as one coin of the whole balance. */
+  readonly coins?: HeldCoins
 }
 
 /** One way the payee can be paid, with the amount in that asset's own unit as a decimal string. */
@@ -92,6 +102,27 @@ export interface LegFee {
   readonly amount: bigint
 }
 
+/**
+ * What the network charges for the transactions of a leg paid from the person's holding, on top of `input`: the planner keeps it back, so a leg is offered
+ * only when the person holds the input and also covers this. `gas` is the most the transactions can cost, in the asset the chain is paid in; `bitcoin` is the
+ * rate the payment is built at, and what it costs follows from the coins it takes; `dataBytes` is the size of the one data output (a memo) the payment carries
+ * besides its payee. Only the browser's own facilitators state it. A plain transfer of Ether states `contractAmount` too: what the same leg reserves when its payee is a
+ * contract, which the quote cannot know because it names no payee; the planner takes one or the other and the leg it plans carries only `amount`.
+ */
+export type NetworkCost =
+  | { readonly kind: 'gas', readonly asset: AssetRef, readonly amount: bigint, readonly contractAmount?: bigint }
+  | { readonly kind: 'bitcoin', readonly rate: number, readonly dataBytes?: number }
+
+/** Why a way to pay that the holding covers is not offered, though nothing it holds is short: the network fee could not be read, or the payee cannot be reached by a payment of several steps from here. */
+export const UNPRICED_REASONS = ['fee-unreadable', 'payee-contract', 'payee-unreadable'] as const
+export type Unpriced = (typeof UNPRICED_REASONS)[number]
+
+/** A way to pay left out for the network fee alone: the asset it would have started from, and the asset its fee is paid in (the same, or the coin of the chain). */
+export interface FeeShortfall {
+  readonly asset: AssetRef
+  readonly feeAsset: AssetRef
+}
+
 /** What the sheet shows for a leg nobody has judged. */
 export interface LegInputs {
   readonly custody: Custody
@@ -109,6 +140,8 @@ export interface QuotedLeg {
   /** Units of `to` delivered; at least the request's amount. */
   readonly output: bigint
   readonly fee: LegFee
+  /** What the network charges on top of `input`, when the leg is paid from the person's holding. */
+  readonly network?: NetworkCost
   readonly rate?: string
   /** Milliseconds since the epoch. */
   readonly expiresAt: number

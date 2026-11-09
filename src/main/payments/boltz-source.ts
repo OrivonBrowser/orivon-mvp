@@ -11,10 +11,11 @@ import type { BoltzNetwork } from '../../payments/facilitators/boltz.js'
 import type { BoltzPorts } from './executors/boltz-ports.js'
 import type { FacilitatorSource } from './facilitator-registry.js'
 import { PAYMENT_KEY } from './facilitator-registry.js'
+import { BITCOIN_USES } from './facilitator-uses.js'
 import type { BoltzSwapStore } from './swap-store.js'
 
 /** The row the registry lists for the built-in Boltz facilitator. */
-export const boltzRow = (): NewBuiltIn => ({ builtIn: true, id: BOLTZ_FACILITATOR_ID, type: 'payment', key: PAYMENT_KEY, name: BOLTZ_NAME, installedAt: 0 })
+export const boltzRow = (): NewBuiltIn => ({ builtIn: true, id: BOLTZ_FACILITATOR_ID, type: 'payment', key: PAYMENT_KEY, name: BOLTZ_NAME, uses: [...BITCOIN_USES, { code: 'BOLTZ_NET_0_1' }], installedAt: 0 })
 
 /** How long the wallet has to give a refund key; it asks nobody. */
 const KEY_READ_MS = 15_000
@@ -45,6 +46,7 @@ export function boltzSource (deps: BoltzSourceDeps): FacilitatorSource {
         network: deps.network,
         now: deps.now,
         tipHeight: async (signal) => await deps.portsFor(origin).chain.tip(signal ?? idle),
+        bitcoinFeeRate: async (signal) => await deps.portsFor(origin).btc.feeRate(signal ?? idle),
         refundKeys: {
           reserve: async () => {
             const index = deps.swaps.takeIndex()

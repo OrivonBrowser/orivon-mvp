@@ -1,7 +1,7 @@
 // What a Web3 Score provider answers, read as docs/architecture/web3-score-provider.md defines
 // it. Pure: fetching is ../main/browsing/score-provider-client.ts's job.
 
-import { isMarkId } from './mark-values.js'
+import { isMarkId, plainText } from './mark-values.js'
 import { canonicalScoreName } from './name-binding.js'
 import type { Assessable } from './website-level.js'
 
@@ -110,6 +110,8 @@ const ARWEAVE_ID = /^[A-Za-z0-9_-]{43}$/
 /** A SHA-256 multihash: code 0x12, length 0x20, then the 32-byte digest. */
 const TORRENT_MULTIHASH = /^1220[0-9a-f]{64}$/
 const TORRENT_INFOHASH = /^[0-9a-f]{40}$/
+/** The pointer of an EthFS file: the 20 bytes of its address, without the `0x`. */
+const ETHFS_POINTER = /^[0-9a-f]{40}$/
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
 type Fields = Readonly<Record<string, unknown>>
@@ -118,9 +120,8 @@ function isFields (value: unknown): value is Fields {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function text (value: unknown, min: number, max: number): string | undefined {
-  return typeof value === 'string' && value.length >= min && value.length <= max ? value : undefined
-}
+/** A string a provider sent for a person to read: plain text in Unicode form C, `plainText`'s rules, so no control, bidirectional or zero-width character reaches a screen. */
+const text = plainText
 
 function optionalText (fields: Fields, key: string, max: number): string | undefined | null {
   if (!Object.hasOwn(fields, key)) return undefined
@@ -135,6 +136,7 @@ export function scoreIdOf (assessable: Assessable): string | undefined {
     case 'arw': return ARWEAVE_ID.test(assessable.value) ? `arw:${assessable.value}` : undefined
     case 'btmh': return TORRENT_MULTIHASH.test(assessable.value) ? `btmh:${assessable.value}` : undefined
     case 'btih': return TORRENT_INFOHASH.test(assessable.value) ? `btih:${assessable.value}` : undefined
+    case 'ethfs': return ETHFS_POINTER.test(assessable.value) ? `ethfs:${assessable.value}` : undefined
   }
 }
 
@@ -148,7 +150,7 @@ export function connectionIdOf (pinned: string): string | undefined {
   return scoreIdOf({ kind: 'bundle-hash', value: pinned })
 }
 
-const REPORTED_KINDS: ReadonlySet<string> = new Set(['arw', 'btmh', 'btih'])
+const REPORTED_KINDS: ReadonlySet<string> = new Set(['arw', 'btmh', 'btih', 'ethfs'])
 
 /**
  * The identifier for an identity a data source reported (`<type>:<value>`), or undefined when the type is not
@@ -159,7 +161,7 @@ export function scoreIdOfReported (identity: string): string | undefined {
   const colon = identity.indexOf(':')
   const kind = identity.slice(0, colon)
   if (colon < 0 || !REPORTED_KINDS.has(kind)) return undefined
-  return scoreIdOf({ kind: kind as 'arw' | 'btmh' | 'btih', value: identity.slice(colon + 1) })
+  return scoreIdOf({ kind: kind as 'arw' | 'btmh' | 'btih' | 'ethfs', value: identity.slice(colon + 1) })
 }
 
 export function parseDescriptor (value: unknown): ProviderDescriptor | undefined {

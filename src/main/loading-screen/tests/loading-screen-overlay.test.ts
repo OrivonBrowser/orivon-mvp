@@ -1,7 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { installedNamesDescriptor } from '../../../protocols/installed-names.js'
+import type { LoadSteps } from '../../../protocols/resolution/progress.js'
 import type { OverlayWindow } from '../../overlays/overlay-types.js'
 import { announceNameSchemeChange } from '../../verifier/name-scheme-events.js'
+import { recordLoadProgress } from '../load-progress-store.js'
 import { loadingScreenOverlay } from '../loading-screen-overlay.js'
 
 const slotClosed = vi.hoisted(() => vi.fn())
@@ -52,10 +55,17 @@ describe('the loading-screen overlay', () => {
   it('closes and shows nothing for a payload that is not exactly one address string', () => {
     const { handler, close } = rig()
     const good = `https://${CID}.ipfs.orivon/`
-    for (const payload of [undefined, null, 'str', 7, [], {}, { url: 7 }, { url: good, extra: 1 }, { url: good + 'x'.repeat(5000) }]) {
+    const payloads = [undefined, null, 'str', 7, [], {}, { url: 7 }, { url: good, extra: 1 }, { url: good + 'x'.repeat(5000) }, { url: good, startedAt: '10' }, { url: good, startedAt: Number.NaN }, { url: good, startedAt: -1 }, { url: good, route: 'tor' }, { url: good, route: 7 }, { url: good, route: undefined }, { url: good, startedAt: Infinity }, { url: good, startedAt: 1, extra: 1 }]
+    for (const payload of payloads) {
       expect(handler.show?.(payload), JSON.stringify(payload)).toBeUndefined()
     }
-    expect(close).toHaveBeenCalledTimes(9)
+    expect(close).toHaveBeenCalledTimes(payloads.length)
+  })
+
+  it('takes the time the navigation started beside the address', () => {
+    const { handler, close } = rig()
+    expect(handler.show?.({ url: `https://${CID}.ipfs.orivon/`, startedAt: 1_700_000_000_000 })).toMatchObject({ title: 'Loading from IPFS' })
+    expect(close).not.toHaveBeenCalled()
   })
 
   it('says what the caller says for an address no protocol has a screen for, and whether anything is still moving', () => {
@@ -129,7 +139,7 @@ describe('the loading-screen overlay', () => {
       expect(send).toHaveBeenLastCalledWith({ type: 'view', view: expect.objectContaining({ address: 'ipfs://two.eth/' }) })
       handler.closed?.('tab-switch')
       learn({ 'two.eth': 'bzz' })
-      expect(send).toHaveBeenCalledTimes(1)
+      expect(send.mock.calls.slice(1)).toEqual([[{ type: 'stop' }]])
     })
 
     it('says nothing when it was refused, or is disposed', () => {
@@ -139,6 +149,187 @@ describe('the loading-screen overlay', () => {
       handler.disposed?.()
       learn({ 'name.eth': 'bzz' })
       expect(send).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('following the steps of the load', () => {
+    beforeEach(() => { vi.useFakeTimers() })
+    afterEach(() => { vi.useRealTimers() })
+
+    /** A show, and the turn after it in which a report may be sent. */
+    const showing = (handler: ReturnType<typeof rig>['handler'], payload: unknown): unknown => {
+      const view = handler.show?.(payload)
+      vi.advanceTimersByTime(0)
+      return view
+    }
+    const labelOf = (n: number): string => `bafyfollow${String(n)}`
+    const hostOf = (n: number): string => `${labelOf(n)}.ipfs.orivon`
+    const urlOf = (n: number, path = '/docs/'): string => `https://${hostOf(n)}${path}`
+    const steps = (startedAt: number, over: Partial<LoadSteps> = {}): LoadSteps => ({
+      startedAt,
+      steps: [{ stage: 'name', by: 'Orivon', label: 'Reading the address', state: 'done', startedMs: 0, endedMs: 5 }, { stage: 'content', by: "Orivon's IPFS node", label: 'Loading the content', state: 'running', startedMs: 5 }],
+      ...over
+    })
+
+    it('tells its page it stopped when the cover closes, so a view kept hidden does not go on counting, and tells it nothing once disposed', () => {
+      const { handler, send } = rig()
+      showing(handler, { url: urlOf(16) })
+      handler.closed?.('tab-switch')
+      expect(send).toHaveBeenLastCalledWith({ type: 'stop' })
+      expect(send).toHaveBeenCalledTimes(1)
+      const other = rig()
+      showing(other.handler, { url: urlOf(17) })
+      other.handler.disposed?.()
+      expect(other.send).not.toHaveBeenCalled()
+    })
+
+    it('shows nothing of the steps before the verifier host has said any, then sends each report of the load of the address it shows', () => {
+      const { handler, send } = rig()
+      expect(showing(handler, { url: urlOf(1) })).not.toHaveProperty('steps')
+      recordLoadProgress(hostOf(1), `https://${hostOf(1)}`, 'direct', steps(1000))
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(send).toHaveBeenLastCalledWith({ type: 'steps', steps: steps(1000) })
+      recordLoadProgress(hostOf(1), `https://${hostOf(1)}`, 'direct', steps(1000, { steps: [] }))
+      expect(send).toHaveBeenCalledTimes(2)
+    })
+
+    it('sends what the store holds once the show is out, so a warm page has no steps of an earlier load before it', async () => {
+      recordLoadProgress(hostOf(2), `https://${hostOf(2)}`, 'direct', steps(2000))
+      const { handler, send } = rig()
+      expect(showing(handler, { url: urlOf(2) })).toMatchObject({ title: 'Loading from IPFS' })
+      expect(send).not.toHaveBeenCalled()
+      await Promise.resolve()
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(send).toHaveBeenLastCalledWith({ type: 'steps', steps: steps(2000) })
+    })
+
+    it('keeps the one subscription when the same load is shown again, and moves to the host of a newer navigation', () => {
+      const { handler, send } = rig()
+      showing(handler, { url: urlOf(3, '/') })
+      showing(handler, { url: urlOf(3, '/other.html') })
+      recordLoadProgress(hostOf(3), `https://${hostOf(3)}`, 'direct', steps(3000))
+      expect(send).toHaveBeenCalledTimes(1)
+      showing(handler, { url: urlOf(4) })
+      recordLoadProgress(hostOf(3), `https://${hostOf(3)}`, 'direct', steps(3001))
+      expect(send).toHaveBeenCalledTimes(1)
+      recordLoadProgress(hostOf(4), `https://${hostOf(4)}`, 'direct', steps(4000))
+      expect(send).toHaveBeenCalledTimes(2)
+      expect(send).toHaveBeenLastCalledWith({ type: 'steps', steps: steps(4000) })
+    })
+
+    it('drops the steps of the load it left, so a newer navigation never shows the older one', async () => {
+      recordLoadProgress(hostOf(5), `https://${hostOf(5)}`, 'direct', steps(5000))
+      const { handler, send } = rig()
+      showing(handler, { url: urlOf(5) })
+      await Promise.resolve()
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(showing(handler, { url: urlOf(6) })).not.toHaveProperty('steps')
+      await Promise.resolve()
+      expect(send).toHaveBeenCalledTimes(1)
+    })
+
+    it('listens for the route of the tab it covers: the same name opened over another route is another load', () => {
+      const { handler, send } = rig()
+      showing(handler, { url: urlOf(16), route: 'nym' })
+      recordLoadProgress(hostOf(16), `https://${hostOf(16)}`, 'direct', steps(16_000))
+      expect(send).not.toHaveBeenCalled()
+      recordLoadProgress(hostOf(16), `https://${hostOf(16)}`, 'socks5', steps(16_000))
+      expect(send).not.toHaveBeenCalled()
+      recordLoadProgress(hostOf(16), `https://${hostOf(16)}`, 'nym', steps(16_000))
+      expect(send).toHaveBeenCalledTimes(1)
+    })
+
+    it('follows the direct route when the ask names none', () => {
+      const { handler, send } = rig()
+      showing(handler, { url: urlOf(17) })
+      recordLoadProgress(hostOf(17), `https://${hostOf(17)}`, 'nym', steps(17_000))
+      expect(send).not.toHaveBeenCalled()
+      recordLoadProgress(hostOf(17), `https://${hostOf(17)}`, 'direct', steps(17_000))
+      expect(send).toHaveBeenCalledTimes(1)
+    })
+
+    it('treats the same address shown again over another route as another load', () => {
+      const { handler, send } = rig()
+      showing(handler, { url: urlOf(18), startedAt: 1, route: 'direct' })
+      recordLoadProgress(hostOf(18), `https://${hostOf(18)}`, 'direct', steps(18_000))
+      expect(send).toHaveBeenCalledTimes(1)
+      showing(handler, { url: urlOf(18), startedAt: 1, route: 'nym' })
+      recordLoadProgress(hostOf(18), `https://${hostOf(18)}`, 'direct', steps(18_001))
+      expect(send).toHaveBeenCalledTimes(1)
+      recordLoadProgress(hostOf(18), `https://${hostOf(18)}`, 'nym', steps(18_002))
+      expect(send).toHaveBeenCalledTimes(2)
+    })
+
+    it('listens for the partition of the page it loads: the same name opened by another page is another load', () => {
+      const { handler, send } = rig()
+      showing(handler, { url: urlOf(7) })
+      recordLoadProgress(hostOf(7), 'https://other.example', 'direct', steps(7000))
+      expect(send).not.toHaveBeenCalled()
+    })
+
+    it('stops listening once it closes or is disposed, and never listens for words a caller brought', () => {
+      const { handler, send } = rig()
+      showing(handler, { url: urlOf(8) })
+      handler.closed?.('tab-switch')
+      recordLoadProgress(hostOf(8), `https://${hostOf(8)}`, 'direct', steps(8000))
+      showing(handler, { url: urlOf(9) })
+      handler.disposed?.()
+      recordLoadProgress(hostOf(9), `https://${hostOf(9)}`, 'direct', steps(9000))
+      showing(handler, { url: urlOf(10), text: { title: 'Setting up Ledger', detail: '', busy: true } })
+      recordLoadProgress(hostOf(10), `https://${hostOf(10)}`, 'direct', steps(10_000))
+      expect(send.mock.calls).toEqual([[{ type: 'stop' }]])
+    })
+
+    it('ignores a load that started before the navigation it covers, and takes the first that started with it', async () => {
+      recordLoadProgress(hostOf(13), `https://${hostOf(13)}`, 'direct', steps(9000, { ended: 'loaded' }))
+      const { handler, send } = rig()
+      expect(showing(handler, { url: urlOf(13), startedAt: 10_000 })).not.toHaveProperty('steps')
+      await Promise.resolve()
+      expect(send).not.toHaveBeenCalled()
+      recordLoadProgress(hostOf(13), `https://${hostOf(13)}`, 'direct', steps(9500))
+      expect(send).not.toHaveBeenCalled()
+      recordLoadProgress(hostOf(13), `https://${hostOf(13)}`, 'direct', steps(10_000))
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(send).toHaveBeenLastCalledWith({ type: 'steps', steps: steps(10_000) })
+    })
+
+    it('treats the same address shown for a newer navigation as another load, plain until that load reports', async () => {
+      const { handler, send } = rig()
+      showing(handler, { url: urlOf(14), startedAt: 1000 })
+      recordLoadProgress(hostOf(14), `https://${hostOf(14)}`, 'direct', steps(1500, { ended: 'loaded' }))
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(showing(handler, { url: urlOf(14), startedAt: 5000 })).not.toHaveProperty('steps')
+      await Promise.resolve()
+      expect(send).toHaveBeenCalledTimes(1)
+      recordLoadProgress(hostOf(14), `https://${hostOf(14)}`, 'direct', steps(5100))
+      expect(send).toHaveBeenCalledTimes(2)
+      expect(send).toHaveBeenLastCalledWith({ type: 'steps', steps: steps(5100) })
+    })
+
+    it('keeps the cutoff of the navigation when a redirect asks again for the same load', () => {
+      const { handler, send } = rig()
+      showing(handler, { url: urlOf(15), startedAt: 7000 })
+      showing(handler, { url: urlOf(15, '/after-redirect'), startedAt: 7000 })
+      recordLoadProgress(hostOf(15), `https://${hostOf(15)}`, 'direct', steps(7050))
+      expect(send).toHaveBeenCalledTimes(1)
+    })
+
+    it('follows a .eth name under its own host, and sends the page "Showing the page" once the load ended well', () => {
+      const { handler, send } = rig()
+      showing(handler, { url: 'https://follow.eth/docs/' })
+      recordLoadProgress('follow.eth', 'https://follow.eth', 'direct', steps(11_000, { ended: 'loaded', steps: [{ stage: 'content', by: 'IPFS', label: 'Loading the content', state: 'done', startedMs: 5, endedMs: 400 }] }))
+      expect(send).toHaveBeenLastCalledWith({
+        type: 'steps',
+        steps: expect.objectContaining({ steps: [expect.objectContaining({ state: 'done' }), { stage: 'page', by: 'Orivon', label: 'Showing the page', state: 'running', startedMs: 400 }] })
+      })
+    })
+
+    it('shows a name of a namespace an installed integration brought the plain Loading, and follows its load', () => {
+      BUILTIN_ADDRESSES.learnNamespaces(installedNamesDescriptor(['.sol']))
+      const { handler, send } = rig()
+      expect(showing(handler, { url: 'https://site.sol/' })).toMatchObject({ title: 'Loading', detail: '', address: 'https://site.sol/', busy: true })
+      recordLoadProgress('site.sol', 'https://site.sol', 'direct', steps(12_000))
+      expect(send).toHaveBeenCalledTimes(1)
     })
   })
 })

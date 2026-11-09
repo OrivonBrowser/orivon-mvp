@@ -5,7 +5,7 @@ import type { PaymentRules } from '../../../payments/rules.js'
 import type { Leg } from '../../../payments/types.js'
 import { ThorchainRefusal } from '../../../payments/facilitators/thorchain.js'
 import { UniswapRefusal } from '../../../payments/facilitators/uniswap.js'
-import { prepareLater } from '../prepare-later.js'
+import { prepareLater, stopOfWaitingLeg } from '../prepare-later.js'
 import type { PrepareDeps } from '../prepare-later.js'
 import { fakeFacilitator, heldOf, legOf, NOW, OWN, PAYEE, paymentOf, storedLeg } from './payments-fixture.js'
 
@@ -78,6 +78,23 @@ describe('a later leg, when its turn comes', () => {
     const custodial = legOf(true, 'fake', { custody: 'custodial' })
     expect(await prepareLater(depsOf(fakeFacilitator(), rules), afterOne('25000000', custodial), 1, signal)).toEqual({ ok: false, reason: 'rule-broken', retry: false })
     expect((await prepareLater(depsOf(fakeFacilitator(), rules), { ...afterOne('25000000', custodial), waived: ['never-custodial'] }, 1, signal)).ok).toBe(true)
+  })
+
+  it('is stopped by a rule this version cannot read, which only the person setting that rule aside for this payment lifts, never another rule set aside', async () => {
+    const unread: PaymentRules = { ...NO_RULES, ethereum: [{ kind: 'unread' }] }
+    const facilitator = fakeFacilitator()
+    expect(await prepareLater(depsOf(facilitator, unread), afterOne('25000000'), 1, signal)).toEqual({ ok: false, reason: 'rule-broken', retry: false })
+    expect(facilitator.prepared).toEqual([])
+    expect(await prepareLater(depsOf(facilitator, unread), { ...afterOne('25000000'), waived: ['never-custodial', 'max-fee'] }, 1, signal)).toEqual({ ok: false, reason: 'rule-broken', retry: false })
+    expect((await prepareLater(depsOf(fakeFacilitator(), unread), { ...afterOne('25000000'), waived: ['unread'] }, 1, signal)).ok).toBe(true)
+  })
+
+  it('stops a leg that waited for its signature when a rule appears that this version cannot read, unless that rule was set aside for the payment', () => {
+    const unread: PaymentRules = { ...NO_RULES, ethereum: [{ kind: 'unread' }] }
+    const waiting = afterOne('25000000')
+    expect(stopOfWaitingLeg(depsOf(fakeFacilitator(), NO_RULES), waiting, 1)).toBeUndefined()
+    expect(stopOfWaitingLeg(depsOf(fakeFacilitator(), unread), waiting, 1)).toBe('rule-broken')
+    expect(stopOfWaitingLeg(depsOf(fakeFacilitator(), unread), { ...waiting, waived: ['unread'] }, 1)).toBeUndefined()
   })
 
   it('is judged again by what the facilitator prepared when that differs from what it quoted', async () => {

@@ -111,8 +111,8 @@ so the first answers are the same work, with the same bytes and headers, held or
 a fixed number of hashes for each handler and none for each fetch. Afterwards a request opens the shared copy to describe it and serves it unhashed; a copy
 that is no longer the file that was hashed (replaced, or removed) sends the request to the site's own file and starts the search again.
 What remains visible to a page is the main process's load while that search runs: one hash of a file of at most 64 MiB when the copy is
-held, and a verified write of it into the store plus one hash when none is held, once for each module and handler. A copy found unsound is removed and replaced by the site's own
-file. A copy held when the handler is built is linked at once, before any response exists; one found later is linked when it is first served, and a
+held, and a verified write of it into the store plus one hash when none is held, once for each module and handler. A copy found not to hash to its name is marked unusable in the store (nothing is removed, and its entry stays), the site's own file
+is served, and the file offered to the store replaces the copy; a copy that cannot be read to its end changes nothing. A copy held when the handler is built is linked at once, before any response exists; one found later is linked when it is first served, and a
 response built from the site's own file before then is read from the linked file (`ownFile`). The link replaces the pinned file with the
 store's file (`../cache/library-link.ts`), so the bytes are on disk once. A search that ends with no copy to be had (the store refused the file) is not repeated by that handler. A
 handler built without a store (a private session) serves every file as pinned.

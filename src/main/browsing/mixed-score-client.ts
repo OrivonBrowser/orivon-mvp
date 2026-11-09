@@ -4,8 +4,11 @@
 import { mixOperation } from '../../trust/operation-mix.js'
 import type { OperationMix } from '../../trust/operation-mix.js'
 import type { IntegrationIdentity } from '../../trust/integration-subject.js'
-import { integrationKnownOf, mixedVerdict } from '../../trust/score-mix.js'
-import type { IntegrationKnown, MixedVerdict, ScoreSource } from '../../trust/score-mix.js'
+import { providerNameShown } from '../../trust/provider-name.js'
+import { integrationKnownOf, integrationWarningsOf, mixedVerdict } from '../../trust/score-mix.js'
+import type { IntegrationKnown, MixedVerdict, MixWarning, ScoreSource } from '../../trust/score-mix.js'
+import type { ProviderVerdict } from '../../trust/score-provider.js'
+import { ATTILA_ADDRESS, ATTILA_ID } from '../integrations/builtins/scores.js'
 import { createScoreProviderClient } from './score-provider-client.js'
 import type { ScoreProviderClient, ScoreProviderDeps } from './score-provider-client.js'
 
@@ -14,6 +17,8 @@ export interface MixedScoreDeps extends Omit<ScoreProviderDeps, 'providerAddress
   readonly sources: () => readonly ScoreSource[]
   /** `web3.scoreMix`: off asks the first provider alone. */
   readonly mixOn: () => boolean
+  /** Whether a provider's name is shown with who said it when it would pass for another's (`providerNameShown`); default true. The names an app reads are the provider's own, so a page lookup turns it off. */
+  readonly qualifyNames?: boolean
 }
 
 export interface MixedScoreClient {
@@ -27,16 +32,32 @@ export interface MixedScoreClient {
   readonly operationFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<OperationMix>
   /** The first provider in the order that has rated that connection, from what the providers last settled; asks no one. Undefined when none has, and after `forget`. */
   readonly connectionKnown: (id: string, origin?: string) => { readonly level: number, readonly by: string } | undefined
-  /** The first provider in the order that judged that integration, from what the providers last settled; asks no one. Undefined when none has, and after `forget`. */
+  /** The first provider in the order that judged that integration, from what the providers last settled; asks no one. Undefined when none has, while the first provider in the order is still being asked for the first time (what it says may overturn a later one's word, so none is shown yet), and after `forget`. */
   readonly integrationKnown: (identity: IntegrationIdentity, origin?: string) => IntegrationKnown | undefined
+  /** The warnings of every provider that judged that integration, from what the providers last settled; asks no one. Unlike `integrationKnown` they are given while the first provider in the order is still being asked: a warning is a union, so what it says may add to them and never take one back. Empty when none warns, and after `forget`. */
+  readonly integrationWarnings: (identity: IntegrationIdentity, origin?: string) => readonly MixWarning[]
   /** The first provider's own name; its address when its description cannot be read; undefined with none on. Never throws. */
   readonly providerName: (origin?: string) => Promise<string | undefined>
   /** Forgets the verdicts every provider's client kept for pages. */
   readonly forget: () => void
 }
 
+/**
+ * Whether `source` is the provider Orivon ships, told by its row's id and the address it is read from together and never by
+ * the name it gives itself: the official provider's name holds the browser's own, and a row's name is whatever its site chose.
+ */
+const isBrowsersOwn = (source: ScoreSource | undefined): boolean => source?.id === ATTILA_ID && source.address === ATTILA_ADDRESS
+
+/**
+ * `verdict` with the name its provider gave itself written as `providerNameShown` says, given the names of the other providers
+ * that are on. `others` is undefined for the browser's own provider, which is shown by the name it gives.
+ */
+function shownAs (verdict: ProviderVerdict, others: readonly string[] | undefined, qualify: boolean): ProviderVerdict {
+  return qualify && others !== undefined && 'provider' in verdict ? { ...verdict, provider: { ...verdict.provider, name: providerNameShown(verdict.provider.name, others) } } : verdict
+}
+
 export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient {
-  const { sources, mixOn, ...forClient } = deps
+  const { sources, mixOn, qualifyNames = true, ...forClient } = deps
   const clients = new Map<string, ScoreProviderClient>()
 
   /** The client of a provider; a provider no longer listed loses its client. */
@@ -54,51 +75,69 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
     })
   }
 
-  /** The providers to ask, each with its client: every one in the person's order, or only the first when mixing is off. */
-  function asked (mixing: boolean): { readonly clients: ScoreProviderClient[], readonly names: string[] } {
+  /**
+   * The providers to ask, each with its client: every one in the person's order, or only the first when mixing is off. `others`
+   * are, for each, the names of the browser's own provider when it is on (an installed row's name is its site's choice and qualifies no one), which a verdict's provider is shown against (`shown`), and none
+   * for the browser's own provider, which is compared with no one; asked at each read, so a verdict kept from an earlier lookup
+   * follows the registry.
+   */
+  function asked (mixing: boolean): { readonly clients: ScoreProviderClient[], readonly names: string[], readonly others: (string[] | undefined)[] } {
     const listed = sources()
     const everyClient = clientsFor(listed)
     const count = mixing ? everyClient.length : 1
-    return { clients: everyClient.slice(0, count), names: listed.slice(0, count).map((source) => source.name) }
+    const kept = listed.slice(0, count)
+    return { clients: everyClient.slice(0, count), names: kept.map((source) => source.name), others: kept.map((source, index) => isBrowsersOwn(source) ? undefined : listed.flatMap((other, at) => at === index || !isBrowsersOwn(other) ? [] : [other.name])) }
   }
+
+  /** The verdicts of the providers `asked` gave, each written by the name its provider is shown by. */
+  const shown = (verdicts: readonly (ProviderVerdict | undefined)[], others: readonly (readonly string[] | undefined)[]): ProviderVerdict[] =>
+    verdicts.flatMap((verdict, index) => verdict === undefined ? [] : [shownAs(verdict, others[index], qualifyNames)])
 
   return {
     forget: () => { for (const client of clients.values()) client.forget() },
     async providerName (origin) {
-      return await clientsFor(sources())[0]?.providerName(origin)
+      const listed = sources()
+      const named = await clientsFor(listed)[0]?.providerName(origin)
+      // The address stands in for a name that could not be read, and is the person's own text, not a name a provider gave.
+      return named === undefined || named === listed[0]?.address || !qualifyNames || isBrowsersOwn(listed[0]) ? named : providerNameShown(named, listed.slice(1).filter(isBrowsersOwn).map((other) => other.name))
     },
     async verdictFor (id, waitMs, origin) {
       const mixing = mixOn()
-      const { clients: asking, names } = asked(mixing)
+      const { clients: asking, names, others } = asked(mixing)
       const verdicts = await Promise.all(asking.map(async (client) => await client.verdictFor(id, waitMs, origin)))
-      return mixedVerdict(verdicts, mixing, names)
+      return mixedVerdict(shown(verdicts, others), mixing, names)
     },
     async connectionFor (id, waitMs, origin) {
       const mixing = mixOn()
-      const { clients: asking, names } = asked(mixing)
+      const { clients: asking, names, others } = asked(mixing)
       const verdicts = await Promise.all(asking.map(async (client) => await client.connectionVerdictFor(id, waitMs, origin)))
-      return mixedVerdict(verdicts, mixing, names)
+      return mixedVerdict(shown(verdicts, others), mixing, names)
     },
     async integrationFor (identity, waitMs, origin) {
       const mixing = mixOn()
-      const { clients: asking, names } = asked(mixing)
+      const { clients: asking, names, others } = asked(mixing)
       const verdicts = await Promise.all(asking.map(async (client) => await client.integrationVerdictFor(identity, waitMs, origin)))
-      return mixedVerdict(verdicts, mixing, names)
+      return mixedVerdict(shown(verdicts, others), mixing, names)
     },
     async operationFor (id, waitMs, origin) {
-      const { clients: asking, names } = asked(mixOn())
+      const { clients: asking, names, others } = asked(mixOn())
       const verdicts = await Promise.all(asking.map(async (client) => await client.operationVerdictFor(id, waitMs, origin)))
-      return mixOperation(verdicts, names)
+      return mixOperation(shown(verdicts, others), names)
     },
     connectionKnown (id, origin) {
-      for (const client of asked(mixOn()).clients) {
-        const settled = client.connectionSettled(id, origin)
-        if (settled?.status === 'judged') return { level: settled.evaluation.trustlessity.level, by: settled.provider.name }
+      const { clients: asking, others } = asked(mixOn())
+      for (const settled of shown(asking.map((client) => client.connectionSettled(id, origin)), others)) {
+        if (settled.status === 'judged') return { level: settled.evaluation.trustlessity.level, by: settled.provider.name }
       }
       return undefined
     },
     integrationKnown (identity, origin) {
-      return integrationKnownOf(asked(mixOn()).clients.flatMap((client) => client.integrationSettled(identity, origin) ?? []))
+      const { clients: asking, others } = asked(mixOn())
+      return integrationKnownOf(shown(asking.map((client) => client.integrationSettled(identity, origin)), others), asking[0]?.integrationPending(identity, origin) === true)
+    },
+    integrationWarnings (identity, origin) {
+      const { clients: asking, others } = asked(mixOn())
+      return integrationWarningsOf(shown(asking.map((client) => client.integrationSettled(identity, origin)), others))
     }
   }
 }

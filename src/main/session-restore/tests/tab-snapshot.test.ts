@@ -142,8 +142,9 @@ describe('sanitizeSnapshot', () => {
   })
 
   it('brings a tab saved on a page that moved back on the place it moved to', () => {
-    expect(sanitizeSnapshot({ url: 'x', internal: { page: 'extensions', path: '/' } })).toMatchObject({ internal: { page: 'integrations', path: '/type/extension' }, url: 'orivon://integrations/type/extension' })
-    expect(sanitizeSnapshot({ url: 'x', internal: { page: 'extensions', path: '/details?id=abc' } })).toMatchObject({ internal: { page: 'integrations', path: '/type/extension/details?id=abc' } })
+    expect(sanitizeSnapshot({ url: 'x', internal: { page: 'extensions', path: '/' } })).toMatchObject({ internal: { page: 'settings', path: '/integrations/type/extension' }, url: 'orivon://settings/integrations/type/extension' })
+    expect(sanitizeSnapshot({ url: 'x', internal: { page: 'extensions', path: '/details?id=abc' } })).toMatchObject({ internal: { page: 'settings', path: '/integrations/type/extension/details?id=abc' } })
+    expect(sanitizeSnapshot({ url: 'x', internal: { page: 'integrations', path: '/type/web3-score' } })).toMatchObject({ internal: { page: 'settings', path: '/integrations/type/web3-score' }, url: 'orivon://settings/integrations/type/web3-score' })
     for (const internal of [{ page: 'Extensions', path: '/' }, { page: 'extensions', path: 'x' }, { page: 'extensions', path: `/${'x'.repeat(3000)}` }]) {
       expect(sanitizeSnapshot({ url: 'https://a.example/', internal }), JSON.stringify(internal)).toBeNull()
     }
