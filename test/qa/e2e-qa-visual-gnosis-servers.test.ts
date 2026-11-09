@@ -35,7 +35,7 @@ const AN_HOUR_MS = 3_600_000
 /** The words of the checkpoint's row once the page has them, and the page as it is drawn. */
 async function checkpointRow (settings: Page): Promise<{ words: string, picture: Buffer, servers: Rect }> {
   const rowWords = async (): Promise<string> => ((await settings.locator('#row-web3-checkpoint').textContent()) ?? '').trim()
-  await waitFor(async () => (await rowWords()).includes('Checkpoint'))
+  await waitFor(async () => (await rowWords()).includes('Checkpoint '))
   const box = await settings.locator('#row-web3-servers').boundingBox() as Rect
   return { words: await rowWords(), picture: await settings.screenshot(), servers: { x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width) + 1, height: Math.ceil(box.height) + 1 } }
 }
@@ -48,7 +48,7 @@ async function sameAnHourLater (check: Check, app: ElectronApplication, settings
   await settings.waitForSelector('#row-web3-gnosis-servers select')
   await showRows(settings)
   const after = await checkpointRow(settings)
-  check(`the checkpoint row reads the same an hour later (${before.words} / ${after.words})`, before.words === after.words && before.words.startsWith('Checkpoint 12 hours old'))
+  check(`the checkpoint row reads the same an hour later (${before.words} / ${after.words})`, before.words === after.words && before.words.includes('Checkpoint 12 hours old, shipped with this release.'))
   const diff = diffPngs(before.picture, after.picture, { ignore: [before.servers] })
   check('and the page is the same picture, pixel for pixel, but for the row of the nodes\' ports', !diff.sizeMismatch && diff.diffPixels === 0)
 }
