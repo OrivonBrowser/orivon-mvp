@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CallEnd, StoredConversation, StoredStep, StoredTask } from '../bounds.js'
-import { LAST_TASK_PARTS, MAX_INCLUDED_TASK_BYTES, lastTaskOf, lastTaskValues, parseLastTask } from '../last-task.js'
+import { LAST_TASK_PARTS, MAX_INCLUDED_TASK_BYTES, cutChars, lastTaskOf, lastTaskValues, parseLastTask } from '../last-task.js'
 
 const bytes = (text: string): number => new TextEncoder().encode(text).length
 const model = (tokens: number, ...calls: Array<[string, CallEnd, string?]>): StoredStep => ({ kind: 'model', text: 'my private reasoning', tokens, calls: calls.map(([name, outcome, summary], index) => ({ id: `c${String(index)}`, name, outcome, summary: summary ?? 'card words' })) })
@@ -58,6 +58,38 @@ describe('the most recent task, as the person may include it', () => {
     expect(found).not.toBeNull()
     expect(bytes(JSON.stringify(found))).toBeLessThanOrEqual(MAX_INCLUDED_TASK_BYTES)
     expect(found?.message.length).toBeGreaterThan(0)
+  })
+})
+
+describe('cutting words', () => {
+  it('leaves words that fit as they are, and cuts the others to the limit with three dots', () => {
+    expect(cutChars('short', 10)).toBe('short')
+    expect(cutChars('exactly ten', 11)).toBe('exactly ten')
+    expect(cutChars('one two three four', 12)).toBe('one two...')
+    expect(cutChars('é'.repeat(400), 300)).toBe(`${'é'.repeat(297)}...`)
+  })
+
+  it('does not leave the start of a word that the cut fell inside: a key or a path is out whole or not at all', () => {
+    expect(cutChars('my key is 0123456789abcdef0123456789abcdef', 20)).toBe('my key is...')
+    expect(cutChars('look in /home/alice/projects/notes.txt now', 20)).toBe('look in...')
+    expect(cutChars('https://eth.example.test/v2/0123456789abcdef0123456789abcdef', 45)).toBe('...')
+  })
+
+  it('keeps a word that ends where the cut falls, since none of it is left behind', () => {
+    expect(cutChars('read /home/alice and more', 19)).toBe('read /home/alice...')
+    expect(cutChars('aaa bbb ccc', 10)).toBe('aaa bbb...')
+  })
+
+  it('keeps the start of a run that is too long to be a word, so a long text with no spaces is not emptied', () => {
+    const blob = '日本語'.repeat(200)
+    expect(cutChars(blob, 300)).toBe(`${blob.slice(0, 297)}...`)
+  })
+
+  it('applies to what the page keeps of a task, so a key across its cut is not left as its first part', () => {
+    const asked = `${'word '.repeat(236)}0123456789abcdef0123456789abcdef and the rest of it`
+    const found = lastTaskOf([conversation({ messages: [{ role: 'user', text: asked }, { role: 'assistant', text: 'ok' }] })])
+    expect(found?.message).toMatch(/word\.\.\.$/)
+    expect(found?.message).not.toContain('0123')
   })
 })
 

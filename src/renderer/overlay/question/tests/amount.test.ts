@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boundedAmount, typedAmount } from '../rows.js'
+import { boundedAmount, heldBy, typedAmount } from '../rows.js'
 import { isQuestionView } from '../view.js'
 
 const AMOUNT = { value: 200_000, min: 1, max: 1_000_000, before: 'Up to', after: 'tokens a day' }
@@ -12,7 +12,13 @@ describe('typedAmount', () => {
     expect(typedAmount('007')).toBe(7)
   })
 
-  it.each(['', 'abc', '12k', '1.5', '-5', '1e3', '0x10', '9'.repeat(16)])('reads %j as no number', (text) => {
+  it('reads a dot that groups thousands, as people do where they write 50.000 for fifty thousand', () => {
+    expect(typedAmount('50.000')).toBe(50_000)
+    expect(typedAmount('1.000.000')).toBe(1_000_000)
+    expect(typedAmount('50 000')).toBe(50_000)
+  })
+
+  it.each(['', 'abc', '12k', '1.5', '-5', '1e3', '5e4', '0x10', '9'.repeat(16)])('reads %j as no number', (text) => {
     expect(typedAmount(text)).toBeNull()
   })
 })
@@ -20,13 +26,37 @@ describe('typedAmount', () => {
 describe('boundedAmount', () => {
   it('keeps a number the row allows', () => {
     expect(boundedAmount(AMOUNT, '50,000')).toBe(50_000)
+    expect(boundedAmount(AMOUNT, '50.000')).toBe(50_000)
   })
 
-  it('puts a number outside the bounds back to the nearest end, and text that is no number to the value it had', () => {
+  it('puts a number outside the bounds back to the nearest end', () => {
     expect(boundedAmount(AMOUNT, '0')).toBe(1)
     expect(boundedAmount(AMOUNT, '5000000')).toBe(1_000_000)
-    expect(boundedAmount(AMOUNT, 'lots')).toBe(200_000)
-    expect(boundedAmount(AMOUNT, '')).toBe(200_000)
+  })
+
+  it('is no number for text that is none, so the box is never put back to the value it had without the person seeing it refused', () => {
+    expect(boundedAmount(AMOUNT, 'lots')).toBeNull()
+    expect(boundedAmount(AMOUNT, '')).toBeNull()
+    expect(boundedAmount(AMOUNT, '5e4')).toBeNull()
+    expect(boundedAmount(AMOUNT, '1.5')).toBeNull()
+  })
+})
+
+describe('an answer that waits for the box', () => {
+  const WORDS = 'Enter a whole number from 1 to 1,000,000.'
+
+  it('holds every button but the way out while a box that is on holds text no number can be read from, and says why', () => {
+    expect(heldBy(0, 1, [undefined, WORDS])).toBe(WORDS)
+    expect(heldBy(2, 1, [WORDS])).toBe(WORDS)
+  })
+
+  it('never holds the way out, so a question can always be refused', () => {
+    expect(heldBy(1, 1, [WORDS])).toBeUndefined()
+  })
+
+  it('holds nothing while every box holds a number', () => {
+    expect(heldBy(0, 1, [undefined, undefined])).toBeUndefined()
+    expect(heldBy(0, 1, [])).toBeUndefined()
   })
 })
 
