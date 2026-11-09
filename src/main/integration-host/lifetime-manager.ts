@@ -11,6 +11,12 @@ import { RETRY_AFTER_MS, createStrikes, failingWords } from '../../integrations/
 import type { Failing, ProviderOutcomes, StrikeKind, Strikes } from '../../integrations/strikes.js'
 import type { AcquireRefusal, AcquireResult, HostEvent, HostPool, HostSpec } from './host-pool.js'
 
+/** A code the host's document refused to take because its implementation lacks `missing`, functions of the standard that were added after it was built. */
+export interface Lack {
+  readonly code: string
+  readonly missing: readonly string[]
+}
+
 /** What the rest of the browser reads of the hosts' lives. */
 export interface IntegrationLifetime {
   stateOf: (principal: Principal) => LifetimeState
@@ -24,6 +30,10 @@ export interface IntegrationLifetime {
   refusalOf: (principal: Principal) => AcquireRefusal | undefined
   /** Counts a strike against an integration for something the channel or the adapter saw. */
   strike: (principal: Principal, kind: StrikeKind, reason: string) => void
+  /** Notes that the document of a host refused `code` for want of `missing`, or, with none, that it provides `code` after all. The note lasts until a host of the integration provides the code, or the integration is forgotten: a host asleep or restarted is not a provider that gained the function. */
+  noteLack: (principal: Principal, code: string, missing: readonly string[]) => void
+  /** The codes the host's document refused, as last noted. */
+  lacksOf: (principal: Principal) => readonly Lack[]
   /** The background instance of a component ended by itself, in `failure` or by returning. Counted like a host that stopped; the third in ten minutes makes the integration failing and puts its host to sleep, which ends the instance for good. */
   backgroundEnded: (principal: Principal, failure: string | undefined) => void
   /** What the router tells of each call. Ids that are not integrations are ignored. */
@@ -99,6 +109,8 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
   const log = deps.log ?? (() => {})
   const lives = new Map<Principal, Life>()
   const refusals = new Map<Principal, AcquireRefusal>()
+  /** The functions the document of a host lacked, by code, as the host told. */
+  const lacks = new Map<Principal, Map<string, readonly string[]>>()
   /** The background hosts that were asked to start and did not. */
   const unstarted = new Set<Principal>()
   let forgetting = false
@@ -327,6 +339,23 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
       return unstarted.has(principal) ? { status: 'needs-setup', reason: NOT_STARTED, startFailed: true } : undefined
     },
     refusalOf: (principal) => refusals.get(principal),
+    noteLack (principal, code, missing) {
+      if (!isIntegration(principal)) return
+      const kept = new Map(lacks.get(principal))
+      if (missing.length === 0) {
+        if (!kept.delete(code)) return
+      } else {
+        // Each start of the page tells again what it lacks: only a change is worth a line in the report and a new reading of the health.
+        const before = kept.get(code)
+        if (before !== undefined && before.length === missing.length && before.every((name, at) => name === missing[at])) return
+        log(`[integration-host] ${principal}: its implementation of ${code} lacks ${missing.join(', ')}, so ${code} is not routed to it`)
+        kept.set(code, [...missing])
+      }
+      if (kept.size === 0) lacks.delete(principal)
+      else lacks.set(principal, kept)
+      announce(principal)
+    },
+    lacksOf: (principal) => [...lacks.get(principal) ?? []].map(([code, missing]) => ({ code, missing })),
     strike (principal, kind, reason) {
       if (!isIntegration(principal)) return
       log(`[integration-host] ${principal}: ${reason}`)
@@ -362,6 +391,7 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
       if (life !== undefined) stopAll(life)
       lives.delete(principal)
       refusals.delete(principal)
+      lacks.delete(principal)
       unstarted.delete(principal)
       announce(principal)
     },

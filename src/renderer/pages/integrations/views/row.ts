@@ -3,17 +3,28 @@
 // carries a `data-focus` key, so the keyboard comes back to it when the page redraws.
 import { h } from '../../shared/dom.js'
 import { gripIcon, moreIcon } from '../../shared/icons.js'
+import { markChips } from '../../shared/integration-mark-view.js'
 import { serviceIcon } from '../../shared/service-icon.js'
 import { openRowMenu } from '../../shared/row-menu.js'
 import type { MenuItem } from '../../shared/row-menu.js'
 import { BLOCK_LIST_TITLE, healthWords, offersControls, placeKey, rowKey, showsRemove, turnedOffWords } from '../model.js'
 import { pathFor } from '../router.js'
+import { notAnsweringLines, usesSegments, usesWords } from '../uses-words.js'
 import { VERIFIED_WORDS } from '../wallet-words.js'
 import type { IntegrationGroup, IntegrationRow, PageContext, RowParts } from '../types.js'
 import { command } from './command.js'
 import { arm, isArmed, press } from './two-press.js'
 
 const DOT_BY_STATUS = { working: 'ok', starting: 'idle', 'needs-setup': 'warn', 'needs-ok': 'warn', failing: 'danger', off: 'idle' } as const
+
+/** What the row uses, the same line under every type's rows: the note and a type's own words stand beside it, never in its place. */
+function usesCells (row: IntegrationRow): Array<HTMLElement | null> {
+  const uses = row.uses ?? []
+  if (uses.length === 0) return []
+  const line = h('span', { className: 'row-uses', title: usesWords(uses) },
+    ...usesSegments(uses).map((segment) => segment.warn === true ? h('span', { className: 'uses-warn', textContent: segment.text }) : segment.text))
+  return [line, ...notAnsweringLines(uses).map((words) => h('span', { className: 'row-uses-warn', textContent: words, title: words }))]
+}
 
 function nameCell (row: IntegrationRow, ctx: PageContext, parts: RowParts, place: string): HTMLElement {
   const href = pathFor({ view: 'entry', id: row.id })
@@ -30,14 +41,36 @@ function nameCell (row: IntegrationRow, ctx: PageContext, parts: RowParts, place
     // A type that words its rows says its words ahead of the origin, on the one line.
     h('span', { className: row.builtIn ? 'row-origin built-in' : 'row-origin', textContent: words === undefined ? origin : [words, origin].filter((part) => part !== '').join(' · ') }),
     parts.words !== undefined || row.note === undefined ? null : h('span', { className: 'row-note muted', textContent: `· ${row.note}` }),
+    ...usesCells(row),
     row.verified === true ? h('span', { className: 'row-verified', textContent: VERIFIED_WORDS }) : null,
     blockListCell(row, ctx, place))
 }
 
+/** What the Web3 Score providers say of the integration, between its name and how it is doing; a card of the Health view draws it after the name. */
+export function markCell (row: IntegrationRow): HTMLElement | null {
+  const chips = markChips(row.mark)
+  return chips.length === 0 ? null : h('span', { className: 'row-marks' }, ...chips)
+}
+
+/** Draws `row`'s mark on the `li` made for it before, so the row keeps its element while a verdict lands. */
+export function remark (item: HTMLElement, row: IntegrationRow): void {
+  const next = markCell(row)
+  const slot = [...item.children].find((child) => child.classList.contains('row-marks'))
+  if (slot !== undefined) {
+    if (next !== null) slot.before(next)
+    slot.remove()
+    return
+  }
+  if (next !== null) [...item.children].find((child) => child.classList.contains('row-health'))?.before(next)
+}
+
+/** The characters a status column holds in two lines; a longer reason takes a line of its own under the name (`.row-health.long`). */
+const COLUMN_WORDS = 60
+
 function healthCell (row: IntegrationRow): HTMLElement {
   const words = row.turnedOff === undefined ? healthWords(row.health) : turnedOffWords(row.turnedOff)
   const dot = row.turnedOff === undefined ? DOT_BY_STATUS[row.health.status] : 'idle'
-  const cell = h('span', { className: 'row-health' }, h('span', { className: `dot ${dot}` }), h('span', { textContent: words }))
+  const cell = h('span', { className: words.length > COLUMN_WORDS ? 'row-health long' : 'row-health' }, h('span', { className: `dot ${dot}` }), h('span', { textContent: words }))
   if (row.turnedOff !== undefined) cell.title = words
   if (row.state === 'ask') cell.append(h('span', { className: 'muted', textContent: ' · Asks first' }))
   return cell
@@ -170,8 +203,9 @@ export function integrationRow (row: IntegrationRow, group: IntegrationGroup, ro
   const base = row.turnedOff !== undefined ? 'irow off turned-off' : row.state === 'off' ? 'irow off' : 'irow'
   const item = h('li', { className: served ? `${base} served-row` : base },
     gripCell(row, group, rows, place, served),
-    serviceIcon(row.icon, row.name, 'row-tile', 'div'),
+    serviceIcon(row.icon, row.name, 'row-tile', 'div', row.iconUrl),
     nameCell(row, ctx, parts, place),
+    markCell(row),
     healthCell(row),
     controls(row, group, ctx, parts, place),
     menuCell(row, group, rows, ctx, place))

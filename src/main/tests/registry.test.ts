@@ -267,7 +267,7 @@ describe('publishIntegrations', () => {
 })
 
 describe('publishIntegrationHealth', () => {
-  const health: BuiltinHealth = { healthOf: () => ({ status: 'working' }), listedHealthOf: () => ({ status: 'working' }), onChange: () => () => {} }
+  const health: BuiltinHealth = { healthOf: () => ({ status: 'working' }), listedHealthOf: () => ({ status: 'working' }), serves: () => true, onChange: () => () => {} }
 
   it('sets ctx.integrationHealth once, and refuses a second', () => {
     const fresh = createSubsystemContext(fakeApp)

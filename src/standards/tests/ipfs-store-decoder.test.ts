@@ -43,8 +43,9 @@ describe('the ipfs-store decoder', () => {
     expect(decodeIpfsStore(withCid(3, `${CID}/../x`))).toBeNull()
   })
 
-  it('refuses a name that could change how the line reads, or that is not text', () => {
-    for (const name of ['a\u202eb', 'a\u200bb', 'a\nb', 'a\u2028b']) expect(decodeIpfsStore(add(10, name)), JSON.stringify(name)).toBeNull()
+  it('refuses a name with a control character, spells one that draws as blank, and refuses one that is not text', () => {
+    for (const name of ['a\nb', 'a\u0007b']) expect(decodeIpfsStore(add(10, name)), JSON.stringify(name)).toBeNull()
+    expect(decodeIpfsStore(add(10, 'a\u202eb'))).toContain('"a\\u{202e}b"')
     expect(decodeIpfsStore(Uint8Array.from([...add(10), 0xff, 0xfe]))).toBeNull()
   })
 })

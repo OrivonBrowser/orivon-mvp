@@ -36,12 +36,21 @@ export function serviceMark (id: string | undefined): string | undefined {
   return id === undefined || !Object.hasOwn(SERVICE_MARKS, id) ? undefined : SERVICE_MARKS[id]
 }
 
+/** The shape of the `data:` URLs main hands over for an installed integration's icon: the types the contract names, in base64. Anything else is not drawn. */
+const VETTED_ICON = /^data:image\/(?:png|webp|x-icon|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/
+
+/** The icon main vetted for an installed integration, or undefined for anything that is not that shape. */
+export function vettedIcon (url: string | undefined): string | undefined {
+  return url !== undefined && VETTED_ICON.test(url) ? url : undefined
+}
+
 /**
- * The mark `id` names in an `img` that `className` sizes, or the letter tile of `name`. A mark that fails to load is replaced
- * by the tile, so a row never shows a broken image. The mark is decoration: the name beside it is what is read out.
+ * The mark `id` names, or else the icon `vetted` carries (an installed integration's, as main sent it), in an `img` that
+ * `className` sizes; the letter tile of `name` when neither is there. A mark that fails to load is replaced by the tile, so a
+ * row never shows a broken image. The mark is decoration: the name beside it is what is read out.
  */
-export function serviceIcon (id: string | undefined, name: string, className: string, tag: 'span' | 'div' = 'span'): HTMLElement {
-  const src = serviceMark(id)
+export function serviceIcon (id: string | undefined, name: string, className: string, tag: 'span' | 'div' = 'span', vetted?: string): HTMLElement {
+  const src = serviceMark(id) ?? vettedIcon(vetted)
   if (src === undefined) return letterTile(name, className, tag)
   const img = h('img', { className: `${className} service-mark`, src, alt: '', draggable: false })
   img.setAttribute('aria-hidden', 'true')

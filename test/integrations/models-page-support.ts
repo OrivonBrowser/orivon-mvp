@@ -1,4 +1,4 @@
-// What the specs of the Models page of orivon://integrations share: the page opened on its own address, a row found by the name of its connection, the
+// What the specs of the Models page of orivon://settings/integrations share: the page opened on its own address, a row found by the name of its connection, the
 // sheets filled in the way a person fills them, and a wait on what the page says. The page is driven through its controls only; what a connection did
 // is read through the test build's hook for the models.
 import { readFileSync } from 'node:fs'

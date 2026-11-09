@@ -6,7 +6,7 @@ import { matchIdentifier, validateRecordType } from '../record-type.js'
 import { RECORD_TYPES, recordTypeDefinition } from '../record-types/index.js'
 
 const DIRECTORY = join(import.meta.dirname, '../record-types')
-const SITE_RECORDS = ['ipfs', 'bzz', 'arw', 'magnet', 'https', 'http']
+const SITE_RECORDS = ['ipfs', 'bzz', 'arw', 'magnet', 'ethfs', 'https', 'http']
 const forms = (recordType: string, identifier: string) => matchIdentifier(recordTypeDefinition(recordType) ?? { format: 'orivon-record-type/1', recordType, identifierForms: [] }, identifier)
 
 const IPFS_CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -68,6 +68,15 @@ describe('identifiers a source may report', () => {
     for (const refused of [`btmh:${HEX_64}`, `btmh:1220${HEX_64.toUpperCase()}`, `btih:${'cd'.repeat(19)}`, `sha256:${HEX_64}`]) {
       expect(forms('magnet', refused), refused).toBeNull()
     }
+  })
+
+  it('ethfs reports the pointer of a File under its own prefix, in 40 lower-case hexadecimal digits, and the record fixes it', () => {
+    const pointer = 'ab'.repeat(20)
+    expect(forms('ethfs', `ethfs:${pointer}`)?.fixedByRecord).toBe(true)
+    for (const refused of [`ethfs:0x${pointer}`, `ethfs:${pointer.toUpperCase()}`, `ethfs:${pointer.slice(1)}`, `ethfs:${pointer}0`, `btih:${pointer}`, `cid:${IPFS_CID}`, pointer]) {
+      expect(forms('ethfs', refused), refused).toBeNull()
+    }
+    expect(forms('magnet', `ethfs:${pointer}`)).toBeNull()
   })
 
   it('https and http report an identity only when a DDOC record anchors it, and the record does not fix it', () => {

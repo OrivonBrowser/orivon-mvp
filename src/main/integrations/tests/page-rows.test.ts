@@ -5,7 +5,7 @@ import type { IntegrationHealth } from '../../../integrations/health.js'
 import { askEachTimeRow } from '../builtins/link-schemes.js'
 import type { Integration } from '../../../contracts/index.js'
 import { addWidget } from '../../../integrations/registry-edit.js'
-import { OTHER_ORIGIN, builtIn, cryptoDeclaration, installed, nodeDeclaration, seeded } from './support.js'
+import { OTHER_ORIGIN, ORIGIN, builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, seeded } from './support.js'
 
 const MODULES: readonly ModuleFacts[] = [
   { code: 'ETH_NET_0_1', title: 'Ethereum network', kind: 'network-node', profiles: { READONLY: ['read'] } },
@@ -50,7 +50,7 @@ describe('expectedKeys', () => {
   })
 
   it('lists the record types a site can be loaded from for the sources of the load order', () => {
-    expect(expectedKeys('data-gathering', MODULES)).toEqual(['ipfs', 'bzz', 'arw', 'magnet', 'https', 'http'])
+    expect(expectedKeys('data-gathering', MODULES)).toEqual(['ipfs', 'bzz', 'arw', 'magnet', 'ethfs', 'https', 'http'])
   })
 })
 
@@ -73,13 +73,14 @@ describe('pageList', () => {
     const gathering = seeded(
       builtIn('load-ipfs-node', 'data-gathering', 'ipfs'),
       builtIn('load-swarm-node', 'data-gathering', 'bzz'),
+      builtIn('load-ethfs', 'data-gathering', 'ethfs'),
       builtIn('load-https', 'data-gathering', 'https'),
       builtIn('load-http', 'data-gathering', 'http')
     )
     const { groups } = pageList(gathering, MODULES)
     const order = groups.filter((group) => group.type === 'data-gathering')
     expect(order.filter((group) => group.empty).map((group) => group.key)).toEqual(['arw', 'magnet'])
-    expect(order.filter((group) => !group.empty).map((group) => group.key)).toEqual(['ipfs', 'bzz', 'https', 'http'])
+    expect(order.filter((group) => !group.empty).map((group) => group.key)).toEqual(['ipfs', 'bzz', 'ethfs', 'https', 'http'])
   })
 
   it('keeps the place of a record type no source gathers out of every group, and sends it as a gap at its place in the list', () => {
@@ -112,7 +113,7 @@ describe('pageList', () => {
       { code: 'BTC_NET_0_1', title: 'Bitcoin network', kind: 'network-node', profiles: { READONLY: ['read'] } }
     ]
     const helios = builtIn('helios', 'network-node', 'ETH_NET_0_1_READONLY', { name: 'Helios', provides: ['ETH_NET_0_1_READONLY', 'ETH_NET_0_1'] })
-    const chainlink = builtIn('chainlink', 'network-node', 'ETH_PRICE_0_1', { name: 'Chainlink prices', provides: ['ETH_PRICE_0_1', 'BTC_PRICE_0_1'], note: 'through your Ethereum node' })
+    const chainlink = builtIn('chainlink', 'network-node', 'ETH_PRICE_0_1', { name: 'Chainlink prices', provides: ['ETH_PRICE_0_1', 'BTC_PRICE_0_1'], uses: [{ code: 'ETH_NET_0_1_READONLY' }] })
     const esplora = builtIn('esplora', 'network-node', 'BTC_NET_0_1', { name: 'Esplora', provides: ['BTC_NET_0_1'] })
     const servedBy = (list: ReturnType<typeof pageList>, key: string): unknown => list.groups.find((group) => group.key === key)?.servedBy
 
@@ -122,7 +123,7 @@ describe('pageList', () => {
       expect(list.groups.find((group) => group.key === 'BTC_PRICE_0_1')).toMatchObject({ empty: false, servedBy: [{ id: 'builtin:chainlink', key: 'ETH_PRICE_0_1' }] })
       expect(servedBy(list, 'ETH_NET_0_1_READONLY')).toEqual([])
       expect(servedBy(list, 'ETH_PRICE_0_1')).toEqual([])
-      expect(list.rows.find((row) => row.id === 'builtin:chainlink')).toMatchObject({ note: 'through your Ethereum node' })
+      expect(list.rows.find((row) => row.id === 'builtin:chainlink')).not.toHaveProperty('note')
     })
 
     it('serves a read of a profile by a node of the module that states no profile, as the router does', () => {
@@ -168,6 +169,57 @@ describe('pageList', () => {
     const rows = pageList(seeded(builtIn('mine', 'account', 'account', { note: 'Recovery phrase on this computer' }), installed(ledger, 'account')), MODULES).rows
     expect(rows.map((row) => row.note)).toEqual(['Recovery phrase on this computer', 'Hardware device'])
     expect(pageList(seeded(installed(cryptoDeclaration('coin'), 'XMR_0_1')), MODULES).rows[0]).not.toHaveProperty('note')
+  })
+
+  describe('says what each row uses', () => {
+    const READ = 'ETH_NET_0_1_READONLY'
+    const helios = builtIn('helios', 'network-node', READ, { name: 'Helios', provides: [READ, 'ETH_NET_0_1'] })
+    const spare = builtIn('spare', 'network-node', READ, { name: 'Spare', provides: [READ] })
+    const wallet: Integration = { ...cryptoDeclaration('wallet', ['XMR_0_1']), uses: [{ code: READ, why: 'reads balances' }, { code: 'BTC_NET_0_1_READONLY', optional: true, why: 'reads bitcoin' }] }
+    const usesOf = (list: ReturnType<typeof pageList>, id: string): unknown => list.rows.find((row) => row.id === id)?.uses
+
+    it('sends the declared code, whether it can be done without, and the browser-wide order as who answers, for a built-in', () => {
+      const ens = builtIn('ens', 'name-resolution', '.eth', { uses: [{ code: READ }] })
+      const list = pageList(seeded(helios, ens), MODULES)
+      expect(usesOf(list, 'builtin:ens')).toEqual([{ code: READ, optional: false, via: { kind: 'browser' }, answered: true }])
+      expect(list.rows.find((row) => row.id === 'builtin:helios')).not.toHaveProperty('uses')
+    })
+
+    it('sends a code nobody answers as unanswered, optional or not', () => {
+      const list = pageList(seeded(installed(wallet, 'XMR_0_1')), MODULES)
+      expect(usesOf(list, `${ORIGIN}#wallet`)).toEqual([
+        { code: READ, optional: false, via: { kind: 'browser' }, answered: false },
+        { code: 'BTC_NET_0_1_READONLY', optional: true, via: { kind: 'browser' }, answered: false }
+      ])
+    })
+
+    it('names the integration chosen for the row alone, from the record of its grants, and the one that is no longer answering', () => {
+      const rows = seeded(helios, spare, installed(wallet, 'XMR_0_1'))
+      const id = `${ORIGIN}#wallet`
+      const named = grantFor(wallet, ORIGIN, { providerOverrides: { [READ]: 'builtin:spare' } })
+      const source: Parameters<typeof pageList>[4] = { grantOf: (row) => row.id === id ? named : undefined }
+      expect(usesOf(pageList(rows, MODULES, defaultHealth, undefined, source), id)).toMatchObject([{ code: READ, via: { kind: 'integration', id: 'builtin:spare', name: 'Spare' }, answered: true }, { code: 'BTC_NET_0_1_READONLY' }])
+      const off = rows.map((row) => row.id === 'builtin:spare' ? { ...row, state: 'off' as const } : row)
+      expect(usesOf(pageList(off, MODULES, defaultHealth, undefined, source), id)).toMatchObject([{ code: READ, via: { kind: 'browser' }, answered: true, notAnswering: 'Spare' }, { code: 'BTC_NET_0_1_READONLY' }])
+    })
+
+    it('sends a code nothing that works answers as unanswered, with the node that is on but cannot answer left out', () => {
+      const ens = builtIn('ens', 'name-resolution', '.eth', { uses: [{ code: READ }] })
+      const source: Parameters<typeof pageList>[4] = { grantOf: () => undefined, browser: { serves: (row) => row.id !== 'builtin:helios' } }
+      expect(usesOf(pageList(seeded(helios, ens), MODULES, defaultHealth, undefined, source), 'builtin:ens')).toEqual([{ code: READ, optional: false, via: { kind: 'browser' }, answered: false }])
+    })
+
+    it('sends a use the row does without as spared, only while another family of its uses is answered whole', () => {
+      const pay = builtIn('pay', 'payment', 'payment', { uses: [{ code: READ, family: 'ethereum' }, { code: 'BTC_NET_0_1_READONLY', family: 'bitcoin' }] })
+      expect(usesOf(pageList(seeded(helios, pay), MODULES), 'builtin:pay')).toEqual([
+        { code: READ, optional: false, via: { kind: 'browser' }, answered: true },
+        { code: 'BTC_NET_0_1_READONLY', optional: false, via: { kind: 'browser' }, answered: false, spared: true }
+      ])
+      expect(usesOf(pageList(seeded(pay), MODULES), 'builtin:pay')).toEqual([
+        { code: READ, optional: false, via: { kind: 'browser' }, answered: false },
+        { code: 'BTC_NET_0_1_READONLY', optional: false, via: { kind: 'browser' }, answered: false }
+      ])
+    })
   })
 
   it('sends the mark of a built-in row, and none for an installed one', () => {

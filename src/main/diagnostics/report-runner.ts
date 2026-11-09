@@ -15,12 +15,14 @@ import type { InternalDomain } from '../pages/internal-ipc.js'
 import { BUILD_COMMIT } from './build-commit.js'
 import { agentReading, agentTaskReading, refreshAgentReading } from './agent-hook.js'
 import { promptApiReading } from './prompt-api-hook.js'
-import { appSocketReadings, budgetChangeReadings, buildDiagnostics, meteredReadings, reportedOwnServers, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
+import { buildDiagnostics, reportedOwnServers, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
+import { appSocketReadings, budgetChangeReadings, meteredReadings } from './metered-readings.js'
 import type { DiagnosticsFacts } from './diagnostics-facts.js'
 import { currentChannel, diagnostics } from './diagnostics-runner.js'
 import { readDumpBase64 } from './dump-files.js'
 import { integrationScoreReadings } from './integration-score-hook.js'
 import { logReadReading } from './log-read-hook.js'
+import { loadReadings } from './load-hook.js'
 import { nameChangeReading } from './name-change-hook.js'
 import { networkReadings } from './network-hook.js'
 import { modelReadings } from './model-hook.js'
@@ -136,6 +138,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
     publishing: publishingReading(),
     swarmPublishing: swarmPublishingReading(),
     swarmNode: swarmNodeReading(),
+    loads: loadReadings(),
     crashes: diagnostics()?.crashes() ?? [],
     problems: diagnostics()?.problems() ?? []
   }

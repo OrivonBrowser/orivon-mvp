@@ -35,6 +35,10 @@ export interface ListDragHost {
   onStart?: (ids: readonly string[]) => void
   /** Runs once whenever a drag that started ends, dropped or not, before `drop`. */
   onEnd?: () => void
+  /** Runs when a press on the handle begins, before it has moved far enough to be a drag: a page holds its redraws from here, so a draw cannot take the row from under the press. */
+  onGrab?: () => void
+  /** Runs once when a press that `onGrab` was told of ends: released, cancelled, lost with the window or the list, or a drag that ended (after `onEnd`, before `drop`). */
+  onLetGo?: () => void
 }
 
 const THRESHOLD = 5
@@ -47,6 +51,13 @@ export function installListDrag (host: ListDragHost): () => void {
   let active: Active | null = null
   let target: DropTarget | null = null
   let marked: HTMLElement | null = null
+  let grabbed = false
+
+  const letGo = (): void => {
+    if (!grabbed) return
+    grabbed = false
+    host.onLetGo?.()
+  }
 
   const clearMarks = (): void => {
     marked?.classList.remove('drop-into')
@@ -90,7 +101,7 @@ export function installListDrag (host: ListDragHost): () => void {
   const finish = (): void => {
     const ended = active
     start = null
-    if (ended === null) return
+    if (ended === null) { letGo(); return }
     clearMarks()
     ended.badge?.remove()
     ended.line.remove()
@@ -99,6 +110,7 @@ export function installListDrag (host: ListDragHost): () => void {
     active = null
     target = null
     host.onEnd?.()
+    letGo()
   }
 
   const onPointerDown = (event: PointerEvent): void => {
@@ -110,6 +122,10 @@ export function installListDrag (host: ListDragHost): () => void {
     const row = host.rows().find((each) => each.contains(hit))
     if (row === undefined) return
     start = { x: event.clientX, y: event.clientY, id: host.idOf(row) }
+    if (!grabbed) {
+      grabbed = true
+      host.onGrab?.()
+    }
   }
 
   const onPointerMove = (event: PointerEvent): void => {

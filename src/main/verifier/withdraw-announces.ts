@@ -5,7 +5,8 @@
 import type { IpfsForgetOp } from '../../protocols/verifier-host/keep-protocol.js'
 import type { HostReplies } from '../../protocols/verifier-host/protocol.js'
 import type { Profile } from '../route/site-partition.js'
-import type { CodePartitions, Remains } from './code-partitions.js'
+import type { CodePartitions } from './code-partitions.js'
+import type { Remains } from './code-files-forget.js'
 import type { ForgetStats } from './forgotten-stats.js'
 
 /** How long the node is given for each ask: the same as for a pin. */

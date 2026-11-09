@@ -202,6 +202,7 @@ describe('isHostReplyValue, for the widened record model', () => {
     { kind: 'arweave', id: `${'abc_def-1'.repeat(4)}abc_def` },
     { kind: 'magnet', infohash: 'a'.repeat(40), version: 1 },
     { kind: 'magnet', infohash: 'b'.repeat(64), version: 2 },
+    { kind: 'ethfs', pointer: `0x${'d'.repeat(40)}` },
     { kind: 'ddoc-root', bundleHash: `sha256:${'c'.repeat(64)}` },
     { kind: 'link', url: 'https://example.com/about' }
   ])('accepts the pointer %j', (pointer) => {
@@ -223,6 +224,12 @@ describe('isHostReplyValue, for the widened record model', () => {
     { kind: 'magnet', infohash: 'A'.repeat(40), version: 1 },
     { kind: 'magnet', infohash: 'a'.repeat(40), version: 3 },
     { kind: 'magnet', infohash: 'a'.repeat(40) },
+    { kind: 'ethfs', pointer: 'd'.repeat(40) },
+    { kind: 'ethfs', pointer: `0x${'D'.repeat(40)}` },
+    { kind: 'ethfs', pointer: `0x${'d'.repeat(39)}` },
+    { kind: 'ethfs', pointer: `0x${'d'.repeat(41)}` },
+    { kind: 'ethfs' },
+    ...[5, null].map((pointer) => ({ kind: 'ethfs', pointer })),
     { kind: 'ddoc-root', bundleHash: '' },
     { kind: 'ddoc-root', bundleHash: 'c'.repeat(64) },
     { kind: 'ddoc-root', bundleHash: `sha256:${'c'.repeat(129)}` },

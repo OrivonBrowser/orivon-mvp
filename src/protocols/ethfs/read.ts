@@ -38,7 +38,7 @@ async function codeAt (reader: EthfsReader, address: string, options: ReadOption
   options.signal?.throwIfAborted()
   const code = await reader.getCode(address, options.block)
   if (!(code instanceof Uint8Array)) throw new EthfsRefused('bad-answer', `getCode for ${address} did not answer with bytes`)
-  if (code.length > limits.maxChunkBytes + 1) throw new EthfsRefused('too-large', `${address} holds ${String(code.length)} bytes, more than a data contract can`)
+  if (code.length > limits.maxChunkBytes + 1) throw new EthfsRefused('bad-answer', `${address} was given ${String(code.length)} bytes of code, more than any contract can hold`)
   return code
 }
 

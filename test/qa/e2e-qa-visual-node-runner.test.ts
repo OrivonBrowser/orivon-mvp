@@ -20,7 +20,7 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
   throw new Error(`ORIVON_QA_SCHEMES must list "light" and/or "dark", comma-separated; got "${process.env['ORIVON_QA_SCHEMES'] ?? ''}"`)
 }
 
-/** The address text after "orivon://integrations/entry/": the node's site is reached by the address of its own content, which changes with every file of the fixture. */
+/** The address text after "orivon://settings/integrations/entry/": the node's site is reached by the address of its own content, which changes with every file of the fixture. */
 const ENTRY_ADDRESS: Rect = { x: 496, y: 44, width: 610, height: 24 }
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
@@ -42,7 +42,7 @@ for (const scheme of SCHEMES) {
         await run.chrome.mouse.move(1230, 420)
         await state(check, run.app, `integrations-node-runner-${scheme}`, {
           expected: 'The Integrations tab with its title, subtitle, "Add from a site..." button and sidebar showing, and over the main area a centred, bordered sheet about 720 wide with a head and a body. The head reads "Chain node · Node runner" in bold, with the dim line "Running" under it, and a Close button at the right that shows a keyboard focus ring. The body is a framed area filled by the node\'s own page: the title "Chain node", the word "Syncing" dim beneath, then three plates side by side. The first, "SYNC", shows 39 with a small % and a blue bar filled a little more than a third of the way, and "7,410,000 of 19,000,000 blocks" under it. The second, "PEERS", shows 12 and "Other nodes this one is talking to". The third, "DISK USE", shows 4.2 GB over a bar filled about a fifth of the way, and "of 20.0 GB it may use". Below the plates is a button "Pause syncing", and the rest of the body is empty. Everything inside the body is whole: no word is cut at an edge, nothing overlaps, and the page has no scrollbar. The text is readable in this colour scheme: dark on light plates in light, light on dark plates in dark, and each bar is visible against its track.',
-          action: 'Installed a site that offers a network node with a runner, opened the node\'s page in orivon://integrations and pressed Open node runner.',
+          action: 'Installed a site that offers a network node with a runner, opened the node\'s page in orivon://settings/integrations and pressed Open node runner.',
           audit: { pages: [run.chrome, sheetOf(run.app) ?? run.chrome, panel] },
           ignore: [ENTRY_ADDRESS]
         })

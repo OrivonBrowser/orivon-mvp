@@ -97,8 +97,8 @@ export function createAgentPanel (deps: AgentPanelDeps): AgentPanel {
   }
 
   function follow (window: ShellWindow, goes: NoticeGoes): void {
-    if (goes === 'integrations') window.tabs.openInternal('integrations', '/type/ai-agent')
-    else if (goes === 'settings') window.tabs.openInternal('settings', '/integrations#ai-agent')
+    if (goes === 'integrations') window.tabs.openInternal('settings', '/integrations/type/ai-agent')
+    else if (goes === 'settings') window.tabs.openInternal('settings', '/integrations/type/ai-agent#ai-agent')
     else background(open(window))
   }
 

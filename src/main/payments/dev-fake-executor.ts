@@ -21,6 +21,9 @@ import type { PaymentRunner, Problem } from './runner.js'
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
 
+/** Whether this is a test build, which carries the seam: an ordinary build holds nothing for it. */
+export const devSeamEnabled = SEAM_ENABLED
+
 /** In a test build, `ORIVON_TEST_PAYMENTS_RECEIPTS=provable` counts receipts as provable although the light client is off, so a payment reaches its signature with no mainnet to prove a receipt against. */
 export const devReceiptsProvable = (): boolean => SEAM_ENABLED && process.env['ORIVON_TEST_PAYMENTS_RECEIPTS'] === 'provable'
 
@@ -32,6 +35,8 @@ export const FAKE_CUSTODIAL_ID = 'dev-fake-custodial'
 /** A facilitator that pays a Lightning invoice from Ether and ends with `DEV_LIGHTNING_PREIMAGE`, the proof of an invoice whose payment hash is that preimage's. */
 export const FAKE_LIGHTNING_ID = 'dev-fake-lightning'
 export const DEV_LIGHTNING_PREIMAGE = 'ab'.repeat(32)
+/** An executor whose one leg is a Bitcoin send that was tried and that no node ever shows: the state a person dismisses with two presses. */
+export const FAKE_STUCK_ID = 'dev-fake-stuck'
 const PAYEE = '0x2222222222222222222222222222222222222222'
 const CONFIRMATIONS = 2
 
@@ -40,6 +45,8 @@ export interface DevPaymentPlan {
   /** The web contents id of the tab that pays. */
   readonly sender: number
   readonly legs: 1 | 2
+  /** The payment is one leg, a Bitcoin send that stays tried and that no node shows. */
+  readonly stuck?: true
   /** The last leg locks funds and ends in `refund-pending`. */
   readonly lockLast?: boolean
 }
@@ -50,7 +57,11 @@ export interface DevPayments {
   readonly problems: () => readonly Problem[]
   readonly askAgain: (id: string) => boolean
   readonly dismiss: (id: string) => boolean
+  /** Sets a file the runner names (`payments-file`, `swaps-file`) aside, as the person's second press does. */
+  readonly setAside: (id: string) => boolean
   readonly resume: () => void
+  /** Takes the next refund key index of the file of Lightning swaps, as a Lightning swap does when it is begun: the real file is written, with what it keeps unread. */
+  readonly takeRefundIndex: () => number
   /** How each payment begun in this run ended. */
   readonly outcomes: Array<{ readonly id: string, readonly outcome: 'paid' | 'failed' }>
 }
@@ -99,7 +110,7 @@ function legOf (at: number, last: boolean, facilitator: string): Leg {
     facilitator,
     provider: 'https://dev-fake.invalid',
     score: 'not-rated',
-    inputs: { custody: 'none', timelockBlocks: at === 0 && last ? 24 : null, whoCanStop: ['you'] }
+    inputs: { custody: 'none', timelockBlocks: at === 0 && last && facilitator !== FAKE_STUCK_ID ? 24 : null, whoCanStop: ['you'] }
   }
 }
 
@@ -150,6 +161,18 @@ function executorOf (id: string, locks: boolean, portsFor: (origin: string) => P
   }
 }
 
+/** The executor as a Bitcoin send that is tried at once and never shown by a node: it stays where it is until the person dismisses it. */
+function stuckOf (inner: LegExecutor): LegExecutor {
+  return {
+    ...inner,
+    async start (input, signal) {
+      const state = await inner.start(input, signal)
+      return { ...state, network: 'bitcoin', txid: state.txid.slice(2), expected: { kind: 'bitcoin', to: PAYEE, amount: input.leg.output.toString() }, broadcastAt: Date.now() }
+    },
+    advance: (state) => Promise.resolve(state)
+  }
+}
+
 function lightningFacilitator (): Facilitator {
   return {
     id: FAKE_LIGHTNING_ID,
@@ -194,17 +217,18 @@ export function withDevQuoters (own: readonly Facilitator[], quoters: readonly F
 }
 
 /** The fake facilitators and executors and the hook that starts a payment over them, in a build that carries the seam; undefined in an ordinary build. */
-export function devPaymentsSeam (services: Pick<PaymentsServices, 'portsFor'>): DevPaymentsSeam | undefined {
+export function devPaymentsSeam (services: Pick<PaymentsServices, 'portsFor' | 'takeRefundIndex'>): DevPaymentsSeam | undefined {
   if (!SEAM_ENABLED) return undefined
   const plain = executorOf(FAKE_ID, false, services.portsFor)
   const locking = executorOf(FAKE_LOCK_ID, true, services.portsFor)
   const custodial = executorOf(FAKE_CUSTODIAL_ID, false, services.portsFor)
   const lightning = executorOf(FAKE_LIGHTNING_ID, false, services.portsFor, DEV_LIGHTNING_PREIMAGE)
+  const stuck = stuckOf(executorOf(FAKE_STUCK_ID, false, services.portsFor))
   const poll = Number(process.env['ORIVON_TEST_PAYMENTS_POLL_MS'])
   return {
-    executorFor: (id) => id === FAKE_ID ? plain : id === FAKE_LOCK_ID ? locking : id === FAKE_CUSTODIAL_ID ? custodial : id === FAKE_LIGHTNING_ID ? lightning : undefined,
-    executorIds: [FAKE_ID, FAKE_LOCK_ID, FAKE_CUSTODIAL_ID, FAKE_LIGHTNING_ID],
-    facilitatorFor: (id) => id === FAKE_ID || id === FAKE_LOCK_ID || id === FAKE_CUSTODIAL_ID || id === FAKE_LIGHTNING_ID ? facilitatorOf(id) : undefined,
+    executorFor: (id) => id === FAKE_ID ? plain : id === FAKE_LOCK_ID ? locking : id === FAKE_CUSTODIAL_ID ? custodial : id === FAKE_LIGHTNING_ID ? lightning : id === FAKE_STUCK_ID ? stuck : undefined,
+    executorIds: [FAKE_ID, FAKE_LOCK_ID, FAKE_CUSTODIAL_ID, FAKE_LIGHTNING_ID, FAKE_STUCK_ID],
+    facilitatorFor: (id) => id === FAKE_ID || id === FAKE_LOCK_ID || id === FAKE_CUSTODIAL_ID || id === FAKE_LIGHTNING_ID || id === FAKE_STUCK_ID ? facilitatorOf(id) : undefined,
     quoters: [facilitatorOf(FAKE_ID), facilitatorOf(FAKE_CUSTODIAL_ID), facilitatorOf(FAKE_LIGHTNING_ID)],
     assets: [{ asset: ETH, decimals: 18 }, { asset: USDC, decimals: 6 }, { asset: DAI, decimals: 18 }],
     rules: rulesFromEnv(),
@@ -217,9 +241,11 @@ export function devPaymentsSeam (services: Pick<PaymentsServices, 'portsFor'>): 
         problems: runner.problems,
         askAgain: runner.askAgain,
         dismiss: runner.dismiss,
+        setAside: runner.setAside,
         resume: runner.resume,
+        takeRefundIndex: services.takeRefundIndex ?? (() => { throw new Error('this build has no way to take a refund index') }),
         begin: (plan) => {
-          const ids = plan.legs === 2 ? [FAKE_ID, plan.lockLast === true ? FAKE_LOCK_ID : FAKE_ID] : [plan.lockLast === true ? FAKE_LOCK_ID : FAKE_ID]
+          const ids = plan.stuck === true ? [FAKE_STUCK_ID] : plan.legs === 2 ? [FAKE_ID, plan.lockLast === true ? FAKE_LOCK_ID : FAKE_ID] : [plan.lockLast === true ? FAKE_LOCK_ID : FAKE_ID]
           const legs = ids.map((facilitator, at) => legOf(at, at === ids.length - 1, facilitator))
           const first = legs[0] as Leg
           const begun = runner.begin(confirmedPayment({

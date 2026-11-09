@@ -104,6 +104,38 @@ describe('a call to the integration', () => {
     expect(r.strikes).toEqual([])
   })
 
+  it('passes on the functions a document says its implementation lacks for a declared code, and ignores the same for a code it did not declare', () => {
+    const r = rig({ provide: false })
+    r.channel.receive({ type: 'lacks', code: NET, missing: ['getOutspend'] })
+    r.channel.receive({ type: 'lacks', code: ETH, missing: ['call'] })
+    expect(r.lacks).toEqual([{ code: NET, missing: ['getOutspend'] }])
+    expect(r.strikes).toEqual([])
+  })
+
+  it('hears what the document lacks of a code once for each start of the host, so a page that alternates two lists cannot make a report line for every message', () => {
+    const r = rig({ provide: false, declared: { provides: [NET, ETH], uses: [] } })
+    for (let message = 0; message < 6; message++) r.channel.receive({ type: 'lacks', code: NET, missing: message % 2 === 0 ? ['getOutspend'] : ['getRaw'] })
+    expect(r.lacks).toEqual([{ code: NET, missing: ['getOutspend'] }])
+    r.channel.receive({ type: 'lacks', code: ETH, missing: ['call'] })
+    r.channel.receive({ type: 'lacks', code: ETH, missing: ['getProof'] })
+    expect(r.lacks).toEqual([{ code: NET, missing: ['getOutspend'] }, { code: ETH, missing: ['call'] }])
+    expect(r.strikes).toEqual([])
+  })
+
+  it('takes the note back when the document provides the code after all, and ignores a note for a code it already provided', () => {
+    const r = rig({ provide: false })
+    r.channel.receive({ type: 'lacks', code: NET, missing: ['getOutspend'] })
+    r.channel.receive({ type: 'ready', provides: [NET] })
+    expect(r.lacks).toEqual([{ code: NET, missing: ['getOutspend'] }, { code: NET, missing: [] }])
+    r.channel.receive({ type: 'lacks', code: NET, missing: ['getOutspend'] })
+    expect(r.lacks).toHaveLength(2)
+  })
+
+  it('tells the note of a code to be taken back each time a document provides it, so one an earlier host left does not outlive it', () => {
+    const r = rig()
+    expect(r.lacks).toEqual([{ code: NET, missing: [] }])
+  })
+
   it('strikes an end of the background instance it cannot read, and does not count it as an ending', () => {
     const r = rig()
     r.channel.receive({ type: 'background-ended', failure: 'nonsense' })

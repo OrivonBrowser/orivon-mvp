@@ -19,6 +19,7 @@ import { createWalletProviders } from './code-providers.js'
 import { createNameChangeBook } from './name-change-book.js'
 import { seatNameChanges } from './name-change-seat.js'
 import { installCompat, whyUnavailable } from './compat-slot.js'
+import { createNeedsSetupNotice } from './needs-setup-notice.js'
 import { createWalletNotice } from './wallet-notice.js'
 import { createConnectNotes } from './connect-notes.js'
 import { createNetReads } from './net-reads.js'
@@ -105,9 +106,10 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     now
   }
   const reads = createNetReads({ callInternal: (...call) => standards.router.callInternal(...call), now, routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin) })
+  const walletNotice = createWalletNotice({ ask: askCaller, openTab: (url, caller) => { ctx.openTabs?.open(url, caller?.contents?.()) } })
   const nameChanges = createNameChangeBook()
   seatNameChanges(nameChanges)
-  const providers = createWalletProviders({ service, partiesOf: (context) => standards.router.partiesOf(context), reads, flow, cryptos, nameChanges })
+  const providers = createWalletProviders({ service, partiesOf: (context) => standards.router.partiesOf(context), needsSetup: createNeedsSetupNotice({ places: deps.places, notice: walletNotice }), reads, flow, cryptos, nameChanges })
   const bitcoinLinks = createBitcoinLinks({ tell: deps.tell, pay: deps.payLink, stillOn: deps.places.stillOnContents, privateSession: ctx.privateSession, now })
 
   publishWalletReaders({ service, balances: balancesOverStandards(standards, deps.verifier, now) })
@@ -134,7 +136,6 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   events.onChange(refresh)
   refresh()
   seatWalletService(service)
-  const walletNotice = createWalletNotice({ ask: askCaller, openTab: (url, caller) => { ctx.openTabs?.open(url, caller?.contents?.()) } })
   seatAccountDoor(createAccountSpecificSeat({
     grants: wallet.accountSpecific,
     running: (principal) => ctx.onTheFly?.runningOf(principal as never),

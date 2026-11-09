@@ -53,6 +53,14 @@ const provided = (id: string, level: number, names?: readonly string[]): Record<
   [`${BASE}/website/${bucketOf(id, 2)}.json`]: bucketFile(id, level, names)
 })
 
+describe('createPageScoreLookup -- the provider an app reads', () => {
+  it('is the name the provider gave itself, never the qualified form the browser shows', async () => {
+    const files = { ...provided(`cid:${CID}`, 2), [`${BASE}/provider.json`]: ok({ ...descriptor, name: 'Orivon Security Team' }) }
+    const h = harness(files)
+    expect(await h.lookup.websiteScore(CALLER_A, `ipfs://${CID}`)).toEqual({ provider: 'Orivon Security Team', level: 2 })
+  })
+})
+
 describe('createPageScoreLookup -- for a routed app', () => {
   it('asks the provider on behalf of the app, so the fetch leaves through its route', async () => {
     const origins: Array<string | undefined> = []
