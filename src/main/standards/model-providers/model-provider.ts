@@ -3,6 +3,7 @@
 // whether the next provider should be asked. Every call is written in the call record (never its content) and tells the connection's health how
 // it ended. It holds no Electron object: the request leaves by the `fetch` it is given for the connection.
 import { fail } from '../../../broker/errors.js'
+import { NO_MODEL, UNLISTED_MODEL } from './call-ledger.js'
 import type { CallLedger, LedgerOutcome } from './call-ledger.js'
 import { createConversationKeys } from './conversation-key.js'
 import { isLocalConnection } from './connection.js'
@@ -67,8 +68,11 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
     throw failureError('auth')
   }
 
+  /** The model the connection lists that the request names, or its first when the request names none. */
+  const listedFor = (request: ModelRequest): ModelEntry | undefined => listed().find((model) => model.id === (request.model ?? listed()[0]?.id))
+
   function entryFor (request: ModelRequest): ModelEntry {
-    const entry = listed().find((model) => model.id === (request.model ?? listed()[0]?.id))
+    const entry = listedFor(request)
     if (entry === undefined) throw failureError('model-unavailable')
     return entry
   }
@@ -81,7 +85,8 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
     let timedOut = false
     let outcome: LedgerOutcome = 'cancelled'
     let usage = { inputTokens: 0, outputTokens: 0 }
-    let model = request.model ?? listed()[0]?.id ?? 'none'
+    // The call record names a model only by an id the connection lists: the one the caller asked for is a string the caller chose.
+    let model = listedFor(request)?.id ?? (request.model === undefined ? NO_MODEL : UNLISTED_MODEL)
     const stop = (): void => { controller.abort() }
     context.signal.addEventListener('abort', stop, { once: true })
     if (context.signal.aborted) stop()

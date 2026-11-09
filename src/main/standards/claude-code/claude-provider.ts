@@ -2,13 +2,14 @@
 // is started, reads the answer from the session the conversation belongs to, tells the router by the kind of failure whether the next provider
 // should be asked, and writes every call in the call record (never its content) and tells the connection's health how it ended.
 import { fail } from '../../../broker/errors.js'
+import { NO_MODEL, UNLISTED_MODEL } from '../model-providers/call-ledger.js'
 import type { CallLedger, LedgerOutcome } from '../model-providers/call-ledger.js'
 import { createConversationKeys } from '../model-providers/conversation-key.js'
 import { failureError, failureKindOf } from '../model-providers/failure-kinds.js'
 import type { FailureKind } from '../model-providers/failure-kinds.js'
 import type { ModelHealth } from '../model-providers/model-health.js'
 import { DEFAULT_OUTPUT_TOKENS } from '../model-providers/model-types.js'
-import type { ModelFinal, ModelItem, ModelRequest, ModelUsage } from '../model-providers/model-types.js'
+import type { ModelEntry, ModelFinal, ModelItem, ModelRequest, ModelUsage } from '../model-providers/model-types.js'
 import { capabilityProblem, itemProblem, requestProblem } from '../model-providers/request-rules.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standard-router.js'
 import { claudeFailureKind } from './cli-events.js'
@@ -28,6 +29,9 @@ export interface ClaudeProviderDeps {
   readonly onFailure?: (kind: FailureKind) => void
 }
 
+/** The model the program is offered that the request names, or the first when the request names none. */
+const listedFor = (request: ModelRequest): ModelEntry | undefined => CLAUDE_MODELS.find((each) => each.id === (request.model ?? CLAUDE_MODELS[0]?.id))
+
 export function createClaudeProvider (deps: ClaudeProviderDeps): CodeProvider {
   const keyOf = createConversationKeys()
 
@@ -37,7 +41,8 @@ export function createClaudeProvider (deps: ClaudeProviderDeps): CodeProvider {
     let timedOut = false
     let outcome: LedgerOutcome = 'cancelled'
     let usage: ModelUsage = { inputTokens: 0, outputTokens: 0 }
-    let model = request.model ?? CLAUDE_MODELS[0]?.id ?? 'none'
+    // The call record names a model only by an alias the program is offered: the one the caller asked for is a string the caller chose.
+    let model = listedFor(request)?.id ?? (request.model === undefined ? NO_MODEL : UNLISTED_MODEL)
     let lease: Lease | undefined
     let readToEnd = false
     let waited = false
@@ -57,7 +62,7 @@ export function createClaudeProvider (deps: ClaudeProviderDeps): CodeProvider {
         outcome = 'invalid'
         throw fail('invalid', refused)
       }
-      const entry = CLAUDE_MODELS.find((each) => each.id === (request.model ?? CLAUDE_MODELS[0]?.id))
+      const entry = listedFor(request)
       if (entry === undefined) throw failureError('model-unavailable')
       model = entry.id
       const unfit = capabilityProblem(request, entry)

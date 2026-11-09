@@ -11,7 +11,7 @@
 ## Decision
 
 The bug report states the AI agent in counts and kinds drawn from fixed word lists: the kind of agent in use, its tasks by
-outcome, its model calls by kind of connection, model and outcome with token counts, its calls of codes and its plans by
+outcome, its model calls by kind of connection, model and outcome with token counts (the model is the id a hosted service lists for it, a public family such as `llama3.1:8b` where the connection is a server of the person's, else `unlisted` or `other`, so a name the person or a caller chose never reaches a report), its calls of codes and its plans by
 outcome, and its builds. Words reach a report in one case: the person ticks a box, off for every report, that adds the
 built-in agent's latest task (the message, the answer, and each step as a code, a function and an outcome). The text is built
 in the main process, quoted line by line under two marks that say the person included it, redacted like the rest of the

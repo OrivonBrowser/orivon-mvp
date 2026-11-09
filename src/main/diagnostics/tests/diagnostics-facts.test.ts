@@ -77,6 +77,19 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(report.browser.aiAgent)).toEqual(['switchOn', 'inUse', 'type', 'panelOpen', 'lastEnd', 'modelCalls'])
   })
 
+  it('states the model of each kind as the kind allows: a hosted id kept, a server\'s private tag and an unlisted ask as the words other and unlisted', () => {
+    const call = { calls: 1, outcomes: { end: 1 }, inputTokens: 10, outputTokens: 2 }
+    const modelCalls = [
+      { ...call, provider: 'anthropic', model: 'claude-sonnet-4' },
+      { ...call, provider: 'ollama', model: 'alice/llama3-diary-ft:latest' },
+      { ...call, provider: 'openai-compatible', model: 'prod-gpt4-eu' },
+      { ...call, provider: 'openai', model: 'unlisted', outcomes: { 'model-unavailable': 1 } }
+    ]
+    const stated = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { switchOn: true, inUse: 'agent', type: 'built-in' as const, panelOpen: false, lastEnd: null, modelCalls } } }).browser.aiAgent.modelCalls
+    expect(stated?.map((each) => [each.provider, each.model])).toEqual([['anthropic', 'claude-sonnet-4'], ['ollama', 'other'], ['openai-compatible', 'other'], ['openai', 'unlisted']])
+    expect(JSON.stringify(stated)).not.toMatch(/alice|diary|prod-gpt4/)
+  })
+
   it('writes no kind of agent a reader invented, and none when the reader gave none', () => {
     const wrong = { switchOn: true, inUse: 'agent', type: 'trusted-friend', panelOpen: false, lastEnd: null } as unknown as DiagnosticsFacts['browser']['aiAgent']
     expect('type' in buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: wrong } }).browser.aiAgent).toBe(false)
