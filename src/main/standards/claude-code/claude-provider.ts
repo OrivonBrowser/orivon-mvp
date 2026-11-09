@@ -42,7 +42,7 @@ export function createClaudeProvider (deps: ClaudeProviderDeps): CodeProvider {
     let outcome: LedgerOutcome = 'cancelled'
     let usage: ModelUsage = { inputTokens: 0, outputTokens: 0 }
     // The call record names a model only by an alias the program is offered: the one the caller asked for is a string the caller chose.
-    let model = listedFor(request)?.id ?? (request.model === undefined ? NO_MODEL : UNLISTED_MODEL)
+    const model = listedFor(request)?.id ?? (request.model === undefined ? NO_MODEL : UNLISTED_MODEL)
     let lease: Lease | undefined
     let readToEnd = false
     let waited = false
@@ -64,7 +64,6 @@ export function createClaudeProvider (deps: ClaudeProviderDeps): CodeProvider {
       }
       const entry = listedFor(request)
       if (entry === undefined) throw failureError('model-unavailable')
-      model = entry.id
       const unfit = capabilityProblem(request, entry)
       if (unfit !== undefined) {
         outcome = 'invalid'

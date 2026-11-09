@@ -86,7 +86,7 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
     let outcome: LedgerOutcome = 'cancelled'
     let usage = { inputTokens: 0, outputTokens: 0 }
     // The call record names a model only by an id the connection lists: the one the caller asked for is a string the caller chose.
-    let model = listedFor(request)?.id ?? (request.model === undefined ? NO_MODEL : UNLISTED_MODEL)
+    const model = listedFor(request)?.id ?? (request.model === undefined ? NO_MODEL : UNLISTED_MODEL)
     const stop = (): void => { controller.abort() }
     context.signal.addEventListener('abort', stop, { once: true })
     if (context.signal.aborted) stop()
@@ -107,7 +107,6 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
         throw fail('invalid', problem)
       }
       const entry = entryFor(request)
-      model = entry.id
       const unfit = capabilityProblem(request, entry)
       if (unfit !== undefined) {
         outcome = 'invalid'

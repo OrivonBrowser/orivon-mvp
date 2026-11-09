@@ -8,9 +8,9 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { answerQuestion, noNativeDialogs, pressLabelled, questionGone, readAmounts, readQuestion, stubNativeDialogs, typeAmount, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, noNativeDialogs, questionGone, readAmounts, readQuestion, stubNativeDialogs, typeAmount, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
+import { ABSENCE_SETTLE_MS, waitFor } from '../support/smoke-helpers.mjs'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { METER_CODE, callMeter, launchMeter } from './meter-support.js'
@@ -57,8 +57,12 @@ it('[app:use-budget-asked-in-question] the question for a metered group says the
   expect(await panel.locator('.q-amount-problem').textContent(), 'the box says what it wants').toBe('Enter a whole number from 1 to 1,000,000,000.')
   expect(await allow.getAttribute('aria-disabled'), 'the button that grants says it waits, and why').toBe('true')
   expect(await allow.getAttribute('title')).toBe('Enter a whole number from 1 to 1,000,000,000.')
-  await pressLabelled(panel, 'Allow on this site')
-  expect(await questionGone(run.app), 'a press on it grants nothing: the question is still there').toBe(false)
+  await panel.waitForSelector('.q:not(.arming)')
+  const at = await allow.boundingBox()
+  await panel.mouse.click((at?.x ?? 0) + (at?.width ?? 0) / 2, (at?.y ?? 0) + (at?.height ?? 0) / 2)
+  await panel.waitForFunction(() => document.activeElement?.classList.contains('q-amount-input') === true)
+  await new Promise((resolve) => setTimeout(resolve, ABSENCE_SETTLE_MS))
+  expect(await questionGone(run.app), 'a press on it grants nothing: the question is still there, with the keyboard back in the box').toBe(false)
   expect(await box.inputValue(), 'with the text as it was typed').toBe('lots')
   expect(await typeAmount(panel, rows[0]?.id ?? '', '100'), 'the person lowers it').toBe('100')
   expect(await allow.getAttribute('aria-disabled'), 'and the button is ready again').toBeNull()
