@@ -19,7 +19,7 @@ export interface PinningReading {
   readonly setups: Readonly<Record<string, number>>
 }
 
-const KINDS: readonly FailureKind[] = ['token', 'funds', 'refused', 'rate', 'server', 'network', 'timeout', 'shape', 'redirect']
+const KINDS: readonly FailureKind[] = ['token', 'funds', 'refused', 'rate', 'server', 'network', 'timeout', 'shape', 'redirect', 'local-address']
 const KEEP: readonly KeepOutcome[] = ['asked', 'already-held', 'different-content', 'no-service', ...KINDS]
 const RELEASE: readonly ReleaseOutcome[] = ['released', 'nothing-held', 'no-service', 'kept-for-another', 'unchecked', ...KINDS]
 const STATES: readonly PinState[] = ['none', 'queued', 'pinning', 'pinned', 'failed', 'unknown']

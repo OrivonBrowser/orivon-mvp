@@ -2,13 +2,13 @@
 // leaves the secrets with the system keyring, and sends every request the way the browser sends its own. Called once by `install-standards.ts`,
 // before the registry is put in charge of the order. Tied to Electron through `net`, `safeStorage` and the profile folder.
 import { join } from 'node:path'
-import { net, safeStorage } from 'electron'
+import { safeStorage } from 'electron'
 import { SESSION_ONLY_STORAGE } from '../keyring/seed-store.js'
 import { setModelReader } from '../diagnostics/model-hook.js'
 import { exposeModelsForTests } from '../dev/dev-models.js'
 import { devPasswordStorage } from '../passwords/dev-password-storage.js'
 import { createLocalRpcFetch } from '../../protocols/verifier-host/local-rpc-fetch.js'
-import { ownFetch } from '../route/own-requests.js'
+import { installHostedRoads } from '../route/install-hosted-roads.js'
 import { captureRedirect } from '../shell/redirect-capture.js'
 import type { OpenedTab } from '../shell/redirect-capture.js'
 import { publishModels } from '../registry-models.js'
@@ -66,12 +66,14 @@ export function installModels (ctx: SubsystemContext, standards: StandardsServic
   if (integrations === undefined) throw new Error('the registry of integrations has not started')
   const folder = ctx.app.getPath('userData')
   const isPrivate = ctx.privateSession
-  // A hosted service is asked as the browser asks for itself: through the tunnel when the whole browser is on it. A server of this computer or of a home network is asked at the address the person gave and nowhere else, never through a tunnel.
-  const hosted = ownFetch(async (url, init) => await net.fetch(url, init))
+  // A hosted service is asked as the browser asks for itself: through the tunnel when the whole browser is on it, and only at a public address (`../route/hosted-road.ts`).
+  // A server of this computer or of a home network is asked at the address the person gave and nowhere else, never through a tunnel.
+  const roads = installHostedRoads()
+  const hosted = roads('models')
   const local = createLocalRpcFetch({ idleTimeoutMs: LOCAL_IDLE_MS })
   const vault = createCredentialVault({ path: join(folder, 'model-credentials.json'), storage: isPrivate ? SESSION_ONLY_STORAGE : devPasswordStorage() ?? safeStorage })
-  // The sign-in service is asked by the person's route too, and at its own origin alone.
-  const signInFetch = guardedFetch(hosted, OPENAI_ISSUER).fetch
+  // The sign-in service is asked by the person's route too, at its own origin alone and at a public address.
+  const signInFetch = guardedFetch(roads('sign-in'), OPENAI_ISSUER).fetch
   const plan = {
     sessions: createPlanSessions({ vault, fetch: signInFetch, now: Date.now }),
     flow: createPlanFlow({

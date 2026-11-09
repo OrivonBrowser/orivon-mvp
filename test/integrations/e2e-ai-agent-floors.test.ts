@@ -34,6 +34,8 @@ const PRINCIPAL = integrationPrincipal(ORIGIN, 'actor') ?? ''
 const CODE = 'IPFS_0_1'
 const NOTE = 'a note the agent keeps for the person'
 const WHY = 'Keep the note the person asked for.'
+const PLAN_MESSAGE = 'These are the steps it plans. You are asked again before each step that changes something. The agent\'s reasons below are its own words, not the browser\'s.'
+const CHANGED_MESSAGE = 'This call is not in the plan you accepted. Go ahead adds it, and you are asked again before it happens. The agent\'s reasons below are its own words, not the browser\'s.'
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 4 + 600_000
 /** The longest a step that must not ask anything is waited for. */
 const NO_QUESTION_MS = 20_000
@@ -65,11 +67,11 @@ async function agentBox (sheet: Page): Promise<{ caption: string, words: string 
 }
 
 /** Waits for the plan card and says what it showed; the caller presses. */
-async function planCard (app: ElectronApplication): Promise<{ page: Page, title: string, detail: string, buttons: string[], message: string }> {
+async function planCard (app: ElectronApplication): Promise<{ page: Page, title: string, detail: string, buttons: string[], message: string, facts: string[] }> {
   const page = await waitQuestion(app)
   await page.waitForSelector('.q:not(.arming)')
   const said = await readQuestion(page)
-  return { page, title: said.title, detail: said.detail, buttons: said.buttons, message: said.message }
+  return { page, title: said.title, detail: said.detail, buttons: said.buttons, message: said.message, facts: said.facts }
 }
 
 /** A step that must be answered with no question at all: it resolves, and nothing was left on screen. */
@@ -118,6 +120,8 @@ it('[app:ai-agent-write-needs-a-plan-card-then-the-persons-press] [app:ai-agent-
       check(`the plan is a card that names the agent and the step in the group's own words (${JSON.stringify([first.title, first.detail])})`,
         first.title === `${NAME} plans these steps` && first.detail.includes('Keep files on this computer through IPFS (add), asks you each time'))
       check('and shows the agent\'s reason as the agent\'s words', first.detail.includes(`The agent says: "${WHY}"`) && first.message.includes('its own words, not the browser\'s'))
+      check(`the message says what the card is and names no agent, and the facts name the agent once and count the steps in words (${JSON.stringify([first.message, first.facts])})`,
+        first.message === PLAN_MESSAGE && first.facts.join('|') === `Agent: ${NAME}|Steps: 1, and it asks you each time`)
       check(`with Not now first and Go ahead second (${JSON.stringify(first.buttons)})`, first.buttons.join() === 'Not now,Go ahead')
       await answerQuestion(app, 'Not now')
       const declined = await declinedPlan
@@ -127,6 +131,7 @@ it('[app:ai-agent-write-needs-a-plan-card-then-the-persons-press] [app:ai-agent-
       const unplanned = act(app, { calls: [add] })
       const changed = await planCard(app)
       check(`the card says the call is outside the plan (${JSON.stringify(changed.title)})`, changed.title === `${NAME} wants to do something outside its plan`)
+      check(`and its message names no agent (${JSON.stringify(changed.message)})`, changed.message === CHANGED_MESSAGE)
       check('and the agent gave no reason for it', changed.detail.includes('The agent gave no reason.'))
       await answerQuestion(app, 'Not now')
       const refusedUnplanned = await unplanned

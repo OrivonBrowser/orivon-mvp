@@ -39,13 +39,20 @@ describe('the kind of a failed call', () => {
     ['a name that does not resolve', { message: 'getaddrinfo ENOTFOUND api.example.test' }, 'connection'],
     ['a server error', { status: 503 }, 'connection'],
     ['a stream that ended with no finish', { message: 'Stream ended without finish_reason' }, 'connection'],
-    ['a refusal the other kinds do not name', { status: 400, body: body('invalid_request_error', 'unsupported parameter') }, 'rejected']
+    ['a refusal the other kinds do not name', { status: 400, body: body('invalid_request_error', 'unsupported parameter') }, 'rejected'],
+    ['a request the road refused for where its server is', { local: true, message: 'the name of the server leads to this computer or a local network, so nothing was sent' }, 'local-address'],
+    ['a refused road, whatever else the wire seems to show', { local: true, status: 503, message: 'socket' }, 'local-address'],
+    ['a name that could not be looked up, which is a server that cannot be reached', { message: 'the name of the server could not be looked up, so nothing was sent' }, 'connection']
   ])('is read from %s', (_name, evidence, kind) => {
     expect(classifyFailure(evidence)).toBe(kind)
   })
 
   it('reads a usage limit before a rate limit, since vendors send both under a 429', () => {
     expect(classifyFailure({ status: 429, body: body('subscription_sharing_usage_limit_exceeded', 'rate limit') })).toBe('usage-limit')
+  })
+
+  it('names the kind of a road that was refused in words that say where the server is', () => {
+    expect(FAILURE_WORDS['local-address']).toMatch(/this computer or a local network/)
   })
 
   it('reads only the start of a body', () => {

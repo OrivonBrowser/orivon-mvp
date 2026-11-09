@@ -4,7 +4,7 @@
 import { fail } from '../../../broker/errors.js'
 import type { OrivonError } from '../../../contracts/index.js'
 
-export const FAILURE_KINDS = ['auth', 'usage-limit', 'rate-limit', 'too-large', 'model-unavailable', 'timeout', 'connection', 'rejected'] as const
+export const FAILURE_KINDS = ['auth', 'usage-limit', 'rate-limit', 'too-large', 'model-unavailable', 'timeout', 'connection', 'rejected', 'local-address'] as const
 export type FailureKind = typeof FAILURE_KINDS[number]
 
 /** What is known of a failed call. Every field is optional: a call that never connected has no status, one cancelled by the person has nothing. */
@@ -18,6 +18,8 @@ export interface FailureEvidence {
   readonly overflow?: boolean
   /** The call ended because its time ran out. */
   readonly timedOut?: boolean
+  /** The road refused the request for where its server is: this computer, a local network, or an address that could not be told. Nothing the server said is evidence then. */
+  readonly local?: boolean
 }
 
 /** How much of a body is read for its error code: enough for any vendor's error object, never a whole answer. */
@@ -112,6 +114,7 @@ const mentions = (haystack: string, words: readonly string[]): boolean => words.
 /** The kind of a failed call. A usage limit is read before anything else: vendors send it under a 400, a 402, a 403 and a 429 alike, and the plan's own codes are read before the status they wear. */
 export function classifyFailure (evidence: FailureEvidence): FailureKind {
   const { status } = evidence
+  if (evidence.local === true) return 'local-address'
   const text = `${(evidence.body ?? '').slice(0, BODY_WINDOW)}\n${evidence.message ?? ''}`.toLowerCase()
   const plan = PLAN_CODES.find(([code]) => text.includes(code))
   if (plan !== undefined) return plan[1]
@@ -135,7 +138,8 @@ export const FAILURE_WORDS: Readonly<Record<FailureKind, string>> = {
   'model-unavailable': 'the provider does not serve this model',
   timeout: 'the provider did not answer in time',
   connection: 'the provider could not be reached',
-  rejected: 'the provider refused the request'
+  rejected: 'the provider refused the request',
+  'local-address': 'the road to the provider leads to this computer or a local network, or could not be told, so it was not used'
 }
 
 /** The error a provider throws for a call that could not be answered: `unavailable`, with the kind as its reason. */
