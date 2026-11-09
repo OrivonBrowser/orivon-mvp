@@ -57,16 +57,17 @@ it('[app:builtin-ai-agent-publish-refusals-stop-the-call-and-the-agent-says-so] 
       const imports = (): number => node.countOf('/orivon/import', 'POST')
       check('the folder is kept once', imports() === 1)
 
-      // ---- 0b. the tool that keeps a folder with no plan: the first call is put to the person as a call outside the plan, and Not now sends nothing of the folder ----
+      // ---- 0b. the tool that keeps a folder, with a plan that does not cover it: the first call is put to the person as a call outside the plan, and Not now sends nothing of the folder ----
       const unplanned = await sendTask(journey, panel, [
+        planOf('p0b', [{ code: 'IPFS_0_2', function: 'provide', why: IPFS_WHY }]),
         keepStep(),
         finalStep('You did not allow it, so the folder is not kept again.')
-      ], 'Keep the site again, with no plan', [{ kind: 'question', press: 'Not now' }])
-      const unplannedAsk = questionOf(unplanned.sheets[0])
+      ], 'Keep the site again, with a plan that leaves it out', [{ kind: 'question', press: 'Go ahead' }, { kind: 'question', press: 'Not now' }])
+      const unplannedAsk = questionOf(unplanned.sheets[1])
       check(`the first call of the tool is put to the person as a call outside the plan, naming importBegin (${JSON.stringify([unplannedAsk.title, unplannedAsk.detail])})`,
-        unplanned.sheets.length === 1 && unplannedAsk.title.endsWith('wants to do something outside its plan') && unplannedAsk.detail.includes('Keep files on this computer through IPFS (importBegin)'))
-      check(`the tool is shown as not kept, refused (${JSON.stringify(callsOf(unplanned.card))})`, callsOf(unplanned.card)[0] === 'keep_site: failed not kept: refused: the person did not allow it' && unplanned.card?.state === 'done')
-      const afterUnplanned = await lastRequestOf(journey, 2)
+        unplanned.sheets.length === 2 && unplannedAsk.title.endsWith('wants to do something outside its plan') && unplannedAsk.detail.includes('Keep files on this computer through IPFS (importBegin)'))
+      check(`the tool is shown as not kept, refused (${JSON.stringify(callsOf(unplanned.card))})`, callsOf(unplanned.card)[1] === 'keep_site: failed not kept: refused: the person did not allow it' && unplanned.card?.state === 'done')
+      const afterUnplanned = await lastRequestOf(journey, 3)
       check(`the model read that nothing was kept because the person did not allow it (${afterUnplanned.slice(afterUnplanned.indexOf('<untrusted-tool-result')).slice(0, 200)})`, afterUnplanned.includes('Nothing was kept. The call was refused: the person did not allow it'))
       check('and no sheet is left up, no second import was made and nothing was announced, uploaded or signed', await quiet() && imports() === 1 && await nothingOut())
 
@@ -152,7 +153,7 @@ it('[app:builtin-ai-agent-publish-refusals-stop-the-call-and-the-agent-says-so] 
       // ---- 6. the report counts the refusals by how the calls ended, and says nothing of what they were ----
       const counted = (await reportedAgent(app, run.chrome)).builtIn
       check(`the report counts the plans the person allowed and the one they did not, and the three calls they refused as refused: the announce they rejected, and the first and the part of a folder the tool tried to keep (${JSON.stringify([counted?.codes?.plans, counted?.codes?.calls['IPFS_0_2']])})`,
-        JSON.stringify(counted?.codes?.plans) === JSON.stringify({ allowed: 6, declined: 1, failed: 0 }) && counted?.codes?.calls['IPFS_0_2']?.denied === 3)
+        JSON.stringify(counted?.codes?.plans) === JSON.stringify({ allowed: 7, declined: 1, failed: 0 }) && counted?.codes?.calls['IPFS_0_2']?.denied === 3)
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
     } finally {
       await journey?.close()

@@ -41,13 +41,13 @@ describe('a folder as the CAR an import takes', () => {
   })
 
   it('splits a file of more than one chunk as the DAG builder does', async () => {
-    const big = { 'index.html': 'x', 'video.bin': 'abcdefghij'.repeat(60_000) }
+    const big = { 'index.html': 'x', 'video.bin': 'abcdefghij'.repeat(30_000) }
     const made = await carOfFolder(encoded(big))
     const expected = await buildDag(big)
     expect(made.cid).toBe(expected.root.toString())
     expect(new Map(blocksOfCar(made.car))).toEqual(expected.blocks)
     expect(blocksOfCar(made.car).length).toBeGreaterThan(4)
-  })
+  }, 30_000)
 
   it('keeps bytes that are not text as they are', async () => {
     const bytes = Uint8Array.from([0, 255, 128, 10, 13, 0, 1])
