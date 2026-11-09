@@ -7,14 +7,15 @@ included. It reads a CID, an IPNS key or a DNSLink domain over trustless HTTP, f
 computer ([`../ipfs-node/`](../ipfs-node/)) or from public gateways as the person chose, each trusted for
 availability only, and hashes every block against its CID before any of it is used.
 [`ADR-0030`](../../../docs/decisions/ADR-0030-a-eth-name-is-an-origin-served-by-a-verifier.md) is
-the design, and its 2026-09-26 amendment the gateway scheduling.
+the design, and its 2026-09-26 amendment the gateway scheduling. It also writes one thing: the CAR of a folder of files
+([`folder-car.ts`](folder-car.ts), over [`car-write.ts`](car-write.ts)), the form in which a page hands a folder to the node's import.
 
 **Not tied to Electron.** Durable. It runs over an injected `fetch` and an injected TXT resolver.
 
 **What it depends on.** [`../resolution/`](../resolution/); `multiformats`, `@ipld/dag-pb`,
-`ipfs-unixfs`, `ipfs-unixfs-exporter` (path resolution, HAMT directories included) and `ipns`
-(record parsing and signature checks): the primitives beneath Helia, which pulls in a native
-module (Rule 8).
+`ipfs-unixfs`, `ipfs-unixfs-exporter` (path resolution, HAMT directories included), `ipfs-unixfs-importer` (the directory
+of a folder, for `folder-car.ts`) and `ipns` (record parsing and signature checks): the primitives beneath Helia, which pulls in a
+native module (Rule 8).
 
 **What it must never import.** `electron`, `src/main/`, `src/loader/`, `src/broker/`, and any
 `node:*` module. The verifier host gives it a `fetch` that reaches only the configured gateways,
@@ -108,3 +109,9 @@ stretched by the route, the retries are up to three times as many (`retryOn`) an
 stays, since it is the node's own memory.
 
 **What the gatherer reports of a load.** Handed `MountHints.report`, it says "Looking up the IPNS record" and "Reading the DNSLink of <domain>" while a pointer is followed, "Asking <source> for the first block" before the root check that a fallback row asks for, and then, from `BlockSource`, "<source>: 1.2 KB, 5 blocks checked" (a `PieceTally`, [`../resolution/piece-tally.ts`](../resolution/piece-tally.ts)). The source is the node by its row's name, the name an installed source was given (`sourceName`), or the host of the gateway that sent the last block (`block-fetch.ts` tells `FetchDeps.served` which one hashed right). A block taken from the cache is not counted again, and a line never carries an address, a path or a query. The mount's tally ends with the mount. A read of a file, which `open` is handed a report for only for a page's document, counts on a tally of its own (`BlockSource.counting`) and says to that report alone; a read handed none counts nowhere and keeps no reference to the mount's report, so the files the page asks for next are never counted as the document's and the load's progress is not held alive by the site.
+
+**A folder's content id is fixed by [`folder-car.ts`](folder-car.ts), not by whoever calls it.** The importer is run with CIDv1, raw
+leaves, a directory wrapping the files, and its own default chunker and layout, and the files are taken in the order of their paths, so
+the same files come to the same content id from any caller and in any order. A test holds it equal to the content id the tests' own DAG
+builder gives, which would catch a new version of the importer that changed a default. The CAR is written root first by
+[`car-write.ts`](car-write.ts), the one place a CAR header is written; the reader of a header is [`car-root.ts`](car-root.ts).

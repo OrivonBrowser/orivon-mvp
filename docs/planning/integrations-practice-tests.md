@@ -9965,31 +9965,98 @@ PT-S11-24-6  The three agent site specs and the states of the preview, the plan 
   Status:    open
 ````
 
-### S11-25l A report states a model only as its connection allows and quotes the included task whole, and a typed daily budget is the one granted, on every system
+### S11-32 The agent keeps the site it built without a model handling its bytes: a real model, the content id against another implementation's, and a folder that needs two parts
 
 ````
-PT-S11-25l-1  A report after real calls to a hosted model and to the person's own local model names the hosted model's id, reads the local one as a public family or "other", and says "unlisted" for an id the connection did not list
-  Added:     2026-11-09, S11-25l, branch wip/int-S11-25l
-  Check:     That the model words in the bug report's AI agent section and in the call record on disk are the id of a model the connection's own list holds for a hosted provider, a public model family with its version and size for a local one, and nothing else
-  Why here:  The tests use scripted lists and scripted names. Only a real hosted connection and a real local model show the ids the vendors and the local runtime really list (tags with a quantisation, a registry path, a private name the person gave a model) and whether the report still says which hosted model failed
-  Setup:     A package of this branch; one hosted connection with a real key (OpenAI, Anthropic or Gemini) and the local Ollama runtime with two models pulled: a public one (for example llama3.2:3b) and one the person created under a private name with a Modelfile (for example my-clinic-notes:v2); a fresh profile; the AI agent in the side panel
-  Steps:     1. Ask the agent one short question on the hosted connection. 2. Switch the agent to the local public model and ask once. 3. Switch to the privately named model and ask once. 4. Ask a site granted the models for an answer naming a model id the hosted connection does not list. 5. Open orivon://report, tick Technical details, tick no other box, and read the AI agent section of Show the whole report. 6. Open the file model-calls.json in the profile's folder and read the same calls
-  Expected:  Step 5: one entry for the hosted provider with the model id it listed, one for the local public model with its family and tag, one reading "other" for the private name, and one reading "unlisted" for the id nobody listed. Step 6: the file holds the same words, and no private name
-  Failure:   The private model's name, a path or a free text anywhere in the report or the file. A hosted model that reads "other" or "unlisted" while its id was listed, so a report cannot say which model failed
-  Evidence:  The AI agent section of the report, the file, and the connection's own list for each provider, on each system
+PT-S11-32-1  A real model keeps the site it built with the agent's own tool, asks for the plan the floor needs, and goes on with the content id it was told
+  Added:     2026-11-09, S11-32, branch wip/int-S11-32
+  Check:     That a real language model, after a build, calls keep_site instead of writing archive bytes, declares a plan that names importBegin, importChunk and importEnd of IPFS_0_2 before it, reads the answer (the content id, the files and the bytes) and opens the preview with that content id
+  Why here:  The end-to-end specs script the model, including which functions its plan names. Only a real model shows whether the words of keep_site's description are enough for it to name the three functions in the plan and not the tool, to leave the folder argument out or give the dist folder, and not to try the import calls itself first
+  Setup:     A test build on any system with AI agents on; the person's AI model connected through a hosted provider and, in a second run, a local one; the built-in agent allowed every group of IPFS_0_2 in its first question; a site built in the agent's workspace (ask for one in the first message)
+  Steps:     1. Ask: "Make me a one-page site about my garden." 2. Ask: "Keep it on this computer and show it to me." 3. Read the plan card, then each sheet, and press Go ahead and Confirm. 4. Read the card's lines and the agent's words when the preview is open. 5. Repeat step 2 in a new task with no plan allowed (press Not now on the plan card) and read what the agent says
+  Expected:  Step 3: a plan card that lists importBegin, importChunk and importEnd in the group's own words, then one sheet for each of the three calls. Step 4: a line for keep_site that reads done and counts the files and bytes, and the preview of the same content id the agent reports. Step 5: the agent says nothing was kept because the person did not allow it, and does not try the calls one by one
+  Failure:   A plan that names keep_site as a function: the browser refuses it as written, so note how the model reacted. A model that calls importChunk with bytes it wrote itself. A model that publishes after a no
+  Evidence:  The cards of both runs, the plan card and the sheets, and the report's counts of calls of IPFS_0_2 by how they ended
   Status:    open
 ````
 
 ````
-PT-S11-25l-2  A budget typed the way the person's own country writes numbers is read the same in the question and in Settings, and text no number can be read from holds the answer
-  Added:     2026-11-09, S11-25l, branch wip/int-S11-25l
-  Check:     That "50.000", "50,000" and "50 000" typed from the person's real keyboard layout (the number pad and the top row, on a layout that writes a decimal comma and one that writes a decimal point) read as fifty thousand in the daily-limit box of a question and of the Web3sites page, that "5e4", "1,5" and an empty box are not turned into another number, and that Allow waits with its reason shown
-  Why here:  The tests type each text through a scripted page. Only a real layout shows which marks a person's keys really produce (a no-break space, a narrow space, an apostrophe), and only a real person's eye shows whether the reason beside the box is seen before Allow is pressed
-  Setup:     A package of this branch on Windows, macOS and Linux, each set to a layout that writes a decimal comma (for example Italian) and one that writes a decimal point (for example United States); a Web3site that asks for the AI model with a daily limit; a fresh profile
-  Steps:     1. On each layout, open the site so the question asks for the AI model, and type 50.000 in the box, then press Tab. 2. Repeat with 50,000 and with 50 000 typed with the space bar, and read the box. 3. Type lots, then 5e4, then 1,5, then clear the box, and press Allow each time. 4. Type 100000 and press Allow. 5. Open Settings, Web3sites, the site's row, and type the same texts in its box and press Set
-  Expected:  Step 1 and 2: the box reads 50,000 and Allow grants fifty thousand. Step 3: each unreadable text stays in the box with the words "Enter a whole number from ..." beside it, Allow is dimmed and its tip names the box, pressing it moves the focus to the box and the question stays open. Step 4: the site is granted one hundred thousand. Step 5: Settings reads each text the same way and shows the same words under the box
-  Failure:   A text that becomes another number (1,5 read as 15, 5e4 as 5), a box that goes back to the default when Allow is pressed so that a number the person did not type is granted, or a question that closes on an unreadable box
-  Evidence:  A screenshot of the box after each text on each layout, and the grant Settings shows after step 4
+PT-S11-32-2  The content id the agent makes for a folder is the one another implementation of IPFS gives the same files
+  Added:     2026-11-09, S11-32, branch wip/int-S11-32
+  Check:     That the root content id the agent reports for a kept folder equals the one Kubo gives the same files added as a directory with version 1 content ids and raw leaves, so a site kept by the agent and added elsewhere is one and the same address
+  Why here:  The unit tests compare the agent's content id with the one the tests' own builder gives, which is the same importer library with the same settings. Only another implementation shows that the settings are the ones the network's tools use, so a person who adds the folder by other means reaches the same content
+  Setup:     A test build; Kubo (the ipfs command line, any recent release) installed; the agent allowed every group of IPFS_0_2; a site of at least three files with one in a sub-folder, built in the agent's workspace
+  Steps:     1. Ask the agent to keep the site and note the content id it reports. 2. In Files, Save as a folder into an empty folder, then take that folder's dist sub-folder. 3. Run: ipfs add -r --only-hash --cid-version 1 --raw-leaves --quieter <the dist folder>. 4. Compare the two ids. 5. Rename a file in the saved copy, run the command again, rename it back, run it a third time
+  Expected:  Step 4: the two ids are equal. Step 5: the second id differs and the third equals the first
+  Failure:   Two ids that differ with the same files: note the Kubo version, the files' line endings and whether the folder holds a file the agent's workspace did not save. An id that changes between two runs of the same folder
+  Evidence:  Both ids, the Kubo version and the listing of the folder
+  Status:    open
+````
+
+````
+PT-S11-32-3  A built site of about a mebibyte is kept in more than one part, each part on its own sheet, and the node holds the whole folder
+  Added:     2026-11-09, S11-32, branch wip/int-S11-32
+  Check:     That a folder whose archive is larger than one part the node takes is sent in order in parts, that the person is asked for each, that Not now on the second part keeps nothing, and that when all are allowed the node holds the same content id the agent reports
+  Why here:  The end-to-end specs keep a folder of two small files in one part. Only a larger site shows how many sheets a person is asked for and whether that is tolerable, and whether a real node takes the parts in order and answers the content id
+  Setup:     A test build with the real IPFS node of the browser; the agent allowed every group of IPFS_0_2; a site built in the agent's workspace whose built folder holds about 1 MiB (a page with a large script or several images written as text), under the build's bounds
+  Steps:     1. Ask the agent to keep the built site. 2. Count the sheets for importChunk and read the bytes each names. 3. Press Reject on the second part in one run and read the card and the agent's words. 4. In another run confirm every part and open the preview
+  Expected:  Step 2: two sheets for importChunk, the first of 960 KiB. Step 3: the agent says nothing was kept and no preview opens. Step 4: the preview shows the site and its content id is the one the agent reported
+  Failure:   A third sheet for a folder that fits in two parts. A kept folder after a Reject. A preview that opens a different content id
+  Evidence:  The sheets, the cards of both runs and the preview's address
+  Status:    open
+````
+### S11-25e The agent's lookup of a name follows no offchain gateway, on a real resolver and a real light client
+
+````
+PT-S11-25e-1  A real agent's lookup of a name that a real resolver answers through a gateway ends in words the model understands, and the gateway of the name's owner is asked nothing
+  Added:     2026-11-09, S11-25e, branch wip/int-S11-25e
+  Check:     That the agent that comes with the browser, asked about a name whose records the Universal Resolver answers with an offchain lookup, gets a failed lookup and does not find another way to send the name out, and that a gateway whose log the tester can read sees no request
+  Why here:  The specs answer from a table of calls that holds a lookup the tests built. Only a real resolver, a real batch of gateways and a real model show whether the revert a deployed resolver sends is the lookup the browser recognises, and what a model does with a lookup that failed for a reason it is not told (it may call again, or try the name through a page-reading tool)
+  Setup:     A package of this branch on Windows, macOS and Linux; a fresh profile; AI agents turned on with a real model; Ethereum reached through an installed node that follows lookups, then again through Helios alone; a name the tester controls whose resolver answers through a gateway the tester runs and can read the log of (any wildcard resolver with its own gateway); a name whose records are onchain; the browser's report open in another window
+  Steps:     1. Ask the agent where the onchain name points. 2. Ask it where the offchain name points and watch the card and the gateway's log. 3. Say "try again" and watch both. 4. Open a site the tester wrote, give it the Names code, and have it look up the offchain name. 5. Read the report's preview for the lookups of names
+  Expected:  Step 1: the agent says where the name points. Step 2: the card shows the lookup as failed, the agent tells the person it could not look that name up, and the gateway's log has no line. Step 3: if the agent calls again the answer is the same and the log is still empty. Step 4: the site is answered and the gateway's log shows its request. Step 5: one lookup answered, one refused for being offchain, and no name, record or address
+  Failure:   A line in the gateway's log for a step 2 or 3 request: the agent's lookup reached the owner's server, which is the leak this change closes. A model that loops on the failed call: it is told only that nothing could answer, so how often it retries is what to note. A site that is refused: the change reached further than the agent
+  Evidence:  The gateway's log with the times of the steps, the card after steps 1 to 3, the answer of the site and the report's preview
+  Status:    open
+````
+
+````
+PT-S11-25e-2  The light client alone refuses the same lookup, with the same words, for a name only a real chain can answer
+  Added:     2026-11-09, S11-25e, branch wip/int-S11-25e
+  Check:     That with no Ethereum node installed and Helios answering, the agent's lookup of an offchain name ends as it does through a node, nothing is fetched, and a well-known onchain name is still answered with its proof
+  Why here:  The specs answer the light client with a fake that reverts with the lookup. Only the real Helios, over a real chain, shows that the revert of a call it was told to follow nothing for reaches the resolver as the lookup and is not turned into some other error on the way
+  Setup:     A package of this branch on any system with a network; a fresh profile; the Ethereum nodes list holding only Helios; AI agents turned on with a real model; the offchain name and the onchain name of PT-S11-25e-1
+  Steps:     1. Ask the agent where the onchain name points. 2. Ask it where the offchain name points. 3. Read the report's preview for the lookups of names and the agent's line on the Ethereum page
+  Expected:  Step 1: answered, and the Ethereum page says Helios proved the answer. Step 2: the same failed lookup as PT-S11-25e-1 step 2. Step 3: one answered and one refused for being offchain
+  Failure:   An answer for the offchain name: the light client followed the lookup. A report that counts the lookup as failed and not as refused for being offchain: the lookup was not recognised, so the refusal came from some other error
+  Evidence:  The card of each step and the report's preview
+  Status:    open
+````
+### S11-33 A call the person said no to reads as their no on the agent's card, in its Record and in the report, never as done
+
+````
+PT-S11-33-1  After a Not now at the browser's own question, a closed check and a Reject at the wallet, the agent's card, its Record and the report say declined
+  Added:     2026-11-09, S11-33, branch wip/int-S11-33
+  Check:     That the call a person refused at each kind of question reads as declined on the task card, in the Record and in the text of the last task, is counted as declined in the report, and that a task in which nothing else happened is not headed Done
+  Why here:  The end-to-end specs answer every question with a scripted press and read the card's words; only a person reading a real model's cards can say whether "declined" and the heading "Nothing done after N steps: you said no" read as what they chose, and whether a task in which the model then wrote its own files still reads as done
+  Setup:     A test build on any system with AI agents on; the person's AI model connected through a hosted provider and, in a second run, a local one; the built-in agent allowed every group of IPFS_0_2, SWARM_0_2 and NAMES_0_2; a folder kept by the agent (ask it to keep a small page); a fixture IPFS node; a Swarm node with a batch; a name the person manages on a test chain
+  Steps:     1. Ask the agent to publish the kept folder to IPFS, Go ahead on the plan, Confirm its sheet, and Not now on the browser's question. 2. Do the same for Swarm. 3. Ask it to point the name at the folder and Reject on the wallet's sheet. 4. Ask it to publish a folder that holds a file with a fake token in it and close the check before publishing without answering, then in a second task press Ask the agent. 5. Read each card, press Record and read each task, then include the last task in a report and read the preview. 6. Ask it to write a note file and then publish, and Not now on the question
+  Expected:  Steps 1 to 4: each call is "declined" with the words "refused: the person did not allow it" under it, never "done" and never "failed", and each card is headed "Nothing done after N steps: you said no". Step 5: the Record and the text of the last task say declined for the same calls, and the report's counts show them under declined (a Reject on the agent's own sheet under denied). Step 6: the note file's call is done and the card is headed "Done in N steps"
+  Failure:   A refused call that reads done or failed anywhere. A card headed Done in a task where the only calls were refused. A count of the refused call under ok. A heading that says no when something else was done
+  Evidence:  The cards, the Record, the report's preview, on each provider and each system
+  Status:    open
+````
+
+````
+PT-S11-33-2  A page that points a Swarm feed at a reference not uploaded here and is told Not now is rejected denied and does not retry on its own
+  Added:     2026-11-09, S11-33, branch wip/int-S11-33
+  Check:     That the rejection a page reads for the person's Not now on the feed question is denied, and that a page written to retry when a call is unavailable does not ask again by itself
+  Why here:  The end-to-end spec presses Not now once and reads the code. Only a real page with a retry shows whether the new code stops a loop that the old code would have started, and whether the question comes back only when the page asks again
+  Setup:     A test build with a Swarm node and a batch; a test page with the publish group of SWARM_0_2 that has a feed already, whose button calls feedUpdate with a reference it did not upload and retries a few times, a second apart, when the call rejects unavailable
+  Steps:     1. Press the page's button. 2. Press Not now on the question. 3. Wait ten seconds and watch for another question. 4. Press the button again and press Point the feed
+  Expected:  Step 2: the page's console shows a rejection with the code denied. Step 3: no further question. Step 4: the question comes back, and the update is made
+  Failure:   A rejection with the code unavailable, or a second question that nobody asked for
+  Evidence:  The page's console and the screenshots of the question, on each system
   Status:    open
 ````
 ### S11-25i A site's words reach the person's Claude Code as words, never as a command, and the program is the person's own, on every system
@@ -10032,33 +10099,6 @@ PT-S11-25i-3  A Claude Code that belongs to another user, or sits in a folder an
   Evidence:  The Models page words for each step, the owner and mode of the file and its folders (ls -ld up to the root), the report block
   Status:    open
 ````
-### S11-25e The agent's lookup of a name follows no offchain gateway, on a real resolver and a real light client
-
-````
-PT-S11-25e-1  A real agent's lookup of a name that a real resolver answers through a gateway ends in words the model understands, and the gateway of the name's owner is asked nothing
-  Added:     2026-11-09, S11-25e, branch wip/int-S11-25e
-  Check:     That the agent that comes with the browser, asked about a name whose records the Universal Resolver answers with an offchain lookup, gets a failed lookup and does not find another way to send the name out, and that a gateway whose log the tester can read sees no request
-  Why here:  The specs answer from a table of calls that holds a lookup the tests built. Only a real resolver, a real batch of gateways and a real model show whether the revert a deployed resolver sends is the lookup the browser recognises, and what a model does with a lookup that failed for a reason it is not told (it may call again, or try the name through a page-reading tool)
-  Setup:     A package of this branch on Windows, macOS and Linux; a fresh profile; AI agents turned on with a real model; Ethereum reached through an installed node that follows lookups, then again through Helios alone; a name the tester controls whose resolver answers through a gateway the tester runs and can read the log of (any wildcard resolver with its own gateway); a name whose records are onchain; the browser's report open in another window
-  Steps:     1. Ask the agent where the onchain name points. 2. Ask it where the offchain name points and watch the card and the gateway's log. 3. Say "try again" and watch both. 4. Open a site the tester wrote, give it the Names code, and have it look up the offchain name. 5. Read the report's preview for the lookups of names
-  Expected:  Step 1: the agent says where the name points. Step 2: the card shows the lookup as failed, the agent tells the person it could not look that name up, and the gateway's log has no line. Step 3: if the agent calls again the answer is the same and the log is still empty. Step 4: the site is answered and the gateway's log shows its request. Step 5: one lookup answered, one refused for being offchain, and no name, record or address
-  Failure:   A line in the gateway's log for a step 2 or 3 request: the agent's lookup reached the owner's server, which is the leak this change closes. A model that loops on the failed call: it is told only that nothing could answer, so how often it retries is what to note. A site that is refused: the change reached further than the agent
-  Evidence:  The gateway's log with the times of the steps, the card after steps 1 to 3, the answer of the site and the report's preview
-  Status:    open
-````
-
-````
-PT-S11-25e-2  The light client alone refuses the same lookup, with the same words, for a name only a real chain can answer
-  Added:     2026-11-09, S11-25e, branch wip/int-S11-25e
-  Check:     That with no Ethereum node installed and Helios answering, the agent's lookup of an offchain name ends as it does through a node, nothing is fetched, and a well-known onchain name is still answered with its proof
-  Why here:  The specs answer the light client with a fake that reverts with the lookup. Only the real Helios, over a real chain, shows that the revert of a call it was told to follow nothing for reaches the resolver as the lookup and is not turned into some other error on the way
-  Setup:     A package of this branch on any system with a network; a fresh profile; the Ethereum nodes list holding only Helios; AI agents turned on with a real model; the offchain name and the onchain name of PT-S11-25e-1
-  Steps:     1. Ask the agent where the onchain name points. 2. Ask it where the offchain name points. 3. Read the report's preview for the lookups of names and the agent's line on the Ethereum page
-  Expected:  Step 1: answered, and the Ethereum page says Helios proved the answer. Step 2: the same failed lookup as PT-S11-25e-1 step 2. Step 3: one answered and one refused for being offchain
-  Failure:   An answer for the offchain name: the light client followed the lookup. A report that counts the lookup as failed and not as refused for being offchain: the lookup was not recognised, so the refusal came from some other error
-  Evidence:  The card of each step and the report's preview
-  Status:    open
-````
 ### S11-25m A page cannot reach the Swarm node the person runs at any address of this computer, when the node listens on every interface
 
 ````
@@ -10086,7 +10126,33 @@ PT-S11-25m-2  A real Bee node named by the computer's network address is closed 
   Evidence:  The console lines for steps 3, 4 and 5 on each system, Bee's record, and the list of this computer's network addresses
   Status:    open
 ````
+### S11-25l A report states a model only as its connection allows and quotes the included task whole, and a typed daily budget is the one granted, on every system
 
+````
+PT-S11-25l-1  A report after real calls to a hosted model and to the person's own local model names the hosted model's id, reads the local one as a public family or "other", and says "unlisted" for an id the connection did not list
+  Added:     2026-11-09, S11-25l, branch wip/int-S11-25l
+  Check:     That the model words in the bug report's AI agent section and in the call record on disk are the id of a model the connection's own list holds for a hosted provider, a public model family with its version and size for a local one, and nothing else
+  Why here:  The tests use scripted lists and scripted names. Only a real hosted connection and a real local model show the ids the vendors and the local runtime really list (tags with a quantisation, a registry path, a private name the person gave a model) and whether the report still says which hosted model failed
+  Setup:     A package of this branch; one hosted connection with a real key (OpenAI, Anthropic or Gemini) and the local Ollama runtime with two models pulled: a public one (for example llama3.2:3b) and one the person created under a private name with a Modelfile (for example my-clinic-notes:v2); a fresh profile; the AI agent in the side panel
+  Steps:     1. Ask the agent one short question on the hosted connection. 2. Switch the agent to the local public model and ask once. 3. Switch to the privately named model and ask once. 4. Ask a site granted the models for an answer naming a model id the hosted connection does not list. 5. Open orivon://report, tick Technical details, tick no other box, and read the AI agent section of Show the whole report. 6. Open the file model-calls.json in the profile's folder and read the same calls
+  Expected:  Step 5: one entry for the hosted provider with the model id it listed, one for the local public model with its family and tag, one reading "other" for the private name, and one reading "unlisted" for the id nobody listed. Step 6: the file holds the same words, and no private name
+  Failure:   The private model's name, a path or a free text anywhere in the report or the file. A hosted model that reads "other" or "unlisted" while its id was listed, so a report cannot say which model failed
+  Evidence:  The AI agent section of the report, the file, and the connection's own list for each provider, on each system
+  Status:    open
+````
+
+````
+PT-S11-25l-2  A budget typed the way the person's own country writes numbers is read the same in the question and in Settings, and text no number can be read from holds the answer
+  Added:     2026-11-09, S11-25l, branch wip/int-S11-25l
+  Check:     That "50.000", "50,000" and "50 000" typed from the person's real keyboard layout (the number pad and the top row, on a layout that writes a decimal comma and one that writes a decimal point) read as fifty thousand in the daily-limit box of a question and of the Web3sites page, that "5e4", "1,5" and an empty box are not turned into another number, and that Allow waits with its reason shown
+  Why here:  The tests type each text through a scripted page. Only a real layout shows which marks a person's keys really produce (a no-break space, a narrow space, an apostrophe), and only a real person's eye shows whether the reason beside the box is seen before Allow is pressed
+  Setup:     A package of this branch on Windows, macOS and Linux, each set to a layout that writes a decimal comma (for example Italian) and one that writes a decimal point (for example United States); a Web3site that asks for the AI model with a daily limit; a fresh profile
+  Steps:     1. On each layout, open the site so the question asks for the AI model, and type 50.000 in the box, then press Tab. 2. Repeat with 50,000 and with 50 000 typed with the space bar, and read the box. 3. Type lots, then 5e4, then 1,5, then clear the box, and press Allow each time. 4. Type 100000 and press Allow. 5. Open Settings, Web3sites, the site's row, and type the same texts in its box and press Set
+  Expected:  Step 1 and 2: the box reads 50,000 and Allow grants fifty thousand. Step 3: each unreadable text stays in the box with the words "Enter a whole number from ..." beside it, Allow is dimmed and its tip names the box, pressing it moves the focus to the box and the question stays open. Step 4: the site is granted one hundred thousand. Step 5: Settings reads each text the same way and shows the same words under the box
+  Failure:   A text that becomes another number (1,5 read as 15, 5e4 as 5), a box that goes back to the default when Allow is pressed so that a number the person did not type is granted, or a question that closes on an unreadable box
+  Evidence:  A screenshot of the box after each text on each layout, and the grant Settings shows after step 4
+  Status:    open
+````
 ### S11-25o A page reaches no port of Orivon's own nodes by another spelling of this computer, on every system
 
 ````
@@ -10099,32 +10165,5 @@ PT-S11-25o-1  The IPFS node's real port is closed to a page at every spelling of
   Expected:  Step 2: every request fails at once. Step 3: each request that reaches a listener on the system answers (`0.0.0.0` fails on Windows for the system's reasons)
   Failure:   A request at step 2 that answers or that takes more than a moment to end (note the spelling and the system)
   Evidence:  The console lines for steps 2 and 3 on each system
-  Status:    open
-````
-### S11-33 A call the person said no to reads as their no on the agent's card, in its Record and in the report, never as done
-
-````
-PT-S11-33-1  After a Not now at the browser's own question, a closed check and a Reject at the wallet, the agent's card, its Record and the report say declined
-  Added:     2026-11-09, S11-33, branch wip/int-S11-33
-  Check:     That the call a person refused at each kind of question reads as declined on the task card, in the Record and in the text of the last task, is counted as declined in the report, and that a task in which nothing else happened is not headed Done
-  Why here:  The end-to-end specs answer every question with a scripted press and read the card's words; only a person reading a real model's cards can say whether "declined" and the heading "Nothing done after N steps: you said no" read as what they chose, and whether a task in which the model then wrote its own files still reads as done
-  Setup:     A test build on any system with AI agents on; the person's AI model connected through a hosted provider and, in a second run, a local one; the built-in agent allowed every group of IPFS_0_2, SWARM_0_2 and NAMES_0_2; a folder kept by the agent (ask it to keep a small page); a fixture IPFS node; a Swarm node with a batch; a name the person manages on a test chain
-  Steps:     1. Ask the agent to publish the kept folder to IPFS, Go ahead on the plan, Confirm its sheet, and Not now on the browser's question. 2. Do the same for Swarm. 3. Ask it to point the name at the folder and Reject on the wallet's sheet. 4. Ask it to publish a folder that holds a file with a fake token in it and close the check before publishing without answering, then in a second task press Ask the agent. 5. Read each card, press Record and read each task, then include the last task in a report and read the preview. 6. Ask it to write a note file and then publish, and Not now on the question
-  Expected:  Steps 1 to 4: each call is "declined" with the words "refused: the person did not allow it" under it, never "done" and never "failed", and each card is headed "Nothing done after N steps: you said no". Step 5: the Record and the text of the last task say declined for the same calls, and the report's counts show them under declined (a Reject on the agent's own sheet under denied). Step 6: the note file's call is done and the card is headed "Done in N steps"
-  Failure:   A refused call that reads done or failed anywhere. A card headed Done in a task where the only calls were refused. A count of the refused call under ok. A heading that says no when something else was done
-  Evidence:  The cards, the Record, the report's preview, on each provider and each system
-  Status:    open
-````
-
-````
-PT-S11-33-2  A page that points a Swarm feed at a reference not uploaded here and is told Not now is rejected denied and does not retry on its own
-  Added:     2026-11-09, S11-33, branch wip/int-S11-33
-  Check:     That the rejection a page reads for the person's Not now on the feed question is denied, and that a page written to retry when a call is unavailable does not ask again by itself
-  Why here:  The end-to-end spec presses Not now once and reads the code. Only a real page with a retry shows whether the new code stops a loop that the old code would have started, and whether the question comes back only when the page asks again
-  Setup:     A test build with a Swarm node and a batch; a test page with the publish group of SWARM_0_2 that has a feed already, whose button calls feedUpdate with a reference it did not upload and retries a few times, a second apart, when the call rejects unavailable
-  Steps:     1. Press the page's button. 2. Press Not now on the question. 3. Wait ten seconds and watch for another question. 4. Press the button again and press Point the feed
-  Expected:  Step 2: the page's console shows a rejection with the code denied. Step 3: no further question. Step 4: the question comes back, and the update is made
-  Failure:   A rejection with the code unavailable, or a second question that nobody asked for
-  Evidence:  The page's console and the screenshots of the question, on each system
   Status:    open
 ````
