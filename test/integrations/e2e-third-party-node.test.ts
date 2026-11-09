@@ -14,7 +14,7 @@ import type { ElectronApplication } from 'playwright'
 import { codeGrantStorageFor } from '../../src/broker/grants/node-code-grant-storage.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { formatOriginForDisplay } from '../../src/main/consent/grant-prompt-origin.js'
-import { hostKey } from '../../src/main/integration-host/host-partition.js'
+import { hostPartition } from '../../src/main/integration-host/host-partition.js'
 import { isVerifiedImplementation } from '../../src/integrations/grant-record.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
@@ -41,15 +41,21 @@ afterAll(async () => {
 
 const principalOf = (origin: string): string => integrationPrincipal(origin, 'node') ?? ''
 
-/** Whether any file under `directory` holds `marker`: the data a page wrote that its partition still has. */
+/**
+ * Whether any file under `directory` holds `marker`: the data a page wrote that its partition still has. A file shorter than the
+ * marker is not read: it cannot hold it, and on Windows the engine's own lock files (a store's `LOCK`, empty) are locked whole
+ * for as long as the session lives, so reading one fails with EBUSY.
+ */
 function holdsMarker (directory: string, marker: string): boolean {
   if (!existsSync(directory)) return false
   return readdirSync(directory).some((name) => {
     const path = join(directory, name)
-    return statSync(path).isDirectory() ? holdsMarker(path, marker) : readFileSync(path).includes(marker)
+    const entry = statSync(path)
+    if (entry.isDirectory()) return holdsMarker(path, marker)
+    return entry.size >= Buffer.byteLength(marker) && readFileSync(path).includes(marker)
   })
 }
-const partitionDirectory = (userData: string, origin: string): string => join(userData, 'Partitions', `integration-${hostKey(origin, 'node') ?? ''}`)
+const partitionDirectory = (userData: string, origin: string): string => join(userData, 'Partitions', (hostPartition(origin, 'node') ?? '').replace(/^persist:/, ''))
 const codesHeld = (userData: string, origin: string): number => (codeGrantStorageFor(userData, false).read(principalOf(origin)) ?? []).length
 
 it('[app:integration-node-tested-at-install] a node a site offers as a page is tested through its own host before the person is asked, added among the providers of its code, and turned away when it fails', async () => {
@@ -113,7 +119,7 @@ it('[app:integration-node-tested-at-install] a node a site offers as a page is t
       check('none of its files were kept', !existsSync(join(bundleDirectory(userData, BAD_ORIGIN), 'pin.json')) && !existsSync(join(bundleDirectory(userData, BAD_ORIGIN), 'staging')))
       check('no host of it is left: only the node that passed has one', !(await seam<string[]>(app, 'live')).includes(principalOf(BAD_ORIGIN)) && (await seam<unknown[]>(app, 'hosts')).length === 1)
       check('the node that passed is as it was', existsSync(join(bundleDirectory(userData, GOOD_ORIGIN), 'pin.json')) && rowIds(userData).includes(`${GOOD_ORIGIN}#node`))
-      check('and the storage its host kept is gone', !holdsMarker(partitionDirectory(userData, BAD_ORIGIN), 'bad-node-left-this-behind'))
+      check('and the storage its host kept is gone', existsSync(partitionDirectory(userData, BAD_ORIGIN)) && !holdsMarker(partitionDirectory(userData, BAD_ORIGIN), 'bad-node-left-this-behind'))
 
       // A node of Ethereum offered from a `.eth` name is turned away for what it is, before its tests and before anyone is asked.
       const kept = { rows: rowIds(userData), records: readStoredGrants(userData).length }

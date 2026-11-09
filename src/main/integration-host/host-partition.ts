@@ -6,9 +6,17 @@ import { createHash } from 'node:crypto'
 import { isPersistableOrigin } from '../../broker/policy/origin.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 
-const PERSISTENT_HOST = /^persist:integration-[0-9a-f]{64}$/
-const SESSION_ONLY_HOST = /^integration-[0-9a-f]{64}$/
-const ON_THE_FLY_HOST = /^integration-otf-[0-9a-f]{64}$/
+/**
+ * How many hex digits of a declaration's key a session's name carries: 128 bits, which no two declarations share in practice.
+ * The name is a folder (`Partitions/<name>`), and Windows refuses a path of 260 characters unless the machine allows long ones.
+ * The deepest file the engine makes below a session's folder is Cache Storage's index, 130 characters down, so with these 32
+ * digits a profile folder of up to 70 characters keeps a host's Cache Storage working, where all 64 would allow only 40.
+ */
+const NAME_DIGITS = 32
+
+const PERSISTENT_HOST = new RegExp(`^persist:integration-[0-9a-f]{${String(NAME_DIGITS)}}$`)
+const SESSION_ONLY_HOST = new RegExp(`^integration-[0-9a-f]{${String(NAME_DIGITS)}}$`)
+const ON_THE_FLY_HOST = new RegExp(`^integration-otf-[0-9a-f]{${String(NAME_DIGITS)}}$`)
 
 /** Which integrations a host runs: one the person installed, one a site brings for itself alone, or a candidate an install is testing, which runs in the partition an installed one would (`./host-pool.ts`'s `HostSpec.kind`). */
 export type HostKind = 'installed' | 'on-the-fly' | 'install-check'
@@ -18,12 +26,17 @@ export function hostKey (origin: string, declarationId: string): string | null {
   return integrationPrincipal(origin, declarationId) === null ? null : createHash('sha256').update(`${origin}#${declarationId}`).digest('hex')
 }
 
+/** The first digits of the key, which the session's name carries; null when the origin or the id is not valid. */
+function nameKey (origin: string, declarationId: string): string | null {
+  return hostKey(origin, declarationId)?.slice(0, NAME_DIGITS) ?? null
+}
+
 /**
  * The partition of the declaration's host: persistent for an origin that may be remembered, in memory for one that may not
  * (a loopback or plain-http origin lives until the browser quits). Null when the origin or the id is not valid.
  */
 export function hostPartition (origin: string, declarationId: string): string | null {
-  const key = hostKey(origin, declarationId)
+  const key = nameKey(origin, declarationId)
   if (key === null) return null
   return isPersistableOrigin(origin) ? `persist:integration-${key}` : `integration-${key}`
 }
@@ -33,7 +46,7 @@ export function hostPartition (origin: string, declarationId: string): string | 
  * partition of an installed integration of the same declaration, so what one stored the other never reads. Null when the origin or the id is not valid.
  */
 export function onTheFlyPartition (origin: string, declarationId: string): string | null {
-  const key = hostKey(origin, declarationId)
+  const key = nameKey(origin, declarationId)
   return key === null ? null : `integration-otf-${key}`
 }
 

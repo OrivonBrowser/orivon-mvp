@@ -10,8 +10,8 @@
 
 An integration's logic runs in a sealed hidden host, and each hosted declaration (an origin and a declaration id) has one of its own.
 
-- **One host and one session for each declaration.** The session is `persist:integration-<64 hex>`, the SHA-256 of
-  `<origin>#<declarationId>` (`integration-<64 hex>`, in memory, for a loopback or plain-http origin, which lives until the browser
+- **One host and one session for each declaration.** The session is `persist:integration-<32 hex>`, the first 128 bits of the SHA-256 of
+  `<origin>#<declarationId>` (`integration-<32 hex>`, in memory, for a loopback or plain-http origin, which lives until the browser
   quits). Two declarations of one origin, a resolver and a node or an Account and a node, share no IndexedDB, local storage,
   Cache Storage, service worker, BroadcastChannel or renderer process. This replaces "one host for each offering origin". The
   bundle stays one for each origin, pinned when the integration is added and read-only for every host of the origin.
@@ -58,7 +58,7 @@ An integration's logic runs in a sealed hidden host, and each hosted declaration
   fail as a stopped tunnel fails; there is no fallback to a built-in tunnel and nothing goes direct. A private window sees the
   tunnel only when its copy is allowed there, and a window held to Nym never. **Residual risk:** a tunnel integration that is
   malicious can withhold its own revocation and the update that carries it, since both reach the network through it.
-- **Never attributed.** A host session is recognised only by its exact name (`^persist:integration-[0-9a-f]{64}$`, or the in-memory
+- **Never attributed.** A host session is recognised only by its exact name (`^persist:integration-[0-9a-f]{32}$`, or the in-memory
   form), never by a prefix, and is never attributed to a site the person browses.
 - **Starts empty.** The session outlives an uninstall, a reinstall and an update within a run and the partition is keyed by
   declaration alone, so `clearHostStorage` clears every kind of storage and data its session holds (provisional: the removal of the integration must call it, and nothing does yet), and a handler is built at
