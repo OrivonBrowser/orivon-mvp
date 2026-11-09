@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { fileURLToPath } from 'node:url'
 import { builtinAgentBundle } from '../../../../scripts/builtin-agent-bundle.js'
-import { AGENT_DECLARATION, AGENT_ORIGIN } from '../../../builtin-agent/declaration.js'
+import { AGENT_DECLARATION, AGENT_ORIGIN, BUILD_WORKER_PATH } from '../../../builtin-agent/declaration.js'
+import { REACHES } from '../../../../scripts/agent-build-data.js'
 import { MANIFEST_PATH } from '../../../broker/policy/canonical-path.js'
 import { resolveVerifiedBundle } from '../../../loader/serve/serve.js'
 import { HOST_SANDBOX, createHostHandler, sealVerdict } from '../../integration-host/host-handler.js'
@@ -15,10 +16,10 @@ const request = (path: string): Request => new Request(`${AGENT_ORIGIN}${path}`)
 
 describe('the files of the built-in agent, pinned when the browser is built', () => {
   let bundle: EmbeddedBundle
-  beforeAll(async () => { bundle = await assembleBundle({ host: 'console.log("host")', panel: 'console.log("panel")' }) })
+  beforeAll(async () => { bundle = await assembleBundle({ host: 'console.log("host")', panel: 'console.log("panel")', worker: 'console.log("worker")' }) })
 
   it('puts the same files under the same hash every time they are made', async () => {
-    const again = await assembleBundle({ host: 'console.log("host")', panel: 'console.log("panel")' })
+    const again = await assembleBundle({ host: 'console.log("host")', panel: 'console.log("panel")', worker: 'console.log("worker")' })
     expect(again.bundleHash).toBe(bundle.bundleHash)
     expect(again.pin).toEqual(bundle.pin)
   })
@@ -92,13 +93,30 @@ describe('the files of the built-in agent, pinned when the browser is built', ()
 })
 
 describe('the scripts the build makes from the sources', () => {
-  it('make two files of their own that reach no network by themselves', async () => {
+  it('make three files of their own, and none of the pages reaches the network by itself', async () => {
     const made = await builtinAgentBundle(ROOT)
+    for (const path of ['/host.js', '/panel.js', BUILD_WORKER_PATH]) expect((made.files[path] ?? '').length, path).toBeGreaterThan(1000)
     for (const path of ['/host.js', '/panel.js']) {
       const source = made.files[path] ?? ''
-      expect(source.length, path).toBeGreaterThan(1000)
-      for (const reach of ['fetch(', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'sendBeacon', 'importScripts', 'new Worker', 'RTCPeerConnection', 'WebTransport']) expect(source.includes(reach), `${path} names ${reach}`).toBe(false)
+      for (const reach of ['fetch(', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'sendBeacon', 'importScripts', 'RTCPeerConnection', 'WebTransport', 'SharedWorker']) expect(source.includes(reach), `${path} names ${reach}`).toBe(false)
     }
     expect((await resolveVerifiedBundle(embeddedStorage(made), AGENT_ORIGIN)).ok).toBe(true)
+  }, 60_000)
+
+  it('start one worker, from the hidden page and for the build alone, and the worker names no way to reach out or to start another', async () => {
+    const made = await builtinAgentBundle(ROOT)
+    const starts = (path: string): string[] => (made.files[path] ?? '').match(/new Worker\(/g) ?? []
+    expect(starts('/host.js')).toHaveLength(1)
+    expect(made.files['/host.js']).toContain(JSON.stringify(BUILD_WORKER_PATH))
+    expect(starts('/panel.js')).toEqual([])
+    const worker = made.files[BUILD_WORKER_PATH] ?? ''
+    for (const reach of REACHES) expect(worker.includes(reach), `the worker names ${reach}`).toBe(false)
+  }, 60_000)
+
+  it('pin the worker with the rest, so a changed byte of it is refused like a changed byte of any page', async () => {
+    const made = await builtinAgentBundle(ROOT)
+    expect(made.pin.assets.map((asset) => asset.path)).toContain(BUILD_WORKER_PATH)
+    const changed: EmbeddedBundle = { ...made, files: { ...made.files, [BUILD_WORKER_PATH]: `${made.files[BUILD_WORKER_PATH] ?? ''} ` } }
+    expect((await resolveVerifiedBundle(embeddedStorage(changed), AGENT_ORIGIN)).ok).toBe(false)
   }, 60_000)
 })

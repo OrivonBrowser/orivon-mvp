@@ -48,3 +48,28 @@ export function planWrite (held: ReadonlyMap<string, HeldFile>, path: string, te
   if (total > MAX_WORKSPACE_BYTES) return refuse('workspace-full')
   return { ok: true, bytes }
 }
+
+export interface NewFile {
+  readonly path: string
+  readonly text: string
+}
+
+export type ReplacePlan =
+  | { readonly ok: true, readonly entries: ReadonlyArray<{ readonly path: string, readonly text: string, readonly bytes: number }> }
+  | { readonly ok: false, readonly reason: WriteRefusal, readonly words: string, readonly path: string }
+
+/**
+ * Whether `files` may take the place of everything held under `folder/` at once: each file is planned on top of what stays and the files planned before
+ * it, so the bounds, the names that clash and the file that is in a folder's way are asked of the whole result, and none is written unless all fit.
+ */
+export function planReplace (held: ReadonlyMap<string, HeldFile>, folder: string, files: readonly NewFile[]): ReplacePlan {
+  const next = new Map([...held].filter(([path]) => !path.startsWith(`${folder}/`)))
+  const entries = []
+  for (const file of files) {
+    const plan = planWrite(next, file.path, file.text)
+    if (!plan.ok) return { ...plan, path: file.path }
+    next.set(file.path, { bytes: plan.bytes })
+    entries.push({ path: file.path, text: file.text, bytes: plan.bytes })
+  }
+  return { ok: true, entries }
+}

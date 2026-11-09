@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { NO_TASKS } from '../bounds.js'
 import { parseUsage, usageValue } from '../usage-cookie.js'
+import type { BuildCounts } from '../build/counts.js'
 import type { WorkspaceCounts } from '../workspace/store.js'
 
 const tasks = { done: 5, stopped: 2, paused: 1, stepLimit: 1, tokenLimit: 0, failed: 1, running: 0, steps: 40, tokens: 9000 }
@@ -53,5 +54,33 @@ describe('the counts of the workspace in the same cookie', () => {
       `${good}\n`,
       '3:2048:4,5120,3,1,2,0,5,1,6,2,3,4,7,8'
     ]) expect(parseUsage(value), value).toBeNull()
+  })
+})
+
+const builds: BuildCounts = {
+  endings: { ok: 7, import: 2, source: 3, check: 0, time: 1, files: 0, bytes: 4, refused: 5, failed: 6 },
+  templates: { static: 8, app: 9 }
+}
+
+describe('the counts of the builds in the same cookie', () => {
+  const head = '3:2048:5,2,1,1,0,1,0,40,9000:4,5120,3,1,2,0,5,1,6,2,3,4,7,8'
+
+  it('follow the workspace: each way a build ended in the order of the endings, then each template in the order of the templates', () => {
+    expect(usageValue({ conversations: 3, bytes: 2048, tasks, workspace, builds })).toBe(`${head}:7,2,3,0,1,0,4,5,6,8,9`)
+  })
+
+  it('are read back as they were written, and absent from a cookie written without them', () => {
+    expect(parseUsage(usageValue({ conversations: 3, bytes: 2048, tasks, workspace, builds }))).toEqual({ conversations: 3, bytes: 2048, tasks, workspace, builds })
+    expect(parseUsage(head)).toEqual({ conversations: 3, bytes: 2048, tasks, workspace })
+  })
+
+  it('are left out when the workspace is, because they are counted in it', () => {
+    expect(usageValue({ conversations: 3, bytes: 2048, tasks, builds })).toBe('3:2048:5,2,1,1,0,1,0,40,9000')
+  })
+
+  it('are read from nothing else: too few or too many numbers, a word, a sign, or a trailing line is no counts', () => {
+    for (const value of [`${head}:7,2,3,0,1,0,4,5,6,8`, `${head}:7,2,3,0,1,0,4,5,6,8,9,1`, `${head}:7,2,3,0,1,0,4,5,6,8,x`, `${head}:7,2,3,0,1,0,4,5,6,8,-9`, `${head}:7,2,3,0,1,0,4,5,6,8,9\n`, `${head}:main.jsx`]) {
+      expect(parseUsage(value), value).toBeNull()
+    }
   })
 })

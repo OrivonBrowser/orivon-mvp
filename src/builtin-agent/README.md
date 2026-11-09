@@ -6,9 +6,10 @@ manifest that declares the agent like any site would, pins it when the browser i
 session (`../main/builtin-agent/`). The agent is a bundle that runs exactly as an installed agent's does: it asks for `LLM_0_1`
 through `orivon.use`, reaches nothing else, and holds no privilege a third party's agent lacks. A message is a task: the loop of
 `pi-agent-core` runs in the hidden page, one `respond` request per step, over the tools the page is handed (the five of its
-workspace, [`workspace/`](workspace/); none that reach the outside yet), within a step limit and a token limit, and the person can
-stop it, pause it and add words to it. The files it writes are its own to keep, and the person can look through them, roll them back
-and take them out as a folder.
+workspace, [`workspace/`](workspace/), and the two that start a site and build it, [`build/`](build/); none that reach the outside),
+within a step limit and a token limit, and the person can stop it, pause it and add words to it. The files it writes are its own to
+keep, and the person can look through them, roll them back and take them out as a folder. A build runs in one worker the page
+starts for that alone, with no more network than the page has.
 
 | File | Job |
 |---|---|
@@ -26,22 +27,26 @@ and take them out as a folder.
 | `host-core.ts` | What the hidden page does with a message from the panel: keeps the conversation, runs the task, relays it; everything outside the page is handed in |
 | `host.ts` | The hidden page's script: opens the store, settles the tasks a restart cut off, reads the channel, reports the counts |
 | `workspace/` | The agent's files: the path rules, the bounds, the checkpoints and the five tools ([`workspace/README.md`](workspace/README.md)) |
+| `build/` | Starting a site from a template and building it into `dist/` in a worker, from the site's files and a curated set of packages ([`build/README.md`](build/README.md)) |
 | `panel-model.ts`, `panel.ts` | The panel's state, the card of a task, the Files view with its checkpoints and the question before a restore, the controls, and their DOM |
 | `pages.ts` | The two documents and the stylesheet |
 | `export-result.ts` | How a save as a folder ended, as the panel's bridge to the browser reports it, and the words the person is told |
-| `usage-cookie.ts` | The name of the cookie in which the hidden page leaves its counts for a bug report (conversations, tasks, workspace), and how they are written and read |
+| `usage-cookie.ts` | The name of the cookie in which the hidden page leaves its counts for a bug report (conversations, tasks, workspace, builds), and how they are written and read |
 
 **Tied to Electron?** No. Every file is plain TypeScript for a Chromium page and runs under plain vitest (the store over
 `fake-indexeddb`); `host.ts` and `panel.ts` are the only files that touch `window`, `document` or `BroadcastChannel`.
 Durable: nothing here would change with the engine.
 
 **What it depends on.** [`../contracts/`](../contracts/) for the declaration's type,
-[`../integrations/reserved-origin.ts`](../integrations/reserved-origin.ts) for the name its origin is built from, and two packages bundled
-into `host.js`: `@earendil-works/pi-agent-core`, pinned to an exact version because its API changes between releases, and
-`@earendil-works/pi-ai`, which it needs for its message types and a few small functions. Neither is a native module.
+[`../integrations/reserved-origin.ts`](../integrations/reserved-origin.ts) for the name its origin is built from,
+[`../libraries/library-ref.ts`](../libraries/library-ref.ts) for the reference that names the bundler's module, and packages bundled
+into the scripts: `@earendil-works/pi-agent-core`, pinned to an exact version because its API changes between releases, and
+`@earendil-works/pi-ai`, which it needs for its message types and a few small functions, in `host.js`; `esbuild-wasm` and `preact`,
+pinned to exact versions, in the build worker's script. None is a native module.
 
-**What it must never import.** `electron`, anything under `../main/`, or a module that reaches the network. The pages are bundled
-alone and a test fails the build when a script names `fetch`, a socket or a worker.
+**What it must never import.** `electron`, anything under `../main/`, or a module that reaches the network. The scripts are bundled
+alone and a test fails the build when one names `fetch`, a socket or `importScripts`, when the pages hold a worker, or when the host
+page holds more than the one `new Worker` of [`build/spawn.ts`](build/spawn.ts).
 
 **Owner stream.** `integrations`.
 
@@ -61,9 +66,15 @@ panel can close and reopen mid-answer: it asks again (`hello`) and the page send
 
 **The loop runs in the hidden page, not in a worker and not in main.** The page already holds the conversations, the handle for
 `LLM_0_1` and the channel to the panel, and a loop that spends its time waiting for a model does no work a second thread would
-speed up. A worker would need the page's CSP to allow one, and the bundle test that forbids `new Worker` and `importScripts` in the
-scripts is the strongest statement the sealed agent can make about what it does not start. Main holds no loop at all: it shows and
-ends the agent's page and reads the counts the page leaves, as it does for an agent a site offers.
+speed up. The one thing that does work is a build, which is the one thing the page starts a worker for
+([`build/README.md`](build/README.md) says why that worker has no network). Main holds no loop at all: it shows and ends the
+agent's page and reads the counts the page leaves, as it does for an agent a site offers.
+
+**The scripts of the bundle name no way out, and say so in a test.** The bundle test searches the text of `host.js` and `panel.js` for
+`fetch(`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`, `importScripts`, `RTCPeerConnection`, `WebTransport` and
+`SharedWorker`, and for `new Worker` in `panel.js`; `host.js` may hold exactly one `new Worker`, and the worker's script is held to
+the whole list. That is the strongest statement the sealed agent makes about what it does not start, beside the session's seal and the
+policy of the pages it serves.
 
 **One function wraps every tool result, and the wrapping cannot be ended by the data.** `wrapUntrusted` is the only code that
 builds the text of a tool message, and `request.ts` its only caller. It cuts the result to `MAX_RESULT_BYTES` at a character
