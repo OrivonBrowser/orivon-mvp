@@ -85,11 +85,11 @@ it('[app:provider-restyle-names-its-grade-freely] a provider\'s marks dress the 
 
       const card = await readCardMarks(app)
       check(`the card marks Level 4 as this site, with the provider's restyle on its row (${JSON.stringify(card)})`,
-        card.row === 'Level 4' && card.graded?.look === 'web3' && card.graded.tone === '#7c3aed' && card.graded.text === RESTYLE_WORD && card.graded.title.startsWith(`${RESTYLE_WORD} (Web3), a mark from ${PROVIDER_NAME}`) && card.closed)
+        card.row === 'Level 4' && card.graded?.look === 'web3' && card.graded.tone === '#7c3aed' && card.graded.text === RESTYLE_WORD && card.graded.title.startsWith(`${RESTYLE_WORD} (Web3), a mark from ${PROVIDER_NAME}`) && card.graded.name === card.graded.title && card.closed)
       check(`and the chip beside it, named after the provider (${JSON.stringify(card.added)})`, card.added?.shown === true && card.added.text === 'Audited' && card.added.name.includes(PROVIDER_NAME))
 
       const info = await readInfoMarks(app)
-      check(`the site info shows the same two marks (${JSON.stringify(info)})`, info.length === 2 && info[0]?.look === 'web3' && info[0].text === RESTYLE_WORD && info[0].title.startsWith(`${RESTYLE_WORD} (Web3), a mark from ${PROVIDER_NAME}`) && info[1]?.look === 'audited' && info[1].shown)
+      check(`the site info shows the same two marks (${JSON.stringify(info)})`, info.length === 2 && info[0]?.look === 'web3' && info[0].text === RESTYLE_WORD && info[0].title.startsWith(`${RESTYLE_WORD} (Web3), a mark from ${PROVIDER_NAME}`) && info[0].name === info[0].title && info[1]?.look === 'audited' && info[1].shown)
 
       await navigateToFixture(app, `http://127.0.0.1:${String(halfNamed.port)}/`, 'half named fixture')
       const halfJudged = await readScore(app, '3')

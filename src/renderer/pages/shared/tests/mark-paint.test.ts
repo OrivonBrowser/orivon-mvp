@@ -26,6 +26,21 @@ describe('paintMark: the title of a graded mark in a provider\'s own word', () =
     expect(el.title).toBe('Legacy (Web2), a mark from Provider P')
   })
 
+  it('is an image a screen reader hears the grade word of, on the card, the site info and the badges', () => {
+    const el = mark()
+    paintMark(el, 1, false, false, false, lookOf('Legacy'))
+    expect(el.getAttribute('role')).toBe('img')
+    expect(el.getAttribute('aria-label')).toBe('Legacy (Web2), a mark from Provider P')
+  })
+
+  it('leaves the button of the address bar its own name', () => {
+    const button = new FakeNode('button') as unknown as HTMLElement
+    button.setAttribute('aria-label', 'Website level 1 (Web2). What the Web3 Score levels mean')
+    paintMark(button, 1, false, false, false, lookOf('Legacy'))
+    expect(button.getAttribute('role')).toBeNull()
+    expect(button.getAttribute('aria-label')).toBe('Website level 1 (Web2). What the Web3 Score levels mean')
+  })
+
   it.each([[1, 'Web2'], [2, 'Web2.5'], [3, 'Web2.5'], [4, 'Web3']] as const)('names the grade word of Level %i, %s', (level, grade) => {
     const el = mark()
     paintMark(el, level, false, false, false, lookOf('Mine', level))

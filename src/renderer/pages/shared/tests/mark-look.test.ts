@@ -46,6 +46,39 @@ describe('paintLook: a provider\'s mark on an element', () => {
     expect(lookWords(style(), 'A provider')).toBe('Web3, a mark from A provider')
   })
 
+  it('makes the painted element an image named in the words of its title, grade word included, for a screen reader', () => {
+    const el = mark()
+    paintLook(el, style({ label: 'Legacy', note: 'Checked by hand.' }), 'A provider', 'Web2')
+    expect(el.getAttribute('role')).toBe('img')
+    expect(el.getAttribute('aria-label')).toBe('Legacy (Web2), a mark from A provider: Checked by hand.')
+    expect(el.getAttribute('aria-label')).toBe(el.title)
+  })
+
+  it('leaves a button its own role and name, and takes back what it painted when the next paint has no style', () => {
+    const control = new FakeNode('button') as unknown as HTMLElement
+    control.setAttribute('aria-label', 'The button\'s own name')
+    paintLook(control, style({ label: 'Legacy' }), 'A provider', 'Web2')
+    expect(control.title).toBe('Legacy (Web2), a mark from A provider')
+    expect(control.getAttribute('role')).toBeNull()
+    expect(control.getAttribute('aria-label')).toBe('The button\'s own name')
+    paintLook(control, undefined)
+    expect(control.getAttribute('aria-label')).toBe('The button\'s own name')
+
+    const el = mark()
+    paintLook(el, style({ label: 'Legacy' }), 'A provider', 'Web2')
+    paintLook(el, undefined)
+    expect(el.getAttribute('role')).toBeNull()
+    expect(el.getAttribute('aria-label')).toBeNull()
+    expect(el.title).toBe('')
+  })
+
+  it('names nothing for a screen reader when no provider is named', () => {
+    const el = mark()
+    paintLook(el, style({ label: 'Legacy' }))
+    expect(el.getAttribute('role')).toBeNull()
+    expect(el.getAttribute('aria-label')).toBeNull()
+  })
+
   it('builds the icon with createElementNS on the fixed view box and writes the label as text', () => {
     const el = mark()
     paintLook(el, style({ icon: 'M 12 2 L 22 22 L 2 22 Z', label: '<b>x</b>' }), 'A provider')
