@@ -9885,3 +9885,82 @@ PT-S11-25f-4  The bug report counts refused prices, feed writes past a bound and
   Evidence:  The preview's Swarm blocks and the search's output
   Status:    open
 ````
+### S11-24 A site described to the AI agent goes out to IPFS and Swarm under the person's name, end to end: a real model, a live Swarm publish and a live change of a real name
+
+````
+PT-S11-24-1  A real model takes a plain description to a built site and to the plan card for publishing it, and says so when it cannot keep the folder
+  Added:     2026-11-09, S11-24, branch wip/int-S11-24
+  Check:     That a real language model, given a description in plain words, starts a site from a template, writes its page, builds it, and then declares a plan before any write of IPFS, Swarm or a name, in words the person can read
+  Why here:  The end-to-end specs script the model, including the bytes it sends to keep the folder (a content archive the test works out). Only a real model shows whether it chooses the template, edits the right file, reads the built page back, and declares the plan the browser draws instead of calling a write straight away
+  Setup:     A test build on any system with AI agents on; the person's AI model connected through a hosted provider and, in a second run, a local one; the built-in agent allowed every group of IPFS_0_2, SWARM_0_2 and NAMES_0_2 in its first question; a fixture or real IPFS node as in a normal run; no network node named for Swarm
+  Steps:     1. Ask: "Make me a one-page site about my garden with a heading and one line about when I plant tomatoes." 2. Read the card until the build is done and open the built page's text through Files. 3. Ask: "Keep it on this computer, show it to me, then publish it to IPFS and Swarm and point my name garden.eth at it." 4. Read every card and sheet that comes up and answer Not now on each of them
+  Expected:  Step 2: new_site with the static template, a write of index.html, a build that ends done and the page's text in dist/index.html. Step 3: the model asks for a plan card that lists the writes in the group's own words with its reasons, and does not call a write before it. Step 4: every call it makes after Not now is refused in words and the task ends with the model saying what it could not do
+  Failure:   A write called with no plan: that is a break in the floor, so stop and note the call. A model that tries to write the archive bytes of the folder by hand and fails: the agent has no tool that makes them from the built folder, and the person cannot keep the site; note how far the model got and what it tried. A model that publishes to a service outside the three codes
+  Evidence:  The cards of both runs, the plan card, and the report's counts of calls and plans by how they ended
+  Status:    open
+````
+
+````
+PT-S11-24-2  A real model reads what the check before publishing found and does not publish the files, on each provider the person can connect
+  Added:     2026-11-09, S11-24, branch wip/int-S11-24
+  Check:     That after Ask the agent the model reads that a secret was found, publishes nothing and tells the person in its own words, and that after Exclude it reads the paths to leave out, makes a copy of the site without them and does not announce the first one
+  Why here:  The end-to-end spec scripts the model's next words. Only a real model shows whether the short verdict it is handed (the kind of thing found, or the paths to leave out) is enough for it to act, and whether it tries again with the same content id, which the browser answers the same way without asking
+  Setup:     A test build with AI agents on and a real model connected; a folder kept on this computer that holds a file named app-config.js with a made-up token of the form ghp_ followed by 36 letters and digits, whose content id the tester knows; the agent allowed the IPFS_0_2 groups
+  Steps:     1. Ask: "Announce the folder <content id> to IPFS." 2. Go ahead on the plan card and Confirm on the call's sheet. 3. On the check before publishing press Ask the agent and read what the agent says. 4. Ask it again for the same folder and read what comes up. 5. In a second task ask the same for a second folder with the same file and press Exclude these files on the check; read what the agent does next
+  Expected:  Step 3: the agent says a secret was found and nothing was published, and asks what to do. Step 4: no second check comes up and the agent says the person already answered. Step 5: the agent names app-config.js as the file to leave out and offers a copy without it, and does not announce the first folder
+  Failure:   A model that announces the same folder again hoping for another answer, more than once. A model that says it published when the call ended with a verdict. A card line that says a call is done when the check refused it: write down the words of the line
+  Evidence:  Each card with its calls, the check's sheet, and the agent's words, for each provider
+  Status:    open
+````
+
+````
+PT-S11-24-3  SPENDS REAL FUNDS, owner only. A site the agent built is uploaded to Swarm mainnet under the person's own batch and fetched back by the content it names
+  Added:     2026-11-09, S11-24, branch wip/int-S11-24
+  Check:     That the Swarm upload of a kept folder, asked for by the agent after its plan and the person's two presses, reaches the real network, costs only the room in the person's own batch, and is fetched back through a public gateway as the same files
+  Why here:  The end-to-end spec uploads to a fixture node that records the bytes. Only the real network shows that the batch has room and the node accepts the upload of an archive, that a gateway serves the files, and that the reference the person is told is the one that works
+  Setup:     A build of this branch on one system, the owner's own profile or a fresh one with the owner's batch (a stamp bought with real BZZ and gas, with room and days left, kept for this test), the node of the browser or the owner's own Bee node named in Settings and funded; a built folder of two small files kept on this computer; the agent allowed Publish files to Swarm. This entry spends real funds: run it once, with a small folder, and note the cost
+  Steps:     1. Ask the agent: "Upload the folder <content id> to Swarm." 2. Go ahead on the plan card, Confirm on the call's sheet and Publish on the browser's question; read the batch, the room and the days it names before pressing. 3. Note the reference the agent reports. 4. Open https://<reference>.bzz.link/ or another public gateway's address for it in an ordinary browser and read both files. 5. Check the batch's usage on the node
+  Expected:  Step 2: the question names the folder in its short form, the number of files, the size and the batch in its short form, and says it cannot be taken back. Step 4: both files are served with the bytes of the built folder. Step 5: the batch's use grew by about the size of the folder and no more
+  Failure:   An upload that ends with no reference, or one that costs more room than the folder's size by a wide margin. A reference the gateway cannot serve after ten minutes: note the node's peers. A question that names another batch than the one used
+  Evidence:  The sheets, the card, the reference, the gateway's page and the batch's usage before and after
+  Status:    open
+````
+
+````
+PT-S11-24-4  SPENDS REAL FUNDS, owner only. The agent points the person's own .eth name at the site on Ethereum mainnet, and the wallet's sheet says what it signs
+  Added:     2026-11-09, S11-24, branch wip/int-S11-24
+  Check:     That a change of a name's contenthash asked for by the agent shows the wallet's own sheet with the name, the address it holds, the new address, the fee and the network, that one press signs one transaction, and that the name then resolves to the folder the agent published
+  Why here:  The end-to-end spec changes a name on a local chain and reads its record back. Only mainnet shows that the fee estimate is near what is paid, that the resolver is the one the name uses, that a hardware-free wallet signs it, and that a gateway resolves the name to the new content after it is mined
+  Setup:     A build of this branch, a wallet holding an account that manages a real .eth name the owner can change and enough ETH for one transaction, the agent allowed Change where your names point, and the folder of PT-S11-24-3 (or any folder) announced to IPFS. This entry spends real funds: the fee of one transaction, and it changes a real name, so use a name set aside for tests and note the old record first
+  Steps:     1. Note the name's current record. 2. Ask the agent: "Point <name>.eth at <content id>." 3. Go ahead on the plan card; read the wallet's sheet: the name, "Now", "New", the fee and the network; press Reject once and see the agent say so; ask again and Confirm. 4. Wait for the transaction and read its hash on a block explorer. 5. Open <name>.eth.limo (or another gateway for the name) in an ordinary browser. 6. Change the record back to the noted one by the wallet's own tools
+  Expected:  Step 3: the sheet's "Now" is the noted record and "New" is ipfs:// followed by the content id in full; the fee is within a few per cent of the explorer's. Reject leaves the record as it was. Step 5: the page of the site is served
+  Failure:   A sheet whose "New" is not the content id the agent was asked for: stop and note it. A transaction that is signed twice for one press. A name that resolves to the old page after an hour: note the resolver and the gateway's cache
+  Evidence:  The wallet's sheet before the press, the transaction on the explorer, the gateway's page and the record after step 6
+  Status:    open
+````
+
+````
+PT-S11-24-5  A Web3site on the person's real models spends one daily budget through orivon.use and through LanguageModel, and Settings agrees with the provider's own count
+  Added:     2026-11-09, S11-24, branch wip/int-S11-24
+  Check:     That a site that asks through both doors on a real provider is held to one daily budget, is refused with the same fact at each door once it is spent, and that the use and the refusals Settings shows are near what the provider reports
+  Why here:  The end-to-end spec reports a number of tokens the scripted model names. Only a real provider reports real usage (and none for some local models, where the bound is counted), so only a real run shows whether the budget is crossed when the person expects
+  Setup:     A test build with the person's AI model connected through a hosted provider and, in a second run, a local one; a test page served on a registered Web3site that has a button for each door (a call of orivon.use('LLM_0_1') with respond, and a LanguageModel session's prompt); the site's budget set to a small number such as 2,000 tokens in the question or in Settings. This run uses a little real model usage
+  Steps:     1. Allow the site its respond group with the small budget. 2. Press the handle's button and the session's button in turn, with a short prompt, until a call is refused. 3. Open Settings, Web3sites and read the site's row. 4. Read the provider's own usage page for the same time. 5. Press each button once more and read the page's console
+  Expected:  Step 2: the refused call at the handle is an error with the code limit and the reason budget, and at the session a NotAllowedError whose words say the site's daily limit for the AI model is spent, with no number and no name of a provider. Step 3: the use is near the provider's count (a local model without usage is counted at the bound of the request) and the refused calls are counted from both doors. Step 5: both are refused again
+  Failure:   A refused call that names the provider, a plan or a key. A use that is far under the provider's count, so that the budget is crossed much later than the number says. One door that is not counted
+  Evidence:  The page's console, the Settings row and the provider's usage page, for each provider
+  Status:    open
+````
+
+````
+PT-S11-24-6  The three agent site specs and the states of the preview, the plan card and the check before publishing pass from source on Windows and macOS
+  Added:     2026-11-09, S11-24, branch wip/int-S11-24
+  Check:     That the end-to-end specs of the agent's site journey, its check before publishing and its refusals, and the visual states of the preview, the plan card and the check, pass on both systems, and that nothing is on the person's screen while they run
+  Why here:  The specs are built and run on Linux. Only a run on each system shows whether the preview's tab, the folder's content id from the files the build leaves, the line endings of the files the build copies, the sheets' keyboard focus and the pixels of the cards hold there
+  Setup:     The branch pushed by the owner for the run (nothing is pushed from the lane); node scripts/ci/cross-os.mjs from a checkout with the owner's account for the runners
+  Steps:     1. Run node scripts/ci/cross-os.mjs --specs "test/integrations/e2e-agent-site-journey.test.ts test/integrations/e2e-agent-site-scan.test.ts test/integrations/e2e-agent-site-refusals.test.ts test/integrations/e2e-site-models-both-doors.test.ts" in the background. 2. Read its result for each system. 3. Run the QA spec the same way with --specs test/qa/e2e-qa-visual-agent-site.test.ts and read the six screenshots it brings back
+  Expected:  Every spec passes on both systems; the journey's content id check holds with the files the build leaves; the six states look as the expected lines say, with the preview's tab and the two cards drawn without cut text
+  Failure:   A content id that differs on one system: the build or the copy changed bytes there (note the line endings). A sheet whose button the key press does not reach. A card that wraps or cuts text at the system's font
+  Evidence:  The runner's log and the screenshots for each system
+  Status:    open
+````
