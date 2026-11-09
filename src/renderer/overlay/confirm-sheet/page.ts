@@ -6,7 +6,7 @@
 import { h, replaceChildren } from '../../pages/shared/dom.js'
 import { stopIcon } from '../../pages/shared/icons.js'
 import { withQualifier } from '../../pages/shared/provider-name-view.js'
-import { paintAddedMark, paintMark, paintShield, web3Shield } from '../../web3-shield.js'
+import { badgeName, paintAddedMark, paintMark, paintShield, web3Shield } from '../../web3-shield.js'
 import type { ConfirmPhase, ConfirmRow, ConfirmView } from '../../../main/shell/confirm-sheet/confirm-spec.js'
 import type { Overlay, OverlayPage } from '../kit.js'
 import { paymentBody, paymentFoot } from './payment-view.js'
@@ -34,7 +34,7 @@ function asker (view: ConfirmView): HTMLElement {
   const shield = web3Shield()
   paintShield(shield, scoreLevel)
   const badge = h('span', { className: 'cs-badge' }, shield, h('span', { className: 'cs-badge-text' }, ...withQualifier(askerScoreText(scoreLevel, provider))))
-  badge.setAttribute('aria-label', scoreLevel === null ? 'Web3 Score: not rated' : `Web3 Score level ${String(scoreLevel)}${provider === undefined ? '' : `, judged by ${provider}`}`)
+  badge.setAttribute('aria-label', badgeName(scoreLevel, provider, look))
   if (scoreLevel !== null && look !== undefined) {
     const graded = h('span', { className: 'web3-mark small' })
     paintMark(graded, scoreLevel, false, false, false, look)

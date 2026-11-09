@@ -7,6 +7,7 @@ import type { MarkDraw } from '../../trust/mark-draw.js'
 import { CARD_WARNINGS, subjectForCard } from '../../trust/mark-card.js'
 import type { MarkCard } from '../../trust/mark-card.js'
 import { warningLine, warningNote } from '../../trust/warning-words.js'
+import { gradedWords } from '../../trust/provider-look.js'
 import { MARK_LABELS } from '../../trust/web3-mark.js'
 import { siteClassOfLevel } from '../../trust/site-class.js'
 import { neutralMark } from '../browsing/page-mark.js'
@@ -57,7 +58,7 @@ export function wordsOf (page: PageMark): string {
   const warning = warned === undefined ? '' : `. ${warned}`
   if (page.level === null || page.provider === null) return `${MARK_LABELS.unscored}: no Web3 Score provider has judged this${warning}. Press for details`
   const added = page.look?.added
-  return `${gradedLabel(page)}: judged Level ${String(page.level)} by ${page.provider}${added === undefined ? '' : `, marked ${added.label}`}${warning}. Press for details`
+  return `${gradedWords(gradedLabel(page), MARK_LABELS[gradedOf(page)])}: judged Level ${String(page.level)} by ${page.provider}${added === undefined ? '' : `, marked ${added.label}`}${warning}. Press for details`
 }
 
 /**

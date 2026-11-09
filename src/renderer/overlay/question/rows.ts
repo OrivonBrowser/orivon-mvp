@@ -7,7 +7,7 @@ import { stopIcon } from '../../pages/shared/icons.js'
 import { markChips } from '../../pages/shared/integration-mark-view.js'
 import { withQualifier } from '../../pages/shared/provider-name-view.js'
 import { isWarningLine } from '../../../trust/warning-words.js'
-import { paintAddedMark, paintMark, paintShield, web3Shield } from '../../web3-shield.js'
+import { badgeName, paintAddedMark, paintMark, paintShield, web3Shield } from '../../web3-shield.js'
 import type { QuestionAmount, QuestionBadge, QuestionOption, RiskLevel } from '../../../main/shell/question/question-rows.js'
 
 const RISK_WORD: Readonly<Record<RiskLevel, string>> = { low: 'Low', medium: 'Medium', high: 'High', severe: 'Severe' }
@@ -49,7 +49,7 @@ export function scoreBadge (badge: QuestionBadge): HTMLElement {
   const shield = web3Shield()
   paintShield(shield, badge.level)
   const element = h('span', { className: 'q-badge' }, shield, h('span', { className: 'q-badge-text' }, ...withQualifier(badgeText(badge))))
-  element.setAttribute('aria-label', badge.level === null ? 'Web3 Score: not rated' : `Web3 Score level ${String(badge.level)}${badge.by === undefined ? '' : `, judged by ${badge.by}`}`)
+  element.setAttribute('aria-label', badgeName(badge.level, badge.by, badge.look))
   if (badge.level !== null && badge.look !== undefined) {
     const graded = h('span', { className: 'web3-mark small' })
     paintMark(graded, badge.level, false, false, false, badge.look)

@@ -204,7 +204,9 @@ the page), [`e2e-embed-local.test.ts`](../../test/capabilities/e2e-embed-local.t
 app's own loopback listener under a local pattern (two labels are two origins, a cookie does not
 cross them, a page is refused while the app holds no listener or another program holds the
 port, a server the test holds on `[::1]` at the app's port is never the one shown, and a shown
-page closes with the app's listener), [`e2e-embed-events.test.ts`](../../test/capabilities/e2e-embed-events.test.ts) drives a shown page's
+page closes with the app's listener), [`e2e-embed-remote.test.ts`](../../test/capabilities/e2e-embed-remote.test.ts) shows an https site under an exact origin that
+the launch maps to a server of the spec (a message the page sends arrives as an `ipc-message` on the element, `getURL()` and
+`getWebContentsId()` answer, and `contentWindow.postMessage` reaches the page), [`e2e-embed-events.test.ts`](../../test/capabilities/e2e-embed-events.test.ts) drives a shown page's
 popups, downloads and a link to an unknown scheme with real input and reads the events on the
 element, [`e2e-http-server.test.ts`](../../test/node-runtime/e2e-http-server.test.ts) runs `http.createServer`
 in a page and answers real requests from outside the browser,
@@ -253,7 +255,11 @@ does; it binds 9000 and 6667. The server's release check may reach `api.github.c
 A spec that needs a USB HID device makes one with
 [`virtual-hid`](../../test/support/virtual-hid/README.md): a Docker container creates it through `/dev/uhid`
 and opens its hidraw node to the user. Where Docker or `/dev/uhid` is missing the spec skips with the reason in
-its name, and `ORIVON_REQUIRE_VIRTUAL_HID=1` makes the skip a failure.
+its name, and `ORIVON_REQUIRE_VIRTUAL_HID=1` makes the skip a failure. A step that plugs a device in while the app runs
+also needs the process to be in the initial user namespace, because the kernel sends hotplug events nowhere else; the
+spec asks `virtualHidHotplugHeard()` and skips or fails the same way, with the reason. Every run that makes a virtual device
+also holds the machine's lock on them (`holdVirtualHid()`), because Chromium lists the devices of the whole machine and two runs at
+once would find each other's.
 
 A spec that needs a Ledger Nano X plugs the emulated one from
 [`speculos`](../../test/support/speculos/README.md): Ledger's Ethereum app in Speculos behind a virtual device with Ledger's ids,

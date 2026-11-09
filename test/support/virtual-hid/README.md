@@ -25,6 +25,20 @@ A spec that needs the device skips with `virtualHidAvailable()`'s reason in the 
 `ORIVON_REQUIRE_VIRTUAL_HID=1` turns that skip into a failure. Use a generic test id (pid.codes `0x1209`), never a
 real product's.
 
+A device that was plugged in before Chromium started is listed wherever Chromium runs. One plugged in, unplugged or
+re-plugged while the app runs reaches Chromium as a hotplug event, and the kernel sends that only to the initial
+user namespace: a process inside another (a run in a private network namespace, made with `unshare --user`) never
+hears of it, and a wait for the new device there never ends. A spec that does that asks `virtualHidHotplugHeard()` as
+well as `virtualHidAvailable()` and skips, or under `ORIVON_REQUIRE_VIRTUAL_HID=1` fails at once, with its reason.
+
+Chromium lists every hidraw device the machine has, whoever made it, so two runs at once (two worktrees, two shards)
+find each other's devices in their strips and lists. `startVirtualHidDevice()` therefore takes the machine's lock on
+virtual devices (`/tmp/orivon-virtual-hid.lock`, `flock(1)`; `ORIVON_VIRTUAL_HID_LOCK` names another file) the first time
+it is called and keeps it until the process ends, and the next run that makes devices waits, saying so on the console,
+for up to `ORIVON_VIRTUAL_HID_LOCK_WAIT_S` (3600) seconds. A spec that reads its strips or lists exactly calls
+`await holdVirtualHid()` at its top, before it launches the app, so it waits there and not inside a test, and
+`releaseVirtualHid()` in its last `afterAll`. The kernel drops the lock with its holder, so a killed run leaves nothing to clean.
+
 Options: `descriptor` (default: vendor page 0xFFA0, one 64-byte input and one 64-byte output report, no report id),
 `reportIds` (true when the descriptor numbers its reports), `responder`, `env`, `image`, `readyTimeoutMs`,
 `lifetimeS`.
@@ -46,7 +60,7 @@ host network (`--network host`), so a responder can reach an emulator on `127.0.
 HEAVY_WAIT_S=3600 ~/.claude/orivon-fleet/bin/heavy npx vitest run --config test/vitest.e2e.config.ts test/support/virtual-hid
 ```
 
-`tests/uhid.test.ts` and `tests/responder.test.ts` need nothing. `tests/e2e-virtual-hid-device.test.ts` creates a
+`tests/uhid.test.ts`, `tests/responder.test.ts` and `tests/lock.test.ts` need nothing. `tests/e2e-virtual-hid-device.test.ts` creates a
 device, checks the node is `0666`, writes a 65-byte report and reads the 64-byte echo, and checks the node is gone
 after `stop()`.
 

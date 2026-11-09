@@ -13,6 +13,6 @@ describe('the words next to the Technical details box', () => {
   })
 
   it('still says what else the section holds', () => {
-    for (const part of ['Versions', 'the extensions installed', 'model calls by kind of connection and model', 'the problems Orivon noticed in this session']) expect(DIAGNOSTICS_HINT).toContain(part)
+    for (const part of ['Versions', 'the extensions installed', 'how often the network service restarted', 'model calls by kind of connection and model', 'the problems Orivon noticed in this session']) expect(DIAGNOSTICS_HINT).toContain(part)
   })
 })

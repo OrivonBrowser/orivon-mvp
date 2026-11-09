@@ -6,6 +6,7 @@
 //
 // Lives under pages/shared/ so an internal page can import it in development, as the stylesheet it feeds.
 import { MAX_ICON_PATH } from '../../../trust/mark-values.js'
+import { gradedWords } from '../../../trust/provider-look.js'
 import type { MarkStyle, ProviderLook } from '../../../trust/provider-look.js'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
@@ -28,28 +29,45 @@ function icon (path: string): SVGSVGElement {
   return el
 }
 
+/** A button keeps its own role and name; any other element a look paints is an image to a screen reader, named in the words of its title. */
+const isControl = (el: HTMLElement): boolean => el.tagName === 'BUTTON'
+
 /** Takes back whatever an earlier paint of a provider's look set. */
 function clearLook (el: HTMLElement): void {
-  if (el.dataset['look'] !== undefined) el.removeAttribute('title')
+  if (el.dataset['look'] !== undefined) {
+    el.removeAttribute('title')
+    if (!isControl(el)) {
+      el.removeAttribute('role')
+      el.removeAttribute('aria-label')
+    }
+  }
   for (const name of PROPERTIES) el.style.removeProperty(name)
   delete el.dataset['look']
   delete el.dataset['icon']
 }
 
-/** The words that name a drawn mark and the provider it is from, for a title and an accessible name. */
-export function lookWords (style: MarkStyle, by: string): string {
-  return `${style.label}, a mark from ${by}${style.note === undefined ? '' : `: ${style.note}`}`
+/** The words that name a drawn mark and the provider it is from, for a title and an accessible name; `grade` is the browser's word for the graded mark the style restyles, and the words carry it. */
+export function lookWords (style: MarkStyle, by: string, grade?: string): string {
+  return `${grade === undefined ? style.label : gradedWords(style.label, grade)}, a mark from ${by}${style.note === undefined ? '' : `: ${style.note}`}`
 }
 
 /**
  * Draws `el` in `style` of the provider `by`, or, with no style (or one that is not drawable), leaves the element as it is
  * for its own rule to draw. The label replaces the element's text; the icon, when there is one, goes before it in the mark's
- * tone; the title names the provider.
+ * tone; the title names the provider, and the browser's word for the grade (`grade`) when the style restyles one. An element
+ * that is not a button is also an image named in those words, so a screen reader hears the grade word and not the label alone.
  */
-export function paintLook (el: HTMLElement, style: MarkStyle | undefined, by = ''): void {
+export function paintLook (el: HTMLElement, style: MarkStyle | undefined, by = '', grade?: string): void {
   clearLook(el)
   if (style === undefined || !isDrawable(style)) return
-  if (by !== '') el.title = lookWords(style, by)
+  if (by !== '') {
+    const words = lookWords(style, by, grade)
+    el.title = words
+    if (!isControl(el)) {
+      el.setAttribute('role', 'img')
+      el.setAttribute('aria-label', words)
+    }
+  }
   el.style.setProperty('--tone', style.tone)
   el.style.setProperty('--ink-light', style.ink.light)
   el.style.setProperty('--ink-dark', style.ink.dark)
@@ -77,8 +95,5 @@ export function paintAddedMark (chip: HTMLElement, look: ProviderLook | undefine
     return
   }
   paintLook(chip, added, look.by)
-  const words = lookWords(added, look.by)
-  chip.setAttribute('role', 'img')
-  chip.setAttribute('aria-label', words)
   chip.hidden = false
 }

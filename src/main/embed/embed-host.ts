@@ -16,9 +16,11 @@ import type { Broker } from '../../broker/broker-contracts.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { requestPartition, withLoadChoice, withPartition, withRoute } from '../verifier/partition.js'
+import { holdWhileNetworkServiceRestarts } from '../sessions/network-service-hold.js'
 import { holdForVerifier } from '../verifier/verifier-access.js'
 import { reserveWebRequest } from '../sessions/web-request-owner.js'
 import { pendingNamespaceOf } from '../route/pending-namespace-guard.js'
+import { refuseWhenProxySees } from '../route/verifier-name-guard.js'
 import { EMBED_EVENT_CHANNEL } from '../channels.js'
 import type { EmbedDownload, EmbedPopup } from '../../contracts/index.js'
 import { embedPartitionFor, guestRequestAllowed, hardenGuest, showsLocalPageOn } from './embed-guard.js'
@@ -102,17 +104,22 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, broker
       callback({ cancel: true })
       return
     }
-    guestRequestAllowed(
+    // This session registers its own listener, which a second one would replace, so it waits here for the network service's
+    // settings after a restart (sessions/README.md): before the guard, which looks a named host up.
+    holdWhileNetworkServiceRestarts().then(async () => await guestRequestAllowed(
       details.url,
       details.resourceType,
       broker.embed.originsSync(appOrigin),
       resolve,
       (port) => broker.embed.holdsListenerSync(appOrigin, port),
       isRouted(appOrigin)
-    )
+    ))
       // A callback Electron waits on is called exactly once: a rejection
       // refuses, the way every refusal here fails closed.
       .then((allowed) => !allowed, () => true)
+      // A session that follows the system's proxy would send a name the verifier serves to that proxy; a routed app's session is on a tunnel instead.
+      .then(async (cancel) => cancel || (!isRouted(appOrigin) && await refuseWhenProxySees(embedSession, details.url).then(() => false, () => true)))
+      .catch(() => true)
       .then(async (cancel) => {
         // The verifier host sleeps when unused: a shown page that names one of its hosts waits for it to listen.
         if (!cancel) await holdForVerifier(details.url).catch(() => {})
