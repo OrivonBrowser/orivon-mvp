@@ -94,8 +94,12 @@ A feed write stamps chunks on the person's batch with no sheet of its own, so th
   after that is `unavailable`, in words that name the bound, with no mark, no index moved and nothing posted. A count this version cannot read refuses
   the write rather than start from zero.
 - A feed is pointed only at a reference its caller got from a finished upload here, or at one the person said yes to on a sheet that says it was not
-  uploaded from this computer and was not checked. The yes is kept per (caller, reference, network) like the upload's; Not now sends nothing and is
-  asked again. The references an upload returned are kept per caller (the newest 32), noted before the upload's answer is given.
+  uploaded from this computer and was not checked. The yes is kept per (caller, reference, network) like the upload's; Not now sends nothing, is asked again,
+  and ends `feedUpdate` with `denied`. `upload` answers its Not now as the verdict `declined`, because its function has a verdict to put it in; `feedUpdate`
+  has none, so its no is the rejection a wallet's Reject is, and not `unavailable`. A caller reads only the code of a rejection (the router puts one fixed
+  wording on each code, so the words here never reach it), and `unavailable` says "try again later" to a caller that has just been told no, which an AI
+  agent would do. A sheet that could not be shown is read as Not now, so it ends the same way. The references an upload returned are kept per caller (the
+  newest 32), noted before the upload's answer is given.
 
 ## The report
 
