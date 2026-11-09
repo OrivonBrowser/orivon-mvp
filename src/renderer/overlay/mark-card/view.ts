@@ -1,5 +1,6 @@
 import { readMarkCard } from '../../../trust/mark-card.js'
 import type { CardWhy, MarkCard } from '../../../trust/mark-card.js'
+import { MARK_LABELS } from '../../../trust/web3-mark.js'
 
 /** What main's show reply carries: `{ card }`, absent when the payload could not be read, so the card says so and draws nothing. */
 export function cardOf (reply: unknown): MarkCard | null {
@@ -18,8 +19,11 @@ const WHY_WORDS: Readonly<Record<Exclude<CardWhy, 'judged'>, string>> = {
   'over-allowance': 'This page asked for ratings too quickly, so this one was not rated.'
 }
 
-/** The sentence under the mark: the level and who gave it, or why it is Web?. */
+/** The sentence under the mark: the level and who gave it, with the browser's word for the grade when the mark above is the provider's own word for it, or why it is Web?. */
 export function verdictWords (card: MarkCard): string {
-  if (card.why === 'judged' && card.level !== null && card.provider !== null) return `${card.provider} judged this Level ${String(card.level)}.`
+  if (card.why === 'judged' && card.level !== null && card.provider !== null) {
+    const grade = MARK_LABELS[card.graded]
+    return `${card.provider} judged this Level ${String(card.level)}${card.look?.graded === undefined || card.look.graded.label === grade ? '' : ` (${grade})`}.`
+  }
   return `No Web3 Score provider has judged this subject. ${WHY_WORDS[card.why === 'judged' ? 'not-judged' : card.why]}`
 }

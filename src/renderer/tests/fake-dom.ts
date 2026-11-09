@@ -36,6 +36,7 @@ export class FakeNode {
 
   constructor (readonly tag: string) {}
 
+  get tagName (): string { return this.tag.toUpperCase() }
   get className (): string { return [...this.classes].join(' ') }
   set className (value: string) { this.classes = new Set(value.split(' ').filter((name) => name !== '')) }
   get title (): string { return this.attrs.get('title') ?? '' }

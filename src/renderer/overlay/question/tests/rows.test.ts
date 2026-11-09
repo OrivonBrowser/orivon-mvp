@@ -47,6 +47,15 @@ describe('scoreBadge: the asker\'s Web3 Score beside the origin', () => {
     expect(words?.kids.map((kid) => kid.textContent)).toEqual(['L4 \u00b7 Attila'])
   })
 
+  it('names the browser\'s word for the grade in the title of the mark and the name of the badge when the provider draws it in a word of its own', () => {
+    const legacy = { id: 'legacy', label: 'Legacy', tone: '#475569', ink: { light: '#1e293b', dark: '#e2e8f0' }, icon: undefined, note: undefined }
+    const badge = scoreBadge({ level: 1, by: 'Attila', look: { by: 'Attila', level: 1, graded: legacy, added: undefined } }) as unknown as FakeNode
+    expect(badge.getAttribute('aria-label')).toBe('Web3 Score level 1 (Web2), judged by Attila (its mark: Legacy)')
+    const plate = badge.kids[2]
+    expect(plate?.textContent).toBe('Legacy')
+    expect(plate?.title).toBe('Legacy (Web2), a mark from Attila')
+  })
+
   it('draws the mark its row in Settings wears for an integration asker, and nothing else', () => {
     const [mark, ...rest] = kids({ level: 4, by: 'Attila', integration: { level: 4, by: 'Attila' } })
     expect(rest).toEqual([])
