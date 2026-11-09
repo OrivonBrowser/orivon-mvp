@@ -250,12 +250,14 @@ describe('the real call the wrapper makes in the page\'s world', () => {
     const forgedName = vi.spyOn(DOMException.prototype, 'name', 'get')
     let forged = 0
     let attaching = false
+    // Only a call from the wrapper's own file counts: the test runner's promises settle in this process while the changes are in place.
+    const fromWrapper = (): boolean => /display-capture\.ts:\d/.test(new Error().stack ?? '')
     let outcome: unknown
     // No promise of the test itself is used while the page's changes are in place.
     await new Promise<void>((resolve) => {
       setTimeout(() => {
-        Promise.prototype.then = function (this: Promise<unknown>, ...args: unknown[]): never { forged++; return Reflect.apply(savedThen, this, args) as never } as typeof Promise.prototype.then
-        Promise.prototype.constructor = class Forged { static get [Symbol.species] (): unknown { return this }; constructor (executor: (a: () => void, b: () => void) => void) { if (!attaching) forged++; executor(() => {}, () => {}) } } as unknown as PromiseConstructor
+        Promise.prototype.then = function (this: Promise<unknown>, ...args: unknown[]): never { if (fromWrapper()) forged++; return Reflect.apply(savedThen, this, args) as never } as typeof Promise.prototype.then
+        Promise.prototype.constructor = class Forged { static get [Symbol.species] (): unknown { return this }; constructor (executor: (a: () => void, b: () => void) => void) { if (!attaching && fromWrapper()) forged++; executor(() => {}, () => {}) } } as unknown as PromiseConstructor
         forgedName.mockReturnValue('Forged')
         const refused = devices.getDisplayMedia({ video: true })
         attaching = true
