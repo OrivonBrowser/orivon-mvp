@@ -18,34 +18,13 @@ import { MAX_FAILURE_MESSAGE } from '../../protocols/local-node/protocol.js'
 import type { FromNode } from '../../protocols/local-node/protocol.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { BUILTIN_ROW_IDS, isRowId } from '../../protocols/resolution/load-order.js'
-import { DECIMAL } from './verifier-store.js'
+import { isCount, isDecimal, isReadonlyArray, isRecord, isShortString } from './host-message-guards.js'
 import { isPublished } from './publish-reply.js'
 import { isLoadProgress } from './load-steps-check.js'
-
-function isRecord (value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-/** A count that cannot be negative or fractional; a hostile host cannot make main hold a huge or odd number. */
-function isCount (value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-}
-
-function isDecimal (value: unknown): value is string {
-  return typeof value === 'string' && DECIMAL.test(value)
-}
-
-function isReadonlyArray<T> (value: unknown, item: (v: unknown) => v is T): value is readonly T[] {
-  return Array.isArray(value) && value.every(item)
-}
 
 const RECORD_TYPE_SET: ReadonlySet<unknown> = new Set<RecordType>(RECORD_TYPES)
 const SOURCE_CHECKS: ReadonlySet<unknown> = new Set<SourceChecks>(['verified', 'ddoc', 'unchecked', 'unprotected'])
 const FAILURES: ReadonlySet<unknown> = new Set<ResolutionFailure>(['invalid-name', 'not-found', 'unsupported', 'not-synced', 'unverifiable', 'unavailable'])
-
-function isShortString (value: unknown, max: number): value is string {
-  return typeof value === 'string' && value.length > 0 && value.length <= max
-}
 
 function isRecordType (value: unknown): value is RecordType {
   return RECORD_TYPE_SET.has(value)
