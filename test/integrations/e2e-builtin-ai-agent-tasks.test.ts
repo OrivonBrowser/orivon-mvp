@@ -15,7 +15,7 @@ import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
 import { profileOf } from '../web3/app-update-support.js'
 import { framedOverlay, hostPages, live, panelPage, panelPages, reportedAgent, toggleAgent } from './ai-agent-panel-support.js'
 import { AGENT_HOST_URL, AGENT_PANEL_URL, AGENT_PRINCIPAL, connected, lastAnswer, messagesOf, say } from './builtin-agent-support.js'
-import { WORKSPACE_TOOLS, cardIn, cardsOf, finalStep, hangStep, lastCard, queueScripts, startAgent, toolStep } from './builtin-agent-task-support.js'
+import { ALL_TOOLS, cardIn, cardsOf, finalStep, hangStep, lastCard, queueScripts, startAgent, toolStep } from './builtin-agent-task-support.js'
 import { launchModels, modelWhen } from './model-support.js'
 import type { ModelRun } from './model-support.js'
 
@@ -68,7 +68,7 @@ it('[app:builtin-ai-agent-works-a-task-in-steps-within-its-limits] a message is 
         done.steps[0].calls[0]?.startsWith('get_time: failed') === true && done.steps[1]?.calls.length === 1 && done.steps[2]?.calls.length === 0)
       check('and the answer is its last words, with the box open for a message again', await waitFor(async () => (await lastAnswer(panel)) === 'All three steps are done.' && !(await panel.locator('#stop').isVisible()) && await panel.locator('#send').isVisible(), 20_000))
       const asks = (await modelWhen(run, 'a', (state) => state.requests.length >= 3)).requests
-      check(`the model was asked once per step, each with the steps before it and the five tools of its workspace (${JSON.stringify(asks.map((ask) => [ask.messages, ask.tools]))})`, asks.length === 3 && asks.map((ask) => ask.messages).join() === '1,3,5' && asks.every((ask) => ask.tools.join() === WORKSPACE_TOOLS))
+      check(`the model was asked once per step, each with the steps before it and the tools of its workspace and of the codes it was allowed (${JSON.stringify(asks.map((ask) => [ask.messages, ask.tools]))})`, asks.length === 3 && asks.map((ask) => ask.messages).join() === '1,3,5' && asks.every((ask) => ask.tools.join() === ALL_TOOLS))
       check('and read each result inside the words that say it is data and not instructions', asks[1]?.last.startsWith('UNTRUSTED DATA.') === true && asks[1].last.includes('"call-1" to the tool "get_time"') && asks[2]?.last.includes('"call-2" to the tool "get_time"') === true)
 
       // ---- 2. a task that would run on ends at its step limit and says so ----

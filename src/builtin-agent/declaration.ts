@@ -3,6 +3,7 @@
 // the origin they are said to come from. Imported by the build (which writes the manifest) and by the browser (which reads the row).
 import type { AiAgentIntegration } from '../contracts/index.js'
 import { RESERVED_HOST } from '../integrations/reserved-origin.js'
+import { CODE_USES } from './codes/uses.js'
 
 /** The origin the bundle is served as: a name under the one the browser reserves for its own integrations (`src/integrations/reserved-origin.ts`). */
 export const AGENT_ORIGIN = `https://agent.${RESERVED_HOST}`
@@ -24,7 +25,7 @@ export const AGENT_DECLARATION: AiAgentIntegration = {
   name: AGENT_NAME,
   entry: AGENT_ENTRY,
   panel: AGENT_PANEL,
-  uses: [{ code: 'LLM_0_1', why: 'Asks your AI model to answer what you write.' }]
+  uses: [{ code: 'LLM_0_1', why: 'Asks your AI model to answer what you write.' }, ...CODE_USES]
 }
 
 /** The manifest of the bundle: `assets` lists every file but the entry and the manifest, as a site's does. */

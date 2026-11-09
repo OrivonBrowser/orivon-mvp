@@ -1,4 +1,5 @@
 // What a bug report states of the agent that comes with the browser: counts and bytes, never what is in them.
+import { TOOL_CODES } from '../../builtin-agent/codes/uses.js'
 
 export interface AgentTaskCounts {
   readonly done: number
@@ -49,6 +50,20 @@ export interface AgentBuildCounts {
   readonly templates: { readonly static: number, readonly app: number }
 }
 
+/** How the calls of one code ended: `invalid` is a call the agent did not send because its arguments did not fit the function. */
+export interface AgentCallOutcomes {
+  readonly ok: number
+  readonly invalid: number
+  readonly denied: number
+  readonly failed: number
+}
+
+/** How the agent's calls of codes ended, by code, and how its plans ended: counts only, never an argument, a result or a word the agent wrote. */
+export interface AgentCodeCounts {
+  readonly calls: Readonly<Record<string, AgentCallOutcomes>>
+  readonly plans: { readonly allowed: number, readonly declined: number, readonly failed: number }
+}
+
 /** How the saves of the workspace as a folder ended, since the browser started. */
 export interface AgentExportCounts {
   readonly saved: number
@@ -71,6 +86,8 @@ export interface BuiltInAgentReading {
   readonly workspace: AgentWorkspaceCounts | null
   /** The sites it built, by how each build ended and by template; null while its session has not said or says nothing of builds. */
   readonly builds: AgentBuildCounts | null
+  /** The calls of codes its tools made and the plans it declared; null while its session has not said or says nothing of them. */
+  readonly codes: AgentCodeCounts | null
   readonly exports: AgentExportCounts
 }
 
@@ -95,8 +112,19 @@ function buildsStated ({ endings, templates }: AgentBuildCounts): AgentBuildCoun
   return { endings: { ok, import: imports, source, check, time, files, bytes, refused, failed }, templates: { static: templates.static, app: templates.app } }
 }
 
+/** Only the codes the agent has tools for, each with its four counts: a reader that put any other key or value in its place is dropped. */
+function codesStated ({ calls, plans }: AgentCodeCounts): AgentCodeCounts {
+  return {
+    calls: Object.fromEntries(TOOL_CODES.flatMap((code) => {
+      const held = calls[code]
+      return held === undefined ? [] : [[code, { ok: held.ok, invalid: held.invalid, denied: held.denied, failed: held.failed }]]
+    })),
+    plans: { allowed: plans.allowed, declined: plans.declined, failed: plans.failed }
+  }
+}
+
 /** The reading restated field by field, so a reader that knows more cannot put it in a report. */
-export function builtInStated ({ bundle, bundleHash, conversations, storageBytes, tasks, workspace, builds, exports }: BuiltInAgentReading): BuiltInAgentReading {
+export function builtInStated ({ bundle, bundleHash, conversations, storageBytes, tasks, workspace, builds, codes, exports }: BuiltInAgentReading): BuiltInAgentReading {
   return {
     bundle,
     bundleHash,
@@ -105,6 +133,7 @@ export function builtInStated ({ bundle, bundleHash, conversations, storageBytes
     tasks: tasks === null ? null : taskCountsStated(tasks),
     workspace: workspace === null ? null : workspaceStated(workspace),
     builds: builds === null ? null : buildsStated(builds),
+    codes: codes === null ? null : codesStated(codes),
     exports: { saved: exports.saved, cancelled: exports.cancelled, refused: exports.refused, failed: exports.failed }
   }
 }

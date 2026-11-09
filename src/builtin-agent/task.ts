@@ -10,6 +10,7 @@ import { MAX_CALL_SUMMARY_CHARS, MAX_STEP_TEXT_CHARS, isOpen } from './bounds.js
 import type { StoredCall, StoredMessage, StoredStep, StoredTask, TaskState } from './bounds.js'
 import { MAX_CALLS_PER_STEP, endWords, limitReached } from './budget.js'
 import type { LimitHit } from './budget.js'
+import { cardOf } from './codes/results.js'
 import { AGENT_MODEL } from './model-stream.js'
 import { historyMessages } from './transcript.js'
 
@@ -20,6 +21,8 @@ export interface TaskDeps {
   /** The conversation's messages before it. */
   readonly history: readonly StoredMessage[]
   readonly streamFn: StreamFn
+  /** What the model is told it is; the standing instructions when absent. */
+  readonly instructions?: string
   /** The tools the loop is handed; the model is offered these and no others. */
   readonly tools: readonly AgentTool<any>[]
   readonly now: () => number
@@ -86,7 +89,7 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
   const modelSteps = (): number => steps.filter(isModel).length
 
   const agent = new Agent({
-    initialState: { systemPrompt: INSTRUCTIONS, model: AGENT_MODEL, tools: [...deps.tools], messages: historyMessages(deps.history, startedAt) },
+    initialState: { systemPrompt: deps.instructions ?? INSTRUCTIONS, model: AGENT_MODEL, tools: [...deps.tools], messages: historyMessages(deps.history, startedAt) },
     streamFn: deps.streamFn,
     toolExecution: 'sequential',
     finishTurn: async ({ message }, signal) => {
@@ -118,7 +121,8 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
     const index = steps.findLastIndex((step) => isModel(step) && step.calls.some((call) => call.id === event.toolCallId))
     const step = steps[index]
     if (step === undefined || !isModel(step)) return
-    const summary = contentText(Array.isArray(event.result?.content) ? event.result.content : [], '\n').slice(0, MAX_CALL_SUMMARY_CHARS)
+    // A call of a code shows the person its outcome in words of its own, never what it answered.
+    const summary = (cardOf(event.result?.details) ?? contentText(Array.isArray(event.result?.content) ? event.result.content : [], '\n')).slice(0, MAX_CALL_SUMMARY_CHARS)
     steps[index] = { ...step, calls: step.calls.map((call) => call.id === event.toolCallId ? { ...call, outcome: event.isError ? 'error' as const : 'ok' as const, summary } : call) }
     emit()
   }

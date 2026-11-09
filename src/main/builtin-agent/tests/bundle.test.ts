@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { fileURLToPath } from 'node:url'
 import { builtinAgentBundle } from '../../../../scripts/builtin-agent-bundle.js'
+import { TOOL_CODES } from '../../../builtin-agent/codes/uses.js'
 import { AGENT_DECLARATION, AGENT_ORIGIN, BUILD_WORKER_PATH } from '../../../builtin-agent/declaration.js'
 import { REACHES } from '../../../../scripts/agent-build-data.js'
 import { MANIFEST_PATH } from '../../../broker/policy/canonical-path.js'
@@ -32,12 +33,13 @@ describe('the files of the built-in agent, pinned when the browser is built', ()
     expect(Object.keys(bundle.files)).toContain(MANIFEST_PATH)
   })
 
-  it('declares the agent in its manifest as a site that offers an agent would, with LLM_0_1 the only code it uses', async () => {
+  it('declares the agent in its manifest as a site that offers an agent would, with LLM_0_1 first and then the codes its tools are made from', async () => {
     const resolved = await resolveVerifiedBundle(embeddedStorage(bundle), AGENT_ORIGIN)
     expect(resolved.ok).toBe(true)
     if (!resolved.ok) return
     expect(resolved.manifest.integrations).toEqual([AGENT_DECLARATION])
-    expect(AGENT_DECLARATION.uses?.map((use) => use.code)).toEqual(['LLM_0_1'])
+    expect(AGENT_DECLARATION.uses?.map((use) => use.code)).toEqual(['LLM_0_1', ...TOOL_CODES])
+    expect(AGENT_DECLARATION.uses?.slice(1).every((use) => use.optional === true)).toBe(true)
   })
 
   it('verifies the whole tree against the pin before it serves a byte', async () => {

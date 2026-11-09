@@ -37,14 +37,14 @@ export interface BuiltInFacts {
 }
 
 export function createBuiltInFacts (deps: BuiltInFactsDeps): BuiltInFacts {
-  let held: Omit<BuiltInAgentReading, 'exports'> = { bundle: 'absent', bundleHash: null, conversations: null, storageBytes: null, tasks: null, workspace: null, builds: null }
+  let held: Omit<BuiltInAgentReading, 'exports'> = { bundle: 'absent', bundleHash: null, conversations: null, storageBytes: null, tasks: null, workspace: null, builds: null, codes: null }
   return {
     reading: () => ({ ...held, exports: deps.exports() }),
     refresh: async () => {
       const bundle = await bundleStateOf(deps.bundle)
       const cookie = await deps.usageCookie()
       const usage = cookie === undefined ? null : parseUsage(cookie)
-      held = { ...bundle, conversations: usage?.conversations ?? null, storageBytes: usage?.bytes ?? null, tasks: usage?.tasks ?? null, workspace: usage?.workspace ?? null, builds: usage?.builds ?? null }
+      held = { ...bundle, conversations: usage?.conversations ?? null, storageBytes: usage?.bytes ?? null, tasks: usage?.tasks ?? null, workspace: usage?.workspace ?? null, builds: usage?.builds ?? null, codes: usage?.codes ?? null }
     }
   }
 }

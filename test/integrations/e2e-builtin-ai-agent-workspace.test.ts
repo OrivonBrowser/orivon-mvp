@@ -17,7 +17,7 @@ import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
 import { profileOf } from '../web3/app-update-support.js'
 import { reportedAgent } from './ai-agent-panel-support.js'
 import { lastAnswer, say } from './builtin-agent-support.js'
-import { WORKSPACE_TOOLS, cardIn, finalStep, lastCard, queueScripts } from './builtin-agent-task-support.js'
+import { ALL_TOOLS, cardIn, finalStep, lastCard, queueScripts } from './builtin-agent-task-support.js'
 import { INDEX_FIRST, INDEX_SECOND, NOTES, PROMPT, STYLE, closeFiles, filesOf, openFiles, pointsOf, slowWrite, startWithFiles, treeOf } from './builtin-agent-workspace-support.js'
 import { launchModels, modelWhen } from './model-support.js'
 import type { ModelRun } from './model-support.js'
@@ -71,7 +71,7 @@ it('[app:builtin-ai-agent-keeps-its-files-in-a-workspace-no-site-can-read] [app:
         done.steps[1].calls.some((call) => call.startsWith('edit_file: done')) && done.steps[1].calls.some((call) => call.startsWith('search_files: done')) && done.steps[2]?.calls.length === 0)
       check('and the answer is its last words', await waitFor(async () => (await lastAnswer(panel)) === 'The files are written.', 20_000))
       const asks = (await modelWhen(run, 'a', (state) => state.requests.length >= 3)).requests
-      check(`every request offers the five tools of the workspace (${JSON.stringify(asks.map((ask) => ask.tools))})`, asks.length === 3 && asks.every((ask) => ask.tools.join() === WORKSPACE_TOOLS))
+      check(`every request offers the tools of the workspace and of the codes (${JSON.stringify(asks.map((ask) => ask.tools))})`, asks.length === 3 && asks.every((ask) => ask.tools.join() === ALL_TOOLS))
       check('and reads what a tool returned as data, inside the words that say it is not instructions', asks[1]?.last.startsWith('UNTRUSTED DATA.') === true && asks[1].last.includes('"w3" to the tool "write_file"') && asks[2]?.last.startsWith('UNTRUSTED DATA.') === true)
 
       // ---- 2. the Files view lists what the workspace holds and the checkpoint of each step that changed a file ----
