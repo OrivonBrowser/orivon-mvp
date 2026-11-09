@@ -10032,3 +10032,31 @@ PT-S11-24-6  The three agent site specs and the states of the preview, the plan 
   Evidence:  The runner's log and the screenshots for each system
   Status:    open
 ````
+
+### S11-25m A page cannot reach the Swarm node the person runs at any address of this computer, when the node listens on every interface
+
+````
+PT-S11-25m-1  A real Bee node that listens on every interface is closed to a page at the other loopback addresses, on Linux, Windows and macOS
+  Added:     2026-11-09, S11-25m, branch wip/int-S11-25m
+  Check:     That a page's request to a real Bee node's port at an address other than the one the person named (the rest of 127.0.0.0/8, `::1`, `::`, `0.0.0.0`) is cancelled before it connects, on each system, while a request to another port of the same address is answered and the browser's own check of the node still works
+  Why here:  The end-to-end spec listens with a stand-in on every interface under Linux. Only a real Bee shows which addresses a real listener answers on each system: Windows and Linux answer on all of 127.0.0.0/8, macOS answers on 127.0.0.1 and `::1` alone, and Windows does not connect to 0.0.0.0
+  Setup:     A build of this branch on Windows, macOS and Linux; a real Bee node whose API address is every interface (`api-addr: :1633` in its configuration, or `bee dev --api-addr :1633`); the Bee version noted, since its default is `127.0.0.1:1633` from 2.2.0; a plain web page served on this computer at another port (for example `python3 -m http.server 8000`) and a second server on port 9000 listening on every interface
+  Steps:     1. In Settings, Swarm storage, name `http://127.0.0.1:1633` and press Check and keep. 2. Open the page at `http://127.0.0.1:8000/` and, in its tools console, run `fetch('http://127.0.0.2:1633/health', { mode: 'no-cors' })`, then the same with `127.1.2.3`, `[::1]`, `[::]`, `0.0.0.0`, `localhost.` and `sub.localhost`, writing down for each whether it ends in `TypeError: Failed to fetch`. 3. Run the same requests against port 9000 on the second server. 4. Read Bee's log or access record for the time of step 2. 5. Press Check and keep again in Settings.
+  Expected:  Step 2: every request fails at once and Bee's record shows none of them. Step 3: the requests that reach a listener on the system answer (127.0.0.2 and 127.1.2.3 on Linux and Windows, `[::1]` everywhere; on macOS the 127.0.0.2 requests fail for the system's reasons, and `0.0.0.0` fails on Windows). Step 5: the node answers as a Swarm node
+  Failure:   A request to Bee's port that Bee's record shows (note the address and the system). A refusal at port 9000 where the system would deliver. Check and keep failing after the page's requests
+  Evidence:  The console lines for steps 2 and 3 on each system, Bee's record, and the Settings row after step 5
+  Status:    open
+````
+
+````
+PT-S11-25m-2  A real Bee node named by the computer's network address is closed to a page at that address and at every loopback address, and a node on another machine leaves them open
+  Added:     2026-11-09, S11-25m, branch wip/int-S11-25m
+  Check:     That naming a real Bee node by this computer's own network address (a home network address) closes its port to a page at that address, at 127.0.0.1 and at the rest of the loopback class, and that naming a node on another computer of the network closes its address alone
+  Why here:  Which addresses the computer holds, and how a system lists them (several adapters, a virtual switch, a VPN), differ by system, and the gate reads that list at each decision; only real adapters show whether the one the person's node answers on is among them
+  Setup:     The setup of PT-S11-25m-1 on each system, and, for step 5, a second computer on the same home network that runs a Bee node on every interface at port 1633 and a plain web server on this computer at port 8000
+  Steps:     1. Note this computer's network address (for example 192.168.1.20). 2. In Settings, Swarm storage, name `http://<that address>:1633` and press Check and keep. 3. Open `http://127.0.0.1:8000/` and, in its tools console, run `fetch('http://<that address>:1633/health', { mode: 'no-cors' })`, `fetch('http://127.0.0.1:1633/health', ...)` and the same at `127.0.0.2` and `[::1]`. 4. Forget the node in Settings and run the first request again. 5. Name the node on the second computer (`http://<its address>:1633`), then run the requests of step 3 against this computer's own Bee at 127.0.0.1:1633 and against the second computer's address.
+  Expected:  Step 3: all fail, and Bee's record shows none. Step 4: the request answers again, since no node is named. Step 5: the request to the second computer's address fails; the request to this computer's own Bee at 127.0.0.1:1633 answers, because the node named is not on this computer
+  Failure:   Any request at step 3 that Bee's record shows. A request at 127.0.0.1 that fails in step 5 while the node is on the other computer: the gate has taken the node for one on this computer (note the adapters the system lists)
+  Evidence:  The console lines for steps 3, 4 and 5 on each system, Bee's record, and the list of this computer's network addresses
+  Status:    open
+````
