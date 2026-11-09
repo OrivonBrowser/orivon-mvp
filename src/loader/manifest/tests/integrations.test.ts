@@ -140,10 +140,14 @@ describe('manifest.integrations: what is refused', () => {
     }
   })
 
-  it('accepts an icon path inside the bundle without noting it', () => {
+  it('keeps an icon path inside the bundle in the declaration, without noting it', () => {
     const result = read([{ ...SAMPLES.dashboard, icon: 'icon.png' }])
-    expect(result.integrations).toHaveLength(1)
+    expect(result.integrations).toEqual([{ ...SAMPLES.dashboard, icon: 'icon.png' }])
     expect(result.ignored).toEqual([])
+  })
+
+  it('reads an icon for every type, so a stored declaration and a fresh one agree', () => {
+    for (const sample of Object.values(SAMPLES)) expect(read([{ ...sample, icon: 'art/icon.webp' }]).integrations?.[0]).toMatchObject({ icon: 'art/icon.webp' })
   })
 
   it('refuses a crx path that leaves the bundle', () => {
@@ -252,5 +256,10 @@ describe('declarationHashOf', () => {
     const base = declarationHashOf(SAMPLES.crypto)
     expect(declarationHashOf({ ...SAMPLES.crypto, name: 'Monero 2' })).not.toBe(base)
     expect(declarationHashOf({ ...SAMPLES.crypto, codes: ['XMR_0_1', 'BTC_0_1'] })).not.toBe(declarationHashOf({ ...SAMPLES.crypto, codes: ['BTC_0_1', 'XMR_0_1'] }))
+  })
+
+  it('changes with the icon, which is part of what the site declared', () => {
+    expect(declarationHashOf({ ...SAMPLES.crypto, icon: 'a.png' })).not.toBe(declarationHashOf(SAMPLES.crypto))
+    expect(declarationHashOf({ ...SAMPLES.crypto, icon: 'a.png' })).not.toBe(declarationHashOf({ ...SAMPLES.crypto, icon: 'b.png' }))
   })
 })

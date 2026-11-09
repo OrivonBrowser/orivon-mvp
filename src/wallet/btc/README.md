@@ -2,7 +2,7 @@
 
 **What lives here.** Everything `BTC_0_1` needs that is not the key layer. `btc-crypto.ts` is the Crypto (`createBtcCrypto`):
 it turns a public key into a native SegWit or Taproot address, a site's call into the request an Account signs, and the
-signature back into the answer. It holds no key. `btc-build.ts` builds a payment from the coins a site lists (those at its receive address and its change address, and for the payments caller alone those at the receive addresses of the indexes it was given; `buildableCoins` is the largest coins of a list that one build can prove and fit, which the payments count so they count no coin the build cannot prove or fit), `coin-select.ts`
+signature back into the answer. It holds no key. `btc-build.ts` builds a payment from the coins a site lists (those at its receive address and its change address, and for the payments caller alone those at the receive addresses of the indexes it was given; `buildableCoins` is the largest coins of a list that one build can prove and fit, which the payments count so they count no coin the build cannot prove or fit; `selectSpend` is the coin selection of that build with no coins read, which the payments planner and executor ask whether an amount and its fee fit), `coin-select.ts`
 chooses the coins, `btc-address-lists.ts` is the six Address lists (BIP-84 and BIP-86, on mainnet, testnet and regtest, and the Taproot list that sits beside each), and
 `btc-signed.ts` reads a finished transaction back (its id and outputs), so a payment can check what was signed against what was confirmed. `btc-address.ts` and `btc-paths.ts` read and write addresses and derivation paths without throwing. `psbt-inspect.ts` is the
 one reader of a PSBT in the wallet, and `psbt-screen.ts` is what a page's PSBT is put through before it is signed for a page: it leaves the signer the inputs the page named and the site was given the address of, and takes the key origins off the rest. `btc-decoder.ts` is the decoder of `BTC_0_1`: the facts of a payment or a message request.
@@ -61,7 +61,7 @@ of the path's purpose (84 is ECDSA, 86 is Schnorr), and the handler accepts eith
 a built-in decoder must. Which outputs are the person's own, so that change is not shown as a payment, and which network the
 addresses are written for are what only the wallet knows; it installs them with `setBtcDecoderContext({ owns, network })`. With no
 context every output is a payment on mainnet. Up to three payments are listed in full and the rest are totalled. A fee above a
-tenth of what is sent or above 500 sat/vB is called out; an OP_RETURN output is shown as text only when it prints safely, and an
+tenth of what is sent or above 500 sat/vB is called out; an OP_RETURN output and a message are shown as text only when they hold no control character (a note must also be one line), with every character that draws as nothing or as a blank spelled `\u{...}` and counted as its spelling, so padding shows as what it is and a cut says how long the message was; an
 output that burns coins is named as such; replaceability and a locktime are stated. A message request ends "This moves no coins."
 
 **Coin selection looks for an exact fit, then accumulates.** `coin-select.ts` searches for a combination that leaves no change

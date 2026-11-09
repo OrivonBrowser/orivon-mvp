@@ -11,8 +11,9 @@ import { createNonceLedger } from '../nonce-ledger.js'
 import type { NonceLedger } from '../nonce-ledger.js'
 import { PortError } from '../ports.js'
 import type { ThorchainState } from '../thorchain-state.js'
-import { ask, ETH_ADDRESS, PAYEE, rig } from './rig.js'
-import { HOLD_STEP_MARGIN_MS, SHEET_DEADLINE_MS } from '../thorchain-ethereum.js'
+import { ask, ETH_ADDRESS, PAYEE, receiptOf, rig } from './rig.js'
+import { HOLD_STEP_MARGIN_MS } from '../ethereum-holds.js'
+import { SHEET_DEADLINE_MS } from '../thorchain-ethereum.js'
 import { createThorchainExecutor } from '../thorchain.js'
 import { NOW, routerReceipt, takenLog, thorRig } from './thorchain-rig.js'
 
@@ -179,11 +180,60 @@ describe('a USDC deposit to THORChain', () => {
 
   it('waits while the allowance is refused and unknown, and calls the leg failed once the grace has passed', async () => {
     const r = thorRig()
-    const state = await r.executor().start(await r.confirm({ from: USDC, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), r.signal) as ThorchainState
+    const executor = r.executor()
+    const started = await executor.start(await r.confirm({ from: USDC, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), r.signal) as ThorchainState
+    // The deposit's own expiry ends a leg left signed this long first; it is put far off here to reach the allowance's wait.
+    const state: ThorchainState = { ...started, swap: { ...started.swap, deposit: { ...started.swap.deposit as NonNullable<ThorchainState['swap']['deposit']>, expiration: String(Math.floor(NOW / 1000) + 86_400) } } }
     r.eth.world.sendError = new PortError('rejected')
-    expect((await r.executor().advance(state, r.signal)).phase).toBe('signed')
-    const late = { ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 }
-    expect(await r.executor().advance(late, r.signal)).toMatchObject({ phase: 'failed', failure: expect.stringMatching(/allowance/) })
+    // Steps as the runner takes them, each from the state the one before returned: a refusal sends nothing, so waiting on it leaves no stamp and the grace runs from signing.
+    let held: ThorchainState = state
+    for (const at of [5_000, 120_000, REFUSAL_GRACE_MS]) {
+      r.clock.now = NOW + at
+      held = await executor.advance(held, r.signal) as ThorchainState
+      expect(held).toMatchObject({ phase: 'signed' })
+      expect(held.broadcastAt).toBeUndefined()
+    }
+    r.clock.now += 1
+    expect(await executor.advance(held, r.signal)).toMatchObject({ phase: 'failed', failure: expect.stringMatching(/allowance/) })
+  })
+
+  it('never calls the allowance dropped once the deposit has gone out, whatever the node says of the allowance', async () => {
+    const r = thorRig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm({ from: USDC, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), r.signal) as ThorchainState
+    const sent = await executor.advance(state, r.signal) as ThorchainState
+    expect(sent.phase).toBe('broadcast')
+    r.eth.world.known.add(state.txid)
+    r.eth.world.sendError = new PortError('rejected')
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    expect(await executor.advance(sent, r.signal)).toMatchObject({ phase: 'broadcast', txid: state.txid })
+  })
+})
+
+describe('a deposit met by an executor started after it was signed', () => {
+  async function relaunched () {
+    const r = thorRig()
+    const nonces = createNonceLedger(() => r.clock.now)
+    const state = await r.executor(nonces).start(await r.confirm({ from: ETH, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), r.signal) as ThorchainState
+    r.clock.now = NOW + 3 * REFUSAL_GRACE_MS
+    return { r, state, nonces, launched: r.clock.now, executor: r.executor(nonces) }
+  }
+
+  it('waits a grace from the launch, past its expiry, before it ends the deposit as never sent, whatever stamp the file holds', async () => {
+    const { r, state, launched, executor } = await relaunched()
+    expect(await executor.advance(state, r.signal)).toEqual(state)
+    r.clock.now = launched + REFUSAL_GRACE_MS
+    expect(await executor.advance(state, r.signal)).toEqual(state)
+    r.clock.now += 1
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'failed', failure: expect.stringMatching(/expired/) })
+    expect(r.eth.world.sent).toHaveLength(0)
+  })
+
+  it('does not abandon the deposit inside that grace, and does after it', async () => {
+    const { r, state, launched, executor } = await relaunched()
+    expect(await executor.abandon?.(state, r.signal)).toBeUndefined()
+    r.clock.now = launched + REFUSAL_GRACE_MS + 1
+    expect(await executor.abandon?.(state, r.signal)).toMatchObject({ phase: 'failed', failure: expect.stringMatching(/before it was sent/) })
   })
 })
 
@@ -240,12 +290,13 @@ describe('a deposit given up when the site stops accepting the payment', () => {
     const nonces = createNonceLedger(() => r.clock.now)
     const executor = r.executor(nonces)
     const state = await executor.start(await r.confirm(request, BTC_DESTINATION), r.signal) as ThorchainState
-    return { r, executor, state, nonces, late: { ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 } }
+    return { r, executor, state, nonces }
   }
 
   it('is failed with nothing sent when the network knows neither the deposit nor the allowance, and both nonces go back', async () => {
-    const { r, executor, state, nonces, late } = await held()
-    const gone = await executor.abandon?.(late, r.signal)
+    const { r, executor, state, nonces } = await held()
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    const gone = await executor.abandon?.(state, r.signal)
     expect(gone).toMatchObject({ phase: 'failed', txid: state.txid, swap: state.swap })
     expect(gone?.failure).toMatch(/before it was sent/)
     expect(r.eth.world.sent).toHaveLength(0)
@@ -253,23 +304,28 @@ describe('a deposit given up when the site stops accepting the payment', () => {
   })
 
   it('keeps the nonce of an allowance the network already holds, so the next payment does not take it', async () => {
-    const { r, executor, state, nonces, late } = await held()
+    const { r, executor, state, nonces } = await held()
     r.eth.world.known.add(state.swap.approval?.txid ?? '')
-    const gone = await executor.abandon?.(late, r.signal)
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    const gone = await executor.abandon?.(state, r.signal)
     expect(gone?.phase).toBe('failed')
     expect(gone?.failure).toBe(ALLOWANCE_SENT_FAILURE)
+    // The allowance holds the address until a block shows it (`thorchain-allowance-hold.test.ts`); then the next payment takes the nonce after it, not the allowance's own.
+    r.eth.world.count = (state.swap.approval?.nonce ?? 0) + 1
     expect(await nonces.exclusive('1:' + ETH_ADDRESS.toLowerCase(), async (floor) => floor)).toBe(state.nonce)
   })
 
   it('is left as it is when the network holds the deposit, and waits inside the grace and when the network cannot say', async () => {
-    const { r, executor, state, late } = await held()
-    expect(await executor.abandon?.({ ...state, signedAt: NOW - REFUSAL_GRACE_MS }, r.signal)).toBeUndefined()
+    const { r, executor, state } = await held()
+    r.clock.now = NOW + REFUSAL_GRACE_MS
+    expect(await executor.abandon?.(state, r.signal)).toBeUndefined()
+    r.clock.now += 1
     r.eth.port.isKnown = async () => { throw new PortError('unavailable') }
-    expect(await executor.abandon?.(late, r.signal)).toBeUndefined()
+    expect(await executor.abandon?.(state, r.signal)).toBeUndefined()
     r.eth.port.isKnown = async (txid) => txid === state.txid
-    expect(await executor.abandon?.(late, r.signal)).toEqual(late)
+    expect(await executor.abandon?.(state, r.signal)).toEqual(state)
     r.eth.port.isKnown = async (txid) => { if (txid === state.swap.approval?.txid) throw new PortError('unavailable'); return false }
-    expect(await executor.abandon?.(late, r.signal)).toBeUndefined()
+    expect(await executor.abandon?.(state, r.signal)).toBeUndefined()
   })
 })
 
@@ -278,11 +334,30 @@ describe('the nonces of an address', () => {
     const r = thorRig()
     const nonces = createNonceLedger(() => r.clock.now)
     const plain = rig()
-    const direct = createDirectTransferExecutor({ now: () => NOW, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => r.ports, nonces })
+    const direct = createDirectTransferExecutor({ now: () => NOW, monotonic: () => NOW, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => r.ports, nonces })
     const held = await direct.start(await plain.confirm(ask(ETH, 10n ** 17n), PAYEE), r.signal)
     expect(held.nonce).toBe(5)
-    const state = await r.executor(nonces).start(await r.confirm(request(), BTC_DESTINATION), r.signal)
-    expect(state.nonce).toBe(6)
+    const begun = r.executor(nonces).start(await r.confirm(request(), BTC_DESTINATION), r.signal)
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(r.eth.world.signs).toBe(1)
+    r.eth.world.count = 6
+    r.eth.world.receipts.set(held.txid, { receipt: receiptOf(held.txid, 1), verified: true })
+    await direct.advance(held, r.signal)
+    expect((await begun).nonce).toBe(6)
+  })
+
+  it('are never signed below the ledger\'s floor: a deposit signs after a direct transfer in a block when the network still shows the count before it', async () => {
+    const r = thorRig()
+    const nonces = createNonceLedger(() => r.clock.now)
+    const plain = rig()
+    const direct = createDirectTransferExecutor({ now: () => NOW, monotonic: () => NOW, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => r.ports, nonces })
+    const held = await direct.start(await plain.confirm(ask(ETH, 10n ** 17n), PAYEE), r.signal)
+    const begun = r.executor(nonces).start(await r.confirm(request(), BTC_DESTINATION), r.signal)
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    r.eth.world.receipts.set(held.txid, { receipt: receiptOf(held.txid, 1), verified: true })
+    await direct.advance(held, r.signal)
+    expect(r.eth.world.count).toBe(held.nonce)
+    expect((await begun).nonce).toBe((held.nonce ?? 0) + 1)
   })
 
   it('go back to the ledger when the allowance is dropped, so the next leg reuses the first', async () => {
@@ -290,7 +365,11 @@ describe('the nonces of an address', () => {
     const executor = r.executor()
     const state = await executor.start(await r.confirm({ from: USDC, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), r.signal) as ThorchainState
     r.eth.world.sendError = new PortError('rejected')
-    const gone = await executor.advance({ ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 }, r.signal)
+    r.clock.now = NOW + 5_000
+    const waiting = await executor.advance(state, r.signal)
+    expect(waiting.phase).toBe('signed')
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    const gone = await executor.advance(waiting, r.signal)
     expect(gone.phase).toBe('failed')
     r.eth.world.sendError = null
     const next = await executor.start(await r.confirm({ from: USDC, to: BITCOIN_ASSET, amount: SATS }, BTC_DESTINATION), r.signal) as ThorchainState
@@ -314,7 +393,7 @@ describe('the hold of a deposit that a step could not settle', () => {
     const r = thorRig()
     const nonces = createNonceLedger(() => r.clock.now)
     const broken = { ports: false }
-    const executor = createThorchainExecutor({ now: () => r.clock.now, receiptsProvable: () => true, portsFor: () => { if (broken.ports) throw new Error('the ports are gone'); return r.ports }, nonces })
+    const executor = createThorchainExecutor({ now: () => r.clock.now, monotonic: () => r.clock.now - r.clock.skew, receiptsProvable: () => true, portsFor: () => { if (broken.ports) throw new Error('the ports are gone'); return r.ports }, nonces })
     const state = await executor.start(await r.confirm(request(), BTC_DESTINATION), r.signal) as ThorchainState
     return { r, nonces, executor, state, broken }
   }

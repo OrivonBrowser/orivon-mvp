@@ -6,6 +6,7 @@ import { INTEGRATION_TYPES } from '../contracts/index.js'
 import type { IntegrationType } from '../contracts/index.js'
 import { CID_PATTERN } from '../broker/policy/pin.js'
 import { parseStandardCode, satisfiesCode } from '../broker/policy/standard-code.js'
+import { HIDDEN_CHARACTERS, LINE_BREAKS } from '../standards/decoders/hidden-characters.js'
 
 export const CATALOGUE_FORMAT = 'orivon-catalogue/1'
 export const MAX_FEED_ENTRIES = 2000
@@ -20,7 +21,10 @@ const CIDV0 = /^Qm[1-9A-HJ-NP-Za-km-z]{44}$/
 const ETH_NAME = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){1,8}eth$/
 const RECORD_TYPE = /^[a-z][a-z0-9-]{0,31}$/
 const NAMESPACE = /^\.[a-z0-9][a-z0-9-]{0,62}$/
-const UNSHOWABLE = /[\p{C}\p{Zl}\p{Zp}]/gu
+/** A surrogate with no partner: no font draws it, and it is not text. */
+const LONE_SURROGATE = /\p{Cs}/gu
+/** A run of white space that is not itself a hidden character: `\s` also names U+FEFF and the vertical tab, which draw as nothing and stay as written. */
+const BLANK_RUN = new RegExp(String.raw`(?:(?![${HIDDEN_CHARACTERS}])\s)+`, 'gu')
 
 /** What an entry offers, each list bounded and holding only values of its own kind. */
 export interface CatalogueProvides {
@@ -77,12 +81,16 @@ export function addableUrl (address: string): string | undefined {
   return ETH_NAME.test(address) ? `https://${address}/` : undefined
 }
 
-/** Printable text of one line within `max`, else null: a feed's words are shown to the person and are never trusted to fit. */
+/**
+ * One line of a feed's words within `max` characters, else null: they are shown to the person, who reads a name to decide whether to add it, and
+ * are never trusted to fit. A line break or a tab reads as a space and runs of white space shrink to one; the cap counts code points. The text is
+ * kept as the feed wrote it, so a stored feed reads back unchanged: whoever draws it spells the characters that draw as nothing or as a blank.
+ */
 function cleanText (value: unknown, max: number, required: boolean): string | null {
   if (typeof value !== 'string') return required ? null : ''
-  const text = value.replace(UNSHOWABLE, ' ').replace(/\s+/g, ' ').trim()
-  if (text.length > max || (required && text === '')) return null
-  return text
+  const written = value.replace(LINE_BREAKS, ' ').replace(LONE_SURROGATE, ' ').replace(BLANK_RUN, ' ').replace(/^ | $/gu, '')
+  if ([...written].length > max || (required && written === '')) return null
+  return written
 }
 
 /** The canonical address of an entry, or null when it is neither a CID nor a `.eth` name. */

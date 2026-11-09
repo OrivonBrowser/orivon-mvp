@@ -17,7 +17,7 @@ the subsystem that starts them:
 | `standards-subsystem.ts` | creates the service at start-up and publishes it; critical |
 | `builtin-providers/` | the providers the browser ships: the Web3 Score provider (the page-score lookup), Helios, the Ethereum light client (the reads, and one send of a signed transaction), the ENS resolver for `NAMES_0_1`, the IPFS node and the Swarm node, each over the verifier host's requests, the core providers of `CRYPTO_ACCESS_0_1` and of the `fetch` group of `DATA_GATHERING_0_1` (a page's fetch of a record by its address, over the host's walk of the person's rows), and the curated connection level of what is shipped |
 | `install-standards.ts` | adds those providers to the service (the crypto-access one and the data-fetch one as core providers, the first listing the cryptocurrencies whose rows are on), binds the three nodes and the ENS resolver to their rows, puts the registry in charge of the order, rates them, gives the connection levels their source for installed providers (the pinned content in the person's install record, the ratings from the mixed score client), and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`, so trust and use share one path |
-| `builtin-decoders.ts` | the decoders compiled into the browser, registered by id; `decodeFacts` answers the facts of a payload under a module's decoder, and `unavailable` for a WebAssembly one |
+| `builtin-decoders.ts` | the decoders compiled into the browser, registered by id; `decodeFacts` answers the facts of a payload under a module's decoder, and `unavailable` for a WebAssembly one; a line that is empty, too long or holds a character that draws as nothing or as a blank is `invalid`, because a decoder spells those out |
 | `decoder-runner.ts` | runs a module's decoder: a built-in one here, a WebAssembly one through the decoder host after its hash and limits are checked; also runs a module's decoder vectors |
 | `decoder-host/` | the utility process that runs WebAssembly decoders, and its supervisor ([README](decoder-host/README.md)) |
 
@@ -138,3 +138,8 @@ consent facts see the same order, so an installed integration that uses a code o
 router tells whoever `StandardsService.observe` was given which provider answered in the standard's shape and which missed its deadline,
 and counts a miss only when the call had at least a second and ended at its deadline, whether the router's timer or the provider's own won.
 
+**The sink of a load's lines is kept by the router, not on the `CallContext`.** [`standard-router.ts`](standard-router.ts) keeps it in a
+`WeakMap` keyed by the context of a call that the browser itself starts for a load (`callInternal` with no parent), and hands it to a
+provider as `ServedParties.progress`. A call that another call makes (`nested()` builds its context from scratch) has no entry, so an
+integration asked on behalf of another integration, or by a page's own `orivon.use`, is never given a way to write to the screen. The
+context is the shape every provider sees, and a field there would be a field of the contract.

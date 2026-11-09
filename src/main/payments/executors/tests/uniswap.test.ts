@@ -17,7 +17,7 @@ import { createDirectTransferExecutor } from '../direct-transfer.js'
 import { createNonceLedger } from '../nonce-ledger.js'
 import { PortError } from '../ports.js'
 import { MIN_LEFT_MS } from '../uniswap.js'
-import { ask as askDirect, ETH_ADDRESS, NOW, PAYEE, PAYER, receiptOf, rig } from './rig.js'
+import { ask as askDirect, ETH_ADDRESS, NOW, PAYEE, PAYER, receiptOf, rig, waitsForAddress } from './rig.js'
 import type { SwapRig } from './uniswap-rig.js'
 import { DAI, DAI_PRICE, ETH_PRICE, ROUTER, swapRig, USDC, WETH } from './uniswap-rig.js'
 import { single } from '../../../../payments/facilitators/tests/uniswap-node.js'
@@ -127,12 +127,16 @@ describe('a swap of Ether for a token', () => {
     const stored = JSON.parse(JSON.stringify(before)) as LegState
     const restarted = r.executor()
     restarted.adopt(stored)
-    const next = await restarted.start(await r.confirm(ask('ETH', 'USDC', USD_1500), PAYEE), r.signal)
-    expect(next.nonce).toBe(6)
+    // The address is held again for the leg, so a payment of the new launch waits for it and signs the nonce after it.
+    expect(await waitsForAddress(async (signal) => await restarted.start(await r.confirm(ask('ETH', 'USDC', USD_1500), PAYEE), signal), () => r.eth.world.signs)).toBe(true)
     r.world.mine = false
     const after = await restarted.advance(stored, r.signal)
     expect(after.phase).toBe('broadcast')
     expect(after.signedHex).toBe(stored.signedHex)
+    r.eth.world.count = 6
+    r.eth.world.receipts.set(stored.txid, { receipt: receiptOf(stored.txid, 1, { token: USDC, to: PAYEE, amount: USD_1500 }), verified: true })
+    expect((await restarted.advance(after, r.signal)).phase).toBe('done')
+    expect((await restarted.start(await r.confirm(ask('ETH', 'USDC', USD_1500), PAYEE), r.signal)).nonce).toBe(6)
     expect(r.eth.world.signs).toBe(2)
   })
 })
@@ -377,6 +381,22 @@ describe('a payment that ends before its router call is signed', () => {
     expect(asked.map((transaction) => transaction.nonce).slice(0, 2)).toEqual([5, 5])
   })
 
+  it('keeps the address and the nonce of an allowance whose send timed out or was cut off by a quit, since the network may still take it', async () => {
+    const r = swapRig()
+    r.eth.world.token = DAI_CAP
+    const asked = watchSigning(r)
+    const executor = r.executor()
+    const leg = await r.confirm(ask('DAI', 'USDC', USD_1500), PAYEE)
+    r.eth.world.sendError = new PortError('unknown')
+    expect((await refusal(executor.start(leg, r.signal))).kind).toBe('unavailable')
+    r.eth.world.sendError = null
+    r.world.now = NOW
+    expect(await waitsForAddress(async (signal) => await executor.start(leg, signal), () => r.eth.world.signs)).toBe(true)
+    r.eth.world.count = 6
+    await executor.start(leg, r.signal)
+    expect(asked.map((transaction) => transaction.nonce).slice(0, 2)).toEqual([5, 6])
+  })
+
   it('holds nothing and keeps the nonce free when the quote ends while the person is signing', async () => {
     const r = swapRig()
     const executor = r.executor()
@@ -411,9 +431,12 @@ describe('a payment that ends before its router call is signed', () => {
     const swap = swapRig()
     const direct = rig()
     const nonces = createNonceLedger()
+    // Each payment is in a block as soon as it is signed, so none waits for another's hold: what is tested is that two never take one nonce.
+    const hold = nonces.hold
+    nonces.hold = (key, nonce, until) => { hold(key, nonce, until); nonces.unhold(key, nonce) }
     const noBitcoin = direct.btc.port
     const transfer = createDirectTransferExecutor({
-      now: () => NOW, testNetworks: () => false, receiptsProvable: () => true, nonces,
+      now: () => NOW, monotonic: () => NOW, testNetworks: () => false, receiptsProvable: () => true, nonces,
       portsFor: () => ({ eth: direct.eth.port, btc: noBitcoin, sign: { ...direct.eth.sign, ...direct.btc.sign } })
     })
     const [swapState, transferState] = await Promise.all([
@@ -429,12 +452,13 @@ describe('a swap given up when the site stops accepting the payment', () => {
     const r = swapRig()
     const executor = r.executor()
     const state = await executor.start(await r.confirm(ask('ETH', 'USDC', USD_1500), PAYEE), r.signal)
-    return { r, executor, state, late: { ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 } }
+    return { r, executor, state }
   }
 
   it('is failed with nothing sent when the network does not know the router call, and its nonce goes back', async () => {
-    const { r, executor, state, late } = await held()
-    const gone = await executor.abandon?.(late, r.signal)
+    const { r, executor, state } = await held()
+    r.world.now = NOW + REFUSAL_GRACE_MS + 1
+    const gone = await executor.abandon?.(state, r.signal)
     expect(gone).toMatchObject({ phase: 'failed', txid: state.txid })
     expect(gone?.failure).toMatch(/before it was sent/)
     expect(r.eth.world.sent).toHaveLength(0)
@@ -442,12 +466,14 @@ describe('a swap given up when the site stops accepting the payment', () => {
   })
 
   it('is left as it is when the network holds the call, waits inside the grace and when the network cannot say, and refuses a leg that is not its own', async () => {
-    const { r, executor, state, late } = await held()
-    expect(await executor.abandon?.({ ...state, signedAt: NOW - REFUSAL_GRACE_MS }, r.signal)).toBeUndefined()
+    const { r, executor, state } = await held()
+    r.world.now = NOW + REFUSAL_GRACE_MS
+    expect(await executor.abandon?.(state, r.signal)).toBeUndefined()
+    r.world.now += 1
     r.eth.port.isKnown = async () => { throw new PortError('unavailable') }
-    expect(await executor.abandon?.(late, r.signal)).toBeUndefined()
+    expect(await executor.abandon?.(state, r.signal)).toBeUndefined()
     r.eth.port.isKnown = async (txid) => txid === state.txid
-    expect(await executor.abandon?.(late, r.signal)).toEqual(late)
-    await expect(executor.abandon?.({ ...late, executor: 'thorchain' }, r.signal)).rejects.toBeInstanceOf(LegError)
+    expect(await executor.abandon?.(state, r.signal)).toEqual(state)
+    await expect(executor.abandon?.({ ...state, executor: 'thorchain' }, r.signal)).rejects.toBeInstanceOf(LegError)
   })
 })

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FAILED_MS } from '../balances.js'
+import { DISMISS_ARM_MS, DISMISS_GAP_MS } from '../dismiss-arm.js'
 import { WALLET_POPOVER_CHANGED_CHANNEL, WALLET_POPOVER_COMMAND_CHANNEL } from '../../channels.js'
 import { registerWalletPopoverIpc } from '../wallet-popover-ipc.js'
 import type { WalletPopoverActions, WalletPopoverCommand } from '../wallet-popover-ipc.js'
@@ -28,7 +29,7 @@ function builtFor (network: 'mainnet' | 'sepolia' = 'mainnet', testnets = false)
   }
 }
 
-function setup (options: { testnets?: boolean, build?: (selection: Selection, reads?: boolean) => Promise<Built> } = {}) {
+function setup (options: { testnets?: boolean, build?: (selection: Selection, reads?: boolean) => Promise<Built>, now?: () => number } = {}) {
   const frame = { url: URL_OF_PANEL }
   let handler: ((event: unknown, command: WalletPopoverCommand) => Promise<unknown>) | undefined
   const sent: Array<{ channel: string, payload: unknown }> = []
@@ -46,9 +47,12 @@ function setup (options: { testnets?: boolean, build?: (selection: Selection, re
   let paymentsChanged: () => void = () => {}
   const askAgain = vi.fn((_id: string) => true)
   const dismiss = vi.fn((_id: string) => true)
+  const letGo = vi.fn((_id: string) => true)
+  const setAside = vi.fn((_id: string) => true)
+  let at = 1_000
   const actions: WalletPopoverActions = {
     summary: { build, addressOf },
-    payments: { view: () => payments, askAgain, dismiss, onChange: (listener) => { paymentsChanged = listener; return () => {} } },
+    payments: { view: () => payments, askAgain, dismiss, letGo, setAside, onChange: (listener) => { paymentsChanged = listener; return () => {} } },
     onBalances: (listener) => { balances = listener; return stopped },
     copy: vi.fn(),
     openPage: vi.fn(),
@@ -56,15 +60,15 @@ function setup (options: { testnets?: boolean, build?: (selection: Selection, re
     close: vi.fn()
   }
   const height = vi.fn()
-  const unregister = registerWalletPopoverIpc(panel as never, URL_OF_PANEL, actions, height)
+  const unregister = registerWalletPopoverIpc(panel as never, URL_OF_PANEL, actions, height, options.now ?? (() => at))
   const ask = async (command: unknown, from: unknown = frame): Promise<unknown> => await (handler as NonNullable<typeof handler>)({ senderFrame: from }, command as WalletPopoverCommand)
   const setPayments = (next: PaymentsView): void => { payments = next; paymentsChanged() }
-  return { ask, frame, build, addressOf, actions, sent, height, unregister, stopped, askAgain, dismiss, setPayments, balancesLanded: () => { balances() } }
+  return { ask, frame, build, addressOf, actions, sent, height, unregister, stopped, askAgain, dismiss, letGo, setAside, setPayments, wait: (ms: number) => { at += ms }, balancesLanded: () => { balances() } }
 }
 
 const later = async (): Promise<void> => await new Promise((resolve) => setImmediate(resolve))
 
-const COMMANDS = [{ type: 'summary' }, { type: 'copyAddress', account: refOf(MAIN), chain: 'ethereum' }, { type: 'openWallet', to: 'wallet' }, { type: 'openSettings' }, { type: 'switchAccount', account: refOf(MAIN) }, { type: 'setNetwork', network: 'mainnet' }, { type: 'payments' }, { type: 'back' }, { type: 'askAgain', payment: 'p1' }, { type: 'dismiss', payment: 'p1' }, { type: 'close' }]
+const COMMANDS = [{ type: 'summary' }, { type: 'copyAddress', account: refOf(MAIN), chain: 'ethereum' }, { type: 'openWallet', to: 'wallet' }, { type: 'openSettings' }, { type: 'switchAccount', account: refOf(MAIN) }, { type: 'setNetwork', network: 'mainnet' }, { type: 'payments' }, { type: 'back' }, { type: 'askAgain', payment: 'p1' }, { type: 'dismiss', payment: 'p1' }, { type: 'setAside', payment: 'p1' }, { type: 'armDismiss', payment: 'p1' }, { type: 'letGo', payment: 'p1' }, { type: 'close' }]
 
 async function refusedEverything (ctx: ReturnType<typeof setup>, from: unknown): Promise<void> {
   for (const command of COMMANDS) expect(await ctx.ask(command, from), command.type).toBeUndefined()
@@ -361,5 +365,210 @@ describe('the payments in progress', () => {
     await ctx.ask({ type: 'askAgain', payment: 7 })
     expect(ctx.dismiss).not.toHaveBeenCalled()
     expect(ctx.askAgain).toHaveBeenCalledTimes(1)
+  })
+
+  it('honours Let go only for a payment the page offered it for', async () => {
+    const ctx = setup()
+    ctx.setPayments({ items: [ITEM, { ...ITEM, id: 'p3', actions: ['dismiss', 'let-go'] }], active: 1 })
+    await ctx.ask({ type: 'letGo', payment: 'p1' })
+    await ctx.ask({ type: 'letGo', payment: 'p2' })
+    await ctx.ask({ type: 'letGo', payment: 7 })
+    expect(ctx.letGo).not.toHaveBeenCalled()
+    await ctx.ask({ type: 'letGo', payment: 'p3' })
+    expect(ctx.letGo).toHaveBeenCalledWith('p3')
+    expect(ctx.letGo).toHaveBeenCalledTimes(1)
+  })
+
+  describe('the button that sets a file aside', () => {
+    const FILE: PaymentsView = { items: [{ id: 'swaps-file', title: 'Lightning swaps', status: 'stopped', legs: [], now: 'x', ifItStops: 'y', actions: ['set-aside'] }], active: 0 }
+
+    it('does nothing on one press, and marks the row armed for the second', async () => {
+      const ctx = setup()
+      ctx.setPayments(FILE)
+      const view = await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+      expect(ctx.setAside).not.toHaveBeenCalled()
+      expect(view).toMatchObject({ state: 'payments', payments: { items: [{ id: 'swaps-file', armed: true }] } })
+    })
+
+    it('does it on a second press after the guard, and only once', async () => {
+      const ctx = setup()
+      ctx.setPayments(FILE)
+      await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+      ctx.wait(600)
+      await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+      expect(ctx.setAside).toHaveBeenCalledTimes(1)
+      expect(ctx.setAside).toHaveBeenCalledWith('swaps-file')
+      await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+      expect(ctx.setAside).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not count a second press that comes at once, as a double click does, nor one that comes too late', async () => {
+      const ctx = setup()
+      ctx.setPayments(FILE)
+      await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+      ctx.wait(100)
+      await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+      expect(ctx.setAside).not.toHaveBeenCalled()
+      ctx.wait(20_000)
+      expect(await ctx.ask({ type: 'setAside', payment: 'swaps-file' })).toMatchObject({ payments: { items: [{ armed: true }] } })
+      expect(ctx.setAside).not.toHaveBeenCalled()
+    })
+
+    it('is armed no longer once the person leaves the payments page or closes the popover, so a press on coming back starts again', async () => {
+      for (const leave of [{ type: 'back' }, { type: 'close' }] as const) {
+        const ctx = setup()
+        ctx.setPayments(FILE)
+        await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+        ctx.wait(600)
+        await ctx.ask(leave)
+        await ctx.ask({ type: 'payments' })
+        expect(await ctx.ask({ type: 'setAside', payment: 'swaps-file' })).toMatchObject({ payments: { items: [{ armed: true }] } })
+        expect(ctx.setAside).not.toHaveBeenCalled()
+      }
+    })
+
+    it.each([
+      [{ type: 'askAgain', payment: 'swaps-file' }],
+      [{ type: 'dismiss', payment: 'swaps-file' }],
+      [{ type: 'armDismiss', payment: 'swaps-file' }],
+      [{ type: 'switchAccount', account: refOf(MAIN) }],
+      [{ type: 'setNetwork', network: 'mainnet' }],
+      [{ type: 'copyAddress', account: refOf(MAIN), chain: 'ethereum' }]
+    ])('is armed no longer once the person does anything else (%j), so the next press starts again', async (other) => {
+      const ctx = setup()
+      ctx.setPayments(FILE)
+      await ctx.ask({ type: 'summary' })
+      await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+      ctx.wait(600)
+      await ctx.ask(other)
+      expect(await ctx.ask({ type: 'setAside', payment: 'swaps-file' })).toMatchObject({ payments: { items: [{ armed: true }] } })
+      expect(ctx.setAside).not.toHaveBeenCalled()
+    })
+
+    it('stays armed through the popover reporting its height, which the page does after every draw', async () => {
+      const ctx = setup()
+      ctx.setPayments(FILE)
+      await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+      await ctx.ask({ type: 'contentHeight', height: 300 })
+      ctx.wait(600)
+      await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+      expect(ctx.setAside).toHaveBeenCalledTimes(1)
+    })
+
+    it('is drawn again as not armed when its window lapses, so the label does not keep asking for a press that no longer counts', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        let at = 5_000_000
+        const ctx = setup({ now: () => at })
+        ctx.setPayments(FILE)
+        await ctx.ask({ type: 'payments' })
+        await ctx.ask({ type: 'setAside', payment: 'swaps-file' })
+        const before = ctx.sent.length
+        at += 9_000
+        vi.advanceTimersByTime(9_000)
+        expect(ctx.sent.length).toBe(before)
+        at += 1_100
+        vi.advanceTimersByTime(1_100)
+        const drawn = ctx.sent.slice(before).map((each) => each.payload as { state: string, payments?: PaymentsView })
+        expect(drawn.length).toBeGreaterThan(0)
+        expect(drawn.at(-1)).toMatchObject({ state: 'payments', payments: { items: [{ id: 'swaps-file' }] } })
+        expect(drawn.at(-1)?.payments?.items[0]?.armed).toBeUndefined()
+        const settled = ctx.sent.length
+        vi.advanceTimersByTime(60_000)
+        expect(ctx.sent.length).toBe(settled)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('is honoured only for a row the page offered it for, and a press on another row starts again', async () => {
+      const ctx = setup()
+      ctx.setPayments(WITH_ITEM)
+      await ctx.ask({ type: 'setAside', payment: 'p1' })
+      ctx.wait(600)
+      await ctx.ask({ type: 'setAside', payment: 'p1' })
+      await ctx.ask({ type: 'setAside', payment: 7 })
+      expect(ctx.setAside).not.toHaveBeenCalled()
+    })
+  })
+})
+
+const RISK = 'If it still arrives, you will have paid twice.'
+const SENT: PaymentItemView = { id: 'p1', title: '25.00 USD to shop.eth', status: 'active', legs: [{ icon: 'sending', text: 'Send BTC' }], now: 'Now: sent', ifItStops: 'If it stops: nothing', actions: ['dismiss'], dismissRisk: RISK }
+
+/** The popover over a clock of the test's own: the two presses of a Dismiss that carries a risk are decided from it. */
+function riskySetup (items: readonly PaymentItemView[] = [SENT]) {
+  let at = 5_000_000
+  const ctx = setup({ now: () => at })
+  ctx.setPayments({ items, active: items.length })
+  return { ...ctx, advance: (ms: number): void => { at += ms; vi.advanceTimersByTime(ms) } }
+}
+
+const armedIn = (view: unknown): Array<boolean | undefined> => ((view as { payments: PaymentsView }).payments.items).map((item) => item.dismissArmed)
+
+describe('the two presses of a Dismiss that carries a risk, decided in main', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('does not dismiss on a press that no arm came before', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const ctx = riskySetup()
+    expect(armedIn(await ctx.ask({ type: 'dismiss', payment: 'p1' }))).toEqual([undefined])
+    expect(ctx.dismiss).not.toHaveBeenCalled()
+  })
+
+  it('refuses a double-click, and honours the second press once the gap has passed since the first', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const ctx = riskySetup()
+    expect(armedIn(await ctx.ask({ type: 'armDismiss', payment: 'p1' }))).toEqual([true])
+    ctx.advance(30)
+    expect(armedIn(await ctx.ask({ type: 'dismiss', payment: 'p1' }))).toEqual([true])
+    expect(ctx.dismiss).not.toHaveBeenCalled()
+    ctx.advance(DISMISS_GAP_MS)
+    await ctx.ask({ type: 'dismiss', payment: 'p1' })
+    expect(ctx.dismiss).toHaveBeenCalledExactlyOnceWith('p1')
+  })
+
+  it('refuses a press after the arm timed out, and draws the page again without the arm when it does', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const ctx = riskySetup()
+    await ctx.ask({ type: 'payments' })
+    expect(armedIn(await ctx.ask({ type: 'armDismiss', payment: 'p1' }))).toEqual([true])
+    const before = ctx.sent.length
+    ctx.advance(DISMISS_ARM_MS - 10)
+    expect(ctx.sent).toHaveLength(before)
+    ctx.advance(20)
+    expect(armedIn(ctx.sent.at(-1)?.payload)).toEqual([undefined])
+    await ctx.ask({ type: 'dismiss', payment: 'p1' })
+    expect(ctx.dismiss).not.toHaveBeenCalled()
+  })
+
+  it('disarms an item that changed, and one that left the panel and came back', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const ctx = riskySetup()
+    await ctx.ask({ type: 'armDismiss', payment: 'p1' })
+    ctx.setPayments({ items: [{ ...SENT, now: 'Now: a node shows it' }], active: 1 })
+    ctx.advance(DISMISS_GAP_MS)
+    await ctx.ask({ type: 'dismiss', payment: 'p1' })
+    expect(ctx.dismiss).not.toHaveBeenCalled()
+    await ctx.ask({ type: 'armDismiss', payment: 'p1' })
+    ctx.setPayments({ items: [], active: 0 })
+    ctx.setPayments({ items: [{ ...SENT, now: 'Now: a node shows it' }], active: 1 })
+    ctx.advance(DISMISS_GAP_MS)
+    await ctx.ask({ type: 'dismiss', payment: 'p1' })
+    expect(ctx.dismiss).not.toHaveBeenCalled()
+  })
+
+  it('arms only an item that offers Dismiss with a risk, and dismisses one that carries none at once', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { dismissRisk: _risk, ...rest } = SENT
+    const plain: PaymentItemView = { ...rest, id: 'p2' }
+    const waiting: PaymentItemView = { ...SENT, id: 'p3', actions: ['ask-again'] }
+    const ctx = riskySetup([SENT, plain, waiting])
+    expect(armedIn(await ctx.ask({ type: 'armDismiss', payment: 'p2' }))).toEqual([undefined, undefined, undefined])
+    expect(armedIn(await ctx.ask({ type: 'armDismiss', payment: 'p3' }))).toEqual([undefined, undefined, undefined])
+    expect(armedIn(await ctx.ask({ type: 'armDismiss', payment: 'nothing' }))).toEqual([undefined, undefined, undefined])
+    expect(armedIn(await ctx.ask({ type: 'armDismiss', payment: 7 }))).toEqual([undefined, undefined, undefined])
+    await ctx.ask({ type: 'dismiss', payment: 'p2' })
+    expect(ctx.dismiss).toHaveBeenCalledExactlyOnceWith('p2')
   })
 })

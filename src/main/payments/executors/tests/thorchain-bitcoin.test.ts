@@ -5,11 +5,13 @@ import { limitOf } from '../../../../payments/facilitators/thorchain-memo.js'
 import { BTC_VAULT, ETH_DESTINATION, vault } from '../../../../payments/facilitators/tests/thorchain-support.js'
 import { decodeAddress } from '../../../../wallet/btc/btc-address.js'
 import { readSignedBitcoinTransaction } from '../../../../wallet/btc/btc-signed.js'
-import { confirmedLeg, LegError, REFUSAL_GRACE_MS } from '../executor.js'
+import { MEMPOOL_GIVE_UP_MS } from '../bitcoin-transfer.js'
+import { confirmedLeg, LegError, MAY_ARRIVE_FAILURE, REFUSAL_GRACE_MS, SPEND_READ_STEP_MS, SUPERSEDED_CONFIRMATIONS, SUPERSEDED_FAILURE, UnresolvedSendError } from '../executor.js'
 import { dataOutputText } from '../thorchain-bitcoin.js'
 import type { ThorchainState } from '../thorchain-state.js'
 import { PortError } from '../ports.js'
-import { BTC_ADDRESS } from './rig.js'
+import { UNREADABLE_REFUSAL } from '../unresolved-sends.js'
+import { BTC_ADDRESS, fundedCoin, spenderOf } from './rig.js'
 import { NOW, thorRig } from './thorchain-rig.js'
 
 const ETH = ethereumAsset('mainnet', 'ETH')
@@ -157,6 +159,13 @@ describe('a Bitcoin deposit to THORChain', () => {
     expect((await refusal(t.executor().start(second, t.signal))).reason).toMatch(/not the payment/)
   })
 
+  it('refuses a signed deposit that spends other coins than the ones it was judged on', async () => {
+    const r = thorRig()
+    const leg = await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION)
+    r.btc.world.signInputs = () => [`${fundedCoin(2).txid}:0`]
+    expect((await refusal(r.executor().start(leg, r.signal))).reason).toMatch(/not the payment/)
+  })
+
   it('sends the held bytes again after a restart and never signs twice', async () => {
     const r = thorRig()
     const leg = await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION)
@@ -221,30 +230,202 @@ describe('a Bitcoin deposit held before it is sent', () => {
   })
 })
 
+describe('a Bitcoin deposit whose sends the node refuses or leaves unanswered', () => {
+  async function held () {
+    const r = thorRig()
+    const executor = r.executor()
+    const state = await executor.start(await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION), r.signal) as ThorchainState
+    return { r, executor, state }
+  }
+
+  it('is stamped by the first send the node refused and then waited on, however often a refused send is tried after it, since the bytes may have left', async () => {
+    const { r, executor, state } = await held()
+    r.btc.world.sendError = new PortError('rejected')
+    r.clock.now = NOW + 200_000
+    const stamped = await executor.advance(state, r.signal)
+    expect(stamped).toMatchObject({ phase: 'signed', broadcastAt: NOW + 200_000, swap: state.swap })
+    for (const at of [400_000, 590_000, REFUSAL_GRACE_MS + 200_001]) {
+      r.clock.now = NOW + at
+      expect(await executor.advance(stamped, r.signal)).toEqual(stamped)
+    }
+    expect(r.btc.world.sent).toHaveLength(0)
+  })
+
+  it('is stamped by a send that timed out, and is not ended as unsent after the grace while its coin is unspent', async () => {
+    const { r, executor, state } = await held()
+    r.btc.world.sendError = new PortError('unknown')
+    r.clock.now = NOW + 400_000
+    const tried = await executor.advance(state, r.signal)
+    expect(tried).toMatchObject({ phase: 'signed', broadcastAt: NOW + 400_000 })
+    r.btc.world.sendError = new PortError('rejected')
+    r.clock.now = NOW + 400_000 + REFUSAL_GRACE_MS
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
+    r.clock.now += 1
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
+  })
+
+  it('is ended, once a grace after its send has passed, only when a block holds another transaction that spends its coin', async () => {
+    const { r, executor, state } = await held()
+    r.btc.world.sendError = new PortError('unknown')
+    const tried = await executor.advance(state, r.signal)
+    r.btc.world.sendError = new PortError('rejected')
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    r.btc.world.outspends.set(`${fundedCoin(1).txid}:0`, { spent: true, txid: spenderOf(r.btc.world, fundedCoin(1)).txid, confirmations: SUPERSEDED_CONFIRMATIONS - 1 })
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
+    r.clock.now += SPEND_READ_STEP_MS
+    r.btc.world.outspends.set(`${fundedCoin(1).txid}:0`, { spent: true, txid: spenderOf(r.btc.world, fundedCoin(1)).txid, confirmations: SUPERSEDED_CONFIRMATIONS })
+    expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'failed', failure: SUPERSEDED_FAILURE, swap: state.swap })
+  })
+
+  it('is given up after the three days with words that say it may still arrive', async () => {
+    const { r, executor, state } = await held()
+    r.btc.world.sendError = new PortError('unknown')
+    const tried = await executor.advance(state, r.signal)
+    r.btc.world.sendError = new PortError('rejected')
+    r.clock.now = NOW + MEMPOOL_GIVE_UP_MS + 1
+    expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'failed', failure: MAY_ARRIVE_FAILURE, swap: state.swap })
+  })
+
+  it('is neither sent again nor ended as unsent when the vault it was sent to is no longer named, once it was tried', async () => {
+    const { r, executor, state } = await held()
+    r.btc.world.sendError = new PortError('unknown')
+    const tried = await executor.advance(state, r.signal)
+    r.node.vaults = [vault('BTC', { address: 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq' }), vault('ETH')]
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    expect(await executor.advance(tried, r.signal)).toEqual(tried)
+    expect(r.btc.world.sent).toHaveLength(0)
+    r.clock.now += SPEND_READ_STEP_MS
+    r.btc.world.outspends.set(`${fundedCoin(1).txid}:0`, { spent: true, txid: spenderOf(r.btc.world, fundedCoin(1)).txid, confirmations: SUPERSEDED_CONFIRMATIONS })
+    expect(await executor.advance(tried, r.signal)).toMatchObject({ phase: 'failed', failure: SUPERSEDED_FAILURE })
+  })
+})
+
 describe('a Bitcoin deposit given up when the site stops accepting the payment', () => {
   async function held () {
     const r = thorRig()
     const executor = r.executor()
     const state = await executor.start(await r.confirm({ from: BITCOIN_ASSET, to: ETH, amount: WEI }, ETH_DESTINATION), r.signal) as ThorchainState
-    return { r, executor, state, late: { ...state, signedAt: NOW - REFUSAL_GRACE_MS - 1 } }
+    return { r, executor, state }
   }
 
   it('is failed, with its swap kept and nothing sent, when the network does not know the bytes', async () => {
-    const { r, executor, late } = await held()
-    const gone = await executor.abandon?.(late, r.signal)
-    expect(gone).toMatchObject({ phase: 'failed', txid: late.txid, swap: late.swap })
+    const { r, executor, state } = await held()
+    r.clock.now = NOW + REFUSAL_GRACE_MS + 1
+    const gone = await executor.abandon?.(state, r.signal)
+    expect(gone).toMatchObject({ phase: 'failed', txid: state.txid, swap: state.swap })
     expect(gone?.failure).toMatch(/before it was sent/)
     expect(r.btc.world.sent).toHaveLength(0)
   })
 
   it('is left as it is when the network holds the bytes, waits inside the grace and when the node cannot say, and refuses a leg that is not its own', async () => {
-    const { r, executor, state, late } = await held()
-    expect(await executor.abandon?.({ ...state, signedAt: NOW - REFUSAL_GRACE_MS }, r.signal)).toBeUndefined()
+    const { r, executor, state } = await held()
+    r.clock.now = NOW + REFUSAL_GRACE_MS
+    expect(await executor.abandon?.(state, r.signal)).toBeUndefined()
+    r.clock.now += 1
     r.btc.port.confirmations = async () => { throw new PortError('unavailable') }
-    expect(await executor.abandon?.(late, r.signal)).toBeUndefined()
+    expect(await executor.abandon?.(state, r.signal)).toBeUndefined()
     r.btc.port.confirmations = async (txid) => r.btc.world.confirmations.get(txid) ?? null
     r.btc.world.confirmations.set(state.txid, 0)
-    expect(await executor.abandon?.(late, r.signal)).toEqual(late)
-    await expect(executor.abandon?.({ ...late, executor: 'uniswap' }, r.signal)).rejects.toBeInstanceOf(LegError)
+    expect(await executor.abandon?.(state, r.signal)).toEqual(state)
+    await expect(executor.abandon?.({ ...state, executor: 'uniswap' }, r.signal)).rejects.toBeInstanceOf(LegError)
+  })
+})
+
+describe('a Bitcoin deposit that the network has not shown, among the sends of this launch', () => {
+  const REQUEST = { from: BITCOIN_ASSET, to: ETH, amount: WEI }
+  const COIN = `${fundedCoin(1).txid}:0`
+  const rejectedFirst = (r: ReturnType<typeof thorRig>): void => { r.btc.world.sendError = new PortError('rejected') }
+
+  /** A deposit from the first coin whose first send timed out and that no node showed for three days: given up as one that may still arrive. */
+  async function mayArrive (r: ReturnType<typeof thorRig>, executor: ReturnType<ReturnType<typeof thorRig>['executor']>): Promise<ThorchainState> {
+    const signed = await executor.start(await r.confirm(REQUEST, ETH_DESTINATION), r.signal) as ThorchainState
+    r.btc.world.sendError = new PortError('unknown')
+    const tried = await executor.advance(signed, r.signal)
+    rejectedFirst(r)
+    r.clock.now = NOW + MEMPOOL_GIVE_UP_MS + 1
+    const given = await executor.advance(tried, r.signal) as ThorchainState
+    expect(given).toMatchObject({ phase: 'failed', ending: 'may-arrive' })
+    r.btc.world.sendError = null
+    return given
+  }
+
+  it('holds its coin in the ledger of the executor, so that a second deposit from other coins is refused and nothing is signed for it', async () => {
+    const r = thorRig()
+    const executor = r.executor()
+    await mayArrive(r, executor)
+    r.btc.world.coins = [fundedCoin(2)]
+    // The quote of the new deposit is read at the time it was made; the ledger does not depend on the clock.
+    r.clock.now = NOW
+    const error = await refusal(executor.start(await r.confirm(REQUEST, ETH_DESTINATION), r.signal))
+    expect(error).toBeInstanceOf(UnresolvedSendError)
+    expect(error.reason).toBe(UNREADABLE_REFUSAL)
+    expect(r.btc.world.signs).toBe(1)
+  })
+
+  it('keeps its coin held when the runner lets it go for a reason other than a dismissal, and lets it go when the person dismissed it', async () => {
+    const r = thorRig()
+    const executor = r.executor()
+    const given = await mayArrive(r, executor)
+    r.btc.world.coins = [fundedCoin(2)]
+    r.clock.now = NOW
+    executor.release?.(given)
+    expect((await refusal(executor.start(await r.confirm(REQUEST, ETH_DESTINATION), r.signal))).reason).toBe(UNREADABLE_REFUSAL)
+    expect(r.btc.world.signs).toBe(1)
+    executor.release?.(given, true)
+    expect(await executor.start(await r.confirm(REQUEST, ETH_DESTINATION), r.signal)).toMatchObject({ phase: 'signed' })
+    expect(r.btc.world.signs).toBe(2)
+  })
+
+  it('waits for a spender nothing proves: one signed with another key, one whose bytes are not served', async () => {
+    const r = thorRig()
+    const executor = r.executor()
+    const given = await mayArrive(r, executor)
+    r.clock.now += SPEND_READ_STEP_MS
+    const stranger = spenderOf(r.btc.world, fundedCoin(1), { key: Uint8Array.from({ length: 32 }, (_, at) => at + 90) })
+    r.btc.world.outspends.set(COIN, { spent: true, txid: stranger.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
+    expect(await executor.watch?.(given, r.signal)).toEqual(given)
+    r.clock.now += SPEND_READ_STEP_MS
+    r.btc.world.outspends.set(COIN, { spent: true, txid: 'aa'.repeat(32), confirmations: SUPERSEDED_CONFIRMATIONS })
+    expect(await executor.watch?.(given, r.signal)).toEqual(given)
+  })
+
+  it('is ended by a replacement deposit of this launch that spends its coin, whatever the node serves, and not by one of this launch that spends other coins', async () => {
+    const r = thorRig()
+    const executor = r.executor()
+    // An earlier deposit of this launch from the second coin, mined: it spends nothing of the first.
+    r.btc.world.coins = [fundedCoin(2)]
+    const other = await executor.start(await r.confirm(REQUEST, ETH_DESTINATION), r.signal)
+    r.btc.world.confirmations.set(other.txid, 1)
+    await executor.advance(other, r.signal)
+    r.btc.world.coins = [fundedCoin(1)]
+    const given = await mayArrive(r, executor)
+    r.clock.now += SPEND_READ_STEP_MS
+    r.btc.world.outspends.set(COIN, { spent: true, txid: other.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
+    expect(await executor.watch?.(given, r.signal)).toEqual(given)
+    // A replacement spends the first coin, is sent and mined by this executor, and the node serves nothing of it.
+    r.btc.world.coins = [fundedCoin(1), fundedCoin(2)]
+    r.clock.now = NOW
+    const replacement = await executor.start(await r.confirm({ ...REQUEST, amount: WEI * 2n }, ETH_DESTINATION), r.signal)
+    expect(replacement.txid).not.toBe(given.txid)
+    r.btc.world.confirmations.set(replacement.txid, SUPERSEDED_CONFIRMATIONS)
+    await executor.advance(replacement, r.signal)
+    r.clock.now = NOW + MEMPOOL_GIVE_UP_MS + 3 * SPEND_READ_STEP_MS
+    r.btc.world.outspends.set(COIN, { spent: true, txid: replacement.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
+    expect(await executor.watch?.(given, r.signal)).toMatchObject({ phase: 'failed', ending: 'superseded' })
+  })
+
+  it('is not ended by a replacement deposit of this launch that was tried and that no node shows', async () => {
+    const r = thorRig()
+    const executor = r.executor()
+    const given = await mayArrive(r, executor)
+    r.btc.world.coins = [fundedCoin(1), fundedCoin(2)]
+    r.clock.now = NOW
+    const replacement = await executor.start(await r.confirm({ ...REQUEST, amount: WEI * 2n }, ETH_DESTINATION), r.signal)
+    expect(replacement.txid).not.toBe(given.txid)
+    r.btc.world.sendError = new PortError('unknown')
+    expect((await executor.advance(replacement, r.signal)).phase).toBe('signed')
+    r.clock.now = NOW + MEMPOOL_GIVE_UP_MS + 3 * SPEND_READ_STEP_MS
+    r.btc.world.outspends.set(COIN, { spent: true, txid: replacement.txid, confirmations: SUPERSEDED_CONFIRMATIONS })
+    expect(await executor.watch?.(given, r.signal)).toEqual(given)
   })
 })

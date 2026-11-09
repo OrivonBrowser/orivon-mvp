@@ -4,9 +4,9 @@
 import { BoundedNotes, noteProblem, problemReportPath } from '../diagnostics/problem-hook.js'
 import type { OverlayDef, OverlayHandler, OverlayWindow } from '../overlays/overlay-types.js'
 import { slotClosed } from '../overlays/tab-slots.js'
-import type { LoadRefusal } from '../route/load-refusals.js'
 import { ADDRESS_LIMIT } from './sad-tab-text.js'
 import { isErrorName, isLoadRefusal, loadErrorText } from './load-error-text.js'
+import type { LoadRefusal } from '../route/load-refusals.js'
 import { loadErrorProblem, mayBeOrivonsFailure } from './load-error-report.js'
 import { LOAD_ERROR_OVERLAY } from './load-error-watch.js'
 
@@ -20,11 +20,14 @@ export interface LoadErrorView {
   readonly canReport: boolean
 }
 
-function asPayload (payload: unknown): { code: number, name: string, refusal: LoadRefusal | undefined, url: string } | undefined {
+/** A namespace as the sheet is told of one: a dot and a label, which is all the words are built from. */
+const NAMESPACE = /^\.[a-z0-9-]{1,63}$/
+
+function asPayload (payload: unknown): { code: number, name: string, refusal: LoadRefusal | undefined, held: string | undefined, url: string } | undefined {
   if (typeof payload !== 'object' || payload === null) return undefined
-  const { code, name, refusal, url } = payload as { code?: unknown, name?: unknown, refusal?: unknown, url?: unknown }
+  const { code, name, refusal, held, url } = payload as { code?: unknown, name?: unknown, refusal?: unknown, held?: unknown, url?: unknown }
   if (typeof code !== 'number' || !Number.isInteger(code) || code >= 0 || (name !== '' && !isErrorName(name))) return undefined
-  return { code, name, refusal: isLoadRefusal(refusal) ? refusal : undefined, url: typeof url === 'string' ? url : '' }
+  return { code, name, refusal: isLoadRefusal(refusal) ? refusal : undefined, held: typeof held === 'string' && NAMESPACE.test(held) ? held : undefined, url: typeof url === 'string' ? url : '' }
 }
 
 /** The one command the sheet takes besides Try again. */
@@ -56,7 +59,7 @@ export const loadErrorOverlay: OverlayDef = {
         problem = undefined
         if (asked === undefined) return undefined
         const address = state.tabs.find((tab) => tab.id === tabId)?.displayUrl ?? ''
-        const text = loadErrorText(asked.code, asked.refusal)
+        const text = loadErrorText(asked.code, asked.refusal, asked.held)
         if (mayBeOrivonsFailure(asked)) problem = noted.once(`${tabId ?? ''} ${String(asked.code)} ${asked.url}`, () => noteProblem(loadErrorProblem(text, asked)))
         return { ...text, address: address.slice(0, ADDRESS_LIMIT), name: asked.name, canReport: problem !== undefined }
       },

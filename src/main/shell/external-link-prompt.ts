@@ -83,3 +83,8 @@ export async function confirmSchemeDefault (where: QuestionTarget, question: Sch
   }, { endOnNavigation: true })
   return response === 0
 }
+
+/** "Orivon could not keep that app as the one for these links", with the reason, drawn in the tab the question was asked in. */
+export async function tellLinkChoice (where: QuestionTarget, words: string): Promise<void> {
+  await askQuestion(where, { kind: 'notice', title: 'Not kept', message: words, buttons: ['OK'], cancelId: 0 }, { endOnNavigation: true })
+}

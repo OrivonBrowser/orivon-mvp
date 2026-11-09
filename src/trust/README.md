@@ -9,14 +9,16 @@ an evaluation lists (`name-binding.ts`), and for an evaluation that lists none, 
 (`domain-binding.ts`, `ADR-0056`), the words about the home a Web3site names (`home-line.ts`), the mark a level is shown as (`web3-mark.ts`: the five ids, their labels and the rule that picks one, on the site class of `site-class.ts`; painted by `../renderer/web3-shield.ts`), whether an update offered to an installed app at a name is verified
 (`app-update-trust.ts`), and what a Web3 Score provider answers, read as
 [`web3-score-provider.md`](../../docs/architecture/web3-score-provider.md) defines it
-(`score-provider.ts`; fetched by `../main/browsing/score-provider-client.ts`), and the block list a provider publishes with the matcher that holds several of them (`score-filters.ts`; `filter-words.ts`: the site info's "Blocked 3 requests" line and the Scores note beside a provider's block list switch; fetched by `../main/browsing/score-filter-lists.ts`, enforced by `../main/sessions/score-filter-gate.ts`), and what several providers say together (`score-mix.ts`: the level to show is the first provider's that judged the page, what each provider said, and what a mix may unlock needs the first provider in the order to have judged Level 4, none to warn and none to be still asking; the warnings every provider gave, each named, and the lowest Security level; `mix-words.ts`: the header's "1 of 3 says L2" and the tooltip's note of who differs; `warning-words.ts`: the red "Warning from Attila: phishing" line, the tooltip's "Warning: phishing (Attila)" and the Web3 Score page's Security line), and what they say of the contract an operation calls (`operation-subject.ts`: the CAIP-10 account a provider files it under; `operation-mix.ts`: the lowest level any provider that judged it gave, and every answer beside it), and what a provider judges of one integration and how it draws a verdict (`integration-subject.ts`: the identifier an integration is filed under, built-in or not, and which of its forms an installed integration has (`identityOfInstalled`); `score-mix.ts` also gives what the providers last settled about one integration (`integrationKnownOf`); `provider-marks.ts`: a provider's `marks.json` and which of its marks draws a verdict; `mark-values.ts`: the typed values a mark is made of, each read from untrusted text and written back). Click-through shows the level and, beneath it, **the
+(`score-provider.ts`; fetched by `../main/browsing/score-provider-client.ts`), and the block list a provider publishes with the matcher that holds several of them (`score-filters.ts`; `filter-words.ts`: the site info's "Blocked 3 requests" line and the Scores note beside a provider's block list switch; fetched by `../main/browsing/score-filter-lists.ts`, enforced by `../main/sessions/score-filter-gate.ts`), and what several providers say together (`score-mix.ts`: the level to show is the first provider's that judged the page, what each provider said, and what a mix may unlock needs the first provider in the order to have judged Level 4, none to warn and none to be still asking; the warnings every provider gave, each named, and the lowest Security level; `mix-words.ts`: the header's "1 of 3 says L2" and the tooltip's note of who differs; `warning-words.ts`: the red "Warning from Attila: phishing" line, the tooltip's "Warning: phishing (Attila)" and the Web3 Score page's Security line), and what they say of the contract an operation calls (`operation-subject.ts`: the CAIP-10 account a provider files it under; `operation-mix.ts`: the lowest level any provider that judged it gave, and every answer beside it), and what a provider judges of one integration and how it draws a verdict (`integration-subject.ts`: the identifier an integration is filed under, built-in or not, and which of its forms an installed integration has (`identityOfInstalled`); `score-mix.ts` also gives what the providers last settled about one integration (`integrationKnownOf`); `integration-mark.ts`: the mark a row, a page and a question show of that verdict (the level, the provider, its look, the red "!"), typed and read again by each process that draws it (`readIntegrationMark`), and its tooltip's words (`integrationMarkWords`); `provider-marks.ts`: a provider's `marks.json` and which of its marks draws a verdict; `provider-look.ts`: how a provider draws one verdict, typed and read again at each boundary; `mark-values.ts`: the typed values a mark is made of, each read from untrusted text and written back; `reserved-words.ts`: the words a label may not contain, read against Unicode's table of look-alikes (`../protocols/resolution/confusables.ts`); `provider-name.ts`: the name a provider is shown by, with who said it when it would pass for the browser's or another provider's, and where a line that holds one is cut so that its qualifier stays whole (`splitQualifier`); the provider Orivon ships is not given to it, since its published name holds the browser's). Click-through shows the level and, beneath it, **the
 actual evidence it rests on**
 ([`ADR-0006`](../../docs/decisions/ADR-0006-trust-indicator-from-observed-behaviour.md)). A
 developer-only override (`../main/dev/score-levels.ts`) can preview levels no automatic path
 reaches, always named as an override, never as observed or judged.
 
-**What it depends on.** [`src/contracts/`](../contracts/), and the broker's connection log
-*through a contract*, never by reaching into broker internals.
+**What it depends on.** [`src/contracts/`](../contracts/), the broker's connection log
+*through a contract*, never by reaching into broker internals, and the one definition of the
+characters that draw as blank ([`src/standards/decoders/hidden-characters.ts`](../standards/decoders/hidden-characters.ts)),
+which `provider-name.ts` cuts a name by, and the table of look-alikes in [`../protocols/resolution/`](../protocols/resolution/) (`confusables.ts`, the skeleton of a label).
 
 **What it must never import.** [`src/broker/`](../broker/) internals.
 
@@ -107,12 +109,70 @@ server can.
 that reached a style sheet, an element or an image as the provider sent it would run or deceive. Every value is read into a
 type (`#rrggbb` into three bytes, a path into commands and numbers) and the drawing is made from the type. The label is
 checked against the words Orivon draws itself after compatibility folding, accents and separators are dropped, so "Web 3"
-and an accented "Web3" are `web3`; a restyle of a grade may carry that grade's word and no other. A restyle applies only to
-verdicts of its own grade, and the level alone chooses the grade, so no mark makes a Level 1 verdict look like Web3. Ink that
-cannot be read on its plate leaves the mark in the parsed set, flagged, rather than rejecting the file: the set is the
-provider's and one faint colour is not a reason to lose the others, while `resolveMark` still never draws it as given.
-The plate is measured over white and over the dark raised surface, two fixed grounds, so a provider can check a mark
-without knowing which surface it will be drawn on.
+and an accented "Web3" are `web3`. A restyle names its grade in the provider's own words ("Legacy" for Web2, "Web2 plus", an
+emoji): its label may hold its own grade's word and no other word Orivon draws itself, so "Web3 Legacy", Cyrillic or Cherokee
+"Web3", "Unprotected" and "Web?" on a Web2 restyle break the file. A restyle applies only to verdicts of its own grade, and the
+level alone chooses the grade, so a restyle changes how a verdict is worded and drawn and never which grade it is. A Level 1
+verdict can be drawn as anything the provider names it except another reserved word; it reads as Web3 only through the residue
+the design notes below list. Ink that cannot be read on its plate leaves
+the mark in the parsed set, flagged `readable: false`, rather than rejecting the file: the set is the provider's and one faint
+colour is not a reason to lose the others, while `resolveMark` still never draws it as given.
+The plate is measured over two fixed grounds, the darkest light surface and the lightest dark one, so a mark that reads
+there reads on every surface it is drawn on and a provider can check a mark without knowing which, at the plate's tint at rest
+and at the stronger one under the pointer (`PLATE_TINTS`, which a test holds to the stylesheet's two percentages). Orivon's
+own graded inks are held to the same rule by a test. An icon path's bound is on the form written back, because that form is
+what every later read sees; a bound on the form sent would accept a path once and refuse it when it is read back.
+
+**The skeleton of a label is Unicode's own** ([`confusables.ts`](../protocols/resolution/confusables.ts), kept beside the name resolvers, which read it too, whose table is `confusables.json`, written
+by `scripts/gen-confusables.mjs` from UTS #39's `confusables.txt`; the file carries its version and licence, whose full notice is [`confusables.LICENSE.txt`](../protocols/resolution/confusables.LICENSE.txt)). The reserved
+words a label may not contain live in [`reserved-words.ts`](reserved-words.ts), apart from `mark-values.ts` so the renderer,
+which imports `mark-values.ts`, does not bundle the table. The strings a provider sends for a person to read (its
+name, an evaluation's name, summary and notes) are plain text by the same check as a label, in Unicode form C.
+
+**A label is read as a word drawn, and the list of ways to draw one is not closed** ([`reserved-words.ts`](reserved-words.ts)).
+Unicode's table maps one character to another, so it cannot see that two characters draw as one letter ("vv" as "w", "rn" as
+"m") or that punctuation draws one (`\/\/`). The pairs and the punctuation shapes the file lists are folded on the label and on
+the reserved words alike, so a word that holds a pair ("warning" holds "rn") is found written with the one character, and a
+genuine word is never lost to the fold. They are the ones in common use; a provider that finds another still gets an added
+mark's label past this rule. What bounds that is not the rule: an added mark is drawn beside the graded mark and never in its
+place, each mark's tooltip and accessible name say which provider drew it, and a provider's name is shown with who said it
+when it would pass for the browser's or another provider's (`provider-name.ts`). A new pair goes in the file's table with a test that fails without it.
+
+**What a label goes through before it is compared** ([`reserved-words.ts`](reserved-words.ts)): Unicode compatibility form, lower
+case, accents dropped, and everything that is not a letter, a digit, "?" or "!" dropped; each character read as UTS #39's table
+reads it, again where the result is itself a character the table reads, with the small capitals and the ornamental marks it
+leaves out; U+203D, U+2E2E, U+00BF, U+1367 and U+2370 read as "?" and U+26A0 as "!"; `l`, capital `I`, `1` and `|` read alike in any
+case (the table reads a capital I as an `l`, so each character that reads differently by case is tried both ways, the first
+eight of them, and every `l` is read as an `i`); circled, parenthesised and dingbat digits read as digits, and the Roman numerals
+II, III and II.V right after Web read as 2, 3 and 2.5 as a word of their own ("Web III" and "Weblll", not "Web Lite" or
+"Weblink"); and the pairs and punctuation shapes of the paragraph above. The provider standard lists the same folds for a
+provider to read.
+
+**A restyle's label is bounded by the refusal of the other reserved words, and by nothing else.** A restyle takes the graded
+mark's place, so the fold in `reserved-words.ts` is all that stands between its label and the word of another grade. What it
+cannot see is the residue, one list:
+
+- a letter that draws as one of Web3's and that Unicode's table lacks: U+15EF (a Canadian syllabics letter) and U+2C72 (a Latin
+  capital W with hook) drawn as the W, and U+025C (a reversed open e) drawn as the 3, so a Web2 restyle labelled with U+15EF
+  followed by "eb3" is drawn with that label;
+- a number written out in words: "Web Three", "Web Two", "Webthree";
+- a look-alike that needs the other case once eight characters before it have used the tries (`CASE_CHOICES`): after
+  compatibility form a Roman numeral such as VIII is several letters, so a short label can hold more than eight characters that
+  read differently in capitals and in lower case. Eight capital I's followed by U+019C, "e", U+0184 and "3" read nothing; seven
+  read `web3`.
+
+None is chased letter by letter or word by word: a restyle dresses verdicts of its own grade only, the level alone chooses the
+grade, a graded mark in a word of its own says the browser's word for the grade beside it in its tooltip and accessible name
+("Legacy (Web2), a mark from P"), and the shield's label says the grade first ("Website level 1 (Web2), judged by P (its mark:
+Legacy)"). A person who reads the words reads the grade; only the plate alone can mislead, and only in the residue.
+`reserved-words.test.ts` pins one label of each entry to this limit, so a table that learns one fails the test and the entry goes.
+
+**What a verdict is drawn as is settled once, in main, and handed on typed** ([`provider-look.ts`](provider-look.ts)). A
+`ProviderLook` holds the provider's name, the restyle of the graded mark when the level shown is the grade the provider
+gave, and the mark the evaluation names. `readLook` reads it again from anything that crossed a process, so a payload
+altered on the way draws Orivon's marks. `provider-look.ts` imports only `mark-values.ts` and is safe for the renderer.
+
+**What an `<orivon-mark>` element draws, and the card of a press, are typed once in main and read again where they land** ([`mark-draw.ts`](mark-draw.ts), [`mark-card.ts`](mark-card.ts)). The preload that draws a page's marks and the renderer page of the card both import these files, so they read a draw or a card as a value that crossed a process, and a payload altered on the way draws nothing. The card shows a subject the page chose, so every invisible or reordering character in it is replaced before it is shown.
 
 **Cyrillic and Greek letters mixed with Latin ones are refused in a label**, because they draw as Latin ones and the
 reserved-word check cannot see through them; a label wholly in either script is fine.

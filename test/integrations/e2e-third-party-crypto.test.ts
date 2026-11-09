@@ -121,7 +121,7 @@ const group = (page: Page, heading: string) => page.locator('section.group', { h
 const row = (page: Page, name: string) => page.locator('.irow', { hasText: name })
 const makeDefault = (page: Page, name: string) => row(page, name).getByRole('button', { name: `Make ${name} the default` })
 
-/** Opens orivon://integrations at `path`, drawn again from the registry, runs `work` on it and closes its tab, so the tab of the site in front shows again. */
+/** Opens orivon://settings/integrations at `path`, drawn again from the registry, runs `work` on it and closes its tab, so the tab of the site in front shows again. */
 async function onIntegrations<T> (path: string, ready: string, work: (page: Page) => Promise<T>): Promise<T> {
   const page = await openIntegrations(app, chrome, path)
   await page.waitForSelector(ready)
@@ -131,7 +131,7 @@ async function onIntegrations<T> (path: string, ready: string, work: (page: Page
   try {
     return await work(page)
   } finally {
-    await closeSiteTab(app, chrome, tab, 'orivon://integrations')
+    await closeSiteTab(app, chrome, tab, 'orivon://settings')
   }
 }
 
@@ -193,8 +193,9 @@ it('asks before it replaces the built-in Crypto, changes nothing on Keep, and on
     expect(said.message).toContain('Integrations > Crypto')
     expect(said.buttons.map((label) => label.replace(/\s*\(.*\)$/, ''))).toEqual(['Keep Orivon Nostr', 'Replace'])
     await answerQuestion(app, 'Keep Orivon Nostr')
-    await page.locator('.banner.error:not([hidden])').waitFor()
-    expect(await page.locator('.banner.error').textContent()).toBe('Orivon Nostr stays as it was: you did not replace it.')
+    // The page always holds a second, hidden error banner (the kept list), so the notice is the one that is not it.
+    await page.locator('.banner.error:not(.blocked):not([hidden])').waitFor()
+    expect(await page.locator('.banner.error:not(.blocked)').textContent()).toBe('Orivon Nostr stays as it was: you did not replace it.')
     expect(await row(page, 'Orivon Nostr').locator('.default-badge').textContent()).toBe('Default')
 
     await makeDefault(page, 'Test Nostr').click()

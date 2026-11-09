@@ -20,10 +20,18 @@ export interface DetailFactsSources {
   readonly broker?: Pick<Broker, 'app' | 'use'> | undefined
   readonly softeningFor?: SofteningLookup | undefined
   readonly restarts: ReadonlyMap<string, () => Promise<void>>
+  /** Whether the router passes over the host of this principal now; read at each ask, since the hosts start after the pages. */
+  readonly skipped?: DetailFacts['skipped']
+  /** Whether a row that is on can answer now; read at each ask, since Health starts after the pages. */
+  readonly serves?: DetailFacts['serves']
   /** The names of the USB devices approved for an installed Account; read at each ask, since the device feature starts after the pages. */
   readonly approvedDevices?: DetailFacts['approvedDevices']
   /** Whether an installed Account answered another key for an address it gave before. */
   readonly keyChanged?: DetailFacts['keyChanged']
+  /** Why the newer version of a site is not applied; read at each ask, since the updates start after the pages. */
+  readonly updateHeldBack?: DetailFacts['updateHeldBack']
+  /** Whether a record this version cannot read holds the files of a site. */
+  readonly keptFiles?: DetailFacts['keptFiles']
 }
 
 /** The provider that answers for a row: a built-in's is bound at start, an installed one is told apart by its row's id. */
@@ -61,7 +69,12 @@ export function detailFactsOf (sources: DetailFactsSources): DetailFacts {
         broker.use.granted(origin).map((held) => ({ origin, code: held.code, grantedAt: held.grantedAt })))
     },
     restarts: sources.restarts,
+    isCoreAnswered: (code, group) => standards.view.isCoreAnswered(code, group),
+    ...(sources.skipped === undefined ? {} : { skipped: sources.skipped }),
+    ...(sources.serves === undefined ? {} : { serves: sources.serves }),
     ...(sources.approvedDevices === undefined ? {} : { approvedDevices: sources.approvedDevices }),
-    ...(sources.keyChanged === undefined ? {} : { keyChanged: sources.keyChanged })
+    ...(sources.keyChanged === undefined ? {} : { keyChanged: sources.keyChanged }),
+    ...(sources.updateHeldBack === undefined ? {} : { updateHeldBack: sources.updateHeldBack }),
+    ...(sources.keptFiles === undefined ? {} : { keptFiles: sources.keptFiles })
   }
 }

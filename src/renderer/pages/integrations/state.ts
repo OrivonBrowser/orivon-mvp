@@ -2,6 +2,8 @@
 // registry as main last sent it. A change main announces makes the page fetch it again; nothing here touches the DOM.
 import { internalBridge } from '../shared/bridge.js'
 import type { OrivonInternal } from '../shared/bridge.js'
+import { keepServed, withIcons } from './model.js'
+import type { ServedLists } from './model.js'
 import type { Snapshot } from './types.js'
 
 interface ContextReply {
@@ -14,6 +16,12 @@ interface ContextReply {
 
 const EMPTY: Snapshot = { rows: [], groups: [], gaps: [] }
 
+/** The registry as main lists it, or undefined for a reply that is not a list. */
+export async function readList (bridge: OrivonInternal): Promise<Snapshot | undefined> {
+  const list = await bridge.request('integrations', { type: 'list' }) as Snapshot | undefined
+  return list !== undefined && Array.isArray(list.rows) && Array.isArray(list.groups) && Array.isArray(list.gaps) ? list : undefined
+}
+
 export class PageState {
   isPrivate = false
   canAddFromSite = false
@@ -21,7 +29,12 @@ export class PageState {
   canFindSource = false
   canReportProblem = false
   snapshot: Snapshot = EMPTY
+  /** The registry as the last read left it, before `snapshot` was made from it. */
+  private fetched: Snapshot = EMPTY
+  /** The rows each group has listed as serving it since the page was last drawn from scratch (`keepServed`). */
+  private listed: ServedLists = new Map()
   private readonly listeners = new Set<() => void>()
+  private stopEvents: (() => void) | undefined
 
   constructor (readonly bridge: OrivonInternal = internalBridge()) {}
 
@@ -33,13 +46,33 @@ export class PageState {
     this.canFindSource = context?.canFindSource === true
     this.canReportProblem = context?.canReportProblem === true
     await this.fetch()
-    this.bridge.onEvent((topic) => { if (topic === 'integrations.changed') this.notify() })
+    this.stopEvents = this.bridge.onEvent((topic) => { if (topic === 'integrations.changed') this.notify() })
+  }
+
+  /** Stops listening to main and forgets the views that listened. */
+  dispose (): void {
+    this.stopEvents?.()
+    this.stopEvents = undefined
+    this.listeners.clear()
   }
 
   /** Reads the registry again. A reply that is not a list leaves what the page holds. */
   async fetch (): Promise<void> {
-    const list = await this.bridge.request('integrations', { type: 'list' }) as Snapshot | undefined
-    if (list !== undefined && Array.isArray(list.rows) && Array.isArray(list.groups) && Array.isArray(list.gaps)) this.snapshot = list
+    const list = await readList(this.bridge)
+    if (list !== undefined) this.take(withIcons(list))
+  }
+
+  /** The page is drawn from scratch: a row that stopped serving a group is no longer listed there from the next draw on. */
+  forgetServed (): void {
+    this.listed = new Map()
+    this.take(this.fetched)
+  }
+
+  private take (fetched: Snapshot): void {
+    this.fetched = fetched
+    const kept = keepServed(fetched, this.listed)
+    this.snapshot = kept.snapshot
+    this.listed = kept.listed
   }
 
   async request<T> (type: string, body: object = {}): Promise<T> {

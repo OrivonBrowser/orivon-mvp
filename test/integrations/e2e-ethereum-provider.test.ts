@@ -15,6 +15,7 @@ import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { prepareWindow } from '../support/qa-visual.js'
 import { delay } from '../support/smoke-helpers.mjs'
 import { allowOnThisSite, request, refused } from './ethereum-support.js'
 import type { Dapp } from './ethereum-support.js'
@@ -195,6 +196,135 @@ it('[app:ethereum-personal-sign-confirms-and-recovers] signs a message after the
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
 
+/** A Sign-In with Ethereum message written for `host`, with the parts a page chooses. */
+function signInMessage (host: string, parts: { readonly statement: string, readonly uri: string, readonly resources?: readonly string[] }): string {
+  return [
+    `${host} wants you to sign in with your Ethereum account:`, ADDRESS, '', parts.statement, '', `URI: ${parts.uri}`, 'Version: 1', 'Chain ID: 1', 'Nonce: 32891756', 'Issued At: 2026-01-01T00:00:00.000Z',
+    ...(parts.resources === undefined ? [] : ['Resources:', ...parts.resources.map((resource) => `- ${resource}`)])
+  ].join('\n')
+}
+
+/** Where the rows of the facts strip stand in the sheet's page, and whether its buttons stand in the page. */
+async function reachOfSheet (sheet: Page, lastRow: string): Promise<{ scrolls: boolean, overflowY: string, lastWithin: boolean, buttonsInPage: boolean, pillInView: boolean, headlineInView: boolean, sheetFits: boolean }> {
+  return await sheet.evaluate((label) => {
+    const inView = (selector: string): boolean => { const box = document.querySelector<HTMLElement>(selector)?.getBoundingClientRect(); return box !== undefined && box.top >= 0 && box.bottom <= window.innerHeight + 1 && box.height > 0 }
+    const main = document.querySelector<HTMLElement>('.cs-facts-scroll')
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('.cs-payload-rows dt'))
+    const last = rows.find((dt) => dt.textContent === label)?.nextElementSibling as HTMLElement | undefined
+    if (main === null || last === undefined) return { scrolls: false, overflowY: '', lastWithin: false, buttonsInPage: false, pillInView: false, headlineInView: false, sheetFits: false }
+    last.scrollIntoView({ block: 'end' })
+    const strip = main.getBoundingClientRect()
+    const at = last.getBoundingClientRect()
+    const buttons = Array.from(document.querySelectorAll<HTMLElement>('.cs-reject, .cs-confirm')).map((button) => button.getBoundingClientRect())
+    return {
+      scrolls: main.scrollHeight > main.clientHeight,
+      overflowY: getComputedStyle(main).overflowY,
+      lastWithin: at.top >= strip.top - 1 && at.bottom <= strip.bottom + 1,
+      buttonsInPage: buttons.length === 2 && buttons.every((box) => box.top >= 0 && box.bottom <= window.innerHeight && box.height > 0),
+      pillInView: inView('.cs-risk'),
+      headlineInView: inView('.cs-headline'),
+      sheetFits: inView('.cs')
+    }
+  }, lastRow)
+}
+
+/** In a window with too little room to pin the headline over scrolling rows, the whole sheet scrolls: whether the last row and the buttons can each be brought into view. */
+async function reachOfTightSheet (sheet: Page, lastRow: string): Promise<{ tight: boolean, scrollsAsWhole: boolean, lastReached: boolean, buttonsReached: boolean, sheetFits: boolean }> {
+  return await sheet.evaluate((label) => {
+    const cs = document.querySelector<HTMLElement>('.cs')
+    const last = Array.from(document.querySelectorAll<HTMLElement>('.cs-payload-rows dt')).find((dt) => dt.textContent === label)?.nextElementSibling as HTMLElement | undefined
+    if (cs === null || last === undefined) return { tight: false, scrollsAsWhole: false, lastReached: false, buttonsReached: false, sheetFits: false }
+    last.scrollIntoView({ block: 'end' })
+    const frame = cs.getBoundingClientRect()
+    const at = last.getBoundingClientRect()
+    const lastReached = at.height > 0 && at.top >= frame.top - 1 && at.bottom <= frame.bottom + 1
+    const buttons = Array.from(document.querySelectorAll<HTMLElement>('.cs-reject, .cs-confirm'))
+    for (const button of buttons) button.scrollIntoView({ block: 'end' })
+    const boxes = buttons.map((button) => button.getBoundingClientRect())
+    return {
+      tight: cs.dataset['tight'] !== undefined,
+      scrollsAsWhole: cs.scrollHeight > cs.clientHeight,
+      lastReached,
+      buttonsReached: boxes.length === 2 && boxes.every((box) => box.height > 0 && box.top >= 0 && box.bottom <= window.innerHeight + 1),
+      sheetFits: frame.bottom <= window.innerHeight + 1
+    }
+  }, lastRow)
+}
+
+it('[app:ethereum-sign-in-sheet-shows-what-it-grants] draws the whole statement, the address the signature is for and every resource of a sign-in, warns when the address is on another site, keeps every row and the buttons within reach, and signs nothing after Reject', async () => {
+  const where = await dapp()
+  await connect(where)
+  const host = new URL(where.server.origin).host
+  let rightAsked = false
+  const sign = async (text: string): Promise<{ read: Awaited<ReturnType<typeof readConfirm>>, sheet: Page, done: () => Promise<void> }> => {
+    const signing = request(where, 'personal_sign', [`0x${Buffer.from(text).toString('hex')}`, ADDRESS])
+    if (!rightAsked) {
+      await allowOnThisSite(app)
+      rightAsked = true
+    }
+    const sheet = await waitConfirm(app)
+    return { read: await readConfirm(sheet), sheet, done: async () => { await pressReject(sheet); expect(await signing).toEqual(refused(4001)) } }
+  }
+
+  const statement = `${'I accept the terms of this service. '.repeat(24)}I also give 0xAbCd1234 full control of this account.`
+  expect(statement.length).toBeGreaterThan(600)
+  const resources = Array.from({ length: 11 }, (_, at) => `https://files${at.toString()}.other.example/v1/${'p'.repeat(40)}`)
+  resources.push('urn:recap:eyJhdHQiOnt9fQ')
+  const foreign = await sign(signInMessage(host, { statement, uri: 'https://other.example/login', resources }))
+  expect(foreign.read.headline).toBe(`Sign in to "${host}"`)
+  expect(foreign.read.payloadRows).toContain(`Statement: "${statement}"`)
+  expect(foreign.read.payloadRows).toContain('URI: "https://other.example/login"')
+  for (const [at, resource] of resources.entries()) expect(foreign.read.payloadRows, `resource ${(at + 1).toString()}`).toContain(`Resource ${(at + 1).toString()}: "${resource}"`)
+  expect(foreign.read.chips).toEqual([`The statement is ${statement.length.toString()} characters: read it to the end`, 'The address it is for is not on the site it names', 'It also gives the site permissions to act for you'])
+  expect(foreign.read.risk).toMatch(/high/i)
+  expect(await reachOfSheet(foreign.sheet, `Resource ${resources.length.toString()}`)).toEqual({ scrolls: true, overflowY: 'auto', lastWithin: true, buttonsInPage: true, pillInView: true, headlineInView: true, sheetFits: true })
+  await foreign.done()
+
+  const calm = await sign(signInMessage(host, { statement: 'Sign in to the shop.', uri: `${where.server.origin}/login` }))
+  expect(calm.read.payloadRows).toContain(`URI: "${where.server.origin}/login"`)
+  expect(calm.read.chips).toEqual([])
+  expect(calm.read.risk).toMatch(/medium/i)
+  await calm.done()
+
+  const grant = 'I also give 0xAbCd1234 full control of this account.'
+  const hugeStatement = `${'I accept the terms of this service. '.repeat(1700)}${grant}`
+  const huge = await sign(signInMessage(host, { statement: hugeStatement, uri: `${where.server.origin}/login` }))
+  expect(huge.read.chips).toEqual([`The statement is ${hugeStatement.length.toString()} characters: read it to the end`])
+  expect(huge.read.risk).toMatch(/high/i)
+  expect(huge.read.confirm).toBe('Sign (press twice)')
+  expect(huge.read.payloadRows).toContain(`Statement: "${hugeStatement}"`)
+  await huge.done()
+
+  // Padding that draws as a blank is spelled out and counted, so the clause after it is neither hidden behind it nor rated calmly.
+  for (const [blank, spelled] of [['\u2800', '\\u{2800}'], ['\u3164', '\\u{3164}']] as const) {
+    const padded = `Sign in to the shop.${blank.repeat(3000)}${grant}`
+    const shown = `Sign in to the shop.${spelled.repeat(3000)}${grant}`
+    const blanked = await sign(signInMessage(host, { statement: padded, uri: `${where.server.origin}/login` }))
+    expect(blanked.read.payloadRows, spelled).toContain(`Statement: "${shown}"`)
+    expect(blanked.read.chips).toEqual([`The statement is ${shown.length.toString()} characters: read it to the end`])
+    expect(blanked.read.risk).toMatch(/high/i)
+    expect(blanked.read.confirm).toBe('Sign (press twice)')
+    await blanked.done()
+  }
+
+  // A window as short as a laptop's leaves the sheet less than its full height: only the rows scroll, and the headline, the pill and both buttons stay in view.
+  try {
+    await prepareWindow(app, { width: 900, height: 560 })
+    const short = await sign(signInMessage(host, { statement, uri: 'https://other.example/login', resources }))
+    expect(await reachOfSheet(short.sheet, `Resource ${resources.length.toString()}`)).toEqual({ scrolls: true, overflowY: 'auto', lastWithin: true, buttonsInPage: true, pillInView: true, headlineInView: true, sheetFits: true })
+    await short.done()
+
+    // The shortest window leaves no height to pin anything over the rows: the sheet scrolls as a whole, and the last row and both buttons can be reached.
+    await prepareWindow(app, { width: 500, height: 400 })
+    const least = await sign(signInMessage(host, { statement, uri: 'https://other.example/login', resources }))
+    expect(await reachOfTightSheet(least.sheet, `Resource ${resources.length.toString()}`)).toEqual({ tight: true, scrollsAsWhole: true, lastReached: true, buttonsReached: true, sheetFits: true })
+    await least.done()
+  } finally {
+    await prepareWindow(app)
+  }
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 2)
+
 it('[app:ethereum-send-transaction-confirms-and-broadcasts] asks for the sign and broadcast rows in one question, signs on a Confirm as the address the page was given, and the execution server receives the transaction once; a Reject sends nothing', async () => {
   const where = await dapp()
   await connect(where)
@@ -208,6 +338,10 @@ it('[app:ethereum-send-transaction-confirms-and-broadcasts] asks for the sign an
   expect(read.asker).toContain(new URL(where.server.origin).host)
   expect(read.headline).toContain('Send 1 ETH')
   expect(read.shellRows.join(' ').toLowerCase()).toContain(RECIPIENT)
+  // The fee is a ceiling written in at most three significant digits, not the eighteen places of gas times the fee cap.
+  const fee = /^Fee: up to ([\d.]+) ETH$/.exec(read.shellRows.find((row) => row.startsWith('Fee: ')) ?? '')?.[1] ?? ''
+  expect(Number(fee)).toBeGreaterThan(0)
+  expect(fee.replace('.', '').replace(/^0+/, '').length).toBeLessThanOrEqual(3)
   await pressConfirm(sheet)
   const sent = await sending
   expect(sent.ok).toBe(true)

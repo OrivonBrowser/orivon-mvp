@@ -100,7 +100,7 @@ export function registerNewTabIpc (
   const widgetWatch = createWidgetWatch(dashboardUrl, widgets)
   ipcMain.handle(
     NEWTAB_COMMAND_CHANNEL,
-    async (event: IpcMainInvokeEvent, command: NewTabCommand): Promise<Bookmark[] | FeaturedPrefs | PageBackground | number | DashboardNotice | NewTabWidgetAnswer | UpdatePill | null | undefined> => {
+    async (event: IpcMainInvokeEvent, command: NewTabCommand): Promise<Bookmark[] | FeaturedPrefs | PageBackground | DashboardNotice | NewTabWidgetAnswer | number | UpdatePill | null | undefined> => {
       if (!isFromDashboard(event, dashboardUrl)) {
         // Not the dashboard's own frame -- refuse silently, same
         // non-committal response ipc.ts's isFromChrome() gives, rather
@@ -150,7 +150,7 @@ export function registerNewTabIpc (
         }
         case 'changeDashboard': {
           const found = windows.findTab(event.sender)
-          if (found !== null) found.window.tabs.openInternal('integrations', '/type/dashboard')
+          if (found !== null) found.window.tabs.openInternal('settings', '/integrations/type/dashboard')
           return undefined
         }
         case 'getWidgets':

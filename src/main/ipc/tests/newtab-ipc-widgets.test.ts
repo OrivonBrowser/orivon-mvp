@@ -25,7 +25,7 @@ const widgets: NewTabWidgets = {
   answer: async (command, owner) => { asked.push({ command, owner }); return command.type === 'getWidgets' ? LIST : true },
   onChange: (listener) => { changeListeners.add(listener); return () => { changeListeners.delete(listener) } }
 }
-const background = { current: () => ({ kind: 'none' }), onChange: () => () => {}, brightness: () => 100, onBrightnessChange: () => () => {} } as unknown as BackgroundStore
+const background = { current: () => ({ kind: 'none' }), onChange: () => () => {}, onBrightnessChange: () => () => {} } as unknown as BackgroundStore
 let published: NewTabWidgets | undefined = widgets
 registerNewTabIpc(DASHBOARD_URL, {} as WindowRegistry, { load: async () => {}, getAll: () => [] } as unknown as BookmarkStore, new FeaturedStore(null), background, { shown: () => null, onChange: () => () => {}, ask: () => {} }, () => undefined, () => published)
 

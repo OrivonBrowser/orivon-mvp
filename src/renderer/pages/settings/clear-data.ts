@@ -35,8 +35,28 @@ const FAILED_WORDS: Readonly<Record<string, string>> = {
   keptVersions: 'which new versions of a site\'s integrations you turned down',
   codeGrants: 'what sites may use from your browser',
   walletConnections: 'which sites are connected to your wallet and the addresses they were given',
+  walletConnectionsBlocked: 'which sites are connected to your wallet and the addresses they were given: Orivon could not read the file that holds them, so set it aside under Wallet > Connections and clear again',
   accountSpecificGrants: 'what the integrations sites run for themselves may use of your account',
   appData: 'data of Web3sites kept offline'
+}
+
+/** A clear of a store of choices that finished its own work and left a forget it owes unfinished, by the name the main side gives it: what was cleared, and the files the way out moves. */
+const STUCK_WORDS: Readonly<Record<string, { readonly cleared: string, readonly files: string }>> = {
+  loadChoicesStuck: { cleared: 'where each site loads from', files: 'load-choices.json and load-choices-owed.json' },
+  onTheFlyStuck: { cleared: 'the integrations sites run for themselves', files: 'on-the-fly.json and on-the-fly-owed.json' }
+}
+
+const stuckWords = (name: string): string => {
+  const stuck = STUCK_WORDS[name]
+  return stuck === undefined ? '' : `Cleared ${stuck.cleared}, but a forget written down earlier could not be finished, so a choice for a site may still be refused. Restart Orivon; if this stays, move ${stuck.files} out of your profile folder.`
+}
+
+/** What was written down to be cleared at the first start that can, by the name the main side gives it. */
+const OWED_WORDS: Readonly<Record<string, string>> = {
+  loadChoices: 'where each site loads from',
+  onTheFly: 'the integrations sites run for themselves',
+  walletConnections: 'which sites are connected to your wallet (the addresses they were given are already forgotten)',
+  accountSpecificGrants: 'what the integrations sites run for themselves may use of your account'
 }
 
 interface Selection {
@@ -51,13 +71,20 @@ interface Selection {
 
 const selection: Selection = { historyChecked: true, range: 'day', siteData: false, cache: false, zoomLevels: false, siteSettings: false, appData: false }
 
-function clearWords (outcome: ClearOutcome | null): string {
+const writtenDown = (names: readonly string[]): string => `Written down to be cleared at the first start that can read the file that holds them: ${names.map((name) => OWED_WORDS[name] ?? name).join(', ')}.`
+
+export function clearWords (outcome: ClearOutcome | null): string {
   if (outcome === null) return ''
   switch (outcome.kind) {
     case 'nothing-chosen': return 'Choose what to clear.'
     case 'refused': return 'That could not be cleared.'
     case 'ok': return 'Cleared.'
-    case 'failed': return `Could not clear ${outcome.names.map((name) => FAILED_WORDS[name] ?? name).join(', ')}.`
+    case 'owed': return `Cleared. ${writtenDown(outcome.names)}`
+    case 'failed': {
+      const failed = outcome.names.filter((name) => STUCK_WORDS[name] === undefined)
+      const sentences = [...failed.length === 0 ? [] : [`Could not clear ${failed.map((name) => FAILED_WORDS[name] ?? name).join(', ')}.`], ...outcome.names.filter((name) => STUCK_WORDS[name] !== undefined).map(stuckWords), ...outcome.owed === undefined ? [] : [writtenDown(outcome.owed)]]
+      return sentences.join(' ')
+    }
   }
 }
 

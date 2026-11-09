@@ -2,7 +2,9 @@
 // muted groups it falls under. Kept here, apart from main.ts's rendering and
 // sections/index.ts's ordering, so a new section only has to be added to one
 // list of icons and one map of groups, not worked into the drawing code.
-import { accessibilityIcon, appearanceIcon, appsIcon, bugIcon, compassIcon, developerIcon, downloadIcon, fileIcon, gaugeIcon, homeIcon, infoIcon, keyboardIcon, keyIcon, mapPinIcon, privacyIcon, profilesIcon, puzzleIcon, searchGlassIcon, slidersIcon, tabsIcon, tunnelIcon, webIcon } from '../shared/icons.js'
+import { h } from '../shared/dom.js'
+import { accessibilityIcon, appearanceIcon, appsIcon, bugIcon, compassIcon, developerIcon, downloadIcon, fileIcon, gaugeIcon, homeIcon, infoIcon, keyboardIcon, keyIcon, mapPinIcon, privacyIcon, profilesIcon, searchGlassIcon, slidersIcon, tabsIcon, tunnelIcon, webIcon } from '../shared/icons.js'
+import { networkTreeIcon } from '../shared/integration-icons.js'
 import type { Section } from './model.js'
 
 export const NAV_ICON: Readonly<Record<string, () => SVGSVGElement>> = {
@@ -21,7 +23,7 @@ export const NAV_ICON: Readonly<Record<string, () => SVGSVGElement>> = {
   passwords: keyIcon,
   addresses: mapPinIcon,
   apps: appsIcon,
-  integrations: puzzleIcon,
+  integrations: networkTreeIcon,
   web3: webIcon,
   performance: gaugeIcon,
   shortcuts: keyboardIcon,
@@ -65,4 +67,9 @@ export function groupLabelFor (section: Section, previous: Section | undefined):
   if (group === undefined) return null
   const previousGroup = previous === undefined ? undefined : NAV_GROUP[previous.id]
   return group === previousGroup ? null : group
+}
+
+/** The amber dot at the end of a section's line when something in the section needs the person. */
+export function attentionDot (): HTMLElement {
+  return h('span', { className: 'dot warn', title: 'Something needs your attention' })
 }

@@ -6,11 +6,13 @@
 
 import { ProtocolAddresses } from './address.js'
 import type { Protocol } from './protocol.js'
-import { GENERIC_YES, rowNameOf, rowTypeOf, rowWordsOf } from './resolution/load-order.js'
+import { CHECK_WORDS, GENERIC_YES, badgeOfType, rowNameOf, rowTypeOf, rowWordsOf } from './resolution/load-order.js'
 import type { InstalledRows, LoadRow } from './resolution/load-order.js'
-import { GatewaysOffered, IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, mostSpecificFailure, sourceOffered } from './resolution/records.js'
+import { GatewaysOffered, IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, SourceOffered, mostSpecificFailure, sourceOffered } from './resolution/records.js'
 import type { ContentIdentity, ContentRoot, NameRecord, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from './resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver, Namespace, ServedFrom } from './resolution/providers.js'
+import { openStep } from './resolution/progress.js'
+import type { LoadProgress } from './resolution/progress.js'
 import { deadlineSignal, unlessAborted } from './resolution/timing.js'
 import { checkReport } from '../standards/record-identity.js'
 import type { ReportCheck } from '../standards/record-identity.js'
@@ -40,13 +42,20 @@ function attemptOf (provider: string, error: unknown): Attempt {
   return { provider, failure: 'unavailable', message: error instanceof Error ? error.message : String(error), sourceFault: false }
 }
 
-function exhausted (what: string, attempts: readonly Attempt[], installed?: InstalledRows): ResolutionError {
+function exhausted (what: string, attempts: readonly Attempt[], installed?: InstalledRows, said?: string): ResolutionError {
   const reasons = attempts.map((a) => `${rowNameOf(a.provider, installed)}: ${a.message}`).join('; ')
   const failure = mostSpecificFailure(attempts.map((a) => a.failure))
   // The offer survives only while nothing worse than "could not get it" was found: a lie or a missing name is not cured by asking a gateway. A source fault is kept only when every unverifiable attempt was one.
   if (failure === 'unavailable' && attempts.some((a) => a.offersGateways === true)) return new GatewaysOffered(`${what} (${reasons})`)
   const sourceFault = failure === 'unverifiable' && attempts.filter((a) => a.failure === 'unverifiable').every((a) => a.sourceFault)
-  return new ResolutionError(failure, `${what} (${reasons})`, sourceFault)
+  return new ResolutionError(failure, `${what} (${reasons})`, sourceFault, failure === 'not-found' ? said : undefined)
+}
+
+const WORDS_OF_LIST = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' })
+
+/** What the page of a name with nothing to open says: who looked, by the name a person knows them by, and that none had a usable answer. */
+function nothingFoundWords (name: string, resolvers: readonly string[]): string | undefined {
+  return resolvers.length === 0 ? undefined : `No record was found for ${name}: ${WORDS_OF_LIST.format(resolvers)} gave no usable answer.`
 }
 
 /** A web server's files are checked against the DDOC record of the name, so its row is handed that record with the one it loads; so is a source that says it checks files that way. */
@@ -62,15 +71,46 @@ function serverOf (records: readonly NameRecord[]): string | undefined {
   return undefined
 }
 
+/** What the step list says of a load held for a source nothing can check, and of a plain http server a site that keeps data is offered. */
+const HELD_WORDS = 'a source Orivon cannot check, held until you answer'
+const DATA_WORDS = 'plain HTTP cannot be checked, and this site keeps data here'
+const WAITING_WORDS = 'waiting for your answer'
+const LOADING_LABEL = 'Loading the content'
+
+/** The name resolver or Ethereum node `unproven`, in words, that said where `step`'s record points without proving it. */
+const unprovenWho = (step: Extract<WalkStep, { kind: 'try' }>, unproven: string): string =>
+  step.record.provenance.via === 'integration' ? `the name resolver ${unproven}` : `the Ethereum node ${unproven}`
+
+/** The hold at `step`, in the few words a step list gives it. */
+const heldWords = (step: Extract<WalkStep, { kind: 'try' }>): string => step.unprovenBy === undefined ? HELD_WORDS : `${unprovenWho(step, step.unprovenBy)} does not prove its answers`
+
 /** The hold at `step`, a source nothing can check reached by a site that holds permissions the person has not confirmed for one. A load an unproven Ethereum node or an installed name resolver pointed at is held whatever the row, and the question names it. */
 function heldAt (name: string, step: Extract<WalkStep, { kind: 'try' }>): SourceHeld {
   const server = serverOf([step.record])
   if (step.unprovenBy !== undefined) {
     const resolver = step.record.provenance.via === 'integration'
-    const who = resolver ? `the name resolver ${step.unprovenBy}` : `the Ethereum node ${step.unprovenBy}`
-    return new SourceHeld(step.row, `${name} holds permissions it was given while its files were checked, and ${who}, which said where it points, does not prove its answers, so its content is held back until the person answers`, server, step.unprovenBy, resolver ? true : undefined)
+    return new SourceHeld(step.row, `${name} holds permissions it was given while its files were checked, and ${unprovenWho(step, step.unprovenBy)}, which said where it points, does not prove its answers, so its content is held back until the person answers`, server, step.unprovenBy, resolver ? true : undefined)
   }
   return new SourceHeld(step.row, `${name} holds permissions it was given while its files were checked, so a source Orivon cannot check is held back until the person answers`, server)
+}
+
+/** What a resolver's answer says of itself in a step list: how many records, and of which kinds. Never throws: a list that cannot be worded is still a count. */
+function foundWords (records: readonly NameRecord[]): string {
+  const count = `Found ${String(records.length)} ${records.length === 1 ? 'record' : 'records'}`
+  try {
+    return `${count}: ${[...new Set(records.map((record) => badgeOfType(recordTypeOf(record) ?? record.type)))].join(', ')}`
+  } catch {
+    return count
+  }
+}
+
+/** The name a resolver's step goes by, read without trusting the resolver to let it be read. */
+function titleOf (resolver: NameResolver): string {
+  try {
+    return resolver.title ?? resolver.id
+  } catch {
+    return resolver.id
+  }
 }
 
 export interface WalkRequest {
@@ -90,6 +130,8 @@ export interface WalkRequest {
   readonly holdsSiteData?: boolean
   /** Told each row just before it is tried. */
   readonly loading?: (row: string) => void
+  /** The steps this load lists: the walk opens one for each (row, record) it tries and for the row it stops at to ask. Absent: none. */
+  readonly progress?: LoadProgress
   /** Whom the load is for, in the words of a progress line, when it is not a load of the name: handed to every source as `MountHints.party`. */
   readonly party?: string
   /** A row whose content the core could not check is a failed row, and the next is tried: the answer is for a page, which is told the content's identity. */
@@ -176,21 +218,37 @@ export class ProtocolRegistry {
     return canonical === undefined ? name.toLowerCase() : canonical(name)
   }
 
-  async resolve (host: string, signal?: AbortSignal): Promise<ResolvedName> {
+  /** `progress` lists a name step for each resolver tried, each handed the report of its own. */
+  async resolve (host: string, signal?: AbortSignal, progress?: LoadProgress): Promise<ResolvedName> {
     const served = this.addresses.servedName(host)
     const candidates = served === undefined ? [] : this.resolversFor(served.namespace)
-    if (served === undefined || candidates.length === 0) throw new ResolutionError('not-found', `no resolver handles ${host}`)
+    if (served === undefined || candidates.length === 0) {
+      const said = served?.namespace.startsWith('.') === true ? `No name resolver is on for ${served.namespace} names, so ${served.name} cannot be looked up.` : undefined
+      throw new ResolutionError('not-found', `no resolver handles ${host}`, false, said)
+    }
+    const label = served.namespace.endsWith(':') ? 'Reading the address' : `Finding where ${served.name} points`
     const attempts: Attempt[] = []
+    const foundNothing: string[] = []
     for (const resolver of candidates) {
+      const step = openStep(progress, { stage: 'name', by: titleOf(resolver), label })
       try {
-        const records = await resolver.resolve(served.name, signal)
-        if (records.length > 0) return { name: served.name, resolver: resolver.answeredBy?.(records) ?? resolver.id, records }
+        const records = await resolver.resolve(served.name, signal, step?.report)
+        if (records.length > 0) {
+          const answered = { name: served.name, resolver: resolver.answeredBy?.(records) ?? resolver.id, records }
+          step?.done(foundWords(records))
+          return answered
+        }
         attempts.push({ provider: resolver.id, failure: 'not-found', message: 'no usable record', sourceFault: false })
+        foundNothing.push(titleOf(resolver))
+        step?.failed('no usable record')
       } catch (error) {
-        attempts.push(attemptOf(resolver.id, error))
+        const attempt = attemptOf(resolver.id, error)
+        attempts.push(attempt)
+        if (attempt.failure === 'not-found') foundNothing.push(titleOf(resolver))
+        step?.failed(attempt.message)
       }
     }
-    throw exhausted(`${served.name} could not be resolved`, attempts)
+    throw exhausted(`${served.name} could not be resolved`, attempts, undefined, nothingFoundWords(served.name, foundNothing))
   }
 
   /**
@@ -264,10 +322,20 @@ export class ProtocolRegistry {
       const error = exhausted(what, relevant, this.installed)
       return error.failure === 'unavailable' || (error.failure === 'unverifiable' && error.sourceFault) ? sourceOffered(step.row, error.message, serverOf(step.records)) : error
     }
+    /** The walk stops at `row` for the person: the step the screen lists as waiting. */
+    const stopAt = (row: string, words: string): void => {
+      openStep(request.progress, { stage: 'content', by: rowNameOf(row, this.installed), label: LOADING_LABEL })?.asking(words)
+    }
+    /** What the walk throws at an Ask row, with the step that says it stopped there when it is an offer. */
+    const offeredAt = (step: Extract<WalkStep, { kind: 'ask' }>): ResolutionError => {
+      const offer = offerAt(step)
+      if (offer instanceof SourceOffered) stopAt(step.row, WAITING_WORDS)
+      return offer
+    }
     const last = plan.steps.at(-1)
-    const ranOut = (): ResolutionError => last?.kind === 'ask' ? offerAt(last) : exhausted(what, attempts, this.installed)
+    const ranOut = (): ResolutionError => last?.kind === 'ask' ? offeredAt(last) : exhausted(what, attempts, this.installed)
     for (const [index, step] of plan.steps.entries()) {
-      if (step.kind === 'ask') throw offerAt(step)
+      if (step.kind === 'ask') throw offeredAt(step)
       const key = pointerKey(step.record.pointer)
       const type = recordTypeOf(step.record) ?? step.record.type
       if (dropped.has(key)) continue
@@ -276,10 +344,15 @@ export class ProtocolRegistry {
         throw ranOut()
       }
       // Before the row is announced or fetched from, and outside the try below, which would count the hold as a failure and go on to the next row.
-      if (isHeldStep(step, request.holdUnchecked)) throw heldAt(name, step)
+      if (isHeldStep(step, request.holdUnchecked)) {
+        const held = heldAt(name, step)
+        stopAt(step.row, heldWords(step))
+        throw held
+      }
       // A site that keeps data is offered a plain http row nothing can check, as it is offered a row set to Ask: one yes lets it load once.
       if (keepsData(step) && request.prefer !== step.row && !consented.has(step.row)) {
         if (request.consent?.(step.row) !== true) {
+          stopAt(step.row, DATA_WORDS)
           throw sourceOffered(step.row, `${name} keeps data in this browser, and a plain HTTP server is a source Orivon cannot check: anyone on the network can change its files, and they would read that data`, serverOf([step.record]))
         }
         consented.add(step.row)
@@ -291,20 +364,25 @@ export class ProtocolRegistry {
       const fallback = plan.steps.slice(index + 1).some((later) => later.kind === 'try' && (later.row !== step.row || pointerKey(later.record.pointer) !== key) && !dropped.has(pointerKey(later.record.pointer)))
       const gatherer = this.sourceByRow.get(step.row) as DataGatherer
       request.loading?.(step.row)
+      const listed = openStep(request.progress, { stage: 'content', by: rowNameOf(step.row, this.installed), label: LOADING_LABEL, limitMs: budget })
       const timed = deadlineSignal(signal, budget)
       try {
-        const mounted = await unlessAborted(gatherer.mount(name, [step.record, ...anchorsFor(step.row, records, gatherer)], timed.signal, partition, { fallback, ...(request.party !== undefined && { party: request.party }) }), timed.timeout)
+        const hints = { fallback, ...(request.party !== undefined && { party: request.party }), ...(listed !== undefined && { report: listed.report }) }
+        const mounted = await unlessAborted(gatherer.mount(name, [step.record, ...anchorsFor(step.row, records, gatherer)], timed.signal, partition, hints), timed.timeout)
         const report = checkedReport(mounted, type, step.record)
         const checks = checksOf(mounted.root, type, report)
         if (request.checkedOnly === true && checks !== 'verified') throw new ResolutionError('unavailable', 'it vouched for no identity of the content it loaded, and a page is answered only with content that was checked')
         const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? rowWordsOf(step.row)?.yes ?? GENERIC_YES : mounted.servedFrom?.reason
         const servedFrom: ServedFrom = { ...mounted.servedFrom, source: step.row, record: type, checks, ...(reason !== undefined && { reason }), failed }
+        listed?.done(CHECK_WORDS[checks].words)
         return { site: { ...mounted, servedFrom }, candidates: plan.candidates }
       } catch (error) {
-        const attempt = attemptOf(step.row, error)
-        record(step.row, type, key, timed.timeout.aborted && !signal.aborted && !attempt.sourceFault
+        const thrown = attemptOf(step.row, error)
+        const attempt: Attempt = timed.timeout.aborted && !signal.aborted && !thrown.sourceFault
           ? { provider: step.row, failure: 'unavailable', message: `did not answer within ${String(Math.round(budget / 100) / 10)} s`, sourceFault: false }
-          : attempt)
+          : thrown
+        record(step.row, type, key, attempt)
+        listed?.failed(attempt.message)
         const worst = attempts[attempts.length - 1] as Attempt
         if (signal.aborted) throw ranOut()
         if (worst.failure === 'not-found' || worst.failure === 'unsupported') dropped.add(key)

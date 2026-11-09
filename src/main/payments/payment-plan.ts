@@ -1,12 +1,14 @@
 // The routes of an ask, planned and ranked for a sheet: the facilitators the person has on quote the ask, the legs are rated by the Web3 Score
 // of the contract each signature is for, and the person's rules and order rank the result. Planning asks only for pairs and amounts (the
 // planner derives every request from the ask), so what the person holds reaches no facilitator.
+import { readDirectAsset } from '../../payments/assets.js'
+import type { EthereumNetwork } from '../../payments/assets.js'
 import { composeRoutes } from '../../payments/compose.js'
 import type { Facilitator } from '../../payments/facilitator.js'
 import { rankRoutes, routeOrder } from '../../payments/rank.js'
 import type { RankContext, RankedRoute } from '../../payments/rank.js'
 import type { RuleKind } from '../../payments/rules.js'
-import type { Holding, PaymentAsk, Route, SupportedAsset } from '../../payments/types.js'
+import type { AssetRef, FeeShortfall, Holding, PaymentAsk, Route, SupportedAsset, Unpriced } from '../../payments/types.js'
 import type { LegScores } from './leg-scores.js'
 import type { PaymentRulesSource } from './payments-subsystem.js'
 
@@ -18,6 +20,8 @@ export interface PlanServices {
   readonly rules: () => PaymentRulesSource
   readonly scores: Pick<LegScores, 'rate'>
   readonly now: () => number
+  /** Whether `address` holds code on `network`, read from that network's own servers, or null when that cannot be read. It carries the address and the network and nothing else. */
+  readonly codeAt: (origin: string, address: string, network: EthereumNetwork, signal: AbortSignal) => Promise<boolean | null>
 }
 
 /** The context the ranking reads: the person's order of facilitators, the rules of now, and the rules set aside for this payment. */
@@ -31,8 +35,21 @@ export function rankContextOf (services: PlanServices, origin: string, ask: Paym
   }
 }
 
-/** The routes that can be paid from what the person holds, every leg rated. Throws when the planner could not run; the caller shows no route. */
-export async function planRoutes (services: PlanServices, origin: string, ask: PaymentAsk, signal: AbortSignal): Promise<readonly Route[]> {
+/** What planning found: the routes, the assets held back for the network fee alone (`ComposeResult.feeShort`), and why other ways to pay were left out (`ComposeResult.unpriced`). */
+export interface PlannedRoutes {
+  readonly routes: readonly Route[]
+  readonly feeShort: readonly FeeShortfall[]
+  readonly unpriced: readonly Unpriced[]
+}
+
+/** The address of the payee for an asset, or undefined when the page asked to be paid nothing in it. */
+export type PayeeOf = (asset: AssetRef) => string | undefined
+
+/**
+ * The routes that can be paid from what the person holds, network fee included, every leg rated. Throws when the planner could not run; the caller shows no route.
+ * Nothing about the payment goes to a node but, with `payeeOf`, whether the payee holds code, which the network fee of a transfer of Ether to it depends on.
+ */
+export async function planRoutes (services: PlanServices, origin: string, ask: PaymentAsk, signal: AbortSignal, payeeOf?: PayeeOf): Promise<PlannedRoutes> {
   const holdings = await services.holdings(origin)
   const context = rankContextOf(services, origin, ask, [])
   const composed = await composeRoutes({
@@ -42,9 +59,16 @@ export async function planRoutes (services: PlanServices, origin: string, ask: P
     supported: services.supportedAssets(),
     now: services.now(),
     signal,
-    order: routeOrder(context)
+    order: routeOrder(context),
+    ...(payeeOf === undefined ? {} : {
+      payeeHasCode: async (asset: AssetRef, stop?: AbortSignal) => {
+        const payee = payeeOf(asset)
+        const direct = readDirectAsset(asset)
+        return payee === undefined || direct === undefined || direct.kind === 'bitcoin' ? null : await services.codeAt(origin, payee, direct.network, stop ?? signal)
+      }
+    })
   })
-  return await services.scores.rate(composed.routes, origin)
+  return { routes: await services.scores.rate(composed.routes, origin), feeShort: composed.feeShort, unpriced: composed.unpriced }
 }
 
 /** The routes in the order the sheet shows them. Pure over the routes: asking again with other rules set aside quotes nothing. */

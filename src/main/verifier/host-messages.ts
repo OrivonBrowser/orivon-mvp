@@ -18,6 +18,7 @@ import type { FromNode } from '../../protocols/local-node/protocol.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { BUILTIN_ROW_IDS, isRowId } from '../../protocols/resolution/load-order.js'
 import { DECIMAL } from './verifier-store.js'
+import { isLoadProgress } from './load-steps-check.js'
 
 function isRecord (value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -59,6 +60,7 @@ function isContentPointer (value: unknown): value is ContentPointer {
     case 'url': return (value['scheme'] === 'https' || value['scheme'] === 'http') && isWebUrl(value['url']) && new URL(value['url']).protocol === `${value['scheme']}:`
     case 'arweave': return typeof value['id'] === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value['id'])
     case 'magnet': return typeof value['infohash'] === 'string' && ((value['version'] === 1 && /^[0-9a-f]{40}$/.test(value['infohash'])) || (value['version'] === 2 && /^[0-9a-f]{64}$/.test(value['infohash'])))
+    case 'ethfs': return typeof value['pointer'] === 'string' && /^0x[0-9a-f]{40}$/.test(value['pointer'])
     case 'ddoc-root': return typeof value['bundleHash'] === 'string' && BUNDLE_HASH_PATTERN.test(value['bundleHash'])
     case 'link': return isWebUrl(value['url'])
     case 'ipfs': return typeof value['cid'] === 'string'
@@ -322,6 +324,9 @@ function isGatherCall (value: unknown): boolean {
   }
 }
 
+/** Whether the host asks for the lines of the provider that answers a call: `true` or not said, never another value. */
+const isProgressAsk = (value: unknown): boolean => value === undefined || value === true
+
 /** A call the host makes to a source: a row of the load order, a load it serves, the space it is for, a time to answer in, and one call. */
 function isGatherAsk (message: Record<string, unknown>): boolean {
   if (!isCount(message['id']) || !isRowId(message['row']) || !isGatherParty(message['onBehalfOf'])) return false
@@ -329,7 +334,7 @@ function isGatherAsk (message: Record<string, unknown>): boolean {
   if (!isCount(message['deadlineMs']) || message['deadlineMs'] < 1 || message['deadlineMs'] > MAX_GATHER_MS || !isGatherCall(message['call'])) return false
   const call = message['call'] as { readonly fn: string, readonly partition?: string }
   // A mount names the space in its own arguments too, and the two are the one key.
-  return call.fn !== 'mount' || call.partition === message['partition']
+  return isProgressAsk(message['progress']) && (call.fn !== 'mount' || call.partition === message['partition'])
 }
 
 /** A top-level-domain name in the spelling `servedName` reads it as. */
@@ -388,7 +393,8 @@ function isCodeCall (message: Record<string, unknown>): boolean {
     Array.isArray(args) && args.length <= MAX_CODE_CALL_ARGS && args.every((arg) => isCallValue(arg, { nodes: 0 })) &&
     (!resolver || (message['fn'] === NAMES_RESOLVE_FN && args.length === 1 && isResolvedName(args[0]))) &&
     typeof deadlineMs === 'number' && Number.isInteger(deadlineMs) && deadlineMs > 0 && deadlineMs <= (resolver ? MAX_NAMES_CALL_MS : MAX_CODE_CALL_MS) &&
-    isOnBehalfOfLoad(message['onBehalfOf']) && typeof message['provider'] === 'string' && (resolver ? NAME_HANDLE_PATTERN : ETH_HANDLE_PATTERN).test(message['provider'])
+    isOnBehalfOfLoad(message['onBehalfOf']) && typeof message['provider'] === 'string' && (resolver ? NAME_HANDLE_PATTERN : ETH_HANDLE_PATTERN).test(message['provider']) &&
+    isProgressAsk(message['progress'])
 }
 
 /**
@@ -435,6 +441,7 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'swarm-feed-index': return typeof message['feed'] === 'string' && isDecimal(message['index'])
     case 'name-scheme': return isNameScheme(message['host'], message['scheme'])
     case 'source-held': return isSourceHeld(message)
+    case 'load-progress': return isLoadProgress(message)
     case 'code-wait': return isCount(message['id']) && message['code'] === ETH_READONLY_CODE && isOnBehalfOfLoad(message['onBehalfOf']) && (message['state'] === 'start' || message['state'] === 'end')
     case 'code-call': return isCodeCall(message)
     case 'code-cancel': return isCount(message['id'])

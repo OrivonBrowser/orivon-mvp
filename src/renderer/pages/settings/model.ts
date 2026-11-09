@@ -51,6 +51,8 @@ export interface Row {
   readonly control: Control
   /** A heading shown above this row when it is the first of its group. */
   readonly group?: string
+  /** In a section with a body: the place a search hit for this row opens, as `/<place>` with its query and hash. */
+  readonly rest?: string
   /** Absent means always shown. */
   readonly visible?: (state: SettingsState) => boolean
 }
@@ -67,6 +69,10 @@ export interface SectionNav {
   readonly replace: (rest: string) => void
   /** The page scrolls inside `.content`, so the window never does. */
   readonly scrollToTop: () => void
+  /** Another section of Settings shows `rest`, in this page, without loading it again. */
+  readonly showSection: (section: string, rest?: string) => void
+  /** Whether something in this section needs the person: the sidebar's line for the section carries the amber dot while it is true. */
+  readonly attention: (needs: boolean) => void
 }
 
 /** Draws the whole of a section into `host` and returns what undoes it. Called once per visit to the section, not once per redraw. */
@@ -77,6 +83,12 @@ export interface Section {
   readonly title: string
   readonly intro?: string
   readonly rows: readonly Row[]
-  /** A section with a body draws itself and owns the address after `/<section>`, query and hash included; it has no rows to list, search or highlight. */
+  /** A section with a body draws itself and owns the address after `/<section>`, query and hash included. Its rows are not listed on the page: they are what a search finds, each naming the place it opens in `rest`. */
   readonly body?: SectionBody
+  /**
+   * Says whether something in the section needs the person while its body is not on show, so the sidebar's line carries the dot from every section: a read of
+   * the data with nothing drawn, repeated when the data changes, for as long as the page lives. `set` is called with every answer. `shown` says whether the
+   * body is on show, which reports for itself through `SectionNav.attention` and whose last answer the line keeps once it is left, so nothing is read then.
+   */
+  readonly watchAttention?: (set: (needs: boolean) => void, shown: () => boolean) => void
 }

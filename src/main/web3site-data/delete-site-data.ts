@@ -1,6 +1,7 @@
 // Deleting a site's data as an ordered list of named steps, behind a list of refusals checked before any step. See README.md.
 // A step that fails is logged and the others still run: a half-deleted site must not be left half-served.
 // The steps that need a session or the IPFS node are built here from the dependencies they take, so they run under plain vitest.
+import { ForgetOwed } from '../integrations/choices-owed.js'
 import type { Release } from '../integrations/remove-integration.js'
 import type { CopySession } from '../site-storage/site-storage-runner.js'
 
@@ -26,6 +27,31 @@ export class Told extends Error {
 /** The step names that stand for what the IPFS node kept, in the site's own code and in the integrations it added. */
 const FILES_KEPT = 'files kept through IPFS'
 const FILES_KEPT_LATER = 'Orivon\'s IPFS node did not let go of files the site or an integration it added kept, and deleting again does not retry them. Clearing Cached files under Privacy removes them, along with everything else the node keeps for other sites and integrations.'
+
+/** What a Delete asks of the set-aside of the records of a site this version cannot read: it went, or it did not, and why. */
+export type SetAsideDone = { readonly ok: true, readonly leftover?: string } | { readonly ok: false, readonly reason: string, readonly detail?: string }
+
+/**
+ * The step that sets aside the records this version cannot read that are kept for the site, when the person left them ticked on the Delete question: the
+ * file that holds them is copied first, and what they held is taken back as a removal does, so the steps after it treat those integrations as any the
+ * site brought. First of the Delete: every step after reads what the records hold. A site that holds none by then, or a private window, has nothing to set aside.
+ */
+export function keptRecordsStep (chosen: boolean, setAside: (origin: string) => Promise<SetAsideDone>): DeleteStep {
+  return {
+    name: 'the records this version of Orivon cannot read, set aside',
+    run: async (origin) => {
+      if (!chosen) return
+      const done = await setAside(origin)
+      if (!done.ok && done.reason === 'half-set-aside') throw new Told(HALF_SET_ASIDE_DELETE_WORDS)
+      if (!done.ok && done.reason === 'list-unreadable') throw new Told(`Nothing was set aside of the records this version of Orivon cannot read. ${done.detail ?? ''}`.trim())
+      if (!done.ok && done.reason !== 'unknown-entry' && done.reason !== 'private-session') throw new Error(`the records were not set aside (${done.reason}${done.detail === undefined ? '' : `: ${done.detail}`})`)
+      if (done.ok && done.leftover !== undefined) throw new Error(`the records were set aside, but not everything they held was forgotten: ${done.leftover}`)
+    }
+  }
+}
+
+/** What a Delete says when the rows this version cannot read were set aside and the records were not: the rows have their copy, the records are as they were. */
+export const HALF_SET_ASIDE_DELETE_WORDS = 'Orivon set aside the rows of installed.json that this version cannot read, and kept a copy of the file, but could not set aside the records of grants.json, so they stay as they were. Integrations, Health sets them aside.'
 
 /** The step that forgets where the person chose the site loads from; `forget` is the store's own. */
 export function loadChoicesStep (forget: (origin: string) => void): DeleteStep {
@@ -67,8 +93,22 @@ export function removedConnectionsStep (forget: (origin: string) => void): Delet
  * wallet connections, since it keeps a store apart from the code grants; `forget` is the store's own and throws when the removal could not be kept.
  */
 export function accountSpecificGrantsStep (forget: (origin: string) => void): DeleteStep {
-  return { name: 'what its own integrations may use of your account', run: forget }
+  return {
+    name: 'what its own integrations may use of your account',
+    run: (origin) => {
+      try {
+        forget(origin)
+      } catch (error) {
+        // Written down for the first start that can use the file: said so in its own words, and not offered again.
+        if (error instanceof ForgetOwed) throw new Told(ACCOUNT_SPECIFIC_OWED_DELETE_WORDS)
+        throw error
+      }
+    }
+  }
 }
+
+/** What a Delete says when the file that keeps the Account (specific) grants could not be used but the forget was written down: it is not done yet. */
+export const ACCOUNT_SPECIFIC_OWED_DELETE_WORDS = 'Orivon could not change the file that keeps what the integrations of this site may use of your account, so those permissions are not taken back yet. Taking them back is written down, and is made from the file at the first start that can read it; a version of Orivon that reads the file before then still finds them.'
 
 /** The step that takes the site's permissions back; `forget` is the broker's. An origin it failed for is put in `failed`, which `walletConnectionsStep` reads. */
 export function permissionsStep (forget: (origin: string) => Promise<void> | void, failed: Set<string>): DeleteStep {
@@ -103,13 +143,18 @@ export interface DeleteChoice {
   readonly integrations: readonly string[]
   readonly extensions: readonly string[]
   readonly libraries: readonly string[]
+  /** Whether the records of the site this version of Orivon cannot read are set aside with it, which the question ticks unless the person unticks it. */
+  readonly keptRecords: boolean
 }
 
-/** Nothing ticked: the Delete of a site takes none of what it added to the browser. */
-export const KEEP_ALL: DeleteChoice = { integrations: [], extensions: [], libraries: [] }
+/** Nothing ticked: the Delete of a site takes none of what it added to the browser, and leaves the records this version cannot read. */
+export const KEEP_ALL: DeleteChoice = { integrations: [], extensions: [], libraries: [], keptRecords: false }
 
 /** What the removal of one integration answers: it went, with a note when the IPFS node did not let go of what it kept; or it stayed, and why. */
-export type IntegrationRemoval = { readonly ok: true, readonly keptFilesRemain?: boolean } | { readonly ok: false, readonly reason: string }
+export type IntegrationRemoval = { readonly ok: true, readonly keptFilesRemain?: boolean } | { readonly ok: false, readonly reason: string, readonly words?: string }
+
+/** The reason of a removal that a file of the registry that cannot be used refused: a second Delete refuses it again until Orivon starts with a usable file. */
+const LIST_UNREADABLE = 'list-unreadable'
 
 export interface ProvidedIntegrationsDeps {
   /** The integrations the origin added to the browser, each by the id the removal takes and the principal it runs as (a widget has none). */
@@ -136,16 +181,20 @@ export function integrationsStep (deps: ProvidedIntegrationsDeps): DeleteStep {
       const provided = deps.providedBy(origin)
       const going = provided.filter(({ id }) => deps.chosen.includes(id))
       const failures: string[] = []
+      const unusable: string[] = []
       for (const each of going) {
         try {
           const removed = await deps.remove(each.id)
           if (removed.ok) deps.removed?.(origin, each, removed)
+          else if (removed.reason === LIST_UNREADABLE && removed.words !== undefined) unusable.push(removed.words)
           else failures.push(`${each.id} (${removed.reason})`)
         } catch (error) {
           failures.push(`${each.id} (${String(error)})`)
         }
       }
-      if (failures.length > 0) throw new Error(`could not remove ${failures.join(', ')}`)
+      // Told in its own words, not as a part to try again: no second Delete can remove them in this run.
+      if (failures.length === 0 && unusable.length > 0) throw new Told(`Orivon could not remove the integrations you chose, so they are still installed. ${unusable[0] ?? ''}`)
+      if (failures.length + unusable.length > 0) throw new Error(`could not remove ${[...failures, ...unusable.map(() => LIST_UNREADABLE)].join(', ')}`)
     }
   }
 }

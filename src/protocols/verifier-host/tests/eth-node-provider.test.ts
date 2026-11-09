@@ -14,7 +14,8 @@ function asking (answer: (call: NodeCall, signal: AbortSignal | undefined) => un
     asked,
     asker: {
       ask: async (call, signal) => { asked.push(call); return await Promise.resolve(answer(call, signal)) },
-      reply: () => {}
+      reply: () => {},
+      progress: () => {}
     }
   }
 }
@@ -88,6 +89,35 @@ describe('a node main reaches, seen as the provider the ENS resolver reads throu
     expect(asked[0]?.deadlineMs).toBeGreaterThan(2_000)
     expect(asked[0]?.deadlineMs).toBeLessThanOrEqual(3_000)
     expect(asked[1]?.deadlineMs).toBe(15_000)
+  })
+
+  it('asks for the code at an address with getCode, at the block named, and answers it as hex', async () => {
+    const { asker, asked } = asking(() => new Uint8Array([0, 0xab, 0xcd]))
+    const provider = providerOf(asker)
+    await expect(provider.request({ method: 'eth_getCode', params: [TO, '0x10'] })).resolves.toBe('0x00abcd')
+    await provider.request({ method: 'eth_getCode', params: [TO] })
+    expect(asked[0]).toMatchObject({ fn: 'getCode', args: [TO, '0x10'], provider: 'n1', onBehalfOf: 'load of bisq.eth' })
+    expect(asked[1]).toMatchObject({ fn: 'getCode', args: [TO, 'latest'] })
+  })
+
+  it('answers an address with no code as 0x, as a server does', async () => {
+    await expect(providerOf(asking(() => new Uint8Array()).asker).request({ method: 'eth_getCode', params: [TO, 'latest'] })).resolves.toBe('0x')
+  })
+
+  it('asks for a storage word with getStorageAt, the slot before the block', async () => {
+    const { asker, asked } = asking(() => new Uint8Array(32).fill(1))
+    await expect(providerOf(asker).request({ method: 'eth_getStorageAt', params: [TO, `0x${'00'.repeat(32)}`, '0x10'] })).resolves.toBe(`0x${'01'.repeat(32)}`)
+    expect(asked[0]).toMatchObject({ fn: 'getStorageAt', args: [TO, `0x${'00'.repeat(32)}`, '0x10'] })
+  })
+
+  it('refuses a read of code or storage that names no address or slot, or is answered with anything but bytes', async () => {
+    const { asker, asked } = asking(() => 'text')
+    const provider = providerOf(asker)
+    for (const request of [{ method: 'eth_getCode', params: [] }, { method: 'eth_getCode', params: [1, 'latest'] }, { method: 'eth_getStorageAt', params: [TO] }, { method: 'eth_getStorageAt', params: [TO, 7] }]) {
+      await expect(provider.request(request), JSON.stringify(request)).rejects.toMatchObject({ failure: 'unavailable' })
+    }
+    expect(asked).toEqual([])
+    await expect(provider.request({ method: 'eth_getCode', params: [TO, 'latest'] })).rejects.toMatchObject({ failure: 'unavailable' })
   })
 
   it('answers no other method of JSON-RPC', async () => {

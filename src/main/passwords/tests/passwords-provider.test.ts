@@ -170,10 +170,22 @@ describe('listForSite', () => {
     rig.refs[1] = { ...(rig.refs[1] as VaultAccountRef), name: `Real\u202Eevil\n${'x'.repeat(300)}` }
     rig.refs[2] = { ...(rig.refs[2] as VaultAccountRef), name: ' \u200B ' }
     const listed = await call(PASSWORDS_PRINCIPAL, 'listForSite', [SITE], rig) as Array<{ account: string }>
-    expect(listed[0]?.account).toMatch(/^Realevil/)
+    expect(listed[0]?.account).toMatch(/^Real\\u\{202e\}evil x+\.\.\.$/)
     expect(listed[0]?.account).not.toMatch(/[\u202E\n]/)
     expect(listed[0]?.account.length).toBe(120)
-    expect(listed[1]?.account).toBe('Saved passwords')
+    expect(listed[1]?.account).toBe('\\u{200b}')
+  })
+
+  it('spells the Braille blank, the Hangul filler and a bidirectional mark in the name of an Account, and falls back for no name at all', async () => {
+    const rig = vaultCodeRig('private')
+    rig.refs.push(thirdParty(() => [{ id: 'a', username: 'x', used: 0 }], 'a'), thirdParty(() => [{ id: 'b', username: 'y', used: 0 }], 'b'))
+    rig.refs[1] = { ...(rig.refs[1] as VaultAccountRef), name: 'Main\u2800account\u3164' }
+    rig.refs[2] = { ...(rig.refs[2] as VaultAccountRef), name: 'Vault\u200e' }
+    const listed = await call(PASSWORDS_PRINCIPAL, 'listForSite', [SITE], rig) as Array<{ account: string }>
+    expect(listed[0]?.account).toBe('Main\\u{2800}account\\u{3164}')
+    expect(listed[1]?.account).toBe('Vault\\u{200e}')
+    rig.refs[1] = { ...(rig.refs[1] as VaultAccountRef), name: '  ' }
+    expect(((await call(PASSWORDS_PRINCIPAL, 'listForSite', [SITE], rig)) as Array<{ account: string }>)[0]?.account).toBe('Saved passwords')
   })
 
   it('refuses an origin that is not a web origin', async () => {

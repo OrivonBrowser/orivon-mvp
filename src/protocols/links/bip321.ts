@@ -5,6 +5,7 @@
 
 import { createHash } from 'node:crypto'
 import { base58btc } from 'multiformats/bases/base58'
+import { HIDDEN_CHARACTERS, VARIATION_SELECTORS } from '../../standards/decoders/hidden-characters.js'
 import { bech32Decode, isBech32Data, regroupBits } from './bech32.js'
 import { accept, MAX_LINK_LENGTH, refuse, type ParseResult } from './result.js'
 
@@ -16,6 +17,7 @@ export interface BitcoinUri {
   /** The amount in BTC as written: digits, and at most eight decimals after a point. */
   readonly amount?: string
   readonly amountSats?: number
+  /** The page's words, decoded as sent: a line break, a tab or a character that draws as blank may be among them, so a reader spells them before they are shown. */
   readonly label?: string
   readonly message?: string
   /** A BOLT 11 invoice; when `lightning`, `lno` or `sp` repeats, every one is checked and the first is kept. */
@@ -41,14 +43,27 @@ const AMOUNT = /^(0|[1-9]\d{0,7})(\.\d{1,8})?$/
 const SINGLE = new Set(['amount', 'label', 'message', 'pop'])
 const MAX_SATS = 21_000_000 * 100_000_000
 const UNSAFE_TEXT = /[\p{Cc}\u202a-\u202e\u2066-\u2069\u2028\u2029]/u
+/** The two joiners and the variation selectors, among them the Mongolian free ones: what ordinary words (a joined emoji, a Persian word) are written with. */
+const JOINING = String.raw`\u200c\u200d${VARIATION_SELECTORS}\u180B-\u180D\u180F`
+/**
+ * What a program or an app is not handed in a parameter's value (a label, a message, `pop` or any other): every character that draws as nothing or as a
+ * blank (`HIDDEN_CHARACTERS`), and a joiner or variation selector that comes first or stands in a run of three or more, which would carry words of its
+ * own. A soft hyphen, U+0600-U+0605, the zero-width space a Khmer text may use and a code point this build does not assign (a newer emoji) stay refused
+ * here, though the built-in wallet's sheet reads them.
+ */
+const NOT_HANDED_OFF = new RegExp(String.raw`(?![${JOINING}])[${HIDDEN_CHARACTERS}]|^[${JOINING}]|[${JOINING}]{3}`, 'u')
 const LNO = /^lno1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{20,2000}$/
 const SEGWIT_HRP: Readonly<Record<string, BitcoinNetwork>> = { bc: 'mainnet', tb: 'testnet', bcrt: 'regtest' }
 const BOLT11_HRP = /^ln(bc|tbs|tb|bcrt)(?:\d+[munp]?)?$/
 const BOLT11_NETWORK: Readonly<Record<string, BitcoinNetwork>> = { bc: 'mainnet', tb: 'testnet', tbs: 'testnet', bcrt: 'regtest' }
 const BASE58_VERSION: Readonly<Record<number, BitcoinNetwork>> = { 0x00: 'mainnet', 0x05: 'mainnet', 0x6f: 'testnet', 0xc4: 'testnet' }
 
-/** Percent-decodes `text` as UTF-8, or undefined for a bad escape, a malformed sequence or a character a dialog could be spoofed with. */
-function decodeComponent (text: string): string | undefined {
+/**
+ * Percent-decodes `text` as UTF-8, or undefined for a bad escape, a malformed sequence or, unless `anyText`, a character a dialog could be
+ * spoofed with. The label and the message are decoded with `anyText`: they are the page's words, which the payment sheet spells character by
+ * character (a line break or a tab as a space) in the one place that shows them.
+ */
+function decodeComponent (text: string, anyText = false): string | undefined {
   if (/%(?![0-9a-fA-F]{2})/.test(text)) return undefined
   let decoded: string
   try {
@@ -56,7 +71,7 @@ function decodeComponent (text: string): string | undefined {
   } catch {
     return undefined
   }
-  return UNSAFE_TEXT.test(decoded) ? undefined : decoded
+  return !anyText && UNSAFE_TEXT.test(decoded) ? undefined : decoded
 }
 
 function doubleSha256 (bytes: Uint8Array): Buffer {
@@ -148,9 +163,10 @@ export function parseBitcoinUri (uri: string): ParseResult<BitcoinUri> {
       const equals = pair.indexOf('=')
       if (equals < 1) return refuse('parameter without a name or a value separator')
       const rawKey = decodeComponent(pair.slice(0, equals))
-      const value = decodeComponent(pair.slice(equals + 1))
-      if (rawKey === undefined || value === undefined) return refuse('bad escape or character')
+      if (rawKey === undefined) return refuse('bad escape or character')
       const key = rawKey.toLowerCase()
+      const value = decodeComponent(pair.slice(equals + 1), key === 'label' || key === 'message')
+      if (value === undefined) return refuse('bad escape or character')
       if (!KEY.test(key)) return refuse('bad parameter name')
       if (SINGLE.has(key)) {
         if (seen.has(key)) return refuse('repeated amount, label or message')
@@ -212,7 +228,18 @@ export function parseBitcoinUri (uri: string): ParseResult<BitcoinUri> {
   return accept({ ...out, segwit, other, ...(network === undefined ? {} : { network }) })
 }
 
-/** Whether `uri` is a well-formed `bitcoin:` link. */
+/** Whether `uri` is a well-formed `bitcoin:` link, its label and message read as whatever they hold: for the one reader that spells them. */
 export function isWellFormedBitcoinUri (uri: string): boolean {
   return parseBitcoinUri(uri).ok
+}
+
+/**
+ * Whether `uri` is well formed and no parameter's value holds a control, a bidirectional mark or any other character that draws as nothing or as a
+ * blank (`NOT_HANDED_OFF`): the form a program or an app may be handed.
+ */
+export function isPlainBitcoinUri (uri: string): boolean {
+  const link = parseBitcoinUri(uri)
+  if (!link.ok) return false
+  const { label, message, other } = link.value
+  return [label ?? '', message ?? '', ...Object.values(other).flat()].every((value) => !NOT_HANDED_OFF.test(value))
 }

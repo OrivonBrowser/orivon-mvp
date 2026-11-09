@@ -2,9 +2,15 @@
 // them, and which of them draws a verdict. Pure: fetching is the client's job. Every value is typed and written back by
 // Orivon (mark-values.ts), so a provider chooses colours, a label and a shape, never markup, style text or an address.
 
-import { MAX_NOTE, colourOf, iconPathOf, isMarkId, isReadable, markLabel, plainText, reservedWordsIn } from './mark-values.js'
+import { MAX_NOTE, colourOf, iconPathOf, isMarkId, isReadable, markLabel, plainText } from './mark-values.js'
+import type { MarkStyle, ProviderLook } from './provider-look.js'
+import { reservedWordsIn } from './reserved-words.js'
 import { SCORE_STANDARD } from './score-provider.js'
+import { siteClassOfLevel } from './site-class.js'
 import type { SiteClass } from './site-class.js'
+import type { ScoreLevel } from './website-level.js'
+
+export type { MarkInk, MarkStyle, ProviderLook } from './provider-look.js'
 
 export const MARKS_SUBJECT = 'marks'
 export const MARKS_FILE = 'marks.json'
@@ -12,28 +18,10 @@ export const MARKS_FILE = 'marks.json'
 export const MAX_MARKS = 16
 export const GRADED_MARKS: readonly SiteClass[] = ['web2', 'web25', 'web3']
 
-export interface MarkInk {
-  readonly light: string
-  readonly dark: string
-}
-
-/** What draws a mark: all of it typed, whoever made it. */
-export interface MarkStyle {
-  readonly id: string
-  readonly label: string
-  /** `#rrggbb`: the dot, and the plate at a 13% tint. */
-  readonly tone: string
-  /** `#rrggbb`: the label, one for each theme. */
-  readonly ink: MarkInk
-  /** One SVG path `d` for a 24 by 24 view box, in the closed grammar; undefined for a mark with no icon. */
-  readonly icon: string | undefined
-  readonly note: string | undefined
-}
-
 export interface ProviderMark extends MarkStyle {
   /** The graded mark this one is the look of, for the verdicts of that class; undefined for a mark a provider adds. */
   readonly restyles: SiteClass | undefined
-  /** Whether its ink reaches 4.5:1 on its plate in both themes. A mark that does not is never drawn as given. */
+  /** Whether it reads: its ink reaches 4.5:1 on its plate in both themes. A mark that does not is never drawn as given. */
   readonly readable: boolean
 }
 
@@ -49,13 +37,13 @@ export type MarksParse =
 
 /** Orivon's own look for the three graded marks, which a provider's restyle replaces. Web?, Unprotected and the warning are never in a provider's hands. */
 export const DEFAULT_MARKS: Readonly<Record<SiteClass, MarkStyle>> = {
-  web2: { id: 'web2', label: 'Web2', tone: '#f97316', ink: { light: '#c2410c', dark: '#fdba74' }, icon: undefined, note: undefined },
-  web25: { id: 'web25', label: 'Web2.5', tone: '#eab308', ink: { light: '#a16207', dark: '#fde047' }, icon: undefined, note: undefined },
-  web3: { id: 'web3', label: 'Web3', tone: '#22c55e', ink: { light: '#15803d', dark: '#86efac' }, icon: undefined, note: undefined }
+  web2: { id: 'web2', label: 'Web2', tone: '#f97316', ink: { light: '#9a3412', dark: '#fdba74' }, icon: undefined, note: undefined },
+  web25: { id: 'web25', label: 'Web2.5', tone: '#eab308', ink: { light: '#854d0e', dark: '#fde047' }, icon: undefined, note: undefined },
+  web3: { id: 'web3', label: 'Web3', tone: '#22c55e', ink: { light: '#166534', dark: '#86efac' }, icon: undefined, note: undefined }
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
-/** The word a label may carry for the graded mark it restyles, and no other reserved word. */
+/** The one reserved word a restyle's label may hold: its own grade's. Whatever else the label says is the provider's. */
 const OWN_WORD: Readonly<Record<SiteClass, string>> = { web2: 'web2', web25: 'web25', web3: 'web3' }
 
 type Fields = Readonly<Record<string, unknown>>
@@ -81,6 +69,7 @@ function readMark (item: unknown): MarkRead {
   if (note === undefined) return { broken: `has a note that is past ${String(MAX_NOTE)} characters or holds a character that is not plain text (${id})` }
   if (restyles !== undefined && !isGraded(restyles)) return { broken: `restyles a mark that is not web2, web25 or web3 (${id})` }
   const own = restyles === undefined ? undefined : OWN_WORD[restyles]
+  // The refusal of every other reserved word is all that bounds a restyle's label: README.md's Design notes says what it cannot see.
   if (reservedWordsIn(label).some((word) => word !== own)) return { broken: `has a label that is, or contains, a word Orivon draws itself (${id})` }
   const inks = { light: inkLight, dark: inkDark }
   return { mark: { id, label, tone, ink: inks, icon: path, note: note === '' ? undefined : note, restyles, readable: isReadable(tone, inks) } }
@@ -112,6 +101,21 @@ export function parseMarks (file: unknown): MarksParse {
 
 const styleOf = ({ id, label, tone, ink, icon, note }: ProviderMark): MarkStyle => ({ id, label, tone, ink, icon, note })
 
+/** The marks of a set that may be drawn: those whose ink reads on their plate. */
+const drawable = (marks: ProviderMarks | undefined): readonly ProviderMark[] => marks?.marks.filter((mark) => mark.readable) ?? []
+
+/** The provider's look for the graded mark `graded`, when its set has one that reads. */
+export const restyleOf = (marks: ProviderMarks | undefined, graded: SiteClass): MarkStyle | undefined => {
+  const found = drawable(marks).find((mark) => mark.restyles === graded)
+  return found === undefined ? undefined : styleOf(found)
+}
+
+/** The mark the evaluation names, when it is one the set holds that adds to the graded mark and reads. */
+export const addedOf = (marks: ProviderMarks | undefined, markId: string | undefined): MarkStyle | undefined => {
+  const found = markId === undefined ? undefined : drawable(marks).find((mark) => mark.id === markId && mark.restyles === undefined)
+  return found === undefined ? undefined : styleOf(found)
+}
+
 export interface ResolvedMark {
   /** The graded mark: Orivon's, or the provider's restyle of it. */
   readonly graded: MarkStyle
@@ -127,8 +131,30 @@ export interface ResolvedMark {
  * nothing of the provider's.
  */
 export function resolveMark (marks: ProviderMarks | undefined, markId: string | undefined, graded: SiteClass): ResolvedMark {
-  const held = marks?.marks.filter((mark) => mark.readable) ?? []
-  const restyle = held.find((mark) => mark.restyles === graded)
-  const named = markId === undefined ? undefined : held.find((mark) => mark.id === markId && mark.restyles === undefined)
-  return { graded: restyle === undefined ? DEFAULT_MARKS[graded] : styleOf(restyle), added: named === undefined ? undefined : styleOf(named) }
+  return { graded: restyleOf(marks, graded) ?? DEFAULT_MARKS[graded], added: addedOf(marks, markId) }
+}
+
+/** What the browser holds of a provider's marks at the moment a verdict is drawn. */
+export interface MarksLookup {
+  /** The set in use: the last one read, undefined when the provider publishes none or none has been read. */
+  readonly marks: ProviderMarks | undefined
+  /** The file is being asked for the first time, so the verdict is drawn with Orivon's marks until it arrives. */
+  readonly pending: boolean
+}
+
+/** What a lookup gives while no provider's file is involved. */
+export const NO_MARKS: MarksLookup = { marks: undefined, pending: false }
+
+/**
+ * How the provider that judged a page draws its verdict, or undefined when it draws nothing of its own. `verdictLevel` is the
+ * level the provider gave and `shownLevel` the one the page is shown at: the provider's restyle dresses the graded mark only
+ * when both are the same grade, since a page shown at a grade the provider did not give it (its judgement lowered by the
+ * source, or one it did not make) wears Orivon's mark, and a restyle of one grade never dresses another. The mark the
+ * evaluation names is drawn whatever the shown grade, beside the graded one.
+ */
+export function lookOf (by: string, marks: ProviderMarks | undefined, markId: string | undefined, verdictLevel: ScoreLevel, shownLevel: ScoreLevel): ProviderLook | undefined {
+  const verdictClass = siteClassOfLevel(verdictLevel)
+  const graded = verdictClass === siteClassOfLevel(shownLevel) ? restyleOf(marks, verdictClass) : undefined
+  const added = addedOf(marks, markId)
+  return graded === undefined && added === undefined ? undefined : { by, level: verdictLevel, graded, added }
 }

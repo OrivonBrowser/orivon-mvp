@@ -5,10 +5,11 @@ import { readSignedTransaction } from '../../../../wallet/eth/eth-signed.js'
 import { encodeApprove } from '../../../../wallet/eth/thorchain-calls.js'
 import { LegError } from '../executor.js'
 import type { LegState } from '../executor.js'
+import { PortError } from '../ports.js'
 import { CHANNEL_EXECUTOR_ID, MIN_LEFT_MS, paidTo } from '../facilitator-channel.js'
 import { ATTACKER, channelRig, CONTRACT, DAI, DAI_INPUT, ETH_INPUT, OUTPUT, paidFor, PAYOUT, paying, USDC, word } from './channel-rig.js'
 import type { ChannelRig } from './channel-rig.js'
-import { ETH_ADDRESS, PAYEE, receiptOf } from './rig.js'
+import { ETH_ADDRESS, NOW, PAYEE, receiptOf, waitsForAddress } from './rig.js'
 
 const refusal = async (promise: Promise<unknown>): Promise<LegError> => {
   const error: unknown = await promise.then(() => undefined, (caught: unknown) => caught)
@@ -240,6 +241,25 @@ describe('a leg of an installed facilitator that is paid in a token', () => {
     const error = await refusal(r.executor().start(await r.confirm(), r.signal))
     expect(error.kind).toBe('refused')
     expect(signing).toHaveLength(1)
+  })
+
+  it('keeps the address and the nonce of an allowance whose send timed out or was cut off by a quit, since the network may still take it, and gives a nonce back when the network refused it', async () => {
+    const r = channelRig()
+    r.world.from = 'DAI'
+    const signing = asked(r)
+    const executor = r.executor()
+    const leg = await r.confirm()
+    r.eth.world.sendError = new PortError('unknown')
+    expect((await refusal(executor.start(leg, r.signal))).kind).toBe('unavailable')
+    r.eth.world.sendError = new PortError('rejected')
+    r.world.now = NOW
+    expect(await waitsForAddress(async (signal) => await executor.start(leg, signal), () => r.eth.world.signs)).toBe(true)
+    r.eth.world.count = 6
+    expect((await refusal(executor.start(leg, r.signal))).kind).toBe('unavailable')
+    r.eth.world.sendError = null
+    r.world.now = NOW
+    await executor.start(leg, r.signal)
+    expect(signing.map((transaction) => transaction.nonce).slice(0, 3)).toEqual([5, 6, 6])
   })
 
   it('ends the payment as unavailable when the allowance is not mined before the quote ends', async () => {

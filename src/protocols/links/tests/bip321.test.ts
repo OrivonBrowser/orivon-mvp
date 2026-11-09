@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseBitcoinUri } from '../bip321.js'
+import { isPlainBitcoinUri, isWellFormedBitcoinUri, parseBitcoinUri } from '../bip321.js'
 import { bech32Of, wordsOf } from './encode.js'
 
 const E_ACUTE = String.fromCharCode(233)
@@ -59,6 +59,18 @@ describe('parseBitcoinUri: what it accepts', () => {
   it('keeps a parameter it does not know, and decodes values as UTF-8', () => {
     expect(parseBitcoinUri(`bitcoin:${P2PKH}?pj=https%3A%2F%2Fpay.example%2Fpj&label=Caf%C3%A9%2B%20x`)).toMatchObject({
       ok: true, value: { label: `Caf${E_ACUTE}+ x`, other: { pj: ['https://pay.example/pj'] } }
+    })
+  })
+
+  it.each([
+    ['a line feed', '%0A', '\n'],
+    ['a tab', '%09', '\t'],
+    ['a line separator', '%E2%80%A8', '\u2028'],
+    ['a right-to-left override', '%E2%80%AE', '\u202e'],
+    ['a control character', '%00', '\u0000']
+  ])('reads %s in a label and in a message as the page sent it, for the payment sheet to spell', (_name, escape, character) => {
+    expect(parseBitcoinUri(`bitcoin:${P2PKH}?label=a${escape}b&message=c${escape}d`)).toMatchObject({
+      ok: true, value: { label: `a${character}b`, message: `c${character}d` }
     })
   })
 
@@ -143,9 +155,12 @@ describe('parseBitcoinUri: what it refuses', () => {
     ['a bad percent escape', `bitcoin:${P2PKH}?label=%zz`],
     ['a lone percent', `bitcoin:${P2PKH}?label=100%`],
     ['an invalid UTF-8 escape', `bitcoin:${P2PKH}?label=%ff%fe`],
-    ['a control character in a label', `bitcoin:${P2PKH}?label=a%00b`],
-    ['a newline in a message', `bitcoin:${P2PKH}?message=a%0Ab`],
-    ['a right-to-left override in a label', `bitcoin:${P2PKH}?label=a%E2%80%AEb`],
+    ['a control character in a parameter name', `bitcoin:${P2PKH}?la%00bel=x`],
+    ['a control character in an unknown parameter', `bitcoin:${P2PKH}?note=a%00b`],
+    ['a newline in an unknown parameter', `bitcoin:${P2PKH}?note=a%0Ab`],
+    ['a right-to-left override in an unknown parameter', `bitcoin:${P2PKH}?note=a%E2%80%AEb`],
+    ['a line separator in an amount', `bitcoin:${P2PKH}?amount=1%E2%80%A8`],
+    ['a bad escape in a label', `bitcoin:${P2PKH}?label=a%0`],
     ['a parameter name with a bad character', `bitcoin:${P2PKH}?la%20bel=x`],
     ['a parameter name that starts with a dash', `bitcoin:${P2PKH}?-x=1`],
     ['an invoice with a wrong checksum', `bitcoin:?lightning=${flip(INVOICE, 12)}`],
@@ -173,6 +188,82 @@ describe('parseBitcoinUri: what it refuses', () => {
 
   it('gives a reason for a refusal', () => {
     expect(parseBitcoinUri(`bitcoin:${P2PKH}?req-foo=1`)).toEqual({ ok: false, reason: 'required parameter not understood' })
+  })
+})
+
+describe('isPlainBitcoinUri: what a program or an app may be handed', () => {
+  it('refuses a label or a message that holds a control, line break or bidirectional character, which the payment sheet alone reads', () => {
+    for (const [query, character] of [['message=Refund%20%E2%80%AE0001', 'a right-to-left override'], ['label=Orivon%0AVerified', 'a line feed'], ['message=a%00b', 'a NUL'], ['label=a%09b', 'a tab'], ['message=a%E2%80%A9b', 'a paragraph separator']] as const) {
+      const uri = `bitcoin:${P2PKH}?amount=1&${query}`
+      expect(isWellFormedBitcoinUri(uri), character).toBe(true)
+      expect(isPlainBitcoinUri(uri), character).toBe(false)
+    }
+  })
+
+  it.each([
+    ['a left-to-right mark', '\u200e'], ['a right-to-left mark', '\u200f'], ['an Arabic letter mark', '\u061c'],
+    ['a zero-width space', '\u200b'], ['a byte order mark', '\ufeff'], ['a word joiner', '\u2060'], ['a tag letter', '\u{e0041}'],
+    ['a Braille blank', '\u2800'], ['a Hangul filler', '\u3164'], ['a private-use character', '\ue000']
+  ])('refuses a label or a message that holds %s, which no program or app is told is there', (_name, character) => {
+    for (const key of ['label', 'message']) {
+      const uri = `bitcoin:${P2PKH}?amount=1&${key}=${encodeURIComponent(`a${character}b`)}`
+      expect(isWellFormedBitcoinUri(uri)).toBe(true)
+      expect(isPlainBitcoinUri(uri), key).toBe(false)
+    }
+  })
+
+  it('refuses a right-to-left mark in a message of a segwit link', () => {
+    expect(isPlainBitcoinUri('bitcoin:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq?amount=0.001&message=a%E2%80%8Fb')).toBe(false)
+  })
+
+  it.each([
+    ['a joined emoji', '\u{1F468}\u200d\u{1F469}\u200d\u{1F467}'], ['a Persian word with its non-joiner', '\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645'],
+    ['an emoji presentation selector', 'Coffee \u2615\ufe0f'], ['an ideographic variation selector', '\u845b\u{e0100}']
+  ])('hands off a label and a message with %s', (_name, text) => {
+    for (const key of ['label', 'message']) expect(isPlainBitcoinUri(`bitcoin:${P2PKH}?amount=1&${key}=${encodeURIComponent(text)}`), key).toBe(true)
+  })
+
+  it.each([
+    ['pop', 'pop=a%E2%80%8Fb'], ['an unknown parameter and a zero-width space', 'foo=a%E2%80%8Bb'], ['an unknown parameter and a byte order mark', 'foo=a%EF%BB%BFb'],
+    ['an unknown parameter and an Arabic letter mark', 'foo=a%D8%9Cb'], ['an unknown parameter and a tag character', `foo=${encodeURIComponent('a\u{e0041}b')}`]
+  ])('refuses a hidden character in %s, which is a value like any other handed on', (_name, query) => {
+    const uri = `bitcoin:${P2PKH}?amount=1&${query}`
+    expect(isWellFormedBitcoinUri(uri)).toBe(true)
+    expect(isPlainBitcoinUri(uri)).toBe(false)
+    expect(isPlainBitcoinUri(`bitcoin:${P2PKH}?amount=1&pop=https%3A%2F%2Fexample.com&foo=bar`)).toBe(true)
+  })
+
+  it.each([
+    ['a long run of non-joiners and joiners', `a${'\u200c\u200d'.repeat(60)}`],
+    ['120 variation selectors', `a${Array.from({ length: 120 }, (_, index) => String.fromCodePoint(0xe0100 + (index % 240))).join('')}`],
+    ['three joiners in a row', 'a\u200c\u200c\u200c'], ['three variation selectors in a row', '\u845b\ufe00\ufe01\ufe02'],
+    ['a joiner first', '\u200dabc'], ['a non-joiner first', '\u200cabc'], ['a variation selector first', '\ufe0fabc'], ['a Mongolian selector first', '\u180babc']
+  ])('refuses %s in a label, a message and a parameter, which could carry words of their own', (_name, text) => {
+    for (const key of ['label', 'message', 'foo']) expect(isPlainBitcoinUri(`bitcoin:${P2PKH}?amount=1&${key}=${encodeURIComponent(text)}`), key).toBe(false)
+  })
+
+  it.each([
+    ['a joined family', '\u{1F468}\u200d\u{1F469}\u200d\u{1F467}'], ['a heart on fire', '\u2764\ufe0f\u200d\u{1F525}'], ['a rainbow flag', '\u{1F3F3}\ufe0f\u200d\u{1F308}'],
+    ['an eye in a speech bubble', '\u{1F441}\ufe0f\u200d\u{1F5E8}\ufe0f'], ['a couple with a skin tone each', '\u{1F9D1}\u{1F3FB}\u200d\u2764\ufe0f\u200d\u{1F48B}\u200d\u{1F9D1}\u{1F3FC}'],
+    ['a keycap', '1\ufe0f\u20e3'], ['a red heart', '\u2764\ufe0f'], ['a Persian word', '\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645'],
+    ['a variation selector after a CJK character', '\u845b\u{e0100}'], ['a Mongolian free variation selector', '\u1820\u180b']
+  ])('hands off %s in a label, a message and a parameter', (_name, text) => {
+    for (const key of ['label', 'message', 'foo']) expect(isPlainBitcoinUri(`bitcoin:${P2PKH}?amount=1&${key}=${encodeURIComponent(text)}`), key).toBe(true)
+    expect(isPlainBitcoinUri(`bitcoin:${P2PKH}?amount=1&message=${encodeURIComponent(`${text} ${text}`)}`)).toBe(true)
+  })
+
+  it.each([
+    ['a soft hyphen', '\u00ad'], ['an Arabic number sign', '\u0600'], ['a zero-width space', '\u200b'], ['an unassigned code point', '\u0378'], ['a Mongolian vowel separator', '\u180e']
+  ])('refuses %s, which the built-in wallet sheet alone reads', (_name, character) => {
+    const uri = `bitcoin:${P2PKH}?amount=1&message=${encodeURIComponent(`a${character}b`)}`
+    expect(isWellFormedBitcoinUri(uri)).toBe(true)
+    expect(isPlainBitcoinUri(uri)).toBe(false)
+  })
+
+  it('accepts a plain label and message, and refuses what is not a link at all', () => {
+    expect(isPlainBitcoinUri(`bitcoin:${P2PKH}?amount=1&label=Caf%C3%A9%20%E2%9C%93&message=Donation%20for%20project%20xyz`)).toBe(true)
+    expect(isPlainBitcoinUri(`bitcoin:${P2PKH}`)).toBe(true)
+    expect(isPlainBitcoinUri(`bitcoin:${P2PKH}?amount=1e3`)).toBe(false)
   })
 })
 

@@ -48,16 +48,28 @@ function hostLabels (host: string): string[] {
   return host.toLowerCase().split('.')
 }
 
+/** What a name shows while it loads when its protocol words no screen (a namespace an installed integration brought): the steps under it say the rest. */
+const GENERIC_SCREEN: LoadingScreen = Object.freeze({ title: 'Loading' })
+
 export class ProtocolAddresses {
   private readonly schemes: ReadonlySet<string>
+  private readonly namelessSchemes: ReadonlySet<string>
+  /** The top-level domains the protocols serve, and then the ones `mapNamespaces` added: what Chromium sends here. */
   private topLevelDomains: ReadonlySet<string>
-  private learned: readonly string[] | undefined
+  /** The domains the protocols serve and nothing else: what a claim never takes. */
+  private readonly served: ReadonlySet<string>
+  private mapped: readonly string[] | undefined
+  /** The domains installed resolvers claim now, replaced at each `claimNamespaces`. */
+  private claimed: readonly string[] = []
+  private readonly claimListeners = new Set<() => void>()
   private readonly loadingScreens: ReadonlyMap<Namespace, LoadingScreen>
   private learnedScheme: (name: string) => string | undefined = () => undefined
 
   constructor (protocols: readonly ProtocolDescriptor[]) {
     this.schemes = new Set(protocols.flatMap((p) => p.schemes))
+    this.namelessSchemes = new Set(protocols.filter((p) => p.followsNames === false).flatMap((p) => p.schemes))
     this.topLevelDomains = new Set(protocols.flatMap((p) => p.topLevelDomains))
+    this.served = this.topLevelDomains
     const loadingScreens = new Map<Namespace, LoadingScreen>()
     for (const protocol of protocols) {
       if (protocol.loadingScreen === undefined) continue
@@ -67,21 +79,50 @@ export class ProtocolAddresses {
   }
 
   /**
-   * Adds the top-level domains that installed name resolvers claim, from `installedNamesDescriptor`, once and before the
-   * resolver rules are set: Chromium maps them at launch, so a namespace learned later would be routed here and nowhere
-   * else. Only its top-level domains are taken, never a scheme, and nothing a protocol already serves. A second call
-   * throws. Pass undefined when nothing is installed, so a later call is still refused.
+   * Adds the top-level domains Chromium is told to send here, from `installedNamesDescriptor`, once and before the resolver
+   * rules are set: it reads them at launch and never again, so these are the names the verifier can be sent for the whole run.
+   * Only its top-level domains are taken, never a scheme, and nothing a protocol already serves. A second call throws.
+   * Pass undefined when nothing is mapped, so a later call is still refused.
    */
-  learnNamespaces (installed: ProtocolDescriptor | undefined): void {
-    if (this.learned !== undefined) throw new Error('installed namespaces are learned once, before the resolver rules are set')
+  mapNamespaces (installed: ProtocolDescriptor | undefined): void {
+    if (this.mapped !== undefined) throw new Error('namespaces are mapped once, before the resolver rules are set')
     const fresh = (installed?.topLevelDomains ?? []).filter((domain) => !this.topLevelDomains.has(domain))
-    this.learned = fresh
+    this.mapped = fresh
     this.topLevelDomains = new Set([...this.topLevelDomains, ...fresh])
   }
 
-  /** The namespaces `learnNamespaces` took (`.sol`), in the order they were given: what the verifier host is told, so both processes route the same names. */
-  learnedNamespaces (): string[] {
-    return (this.learned ?? []).map((domain) => `.${domain}`)
+  /** The namespaces `mapNamespaces` took (`.sol`), in the order they were given: what the verifier host is told, so both processes route the same names. */
+  mappedNamespaces (): string[] {
+    return (this.mapped ?? []).map((domain) => `.${domain}`)
+  }
+
+  /**
+   * Sets the top-level domains installed name resolvers claim now, from `installedNamesDescriptor`, and replaces the ones
+   * claimed before. Unlike `mapNamespaces` it may be called as often as the resolvers change, and it maps nothing: Chromium
+   * sends a claimed name here only if it was mapped at launch, so one that was not (`pendingNamespaces`) is known only as
+   * a name the verifier is to serve, for which `claimedByVerifier` holds. Only its top-level domains are taken, never a
+   * scheme, and nothing a protocol already serves.
+   *
+   * It checks nothing else: a caller passes only namespaces that passed `routableResolverRow` or `isReservedNamespace`,
+   * since a reserved one (`.com`) claimed here would hold every host under it to the run's certificate.
+   */
+  claimNamespaces (installed: ProtocolDescriptor | undefined): void {
+    const next = (installed?.topLevelDomains ?? []).filter((domain) => !this.served.has(domain))
+    const changed = next.length !== this.claimed.length || next.some((domain, index) => domain !== this.claimed[index])
+    this.claimed = next
+    if (changed) for (const listener of [...this.claimListeners]) listener()
+  }
+
+  /** Calls `listener` after each `claimNamespaces` that changed the claimed set, so what acts on `pendingNamespaces` follows it at once. Returns how to stop. */
+  onClaimsChanged (listener: () => void): () => void {
+    this.claimListeners.add(listener)
+    return () => { this.claimListeners.delete(listener) }
+  }
+
+  /** The claimed namespaces (`.orv`) that were not mapped at launch, in the order they were claimed: they open after the next start. */
+  pendingNamespaces (): string[] {
+    const mapped = new Set(this.mapped ?? [])
+    return this.claimed.filter((domain) => !mapped.has(domain)).map((domain) => `.${domain}`)
   }
 
   /**
@@ -116,10 +157,27 @@ export class ProtocolAddresses {
     return [...this.topLevelDomains, ADDRESS_SUFFIX]
   }
 
+  /** Whether Chromium sends `host` to the verifier: its last label is a mapped suffix. A claimed name that was not mapped is not routed, and no code that acts on a route may read it as one. */
   routesToVerifier (host: string): boolean {
+    return this.endsIn(host, this.routedSuffixes())
+  }
+
+  /**
+   * Whether `host` is one the verifier serves or is to serve: mapped, or under a namespace a resolver claims now, whether
+   * or not Chromium sent it here. The certificate check accepts this run's certificate alone for such a host, no tunnel's
+   * front carries it, the verifier host never fetches it, and the guard on every session cancels a request to one that
+   * is only claimed (`pendingNamespaces`). One trailing dot is ignored (`vitalik.eth.` is `vitalik.eth`), unlike in `routesToVerifier`:
+   * Chromium's rules do not map that spelling, so it reaches DNS, and an answer that is false here would let the system's
+   * certificate through for a name that reads as the verifier's.
+   */
+  claimedByVerifier (host: string): boolean {
+    return this.endsIn(host.endsWith('.') ? host.slice(0, -1) : host, [...this.routedSuffixes(), ...this.claimed])
+  }
+
+  private endsIn (host: string, suffixes: readonly string[]): boolean {
     const labels = hostLabels(host)
     const last = labels[labels.length - 1] ?? ''
-    return labels.length >= 2 && labels.every((label) => label !== '') && this.routedSuffixes().includes(last)
+    return labels.length >= 2 && labels.every((label) => label !== '') && suffixes.includes(last)
   }
 
   /** `vitalik.eth` is `.eth`'s `vitalik.eth`; `<label>.ipfs.orivon` is `ipfs:`'s name for that label. */
@@ -165,7 +223,7 @@ export class ProtocolAddresses {
     const [, scheme = '', name = '', rest = ''] = match
     if (!this.schemes.has(scheme.toLowerCase()) || !ADDRESS_NAME.test(name)) return undefined
     const path = rest.startsWith('/') ? rest : `/${rest}`
-    const origin = this.nameOrigin(name) ?? `https://${scheme.toLowerCase()}.${ADDRESS_SUFFIX}/${name}`
+    const origin = (this.namelessSchemes.has(scheme.toLowerCase()) ? undefined : this.nameOrigin(name)) ?? `https://${scheme.toLowerCase()}.${ADDRESS_SUFFIX}/${name}`
     try {
       return new URL(`${origin}${path}`).toString()
     } catch {
@@ -207,8 +265,8 @@ export class ProtocolAddresses {
    * host, the scheme endpoint included since it redirects to the origin. A
    * top-level-domain name uses the screen of the protocol serving the scheme
    * learned for it first, so a name known to be on Swarm says so before it
-   * loads; else its own protocol's, which names no network. Undefined for any
-   * other URL.
+   * loads; else its own protocol's, which names no network. A name served by a
+   * protocol that words none gets a plain "Loading". Undefined for any other URL.
    */
   loadingScreenFor (url: string): LoadingScreen | undefined {
     let parsed: URL
@@ -221,10 +279,10 @@ export class ProtocolAddresses {
     const served = this.servedName(parsed.hostname)
     if (served !== undefined) {
       const learned = this.learnedSchemeOf(served)
-      return (learned === undefined ? undefined : this.loadingScreens.get(`${learned}:`)) ?? this.loadingScreens.get(served.namespace)
+      return (learned === undefined ? undefined : this.loadingScreens.get(`${learned}:`)) ?? this.loadingScreens.get(served.namespace) ?? GENERIC_SCREEN
     }
     const scheme = this.schemeEndpoint(parsed.hostname)
-    return scheme === undefined || !/^\/[^/]/.test(parsed.pathname) ? undefined : this.loadingScreens.get(`${scheme}:`)
+    return scheme === undefined || !/^\/[^/]/.test(parsed.pathname) ? undefined : this.loadingScreens.get(`${scheme}:`) ?? GENERIC_SCREEN
   }
 
   /** displayUrl, for an origin: `https://<label>.ipfs.orivon` is `ipfs://<name>`; a `.eth` origin whose network is not learned stays as it is. */

@@ -1,0 +1,183 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FakeNode } from '../../../tests/fake-dom.js'
+import { rowSignature } from '../model.js'
+import type { IntegrationGroup, IntegrationRow, PageContext, Snapshot, TypeInfo, TypeView } from '../types.js'
+import { typeList, typeListView } from '../views/type-list.js'
+
+// There is no DOM under vitest: a document that builds elements and text is enough to see which row elements a draw kept.
+beforeEach(() => {
+  vi.stubGlobal('document', {
+    createElement: (tag: string) => new FakeNode(tag),
+    createElementNS: (_ns: string, tag: string) => new FakeNode(tag),
+    createTextNode: (text: string) => { const node = new FakeNode('#text'); node.text = text; return node },
+    addEventListener: () => {},
+    removeEventListener: () => {}
+  })
+  vi.stubGlobal('window', { addEventListener: () => {}, removeEventListener: () => {} })
+})
+afterEach(() => {
+  typeListView.leave?.()
+  vi.unstubAllGlobals()
+})
+
+const INFO: TypeInfo = { type: 'network-node', label: 'Network nodes', blurb: 'Nodes.' }
+const asked = 'the providers are still being asked'
+
+function row (id: string, order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow {
+  return { id, key: 'BTC_0_1', type: 'network-node', name: id.toUpperCase(), builtIn: true, state: 'on', order, isDefault: false, health: { status: 'working' }, privateWindows: true, ...extra }
+}
+
+const GROUP: IntegrationGroup = { type: 'network-node', key: 'BTC_0_1', kind: 'ordered', keepsDefault: false, heading: 'BTC_0_1', empty: false, servedBy: [], canGoBack: false, backWords: 'Back to built-in' }
+
+function snapshot (...rows: IntegrationRow[]): Snapshot {
+  return { rows, groups: [GROUP], gaps: [] }
+}
+
+const THREE = (): IntegrationRow[] => [row('a', 0), row('b', 1), row('c', 2)]
+
+/** Draws the list over `shown` as one draw, and gives back its row elements in the order drawn. */
+function draw (root: FakeNode, shown: Snapshot, keepRows: boolean, view: TypeView = typeListView): FakeNode[] {
+  const ctx = { snapshot: shown, isPrivate: false, canFindOne: false, keepRows, announce: () => {}, say: () => {}, repaint: () => {}, refresh: () => {}, holdRedraws: () => () => {}, request: async () => ({ ok: true }), navigate: () => {} } as unknown as PageContext
+  view.render(root as unknown as HTMLElement, INFO, ctx, { view: 'type', type: 'network-node' })
+  return root.querySelectorAll('.irow')
+}
+
+const within = (root: FakeNode, element: FakeNode): boolean => element === root || (element.parent !== null && within(root, element.parent))
+
+const markWords = (element: FakeNode | undefined): string[] => (element?.querySelectorAll('.web3-mark') ?? []).map((chip) => chip.getAttribute('aria-label') ?? '')
+
+describe('the rows of the list across a draw for a change main announced', () => {
+  it('keeps every row element when nothing the rows show changed, though the registry answered with new objects', () => {
+    const root = new FakeNode('div')
+    const first = draw(root, snapshot(...THREE()), false)
+    const second = draw(root, snapshot(...THREE()), true)
+    expect(first).toHaveLength(3)
+    expect(second.every((element, at) => element === first[at])).toBe(true)
+    expect(second.every((element) => within(root, element))).toBe(true)
+  })
+
+  it('keeps the element of a row whose mark changed and draws the new mark on it, before its health, whether or not it wore one', () => {
+    const root = new FakeNode('div')
+    const asking = { level: null, why: 'asking' as const }
+    const first = draw(root, snapshot(row('a', 0, { mark: asking }), row('b', 1), row('c', 2)), false)
+    expect(markWords(first[0])[0]).toContain(asked)
+    expect(markWords(first[1])).toEqual([])
+
+    const second = draw(root, snapshot(row('a', 0, { mark: { level: null, why: 'no-provider' } }), row('b', 1, { mark: { level: 4, by: 'Attila' } }), row('c', 2)), true)
+    expect(second.every((element, at) => element === first[at])).toBe(true)
+    expect(markWords(second[0])[0]).not.toContain(asked)
+    expect(markWords(second[0])).toHaveLength(1)
+    expect(markWords(second[1])[0]).toContain('Attila')
+    const classes = (second[1] as FakeNode).kids.map((kid) => kid.className)
+    expect(classes.indexOf('row-marks')).toBe(classes.indexOf('row-health') - 1)
+
+    const third = draw(root, snapshot(row('a', 0), row('b', 1, { mark: { level: 4, by: 'Attila' } }), row('c', 2)), true)
+    expect(third.every((element, at) => element === first[at])).toBe(true)
+    expect(markWords(third[0])).toEqual([])
+    expect(third[0]?.querySelectorAll('.row-marks')).toHaveLength(0)
+  })
+
+  it('makes again only the row whose words changed, and the rows its place among them changed', () => {
+    const root = new FakeNode('div')
+    const first = draw(root, snapshot(...THREE()), false)
+    const failing = row('b', 1, { health: { status: 'failing', reason: 'it does not answer' } })
+    const second = draw(root, snapshot(row('a', 0), failing, row('c', 2)), true)
+    expect([0, 1, 2].map((at) => second[at] === first[at])).toEqual([true, false, true])
+
+    const swapped = draw(root, snapshot(row('b', 0), row('a', 1), row('c', 2)), true)
+    expect(swapped.map((element) => first.includes(element))).toEqual([false, false, true])
+    expect(swapped[2]).toBe(first[2])
+  })
+
+  it('makes every row again for a draw that is not for a change main announced, and after the view was left', () => {
+    const root = new FakeNode('div')
+    const first = draw(root, snapshot(...THREE()), false)
+    const own = draw(root, snapshot(...THREE()), false)
+    expect(own.some((element) => first.includes(element))).toBe(false)
+
+    typeListView.leave?.()
+    const after = draw(root, snapshot(...THREE()), true)
+    expect(after.some((element) => own.includes(element))).toBe(false)
+  })
+
+  it('makes a row again when its Remove is waiting for the second press, or the window is private', () => {
+    const rows = (): IntegrationRow[] => [row('a', 0, { builtIn: false, site: 'site.example' }), row('b', 1)]
+    const base = rowSignature(rows()[0] as IntegrationRow, GROUP, rows(), false, false, false)
+    expect(rowSignature(rows()[0] as IntegrationRow, GROUP, rows(), false, false, true)).not.toBe(base)
+    expect(rowSignature(rows()[0] as IntegrationRow, GROUP, rows(), false, true, false)).not.toBe(base)
+    expect(rowSignature(rows()[0] as IntegrationRow, GROUP, rows(), true, false, false)).not.toBe(base)
+    expect(rowSignature(rows()[0] as IntegrationRow, { ...GROUP, kind: 'exclusive' }, rows(), false, false, false)).not.toBe(base)
+    expect(rowSignature(rows()[0] as IntegrationRow, GROUP, rows(), false, false, false)).toBe(base)
+  })
+
+  it('makes every row again when the type words or controls the row itself, for those read more than the row', () => {
+    for (const parts of [{ words: () => 'w' }, { control: () => [] }] as const) {
+      const view = typeList(parts as never)
+      const root = new FakeNode('div')
+      const first = draw(root, snapshot(...THREE()), false, view)
+      const second = draw(root, snapshot(...THREE()), true, view)
+      expect(first).toHaveLength(3)
+      expect(second.some((element) => first.includes(element))).toBe(false)
+      view.leave?.()
+    }
+  })
+})
+
+describe('a group that keeps a row first', () => {
+  const PINNED: Snapshot = { rows: [row('a', 0, { note: 'Asked first.' }), row('b', 1), row('c', 2)], groups: [{ ...GROUP, pinnedFirst: 'a' }], gaps: [] }
+
+  it('draws a pin where the grip of that row would be, with the sentence beside it, and a grip on the others', () => {
+    const root = new FakeNode('div')
+    const [first, second, third] = draw(root, PINNED, false)
+    expect(first?.querySelectorAll('.drag-grip')).toHaveLength(0)
+    expect(first?.querySelectorAll('.pin-mark')).toHaveLength(1)
+    expect(first?.querySelector('.row-note')?.textContent).toBe('· Asked first.')
+    for (const other of [second, third]) {
+      expect(other?.querySelectorAll('.drag-grip')).toHaveLength(1)
+      expect(other?.querySelectorAll('.pin-mark')).toHaveLength(0)
+    }
+  })
+
+  it('draws every row with a grip when the group keeps none first', () => {
+    const [first] = draw(new FakeNode('div'), snapshot(...THREE()), false)
+    expect(first?.querySelectorAll('.drag-grip')).toHaveLength(1)
+    expect(first?.querySelectorAll('.pin-mark')).toHaveLength(0)
+  })
+})
+
+describe('a copy that serves the group and is switched off', () => {
+  const SERVED: IntegrationGroup = { ...GROUP, key: 'READ_0_1', heading: 'READ_0_1', servedBy: [{ id: 'h', key: 'BTC_0_1' }] }
+  const home = (state: IntegrationRow['state']): IntegrationRow => row('h', 0, state === 'off' ? { state, health: { status: 'off' } } : {})
+  const served = (root: FakeNode): FakeNode[] => root.querySelectorAll('.served-row')
+  const switchOf = (element: FakeNode | undefined): FakeNode | undefined => element?.querySelector('.switch')?.kids[0]
+
+  it('is drawn in the group as an off row with its switch off, and the group does not read empty', () => {
+    const root = new FakeNode('div')
+    draw(root, { rows: [home('off')], groups: [GROUP, SERVED], gaps: [] }, false)
+    const [copy] = served(root)
+    expect(served(root)).toHaveLength(1)
+    expect(copy?.classes.has('off')).toBe(true)
+    expect(copy?.querySelector('.row-health')?.textContent).toBe('Off')
+    expect(switchOf(copy)?.getAttribute('aria-label')).toBe('H is off')
+    expect(switchOf(copy)).toMatchObject({ checked: false })
+    expect(copy?.querySelectorAll('.drag-grip')).toHaveLength(0)
+    expect(root.querySelectorAll('.empty-key')).toHaveLength(0)
+  })
+
+  it('names the switch of the copy apart from the switch of the row under its own key, so the keyboard comes back to the copy', () => {
+    const root = new FakeNode('div')
+    draw(root, { rows: [home('off')], groups: [GROUP, SERVED], gaps: [] }, false)
+    const keys = root.querySelectorAll('.irow').map((each) => switchOf(each)?.dataset['focus'])
+    expect(keys).toEqual(['h\nBTC_0_1:switch', 'h\nBTC_0_1\n@READ_0_1:switch'])
+  })
+
+  it('is drawn as an on row when its switch is turned back on', () => {
+    const root = new FakeNode('div')
+    draw(root, { rows: [home('off')], groups: [GROUP, SERVED], gaps: [] }, false)
+    draw(root, { rows: [home('on')], groups: [GROUP, SERVED], gaps: [] }, true)
+    const [copy] = served(root)
+    expect(served(root)).toHaveLength(1)
+    expect(copy?.classes.has('off')).toBe(false)
+    expect(switchOf(copy)).toMatchObject({ checked: true })
+  })
+})

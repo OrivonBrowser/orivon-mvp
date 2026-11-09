@@ -6,6 +6,7 @@ import type { LightClientConfig } from '../../protocol.js'
 import { startHeliosLightClient } from '../light-client.js'
 import type { LightClient } from '../../service.js'
 import { resetHeliosClock } from '../clock.js'
+import { DIRECT_LIGHT_CLIENT_PACE } from '../../pace.js'
 
 vi.mock('@a16z/helios', () => ({ createHeliosProvider: vi.fn() }))
 const { createHeliosProvider } = await import('@a16z/helios')
@@ -13,7 +14,7 @@ const { createHeliosProvider } = await import('@a16z/helios')
 const root = (byte: string): string => `0x${byte.repeat(32)}`
 const CONFIG_ROOT = root('ab')
 const SEPOLIA: LightClientConfig = { executionRpcs: ['https://sepolia-rpc.example'], consensusRpc: 'https://sepolia-beacon.example', checkpoint: CONFIG_ROOT, network: 'sepolia' }
-const PACE = { syncWaitMs: 8_000, startAfterMs: 0, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000 }
+const PACE = DIRECT_LIGHT_CLIENT_PACE
 const SERVERS = (async () => new Response('{}')) as never
 
 /** A Helios whose first `failures` syncs are refused as Sepolia's server refuses a checkpoint it no longer bootstraps. */

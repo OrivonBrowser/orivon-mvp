@@ -2,8 +2,10 @@
 // while it is down: a request is a message with an id, a reply the host's
 // answer to it.
 
-import type { FromHost, HostConfig, HostReplies, HostRequest, LightClientState, SourceHeldNotice } from '../../protocols/verifier-host/protocol.js'
+import type { FetchRoute, FromHost, HostConfig, HostReplies, HostRequest, LightClientState, SourceHeldNotice } from '../../protocols/verifier-host/protocol.js'
+import type { LoadSteps } from '../../protocols/resolution/progress.js'
 import { creditsUnknownResolver, isFromHost, isHostReplyValue } from './host-messages.js'
+import { copyOfLoadSteps } from './load-steps-check.js'
 import { ProcessSupervisor } from './process-supervisor.js'
 import type { HostProcess, ProcessDeps, ProcessEvents } from './process-supervisor.js'
 
@@ -20,6 +22,8 @@ export interface SupervisorEvents extends ProcessEvents {
   nameScheme: (host: string, scheme: string) => void
   /** A load of a site was held back from a source nothing can check, and the person is to be asked (`source-held`). */
   sourceHeld?: (notice: SourceHeldNotice) => void
+  /** The steps a page load of `host` in `partition` over `route` has taken so far, whole (`load-progress`); the last one of a load says it ended. */
+  loadProgress?: (host: string, partition: string, route: FetchRoute, steps: LoadSteps) => void
   /** A resolution began or stopped waiting on a standard code (`code-wait`), whom it serves in the host's words. */
   codeWait?: (wait: { readonly id: number, readonly code: string, readonly onBehalfOf: string, readonly state: 'start' | 'end' }) => void
   /** The host asks a source that runs as a page for one step of a load (`gather-call`); the answer goes back with `send`. */
@@ -59,6 +63,16 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
   protected accepts (message: unknown): message is FromHost {
     // The host runs every untrusted parser this app has.
     return isFromHost(message)
+  }
+
+  /** Whether a refused `load-progress` was said in the log already: the host sends one at every change of a load, so a host that gets it wrong would fill the log. */
+  private saidLoadProgress = false
+
+  protected override dropped (message: unknown): void {
+    if (typeof message !== 'object' || message === null || (message as { type?: unknown }).type !== 'load-progress') { super.dropped(message); return }
+    if (this.saidLoadProgress) return
+    this.saidLoadProgress = true
+    console.error('[verifier] dropped a malformed load-progress message from the verifier host; the ones after it are dropped without a line')
   }
 
   protected override abandon (reason: string): void {
@@ -126,6 +140,7 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
       case 'swarm-feed-index': events.swarmFeedIndex(message.feed, message.index); break
       case 'name-scheme': events.nameScheme(message.host, message.scheme); break
       case 'source-held': events.sourceHeld?.(message); break
+      case 'load-progress': events.loadProgress?.(message.host, message.partition, message.route, copyOfLoadSteps(message.steps)); break
       case 'code-wait': events.codeWait?.({ id: message.id, code: message.code, onBehalfOf: message.onBehalfOf, state: message.state }); break
       case 'code-call': {
         const { type: _type, ...call } = message

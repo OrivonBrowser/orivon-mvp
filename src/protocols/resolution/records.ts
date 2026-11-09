@@ -2,6 +2,9 @@
 // where each one came from, and the failures both can report. Plain data, so
 // it crosses a MessagePort unchanged. Rationale: README.md's Design notes.
 
+import { skeletonOf } from './confusables.js'
+import { MAX_STEP_BY } from './progress.js'
+
 /**
  * A contenthash, decoded (ENSIP-7). CIDs and keys stay strings here so this
  * directory needs no IPFS library; the gatherer parses them and refuses what
@@ -21,6 +24,8 @@ export type ContentPointer =
   | { readonly kind: 'arweave', readonly id: string }
   /** A torrent, by its info-hash in hex: 40 characters for version 1, 64 for version 2. */
   | { readonly kind: 'magnet', readonly infohash: string, readonly version: 1 | 2 }
+  /** An EthFS file, named by the pointer of its File: `0x` and 40 hexadecimal digits, in lower case. */
+  | { readonly kind: 'ethfs', readonly pointer: string }
   /** A DDOC bundle, by the hash of its tree (ADR-0029). It names what a check is made against; no bytes can be fetched from it. */
   | { readonly kind: 'ddoc-root', readonly bundleHash: string }
   /** A link a name offers a person to follow. It never loads. */
@@ -46,19 +51,39 @@ export const HELIOS: AnsweredBy = { id: 'helios', provider: 'Helios', proven: tr
 /** The longest `AnsweredBy.provider` a message from the verifier host may carry. */
 export const MAX_NODE_NAME = 64
 
-/** The names of the sources Orivon itself reads a record from, which no installed resolver may be shown as. */
-const BUILTIN_SOURCE_NAMES: ReadonlySet<string> = new Set(['helios', 'orivon', 'orivonsensresolver', 'ens', 'dns', 'theaddress', 'fixture', 'testfixture'])
+/**
+ * The ways `name` reads as letters and digits alone: folded for compatibility (a full-width letter is the plain one), then read as Unicode's table of look-alikes
+ * reads it, as typed and in lower case because the table is case-sensitive (a capital I reads as an l). Spacing, punctuation, accents and the letters of another
+ * script that draw the same make no second name; a name matches when any of its readings does.
+ */
+const comparable = (name: string): string[] => {
+  const folded = name.normalize('NFKC')
+  return [folded, folded.toLowerCase()].map((text) => skeletonOf(text).toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''))
+}
 
-/** A name as it is compared with `BUILTIN_SOURCE_NAMES`: letters and digits only, in lower case, so spacing and punctuation make no second name. */
-const comparable = (name: string): string => name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+/** Every reading of each of `names`, for `readsAs` to compare a name's readings with. */
+const readingsOfAll = (names: Iterable<string>): ReadonlySet<string> => new Set([...names].flatMap(comparable))
+
+const readsAs = (name: string, known: ReadonlySet<string>): boolean => comparable(name).some((reading) => known.has(reading))
+
+/** The names of the sources Orivon itself reads a record from, which no installed resolver may be shown as. */
+const BUILTIN_SOURCES = readingsOfAll(['helios', 'orivon', 'orivonsensresolver', 'ens', 'dns', 'theaddress', 'fixture', 'testfixture'])
 
 /** Whether `name` would read as one of the sources Orivon itself reads records from, in "As <name> said, not proven". */
 export function isBuiltinSourceName (name: string): boolean {
-  return BUILTIN_SOURCE_NAMES.has(comparable(name))
+  return readsAs(name, BUILTIN_SOURCES)
 }
 
+/** The names the built-in resolvers' steps go by on the loading screen. */
+export const RESOLVER_TITLES = { ens: 'ENS', ipfs: 'IPFS', ipns: 'IPNS', swarm: 'Swarm' } as const
+
+const BUILTIN_RESOLVER_TITLES = readingsOfAll(Object.values(RESOLVER_TITLES))
+
+/** What follows the name of an installed resolver that would read as one of Orivon's own. */
+const RESOLVER_QUALIFIER = ' (installed resolver)'
+
 /** The longest name the registry row of an installed resolver is shown by in the words of a record's source, before the qualifier is added. */
-const MAX_RESOLVER_NAME = MAX_NODE_NAME - ' (installed resolver)'.length
+const MAX_RESOLVER_NAME = MAX_NODE_NAME - RESOLVER_QUALIFIER.length
 
 /** Printable text without control or format characters (bidi overrides, zero-width joiners). */
 const UNSHOWABLE_TEXT = /[\p{Cc}\p{Cf}]/gu
@@ -71,7 +96,18 @@ const UNSHOWABLE_TEXT = /[\p{Cc}\p{Cf}]/gu
 export function integrationSourceName (name: string): string {
   const shown = name.replace(UNSHOWABLE_TEXT, '').trim().slice(0, MAX_RESOLVER_NAME).trim()
   const base = shown === '' ? 'Name resolver' : shown
-  return isBuiltinSourceName(base) ? `${base} (installed resolver)` : base
+  return isBuiltinSourceName(base) ? `${base}${RESOLVER_QUALIFIER}` : base
+}
+
+/**
+ * The name an installed resolver's step goes by: its row's name, cleaned, and qualified when it would read as a resolver of Orivon's own (the title of a built-in
+ * resolver, or a source name `isBuiltinSourceName` knows), so a step is never shown as the built-in resolver's by a resolver that took its name.
+ */
+export function installedResolverTitle (name: string): string {
+  const shown = name.replace(UNSHOWABLE_TEXT, '').replace(/\s+/gu, ' ').trim()
+  const base = shown === '' ? 'Name resolver' : shown
+  if (!isBuiltinSourceName(base) && !readsAs(base, BUILTIN_RESOLVER_TITLES)) return base
+  return `${base.slice(0, MAX_STEP_BY - RESOLVER_QUALIFIER.length).trim()}${RESOLVER_QUALIFIER}`
 }
 
 const NODE_QUALIFIER = ' (installed node)'
@@ -110,9 +146,9 @@ export const unprovenSourceOf = (provenance: Provenance): string | undefined =>
  * What a record is, which decides the rows that may load it. `contenthash` is the Site Owner Default: the one record a name's owner
  * set to say where the site is.
  */
-export type RecordType = 'contenthash' | 'ipfs' | 'bzz' | 'arw' | 'magnet' | 'https' | 'http' | 'ddoc' | 'link'
+export type RecordType = 'contenthash' | 'ipfs' | 'bzz' | 'arw' | 'magnet' | 'ethfs' | 'https' | 'http' | 'ddoc' | 'link'
 
-const RECORD_TYPE_SET = { contenthash: true, ipfs: true, bzz: true, arw: true, magnet: true, https: true, http: true, ddoc: true, link: true } satisfies Record<RecordType, true>
+const RECORD_TYPE_SET = { contenthash: true, ipfs: true, bzz: true, arw: true, magnet: true, ethfs: true, https: true, http: true, ddoc: true, link: true } satisfies Record<RecordType, true>
 
 /** Every record type, kept exhaustive by the compiler: a type added to the union and not to the set does not compile. */
 export const RECORD_TYPES = Object.keys(RECORD_TYPE_SET) as readonly RecordType[]
@@ -206,8 +242,9 @@ export class ResolutionError extends Error {
   /**
    * `sourceFault`: the source Orivon asked (a gateway, an IPNS source, an RPC provider) sent what failed its proof or its hash, and nothing
    * better came back. That says the source is bad, not that the content is: an app's own bytes cannot fail a hash they were named by.
+   * `said`: what an error page tells the person in place of `message`, which stays the diagnostic (a resolver's id, the registry's own phrase).
    */
-  constructor (readonly failure: ResolutionFailure, message: string, readonly sourceFault = false) {
+  constructor (readonly failure: ResolutionFailure, message: string, readonly sourceFault = false, readonly said?: string) {
     super(message)
   }
 }

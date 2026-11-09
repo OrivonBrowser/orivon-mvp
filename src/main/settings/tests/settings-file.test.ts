@@ -31,6 +31,15 @@ describe('settingsFromFile', () => {
     }
   })
 
+  it('reads a number setting within its bounds, and drops one that is out of them or not a whole number', () => {
+    expect(settingsFromFile({ version: 2, values: { 'appearance.newTabBrightness': 40 } }).overrides.get('appearance.newTabBrightness')).toBe(40)
+    expect(settingsFromFile({ version: 2, values: { 'appearance.newTabBrightness': 80 } }).overrides.has('appearance.newTabBrightness')).toBe(false)
+    expect(settingsFromFile({ version: 2, values: { 'appearance.newTabBrightness': 100 } }).overrides.get('appearance.newTabBrightness')).toBe(100)
+    for (const bad of [5, 500, 40.5, '40']) {
+      expect(settingsFromFile({ version: 2, values: { 'appearance.newTabBrightness': bad } })).toEqual({ overrides: new Map(), dropped: 1 })
+    }
+  })
+
   describe('the retired load order and IPFS source', () => {
     const gatewaysOrder = encodeLoadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
     const read = (values: Record<string, unknown>) => settingsFromFile({ version: 2, values })
@@ -92,15 +101,6 @@ describe('settingsFromFile', () => {
       expect(retiredFromFile({ version: 2, values: { 'appearance.theme': 'dark' } }).size).toBe(0)
       for (const parsed of [null, 'x', [], { version: 9, values: { 'web3.scoreProvider': '' } }, { version: 1 }]) expect(retiredFromFile(parsed).size).toBe(0)
     })
-  })
-
-  it('reads a number setting within its bounds, and drops one that is out of them or not a whole number', () => {
-    expect(settingsFromFile({ version: 2, values: { 'appearance.newTabBrightness': 40 } }).overrides.get('appearance.newTabBrightness')).toBe(40)
-    expect(settingsFromFile({ version: 2, values: { 'appearance.newTabBrightness': 80 } }).overrides.has('appearance.newTabBrightness')).toBe(false)
-    expect(settingsFromFile({ version: 2, values: { 'appearance.newTabBrightness': 100 } }).overrides.get('appearance.newTabBrightness')).toBe(100)
-    for (const bad of [5, 500, 40.5, '40']) {
-      expect(settingsFromFile({ version: 2, values: { 'appearance.newTabBrightness': bad } })).toEqual({ overrides: new Map(), dropped: 1 })
-    }
   })
 
   it('holds nothing for text that is not a settings file of this version', () => {

@@ -94,6 +94,11 @@ export abstract class ProcessSupervisor<Config, Message extends { readonly type:
   /** Whether `message` is one the process may post. A message is checked structurally, never merely cast, before anything acts on it. */
   protected abstract accepts (message: unknown): message is Message
   protected abstract receive (message: Message): void
+  /** A message `accepts` refused: said in the log, by its type alone for a process that holds secrets. A subclass may say less of a kind it knows. */
+  protected dropped (message: unknown): void {
+    console.error(`${this.names.log} dropped a malformed message from the ${this.names.noun}:`, this.names.quietDrops === true ? droppedType(message) : message)
+  }
+
   /** The process is gone or asleep: whatever was waiting on it is answered with `reason`. */
   protected abandon (_reason: string): void {}
 
@@ -110,7 +115,7 @@ export abstract class ProcessSupervisor<Config, Message extends { readonly type:
     this.startedAt = this.now()
     child.on('message', (message) => {
       if (this.child !== child) return
-      if (!this.accepts(message)) { console.error(`${this.names.log} dropped a malformed message from the ${this.names.noun}:`, this.names.quietDrops === true ? droppedType(message) : message); return }
+      if (!this.accepts(message)) { this.dropped(message); return }
       // A handler that throws here (a checkpoint the disk refused) would otherwise end the browser.
       try {
         this.receive(message)

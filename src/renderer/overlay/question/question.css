@@ -3,10 +3,15 @@
 
 body[data-overlay^='question'] .q { position: relative; padding: 14px 16px; outline: none; }
 body[data-overlay^='question'] .q-origin { margin: 0 0 6px; padding-right: 4px; overflow-wrap: anywhere; font-size: 13px; color: var(--wink-dim); }
-body[data-overlay^='question'] .q-head { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 6px; }
-body[data-overlay^='question'] .q-head .q-origin { flex: 1; min-width: 0; margin: 0; }
+/* The head is the origin and the badge. A badge that does not fit beside the origin takes a line of its own, so the origin never gives its room to a long name. */
+body[data-overlay^='question'] .q-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 8px; margin: 0 0 6px; }
+body[data-overlay^='question'] .q-head .q-origin { flex: 1 1 12em; min-width: 0; margin: 0; }
 body[data-overlay^='question'] .q-head:empty { display: none; }
 body[data-overlay^='question'] .sheet-title { margin: 0 0 6px; }
+/* The image an integration is offered with, beside its name. */
+body[data-overlay^='question'] .q-title-row { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; }
+body[data-overlay^='question'] .q-title-row .sheet-title { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+body[data-overlay^='question'] .q-icon { flex: none; display: block; width: 28px; height: 28px; border-radius: 6px; object-fit: contain; user-select: none; }
 body[data-overlay^='question'] .q-message { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; white-space: pre-wrap; }
 body[data-overlay^='question'] .q-detail { margin: 8px 0 0; color: var(--wink-dim); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
 body[data-overlay^='question'] .q-input { box-sizing: border-box; width: 100%; margin: 10px 0 0; }
@@ -15,8 +20,12 @@ body[data-overlay^='question'] .btn-row { margin-top: 14px; flex-wrap: wrap; }
 body[data-overlay^='question'] .q-hint:empty { display: none; }
 body[data-overlay^='question'] .btn-row .btn { transition: opacity 0.12s, background-color 0.12s, border-color 0.12s; }
 
-/* The asker's Web3 Score: the shield in its level's colour, which pages/shared/web3-marks.css gives it. */
-body[data-overlay^='question'] .q-badge { flex: none; display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 12px; font-weight: 600; color: var(--wink); white-space: nowrap; }
+/* The asker's Web3 Score: the shield in its level's colour, which pages/shared/web3-marks.css gives it. The words wrap inside the panel, a provider's name before
+   its qualifier, and the qualifier is never broken: a name however wide never pushes "(as it names itself)" out of sight. */
+body[data-overlay^='question'] .q-badge { flex: 0 1 auto; min-width: 0; max-width: 100%; display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 12px; font-weight: 600; color: var(--wink); overflow-wrap: anywhere; }
+body[data-overlay^='question'] .q-badge-text { min-width: 0; }
+body[data-overlay^='question'] .q-badge .provider-qualifier { white-space: nowrap; }
+body[data-overlay^='question'] .q-badge .web3-mark { flex-shrink: 0; }
 body[data-overlay^='question'] .q-badge .web3-shield { width: 16px; height: 16px; flex: none; }
 body[data-overlay^='question'] .q-badge .web3-shield:not([data-level]) { color: var(--wink-dim); }
 

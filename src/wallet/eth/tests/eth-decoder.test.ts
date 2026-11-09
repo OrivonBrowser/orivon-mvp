@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { builtinDecoders } from '../../../main/standards/builtin-decoders.js'
 import { ethPayload } from '../../sign-payloads/eth.js'
 import { decodeEth, readEthPayload } from '../eth-decoder.js'
-import { factsLine, MAX_FACTS_LINE } from '../eth-facts.js'
+import { factsLine, MAX_FACTS_LINE, MAX_SIGN_IN_LINE } from '../eth-facts.js'
 import { PERMIT2 } from '../eth-known.js'
 import { vectors } from './vector-rows.js'
 
@@ -19,7 +19,7 @@ const addressWord = (address: string): string => address.slice(2).toLowerCase().
 
 const base = { type: 'eip1559', chainId: 1, nonce: 9, gas: 100_000n, maxFeePerGas: 30_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n } as const
 
-interface Fields { to?: `0x${string}` | null, data?: `0x${string}`, value?: bigint, chainId?: number, gas?: bigint, maxFeePerGas?: bigint }
+interface Fields { to?: `0x${string}` | null, data?: `0x${string}`, value?: bigint, chainId?: number, gas?: bigint, maxFeePerGas?: bigint, maxPriorityFeePerGas?: bigint }
 
 function transaction (fields: Fields): Uint8Array {
   const merged = { ...base, ...fields } as TransactionSerializable
@@ -31,15 +31,15 @@ const message = (value: string | Uint8Array): Uint8Array => ethPayload('eth-pers
 const typed = (request: unknown): Uint8Array => ethPayload('eth-typed-data', text(JSON.stringify(request)))
 
 /** The one line a person reads, and the checks every line must pass. */
-function line (payload: Uint8Array): string {
+function line (payload: Uint8Array, max = MAX_FACTS_LINE): string {
   const facts = decodeEth(payload)
   expect(facts, 'the payload is read').not.toBeNull()
-  expectSafe(facts as string)
+  expectSafe(facts as string, max)
   return facts as string
 }
 
-function expectSafe (facts: string): void {
-  expect(facts.length).toBeLessThanOrEqual(MAX_FACTS_LINE)
+function expectSafe (facts: string, max = MAX_FACTS_LINE): void {
+  expect(facts.length).toBeLessThanOrEqual(max)
   expect(facts).not.toMatch(/[\p{Cc}\p{Cf}\u2028\u2029]/u)
 }
 
@@ -66,6 +66,26 @@ describe('the facts of a transaction', () => {
   it('names the coin of another network and says when it does not know one', () => {
     expect(line(transaction({ chainId: 137, to: SPENDER, value: 5n * 10n ** 17n }))).toContain('Send 0.5 POL')
     expect(line(transaction({ chainId: 999_999, to: SPENDER, value: 1n }))).toContain("of the network's own coin")
+  })
+
+  it('writes the fee as a ceiling in three significant digits, never below what it is a ceiling of and never nothing', () => {
+    // 100 000 gas at 689 596 492 wei is 0.0000689596492 of a coin: the 18 places the sum carries are not a figure to read.
+    expect(line(transaction({ to: SPENDER, gas: 100_000n, maxFeePerGas: 689_596_492n, maxPriorityFeePerGas: 1n }))).toContain('Fee: up to 0.000069 ETH')
+    expect(line(transaction({ to: SPENDER, gas: 1n, maxFeePerGas: 1_001n, maxPriorityFeePerGas: 1n }))).toContain('Fee: up to 0.00000000000000101 ETH')
+    expect(line(transaction({ to: SPENDER, gas: 1n, maxFeePerGas: 1n, maxPriorityFeePerGas: 1n }))).toContain('Fee: up to 0.000000000000000001 ETH')
+    expect(line(transaction({ to: SPENDER, gas: 21_000n, maxFeePerGas: 30_000_000_000n }))).toContain('Fee: up to 0.00063 ETH')
+    expect(line(transaction({ to: SPENDER, gas: 1n, maxFeePerGas: 9_996n, maxPriorityFeePerGas: 1n }))).toContain('Fee: up to 0.00000000000001 ETH')
+  })
+
+  it('never cuts the whole part of a fee, and writes a large one up to the next whole coin', () => {
+    expect(line(transaction({ to: SPENDER, gas: 1_000_000n, maxFeePerGas: 12_345_678_900_000_000n }))).toContain('Fee: up to 12346 ETH')
+  })
+
+  it('writes the fee of a contract call, and of a call a router reader names, the same way', () => {
+    const facts = readEthPayload(call(USDC, 'a9059cbb', addressWord(SPENDER), word(5n)))
+    expect(facts?.rows.find((row) => row.label === 'Fee')?.value).toBe('up to 0.003 ETH')
+    const unknown = readEthPayload(transaction({ to: SPENDER, data: '0xf14fcbc8', gas: 100_000n, maxFeePerGas: 689_596_492n, maxPriorityFeePerGas: 1n }))
+    expect(unknown?.rows.find((row) => row.label === 'Fee')?.value).toBe('up to 0.000069 ETH')
   })
 
   it('calls out a very high network fee', () => {
@@ -449,11 +469,19 @@ describe('the decoder as the browser registers it', () => {
     const payloads = [
       call(USDC, '095ea7b3', addressWord(SPENDER), word(UINT256_MAX)),
       message('é'.repeat(900)),
-      message(`${SIGN_IN.join('\n').replace('Sign in to Example.', 'x'.repeat(400))}`),
       typed(vectors.typedData[1]?.typedData),
       typed(vectors.typedData[2]?.typedData)
     ]
-    for (const payload of payloads) expectSafe(line(payload))
+    for (const payload of payloads) {
+      expectSafe(line(payload))
+      expect(builtinDecoders.decode('eth-0-1', payload).ok).toBe(true)
+    }
+  })
+
+  it('lets a sign-in alone run past 500 characters, up to the line the registry takes for it, and the registry accepts it', () => {
+    const payload = message(`${SIGN_IN.join('\n').replace('Sign in to Example.', 'x'.repeat(400))}`)
+    expect(line(payload, MAX_SIGN_IN_LINE).length).toBeGreaterThan(MAX_FACTS_LINE)
+    expect(builtinDecoders.decode('eth-0-1', payload).ok).toBe(true)
   })
 })
 

@@ -2,7 +2,7 @@
 
 **What lives here.** Two jobs. Forgetting: `clear-data.ts` does "Clear browsing data": history back as far as
 chosen, the cookies and storage of ordinary websites (the shared session, each profile session a website with a tunnel entry runs in, and a profile's in-memory session when this run has made one), the cache, the saved zoom levels, the answers given per site together with the websites' approved devices, the standard-code grants of every site (an integration's stay), the choices of the integrations sites run for themselves (with site settings; their hosts end with the cookies and site data), the versions of a site's integrations the person turned down (with site settings and with all history), and (only when asked for
-by name) the browser storage of every cache-served app that holds permissions; `privacy-domain.ts` is what the
+by name) the browser storage of every cache-served app that holds permissions; a step whose forget was written down to be made at a later start (it throws an error with `owed` true) is listed under `owed` in the result and not under `failed`; `privacy-domain.ts` is what the
 Settings page may ask: how much is kept, and to clear. `local-files-domain.ts` is what Settings may ask about local files: the recorded files, deleting one's data, and clearing what the others share. Letting out: the network privacy controls, all on the
 default session's one web-request owner. `net-handlers.ts` holds the three handlers (the `DNT` header,
 third-party cookie stripping, the HTTPS upgrade); Global Privacy Control is not one of them, `gpc-switch.ts` decides it

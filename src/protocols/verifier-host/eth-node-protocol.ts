@@ -51,7 +51,8 @@ export type CodeReplyMessage =
 /**
  * The host asks the Ethereum node `provider` (a handle main gave it) to answer one function of the read-only code, or an installed name
  * resolver to answer `NAMES_0_1.resolve` for one name of its namespace, for the load `onBehalfOf` names, within `deadlineMs`. Main answers
- * with `code-reply` of the same `id`, and only for a handle it last sent for that code; it never walks on to another provider.
+ * with `code-reply` of the same `id`, and only for a handle it last sent for that code; it never walks on to another provider. `progress: true`: the host
+ * shows the provider's lines of what it is doing for this call, so main sends them as `call-progress`.
  */
 export interface CodeCallMessage {
   readonly type: 'code-call'
@@ -62,6 +63,7 @@ export interface CodeCallMessage {
   readonly deadlineMs: number
   readonly onBehalfOf: string
   readonly provider: string
+  readonly progress?: true
 }
 
 /** The host no longer waits for the answer to `code-call` `id`: main stops that call. */

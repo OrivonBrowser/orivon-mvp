@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { GatewaysOffered, MAX_NODE_NAME, ResolutionError, SourceOffered, installedNodeName, integrationSourceName, isBuiltinSourceName, rootId } from '../records.js'
+import { GatewaysOffered, MAX_NODE_NAME, RESOLVER_TITLES, ResolutionError, SourceOffered, installedNodeName, installedResolverTitle, integrationSourceName, isBuiltinSourceName, rootId } from '../records.js'
+import { MAX_STEP_BY } from '../progress.js'
+
+/** A resolver title spelled with letters of another script or width, which a person reads as the built-in's. */
+const TITLE_LOOK_ALIKES = ['\u0415NS', 'I\u0420FS', 'Sw\u0430rm', '\u0395\u039dS', '\uff25\uff2e\uff33', '\uff29\u0420\uff26S', '\u0406PNS']
+
+/** A source name spelled with letters of another script or width, which a person reads as one of Orivon's own sources. */
+const SOURCE_LOOK_ALIKES = ['\u0415NS', 'Hel\u0456os', '\u041erivon', '\u041erivon\u2019s \u0415NS resolver', '\uff24\uff2e\uff33', 'the \u0430ddress', 'Hel\u03b9os', 'T\u0435st fixture']
+
+/** Names in another script that resemble no built-in's: they keep their own words. */
+const HONEST_NAMES = ['\u0421\u043b\u0443\u0436\u0431\u0430 \u0438\u043c\u0451\u043d', '\u03a5\u03c0\u03b7\u03c1\u03b5\u03c3\u03af\u03b1 \u03bf\u03bd\u03bf\u03bc\u03ac\u03c4\u03c9\u03bd', 'ENS Mirror']
 
 describe('rootId', () => {
   it('is the CID of an IPFS or Swarm root', () => {
@@ -37,6 +47,34 @@ describe('SourceOffered', () => {
   })
 })
 
+describe('installedResolverTitle', () => {
+  it('is the name of the resolver, cleaned, and the kind when it gave none', () => {
+    expect(installedResolverTitle('Fixture names')).toBe('Fixture names')
+    expect(installedResolverTitle('  Fix\u202eture\u200b \n names  ')).toBe('Fixture names')
+    expect(installedResolverTitle('\u202e ')).toBe('Name resolver')
+  })
+
+  it('is qualified when the name would read as a resolver of Orivon\'s own, so an installed one is never shown as the built-in', () => {
+    for (const own of [...Object.values(RESOLVER_TITLES), 'ipfs', ' I P F S ', 'Swarm!', 'e\u202ens', 'Helios', 'Orivon', 'DNS']) {
+      expect(installedResolverTitle(own)).toMatch(/\(installed resolver\)$/)
+    }
+    expect(installedResolverTitle('Swarm nodes')).toBe('Swarm nodes')
+  })
+
+  it.each(TITLE_LOOK_ALIKES)('is qualified when %j is spelled with look-alike letters of a built-in resolver\'s title', (name) => {
+    expect(installedResolverTitle(name)).toBe(`${name} (installed resolver)`)
+  })
+
+  it.each(HONEST_NAMES)('leaves %j, which resembles no built-in\'s name, as it is', (name) => {
+    expect(installedResolverTitle(name)).toBe(name)
+  })
+
+  it('keeps the qualifier inside the longest title a step can show', () => {
+    expect(installedResolverTitle(`E${' '.repeat(80)}NS`).length).toBeLessThanOrEqual(MAX_STEP_BY)
+    expect(installedResolverTitle(`E${' '.repeat(80)}NS`)).toMatch(/\(installed resolver\)$/)
+  })
+})
+
 describe('integrationSourceName', () => {
   it('is the name of the resolver row, cleaned and cut', () => {
     expect(integrationSourceName('Fixture names')).toBe('Fixture names')
@@ -56,6 +94,18 @@ describe('integrationSourceName', () => {
   it('leaves a name that only contains one alone', () => {
     expect(integrationSourceName('Helios Pro')).toBe('Helios Pro')
   })
+
+  it.each(SOURCE_LOOK_ALIKES)('qualifies %j, which is spelled with look-alike letters of one of Orivon\'s own sources', (name) => {
+    expect(isBuiltinSourceName(name)).toBe(true)
+    const shown = integrationSourceName(name)
+    expect(shown).toBe(`${name} (installed resolver)`)
+    expect(isBuiltinSourceName(shown)).toBe(false)
+  })
+
+  it.each(HONEST_NAMES)('leaves %j, which resembles no source of Orivon\'s, as it is', (name) => {
+    expect(isBuiltinSourceName(name)).toBe(false)
+    expect(integrationSourceName(name)).toBe(name)
+  })
 })
 
 describe('installedNodeName', () => {
@@ -72,5 +122,13 @@ describe('installedNodeName', () => {
     expect(shown).toMatch(/ \(installed node\)$/)
     expect(shown.length).toBeLessThanOrEqual(MAX_NODE_NAME)
     expect(isBuiltinSourceName(shown)).toBe(false)
+  })
+
+  it.each(SOURCE_LOOK_ALIKES)('qualifies %j, which is spelled with look-alike letters of one of Orivon\'s own sources', (name) => {
+    expect(installedNodeName(name)).toBe(`${name} (installed node)`)
+  })
+
+  it.each(HONEST_NAMES)('leaves %j, which resembles no source of Orivon\'s, as it is', (name) => {
+    expect(installedNodeName(name)).toBe(name)
   })
 })

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { providerNameShown, QUALIFIER } from '../../../trust/provider-name.js'
 import { MAX_FACTS, normaliseSpec } from '../../shell/question/question-spec.js'
 import type { QuestionResult } from '../../shell/question/question-spec.js'
 import { liveDoublePress } from '../../shell/question/question-rows.js'
-import { ADD_TO_BROWSER, CANCEL, describeInstall, fits, readInstallAnswer } from '../install-prompt.js'
+import { ADD_TO_BROWSER, CANCEL, describeInstall, fits, readInstallAnswer, scoreFact } from '../install-prompt.js'
 import type { PromptItem, PromptModel } from '../install-prompt.js'
 import type { PlannedUse } from '../planned-uses.js'
 
@@ -77,6 +78,19 @@ describe('the question for one integration', () => {
     expect(question.facts).toEqual(['Web3 Score: L3 by Attila', 'Uses from your browser: none'])
   })
 
+  it.each([
+    ['seven Braille blanks', `Orivon${'\u2800'.repeat(7)}`],
+    ['seven variation selectors', `Orivon${'\ufe0f'.repeat(7)}`],
+    ['forty supplement selectors', `Orivon${'\u{e0100}'.repeat(40)}`],
+    ['a plain name of seventy characters', `Orivon${'x'.repeat(64)}`]
+  ])('keeps the qualifier of a provider named by %s whole in the score fact', (_what, name) => {
+    const by = providerNameShown(name, [])
+    const fact = scoreFact({ level: 4, badge: { level: 4, by } })
+    expect(fact).toBe(`Web3 Score: L4 by ${by}`)
+    expect(normaliseSpec(describeInstall(model([score], { level: 4, by })).question).facts?.[0]).toBe(fact)
+    expect(fact.endsWith(QUALIFIER)).toBe(true)
+  })
+
   it('has the buttons Cancel and Add to browser, and the one that adds is guarded', () => {
     expect(question.buttons).toEqual(['Cancel', 'Add to browser'])
     expect(question.cancelId).toBe(CANCEL)
@@ -101,6 +115,22 @@ describe('the question for one integration', () => {
     expect(checked.facts).toContain('Checked: 12 tests passed')
     const one = describeInstall(model([{ ...score, conformance: { passed: 1, answered: 0, ran: 1, skipped: 0, failed: [] } }])).question
     expect(one.facts).toContain('Checked: 1 test passed')
+  })
+})
+
+describe('the icon beside the question', () => {
+  const icon = 'data:image/png;base64,iVBORw0KGgo='
+
+  it('is the icon of the one integration the question is about, and survives the panel\'s cleaning', () => {
+    const { question } = describeInstall(model([{ ...score, icon }]))
+    expect(question.icon).toBe(icon)
+    expect(normaliseSpec(question).icon).toBe(icon)
+  })
+
+  it('is left out when the integration has none, and when several are asked about together', () => {
+    expect(describeInstall(model([score])).question).not.toHaveProperty('icon')
+    const other: PromptItem = { ...score, id: `${ORIGIN}#other`, name: 'Other' }
+    expect(describeInstall(model([{ ...score, icon }, other])).question).not.toHaveProperty('icon')
   })
 })
 

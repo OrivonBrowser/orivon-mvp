@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
@@ -7,14 +7,17 @@ import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
 import { NO_RULES } from '../../../payments/rules.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'
 import { readSpendingTransaction } from '../../../wallet/btc/swap-spend.js'
-import { BOLTZ_EXECUTOR_ID } from '../executors/boltz.js'
+import { BOLTZ_EXECUTOR_ID, createBoltzExecutor } from '../executors/boltz.js'
 import { REFUSAL_GRACE_MS } from '../executors/executor.js'
 import type { LegState } from '../executors/executor.js'
 import { BACKGROUND, claimOf, INVOICE, NOW, PAYER, PREIMAGE, rig, STRANGER_ADDRESS, TIMEOUT } from '../executors/tests/boltz-rig.js'
 import type { Rig } from '../executors/tests/boltz-rig.js'
 import { IN_PROGRESS_FILE } from '../in-progress-store.js'
+import { SWAPS_WAIT_WORDS } from '../payments-view.js'
 import { confirmedPayment, createPaymentRunner } from '../runner.js'
-import type { PaymentRunner } from '../runner.js'
+import type { PaymentRunner, SwapsFile } from '../runner.js'
+import { SWAP_ASIDE_PREFIX, SWAP_FILE, openSwapStore } from '../swap-store.js'
+import type { BoltzSwapStore } from '../swap-store.js'
 
 /** A runner that is still polling after this many waits is stopped, so a payment that never ends fails its test instead of spinning. */
 const RUNAWAY_TICKS = 200
@@ -23,8 +26,8 @@ const RUNAWAY_TICKS = 200
  * A runner over the Boltz executor and the rig's world. `tick` runs at every wait between polls, as the world moves on. `now` is the runner's
  * clock; `hold` stops the runner at its first step on a signed lockup, as a browser closed before the first send leaves it.
  */
-function runnerOver (r: Rig, dir: string, options: { live: boolean, tick: (n: number) => void, now?: () => number, hold?: true }): PaymentRunner {
-  const real = r.executor()
+function runnerOver (r: Rig, dir: string, options: { live: boolean, tick: (n: number) => void, now?: () => number, hold?: true, log?: (message: string) => void, executor?: ReturnType<Rig['executor']>, swapsFile?: SwapsFile }): PaymentRunner {
+  const real = options.executor ?? r.executor()
   const executor = options.hold === true ? { ...real, advance: async (state: LegState) => { runner.stop(); return state } } : real
   let ticks = 0
   const runner: PaymentRunner = createPaymentRunner({
@@ -38,7 +41,8 @@ function runnerOver (r: Rig, dir: string, options: { live: boolean, tick: (n: nu
     tabIsLive: () => options.live,
     now: options.now ?? (() => NOW),
     delay: async () => { ticks += 1; options.tick(ticks); if (ticks > RUNAWAY_TICKS) runner.stop(); await Promise.resolve() },
-    log: () => {}
+    log: options.log ?? (() => {}),
+    ...(options.swapsFile === undefined ? {} : { swapsFile: options.swapsFile })
   })
   return runner
 }
@@ -220,6 +224,146 @@ describe('a Lightning payment through Boltz, carried by the runner', () => {
   })
 })
 
+describe('a refund that falls due while the file of swaps cannot be read', () => {
+  it('waits, is not parked as a failed check, signs nothing, and is signed by itself once the file can be read again', async () => {
+    const r = rig()
+    const dir = dirOf()
+    const first = runnerOver(r, dir, { live: true, tick (n) { if (n === 1) mine(r); if (n === 2) r.w.tip = TIMEOUT } })
+    r.w.refundAnswer = 'cancel'
+    first.begin(await planOf(r))
+    await first.settled()
+    expect(stored(dir).legs[0]?.state).toBe('refund-pending')
+    const swap = r.w.kept
+    r.w.kept = undefined
+    r.w.blocked = 'the swaps file could not be read: EBUSY'
+    r.w.refundAnswer = 'sign'
+    const signsBefore = r.w.refundSigns
+    let seen: { problems: unknown, now: unknown } | undefined
+    const second = runnerOver(r, dir, {
+      live: false,
+      swapsFile: { blocked: () => r.w.blocked, kept: () => 0, aside: () => [] },
+      tick (n) {
+        if (n === 2) seen = { problems: second.problems(), now: second.view().items[0]?.now }
+        if (n === 3) { r.w.kept = swap; r.w.blocked = undefined }
+      }
+    })
+    second.resume()
+    await second.settled()
+    expect(seen?.problems).toMatchObject([{ reason: 'waiting-swaps-file' }])
+    expect(seen?.now).toContain('cannot use its file of Lightning swaps')
+    expect(r.w.refundSigns).toBe(signsBefore + 1)
+    expect(stored(dir).legs[0]?.state).toBe('refunded')
+    expect(second.problems()).toEqual([])
+  })
+})
+
+/** A runner over the Boltz executor and the real file of swaps, which holds `text` before the runner starts. */
+async function overRealSwaps (r: Rig, swapsText: string, pause = true, onTick: (n: number, second: PaymentRunner) => void = () => {}) {
+  const dir = dirOf()
+  const first = runnerOver(r, dir, { live: true, tick (n) { if (n === 1) mine(r); if (n === 2) r.w.tip = TIMEOUT } })
+  r.w.refundAnswer = 'cancel'
+  const begun = first.begin(await planOf(r))
+  await first.settled()
+  expect(stored(dir).legs[0]?.state).toBe('refund-pending')
+  r.w.refundAnswer = 'sign'
+  const signsBefore = r.w.refundSigns
+  const swapsDir = dirOf()
+  writeFileSync(join(swapsDir, SWAP_FILE), swapsText)
+  const store: BoltzSwapStore = openSwapStore({ dir: swapsDir, now: () => NOW, log: () => {} })
+  const executor = createBoltzExecutor({ ...r.deps, swaps: { find: store.find, blocked: store.blocked, settle: store.settle, update: store.update } })
+  const logs: string[] = []
+  const second: PaymentRunner = runnerOver(r, dir, {
+    live: false,
+    tick: (n) => { onTick(n, second) },
+    executor,
+    log: (message) => { logs.push(message) },
+    swapsFile: store
+  })
+  second.resume()
+  if (pause) await second.settled()
+  return { dir, swapsDir, store, second, logs, signs: () => r.w.refundSigns - signsBefore, id: begun.ok ? begun.id : '' }
+}
+
+describe('a refund that falls due over the real file of swaps', () => {
+  const fileOf = (r: Rig, over: Record<string, unknown> = {}): string => JSON.stringify({ version: 2, nextIndex: 1, swaps: [r.w.record], ...over })
+
+  it('is signed when the file starts with a byte order mark, which an editor on Windows puts there', async () => {
+    const r = rig()
+    const ctx = await overRealSwaps(r, `\ufeff${fileOf(r)}`)
+    expect(ctx.signs()).toBe(1)
+    expect(stored(ctx.dir).legs[0]?.state).toBe('refunded')
+    expect(readdirSync(ctx.swapsDir).filter((name) => name.startsWith(SWAP_ASIDE_PREFIX))).toEqual([])
+  })
+
+  it('waits and signs nothing when the file is of a version this one does not read: it stays as it is with a copy beside it, and the person can set it aside', async () => {
+    const r = rig()
+    const text = fileOf(r, { version: 3 })
+    let before: { problems: unknown, row: unknown, swap: unknown } | undefined
+    const ctx = await overRealSwaps(r, text, false, (n, second) => {
+      if (n === 3) before = { problems: second.problems(), row: second.view().items.find((item) => item.id === 'swaps-file'), swap: second.view().items[0] }
+      if (n === 4) expect(second.setAside('swaps-file')).toBe(true)
+      if (n === 8) second.stop()
+    })
+    await ctx.second.settled()
+    expect(before?.problems).toMatchObject([{ reason: 'waiting-swaps-file' }])
+    expect(before?.swap).toMatchObject({ status: 'waiting', actions: [], now: SWAPS_WAIT_WORDS })
+    expect(before?.row).toMatchObject({ status: 'stopped', actions: ['set-aside'] })
+    const copies = readdirSync(ctx.swapsDir).filter((name) => name.startsWith(SWAP_ASIDE_PREFIX))
+    expect(copies).toHaveLength(1)
+    expect(readFileSync(join(ctx.swapsDir, copies[0] as string), 'utf8')).toBe(text)
+    expect(JSON.parse(readFileSync(join(ctx.swapsDir, SWAP_FILE), 'utf8'))).toMatchObject({ version: 2, swaps: [] })
+    expect(ctx.signs()).toBe(0)
+    expect(stored(ctx.dir).legs[0]?.state).toBe('refund-pending')
+    expect(ctx.second.problems()).toMatchObject([{ reason: 'swap-in-copy' }])
+    expect(ctx.second.view().items.find((item) => item.id === ctx.id)).toMatchObject({ status: 'waiting', actions: [], now: expect.stringContaining(copies[0] as string) })
+    expect(ctx.second.view().items.map((item) => item.id)).toContain('swaps-aside')
+  })
+
+  it('leaves the file as it is and signs nothing while the person has not set it aside', async () => {
+    const r = rig()
+    const text = fileOf(r, { version: 3 })
+    const ctx = await overRealSwaps(r, text, false, (n, second) => { if (n === 8) second.stop() })
+    await ctx.second.settled()
+    expect(readFileSync(join(ctx.swapsDir, SWAP_FILE), 'utf8')).toBe(text)
+    expect(ctx.signs()).toBe(0)
+    expect(ctx.second.problems()).toMatchObject([{ reason: 'waiting-swaps-file' }])
+  })
+
+  it('is signed for a swap this build saved under an Account name longer than it reads: the name is cut, the record is read back, and the refund goes on', async () => {
+    const name = `${'😀'.repeat(40)} from https://accounts.wallet-provider.example.com`
+    const r = rig({ account: name })
+    const seed = dirOf()
+    await openSwapStore({ dir: seed, now: () => NOW, log: () => {} }).save(r.w.record)
+    const ctx = await overRealSwaps(r, readFileSync(join(seed, SWAP_FILE), 'utf8'))
+    expect(ctx.store.kept()).toBe(0)
+    expect(ctx.signs()).toBe(1)
+    expect(stored(ctx.dir).legs[0]?.state).toBe('refunded')
+    expect(ctx.second.problems()).toEqual([])
+  })
+
+  it('parks the refund as a swap that is not there, with nothing to ask again, when the file is read and does not hold the swap', async () => {
+    const r = rig()
+    const ctx = await overRealSwaps(r, fileOf(r, { swaps: [] }))
+    expect(ctx.signs()).toBe(0)
+    expect(ctx.second.problems()).toMatchObject([{ reason: 'swap-not-found' }])
+    expect(ctx.second.view().items.find((item) => item.id === ctx.id)).toMatchObject({ status: 'waiting', actions: [] })
+    expect(ctx.logs.filter((line) => line.includes('a refund that is due was not signed'))).toEqual([])
+  })
+
+  it('never refunds a swap the file keeps unread, because a newer version wrote it, and leaves it in the file as written', async () => {
+    const r = rig()
+    const newer = JSON.stringify({ ...r.w.record, refundIndex: 'two', newerMember: [1, 2.0] })
+    const text = `{"version":2,"nextIndex":1,"swaps":[${newer}]}`
+    const ctx = await overRealSwaps(r, text)
+    expect(ctx.store.kept()).toBe(1)
+    expect(ctx.signs()).toBe(0)
+    expect(stored(ctx.dir).legs[0]?.state).toBe('refund-pending')
+    expect(ctx.second.problems()).toMatchObject([{ reason: 'swap-not-found' }])
+    expect(ctx.second.view().items.map((item) => item.id)).toContain('kept-swaps')
+    expect(readFileSync(join(ctx.swapsDir, SWAP_FILE), 'utf8')).toBe(text)
+  })
+})
+
 describe('a refund that falls due while another Account is main', () => {
   const OTHER_KEY = new Uint8Array([2, ...new Uint8Array(32).fill(1)])
 
@@ -311,9 +455,8 @@ describe('a lockup signed and not yet sent when the site stops accepting the pay
 
   it('waits, sending nothing, while the node cannot say whether it holds the lockup, and ends once it says it does not', async () => {
     const { r, dir } = await signedAndHeld()
-    r.w.now = NOW + REFUSAL_GRACE_MS + 1
     r.w.confirmationsDown = true
-    const second = runnerOver(r, dir, { live: false, now: () => DEADLINE + 1, tick (n) { if (n === 2) r.w.confirmationsDown = false } })
+    const second = runnerOver(r, dir, { live: false, now: () => DEADLINE + 1, tick (n) { if (n === 1) r.w.now = NOW + REFUSAL_GRACE_MS + 1; if (n === 2) r.w.confirmationsDown = false } })
     second.resume()
     await second.settled()
     expect(r.w.sent).toEqual([])

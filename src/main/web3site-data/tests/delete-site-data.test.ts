@@ -1,19 +1,20 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import { PROFILES } from '../../route/site-partition.js'
 import type { Profile } from '../../route/site-partition.js'
-import { CodePartitions, createCodeFilesForgetter, createOriginProfileForgetter } from '../../verifier/code-partitions.js'
+import { createCodeFilesForgetter, createOriginProfileForgetter } from '../../verifier/code-files-forget.js'
+import { CodePartitions } from '../../verifier/code-partitions.js'
 import { LoadChoicesStore } from '../../verifier/load-choices.js'
 import { codePartition } from '../../verifier/verifier-requests.js'
 import { createOnTheFlyChoices } from '../../integrations/on-the-fly-choices.js'
-import { accountSpecificGrantsStep, confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep, onTheFlyStep, permissionsStep, releasedStep, walletConnectionsStep } from '../delete-site-data.js'
+import { ACCOUNT_SPECIFIC_OWED_DELETE_WORDS, accountSpecificGrantsStep, confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep, onTheFlyStep, permissionsStep, releasedStep, removedConnectionsStep, walletConnectionsStep } from '../delete-site-data.js'
 import { allocateGroup, choiceFor, setSiteChoice } from '../../../wallet/address-groups.js'
 import type { TriageEdit } from '../../../wallet/address-groups.js'
 import { createAccountSpecificGrants } from '../../wallet/account-specific-grant.js'
-import { createConnections } from '../../wallet/connections.js'
+import { CONNECTIONS_FILE, createConnections } from '../../wallet/connections.js'
 import { createTriageStore } from '../../wallet/triage-store.js'
 import type { DeleteStep } from '../delete-site-data.js'
 
@@ -459,6 +460,24 @@ describe('the step that forgets how a site was connected to the wallet', () => {
     expect(triage.state().next[ETH]).toBe(spent)
   })
 
+  it('is reported as failed, never as done, while the file of connections could not be read, and writes the forget down', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-delete-connections-'))
+    try {
+      mkdirSync(join(dir, CONNECTIONS_FILE))
+      const triage = createTriageStore({ log: () => {} })
+      const connections = createConnections({ dir, triage, log: () => {} })
+      connections.connected(ORIGIN, [ETH], 'level-4')
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const report = await deleteSiteData({ refusals: [], steps: [walletConnectionsStep((origin) => { connections.forget(origin) })] }, ORIGIN)
+      error.mockRestore()
+      expect(report).toEqual({ ok: false, failed: [walletConnectionsStep(() => {}).name] })
+      expect(connections.get(ORIGIN, ETH)).toBeUndefined()
+      expect(readdirSync(dir)).toContain('connections-owed.json')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('is its own step, named in the report when it fails, and the steps around it still run', async () => {
     const { ran, step } = recorder()
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -525,6 +544,49 @@ describe('forgetting what a site\'s own integrations may use of an Account', () 
     expect(report).toEqual({ ok: false, failed: [accountSpecificGrantsStep(() => {}).name] })
     expect(accountSpecificGrantsStep(() => {}).name).not.toBe(walletConnectionsStep(() => {}).name)
     expect(ran).toEqual([`before:${ORIGIN}`, `after:${ORIGIN}`])
+  })
+
+  describe('when the file that keeps them cannot be used', () => {
+    const blockedFile = (): string => {
+      const dir = mkdtempSync(join(tmpdir(), 'orivon-acct-step-'))
+      const path = join(dir, 'integrations', 'account-specific.json')
+      mkdirSync(join(dir, 'integrations'))
+      writeFileSync(path, '{"version":9,"grants":[]}')
+      return path
+    }
+
+    it('is told in its own sentence as written down, and never as done, with no second Delete offered', async () => {
+      const path = blockedFile()
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        const grants = createAccountSpecificGrants(path)
+        const report = await deleteSiteData({ refusals: [], steps: [accountSpecificGrantsStep((origin) => { grants.forgetOrigin(origin) })] }, ORIGIN)
+        expect(report).toEqual({ ok: false, failed: [], later: [ACCOUNT_SPECIFIC_OWED_DELETE_WORDS] })
+        expect(ACCOUNT_SPECIFIC_OWED_DELETE_WORDS).toContain('written down')
+        expect(ACCOUNT_SPECIFIC_OWED_DELETE_WORDS).not.toMatch(/forgot|deleted/i)
+        expect(readdirSync(join(path, '..')).sort()).toEqual(['account-specific-owed.json', 'account-specific.json', 'account-specific.json.corrupt'])
+      } finally {
+        log.mockRestore()
+        vi.restoreAllMocks()
+        rmSync(join(path, '..', '..'), { recursive: true, force: true })
+      }
+    })
+
+    it('is a failure of the step by its name when the forget could not be written down either', async () => {
+      const path = blockedFile()
+      mkdirSync(join(path, '..', 'account-specific-owed.json'))
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        const grants = createAccountSpecificGrants(path)
+        const report = await deleteSiteData({ refusals: [], steps: [accountSpecificGrantsStep((origin) => { grants.forgetOrigin(origin) })] }, ORIGIN)
+        expect(report).toEqual({ ok: false, failed: [accountSpecificGrantsStep(() => {}).name] })
+      } finally {
+        vi.restoreAllMocks()
+        rmSync(join(path, '..', '..'), { recursive: true, force: true })
+      }
+    })
   })
 
   it('forgets nothing when the site is in use', async () => {

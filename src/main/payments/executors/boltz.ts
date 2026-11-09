@@ -18,11 +18,18 @@ import { buildSwapRefund, MAX_REFUND_FEE_RATE, REFUND_SEQUENCE } from '../../../
 import type { Lockup } from '../../../wallet/btc/swap-refund.js'
 import { classifySpend, readSpendingTransaction } from '../../../wallet/btc/swap-spend.js'
 import type { KeptSwap, BoltzSwapStore } from '../swap-store.js'
-import { abandonBitcoin, advanceBitcoin, BITCOIN_CONFIRMATIONS, signPayment } from './bitcoin-transfer.js'
+import { abandonBitcoin, advanceBitcoin, BITCOIN_CONFIRMATIONS, SEEN_STEP_MS, signPayment, supersededSend, unshownSend } from './bitcoin-transfer.js'
 import type { BitcoinDeps } from './bitcoin-transfer.js'
 import type { BoltzPorts } from './boltz-ports.js'
+import { createLockupWatch } from './boltz-watch.js'
+import { createLabels } from './log-labels.js'
+import { currentPayment, paymentLine } from './payment-scope.js'
+import type { Kept, Spend } from './boltz-watch.js'
+import { refuseNotKept, swapNotInFile } from './boltz-not-kept.js'
 import type { ConfirmedLeg, LegExecutor, LegState, Payer } from './executor.js'
-import { failed, isAbsorbing, LegError, RefundAccountError, refuse, undelivered } from './executor.js'
+import { createGraces, endedAs, failed, isAbsorbing, LegError, RefundAccountError, refuse, sendRecorded, sentLately, undelivered } from './executor.js'
+import { createUnresolvedSends } from './unresolved-sends.js'
+import type { UnresolvedSends } from './unresolved-sends.js'
 
 export const BOLTZ_EXECUTOR_ID = 'boltz-swap'
 
@@ -43,8 +50,10 @@ const MSAT_PER_SAT = 1000n
 
 export interface BoltzExecutorDeps {
   readonly now: () => number
+  /** A clock a step of the wall clock cannot move (`performance.now`): the grace after a send is measured on both. */
+  readonly monotonic: () => number
   readonly network: BoltzNetwork
-  readonly swaps: Pick<BoltzSwapStore, 'find' | 'settle' | 'update'>
+  readonly swaps: Pick<BoltzSwapStore, 'find' | 'settle' | 'update'> & Partial<Pick<BoltzSwapStore, 'blocked'>>
   /** The ports for the site at `origin`. */
   readonly portsFor: (origin: string) => BoltzPorts
   /**
@@ -57,18 +66,9 @@ export interface BoltzExecutorDeps {
   readonly refundAddressMs?: number
   /** Where the executor says what it decided that the person cannot see; the lines reach the report. */
   readonly log?: (message: string) => void
+  /** The Bitcoin sends that were tried and that no node shows, shared with the other executors that send Bitcoin: a new payment is built against the coins they spend. */
+  readonly unresolved?: UnresolvedSends
 }
-
-interface Kept {
-  readonly record: KeptSwap
-  readonly rebuilt: RebuiltSwap
-}
-
-/** What spent the lockup, as far as the chain shows. `wrong`: a claim whose preimage is not the one of the invoice. */
-type Spend =
-  | { readonly kind: 'claim', readonly preimage: Uint8Array }
-  | { readonly kind: 'refund', readonly txid: string }
-  | { readonly kind: 'wrong' | 'other' | 'none' }
 
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((byte, at) => byte === b[at])
 const unavailable = (what: string): LegError => new LegError('unavailable', what)
@@ -84,13 +84,16 @@ async function read<T> (work: () => Promise<T>, what: string): Promise<T> {
 
 export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
   const log = deps.log ?? ((message: string) => { console.warn(message) })
+  const label = createLabels('swap')
   /** The refunds signed in this launch, by the lockup's id, so that one whose broadcast failed is sent again and never asked for twice. */
   const signedRefunds = new Map<string, Uint8Array>()
   /** A fresh address the wallet kept and the swap's record could not, by swap id: asked for again, it is used again and no second index is taken. */
   const unrecorded = new Map<string, RefundAddress>()
   const statusSkips = new Map<string, { readonly failures: number, readonly until: number }>()
+  const graces = createGraces(deps.now, deps.monotonic)
 
-  const bitcoinOf = (ports: BoltzPorts): BitcoinDeps => ({ now: deps.now, btc: ports.btc, sign: ports.sign })
+  const unresolved = deps.unresolved ?? createUnresolvedSends()
+  const bitcoinOf = (ports: BoltzPorts): BitcoinDeps => ({ now: deps.now, graces, btc: ports.btc, sign: ports.sign, unresolved })
 
   function keptAt (address: string): Kept | null {
     const record = deps.swaps.find(address)
@@ -149,7 +152,7 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     const { leg, prepared, payer, destination } = input
     if (leg.facilitator !== BOLTZ_FACILITATOR_ID || leg.mechanism !== 'lightning' || !sameAsset(leg.from, BITCOIN) || !sameAsset(leg.to, LIGHTNING)) return refuse('not a leg of the Boltz swap')
     const kept = keptAt(prepared.target)
-    if (kept === null) return refuse('the swap for this payment is not kept, or is not consistent')
+    if (kept === null) return refuseNotKept(deps.swaps, prepared.target)
     const { record } = kept
     const expected = BigInt(record.expectedAmount)
     const sats = BigInt(record.invoiceSats)
@@ -199,11 +202,20 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     return { ...rest, phase: 'done', preimage: bytesToHex(preimage), delivered: kept.record.invoiceSats.toString() }
   }
 
+  const settleKept = (to: string): void => { const kept = keptAt(to); if (kept !== null) deps.swaps.settle(kept.record.id) } // a lockup the runner lets go is no longer refunded: see README.md's Design notes
+
   async function advance (state: LegState, signal: AbortSignal): Promise<LegState> {
+    const next = await step(state, signal)
+    unresolved.track(next, sendRecorded(next, graces), signal)
+    return next
+  }
+
+  async function step (state: LegState, signal: AbortSignal): Promise<LegState> {
     if (isAbsorbing(state.phase) || state.phase === 'refund-pending' || state.phase === 'refunded') return state
     const kept = keptAt(state.expected.to)
     // A leg whose record is gone or whose bytes are not the record's lockup is neither sent nor ended: coins may be locked in it, and ending it would end the way back.
     const lockup = kept === null ? null : lockupOf(state, kept)
+    if (kept === null && swapNotInFile(deps.swaps, state.expected.to)) throw new LegError('unavailable', 'the swap for this payment is not in the file of swaps', 'swap-not-found')
     if (kept === null || lockup === null) return state
     const ports = deps.portsFor(state.payer)
     const tip = await ports.chain.tip(signal).catch(() => undefined)
@@ -211,18 +223,32 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
 
     let current = state
     let locked: boolean
+    // The node holds the lockup but no block has it: its refund is signed against a block's lockup only, for bytes still in a mempool can be dropped from it.
+    let unmined = false
     if (due) {
-      // After the refund height no more bytes are sent: a lockup the node does not hold is not locked, and stays so.
+      // At the refund height nothing is sent: the invoice has lapsed, so a lockup sent now would lock coins for nothing. Only what the chain shows is read.
       const seen = await ports.btc.confirmations(current.txid, signal).catch(() => undefined)
       if (seen === undefined) return current
+      // A block shows the lockup when the node counts a confirmation for it or the swap address lists it with the height of a block. Bytes alone show none.
+      let mined = seen !== null && seen >= BITCOIN_CONFIRMATIONS
       if (seen === null) {
         // One read that found nothing is not proof of that: the swap address's own list is. A lockup it lists is locked; when it cannot be read, the lockup's own bytes from the node show it, and with neither the leg waits.
         const listed = await ports.chain.history(kept.record.address, signal).catch(() => undefined)
         if (listed === undefined) {
           const held = await ports.chain.raw(current.txid, signal).catch(() => null)
           if (held === null || readSpendingTransaction(held)?.txid !== current.txid) return current
-        } else if (!listed.some((touch) => touch.txid === current.txid)) return failed(current, 'the swap timed out before the coins were locked')
+        } else {
+          const touch = listed.find((entry) => entry.txid === current.txid)
+          if (touch === undefined) {
+            if (!sendRecorded(current, graces)) return sentLately(current, graces) ? current : failed(current, 'the coins were not on the chain when the swap could be refunded')
+            return await lockupGone(current, kept, ports, signal)
+          }
+          mined = touch.height !== null
+        }
       }
+      unmined = !mined
+      // A lockup held in a mempool is sighted at each step, so that the days a node may stay without it count from the last time it was found.
+      if (unmined && (current.seenAt === undefined || deps.now() - current.seenAt >= SEEN_STEP_MS)) current = { ...current, seenAt: deps.now() }
       locked = true
       current = { ...current, phase: 'confirming' }
     } else {
@@ -232,13 +258,20 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
         if (seen === undefined) return current
         if (seen === null) {
           if (tip === undefined) return current
-          if (lapsed(kept.record, tip)) return failed(current, 'the swap lapsed before the coins were locked')
+          // A lockup of which a send was recorded (timed out, or cut off by a quit) may still be taken and mined, and it was never ended by the node's silence:
+          // the leg stays as it is, polled, and the swap record is kept, so that a block that has the lockup late is found at the refund height and the refund
+          // is made from the record. Only a lockup nothing was sent of is called never locked, and then only a grace after signing and after the launch.
+          if (lapsed(kept.record, tip)) return sendRecorded(current, graces) || sentLately(current, graces) ? current : failed(current, 'the swap lapsed before the coins were locked')
         }
       }
       // Bytes the node forgot are sent again only while the swap could still be paid: a late confirmation after the invoice lapsed would lock coins for nothing.
       const stepped = await advanceBitcoin(bitcoinOf(ports), current, signal, { resend: tip !== undefined && !lapsed(kept.record, tip) })
       // Once the bytes may have gone out, a missed read of the chain never ends the leg: coins may be locked in it, and the refund height decides.
-      if (stepped.phase === 'failed') return current.phase === 'signed' ? stepped : current
+      if (stepped.phase === 'failed') {
+        // Except when a block holds a transaction that spends a coin of the lockup: it can never be mined, no coin is locked to the swap, and the swap is let go.
+        if (stepped.ending === 'superseded') { deps.swaps.settle(kept.record.id); return stepped }
+        return current.phase === 'signed' && !sendRecorded(current, graces) ? stepped : current
+      }
       locked = stepped.phase === 'done'
       current = locked ? { ...undelivered(stepped), phase: 'confirming' } : stepped
       if (!locked) return current
@@ -252,17 +285,52 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
       if (spend?.kind === 'claim') return claimed(current, kept, spend.preimage)
     }
     // The lockup is locked here, so the way back opens at the height even when the chain could not be read: the refund asks the chain again before it asks for a signature.
-    return due ? { ...current, phase: 'refund-pending', refundAfterBlock: kept.record.timeoutBlockHeight } : current
+    // A lockup the node holds in no block stays watched: a block that has it opens the refund, and bytes dropped meanwhile are not left with a refund due.
+    return due && !unmined ? { ...current, phase: 'refund-pending', refundAfterBlock: kept.record.timeoutBlockHeight } : current
   }
 
-  /** A lockup signed and never sent, once the site stops accepting the payment: given up and its swap let go when the node does not know the bytes (no coin is locked to a swap whose lockup the network never saw); as it is when it does; undefined when that cannot be read. */
+  /**
+   * A lockup of which a send was recorded, at the refund height, that neither the node nor the swap address shows. Nothing is sent: the invoice lapsed
+   * before the height, so a late lockup would lock coins for nothing. The leg keeps being read at every step, so a block that has the lockup late takes it on to
+   * its refund. It is ended at once, and its swap let go, only when a block holds a transaction that spends a coin of the lockup, and is given up
+   * `MEMPOOL_GIVE_UP_MS` after the later of its last send and the last time a read found it, never inside the grace of a send. The swap is not settled at that give-up:
+   * its record stays kept, and `watch` reads the chain for it from then on.
+   */
+  async function lockupGone (current: LegState, kept: Kept, ports: BoltzPorts, signal: AbortSignal): Promise<LegState> {
+    const ended = await unshownSend(bitcoinOf(ports), current, signal)
+    if (ended.phase !== 'failed') return ended
+    if (ended.ending === 'superseded') { deps.swaps.settle(kept.record.id); return ended }
+    return endedAs(current, 'watched-lockup')
+  }
+
+  /**
+   * A lockup signed and never sent, once the site stops accepting the payment: given up and its swap let go when nothing of it was ever sent and the node does not
+   * know the bytes (no coin is locked to a swap whose lockup the network never saw); as it is when the node knows them; undefined when that cannot be read. A
+   * lockup of which a send was recorded is never given up, whatever the node says: it waits, sending nothing, until the node shows it or the refund height, where
+   * the leg goes on to the steps that decide, and its swap is not settled.
+   */
   async function abandon (state: LegState, signal: AbortSignal): Promise<LegState | undefined> {
+    if (state.phase === 'signed' && sendRecorded(state, graces)) return await abandonRecorded(state, signal)
     const gone = await abandonBitcoin(bitcoinOf(deps.portsFor(state.payer)), state, signal)
     if (state.phase === 'signed' && gone?.phase === 'failed') {
       const kept = keptAt(state.expected.to)
       if (kept !== null) deps.swaps.settle(kept.record.id)
     }
     return gone
+  }
+
+  async function abandonRecorded (state: LegState, signal: AbortSignal): Promise<LegState | undefined> {
+    const ports = deps.portsFor(state.payer)
+    const seen = await ports.btc.confirmations(state.txid, signal).catch(() => undefined)
+    if (seen === undefined) return undefined
+    if (seen !== null) return state
+    const kept = keptAt(state.expected.to)
+    if (kept !== null && await supersededSend(bitcoinOf(ports), state, signal) === true) {
+      deps.swaps.settle(kept.record.id)
+      return endedAs(state, 'superseded')
+    }
+    const tip = kept === null ? undefined : await ports.chain.tip(signal).catch(() => undefined)
+    return kept !== null && tip !== undefined && tip >= kept.record.timeoutBlockHeight ? state : undefined
   }
 
   /**
@@ -301,7 +369,7 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
   async function refund (state: LegState, payer: Payer, signal: AbortSignal): Promise<LegState> {
     if (state.phase !== 'refund-pending') return refuse('this leg has no refund due')
     const kept = keptAt(state.expected.to)
-    if (kept === null) return refuse('the swap for this payment is not kept, or is not consistent')
+    if (kept === null) return refuseNotKept(deps.swaps, state.expected.to)
     const lockup = lockupOf(state, kept)
     if (lockup === null) return refuse('the signed lockup is not the kept swap\'s')
     const ports = deps.portsFor(state.payer)
@@ -357,11 +425,11 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
           try {
             to = await payingAddress()
           } catch (error) {
-            log(`[payments] the refund of swap ${record.id} was to go to a new address of the person's own and could not (${taken}); the address to pay instead could not be read either, so nothing was signed`)
+            log(paymentLine(currentPayment(), `the refund of ${label(state.txid)} was to go to a new address of the person's own and could not (${taken}); the address to pay instead could not be read either, so nothing was signed`))
             throw error
           }
-          const where = to === state.from ? `${to}, the address that funded the lockup` : `${to}, the address the wallet pays from now and not ${state.from}, the one that funded the lockup`
-          log(`[payments] the refund of swap ${record.id} goes to ${where}, not to a new address of the person's own: ${taken}`)
+          const where = to === state.from ? 'the address that funded the lockup' : 'the address the wallet pays from now, which is not the one that funded the lockup'
+          log(paymentLine(currentPayment(), `the refund of ${label(state.txid)} goes to ${where}, not to a new address of the person's own: ${taken}`))
         } else {
           to = taken.address
           path = taken.path
@@ -416,5 +484,14 @@ export function createBoltzExecutor (deps: BoltzExecutorDeps): LegExecutor {
     return { ...state, refundHex: bytesToHex(raw) }
   }
 
-  return { id: BOLTZ_EXECUTOR_ID, start, advance, adopt: () => {}, abandon, refund }
+  return {
+    id: BOLTZ_EXECUTOR_ID,
+    start,
+    advance,
+    adopt: (state) => { if (state.executor === BOLTZ_EXECUTOR_ID) unresolved.track(state, sendRecorded(state, graces)) },
+    release: (state, dismissed) => { if (state.executor === BOLTZ_EXECUTOR_ID && (dismissed === true || !sendRecorded(state, graces))) { unresolved.forget(state.txid); settleKept(state.expected.to) } },
+    abandon,
+    refund,
+    watch: createLockupWatch({ portsFor: deps.portsFor, settle: (id) => { deps.swaps.settle(id) }, log, label, keptAt, lockupOf, spendOf, claimed, superseded: async (state, ports, signal) => await supersededSend(bitcoinOf(ports), state, signal) === true })
+  }
 }

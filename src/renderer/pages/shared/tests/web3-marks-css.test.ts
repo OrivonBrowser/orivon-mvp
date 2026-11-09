@@ -3,6 +3,8 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { createServer } from 'vite'
+import { PLATE_TINTS } from '../../../../trust/mark-values.js'
+import { DEFAULT_MARKS } from '../../../../trust/provider-marks.js'
 import { MARK_LABELS } from '../../../../trust/web3-mark.js'
 
 const RENDERER = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -67,6 +69,26 @@ describe('the shared mark stylesheet', () => {
     expect(base?.declarations.get('background')).toContain('var(--tone)')
   })
 
+  it('draws the three graded marks in the look provider-marks.ts names as Orivon\'s own', () => {
+    const shared = rulesOf(marksText)
+    const dark = rulesOf(marksText.slice(marksText.indexOf('@media (prefers-color-scheme: dark)')))
+    for (const look of Object.values(DEFAULT_MARKS)) {
+      const selector = `.web3-mark[data-mark='${look.label}']`
+      expect([look.label, shared.find((rule) => rule.selector === selector)?.declarations.get('--tone')]).toEqual([look.label, look.tone])
+      expect([look.label, shared.find((rule) => rule.selector === selector)?.declarations.get('--ink')]).toEqual([look.label, look.ink.light])
+      expect([look.label, dark.find((rule) => rule.selector === selector)?.declarations.get('--ink')]).toEqual([look.label, look.ink.dark])
+    }
+  })
+
+  it('draws the plate at the tints a provider\'s ink is checked at: the one at rest, and the one under the pointer', () => {
+    const shared = rulesOf(marksText)
+    const tintOf = (selector: string): number | undefined => {
+      const found = /color-mix\(in srgb, var\(--tone\) (\d+)%, transparent\)/.exec(shared.find((rule) => rule.selector === selector)?.declarations.get('background') ?? '')?.[1]
+      return found === undefined ? undefined : Number(found) / 100
+    }
+    expect([tintOf('.web3-mark'), tintOf('button.web3-mark:hover')]).toEqual([...PLATE_TINTS])
+  })
+
   it('is imported by every entry that draws a shield or a mark', () => {
     const entries = [
       join(RENDERER, 'style.css'),
@@ -81,7 +103,7 @@ describe('the shared mark stylesheet', () => {
 
 describe('every other stylesheet under src/renderer', () => {
   const others = stylesheets().filter((file) => file !== SHARED)
-  const PLACEMENT = /^(display|vertical-align|order|align-self|justify-self|margin(-[a-z]+)*)$/
+  const PLACEMENT = /^(display|vertical-align|order|align-self|justify-self|flex-shrink|margin(-[a-z]+)*)$/
 
   it('declares no level colour and no shield colour by level', () => {
     expect(others.length).toBeGreaterThan(40)

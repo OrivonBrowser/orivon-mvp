@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { factsFromLine, UNREADABLE_FACTS, withNotes, withWarnings } from '../confirm-facts.js'
+import { cleanConfirmSpec, type ConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
+import { factsFromLine, UNREADABLE_FACTS, withNotes, withRows, withWarnings } from '../confirm-facts.js'
 
 describe('the facts of a decoder line written as parts', () => {
   it('is a headline, the warnings as chips and the labelled rows', () => {
@@ -54,6 +55,16 @@ describe('the facts of a decoder line written as sentences', () => {
     expect(facts.rows.every((row) => row.value.length <= 200)).toBe(true)
     expect([facts.headline, ...facts.rows.map((row) => row.value)].join(' ')).toBe(text)
   })
+
+  it('never cuts through the spelling of a character that draws as blank space, so no row starts or ends inside one', () => {
+    const spelled = '\\u{2800}'
+    for (let lead = 0; lead < 12; lead += 1) {
+      const facts = factsFromLine(`Sign a note (kind 1). Text: "${'x'.repeat(lead)}${spelled.repeat(60)}".`, 'sentences')
+      const rows = facts.rows.map((row) => row.value)
+      expect(rows.length, String(lead)).toBeGreaterThan(1)
+      for (const row of rows) expect(row.replaceAll(spelled, ''), String(lead)).not.toMatch(/(^[0-9a-f]*\}|\\(u(\{[0-9a-f]*)?)?$)/)
+    }
+  })
 })
 
 describe('warnings of the screening', () => {
@@ -87,6 +98,59 @@ describe('notes that came with the request', () => {
   it('change nothing when there are none', () => {
     const facts = { headline: 'h', rows: [], chips: [] }
     expect(withNotes(facts, [])).toBe(facts)
+  })
+})
+
+describe('the rows the shell adds about a request', () => {
+  const order = { label: 'Order', value: 'Goes after an earlier transaction' }
+  const asked = (facts: ReturnType<typeof factsFromLine>): ConfirmSpec => ({
+    asker: { kind: 'site', origin: 'https://bisq.eth', scoreLevel: 4, provider: 'Attila' },
+    verb: 'sign a transaction',
+    code: 'ETH_0_1',
+    facts,
+    operationScore: 'not rated',
+    risk: 'high',
+    body: { kind: 'shell' }
+  })
+  /** Which rows the sheet draws as the request's own, as the sheet's page will read them. */
+  const asRequest = (facts: ReturnType<typeof factsFromLine>): Record<string, boolean> =>
+    Object.fromEntries(cleanConfirmSpec(asked(facts)).facts.rows.map((row) => [row.label, row.payload === true]))
+
+  it('follow the rows the decoder read and come before the request\'s own notes', () => {
+    const facts = withNotes(withRows({ headline: 'h', rows: [{ label: 'Fee', value: '1 sat' }], chips: [] }, [order]), [{ label: 'Note', value: 'x' }])
+    expect(facts.rows.map((row) => row.label)).toEqual(['Fee', 'Order', 'Note'])
+    expect(facts.rows[2]?.payload).toBe(true)
+  })
+
+  it('are facts of the shell\'s strip beside Network and Fee, not rows of the request, whatever their label', () => {
+    const read = factsFromLine('Send 1 ETH to 0x12...ab | Network: Ethereum | Fee: up to 0.001 ETH | Nonce: 8', 'parts')
+    expect(asRequest(withRows(read, [order]))).toEqual({ Network: false, Fee: false, Nonce: true, Order: false })
+  })
+
+  it('do not make a row the request spelled with the same label the shell\'s', () => {
+    const read = factsFromLine('Sign it | Order: "pay me" | Network: Ethereum', 'parts')
+    expect(asRequest(read)).toEqual({ Order: true, Network: false })
+    expect(asRequest(withNotes(read, [order]))).toEqual({ Order: true, Network: false })
+  })
+
+  it('are not made the shell\'s by a note that came with the request', () => {
+    const forged = { label: 'Order', value: 'Goes first', shell: true } as const
+    expect(asRequest(withNotes({ headline: 'h', rows: [], chips: [] }, [forged]))).toEqual({ Order: true })
+  })
+
+  it('change nothing when there are none', () => {
+    const facts = { headline: 'h', rows: [], chips: [] }
+    expect(withRows(facts, [])).toBe(facts)
+  })
+
+  it('are never the ones cut off: a decoded call with a full strip loses its own last rows and keeps the shell\'s, after the rest', () => {
+    const rows = Array.from({ length: 12 }, (_, at) => ({ label: `Field${String(at)}`, value: 'x' }))
+    const facts = withNotes(withRows({ headline: 'h', rows, chips: [] }, [order]), [{ label: 'Note', value: 'n' }])
+    const labels = facts.rows.map((row) => row.label)
+    expect(labels).toHaveLength(12)
+    expect(labels).toContain('Order')
+    expect(labels.indexOf('Order')).toBe(11)
+    expect(withRows({ headline: 'h', rows, chips: [] }, [order]).rows.slice(0, 11).map((row) => row.label)).toEqual(rows.slice(0, 11).map((row) => row.label))
   })
 })
 

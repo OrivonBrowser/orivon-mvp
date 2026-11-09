@@ -29,7 +29,7 @@ import { createBoltzExecutor } from '../../src/main/payments/executors/boltz.js'
 import { createDirectTransferExecutor } from '../../src/main/payments/executors/direct-transfer.js'
 import type { PaymentPorts } from '../../src/main/payments/executors/direct-transfer.js'
 import { advanceBitcoin, signPayment } from '../../src/main/payments/executors/bitcoin-transfer.js'
-import { LegError } from '../../src/main/payments/executors/executor.js'
+import { createGraces, LegError } from '../../src/main/payments/executors/executor.js'
 import type { LegExecutor, LegState } from '../../src/main/payments/executors/executor.js'
 import type { EthTransaction } from '../../src/main/payments/executors/ports.js'
 import { createNonceLedger } from '../../src/main/payments/executors/nonce-ledger.js'
@@ -109,8 +109,8 @@ describe('Ether into USDC into the payee, on a fork of Ethereum mainnet', () => 
     const direct = createDirectTransferFacilitator({ now: Date.now, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await reads.eth.fees(signal), bitcoinFeeRate: async () => null })
     const nonces = createNonceLedger()
     const executors: Record<string, LegExecutor> = {
-      [UNISWAP_ID]: createUniswapExecutor({ now: Date.now, receiptsProvable: () => true, portsFor: () => ports, nonces }),
-      [DIRECT_TRANSFER_ID]: createDirectTransferExecutor({ now: Date.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ports, nonces })
+      [UNISWAP_ID]: createUniswapExecutor({ now: Date.now, monotonic: () => performance.now(), receiptsProvable: () => true, portsFor: () => ports, nonces }),
+      [DIRECT_TRANSFER_ID]: createDirectTransferExecutor({ now: Date.now, monotonic: () => performance.now(), testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ports, nonces })
     }
     return { reads, asked, facilitators: [uniswap, direct], executors }
   }
@@ -228,16 +228,17 @@ describe('Bitcoin into Ether into the payee: a Bitcoin regtest, a THORNode and a
       code
     }
     const facilitators = [
-      createThorchainFacilitator({ now: Date.now, receiptsProvable: () => true, ethereumChain: async () => 1, bitcoinNetwork: 'regtest', code, thornode }),
+      createThorchainFacilitator({ now: Date.now, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await reads.eth.fees(signal), bitcoinFeeRate: async () => await wallet.btc.feeRate(signal), bitcoinNetwork: 'regtest', code, thornode }),
       createDirectTransferFacilitator({ now: Date.now, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await reads.eth.fees(signal), bitcoinFeeRate: async () => null })
     ]
     const nonces = createNonceLedger()
     const executors = {
-      [THORCHAIN_ID]: createThorchainExecutor({ now: Date.now, receiptsProvable: () => true, bitcoinNetwork: 'regtest', portsFor: () => ports, nonces }),
-      [DIRECT_TRANSFER_ID]: createDirectTransferExecutor({ now: Date.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ports, nonces })
+      [THORCHAIN_ID]: createThorchainExecutor({ now: Date.now, monotonic: () => performance.now(), receiptsProvable: () => true, bitcoinNetwork: 'regtest', portsFor: () => ports, nonces }),
+      [DIRECT_TRANSFER_ID]: createDirectTransferExecutor({ now: Date.now, monotonic: () => performance.now(), testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ports, nonces })
     }
     const ask: PaymentAsk = { unit: { symbol: 'ETH', decimals: 18 }, accepts: [{ asset: ETH, amount: '0.1' }] }
-    const routes = await plannedRoutes(ask, [{ asset: BITCOIN_ASSET, balance: 600_000n }], facilitators, [{ asset: BITCOIN_ASSET, decimals: 8 }, { asset: ETH, decimals: 18 }])
+    // The second leg's gas is paid in Ether the person already holds, so the holding is the Bitcoin and the account's Ether.
+    const routes = await plannedRoutes(ask, [{ asset: BITCOIN_ASSET, balance: 600_000n }, { asset: ETH, balance: 10n * WEI }], facilitators, [{ asset: BITCOIN_ASSET, decimals: 8 }, { asset: ETH, decimals: 18 }], async () => (await code(payee)).length > 0)
     const route = routes.find((candidate) => candidate.legs.length === 2)
     if (route === undefined) throw new Error(`the planner composed no route of two legs: ${JSON.stringify(routes.map((candidate) => candidate.legs.map((leg) => leg.facilitator)))}`)
     expect(route.legs.map((leg) => [leg.facilitator, leg.mechanism, leg.from.asset, leg.to.asset])).toEqual([[THORCHAIN_ID, 'swap', 'BTC', 'ETH'], [DIRECT_TRANSFER_ID, 'transfer', 'ETH', 'ETH']])
@@ -303,6 +304,7 @@ describe('Bitcoin into a Lightning invoice through a model of Boltz, on a Bitcoi
     const facilitator = createBoltzFacilitator({ service, network: 'regtest', now: Date.now, tipHeight: async () => await wallet.esplora.tip(), refundKeys: { reserve: async () => ({ index: store.takeIndex(), publicKey: REFUND_PUBLIC }) }, swaps: store })
     const executor = createBoltzExecutor({
       now: Date.now,
+      monotonic: () => performance.now(),
       network: 'regtest',
       swaps: store,
       portsFor: () => boltzPorts(wallet, boltz.api, refunds),
@@ -398,13 +400,14 @@ describe('Bitcoin into a Lightning invoice through a model of Boltz, on a Bitcoi
     const payee = regtestKey(91).address
     const payer = { origin: 'https://shop.example' }
     const owed = 50_000n
+    const graces = createGraces(Date.now, () => performance.now())
     const without = seedWallet(wallet, [])
     expect(await without.ports.btc.coins(without.main, signal)).toEqual([])
-    await expect(signPayment({ now: Date.now, ...without.ports }, { payer, destination: payee, amount: owed }, signal)).rejects.toThrow(/does not hold enough/)
+    await expect(signPayment({ now: Date.now, graces, ...without.ports }, { payer, destination: payee, amount: owed }, signal)).rejects.toThrow(/does not hold enough/)
 
     const person = seedWallet(wallet, [index])
     expect((await person.ports.btc.coins(person.main, signal)).map((coin) => [coin.address, BigInt(coin.sats)])).toEqual([[FRESH.address, refund[0]]])
-    const deps = { now: Date.now, ...person.ports }
+    const deps = { now: Date.now, graces, ...person.ports }
     const paid = await signPayment(deps, { payer, destination: payee, amount: owed }, signal)
     expect(person.requests.map((request) => request.ownIndexes)).toEqual([[index]])
     let leg: LegState = { executor: 'direct-transfer', phase: 'signed', network: 'bitcoin', payer: payer.origin, from: paid.from, signedHex: bytesToHex(paid.raw), txid: paid.txid, expected: { kind: 'bitcoin', to: payee, amount: owed.toString() }, signedAt: Date.now() }

@@ -61,8 +61,8 @@ function providerFor (names: Record<string, number>, asked: string[] = []): Rout
   }
 }
 
-async function front (provider: RouteProvider | undefined, secret?: string): Promise<RouteFront> {
-  const started = await startRouteFront({ provider: () => provider, ...(secret === undefined ? {} : { secret }) })
+async function front (provider: RouteProvider | undefined, secret?: string, held?: (host: string) => boolean): Promise<RouteFront> {
+  const started = await startRouteFront({ provider: () => provider, ...(secret === undefined ? {} : { secret }), ...(held === undefined ? {} : { held }) })
   cleanups.push(async () => { await started.close() })
   return started
 }
@@ -159,6 +159,24 @@ describe('CONNECT', () => {
     expect((await connectThrough(f, 'unknown.test:443', basic(f))).status).toBe('HTTP/1.1 502 Bad Gateway')
   })
 
+  it('refuses a host the verifier serves or is to serve, under either spelling, without asking the route', async () => {
+    const asked: string[] = []
+    const f = await front(providerFor({}, asked), undefined, (host) => /\.(orv|eth)\.?$/i.test(host))
+    for (const host of ['id.orv:443', 'id.orv.:443', 'vitalik.eth:443', 'ID.ORV:443']) {
+      expect((await connectThrough(f, host, basic(f))).status, host).toBe('HTTP/1.1 403 Forbidden')
+    }
+    expect((await connectThrough(f, 'example.com:443', basic(f))).status, 'a host it does not hold goes to the route').toBe('HTTP/1.1 502 Bad Gateway')
+    expect(asked).toEqual(['example.com:443'])
+  })
+
+  it('refuses a name of the browser\'s own table by default: the built-in .eth is never carried to an exit', async () => {
+    const asked: string[] = []
+    const f = await front(providerFor({}, asked))
+    expect((await connectThrough(f, 'vitalik.eth:443', basic(f))).status).toBe('HTTP/1.1 403 Forbidden')
+    expect((await connectThrough(f, 'abc.ipfs.orivon:443', basic(f))).status).toBe('HTTP/1.1 403 Forbidden')
+    expect(asked).toEqual([])
+  })
+
   it('answers 503 when the app has no proxy to go through', async () => {
     const f = await front(undefined)
     expect((await connectThrough(f, 'echo.test:443', basic(f))).status).toBe('HTTP/1.1 503 Service Unavailable')
@@ -236,6 +254,14 @@ describe('absolute-form requests', () => {
       const response = await getThrough(f, path, { 'proxy-authorization': basic(f), host: 'web.test' })
       expect(response.status, path).toBe(400)
     }
+    expect(asked).toEqual([])
+  })
+
+  it('refuses a request for a host the verifier serves or is to serve, and never asks the route', async () => {
+    const asked: string[] = []
+    const f = await front(providerFor({}, asked), undefined, (host) => host.endsWith('.orv'))
+    const response = await getThrough(f, 'http://id.orv/', { 'proxy-authorization': basic(f) })
+    expect(response.status).toBe(403)
     expect(asked).toEqual([])
   })
 

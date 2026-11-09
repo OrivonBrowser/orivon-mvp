@@ -26,8 +26,14 @@ raised are decided as follows.
    alter it) or pre-filled with a declarative closed root (which `attachShadow` adopts without an error). A user-origin
    `!important` sheet fixes `display`, `filter`, `opacity`, `transform`,
    `scale`, `rotate`, `translate`, `clip-path`, `mask-image`, `mix-blend-mode`, `visibility`, `content-visibility`,
-   `pointer-events` and `zoom` on the element and the span. The browser's own mark module draws it; no second copy of
-   the mark's look is made. The span is the browser's: the isolated world keeps the subject it drew each span for,
+   `pointer-events` and `zoom` on the element and the span. It also stops the page's inherited text properties at the
+   span, which the closed root below it inherits from: the span is reset with `all: initial`, and then set to the
+   browser's values for `font-family` (the generic keywords `system-ui, sans-serif`, which an `@font-face` cannot
+   redefine as it can a family's name), `-webkit-text-fill-color` (`currentcolor`), `-webkit-text-stroke`,
+   `-webkit-text-security`, `text-shadow`, `text-transform`, `text-indent`, `letter-spacing`, `word-spacing`,
+   `font-feature-settings`, `font-variant`, `font-variation-settings`, `direction` and `unicode-bidi`. So a page font that
+   redraws the digits and letters, a text fill, a case, a feature or a spacing set on the element or on the span reaches
+   neither the span nor the label. The browser's own mark module draws it; no second copy of the mark's look is made. The span is the browser's: the isolated world keeps the subject it drew each span for,
    withdraws a span the page moves or removes and draws a fresh one in its element, and ties the card to that subject.
    A span with no box (a page root on the host that does not slot it) is hidden, as by an ancestor.
 2. **Grant.** The page's `trust.score` grant, the one `orivon.trust.websiteScore` needs. No new capability kind. Without
@@ -51,15 +57,23 @@ raised are decided as follows.
    never the requested mark. A provider turned off yields no marks, so an id it defined is not honoured, and ids are
    not namespaced: they are read in the lead provider's file, which the page cannot name.
 6. **The result.** A page holding the grant reads the result in one fixed shape, whoever the provider is:
-   `{ graded: 'web3' | 'web25' | 'web2' | 'unscored', level?: 1-4, provider?: name, providerMarks?: [{ id, label }] }`,
+   `{ graded: 'web3' | 'web25' | 'web2' | 'unscored', level?: 1-4, provider?: name, providerMarks?: [{ id, label }], warned?: true }`,
    through `orivon.trust.mark(of)` and the `orivon-mark-change` event on the element. A provider's styling never changes
-   that shape. The result does not carry the warning (*provisional*: settled by the owner deciding whether to add an
-   optional `warned`); the "!" and the card show it, and a page that wants it asks `websiteScore`'s provider itself. The closed root protects the drawing, not the result: the page cannot restyle, redraw or read the pixels
+   that shape. The result carries `warned: true` only on a graded verdict whose element draws the red "!", a warning any
+   provider the person uses gave for the subject; it is absent otherwise, and a page without the grant reads no result.
+   A Web? result never carries it, though a Web? element draws the "!" for a warning: a warning comes only from a provider
+   that judged the subject, so on a Web? it could only mean a judged level not counted at the address named, and a granted
+   page could probe the person's name resolution and routing through names it chooses. Every neutral reason still answers
+   alike. `orivon.trust.mark` answers what an element would draw with no per-document cap, so it can return `warned`
+   for a subject an element past the cap draws without the "!". Whether a provider warns is a fingerprint of the person's
+   settings, which is why it sits behind the grant. The
+   "!" reaches the page by no route the DOM offers: the mark has the same box with or without it (a mark with none ends in
+   an empty item that takes the "!" slot's room), and the "!" is generated content and never text. The closed root protects the drawing, not the result: the page cannot restyle, redraw or read the pixels
    through the DOM. A granted page reads the same verdict through `orivon.trust.mark` and the event, so this is hardening
    of the drawing, and the grant is the gate.
 7. **Spoofing.** A drawn look-alike is not prevented: no pixel property proves a mark real. A real mark is checkable by
    action. A click, Enter or Space the person makes on it (`isTrusted`) opens a browser card; a mark that opens nothing is
-   not the browser's. A person can also ask the page's Web3 Score page to pulse every real mark. A page can always hide,
+   not the browser's. A person can also ask the Web3 Score card under the address bar's mark to pulse every real mark. A page can always hide,
    cover, distort or starve the mark of events through an ancestor, stacking, a capture-phase listener or
    `pointer-events`; a `:has()` rule on ancestors would rewrite the page's own layout and is not used. Misattribution
    (a genuine mark of site A beside a link to B) is named; the card names the subject.
@@ -112,13 +126,27 @@ preload:
 - The default build gives a page no DOM-to-canvas paint of the closed root.
 - Drawing into the root of a `<span>` the isolated world creates itself closes the two ways the page reaches a root on the
   host: `ElementInternals.shadowRoot` and a declarative closed root adopted without an error.
+- Inherited text properties cross a closed root, and a page's rules reach the span the browser makes (`orivon-mark>*`).
+  With the span reset in the user-origin sheet, the span's computed `font-family`, `-webkit-text-fill-color`,
+  `text-transform`, `font-feature-settings` and `letter-spacing` are the browser's whatever the page sets on the element or
+  the span, and the engine's report of the fonts it drew the label with names no font of the page's, though the page's
+  `@font-face` redefines every printable character and is also served under the names `system-ui` and `sans-serif`. The end-to-end
+  spec reads both back.
 
 This ADR claims nothing beyond that, and names each limit:
 
-- A page can read the closed root's `:host` rules through `getComputedStyle`, find its text with `window.find`, and, on
-  the host element, read it through `ElementInternals` or a pre-seeded serializable declarative root. Because a granted
-  page can read the result anyway, none of this is a leak of the result; it is why the root goes on a span the browser
-  makes and why the element is gated by the grant.
+- What a page can still read back of the drawing is the grade and what the result carries, which for a page holding the
+  grant includes `warned` on a graded verdict. It can read the span's computed style (the browser's own values) and the closed root's `:host` rules through
+  `getComputedStyle`, and, on the host element, read it through `ElementInternals` or a pre-seeded serializable declarative
+  root; it can find the label's text, which is real text so that a screen reader says it, with `window.find`; and it can
+  measure the box, which follows the label, the provider's look and the added mark, all of them in the result. It cannot
+  learn from the box, the text or a selection whether a provider warns about a Web? subject, which the result leaves out
+  on purpose: the mark is as wide with the "!" as without, which also keeps a mark from moving when a warning arrives or
+  goes, the "!" is generated content (`window.find` does not match it and a selection does not hold it), and a page that shrinks the element
+  to its content, to its minimum or to a pixel reads the same width, height and scroll width either way. What it cannot
+  read through the DOM is on the screen: anyone who sees the mark sees the "!", a page the person lets capture its tab
+  (`getDisplayMedia`, element capture) or an embedding app's `capturePage()` included. That is why the element is gated by
+  the grant and why the root goes on a span the browser makes.
 - `attachShadow` throwing does not make the design fail closed: a declarative closed root is adopted without an error.
 - The mark can be hidden, distorted or covered by an ancestor, by stacking or by `display:none`, which a sheet on the
   element does not reach. A page can also remove the span, move it, or give the host a shadow root of its own with no
@@ -168,9 +196,11 @@ page can already say the first with a number it fetched. Only the browser can do
 can draw every pixel of a look-alike, so the design keeps a real mark checkable by a press that opens a card at the toolbar
 line, where a page cannot draw. The isolated world is the one place a page's own scripts cannot wrap the code that draws.
 
-Owning the drawing and not the result is the honest split. The result is a verdict the page could already have fetched; the
-owner wants a page to be able to use it, and a shape that never varies with the provider (`graded`, `level`, `provider`,
-`providerMarks`) lets a page rely on it while each provider decides how it looks. The grant is the whole privacy decision:
+Owning the drawing and not the result is the honest split. The result is a verdict the page could already have fetched
+(the level and the provider come from `websiteScore`) plus what the verdict adds: the marks it names and, on a graded
+verdict, whether a provider warns, which `websiteScore` does not give and the grant therefore gates. The owner wants a
+page to be able to use it, and a shape that never varies with the provider (`graded`, `level`, `provider`,
+`providerMarks`, `warned`) lets a page rely on it while each provider decides how it looks. The grant is the whole privacy decision:
 the person agreed to let this site have providers asked about sites it names, and an element is another way of naming one.
 
 ## Consequences
@@ -184,7 +214,10 @@ the person agreed to let this site have providers asked about sites it names, an
   bound its work and expose nothing to the main world.
 - A drawn look-alike stays possible and a misattributed genuine mark is possible. The security model names both.
 - The user-origin sheet is a growing property list that must be kept with the engine: a property that hides an element and
-  is missing from it is a way to hide the mark.
+  is missing from it is a way to hide the mark. The span's reset stands on `all: initial` for every property the list does
+  not name; the end-to-end spec reads the named ones back.
+- The "!" slot's width is a number the drawing keeps equal to what the shared sheet's "!" adds (its gap, width and margin,
+  less the row's gap); a unit test reads both and fails when one moves.
 - Because a provider's `label` reaches the page, the 12-character plain-text rules of `P/marks.json` are what keeps a page
   from receiving markup from a provider.
 - The spike's measurements are Linux and Electron 44.9.3 only. Another engine version, or Windows or macOS, can differ, and

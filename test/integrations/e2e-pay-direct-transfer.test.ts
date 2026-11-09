@@ -24,6 +24,7 @@ import type { BtcPort, EthPort, EthReceipt } from '../../src/main/payments/execu
 import type { PaymentPorts } from '../../src/main/payments/executors/direct-transfer.js'
 import { createEsploraClient } from '../../src/protocols/esplora/client.js'
 import type { EsploraClient } from '../../src/protocols/esplora/client.js'
+import { outspendOf } from './pay-route-bitcoin-support.js'
 import { encodeAddress } from '../../src/wallet/btc/btc-address.js'
 import { TRANSFER_TOPIC } from '../../src/wallet/eth/eth-token-calls.js'
 import { ANVIL_ACCOUNTS, skipReason, startAnvil } from '../support/devnets/anvil.js'
@@ -130,7 +131,9 @@ const btcPorts: BtcPort = {
     const status = await client.tx(txid)
     if (status === null) return null
     return status.confirmed && status.height !== null ? (await client.tip()) - status.height + 1 : 0
-  }
+  },
+  raw: async (txid) => await (esplora as EsploraClient).txHex(txid),
+  outspend: async (txid, index) => await outspendOf(esplora as EsploraClient)(txid, index, new AbortController().signal)
 }
 
 const ports: PaymentPorts = {
@@ -158,7 +161,7 @@ const ports: PaymentPorts = {
 }
 
 const facilitator = createDirectTransferFacilitator({ now: NOW, testNetworks: () => false, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => await ethPorts.fees(signal), bitcoinFeeRate: async () => 2 })
-const executor = (): ReturnType<typeof createDirectTransferExecutor> => createDirectTransferExecutor({ now: NOW, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ports })
+const executor = (): ReturnType<typeof createDirectTransferExecutor> => createDirectTransferExecutor({ now: NOW, monotonic: () => performance.now(), testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ports })
 
 async function confirm (request: LegRequest, destination: string): Promise<ConfirmedLeg> {
   const [quoted] = await facilitator.quote(request)

@@ -13,12 +13,16 @@ import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from '
 import type { DnslinkValuesAnswer, NameOwnerAnswer, PublisherRequest } from './name-owner-protocol.js'
 import type { CodeCallMessage, CodeCancelMessage, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage } from './eth-node-protocol.js'
 import type { NameResolverConfig, NameResolversMessage } from './name-resolver-protocol.js'
+import type { LoadProgressNotice, SourceHeldNotice } from './load-notices-protocol.js'
+import type { CallProgressMessage } from './call-progress-protocol.js'
 
 export * from './checkpoint-protocol.js'
 export * from './gather-protocol.js'
 export * from './eth-node-protocol.js'
 export * from './name-owner-protocol.js'
 export * from './name-resolver-protocol.js'
+export * from './load-notices-protocol.js'
+export * from './call-progress-protocol.js'
 
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
@@ -201,6 +205,8 @@ export interface HostConfig extends NameResolverConfig {
   readonly swarmEndpoints: readonly string[]
   /** Highest feed update index seen per feed, as decimal strings keyed `<owner>/<topic>`, from earlier runs. */
   readonly swarmFeedIndexes: Readonly<Record<string, string>>
+  /** The address scheme each top-level-domain name's content was last found under, as main kept it from earlier runs: what the host's own pages spell the name with. Absent: none. */
+  readonly nameSchemes?: Readonly<Record<string, string>>
   /** `swarmEndpoints` is the Swarm node Orivon runs: as each Swarm mount begins the host asks main for it (`node-wanted`), and a read waits for its state only where a chunk has to come from it. */
   readonly swarmNode?: boolean
   /** The person has switched Swarm off. Every Swarm mount is then held for the node's answer, which says so, before it reads anything: a site kept on disk does not open against the switch. */
@@ -346,7 +352,7 @@ export interface IpfsPin {
 }
 
 /** The record types a name lists beside its owner's default: the text records that name content. `link` is only shown, and the contenthash is the default. */
-export const LISTED_RECORD_TYPES = ['ipfs', 'bzz', 'arw', 'magnet', 'https', 'http', 'ddoc'] as const
+export const LISTED_RECORD_TYPES = ['ipfs', 'bzz', 'arw', 'magnet', 'ethfs', 'https', 'http', 'ddoc'] as const
 export type ListedRecordType = typeof LISTED_RECORD_TYPES[number]
 
 /** A name's records as `NAMES_0_1` answers them: values are written as an address is (`ipfs://<cid>`), and a record this build cannot read is left out. */
@@ -445,28 +451,16 @@ export type ToHost =
   | { readonly type: 'ipfs-lookup', readonly allowed: boolean }
   /** The person changed the load order: from the next mount, sources are tried in this order. */
   | { readonly type: 'load-order', readonly order: readonly LoadRow[] }
+  /** The person cleared what Orivon kept of where each name's content lives: the host spells names as these schemes say, and as their origins when none is given. */
+  | { readonly type: 'name-schemes', readonly schemes: Readonly<Record<string, string>> }
   | EthProvidersMessage
   | NameResolversMessage
   | CodeReplyMessage
   /** The answer to `gather-call` `id`, or why there is none. */
   | { readonly type: 'gather-reply', readonly id: number, readonly ok: true, readonly value: unknown }
   | { readonly type: 'gather-reply', readonly id: number, readonly ok: false, readonly code: GatherFailure }
+  | CallProgressMessage
   | CheckpointGiven
-
-/**
- * A load of `host` reached a row nothing can check while the shell held the site back from one, and was answered with the holding page. `server`: the web server the row would load from.
- * `navigation`: the request was a page load, not a file. Main asks about the site `host` names, in the tabs showing it, whatever page the request came from.
- */
-export interface SourceHeldNotice {
-  readonly type: 'source-held'
-  readonly host: string
-  readonly row: string
-  readonly server?: string
-  /** The Ethereum node, or with `resolver` the installed name resolver, that said where the name points without proving it, for a load held because of that and not because of a server. */
-  readonly node?: string
-  readonly resolver?: true
-  readonly navigation: boolean
-}
 
 export type FromHost =
   | { readonly type: 'listening', readonly fingerprint: string }
@@ -481,6 +475,7 @@ export type FromHost =
   /** What the host has read from the local node `node` this session: reads in flight now, and bytes read in all. Sent at most once a second, and only while the node is read. */
   | { readonly type: 'node-traffic', readonly node: string, readonly active: number, readonly bytes: number }
   | SourceHeldNotice
+  | LoadProgressNotice
   /** A top-level-domain name was mounted from content of the protocol serving `scheme`, so the shell can show `<scheme>://<host>`. An empty `scheme` is a source with none (a web server's record): main forgets the name's scheme and the shell shows its plain origin. */
   | { readonly type: 'name-scheme', readonly host: string, readonly scheme: string }
   /**
@@ -493,8 +488,9 @@ export type FromHost =
   /**
    * The host asks the source of the row `row` (an installed integration that runs as a page) for one step of a load, for the load `onBehalfOf` names
    * in the profile space whose opaque key is `partition` (the same as a mount's), within `deadlineMs`. Main answers with `gather-reply` of the same `id`, and only for a row that is an installed source and not Off.
+   * `progress: true`: the host shows the source's lines of what it is doing for this call, so main sends them as `call-progress`.
    */
-  | { readonly type: 'gather-call', readonly id: number, readonly row: string, readonly onBehalfOf: string, readonly partition: string, readonly deadlineMs: number, readonly call: GatherCall }
+  | { readonly type: 'gather-call', readonly id: number, readonly row: string, readonly onBehalfOf: string, readonly partition: string, readonly deadlineMs: number, readonly call: GatherCall, readonly progress?: true }
   /** The host no longer waits for the answer to `gather-call` `id`: main stops that call. */
   | { readonly type: 'gather-cancel', readonly id: number }
   | CheckpointWanted

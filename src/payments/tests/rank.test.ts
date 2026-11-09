@@ -88,6 +88,14 @@ describe('rules', () => {
     expect(ranked[1]?.verdict.broken).toEqual(['never-custodial'])
   })
 
+  it('lists a route that breaks fewer rules before one that breaks more, whatever the person\'s order of facilitators', () => {
+    const unread: Rule = { kind: 'unread' }
+    const ctx = context({ rules: { ...NO_RULES, ethereum: [never, unread] }, priority: ['cust', 'clean'] })
+    const ranked = rankRoutes([custodial, clean], ctx)
+    expect(ranked.map((entry) => entry.route.id)).toEqual(['clean', 'cust'])
+    expect(ranked.map((entry) => entry.verdict.broken.length)).toEqual([1, 2])
+  })
+
   it('ranks them by priority again once the rule is set aside for the ask', () => {
     const ctx = context({ rules: { ...NO_RULES, ethereum: [never] }, priority: ['cust', 'clean'], ignoreOnce: ['never-custodial'] })
     const ranked = rankRoutes([clean, custodial], ctx)

@@ -395,6 +395,7 @@ export interface IntegrationCallContext {
   readonly deadlineAt: number
   readonly signal: AbortSignal
   readonly use: OrivonUse
+  readonly progress: (detail: string, fraction?: number) => void
 }
 export type IntegrationFunction = (
   context: IntegrationCallContext,
@@ -854,6 +855,7 @@ export interface MarkResult {
   readonly level?: 1 | 2 | 3 | 4
   readonly provider?: string
   readonly providerMarks?: readonly AddedMark[]
+  readonly warned?: true
 }
 export interface MarkEventMap {
   readonly 'orivon-mark-change': CustomEvent<MarkResult>

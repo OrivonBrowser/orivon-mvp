@@ -56,6 +56,49 @@ const PAYLOAD_CHROME = 36
 
 const linesOf = (text: string, perLine: number): number => Math.max(1, Math.ceil([...text].length / perLine))
 
+// The head is a row of two columns: the asker and what it asks on the left, the operation's score on the right. The left column is as wide as its
+// widest line wants and the right one has a basis of 45% of the head; when both do not fit, each gives way in proportion to its basis. So a wide
+// badge narrows the operation's column, and its score wraps in what is left. A width is estimated from the characters, in pixels measured on the
+// sheet's own styles; a character the dashes, symbols and wide scripts draw as an em counts as two.
+const HEAD_ROOM_PX = PANEL_SHEET_WIDTH - 2 * SIDE_PX - 16
+const SIDE_BASIS_PX = 0.45 * (PANEL_SHEET_WIDTH - 2 * SIDE_PX)
+const EM_FROM = 0x2000
+const ASKER_GAP_PX = 8
+const WHO_CHROME_PX = 28
+const ORIGIN_CHAR_PX = 7.8
+const BADGE_CHROME_PX = 40
+const BADGE_CHAR_PX = 6.3
+const ASKS_CHAR_PX = 7
+const ONBEHALF_CHAR_PX = 6.5
+const OP_CHAR_PX = 6.5
+const OP_LEAD_CHARS = 16
+const BADGE_LINE = 17
+const OP_LINE = 18
+
+const unitsOf = (text: string): number => [...text].reduce((sum, char) => sum + ((char.codePointAt(0) ?? 0) >= EM_FROM ? 2 : 1), 0)
+
+/** How many lines of its own the asker's badge takes below the origin, and how many lines the operation's score wraps over in its column. */
+export interface HeadLines {
+  readonly badge: number
+  readonly operation: number
+}
+
+/** The lines of the head's two score parts, from the spec alone: the badge takes none while it fits beside the origin in the left column, and the operation's score wraps in the right column as the left one leaves it. */
+export function headLines (spec: ConfirmSpec): HeadLines {
+  const whoPx = WHO_CHROME_PX + ORIGIN_CHAR_PX * unitsOf(spec.asker.kind === 'site' ? spec.asker.origin : spec.asker.label)
+  const badgePx = spec.asker.kind === 'site' && spec.asker.provider !== undefined ? BADGE_CHROME_PX + BADGE_CHAR_PX * unitsOf(spec.asker.provider) : 0
+  const askerPx = badgePx === 0 ? whoPx : whoPx + ASKER_GAP_PX + badgePx
+  const wants = Math.max(askerPx, ASKS_CHAR_PX * unitsOf(`asks you to ${spec.verb}`), spec.onBehalfOf === undefined ? 0 : ONBEHALF_CHAR_PX * unitsOf(`for ${spec.onBehalfOf}`))
+  const kept = Math.min(1, HEAD_ROOM_PX / (wants + SIDE_BASIS_PX))
+  const mainPx = wants * kept
+  const sidePx = SIDE_BASIS_PX * kept
+  const provider = spec.operationScore === 'not rated' ? undefined : spec.operationScore.provider
+  return {
+    badge: badgePx === 0 || askerPx <= mainPx ? 0 : Math.ceil(badgePx / mainPx),
+    operation: provider === undefined ? 1 : Math.ceil((unitsOf(provider) + OP_LEAD_CHARS) * OP_CHAR_PX / sidePx)
+  }
+}
+
 const rowsHeight = (rows: ReadonlyArray<{ readonly label: string, readonly value: string }>, perLine: number): number =>
   rows.reduce((sum, row) => sum + linesOf(`${row.label} ${row.value}`, perLine) * ROW_LINE, 0) + Math.max(0, rows.length - 1) * ROW_GAP
 
@@ -63,8 +106,10 @@ const rowsHeight = (rows: ReadonlyArray<{ readonly label: string, readonly value
 export function topBand (spec: ConfirmSpec): number {
   if (spec.setup === true) return SETUP_TOP_PX
   const who = spec.asker.kind === 'site' ? spec.asker.origin : spec.asker.label
-  const head = HEAD_PAD + linesOf(who, ORIGIN_CHARS) * ORIGIN_LINE + linesOf(`asks you to ${spec.verb}`, ASKS_CHARS) * ASKS_LINE +
+  const lines = headLines(spec)
+  const main = linesOf(who, ORIGIN_CHARS) * ORIGIN_LINE + lines.badge * BADGE_LINE + linesOf(`asks you to ${spec.verb}`, ASKS_CHARS) * ASKS_LINE +
     (spec.onBehalfOf === undefined ? 0 : linesOf(`for ${spec.onBehalfOf}`, ASKS_CHARS) * ONBEHALF_LINE)
+  const head = HEAD_PAD + Math.max(main, lines.operation * OP_LINE)
   const { headline, rows, chips } = spec.facts
   const shell = rows.filter((row) => row.payload !== true)
   const payload = rows.filter((row) => row.payload === true)
@@ -73,6 +118,20 @@ export function topBand (spec: ConfirmSpec): number {
     (shell.length === 0 ? 0 : BLOCK_GAP + rowsHeight(shell, ROW_CHARS)) +
     (payload.length === 0 ? 0 : BLOCK_GAP + PAYLOAD_CHROME + rowsHeight(payload, PAYLOAD_CHARS))
   return Math.min(MAX_TOP_PX, head + BLOCK_GAP + facts)
+}
+
+/** The least height the overlay host gives the sheet, whatever the room: a sliver reads as broken, so the floor wins over a tiny room. */
+export const SHEET_MIN_PX = 260
+
+/**
+ * The tallest the sheet that carries no panel may be in a window whose content is `content` tall, with `chrome` of it above the tab area:
+ * the room the overlay host leaves a centred view (the area less its edges), at most the sheet's full height and at least the floor. The
+ * page bounds the sheet to it, so a long statement scrolls only its rows and the headline, the pill and the two buttons stay in view. It is
+ * worked out from the window alone, never from the sheet's own height, which would make the page's size report chase itself.
+ */
+export function roomForSheet (content: number, chrome: number): number {
+  const room = content - chrome - 2 * AREA_EDGE_PX
+  return Math.round(Math.max(SHEET_MIN_PX, Math.min(PANEL_SHEET_HEIGHT, Number.isFinite(room) ? room : PANEL_SHEET_HEIGHT)))
 }
 
 /** Whether a window whose content is `content` tall, with `chrome` of it above the tab area, leaves the sheet its full height and the room the overlay host keeps to the area's edges. */

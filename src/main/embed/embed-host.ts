@@ -18,6 +18,8 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { requestPartition, withLoadChoice, withPartition, withRoute } from '../verifier/partition.js'
 import { holdWhileNetworkServiceRestarts } from '../sessions/network-service-hold.js'
 import { holdForVerifier } from '../verifier/verifier-access.js'
+import { reserveWebRequest } from '../sessions/web-request-owner.js'
+import { pendingNamespaceOf } from '../route/pending-namespace-guard.js'
 import { refuseWhenProxySees } from '../route/verifier-name-guard.js'
 import { EMBED_EVENT_CHANNEL } from '../channels.js'
 import type { EmbedDownload, EmbedPopup } from '../../contracts/index.js'
@@ -94,7 +96,14 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, broker
     if (guest !== undefined && guest !== null) notify.download(guest.id, detail)
   })
   const resolve = resolveViaSession(embedSession)
+  // This session's listeners are set here and nowhere else: the web-request owner must not replace them (sessions/README.md).
+  reserveWebRequest(embedSession, ['onBeforeRequest', 'onBeforeSendHeaders'])
   embedSession.webRequest.onBeforeRequest((details, callback) => {
+    // A name under a namespace that opens only after a restart is looked up by no one, here as in a tab (route/pending-namespace-guard.ts).
+    if (pendingNamespaceOf(details.url, BUILTIN_ADDRESSES) !== undefined) {
+      callback({ cancel: true })
+      return
+    }
     // This session registers its own listener, which a second one would replace, so it waits here for the network service's
     // settings after a restart (sessions/README.md): before the guard, which looks a named host up.
     holdWhileNetworkServiceRestarts().then(async () => await guestRequestAllowed(

@@ -161,6 +161,14 @@ export class CodeGrantLedger {
     return found
   }
 
+  /** The integrations that hold a row now, and every one with a stored file whatever it reads as: a file that cannot be read still holds grants a set-aside must take back. Throws `internal` when the stored principals could not be listed: a list that leaves some out would hide a grant. */
+  integrationPrincipals (): readonly Principal[] {
+    const listing = this.#listing()
+    if (listing.failure !== undefined) throw listing.failure
+    const stored = new Set<Principal>(listing.stored)
+    return [...new Set<Principal>([...this.#principals.keys(), ...stored])].filter((principal) => parsePrincipal(principal)?.kind === 'integration' && (stored.has(principal) || (this.#existing(principal)?.rows.size ?? 0) > 0))
+  }
+
   granted (principal: Principal): readonly CodeGrant[] {
     return [...(this.#existing(principal)?.rows.values() ?? [])]
   }

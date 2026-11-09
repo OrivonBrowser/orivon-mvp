@@ -129,11 +129,19 @@ describe('permissions.request', () => {
     expect(shown.endsWith('…')).toBe(true)
   })
 
-  it('strips bidi controls, zero-width marks and line breaks from the name', async () => {
-    const { call, ask } = setup({ identity: async () => ({ name: 'Ori\u202Evon\u200B\n  Tabs\u2066', icon: undefined }) })
+  it('draws line breaks as a space and spells bidi controls, zero-width marks and blank-drawing characters in the name', async () => {
+    const { call, ask } = setup({ identity: async () => ({ name: 'Ori\u202Evon\u200B\n  Tabs\u2066 \u2800\u3164', icon: undefined }) })
     await call('permissions.request', { permissions: ['history'] }, true)
     const shown = (ask.mock.calls[0] as unknown as [unknown, unknown, { name: string }])[2].name
-    expect(shown).toBe('Ori von Tabs')
+    expect(shown).toBe('Ori\\u{202e}von\\u{200b} Tabs\\u{2066} \\u{2800}\\u{3164}')
+  })
+
+  it('counts the 120 characters of a name as they are drawn, and never cuts a spelling', async () => {
+    const { call, ask } = setup({ identity: async () => ({ name: `Tabs${'\u2800'.repeat(60)}`, icon: undefined }) })
+    await call('permissions.request', { permissions: ['history'] }, true)
+    const shown = (ask.mock.calls[0] as unknown as [unknown, unknown, { name: string }])[2].name
+    expect(shown.length).toBeLessThanOrEqual(120)
+    expect(shown).toBe(`Tabs${'\\u{2800}'.repeat(14)}\u2026`)
   })
 
   it('on Allow stores the grant, emits onAdded and applies the manifest quietly', async () => {

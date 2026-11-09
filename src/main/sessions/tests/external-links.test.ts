@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { askableScheme, createExternalLinks, isHandableScheme, MAX_ROUTED_URL_LENGTH, type AppLinkOption, type ExternalLinkQuestion, type LinkAnswer, type LinkRouting } from '../external-links.js'
+import { askableScheme, createExternalLinks, isHandableScheme, MAX_ROUTED_URL_LENGTH, readableScheme, type AppLinkOption, type ExternalLinkQuestion, type LinkAnswer, type LinkRouting } from '../external-links.js'
 import { tabPromptState } from '../tab-prompts.js'
 import { fakeTab } from './fake-tab.js'
 
@@ -69,6 +69,22 @@ describe('askableScheme', () => {
       `nostr:${NPUB}/extra`,
       'nostr:nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5'
     ]) expect(askableScheme(url), url).toBeNull()
+  })
+
+  it('offers a program or an app a bitcoin: link only when no parameter holds a control, a bidirectional mark or another hidden character, which only the payment sheet reads', () => {
+    const ADDRESS = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'
+    for (const query of ['message=Refund%20%E2%80%AE0001', 'label=Orivon%0AVerified', 'message=a%00b', 'label=a%E2%80%A8b', 'message=a%09b', 'message=a%E2%80%8Fb', 'label=a%E2%80%8Bb', 'message=a%EF%BB%BFb', 'pop=a%E2%80%8Fb', 'foo=a%D8%9Cb', 'message=a%E2%80%8C%E2%80%8D%E2%80%8C%E2%80%8Db']) {
+      const url = `bitcoin:${ADDRESS}?amount=0.001&${query}`
+      expect(askableScheme(url), url).toBeNull()
+      expect(readableScheme(url), url).toBe('bitcoin')
+    }
+    const plain = `bitcoin:${ADDRESS}?amount=0.001&label=Orivon&message=Refund%20for%20order%2042`
+    const joined = `bitcoin:${ADDRESS}?amount=0.001&message=${encodeURIComponent('Coffee \u2615\ufe0f \u{1F468}\u200d\u{1F469} \u0645\u06cc\u200c\u062e')}`
+    expect(askableScheme(joined)).toBe('bitcoin')
+    expect(askableScheme(plain)).toBe('bitcoin')
+    expect(readableScheme(plain)).toBe('bitcoin')
+    expect(readableScheme(`bitcoin:${ADDRESS}?amount=1e3&label=a%0Ab`)).toBeNull()
+    expect(readableScheme('mailto:someone@example.com')).toBe('mailto')
   })
 
   it('offers a magnet link only when its grammar is a BitTorrent one', () => {
@@ -194,16 +210,17 @@ const MAGNET = 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567'
 const TORRENT_APP: AppLinkOption = { origin: 'https://torrent.example', name: 'Torrents' }
 const OTHER_APP: AppLinkOption = { origin: 'https://other.example', name: 'Other' }
 
-function routed (options: { apps?: readonly AppLinkOption[], fallback?: string, answer?: LinkAnswer, builtIn?: boolean } = {}): {
+function routed (options: { apps?: readonly AppLinkOption[], fallback?: string, answer?: LinkAnswer, builtIn?: boolean, unkept?: string } = {}): {
   request: ReturnType<typeof createExternalLinks<typeof WINDOW>>
-  routing: { [K in keyof LinkRouting<typeof WINDOW>]: ReturnType<typeof vi.fn> }
+  routing: { [K in keyof LinkRouting<typeof WINDOW>]-?: ReturnType<typeof vi.fn> }
   confirm: ReturnType<typeof vi.fn>
 } {
   const routing = {
     appsFor: vi.fn(async () => options.apps ?? [TORRENT_APP]),
     defaultAmong: vi.fn((): string | undefined => options.fallback),
     choose: vi.fn(async (): Promise<LinkAnswer> => options.answer ?? { kind: 'cancel' }),
-    remember: vi.fn(),
+    remember: vi.fn((): string | undefined => options.unkept),
+    tell: vi.fn(async () => {}),
     open: vi.fn(),
     builtIn: vi.fn((): boolean => options.builtIn === true)
   }
@@ -243,6 +260,29 @@ describe('createExternalLinks with a built-in that holds the scheme', () => {
     expect(routing.builtIn).toHaveBeenCalledTimes(2)
   })
 
+  it.each([
+    ['a bidirectional override', 'message=Refund%20%E2%80%AE0001'],
+    ['a line break', 'label=Orivon%0AVerified'],
+    ['a NUL', 'message=a%00b'],
+    ['a right-to-left mark', 'message=a%E2%80%8Fb'],
+    ['a zero-width space', 'label=a%E2%80%8Bb']
+  ])('gives the built-in a link whose message or label holds %s, and hands that link to no app and no program', async (_name, query) => {
+    const url = `bitcoin:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq?amount=0.001&${query}`
+    const taken = routed({ builtIn: true })
+    expect(await taken.request(fakeTab(), { externalURL: url, requestingUrl: PAGE })).toBe(false)
+    expect(taken.routing.builtIn).toHaveBeenCalledTimes(1)
+
+    // The built-in declines (another app was chosen for the scheme, or the row is off): nothing leaves the browser.
+    const declined = routed({ builtIn: false, apps: [TORRENT_APP], fallback: TORRENT_APP.origin })
+    expect(await declined.request(fakeTab(), { externalURL: url, requestingUrl: PAGE })).toBe(false)
+    expect(declined.routing.builtIn).toHaveBeenCalledTimes(1)
+    for (const step of [declined.routing.appsFor, declined.routing.choose, declined.routing.open, declined.confirm]) expect(step).not.toHaveBeenCalled()
+
+    const alone = setup()
+    expect(await alone.request(fakeTab(), { externalURL: url, requestingUrl: PAGE })).toBe(false)
+    expect(alone.confirm).not.toHaveBeenCalled()
+  })
+
   it('never offers the built-in a link that is malformed, or from a page with no origin', async () => {
     const { request, routing } = routed({ builtIn: true })
     expect(await request(fakeTab(), { externalURL: 'bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t5?amount=0.001', requestingUrl: PAGE })).toBe(false)
@@ -280,6 +320,26 @@ describe('createExternalLinks with apps that declare the scheme', () => {
     const { request, routing } = routed({ answer: { kind: 'app', origin: TORRENT_APP.origin, remember: true } })
     await request(fakeTab(), { externalURL: MAGNET, requestingUrl: PAGE })
     expect(routing.remember).toHaveBeenCalledWith('magnet', TORRENT_APP.origin)
+  })
+
+  it('tells the person before the link opens when the choice to remember the app was not kept', async () => {
+    const { request, routing } = routed({ answer: { kind: 'app', origin: TORRENT_APP.origin, remember: true }, unkept: 'Orivon could not keep that app.' })
+    const tab = fakeTab()
+    const order: string[] = []
+    routing.tell.mockImplementation(async () => { order.push('tell') })
+    routing.open.mockImplementation(() => { order.push('open') })
+    expect(await request(tab, { externalURL: MAGNET, requestingUrl: PAGE })).toBe(false)
+    expect(routing.tell).toHaveBeenCalledExactlyOnceWith(tab, 'Orivon could not keep that app.')
+    expect(order).toEqual(['tell', 'open'])
+  })
+
+  it('tells nothing when the choice was kept, or was not asked for', async () => {
+    const kept = routed({ answer: { kind: 'app', origin: TORRENT_APP.origin, remember: true } })
+    await kept.request(fakeTab(), { externalURL: MAGNET, requestingUrl: PAGE })
+    const once = routed({ answer: { kind: 'app', origin: TORRENT_APP.origin, remember: false }, unkept: 'never read' })
+    await once.request(fakeTab(), { externalURL: MAGNET, requestingUrl: PAGE })
+    expect(kept.routing.tell).not.toHaveBeenCalled()
+    expect(once.routing.tell).not.toHaveBeenCalled()
   })
 
   it('lets the system open the link when the person picks it, and nothing when they cancel', async () => {

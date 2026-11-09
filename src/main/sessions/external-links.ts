@@ -5,13 +5,14 @@
 // never launches anything itself. The person is asked every time. A
 // `magnet:` link is additionally checked against its own strict grammar
 // before it is even offered -- see `isWellFormedMagnetLink` below -- and so
-// are `bitcoin:` and `nostr:` links (`src/protocols/links/`). An app
+// are `bitcoin:` and `nostr:` links (`src/protocols/links/`); only the payment
+// sheet reads a `bitcoin:` label or message that holds a control character. An app
 // that declares the scheme can be chosen instead (`LinkRouting`): the link
 // then goes to that app's page and the OS is never asked. A scheme whose
 // active row is a built-in with a handler goes to the handler first.
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import { isWellFormedBitcoinUri } from '../../protocols/links/bip321.js'
+import { isPlainBitcoinUri, isWellFormedBitcoinUri } from '../../protocols/links/bip321.js'
 import { isWellFormedNostrUri } from '../../protocols/links/nip21.js'
 import { tabPromptState, type PromptingTab } from './tab-prompts.js'
 
@@ -94,9 +95,7 @@ export function isHandableScheme (scheme: string): boolean {
   return !(NEVER_EXTERNAL.has(scheme) || scheme.startsWith(INTERNAL_SCHEME_PREFIX) || BUILTIN_ADDRESSES.servesScheme(scheme))
 }
 
-/** The scheme to ask about, lower-cased and without its colon, or null for
- * one the person is never asked about. */
-export function askableScheme (url: string): string | null {
+function schemeOfLink (url: string, bitcoinAllowed: (uri: string) => boolean): string | null {
   let parsed: URL
   try {
     parsed = new URL(url)
@@ -106,9 +105,23 @@ export function askableScheme (url: string): string | null {
   const scheme = parsed.protocol.slice(0, -1)
   if (!isHandableScheme(scheme)) return null
   if (scheme === 'magnet' && !isWellFormedMagnetLink(parsed)) return null
-  if (scheme === 'bitcoin' && !isWellFormedBitcoinUri(url)) return null
+  if (scheme === 'bitcoin' && !bitcoinAllowed(url)) return null
   if (scheme === 'nostr' && !isWellFormedNostrUri(url)) return null
   return scheme
+}
+
+/**
+ * The scheme to ask about, lower-cased and without its colon, or null for one the person is never asked about. This is the check for
+ * a link given to a program or an app, so a `bitcoin:` link with a control, a bidirectional mark or any other character that draws as nothing or
+ * as a blank in any parameter's value is refused.
+ */
+export function askableScheme (url: string): string | null {
+  return schemeOfLink(url, isPlainBitcoinUri)
+}
+
+/** The scheme of a link the browser may read at all: `askableScheme`'s, except that a `bitcoin:` label and message may hold any character, since the payment sheet that reads them spells it. */
+export function readableScheme (url: string): string | null {
+  return schemeOfLink(url, isWellFormedBitcoinUri)
 }
 
 /** The longest link handed to an app: far past any real magnet or payment link, short enough that a page cannot queue megabytes in an app's inbox. */
@@ -143,8 +156,10 @@ export interface LinkRouting<W> {
   defaultAmong: (scheme: string, apps: readonly AppLinkOption[]) => string | undefined
   /** Draws the question with `apps` as choices beside the system's app. */
   choose: (window: W, question: ExternalLinkQuestion, apps: readonly AppLinkOption[], tab: PromptingTab) => Promise<LinkAnswer>
-  /** Makes `origin` the default for `scheme`. */
-  remember: (scheme: string, origin: string) => void
+  /** Makes `origin` the default for `scheme`. The words of why not, when the choice could not be kept. */
+  remember: (scheme: string, origin: string) => string | undefined
+  /** Draws a notice in `tab` saying why a choice was not kept. */
+  tell?: ((tab: PromptingTab, words: string) => Promise<void>) | undefined
   /** Hands `url` to the app: shows its tab, opening one if there is none, and queues the link for its page. */
   open: (origin: string, url: string, from: PromptingTab) => void
 }
@@ -163,7 +178,7 @@ export function createExternalLinks<W> (deps: ExternalLinkDeps<W>) {
   return async function request (tab: PromptingTab, details: { externalURL?: string | undefined, requestingUrl?: string | undefined }): Promise<boolean> {
     const url = details.externalURL
     if (url === undefined) return false
-    const scheme = askableScheme(url)
+    const scheme = readableScheme(url)
     const origin = originFromUrl(details.requestingUrl ?? '')
     if (scheme === null || origin === null) return false
 
@@ -181,13 +196,17 @@ export function createExternalLinks<W> (deps: ExternalLinkDeps<W>) {
       const question = { scheme, url, origin }
       const routing = deps.routing?.()
       if (routing?.builtIn?.(scheme, url, { tab, origin }) === true) return false
+      // Past the built-in, the link goes to a program or an app, which draw nothing the person's sheet does.
+      if (askableScheme(url) === null) return false
       const apps = routing === undefined || url.length > MAX_ROUTED_URL_LENGTH ? [] : await routing.appsFor(scheme)
       if (routing === undefined || apps.length === 0) return await deps.confirm(window, question, tab)
       const chosen = routing.defaultAmong(scheme, apps)
       const answer: LinkAnswer = chosen === undefined ? await routing.choose(window, question, apps, tab) : { kind: 'app', origin: chosen, remember: false }
       if (answer.kind === 'system') return true
       if (answer.kind === 'app') {
-        if (answer.remember) routing.remember(scheme, answer.origin)
+        const unkept = answer.remember ? routing.remember(scheme, answer.origin) : undefined
+        // The link opens in the app all the same; the person hears first that the choice did not stay.
+        if (unkept !== undefined) await routing.tell?.(tab, unkept)
         routing.open(answer.origin, url, tab)
       }
       return false

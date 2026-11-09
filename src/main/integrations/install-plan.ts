@@ -1,6 +1,7 @@
 // What installing the integrations a site offers would do, and what refuses it. The plan reads the declarations
 // through the loader at the root the site's name leads to now, never from a page, and writes nothing.
 import type { Integration, IntegrationHosting, IntegrationType } from '../../contracts/index.js'
+import { isPersistableOrigin } from '../../broker/policy/origin.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { ContentAddress } from '../../broker/policy/pin.js'
@@ -21,10 +22,11 @@ import { SHARE_GROUP } from '../../standards/floors.js'
 import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, codeGroupRisk, hidAccessRow, integrationGrantRow, paymentRoutesRow } from '../../standards/risk-table.js'
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
 import { accountRefusals, transportOf } from './account-checks.js'
+import { blockedWords } from './blocked-lists.js'
 import { onTheFlyWalletRefusals, walletCodeRefusals } from './wallet-code-checks.js'
 import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
-import { libraryNeedsKeptSite, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin } from './install-refusals.js'
+import { libraryNeedsKeptSite, listUnreadable, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { paymentRefusals } from './payment-checks.js'
@@ -195,7 +197,7 @@ export type InstallPlanResult =
 
 export interface InstallPlanDeps {
   readonly loader: Pick<Loader, 'readManifest'> & Partial<Pick<Loader, 'pinFor'>>
-  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'revocationFor'>
+  readonly integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'revocationFor' | 'holdsUnreadableId' | 'holdsPastCapId' | 'roomForRows' | 'roomForRecords' | 'blockedFiles' | 'noteBlocked'> & Partial<Pick<IntegrationsService, 'keptHoldsAlone'>>
   readonly standards: StandardsRead
   readonly softeningFor: SofteningLookup
   readonly now: () => number
@@ -217,8 +219,8 @@ export function privateRefusal (integrations: Pick<IntegrationsService, 'private
   return integrations.privateSession ? privateWindow() : null
 }
 
-/** The paths in the site's bundle that the declaration needs at run time; for an extension, the package it installs from. */
-export function filesOf (declaration: Integration): readonly string[] {
+/** The paths in the site's bundle that the declaration runs from; for an extension, the package it installs from. */
+export function runFilesOf (declaration: Integration): readonly string[] {
   const hosting = effectiveHosting(declaration)
   const paths = [
     hosting === 'page' ? declaration.entry : undefined,
@@ -230,6 +232,11 @@ export function filesOf (declaration: Integration): readonly string[] {
     declaration.panel
   ]
   return [...new Set(paths.filter((path): path is string => path !== undefined))]
+}
+
+/** The paths in the site's bundle that an install fetches: what the declaration runs from, and the icon it is drawn with. */
+export function filesOf (declaration: Integration): readonly string[] {
+  return [...new Set([...runFilesOf(declaration), ...(declaration.icon === undefined ? [] : [declaration.icon])])]
 }
 
 /** The risk of the grant to share resources: the highest of the `share` groups the codes a network node answers define, or undefined when none does. */
@@ -280,13 +287,15 @@ function itemOf (declaration: Integration, others: readonly Integration[], read:
   const declarationHash = declarationHashOf(declaration)
   const uses = plannedUses(declaration, deps.standards)
   const entries = deps.integrations.entries()
+  const id = registryIdOf(origin, declaration)
   const refusals = [
     ...checksOf(declaration, { origin, entries, standards: deps.standards, alongside: others, revocationFor: deps.integrations.revocationFor, ...(deps.skipRunnableGate === true ? { skipRunnableGate: true } : {}) }, uses),
-    ...libraryRefusals(declaration, others, origin, kept, entries)
+    ...libraryRefusals(declaration, others, origin, kept, entries),
+    ...(deps.integrations.holdsUnreadableId(id) && !entries.some((entry) => entry.id === id) ? [heldEntryRefusal(deps.integrations, id, declaration.name)] : [])
   ]
   const grants = grantsOf(declaration, deps.standards)
   return {
-    id: registryIdOf(origin, declaration),
+    id,
     principal,
     declaration,
     declarationHash,
@@ -297,6 +306,28 @@ function itemOf (declaration: Integration, others: readonly Integration[], read:
     refusals,
     asksNothing: grants.length === 0 && uses.length === 0
   }
+}
+
+/**
+ * `items` with a refusal on each installable item whose rows would not fit among the rows installed.json has left, or whose record would not fit among
+ * the records grants.json has left (one for each item), in the order of the plan. An item whose id the registry holds already is not counted: the add
+ * leaves it out, so it needs no room. A component and the libraries it links stand or fall together: a component without its library does not run,
+ * and a library without its component is never added alone, so when either does not fit, none of them is taken. A component does not declare which
+ * libraries it links, so every library of the plan counts as linked to every component of it.
+ */
+function withRoomFor (items: readonly PlanItem[], room: { readonly rows: number, readonly records: number }, held: ReadonlySet<string>): PlanItem[] {
+  const together = (item: PlanItem): boolean => item.declaration.type === 'library' || effectiveHosting(item.declaration) === 'component'
+  const counts = (item: PlanItem): boolean => item.refusals.length === 0 && !held.has(item.id)
+  let rows = 0
+  let records = 0
+  const over = items.map((item) => {
+    if (!counts(item)) return false
+    rows += item.entries.length
+    records += 1
+    return rows > room.rows || records > room.records
+  })
+  const groupOver = items.some((item, index) => together(item) && over[index] === true)
+  return items.map((item, index) => counts(item) && (over[index] === true || (groupOver && together(item))) ? { ...item, refusals: [tooManyRows(item.declaration.name)] } : item)
 }
 
 async function scoreOf (deps: InstallPlanDeps, origin: string): Promise<SofteningAnswer> {
@@ -325,13 +356,19 @@ export async function buildInstallPlan (deps: InstallPlanDeps, request: InstallP
   if (read.kind === 'unread') return { ok: false, refusal: unreadable(request.hintedUrl, read.reason) }
   if (read.kind === 'website') return { ok: false, refusal: noIntegrations(request.hintedUrl) }
   const origin = read.canonicalOrigin
+  // Before the question: a file that cannot be written would take the answer and lose it, or write over what the version that made the file can read.
+  const blocked = deps.integrations.blockedFiles()
+  if (blocked.length > 0 && isPersistableOrigin(origin)) {
+    deps.integrations.noteBlocked()
+    return { ok: false, refusal: listUnreadable(blockedWords(blocked)) }
+  }
   const declared = read.manifest.integrations ?? []
   if (declared.length === 0) return { ok: false, refusal: noIntegrations(origin) }
   const missing = (request.ids ?? []).find((id) => !declared.some((declaration) => declaration.id === id))
   if (missing !== undefined) return { ok: false, refusal: unknownIntegration(origin, missing) }
   const chosen = request.ids === undefined ? declared : declared.filter((declaration) => request.ids?.includes(declaration.id) === true || linkedLibrary(declaration, declared, request.ids ?? [], origin, deps.integrations.entries()))
   const kept = chosen.some((declaration) => declaration.type === 'library') && await deps.loader.pinFor?.(origin) != null
-  const items = chosen.map((declaration) => itemOf(declaration, chosen, read, deps, kept))
+  const items = withRoomFor(chosen.map((declaration) => itemOf(declaration, chosen, read, deps, kept)), { rows: deps.integrations.roomForRows(), records: deps.integrations.roomForRecords() }, new Set(deps.integrations.entries().map((entry) => entry.id)))
   return {
     ok: true,
     plan: {

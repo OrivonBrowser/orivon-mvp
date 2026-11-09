@@ -8,7 +8,8 @@ import type { DataGatherer, GatheredFile, MountHints, MountedSite, NameResolver 
 import { DEFAULT_LOAD_ORDER, setMode } from '../../../resolution/load-order.js'
 import type { NameRecord } from '../../../resolution/records.js'
 import { ENS } from '../../../ens/descriptor.js'
-import { RoutedSites, Sites } from '../sites.js'
+import { Sites } from '../sites.js'
+import { RoutedSites } from '../routed-sites.js'
 import type { FixedLoad } from '../sites.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'

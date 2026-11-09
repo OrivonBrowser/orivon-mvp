@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countOf, dropIndex, groupsOf, healthCard, healthWords, loadSources, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, problemRows, refusalWords, rowKey, rowsOf, showsRemove, turnedOffWords, typeNoun } from '../model.js'
+import { copyWords, countOf, dropIndex, firstPlace, groupKeyOf, groupsOf, healthCard, healthWords, keepServed, loadSources, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, placeKey, problemRows, refusalWords, rowKey, rowsOf, servedRowsOf, setAsideRefusalWords, setAsideWords, showsRemove, staysBelowWords, turnedOffWords, typeNoun, withIcons } from '../model.js'
 import type { IntegrationGroup, IntegrationRow, Snapshot } from '../types.js'
 
 function row (id: string, key: string, order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow {
@@ -7,7 +7,7 @@ function row (id: string, key: string, order: number, extra: Partial<Integration
 }
 
 function group (key: string, extra: Partial<IntegrationGroup> = {}): IntegrationGroup {
-  return { type: 'network-node', key, kind: 'ordered', keepsDefault: false, heading: key, empty: false, canGoBack: false, backWords: 'Back to built-in', ...extra }
+  return { type: 'network-node', key, kind: 'ordered', keepsDefault: false, heading: key, empty: false, servedBy: [], canGoBack: false, backWords: 'Back to built-in', ...extra }
 }
 
 const SNAPSHOT: Snapshot = {
@@ -16,7 +16,7 @@ const SNAPSHOT: Snapshot = {
   gaps: []
 }
 
-describe('the sidebar counts and the groups of a type', () => {
+describe('the index counts and the groups of a type', () => {
   it('counts an integration once however many keys it answers', () => {
     expect(countOf(SNAPSHOT, 'network-node')).toBe(2)
     expect(countOf(SNAPSHOT, 'tunnel')).toBe(1)
@@ -30,6 +30,129 @@ describe('the sidebar counts and the groups of a type', () => {
 
   it('tells the rows of one integration apart by their key', () => {
     expect(rowKey(row('a', 'IPFS_0_1', 0))).not.toBe(rowKey(row('a', 'SWARM_0_1', 0)))
+  })
+})
+
+describe('a row listed under a key it serves', () => {
+  const helios = row('builtin:helios', 'ETH_NET_0_1_READONLY', 0)
+  const snapshot: Snapshot = {
+    rows: [helios, row('mine', 'ETH_NET_0_1', 0), row('other', 'ETH_NET_0_1_READONLY', 1)],
+    groups: [
+      group('ETH_NET_0_1', { servedBy: [{ id: 'builtin:helios', key: 'ETH_NET_0_1_READONLY' }, { id: 'gone', key: 'ETH_NET_0_1_READONLY' }] }),
+      group('ETH_NET_0_1_READONLY', { servedBy: [{ id: 'mine', key: 'ETH_NET_0_1' }] })
+    ],
+    gaps: []
+  }
+
+  it('is found among the rows of the page by the id and the stored key main sent, in the order main sent them, and left out when the page no longer holds it', () => {
+    expect(servedRowsOf(snapshot, snapshot.groups[0] as IntegrationGroup).map((each) => [each.id, each.key])).toEqual([['builtin:helios', 'ETH_NET_0_1_READONLY']])
+    expect(servedRowsOf(snapshot, snapshot.groups[1] as IntegrationGroup).map((each) => each.id)).toEqual(['mine'])
+    expect(servedRowsOf(snapshot, group('IPFS_0_1'))).toEqual([])
+  })
+
+  it('is drawn under its own key by its stored key, and under another by a key of its own, so the keyboard and a drag find one element', () => {
+    expect(placeKey(helios, { key: 'ETH_NET_0_1_READONLY' })).toBe(rowKey(helios))
+    const shown = placeKey(helios, { key: 'ETH_NET_0_1' })
+    expect(shown).not.toBe(rowKey(helios))
+    expect(placeKey(helios, { key: 'BTC_NET_0_1' })).not.toBe(shown)
+    expect(shown.startsWith(rowKey(helios))).toBe(true)
+  })
+
+  it('never takes a place that another stored row has under its own key', () => {
+    const places = new Set<string>()
+    for (const each of snapshot.groups) {
+      for (const shown of [...rowsOf(snapshot, each), ...servedRowsOf(snapshot, each)]) {
+        const place = placeKey(shown, each)
+        expect(places.has(place), place).toBe(false)
+        places.add(place)
+      }
+    }
+    expect(places.size).toBe(5)
+  })
+})
+
+describe('a row listed under a key it serves that is switched off', () => {
+  const READONLY = 'ETH_NET_0_1_READONLY'
+  const helios = (state: IntegrationRow['state'] = 'on'): IntegrationRow => row('builtin:helios', 'ETH_NET_0_1', 0, { state })
+  const second = (state: IntegrationRow['state'] = 'on'): IntegrationRow => row('second', 'ETH_NET_0_1', 1, { state })
+  /** What main sends: a row that is off is in no group's `servedBy`. */
+  const sent = (rows: IntegrationRow[], serving: string[]): Snapshot => ({
+    rows,
+    groups: [group('ETH_NET_0_1'), group(READONLY, { servedBy: serving.map((id) => ({ id, key: 'ETH_NET_0_1' })) })],
+    gaps: []
+  })
+  const listedIn = (snapshot: Snapshot): string[] => servedRowsOf(snapshot, snapshot.groups[1] as IntegrationGroup).map((each) => each.id)
+
+  it('lists the same rows as main sends the first time and remembers them by group', () => {
+    const first = keepServed(sent([helios(), second()], ['builtin:helios', 'second']), new Map())
+    expect(listedIn(first.snapshot)).toEqual(['builtin:helios', 'second'])
+    expect(first.listed.get(groupKeyOf(group(READONLY)))).toEqual([{ id: 'builtin:helios', key: 'ETH_NET_0_1' }, { id: 'second', key: 'ETH_NET_0_1' }])
+  })
+
+  it('keeps it in the group once its switch turns it off, in its place among the others, until the lists are forgotten', () => {
+    const first = keepServed(sent([helios(), second()], ['builtin:helios', 'second']), new Map())
+    const off = keepServed(sent([helios('off'), second()], ['second']), first.listed)
+    expect(listedIn(off.snapshot)).toEqual(['builtin:helios', 'second'])
+    expect(off.snapshot.groups[1]?.servedBy).toHaveLength(2)
+    // Another change main announces: it stays, and it does not move below the row that still serves.
+    const again = keepServed(sent([helios('off'), second()], ['second']), off.listed)
+    expect(listedIn(again.snapshot)).toEqual(['builtin:helios', 'second'])
+    // The page drawn from scratch lists only what serves.
+    expect(listedIn(keepServed(sent([helios('off'), second()], ['second']), new Map()).snapshot)).toEqual(['second'])
+  })
+
+  it('is listed as it serves when its switch is turned back on, with no second copy of it', () => {
+    const first = keepServed(sent([helios(), second()], ['builtin:helios', 'second']), new Map())
+    const off = keepServed(sent([helios('off'), second()], ['second']), first.listed)
+    const back = sent([helios(), second()], ['builtin:helios', 'second'])
+    const on = keepServed(back, off.listed)
+    expect(listedIn(on.snapshot)).toEqual(['builtin:helios', 'second'])
+    expect(on.snapshot.groups[1]?.servedBy).toBe(back.groups[1]?.servedBy)
+    expect(on.listed.get(groupKeyOf(group(READONLY)))).toHaveLength(2)
+  })
+
+  it('does not stay when it is on though main no longer lists it, or when the registry no longer holds it', () => {
+    const first = keepServed(sent([helios(), second()], ['builtin:helios', 'second']), new Map())
+    expect(listedIn(keepServed(sent([helios(), second()], ['second']), first.listed).snapshot)).toEqual(['second'])
+    expect(listedIn(keepServed(sent([second()], ['second']), first.listed).snapshot)).toEqual(['second'])
+  })
+
+  it('keeps the place it was listed in among rows of an equal order stored under different keys', () => {
+    // The order counts within a key, so a row of each key sits at 0 and main lists the two in the order the registry holds them.
+    const tied = (a: IntegrationRow['state'], b: IntegrationRow['state']): Snapshot => ({
+      rows: [row('a', 'K0', 0, { state: a }), row('b', 'K1', 0, { state: b })],
+      groups: [group('K0'), group('K1'), group(READONLY, { servedBy: [...(a === 'on' ? [{ id: 'a', key: 'K0' }] : []), ...(b === 'on' ? [{ id: 'b', key: 'K1' }] : [])] })],
+      gaps: []
+    })
+    const listed = (snapshot: Snapshot): string[] => servedRowsOf(snapshot, snapshot.groups[2] as IntegrationGroup).map((each) => each.id)
+    const first = keepServed(tied('on', 'on'), new Map())
+    expect(listed(first.snapshot)).toEqual(['a', 'b'])
+    const aOff = keepServed(tied('off', 'on'), first.listed)
+    expect(listed(aOff.snapshot)).toEqual(['a', 'b'])
+    const bOff = keepServed(tied('on', 'off'), first.listed)
+    expect(listed(bOff.snapshot)).toEqual(['a', 'b'])
+    // Both off, and one back on: neither moves, whichever was switched first.
+    const both = keepServed(tied('off', 'off'), aOff.listed)
+    expect(listed(both.snapshot)).toEqual(['a', 'b'])
+    expect(listed(keepServed(tied('off', 'on'), both.listed).snapshot)).toEqual(['a', 'b'])
+    expect(listed(keepServed(tied('on', 'off'), both.listed).snapshot)).toEqual(['a', 'b'])
+    // A row listed in the other order keeps it.
+    const reversed = keepServed({ ...tied('on', 'on'), groups: [group('K0'), group('K1'), group(READONLY, { servedBy: [{ id: 'b', key: 'K1' }, { id: 'a', key: 'K0' }] })] }, new Map())
+    expect(listed(reversed.snapshot)).toEqual(['b', 'a'])
+    expect(listed(keepServed(tied('off', 'on'), reversed.listed).snapshot)).toEqual(['b', 'a'])
+    expect(listed(keepServed(tied('on', 'off'), reversed.listed).snapshot)).toEqual(['b', 'a'])
+  })
+
+  it('does not list in a group a row it never listed, though that row is off', () => {
+    const first = keepServed(sent([helios('off'), second()], ['second']), new Map())
+    expect(listedIn(first.snapshot)).toEqual(['second'])
+  })
+
+  it('leaves the group of the key it is stored under as it is, which lists the row as its own', () => {
+    const first = keepServed(sent([helios(), second()], ['builtin:helios']), new Map())
+    const off = keepServed(sent([helios('off'), second()], []), first.listed)
+    expect(rowsOf(off.snapshot, { type: 'network-node', key: 'ETH_NET_0_1' }).map((each) => [each.id, each.state])).toEqual([['builtin:helios', 'off'], ['second', 'on']])
+    expect(off.snapshot.groups[0]?.servedBy).toEqual([])
   })
 })
 
@@ -68,6 +191,51 @@ describe('needsAttention', () => {
     const with_ = (extra: Partial<IntegrationRow>): Snapshot => ({ rows: [row('a', 'k', 0, extra)], groups: [], gaps: [] })
     expect(needsAttention(with_({ turnedOff: 'It sent addresses away.' }))).toBe(true)
     expect(needsAttention(with_({ state: 'off', health: { status: 'off' }, turnedOff: 'It sent addresses away.' }))).toBe(true)
+  })
+
+  it('is true while a file of the registry cannot be used, with no row at all', () => {
+    expect(needsAttention({ rows: [], groups: [], gaps: [], blocked: 'Orivon cannot use the list of integrations you installed.' })).toBe(true)
+    expect(needsAttention({ rows: [], groups: [], gaps: [] })).toBe(false)
+  })
+})
+
+describe('records this version cannot read, in the Health view', () => {
+  const kept = { origin: 'https://site.example', records: 2, words: 'two records are kept', confirm: 'Press again.' }
+
+  it('need the person like a failing row does, though no row is listed for them', () => {
+    expect(needsAttention({ rows: [], groups: [], gaps: [], kept: [kept] })).toBe(true)
+    expect(needsAttention({ rows: [], groups: [], gaps: [], kept: [] })).toBe(false)
+    expect(needsAttention({ rows: [], groups: [], gaps: [] })).toBe(false)
+  })
+
+  it('say after a set-aside how many records went, for which site, what was taken back, and where the copy of the file is', () => {
+    expect(setAsideWords('https://site.example', 2, ['grants.set-aside-7.json'])).toBe('Set aside 2 records kept for https://site.example, and took back what the integrations they held were given. A copy of the file that held them is kept as grants.set-aside-7.json in the integrations folder of your profile.')
+    expect(setAsideWords('https://site.example', 1, ['grants.set-aside-7.json'])).toContain('Set aside 1 record kept for')
+    expect(setAsideWords('https://site.example', 1, ['grants.set-aside-7.json'])).toContain('held it')
+  })
+
+  it('say when what the site left behind could not be removed, and when not everything the records held could be taken back', () => {
+    expect(setAsideWords('https://site.example', 1, ['c.json'], { release: 'stuck' })).toContain('tries again when it starts')
+    expect(setAsideWords('https://site.example', 1, ['c.json'], { release: 'unfinished' })).toContain('does not try again when it starts')
+    expect(setAsideWords('https://site.example', 1, ['c.json'], { release: 'released' })).not.toContain('left behind')
+    expect(setAsideWords('https://site.example', 1, ['c.json'], { leftover: 'the choice' })).toContain('Not everything those integrations were given could be taken back')
+    expect(setAsideWords('https://site.example', 2, ['grants.set-aside-7.json', 'installed.set-aside-7.json'])).toContain('Copies of the files that held them are kept as grants.set-aside-7.json and installed.set-aside-7.json in the integrations folder of your profile.')
+  })
+
+  it('list a copy by its file name and the time it was made', () => {
+    expect(copyWords({ name: 'grants.set-aside-1700000000000.json', at: 1700000000000 })).toBe('grants.set-aside-1700000000000.json (2023-11-14 22:13 UTC)')
+  })
+
+  it('say in their own words why nothing was set aside, never of an integration', () => {
+    expect(setAsideRefusalWords('not-saved')).toContain('records are still kept')
+    expect(setAsideRefusalWords('unknown-entry')).toContain('No record')
+    expect(setAsideRefusalWords('private-session')).toContain('normal window')
+    expect(setAsideRefusalWords('list-unreadable')).toContain('Nothing was set aside')
+    expect(setAsideRefusalWords('list-unreadable')).toContain('start with a new list')
+    expect(setAsideRefusalWords('list-unreadable', 'Orivon cannot use builtins.json.')).toBe('Nothing was set aside. Orivon cannot use builtins.json.')
+    expect(setAsideRefusalWords('half-set-aside', 'installed.set-aside-9.json')).toContain('installed.set-aside-9.json')
+    expect(setAsideRefusalWords('half-set-aside', 'installed.set-aside-9.json')).toContain('Press Set aside again')
+    expect(setAsideRefusalWords('something else')).toBe(refusalWords('something else'))
   })
 })
 
@@ -168,6 +336,17 @@ describe('where a dragged or nudged row lands', () => {
   it('says where a row went in words', () => {
     expect(movedWords('MINE', 1, 5)).toBe('MINE moved to 2 of 5')
   })
+
+  it('keeps a row below the one its group keeps first: that row heads the list, so the first place is 1', () => {
+    expect(firstPlace(group('k'), rows)).toBe(0)
+    expect(firstPlace({ ...group('k'), pinnedFirst: 'a' }, rows)).toBe(1)
+    expect(firstPlace({ ...group('k'), pinnedFirst: 'c' }, rows)).toBe(0)
+    expect(firstPlace({ ...group('k'), pinnedFirst: 'a' }, [])).toBe(0)
+    expect(nudgedIndex(rows, 'c', -1, 1)).toBe(1)
+    expect(nudgedIndex(rows, 'b', -1, 1)).toBeNull()
+    expect(nudgedIndex(rows, 'd', 1, 1)).toBeNull()
+    expect(staysBelowWords('MINE', 'ENS')).toBe('MINE stays below ENS, which is asked first')
+  })
 })
 
 describe('the words', () => {
@@ -201,10 +380,16 @@ describe('the words', () => {
     expect(refusalWords('private-session')).toBe('Integrations are added, removed and allowed in a normal window.')
     expect(refusalWords('built-in')).toContain('never removed')
     expect(refusalWords('not-switchable')).toBe('A payment is never available in a private window.')
+    expect(refusalWords('not-saved')).toBe('That change could not be saved.')
+    const noRoom = refusalWords('no-room')
+    expect(noRoom).not.toBe(refusalWords('not-saved'))
+    for (const part of ['Nothing was removed', 'no room left to keep safe the copies beside this one', 'not in the list may make room', 'move index.json out of the libraries folder of the profile and start it again']) expect(noRoom).toContain(part)
     expect(refusalWords('failed', 'This site declares no integrations')).toBe('This site declares no integrations')
     expect(refusalWords('declined')).toContain('Your dashboard stays as it was')
     expect(refusalWords('declined', 'Orivon Nostr stays as it was: you did not replace it.')).toBe('Orivon Nostr stays as it was: you did not replace it.')
     expect(refusalWords('wrong-state')).toBe('That could not be done.')
+    expect(refusalWords('list-unreadable', 'Orivon cannot use the list of integrations you installed (integrations/installed.json).')).toBe('Orivon cannot use the list of integrations you installed (integrations/installed.json).')
+    expect(refusalWords('list-unreadable')).toContain('Integrations, Health says how')
   })
 })
 
@@ -215,5 +400,29 @@ describe('mixDetail: what the Scores switch changes', () => {
 
   it('says only the first is asked, and that the others learn nothing, while it is off', () => {
     expect(mixDetail(false)).toBe('Only the first provider is asked, so the others learn nothing about the sites you visit. Softer colours and automatic connection need the first provider and no warnings.')
+  })
+})
+
+describe('withIcons', () => {
+  const icons = { a: 'data:image/png;base64,AAAA', 'builtin:x': 'data:image/png;base64,BBBB', toString: 'data:image/png;base64,CCCC' }
+
+  it('sets the icon main vetted on every row of the integration it belongs to, and no other', () => {
+    const rows = withIcons({ ...SNAPSHOT, icons }).rows
+    expect(rows.filter((each) => each.iconUrl !== undefined).map((each) => `${each.id}/${each.key}`)).toEqual(['a/IPFS_0_1', 'a/SWARM_0_1'])
+    expect(rows.find((each) => each.id === 'b')).not.toHaveProperty('iconUrl')
+  })
+
+  it('never sets one on a built-in, whatever the list says', () => {
+    const list: Snapshot = { ...SNAPSHOT, rows: [row('builtin:x', 'IPFS_0_1', 0)], icons }
+    expect(withIcons(list).rows[0]).not.toHaveProperty('iconUrl')
+  })
+
+  it('reads only the ids the list names, not what every object inherits', () => {
+    const list: Snapshot = { ...SNAPSHOT, rows: [row('toString', 'k', 0), row('constructor', 'k', 0)], icons: {} }
+    expect(withIcons(list).rows.some((each) => each.iconUrl !== undefined)).toBe(false)
+  })
+
+  it('is the snapshot itself when main sent no icons', () => {
+    expect(withIcons(SNAPSHOT)).toBe(SNAPSHOT)
   })
 })

@@ -7,11 +7,12 @@ import { ETH_PAYLOAD_TAGS, MAX_MESSAGE_BYTES } from '../sign-payloads/eth.js'
 import { parseUnsignedTransaction, type EthTransaction } from '../sign-payloads/eth-transaction.js'
 import { readTypedData } from '../sign-payloads/eth-typed-data.js'
 import { readKnownCall, selectorOf } from './eth-calldata.js'
+import { readEthfsCall } from './decoders/ethfs.js'
 import { readThorchainRouterCall } from './decoders/thorchain-router.js'
 import { readUniversalRouterCall } from './decoders/universal-router.js'
-import { clip, factsLine, shortAddress } from './eth-facts.js'
+import { clip, factsLine, MAX_SIGN_IN_LINE, shortAddress } from './eth-facts.js'
 import type { EthReading, FactRow } from './eth-facts.js'
-import { chainName, nativeAmount } from './eth-known.js'
+import { chainName, nativeAmount, nativeFee } from './eth-known.js'
 import { parseSignIn, signInReading } from './eth-siwe.js'
 import { typedDataReading } from './eth-typed-facts.js'
 
@@ -22,13 +23,13 @@ const HIGH_FEE = 10n ** 17n
 const UNREADABLE_CONTROL = /[\p{Cc}]/u
 
 /** Readers of the calls to routers the browser pins by chain, tried in order: the first that recognises the call answers. */
-const ROUTER_READERS: readonly ((contract: string, chainId: bigint, data: Uint8Array, value: bigint) => EthReading | null)[] = [readUniversalRouterCall, readThorchainRouterCall]
+const ROUTER_READERS: readonly ((contract: string, chainId: bigint, data: Uint8Array, value: bigint) => EthReading | null)[] = [readUniversalRouterCall, readThorchainRouterCall, readEthfsCall]
 
 function chainNumber (chainId: bigint): { chainId: number } | Record<string, never> {
   return chainId <= BigInt(Number.MAX_SAFE_INTEGER) ? { chainId: Number(chainId) } : {}
 }
 
-const feeRow = (tx: EthTransaction): FactRow => ({ label: 'Fee', value: `up to ${nativeAmount(tx.chainId, tx.gasLimit * tx.maxFeePerGas)}` })
+const feeRow = (tx: EthTransaction): FactRow => ({ label: 'Fee', value: `up to ${nativeFee(tx.chainId, tx.gasLimit * tx.maxFeePerGas)}` })
 
 function transactionRows (tx: EthTransaction, to: string | null): FactRow[] {
   const rows: FactRow[] = [{ label: 'Network', value: chainName(tx.chainId) }]
@@ -111,5 +112,5 @@ export function readEthPayload (payload: Uint8Array): EthReading | null {
 /** The decoder registered as `eth-0-1`: one line of facts, or null for a payload that cannot be read. */
 export function decodeEth (payload: Uint8Array): string | null {
   const reading = readEthPayload(payload)
-  return reading === null ? null : factsLine(reading)
+  return reading === null ? null : reading.kind === 'sign-in' ? factsLine(reading, MAX_SIGN_IN_LINE) : factsLine(reading)
 }

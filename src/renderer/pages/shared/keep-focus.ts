@@ -6,5 +6,9 @@ export function redrawKeepingFocus (root: ParentNode, draw: () => void): void {
   const key = (document.activeElement as HTMLElement | null)?.dataset?.['focus']
   draw()
   if (key === undefined) return
-  root.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`)?.focus({ preventScroll: true })
+  const find = (wanted: string): HTMLElement | null => root.querySelector<HTMLElement>(`[data-focus="${CSS.escape(wanted)}"]`)
+  // A served copy of a row (`<id>\n<key>\n@<group>:switch`) is gone once the group no longer draws it (its row removed, or no longer providing the group's code): the keyboard goes to the row's home copy.
+  const home = key.replace(/\n@[^:]*(?=:|$)/, '')
+  const target = find(key) ?? (home === key ? null : find(home))
+  target?.focus({ preventScroll: true })
 }

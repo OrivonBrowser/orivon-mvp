@@ -348,3 +348,32 @@ it('in a split window the wash lies over both panes, and neither page hears the 
     await closeElectron(app)
   }
 }, E2E_TIMEOUT_MS)
+
+const LOOK = {
+  by: 'Attila',
+  level: 4 as const,
+  graded: { id: 'proven', label: 'Proven', tone: '#7c3aed', ink: { light: '#4c1d95', dark: '#ddd6fe' }, icon: undefined, note: undefined },
+  added: { id: 'audited', label: 'Audited', tone: '#2563eb', ink: { light: '#1e3a8a', dark: '#bfdbfe' }, icon: undefined, note: undefined }
+}
+
+it('the asker\'s badge carries the marks of the provider that judged it, named after that provider', async () => {
+  const origin = await serveCountingPage()
+  const { app, chrome } = await launchShell()
+  try {
+    await visit(app, chrome, `${origin}/`)
+    await askConfirm(app, { ...HIGH, asker: { kind: 'site', origin: 'https://bisq.eth', scoreLevel: 4, provider: 'Attila', look: LOOK } })
+    const sheet = await waitConfirm(app)
+    const chip = sheet.locator('.cs-badge .web3-mark[data-look="audited"]')
+    await chip.waitFor({ state: 'visible', timeout: 5_000 })
+    expect(await chip.textContent()).toBe('Audited')
+    expect(await chip.getAttribute('aria-label')).toBe('Audited, a mark from Attila')
+    // The graded mark is in the provider's word for Web3, and the badge and the plate say the browser's word for it too.
+    const graded = sheet.locator('.cs-badge .web3-mark[data-look="proven"]')
+    expect(await graded.textContent()).toBe('Proven')
+    expect(await graded.getAttribute('title')).toBe('Proven (Web3), a mark from Attila')
+    expect(await graded.getAttribute('aria-label')).toBe('Proven (Web3), a mark from Attila')
+    expect(await sheet.locator('.cs-badge').getAttribute('aria-label')).toBe('Web3 Score level 4 (Web3), judged by Attila (its mark: Proven)')
+  } finally {
+    await closeElectron(app)
+  }
+}, E2E_TIMEOUT_MS)

@@ -93,8 +93,8 @@ export function problemOf (error: unknown): string {
  * asked are waited on, bounded by the caller's signal. When every one fails,
  * the last answer to arrive is returned, so the light client reports that
  * error rather than a made-up one. A request that carries a broadcast is
- * sent to the first endpoint alone, never hedged nor given up on, and its
- * outcome is final: a second send of a signed transaction is never made here.
+ * tried at the first endpoint alone and its outcome is final: a second send
+ * of a signed transaction is never made here.
  *
  * Each endpoint keeps a `GatewayHealth` for as long as this fetch lives, and
  * a request asks the endpoints that are not cooling first, in the order
@@ -119,7 +119,6 @@ export function failoverRpc (endpoints: readonly string[], fetch: WebFetch, note
 
   return async (url, init) => {
     const callerSignal = init?.signal ?? new AbortController().signal
-    // A broadcast's order of one is what keeps it single: racePass has nothing to hedge with, and the timer below never gives up on the last one asked.
     const order = carriesBroadcast(init) ? endpoints.slice(0, 1) : [...endpoints.filter((endpoint) => !health.get(endpoint)!.cooling()), ...endpoints.filter((endpoint) => health.get(endpoint)!.cooling())]
     let started = 0
     let last: Response | undefined

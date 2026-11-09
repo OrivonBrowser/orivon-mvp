@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { LoadRefusal } from '../../route/load-refusals.js'
 import { isOrivonAddress, loadErrorProblem, mayBeOrivonsFailure } from '../load-error-report.js'
 import { isTunnelRefusal, isWorded, loadErrorText } from '../load-error-text.js'
+import type { LoadRefusal } from '../../route/load-refusals.js'
 
-const fails = (code: number, url: string, refusal?: LoadRefusal): boolean => mayBeOrivonsFailure({ code, url, refusal })
+const fails = (code: number, url: string, refusal?: LoadRefusal, held?: string): boolean => mayBeOrivonsFailure({ code, url, refusal, held })
 
 describe('which load failures may be Orivon\'s', () => {
   it('leaves an ordinary unreachable web site to the site, for every code the sheet has words for', () => {
@@ -41,9 +41,22 @@ describe('which load failures may be Orivon\'s', () => {
     }
   })
 
-  it('stays out of a load Orivon cancelled before sending it, which the sheet explains as a setting', () => {
+  it('stays out of a load cancelled for being an onion address, which the sheet explains as a tunnel setting', () => {
     expect(fails(-20, 'http://abc.onion/', 'onion')).toBe(false)
-    for (const refusal of ['would-see', 'unsure', 'plain'] as const) expect(fails(-999, 'https://abc.eth/', refusal), refusal).toBe(false)
+    expect(fails(-999, 'https://abc.eth/', 'onion')).toBe(false)
+  })
+
+  it('stays out of a name Orivon refused to open because of the system\'s proxy or the scheme, which the sheet explains as a setting', () => {
+    for (const refusal of ['would-see', 'unsure', 'plain'] as const) {
+      expect(fails(-20, 'https://vitalik.eth/', refusal), refusal).toBe(false)
+      expect(fails(-999, 'https://vitalik.eth/', refusal), refusal).toBe(false)
+    }
+  })
+
+  it('stays out of a load held for a namespace that opens after a restart, which the sheet explains as a wait', () => {
+    expect(fails(-20, 'https://id.orv/', undefined, '.orv')).toBe(false)
+    expect(fails(-999, 'https://id.orv/', undefined, '.orv')).toBe(false)
+    expect(fails(-999, 'https://id.orv/'), 'the same code with no hold is a failure that may be Orivon\'s').toBe(true)
   })
 
   it('tells an address of Orivon\'s from a web site\'s', () => {

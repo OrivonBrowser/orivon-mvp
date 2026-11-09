@@ -6,7 +6,7 @@
 // every such load fails closed and nothing else changes.
 
 import { join } from 'node:path'
-import { app, session } from 'electron'
+import { app, session, type Session } from 'electron'
 import type { Subsystem } from '../registry.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
 import type { EndpointSource, GatherSource, HostLoadChoice, LightClientState, LoadChoice } from '../../protocols/verifier-host/protocol.js'
@@ -32,6 +32,7 @@ import { setLaunchRules } from './launch-rules.js'
 import { ListeningGate } from './listening-gate.js'
 import { resetFirstContacts } from './first-contact-sessions.js'
 import { announceNameSchemeChange } from './name-scheme-events.js'
+import { loadProgressEvents, stoppingLoads } from './load-progress-events.js'
 import { asksBeaconServers, ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs } from './test-seam.js'
 import { VerifierStore } from './verifier-store.js'
 import { lightClientLog } from './status-view.js'
@@ -41,7 +42,7 @@ import { createVerifierView } from './verifier-view.js'
 import { HostLifecycle } from './host-lifecycle.js'
 import { installedSources } from './installed-sources.js'
 import { pinnedRecordOf } from './pinned-record.js'
-import { installCertificateCheck, installListeningGate } from './session-hooks.js'
+import { installCertificateCheck as certificateCheckWith, installListeningGate } from './session-hooks.js'
 import type { SessionHookInputs } from './session-hooks.js'
 import { createSiteEvidence } from './site-evidence.js'
 import { ethNodeStateFrom } from './ethereum-nodes.js'
@@ -291,8 +292,9 @@ function verifierStore (): VerifierStore {
 
 const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, consensus: () => ethServers.consensus() })
 
-/** What the hooks read; `network-service-reapply.ts` hands it to the certificate check again after Chromium's network service restarts. */
-export const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate }
+const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate }
+/** Puts the certificate check on a session again: the new network service a restart brings starts without it (`network-service-reapply.ts`). */
+export const installCertificateCheck = (target: Session): void => { certificateCheckWith(target, sessionHooks) }
 
 const hostConfigInputs: HostConfigInputs = {
   loadOrder: () => loadOrderChoice(),
@@ -300,7 +302,7 @@ const hostConfigInputs: HostConfigInputs = {
   ipfsLookupServiceChoice: () => ipfsLookupServiceChoice(),
   routesOf: () => routesOf(),
   ethProviders: () => hostAsks.ethereumNodes.entries(),
-  namespaces: () => BUILTIN_ADDRESSES.learnedNamespaces(),
+  namespaces: () => BUILTIN_ADDRESSES.mappedNamespaces(),
   nameResolvers: () => hostAsks.nameResolvers.entries(),
   renewal,
   ethServers,
@@ -310,8 +312,8 @@ const hostConfigInputs: HostConfigInputs = {
   throughTunnel: (through) => { hostThroughTunnel = through }
 }
 
-const { profileOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows })
-export { siteProvenance, verifierNameEvidence }
+const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows })
+export { siteProvenance, verifierNameEvidence, loadRouteOf }
 
 const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsAdd, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierRecordFetch } = createVerifierRequests({
   startHost: () => { startHost() },
@@ -356,6 +358,7 @@ export function onVerifierChange (listener: () => void): () => void {
 /** Clearing browsing data: the names this install has visited are forgotten, and open tabs draw their addresses again. */
 export async function forgetNameSchemes (): Promise<void> {
   await verifierStore().forgetNameSchemes()
+  supervisor?.send({ type: 'name-schemes', schemes: {} })
   announceNameSchemeChange()
 }
 
@@ -363,7 +366,7 @@ export const verifierSubsystem: Subsystem = {
   name: 'verifier',
   beforeReady: () => {
     setLaunchRules(app)
-    app.on('session-created', (target) => { installCertificateCheck(target, sessionHooks) })
+    app.on('session-created', (target) => { certificateCheckWith(target, sessionHooks) })
   },
   afterReady: (ctx) => {
     routesOf = () => ctx.routes
@@ -376,13 +379,13 @@ export const verifierSubsystem: Subsystem = {
     hostAsks.integrationsFrom(() => ctx.integrations?.entries() ?? [])
     hostAsks.nodeStateFrom((id) => ethNodeStateFrom(ctx.integrations?.entries().find((entry) => entry.id === id), ctx.integrationHealth))
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
-    installCertificateCheck(session.defaultSession, sessionHooks)
+    certificateCheckWith(session.defaultSession, sessionHooks)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
     forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel, stampedChoiceOf); installFileFailureWatch(target); installDocumentLoadWatch(target); installListeningGate(target, sessionHooks) })
     const host = new HostSupervisor({
       fork: hostForker({ module: join(__dirname, 'verifier-host.js'), serviceName: 'Orivon verifier', prefix: '[verifier]', unlimited: process.env['ORIVON_VERIFIER_LOG'] === '1' }),
       config: async () => await buildHostConfig(hostConfigInputs),
-      events: {
+      events: stoppingLoads({
         starting: () => {
           resetFirstContacts()
           ledger.open()
@@ -411,9 +414,8 @@ export const verifierSubsystem: Subsystem = {
           hostDown = undefined
           hostAsleep = false
           noteVerifierListening(true)
-          listeningGate.listening()
-          // orivon:floating-ok -- `createChunkDelivery` catches everything its sends can throw and logs it
-          void kept.deliverChunks()
+          // The forgets a Delete owed are made before a request goes through, so none races the first keep of a site; a request waits for them at most as long as it waits for a host.
+          kept.afterOwed(() => { if (fingerprint !== undefined) listeningGate.listening() })
           changed()
         },
         down: (reason) => {
@@ -446,16 +448,15 @@ export const verifierSubsystem: Subsystem = {
         },
         ipnsSequence: (key, sequence) => { verifierStore().saveIpnsSequence(key, sequence) },
         swarmFeedIndex: (feed, index) => { verifierStore().saveSwarmFeedIndex(feed, index) },
-        nameScheme: (name, scheme) => {
-          if (verifierStore().recordNameScheme(name, scheme)) announceNameSchemeChange()
-        },
+        nameScheme: (name, scheme) => { if (verifierStore().recordNameScheme(name, scheme)) announceNameSchemeChange() },
+        ...loadProgressEvents(),
         nodeTraffic: (name, active, bytes) => { ledger.record(name, active, bytes) },
         ...hostAsks.events((reply) => { host.send(reply) }),
         sourceHeld: (notice) => {
           uncheckedSource?.held(notice).catch((error: unknown) => { console.error('[verifier] could not ask about a held source:', error) })
         },
         nodeWanted: (name) => { asks.wanted(name) }
-      }
+      })
     })
     supervisor = host
     const asks = createNodeAsks(NODES, (notice) => { host.send(notice) })

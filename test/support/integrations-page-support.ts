@@ -1,4 +1,4 @@
-// What an end-to-end spec uses to drive orivon://integrations: the built-ins a spec describes through the dev hook, the
+// What an end-to-end spec uses to drive the Integrations section of Settings (orivon://settings/integrations): the built-ins a spec describes through the dev hook, the
 // installed integrations a profile starts with, the page opened and drawn, and the rows read back.
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { expect } from 'vitest'
@@ -16,7 +16,7 @@ export const SITE = 'https://site.example'
 export const builtIn = (name: string, type: NewBuiltIn['type'], key: string): NewBuiltIn =>
   ({ builtIn: true, id: `builtin:${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, type, key, name, installedAt: 1 })
 
-/** The code the specs list rows under: a price feed whose group holds no row of the browser's own (Chainlink prices is listed with the Ether price), so a spec's rows are alone in their group. */
+/** The code the specs list rows under: a price feed whose group is stored with no row of the browser's own (Chainlink prices is stored with the Ether price and listed here as a row that serves this code), so a spec's rows are alone among the stored rows of their group. */
 export const CODE = 'BTC_PRICE_0_1'
 /** What the page heads that group with: the title of the code's module, then the code. */
 export const FEEDS = `Bitcoin price \u00b7 ${CODE}`
@@ -93,48 +93,120 @@ export async function turnOff (app: ElectronApplication, reasons: Readonly<Recor
 /**
  * Presses the menu button of `row`. A click that has to scroll the page to the button opens the menu before the page's scroll event
  * arrives, and the menu closes on that event; so the row goes to the upper part of the window first and the scroll is let through.
+ * Settings scrolls its `.content`, not the window.
  */
 export async function pressRowMenu (row: Locator): Promise<void> {
   await row.evaluate(async (element) => {
     element.scrollIntoView({ block: 'start' })
-    window.scrollBy(0, -96)
+    document.querySelector('.content')?.scrollBy(0, -96)
     await new Promise<void>((resolve) => { requestAnimationFrame(() => { requestAnimationFrame(() => { resolve() }) }) })
   })
   await row.locator('.btn.icon').click()
 }
 
+/** What stands on the page once the section has drawn its first view: the index's lists, or the link back that every other place has. */
+const DRAWN = '.integrations-body .index-list, .integrations-body .back-link'
+
 /** Draws the page again, as a new document, once it is open. */
 export async function redraw (page: Page): Promise<void> {
   await page.reload()
-  await page.waitForSelector('.layout .side-item')
+  await page.waitForSelector(DRAWN)
 }
 
-/** How many integrations of `type` the browser holds, one for each id: what the sidebar counts. */
+/** The row of the index that opens `label`. */
+export const indexRow = (page: Page, label: string): Locator => page.locator('a.index-row', { has: page.locator('.index-label', { hasText: new RegExp(`^${label}$`) }) })
+
+/** The link above a place's title that goes back to the index. */
+export const backLink = (page: Page): Locator => page.locator('.integrations-body .back-link')
+
+/** A press: `quietly` sends the click to the element without moving the pointer there, so no row stands lit under it in a picture taken after. */
+const press = async (target: Locator, quietly: boolean): Promise<void> => {
+  if (quietly) await target.dispatchEvent('click')
+  else await target.click()
+}
+
+/** From the index, opens the place `label` by its row and waits until the place has drawn. */
+export async function openFromIndex (page: Page, label: string, quietly = false): Promise<void> {
+  await press(indexRow(page, label), quietly)
+  await backLink(page).waitFor()
+}
+
+/** Opens the place `label` from wherever the page is, as a person does: back to the index by the link over a place's title, then its row. */
+export async function openPlace (page: Page, label: string, quietly = false): Promise<void> {
+  if (await backLink(page).count() > 0) {
+    await press(backLink(page), quietly)
+    await page.waitForSelector('.integrations-body .index-list')
+  }
+  await openFromIndex(page, label, quietly)
+}
+
+/** The count the index shows beside `label`, read from the index: the page goes back to it by the link when it is on a place. */
+export async function indexCount (page: Page, label: string): Promise<string | null> {
+  if (await backLink(page).count() > 0) {
+    await backLink(page).click()
+    await page.waitForSelector('.integrations-body .index-list')
+  }
+  return await indexRow(page, label).locator('.index-count').textContent()
+}
+
+/** How many amber dots Settings' line for Integrations carries: one while something in the section needs the person. */
+export const sidebarDots = async (page: Page): Promise<number> => await page.locator('.nav-item.current .dot.warn').count()
+
+/** How many integrations of `type` the browser holds, one for each id: what the index counts. */
 export async function countHeld (app: ElectronApplication, type: string): Promise<number> {
   return await app.evaluate((_, wanted) => new Set((globalThis as unknown as { __orivonDevIntegrations: { entries: () => Array<{ id: string, type: string }> } }).__orivonDevIntegrations
     .entries().filter((entry) => entry.type === wanted).map((entry) => entry.id)).size, type)
 }
 
-/** Opens orivon://integrations at `path` from the chrome and returns the page, drawn. */
+/**
+ * Scrolls Settings' sidebar list, and nothing else, by the distance of the current line (the Integrations section's own) from the
+ * top of the list. Only a few lines follow it, so the list stops at its end with the line near the top, not at it. `scrollIntoView`
+ * would also move the sidebar's clipped frame and leave a blank band at the foot of the page.
+ */
+export async function scrollSidebarTo (page: Page): Promise<void> {
+  await page.locator('.nav-scroll').evaluate((list) => {
+    const line = list.querySelector('.nav-item.current')
+    if (line !== null) list.scrollTop += line.getBoundingClientRect().top - list.getBoundingClientRect().top
+  })
+}
+
+/** The window that shows Settings, if one is open. */
+export const settingsPage = (app: ElectronApplication): Page | undefined => app.windows().find((window) => !window.isClosed() && window.url().startsWith('orivon://settings'))
+
+/** Opens the Integrations section of Settings at `path` (`/` is the index, then `/type/network-node`, `/entry/<id>`, ...) from the chrome and returns the page, drawn. */
 export async function openIntegrations (app: ElectronApplication, chrome: Page, path = '/'): Promise<Page> {
-  await chrome.evaluate((at) => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('integrations', at) }, path)
-  expect(await waitFor(() => app.windows().some((window) => window.url().startsWith('orivon://integrations')))).toBe(true)
-  const page = app.windows().find((window) => window.url().startsWith('orivon://integrations')) as Page
+  const at = `/integrations${path === '/' ? '' : path}`
+  await chrome.evaluate((where) => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', where) }, at)
+  expect(await waitFor(() => settingsPage(app)?.url().startsWith('orivon://settings/integrations') === true)).toBe(true)
+  const page = settingsPage(app) as Page
   await page.waitForLoadState('load')
-  await page.waitForSelector('.layout .side-item')
+  await page.waitForSelector(DRAWN)
   return page
 }
 
-/** The names of the rows under the heading that holds `key`, in the order drawn. */
+/** The names of the rows stored under the heading that holds `key`, in the order drawn: the rows the person can place there. */
 export async function namesUnder (page: Page, heading: string): Promise<string[]> {
-  return await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) }).locator('.irow .row-name').allTextContents()
+  return await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) }).locator('.irow:not(.served-row) .row-name').allTextContents()
+}
+
+/** The names of the rows listed under the heading because they serve its code, though they are stored under another key, in the order drawn. */
+export async function servedNamesUnder (page: Page, heading: string): Promise<string[]> {
+  return await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) }).locator('.irow.served-row .row-name').allTextContents()
 }
 
 /** Presses on the grip of the row named `name`, moves past the drag threshold and on to the upper edge of the row named `onto`; returns before the release. */
 export async function dragBefore (page: Page, name: string, onto: string): Promise<void> {
+  // The page draws its lists again when its first reads land; a drag started before that is dropped with the old rows.
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    let timer = setTimeout(done, 300)
+    const watch = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(done, 300) })
+    function done (): void { watch.disconnect(); resolve() }
+    watch.observe(document.body, { childList: true, subtree: true })
+  }))
   // A list above the rows may push them below the window's fold, where a pointer cannot reach them.
-  await page.locator('.irow', { hasText: name }).scrollIntoViewIfNeeded()
-  await page.locator('.irow', { hasText: onto }).scrollIntoViewIfNeeded()
+  // One evaluation each: a row the page draws again between two steps is found again, never waited on while detached.
+  await page.locator('.irow', { hasText: name }).evaluate((each) => { each.scrollIntoView({ block: 'nearest' }) })
+  await page.locator('.irow', { hasText: onto }).evaluate((each) => { each.scrollIntoView({ block: 'nearest' }) })
   const grip = await page.locator('.irow', { hasText: name }).locator('.drag-grip').boundingBox()
   const target = await page.locator('.irow', { hasText: onto }).boundingBox()
   if (grip === null || target === null) throw new Error('the list is not drawn')

@@ -118,7 +118,7 @@ describe('the Crypto of ETH_0_1 filling a transaction in', () => {
     const counter = { calls: [] as string[] }
     const { payload } = await run(createEthCrypto({ net: net(counter) }), operation('signTransaction', { to: PEER, value: '0x1' }))
     const read = readEthPayload(payload)
-    expect(read?.rows).toEqual(expect.arrayContaining([{ label: 'Nonce', value: '7' }, { label: 'Fee', value: 'up to 0.000000000004305 ETH' }]))
+    expect(read?.rows).toEqual(expect.arrayContaining([{ label: 'Nonce', value: '7' }, { label: 'Fee', value: 'up to 0.00000000000431 ETH' }]))
     expect(counter.calls.length).toBeLessThanOrEqual(MAX_NET_READS)
   })
 

@@ -15,6 +15,7 @@ interface Visit {
   readonly section: Section
   readonly element: HTMLElement
   readonly listeners: Set<(rest: string) => void>
+  needsAttention: boolean
   unmount: () => void
 }
 
@@ -28,8 +29,28 @@ export function pageTitle (section: Section, searching: boolean): string {
 export class BodyHost {
   private visit: Visit | null = null
   private rest = ''
+  /** What each section that watches itself (`Section.watchAttention`) said last, by section id. */
+  private readonly watched = new Map<string, boolean>()
 
-  constructor (private readonly content: HTMLElement, private readonly address: BodyAddress) {}
+  /** `onAttention` runs when a body or a section's watch says whether something in the section needs the person, and that is not what it said last. */
+  constructor (private readonly content: HTMLElement, private readonly address: BodyAddress, private readonly onAttention: () => void = () => {}, private readonly onShowSection: (section: string, rest: string) => void = () => {}) {}
+
+  /** Whether something in `section` needs the person: what its body says while the body is on show, else what the section's own watch said last, or its body when it was left (false for a section with none). */
+  needsAttention (section: Section): boolean {
+    return this.visit?.section === section ? this.visit.needsAttention : this.watched.get(section.id) === true
+  }
+
+  /** Whether the body of `section` is on show: it reports for itself then, and the section's watch reads nothing. */
+  shows (section: Section): boolean {
+    return this.visit?.section === section
+  }
+
+  /** The watch of `section` says whether something in it needs the person. The sidebar is drawn again when that changes what it shows. */
+  watch (section: Section, needs: boolean): void {
+    if ((this.watched.get(section.id) === true) === needs) return
+    this.watched.set(section.id, needs)
+    if (this.visit?.section !== section) this.onAttention()
+  }
 
   /** The address now names `rest` in `section`. A mounted body hears of it, unless it was the one that moved. */
   arrive (section: Section, rest: string): void {
@@ -52,11 +73,13 @@ export class BodyHost {
   private leave (): void {
     const visit = this.visit
     this.visit = null
+    // The watch read nothing while the body was on show, so the line carries on from what the body last said.
+    if (visit?.section.watchAttention !== undefined) this.watched.set(visit.section.id, visit.needsAttention)
     visit?.unmount()
   }
 
   private enter (section: Section, mount: NonNullable<Section['body']>): Visit {
-    const visit: Visit = { section, element: h('section', { className: 'section section-body' }), listeners: new Set(), unmount: () => {} }
+    const visit: Visit = { section, element: h('section', { className: 'section section-body' }), listeners: new Set(), needsAttention: this.watched.get(section.id) === true, unmount: () => {} }
     this.visit = visit
     // A body that outlives its visit (a timer, an answer that arrives late) must not move the address of a section the person left.
     const alive = (): boolean => this.visit === visit
@@ -74,7 +97,19 @@ export class BodyHost {
       },
       go: (rest) => { move(rest, this.address.push) },
       replace: (rest) => { move(rest, this.address.replace) },
-      scrollToTop: () => { if (alive()) this.content.scrollTop = 0 }
+      scrollToTop: () => {
+        if (!alive()) return
+        // The column scrolls in a wide window and the frame holds it in a narrow one; the other is already at 0.
+        this.content.scrollTop = 0
+        const frame = this.content.parentElement
+        if (frame !== null) frame.scrollTop = 0
+      },
+      showSection: (target, rest = '') => { if (alive()) this.onShowSection(target, rest) },
+      attention: (needs) => {
+        if (!alive() || visit.needsAttention === needs) return
+        visit.needsAttention = needs
+        this.onAttention()
+      }
     }
     // Attached before it is drawn, so a first draw can focus, scroll to a hash and measure.
     this.content.replaceChildren(visit.element)

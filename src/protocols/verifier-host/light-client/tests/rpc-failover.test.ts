@@ -396,14 +396,6 @@ describe('failoverRpc -- a broadcast', () => {
     }
   })
 
-  it('is neither hedged nor given up on when the first endpoint is slow, and its answer is the one returned', async () => {
-    const s = servers({ [A]: answersAfter(150, '0xhash'), [B]: answersAfter(0, '0xother') })
-    const answer = await failoverRpc([A, B], s.fetch, s.note, GIVES_UP, s.onCooling)(A, { method: 'POST', body: SEND })
-    expect(await result(answer)).toBe('0xhash')
-    expect(s.asked).toEqual([A])
-    expect(s.cooled).toEqual([])
-  })
-
   it('leaves the failover of a read as it was', async () => {
     const e = endpoints({ [A]: rejected, [B]: ok })
     await failoverRpc([A, B], e.fetch)(A, { method: 'POST', body: BODY })

@@ -5,6 +5,7 @@ import { p2wpkh, Transaction } from '@scure/btc-signer'
 import { checkQuotedLeg } from '../../../../payments/check-quote.js'
 import { BITCOIN, createBoltzFacilitator, LIGHTNING } from '../../../../payments/facilitators/boltz.js'
 import type { BoltzSwapRecord, FreshRefund } from '../../../../payments/facilitators/boltz.js'
+import type { KeptSwap } from '../../swap-store.js'
 import { HASH, PREIMAGE, recordOf } from '../../../../payments/facilitators/tests/swap-builder.js'
 import { validInvoice } from '../../../../payments/lightning/tests/invoice-builder.js'
 import { decodeAddress, encodeAddress } from '../../../../wallet/btc/btc-address.js'
@@ -12,14 +13,14 @@ import { readSignedBitcoinTransaction } from '../../../../wallet/btc/btc-signed.
 import { readPsbt, viewOutputs } from '../../../../wallet/btc/psbt-inspect.js'
 import { readSpendingTransaction } from '../../../../wallet/btc/swap-spend.js'
 import { finishRefund, inspectSwapRefund, refundDigest } from '../../../../wallet/btc/swap-refund.js'
-import { buildPsbt } from '../../../../wallet/btc/tests/psbt-fixtures.js'
+import { buildPsbt, funding } from '../../../../wallet/btc/tests/psbt-fixtures.js'
 import { confirmedLeg, LegError } from '../executor.js'
 import type { ConfirmedLeg, Payer } from '../executor.js'
 import type { BoltzPorts, ChainCoin } from '../boltz-ports.js'
 import { createBoltzExecutor } from '../boltz.js'
 import type { BoltzExecutorDeps } from '../boltz.js'
 import { PortError } from '../ports.js'
-import type { Coin } from '../ports.js'
+import type { Coin, Outspend } from '../ports.js'
 
 export const NOW = 1_800_000_000_000
 export const PAYER: Payer = { origin: 'https://shop.eth', sender: 7 }
@@ -31,6 +32,9 @@ export const REFUND_PRIVATE = new Uint8Array(32).fill(9)
 
 const walletKey = Uint8Array.from({ length: 32 }, (_, index) => index + 1)
 const own = p2wpkh(secp256k1.getPublicKey(walletKey, true))
+/** The transaction that holds the coin the wallet funds a lockup from, so that the bytes of a transaction that spends it can be checked against it. */
+const FUNDING_TX = funding([{ script: own.script, amount: 1_000_000n }], 1)
+export const FUNDING_COIN = `${FUNDING_TX.txid}:0`
 const stranger = p2wpkh(secp256k1.getPublicKey(Uint8Array.from({ length: 32 }, (_, index) => index + 60), true))
 export const OWN_ADDRESS = encodeAddress(own.script, 'mainnet') ?? ''
 export const STRANGER_ADDRESS = encodeAddress(stranger.script, 'mainnet') ?? ''
@@ -50,7 +54,9 @@ export interface World {
   now: number
   settled: string[]
   /** The kept swaps: the rig's one. */
-  kept: BoltzSwapRecord | undefined
+  kept: KeptSwap | undefined
+  /** Why the file of swaps is left as it is, as the store says when it could be neither read nor set aside; the swaps are not found then. */
+  blocked: string | undefined
   tip: number | undefined
   rate: number | null
   /** The service's word for the swap; `down` makes the call fail. */
@@ -61,12 +67,20 @@ export interface World {
   coins: Coin[]
   utxos: ChainCoin[]
   history: string[]
+  /** The transactions of `history` that no block has: the swap address lists them with no height. The others are listed in a block. */
+  unmined: string[]
   /** The transactions of `history` that paid the swap address instead of spending from it. */
   deposits: string[]
   raws: Map<string, Uint8Array>
   confirmations: Map<string, number>
   /** Makes the node's answer about a transaction fail. */
   confirmationsDown: boolean
+  /** What spends an output, by `<txid>:<index>`: unspent unless a test says otherwise; null stands for a node that does not know the transaction the output is in. */
+  outspends: Map<string, Outspend | null>
+  /** Makes the node unable to say what spends an output. */
+  outspendDown: boolean
+  /** How many times the node was asked what spends an output. */
+  outspendReads: number
   /** The address the wallet pays from and takes a refund to: the main Account's. */
   address: string
   /** Makes the wallet unable to name the address it pays from. */
@@ -130,8 +144,8 @@ export function world (over: { network?: 'mainnet' | 'regtest', timeout?: number
   const made = recordOf({ invoice: INVOICE, network: over.network ?? 'mainnet', ...(over.recorded === true ? { refundAddress: FRESH_ADDRESS, refundAddressPath: FRESH_PATH } : {}) }, over.network ?? 'mainnet', timeout)
   const record = over.account === undefined ? made : { ...made, account: over.account }
   return {
-    record, now: NOW, settled: [], kept: record, tip: TIP, rate: 12, word: 'transaction.confirmed', down: false, statusCalls: 0, historyCalls: 0,
-    coins: [{ txid: '11'.repeat(32), index: 0, sats: Number(FUNDS), address: OWN_ADDRESS }], utxos: [], history: [], deposits: [], raws: new Map(), confirmations: new Map(), confirmationsDown: false, address: OWN_ADDRESS, addressDown: false,
+    record, now: NOW, settled: [], kept: record, blocked: undefined, tip: TIP, rate: 12, word: 'transaction.confirmed', down: false, statusCalls: 0, historyCalls: 0,
+    coins: [{ txid: FUNDING_TX.txid, index: 0, sats: Number(FUNDS), address: OWN_ADDRESS }], utxos: [], history: [], unmined: [], deposits: [], raws: new Map([[FUNDING_TX.txid, FUNDING_TX.raw]]), confirmations: new Map(), confirmationsDown: false, outspends: new Map(), outspendDown: false, outspendReads: 0, address: OWN_ADDRESS, addressDown: false,
     sent: [], sendError: null, refundConfirmations: 1, lockupSigns: 0, refundSigns: 0, refundPayers: [], refundPsbts: [], refundPayeePaths: [], refundAnswer: 'sign', fresh: over.fresh, freshAsks: 0, taken: 0, rejected: [], freshMode: over.freshMode ?? 'answer', release: undefined, events: [], updates: [], updateFails: false, logs: [], walletKeyAt: () => secp256k1.getPublicKey(REFUND_PRIVATE, true), signedRefund: undefined
   }
 }
@@ -169,6 +183,16 @@ export function ports (w: World): BoltzPorts {
       confirmations: async (txid) => {
         if (w.confirmationsDown) throw new PortError('unavailable')
         return w.confirmations.get(txid) ?? null
+      },
+      raw: async (txid) => {
+        if (w.confirmationsDown) throw new PortError('unavailable')
+        return w.raws.get(txid) ?? null
+      },
+      outspend: async (txid, index) => {
+        w.outspendReads += 1
+        if (w.outspendDown) throw new PortError('unavailable')
+        const key = `${txid}:${String(index)}`
+        return w.outspends.has(key) ? w.outspends.get(key) ?? null : { spent: false }
       }
     },
     sign: {
@@ -177,7 +201,7 @@ export function ports (w: World): BoltzPorts {
         w.lockupSigns += 1
         const read = readPsbt(psbt)
         const tx = new Transaction()
-        tx.addInput({ txid: '11'.repeat(32), index: 0, witnessUtxo: { script: own.script, amount: FUNDS } })
+        tx.addInput({ txid: FUNDING_TX.txid, index: 0, witnessUtxo: { script: own.script, amount: FUNDS } })
         for (const view of read === null ? [] : viewOutputs(read)) tx.addOutput({ script: view.script, amount: view.amount })
         tx.sign(walletKey)
         tx.finalize()
@@ -200,7 +224,7 @@ export function ports (w: World): BoltzPorts {
     chain: {
       tip: async () => { if (w.tip === undefined) throw new PortError('unavailable'); return w.tip },
       unspent: async () => w.utxos,
-      history: async () => { w.historyCalls += 1; return w.history.map((txid) => ({ txid, sats: w.deposits.includes(txid) ? 1_000 : -1_000 })) },
+      history: async () => { w.historyCalls += 1; return w.history.map((txid) => ({ txid, sats: w.deposits.includes(txid) ? 1_000 : -1_000, height: w.unmined.includes(txid) ? null : TIP - 3 })) },
       raw: async (txid) => w.raws.get(txid) ?? null
     },
     service: {
@@ -237,9 +261,11 @@ export function rig (over: Parameters<typeof world>[0] & { freshMs?: number } = 
   const w = world(over)
   const deps: BoltzExecutorDeps = {
     now: () => w.now,
+    monotonic: () => w.now,
     network: over.network ?? 'mainnet',
     swaps: {
       find: (address) => w.kept !== undefined && w.kept.address === address ? w.kept : undefined,
+      blocked: () => w.blocked,
       settle: (id) => { w.settled.push(id) },
       update: (id, change) => {
         if (w.updateFails) throw new Error('the disk refuses')
@@ -288,3 +314,17 @@ export function claimOf (w: World, lockupTxid: string, vout: number, preimage: U
 }
 
 export { PREIMAGE }
+
+/** A transaction the person's key signed that spends the coin the lockup is funded from, as a node serves it: another payment of the person's, or one made in another wallet with the same seed. */
+export function spenderOf (w: World, options: { readonly key?: Uint8Array } = {}): { readonly txid: string, readonly raw: Uint8Array } {
+  const key = options.key ?? walletKey
+  const script = p2wpkh(secp256k1.getPublicKey(key, true)).script
+  const tx = new Transaction()
+  tx.addInput({ txid: FUNDING_TX.txid, index: 0, witnessUtxo: { script, amount: FUNDS } })
+  tx.addOutput({ script: stranger.script, amount: FUNDS - 5_000n })
+  tx.sign(key)
+  tx.finalize()
+  const raw = tx.extract()
+  w.raws.set(tx.id, raw)
+  return { txid: tx.id, raw }
+}

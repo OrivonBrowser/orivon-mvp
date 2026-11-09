@@ -1,6 +1,6 @@
 // Brings the shell's own pages to life once the shared services exist: the
 // channel they speak on, and the changes they hear about while open.
-import { app, session } from 'electron'
+import { app, session, shell } from 'electron'
 import { copyAddressesLogged, copyAddressLogged } from '../os/address-clipboard-runner.js'
 import { allLocalPartitions } from '../local-files/partition.js'
 import { devModeEnabled } from '../dev/dev-mode.js'
@@ -9,12 +9,17 @@ import { extensionsDomain } from '../extensions/extensions-domain.js'
 import { extensionHost } from '../extensions/extension-host.js'
 import { devTurnedOffOf } from '../dev/dev-integrations.js'
 import { detailDeps } from '../integrations/detail-deps.js'
+import { keptByNamedRecord } from '../integrations/held-principal.js'
+import { setAsideKept } from '../integrations/kept-set-aside.js'
+import { keptSetAsideDeps } from '../integrations/kept-set-aside-deps.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import { loadOrderFacts, watchLoadOrder } from '../integrations/builtins/loading.js'
 import { dialogCallerFor } from '../install/dialog-caller.js'
 import { askCaller } from '../consent/ask-caller.js'
 import { seatedCryptoReplace } from '../wallet/crypto-replace-seat.js'
 import { dashboardCommands } from '../dashboard/dashboard-commands.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
+import { integrationMarkFacts } from '../integrations/integration-marks.js'
 import { startIntegrationVerdicts } from '../integrations/start-integration-verdicts.js'
 import { livePaymentRules } from '../payments/payments-subsystem.js'
 import { librariesFacts } from '../libraries/library-rows.js'
@@ -152,6 +157,10 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   }
   const integrations = ctx.integrations
   const health = ctx.integrationHealth
+  const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['settings']) }
+  // What the Web3 Score providers say of each integration: a report reads it, a row wears its mark, and an answer or a set of marks that changes a mark redraws the page.
+  const integrationMarks = integrationMarkFacts(startIntegrationVerdicts(integrations, services.scoreProvider, integrationsChanged), services.scoreMarks.lookup)
+  services.scoreMarks.onChange(integrationsChanged)
   const routes = ctx.routes
   if (routes === undefined) throw new Error('startInternalPages requires ctx.routes -- check routeSubsystem\'s position in subsystems.ts')
   // The host is published after the pages start, so it is read when a runner is asked about or opened.
@@ -167,7 +176,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   // The setup of an installed Account is its panel in the confirmation sheet. The count of accounts is the one the wallet lists, read when
   // asked; the page is told when the wallet's list changes, and when a setup sheet ends (after the lists are read again, for the setup
   // is where they change), so its button's words follow.
-  const accountsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['integrations']) }
+  const accountsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['settings']) }
   let watchingAccounts = false
   const watchedAccounts = (): ReturnType<typeof installedAccountsOf> => {
     const installed = installedAccountsOf(ctx)
@@ -267,7 +276,10 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       },
       accountSetup: { accounts: async (id) => await setupAccounts(accountSetup, id), open: (id, caller) => openAccountSetup(accountSetup, caller.contents, id) },
       revocationOf: (entry) => integrations.revocationOf(entry) ?? devTurnedOffOf(entry),
+      setAside: async (origin) => await setAsideKept(keptSetAsideDeps(ctx), origin, { release: true }),
+      iconsOf: async (entries) => await ctx.integrationInstall?.icons.urlsFor(entries) ?? new Map(),
       paymentRules: livePaymentRules,
+      ask: async (caller, spec) => await askCaller(dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)), spec),
       scoreMix: { get: () => services.settings.get('web3.scoreMix'), set: (on) => services.settings.set('web3.scoreMix', on).ok },
       scoreFilters: {
         isOn: (id) => !filterOffIds(services.settings.get(FILTER_OFF_SETTING)).has(id),
@@ -304,7 +316,9 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       // The sheet opens in the tab of the Integrations page that asked; the catalogues are published after the pages start, so they are read at the press.
       findSource: (recordType, caller) => { ctx.catalogue?.findSource(recordType, dialogCallerFor(caller.contents)).catch((error: unknown) => { console.error('[integrations] the sheet that finds a source failed:', error) }) },
       openReport: (path, caller) => { services.windows.findOwner(caller.contents)?.tabs.openInternal('report', path) },
+      showFile: (path) => { shell.showItemInFolder(path) },
       ...(health === undefined ? {} : { healthOf: health.healthOf }),
+      marks: integrationMarks,
       ...librariesFacts(ctx),
       ...detailDeps(ctx)
     }),
@@ -321,7 +335,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       developerModeEnabled: () => services.settings.get('extensions.developerMode'),
       pickFolder: async (page) => await pickExtensionFolder(services.windows.findOwner(page)?.window),
       pickFile: async (page) => await pickExtensionFile(services.windows.findOwner(page)?.window),
-      notify: () => { services.internalPages.publish('extensions.changed', undefined, ['integrations']) }
+      notify: () => { services.internalPages.publish('extensions.changed', undefined, ['settings']) }
     }),
     privacy: privacyDomain(services.history, services.zoomStore, {
       history: services.history,
@@ -341,7 +355,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         .filter((app) => isOriginServedFromCacheSync(app.origin))
         .map((app) => session.fromPartition(partitionFor(app.origin))),
       forgetNameSchemes,
-      forgetLoadChoices: () => { loadChoices().forgetAll(); siteDataForgotten() },
+      // The held answers go whether or not the forget could be finished: a forget written down for later leaves them as stale as one made.
+      forgetLoadChoices: () => { try { loadChoices().forgetAll() } finally { siteDataForgotten() } },
       // Thrown rather than skipped: with no broker the grants were not forgotten, and the page must say so.
       forgetCodeGrants: async () => {
         if (ctx.broker === undefined) throw new Error('the broker is not published')
@@ -349,7 +364,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       },
       // Sites only; throws when the address choices could not be kept, which the page then names.
       forgetWalletConnections: () => { walletServices()?.connections.forgetAllSites() },
-      forgetAccountSpecificGrants: () => { walletServices()?.accountSpecific.forgetAll() },
+      walletConnectionsBlocked: () => walletServices()?.connections.unread()?.kind === 'file',
+      forgetAccountSpecificGrants: () => { walletServices()?.accountSpecific.forgetAll((principal) => keptByNamedRecord(integrations, principal as Principal)) },
       forgetOnTheFly: async () => { await ctx.onTheFly?.forgetAll() },
       forgetKeptVersions: () => { ctx.integrationInstall?.updates?.forgetAllKept() },
       endOnTheFlyHosts: async () => { await ctx.onTheFly?.endAll() },
@@ -393,13 +409,10 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     report: reportDomainFor(services, ctx),
     about: aboutDomain()
   })
-  extensions.prefs.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['integrations']) })
-  extensions.commandKeys.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['integrations']) })
-  const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['integrations']) }
+  extensions.prefs.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['settings']) })
+  extensions.commandKeys.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['settings']) })
   integrations.onChange(integrationsChanged)
   integrations.grants.onChange(integrationsChanged)
-  // What the Web3 Score providers say of each integration: a report reads it, and an answer that changes a row redraws the page.
-  startIntegrationVerdicts(integrations, services.scoreProvider, integrationsChanged)
   services.hidIntegrationDevices.onChange(integrationsChanged)
   health?.onChange(integrationsChanged)
   watchWallet(services, ctx)
@@ -408,9 +421,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   services.scoreFilters.onChange(integrationsChanged)
   onVerifierChange(() => { services.internalPages.publish('web3.changed', verifierView(), ['settings']) })
   watchLoadOrder(integrations, () => { services.internalPages.publish('web3.loadOrder', loadOrderFacts(integrations.entries()), ['settings']) })
-  // Reaches 'integrations' too: the Extensions view reads and writes 'extensions.developerMode' through this same domain. And 'import',
-  // whose history box follows 'history.remember'.
-  services.settings.onChange((change) => { services.internalPages.publish('settings.changed', change, ['settings', 'import', 'integrations']) })
+  // Reaches 'import' too, whose history box follows 'history.remember'.
+  services.settings.onChange((change) => { services.internalPages.publish('settings.changed', change, ['settings', 'import']) })
   // An app's route switch is on its card in Apps: it follows the switch itself, and whether there is a proxy to turn it on for.
   routes.hub.onChange(() => { services.internalPages.publish('apps.changed', undefined, ['settings']); services.internalPages.publish('route.changed', undefined, ['settings']) })
   routes.onActiveTunnelChange(() => { services.internalPages.publish('route.changed', undefined, ['settings']) })

@@ -2,7 +2,7 @@
 // given. They are the browser's, so the router tells them whom a call serves (`partiesOf`), which no provider it does not
 // ship is told. An address call answers the caller's own address; a call that uses a key goes through `sign-flow.ts`.
 import { fail } from '../../broker/errors.js'
-import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
+import { ETHFS_PRINCIPAL, PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { StandardCode } from '../../contracts/index.js'
 import type { PlainValue, CryptoProvider, CryptoRefusal, PreparedOperation } from '../../wallet/crypto.js'
 import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
@@ -18,7 +18,12 @@ import { btcContextOf } from './btc-context.js'
 import { paymentsRefundIndexes } from './bitcoin-own-coins.js'
 import type { NetReads } from './net-reads.js'
 import { confirmAndCipher, confirmAndSign } from './sign-flow.js'
+import { memoized, signPlan } from './sign-plan.js'
 import type { SignFlowDeps } from './sign-flow.js'
+import { siteNonces } from './site-nonces.js'
+import type { SiteNonces } from './site-nonces.js'
+import { placeTransaction } from './site-transaction.js'
+import type { SiteTransactionDeps } from './site-transaction.js'
 import { mustBeWanted, openSession, partiesOfCall } from './wallet-session.js'
 import type { Session, SessionDeps } from './wallet-session.js'
 import type { InstalledCryptos } from './installed-cryptos.js'
@@ -28,6 +33,10 @@ export interface WalletProvidersDeps extends SessionDeps {
   readonly service: Pick<WalletService, 'siteAddress' | 'accountOf' | 'usableLists' | 'ownIndexes'>
   readonly reads: Pick<NetReads, 'eth' | 'transaction'>
   readonly flow: SignFlowDeps
+  /** Where a site's own transaction takes its nonce among the payments of its address; the door the payments provide when left out. */
+  readonly nonces?: SiteNonces
+  /** Where the wallet writes a line the report can show, with no address or amount in it; the console's warning when left out. */
+  readonly log?: (message: string) => void
   /** The Crypto the person installed in place of the build's (Ethereum and Nostr), when the registry's active Crypto of the code is one. Left out, the build's answers. */
   readonly cryptos?: Pick<InstalledCryptos, 'cryptoFor'>
 }
@@ -58,23 +67,51 @@ const unknownFunction = (): never => { throw fail('invalid', 'not a function of 
 
 const ETH_VERBS: Readonly<Record<string, string>> = { signMessage: 'sign a message', signTypedData: 'sign typed data', signTransaction: 'sign a transaction' }
 
+/** Where a site's transaction, or a member of a series, takes its place among the transactions of its address. */
+const placingOf = (deps: WalletProvidersDeps): SiteTransactionDeps =>
+  ({ nonces: deps.nonces ?? siteNonces, log: deps.log ?? ((message) => { console.warn(message) }), now: deps.flow.now })
+
 function ethProvider (deps: WalletProvidersDeps): CodeProvider {
   const code = 'ETH_0_1'
   return {
     ...PROVIDER_FIELDS(ETH_WALLET_PROVIDER_ID, 'Orivon Ethereum', code),
     async call (_code, fn, args, context) {
       mustBeWanted(context)
-      const net = deps.reads.eth(context, partiesOfCall(deps, context))
-      if (fn === 'chainId') return await net('chainId', [])
+      const parties = partiesOfCall(deps, context)
+      // A series is the EthFS node's alone, and a series and the address it signs from are all the EthFS node asks of the wallet.
+      if (parties.caller === ETHFS_PRINCIPAL ? fn !== 'signTransactions' && fn !== 'getAddresses' : fn === 'signTransactions') throw fail('denied', 'this call is not allowed')
+      const reads = deps.reads.eth(context, parties)
+      if (fn === 'chainId') return await reads('chainId', [])
+      // A series is prepared member by member over the same reads, so its members share the chain, the fees and the count the nonces start from.
+      const net = fn === 'signTransactions' ? memoized(reads) : reads
       const built = createEthCrypto({ net })
       const crypto = deps.cryptos?.cryptoFor(code, built, context) ?? built
-      const session = await openSession(deps, crypto, code, context)
-      if (fn === 'getAddresses') return [session.text]
       const verb = Object.hasOwn(ETH_VERBS, fn) ? ETH_VERBS[fn] : undefined
+      // The EthFS node asks for the address only to sign a series from it, so an Account that needs setup is told on the tab at that call, as it would be at the signing.
+      const use = verb === undefined && fn !== 'signTransactions' && parties.caller !== ETHFS_PRINCIPAL ? 'address' : 'key'
+      const session = await openSession(deps, crypto, code, context, use)
+      if (fn === 'getAddresses') return [session.text]
+      if (fn === 'signTransactions') {
+        const place = async (member: readonly unknown[]) => await placeTransaction(placingOf(deps), { session, context, net, args: member, sendsLater: true })
+        return await signPlan(deps.flow, { session, context, crypto, transactions: args[0] as readonly unknown[], place })
+      }
       if (verb === undefined) return unknownFunction()
-      const ready = await prepared(crypto, fn, args, session)
-      const signature = await confirmAndSign(deps.flow, { session, context, code, verb, request: ready.request, style: 'parts' })
-      return await finished(crypto, fn, args, ready.carry, signature)
+      const placed = fn === 'signTransaction'
+        ? await placeTransaction(placingOf(deps), { session, context, net, args })
+        : undefined
+      const asked = placed?.args ?? args
+      try {
+        const ready = await prepared(crypto, fn, asked, session)
+        const signature = await confirmAndSign(deps.flow, { session, context, code, verb, request: ready.request, style: 'parts', ...(placed === undefined || placed.rows.length === 0 ? {} : { rows: placed.rows }) })
+        const answer = await finished(crypto, fn, asked, ready.carry, signature)
+        // A page that left, or a deadline that landed, while the key was used never reads the answer, so nobody will send what was signed.
+        if (context.signal.aborted) placed?.unsigned()
+        else placed?.signed(answer instanceof Uint8Array ? answer : undefined)
+        return answer
+      } catch (error) {
+        placed?.unsigned()
+        throw error
+      }
     }
   }
 }
@@ -96,7 +133,8 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
       const parties = partiesOfCall(deps, context)
       const getTransaction = deps.reads.transaction(context, parties)
       // The funding transactions are read for this caller alone: the Crypto cannot tell callers apart, and the cap is per site.
-      const session = await openSession(deps, createBtcCrypto({ publicKey: async () => null, getTransaction }), code, context)
+      const verb = Object.hasOwn(BTC_VERBS, fn) ? BTC_VERBS[fn] : undefined
+      const session = await openSession(deps, createBtcCrypto({ publicKey: async () => null, getTransaction }), code, context, verb === undefined ? 'address' : 'key')
       if (fn === 'getAddresses') return [session.text]
       if (fn === 'getAddressLists') return [...await deps.service.usableLists(code)]
       if (fn === 'swapRefundKey') {
@@ -113,7 +151,6 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
         const built = await crypto.build(args as readonly PlainValue[], session.source)
         return built.ok ? built.result : refused(built.reason)
       }
-      const verb = Object.hasOwn(BTC_VERBS, fn) ? BTC_VERBS[fn] : undefined
       if (verb === undefined) return unknownFunction()
       const ready = await prepared(crypto, fn, args, session)
       const btc = await btcContextOf(session, fn === 'signSwapRefund' ? refundPayScript(ready.request.payload) ?? undefined : undefined, ready.request.ownIndexes)
@@ -124,6 +161,9 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
   }
 }
 
+/** The NOSTR_0_1 calls that use the key, as against the one that reads the public key. */
+const NOSTR_KEY_USES: ReadonlySet<string> = new Set(['signEvent', 'nip44Encrypt', 'nip44Decrypt'])
+
 function nostrProvider (deps: WalletProvidersDeps): CodeProvider {
   const code = 'NOSTR_0_1'
   const builtin = createNostrCrypto()
@@ -132,7 +172,7 @@ function nostrProvider (deps: WalletProvidersDeps): CodeProvider {
     async call (_code, fn, args, context) {
       mustBeWanted(context)
       const crypto = deps.cryptos?.cryptoFor(code, builtin, context) ?? builtin
-      const session = await openSession(deps, crypto, code, context)
+      const session = await openSession(deps, crypto, code, context, NOSTR_KEY_USES.has(fn) ? 'key' : 'address')
       if (fn === 'getPublicKey') return nostrKeyAnswer(session.publicKey) ?? refused('failed')
       if (fn === 'signEvent') {
         const ready = await prepared(crypto, fn, args, session)

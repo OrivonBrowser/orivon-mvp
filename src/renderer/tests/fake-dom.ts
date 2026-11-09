@@ -13,7 +13,8 @@ export class FakeNode {
   style = {
     props: new Map<string, string>(),
     setProperty: (name: string, value: string): void => { this.style.props.set(name, value) },
-    getPropertyValue: (name: string): string => this.style.props.get(name) ?? ''
+    getPropertyValue: (name: string): string => this.style.props.get(name) ?? '',
+    removeProperty: (name: string): void => { this.style.props.delete(name) }
   }
 
   classList = {
@@ -35,6 +36,7 @@ export class FakeNode {
 
   constructor (readonly tag: string) {}
 
+  get tagName (): string { return this.tag.toUpperCase() }
   get className (): string { return [...this.classes].join(' ') }
   set className (value: string) { this.classes = new Set(value.split(' ').filter((name) => name !== '')) }
   get title (): string { return this.attrs.get('title') ?? '' }
@@ -59,6 +61,10 @@ export class FakeNode {
 
   addEventListener (type: string, listener: (event: Record<string, unknown>) => void): void {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener])
+  }
+
+  removeEventListener (type: string, listener: (event: Record<string, unknown>) => void): void {
+    this.listeners.set(type, (this.listeners.get(type) ?? []).filter((each) => each !== listener))
   }
 
   /** Runs the listeners of `type` the way the browser would for an event aimed at this element. */

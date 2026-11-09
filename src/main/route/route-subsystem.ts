@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { app, net, session, webContents } from 'electron'
 import type { Session, WebRequestFilter } from 'electron'
 import { beforeAppSessionServes } from '../../loader/electron/app-partitions.js'
-import { setReachRoute } from '../../loader/electron/reach-route.js'
+import { setReachHold, setReachRoute } from '../../loader/electron/reach-route.js'
 import { embedPartitionFor } from '../embed/embed-guard.js'
 import { publishRoutes } from '../registry.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
@@ -26,6 +26,7 @@ import { prepareProfileSession, wakeProfileSession } from '../extensions/extensi
 import { servedOrigin } from './served-origin.js'
 import { ensureSiteSession, mustLeaveSession, setSiteRoutes, setMadeSiteSessions, setSiteSessionEnsurer, siteProfileOf } from './site-routes.js'
 import { onionRefused } from './onion-guard.js'
+import { createPendingGuard, pendingNamespaceOfHost, pendingRefusals } from './pending-namespace-guard.js'
 import { loadRefusals } from './load-refusals.js'
 import { trackProxySet } from './proxy-answers.js'
 import { createDirectFetch } from './direct-fetch.js'
@@ -122,6 +123,9 @@ export const routeSubsystem: Subsystem = {
     // Every session guards its own main frame: a website that belongs in another session, or a routed one in a session that is not tunnelled, is never loaded there.
     let isTemporary: (target: object) => boolean = () => false
     const guarded = new WeakSet<Session>()
+    // A name under a namespace a resolver claims that Chromium was not told to send to the verifier is cancelled in every session, before any lookup, until the next start.
+    const pendingNames = createPendingGuard<Session>(BUILTIN_ADDRESSES, webRequestOwnerFor, pendingRefusals)
+    pendingNames.follow()
     const guardLoads = (target: Session): void => {
       if (guarded.has(target)) return
       guarded.add(target)
@@ -133,8 +137,10 @@ export const routeSubsystem: Subsystem = {
         if (details.resourceType === 'mainFrame') loadRefusals.note(details.webContentsId, details.url, 'onion')
         return { cancel: true }
       })
+      pendingNames.attach(target)
     }
-    adopt = (made) => { routes.controller.adopt(made); guardLoads(made) }
+    // The guards first: a session the controller fails to take over still holds a pending name and an onion address.
+    adopt = (made) => { guardLoads(made); routes.controller.adopt(made) }
     for (const earlier of created.splice(0)) adopt(earlier as Session)
     // The default session is the shared identity's, and is stopped before anything else is done while the whole browser is on the tunnel.
     adopt(session.defaultSession)
@@ -257,6 +263,8 @@ export const routeSubsystem: Subsystem = {
     setSiteSessionEnsurer(siteSessions.ensure)
     setMadeSiteSessions(siteSessions.made)
     setReachRoute(routes.hub.routeFor)
+    // Node's lookup in main knows nothing of Chromium's resolver rules: a reach to a pending name would go to DNS or a tunnel's exit.
+    setReachHold((host) => pendingNamespaceOfHost(host, BUILTIN_ADDRESSES) !== undefined)
     setRouteChallengeSource(routes.controller.challengeCredentials)
     beforeAppSessionServes(async (appSession, origin) => { await routes.controller.appSessionRegistered(origin, appSession) })
     const temporary = createTemporaryRoutes({

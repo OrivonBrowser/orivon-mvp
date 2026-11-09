@@ -5,7 +5,7 @@ import { VAULT_ACCOUNT_WORDS, VAULT_ENTRY_ID } from '../../../../main/integratio
 import { MNEMONIC_ACCOUNT_ID, MNEMONIC_ACCOUNT_NAME, MNEMONIC_ACCOUNT_WORDS } from '../../../../main/wallet/builtins.js'
 import { VAULT_ACCOUNT_ID } from '../../../../main/passwords/vault-account.js'
 import { OFFICIAL_MODULES } from '../../../../standards/official/index.js'
-import { SIDEBAR, TYPES, TYPE_VIEWS, infoFor } from '../registry.js'
+import { INDEX, TYPES, TYPE_VIEWS, infoFor } from '../registry.js'
 import { placeFor } from '../router.js'
 import type { IntegrationType } from '../types.js'
 import { BUILT_IN_ACCOUNT, accountUnavailable, cryptoEnd, rowWords, setupWords, walletPlace } from '../wallet-words.js'
@@ -70,12 +70,12 @@ describe('the end of a Crypto row', () => {
 
 describe('the three types in the page', () => {
   it('lists each in the sidebar, answers its address, and draws it with a view of its own', () => {
-    const labels = SIDEBAR.flatMap((item) => item === 'separator' ? [] : [item.label])
+    const labels = INDEX.flatMap((item) => item === 'separator' ? [] : [item.label])
     expect(labels).toEqual(['Network nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'Payments', 'Standards', 'Accounts', 'Crypto', 'Address lists', 'Extensions', 'Libraries', 'Health'])
     for (const type of ['account', 'crypto', 'address-list'] as const) {
       expect(infoFor(type)?.type).toBe(type)
       expect(TYPE_VIEWS[type]).toBeDefined()
-      expect(placeFor(`/type/${type}`).place).toEqual({ view: 'type', type })
+      expect(placeFor(`/integrations/type/${type}`).place).toEqual({ view: 'type', type })
     }
     expect(TYPES[0]?.type).toBe('network-node')
   })

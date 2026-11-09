@@ -12,12 +12,15 @@ the Bitcoin node (`mempool.space (Bitcoin)`, `BTC_NET_0_1`, Connection L1) over 
 make after the request may have reached Boltz is a `timeout`, never `unavailable`, so the router does not try another provider and make the swap twice.
 [`price-node.ts`](price-node.ts) is `Chainlink prices` (`ETH_PRICE_0_1` and `BTC_PRICE_0_1`): the dollars of a Chainlink feed, read through the
 person's Ethereum node.
+[`ethfs-node.ts`](ethfs-node.ts) is `EthFS` (`ETHFS_0_1`): files read from the FileStore and stored as one series of transactions, over the
+person's Ethereum node and the wallet, and [`ethfs-uploads.ts`](ethfs-uploads.ts) is the record of the series it is confirming and sending, and the hold an account has on its next nonces while one runs.
 [`serve-check.ts`](serve-check.ts) is the check on whom a call serves. [`node-fetch.ts`](node-fetch.ts) is how a node reaches the
 network, and [`main-nodes.ts`](main-nodes.ts) gives it Electron's sessions and the tunnel's route.
 
 **Tied to Electron.** Only `main-nodes.ts`. The rest runs under plain vitest, over the fetch it is given.
 
-**What it depends on.** [`../standards/`](../standards/) (the provider type, the environment of a built-in provider and the router's `callInternal`),
+**What it depends on.** [`../standards/`](../standards/) (the provider type, the environment of a built-in provider, the router's `callInternal` and its mark of a `limit` that is a wait for the account),
+[`../wallet/site-nonces.ts`](../wallet/site-nonces.ts) (the door a series tells how each send ended, and how a failed send is read),
 [`../../wallet/eth/chainlink.ts`](../../wallet/eth/chainlink.ts) (the feeds, and what makes an answer a price),
 [`../route/`](../route/) (`own-requests.ts`, the tunnel's route for a node), [`../verifier/node-route.ts`](../verifier/node-route.ts)
 (the setting that sends the nodes through the tunnel), [`../../protocols/`](../../protocols/), [`../../payments/clients/`](../../payments/clients/)
@@ -62,6 +65,15 @@ operators the call is `unavailable`. A read of the vaults on which the operators
 kind (`node-conditions.ts`: 'the operators differed on the vault'), which an answer to a quote or a status does not clear and an agreed read does; three
 inside ten minutes make the row failing. That Liquify's gateway answers without a key and is run by a party independent of Nine Realms is *provisional*:
 a practice test against the real operators settles it.
+
+**EthFS opens no connection and holds no key.** Every read is a call of `ETH_NET_0_1` and every signature a call of `ETH_0_1`, made through
+the router as `internal:ethfs` for the site served, so the person's order of Ethereum nodes, a site's tunnel and the verified read path
+apply to it without a line of its own; the router's reduction of a provider's error to a fixed wording means the plain reason of a refusal
+or a failed step goes to the log (`ethfs: ...`), which `orivon://report` reads. The upload call answers once the series is planned: the record it
+makes asks the person for the whole series, the only question, with a call of its own, so the planning is not taken from the time a sheet has,
+and then runs the sending in the background, a transaction after the one before was mined, so one call never waits past the router's 60 seconds.
+A series takes the account's next nonces, so one account has one record awaiting its confirmation or sending at a time, whichever site asks. The
+record of an upload is in memory, answered to the site that started it alone.
 
 **Health.** A node is failing after three failed calls inside ten minutes (no explorer could answer), and works again on its next
 answer (`node-conditions.ts`). The THORChain node's strikes for operators that differ on the vaults are the exception: they are kept apart from the failed calls, and

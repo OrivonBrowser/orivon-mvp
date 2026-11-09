@@ -1,135 +1,215 @@
-// The Integrations page: a sidebar of types and the view the address names (router.ts). Every address is a place in the
-// page (`orivon://integrations/type/network-node`), so the address bar says where the person is and a link goes
-// straight to it. The registry is fetched once and drawn into the sidebar and the view together; a change main
-// announces fetches it again, except while a row is being dragged, when the redraw waits for the drop.
+// The Integrations UI, drawn into the body of Settings' Integrations section: a heading with 'Add from a site...', and the view
+// the address names (router.ts): the index of the section's places, or one of them with a link back to the index above it.
+// Every address is a place in Settings (`orivon://settings/integrations/type/network-node`), so the address bar says where the
+// person is and a link goes straight to it. The registry is fetched once and drawn into the view, and tells Settings whether its
+// line for the section carries the amber dot; a change main announces fetches it again, except while a row is being dragged, when
+// the redraw waits for the drop.
 import { h, replaceChildren } from '../shared/dom.js'
+import { chevronLeftIcon } from '../shared/icons.js'
 import { redrawKeepingFocus } from '../shared/keep-focus.js'
-import { infoFor, PAGE_VIEWS, SIDEBAR, viewFor } from './registry.js'
+import { rowFor } from './index-model.js'
+import { needsAttention } from './model.js'
+import { infoFor, INDEX, PAGE_VIEWS, viewFor } from './registry.js'
 import { RedrawGate } from './redraw-gate.js'
 import { pathFor, placeFor } from './router.js'
 import type { Place } from './router.js'
+import { addressOfRest, restOfAddress, SECTION_PATH } from './section-path.js'
 import { PageState } from './state.js'
-import type { PageContext, TypeInfo } from './types.js'
+import type { Host, PageContext, TypeInfo } from './types.js'
 import { addFromSite } from './views/add-from-site.js'
-import { sidebar } from './views/sidebar.js'
-import { onArmChange } from './views/two-press.js'
+import { indexKey } from './views/index-view.js'
+import { disarm, onArmChange } from './views/two-press.js'
 
-const SUBTITLE = 'What your browser uses for each job. Sites ask for these; you choose who answers.'
+export const SUBTITLE = 'What your browser uses for each job. Sites ask for these; you choose who answers.'
+/** The key under which a redraw gives the keyboard back to the link above a section's title. */
+const BACK_KEY = 'index-back'
 const PRIVATE_WORDS = 'Integrations are added, removed and allowed in a normal window.'
 
-const app = document.getElementById('app') as HTMLElement
-const state = new PageState()
-const gate = new RedrawGate()
-const adding = addFromSite()
+/** Draws the UI into `root` and returns what undoes it. */
+export function mountIntegrations (root: HTMLElement, host: Host): () => void {
+  const state = new PageState()
+  const gate = new RedrawGate()
+  const adding = addFromSite()
+  const notice = h('div', { className: 'banner error', role: 'alert', hidden: true })
+  const banner = h('div', { className: 'banner info', role: 'status', textContent: PRIVATE_WORDS, hidden: true })
+  /** Over every view but Health, which says the same in its first card: the words are main's, with the file and the way out. */
+  const blocked = h('div', { className: 'banner error blocked', role: 'alert', hidden: true })
+  /** Over every view but the index: the way back to it. */
+  const crumb = h('nav', { className: 'crumb', hidden: true })
+  crumb.setAttribute('aria-label', 'Back')
+  const content = h('div', { className: 'view' })
+  const live = h('p', { className: 'visually-hidden', role: 'status' })
+  live.setAttribute('aria-live', 'polite')
 
-const sideSlot = h('div', { className: 'side-slot' })
-const notice = h('div', { className: 'banner error', role: 'alert', hidden: true })
-const banner = h('div', { className: 'banner info', role: 'status', textContent: PRIVATE_WORDS, hidden: true })
-const content = h('div', { className: 'view' })
-const live = h('p', { className: 'visually-hidden', role: 'status' })
-live.setAttribute('aria-live', 'polite')
+  const placeNow = (): Place => placeFor(...addressParts()).place
+  let place: Place = placeNow()
+  let ended = false
+  /** What the content shows now, so the view that is left hears of it. */
+  let shown: { readonly leave?: () => void, readonly id: string } | null = null
+  /** Whether the next draw makes every row again. Only a draw for a change main announced keeps the rows whose words did not change. */
+  let rebuildRows = true
 
-let place: Place = placeFor(location.pathname, location.search).place
-/** What the content shows now, so the view that is left hears of it. */
-let shown: { readonly leave?: () => void, readonly id: string } | null = null
+  function addressParts (): [string, string] {
+    const url = new URL(addressOfRest(host.rest()), 'orivon://settings')
+    return [url.pathname, url.search]
+  }
 
-/** The place to draw: the first type for an address that names none, or a type this page hides. */
-function drawnPlace (): Place {
-  if (place.view !== 'type') return place
-  const info = infoFor(place.type)
-  return { view: 'type', type: (info ?? (infoFor(null) as TypeInfo)).type, ...(place.extension === undefined ? {} : { extension: place.extension }) }
-}
+  /** The place to draw: the index for an address that names a type this UI hides. */
+  function drawnPlace (): Place {
+    return place.view === 'type' && infoFor(place.type) === undefined ? { view: 'index' } : place
+  }
 
-function context (): PageContext {
-  return {
-    snapshot: state.snapshot,
-    isPrivate: state.isPrivate,
-    canAddFromSite: state.canAddFromSite,
-    canFindOne: state.canFindOne,
-    canFindSource: state.canFindSource,
-    canReportProblem: state.canReportProblem,
-    request: async <T>(type: string, body?: object) => await state.request<T>(type, body),
-    navigate,
-    openPage: (page, path) => { void state.openPage(page, path) },
-    refresh: () => { void reload() },
-    repaint: () => { gate.request(() => { redrawKeepingFocus(app, draw) }) },
-    holdRedraws: () => gate.hold(),
-    announce: (words) => { live.textContent = words },
-    say: (words) => {
-      notice.hidden = words === null
-      notice.textContent = words ?? ''
+  function backLink (): HTMLElement {
+    const link = h('a', {
+      className: 'link-btn back-link',
+      href: SECTION_PATH,
+      onclick: (event: MouseEvent) => { event.preventDefault(); navigate(SECTION_PATH) }
+    }, chevronLeftIcon(), 'Integrations')
+    link.setAttribute('aria-label', 'Back to Integrations')
+    link.dataset['focus'] = BACK_KEY
+    return link
+  }
+
+  /**
+   * The keyboard stays with the person across a move between the index and a section: a row they opened is gone, so it goes to
+   * the link back, and the link they used is gone, so it goes to the row of the section they left (for an integration's own page,
+   * the row of its type). A move that did not take the keyboard from this page leaves it where it is.
+   */
+  function settleFocus (before: Place, hadFocus: boolean): void {
+    if (!hadFocus || root.contains(document.activeElement)) return
+    const now = drawnPlace()
+    if (before.view === 'index' && now.view !== 'index') root.querySelector<HTMLElement>(`[data-focus="${BACK_KEY}"]`)?.focus()
+    else if (before.view !== 'index' && now.view === 'index') {
+      const id = rowFor(INDEX, before, state.snapshot.rows)
+      if (id !== null) root.querySelector<HTMLElement>(`[data-focus="${CSS.escape(indexKey(id))}"]`)?.focus()
     }
   }
-}
 
-function draw (): void {
-  const ctx = context()
-  const current = drawnPlace()
-  replaceChildren(sideSlot, sidebar(SIDEBAR, current, ctx))
-  banner.hidden = !state.isPrivate
-  adding.update(ctx)
-  const id = pathFor(current)
-  if (shown !== null && shown.id !== id) shown.leave?.()
-  if (current.view === 'type') {
-    const info = infoFor(current.type) as TypeInfo
-    const view = viewFor(info.type)
-    shown = { id, ...(view.leave === undefined ? {} : { leave: view.leave }) }
-    view.render(content, info, ctx, current)
-  } else {
-    const view = PAGE_VIEWS[current.view]
-    shown = { id, ...(view.leave === undefined ? {} : { leave: view.leave }) }
-    view.render(content, current, ctx)
+  function context (keepRows: boolean): PageContext {
+    return {
+      snapshot: state.snapshot,
+      isPrivate: state.isPrivate,
+      canAddFromSite: state.canAddFromSite,
+      canFindOne: state.canFindOne,
+      canFindSource: state.canFindSource,
+      canReportProblem: state.canReportProblem,
+      request: async <T>(type: string, body?: object) => await state.request<T>(type, body),
+      navigate,
+      address: () => addressOfRest(host.rest()),
+      openPage: (page, path) => { void state.openPage(page, path) },
+      showSection: (section, rest) => { host.showSection(section, rest) },
+      refresh: () => { rebuildRows = true; void reload() },
+      repaint: () => { rebuildRows = true; gate.request(() => { redrawKeepingFocus(root, draw) }) },
+      holdRedraws: () => gate.hold(),
+      keepRows,
+      announce: (words) => { live.textContent = words },
+      say: (words) => {
+        notice.hidden = words === null
+        notice.textContent = words ?? ''
+      }
+    }
   }
-}
 
-let reloading = false
-let again = false
-
-/** Reads the registry again and draws it. Changes that arrive meanwhile are folded into one more read. */
-async function reload (): Promise<void> {
-  if (reloading) { again = true; return }
-  reloading = true
-  try {
-    do {
-      again = false
-      await state.fetch()
-      gate.request(() => { redrawKeepingFocus(app, draw) })
-    } while (again)
-  } finally {
-    reloading = false
+  function draw (): void {
+    if (ended) return
+    const current = drawnPlace()
+    const id = pathFor(current)
+    // A place drawn from scratch lists the copies that serve it as they serve now: one switched off in the last view is gone from it.
+    if (shown !== null && shown.id !== id) state.forgetServed()
+    const ctx = context(!rebuildRows)
+    rebuildRows = false
+    host.attention(needsAttention(state.snapshot))
+    replaceChildren(crumb, current.view === 'index' ? null : backLink())
+    crumb.hidden = current.view === 'index'
+    banner.hidden = !state.isPrivate
+    blocked.hidden = state.snapshot.blocked === undefined || current.view === 'health'
+    blocked.textContent = state.snapshot.blocked ?? ''
+    adding.update(ctx)
+    if (shown !== null && shown.id !== id) shown.leave?.()
+    if (current.view === 'type') {
+      const info = infoFor(current.type) as TypeInfo
+      const view = viewFor(info.type)
+      shown = { id, ...(view.leave === undefined ? {} : { leave: view.leave }) }
+      view.render(content, info, ctx, current)
+    } else {
+      const view = PAGE_VIEWS[current.view]
+      shown = { id, ...(view.leave === undefined ? {} : { leave: view.leave }) }
+      view.render(content, current, ctx)
+    }
   }
-}
 
-function navigate (path: string): void {
-  const url = new URL(path, location.href)
-  history.pushState(null, '', `${url.pathname}${url.search}${url.hash}`)
-  place = placeFor(url.pathname, url.search).place
-  notice.hidden = true
-  draw()
-  window.scrollTo(0, 0)
-}
+  let reloading = false
+  let again = false
 
-async function start (): Promise<void> {
-  replaceChildren(app,
-    h('main', { className: 'page' },
-      h('header', { className: 'head' },
-        h('div', { className: 'head-title' }, h('h1', { textContent: 'Integrations' }), h('p', { className: 'subtitle', textContent: SUBTITLE })),
-        adding.element),
-      h('div', { className: 'layout' },
-        sideSlot,
-        h('div', { className: 'pane' }, notice, banner, content)),
-      live))
-  await state.load()
-  const resolved = placeFor(location.pathname, location.search)
-  place = resolved.place
-  if (resolved.canonical !== null) history.replaceState(null, '', resolved.canonical)
-  onArmChange(() => { gate.request(() => { redrawKeepingFocus(app, draw) }) })
-  draw()
-  window.addEventListener('popstate', () => {
-    place = placeFor(location.pathname, location.search).place
+  /** Reads the registry again and draws it. Changes that arrive meanwhile are folded into one more read. */
+  async function reload (): Promise<void> {
+    if (reloading) { again = true; return }
+    reloading = true
+    try {
+      do {
+        again = false
+        await state.fetch()
+        gate.request(() => { redrawKeepingFocus(root, draw) })
+      } while (again && !ended)
+    } finally {
+      reloading = false
+    }
+  }
+
+  function navigate (path: string): void {
+    const rest = restOfAddress(path)
+    if (rest === null) return
+    const before = drawnPlace()
+    const hadFocus = root.contains(document.activeElement)
+    host.go(rest)
+    place = placeNow()
+    notice.hidden = true
+    rebuildRows = true
     draw()
-  })
-  state.onChange(() => { void reload() })
-}
+    host.scrollToTop()
+    settleFocus(before, hadFocus)
+  }
 
-void start()
+  async function start (): Promise<void> {
+    await state.load()
+    if (ended) { state.dispose(); return }
+    const resolved = placeFor(...addressParts())
+    place = resolved.place
+    if (resolved.canonical !== null) host.replace(restOfAddress(resolved.canonical) ?? '')
+    onArmChange(() => { rebuildRows = true; gate.request(() => { redrawKeepingFocus(root, draw) }) })
+    draw()
+    state.onChange(() => { void reload() })
+  }
+
+  // Back and forward, and a link elsewhere in Settings, move the address without the UI doing it.
+  const stopHearing = host.onRest(() => {
+    const before = drawnPlace()
+    const hadFocus = root.contains(document.activeElement)
+    place = placeNow()
+    notice.hidden = true
+    rebuildRows = true
+    draw()
+    settleFocus(before, hadFocus)
+  })
+
+  root.classList.add('integrations-body')
+  replaceChildren(root,
+    h('header', { className: 'integrations-head' },
+      h('div', { className: 'integrations-head-text' }, h('h2', { textContent: 'Integrations' }), h('p', { className: 'intro', textContent: SUBTITLE })),
+      adding.element),
+    h('div', { className: 'pane' }, crumb, notice, blocked, banner, content),
+    live)
+  void start()
+
+  return () => {
+    ended = true
+    stopHearing()
+    onArmChange(() => {})
+    disarm()
+    shown?.leave?.()
+    shown = null
+    state.dispose()
+    replaceChildren(root)
+    root.classList.remove('integrations-body')
+  }
+}

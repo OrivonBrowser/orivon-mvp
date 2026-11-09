@@ -1,6 +1,5 @@
-// A name resolver that is a page: it answers NAMES_0_1 for the names under .fixturens from a static table that records.js sets
-// (name -> { ownerDefault, records }). A name not in the table answers no owner default and no records, as a name that does not exist does.
-const NAMESPACE = '.fixturens'
+// A name resolver that is a page: it answers NAMES_0_1 for the names of a static table that records.js sets (name -> { ownerDefault, records }),
+// whatever namespaces the declaration claims. A name not in the table answers no owner default and no records, as a name that does not exist does.
 const NAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/
 
 const table = window.fixtureRecords ?? {}
@@ -15,7 +14,6 @@ window.orivonIntegration.provide('NAMES_0_1', {
     if (typeof name !== 'string' || name.length > 253 || !NAME.test(name.toLowerCase())) throw refuse('invalid', 'not a name')
     const lowered = name.toLowerCase()
     asked.push(lowered)
-    if (!lowered.endsWith(NAMESPACE)) throw refuse('invalid', `only ${NAMESPACE} names are answered`)
     const found = table[lowered]
     return {
       ownerDefault: found?.ownerDefault ?? null,

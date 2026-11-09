@@ -9,6 +9,7 @@ import { createDirectTransferExecutor } from '../direct-transfer.js'
 import { confirmedLeg } from '../executor.js'
 import type { ConfirmedLeg, LegExecutor, LegState } from '../executor.js'
 import { createNonceLedger } from '../nonce-ledger.js'
+import { PortError } from '../ports.js'
 import type { NonceLedger } from '../nonce-ledger.js'
 import { ask, ETH_ADDRESS, NOW, PAYEE, rig } from './rig.js'
 import { channelRig } from './channel-rig.js'
@@ -48,7 +49,7 @@ async function direct (): Promise<Case> {
   const plain = rig()
   const clock = { now: NOW }
   const nonces = heldLedger(() => clock.now)
-  const executor = createDirectTransferExecutor({ now: () => clock.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
+  const executor = createDirectTransferExecutor({ now: () => clock.now, monotonic: () => clock.now, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
   const leg = await plain.confirm(ask(ETH, 10n ** 17n), PAYEE)
   return { nonces, start: async (signal, waiting) => await executor.start(told(leg, waiting), signal), signs: () => plain.eth.world.signs, lapse: () => {}, drain: () => { plain.eth.world.coin = 0n } }
 }
@@ -167,7 +168,9 @@ describe('the signatures of one swap, or of one leg of an installed facilitator'
     }
     const leg = await r.confirm({ from: ethereumAsset('mainnet', 'DAI'), to: ethereumAsset('mainnet', 'USDC'), amount: 1_500_000_000n }, PAYEE)
     r.eth.world.token = leg.leg.input
-    await r.executor({ nonces }).start(leg, r.signal)
+    // The swap holds its address once signed, and the payment that asked meanwhile waits for that hold too: the chain shows the swap in a block.
+    const state = await r.executor({ nonces }).start(leg, r.signal)
+    nonces.unhold(KEY, state.nonce as number)
     await nonces.exclusive(KEY, async () => undefined)
     expect(events.filter((event) => event === 'sign').length).toBeGreaterThan(1)
     expect(events[events.length - 1]).toBe('other')
@@ -188,7 +191,8 @@ describe('the signatures of one swap, or of one leg of an installed facilitator'
       }
       return await base(transaction, payer, signal)
     }
-    await r.executor({ nonces }).start(await r.confirm(PAYEE), r.signal)
+    const state = await r.executor({ nonces }).start(await r.confirm(PAYEE), r.signal)
+    nonces.unhold(KEY, state.nonce as number)
     await nonces.exclusive(KEY, async () => undefined)
     expect(events.filter((event) => event === 'sign').length).toBeGreaterThan(1)
     expect(events[events.length - 1]).toBe('other')
@@ -200,13 +204,15 @@ describe('a leg the runner ends without a step of its own', () => {
     readonly nonces: NonceLedger
     readonly executor: LegExecutor
     readonly state: LegState
+    /** The rig of a direct transfer, whose node a test can make time out. */
+    readonly plain?: ReturnType<typeof rig>
   }
 
   async function signedDirect (): Promise<Signed> {
     const plain = rig()
     const nonces = createNonceLedger(() => NOW)
-    const executor = createDirectTransferExecutor({ now: () => NOW, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
-    return { nonces, executor, state: await executor.start(await plain.confirm(ask(ETH, 10n ** 17n), PAYEE), plain.signal) }
+    const executor = createDirectTransferExecutor({ now: () => NOW, monotonic: () => NOW, testNetworks: () => false, receiptsProvable: () => true, portsFor: () => ({ eth: plain.eth.port, btc: plain.btc.port, sign: { ...plain.eth.sign, ...plain.btc.sign } }), nonces })
+    return { nonces, executor, plain, state: await executor.start(await plain.confirm(ask(ETH, 10n ** 17n), PAYEE), plain.signal) }
   }
 
   async function signedSwap (): Promise<Signed> {
@@ -233,6 +239,8 @@ describe('a leg the runner ends without a step of its own', () => {
   it.each(signed)('gives the nonce of %s back when nothing of it reached the network, and only that one', async (_name, make) => {
     const { nonces, executor, state } = await make()
     const nonce = state.nonce as number
+    // The leg holds its address: the chain shows it in a block for the floor to be read, and the nonce stays taken.
+    nonces.unhold(KEY, nonce)
     expect(await floorOf(nonces)).toBe(nonce + 1)
     executor.release?.(state)
     // The nonces of the sequence's earlier transactions, sent and mined, stay taken: the next payment signs at this one, behind no gap.
@@ -245,6 +253,7 @@ describe('a leg the runner ends without a step of its own', () => {
     nonces.take(test, 9)
     executor.release?.({ ...state, chainId: 11155111, nonce: 9 })
     expect(await nonces.exclusive(test, async (floor) => floor)).toBe(9)
+    nonces.unhold(KEY, state.nonce as number)
     expect(await floorOf(nonces)).toBe((state.nonce as number) + 1)
   })
 
@@ -254,5 +263,21 @@ describe('a leg the runner ends without a step of its own', () => {
     executor.release?.({ ...state, broadcastAt: NOW })
     executor.release?.({ ...state, phase: 'broadcast' })
     expect(await floorOf(nonces)).toBe(nonce + 1)
+  })
+
+  it.each(signed)('keeps the nonce of %s signed before this executor began, for a launch that was cut off may have sent it with its stamp lost', async (_name, make) => {
+    const { nonces, executor, state } = await make()
+    executor.release?.({ ...state, signedAt: NOW - 1 })
+    expect(await floorOf(nonces)).toBe((state.nonce as number) + 1)
+  })
+
+  it('keeps the nonce of a direct transfer a step of this launch tried to send, though the state it is let go with carries no stamp', async () => {
+    const { nonces, executor, state, plain } = await signedDirect()
+    const world = plain as ReturnType<typeof rig>
+    world.eth.world.sendError = new PortError('unknown')
+    expect((await executor.advance(state, world.signal)).broadcastAt).toBeDefined()
+    expect(state.broadcastAt).toBeUndefined()
+    executor.release?.(state)
+    expect(await floorOf(nonces)).toBe((state.nonce as number) + 1)
   })
 })

@@ -1,7 +1,8 @@
-// What the page holds of the registry, and what a view, an entry section and a sidebar item are. The row and group
+// What the UI holds of the registry, and what a view, an entry section and an index row are. The row and group
 // types are a copy of the ones main sends (`src/main/integrations/page-rows.ts`): a page imports types, never values,
 // from main, so a change to one is made in both.
 import type { IntegrationType } from '../../../contracts/integrations.js'
+import type { IntegrationMark } from '../../../trust/integration-mark.js'
 import type { Place } from './router.js'
 
 export type { IntegrationType }
@@ -19,6 +20,23 @@ export interface RowHealth {
   readonly since?: number
   /** Set on a row that needs setup because Orivon could not start it. */
   readonly startFailed?: true
+}
+
+/** Who a use is answered through: the browser-wide order, or the one integration named for the row alone. */
+export type UseVia =
+  | { readonly kind: 'browser' }
+  | { readonly kind: 'integration', readonly id: string, readonly name: string }
+
+/** One code a row uses, and whether anything answers it for the row. */
+export interface RowUse {
+  readonly code: string
+  readonly optional: boolean
+  readonly via: UseVia
+  readonly answered: boolean
+  /** Nothing answers it and the row does without now, because another family of its uses is answered whole. */
+  readonly spared?: true
+  /** The name of a row chosen for this one alone that the router passes over now, so the browser-wide order answers. */
+  readonly notAnswering?: string
 }
 
 export interface IntegrationRow {
@@ -42,10 +60,22 @@ export interface IntegrationRow {
   readonly note?: string
   /** The id of the bundled mark a built-in shows beside its name (`pages/shared/service-icon.ts`); never set on an installed row. */
   readonly icon?: string
+  /** The codes the row uses, each with who answers it for the row. Absent for a row that uses none. */
+  readonly uses?: readonly RowUse[]
+  /** The `data:` URL of the icon an installed integration names, vetted by main (`Snapshot.icons`, set on the row by `withIcons`); never set on a built-in. */
+  readonly iconUrl?: string
   /** A Web3 Score provider's block list: whether it is used, and what the browser holds of it. Absent in a build without the switch. */
   readonly blockList?: { readonly on: boolean, readonly note?: string }
   /** An installed Crypto or Address list whose tests at install all passed. */
   readonly verified?: true
+  /** What the Web3 Score providers say of the integration, as the mark its row wears (`src/trust/integration-mark.ts`); absent for a row that is no integration's code to judge. */
+  readonly mark?: IntegrationMark
+}
+
+/** A stored row of the page, by what addresses it. */
+export interface ServingRow {
+  readonly id: string
+  readonly key: string
 }
 
 export interface IntegrationGroup {
@@ -55,10 +85,12 @@ export interface IntegrationGroup {
   readonly keepsDefault: boolean
   readonly heading: string | null
   readonly empty: boolean
-  /** The row, listed under another key, that answers this one when it has no row of its own. */
-  readonly answeredBy?: string
+  /** The rows, stored under another key, that serve this one: the group lists each beside its own rows. */
+  readonly servedBy: readonly ServingRow[]
   readonly canGoBack: boolean
   readonly backWords: 'Back to built-in' | 'Ask each time'
+  /** The id of the row this group keeps first whatever the person does: it has no grip, and no row can be placed above it. Absent for a group that pins none. */
+  readonly pinnedFirst?: string
 }
 
 /** The place a record type no source gathers yet holds in the load order; none of a group's rows. */
@@ -69,12 +101,83 @@ export interface IntegrationGap {
   readonly order: number
 }
 
+/** A site that rows of installed.json or records of grants.json this version of Orivon cannot read are kept for: what they hold and the way out, in words main wrote. */
+export interface KeptSite {
+  readonly origin: string
+  readonly records: number
+  readonly words: string
+  /** What the second press of 'Set aside' says it does. */
+  readonly confirm: string
+}
+
+/** The records of grants.json and the rows of installed.json this version cannot read that name no site, which no site's card counts: what they hold and the way out, in words main wrote. */
+export interface KeptNoSite {
+  readonly records: number
+  readonly words: string
+  /** What the second press of 'Set aside' says it does. */
+  readonly confirm: string
+}
+
+/** A copy of grants.json or installed.json that an earlier set-aside kept, by its file name and when it was made (milliseconds since the epoch). */
+export interface SetAsideCopy {
+  readonly name: string
+  readonly at: number
+}
+
 export interface Snapshot {
   readonly rows: readonly IntegrationRow[]
   readonly groups: readonly IntegrationGroup[]
   readonly gaps: readonly IntegrationGap[]
+  /** The sites records this version cannot read are kept for; absent when none is. */
+  readonly kept?: readonly KeptSite[]
+  /** The records and rows that name no site; absent when there are none. */
+  readonly keptNoSite?: KeptNoSite
+  /** The copies of grants.json and installed.json that set-asides kept, the newest first; absent when there are none. */
+  readonly copies?: readonly SetAsideCopy[]
+  /** How many older copies `copies` leaves out. */
+  readonly copiesMore?: number
   /** Whether every Web3 Score provider that is on is asked; absent when this build has no switch for it. */
   readonly scoreMix?: boolean
+  /** The words that say a file of the registry is there and cannot be used, and the way out; absent while every file can be used. */
+  readonly blocked?: string
+  /** Each file of the registry that cannot be used, for the card that offers a new list; absent while every file can be used. */
+  readonly blockedFiles?: readonly BlockedFileInfo[]
+  /** The vetted icon of each installed integration that has one, as a `data:` URL by row id. */
+  readonly icons?: Readonly<Record<string, string>>
+  /** The files set aside in the profile folder, by this run or an earlier start; absent when there are none. */
+  readonly setAside?: readonly SetAsideInfo[]
+}
+
+/** A file that "Start with a new list" set aside, and the copy beside it. */
+export interface SetAsideInfo {
+  /** The file's own name (`installed.json`). */
+  readonly file: string
+  /** The name it was moved to, in the integrations folder. */
+  readonly name: string
+  /** The copy of the same bytes that stands beside it. */
+  readonly copy?: string
+  /** Whether this build can show the file in the system's file manager. */
+  readonly canShow: boolean
+}
+
+/** A file of the registry that this build cannot use, as main describes it. */
+export interface BlockedFileInfo {
+  /** The file's name (`installed.json`): the page names the file in a request, main knows where it is. */
+  readonly file: string
+  /** What the file holds. */
+  readonly what: string
+  /** Where the file is below the profile folder. */
+  readonly path: string
+  /** What the second press does and what it may forget. Absent when Orivon has no copy of the file to keep: `byHand` then says how to start a new list. */
+  readonly confirm?: string
+  /** How to start a new list by hand, when no copy of the file can be made: no button is offered. */
+  readonly byHand?: string
+  /** The name the file was moved to; the new list is used from the next start. */
+  readonly movedTo?: string
+  /** What the card says once the file was moved. */
+  readonly moved?: string
+  /** Whether this build can show the file in the system's file manager. */
+  readonly canShow: boolean
 }
 
 /** Why main did not do what was asked, as it answers. */
@@ -96,16 +199,25 @@ export interface PageContext {
   readonly canFindSource: boolean
   /** One request to the integrations domain in main, `type` first. */
   request: <T = Reply>(type: string, body?: object) => Promise<T>
-  /** A path of this page, such as `/type/network-node`. */
+  /** A path of this UI, such as `/integrations/type/network-node` (`pathFor`). */
   navigate: (path: string) => void
+  /** The address now: path, query and hash, as a link to it would read. */
+  address: () => string
   /** Takes the person to another of the browser's pages, through main. */
   openPage: (page: string, path: string) => void
+  /** Another section of the page that holds this UI shows `rest`, without loading the page again. */
+  showSection: (section: string, rest?: string) => void
   /** Fetches the registry again and draws; a view calls it once main has changed something. */
   refresh: () => void
   /** Draws again from what the page holds, for a change that is only the page's own (an armed button). */
   repaint: () => void
   /** Holds redraws that arrive from elsewhere while the person is dragging; returns the release. */
   holdRedraws: () => () => void
+  /**
+   * Whether this draw is for a change main announced: a row made from the same words as in the last draw keeps its element, so a
+   * gesture on it is not cut. Any other draw (a place, a command's answer, an armed button) makes every row again.
+   */
+  readonly keepRows: boolean
   /** Says something to a screen reader. */
   announce: (words: string) => void
   /** The words for the last thing main refused, shown above the list. */
@@ -114,7 +226,7 @@ export interface PageContext {
 
 export interface TypeInfo {
   readonly type: IntegrationType
-  /** In the sidebar and over the list. */
+  /** In the index and over the list. */
   readonly label: string
   /** The line under the label. */
   readonly blurb: string
@@ -124,8 +236,8 @@ export interface TypeInfo {
 export interface RowParts {
   /** The words ahead of "Built in" or the site on a row's second line, in place of the row's note. */
   readonly words?: (row: IntegrationRow) => string | undefined
-  /** What stands at the end of a row in place of its group's control; a row Orivon turned off keeps none. */
-  readonly control?: (row: IntegrationRow, group: IntegrationGroup, ctx: PageContext) => ReadonlyArray<HTMLElement | null>
+  /** What stands at the end of a row in place of its group's control; a row Orivon turned off keeps none. `place` is the row's focus key in this group, which differs from its home key for a row that serves the group. */
+  readonly control?: (row: IntegrationRow, group: IntegrationGroup, ctx: PageContext, place: string) => ReadonlyArray<HTMLElement | null>
   /** The width in pixels the control column keeps on every row when a type's controls are wider than a switch, so each row's status starts in one place. */
   readonly controlWidth?: number
   /** A block under the type's line; it takes the place of "Nothing here yet" when the type has no group. */
@@ -155,11 +267,39 @@ export interface EntrySection {
   render: (rows: readonly IntegrationRow[], ctx: PageContext, entry: EntryDetail) => HTMLElement | null
 }
 
-/** A line of the sidebar. */
-export interface SidebarItem {
+/** What the page that holds this UI gives it: the part of the address after the section's name, where to write it, and a way to light the dot of its line. Settings' `SectionNav` is one. */
+export interface Host {
+  readonly rest: () => string
+  readonly onRest: (listener: (rest: string) => void) => () => void
+  readonly go: (rest: string) => void
+  readonly replace: (rest: string) => void
+  readonly scrollToTop: () => void
+  readonly showSection: (section: string, rest?: string) => void
+  /** Whether something needs the person: the holding page draws its line for this UI with the amber dot. */
+  readonly attention: (needs: boolean) => void
+}
+
+/** One row of the index: where it leads, how many it holds and whether it needs the person. */
+export interface IndexLink {
+  readonly id: string
+  readonly label: string
+  /** What follows the section's name in the address it opens. */
+  readonly rest: string
+  readonly count: number | null
+  readonly attention: boolean
+  readonly icon: () => SVGSVGElement
+}
+
+/** The rows of the index between two hairlines, in the order the registry lists them. */
+export type IndexGroup = readonly IndexLink[]
+
+/** A line of the index. */
+export interface IndexItem {
   readonly id: string
   readonly label: string
   readonly place: Place
+  /** Draws the line's glyph, a new element at each call; the index sizes it. */
+  readonly icon: () => SVGSVGElement
   /** A number shown beside the label; null shows none. */
   count?: (snapshot: Snapshot) => number | null
   /** True draws the amber dot. */
@@ -182,6 +322,10 @@ export interface DetailUse {
   readonly browserDefault?: string
   readonly options: ReadonlyArray<{ readonly id: string, readonly name: string }>
   readonly changeable: boolean
+  /** The browser itself answers every group the integration was granted of the code. */
+  readonly byBrowser?: true
+  /** The name of a row chosen for this integration alone that the router passes over now. */
+  readonly notAnswering?: string
 }
 
 export interface DetailGrant {
@@ -211,8 +355,10 @@ export interface EntryDetail {
   readonly grants: readonly DetailGrant[]
   readonly uses: readonly DetailUse[]
   readonly usedBy: ReadonlyArray<{ readonly site: string, readonly grantedAt: number }>
-  readonly update: { readonly hash?: string, readonly installedAt: number }
+  readonly update: { readonly hash?: string, readonly installedAt: number, readonly heldBack?: string }
   readonly privateWindows: { readonly settable: boolean, readonly allowed: boolean, readonly words: string }
   readonly turnedOffByOrivon?: string
   readonly removable: boolean
+  /** Said above the Remove button: removing it leaves it unable to be added back for now. */
+  readonly removeWarning?: string
 }

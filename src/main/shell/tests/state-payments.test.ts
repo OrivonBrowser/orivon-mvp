@@ -9,7 +9,7 @@ const ctx = (isPrivate = false): WindowContext => ({ services: { isPrivate } }) 
 
 function provide (view: () => PaymentsView): { change: () => void } {
   const listeners = new Set<() => void>()
-  providePaymentsFeed({ view, askAgain: () => false, dismiss: () => false, stuckOf: () => undefined }, (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } })
+  providePaymentsFeed({ view, askAgain: () => false, dismiss: () => false, letGo: () => false, setAside: () => false, stuckOf: () => undefined }, (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } })
   return { change: () => { for (const listener of [...listeners]) listener() } }
 }
 

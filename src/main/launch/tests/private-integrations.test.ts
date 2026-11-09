@@ -16,9 +16,11 @@ import type { IntegrationsService } from '../../integrations/integrations-servic
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import type { RevocationList } from '../../../integrations/revocations.js'
 import { readCachedRevocations, revocationsInForce, writeCachedRevocations } from '../../integrations/revocation-store.js'
+import { claimedNamespacesOf, readInstalledNamespacesBeforeReady } from '../../integrations/registry-store.js'
+import { EMPTY_REVOCATIONS } from '../../../integrations/revocations.js'
 import { chooseHandler } from '../../integrations/link-scheme-rows.js'
 import { widgetRow } from '../../dashboard/tests/widget-fixtures.js'
-import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration } from '../../integrations/tests/support.js'
+import { builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, resolverDeclaration } from '../../integrations/tests/support.js'
 import { ACCOUNT_KEYS_FILE, createAccountKeyPins } from '../../wallet/account-key-pins.js'
 import { readPrivateSource } from '../../integrations/private-follow.js'
 import { copyPrivateIntegrations } from '../private-integrations.js'
@@ -125,8 +127,63 @@ describe('the integrations a private session starts with', () => {
     install(ledger, 'account', { allow: true, withCodes: false })
     const copied = copyPrivateIntegrations(from, into, { log, copyFile: (source, target) => { if (target.endsWith(ACCOUNT_KEYS_FILE)) throw new Error('EBUSY'); copyFileSync(source, target) } })
     expect(copied).toContain('https://site.example#ledger')
-    expect(existsSync(join(into, 'wallet', ACCOUNT_KEYS_FILE))).toBe(false)
     expect(messages.some((message) => message.includes('keys installed Accounts answered first could not be copied'))).toBe(true)
+  })
+
+  const ledger: AccountIntegration = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [{ algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]] }
+  const NAME = 'one\nsecp256k1-ecdsa\nm/44\'/60\'/0\'/0/0'
+  const K1 = Uint8Array.from({ length: 33 }, (_unused, at) => at + 1)
+  const K2 = Uint8Array.from({ length: 33 }, (_unused, at) => at + 90)
+
+  /** What a private window that reads the keys it was given does when the Account answers `key` for a path it holds none for. */
+  const privatePins = () => createAccountKeyPins({ dir: join(into, 'wallet'), writable: false, log })
+
+  it('hold the Account to no key in the private window when the profile\'s file cannot be copied, never to the first key it answers there', () => {
+    install(ledger, 'account', { allow: true, withCodes: false })
+    createAccountKeyPins({ dir: join(from, 'wallet'), log }).put(principalOf(ledger), NAME, K1)
+    const copied = copyPrivateIntegrations(from, into, { log, copyFile: (source, target) => { if (target.endsWith(ACCOUNT_KEYS_FILE)) throw new Error('EBUSY'); copyFileSync(source, target) } })
+    expect(copied).toEqual(['https://site.example#ledger'])
+    const pins = privatePins()
+    expect(pins.blocked()).toEqual({ cause: 'form' })
+    expect(pins.get(principalOf(ledger), NAME)).toBeUndefined()
+    expect(pins.put(principalOf(ledger), NAME, K2)).toBe(false)
+    expect(pins.heldBack(principalOf(ledger))).toMatch(/private window/)
+    expect(readFileSync(join(from, 'wallet', ACCOUNT_KEYS_FILE), 'utf8')).toContain(Buffer.from(K1).toString('hex'))
+  })
+
+  it('hold the Account to no key in the private window when the profile\'s file is a link or a folder, which is not copied', () => {
+    install(ledger, 'account', { allow: true, withCodes: false })
+    mkdirSync(join(from, 'wallet'), { recursive: true })
+    writeFileSync(join(root, 'elsewhere.json'), '{"version":1,"pins":{},"changed":[]}')
+    symlinkSync(join(root, 'elsewhere.json'), join(from, 'wallet', ACCOUNT_KEYS_FILE))
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#ledger'])
+    expect(privatePins().blocked()).toEqual({ cause: 'form' })
+    expect(privatePins().put(principalOf(ledger), NAME, K2)).toBe(false)
+    rmSync(join(from, 'wallet', ACCOUNT_KEYS_FILE))
+    rmSync(join(into, 'wallet'), { recursive: true, force: true })
+    mkdirSync(join(from, 'wallet', ACCOUNT_KEYS_FILE))
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#ledger'])
+    expect(privatePins().put(principalOf(ledger), NAME, K2)).toBe(false)
+  })
+
+  it('leave the private window to learn the first key an Account answers when the profile has no file of keys at all', () => {
+    install(ledger, 'account', { allow: true, withCodes: false })
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual(['https://site.example#ledger'])
+    expect(existsSync(join(into, 'wallet', ACCOUNT_KEYS_FILE))).toBe(false)
+    const pins = privatePins()
+    expect(pins.blocked()).toBeUndefined()
+    expect(pins.put(principalOf(ledger), NAME, K2)).toBe(true)
+    expect(pins.get(principalOf(ledger), NAME)).toEqual(K2)
+  })
+
+  it('carry the block on to the private window opened from a private window', () => {
+    install(ledger, 'account', { allow: true, withCodes: false })
+    mkdirSync(join(from, 'wallet', ACCOUNT_KEYS_FILE), { recursive: true })
+    copyPrivateIntegrations(from, into, { log })
+    const grandchild = join(root, 'grandchild')
+    mkdirSync(grandchild, { recursive: true })
+    expect(copyPrivateIntegrations(into, grandchild, { log })).toEqual(['https://site.example#ledger'])
+    expect(createAccountKeyPins({ dir: join(grandchild, 'wallet'), writable: false, log }).blocked()).toEqual({ cause: 'form' })
   })
 
   it('keep the hid grant row of an allowed Account in its private copy', () => {
@@ -554,5 +611,29 @@ describe('the dashboard a private session starts with', () => {
     profileWith(false, undefined)
     expect(copyPrivateIntegrations(from, into, { log })).toEqual([`${ORIGIN}#home`])
     expect(handBackOf(into)).toBeUndefined()
+  })
+})
+
+describe('the namespaces a private session routes at launch and claims while it runs', () => {
+  const claimedBy = (userData: string, privateSession: boolean): readonly string[] => {
+    const service = open(userData, privateSession)
+    return claimedNamespacesOf(service.entries(), service.revocationOf)
+  }
+
+  it('are the same, because the folder it starts from holds only the resolvers the person allowed in private windows', () => {
+    const service = open(from)
+    for (const [id, key] of [['allowed', '.allowedns'], ['kept-out', '.keptoutns'], ['off', '.offns']] as const) {
+      expect(service.install(installed(resolverDeclaration(id, [key]), key)).ok).toBe(true)
+      service.grants.put(grantFor(resolverDeclaration(id, [key])))
+    }
+    expect(service.setPrivateWindows(`${ORIGIN}#allowed`, true).ok).toBe(true)
+    expect(service.setPrivateWindows(`${ORIGIN}#off`, true).ok).toBe(true)
+    expect(service.change((entries) => ({ ok: true, entries: entries.map((entry) => entry.id === `${ORIGIN}#off` ? { ...entry, state: 'off' as const } : entry) })).ok).toBe(true)
+
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([`${ORIGIN}#allowed`])
+    expect(readInstalledNamespacesBeforeReady(into, EMPTY_REVOCATIONS)).toEqual(['.allowedns'])
+    expect(claimedBy(into, true)).toEqual(['.allowedns'])
+    expect([...readInstalledNamespacesBeforeReady(from, EMPTY_REVOCATIONS)].sort()).toEqual(['.allowedns', '.keptoutns', '.offns'])
+    expect([...claimedBy(from, false)].sort()).toEqual(['.allowedns', '.keptoutns', '.offns'])
   })
 })

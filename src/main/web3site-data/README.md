@@ -10,7 +10,12 @@ steps behind a list of refusals. `site-archive.ts` is the pure half of an export
 dependencies. `import-folder.ts` lists a folder to import and copies it, `files-swap.ts` replaces the files folder in two renames,
 `site-archive-reader.ts` opens and proves an export before anything changes, `import-questions.ts` words the questions, and
 `import-site.ts` runs one import (the choice, a folder or an export) from injected dependencies.
-`integration-steps.ts` builds the steps of a Delete that take the ticked integrations away and spare the rest, over injected dependencies,
+`integration-steps.ts` builds the steps of a Delete that take the ticked integrations away and spare the rest, over injected dependencies
+(for a site that holds a row of `installed.json` this build cannot read, which every site does while a row names no site, it names no library, lets go of
+no shared copy, spares the files and wallet choices of the principals the row names, and when it names none forgets the site's own wallet choices and
+none of its integrations'; `sparedNoter` notes it once for the report; for records of `grants.json` and rows of `installed.json` this build cannot read it adds a first step,
+`keptRecords`, which sets them aside as the Health view does when the person left the row ticked, and spares them otherwise; with the row ticked it names the
+libraries the site added, since setting the rows aside frees the site, and the release it owes is written down before the rows go),
 and `delete-plan.ts` is the order every step of a Delete runs in (`deleteStepsOf`, over a record that names each step, so one cannot be left
 out or moved without a test failing) with the step that forgets where the site was chosen to take links.
 `web3site-data-domain.ts` is the `web3siteData` channel of the Settings page
@@ -22,7 +27,7 @@ Owner stream: `shell`.
 
 **What it depends on.** `electron` (the runner only), [`../site-storage/`](../site-storage/) (the session a site's
 storage is in, and whether a hidden copy of it is open), [`../permissions/apps-domain.ts`](../permissions/apps-domain.ts)
-(`originOf`, the check every domain makes of an origin), [`../route/`](../route/), [`../site-settings/`](../site-settings/), [`../wallet/`](../wallet/) (`walletServices()`, the runner only), [`../verifier/`](../verifier/) (`loadChoices()`, `principalsKeepingFor` and `forgetCodeFiles`, the runner only), [`../integrations/`](../integrations/) (`installedFrom`, `providedBy`, `librariesOf`, `extensionsCarriedFrom` and the removal `ctx.integrationInstall` carries), [`../dashboard/`](../dashboard/) (`restoreListGrant`), [`../install/`](../install/) (`site-extensions.ts`, which lists the extensions a site's declarations installed, the runner only), [`../extensions/`](../extensions/) (the removal `ctx.extensions` carries, the runner only),
+(`originOf`, the check every domain makes of an origin), [`../route/`](../route/), [`../site-settings/`](../site-settings/), [`../wallet/`](../wallet/) (`walletServices()`, the runner only), [`../verifier/`](../verifier/) (`loadChoices()`, `principalsKeepingFor` and `forgetCodeFiles`, the runner only), [`../integrations/`](../integrations/) (`installedFrom`, `providedBy`, `librariesOf`, `extensionsCarriedFrom` and the removal `ctx.integrationInstall` carries), [`../libraries/`](../libraries/README.md) (`LibraryStore.forgetSite`, which rejects with `NoRoomToProtect` when the list of shared copies has no room to record a Delete, and the sentence the step tells then), [`../dashboard/`](../dashboard/) (`restoreListGrant`), [`../install/`](../install/) (`site-extensions.ts`, which lists the extensions a site's declarations installed, the runner only), [`../extensions/`](../extensions/) (the removal `ctx.extensions` carries, the runner only),
 [`../../broker/`](../../broker/) (the origin hash, the file system adapter, the principal and standard-code parsers and the `orivon.use` plan and grant types) and [`../../loader/`](../../loader/) (the pin, and
 `forgetServingFor`), [`../site-storage/`](../site-storage/) (the copy of a site's storage an export carries), [`../extensions/unpack-runner.ts`](../extensions/unpack-runner.ts) (the bounds and the entry check an archive passes), [`../permissions/app-switches.ts`](../permissions/app-switches.ts) (the path a permission is switched on through), [`../consent/`](../consent/) (`code-grant-words.ts`, the words and risk of a code row, `risk-scale.ts`, the type of the softening facts, and `code-grant-facts.ts` in the runner) and `adm-zip`.
 
@@ -181,9 +186,22 @@ hand the integration the main address. A ticked integration whose removal is ref
 reports *integrations*; one that went has its connection and choices forgotten after the removal (`forgetPrincipals`), and a removal
 that could not make the node let go of its pins still removes it and the Delete's report carries the sentence about the files the node kept, with no Try again,
 since the record of which partition each principal kept files in (`partitions.retire`) is retired even when the node refuses, and a
-second Delete finds no principal that kept anything. Clearing Cached files under Privacy lets go of them, and clears the whole IPFS store, other
+second Delete finds no principal that kept anything. While the wallet could not read its file of connections, the connection and address choices of the site, and of the integrations removed with it, are not forgotten, and the Delete
+reports it with the sentence in `later` (`CONNECTIONS_NOT_READ_WORDS`), which says to set the file aside under Wallet > Connections first and has no Try again: no second press can change
+what only the set-aside changes. The principals of the removed integrations whose connections are owed are kept in memory by the runner (`OwedPrincipals`), and an entry goes once
+`forgetPrincipals` returned or the wallet wrote the forget down (`ConnectionsOwed`): the wallet pays that debt at the first start that reads its file and drops it when the
+file is set aside, so forgetting a principal added again since never erases what the person made. A forget the wallet could neither make nor write down, any other
+failure, and a wallet not started leave the entry to the next Delete of the site in the run; an integration installed again since is the person's new one, and the entry
+does not forget it. A debt across a restart is the wallet's. Clear data names the unread file as the cause (`walletConnectionsBlocked`) and not the connections alone. A Delete and Clear data spare the Account use and the remembered choice of a principal that a record
+this build cannot read holds and that names its site (`keptByNamedRecord`), as they spare its code grants; a record that names no site keeps every integration from running but is no site's, so
+they forget them all the same. The steps that forget the files an integration's code kept in the IPFS node and the wallet connections of the site's integrations read the same named set
+(`namedUnreadPrincipalsOf`): a record or a row that names no site spares no integration of the site in them either. Clearing Cached files under Privacy lets go of them, and clears the whole IPFS store, other
 sites' and integrations' files included, and the Delete says so. The version of the site the person kept the old one of is forgotten only when no
 integration of the site stays (`releaseIfLast`, below).
+
+When the wallet cannot read its connections file the wallet step is not named as failed: `Connections.forget` and `forgetPrincipals` write the forget down, forget the
+address choices at once and throw `ConnectionsOwed`, and the Delete says in `CONNECTIONS_OWED_DELETE_WORDS` what went and that the rest is made at the first start that reads the file; a forget
+that could not be written down is `CONNECTIONS_NOT_READ_WORDS`, with the way out (set the file aside, then delete again). Neither is offered a Try again.
 
 Two things a kept integration uses are filed under the site's origin and not its own, and the plan gives them back. The list a dashboard
 in use reads is a code grant of the site's origin, which `Broker.forgetOrigin` takes with the rest, so a dashboard that is still
@@ -204,3 +222,9 @@ site written down as owed one (`releaseLeftovers`, from `releases-owed.json`), n
 site, with the site's permissions, storage and offline copy, which go with the site, so a kept widget starts over like the site's next
 visit. A site that added integrations but holds no permission and is not kept offline is not listed in Settings > Web3sites, so its
 integrations are removed in the Integrations page.
+
+A Delete that spares what a row this build cannot read may own says so for the report (`delete-spared`, or `delete-spared-past-cap` when only readable entries past the most this version reads hold the site), once for the Delete, however many steps spare, and only
+when a step ran and spared something (`stepsThatSpare` builds the steps that can over one `sparedNoter`). The steps that spare are the one that keeps the files
+of a principal the row may name, the wallet step (the connections and marks, and the per-site address choices, of such a principal), the shared libraries
+step (a shared copy the site was served that the Delete would have let go of: not one an integration of the site that stays keeps anyway), and `releasedStep` when `releaseIfLast` answers `stays` only for that row, with no integration of the site left
+and a library or the folder of the site's files still there.

@@ -3,6 +3,7 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { drawnLine } from '../../standards/decoders/hidden-characters.js'
 import { SIGNING_OUTCOMES } from '../../wallet/signing-log-entry.js'
 import type { SigningLogEntry } from '../../wallet/signing-log-entry.js'
 
@@ -13,7 +14,6 @@ export const ROTATE_EVERY = 100
 
 const WORD = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/
 const PRINTABLE = /^[!-~]+$/
-const UNSAFE_TEXT = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
 const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u
 const MAX_HEADLINE = 200
 const MAX_NAME = 256
@@ -26,6 +26,20 @@ export interface SigningLogOptions {
   readonly maxLines?: number
   readonly rotateEvery?: number
   readonly log?: (message: string) => void
+}
+
+const NEWLINE = Buffer.from('\n')
+
+/** The lines of a file as bytes, without the empty ones. */
+function linesOfBytes (bytes: Buffer): Buffer[] {
+  const lines: Buffer[] = []
+  for (let from = 0; from < bytes.length;) {
+    const found = bytes.indexOf(0x0a, from)
+    const end = found < 0 ? bytes.length : found
+    if (end > from) lines.push(bytes.subarray(from, end))
+    from = end + 1
+  }
+  return lines
 }
 
 const text = (value: unknown, limit: number): value is string => typeof value === 'string' && value !== '' && value.length <= limit && !HIDDEN.test(value)
@@ -41,7 +55,7 @@ function cleaned (entry: SigningLogEntry): SigningLogEntry | string {
   if (typeof entry.scheme !== 'string' || !WORD.test(entry.scheme)) return 'scheme'
   if (typeof entry.path !== 'string' || entry.path.length > MAX_PATH || !PRINTABLE.test(entry.path)) return 'path'
   if (!(SIGNING_OUTCOMES as readonly string[]).includes(entry.outcome)) return 'outcome'
-  const headline = entry.kind === 'sign' && typeof entry.headline === 'string' ? entry.headline.replace(UNSAFE_TEXT, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_HEADLINE).trim() : ''
+  const headline = entry.kind === 'sign' && typeof entry.headline === 'string' ? drawnLine(entry.headline, MAX_HEADLINE) : ''
   return {
     at: entry.at, principal: entry.principal, accountEntryId: entry.accountEntryId, accountId: entry.accountId, kind: entry.kind,
     operation: entry.operation, scheme: entry.scheme, path: entry.path, outcome: entry.outcome, ...(headline === '' ? {} : { headline })
@@ -191,14 +205,17 @@ export class SigningLog {
     }
   }
 
-  /** Writes the newest `maxLines` lines over the file whole or not at all: a failure leaves the old file, and the next line tries again. */
+  /**
+   * Writes the newest `maxLines` lines over the file whole or not at all: a failure leaves the old file, and the next line tries again. The lines are
+   * handled as bytes, so one this build cannot read (another outcome, keys it does not know, a byte that is no text) is written as it was found.
+   */
   #rotate (path: string): void {
     try {
-      const all = readFileSync(path, 'utf8').split('\n').filter((line) => line !== '')
+      const all = linesOfBytes(readFileSync(path))
       const kept = all.slice(-this.#max)
-      writeFileAtomic(path, `${kept.join('\n')}\n`, 0o600)
+      writeFileAtomic(path, Buffer.concat(kept.flatMap((line) => [line, NEWLINE])), 0o600)
       // `seq` counts the lines `page` can read, so only those that parse count as dropped.
-      this.#cut += all.slice(0, all.length - kept.length).filter((line) => parsed(line) !== undefined).length
+      this.#cut += all.slice(0, all.length - kept.length).filter((line) => parsed(line.toString('utf8')) !== undefined).length
       this.#count = kept.length
     } catch (error) {
       this.#warn(`[wallet] the signing log could not be cut back and is left as it is: ${String(error)}`)

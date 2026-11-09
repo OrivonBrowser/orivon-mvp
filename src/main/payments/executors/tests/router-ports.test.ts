@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { PAYMENTS_PRINCIPAL } from '../../../../broker/policy/principal.js'
 import { LegError } from '../executor.js'
 import { PortError } from '../ports.js'
+import { unreadableAnswer } from '../../../standards/standard-router.js'
 import { createRouterPorts } from '../router-ports.js'
 import type { RouterPortsDeps } from '../router-ports.js'
 
@@ -108,11 +109,24 @@ describe('the ports over the standards', () => {
     const kind = async (code: string): Promise<unknown> => (await rig(() => failing(code)).ports.eth.send(Uint8Array.of(1), signal).catch((error: PortError) => error.kind))
     expect(await kind('invalid')).toBe('rejected')
     expect(await kind('timeout')).toBe('unknown')
+    expect(await kind('closed')).toBe('unknown')
     expect(await kind('unavailable')).toBe('unavailable')
     expect(await kind('limit')).toBe('unavailable')
     const btc = async (code: string): Promise<unknown> => (await rig(() => failing(code)).ports.btc.send(Uint8Array.of(1), signal).catch((error: PortError) => error.kind))
     expect(await btc('invalid')).toBe('rejected')
     expect(await btc('timeout')).toBe('unknown')
+    expect(await btc('closed')).toBe('unknown')
+  })
+
+  it('reads a reply the router could not read as a send whose outcome is unknown, not as a refusal', async () => {
+    const unreadable = (): Error => unreadableAnswer(failing('invalid'))
+    expect(await rig(() => unreadable()).ports.eth.send(Uint8Array.of(1), signal).catch((error: PortError) => error.kind)).toBe('unknown')
+    expect(await rig(() => unreadable()).ports.btc.send(Uint8Array.of(1), signal).catch((error: PortError) => error.kind)).toBe('unknown')
+  })
+
+  it('reads a send that was answered with something else than a transaction id as one whose outcome is unknown', async () => {
+    expect(await rig(() => 7).ports.eth.send(Uint8Array.of(1), signal).catch((error: PortError) => error.kind)).toBe('unknown')
+    expect(await rig(() => null).ports.btc.send(Uint8Array.of(1), signal).catch((error: PortError) => error.kind)).toBe('unknown')
   })
 
   it('reads the coins of the receive address and of its change address, and offers none that is still in the pool', async () => {
@@ -157,6 +171,25 @@ describe('the ports over the standards', () => {
     expect(r.seen.find((call) => call.fn === 'buildTransaction')?.args).toEqual([[{ address: 'bc1qpayee', amountSats: 100 }], 20, coins])
     expect(await rig(() => null).ports.btc.confirmations('aa', signal)).toBeNull()
     expect(await rig(() => failing('unavailable')).ports.btc.feeRate(signal)).toBeNull()
+  })
+
+  it('reads what spends an output through the Bitcoin read code, and takes no answer that names no spender', async () => {
+    const spender = 'd'.repeat(64)
+    const answers: Record<string, unknown> = {
+      '0': { spent: false, txid: null, height: null, confirmations: 0 },
+      '1': { spent: true, txid: spender, height: 5, confirmations: 3 },
+      '2': { spent: true, txid: null, height: 5, confirmations: 3 },
+      '3': { spent: true, txid: spender, height: 5, confirmations: -1 },
+      '4': { confirmations: 3 }
+    }
+    const r = rig(({ fn, args }) => fn === 'getOutspend' ? answers[String(args[1])] ?? null : null)
+    const { btc } = r.ports
+    expect(await btc.outspend('aa', 0, signal)).toEqual({ spent: false })
+    expect(await btc.outspend('aa', 1, signal)).toEqual({ spent: true, txid: spender, confirmations: 3 })
+    expect(await btc.outspend('aa', 9, signal)).toBeNull()
+    for (const index of [2, 3, 4]) await expect(btc.outspend('aa', index, signal)).rejects.toMatchObject({ kind: 'unavailable' })
+    expect(r.seen[0]).toMatchObject({ principal: PAYMENTS_PRINCIPAL, code: 'BTC_NET_0_1_READONLY', fn: 'getOutspend', args: ['aa', 0], options: { onBehalfOf: SITE } })
+    await expect(rig(() => failing('unavailable')).ports.btc.outspend('aa', 0, signal)).rejects.toMatchObject({ kind: 'unavailable' })
   })
 
   it('signs on the paying tab, and tells the person\'s no from a wallet that could not ask', async () => {

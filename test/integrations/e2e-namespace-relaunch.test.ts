@@ -131,7 +131,7 @@ it('[app:integration-namespace-needs-restart] a resolver for a new namespace is 
       check(`the verifier answered over its own certificate, which the page accepted (${JSON.stringify(opened.info)})`, opened.ok)
       const [view] = tabViews(app, chrome)
       const text = view === undefined ? '' : await evaluateRetrying(view, () => document.body.innerText)
-      check(`its page names the name, and the installed resolver was asked and held nothing for it (${text.slice(0, 200)})`, text.includes(NAME) && !text.includes('no resolver handles'))
+      check(`its page names the name, and the installed resolver was asked and held nothing for it (${text.slice(0, 200)})`, text.includes(NAME) && !text.includes('No name resolver is on') && text.includes('gave no usable answer') && !/name-resolver|no usable record/.test(text))
       check('the sign of a certificate error is not there', !/privacy error|net::ERR|connection is not private/i.test(text))
 
       // A removal changes the rows at once and the mapping at the next start.
@@ -145,7 +145,7 @@ it('[app:integration-namespace-needs-restart] a resolver for a new namespace is 
       check('and the name answers not found, as it does with no resolver', (await waitForTab(chrome, { title: 'Nothing here' }, 60_000)).ok)
       const unhandled = await waitFor(async () => {
         const [after] = tabViews(app, chrome)
-        return after !== undefined && (await evaluateRetrying(after, () => document.body.innerText)).includes(`no resolver handles ${NAME}`)
+        return after !== undefined && (await evaluateRetrying(after, () => document.body.innerText)).includes(`No name resolver is on for ${FIXTURE_NAMESPACE} names`)
       }, 30_000)
       check('now no resolver handles the name at all', unhandled)
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })

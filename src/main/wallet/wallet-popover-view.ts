@@ -1,5 +1,6 @@
 // What the wallet popover is sent, and the words and numbers it is made of. Plain data: the popover draws it and decides
 // nothing. Pure: no Electron, no clock, no read.
+import { drawnLine } from '../../standards/decoders/hidden-characters.js'
 import type { WalletNetwork } from './balances.js'
 
 export type PopoverChain = 'ethereum' | 'bitcoin' | 'nostr'
@@ -63,8 +64,8 @@ export interface PaymentLegView {
   readonly text: string
 }
 
-/** What a button of one payment asks main to do: ask the signature again, or take a finished payment off the list. */
-export type PaymentAction = 'ask-again' | 'dismiss'
+/** What a button of one payment asks main to do: ask the signature again, take a finished payment off the list, stop waiting for a transaction a site sent from its address, or set aside a file this version does not read (two presses, counted by main). */
+export type PaymentAction = 'ask-again' | 'dismiss' | 'let-go' | 'set-aside'
 
 export interface PaymentItemView {
   /** The row id the panel names a payment by; main looks the payment up from it. */
@@ -75,6 +76,12 @@ export interface PaymentItemView {
   readonly now: string
   readonly ifItStops: string
   readonly actions: readonly PaymentAction[]
+  /** Set by main on a `set-aside` row after its first press: the next press, soon enough, does it. */
+  readonly armed?: true
+  /** Set when Dismiss drops something that guards against paying twice, or a watch that takes coins back: the panel asks for a second press and says this between the presses. */
+  readonly dismissRisk?: string
+  /** Set by main while the first press of Dismiss waits for its second: the panel shows the risk and "Press again to dismiss". It holds no state of its own. */
+  readonly dismissArmed?: true
 }
 
 export interface PaymentsView {
@@ -135,11 +142,7 @@ export function shortAddress (address: string): string {
   return address.length <= 12 ? address : `${address.slice(0, 6)}..${address.slice(-4)}`
 }
 
-const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
-
-/** Text a provider or a site wrote, as the popover may show it: no control or bidirectional marks, one line, bounded. */
+/** Text a provider or a site wrote, as the popover may show it: one line, bounded, a character that draws as nothing or as a blank spelled `\u{...}`. */
 export function shown (text: string, max: number): string {
-  const clean = text.replace(UNSAFE, ' ').replace(/\s+/g, ' ').trim()
-  const chars = [...clean]
-  return chars.length <= max ? clean : `${chars.slice(0, max - 3).join('')}...`
+  return drawnLine(text, max)
 }

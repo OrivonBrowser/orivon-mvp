@@ -32,7 +32,7 @@ The watcher itself is [`../../preload/form-watch.ts`](../../preload/form-watch.t
 [`../overlays/`](../overlays/) (overlay definitions and `requestSlot`), [`../pages/`](../pages/) (the domain type),
 [`../../broker/policy/origin.ts`](../../broker/policy/origin.ts), and for `PASSWORD_0_1` [`../standards/`](../standards/) (the router and
 the built-in providers' environment), [`../integrations/builtins/passwords.ts`](../integrations/builtins/passwords.ts) (the registry rows and the
-code's name) and the `AccountProvider` type of [`../../wallet/account.ts`](../../wallet/account.ts).
+code's name) the `AccountProvider` type of [`../../wallet/account.ts`](../../wallet/account.ts) and [`../../standards/decoders/hidden-characters.ts`](../../standards/decoders/hidden-characters.ts) (how an Account's name is drawn).
 
 **What it must never import.** [`../shell/tabs.ts`](../shell/tabs.ts) or [`../shell/tab-view.ts`](../shell/tab-view.ts).
 A saved password is never handed to a page through a channel a page can call.

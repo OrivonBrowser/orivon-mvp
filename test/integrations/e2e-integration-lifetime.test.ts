@@ -87,13 +87,14 @@ it('a node that asked for Background execution is up from the browser start with
       const node = await lifetimeOf(app, run.node)
       check(`the on-demand one is not started with the browser (${JSON.stringify(node)})`, node.state === 'idle' && !(await liveHosts(app)).includes(run.node))
 
-      const started = await startHost(app, run.node)
+      // The idle time counts from the call that asked (the manager notes the use before the host is made), so the clock starts here, not when the host is up.
       const startedAt = Date.now()
+      const started = await startHost(app, run.node)
       check('a call starts the on-demand host', started.ok && (await reaches(app, run.node, ['running'])) !== undefined)
       check('and nothing about it is a page of its site', await pagesAt(app, run.nodeOrigin) === 0)
       const asleep = await reaches(app, run.node, ['sleeping', 'idle'], IDLE_MS + 15_000)
       const sleptAfter = Date.now() - startedAt
-      check(`it sleeps once it has gone unused for its idle time (${JSON.stringify(asleep)}, ${String(sleptAfter)} ms)`, asleep !== undefined && sleptAfter >= IDLE_MS - 200)
+      check(`it sleeps once it has gone unused for its idle time (${JSON.stringify(asleep)}, ${String(sleptAfter)} ms)`, asleep !== undefined && sleptAfter >= IDLE_MS)
       check('and its host is gone, while the background one is still there', await waitFor(async () => !(await liveHosts(app)).includes(run.node)) && (await liveHosts(app)).includes(PROBE) && (await hostPids(app)).length === 1)
       check('the background integration was not put to sleep with it', (await reaches(app, PROBE, ['running'], 1_000)) !== undefined)
 
@@ -200,7 +201,7 @@ it('a node that does not answer three times is failing, skipped by the router, s
       check('the toolbar dot is amber', await waitFor(async () => await dotOf() === 'amber', 10_000))
       await popup.locator('#integrations .open-integrations').click()
       check('the button gives the popup way', await waitFor(() => app.windows().every((window) => window.isClosed() || !window.url().endsWith('/renderer/networks/index.html'))))
-      const healthPage = (): Page | undefined => app.windows().find((window) => !window.isClosed() && window.url().startsWith('orivon://integrations') && window.url().endsWith('/health'))
+      const healthPage = (): Page | undefined => app.windows().find((window) => !window.isClosed() && window.url().startsWith('orivon://settings/integrations') && window.url().endsWith('/health'))
       check('and opens the Integrations page at its Health view', await waitFor(() => healthPage() !== undefined, 10_000))
       const health = healthPage()
       check('where the node that fails is listed', health !== undefined && await waitFor(async () => (await health.locator('body').innerText()).includes('Chain node'), 10_000))

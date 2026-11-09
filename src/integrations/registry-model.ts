@@ -89,6 +89,8 @@ export type EntryScope = typeof BROWSER_SCOPE | { readonly origin: string }
 export interface EntryUse {
   readonly code: StandardCode
   readonly optional?: boolean
+  /** The uses that name one family are met by that family answered whole, and the families are alternatives (`needed-uses.ts`). A use of no family is needed on its own. */
+  readonly family?: string
 }
 
 /**
@@ -154,6 +156,28 @@ export function findEntry (entries: readonly IntegrationEntry[], ref: EntryRef):
 /** The rows of one type and key, in the person's order. */
 export function entriesOf (entries: readonly IntegrationEntry[], type: IntegrationType, key: string): IntegrationEntry[] {
   return entries.filter((entry) => entry.type === type && entry.key === key).sort((a, b) => a.order - b.order)
+}
+
+/** The row of Orivon's own ENS resolver, the one name resolver the browser ships. */
+export const ENS_RESOLVER_ID = 'builtin:ens'
+
+/** Why a group keeps a row first, in the sentence the page puts beside it. */
+export const ENS_FIRST_WORDS = 'Asked first for .eth names, so a resolver you add cannot answer in place of the real ENS name.'
+
+/**
+ * The row a group keeps first whatever the person does. The verifier host asks Orivon's own ENS resolver for a `.eth` name before any
+ * installed resolver of `.eth`, so the order the person sees is the order the resolvers are asked in only with that row on top.
+ */
+export function pinnedFirstId (type: IntegrationType, key: string): string | undefined {
+  return type === 'name-resolution' && key === '.eth' ? ENS_RESOLVER_ID : undefined
+}
+
+/** The rows of a group (`entriesOf`) with its pinned row first, renumbered from 0 when that moved anything. */
+export function withPinnedFirst (rows: readonly IntegrationEntry[], type: IntegrationType, key: string): IntegrationEntry[] {
+  const pinned = pinnedFirstId(type, key)
+  const lead = pinned === undefined ? undefined : rows.find((row) => row.id === pinned)
+  if (lead === undefined || rows[0] === lead) return [...rows]
+  return [lead, ...rows.filter((row) => row !== lead)].map((row, index) => row.order === index ? row : { ...row, order: index })
 }
 
 /** Every row of a type in the person's order: for a one-list type (`ONE_LIST_TYPES`) the whole list, across its keys. */
