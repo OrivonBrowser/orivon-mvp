@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_CONVERSATIONS, MAX_CONVERSATION_BYTES, MAX_STORED_BYTES, MAX_TASKS_KEPT, MAX_TITLE_CHARS, conversationBytes, countTasks, hasRoom, isOpen, pruneToCaps, titleOf, withTask } from '../bounds.js'
-import type { StoredConversation, StoredTask, TaskState } from '../bounds.js'
+import type { StoredConversation, StoredStep, StoredTask, TaskState } from '../bounds.js'
 
 const conversation = (id: string, updatedAt: number, text = 'hello'): StoredConversation => ({ id, title: id, createdAt: updatedAt, updatedAt, messages: [{ role: 'user', text }] })
 
@@ -79,6 +79,14 @@ describe('the tasks a conversation keeps', () => {
     const bare = conversation('a', 1)
     const withSteps = withTask(bare, task('t', 'done', 0, [model('é'), { kind: 'steer', text: 'ab' }, { kind: 'model', text: '', tokens: 1, calls: [{ id: 'c1', name: 'read', outcome: 'ok', summary: 'abc' }] }]))
     expect(conversationBytes(withSteps)).toBeGreaterThan(conversationBytes(bare) + 2 + 2 + 2 + 4 + 3)
+  })
+
+  it('counts the steps of a plan a call kept as well', () => {
+    const call = { id: 'c1', name: 'plan', outcome: 'ok' as const, summary: '' }
+    const step = (plan?: readonly { code: string, fn: string }[]): StoredStep => ({ kind: 'model', text: '', tokens: 1, calls: [plan === undefined ? call : { ...call, plan }] })
+    const bare = conversationBytes(withTask(conversation('a', 1), task('t', 'done', 0, [step()])))
+    const planned = conversationBytes(withTask(conversation('a', 1), task('t', 'done', 0, [step([{ code: 'IPFS_0_2', fn: 'add' }])])))
+    expect(planned).toBe(bare + 'IPFS_0_2'.length + 'add'.length)
   })
 
   it('replaces a task by its id and keeps only the newest ones', () => {

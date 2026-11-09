@@ -185,8 +185,15 @@ export function sendCancel (channel: string, cancelMethod: 'use.cancel' | 'net.c
 // fixtures cannot reach.
 let nextRequestId = 0
 
-/** An id for a request whose later requests must name it (a stream's reads), handed to `callOn` as `requestId`. */
-export function reserveRequestId (): string { return `r${++nextRequestId}` }
+/** The ids `reserveRequestId` handed out that no request has been sent under yet. */
+const reserved = new Set<string>()
+
+/** An id for a request whose later requests must name it (a stream's reads), handed to `callOn` as `requestId`, which sends one request under it. */
+export function reserveRequestId (): string {
+  const id = `r${++nextRequestId}`
+  reserved.add(id)
+  return id
+}
 
 /**
  * What a page hands a cancellable call: `listen` runs its callback when the page abandons the call, at most once. The
@@ -200,6 +207,8 @@ export type OnAbandon = (listener: () => void) => void
  * of its own (../integration-host-net.ts).
  */
 export async function callOn<TResult> (channel: string, method: string, payload: unknown, timeoutMs: number, onAbandon?: OnAbandon, requestId?: string): Promise<TResult> {
+  // The broker refuses a second request under an id the frame still has open; no id is sent twice from here, because each comes from one counter and a named one is spent as it is sent.
+  if (requestId !== undefined && !reserved.delete(requestId)) throw toOrivonError('invalid', { message: `orivon: ${method} names a request id that is not open for it` })
   const envelope: RequestEnvelope<unknown> = { id: requestId ?? `r${++nextRequestId}`, method, payload, timeoutMs }
   if (onAbandon !== undefined) watchForAbandon(channel, onAbandon, method, envelope.id)
   let pending: Promise<ResponseEnvelope<TResult>>

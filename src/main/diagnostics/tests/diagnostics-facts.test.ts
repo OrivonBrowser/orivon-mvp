@@ -12,7 +12,7 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'loads', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges', 'promptApi'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges', 'nameLookups', 'promptApi'])
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -62,6 +62,25 @@ describe('buildDiagnostics', () => {
     const wider = { switchOn: false, inUse: null, panelOpen: false, lastEnd: { by: 'switch-off' as const, calls: 0, secondsAgo: 5, asked: 'what is my balance?' }, conversation: ['hello'] }
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: wider } })
     expect(report.browser.aiAgent).toEqual({ switchOn: false, inUse: null, panelOpen: false, lastEnd: { by: 'switch-off', calls: 0, secondsAgo: 5 } })
+  })
+
+  it('states the kind of agent in use and its model calls by kind of connection, model and ending, and leaves out what a reader added', () => {
+    const call = { provider: 'ollama', model: 'llama3:8b', calls: 4, outcomes: { end: 3, timeout: 1 }, inputTokens: 700, outputTokens: 90, caller: 'integration:https://agent.orivon.invalid#agent', prompt: 'my secret plan' }
+    const reading = { switchOn: true, inUse: 'agent', type: 'built-in' as const, panelOpen: false, lastEnd: null, modelCalls: [call, { ...call, provider: 'model-0123456789ab', model: 'https://leak.example/v1' }] }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
+    expect(report.browser.aiAgent.type).toBe('built-in')
+    expect(report.browser.aiAgent.modelCalls).toEqual([
+      { provider: 'ollama', model: 'llama3:8b', calls: 4, outcomes: { end: 3, timeout: 1 }, inputTokens: 700, outputTokens: 90 },
+      { provider: 'other', model: 'other', calls: 4, outcomes: { end: 3, timeout: 1 }, inputTokens: 700, outputTokens: 90 }
+    ])
+    expect(JSON.stringify(report.browser.aiAgent)).not.toMatch(/orivon\.invalid|my secret plan|leak\.example|0123456789ab/)
+    expect(Object.keys(report.browser.aiAgent)).toEqual(['switchOn', 'inUse', 'type', 'panelOpen', 'lastEnd', 'modelCalls'])
+  })
+
+  it('writes no kind of agent a reader invented, and none when the reader gave none', () => {
+    const wrong = { switchOn: true, inUse: 'agent', type: 'trusted-friend', panelOpen: false, lastEnd: null } as unknown as DiagnosticsFacts['browser']['aiAgent']
+    expect('type' in buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: wrong } }).browser.aiAgent).toBe(false)
+    expect('modelCalls' in diagnostics.browser.aiAgent).toBe(false)
   })
 
   it('states how the questions about an agent ended as counts by section, and leaves out what a reader added', () => {
@@ -135,6 +154,14 @@ describe('buildDiagnostics', () => {
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, nameChanges: wider } })
     expect(Object.keys(report.browser.nameChanges)).toEqual(['sent', 'seen', 'declined', 'not-manager', 'no-resolver', 'failed', 'invalid', 'unjudged', 'unreachable', 'wallet', 'stopped'])
     expect(JSON.stringify(report.browser.nameChanges)).not.toContain('site.eth')
+  })
+
+  it('states how the name lookups ended as one count for each ending, and nothing else', () => {
+    expect(diagnostics.browser.nameLookups).toEqual({ answered: 5, refusedOffchain: 2, failed: 1 })
+    const wider = { ...FACTS.browser.nameLookups, name: 'site.eth', gateway: 'https://gateway.example' }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, nameLookups: wider } })
+    expect(Object.keys(report.browser.nameLookups)).toEqual(['answered', 'refusedOffchain', 'failed'])
+    expect(JSON.stringify(report.browser.nameLookups)).not.toMatch(/site\.eth|gateway/)
   })
 
   it('states each model connection by its kind, how it is paid, its state and the counts of its calls, and nothing that names it', () => {

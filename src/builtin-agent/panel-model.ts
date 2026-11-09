@@ -16,8 +16,10 @@ export interface WorkspaceView {
   readonly checkpoints: readonly CheckpointInfo[]
 }
 
+export type PanelView = 'chat' | 'list' | 'files' | 'record'
+
 export interface PanelState {
-  readonly view: 'chat' | 'list' | 'files'
+  readonly view: PanelView
   readonly connected: boolean
   readonly conversations: readonly ConversationSummary[]
   readonly usage: Usage | null
@@ -46,7 +48,7 @@ export type PanelEvent =
   | { readonly kind: 'sent' }
   | { readonly kind: 'steered' }
   | { readonly kind: 'new' }
-  | { readonly kind: 'show', readonly view: 'chat' | 'list' | 'files' }
+  | { readonly kind: 'show', readonly view: PanelView }
   | { readonly kind: 'ask-restore', readonly seq: number }
   | { readonly kind: 'drop-restore' }
   | { readonly kind: 'exporting' }
@@ -70,7 +72,8 @@ function fromHost (state: PanelState, message: HostMessage): PanelState {
     case 'conversation':
       return {
         ...state,
-        view: 'chat',
+        // The record of a task is read while it runs, so an update to the conversation it belongs to leaves it on show.
+        view: state.view === 'record' && state.current?.id === message.conversation.id ? 'record' : 'chat',
         current: message.conversation,
         streaming: message.streaming === '' ? null : { id: message.conversation.id, text: message.streaming }
       }
@@ -130,7 +133,7 @@ export function usageLine (usage: Usage | null): string {
   return `${String(usage.conversations)} of ${String(MAX_CONVERSATIONS)} conversations, ${kib(usage.bytes)} of ${String(MAX_STORED_BYTES / (1024 * 1024))} MiB`
 }
 
-const plural = (count: number, word: string): string => `${String(count)} ${word}${count === 1 ? '' : 's'}`
+export const plural = (count: number, word: string): string => `${String(count)} ${word}${count === 1 ? '' : 's'}`
 const modelSteps = (task: StoredTask): number => task.steps.filter((step) => step.kind === 'model').length
 
 /** The task the conversation on show ran last, or null. */

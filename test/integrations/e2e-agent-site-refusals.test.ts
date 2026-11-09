@@ -1,0 +1,155 @@
+// What the person can refuse on the way to publishing a site the AI agent built, in the real shell over the scripted models and the fixtures of the
+// journey spec: Not now on the plan stops every write in it, even one a model tries anyway; Reject on a call's sheet, Not now on the browser's own
+// question for the announce or the Swarm upload, and Reject on the wallet's sheet for the name each stop that one call and reach the model as words
+// saying the person did not allow it, and the agent says what it could not do; and a group the person switched off in the first question leaves its
+// tools out, so a model that asks for one anyway reaches nothing. After every refusal nothing was announced, uploaded or signed.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-agent-site-refusals.test.ts
+import { afterAll, expect, it } from 'vitest'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
+import { confirmGone } from '../support/confirm-support.js'
+import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { noNativeDialogs, questionGone, stubNativeDialogs } from '../support/question-support.js'
+import { reportedAgent } from './ai-agent-panel-support.js'
+import { callStep, startAgentWithout } from './builtin-agent-codes-support.js'
+import { finalStep, startAgent } from './builtin-agent-task-support.js'
+import {
+  BEFORE_HEX, IPFS_WHY, NAME, NAME_WHY, SWARM_WHY, builtFiles, keepAndPreview, keptAs, lastRequestOf, launchJourney, peerHas, planOf, printing, sendTask
+} from './builtin-agent-journey-support.js'
+import type { Journey, Sheet } from './builtin-agent-journey-support.js'
+import { modelWhen } from './model-support.js'
+
+const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 6 + 900_000
+
+afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+/** The calls of a task's card, one to a step, as the person reads them. */
+const callsOf = (card: { readonly steps: ReadonlyArray<{ readonly calls: readonly string[] }> } | undefined): string[] => card?.steps.map((step) => step.calls[0] ?? '') ?? []
+
+function questionOf (sheet: Sheet | undefined): Extract<Sheet, { kind: 'question' }>['said'] {
+  if (sheet?.kind !== 'question') throw new Error('this sheet was to be a question')
+  return sheet.said
+}
+
+const titleOf = (sheet: Sheet | undefined): string => sheet === undefined ? '' : sheet.kind === 'question' ? sheet.said.title : sheet.said.headline
+
+it('[app:builtin-ai-agent-publish-refusals-stop-the-call-and-the-agent-says-so] Not now on the plan, Reject on a sheet, Not now on the browser\'s question for the announce or the upload and Reject on the wallet\'s sheet each stop what they were asked about, the model reads that the person did not allow it, and nothing is announced, uploaded or signed', async () => {
+  await runPhase('builtin-ai-agent-site-refusals', async (record) => {
+    const check = printing(record)
+    let journey: Journey | undefined
+    try {
+      journey = await launchJourney()
+      const { run, node, swarm, chain } = journey
+      const app = run.app
+      await stubNativeDialogs(app)
+      const panel = await startAgent(run)
+      const kept = await keptAs(builtFiles())
+      const provides = (): number => node.countOf(`/orivon/provide/${kept.cid}`, 'POST')
+      const nothingOut = async (): Promise<boolean> => !(await peerHas(journey!, kept.cid)) && provides() === 0 && swarm.posts('/bzz').length === 0 && chain.mined.length === 0 && chain.contenthashOf(NAME) === BEFORE_HEX
+      const quiet = async (): Promise<boolean> => await questionGone(app) && await confirmGone(app)
+
+      // ---- 0. the folder is kept here, as in the journey ----
+      await sendTask(journey, panel, keepAndPreview(kept), 'Keep the site here and let me look at it', [
+        { kind: 'question', press: 'Go ahead' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'confirm', press: 'Confirm' }
+      ])
+
+      // ---- 1. Not now on the plan: no write follows; one a model tries anyway is put to the person as a call outside the plan, and Not now ends it too ----
+      const planned = await sendTask(journey, panel, [
+        planOf('p1', [{ code: 'IPFS_0_2', function: 'provide', why: IPFS_WHY }, { code: 'NAMES_0_2', function: 'setRecord', why: NAME_WHY }]),
+        callStep('x1', 'NAMES_0_2__setRecord', { name: NAME, recordType: 'contenthash', value: `ipfs://${kept.cid}` }, 'Pointing the name anyway.'),
+        finalStep('You did not allow the plan, so I published nothing and changed no name.')
+      ], 'Publish it and point site.eth at it', [
+        { kind: 'question', press: 'Not now' },
+        { kind: 'question', press: 'Not now', meanwhile: async () => { check('nothing has been signed while the call outside the plan is put to the person', await nothingOut()) } }
+      ])
+      const declined = callsOf(planned.card)
+      check(`the plan is shown as not allowed, and the call a model made anyway as refused (${JSON.stringify(declined)})`,
+        declined[0] === 'plan: failed the person did not allow it' && declined[1] === 'NAMES_0_2 setRecord: failed refused: the person did not allow it' && planned.card?.state === 'done')
+      const outside = questionOf(planned.sheets[1])
+      check(`the second question says the call is not in the plan, offers Not now first, and names the step (${JSON.stringify([outside.title, outside.message])})`,
+        outside.title.endsWith('wants to do something outside its plan') && outside.buttons.join() === 'Not now,Go ahead' && outside.message.includes('This call is not in the plan you accepted') && outside.detail.includes('Change where your names point (setRecord)'))
+      const afterPlan = await lastRequestOf(journey, 2)
+      check(`the model read that the person did not allow the plan (${afterPlan.slice(0, 160)})`, afterPlan.startsWith('UNTRUSTED DATA.') && afterPlan.includes('The person did not allow this plan'))
+      const afterTry = await lastRequestOf(journey, 3)
+      check(`and that the call it made after it was refused (${afterTry.slice(afterTry.indexOf('<untrusted-tool-result')).slice(0, 300)})`, afterTry.includes('The call was refused: the person did not allow it'))
+      check('no sheet is left up, the agent said what it could not do, and nothing was announced, uploaded or signed', await quiet() && (planned.card?.steps.at(-1)?.text ?? '').startsWith('You did not allow the plan') && await nothingOut())
+
+      // ---- 2. Reject on the sheet of the announce: that call is not made ----
+      const rejected = await sendTask(journey, panel, [
+        planOf('p2', [{ code: 'IPFS_0_2', function: 'provide', why: IPFS_WHY }]),
+        callStep('i1', 'IPFS_0_2__provide', { cid: kept.cid }, 'Announcing it.'),
+        finalStep('You rejected the announce, so the site is not published.')
+      ], 'Publish it', [{ kind: 'question', press: 'Go ahead' }, { kind: 'confirm', press: 'Reject' }])
+      check(`the call is shown as refused (${JSON.stringify(callsOf(rejected.card))})`, callsOf(rejected.card)[1] === 'IPFS_0_2 provide: failed refused: the person did not allow it')
+      const afterReject = await lastRequestOf(journey, 3)
+      check(`the model read that the call was refused (${afterReject.slice(afterReject.indexOf('<untrusted-tool-result')).slice(0, 200)})`, afterReject.includes('The call was refused: the person did not allow it'))
+      check('and the browser asked nothing more, and nothing was announced, uploaded or signed', await quiet() && await nothingOut())
+
+      // ---- 3. Not now on the browser's own question for the announce ----
+      const notAnnounced = await sendTask(journey, panel, [
+        planOf('p3', [{ code: 'IPFS_0_2', function: 'provide', why: IPFS_WHY }]),
+        callStep('i1', 'IPFS_0_2__provide', { cid: kept.cid }, 'Announcing it.'),
+        finalStep('You said not now to publishing, so the site is not published.')
+      ], 'Publish it', [{ kind: 'question', press: 'Go ahead' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'question', press: 'Not now' }])
+      check(`the browser's question came after the sheet (${titleOf(notAnnounced.sheets[2])}), and the agent said what it could not do`,
+        titleOf(notAnnounced.sheets[2]) === 'Publish this site?' && notAnnounced.card?.state === 'done' && (notAnnounced.card.steps.at(-1)?.text ?? '').startsWith('You said not now'))
+      const afterNotNow = await lastRequestOf(journey, 3)
+      check(`the model read that the person declined (${afterNotNow.slice(afterNotNow.indexOf('<untrusted-tool-result')).slice(0, 240)})`, afterNotNow.startsWith('UNTRUSTED DATA.') && afterNotNow.includes('{"verdict":"declined"}'))
+      check('and nothing was announced, uploaded or signed', await quiet() && await nothingOut())
+
+      // ---- 4. Not now on the browser's own question for Swarm ----
+      const notUploaded = await sendTask(journey, panel, [
+        planOf('p4', [{ code: 'SWARM_0_2', function: 'upload', why: SWARM_WHY }]),
+        callStep('s1', 'SWARM_0_2__upload', { cid: kept.cid }, 'Uploading it to Swarm.'),
+        finalStep('You said not now to Swarm, so nothing was uploaded.')
+      ], 'Upload it to Swarm', [{ kind: 'question', press: 'Go ahead' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'question', press: 'Not now' }])
+      const afterSwarm = await lastRequestOf(journey, 3)
+      check(`the question for Swarm came after the sheet (${titleOf(notUploaded.sheets[2])}), the model read that the person declined, and the agent said what it could not do (${afterSwarm.slice(afterSwarm.indexOf('<untrusted-tool-result')).slice(0, 200)})`,
+        titleOf(notUploaded.sheets[2]) === 'Publish this site to Swarm?' && afterSwarm.includes('{"verdict":"declined"}') && (notUploaded.card?.steps.at(-1)?.text ?? '').startsWith('You said not now'))
+      check('and nothing was announced, uploaded or signed', await quiet() && await nothingOut())
+
+      // ---- 5. Reject on the wallet's sheet for the name ----
+      const notNamed = await sendTask(journey, panel, [
+        planOf('p5', [{ code: 'NAMES_0_2', function: 'setRecord', why: NAME_WHY }]),
+        callStep('x1', 'NAMES_0_2__setRecord', { name: NAME, recordType: 'contenthash', value: `ipfs://${kept.cid}` }, 'Pointing the name.'),
+        finalStep('You rejected the change, so the name still points where it did.')
+      ], 'Point site.eth at it', [{ kind: 'question', press: 'Go ahead' }, { kind: 'confirm', press: 'Reject' }])
+      const afterName = await lastRequestOf(journey, 3)
+      check(`the wallet's sheet is the only sheet for the name, the model read that the person declined, and the agent said what it could not do (${afterName.slice(afterName.indexOf('<untrusted-tool-result')).slice(0, 200)})`,
+        notNamed.sheets.length === 2 && titleOf(notNamed.sheets[1]) === `Change where ${NAME} points` && afterName.includes('{"status":"declined"}') && (notNamed.card?.steps.at(-1)?.text ?? '').startsWith('You rejected the change'))
+      check('and nothing was announced, uploaded or signed, and the name still points where it did', await quiet() && await nothingOut())
+
+      // ---- 6. the report counts the refusals by how the calls ended, and says nothing of what they were ----
+      const counted = (await reportedAgent(app, run.chrome)).builtIn
+      check(`the report counts the plans the person allowed and the one they did not, and the one call they rejected on its sheet as refused (${JSON.stringify([counted?.codes?.plans, counted?.codes?.calls['IPFS_0_2']])})`,
+        JSON.stringify(counted?.codes?.plans) === JSON.stringify({ allowed: 5, declined: 1, failed: 0 }) && counted?.codes?.calls['IPFS_0_2']?.denied === 1)
+      check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+    } finally {
+      await journey?.close()
+    }
+
+    // ---- 7. a group switched off in the first question leaves its tools out ----
+    let narrow: Journey | undefined
+    try {
+      narrow = await launchJourney()
+      const { run, swarm, chain } = narrow
+      await stubNativeDialogs(run.app)
+      const kept = await keptAs(builtFiles())
+      const { panel } = await startAgentWithout(run, ['Change where your names point', 'Publish files to Swarm'])
+      const tried = await sendTask(narrow, panel, [
+        callStep('s1', 'SWARM_0_2__upload', { cid: kept.cid }, 'Uploading it to Swarm.'),
+        callStep('x1', 'NAMES_0_2__setRecord', { name: NAME, recordType: 'contenthash', value: `ipfs://${kept.cid}` }, 'Pointing the name.'),
+        finalStep('I have no tool for Swarm or for your name, so I did neither.')
+      ], 'Upload it to Swarm and point site.eth at it')
+      const offered = (await modelWhen(run, 'a', (state) => state.requests.length >= 1)).requests[0]?.tools ?? []
+      check(`the model was offered the tools of the groups left on and none of the two switched off (${JSON.stringify(offered)})`,
+        ['IPFS_0_2__provide', 'SWARM_0_2__get', 'NAMES_0_2__resolve', 'plan'].every((tool) => offered.includes(tool)) && !offered.includes('SWARM_0_2__upload') && !offered.includes('NAMES_0_2__setRecord'))
+      const triedCalls = callsOf(tried.card)
+      check(`a call to a tool it was not offered is shown as failed and reaches nothing (${JSON.stringify(triedCalls)})`,
+        triedCalls[0]?.startsWith('SWARM_0_2 upload: failed') === true && triedCalls[1]?.startsWith('NAMES_0_2 setRecord: failed') === true && tried.card?.state === 'done')
+      check('and nothing was uploaded or signed, and no sheet came up', swarm.posts('/bzz').length === 0 && chain.mined.length === 0 && await questionGone(run.app) && await confirmGone(run.app))
+    } finally {
+      await narrow?.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)

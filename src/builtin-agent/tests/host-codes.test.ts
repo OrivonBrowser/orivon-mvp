@@ -186,6 +186,19 @@ describe('the hidden page of the built-in agent with tools made from codes', () 
     expect(counter.usage().plans).toEqual({ allowed: 1, declined: 0, failed: 0 })
   })
 
+  it('keeps the code and function of each call of a plan in the task record, with the person\'s answer, and not the reason the model gave', async () => {
+    planAnswer = async () => { throw Object.assign(new Error('x'), { code: 'denied' }) }
+    const sending = host.handle({ type: 'send', id: null, text: 'read a page' })
+    await settled()
+    await toolStep('p1', 'plan', { steps: [{ code: 'WEB_FETCH_0_1', function: 'fetchText', why: 'A reason only the model wrote.' }] })
+    model.finish({ stopReason: 'end', usage })
+    await sending
+    const task = await taskOf()
+    const calls = task?.steps.flatMap((step) => step.kind === 'model' ? step.calls : []) ?? []
+    expect(calls).toMatchObject([{ name: 'plan', outcome: 'error', summary: 'the person did not allow it', plan: [{ code: 'WEB_FETCH_0_1', fn: 'fetchText' }] }])
+    expect(JSON.stringify(task)).not.toContain('only the model wrote')
+  })
+
   it('tells the model the person did not allow a plan they declined, and the task goes on without those calls', async () => {
     planAnswer = async () => { throw Object.assign(new Error('x'), { code: 'denied' }) }
     const sending = host.handle({ type: 'send', id: null, text: 'read a page' })

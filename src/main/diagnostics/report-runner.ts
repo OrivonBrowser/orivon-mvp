@@ -13,7 +13,7 @@ import { tabChoiceCounts } from '../shell/tab-tunnel-facts.js'
 import { IS_TEST_BUILD, ingestBaseUrl, modeInputsFromEnv, testOverrides } from '../../telemetry/mode.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { BUILD_COMMIT } from './build-commit.js'
-import { agentReading, refreshAgentReading } from './agent-hook.js'
+import { agentReading, agentTaskReading, refreshAgentReading } from './agent-hook.js'
 import { promptApiReading } from './prompt-api-hook.js'
 import { buildDiagnostics, reportedOwnServers, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
 import { appSocketReadings, budgetChangeReadings, meteredReadings } from './metered-readings.js'
@@ -24,6 +24,7 @@ import { integrationScoreReadings } from './integration-score-hook.js'
 import { logReadReading } from './log-read-hook.js'
 import { loadReadings } from './load-hook.js'
 import { nameChangeReading } from './name-change-hook.js'
+import { nameLookupReading } from './name-lookup-hook.js'
 import { networkReadings } from './network-hook.js'
 import { modelReadings } from './model-hook.js'
 import { webFetchReading } from './web-fetch-hook.js'
@@ -127,6 +128,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       ownServers: reportedOwnServers((key) => services.settings.get(key)),
       logReads: logReadReading(),
       nameChanges: nameChangeReading(),
+      nameLookups: nameLookupReading(),
       promptApi: promptApiReading()
     },
     networks: networkReadings(),
@@ -186,6 +188,7 @@ export function reportDomainFor (services: ShellServices, ctx: SubsystemContext)
     logSource: (crash) => service?.logSourceOf(crash) ?? 'current',
     logLines: (source) => service?.logLinesFrom(source) ?? [],
     readDump: readDumpBase64,
+    agentTask: agentTaskReading,
     newReportId: id32,
     post,
     base,

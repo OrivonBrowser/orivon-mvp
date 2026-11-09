@@ -19,6 +19,9 @@ function escapeCode (code: string): string {
 
 const unescapeCode = (text: string): string => text.replace(ESCAPE, (_all, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)))
 
+/** The name of the tool the model declares its plan with. */
+export const PLAN_TOOL = 'plan'
+
 /** The tool name for `fn` of `code`, or null when it would not fit a model API's rule (a function is then left out). */
 export function toolNameOf (code: string, fn: string): string | null {
   const name = `${escapeCode(code)}${SEPARATOR}${fn}`

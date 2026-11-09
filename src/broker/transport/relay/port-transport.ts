@@ -143,6 +143,8 @@ export interface PortTransport {
   readonly dials: PendingDials
   /** The `use.call` requests a page may still cancel (../pending-uses.ts). */
   readonly uses: PendingUses
+  /** Told of each `use.call` or `use.stream` refused for an id the frame still had open, by its method and never its id: the count `orivon://report` holds (`../../../main/diagnostics/request-id-notes.ts`). */
+  readonly onReusedId?: (method: 'use.call' | 'use.stream') => void
   /**
    * Where the port of a socket goes when the frame that asked is not a page under its origin, which is `deliverPort`'s one
    * rule: the host of an integration is a document of its offering site's origin and speaks as the integration, so the

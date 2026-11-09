@@ -233,6 +233,62 @@ describe('a quote', () => {
   })
 })
 
+describe('a quote whose price does not add up', () => {
+  const cheap = (): Record<string, unknown> => quoteBody({ planCostPlur: '1' })
+  const dearer = (): Record<string, unknown> => quoteBody({ planCostPlur: String((10_000_000_000n << 18n) + 1n) })
+  const otherDepth = (): Record<string, unknown> => quoteBody({ depth: 22, planCostPlur: String(10_000_000_000n << 22n) })
+  const otherDays = (): Record<string, unknown> => quoteBody({ days: 31 })
+  const cases: ReadonlyArray<readonly [string, () => Record<string, unknown>]> = [
+    ['a price lower than the amount for each chunk comes to', cheap],
+    ['a price higher than the amount for each chunk comes to', dearer],
+    ['a depth other than the size chosen', otherDepth],
+    ['a number of days other than the duration asked', otherDays]
+  ]
+
+  for (const [what, body] of cases) {
+    it(`is refused for ${what}, and shows no quote`, async () => {
+      replies.quote = () => json(body())
+      const view = await storage.quote('medium', 30)
+      expect(view.quote).toBeUndefined()
+      expect(view.problem).toBe('The node answered with a price that does not add up, so nothing was bought. Try again in a moment.')
+      expect(storage.reading().purchases['quote-refused']).toBe(1)
+    })
+
+    it(`asks the person nothing and opens the gate for nothing for ${what}`, async () => {
+      replies.quote = () => json(body())
+      let asked = false
+      const view = await storage.buy('medium', 30, async () => { asked = true; return true })
+      expect(asked).toBe(false)
+      expect(seen.events).toEqual([])
+      expect(seen.urls.filter((url) => url.startsWith('POST'))).toEqual([])
+      expect(view.phase).toBe('idle')
+      expect(view.problem).toMatch(/does not add up/)
+      expect(storage.reading().purchases).toMatchObject({ 'quote-refused': 1, bought: 0 })
+    })
+  }
+
+  it('is not remembered: a quote that adds up is shown and bought afterwards', async () => {
+    replies.quote = () => json(cheap())
+    await storage.quote('medium', 30)
+    replies.quote = () => json(quoteBody())
+    const view = await storage.quote('medium', 30)
+    expect(view.quote).toMatchObject({ size: 'medium', days: 30, buyable: true })
+    expect(view.problem).toBeUndefined()
+  })
+
+  it('is judged on the depth of every size, not only the first', async () => {
+    for (const [id, depth] of [['small', 17], ['large', 20], ['huge', 22]] as const) {
+      replies.quote = () => json(quoteBody({ depth, planCostPlur: String(10_000_000_000n << BigInt(depth)) }))
+      expect((await storage.quote(id, 30)).quote, id).toMatchObject({ size: id })
+    }
+    storage = build()
+    replies.quote = () => json(quoteBody({ depth: 20, planCostPlur: String(10_000_000_000n << 20n) }))
+    const view = await storage.quote('huge', 30)
+    expect(view.quote).toBeUndefined()
+    expect(view.problem).toMatch(/does not add up/)
+  })
+})
+
 describe('a purchase', () => {
   it('prices again, asks the person with the facts, opens the gate for exactly that purchase, buys, and shuts the gate', async () => {
     let asked: PurchaseFacts | undefined
@@ -376,6 +432,7 @@ describe('the minute after a purchase', () => {
 
   it('does not stop a new quote from being asked', async () => {
     await storage.buy('medium', 30, yes)
+    replies.quote = () => json(quoteBody({ depth: 17, days: 7, planCostPlur: String(10_000_000_000n << 17n) }))
     const view = await storage.quote('small', 7)
     expect(view.phase).toBe('waiting')
     expect(view.quote?.size).toBe('small')
@@ -388,7 +445,7 @@ describe('what a report may say', () => {
     await storage.buy('medium', 30, yes)
     const reading = storage.reading()
     expect(Object.keys(reading)).toEqual(['purchases', 'batch'])
-    expect(reading.purchases).toEqual({ bought: 1, declined: 1, 'not-funded': 0, 'not-ready': 0, busy: 0, 'node-refused': 0, failed: 0 })
+    expect(reading.purchases).toEqual({ bought: 1, declined: 1, 'not-funded': 0, 'not-ready': 0, busy: 0, 'node-refused': 0, failed: 0, 'quote-refused': 0 })
     expect(reading.batch).toBe('waiting')
     expect(JSON.stringify(reading)).not.toMatch(/0x|ab{20}|cd{20}/)
   })

@@ -79,7 +79,7 @@ export function scripted (scripts: readonly Script[] | ((index: number) => Scrip
 }
 
 /** A tool that answers `text`, after `until` when it is given, and notes the calls it was made. */
-export function fakeTool (name: string, text: string | (() => string), options: { readonly until?: Promise<void>, readonly fails?: boolean } = {}) {
+export function fakeTool (name: string, text: string | (() => string), options: { readonly until?: Promise<void>, readonly fails?: boolean, readonly details?: unknown } = {}) {
   const made: Array<{ id: string, aborted: boolean }> = []
   const tool: AgentTool<any> = {
     name,
@@ -90,7 +90,7 @@ export function fakeTool (name: string, text: string | (() => string), options: 
       made.push({ id, aborted: signal?.aborted === true })
       if (options.until !== undefined) await waits(options.until, signal)
       if (options.fails === true) throw new Error(typeof text === 'function' ? text() : text)
-      return { content: [{ type: 'text', text: typeof text === 'function' ? text() : text }], details: {} }
+      return { content: [{ type: 'text', text: typeof text === 'function' ? text() : text }], details: options.details ?? {} }
     }
   }
   return { tool, made }

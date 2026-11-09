@@ -3,6 +3,7 @@
 // words Orivon itself showed for a failure it noted (problem-notes.ts) and the status word of each node it runs, and the
 // notice lists the groups (docs/privacy/notice.md, "Bug reports you send"). Pure, so the shape is tested.
 import type { X11Reading } from '../graphics/x11-vulkan.js'
+import type { AgentModelCall } from './agent-model-calls.js'
 import { agentSummary } from './agent-summary.js'
 import type { AgentAsksReading } from './agent-summary.js'
 import { SETTINGS } from '../settings/schema.js'
@@ -14,6 +15,8 @@ import { logReadsStated } from './light-client-facts.js'
 import type { LogReads, OwnServers } from './light-client-facts.js'
 import { nameChangesStated } from './name-change-hook.js'
 import type { NameChanges } from './name-change-hook.js'
+import { nameLookupsStated } from './name-lookup-hook.js'
+import type { NameLookups } from './name-lookup-hook.js'
 import type { ProblemNote } from './problem-notes.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
 import type { AppSocketReading, BudgetChangeReading, MeteredReading } from './metered-readings.js'
@@ -249,12 +252,18 @@ export interface ExtensionReading {
   readonly enabled: boolean
 }
 
+export type AgentType = 'built-in' | 'installed'
+
 /** The AI agent as a report states it: the Settings switch, the declaration id of the agent in use, whether a panel of it is open, and how its work last ended. Never what it was asked or answered. */
 export interface AgentReading {
   readonly switchOn: boolean
   readonly inUse: string | null
+  /** Whether the agent in use is the one that comes with the browser or one the person installed; absent while none is in use. */
+  readonly type?: AgentType
   readonly panelOpen: boolean
   readonly lastEnd: { readonly by: 'stop' | 'switch-off', readonly calls: number, readonly secondsAgo: number } | null
+  /** The model calls the agents made, by the kind of connection, the model and how each ended, with their tokens: counts only. */
+  readonly modelCalls?: readonly AgentModelCall[]
   readonly builtIn?: BuiltInAgentReading
   /** How the questions the browser asked the person about an agent's plans and calls ended: counts by section, never a call, an argument or a word the agent wrote. */
   readonly asks?: AgentAsksReading
@@ -307,6 +316,8 @@ export interface DiagnosticsFacts {
     readonly logReads: LogReads
     /** How the changes of where a name points ended in this run: counts only, never a name, an address, a value or a transaction. */
     readonly nameChanges: NameChanges
+    /** How the lookups of a name ended in this run: counts only, never a name, a record or a gateway. */
+    readonly nameLookups: NameLookups
     /** What sites did through `LanguageModel` in this run: sessions made and prompts by how they ended, counts only, never a site, a model or content. */
     readonly promptApi: PromptApiReading
   }
@@ -422,7 +433,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     },
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),
     processes: groupProcesses(facts.processes),
-    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), logReads: { ethereum: logReadsStated(facts.browser.logReads.ethereum), gnosis: logReadsStated(facts.browser.logReads.gnosis) }, nameChanges: nameChangesStated(facts.browser.nameChanges) },
+    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), logReads: { ethereum: logReadsStated(facts.browser.logReads.ethereum), gnosis: logReadsStated(facts.browser.logReads.gnosis) }, nameChanges: nameChangesStated(facts.browser.nameChanges), nameLookups: nameLookupsStated(facts.browser.nameLookups) },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, siteCalls, inputTokens, outputTokens, signIn, position, on, keys, program }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, ...(siteCalls === undefined ? {} : { siteCalls: { ...siteCalls } }), inputTokens, outputTokens, ...(signIn === undefined ? {} : { signIn }), ...(position === undefined ? {} : { position }), ...(on === undefined ? {} : { on }), ...(keys === undefined ? {} : { keys }), ...(program === undefined ? {} : { program: { pathKind: program.pathKind, version: program.version, login: program.login, plan: program.plan, sessions: program.sessions, bridgeRefused: { ...program.bridgeRefused }, sessionsRefused: { ...program.sessionsRefused } } }) })),

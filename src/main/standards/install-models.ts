@@ -4,7 +4,7 @@
 import { join } from 'node:path'
 import { safeStorage } from 'electron'
 import { SESSION_ONLY_STORAGE } from '../keyring/seed-store.js'
-import { setModelReader } from '../diagnostics/model-hook.js'
+import { setModelCallsReader, setModelReader } from '../diagnostics/model-hook.js'
 import { exposeModelsForTests } from '../dev/dev-models.js'
 import { devPasswordStorage } from '../passwords/dev-password-storage.js'
 import { createLocalRpcFetch } from '../../protocols/verifier-host/local-rpc-fetch.js'
@@ -13,7 +13,10 @@ import { captureRedirect } from '../shell/redirect-capture.js'
 import type { OpenedTab } from '../shell/redirect-capture.js'
 import { publishModels } from '../registry-models.js'
 import type { SubsystemContext } from '../registry.js'
-import { createCallLedger } from './model-providers/call-ledger.js'
+import { CLAUDE_CODE_KIND } from '../diagnostics/agent-model-calls.js'
+import { agentModelCalls } from './agent-calls.js'
+import { CLAUDE_CODE_ID } from './claude-code/limits.js'
+import { createCallLedger, ledgerAgeBound } from './model-providers/call-ledger.js'
 import { isLocalConnection } from './model-providers/connection.js'
 import { createConnectionStore } from './model-providers/connection-store.js'
 import { createCredentialVault } from './model-providers/credential-vault.js'
@@ -48,6 +51,8 @@ export interface ModelInputs {
   readonly fallbackToPerRequest: () => boolean
   /** Opens `url` in a tab in front, in the window the person is using, for them to sign in on; undefined when there is no window. */
   readonly openSignInTab: (url: string) => OpenedTab | undefined
+  /** How long the person's history is kept (the setting's own words) and when the choice changes: the call record is kept no longer than that. */
+  readonly historyRetention: { readonly days: () => string, readonly onChange: (listener: () => void) => void }
 }
 
 /** The model service of this process, and the way to hand a site the providers of the person's order. */
@@ -83,7 +88,8 @@ export function installModels (ctx: SubsystemContext, standards: StandardsServic
       now: Date.now
     })
   }
-  const ledger = createCallLedger({ now: Date.now, storage: ledgerFile(join(folder, 'model-calls.json')), privateSession: isPrivate })
+  const ledger = createCallLedger({ now: Date.now, maxAgeMs: () => ledgerAgeBound(inputs.historyRetention.days()), storage: ledgerFile(join(folder, 'model-calls.json')), privateSession: isPrivate })
+  inputs.historyRetention.onChange(() => { ledger.retentionChanged() })
   const runner = createPiRunner()
   const service = createModelService({
     store: createConnectionStore({ path: join(folder, 'model-connections.json'), now: Date.now, privateSession: isPrivate }),
@@ -114,6 +120,11 @@ export function installModels (ctx: SubsystemContext, standards: StandardsServic
   let keysPersist: boolean | undefined
   void service.keysPersist().then((persists) => { keysPersist = persists }, () => undefined)
   setModelReader(() => modelReadings({ statuses: service.statuses(), connections: service.connections(), claude: claude.status(), group: modelGroupOf(integrations.entries()), keysPersist }))
+  // The agents' model calls are read from the record when a report asks, by the kind of connection that answered: the record's own id for a connection never leaves.
+  setModelCallsReader((callers) => {
+    const kinds = new Map(service.connections().map((connection) => [connection.id, connection.kind as string]))
+    return agentModelCalls(ledger.entries(), callers, (id) => id === CLAUDE_CODE_ID ? CLAUDE_CODE_KIND : kinds.get(id))
+  })
   publishModels(ctx, service)
   exposeModelsForTests(service, () => ledger.entries())
   const siteKey = createSiteKey(vault)

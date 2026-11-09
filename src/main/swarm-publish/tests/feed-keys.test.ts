@@ -8,6 +8,7 @@ import { forgetNodeData } from '../../verifier/forget-node-data.js'
 import { SESSION_ONLY_STORAGE } from '../../keyring/seed-store.js'
 import { createFakeKeyring } from '../../passwords/dev-password-storage.js'
 import { createCredentialVault } from '../../standards/model-providers/credential-vault.js'
+import { MAX_FEEDS_PER_CALLER } from '../feed-limits.js'
 import { createFeedKeys, feedIdOf } from '../feed-keys.js'
 import type { FeedVault } from '../feed-keys.js'
 
@@ -79,6 +80,49 @@ describe('the key of a site\'s feed', () => {
   it('cannot be made when the vault cannot keep it', async () => {
     const full: FeedVault = { ...sealedVault(), put: async () => false }
     expect((await createFeedKeys(full).create(SITE, 'site')).state).toBe('failed')
+  })
+})
+
+describe('how many feeds a caller may have', () => {
+  it('stops at the bound: the next label is refused and no key is made, while a feed it already has is still found', async () => {
+    const vault = sealedVault()
+    const keys = createFeedKeys(vault)
+    for (let i = 0; i < MAX_FEEDS_PER_CALLER; i += 1) expect((await keys.create(SITE, `feed-${String(i)}`)).state).toBe('ok')
+    expect((await keys.create(SITE, 'one-more')).state).toBe('full')
+    expect(await keys.count(SITE)).toBe(MAX_FEEDS_PER_CALLER)
+    expect((await keys.find(SITE, 'one-more')).state).toBe('none')
+    const again = await keys.create(SITE, 'feed-0')
+    expect(again.state === 'ok' && again.made).toBe(false)
+    expect((await createFeedKeys(sealedVault()).create(SITE, 'one-more')).state).toBe('full')
+  })
+
+  it('is the caller\'s alone: another caller still makes its own', async () => {
+    const keys = createFeedKeys(sealedVault())
+    for (let i = 0; i < MAX_FEEDS_PER_CALLER; i += 1) await keys.create(SITE, `feed-${String(i)}`)
+    expect((await keys.create(OTHER, 'site')).state).toBe('ok')
+  })
+
+  it('counts a key it cannot read, which is a feed the caller has', async () => {
+    const vault = sealedVault()
+    const keys = createFeedKeys(vault)
+    for (let i = 0; i < MAX_FEEDS_PER_CALLER - 1; i += 1) await keys.create(SITE, `feed-${String(i)}`)
+    await vault.put(feedIdOf(SITE, 'later'), 'a record from a later version')
+    expect((await keys.create(SITE, 'one-more')).state).toBe('full')
+  })
+
+  it('is not passed by many made at once', async () => {
+    const keys = createFeedKeys(sealedVault())
+    const made = await Promise.all(Array.from({ length: MAX_FEEDS_PER_CALLER + 4 }, async (_, i) => (await keys.create(SITE, `feed-${String(i)}`)).state))
+    expect(made.filter((state) => state === 'ok')).toHaveLength(MAX_FEEDS_PER_CALLER)
+    expect(made.filter((state) => state === 'full')).toHaveLength(4)
+    expect(await keys.count(SITE)).toBe(MAX_FEEDS_PER_CALLER)
+  })
+
+  it('makes one key when the same label is made at once', async () => {
+    const keys = createFeedKeys(sealedVault())
+    const both = await Promise.all([keys.create(SITE, 'site'), keys.create(SITE, 'site')])
+    expect(both.map((each) => each.state === 'ok' && each.made).sort()).toEqual([false, true])
+    expect(both[0]?.state === 'ok' && both[0].record.owner).toBe(both[1]?.state === 'ok' ? both[1].record.owner : undefined)
   })
 })
 
@@ -204,6 +248,22 @@ describe('forgetting the feeds of a site', () => {
     expect(await restarted.count(SITE)).toBe(0)
     expect((await restarted.find(SITE, 'a')).state).toBe('none')
     expect((await restarted.find(OTHER, 'a')).state).toBe('ok')
+  })
+
+  it('removes what the caller may spend and what it uploaded with its keys, and no other caller\'s, across a restart', async () => {
+    const vault = sealedVault()
+    const keys = createFeedKeys(vault)
+    await keys.create(SITE, 'a')
+    await keys.stamp(SITE, 'ab'.repeat(32), 1_700_000_000_000)
+    await keys.noteUploaded(SITE, 'cd'.repeat(32))
+    await keys.stamp(OTHER, 'ab'.repeat(32), 1_700_000_000_000)
+    await keys.noteUploaded(OTHER, 'cd'.repeat(32))
+    expect(await keys.count(SITE)).toBe(1)
+    expect(await keys.dropCaller(SITE)).toBe(1)
+    const restarted = createFeedKeys(sealedVault())
+    expect(await restarted.uploaded(SITE, 'cd'.repeat(32))).toBe(false)
+    expect(await restarted.uploaded(OTHER, 'cd'.repeat(32))).toBe(true)
+    expect(sealedVault().ids()).toHaveLength(2)
   })
 
   it('throws when a key could not be removed, and has removed the rest', async () => {
