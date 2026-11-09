@@ -25,6 +25,7 @@ import { nameChangeReading } from './name-change-hook.js'
 import { networkReadings } from './network-hook.js'
 import { modelReadings } from './model-hook.js'
 import { webFetchReading } from './web-fetch-hook.js'
+import { hostedRoadsReading } from './hosted-road-hook.js'
 import { publishScanReading } from './publish-scan-hook.js'
 import { publishingReading } from './publishing-hook.js'
 import { swarmPublishingReading } from './swarm-publish-hook.js'
@@ -130,6 +131,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
     integrationScores: integrationScoreReadings(),
     models: modelReadings(),
     webFetch: webFetchReading(),
+    hostedRoads: hostedRoadsReading(),
     publishScan: publishScanReading(),
     publishing: publishingReading(),
     swarmPublishing: swarmPublishingReading(),

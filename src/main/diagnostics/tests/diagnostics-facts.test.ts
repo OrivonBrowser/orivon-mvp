@@ -8,7 +8,7 @@ describe('buildDiagnostics', () => {
   const diagnostics = buildDiagnostics(FACTS)
 
   it('has the groups the notice describes, in order, and nothing else', () => {
-    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'recentCrashes', 'problems'])
+    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
     expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges', 'promptApi'])
@@ -195,6 +195,15 @@ describe('buildDiagnostics', () => {
     const stated = buildDiagnostics({ ...FACTS, webFetch: { answers: { allowed: 2, unreadable: 0, blocked: false }, reads: [wider] } }).webFetch
     expect(stated).toEqual({ answers: { allowed: 2, unreadable: 0, blocked: false }, reads: [reading] })
     expect(JSON.stringify(stated)).not.toMatch(/token=abc|the page said|private/)
+  })
+
+  it('states the refusals of the hosted roads by road and reason, above zero only, and nothing a road might have known of the server', () => {
+    const reading = { models: { 'connected-inside': 2 }, 'sign-in': {}, pinning: { inside: 1, proxy: 3 } }
+    const wider = { ...reading, models: { ...reading.models, unobserved: 0 }, address: 'https://192.168.1.20/v1', pinning: { ...reading.pinning, 'host-name': 0 } }
+    const stated = buildDiagnostics({ ...FACTS, hostedRoads: wider }).hostedRoads
+    expect(stated).toEqual(reading)
+    expect(Object.keys(stated)).toEqual(['models', 'sign-in', 'pinning'])
+    expect(JSON.stringify(stated)).not.toMatch(/192\.168|host-name|unobserved/)
   })
 
   it('states what the scans before publishing did as counts and fixed words, and copies only the fields of a reading', () => {

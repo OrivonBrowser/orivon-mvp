@@ -185,6 +185,16 @@ export interface ProgramReading {
   readonly bridgeRefused: Readonly<Record<string, number>>
 }
 
+/**
+ * How many requests each hosted road refused for where its server is, by reason (fixed words) and above zero only: `models` (a model provider), `sign-in` (the
+ * service a plan signs in to) and `pinning` (the pinning service and its gateway). Counts, never a name, an address or what was sent.
+ */
+export interface HostedRoadsReading {
+  readonly models: Readonly<Record<string, number>>
+  readonly 'sign-in': Readonly<Record<string, number>>
+  readonly pinning: Readonly<Record<string, number>>
+}
+
 /** The pages the browser read for integrations, as a report states them: counts, fixed words, the websites read and who asked, never an address past the website or a word of a page. */
 export interface WebFetchReading {
   /** The websites the person allowed, as a count, and the entries a build cannot read. */
@@ -345,6 +355,7 @@ export interface DiagnosticsFacts {
   readonly integrationScores: readonly IntegrationScoreReading[]
   readonly models: readonly ModelReading[]
   readonly webFetch: WebFetchReading
+  readonly hostedRoads: HostedRoadsReading
   readonly publishScan: PublishScanReading
   readonly publishing: PublishingReading
   /** What publishing to Swarm did, as counts. */
@@ -379,6 +390,8 @@ export interface Diagnostics {
   readonly models: readonly ModelReading[]
   /** The pages read for integrations: which websites, by whom, how each read ended and how many bytes. */
   readonly webFetch: WebFetchReading
+  /** The requests to a hosted service that were refused for where its server is, by road and reason. */
+  readonly hostedRoads: HostedRoadsReading
   /** What the scans before publishing found and what the person answered, as counts. */
   readonly publishScan: PublishScanReading
   /** What announcing and naming sites did, as counts. */
@@ -452,6 +465,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, siteCalls, inputTokens, outputTokens, signIn, position, on, keys, program }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, ...(siteCalls === undefined ? {} : { siteCalls: { ...siteCalls } }), inputTokens, outputTokens, ...(signIn === undefined ? {} : { signIn }), ...(position === undefined ? {} : { position }), ...(on === undefined ? {} : { on }), ...(keys === undefined ? {} : { keys }), ...(program === undefined ? {} : { program: { pathKind: program.pathKind, version: program.version, login: program.login, plan: program.plan, sessions: program.sessions, bridgeRefused: { ...program.bridgeRefused } } }) })),
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })) },
+    hostedRoads: { models: seen(facts.hostedRoads.models), 'sign-in': seen(facts.hostedRoads['sign-in']), pinning: seen(facts.hostedRoads.pinning) },
     publishScan: publishScanStated(facts.publishScan),
     publishing: publishingStated(facts.publishing),
     swarmPublishing: swarmPublishingStated(facts.swarmPublishing),

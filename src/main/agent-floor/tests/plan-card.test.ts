@@ -16,8 +16,44 @@ describe('planCardSpec', () => {
       '2. Read files (get)',
       '    The agent gave no reason.'
     ].join('\n'))
-    expect(spec.facts).toEqual(['Agent: Helper', 'Steps: 2, 1 asks you each time'])
+    expect(spec.facts).toEqual(['Agent: Helper', 'Steps: 2, and 1 of them asks you each time'])
     expect(spec.message).toContain('its own words, not the browser\'s')
+  })
+
+  it.each(['Helper', 'Orivon AI agent'])('names the agent "%s" in the title and the Agent fact, and nowhere in the message', (agent) => {
+    const plan = planCardSpec(card({ agent }))
+    expect(plan.title).toBe(`${agent} plans these steps`)
+    expect(plan.facts?.[0]).toBe(`Agent: ${agent}`)
+    expect(plan.message).toBe('These are the steps it plans. You are asked again before each step that changes something. The agent\'s reasons below are its own words, not the browser\'s.')
+    expect(plan.message).not.toContain(agent)
+    const changed = planCardSpec(card({ agent, changed: true }))
+    expect(changed.title).toBe(`${agent} wants to do something outside its plan`)
+    expect(changed.message).toBe('This call is not in the plan you accepted. Go ahead adds it, and you are asked again before it happens. The agent\'s reasons below are its own words, not the browser\'s.')
+    expect(changed.message).not.toContain(agent)
+  })
+
+  describe('the count of steps, read as words', () => {
+    const asking = (askers: number, others: number): string => {
+      const steps = [...Array.from({ length: askers }, () => step({ asks: true })), ...Array.from({ length: others }, () => step({ asks: false }))]
+      return planCardSpec(card({ steps })).facts?.[1] ?? ''
+    }
+
+    it('says nothing about asking for a card with no step', () => {
+      expect(asking(0, 0)).toBe('Steps: 0')
+    })
+
+    it('says "it" for one step', () => {
+      expect(asking(1, 0)).toBe('Steps: 1, and it asks you each time')
+      expect(asking(0, 1)).toBe('Steps: 1, and it does not ask you')
+    })
+
+    it('says none, one of them, some of them, both or all of them for several', () => {
+      expect(asking(0, 3)).toBe('Steps: 3, and none asks you')
+      expect(asking(1, 1)).toBe('Steps: 2, and 1 of them asks you each time')
+      expect(asking(2, 1)).toBe('Steps: 3, and 2 of them ask you each time')
+      expect(asking(2, 0)).toBe('Steps: 2, and both ask you each time')
+      expect(asking(3, 0)).toBe('Steps: 3, and all of them ask you each time')
+    })
   })
 
   it('answers Not now to every way out, and guards the press that agrees', () => {
