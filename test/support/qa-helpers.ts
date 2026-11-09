@@ -11,6 +11,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
 import { clickAddressBarRetrying } from './e2e-helpers.js'
 import { launchElectron } from './launch-electron.mjs'
+import { prepareWindow } from './qa-visual.js'
 import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from './smoke-helpers.mjs'
 
 export const QA_TEST_TIMEOUT_MS = 90_000
@@ -41,9 +42,16 @@ export function html (res: ServerResponse, body: string, status = 200): void {
   res.end(body)
 }
 
+/**
+ * A launch that names a scheme is a visual state: it is captured in the window size `prepareWindow` sets, so the window is
+ * brought to that size here, before the spec opens anything. A window that opens at another size (a display smaller than it,
+ * as the Windows runner's is, or a frame the size leaves out) would otherwise be resized by the first state's own
+ * `prepareWindow`, and a resize closes every popover: the state is then captured without the popover its spec opened.
+ */
 export async function launchShell (options: Parameters<typeof launchElectron>[0] = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
   const app = await launchElectron({ appPath: '.', ...options, args: [HERMETIC_RESOLVER, ...(options.args ?? [])] })
   expect(await waitFor(() => { try { findChrome(app); return true } catch { return false } })).toBe(true)
+  if (options.scheme !== undefined && options.chrome !== false) await prepareWindow(app)
   return { app, chrome: findChrome(app) }
 }
 

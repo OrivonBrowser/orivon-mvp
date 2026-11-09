@@ -5,7 +5,7 @@ import { activeFor, allowedInPrivateWindows } from '../../integrations/registry-
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
-import { hostKey } from '../integration-host/host-partition.js'
+import { partitionKey } from '../integration-host/host-partition.js'
 
 /** The integration dashboard a fresh tab opens: its page, the session that serves the files it was installed with, and the row it is. */
 export interface IntegrationDashboard {
@@ -52,7 +52,7 @@ export interface DashboardInputs {
 
 /** The partition name of a dashboard's session. Its own prefix, so no host's session is taken for it and none of it for a host's. */
 export function dashboardPartition (origin: string, declarationId: string): string | null {
-  const key = hostKey(origin, declarationId)
+  const key = partitionKey(origin, declarationId)
   return key === null ? null : `persist:dashboard-${key}`
 }
 

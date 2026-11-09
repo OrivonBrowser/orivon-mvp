@@ -65,6 +65,12 @@ and smoke check; the evidence lands in `qa-artifacts/cross-os/<run id>/<system>/
 failed job's `job.log`, and `qa-artifacts/latest/` with the screenshots and `inspect.md`, read as the `orivon-qa`
 skill says. Pixel baselines are never compared there (`CI=true`): read the screenshots, do not diff them.
 
+A Windows job points `TEMP` at the runner's own short temp folder (`D:\a\_temp`) before anything runs. A spec makes its profile folder
+under `TEMP`, and under the hosted runner's default (`C:\Users\RUNNER~1\AppData\Local\Temp`) the cache of an app's service worker
+(`Partitions\app-<64 hex>\Service Worker\CacheStorage\...`) is past the 259 characters Windows makes a path of, since Electron's
+binary declares no long-path support: the worker's install fails without a word, and a page it should answer is not answered.
+A spec that fills such a cache on Windows says how long its path is (`test/web3/reask-support.ts`).
+
 ### Live sessions
 
 When one run's screenshots do not settle a question, [`live-session.yml`](../../.github/workflows/live-session.yml)

@@ -7527,3 +7527,18 @@ PT-IXF-11c-2  The provider Orivon ships keeps its published name on every surfac
   Evidence:  A screenshot of the tooltip, the site info header and the card at each step on each system
   Status:    open
 ````
+
+### XOS-02 An integration host starts, seals, ends and reads its files on Windows as on Linux
+
+````
+PT-XOS-02-1  A host stores in Cache Storage, IndexedDB and its private file system on a Windows computer that has not enabled long paths, in a profile folder as deep as a person's, and reads it all back after a restart
+  Added:     2026-11-09, XOS-02, branch wip/int-XOS-02
+  Check:     That the host of an installed integration writes a token into local storage, a cookie, IndexedDB, Cache Storage and its private file system, reads all of them back, and still reads them after Orivon is closed and started again; that its session folder under Partitions is named integration- followed by 32 hex digits, and that the session folder of an integration chosen as the dashboard is named dashboard- followed by 32 hex digits
+  Why here:  The unit tests count characters. Only a Windows computer with long paths off (its default) refuses a file whose path is 260 characters or more, and the folder of a CI runner is not the folder a person has
+  Setup:     A test build of this branch on a Windows computer whose "Enable Win32 long paths" policy is off, started with a profile folder 70 characters long (C:\Users\<name>\AppData\Roaming\<a folder name to make 70>), a fresh profile, and the seal probe's fixture site installed as an integration with its host started, and the dashboard fixture site installed and chosen for new tabs
+  Steps:     1. Ask the fixture host to fill its stores and to read them back. 2. Close Orivon, start it again on the same profile, start the host and ask it to read its stores. 3. Open the profile's Partitions folder and read the host's folder name and the dashboard's
+  Expected:  Step 1: every store holds the token. Step 2: every store still holds it. Step 3: one folder named integration- and 32 hex digits, and one named dashboard- and 32 hex digits
+  Failure:   Cache Storage empty or the fill throwing at the cache: a file of the host's folder passed the path limit. A folder named with 64 digits: the name was not shortened. A dashboard page that cannot store a file: the dashboard's folder name is too long
+  Evidence:  The text the fill and the reads return at each step, and a listing of the Partitions folder
+  Status:    open
+````

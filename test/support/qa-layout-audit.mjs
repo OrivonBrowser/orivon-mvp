@@ -80,13 +80,19 @@ export function layoutAudit (options = {}) {
     // close button), fades and custom checkboxes make that mostly intended.
     const nativeInput = el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA'
 
-    const cx = Math.min(vw - 1, Math.max(0, r.left + r.width / 2))
-    const cy = Math.min(vh - 1, Math.max(0, r.top + r.height / 2))
+    let cx = Math.min(vw - 1, Math.max(0, r.left + r.width / 2))
+    let cy = Math.min(vh - 1, Math.max(0, r.top + r.height / 2))
     if (r.right < 0 || r.left > vw || r.bottom < 0 || r.top > vh) continue
     const clip = clippingAncestor(el)
     if (clip !== null) {
       const c = clip.getBoundingClientRect()
       if (cx < c.left || cx > c.right || cy < c.top || cy > c.bottom) continue
+      // elementFromPoint answers for the pixel that starts at the point, so a centre in the last pixel of the clip names what abuts the clip
+      // (a sheet's footer under its scrolling list), not the control the clip cuts. The probe goes one pixel inside; a control with less
+      // than a pixel of itself inside the clip is out of view.
+      cx = Math.min(cx, c.right - 1)
+      cy = Math.min(cy, c.bottom - 1)
+      if (cx < r.left || cy < r.top) continue
     }
     const hit = document.elementFromPoint(cx, cy)
     if (hit !== null && !el.contains(hit) && !hit.contains(el)) add('overlapped-control', el, `covered by ${describe(hit)} at ${Math.round(cx)},${Math.round(cy)}`)

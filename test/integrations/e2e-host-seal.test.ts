@@ -31,7 +31,9 @@ const TYPED = 'helo wrld teh quik brwn fox jumpd ovr teh lazy dg '
  * unmeasured, not passed; one the control reaches while named here fails, so the list never goes stale.
  */
 const UNMEASURED: Partial<Record<ProbedKind, string>> = {
-  'dns-prefetch': 'the control\'s net log holds no lookup of the prefetched name: this build does not act on the page\'s hint, so a lookup the network context made on its own could not be told from none'
+  'dns-prefetch': 'the control\'s net log holds no lookup of the prefetched name: this build does not act on the page\'s hint, so a lookup the network context made on its own could not be told from none',
+  // Windows and macOS check spelling with the system's own checker, so the control never asks the dictionary address and a host's silence there shows nothing.
+  ...(process.platform === 'win32' || process.platform === 'darwin' ? { [SPELLCHECK]: 'the control\'s typed field never asked for a dictionary: the system\'s own spell checker answers on this platform, with no download to watch for' } : {})
 }
 
 let workdir: string

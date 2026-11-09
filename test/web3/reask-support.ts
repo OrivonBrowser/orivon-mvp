@@ -7,11 +7,13 @@ import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
+import { partitionFor } from '../../src/broker/grants/origin-hash.js'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { launchElectron } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { prepareWindow } from '../support/qa-visual.js'
 import { selfSigned } from '../support/self-signed.js'
 import { pressLabelled } from '../support/question-support.js'
 import { startRecordServer } from './record-server-support.js'
@@ -103,6 +105,8 @@ export async function startReaskRig (): Promise<ReaskRig> {
       await waitFor(() => app.windows().length === 2)
       const chrome = findChrome(app)
       await waitForAddressBarStable(chrome)
+      // A launch that names a scheme is a visual state: its window is brought to the capture size before a spec opens a popover (launchShell says why).
+      if (scheme !== undefined) await prepareWindow(app)
       return { app, chrome }
     },
     close: async () => {
@@ -115,6 +119,26 @@ export async function startReaskRig (): Promise<ReaskRig> {
 
 interface LoadingView { choice: string | null }
 interface SiteInfoBridge { trust: () => Promise<{ loading?: LoadingView } | null>, setLoadFrom: (row: string | null) => Promise<boolean> }
+
+/** The most characters a path can have on Windows: Electron's binary declares no long-path support, so Chromium's cache code is refused a longer one. */
+export const WINDOWS_PATH_CHARS = 259
+
+/**
+ * The longest path Chromium makes under `userData` for the cache a service worker of the app at `origin` fills (an app runs in a
+ * session of its own, so the path carries the partition's 64-hex name). Past the limit the cache cannot be made, the worker's install
+ * fails without a word, and the site's pages are no longer answered by it.
+ */
+export function workerCachePathChars (userData: string, origin: string): number {
+  return join(userData, 'Partitions', partitionFor(origin).replace(/^persist:/, ''), 'Service Worker', 'CacheStorage', 'o'.repeat(40), 'c'.repeat(36), 'index-dir', 'the-real-index').length
+}
+
+/** Whether the newest page at `url` runs in the session named `partition`. */
+export async function runsIn (app: ElectronApplication, url: string, partition: string): Promise<boolean> {
+  return await app.evaluate(({ webContents, session }, [address, name]) => {
+    const newest = webContents.getAllWebContents().filter((contents) => !contents.isDestroyed() && contents.getURL() === address).sort((a, b) => b.id - a.id)[0]
+    return newest !== undefined && newest.session === session.fromPartition(name)
+  }, [url, partition] as const).catch(() => false)
+}
 
 const findPopup = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/site-info/'))
 

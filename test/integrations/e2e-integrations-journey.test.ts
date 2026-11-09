@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
-import { hostKey } from '../../src/main/integration-host/host-partition.js'
+import { hostPartition } from '../../src/main/integration-host/host-partition.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
@@ -157,7 +157,7 @@ it('one site brings a node, a source, a score provider and a name resolver; they
         // The three pages are three hosts: a process, a session and a net surface each, and no store in common.
         const hosts = await seam<Array<{ pid: number, storagePath: string | null }>>(app, 'hosts')
         check(`the node, the source and the resolver were started on demand, three hosts with a process and a session of their own (${JSON.stringify(hosts)})`, hosts.length === 3 && ['node.html', 'source.html', 'names.html'].every((entry) => hosts.some((host) => JSON.stringify(host).includes(entry))) && new Set(hosts.map((host) => host.pid)).size === 3 && new Set(hosts.map((host) => host.storagePath)).size === 3 &&
-          IDS.filter((id) => id !== 'score').every((id) => hosts.some((host) => host.storagePath?.endsWith(`integration-${hostKey(ORIGIN, id) ?? ''}`) === true)))
+          IDS.filter((id) => id !== 'score').every((id) => hosts.some((host) => host.storagePath?.endsWith((hostPartition(ORIGIN, id) ?? '').replace(/^persist:/, '')) === true)))
         const surface = async (id: string): Promise<{ keys: string[], netKeys: string[] }> => await hostCall(id, 'probeSurface')
         const [node, source, resolver] = [await surface('node'), await surface('source'), await surface('names')]
         check(`only the two that reach a network are handed net (${JSON.stringify([node, source, resolver])})`, node.keys.includes('net') && source.keys.includes('net') && !resolver.keys.includes('net') && resolver.netKeys.length === 0)

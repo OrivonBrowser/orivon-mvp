@@ -4,6 +4,8 @@ import { profileOfPartition, profilePartition } from '../../route/site-partition
 import { hostKey, hostPartition, isHostPartition, onTheFlyPartition, partitionOfKind } from '../host-partition.js'
 
 const ORIGIN = 'https://offer.example'
+/** The digits of the key a session's name carries. */
+const nameOf = (origin: string, id: string): string => (hostKey(origin, id) ?? '').slice(0, 32)
 
 describe('hostKey', () => {
   it('is the SHA-256 of the origin and the declaration id', () => {
@@ -22,11 +24,11 @@ describe('hostKey', () => {
 
 describe('hostPartition', () => {
   it('is persistent for an origin that may be remembered', () => {
-    expect(hostPartition(ORIGIN, 'node')).toBe(`persist:integration-${hostKey(ORIGIN, 'node') ?? ''}`)
+    expect(hostPartition(ORIGIN, 'node')).toBe(`persist:integration-${nameOf(ORIGIN, 'node')}`)
   })
 
   it.each(['http://offer.example', 'http://127.0.0.1:8080', 'https://localhost'])('is in memory for %s', (origin) => {
-    expect(hostPartition(origin, 'node')).toBe(`integration-${hostKey(origin, 'node') ?? ''}`)
+    expect(hostPartition(origin, 'node')).toBe(`integration-${nameOf(origin, 'node')}`)
   })
 
   it('is null for a declaration that is not valid', () => {
@@ -35,7 +37,7 @@ describe('hostPartition', () => {
 })
 
 describe('isHostPartition', () => {
-  const key = 'a'.repeat(64)
+  const key = 'a'.repeat(32)
 
   it('accepts exactly the three forms', () => {
     expect(isHostPartition(`persist:integration-${key}`)).toBe(true)
@@ -47,11 +49,12 @@ describe('isHostPartition', () => {
     undefined,
     '',
     'persist:integration-',
-    `persist:integration-${'a'.repeat(63)}`,
-    `persist:integration-${'a'.repeat(65)}`,
-    `persist:integration-${'A'.repeat(64)}`,
+    `persist:integration-${'a'.repeat(31)}`,
+    `persist:integration-${'a'.repeat(33)}`,
+    `persist:integration-${hostKey(ORIGIN, 'node') ?? ''}`,
+    `persist:integration-${'A'.repeat(32)}`,
     `persist:integration-otf-${key}`,
-    `integration-otf-${'a'.repeat(63)}`,
+    `integration-otf-${'a'.repeat(31)}`,
     `integration-otf-${key}-x`,
     `persist:integration-${key}-x`,
     `x-persist:integration-${key}`,
@@ -78,8 +81,8 @@ describe('isHostPartition', () => {
 
 describe('onTheFlyPartition', () => {
   it('is in memory for every origin, with the key of the declaration', () => {
-    expect(onTheFlyPartition(ORIGIN, 'node')).toBe(`integration-otf-${hostKey(ORIGIN, 'node') ?? ''}`)
-    expect(onTheFlyPartition('http://127.0.0.1:8080', 'node')).toBe(`integration-otf-${hostKey('http://127.0.0.1:8080', 'node') ?? ''}`)
+    expect(onTheFlyPartition(ORIGIN, 'node')).toBe(`integration-otf-${nameOf(ORIGIN, 'node')}`)
+    expect(onTheFlyPartition('http://127.0.0.1:8080', 'node')).toBe(`integration-otf-${nameOf('http://127.0.0.1:8080', 'node')}`)
   })
 
   it('is never the partition of an installed host of the same declaration', () => {
@@ -90,5 +93,19 @@ describe('onTheFlyPartition', () => {
 
   it('is null for a declaration that is not valid', () => {
     expect(onTheFlyPartition(ORIGIN, 'No Good')).toBeNull()
+  })
+})
+
+describe('the folder of a host\'s session on Windows', () => {
+  // A path of 260 characters or more is refused unless the machine allows long ones. The deepest file the engine makes below a session's
+  // folder is Cache Storage's index: `Service Worker/CacheStorage/<40 hex>/<36-character id>/index-dir/the-real-index`, measured in a host's session.
+  const DEEPEST_BELOW_SESSION = `Service Worker/CacheStorage/${'a'.repeat(40)}/${'b'.repeat(36)}/index-dir/the-real-index`.length
+  const LONGEST_PATH = 259
+  const PROFILE_FOLDER_ROOM = 70
+
+  it('leaves a profile folder of 70 characters room for the deepest file a host\'s storage makes; a session in memory has no folder', () => {
+    const folder = (hostPartition(ORIGIN, 'node') ?? '').replace(/^persist:/, '')
+    const room = LONGEST_PATH - 'Partitions/'.length - folder.length - 1 - DEEPEST_BELOW_SESSION - 1
+    expect(room, folder).toBeGreaterThanOrEqual(PROFILE_FOLDER_ROOM)
   })
 })

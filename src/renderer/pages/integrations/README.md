@@ -73,7 +73,9 @@ once in the index however many keys it answers, and moves a row only among the r
 snapshot, and a change main announces fetches it again. A redraw replaces the nodes, so two things keep it from taking
 something from the person: a press on a grip holds the redraws that arrive until the release (`redraw-gate.ts`), and every control
 carries a `data-focus` key, so the keyboard comes back to it. The armed state of a removal or a way back lives in
-`views/two-press.ts`, not in a view, and a redraw that lands while it waits draws it still armed.
+`views/two-press.ts`, not in a view, and a redraw that lands while it waits draws it still armed. The Dashboard choice keeps the row
+the person picked, and a Use pressed that main has not answered, the same way (`views/dashboard.ts`): a draw shows that pick again
+unless the row is no longer offered or has become the dashboard, and leaving the place forgets it.
 
 **A draw for a change main announced keeps the row elements that change did not touch.** The first Web3 Score answer lands a moment
 after the page opens, and any node, health or setting change can land under a gesture, so the generic list (`views/type-list.ts`)
