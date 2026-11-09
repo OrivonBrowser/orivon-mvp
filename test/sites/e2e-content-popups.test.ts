@@ -169,7 +169,8 @@ it('blocks what a page opens by itself, lists it under a chip, and opens one on 
     expect(await bubble.locator('input[type=radio]:checked').getAttribute('value')).toBe('block')
     await bubble.locator('input[value="allow"]').check()
     await shootBoth(app, chrome, 'bubble-allow', bubble)
-    await bubble.click('.btn.primary')
+    // The click closes the bubble, and a slow machine can close its page before the click has returned.
+    try { await bubble.click('.btn.primary') } catch (error) { if (!/closed|destroyed/.test(String(error))) throw error }
     expect(await waitFor(async () => !(await bubbleShown(app)))).toBe(true)
     const file = join(await userData(app), 'site-settings.json')
     expect(await waitFor(() => existsSync(file) && JSON.parse(readFileSync(file, 'utf8')).sites?.[a.origin]?.popups === 'allow')).toBe(true)
