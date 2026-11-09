@@ -272,7 +272,25 @@ it('copies the storage of a site kept offline, in its own partition, out and bac
       await waitQuestion(running, 60_000)
       await answerQuestion(running, 'Grant all')
       check('the app is pinned', await waitFor(() => existsSync(pinPath(userData, origin)), 60_000))
-      await roundTrip(running, check, { origin, host: `${root}.ipfs.orivon`, typed: `ipfs://${root}/`, partition: partitionFor(origin), first: async () => await readTitle(running, `${origin}/`) })
+      const partition = partitionFor(origin)
+      await roundTrip(running, check, {
+        origin,
+        host: `${root}.ipfs.orivon`,
+        typed: `ipfs://${root}/`,
+        partition,
+        first: async () => {
+          // The first page runs as an ordinary website in the shared session while the question is open, and seeds there; its title
+          // reads the same as the app's. What it seeded is the app's only once the tab has been sent into the partition, and the
+          // page the partition runs seeds again: read the title from that one. The partition exists already (the app is pinned).
+          const inOwnPartition = async (): Promise<boolean> => await running.evaluate(({ webContents, session }, arg: { prefix: string, partition: string }) => {
+            // The newest page of the site: the one the tab swap leaves behind is destroyed, and its URL can no longer be read.
+            const tab = webContents.getAllWebContents().filter((contents) => !contents.isDestroyed() && contents.getURL().startsWith(arg.prefix)).sort((a, b) => b.id - a.id)[0]
+            return tab !== undefined && tab.session !== session.defaultSession && tab.session === session.fromPartition(arg.partition)
+          }, { prefix: origin, partition }).catch(() => false)
+          if (!await waitFor(inOwnPartition, 60_000)) throw new Error('the site tab was never sent into its own partition')
+          return await readTitle(running, `${origin}/`)
+        }
+      })
     } finally {
       if (app !== undefined) await closeElectronApp(app)
       await gateway.close()
