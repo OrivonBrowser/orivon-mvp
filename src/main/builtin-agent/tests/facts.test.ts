@@ -40,7 +40,7 @@ describe('whether the files the browser carries are the ones pinned at the build
 const NO_EXPORTS = { saved: 0, cancelled: 0, refused: 0, failed: 0 }
 const WORKSPACE = '4,5120,3,1,2,0,5,1,6,2,3,4,7,8'
 const BUILDS = '7,2,3,0,1,0,4,5,6,8,9'
-const CODES = '1,2,3,4,5,0,0,0,6,7,8,9,0,0,1,0,10,11,12'
+const CODES = '1,2,3,4,21,5,0,0,0,22,6,7,8,9,23,0,0,1,0,24,10,11,12'
 
 describe('the facts of the built-in agent', () => {
   it('know nothing until they are read, then hold the bundle state and the counts', async () => {
@@ -85,10 +85,10 @@ describe('the facts of the built-in agent', () => {
     await facts.refresh()
     expect(facts.reading().codes).toEqual({
       calls: {
-        WEB_FETCH_0_1: { ok: 1, invalid: 2, denied: 3, failed: 4 },
-        NAMES_0_2: { ok: 5, invalid: 0, denied: 0, failed: 0 },
-        IPFS_0_2: { ok: 6, invalid: 7, denied: 8, failed: 9 },
-        SWARM_0_2: { ok: 0, invalid: 0, denied: 1, failed: 0 }
+        WEB_FETCH_0_1: { ok: 1, invalid: 2, denied: 3, failed: 4, declined: 21 },
+        NAMES_0_2: { ok: 5, invalid: 0, denied: 0, failed: 0, declined: 22 },
+        IPFS_0_2: { ok: 6, invalid: 7, denied: 8, failed: 9, declined: 23 },
+        SWARM_0_2: { ok: 0, invalid: 0, denied: 1, failed: 0, declined: 24 }
       },
       plans: { allowed: 10, declined: 11, failed: 12 }
     })
