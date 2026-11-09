@@ -13,6 +13,8 @@ import type { ProvenRead, ProvenReadOptions } from '../standards/builtin-provide
 import { bytes, hexOf } from '../standards/builtin-providers/eth-values.js'
 import { isUnreadableAnswer, type StandardRouter } from '../standards/standard-router.js'
 import type { NameChangeBook } from '../wallet/name-change-book.js'
+import { sendOutcomeOf, siteNonces } from '../wallet/site-nonces.js'
+import type { SendOutcome, SiteNonces } from '../wallet/site-nonces.js'
 import { chainReader } from './chain-reader.js'
 import type { NameChangeOutcome } from '../diagnostics/name-change-hook.js'
 import type { NameChangeStats } from './name-change-stats.js'
@@ -56,6 +58,8 @@ export interface NameRecordsDeps {
   readonly forget: (host: string, deadlineMs: number) => Promise<unknown>
   /** What the wallet is given to show about a change; read at each call, as the wallet starts apart from the resolver. */
   readonly book: () => NameChangeBook | undefined
+  /** Where the wallet is told how the send of the bytes it signed ended, so the address is free for the next transaction; the payments' door when none is given. */
+  readonly nonces?: Pick<SiteNonces, 'sent'> | undefined
   /** The addresses this browser published for the caller. */
   readonly published: (call: SetRecordCall) => Promise<readonly string[]>
   readonly stats: NameChangeStats
@@ -162,18 +166,28 @@ async function change (deps: NameRecordsDeps, call: SetRecordCall, flow: Flow, r
   } finally {
     release()
   }
+  const told = (outcome: SendOutcome): void => {
+    if (signed instanceof Uint8Array) (deps.nonces ?? siteNonces).sent(account, signed, outcome)
+  }
   const sentTransaction = signed instanceof Uint8Array ? readSignedTransaction(signed) : null
   if (sentTransaction === null || sentTransaction.chainId !== MAINNET || sentTransaction.to !== managed.resolver || sentTransaction.value !== 0n || hexOf(sentTransaction.data) !== transaction.data) {
+    told('not-sent')
     throw unavailable()
   }
 
   flow.outcome = 'unreachable'
+  let outcome: SendOutcome = 'sent'
   try {
     await internal('ETH_NET_0_1', 'sendRawTransaction', [signed])
   } catch (error) {
+    outcome = sendOutcomeOf(error)
     // A send that timed out, or whose answer could not be read, may have reached the network: the transaction is named, and the caller reads it by its hash.
-    if (!(codeOf(error) === 'timeout' || codeOf(error) === 'closed' || isUnreadableAnswer(error))) throw unavailable()
+    if (!(codeOf(error) === 'timeout' || codeOf(error) === 'closed' || isUnreadableAnswer(error))) {
+      told(outcome)
+      throw unavailable()
+    }
   }
+  told(outcome)
   flow.outcome = 'sent'
   flow.sentFor = name
   await forgotten(deps, name)

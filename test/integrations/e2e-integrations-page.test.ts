@@ -598,7 +598,7 @@ it('shows the index for the bare address and for an address that names no place 
   const { app, chrome } = await launch()
   try {
     const page = await openIntegrations(app, chrome)
-    expect(await page.locator('a.index-row').count()).toBe(17)
+    expect(await page.locator('a.index-row').count()).toBe(19)
     expect(await page.locator('.integrations-body .view .group').count()).toBe(0)
     await page.close()
     const hidden = await openIntegrations(app, chrome, '/type/data-gathering')

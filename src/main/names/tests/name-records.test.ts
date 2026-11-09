@@ -256,6 +256,50 @@ describe('when the network does not take the transaction', () => {
   })
 })
 
+describe('the wallet is told how the send of the bytes it signed ended', () => {
+  it('hears sent, with the main address and the bytes it signed, once the network took them', async () => {
+    const r = rig({ contenthashAfter: NEW_HASH })
+    await set(r)
+    expect(r.told).toEqual([{ address: ME, raw: sends(r)[0]?.args[0], outcome: 'sent' }])
+  })
+
+  it.each(['unavailable', 'invalid', 'limit'])('hears not-sent for a send that says %s, because the network certainly did not take it', async (code) => {
+    const r = rig()
+    r.router.send = async () => { throw Object.assign(new Error('x'), { code }) }
+    await rejection(set(r))
+    expect(r.told.map((one) => one.outcome)).toEqual(['not-sent'])
+  })
+
+  it.each(['timeout', 'closed'])('hears unknown for a send that ends %s, because the network may have the bytes', async (code) => {
+    const r = rig({ receipt: 'never' }, { deadlineMs: 10_000 })
+    r.router.send = async () => { throw Object.assign(new Error('x'), { code }) }
+    await set(r)
+    expect(r.told.map((one) => one.outcome)).toEqual(['unknown'])
+  })
+
+  it('hears unknown for a send that ends denied, because a grant withdrawn while the call ran does not undo what the network took', async () => {
+    const r = rig()
+    r.router.send = async () => { throw Object.assign(new Error('x'), { code: 'denied' }) }
+    await rejection(set(r))
+    expect(r.told.map((one) => one.outcome)).toEqual(['unknown'])
+  })
+
+  it('hears not-sent, and sends nothing, for bytes that are not the change that was asked', async () => {
+    const r = rig()
+    r.router.sign = async () => await signedChange(calldata(NEW_HASH), OTHER)
+    await rejection(set(r))
+    expect(sends(r)).toEqual([])
+    expect(r.told.map((one) => one.outcome)).toEqual(['not-sent'])
+  })
+
+  it('hears nothing when nothing was signed', async () => {
+    const r = rig()
+    r.router.sign = async () => { throw Object.assign(new Error('x'), { code: 'denied' }) }
+    expect(await set(r)).toEqual({ status: 'declined' })
+    expect(r.told).toEqual([])
+  })
+})
+
 describe('a request that is none', () => {
   it.each([
     ['a record that is not the contenthash', { type: 'text' }],
