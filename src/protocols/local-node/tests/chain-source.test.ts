@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { MAX_CHAIN_ARG_BYTES, MAX_CHAIN_DATA_BYTES } from '../chain-limits.js'
 import { createParentChain } from '../chain-source.js'
 import type { ParentChannel } from '../route-source.js'
 import type { FromNode, ToNode } from '../protocol.js'
@@ -43,6 +44,19 @@ describe('the process\'s way to the chain', () => {
     send({ type: 'chain-reply', id: 2, ok: true, value: 6 })
     expect(await next).toEqual({ ok: true, value: 6 })
     expect(posted).toHaveLength(2)
+  })
+
+  it('posts nothing for a call whose arguments are over the bound, and answers it invalid at once, so main never has to hold it', async () => {
+    const { link, posted, send } = channel()
+    const ask = createParentChain(link)
+    for (const args of [[new Uint8Array(MAX_CHAIN_ARG_BYTES + 1)], ['x'.repeat(MAX_CHAIN_ARG_BYTES + 1)], [{ data: new Uint8Array(MAX_CHAIN_ARG_BYTES) }], [new Uint8Array(100_000), new Uint8Array(100_000)]]) {
+      expect(await ask('call', args, live())).toEqual({ ok: false, failure: 'invalid' })
+    }
+    expect(posted).toEqual([])
+    const fine = ask('call', [{ data: new Uint8Array(MAX_CHAIN_DATA_BYTES) }], live())
+    expect(posted).toHaveLength(1)
+    send({ type: 'chain-reply', id: 1, ok: true, value: '0x' })
+    expect(await fine).toEqual({ ok: true, value: '0x' })
   })
 
   it('posts nothing for a call that is already not wanted', async () => {

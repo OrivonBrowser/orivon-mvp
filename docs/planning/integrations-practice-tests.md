@@ -7823,31 +7823,18 @@ PT-S11-25d-1  Someone who has not seen the card says, from the card alone, which
   Status:    open
 ````
 
-### S11-25j A spent Claude plan rests until the time the Models page names, and a conversation id reaches a service only as a key of its caller, on every system
+### S11-25h A real Swarm node's reads of the chain all fit the size bounds, and the report says when one did not
 
 ````
-PT-S11-25j-1  A real Claude plan at its limit sends nothing until the time the page names, and the words of the real program are read as a spent plan
-  Added:     2026-11-09, S11-25j, branch wip/int-S11-25j
-  Check:     That when the person's own Claude Code plan runs out, the Models page names a time, a site's call in between starts no Claude Code program and is answered by the next provider (or refused in the plan's words when none is allowed), and that Try again now and the time passing each let the next call through
-  Why here:  The tests use a program that prints what the real one was recorded printing. Only a real plan at its limit shows that the real program's words are read as a spent plan, that a ten-minute spacing is a sensible one, and that no program is started on a computer while the plan rests
-  Setup:     A package of this branch on Windows, macOS and Linux; Claude Code installed and signed in with a plan that is at or near its limit (use it until it says so); a fresh profile; Claude Code connected on the Models page and placed first, a second model connected after it; a process list open (Task Manager, Activity Monitor or ps)
-  Steps:     1. Ask a site granted the models for an answer until the Claude row says "Usage limit reached". 2. Read the time on the row. 3. Ask the site again three times and watch the process list and the row. 4. Press Try again now and ask once more. 5. When the plan is still spent, wait for the time on the row and ask once more
-  Expected:  Step 1: the row names a time. Step 3: no claude process starts, the second model answers, the time on the row does not move. Step 4: one claude process starts and the plan answers or the row names a new time ten minutes on. Step 5: the same as step 4 without pressing anything
-  Failure:   A claude process that starts during step 3, or a time on the row that slides on each call. A plan that is spent and not marked as such, or one marked spent that is not (the words read too broadly), and so held for ten minutes
-  Evidence:  The process list at steps 3 and 4, the row at each step, and the page's report (counts of calls that ended usage-limit), on each system
-  Status:    open
-````
-
-````
-PT-S11-25j-2  A real service takes the key made for a conversation, and still reuses what it cached for the same site's conversation
-  Added:     2026-11-09, S11-25j, branch wip/int-S11-25j
-  Check:     That OpenAI, Anthropic and OpenRouter connections accept the cache key a site's conversation id is turned into, that a second call of the same conversation is answered from the cache as it was, and that a second site that chooses the same text is not routed to it
-  Why here:  The tests prove the key's shape and that the library is handed it. Only each real service shows that it accepts the 43 characters in its cache field or header and that the cache still hits for the caller that made the key
-  Setup:     A package of this branch; a connection to each of the three services with a real key; two sites granted the models, each sending the same long fixed instruction (over 2,000 tokens) and a conversation id of the same text; the usage each reads from the answer
-  Steps:     1. From the first site, send a short message with the long instruction and note the usage. 2. From the same site, the same conversation id, send a second message within a minute and note the usage. 3. From the second site, the same conversation id and instruction, send a message within the same minute and note the usage
-  Expected:  Step 1: the call is answered. Step 2: the service reports a cached share of the input. Step 3: the call is answered; whether it reports a cached share is noted for each service (a cache that is kept by the beginning of the request may still hit)
-  Failure:   A service that refuses the call because of the key (a 400 naming the cache field or a header). A second call of one site's conversation that reports no cached share where it did before this change
-  Evidence:  The three usage records for each service, and the record of calls on each system
+PT-S11-25h-1  A real Swarm node, through its history scan and a storage purchase, asks the chain nothing the bounds drop
+  Added:     2026-11-09, S11-25h, branch wip/int-S11-25h
+  Check:     That the real Swarm node, started from a fresh profile with a funded wallet, reads the chain for its history and for a purchase of storage without one call being dropped for its size: the report's chain calls show no `oversized`, and the purchase is offered as before
+  Why here:  The tests prove each bound with calls of the sizes the standard allows. Only the real node shows whether any call it makes, a history scan over many windows or a purchase's transaction, is larger than the bounds (provisional: the standard's largest values and a little room) allow
+  Setup:     A package of this branch on Windows, macOS and Linux; a fresh profile; a wallet with a little xDAI and xBZZ on Gnosis Chain; the Swarm node switched on (a Swarm address opened once to start it); the browser's Gnosis Chain light client synced
+  Steps:     1. Open a Swarm address and wait until the node is ready. 2. In Settings, begin a purchase of storage and confirm it. 3. Open orivon://report, write a description and read the Swarm node block of the preview.
+  Expected:  Step 3: the node's calls for the chain are listed by function with `ok` counts and no `oversized` anywhere, and the purchase went as it did before this change
+  Failure:   An `oversized` count under any function, or a purchase that stops with the node waiting on a call that was dropped (the node answers after the call timeout)
+  Evidence:  The Swarm node block of the report's preview on each system, and the node's log lines around any wait
   Status:    open
 ````
 ### FX-88 An integration row this build cannot read is kept, byte for byte, through every save of the registry
@@ -9737,5 +9724,32 @@ PT-S11-25g-4  What leaves the computer while a site is published and Swarm conte
   Expected:  Every address belongs to a row; the relay is the one set; the Gnosis servers are Orivon's or the ones set under Settings, Web3
   Failure:   An address or a request kind no row names. A row that says something the capture does not show
   Evidence:  The capture's connection list with the matching row beside each address
+  Status:    open
+````
+### S11-25j A spent Claude plan rests until the time the Models page names, and a conversation id reaches a service only as a key of its caller, on every system
+
+````
+PT-S11-25j-1  A real Claude plan at its limit sends nothing until the time the page names, and the words of the real program are read as a spent plan
+  Added:     2026-11-09, S11-25j, branch wip/int-S11-25j
+  Check:     That when the person's own Claude Code plan runs out, the Models page names a time, a site's call in between starts no Claude Code program and is answered by the next provider (or refused in the plan's words when none is allowed), and that Try again now and the time passing each let the next call through
+  Why here:  The tests use a program that prints what the real one was recorded printing. Only a real plan at its limit shows that the real program's words are read as a spent plan, that a ten-minute spacing is a sensible one, and that no program is started on a computer while the plan rests
+  Setup:     A package of this branch on Windows, macOS and Linux; Claude Code installed and signed in with a plan that is at or near its limit (use it until it says so); a fresh profile; Claude Code connected on the Models page and placed first, a second model connected after it; a process list open (Task Manager, Activity Monitor or ps)
+  Steps:     1. Ask a site granted the models for an answer until the Claude row says "Usage limit reached". 2. Read the time on the row. 3. Ask the site again three times and watch the process list and the row. 4. Press Try again now and ask once more. 5. When the plan is still spent, wait for the time on the row and ask once more
+  Expected:  Step 1: the row names a time. Step 3: no claude process starts, the second model answers, the time on the row does not move. Step 4: one claude process starts and the plan answers or the row names a new time ten minutes on. Step 5: the same as step 4 without pressing anything
+  Failure:   A claude process that starts during step 3, or a time on the row that slides on each call. A plan that is spent and not marked as such, or one marked spent that is not (the words read too broadly), and so held for ten minutes
+  Evidence:  The process list at steps 3 and 4, the row at each step, and the page's report (counts of calls that ended usage-limit), on each system
+  Status:    open
+````
+
+````
+PT-S11-25j-2  A real service takes the key made for a conversation, and still reuses what it cached for the same site's conversation
+  Added:     2026-11-09, S11-25j, branch wip/int-S11-25j
+  Check:     That OpenAI, Anthropic and OpenRouter connections accept the cache key a site's conversation id is turned into, that a second call of the same conversation is answered from the cache as it was, and that a second site that chooses the same text is not routed to it
+  Why here:  The tests prove the key's shape and that the library is handed it. Only each real service shows that it accepts the 43 characters in its cache field or header and that the cache still hits for the caller that made the key
+  Setup:     A package of this branch; a connection to each of the three services with a real key; two sites granted the models, each sending the same long fixed instruction (over 2,000 tokens) and a conversation id of the same text; the usage each reads from the answer
+  Steps:     1. From the first site, send a short message with the long instruction and note the usage. 2. From the same site, the same conversation id, send a second message within a minute and note the usage. 3. From the second site, the same conversation id and instruction, send a message within the same minute and note the usage
+  Expected:  Step 1: the call is answered. Step 2: the service reports a cached share of the input. Step 3: the call is answered; whether it reports a cached share is noted for each service (a cache that is kept by the beginning of the request may still hit)
+  Failure:   A service that refuses the call because of the key (a 400 naming the cache field or a header). A second call of one site's conversation that reports no cached share where it did before this change
+  Evidence:  The three usage records for each service, and the record of calls on each system
   Status:    open
 ````

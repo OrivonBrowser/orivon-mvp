@@ -5,7 +5,7 @@ import { CLIENT_FACTORIES } from '../client-factories.js'
 import type { ClientFactory, ClientOptions, Helios } from '../client-factories.js'
 import { startHeliosLightClient } from '../light-client.js'
 import type { LightClient } from '../../service.js'
-import { resetHeliosClock } from '../clock.js'
+import { heliosClockLead, resetHeliosClock } from '../clock.js'
 
 // See light-client.test.ts for why Helios is mocked. Each test plugs a fake Gnosis client into the table in place of the real build's factory, which the table gets back after it.
 vi.mock('@a16z/helios', () => ({ createHeliosProvider: vi.fn() }))
@@ -82,6 +82,23 @@ describe('startHeliosLightClient -- Gnosis Chain', () => {
     expect(gnosisFetch).toHaveBeenCalledWith('https://gnosis-beacon.example/eth/v1/beacon/headers/finalized', expect.anything())
     expect(await (await globalThis.fetch(new Request(`${names.consensusRpc}/eth/v1/beacon/headers/finalized`))).text()).toBe('mainnet')
     expect(mainnetFetch).toHaveBeenCalledWith('https://beacon.example/eth/v1/beacon/headers/finalized', expect.anything())
+  })
+
+  it('allows for a computer whose clock is behind with a lead of its own, which the mainnet client never reads', async () => {
+    const helios = fakeHelios()
+    helios.waitSynced = vi.fn().mockRejectedValueOnce(new Error('sync failed: invalid timestamp')).mockResolvedValue(undefined)
+    table.gnosis = vi.fn<ClientFactory>(async () => helios)
+    vi.mocked(createHeliosProvider).mockResolvedValue(fakeHelios() as never)
+    const serversAhead = (async () => new Response(null, { headers: { date: new Date(Date.now() + 90_000).toUTCString() } })) as never
+    const gnosis = startHeliosLightClient(GNOSIS, serversAhead, () => {}, 'direct', undefined, async () => FRESH)
+    const mainnet = startHeliosLightClient(MAINNET, (async () => answerWith('0x1')) as never, () => {})
+    await settled(gnosis, 'synced')
+    await settled(mainnet, 'synced')
+    expect(heliosClockLead('gnosis')).toBeGreaterThan(88_000)
+    expect(heliosClockLead('gnosis')).toBeLessThan(92_000)
+    expect(heliosClockLead()).toBe(0)
+    expect(gnosis.status()).toMatchObject({ state: 'synced', clockLeadMs: heliosClockLead('gnosis') })
+    expect(mainnet.status()).not.toHaveProperty('clockLeadMs')
   })
 
   it('starts from the checkpoint it is given for the attempt, not the one the host was configured with', async () => {

@@ -3,7 +3,8 @@ import { effectiveGnosisServers } from '../eth-servers.js'
 import { createGnosisWiring } from '../gnosis-wiring.js'
 
 // The wiring names the files of the build, which an `electron` import locates.
-vi.mock('../gnosis-client.js', () => ({ gnosisClientFiles: [], locateGnosisClient: async () => ({ ok: false, reason: 'not here' }) }))
+const build = vi.hoisted(() => ({ found: { ok: false, reason: 'not here' } as { ok: true, directory: string } | { ok: false, reason: string } }))
+vi.mock('../gnosis-client.js', () => ({ gnosisClientFiles: [], locateGnosisClient: async () => build.found }))
 
 const KEY = 'FAKE-KEY-0123456789abcdef'
 
@@ -49,5 +50,44 @@ describe('what the main log says when Gnosis Chain\'s light client starts', () =
     const wiring = wiringWith('custom')
     wiring.servers.configure(() => effectiveGnosisServers({ choice: 'orivon', rpcs: '', beacon: '' }))
     expect(wiring.reported({ state: 'starting' }).map((line) => line.text)).toEqual([expect.stringContaining('asks your own servers')])
+  })
+})
+
+describe('what the main log says when the files of Gnosis Chain\'s light client cannot be found', () => {
+  const lines: Array<{ level: string, text: string }> = []
+  const wired = () => {
+    lines.length = 0
+    return createGnosisWiring({ asksServers: () => false, get: async () => ({}), note: (line) => { lines.push(line) } })
+  }
+
+  it('says why once, in the words of a failure, since no client runs to report it, and again when the reason changes', async () => {
+    build.found = { ok: false, reason: 'the Gnosis light client\'s file index.js is missing from /somewhere' }
+    const wiring = wired()
+    await wiring.hostInputs.artifact()
+    await wiring.hostInputs.artifact()
+    expect(lines).toEqual([{ level: 'error', text: 'Gnosis light client failed: the Gnosis light client\'s file index.js is missing from /somewhere' }])
+    build.found = { ok: false, reason: 'the Gnosis light client\'s file index.js is not the one this build pins' }
+    await wiring.hostInputs.artifact()
+    expect(lines.map((line) => line.text)).toEqual([expect.stringContaining('is missing'), expect.stringContaining('is not the one this build pins')])
+  })
+
+  it('says it again when the files were found in between and are lost once more', async () => {
+    build.found = { ok: false, reason: 'not here' }
+    const wiring = wired()
+    await wiring.hostInputs.artifact()
+    build.found = { ok: true, directory: '/build' }
+    await wiring.hostInputs.artifact()
+    build.found = { ok: false, reason: 'not here' }
+    await wiring.hostInputs.artifact()
+    expect(lines.map((line) => line.text)).toEqual(['Gnosis light client failed: not here', 'Gnosis light client failed: not here'])
+  })
+
+  it('says nothing when the files are found, and keeps working without a place to say it', async () => {
+    build.found = { ok: true, directory: '/build' }
+    const wiring = wired()
+    await wiring.hostInputs.artifact()
+    expect(lines).toEqual([])
+    build.found = { ok: false, reason: 'not here' }
+    await createGnosisWiring({ asksServers: () => false, get: async () => ({}) }).hostInputs.artifact()
   })
 })
