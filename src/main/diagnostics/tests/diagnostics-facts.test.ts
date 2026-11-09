@@ -127,11 +127,11 @@ describe('buildDiagnostics', () => {
   })
 
   it('states the calls of codes of the built-in agent and its plans as counts by code, and drops a code it has no tool for and every word beside the counts', () => {
-    const outcomes = (ok: number, invalid: number, denied: number, failed: number): { ok: number, invalid: number, denied: number, failed: number, argument: string } => ({ ok, invalid, denied, failed, argument: 'bank.example/x' })
-    const codes = { calls: { IPFS_0_2: outcomes(4, 1, 2, 0), SECRET_9_9: outcomes(7, 7, 7, 7) }, plans: { allowed: 3, declined: 2, failed: 1, words: 'keep my notes' } }
+    const outcomes = (ok: number, invalid: number, denied: number, failed: number, declined: number): { ok: number, invalid: number, denied: number, failed: number, declined: number, argument: string } => ({ ok, invalid, denied, failed, declined, argument: 'bank.example/x' })
+    const codes = { calls: { IPFS_0_2: outcomes(4, 1, 2, 0, 5), SECRET_9_9: outcomes(7, 7, 7, 7, 7) }, plans: { allowed: 3, declined: 2, failed: 1, words: 'keep my notes' } }
     const builtIn = { bundle: 'matched' as const, bundleHash: 'sha256:abc', conversations: 2, storageBytes: 900, tasks: null, workspace: null, builds: null, codes, exports: { saved: 0, cancelled: 0, refused: 0, failed: 0 } }
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...FACTS.browser.aiAgent, builtIn } } })
-    expect(report.browser.aiAgent.builtIn?.codes).toEqual({ calls: { IPFS_0_2: { ok: 4, invalid: 1, denied: 2, failed: 0 } }, plans: { allowed: 3, declined: 2, failed: 1 } })
+    expect(report.browser.aiAgent.builtIn?.codes).toEqual({ calls: { IPFS_0_2: { ok: 4, invalid: 1, denied: 2, failed: 0, declined: 5 } }, plans: { allowed: 3, declined: 2, failed: 1 } })
     expect(JSON.stringify(report.browser.aiAgent.builtIn)).not.toMatch(/bank\.example|SECRET_9_9|keep my notes/)
   })
 

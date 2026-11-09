@@ -88,19 +88,19 @@ describe('the counts of the builds in the same cookie', () => {
 
 const codes: CodeCounts = {
   calls: {
-    WEB_FETCH_0_1: { ok: 1, invalid: 2, denied: 3, failed: 4 },
-    NAMES_0_2: { ok: 5, invalid: 0, denied: 0, failed: 0 },
-    IPFS_0_2: { ok: 6, invalid: 7, denied: 8, failed: 9 },
-    SWARM_0_2: { ok: 0, invalid: 0, denied: 1, failed: 0 }
+    WEB_FETCH_0_1: { ok: 1, invalid: 2, denied: 3, failed: 4, declined: 21 },
+    NAMES_0_2: { ok: 5, invalid: 0, denied: 0, failed: 0, declined: 22 },
+    IPFS_0_2: { ok: 6, invalid: 7, denied: 8, failed: 9, declined: 23 },
+    SWARM_0_2: { ok: 0, invalid: 0, denied: 1, failed: 0, declined: 24 }
   },
   plans: { allowed: 10, declined: 11, failed: 12 }
 }
 
 describe('the counts of the calls of codes in the same cookie', () => {
   const head = '3:2048:5,2,1,1,0,1,0,40,9000:4,5120,3,1,2,0,5,1,6,2,3,4,7,8:7,2,3,0,1,0,4,5,6,8,9'
-  const full = `${head}:1,2,3,4,5,0,0,0,6,7,8,9,0,0,1,0,10,11,12`
+  const full = `${head}:1,2,3,4,21,5,0,0,0,22,6,7,8,9,23,0,0,1,0,24,10,11,12`
 
-  it('follow the builds, in a fixed order: each code in the order of its tools by its calls that ended in each way, then the plans', () => {
+  it('follow the builds, in a fixed order: each code in the order of its tools by its calls that ended in each way (ok, invalid, denied, failed, declined), then the plans', () => {
     expect(usageValue({ conversations: 3, bytes: 2048, tasks, workspace, builds, codes })).toBe(full)
   })
 

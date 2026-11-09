@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { StoredConversation, StoredStep, StoredTask } from '../bounds.js'
+import type { CallEnd, StoredConversation, StoredStep, StoredTask } from '../bounds.js'
 import { LAST_TASK_PARTS, MAX_INCLUDED_TASK_BYTES, lastTaskOf, lastTaskValues, parseLastTask } from '../last-task.js'
 
 const bytes = (text: string): number => new TextEncoder().encode(text).length
-const model = (tokens: number, ...calls: Array<[string, 'ok' | 'error' | 'pending', string?]>): StoredStep => ({ kind: 'model', text: 'my private reasoning', tokens, calls: calls.map(([name, outcome, summary], index) => ({ id: `c${String(index)}`, name, outcome, summary: summary ?? 'card words' })) })
+const model = (tokens: number, ...calls: Array<[string, CallEnd, string?]>): StoredStep => ({ kind: 'model', text: 'my private reasoning', tokens, calls: calls.map(([name, outcome, summary], index) => ({ id: `c${String(index)}`, name, outcome, summary: summary ?? 'card words' })) })
 const task = (over: Partial<StoredTask> = {}): StoredTask => ({ id: 't1', after: 0, state: 'done', startedAt: 100, tokens: 700, steps: [model(300, ['IPFS_0_2__get', 'ok', 'the note says secret things']), model(400)], ...over })
 const conversation = (over: Partial<StoredConversation> = {}): StoredConversation => ({
   id: 'c1', title: 'Read the note', createdAt: 1, updatedAt: 2,
@@ -28,6 +28,12 @@ describe('the most recent task, as the person may include it', () => {
       tokens: 700,
       steps: [{ tokens: 300, calls: [{ label: 'IPFS_0_2 get', outcome: 'ok' }] }, { tokens: 400, calls: [] }]
     })
+  })
+
+  it('keeps a call the person said no to as declined, and a call that failed as failed', () => {
+    const found = lastTaskOf([conversation({ tasks: [task({ steps: [model(10, ['plan', 'declined', 'the person did not allow it'], ['NAMES_0_2__setRecord', 'declined', 'refused: the person did not allow it'], ['IPFS_0_2__get', 'error', 'failed: took too long']), model(5)] })] })])
+    expect(found?.steps[0]?.calls).toEqual([{ label: 'plan', outcome: 'declined' }, { label: 'NAMES_0_2 setRecord', outcome: 'declined' }, { label: 'IPFS_0_2 get', outcome: 'error' }])
+    expect(JSON.stringify(found)).not.toContain('did not allow')
   })
 
   it('leaves out the words the agent wrote in its steps and what its tools answered', () => {
@@ -91,6 +97,15 @@ describe('what the hidden page leaves in cookies', () => {
       json([1, 2]),
       json(null)
     ]) expect(parseLastTask(value), JSON.stringify(value)).toBeNull()
+  })
+
+  it('reads each outcome word the page writes, and no other', () => {
+    const json = (value: unknown): string[] => [Buffer.from(JSON.stringify(value)).toString('base64url')]
+    const withOutcome = (outcome: unknown): unknown => ({ state: 'done', message: 'm', answer: null, tokens: 5, steps: [{ tokens: 1, calls: [{ label: 'x', outcome }] }] })
+    for (const outcome of ['pending', 'ok', 'error', 'declined']) expect(parseLastTask(json(withOutcome(outcome)))?.steps[0]?.calls[0]?.outcome, outcome).toBe(outcome)
+    for (const outcome of ['denied', 'refused', 'failed', 'Declined', 'declined ', '', 'constructor', '__proto__', 7, null, ['declined'], { declined: true }]) {
+      expect(parseLastTask(json(withOutcome(outcome))), JSON.stringify(outcome)).toBeNull()
+    }
   })
 
   it('reads no more than the page could have written: a word past the cap is cut, and so are the steps and the calls', () => {

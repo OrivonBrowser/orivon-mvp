@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { MAX_TOOL_DESCRIPTION_CHARS } from '../../request.js'
+import { DECLINES } from '../declines.js'
 import { toolNameOf } from '../names.js'
-import { cardOf } from '../results.js'
+import { REFUSED_CARD, cardOf, declinedOf } from '../results.js'
 import type { CallOutcome } from '../results.js'
 import { toolsOfCode } from '../tools.js'
 import { FIXTURE_CODE, fixtureModule, recordingHandle, refusedWith } from './fixture.js'
@@ -129,6 +130,15 @@ describe('a call of a tool of a code', () => {
     expect(run.counted).toEqual([[FIXTURE_CODE, 'denied']])
   })
 
+  it('marks a rejection that says the person refused as their no, and a withdrawn grant or a stop as neither', async () => {
+    const denied = begin(['find'], () => refusedWith('denied'))
+    await denied.tool('find').execute('c1', { title: 'a' }).then((result) => { expect(declinedOf(result.details)).toBe(true) })
+    for (const code of ['revoked', 'closed', 'unavailable']) {
+      const other = begin(['find'], () => refusedWith(code))
+      await other.tool('find').execute('c1', { title: 'a' }).then((result) => { expect(declinedOf(result.details), code).toBe(false) })
+    }
+  })
+
   it('counts a failure other than a refusal as a failure, and says which ending it was', async () => {
     const run = begin(['find'], () => refusedWith('timeout'))
     const result = await run.viaLoop('find', { title: 'a' })
@@ -148,6 +158,63 @@ describe('a call of a tool of a code', () => {
   it('shows nothing of what was asked or answered on the card of a call that succeeded', async () => {
     const run = begin(['find'], () => ({ text: 'a secret answer' }))
     const result = await run.viaLoop('find', { title: 'secret' })
+    expect(result.card).toBe('')
+  })
+})
+
+/** An argument list that fits each function the table names, so a call reaches the handle. */
+const SAMPLE_ARGS: Readonly<Record<string, Record<string, unknown>>> = {
+  'IPFS_0_2 provide': { cid: 'bafy' },
+  'IPFS_0_2 namePublish': { label: 'site', cid: 'bafy' },
+  'SWARM_0_2 upload': { cid: 'bafy' },
+  'NAMES_0_2 setRecord': { name: 'site.eth', recordType: 'contenthash', value: 'ipfs://bafy' }
+}
+
+describe('a call whose answer is the person\'s no', () => {
+  const moduleOf = (code: string): StandardModule => {
+    const found = OFFICIAL_MODULES.find((module) => module.code === code)
+    if (found === undefined) throw new Error(`no module ${code}`)
+    return found
+  }
+  const run = (code: string, fn: string, answer: unknown) => begin([fn], () => answer, moduleOf(code))
+
+  it('has arguments in this test for every function the table names', () => {
+    for (const entry of DECLINES) expect(SAMPLE_ARGS[`${entry.code} ${entry.fn}`], `${entry.code} ${entry.fn}`).toBeDefined()
+  })
+
+  for (const entry of DECLINES) {
+    it(`${entry.code} ${entry.fn} answering ${entry.field} ${entry.value} is declined, shown as refused, and told to the model as the provider answered`, async () => {
+      const answer = { [entry.field]: entry.value, paths: ['a.txt'] }
+      const call = run(entry.code, entry.fn, answer)
+      const result = await call.viaLoop(entry.fn, SAMPLE_ARGS[`${entry.code} ${entry.fn}`] ?? {})
+      expect(call.counted).toEqual([[entry.code, 'declined']])
+      expect(result).toEqual({ text: JSON.stringify(answer), isError: false, card: REFUSED_CARD })
+      const direct = await call.tool(entry.fn).execute('c2', SAMPLE_ARGS[`${entry.code} ${entry.fn}`] ?? {})
+      expect(declinedOf(direct.details)).toBe(true)
+    })
+  }
+
+  it('is ok when the answer only resembles one: the verdict went ahead, or another field or function holds the word', async () => {
+    const resembling: Array<[string, string, unknown]> = [
+      ['IPFS_0_2', 'provide', { verdict: 'ok', blocks: 1, bytes: 2 }],
+      ['IPFS_0_2', 'provide', { verdict: 'unscanned', reason: 'not-kept' }],
+      ['IPFS_0_2', 'provide', { verdict: 'ok', reason: 'declined' }],
+      ['SWARM_0_2', 'upload', { verdict: 'uploading', state: 'sending' }],
+      ['NAMES_0_2', 'setRecord', { status: 'sent' }],
+      ['NAMES_0_2', 'setRecord', { status: 'failed', verdict: 'declined' }]
+    ]
+    for (const [code, fn, answer] of resembling) {
+      const call = run(code, fn, answer)
+      const result = await call.viaLoop(fn, SAMPLE_ARGS[`${code} ${fn}`] ?? {})
+      expect(call.counted, JSON.stringify(answer)).toEqual([[code, 'ok']])
+      expect(result.card, JSON.stringify(answer)).toBe('')
+    }
+  })
+
+  it('is ok for the same word in a function of another code', async () => {
+    const call = begin(['find'], () => ({ verdict: 'declined', text: 'x' }))
+    const result = await call.viaLoop('find', { title: 'a' })
+    expect(call.counted).toEqual([[FIXTURE_CODE, 'ok']])
     expect(result.card).toBe('')
   })
 })

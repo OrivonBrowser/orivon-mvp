@@ -75,7 +75,7 @@ export function createPlanTool (deps: PlanToolDeps): AgentTool<any> {
         ended = endedWith(error)
       }
       deps.counted(ended.outcome)
-      const details: CallCard = { card: ended.card, plan: given.steps.map((step) => ({ code: step.code, fn: step.function })) }
+      const details: CallCard = { card: ended.card, ...(ended.outcome === 'declined' ? { declined: true as const } : {}), plan: given.steps.map((step) => ({ code: step.code, fn: step.function })) }
       return { content: [{ type: 'text', text: ended.words }], details, ...(ended.outcome === 'allowed' ? {} : { isError: true }) }
     }
   }

@@ -9964,3 +9964,31 @@ PT-S11-24-6  The three agent site specs and the states of the preview, the plan 
   Evidence:  The runner's log and the screenshots for each system
   Status:    open
 ````
+
+### S11-33 A call the person said no to reads as their no on the agent's card, in its Record and in the report, never as done
+
+````
+PT-S11-33-1  After a Not now at the browser's own question, a closed check and a Reject at the wallet, the agent's card, its Record and the report say declined
+  Added:     2026-11-09, S11-33, branch wip/int-S11-33
+  Check:     That the call a person refused at each kind of question reads as declined on the task card, in the Record and in the text of the last task, is counted as declined in the report, and that a task in which nothing else happened is not headed Done
+  Why here:  The end-to-end specs answer every question with a scripted press and read the card's words; only a person reading a real model's cards can say whether "declined" and the heading "Nothing done after N steps: you said no" read as what they chose, and whether a task in which the model then wrote its own files still reads as done
+  Setup:     A test build on any system with AI agents on; the person's AI model connected through a hosted provider and, in a second run, a local one; the built-in agent allowed every group of IPFS_0_2, SWARM_0_2 and NAMES_0_2; a folder kept by the agent (ask it to keep a small page); a fixture IPFS node; a Swarm node with a batch; a name the person manages on a test chain
+  Steps:     1. Ask the agent to publish the kept folder to IPFS, Go ahead on the plan, Confirm its sheet, and Not now on the browser's question. 2. Do the same for Swarm. 3. Ask it to point the name at the folder and Reject on the wallet's sheet. 4. Ask it to publish a folder that holds a file with a fake token in it and close the check before publishing without answering, then in a second task press Ask the agent. 5. Read each card, press Record and read each task, then include the last task in a report and read the preview. 6. Ask it to write a note file and then publish, and Not now on the question
+  Expected:  Steps 1 to 4: each call is "declined" with the words "refused: the person did not allow it" under it, never "done" and never "failed", and each card is headed "Nothing done after N steps: you said no". Step 5: the Record and the text of the last task say declined for the same calls, and the report's counts show them under declined (a Reject on the agent's own sheet under denied). Step 6: the note file's call is done and the card is headed "Done in N steps"
+  Failure:   A refused call that reads done or failed anywhere. A card headed Done in a task where the only calls were refused. A count of the refused call under ok. A heading that says no when something else was done
+  Evidence:  The cards, the Record, the report's preview, on each provider and each system
+  Status:    open
+````
+
+````
+PT-S11-33-2  A page that points a Swarm feed at a reference not uploaded here and is told Not now is rejected denied and does not retry on its own
+  Added:     2026-11-09, S11-33, branch wip/int-S11-33
+  Check:     That the rejection a page reads for the person's Not now on the feed question is denied, and that a page written to retry when a call is unavailable does not ask again by itself
+  Why here:  The end-to-end spec presses Not now once and reads the code. Only a real page with a retry shows whether the new code stops a loop that the old code would have started, and whether the question comes back only when the page asks again
+  Setup:     A test build with a Swarm node and a batch; a test page with the publish group of SWARM_0_2 that has a feed already, whose button calls feedUpdate with a reference it did not upload and retries a few times, a second apart, when the call rejects unavailable
+  Steps:     1. Press the page's button. 2. Press Not now on the question. 3. Wait ten seconds and watch for another question. 4. Press the button again and press Point the feed
+  Expected:  Step 2: the page's console shows a rejection with the code denied. Step 3: no further question. Step 4: the question comes back, and the update is made
+  Failure:   A rejection with the code unavailable, or a second question that nobody asked for
+  Evidence:  The page's console and the screenshots of the question, on each system
+  Status:    open
+````
