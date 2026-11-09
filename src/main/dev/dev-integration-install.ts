@@ -21,6 +21,7 @@ import { hostedChannelsOf } from '../standards/hosted-providers.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { conformanceStandIn, createHostCallSeam } from './dev-integration-calls.js'
+import { callPageFunction } from './dev-page-call.js'
 import type { HostCallSeam } from './dev-integration-calls.js'
 import { createLifetimeSeam } from './dev-integration-lifetime.js'
 import type { LifetimeSeam } from './dev-integration-lifetime.js'
@@ -154,10 +155,7 @@ export function installIntegrationHostSeam (install: InstallRunDeps, host: Integ
     })),
     pagesAt: (origin) => pages.countAt(origin),
     historyUnder: (prefix) => shellHistory === undefined ? null : shellHistory.list().filter((entry) => entry.url.startsWith(prefix)).map((entry) => entry.url),
-    call: async (principal, name, argument) => {
-      const call = `window[${JSON.stringify(name)}](${JSON.stringify(argument ?? null)})`
-      return await contentsOf(host, principal).executeJavaScript(call)
-    },
+    call: async (principal, name, argument) => await callPageFunction(contentsOf(host, principal), name, argument),
     surface: async (principal) => await contentsOf(host, principal).executeJavaScript(SURFACE),
     callProvided: async (principal, code, fn, args, deadlineMs, answers) => await contentsOf(host, principal).executeJavaScriptInIsolatedWorld(PRELOAD_WORLD, [{ code: `__orivonDevComponent.call(${JSON.stringify(code)}, ${JSON.stringify(fn)}, ${jsonOf(args)}, ${String(deadlineMs)}, ${JSON.stringify(answers ?? {})})` }]),
     componentWorkers: async (principal) => await contentsOf(host, principal).executeJavaScriptInIsolatedWorld(PRELOAD_WORLD, [{ code: '__orivonDevComponent.workers()' }]) as number,
