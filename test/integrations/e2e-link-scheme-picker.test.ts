@@ -26,14 +26,13 @@ const HTML = 'text/html; charset=utf-8'
 const JS = 'text/javascript'
 const NOSTR = 'nostr:npub10elfcs4fr0l0r8af98jlmgdh9c8tcxjvz9qkw038js35mp4dma8qzvjptg'
 const NOSTR_AGAIN = 'nostr:npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6'
-const NOSTR_OPENED = 'nostr:npub1s5r5lcfx4dm9dw0gzcjz6u2nyrdt8ppv3kfk5vyqukfwc3h7vqfqm56xnd'
 const MAGNET = `magnet:?xt=urn:btih:${'a'.repeat(40)}`
 const NAMES = ['Alpha wallet', 'Beta wallet', 'Gamma wallet'] as const
 const SYSTEM = 'Your system\'s app'
 
 const APP_SCRIPT = 'window.__links = []\norivon.app.onOpenUrl(function (url) { window.__links.push(url) })\n'
 const APP_PAGE = '<!doctype html><title>wallet</title><body>wallet<script src="/app.js"></script></body>'
-const SITE_PAGE = `<!doctype html><title>links</title><body><a id="first" href="${NOSTR}">pay</a><a id="again" href="${NOSTR_AGAIN}">pay more</a><a id="magnet" href="${MAGNET}">magnet</a><button id="open" onclick="window.open('${NOSTR_OPENED}')">open</button></body>`
+const SITE_PAGE = `<!doctype html><title>links</title><body><a id="first" href="${NOSTR}">pay</a><a id="again" href="${NOSTR_AGAIN}">pay more</a><a id="magnet" href="${MAGNET}">magnet</a><button id="open" onclick="window.open('${NOSTR}')">open</button></body>`
 
 let wallets: AppServer[]
 let site: AppServer
@@ -128,7 +127,7 @@ it('[app:scheme-link-three-handlers-pick-one] [app:scheme-link-always-skips-the-
       const openingSaid = await readQuestion(opening)
       check('[app:scheme-link-three-handlers-pick-one] a window.open of the link asks the same list, with the system\'s app selected', openingSaid.options.join('|') === [...NAMES, SYSTEM].join('|') && openingSaid.picked === SYSTEM, JSON.stringify(openingSaid))
       await answerQuestion(app, 'Open')
-      check('[app:scheme-link-three-handlers-pick-one] Open with the system\'s app selected hands exactly that link to the system', await waitFor(async () => (await openedBySystem(app)).length === 1) && (await openedBySystem(app))[0] === NOSTR_OPENED, JSON.stringify(await openedBySystem(app)))
+      check('[app:scheme-link-three-handlers-pick-one] Open with the system\'s app selected hands exactly that link to the system', await waitFor(async () => (await openedBySystem(app)).length === 1) && (await openedBySystem(app))[0] === NOSTR, JSON.stringify(await openedBySystem(app)))
       await delay(ABSENCE_SETTLE_MS)
       check('[app:scheme-link-three-handlers-pick-one] choosing the system\'s app sends no app the link and opens no tab', wallets.every((server) => viewOf(app, chrome, server) === undefined) && (await openedBySystem(app)).length === 1 && (await tabIds(chrome)).length === tabsBeforeOpen, JSON.stringify(await openedBySystem(app)))
 
