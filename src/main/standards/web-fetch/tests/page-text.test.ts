@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_PAGE_TEXT } from '../limits.js'
-import { clipText, cutDeep, LONE_SURROGATE, pageText, textKind } from '../page-text.js'
+import { clipText, cutDeep, LONE_SURROGATE, MAX_QUOTING_WORK, pageText, textKind } from '../page-text.js'
 
 const BASE = 'https://pages.example/dir/page'
 const html = (body: string): string => `<!doctype html><html><head><title>Title here</title><style>.x{color:red}</style><script>window.secret = 1</script></head><body>${body}</body></html>`
@@ -85,13 +85,18 @@ describe('a page as the text a person reads', () => {
     expect(Date.now() - started).toBeLessThan(2_000)
     expect(deep.text).toContain('Honest start.')
     expect(deep.text).not.toContain('deep text')
+    expect(deep.cut, 'a page cut for its depth says so, though its text is short').toBe(true)
   })
 
   it('cuts at the depth by the elements the parser keeps open, so unclosed paragraphs and list items are not deep', () => {
-    expect(cutDeep(`<ul>${'<li>item'.repeat(5000)}</ul>`)).toHaveLength(`<ul>${'<li>item'.repeat(5000)}</ul>`.length)
-    expect(cutDeep(`<p>${'one<p>'.repeat(5000)}`).length).toBeGreaterThan(30_000)
-    expect(cutDeep(`${'<div>'.repeat(256)}x${'</div>'.repeat(256)}`)).toContain('x')
-    expect(cutDeep(`${'<div>'.repeat(257)}x`)).not.toContain('x')
+    const list = `<ul>${'<li>item'.repeat(5000)}</ul>`
+    expect(cutDeep(list)).toEqual({ markup: list, cut: false })
+    expect(cutDeep(`<p>${'one<p>'.repeat(5000)}`).markup.length).toBeGreaterThan(30_000)
+    expect(cutDeep(`${'<div>'.repeat(256)}x${'</div>'.repeat(256)}`)).toMatchObject({ cut: false })
+    expect(cutDeep(`${'<div>'.repeat(256)}x${'</div>'.repeat(256)}`).markup).toContain('x')
+    const past = cutDeep(`${'<div>'.repeat(257)}x`)
+    expect(past.cut, 'the answer must be able to say the markup was cut').toBe(true)
+    expect(past.markup).not.toContain('x')
   })
 
   it('finishes a page that is wide or large inside what it takes to read an honest one', () => {
@@ -101,6 +106,77 @@ describe('a page as the text a person reads', () => {
     expect(wide.text.length).toBeGreaterThan(0)
     expect(big.text.length).toBeGreaterThan(0)
     expect(Date.now() - started).toBeLessThan(5_000)
+  })
+})
+
+/** A chain of `depth` openers around `inner`, as a page nests quotes or lists. */
+const nestedIn = (open: string, close: string, depth: number, inner: string): string => open.repeat(depth) + inner + close.repeat(depth)
+/** The shapes that are inside every parse bound one by one (depth under 200, under 5,000 children, under 1,000,000 characters) and whose product is not. */
+const NESTED = {
+  blockquote: nestedIn('<blockquote>', '</blockquote>', 198, '<p>x</p>'.repeat(4_999)),
+  ol: nestedIn('<ol><li>', '</li></ol>', 95, '<li>x</li>'.repeat(4_999)),
+  ul: nestedIn('<ul><li>', '</li></ul>', 95, '<li>x</li>'.repeat(4_999))
+}
+/** What a page of these shapes may take of the processor: the library took 5 to 9 s on each, and 0.2 to 0.4 s with the cut. Counted in processor time, since a run that shares the machine with many others waits on the clock for a turn. */
+const TIME_TO_READ_MS = 3_000
+function processorMs (work: () => void): number {
+  const before = process.cpuUsage()
+  work()
+  const used = process.cpuUsage(before)
+  return (used.user + used.system) / 1_000
+}
+
+describe('a page whose nesting multiplies the text it makes', () => {
+  it.each(['blockquote', 'ol', 'ul'] as const)('finishes a page of nested %s elements in a moment, keeps what comes before, and says it was cut', (shape) => {
+    const one = NESTED[shape]
+    const page = `<body><p>Honest start.</p>${one.repeat(Math.ceil(900_000 / one.length))}<p>Honest end.</p></body>`
+    expect(page.length, 'under every bound of the read').toBeLessThan(1_000_000)
+    expect(cutDeep(page), 'the markup is cut ahead of the library').toMatchObject({ cut: true })
+
+    let read = { text: '', cut: false }
+    expect(processorMs(() => { read = pageText(page, 'html', BASE) }), `${shape} took too long`).toBeLessThan(TIME_TO_READ_MS)
+    expect(read.cut).toBe(true)
+    expect(read.text).toContain('Honest start.')
+    expect(read.text).not.toContain('Honest end.')
+  })
+
+  it('says a page cut for its quoting was cut when what is left of it is short', () => {
+    const read = pageText(`<body><p>Honest start.</p>${nestedIn('<blockquote>', '</blockquote>', 4, '<i></i>'.repeat(200_000))}</body>`, 'html', BASE)
+    expect(read.text.length, 'the character bound did not cut it').toBeLessThan(1_000)
+    expect(read.text).toContain('Honest start.')
+    expect(read.cut).toBe(true)
+  })
+
+  it('reads a page with an honest quote chain, and ordinary nested lists, whole', () => {
+    const quotes = pageText(`<body><p>Honest start.</p>${nestedIn('<blockquote>', '</blockquote>', 12, '<p>a quoted reply of a few words</p>'.repeat(800))}<p>Honest end.</p></body>`, 'html', BASE)
+    expect(quotes.cut).toBe(false)
+    expect(quotes.text).toContain('Honest start.')
+    expect(quotes.text).toContain('Honest end.')
+
+    const item = (n: number): string => `<li>item ${String(n)}<ul><li>child a ${String(n)}<ol><li>grandchild ${String(n)}</li></ol></li><li>child b ${String(n)}</li></ul></li>`
+    const lists = pageText(`<body><ul>${Array.from({ length: 500 }, (_, n) => item(n)).join('')}</ul><p>Honest end.</p></body>`, 'html', BASE)
+    expect(lists.cut).toBe(false)
+    expect(lists.text).toContain('grandchild 499')
+    expect(lists.text).toContain('Honest end.')
+  })
+
+  it('cuts a page that is past the budget and no earlier: the budget is open quoting elements times the elements and text runs inside them', () => {
+    const quote = '<blockquote>'
+    const atTheBudget = `${quote}${'<p>x</p>'.repeat((MAX_QUOTING_WORK - 2) / 2)}x`
+    expect(cutDeep(atTheBudget).cut, 'one for the quote itself, two for each paragraph and one for the text').toBe(false)
+    const past = cutDeep(`${atTheBudget}<br>`)
+    expect(past.cut).toBe(true)
+    expect(past.markup.endsWith('x')).toBe(true)
+    expect(past.markup).not.toContain('<br>')
+  })
+
+  it('counts a list as quoting and nothing else, so the same elements outside a quote cost nothing', () => {
+    const paragraphs = '<p>x</p>'.repeat(MAX_QUOTING_WORK)
+    expect(cutDeep(`<div>${paragraphs}</div>`).cut).toBe(false)
+    expect(cutDeep(`<ul>${paragraphs}</ul>`).cut).toBe(true)
+    expect(cutDeep(`<ol>${paragraphs}</ol>`).cut).toBe(true)
+    expect(cutDeep(`<blockquote>${paragraphs}</blockquote>`).cut).toBe(true)
+    expect(cutDeep(`<blockquote>x</blockquote>${paragraphs}`).cut, 'a quote that closed costs nothing after it').toBe(false)
   })
 })
 

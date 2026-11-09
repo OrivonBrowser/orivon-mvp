@@ -70,6 +70,17 @@ const ARTICLE = '<!doctype html><html><head><title>The article</title><style>.hi
 export const ARTICLE_WORDS = ['Article heading', 'Body of the article.']
 export const BIG_BYTES = 3 * 1024 * 1024
 
+/**
+ * A page inside every bound of a read taken one at a time (under 1,000,000 characters, 198 elements deep, under 5,000 children of one), whose nested
+ * quotes would make the library write some 90 times its size: the words around the quotes are what a reader of the cut page can tell it by.
+ */
+export const NESTED_START = 'Start of the nested page.'
+export const NESTED_END = 'End of the nested page.'
+export function nestedPage (): string {
+  const chain = '<blockquote>'.repeat(198) + '<p>x</p>'.repeat(4_999) + '</blockquote>'.repeat(198)
+  return `<!doctype html><html><head><title>Nested</title></head><body><p>${NESTED_START}</p>${chain.repeat(Math.ceil(900_000 / chain.length))}<p>${NESTED_END}</p></body></html>`
+}
+
 /** Starts the fixture websites: every name above is served by the one listener, told apart by the `Host` header. */
 export async function startPageServer (): Promise<PageServer> {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-test-web-fetch-'))
@@ -85,6 +96,7 @@ export async function startPageServer (): Promise<PageServer> {
     const send = (status: number, type: string, body: string | Uint8Array, headers: Record<string, string> = {}): void => { res.writeHead(status, { 'content-type': type, ...headers }).end(body) }
     switch (path.split('?')[0]) {
       case '/article': send(200, 'text/html; charset=utf-8', ARTICLE, { 'set-cookie': 'fixture=1; Path=/' }); return
+      case '/nested': send(200, 'text/html; charset=utf-8', nestedPage()); return
       case '/plain': send(200, 'text/plain; charset=utf-8', 'Plain text page.\r\nSecond line.'); return
       case '/to-b': send(302, 'text/plain', 'moved', { location: `https://${HOST_B}:${String(port)}/landed` }); return
       case '/landed': send(200, 'text/plain; charset=utf-8', 'Landed on the other website.'); return
