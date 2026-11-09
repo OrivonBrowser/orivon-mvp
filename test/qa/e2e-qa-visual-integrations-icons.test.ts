@@ -23,7 +23,7 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 /** The rows of the index: Network nodes to Libraries, then Health. */
-const ROWS = 17
+const ROWS = 19
 
 /** Tall enough for most rows of the index to stand in the pane at once; the second state scrolls to the rest. */
 const TALL = { width: 1280, height: 900 }
