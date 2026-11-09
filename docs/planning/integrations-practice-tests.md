@@ -9646,3 +9646,17 @@ PT-S11-25b-5  The bug report counts the refusals of the hosted roads and holds n
   Evidence:  The preview's hostedRoads block and the search's output, on each system
   Status:    open
 ````
+### S11-25d The plan card names the agent once and says in words how many of its steps ask each time, on every system
+
+````
+PT-S11-25d-1  Someone who has not seen the card says, from the card alone, which agent plans and how many of its steps will ask them again
+  Added:     2026-11-09, S11-25d, branch wip/int-S11-25d
+  Check:     That a person who reads the plan card of the agent that comes with the browser, and then of an agent a site offered, names the agent from the title, takes the first sentence as "this is the list of steps", and can say how many steps will stop and ask them before they happen
+  Why here:  The tests prove the exact words for no step, one step and several, and that the message holds no agent name. Only a reader shows whether "Steps: 2, and 1 of them asks you each time" is understood as a count and not as a list of numbers, and whether the title and the Agent line together name the agent once too often or not enough
+  Setup:     A package of this branch on Windows, macOS and Linux; a fresh profile; AI agents turned on with a model that declares plans (the scripted model of the tests is enough); an agent a site offers named "Helper"; one person who has not seen Orivon's cards before, asked to talk aloud
+  Steps:     1. Ask the built-in agent to keep a note and read a note, so the plan has one step that asks and one that does not. 2. Ask the person, without help: "Which agent is this? How many steps? How many will ask you again?" 3. Ask a plan whose every step asks, and one whose steps none asks. 4. Switch to the agent named Helper and show its card the same way
+  Expected:  Step 2: the person names the agent from the title, says there are two steps and that one of them will ask again, and does not stumble on the first sentence. Step 3: "both ask you each time" and "none asks you" are read the same way. Step 4: the same answers; the name is not read as part of the sentence
+  Failure:   The person reads "Steps: 2, and 1 of them asks you each time" as two numbers or cannot say whether any step asks. The person takes the first sentence as a second title or as the agent's own words. A name that makes a sentence read as a different one (an agent named "it" or "Please")
+  Evidence:  The card of each step as a screenshot in both themes, and what the person said, word for word
+  Status:    open
+````
