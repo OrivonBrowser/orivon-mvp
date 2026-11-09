@@ -7,7 +7,7 @@ import { isPersistableOrigin } from '../../broker/policy/origin.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 
 /**
- * How many hex digits of a declaration's key a session's name carries: 128 bits, which no two declarations share in practice.
+ * How many hex digits of a declaration's key the name of a session carries, a host's or a dashboard's: 128 bits, which no two declarations share in practice.
  * The name is a folder (`Partitions/<name>`), and Windows refuses a path of 260 characters unless the machine allows long ones.
  * The deepest file the engine makes below a session's folder is Cache Storage's index, 130 characters down, so with these 32
  * digits a profile folder of up to 70 characters keeps a host's Cache Storage working, where all 64 would allow only 40.
@@ -21,13 +21,13 @@ const ON_THE_FLY_HOST = new RegExp(`^integration-otf-[0-9a-f]{${String(NAME_DIGI
 /** Which integrations a host runs: one the person installed, one a site brings for itself alone, or a candidate an install is testing, which runs in the partition an installed one would (`./host-pool.ts`'s `HostSpec.kind`). */
 export type HostKind = 'installed' | 'on-the-fly' | 'install-check'
 
-/** The 64 hex digits that name one declaration's host: the SHA-256 of `<origin>#<declarationId>`; null when either is not valid. */
+/** The key of one declaration: the SHA-256 of `<origin>#<declarationId>` as 64 hex digits, of which a session's name carries the first `NAME_DIGITS` (`partitionKey`); null when either is not valid. */
 export function hostKey (origin: string, declarationId: string): string | null {
   return integrationPrincipal(origin, declarationId) === null ? null : createHash('sha256').update(`${origin}#${declarationId}`).digest('hex')
 }
 
-/** The first digits of the key, which the session's name carries; null when the origin or the id is not valid. */
-function nameKey (origin: string, declarationId: string): string | null {
+/** The first digits of the key, which the name of a session carries; null when the origin or the id is not valid. */
+export function partitionKey (origin: string, declarationId: string): string | null {
   return hostKey(origin, declarationId)?.slice(0, NAME_DIGITS) ?? null
 }
 
@@ -36,7 +36,7 @@ function nameKey (origin: string, declarationId: string): string | null {
  * (a loopback or plain-http origin lives until the browser quits). Null when the origin or the id is not valid.
  */
 export function hostPartition (origin: string, declarationId: string): string | null {
-  const key = nameKey(origin, declarationId)
+  const key = partitionKey(origin, declarationId)
   if (key === null) return null
   return isPersistableOrigin(origin) ? `persist:integration-${key}` : `integration-${key}`
 }
@@ -46,7 +46,7 @@ export function hostPartition (origin: string, declarationId: string): string | 
  * partition of an installed integration of the same declaration, so what one stored the other never reads. Null when the origin or the id is not valid.
  */
 export function onTheFlyPartition (origin: string, declarationId: string): string | null {
-  const key = nameKey(origin, declarationId)
+  const key = partitionKey(origin, declarationId)
   return key === null ? null : `integration-otf-${key}`
 }
 
