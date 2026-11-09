@@ -244,9 +244,15 @@ describe('parseMarks: a restyle names its grade in the provider\'s own words, an
   it.each([
     ['Web\uA76B', 'web2'], ['Web\u2CC5', 'web2'], ['\u2375eb3', 'web2'], ['We\u13FC3', 'web2'], ['Web\u03E9', 'web3'],
     ['WAR\u{1D6B4}ING', 'web2'], ['WAR\u2C9AING', 'web3'], ['W\u13AARNING', 'web2'], ['W\uAB7Arning', 'web25'], ['WARNING', 'web2'],
-    ['Web\u2162', 'web2'], ['Web III', 'web2'], ['Web\u2778', 'web2'], ['Web\u24F7', 'web25'], ['Web\u203D', 'web2'], ['Web\u2E2E', 'web3'], ['\u26A0', 'web3'], ['Web\u00BF', 'web25']
+    ['Web\u2162', 'web2'], ['Web III', 'web2'], ['Web Ill', 'web2'], ['Weblll', 'web25'], ['Web III Old', 'web2'], ['Web \u2161.\u2164', 'web3'], ['Web\u2778', 'web2'], ['Web\u24F7', 'web25'], ['Web\u203D', 'web2'], ['Web\u2E2E', 'web3'], ['\u26A0', 'web3'], ['Web\u00BF', 'web25']
   ])('refuses the whole file for the label %j on a restyle of %s, which a character the table reads again or a mark of the fold spells out', (label, restyles) => {
     expect(malformed(restyle(label, restyles))).toMatch(/word Orivon draws itself/)
+  })
+
+  it.each(['Web Lite', 'Web Link', 'Web Light', 'Weblink', 'Web Linux', 'Web Life', 'Web Live', 'Web Illusion', 'Cobweb Lily'])('draws a Web3 restyle labelled %j, a word that holds the letters of a Roman numeral', (label) => {
+    const read = restyle(label, 'web3')
+    if (read.kind !== 'ok') throw new Error(`${label}: ${read.reason}`)
+    expect(restyleOf(read.marks, 'web3')).toMatchObject({ label })
   })
 
   it.each(['Web Three', 'Web Two', 'Webthree'])('draws a Web2 restyle labelled %j, a number spelled out that the fold does not read', (label) => {

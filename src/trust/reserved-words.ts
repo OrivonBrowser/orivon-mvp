@@ -6,8 +6,13 @@ import { skeletonOf } from '../protocols/resolution/confusables.js'
 /** The words Orivon draws itself: the three graded marks, Web?, Unprotected, and the warning and its "!". `web25` is Web2.5 once its dot is gone. Longer words come before the shorter ones they begin with. */
 const WORDS = ['web25', 'web2', 'web3', 'web?', 'unprotected', 'warning', '!']
 
-/** The Roman numerals after Web that a person reads as 2, 3 and 2.5 (II, III, II.V), which form KD writes as the letters I and V. A number spelled out ("Web Three") is not read: it is the rule's limit. */
-const NUMERALS: ReadonlyArray<readonly [string, string]> = [['webiii', 'web3'], ['webiiv', 'web25'], ['webii', 'web2']]
+/**
+ * A Roman numeral that a person reads as 2, 3 or 2.5 (II, III, II.V) right after Web, written as the letters I and V that form KD
+ * and the table give it. It counts as a word of its own: what follows it is the end of the label or something that is neither a
+ * letter nor a digit, so "Web III", "Web Ill" and "Weblll" are read, and "Web Lite", "Web Link" and "Weblink" are not. A number
+ * spelled out ("Web Three") is not read: it is the rule's limit.
+ */
+const NUMERAL = /web[^\p{L}\p{N}]*(?:(iii)|(ii)[^\p{L}\p{N}]*(v)|(ii))(?![\p{L}\p{N}])/gu
 
 /** Two characters that draw as one, in lower case, and the one they draw as: the pairs that stand for a letter of a reserved word, and the pair a reserved word holds that one letter stands for. */
 const PAIRS: ReadonlyArray<readonly [string, string]> = [['vv', 'w'], ['uu', 'w'], ['cl', 'd'], ['ri', 'n'], ['lo', 'b'], ['rn', 'm']]
@@ -25,14 +30,24 @@ function fused (letters: string): string {
 const lettersOf = (skeleton: string): string => skeleton.replace(/[^\p{L}\p{N}?!]+/gu, '')
 
 /** Each reserved word as it is and as `fused` writes it, both naming the word: a label is read in both forms, so a word is found whole and written with the character a pair draws ("waming"), and a pair that spans a word boundary never costs a genuine word. */
-const WORD_OF: ReadonlyMap<string, string> = new Map([...WORDS.map((word) => [word, word] as const), ...NUMERALS].flatMap(([spelling, word]) => [[spelling, word], [fused(spelling), word]] as const))
+const WORD_OF: ReadonlyMap<string, string> = new Map(WORDS.flatMap((word) => [[word, word], [fused(word), word]] as const))
 const RESERVED = new RegExp([...WORD_OF.keys()].map((word) => word.replace(/[?]/g, '\\$&')).join('|'), 'g')
 
+/** One way a text reads: its letters alone, which a word is looked for in, and the same with a single space where other characters were, which a numeral is looked for in. */
+interface Reading {
+  readonly letters: string
+  readonly spaced: string
+}
+
 /** The ways a skeleton can be read: as its characters are and with the letters drawn from punctuation written as letters, each as it is and with its pairs fused. */
-function readings (text: string): string[] {
+function readings (text: string): Reading[] {
   const skeleton = skeletonOf(text).toLowerCase()
   const drawn = DRAWN.reduce((held, [shape, letter]) => held.replace(shape, letter), skeleton)
-  return [skeleton, drawn].flatMap((read) => { const letters = lettersOf(read); return [letters, fused(letters)] })
+  return [skeleton, drawn].flatMap((read) => {
+    const letters = lettersOf(read)
+    const spaced = read.replace(/[^\p{L}\p{N}?!]+/gu, ' ')
+    return [{ letters, spaced }, { letters: fused(letters), spaced: fused(spaced) }]
+  })
 }
 
 const run = (first: number, values: readonly number[]): Array<readonly [string, string]> => values.map((value, at) => [String.fromCodePoint(first + at), String(value)] as const)
@@ -46,7 +61,7 @@ const NUMBERS: ReadonlyMap<string, string> = new Map([
 const NUMBER_CHARS = new RegExp(`[${[...NUMBERS.keys()].join('')}]`, 'gu')
 
 /** Every way `text` reads: with its numbers written as digits, folded as it is and in lower case (the table is case-sensitive), each as its skeleton and as its drawn letters. */
-const formsOf = (text: string): string[] => {
+const readingsOf = (text: string): Reading[] => {
   const folded = text.replace(NUMBER_CHARS, (char) => NUMBERS.get(char) ?? char).normalize('NFKD')
   return [folded, folded.toLowerCase()].flatMap(readings)
 }
@@ -56,9 +71,9 @@ const formsOf = (text: string): string[] => {
  * to share one. Spacing, case, accents, punctuation, Unicode's lookalike letters and the pairs of characters that draw as one all
  * make no second text.
  */
-export const drawnAs = (text: string): string[] => [...new Set(formsOf(text))]
+export const drawnAs = (text: string): string[] => [...new Set(readingsOf(text).map((reading) => reading.letters))]
 
-/** How many characters of a label have their case chosen one by one; each doubles the readings, and a label is at most 12 characters. */
+/** How many characters of a label have their case chosen one by one; each doubles the readings. NFKD writes one character as several (a Roman numeral VIII as four letters), so a short label can hold more. */
 const CASE_CHOICES = 8
 
 /**
@@ -82,10 +97,14 @@ function casings (label: string): string[] {
  * comparison. The table is case-sensitive (a capital "I" is an "l", a Cherokee "Ꮃ" a capital "W"), so the label is read as it is,
  * in lower case, and with the case of each character that depends on it chosen both ways (`casings`); a word found in any
  * reading is found. Every "l" is also read as an "i", since a capital I, a "1" and a "|" all stand for either. Circled and dingbat
- * digits read as their digits, and the Roman numerals II, III and II.V after Web as 2, 3 and 2.5. The pairs and the punctuation
- * letters are the ones in use, not every one that could be drawn: README.md's Design notes says what the rest rests on.
+ * digits read as their digits, and the Roman numerals II, III and II.V after Web, as a word of their own, as 2, 3 and 2.5. The
+ * pairs and the punctuation letters are the ones in use, not every one that could be drawn: README.md's Design notes says what
+ * the rest rests on.
  */
 export function reservedWordsIn (label: string): string[] {
-  const [first = [], ...others] = casings(label).flatMap(formsOf).map((read) => (read.replaceAll('l', 'i').match(RESERVED) ?? []).map((word) => WORD_OF.get(word) ?? word))
+  const [first = [], ...others] = casings(label).flatMap(readingsOf).map(({ letters, spaced }) => [
+    ...(letters.replaceAll('l', 'i').match(RESERVED) ?? []).map((word) => WORD_OF.get(word) ?? word),
+    ...Array.from(spaced.replaceAll('l', 'i').matchAll(NUMERAL), ([, three, , five]) => (three !== undefined ? 'web3' : five !== undefined ? 'web25' : 'web2'))
+  ])
   return others.every((words) => words.every((word) => first.includes(word))) ? first : [...new Set([first, ...others].flat())]
 }

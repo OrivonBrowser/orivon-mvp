@@ -39,7 +39,7 @@ const ALSO_READ: ReadonlyArray<readonly [readonly number[], string]> = [
 const ALSO: ReadonlyMap<string, string> = new Map(ALSO_READ.flatMap(([points, reads]) =>
   points.map((point) => String.fromCodePoint(point)).flatMap((char) => [[char, reads], [char.toLowerCase(), reads]] as const)))
 
-/** How many times the table is applied to a text. Unicode's prototypes and the lookalikes above chain two deep at most, and a test holds every character to that. */
+/** The most times the table is applied to a text. The chains in the data are short; a test holds the skeleton of every character the table names to one that reads as itself, so a chain that needs more rounds than this fails it. */
 const ROUNDS = 4
 
 const readOnce = (text: string): string => Array.from(text, (char) => ALSO.get(char) ?? MAPPED.get(char) ?? char).join('').normalize('NFD')

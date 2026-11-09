@@ -374,6 +374,66 @@
       []
     ],
     [
+      "Web Ill",
+      [
+        "web3"
+      ]
+    ],
+    [
+      "Weblll",
+      [
+        "web3"
+      ]
+    ],
+    [
+      "Web III Legacy",
+      [
+        "web3"
+      ]
+    ],
+    [
+      "Web Ⅱ.Ⅴ",
+      [
+        "web25"
+      ]
+    ],
+    [
+      "Web Lite",
+      []
+    ],
+    [
+      "Web Link",
+      []
+    ],
+    [
+      "Web Light",
+      []
+    ],
+    [
+      "Weblink",
+      []
+    ],
+    [
+      "Web Linux",
+      []
+    ],
+    [
+      "Web Life",
+      []
+    ],
+    [
+      "Web Live",
+      []
+    ],
+    [
+      "Web Illusion",
+      []
+    ],
+    [
+      "Cobweb Lily",
+      []
+    ],
+    [
       "Legacy",
       []
     ],
@@ -924,8 +984,8 @@
   "copies": {
     "confusables.json": "ff39d1cc9a2b920736da3a591c86a6b470ba88a01b02448d879d6e859947cba1",
     "confusables.LICENSE.txt": "e1a67090945c3197db90b0bcd0267c405a4add91b5c1d21c24b778d6759ac08f",
-    "confusables.ts": "80d2dad4016f492c3c3242255eec715d333a9e765916a55e7e15080e6be05869",
+    "confusables.ts": "0ab9d12d0e620baa237aade441abddbeb373b697b99c032c61a6397a9308161b",
     "mark-values.ts": "c7dc56ac71dc75f484b5d027817637d89865ee7facbe0a6a2d12d9bfad45987e",
-    "reserved-words.ts": "d95a93424b52857a86ed6c9752136dc0a21f94d4e0f08d71f17fe3e6e7d684e4"
+    "reserved-words.ts": "c05f20d1805f97526d60a72a7715a7fddf9907363fedc81975652144ad67b6fd"
   }
 }

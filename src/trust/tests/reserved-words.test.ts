@@ -104,6 +104,28 @@ describe('reservedWordsIn, a character that stands for a number or a mark', () =
     expect(reservedWordsIn('Web \u2161.\u2164')).toEqual(['web25'])
   })
 
+  // A numeral after Web counts as a word of its own, so its letters inside a longer word are the word's.
+  it.each([
+    ['Web Ill', 'web3'], ['Weblll', 'web3'], ['web iii', 'web3'], ['Web III Legacy', 'web3'], ['Web ll', 'web2'], ['Web II Vault', 'web2'],
+    ['Web II.V', 'web25'], ['Web II V', 'web25'], ['Web Il.V', 'web25'], ['VVeb III', 'web3']
+  ])('reads %j as %j, the numeral being a word of its own', (label, word) => {
+    expect(reservedWordsIn(label)).toEqual([word])
+  })
+
+  it('reads the numeral and the exclamation mark after it as two words', () => {
+    expect(reservedWordsIn('Web III!')).toEqual(['!', 'web3'])
+  })
+
+  it.each([
+    'Web Lite', 'Web Link', 'Web Light', 'Weblink', 'Web Linux', 'Web Life', 'Web Live', 'Web Illusion', 'Cobweb Lily', 'Web Illinois', 'Web Livestock', 'Web Lilac', 'Web Ills'
+  ])('leaves %j alone, the numeral being inside a longer word', (label) => {
+    expect(reservedWordsIn(label)).toEqual([])
+  })
+
+  it.each(['Legacy', 'Proven', 'Audited', 'Classic', 'Orivon pick', 'Attila', 'Level 1', 'Ill', 'Wallet', 'Mill'])('leaves the ordinary label %j alone', (label) => {
+    expect(reservedWordsIn(label)).toEqual([])
+  })
+
   it.each(['Web\u203D', 'Web\u2E2E', 'Web\u00BF', 'Web\u1367', 'Web\u2370', 'Web \u2370'])('reads %j as Web?', (label) => {
     expect(reservedWordsIn(label)).toEqual(['web?'])
   })
@@ -124,6 +146,21 @@ describe('reservedWordsIn, the look-alikes Unicode\'s table lacks, and the numbe
   })
 
   it.each(['Web Three', 'Web Two', 'Webthree', 'Web Twenty-five'])('finds nothing in %j, a number spelled out', (label) => {
+    expect(reservedWordsIn(label)).toEqual([])
+  })
+})
+
+describe('reservedWordsIn, the cap on the characters whose case is tried both ways', () => {
+  // Only the first eight characters (after NFKD) that read differently in capitals and in lower case are tried both ways: the Turned M
+  // and the tone six after them are read as sent, so the label is found with seven capital I's before them and not with eight.
+  // NFKD writes the Roman numeral VIII with three capital I's, so three of those numerals take nine places.
+  const tail = '\u019Ce\u01843'
+
+  it('finds Web3 with seven capital I\'s in front of the look-alikes', () => {
+    expect(reservedWordsIn(`${'I'.repeat(7)}${tail}`)).toEqual(['web3'])
+  })
+
+  it.each([`${'I'.repeat(8)}${tail}`, `\u2167\u2167\u2167${tail}`])('finds nothing in %j, past the cap', (label) => {
     expect(reservedWordsIn(label)).toEqual([])
   })
 })
