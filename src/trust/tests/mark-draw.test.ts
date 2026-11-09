@@ -12,7 +12,6 @@ describe('readDraw', () => {
 
   it('reads warned: true in a result, and a result without it stays without it', () => {
     expect(readDraw(JSON.parse(JSON.stringify({ ...DRAW, warned: true, result: { ...DRAW.result, warned: true } })))?.result).toEqual({ graded: 'web25', level: 3, provider: 'P', warned: true })
-    expect(readDraw({ ...DRAW, result: { graded: 'unscored', warned: true } })?.result).toEqual({ graded: 'unscored', warned: true })
     expect(Object.keys(readDraw(DRAW)?.result ?? {})).not.toContain('warned')
     expect(readDraw({ ...DRAW, result: { graded: 'web25', warned: undefined } })?.result).toEqual({ graded: 'web25' })
   })
@@ -28,7 +27,7 @@ describe('readDraw', () => {
     ['a slot past the bound', { slot: MAX_SLOT + 1 }], ['a draw with no version', { v: undefined }], ['a version below zero', { v: -1 }], ['a version past the bound', { v: MAX_VERSION + 1 }], ['a negative slot', { slot: -1 }], ['a fractional slot', { slot: 1.5 }], ['a grade it does not draw', { mark: 'web4' }],
     ['a warning that is not a boolean', { warned: 'yes' }], ['words with a control character', { words: 'a\u0000b' }], ['empty words', { words: '' }],
     ['words past the bound', { words: 'w'.repeat(MAX_WORDS + 1) }], ['a result with an unknown grade', { result: { graded: 'web4' } }], ['a result with a level of 9', { result: { graded: 'web2', level: 9 } }],
-    ['a result with a provider that is not text', { result: { graded: 'web2', provider: 4 } }], ['a result whose warned is false', { result: { graded: 'web2', warned: false } }],
+    ['a result with a provider that is not text', { result: { graded: 'web2', provider: 4 } }], ['a result whose warned is false', { result: { graded: 'web2', warned: false } }], ['a Web? result that says warned', { result: { graded: 'unscored', warned: true } }],
     ['a result whose warned is not a boolean', { result: { graded: 'web2', warned: 'yes' } }]
   ])('refuses %s', (_name, over) => {
     expect(readDraw({ ...DRAW, ...over })).toBeUndefined()

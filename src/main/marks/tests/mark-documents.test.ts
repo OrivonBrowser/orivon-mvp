@@ -94,6 +94,17 @@ describe('createMarkDocuments', () => {
     expect(Object.keys(clean?.result ?? {})).not.toContain('warned')
   })
 
+  it('draws the "!" on Web? for a warning and reads no warned there, as for any other Web?', async () => {
+    const h = harness(async (subject) => subject === 'ipfs://counted-nowhere' ? neutralMark('not-counted', [{ by: 'Guard', kind: 'phishing' }]) : neutralMark('not-judged'))
+    h.docs.subjects(h.key, h.doc, [{ slot: 0, of: 'ipfs://counted-nowhere', size: 'm', v: 1 }, { slot: 1, of: 'ipfs://nobody', size: 'm', v: 1 }])
+    await settle()
+    const [warned, plain] = draws(h)
+    expect(warned).toMatchObject({ mark: 'unscored', warned: true })
+    expect(plain).toMatchObject({ mark: 'unscored', warned: false })
+    expect(warned?.result).toEqual(plain?.result)
+    expect(Object.keys(warned?.result ?? {})).toEqual(['graded'])
+  })
+
   it('reads no warned for a subject past the limit, though the provider would have warned about it', async () => {
     const h = harness(async () => warnedBy(3))
     const items = Array.from({ length: MARK_LIMITS.perDocument + 2 }, (_, slot) => ({ slot, of: `ipfs://${String(slot)}`, size: 'm' as const, v: 1 }))

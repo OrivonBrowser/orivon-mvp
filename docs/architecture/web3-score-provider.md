@@ -539,8 +539,8 @@ What follows bounds this build of Orivon, not the standard.
   graded mark the level gives, in the provider's own look of it once the client reads its `marks.json`, and the mark the
   evaluation names beside it. Web? is drawn when no provider judged the subject, and for a page without the grant, which
   asks nobody. The page can read what was drawn in one shape, `graded`, `level`, `provider`, `providerMarks`, and
-  `warned` where the element draws the red "!" for a warning any provider gave (`capability-api.md`), whatever the
-  provider's marks look like. Nothing in a provider's files changes for this.
+  `warned` on a graded verdict whose element draws the red "!" for a warning any provider gave, never on Web? (`capability-api.md`),
+  whatever the provider's marks look like. Nothing in a provider's files changes for this.
 - **Each integration is asked about by itself.** The providers that are on are asked for the `integration` bucket of every
   integration the browser lists, built-in or installed, under the identifier [Integration identifiers](#integration-identifiers)
   gives it. The verdict shown is the first provider's in the person's order that judged it, named, with that provider's mark

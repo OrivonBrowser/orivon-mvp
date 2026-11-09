@@ -35,10 +35,11 @@ nothing a page sends beyond which element it means reaches a draw.
 `{ graded: 'unscored' }` and fires the same event, whether no provider is on, the subject names nothing, nothing judged it,
 a judged level does not count at the address named, or a bound was reached. A page that could tell the reasons apart could
 probe the person's settings and the names that resolve. The reason is kept for the log line `[marks] <origin>: N marks: ...`
-and for the card, which is the person's. The one addition is `warned: true`, which every result carries exactly where the
-element draws the red "!" (`warnedOf` in `mark-display.ts` is the one definition of both). A warning is a provider's own answer
-about the subject, so it reaches a neutral result only where a lookup was made and a provider gave one; a bound that kept the
-lookup from asking, and a page without the grant, never carry it.
+and for the card, which is the person's. The one addition is `warned: true`, on a graded verdict whose element draws the red "!"
+(`warnedOf` in `mark-display.ts` is the one definition of the "!"). A Web? element draws the "!" for a warning too, but its
+result never carries `warned`: a warning comes only from a provider that judged the subject, so on a Web? it can only mean a
+judged level not counted at the address named, and a granted page could use that to probe the person's name resolution and
+routing through names it chooses. Every neutral reason, a warned Web? included, still answers `{ graded: 'unscored' }`.
 
 **An element without the grant asks nothing.** The grant is read when a subject arrives and again when a draw is made, and a
 grant given or taken draws every element of the origin again. Without it the element draws the neutral Web? with the tooltip

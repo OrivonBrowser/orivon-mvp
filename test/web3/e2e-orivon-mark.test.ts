@@ -1,8 +1,8 @@
 // `<orivon-mark of="...">`: a page places a Web3 mark in its own HTML and the browser draws it, resolved through the Web3 Score
 // provider the person chose. A page that holds `trust.score` gets the graded mark the provider's judged level gives, in the
 // provider's look with the mark its evaluation names beside it and the red "!" where a provider warns, and reads the same result
-// through `orivon.trust.mark` and an `orivon-mark-change` event, which says `warned` exactly where the "!" is drawn; one without
-// the grant gets a gray Web? with no "!" and nothing is asked.
+// through `orivon.trust.mark` and an `orivon-mark-change` event, which says `warned` on a graded verdict that wears the "!"
+// and never on Web?; one without the grant gets a gray Web? with no "!" and nothing is asked.
 // The drawing is read through the debugger's DOM domain (the page cannot reach it); a press is the pointer's own, which the
 // browser sees as input, and a script's click is not. The provider is a plain static server, as a static build of
 // web3-score-manager is, so nothing leaves the machine.
@@ -32,6 +32,10 @@ const L3 = id('b2')
 const L1 = id('c3')
 const WARNED = id('d4')
 const UNJUDGED = id('e5')
+/** A name the provider judged for another name, so its level does not count here, and warns about: Web? that wears the "!". */
+const NAMED = 'counted-elsewhere.eth'
+const NAMED_CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+const NAMED_ID = `cid:${NAMED_CID}`
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -41,7 +45,7 @@ const element = (name: string, of: string, extra = ''): string => `<p><orivon-ma
 
 /** The page a Web3site writes: one mark for each kind of answer. */
 const MARKS_PAGE = pageOf('marks', [
-  element('web3', L4), element('web25', L3), element('web2', L1, 'size="s"'), element('warned', WARNED), element('unjudged', UNJUDGED),
+  element('web3', L4), element('web25', L3), element('web2', L1, 'size="s"'), element('warned', WARNED), element('unjudged', UNJUDGED), element('unscored-warned', NAMED),
   element('nothing', 'not an address'), element('asks-web2', L4, 'mark="web2"')
 ].join(''))
 
@@ -136,7 +140,8 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
     [`/score/website/${bucketOf(L4)}.json`, bucketFile(L4, 4, undefined, { mark: 'audited' })],
     [`/score/website/${bucketOf(L3)}.json`, bucketFile(L3, 3)],
     [`/score/website/${bucketOf(L1)}.json`, bucketFile(L1, 1)],
-    [`/score/website/${bucketOf(WARNED)}.json`, bucketFile(WARNED, 3, undefined, { warnings: [{ kind: 'phishing' }] })]
+    [`/score/website/${bucketOf(WARNED)}.json`, bucketFile(WARNED, 3, undefined, { warnings: [{ kind: 'phishing' }] })],
+    [`/score/website/${bucketOf(NAMED_ID)}.json`, bucketFile(NAMED_ID, 3, ['elsewhere.eth'], { warnings: [{ kind: 'phishing' }] })]
   ])
   const provider = await listen((req, res) => {
     asked.push(req.url ?? '')
@@ -153,13 +158,15 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
   try {
     await runPhase('orivon-mark', async (check) => {
       const { app, chrome } = await launchShell({
-        env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_SCORE_MARKS_DELAY_MS: '0' },
+        env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_SCORE_MARKS_DELAY_MS: '0', ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [NAMED]: `ipfs://${NAMED_CID}` }) },
         seedProfile: async (dir: string) => {
           await mkdir(dir, { recursive: true })
           await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': `http://127.0.0.1:${String(provider.port)}/score` } }))
         }
       })
       try {
+        const listening = await waitFor(async () => await app.evaluate(() => { const seam = (globalThis as unknown as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
+        if (!listening) throw new Error('the verifier host never reported listening')
         // A page that declared trust.score and was never granted it: Web? everywhere, and the provider is asked about no subject.
         await grantApp(app, denied.origin, manifest, [{ capability: 'secrets', patterns: [] }])
         const askedBefore = websiteAsks().length
@@ -167,9 +174,9 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
         const ungranted = await facesWhen(deniedView, settled)
         await delay(ABSENCE_SETTLE_MS)
         check(`[app:mark-element-needs-the-trust-grant] every element of a page without the grant is the gray Web? (${JSON.stringify(ungranted.map((face) => [face.id, face.mark]))})`,
-          ungranted.length === 7 && ungranted.every((face) => face.mark === 'Web?' && face.text === 'Web?'))
+          ungranted.length === 8 && ungranted.every((face) => face.mark === 'Web?' && face.text === 'Web?'))
         check('[app:mark-element-needs-the-trust-grant] and says no provider has judged it, naming none', ungranted.every((face) => face.title?.includes('no Web3 Score provider has judged this') === true && face.title.includes(PROVIDER_NAME) === false && face.chip?.shown !== true))
-        check(`[app:mark-result-says-when-a-provider-warns] no element of a page without the grant wears the red "!", though a provider warns about one of its subjects (${JSON.stringify(ungranted.map((face) => [face.id, face.warned]))})`, ungranted.length === 7 && ungranted.every((face) => !face.warned))
+        check(`[app:mark-result-says-when-a-provider-warns] no element of a page without the grant wears the red "!", though a provider warns about one of its subjects (${JSON.stringify(ungranted.map((face) => [face.id, face.warned]))})`, ungranted.length === 8 && ungranted.every((face) => !face.warned))
         check(`[app:mark-element-needs-the-trust-grant] nothing was asked of the provider about a subject (${websiteAsks().slice(askedBefore).join(', ')})`, websiteAsks().length === askedBefore)
         check('[app:mark-element-needs-the-trust-grant] no orivon-mark-change fired', (await eventsOf(deniedView)).length === 0)
         const refused = await pageCall(denied, deniedView, async (): Promise<string> => {
@@ -217,6 +224,8 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
           face('web25')?.mark === 'Web2.5' && face('web25')?.look === null && face('web2')?.mark === 'Web2' && face('web2')?.chip?.shown !== true)
         check(`[app:mark-element-draws-what-the-providers-judged] a subject a provider warns about wears the red "!" and the tooltip names the warning (${face('warned')?.title})`,
           face('warned')?.warned === true && face('warned')?.mark === 'Web2.5' && face('warned')?.title?.includes('Warning: phishing') === true && face('web25')?.warned === false)
+        check(`[app:mark-result-says-when-a-provider-warns] a subject a provider judged for another name and warns about is Web? and wears the red "!" (${JSON.stringify(face('unscored-warned'))})`,
+          face('unscored-warned')?.mark === 'Web?' && face('unscored-warned')?.warned === true && face('unjudged')?.warned === false)
         check(`[app:mark-element-draws-what-the-providers-judged] Web? only where no provider judged the subject or it names nothing (${face('unjudged')?.mark}, ${face('nothing')?.mark})`,
           face('unjudged')?.mark === 'Web?' && face('nothing')?.mark === 'Web?')
         check(`[app:mark-element-draws-what-the-providers-judged] a requested mark that is not the resolution changes nothing (${face('asks-web2')?.mark})`, face('asks-web2')?.mark === 'Web3')
@@ -236,18 +245,22 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
         check(`[app:mark-element-draws-what-the-providers-judged] the element fired orivon-mark-change with the same shape, once per answer (${JSON.stringify(events.filter((event) => event.id === 'web3'))})`,
           JSON.stringify(first?.detail) === JSON.stringify(read) && events.filter((event) => event.id === 'web3').length === 1 && events.find((event) => event.id === 'unjudged')?.detail.graded === 'unscored')
         const buckets = new Set(websiteAsks().map((url) => url.slice('/score/website/'.length, -'.json'.length)))
-        const allowed = new Set([L4, L3, L1, WARNED, UNJUDGED].map(bucketOf))
+        const allowed = new Set([L4, L3, L1, WARNED, UNJUDGED, NAMED_ID].map(bucketOf))
         check(`[app:mark-element-draws-what-the-providers-judged] the provider was asked for buckets only, never a subject (${[...buckets].join(', ')})`, [...buckets].every((bucket) => allowed.has(bucket)) && asked.every((url) => /^\/score\/(provider\.json|marks\.json|website\/[0-9a-f]{2}\.json)$/.test(url)))
 
-        // The result says `warned` exactly where the "!" is drawn: through the call, through the event, and for no element past the bound.
+        // The result says `warned` on a graded verdict that wears the "!" and never on Web?: through the call, through the event, and for no element past the bound.
         const readWarned = await pageCall(granted, view, async (subject: string) => await (window as unknown as { orivon: { trust: { mark: (of: string) => Promise<unknown> } } }).orivon.trust.mark(subject), WARNED)
         const readClean = await pageCall(granted, view, async (subject: string) => await (window as unknown as { orivon: { trust: { mark: (of: string) => Promise<unknown> } } }).orivon.trust.mark(subject), L3)
         check(`[app:mark-result-says-when-a-provider-warns] orivon.trust.mark reads warned: true for a subject a provider warns about, with the rest of the result as it was (${JSON.stringify(readWarned)})`,
           JSON.stringify(readWarned) === JSON.stringify({ graded: 'web25', level: 3, provider: PROVIDER_NAME, warned: true }))
         check(`[app:mark-result-says-when-a-provider-warns] and no warned at all, not even false, for a subject nobody warns about (${JSON.stringify(readClean)})`,
           JSON.stringify(readClean) === JSON.stringify({ graded: 'web25', level: 3, provider: PROVIDER_NAME }))
+        const readUnscoredWarned = await pageCall(granted, view, async (subject: string) => await (window as unknown as { orivon: { trust: { mark: (of: string) => Promise<unknown> } } }).orivon.trust.mark(subject), NAMED)
+        const readUnjudged = await pageCall(granted, view, async (subject: string) => await (window as unknown as { orivon: { trust: { mark: (of: string) => Promise<unknown> } } }).orivon.trust.mark(subject), UNJUDGED)
+        check(`[app:mark-result-says-when-a-provider-warns] and a Web? the element draws the "!" for answers as any other Web? does, with no warned (${JSON.stringify(readUnscoredWarned)}, ${JSON.stringify(readUnjudged)})`,
+          JSON.stringify(readUnscoredWarned) === JSON.stringify({ graded: 'unscored' }) && JSON.stringify(readUnjudged) === JSON.stringify({ graded: 'unscored' }))
         // The page's own script listens only once it has loaded, after the first answers, so the event is read on elements placed after that.
-        const late = [['late-warned', WARNED], ['late-clean', L3], ['late-unjudged', UNJUDGED]] as const
+        const late = [['late-warned', WARNED], ['late-clean', L3], ['late-unjudged', UNJUDGED], ['late-unscored-warned', NAMED]] as const
         await view.evaluate((added: ReadonlyArray<readonly [string, string]>) => {
           for (const [name, of] of added) {
             const host = document.createElement('orivon-mark')
@@ -259,10 +272,12 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
         const lateFaces = await facesWhen(view, (found) => late.every(([name]) => (byId(found, name)?.mark ?? null) !== null), 20_000)
         await waitFor(async () => { const heard = await eventsOf(view); return late.every(([name]) => heard.some((event) => event.id === name)) }, 10_000)
         const lateEvents = new Map((await eventsOf(view)).filter((event) => late.some(([name]) => name === event.id)).map((event) => [event.id, event.detail]))
-        check(`[app:mark-result-says-when-a-provider-warns] an element's orivon-mark-change says warned exactly when that element wears the "!", and carries no warned field otherwise (${JSON.stringify([...lateEvents])}, ${JSON.stringify(lateFaces.filter((found) => found.id.startsWith('late-')).map((found) => [found.id, found.warned]))})`,
+        check(`[app:mark-result-says-when-a-provider-warns] a graded element's orivon-mark-change says warned exactly when that element wears the "!", and carries no warned field otherwise (${JSON.stringify([...lateEvents])}, ${JSON.stringify(lateFaces.filter((found) => found.id.startsWith('late-')).map((found) => [found.id, found.warned]))})`,
           JSON.stringify(lateEvents.get('late-warned')) === JSON.stringify({ graded: 'web25', level: 3, provider: PROVIDER_NAME, warned: true }) && byId(lateFaces, 'late-warned')?.warned === true &&
           JSON.stringify(lateEvents.get('late-clean')) === JSON.stringify({ graded: 'web25', level: 3, provider: PROVIDER_NAME }) && byId(lateFaces, 'late-clean')?.warned === false &&
           JSON.stringify(lateEvents.get('late-unjudged')) === JSON.stringify({ graded: 'unscored' }) && byId(lateFaces, 'late-unjudged')?.warned === false)
+        check(`[app:mark-result-says-when-a-provider-warns] a Web? element that wears the "!" fires the event every Web? fires, with no warned (${JSON.stringify(lateEvents.get('late-unscored-warned'))}, ${String(byId(lateFaces, 'late-unscored-warned')?.warned)})`,
+          JSON.stringify(lateEvents.get('late-unscored-warned')) === JSON.stringify({ graded: 'unscored' }) && byId(lateFaces, 'late-unscored-warned')?.warned === true)
         await view.evaluate((added: ReadonlyArray<readonly [string, string]>) => { for (const [name] of added) document.getElementById(name)?.remove() }, late)
 
         // A script's click reaches nothing of the browser's; the person's press opens the card.
@@ -333,6 +348,9 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
         check(`[app:mark-result-says-when-a-provider-warns] a subject a provider warns about but that is past the bound wears no "!" and its result carries no warned (${String(byId(many, 'past-warned')?.warned)}, ${String(byId(latePast, 'late-past')?.warned)}, ${JSON.stringify(pastEvents.map((event) => event.detail))})`,
           byId(many, 'past-warned')?.mark === 'Web?' && byId(many, 'past-warned')?.warned === false && byId(latePast, 'late-past')?.warned === false &&
           pastEvents.length > 0 && pastEvents.every((event) => JSON.stringify(event.detail) === JSON.stringify({ graded: 'unscored' })))
+        const readPast = await pageCall(granted, manyView, async (subject: string) => await (window as unknown as { orivon: { trust: { mark: (of: string) => Promise<unknown> } } }).orivon.trust.mark(subject), WARNED)
+        check(`[app:mark-result-says-when-a-provider-warns] while orivon.trust.mark, which has no per-document cap, reads warned for that same subject (${JSON.stringify(readPast)})`,
+          JSON.stringify(readPast) === JSON.stringify({ graded: 'web25', level: 3, provider: PROVIDER_NAME, warned: true }))
 
         // A page that gets in the way.
         const hostileView = await visit(app, chrome, `${granted.origin}/hostile`)
@@ -456,7 +474,7 @@ it('[app:mark-element-draws-what-the-providers-judged] [app:mark-element-needs-t
         // An ordinary page with no registration at all has no grant, and gets the same neutral mark.
         const plainView = await visit(app, chrome, `${plain.origin}/`)
         const plainFaces = await facesWhen(plainView, settled)
-        check(`[app:mark-element-needs-the-trust-grant] a page that is no app and holds no grant is drawn Web? too (${JSON.stringify(plainFaces.map((found) => found.mark))})`, plainFaces.length === 7 && plainFaces.every((found) => found.mark === 'Web?'))
+        check(`[app:mark-element-needs-the-trust-grant] a page that is no app and holds no grant is drawn Web? too (${JSON.stringify(plainFaces.map((found) => found.mark))})`, plainFaces.length === 8 && plainFaces.every((found) => found.mark === 'Web?'))
         check(`[app:mark-result-says-when-a-provider-warns] and wears no "!" (${JSON.stringify(plainFaces.map((found) => found.warned))})`, plainFaces.every((found) => !found.warned))
       } finally {
         await closeElectron(app)
