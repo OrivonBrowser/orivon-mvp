@@ -44,6 +44,15 @@ asked when a site is deleted (for the folders it kept) and `release` when the pa
 refuses a `keep` is remembered, in words, until the next ask, so the folder reads `failed` with the service's reason rather than as never asked. Delete reports a
 service it could not ask or that refused, since the copy there stays until the person removes it at the service.
 
+## Only the pins the browser made
+
+A person may hold a pin of the same folder at the same service that the browser did not make (made in the service's own console, by another tool or on another
+device), and a site needs only the content id to keep the same folder locally. `add` therefore names every pin it makes `Orivon ` and the first 16 characters of the
+content id (`pinNameOf`), `find` reads the name back, and `madeByOrivon` is true only for a pin whose name starts with that for its own content id. `release`,
+`releaseMany` and the removal of a failed pin before `keep` asks again take only those: a pin the person made at the service stays, and a folder with no pin of the
+browser's reads `nothing-held`, so Delete does not say the service may still hold a copy it was never asked to keep. `states` reads every pin of the folder, the
+person's included, because what the service holds of the folder is what it shows.
+
 ## One copy for every site that published a folder
 
 The service releases by content id, so two sites that published the same folder share one copy, and letting go of it for one would drop it under the other.

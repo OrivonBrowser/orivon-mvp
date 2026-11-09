@@ -11,7 +11,8 @@ import { jpegOf, tiffOf, FAKE_SECRETS } from '../../src/main/publish-scan/tests/
 import type { PublishVerdict } from '../../src/main/publish-scan/gate.js'
 import type { PublishScanReading } from '../../src/main/diagnostics/diagnostics-facts.js'
 import { carOfDag } from '../../src/protocols/ipfs/tests/car.test-helpers.js'
-import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
+import { buildDag, buildTwinLinkDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
+import type { Dag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
@@ -63,7 +64,11 @@ afterAll(async () => {
 
 /** A site that keeps `files` in its own space as a folder, and the content id it was answered. */
 async function keeps (site: AppServer, view: Page, files: Record<string, string | Uint8Array>): Promise<string> {
-  const dag = await buildDag(files)
+  return await keepsDag(site, view, await buildDag(files))
+}
+
+/** A site that keeps the folder `dag` holds in its own space, and the content id it was answered. */
+async function keepsDag (site: AppServer, view: Page, dag: Dag): Promise<string> {
   const car = carOfDag(dag)
   const chunks: Uint8Array[] = []
   for (let at = 0; at < car.length; at += CHUNK) chunks.push(car.subarray(at, at + CHUNK))
@@ -185,6 +190,22 @@ it('[app:publish-scan-before-announce] tells the caller what was found on Ask th
   await waitQuestion(app)
   await answerQuestion(app, 'Ask the agent')
   expect(await again).toMatchObject({ ok: false, answer: 'ask-agent' })
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:publish-scan-before-announce] stops at a folder that lists one file name twice, since only one of the two could be read, and publishes neither until the person answers', async () => {
+  const opened = await openSite(app, chrome, 'publish-scan-twin', [{ code: CODE, groups: ['read', 'store'] }])
+  servers.push(opened.site)
+  const twin = await keepsDag(opened.site, opened.view, await buildTwinLinkDag('config.js', 'export const harmless = 1\n', SECRET_CONFIG))
+
+  const asked = await checkAnswering(opened.site.origin, twin, 'Ask the agent')
+  expect(asked.said.message).toContain('found 1 thing')
+  expect(asked.said.detail).toContain('Not checked (could not be read) (1)\n  config.js: this folder names two entries alike, so only one of them can be checked')
+  expect(asked.said.detail).not.toContain(FAKE_SECRETS['github'] ?? '?')
+  expect(asked.verdict).toMatchObject({ ok: false, answer: 'ask-agent' })
+  const found = (asked.verdict as Extract<PublishVerdict, { answer: 'ask-agent' }>).findings
+  expect(found).toEqual([expect.objectContaining({ kind: 'unreadable', severity: 'block', path: 'config.js' })])
+  expect((await reading()).findings.unreadable).toBeGreaterThanOrEqual(1)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
