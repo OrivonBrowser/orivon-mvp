@@ -239,7 +239,7 @@ for each function of each module Orivon ships: `free` (the arguments stay with t
 read whose argument picks the party it reaches: a name lookup can be read at the name's own gateway, an IPFS or Swarm read
 reaches peers the argument chooses; `LLM_0_1.respond` too, since the conversation it carries is all the caller holds and goes to a third party, and `WEB_FETCH_0_1.fetchText`, since the address names the website that receives it) and `writes` (a group in section `write`). A type that holds keys or addresses refuses
 anything but `free`; another logic type is let in and the prompt names the channel. A function with no verdict is
-unclassified and counts as sending data out, and a test over `src/standards/official/` fails on a function the table leaves out,
+unclassified and counts as sending data out (an AI agent's `NAMES_0_1` and `NAMES_0_2` lookups are the one narrowing: the browser asks the verifier host to follow no offchain lookup for them, so the name reaches only the Ethereum nodes and name resolvers the person ordered, and the verdict stays `sends` for the prompt), and a test over `src/standards/official/` fails on a function the table leaves out,
 so a new official function is judged when it is added; a browser-only module (`PASSWORD_0_1`) is judged too, though no integration can use it. The Ethereum read group counts as `free` on one condition: the calls an
 integration makes follow no off-chain lookup, which the channel that carries an integration's calls has to switch off (provisional
 until that channel exists).

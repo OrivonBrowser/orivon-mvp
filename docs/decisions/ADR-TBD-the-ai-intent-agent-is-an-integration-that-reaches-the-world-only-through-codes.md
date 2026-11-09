@@ -33,6 +33,11 @@ like a site's.
   4. Before a task's first call with side effects, a plan card lists the intended calls in each group's own words. A
      plan that changes asks again.
   5. Only the person answers a confirmation. No model, classifier or provider can.
+- **A name the agent looks up is answered from the chain alone.** `NAMES_0_1` and `NAMES_0_2` are `free` for the agent, and a name is
+  the model's choice, so its lookup follows no offchain (EIP-3668) gateway: a name whose records one answers is `unavailable`, in words
+  that say so (an integration is handed the code alone, so the agent's model reads the ordinary `unavailable`), and no request goes to the
+  server the name's owner picked. The name reaches only the Ethereum nodes and name resolvers
+  the person ordered. A site's lookup and the browser's own loads follow gateways as before.
 - **Content is marked untrusted.** Tool results and fetched pages reach the model wrapped as untrusted. A page is read
   through `WEB_FETCH_0_1`: the first fetch from each origin asks, and loopback and the local network are refused.
 - **Budgets.** Each task has a step limit and a token limit, both *provisional*. A spending limit per task is a later
