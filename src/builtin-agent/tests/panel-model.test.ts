@@ -72,6 +72,16 @@ describe('what the built-in agent panel shows', () => {
     expect(reduce(shown, { kind: 'show', view: 'list' }).view).toBe('list')
   })
 
+  it('shows the record of what the agent did, and keeps showing it while the same conversation changes under it', () => {
+    const shown = run([host({ type: 'conversation', conversation: conversation(), streaming: '' })])
+    const recording = reduce(shown, { kind: 'show', view: 'record' })
+    expect(recording.view).toBe('record')
+    const changed = { ...conversation(), updatedAt: 2 }
+    expect(run([host({ type: 'conversation', conversation: changed, streaming: '' })], recording).view).toBe('record')
+    expect(run([host({ type: 'conversation', conversation: { ...changed, id: 'b' }, streaming: '' })], recording).view).toBe('chat')
+    expect(reduce(recording, { kind: 'new' })).toMatchObject({ view: 'chat', current: null })
+  })
+
   it('keeps the notice about deleted conversations until it is dismissed', () => {
     const state = run([host({ type: 'notice', text: '1 of the oldest conversations was deleted.' })])
     expect(state.notice).toContain('deleted')

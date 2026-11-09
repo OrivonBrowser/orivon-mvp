@@ -4,9 +4,10 @@ import type { AgentTool } from '@earendil-works/pi-agent-core'
 import { AGENT_PLAN_LIMITS } from '../../contracts/index.js'
 import type { AgentPlanStep } from '../../contracts/index.js'
 import type { PlanOutcome } from './counts.js'
+import { PLAN_TOOL } from './names.js'
 import type { CallCard } from './results.js'
 
-export const PLAN_TOOL = 'plan'
+export { PLAN_TOOL }
 
 export interface PlanToolDeps {
   /** `orivonIntegration.agent.plan`: resolves when the person pressed Go ahead. */
@@ -74,7 +75,7 @@ export function createPlanTool (deps: PlanToolDeps): AgentTool<any> {
         ended = endedWith(error)
       }
       deps.counted(ended.outcome)
-      const details: CallCard = { card: ended.card }
+      const details: CallCard = { card: ended.card, plan: given.steps.map((step) => ({ code: step.code, fn: step.function })) }
       return { content: [{ type: 'text', text: ended.words }], details, ...(ended.outcome === 'allowed' ? {} : { isError: true }) }
     }
   }

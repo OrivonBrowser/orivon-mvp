@@ -82,8 +82,11 @@ const isSummary = (value: unknown): value is ConversationSummary =>
 
 const STATES: readonly string[] = ['running', 'paused', 'done', 'stopped', 'step-limit', 'token-limit', 'failed']
 
+const isPlanStep = (value: unknown): boolean => isRecord(value) && typeof value.code === 'string' && typeof value.fn === 'string'
+
 const isCall = (value: unknown): boolean =>
-  isRecord(value) && typeof value.id === 'string' && typeof value.name === 'string' && typeof value.summary === 'string' && ['pending', 'ok', 'error'].includes(value.outcome as string)
+  isRecord(value) && typeof value.id === 'string' && typeof value.name === 'string' && typeof value.summary === 'string' && ['pending', 'ok', 'error'].includes(value.outcome as string) &&
+  (value.plan === undefined || (Array.isArray(value.plan) && value.plan.every(isPlanStep)))
 
 const isStep = (value: unknown): boolean => {
   if (!isRecord(value) || typeof value.text !== 'string') return false
