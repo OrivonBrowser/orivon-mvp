@@ -9964,3 +9964,31 @@ PT-S11-24-6  The three agent site specs and the states of the preview, the plan 
   Evidence:  The runner's log and the screenshots for each system
   Status:    open
 ````
+
+### S11-25l A report states a model only as its connection allows and quotes the included task whole, and a typed daily budget is the one granted, on every system
+
+````
+PT-S11-25l-1  A report after real calls to a hosted model and to the person's own local model names the hosted model's id, reads the local one as a public family or "other", and says "unlisted" for an id the connection did not list
+  Added:     2026-11-09, S11-25l, branch wip/int-S11-25l
+  Check:     That the model words in the bug report's AI agent section and in the call record on disk are the id of a model the connection's own list holds for a hosted provider, a public model family with its version and size for a local one, and nothing else
+  Why here:  The tests use scripted lists and scripted names. Only a real hosted connection and a real local model show the ids the vendors and the local runtime really list (tags with a quantisation, a registry path, a private name the person gave a model) and whether the report still says which hosted model failed
+  Setup:     A package of this branch; one hosted connection with a real key (OpenAI, Anthropic or Gemini) and the local Ollama runtime with two models pulled: a public one (for example llama3.2:3b) and one the person created under a private name with a Modelfile (for example my-clinic-notes:v2); a fresh profile; the AI agent in the side panel
+  Steps:     1. Ask the agent one short question on the hosted connection. 2. Switch the agent to the local public model and ask once. 3. Switch to the privately named model and ask once. 4. Ask a site granted the models for an answer naming a model id the hosted connection does not list. 5. Open orivon://report, tick Technical details, tick no other box, and read the AI agent section of Show the whole report. 6. Open the file model-calls.json in the profile's folder and read the same calls
+  Expected:  Step 5: one entry for the hosted provider with the model id it listed, one for the local public model with its family and tag, one reading "other" for the private name, and one reading "unlisted" for the id nobody listed. Step 6: the file holds the same words, and no private name
+  Failure:   The private model's name, a path or a free text anywhere in the report or the file. A hosted model that reads "other" or "unlisted" while its id was listed, so a report cannot say which model failed
+  Evidence:  The AI agent section of the report, the file, and the connection's own list for each provider, on each system
+  Status:    open
+````
+
+````
+PT-S11-25l-2  A budget typed the way the person's own country writes numbers is read the same in the question and in Settings, and text no number can be read from holds the answer
+  Added:     2026-11-09, S11-25l, branch wip/int-S11-25l
+  Check:     That "50.000", "50,000" and "50 000" typed from the person's real keyboard layout (the number pad and the top row, on a layout that writes a decimal comma and one that writes a decimal point) read as fifty thousand in the daily-limit box of a question and of the Web3sites page, that "5e4", "1,5" and an empty box are not turned into another number, and that Allow waits with its reason shown
+  Why here:  The tests type each text through a scripted page. Only a real layout shows which marks a person's keys really produce (a no-break space, a narrow space, an apostrophe), and only a real person's eye shows whether the reason beside the box is seen before Allow is pressed
+  Setup:     A package of this branch on Windows, macOS and Linux, each set to a layout that writes a decimal comma (for example Italian) and one that writes a decimal point (for example United States); a Web3site that asks for the AI model with a daily limit; a fresh profile
+  Steps:     1. On each layout, open the site so the question asks for the AI model, and type 50.000 in the box, then press Tab. 2. Repeat with 50,000 and with 50 000 typed with the space bar, and read the box. 3. Type lots, then 5e4, then 1,5, then clear the box, and press Allow each time. 4. Type 100000 and press Allow. 5. Open Settings, Web3sites, the site's row, and type the same texts in its box and press Set
+  Expected:  Step 1 and 2: the box reads 50,000 and Allow grants fifty thousand. Step 3: each unreadable text stays in the box with the words "Enter a whole number from ..." beside it, Allow is dimmed and its tip names the box, pressing it moves the focus to the box and the question stays open. Step 4: the site is granted one hundred thousand. Step 5: Settings reads each text the same way and shows the same words under the box
+  Failure:   A text that becomes another number (1,5 read as 15, 5e4 as 5), a box that goes back to the default when Allow is pressed so that a number the person did not type is granted, or a question that closes on an unreadable box
+  Evidence:  A screenshot of the box after each text on each layout, and the grant Settings shows after step 4
+  Status:    open
+````
