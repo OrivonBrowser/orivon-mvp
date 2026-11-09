@@ -71,6 +71,8 @@ interface Kept {
   readonly text: string
   readonly card: string
   readonly isError: boolean
+  /** Whether the result tells the task that the person said no. */
+  readonly declined: boolean
 }
 
 async function keeping (store: FolderSource, handle: CodeHandle, args: Record<string, unknown> = {}, options: { limits?: Partial<KeepLimits>, signal?: AbortSignal, counted?: (outcome: CallOutcome) => void } = {}): Promise<Kept> {
@@ -80,8 +82,8 @@ async function keeping (store: FolderSource, handle: CodeHandle, args: Record<st
   const valid = validateToolArguments(tool, { type: 'toolCall', id: 'c1', name: KEEP_SITE_TOOL, arguments: args as never })
   const result = await tool.execute('c1', valid, options.signal)
   const block = result.content[0]
-  const details = result.details as { card?: string } | undefined
-  return { text: block?.type === 'text' ? block.text : '', card: details?.card ?? '', isError: result.isError === true }
+  const details = result.details as { card?: string, declined?: unknown } | undefined
+  return { text: block?.type === 'text' ? block.text : '', card: details?.card ?? '', isError: result.isError === true, declined: details?.declined === true }
 }
 
 const functionsOf = (calls: readonly Recorded[]): string[] => calls.map((call) => call.fn)
@@ -302,6 +304,7 @@ describe('the tool that keeps a folder of the workspace', () => {
       expect(kept.isError).toBe(true)
       expect(kept.text).toBe('Nothing was kept. The call was refused: the person did not allow it. Do not make it again; go on without it, or tell the person what you could not do.')
       expect(kept.card).toBe('not kept: refused: the person did not allow it')
+      expect(kept.declined).toBe(true)
     })
 
     it('is Not now on a part: no later part is sent and the import is not ended', async () => {
@@ -310,6 +313,7 @@ describe('the tool that keeps a folder of the workspace', () => {
       const kept = await keeping(store, one.handle, { folder: 'site/dist' })
       expect(functionsOf(one.calls)).toEqual(['importBegin', 'importChunk'])
       expect(kept.isError).toBe(true)
+      expect(kept.declined).toBe(true)
     })
 
     it('is Not now on the end', async () => {
@@ -319,15 +323,18 @@ describe('the tool that keeps a folder of the workspace', () => {
       expect(functionsOf(one.calls)).toEqual(['importBegin', 'importChunk', 'importEnd'])
       expect(kept.isError).toBe(true)
       expect(kept.text).toContain('Nothing was kept.')
+      expect(kept.declined).toBe(true)
     })
 
     it('tells a stop apart from a no, and does not repeat what the browser said when the node would not take it', async () => {
       const store = await workspace(inFolder('site/dist', SITE))
-      expect((await keeping(store, node({ refuse: { fn: 'importBegin', code: 'closed' } }).handle, { folder: 'site/dist' })).card).toBe('not kept: ended: the agent was stopped')
+      const stopped = await keeping(store, node({ refuse: { fn: 'importBegin', code: 'closed' } }).handle, { folder: 'site/dist' })
+      expect(stopped.card).toBe('not kept: ended: the agent was stopped')
       const taken = await keeping(store, node({ refuse: { fn: 'importEnd', code: 'invalid' } }).handle, { folder: 'site/dist' })
       expect(taken.text).toBe('Nothing was kept. The browser did not take the folder as an import.')
       const unavailable = await keeping(store, node({ refuse: { fn: 'importBegin', code: 'unavailable' } }).handle, { folder: 'site/dist' })
       expect(unavailable.card).toBe('not kept: failed: nothing could answer')
+      expect([stopped.declined, taken.declined, unavailable.declined]).toEqual([false, false, false])
     })
 
     it('is a stop: no call is made once the agent is stopped, and none after the stop that comes between two', async () => {

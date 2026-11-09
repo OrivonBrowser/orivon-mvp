@@ -43,12 +43,14 @@ interface Ended {
   readonly ok: boolean
   readonly words: string
   readonly card: string
+  /** The person said no, which the card, the Record and the report read as their no and not as a failure. */
+  readonly declined?: true
 }
 
 const answered = (ended: Ended): AgentToolResult<CallCard> =>
-  ({ content: [{ type: 'text', text: ended.words }], details: { card: ended.card }, ...(ended.ok ? {} : { isError: true }) })
+  ({ content: [{ type: 'text', text: ended.words }], details: { card: ended.card, ...(ended.declined === true ? { declined: true as const } : {}) }, ...(ended.ok ? {} : { isError: true }) })
 
-const failed = (words: string, card: string): Ended => ({ ok: false, words, card })
+const failed = (words: string, card: string, declined = false): Ended => ({ ok: false, words, card, ...(declined ? { declined: true as const } : {}) })
 
 /** The most file names a refusal lists. */
 const LISTED = 6
@@ -118,7 +120,7 @@ export function keepSiteTool (handle: CodeHandle, module: StandardModule, deps: 
       deps.counted(module.code, refusal.outcome)
       const code = typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'string' ? (error as { code: string }).code : ''
       const words = code === 'invalid' ? 'The browser did not take the folder as an import.' : refusal.words
-      return failed(`Nothing was kept. ${words}`, `not kept: ${refusal.card}`)
+      return failed(`Nothing was kept. ${words}`, `not kept: ${refusal.card}`, refusal.declined === true)
     }
   }
 
