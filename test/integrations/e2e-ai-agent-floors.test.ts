@@ -144,6 +144,7 @@ it('[app:ai-agent-write-needs-a-plan-card-then-the-persons-press] [app:ai-agent-
       check(`says what is asked in the group's words (${text.asks})`, text.asks.toLowerCase().includes('keep files on this computer through ipfs'))
       check(`shows the decoder's facts (${text.headline})`, text.headline.includes(`Keep "note.txt" (${bytes.length} bytes) on this computer (IPFS)`))
       check(`shows the agent's reason apart, under a caption that says it is the agent's (${JSON.stringify(box)})`, box.words === WHY && /AI agent says/.test(box.caption) && /not the browser/.test(box.caption))
+      check(`and the line over the buttons names the button the sheet shows, Allow (${text.note}, ${text.confirm})`, text.confirm === 'Allow' && text.note === 'Only Reject and Allow here answer')
       await pressReject(sheet)
       const rejected = await rejecting
       check(`Reject reaches the agent as denied (${JSON.stringify(rejected.calls)})`, rejected.plan === 'accepted' && rejected.calls[0]?.ok === false && (rejected.calls[0] as { code: string }).code === 'denied')

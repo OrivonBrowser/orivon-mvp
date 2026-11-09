@@ -123,7 +123,7 @@ it('the sheet draws the asker, the facts and the buttons over a dimmed page, sig
     expect(said.shellRows).toEqual(['Network: Ethereum'])
     expect(said.payloadRows).toEqual(['Memo: Looks like a normal line SECOND LINE'])
     expect(said.chips).toEqual(['New address'])
-    expect(said.note).toContain('Only Reject and Confirm')
+    expect(said.note).toBe('Only Reject and Sign here answer')
     expect(said.confirm).toBe('Sign (press twice)')
     expect(said.bodyTitle).toBe('Details')
 

@@ -133,6 +133,13 @@ export interface AgentReport {
       readonly restores: number
       readonly calls: Readonly<Record<string, { readonly ok: number, readonly error: number }>>
     } | null
+    /** The sites it built, by how each build ended and by template, as counts. */
+    readonly builds?: { readonly endings: Readonly<Record<string, number>>, readonly templates: Readonly<Record<string, number>> } | null
+    /** How its calls of codes ended, by code, and how its plans ended, as counts. */
+    readonly codes: {
+      readonly calls: Readonly<Record<string, { readonly ok: number, readonly invalid: number, readonly denied: number, readonly failed: number }>>
+      readonly plans: { readonly allowed: number, readonly declined: number, readonly failed: number }
+    } | null
     /** How its saves as a folder ended since the browser started. */
     readonly exports: { readonly saved: number, readonly cancelled: number, readonly refused: number, readonly failed: number }
   }

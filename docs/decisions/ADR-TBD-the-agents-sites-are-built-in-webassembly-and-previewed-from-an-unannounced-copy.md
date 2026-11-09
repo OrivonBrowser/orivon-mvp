@@ -58,6 +58,25 @@ Each also needs the network for package installs, and that network is a way out 
   has from the first load only. Files over the 4 MiB read limit are not shown.
 - A preview is for a few folders: four open on the computer and two for one site. A tab beyond that is refused.
 
+## What the build changed
+
+- **The bundler's module is carried inside the worker's script and named by a library reference.** The draft said "as a
+  library module when one exists". A module served beside the worker would be read with `fetch`, and a worker whose text
+  names `fetch` cannot be told from one that could reach anywhere, which is the test the bundle must pass. So the module is
+  gzipped into the worker's own script, which is one of the agent's pinned files, and `lib.esbuild@<version>` with the
+  module's SHA-256 names it in the form a library reference has; the worker unpacks it, hashes it and compiles it only when
+  the hash is that one. The agent's manifest does not declare it as a library, because a declared library is fetched by a
+  page through the library route, which is a request. The two spans of the bundler's source that start its own worker and
+  download its module are cut when the bundle is built, and the build stops when an update of the bundler names another way
+  out.
+- **The curated set starts at two files of one package** (`preact`, `preact/hooks`), each pinned by hash, checked when the
+  bundle is built and again in the worker. The set is *provisional*: a use the practice tests show a model reaches for
+  would settle what it should hold.
+- **The bounds** are 30 seconds a build, 40 files and 1 MiB of output, besides the workspace's own. They are named
+  constants and *provisional*.
+- **`dist/` is replaced whole or not at all**, in one transaction that takes the step's checkpoint first, so Restore takes
+  a build's output back.
+
 ## Bounds the preview's build changed
 
 - **The address.** The draft opened the preview as `ipfs://<cid>`. A preview opens at the host the folder will have once

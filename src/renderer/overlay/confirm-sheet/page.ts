@@ -10,7 +10,7 @@ import type { ConfirmPhase, ConfirmRow, ConfirmView } from '../../../main/shell/
 import type { Overlay, OverlayPage } from '../kit.js'
 import { paymentBody, paymentFoot } from './payment-view.js'
 import type { PaymentActions, PaymentPageState } from './payment-view.js'
-import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, askerScoreText, asStrip, confirmButtonText, isConfirmView, isRoom, operationScoreText, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE } from './view.js'
+import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asStrip, confirmButtonText, isConfirmView, isRoom, operationScoreText, REJECT_LABEL, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE } from './view.js'
 import type { StripView } from './view.js'
 import './confirm-sheet.css'
 
@@ -20,7 +20,6 @@ function samePayment (before: ConfirmView | undefined, after: ConfirmView): bool
   return before.asker.kind === 'site' && after.asker.kind === 'site' && before.asker.origin === after.asker.origin && before.body.amount === after.body.amount
 }
 
-const NOTE = 'Only Reject and Confirm here answer'
 const PAYMENT_NOTE = 'Pay does not sign: each step asks for its own signature.'
 
 /** The words under the asker: what is being asked, in the shell's voice. */
@@ -234,9 +233,9 @@ export const confirmSheetPage: OverlayPage = {
         return h('div', { className: 'cs-foot cs-failed', role: 'alert' }, h('p', { className: 'cs-failure' }, `Your account could not sign: ${failure ?? 'it gave no reason'}`), h('div', { className: 'btn-row' }, close))
       }
       if (view.body.kind === 'payment') return paymentFoot(view, view.body, payState, paymentActions, PAYMENT_NOTE)
-      const reject = h('button', { type: 'button', className: 'btn cs-reject', onclick: () => { press(view.id, 'reject') } }, 'Reject')
+      const reject = h('button', { type: 'button', className: 'btn cs-reject', onclick: () => { press(view.id, 'reject') } }, REJECT_LABEL)
       const confirm = h('button', { type: 'button', className: `btn primary cs-confirm${view.risk === 'severe' || view.risk === 'high' ? ' risky' : ''}`, onclick: () => { press(view.id, 'confirm') } }, confirmButtonText(view))
-      return h('div', { className: 'cs-foot' }, h('p', { className: 'cs-note' }, NOTE), h('div', { className: 'btn-row' }, reject, confirm))
+      return h('div', { className: 'cs-foot' }, h('p', { className: 'cs-note' }, answerNote(view)), h('div', { className: 'btn-row' }, reject, confirm))
     }
 
     /** Tells main where the box for the Account's panel is, in this page's pixels; main narrows it to the room between the bands it computed. */

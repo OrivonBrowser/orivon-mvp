@@ -2,6 +2,7 @@
 // runner asks `limitReached` between steps, and the words a limit ends a task with are made here.
 import { MAX_OUTPUT_TOKENS } from './bounds.js'
 import type { StoredStep } from './bounds.js'
+import { callLabel } from './codes/names.js'
 
 /** Requests to the model one task may make (provisional). */
 export const MAX_TASK_STEPS = 10
@@ -30,7 +31,7 @@ export function limitReached (steps: number, tokens: number): LimitHit | null {
 export const outputLimit = (used: number): number => Math.max(1, Math.min(MAX_OUTPUT_TOKENS, MAX_TASK_TOKENS - used))
 
 const done = (step: Extract<StoredStep, { kind: 'model' }>, number: number): string =>
-  step.calls.length === 0 ? `Step ${String(number)}: wrote a reply.` : `Step ${String(number)}: called ${step.calls.map((call) => call.name).join(', ')}.`
+  step.calls.length === 0 ? `Step ${String(number)}: wrote a reply.` : `Step ${String(number)}: called ${step.calls.map((call) => callLabel(call.name)).join(', ')}.`
 
 /** What the agent tells the person when a task reaches a limit: which one, how far the task got, and what was done. */
 export function endWords (limit: LimitHit, steps: readonly StoredStep[], tokens: number): string {

@@ -15,7 +15,7 @@ describe('the counts the agent writes for a bug report', () => {
 })
 
 describe('whether the files the browser carries are the ones pinned at the build', () => {
-  const made = async (): Promise<EmbeddedBundle> => await assembleBundle({ host: 'host()', panel: 'panel()' })
+  const made = async (): Promise<EmbeddedBundle> => await assembleBundle({ host: 'host()', panel: 'panel()', worker: 'worker()' })
 
   it('says matched for the files as the build left them, and gives their hash', async () => {
     const bundle = await made()
@@ -39,25 +39,27 @@ describe('whether the files the browser carries are the ones pinned at the build
 
 const NO_EXPORTS = { saved: 0, cancelled: 0, refused: 0, failed: 0 }
 const WORKSPACE = '4,5120,3,1,2,0,5,1,6,2,3,4,7,8'
+const BUILDS = '7,2,3,0,1,0,4,5,6,8,9'
+const CODES = '1,2,3,4,5,0,0,0,6,7,8,9,0,0,1,0,10,11,12'
 
 describe('the facts of the built-in agent', () => {
   it('know nothing until they are read, then hold the bundle state and the counts', async () => {
-    const bundle = await assembleBundle({ host: 'host()', panel: 'panel()' })
+    const bundle = await assembleBundle({ host: 'host()', panel: 'panel()', worker: 'worker()' })
     const facts = createBuiltInFacts({ bundle: () => bundle, usageCookie: async () => '2:512', exports: () => NO_EXPORTS })
-    expect(facts.reading()).toEqual({ bundle: 'absent', bundleHash: null, conversations: null, storageBytes: null, tasks: null, workspace: null, exports: NO_EXPORTS })
+    expect(facts.reading()).toEqual({ bundle: 'absent', bundleHash: null, conversations: null, storageBytes: null, tasks: null, workspace: null, builds: null, codes: null, exports: NO_EXPORTS })
     await facts.refresh()
-    expect(facts.reading()).toEqual({ bundle: 'matched', bundleHash: bundle.bundleHash, conversations: 2, storageBytes: 512, tasks: null, workspace: null, exports: NO_EXPORTS })
+    expect(facts.reading()).toEqual({ bundle: 'matched', bundleHash: bundle.bundleHash, conversations: 2, storageBytes: 512, tasks: null, workspace: null, builds: null, codes: null, exports: NO_EXPORTS })
   })
 
   it('hold the counts of the tasks, by how they ended, when the page states them', async () => {
-    const bundle = await assembleBundle({ host: 'host()', panel: 'panel()' })
+    const bundle = await assembleBundle({ host: 'host()', panel: 'panel()', worker: 'worker()' })
     const facts = createBuiltInFacts({ bundle: () => bundle, usageCookie: async () => '2:512:3,1,0,1,1,0,0,12,3400', exports: () => NO_EXPORTS })
     await facts.refresh()
     expect(facts.reading()).toMatchObject({ conversations: 2, tasks: { done: 3, stopped: 1, paused: 0, stepLimit: 1, tokenLimit: 1, failed: 0, running: 0, steps: 12, tokens: 3400 } })
   })
 
   it('hold the counts of the workspace, and the saves as a folder the browser tallied, read afresh each time', async () => {
-    const bundle = await assembleBundle({ host: 'host()', panel: 'panel()' })
+    const bundle = await assembleBundle({ host: 'host()', panel: 'panel()', worker: 'worker()' })
     let exports = NO_EXPORTS
     const facts = createBuiltInFacts({ bundle: () => bundle, usageCookie: async () => `2:512:3,1,0,1,1,0,0,12,3400:${WORKSPACE}`, exports: () => exports })
     await facts.refresh()
@@ -67,8 +69,33 @@ describe('the facts of the built-in agent', () => {
     expect(facts.reading().exports).toEqual({ saved: 1, cancelled: 0, refused: 0, failed: 0 })
   })
 
+  it('hold the counts of the builds, by how each ended and by template, when the page states them', async () => {
+    const bundle = await assembleBundle({ host: 'host()', panel: 'panel()', worker: 'worker()' })
+    const facts = createBuiltInFacts({ bundle: () => bundle, usageCookie: async () => `2:512:3,1,0,1,1,0,0,12,3400:${WORKSPACE}:${BUILDS}`, exports: () => NO_EXPORTS })
+    await facts.refresh()
+    expect(facts.reading().builds).toEqual({
+      endings: { ok: 7, import: 2, source: 3, check: 0, time: 1, files: 0, bytes: 4, refused: 5, failed: 6 },
+      templates: { static: 8, app: 9 }
+    })
+  })
+
+  it('hold the counts of the calls of codes and of the plans, by code and by how each ended', async () => {
+    const bundle = await assembleBundle({ host: 'host()', panel: 'panel()', worker: 'worker()' })
+    const facts = createBuiltInFacts({ bundle: () => bundle, usageCookie: async () => `2:512:3,1,0,1,1,0,0,12,3400:${WORKSPACE}:${BUILDS}:${CODES}`, exports: () => NO_EXPORTS })
+    await facts.refresh()
+    expect(facts.reading().codes).toEqual({
+      calls: {
+        WEB_FETCH_0_1: { ok: 1, invalid: 2, denied: 3, failed: 4 },
+        NAMES_0_2: { ok: 5, invalid: 0, denied: 0, failed: 0 },
+        IPFS_0_2: { ok: 6, invalid: 7, denied: 8, failed: 9 },
+        SWARM_0_2: { ok: 0, invalid: 0, denied: 1, failed: 0 }
+      },
+      plans: { allowed: 10, declined: 11, failed: 12 }
+    })
+  })
+
   it('report no counts for a session that was never made or a cookie that is not theirs', async () => {
-    const bundle = await assembleBundle({ host: 'host()', panel: 'panel()' })
+    const bundle = await assembleBundle({ host: 'host()', panel: 'panel()', worker: 'worker()' })
     const never = createBuiltInFacts({ bundle: () => bundle, usageCookie: async () => undefined, exports: () => NO_EXPORTS })
     await never.refresh()
     expect(never.reading()).toMatchObject({ bundle: 'matched', conversations: null, storageBytes: null, tasks: null })

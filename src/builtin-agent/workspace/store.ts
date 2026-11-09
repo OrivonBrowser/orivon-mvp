@@ -5,8 +5,8 @@
 import { MAX_NOTE_CHARS } from './bounds.js'
 import { diffManifests, needsCheckpoint, overflow, referenced, summarise } from './checkpoints.js'
 import type { Checkpoint, HeldEntry, StepKey, Summary } from './checkpoints.js'
-import { planWrite } from './plan.js'
-import type { WriteRefusal } from './plan.js'
+import { planReplace, planWrite } from './plan.js'
+import type { NewFile, WriteRefusal } from './plan.js'
 
 export const WORKSPACE_DATABASE = 'orivon-agent-workspace'
 
@@ -55,6 +55,13 @@ export type ChangeResult =
   | { readonly ok: true, readonly changed: boolean, readonly created: boolean, readonly checkpointed: boolean, readonly bytes: number }
   | { readonly ok: false, readonly reason: WriteRefusal | 'refused', readonly words: string }
 
+export type ReplaceResult =
+  | { readonly ok: true, readonly changed: boolean, readonly checkpointed: boolean, readonly written: number, readonly removed: number }
+  | { readonly ok: false, readonly reason: WriteRefusal | 'not-empty', readonly words: string, readonly path: string }
+
+/** Named counts of things the agent did, by group and name: the builds by how they ended, the templates by which was used. Counts only. */
+export type Tallies = Readonly<Record<string, Readonly<Record<string, number>>>>
+
 export type RestoreResult =
   | { readonly ok: true, readonly files: number, readonly restored: CheckpointInfo }
   | { readonly ok: false, readonly reason: 'gone' | 'same' }
@@ -67,11 +74,20 @@ export interface WorkspaceStore {
   readAll: () => Promise<Array<{ readonly path: string, readonly text: string }>>
   /** Replaces the text at `path` with what `produce` makes of the text there now, within the bounds; the first change of a step takes a checkpoint first. */
   change: (path: string, produce: (current: string | undefined) => Produced, key: StepKey) => Promise<ChangeResult>
+  /**
+   * Makes the files under `folder/` exactly `files`: the ones not named go, the ones named are written, and a file whose text is the same stays as it is. It is
+   * one transaction and the first change of a step takes its checkpoint first, so the folder is replaced whole or not at all. With `emptyOnly` it is refused
+   * when the folder holds anything, or a file has the folder's name, at the moment of the write.
+   */
+  replaceFolder: (folder: string, files: readonly NewFile[], key: StepKey, options?: { readonly emptyOnly?: boolean }) => Promise<ReplaceResult>
   /** Newest first, each with what the step after it changed. */
   checkpoints: () => Promise<CheckpointInfo[]>
   /** Puts the files back as they were at checkpoint `seq`; what they were is kept as a checkpoint of its own. */
   restore: (seq: number) => Promise<RestoreResult>
   count: (tool: ToolName, outcome: 'ok' | 'error') => Promise<void>
+  /** Adds one to the count of `name` in `group`. */
+  tally: (group: string, name: string) => Promise<void>
+  tallies: () => Promise<Tallies>
   usage: () => Promise<WorkspaceCounts>
   /** Called after a change or a restore. Returns the way to stop. */
   onChange: (listener: () => void) => () => void
@@ -87,6 +103,7 @@ interface Counters {
   readonly key: typeof COUNTERS
   readonly restores: number
   readonly calls: Readonly<Record<string, { readonly ok: number, readonly error: number }>>
+  readonly tallies?: Tallies
 }
 
 const NO_COUNTERS: Counters = { key: COUNTERS, restores: 0, calls: {} }
@@ -188,6 +205,45 @@ export async function openWorkspaceStore (factory: IDBFactory = indexedDB, now: 
       tell()
       return { ok: true, changed: true, created: existing === undefined, checkpointed, bytes: plan.bytes }
     },
+    replaceFolder: async (folder, files, key, options) => {
+      const transaction = database.transaction([FILES, VERSIONS, CHECKPOINTS], 'readwrite')
+      const held = transaction.objectStore(FILES)
+      const versions = transaction.objectStore(VERSIONS)
+      const entries = await entriesOf(held)
+      const plan = planReplace(new Map(entries.map((entry) => [entry.path, entry])), folder, files)
+      if (!plan.ok) { transaction.abort(); return { ok: false, reason: plan.reason, words: plan.words, path: plan.path } }
+      const under = entries.filter((entry) => entry.path.startsWith(`${folder}/`))
+      if (options?.emptyOnly === true && (under.length > 0 || entries.some((entry) => entry.path === folder))) {
+        transaction.abort()
+        return { ok: false, reason: 'not-empty', words: `${folder} already holds files.`, path: folder }
+      }
+      const texts = new Map<string, string | undefined>(await Promise.all(under.map(async (entry) => [entry.path, ((await settled(versions.get(entry.version))) as { text: string } | undefined)?.text] as const)))
+      const named = new Set(plan.entries.map((entry) => entry.path))
+      const gone = under.filter((entry) => !named.has(entry.path))
+      const stays = (path: string, text: string): boolean => texts.get(path) === text
+      const written = plan.entries.filter((entry) => !stays(entry.path, entry.text))
+      if (gone.length + written.length === 0) { transaction.abort(); return { ok: true, changed: false, checkpointed: false, written: 0, removed: 0 } }
+      const checkpoints = await checkpointsOf(transaction.objectStore(CHECKPOINTS))
+      const checkpointed = needsCheckpoint(checkpoints.at(-1), key)
+      if (checkpointed) {
+        const taken = { kind: 'step' as const, task: key.task, step: key.step, note: key.note.slice(0, MAX_NOTE_CHARS), at: now(), files: entries }
+        const seq = (await settled(transaction.objectStore(CHECKPOINTS).add(taken))) as number
+        checkpoints.push({ ...taken, seq })
+      }
+      for (const entry of gone) held.delete(entry.path)
+      const made: HeldEntry[] = []
+      for (const entry of written) {
+        const version = (await settled(versions.add({ text: entry.text }))) as number
+        const fresh: HeldEntry = { path: entry.path, version, bytes: entry.bytes }
+        held.put(fresh)
+        made.push(fresh)
+      }
+      const kept = under.filter((entry) => named.has(entry.path) && !written.some((each) => each.path === entry.path))
+      await trim(transaction, checkpoints, [...entries.filter((entry) => !entry.path.startsWith(`${folder}/`)), ...kept, ...made])
+      await finished(transaction)
+      tell()
+      return { ok: true, changed: true, checkpointed, written: written.length, removed: gone.length }
+    },
     checkpoints: async () => {
       const transaction = database.transaction([FILES, CHECKPOINTS])
       const current = await entriesOf(transaction.objectStore(FILES))
@@ -221,6 +277,18 @@ export async function openWorkspaceStore (factory: IDBFactory = indexedDB, now: 
       const soFar = counters.calls[tool] ?? { ok: 0, error: 0 }
       meta.put({ ...counters, calls: { ...counters.calls, [tool]: { ...soFar, [outcome]: soFar[outcome] + 1 } } })
       await finished(transaction)
+    },
+    tally: async (group, name) => {
+      const transaction = database.transaction(META, 'readwrite')
+      const meta = transaction.objectStore(META)
+      const counters = ((await settled(meta.get(COUNTERS))) as Counters | undefined) ?? NO_COUNTERS
+      const tallies = counters.tallies ?? {}
+      meta.put({ ...counters, tallies: { ...tallies, [group]: { ...tallies[group], [name]: (tallies[group]?.[name] ?? 0) + 1 } } })
+      await finished(transaction)
+    },
+    tallies: async () => {
+      const transaction = database.transaction(META)
+      return ((await settled(transaction.objectStore(META).get(COUNTERS))) as Counters | undefined)?.tallies ?? {}
     },
     usage: async () => {
       const transaction = database.transaction([FILES, CHECKPOINTS, META])

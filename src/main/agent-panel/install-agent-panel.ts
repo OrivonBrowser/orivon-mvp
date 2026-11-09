@@ -33,6 +33,16 @@ export const installAgentPanel: ShellInstaller = {
       now: Date.now,
       log: (message) => { console.warn(message) }
     })
+    // Ahead of the handler that holds the quit while the stores flush, which starts shutting the hosts down: the agent's calls are
+    // answered `closed` before the model's host can fail them, so its tasks end as stopped and not as faults.
+    app.prependListener('before-quit', () => {
+      try {
+        work.quit(integrations.entries().flatMap((row) => row.type === 'ai-agent' && row.principal !== undefined ? [row.principal] : []))
+      } catch (error) {
+        // A throw out of a quit listener is an uncaught exception: a blocking error dialog over a browser that is leaving.
+        console.error('[ai-agent] answering the agent\'s calls at quit failed:', error)
+      }
+    })
     const folders = createFolderExporter()
     const panel = createAgentPanel({
       integrations,
