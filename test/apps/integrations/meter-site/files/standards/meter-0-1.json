@@ -38,7 +38,7 @@
           "type": {
             "kind": "object",
             "fields": {
-              "report": { "kind": "integer", "min": 0, "max": 1000 },
+              "report": { "kind": "integer", "min": 0, "max": 1000000 },
               "maxTokens": { "kind": "integer", "min": 1, "max": 1000 }
             }
           }

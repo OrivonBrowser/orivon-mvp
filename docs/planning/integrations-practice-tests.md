@@ -9992,3 +9992,18 @@ PT-S11-24-6  The three agent site specs and the states of the preview, the plan 
   Evidence:  The runner's log and the screenshots for each system
   Status:    open
 ````
+
+### S11-25n One site cannot spend the whole day of an integration that uses the person's AI model for every site
+
+````
+PT-S11-25n-1  A site that has spent half of an integration's daily AI budget through it is refused while another site is still answered, and half is neither too early nor too late for real use
+  Added:     2026-11-09, S11-25n, branch wip/int-S11-25n
+  Check:     That a real integration that asks the person's AI model for the sites that call it holds one site to half of its daily budget, refuses that site with the words of a spent day, keeps serving a second site, and that half of a day is enough for the way the integration is meant to be used
+  Why here:  The end-to-end spec reports the tokens a fixture names and calls the relay from a script. Only a real integration on a real provider shows how much of a day one site spends in an ordinary session (a long summary costs far more than a fixture's number), whether the person can tell from the integration's page that the day is spent, and whether the second site's experience is as the spec says
+  Setup:     A test build on any system with the person's AI model connected through a hosted provider; an installed integration that summarises a page with that model (any that uses LLM_0_1 respond: the person's own, or the fixture site of the end-to-end spec); two Web3sites that each use the integration, granted its code; the integration's daily budget set to a small number, for example 4,000 tokens, in its page. This uses a little real model usage
+  Steps:     1. From the first site, ask the integration for a summary of a long text until a call is refused. 2. Read the integration's page: the day's use against its budget and the calls refused. 3. From the second site ask for a summary of a short text. 4. From the first site ask again. 5. Raise the integration's budget to 8,000 in its page and ask from the first site again. 6. Ask from the second site until the whole budget is spent, then from a third site
+  Expected:  Step 1: the first refusal comes when the first site has used about 2,000 tokens, half of the budget, and the site is told the day's limit is spent, with no number. Step 2: the page shows the total used and the refusals and names no site. Step 3: the second site is answered. Step 4: refused again. Step 5: answered, as the share is half of the new budget. Step 6: once the total is spent every site is refused, whichever has used less than its share
+  Failure:   A refusal at the first site long before half of the budget, or only after the whole budget (the share is not applied). A second site refused while the total is not spent. A page that names the site that spent the day. A summary that costs so much that half of the budget allows one request: note the figures, since they bear on what half should be
+  Evidence:  The integration's page after steps 1, 3 and 6, the words each site was told, and the provider's own usage for the same time
+  Status:    open
+````
