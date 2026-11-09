@@ -72,13 +72,13 @@ function afterBuiltIn (builtIn: readonly NameResolver[], installed: NameResolver
     ...(canonicalName !== undefined && { canonicalName }),
     answeredBy: (records) => answered.get(records) ?? installed.id,
     available: () => installed.available?.() !== false || builtIn.some((resolver) => resolver.available?.() !== false),
-    async resolve (name, signal = new AbortController().signal) {
+    async resolve (name, signal = new AbortController().signal, options) {
       const failures: ResolutionError[] = []
       let unproven = false
       for (const resolver of builtIn) {
         if (resolver.available?.() === false) continue
         try {
-          const records = await resolver.resolve(name, signal)
+          const records = await resolver.resolve(name, signal, options)
           if (records.length > 0) {
             answered.set(records, resolver.id)
             return records
@@ -91,7 +91,7 @@ function afterBuiltIn (builtIn: readonly NameResolver[], installed: NameResolver
           failures.push(failure)
         }
       }
-      if (!unproven && failures.every((failure) => failure.failure === 'not-found') && installed.available?.() !== false) return await installed.resolve(name, signal)
+      if (!unproven && failures.every((failure) => failure.failure === 'not-found') && installed.available?.() !== false) return await installed.resolve(name, signal, options)
       const [first] = failures
       if (first === undefined) return []
       if (failures.length === 1) throw first

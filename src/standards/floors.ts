@@ -67,7 +67,9 @@ export function requiresCallConfirmation (section: Section, effect: string): boo
  * - `write`: it changes something the person keeps (a broadcast, a kept file, a published folder, a record).
  * - `resource-sharing`: it spends the person's storage or bandwidth for others.
  * - `account` and `payments`: every caller is asked already, by a sheet of the Account or of the payment.
- * - `read`, `name-resolution`, `score`, `data-gathering`: nothing leaves or changes; a model that reads for nothing costs a budget, not a loss.
+ * - `read`, `score`, `data-gathering`: nothing leaves or changes; a model that reads for nothing costs a budget, not a loss.
+ * - `name-resolution`: nothing changes, and the name goes only to the Ethereum nodes and name resolvers the person ordered. An agent's lookup follows no offchain
+ *   (EIP-3668) gateway, so a name the model chose is never sent to a server the name's owner picked.
  * - `addresses`, `crypto-access`: what the agent learns is an address or a yes, and an address is no secret from the model the person chose.
  * - `integration-list`: it shows what is installed, and the grant already carries the highest risk the table has.
  */

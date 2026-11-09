@@ -389,8 +389,8 @@ export type HostRequest =
   | { readonly kind: 'name-forget', readonly host: string }
   /** A read of Ethereum a page asked for, answered by the light client of the route, or `eth_sendRawTransaction`, sent once to one execution server of that route and never retried (`light-client/single-send.ts`). `ccipRead` false: an `eth_call` that needs an offchain lookup answers its revert data instead of following it. `network`: absent is mainnet; a test network is answered by its own light client, and only while test networks are on, and `gnosis` by Gnosis Chain's. */
   | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean, readonly network?: LightClientNetwork, readonly deadlineMs?: number }
-  /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. */
-  | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute }
+  /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. `ccipRead` false: the lookup follows no offchain (EIP-3668) gateway, so a name whose records one answers is `unavailable`; absent follows them, and no other value is accepted. */
+  | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute, readonly ccipRead?: false }
   | PublisherRequest
   /**
    * One file of the content a record names, which a page asked for by the record's type and value (`DATA_GATHERING_0_1` `fetch`): read in `partition` (a principal's own, `code:<principal>`)

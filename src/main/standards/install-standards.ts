@@ -8,6 +8,7 @@ import { topLevel } from '../../standards/call-context.js'
 import { createIntegrationListProvider } from '../dashboard/integration-list-provider.js'
 import { isDashboardSessionFor } from '../dashboard/dashboard-sessions.js'
 import { setLogReadReader } from '../diagnostics/log-read-hook.js'
+import { setNameLookupReader } from '../diagnostics/name-lookup-hook.js'
 import { exposeRoutingForTests } from '../dev/dev-integrations.js'
 import { defaultHealth } from '../integrations/page-rows.js'
 import { connectionIdOf } from '../../trust/score-provider.js'
@@ -38,6 +39,7 @@ import { createDataFetchProvider } from './builtin-providers/data-fetch.js'
 import { createEthNetProvider } from './builtin-providers/eth-net.js'
 import { createGnosisNetProvider } from './builtin-providers/gnosis-net.js'
 import { createLogReadCounts } from './builtin-providers/log-reads.js'
+import { createNameLookupCounts } from './builtin-providers/name-lookups.js'
 import { createIpfsProvider } from './builtin-providers/ipfs.js'
 import { createIpfsAnnounceProvider } from './builtin-providers/ipfs-announce.js'
 import { createIpfsPreviewProvider } from './builtin-providers/ipfs-preview.js'
@@ -99,12 +101,17 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   if (standards === undefined) throw new Error('the standards have not started')
   const logReads = createLogReadCounts()
   setLogReadReader(logReads.read)
+  const nameLookups = createNameLookupCounts()
+  setNameLookupReader(nameLookups.read)
   // Read at each call: the routes may be published after the standards.
   const env: BuiltinEnvironment = {
     now,
     partiesOf: (context) => standards.router.partiesOf(context),
     routedApp: servedByRoutes(ctx).routedApp,
     noteLogRead: logReads.note,
+    noteNameLookup: nameLookups.note,
+    // Read at each call, as the registry is: what a principal is, is what the person's rows say and never what a call says of itself.
+    isAgent: (principal) => (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'ai-agent'),
     ...(previews !== undefined && { previews }),
     noteServed: (caller, code, group, name) => {
       const origin = originOf(caller)

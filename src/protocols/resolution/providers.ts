@@ -11,6 +11,12 @@ import type { FolderEntries } from './folder.js'
  */
 export type Namespace = `.${string}` | `${string}:`
 
+/** What a caller may ask of one resolution besides the name. */
+export interface ResolveOptions {
+  /** `false`: follow no offchain (EIP-3668) lookup, so a name whose records are answered by a server its resolver names is `unavailable`. Only this value is meaningful; absent follows them. */
+  readonly ccipRead?: false
+}
+
 /** Resolves names in the namespaces it declares, to every record a gatherer can use. */
 export interface NameResolver {
   readonly id: string
@@ -23,7 +29,7 @@ export interface NameResolver {
    */
   canonicalName?: (name: string) => string
   /** Throws a ResolutionError; an empty list means the name has no usable record. */
-  resolve: (name: string, signal?: AbortSignal) => Promise<NameRecord[]>
+  resolve: (name: string, signal?: AbortSignal, options?: ResolveOptions) => Promise<NameRecord[]>
   /** False while the resolver has nothing to ask (no installed resolver is on for its namespace): the registry then does not count it among the resolvers that failed. Absent: always available. */
   available?: () => boolean
   /** The id to report for the list `resolve` returned, for a resolver made of several (the built-in ones, then an installed one): the one that answered. Absent: `id`. */

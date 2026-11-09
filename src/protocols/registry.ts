@@ -10,7 +10,7 @@ import { GENERIC_YES, rowNameOf, rowTypeOf, rowWordsOf } from './resolution/load
 import type { InstalledRows, LoadRow } from './resolution/load-order.js'
 import { GatewaysOffered, IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, mostSpecificFailure, sourceOffered } from './resolution/records.js'
 import type { ContentIdentity, ContentRoot, NameRecord, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from './resolution/records.js'
-import type { DataGatherer, MountedSite, NameResolver, Namespace, ServedFrom } from './resolution/providers.js'
+import type { DataGatherer, MountedSite, NameResolver, Namespace, ResolveOptions, ServedFrom } from './resolution/providers.js'
 import { deadlineSignal, unlessAborted } from './resolution/timing.js'
 import { checkReport } from '../standards/record-identity.js'
 import type { ReportCheck } from '../standards/record-identity.js'
@@ -176,14 +176,14 @@ export class ProtocolRegistry {
     return canonical === undefined ? name.toLowerCase() : canonical(name)
   }
 
-  async resolve (host: string, signal?: AbortSignal): Promise<ResolvedName> {
+  async resolve (host: string, signal?: AbortSignal, options?: ResolveOptions): Promise<ResolvedName> {
     const served = this.addresses.servedName(host)
     const candidates = served === undefined ? [] : this.resolversFor(served.namespace)
     if (served === undefined || candidates.length === 0) throw new ResolutionError('not-found', `no resolver handles ${host}`)
     const attempts: Attempt[] = []
     for (const resolver of candidates) {
       try {
-        const records = await resolver.resolve(served.name, signal)
+        const records = await resolver.resolve(served.name, signal, options)
         if (records.length > 0) return { name: served.name, resolver: resolver.answeredBy?.(records) ?? resolver.id, records }
         attempts.push({ provider: resolver.id, failure: 'not-found', message: 'no usable record', sourceFault: false })
       } catch (error) {

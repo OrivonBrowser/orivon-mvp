@@ -9,13 +9,14 @@ import type { Address, Hex } from 'viem'
 import { namehash, packetToBytes } from 'viem/ens'
 import { mostSpecificFailure, ResolutionError } from '../resolution/records.js'
 import type { NameRecord, ResolutionFailure } from '../resolution/records.js'
-import type { NameResolver } from '../resolution/providers.js'
+import type { NameResolver, ResolveOptions } from '../resolution/providers.js'
 import { deadlineSignal, unlessAborted } from '../resolution/timing.js'
 import { subDeadlineMs } from '../resolution/walk.js'
 import { decodeContenthash } from './contenthash.js'
 import { answeredBy } from './eth-net-selection.js'
 import type { Eip1193Provider, Eip1193Request, EthNetEntry, EthNetSelection } from './eth-net-selection.js'
 import { ensNameFromHost } from './name.js'
+import { OFFCHAIN_NOT_FOLLOWED } from './offchain-words.js'
 import { RECORD_KEYS, TEXT_RECORD_TYPES } from './record-keys.js'
 import type { TextRecordType } from './record-keys.js'
 import { parseTextRecord } from './text-records.js'
@@ -178,6 +179,13 @@ function isOffchainLookup (error: unknown): boolean {
   })
 }
 
+/** A resolution told to follow no offchain lookup (`ResolveOptions.ccipRead` false) came to a name that needs one. It is final: every node reads the name the same way. */
+class OffchainNotFollowed extends ResolutionError {
+  constructor () {
+    super('unavailable', OFFCHAIN_NOT_FOLLOWED)
+  }
+}
+
 /** The name and arguments of the contract error behind `error`; undefined for anything that was not one (a provider fault, a cancelled call, a failed offchain query). */
 function revertOf (error: unknown): { readonly name: string | undefined, readonly args: readonly unknown[] | undefined } | undefined {
   if (causes(error).some((e) => e instanceof ResolutionError) || !(error instanceof BaseError)) return undefined
@@ -301,9 +309,10 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
    * One resolution through one node: every read at the block it proves or reports. `budget` counts the offchain queries of the whole
    * resolution, whichever node asks. A node that follows offchain lookups itself is first asked not to, for all the records in one
    * call; when that call needs a lookup it is asked for each record in a call of its own and told to follow, so that no call of it
-   * needs more lookups than a node follows for one call.
+   * needs more lookups than a node follows for one call. With `follows` false no lookup is followed by anyone: the call that needs one ends the
+   * resolution, and no node is ever told to follow.
    */
-  async function resolveVia (entry: EthNetEntry, name: string, signal: AbortSignal, budget: { queries: number }, deadlineAt: number): Promise<NameRecord[]> {
+  async function resolveVia (entry: EthNetEntry, name: string, signal: AbortSignal, budget: { queries: number }, deadlineAt: number, follows: boolean): Promise<NameRecord[]> {
     const viaNode = entry.followsOffchain === true
     let offchain = false
     signal.throwIfAborted()
@@ -313,7 +322,7 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
         // The provider is local; it retries its own upstream requests, and a
         // retry here would only delay a revert viem cannot tell from a fault.
         transport: custom(pinnedTo(entry.provider, block, signal, { deadlineAt, ...(viaNode && { ccipRead: follow }) }), { retryCount: 0 }),
-        ccipRead: viaNode
+        ccipRead: viaNode || !follows
           ? false
           : {
               request: async (parameters) => {
@@ -334,16 +343,21 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
         return result
       }
     }
-    const together = resolverCall(false)
-    const outcomes = viaNode
-      ? await readOutcomes(async (data) => {
-        try {
-          return await together(data)
-        } catch (error) {
-          if (isOffchainLookup(error)) offchain = true
-          throw error
+    /** A call told to follow nothing that came to a lookup: the resolution ends there when no lookup is followed, and a node's lookup is noted otherwise. */
+    const lookups = (call: (data: Hex) => Promise<Hex>) => async (data: Hex): Promise<Hex> => {
+      try {
+        return await call(data)
+      } catch (error) {
+        if (isOffchainLookup(error)) {
+          if (!follows) throw new OffchainNotFollowed()
+          if (viaNode) offchain = true
         }
-      }, name, log, resolverCall(true), NODE_READS_AT_ONCE)
+        throw error
+      }
+    }
+    const together = lookups(resolverCall(false))
+    const outcomes = viaNode
+      ? await readOutcomes(together, name, log, follows ? resolverCall(true) : together, NODE_READS_AT_ONCE)
       : await readOutcomes(together, name, log)
     const provenance = { via: 'chain', block: Number(block), offchain, answeredBy: answeredBy(entry) } as const
     const records: NameRecord[] = []
@@ -366,8 +380,9 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
     id: 'ens',
     namespaces: ['.eth'],
     unprovenAnswerBy: (outcome) => unprovenWord.get(outcome),
-    async resolve (host, signal = new AbortController().signal) {
+    async resolve (host, signal = new AbortController().signal, asked?: ResolveOptions) {
       const name = ensNameFromHost(host)
+      const follows = asked?.ccipRead !== false
       const nodes = options.ethNet({ host })
       if (nodes.length === 0) throw new ResolutionError('unavailable', 'no Ethereum node is set to answer')
       const deadlineAt = Date.now() + (options.budgetMs?.() ?? RESOLUTION_BUDGET_MS)
@@ -379,14 +394,14 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
         const share = left <= 1 ? undefined : subDeadlineMs(deadlineAt - Date.now(), left)
         const limited = share === undefined ? undefined : deadlineSignal(signal, share)
         try {
-          const work = resolveVia(entry, name, limited?.signal ?? signal, budget, share === undefined ? deadlineAt : Date.now() + share)
+          const work = resolveVia(entry, name, limited?.signal ?? signal, budget, share === undefined ? deadlineAt : Date.now() + share, follows)
           const records = await (limited === undefined ? work : unlessAborted(work, limited.timeout))
           return records.length === 0 ? unprovenFrom(entry, records) : records
         } catch (error) {
           const timedOut = limited?.timeout.aborted === true && !signal.aborted
           const failure = timedOut ? new ResolutionError('unavailable', `${entry.name} did not answer within ${String(Math.round((share ?? 0) / 100) / 10)} s`) : failureOf(error)
           // Nobody is waiting for another node's answer once the load was cancelled, and the answer about the name itself is final.
-          if (signal.aborted || !PASSES_TO_NEXT.has(failure.failure)) throw unprovenFrom(entry, failure)
+          if (signal.aborted || !PASSES_TO_NEXT.has(failure.failure) || failure instanceof OffchainNotFollowed) throw unprovenFrom(entry, failure)
           log(`${entry.name} could not answer for ${name} (${failure.message}); asking the next Ethereum node`)
           failures.push(failure)
         } finally {

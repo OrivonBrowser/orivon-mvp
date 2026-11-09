@@ -181,6 +181,20 @@ describe('verifierNameRecords', () => {
     await requests.verifierNameRecords('https://example.org', 'vitalik.eth', 5_000)
     expect(request).toHaveBeenLastCalledWith({ kind: 'name-records', name: 'vitalik.eth' }, 5_000, undefined)
   })
+
+  it('tells the host to follow no offchain lookup only when asked to, and sends nothing of it otherwise', async () => {
+    const gate = new ListeningGate(10_000)
+    gate.starting()
+    gate.listening()
+    const request = vi.fn(async () => ({ ok: true, ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true, block: 5 } }))
+    const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
+    await requests.verifierNameRecords('https://example.org', 'vitalik.eth', 5_000, undefined, undefined, false)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'name-records', name: 'vitalik.eth', ccipRead: false }, 5_000, undefined)
+    await requests.verifierNameRecords('https://example.org', 'vitalik.eth', 5_000, undefined, undefined, true)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'name-records', name: 'vitalik.eth' }, 5_000, undefined)
+    await requests.verifierNameRecords('https://example.org', 'vitalik.eth', 5_000)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'name-records', name: 'vitalik.eth' }, 5_000, undefined)
+  })
 })
 
 describe('the reads and keeps for a principal\'s code', () => {
