@@ -123,6 +123,7 @@ export class LocalNodeController {
         peers: (count) => { this.set(this.current.state === 'ready' ? { state: 'ready', peers: count } : { state: 'starting', peers: count }) },
         ready: (peers) => { this.set({ state: 'ready', peers }) },
         chainCall: (call) => { this.answerChain(call) },
+        chainDropped: (fn) => { deps.chain?.dropped(fn) },
         routeAsk: (id) => { this.answerRoute(id).catch((error: unknown) => { console.error(`[${deps.kind.name}] answering the node's ask for its route failed:`, error) }) },
         down: (reason, restarting) => {
           deps.chain?.stop()

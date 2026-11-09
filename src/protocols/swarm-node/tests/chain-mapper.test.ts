@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CHAIN_FUNCTIONS, GNOSIS_NET_CODE, MAX_LOG_RANGE, answerRpc, requestedMethod } from '../chain-mapper.js'
 import type { ChainCall } from '../chain-mapper.js'
 import type { ChainResult } from '../../local-node/protocol.js'
+import { MAX_CHAIN_BODY_CHARS, MAX_CHAIN_DATA_BYTES, MAX_CHAIN_FILTER_ADDRESSES, MAX_CHAIN_FILTER_TOPICS } from '../../local-node/chain-limits.js'
 
 interface Seen { fn: string, args: readonly unknown[] }
 
@@ -236,5 +237,44 @@ describe('a request is asked of the code once', () => {
     expect(requestedMethod(request('eth_sendRawTransaction', ['0x']))).toBe('eth_sendRawTransaction')
     expect(requestedMethod('[]')).toBeUndefined()
     expect(requestedMethod('not json')).toBeUndefined()
+  })
+})
+
+describe('a request over a bound is refused before it becomes a call, so nothing larger than the standard takes is ever posted', () => {
+  const hex = (bytes: number): string => `0x${'ab'.repeat(bytes)}`
+
+  it('takes data and a transaction of the most bytes the standard allows, and refuses one byte more, for eth_call and eth_sendRawTransaction', async () => {
+    const call = await run(request('eth_call', [{ to: ADDRESS, data: hex(MAX_CHAIN_DATA_BYTES) }, 'latest']))
+    expect(call.calls).toHaveLength(1)
+    expect((call.calls[0]?.args[0] as { data: Uint8Array }).data.byteLength).toBe(MAX_CHAIN_DATA_BYTES)
+    for (const request_ of [request('eth_call', [{ to: ADDRESS, data: hex(MAX_CHAIN_DATA_BYTES + 1) }]), request('eth_call', [{ to: ADDRESS, input: hex(MAX_CHAIN_DATA_BYTES + 1) }]), request('eth_sendRawTransaction', [hex(MAX_CHAIN_DATA_BYTES + 1)])]) {
+      const refused = await run(request_)
+      expect(refused.calls).toEqual([])
+      expect(refused.response.error).toMatchObject({ code: -32602, message: expect.stringContaining('bytes') as unknown })
+    }
+    expect((await run(request('eth_sendRawTransaction', [hex(MAX_CHAIN_DATA_BYTES)]), { ok: true, value: HASH })).calls).toHaveLength(1)
+  })
+
+  it('takes a filter of the most addresses and the most topics the standard allows, and refuses one more of either', async () => {
+    const addresses = (count: number): string[] => Array.from({ length: count }, () => ADDRESS)
+    const topics = (count: number): string[] => Array.from({ length: count }, () => HASH)
+    const ok = await run(request('eth_getLogs', [{ fromBlock: '0x1', toBlock: '0x2', address: addresses(MAX_CHAIN_FILTER_ADDRESSES), topics: topics(MAX_CHAIN_FILTER_TOPICS) }]), { ok: true, value: [] })
+    expect(ok.calls).toHaveLength(1)
+    const tooManyAddresses = await run(request('eth_getLogs', [{ address: addresses(MAX_CHAIN_FILTER_ADDRESSES + 1) }]))
+    expect(tooManyAddresses.calls).toEqual([])
+    expect(tooManyAddresses.response.error).toMatchObject({ code: -32602, message: expect.stringContaining('addresses') as unknown })
+    const tooManyTopics = await run(request('eth_getLogs', [{ topics: topics(MAX_CHAIN_FILTER_TOPICS + 1) }]))
+    expect(tooManyTopics.calls).toEqual([])
+    expect(tooManyTopics.response.error).toMatchObject({ code: -32602, message: expect.stringContaining('topics') as unknown })
+  })
+
+  it('refuses a request text over the bound without reading it, in the words of a call that is not accepted, and takes one of exactly the bound', async () => {
+    const framed = (pad: number): string => `{"jsonrpc":"2.0","id":3,"method":"eth_blockNumber","params":[],"pad":"${'x'.repeat(pad)}"}`
+    const room = MAX_CHAIN_BODY_CHARS - framed(0).length
+    const refused = await run(framed(room + 1))
+    expect(refused.calls).toEqual([])
+    expect(refused.response).toEqual({ jsonrpc: '2.0', id: null, error: { code: -32602, message: 'invalid: the call is not one the chain source accepts' } })
+    expect(framed(room)).toHaveLength(MAX_CHAIN_BODY_CHARS)
+    expect((await run(framed(room), { ok: true, value: 1 })).calls).toHaveLength(1)
   })
 })
