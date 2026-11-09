@@ -1,7 +1,7 @@
 // The loopback HTTP proxy Chromium is pointed at for a routed app. Chromium cannot authenticate to a SOCKS proxy, and
 // Node already has an HTTP server, so this one turns Chromium's CONNECT and absolute-form requests into
 // `provider.connect(host, port)` on the app's route and does nothing else: no local name resolution, no direct dial,
-// and no answer for a caller that lacks the secret. Electron-free; README.md says why it exists.
+// no root-dot spelling of a name a protocol serves, and no answer for a caller that lacks the secret. Electron-free; README.md says why it exists.
 
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, request as httpRequest } from 'node:http'
@@ -80,7 +80,7 @@ function refuse (socket: Duplex, status: string, extraHeaders = ''): void {
 
 export async function startRouteFront (options: RouteFrontOptions): Promise<RouteFront> {
   const secret = options.secret ?? randomBytes(24).toString('hex')
-  const held = options.held ?? ((host: string) => heldHost(host, BUILTIN_ADDRESSES))
+  const held = options.held ?? ((host: string) => heldHost(host, BUILTIN_ADDRESSES) || (host.endsWith('.') && BUILTIN_ADDRESSES.namesServedHost(host)))
   const expected = `Basic ${Buffer.from(`${USERNAME}:${secret}`).toString('base64')}`
   const live = new Set<Duplex>()
   const authorised = (req: IncomingMessage): boolean => {
@@ -97,7 +97,8 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
   /**
    * The stream to `host:port` through the app's route, or the status line that says why there is none. A host the verifier
    * serves or is to serve (a name under a namespace that opens only after a restart is one) is refused before the route is
-   * asked: the route's far end would look the name up.
+   * asked: the route's far end would look the name up. So is a name a protocol serves written with a root dot: no bypass rule
+   * lists every count of dots, and the route's far end must not hear it.
    */
   async function open (host: string, port: number, signal: AbortSignal): Promise<{ socket: Socket } | { status: string }> {
     if (held(host)) return { status: '403 Forbidden' }
