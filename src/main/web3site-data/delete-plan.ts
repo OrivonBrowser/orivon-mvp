@@ -39,8 +39,6 @@ export function deleteStepsOf (parts: DeleteParts): DeleteStep[] {
     parts.sharedLibraries,
     // After the grants: nothing of the site can ask the node for anything more. The files of an installed integration are its removal's to let go of.
     integration.keptFiles,
-    // After the grants too: a site that is let publish again makes a new key and a new address, and an address whose key is gone is never updated again.
-    parts.feedKeys,
     parts.choices,
     parts.loadChoices,
     parts.confirmedGrants,
@@ -56,6 +54,9 @@ export function deleteStepsOf (parts: DeleteParts): DeleteStep[] {
     integration.released,
     integration.removedConnections,
     integration.removedFiles,
+    // After the grants and the removals: a site that is let publish again makes a new key and a new address, and an address whose key is gone is never updated
+    // again, so an integration that stays, or whose removal was refused, keeps its own.
+    parts.feedKeys,
     // After the removals: an integration that went no longer holds its lasting addresses, and one that stays keeps its own.
     integration.addresses,
     // After the removal: a dashboard that stays installed and in use is given back the list its site's grants held.

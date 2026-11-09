@@ -21,11 +21,11 @@ const ORDER = [
   'keptRecords',
   'dashboardHeld',
   'offlineDownload', 'offlineServing', 'permissions', 'sharedLibraries',
-  'keptFiles', 'feedKeys',
+  'keptFiles',
   'choices', 'loadChoices', 'confirmedGrants',
   'walletConnections',
   'accountSpecific', 'onTheFly',
-  'integrations', 'released', 'removedConnections', 'removedFiles', 'addresses', 'keptDashboard',
+  'integrations', 'released', 'removedConnections', 'removedFiles', 'feedKeys', 'addresses', 'keptDashboard',
   'modelCalls',
   'extensions', 'browserStorage', 'files', 'list'
 ]
@@ -69,6 +69,12 @@ describe('the steps of a Delete', () => {
   it('forget the feed keys after the permissions: a site that cannot publish any more is not left with a key to sign with', () => {
     const names = deleteStepsOf(parts()).map((step) => step.name)
     expect(names.indexOf('feedKeys')).toBeGreaterThan(names.indexOf('permissions'))
+  })
+
+  it('forget the feed keys after every integration the person ticked is removed, so one whose removal was refused still holds its keys', () => {
+    const names = deleteStepsOf(parts()).map((step) => step.name)
+    expect(names.indexOf('feedKeys')).toBeGreaterThan(names.indexOf('integrations'))
+    expect(names.indexOf('feedKeys')).toBeLessThan(names.indexOf('browserStorage'))
   })
 
   it('end the integrations before the browser storage they ran over', () => {
