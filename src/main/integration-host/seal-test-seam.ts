@@ -5,6 +5,7 @@
 import { net, session as electronSession, WebContentsView } from 'electron'
 import type { Session, WebContents } from 'electron'
 import { nodeLoaderStorageIn } from '../../loader/cache/node-storage.js'
+import { callPageFunction } from '../dev/dev-page-call.js'
 import { hostPartition } from './host-partition.js'
 import { openHostView } from './host-view.js'
 import type { HostView } from './host-view.js'
@@ -145,7 +146,7 @@ export function installSealSeamGlobal (tunnelOf: TunnelOf): void {
       opened.set(id, made)
       return id
     },
-    call: async (id, name, argument) => await find(id).webContents.executeJavaScript(`window[${JSON.stringify(name)}](${JSON.stringify(argument ?? null)})`) as unknown,
+    call: async (id, name, argument) => await callPageFunction(find(id).webContents, name, argument),
     type: async (id, text) => {
       const { webContents } = find(id)
       await webContents.executeJavaScript('document.getElementById("field").focus()')

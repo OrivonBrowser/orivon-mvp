@@ -15,12 +15,13 @@ web platform's, so an engine beneath Orivon without Electron can host both
 ## The host
 
 One sealed hidden host exists for each hosted declaration: an offscreen view that is never attached to a window, in a session
-of its own. The session is named by the declaration, `persist:integration-<64 hex>` where the hex is the SHA-256 of
-`<origin>#<declarationId>` (in memory, as `integration-<64 hex>`, for a loopback or plain-http origin, which lives until the
-browser quits). A site that offers a resolver and a node has two hosts, so the two share no storage, service worker, message
+of its own. The session is named by the declaration, `persist:integration-<32 hex>` where the hex is the first 128 bits of the SHA-256 of
+`<origin>#<declarationId>` (in memory, as `integration-<32 hex>`, for a loopback or plain-http origin, which lives until the
+browser quits). The name is a folder under `Partitions/`, and 32 digits keep the deepest file the engine makes below it, in Cache
+Storage, under Windows' 260-character path limit on a profile folder of up to 70 characters, where the whole 64 would not. A site that offers a resolver and a node has two hosts, so the two share no storage, service worker, message
 channel or process, and each is replaceable and removable on its own. The origin's bundle stays one: it is pinned when the
 integration is added, and each host of the origin reads it, read-only, at the hash the person accepted. A site's own integration
-(`onTheFly`) has a host and a session of its own in the same way, `integration-otf-<64 hex>` in memory in every window, cleared each
+(`onTheFly`) has a host and a session of its own in the same way, `integration-otf-<32 hex>` in memory in every window, cleared each
 time the host ends, and serves the verified files of the page that asked rather than the pinned bundle.
 
 A host:
