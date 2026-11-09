@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { BROADCAST_TXID, CONFIRMED_COIN, FEE_ESTIMATES, KNOWN_ADDRESS, KNOWN_TX_HEX, POOL_COIN, TIP_HEIGHT, startEsploraFixture } from '../support/esplora-fixture.js'
+import { BROADCAST_TXID, CONFIRMED_COIN, FEE_ESTIMATES, KNOWN_ADDRESS, KNOWN_TX_HEX, POOL_COIN, SPENDING_TX, TIP_HEIGHT, startEsploraFixture } from '../support/esplora-fixture.js'
 import type { EsploraFixture } from '../support/esplora-fixture.js'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -17,7 +17,7 @@ import type { AppServer } from './code-support.js'
 const READONLY = 'BTC_NET_0_1_READONLY'
 const FULL = 'BTC_NET_0_1'
 /** What the read group offers. */
-const READS = ['addressActivity', 'estimateFees', 'getAddressHistory', 'getBlockHeight', 'getTransaction', 'getUTXOs']
+const READS = ['addressActivity', 'estimateFees', 'getAddressHistory', 'getBlockHeight', 'getOutspend', 'getTransaction', 'getUTXOs']
 const SIGNED = new Uint8Array([2, 0, 0, 0, 1, 0xff])
 const UNKNOWN_TX = 'e'.repeat(64)
 
@@ -69,11 +69,14 @@ it('[app:btc-net-0-1-reads-utxos-after-the-grant] the read profile answers the r
     { fn: 'estimateFees' },
     { fn: 'getTransaction', args: [CONFIRMED_COIN.txid] },
     { fn: 'getTransaction', args: [UNKNOWN_TX] },
+    { fn: 'getOutspend', args: [CONFIRMED_COIN.txid, 0] },
+    { fn: 'getOutspend', args: [CONFIRMED_COIN.txid, 1] },
+    { fn: 'getOutspend', args: [UNKNOWN_TX, 0] },
     { fn: 'getAddressHistory', args: [KNOWN_ADDRESS] },
     { fn: 'addressActivity', args: [KNOWN_ADDRESS, CONFIRMED_COIN.status.block_height + 1] },
     { fn: 'broadcastTransaction', args: [bytesOf(SIGNED)] }
   ])
-  const [coins, none, malformed, height, fees, known, unknown, history, activity, send] = run.steps
+  const [coins, none, malformed, height, fees, known, unknown, spent, unspent, spentUnknown, history, activity, send] = run.steps
   expect(coins).toEqual({ ok: true, value: [{ txid: CONFIRMED_COIN.txid, index: 0, sats: CONFIRMED_COIN.value, height: CONFIRMED_COIN.status.block_height }, { txid: POOL_COIN.txid, index: 1, sats: POOL_COIN.value, height: null }] })
   expect(none).toEqual({ ok: true, value: [] })
   expect(malformed).toEqual({ ok: false, code: 'invalid' })
@@ -82,13 +85,17 @@ it('[app:btc-net-0-1-reads-utxos-after-the-grant] the read profile answers the r
   expect(known?.ok && hexOf((known.value as { raw: unknown }).raw)).toBe(KNOWN_TX_HEX)
   expect(known?.ok && (known.value as { height: number, confirmations: number })).toMatchObject({ height: CONFIRMED_COIN.status.block_height, confirmations: TIP_HEIGHT - CONFIRMED_COIN.status.block_height + 1 })
   expect(unknown).toEqual({ ok: true, value: null })
+  // What spends an output: a transaction in a block, with the blocks on it counted from the tip; nothing; and null for a transaction the explorer does not know.
+  expect(spent).toEqual({ ok: true, value: { spent: true, txid: SPENDING_TX.txid, height: SPENDING_TX.block_height, confirmations: TIP_HEIGHT - SPENDING_TX.block_height + 1 } })
+  expect(unspent).toEqual({ ok: true, value: { spent: false, txid: null, height: null, confirmations: 0 } })
+  expect(spentUnknown).toEqual({ ok: true, value: null })
   expect(history).toEqual({ ok: true, value: [{ txid: POOL_COIN.txid, height: null, sats: POOL_COIN.value }, { txid: CONFIRMED_COIN.txid, height: CONFIRMED_COIN.status.block_height, sats: CONFIRMED_COIN.value }] })
   expect(activity).toEqual({ ok: true, value: [{ txid: POOL_COIN.txid, height: null }] })
   // The read profile has no function that sends, however the page names it.
   expect(send).toEqual({ ok: false, code: 'absent' })
 
   // Only mempool.space was asked, by reads, but for a transaction it does not know, which blockstream.info is asked before the answer is null; a malformed address never left this computer.
-  expect(second.requests.map((request) => `${request.method} ${request.url}`)).toEqual([`GET /tx/${UNKNOWN_TX}/hex`])
+  expect(second.requests.map((request) => `${request.method} ${request.url}`)).toEqual([`GET /tx/${UNKNOWN_TX}/hex`, `GET /tx/${UNKNOWN_TX}/outspend/0`])
   expect(first.requests.every((request) => request.method === 'GET')).toBe(true)
   expect(first.requests.map((request) => request.url).filter((url) => url.startsWith('/address/not'))).toEqual([])
 

@@ -26,7 +26,7 @@ export type ControlMethod =
   | 'net.setNoDelay' | 'net.setKeepAlive' | 'net.lookup' | 'net.cancel'
   | 'web.openContext' | 'web.evaluate' | 'web.close' | 'web.awaitClose' | 'web.setEmbedScript'
   | 'secrets.available' | 'secrets.encrypt' | 'secrets.decrypt'
-  | 'trust.websiteScore'
+  | 'trust.websiteScore' | 'trust.mark'
   | 'use.request' | 'use.call' | 'use.stream' | 'use.next' | 'use.cancel'
   | 'pay.request' | 'pay.status'
   | 'compat.ethereum' | 'compat.awaitEvent' | 'compat.bitcoin' | 'compat.nostr' | 'compat.webln'
@@ -51,7 +51,7 @@ export function isControlMethod (method: string): method is ControlMethod {
     method === 'web.openContext' || method === 'web.evaluate' || method === 'web.close' || method === 'web.awaitClose' ||
     method === 'web.setEmbedScript' ||
     method === 'secrets.available' || method === 'secrets.encrypt' || method === 'secrets.decrypt' ||
-    method === 'trust.websiteScore' ||
+    method === 'trust.websiteScore' || method === 'trust.mark' ||
     method === 'use.request' || method === 'use.call' || method === 'use.stream' || method === 'use.next' || method === 'use.cancel' ||
     method === 'pay.request' || method === 'pay.status' ||
     method === 'compat.ethereum' || method === 'compat.awaitEvent' || method === 'compat.bitcoin' || method === 'compat.nostr' || method === 'compat.webln'

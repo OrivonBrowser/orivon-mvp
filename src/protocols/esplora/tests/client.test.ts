@@ -141,6 +141,34 @@ describe('reads', () => {
     expect(await garbled.client.txHex(TXID)).toEqual(new Uint8Array([2, 0]))
   })
 
+  it('answers what spends an output: nothing, a transaction a block has, a transaction only in the pool, or null for a transaction no server knows', async () => {
+    const spender = 'd'.repeat(64)
+    const { client: esplora, requests } = client({
+      [`${FIRST}/tx/${TXID}/outspend/0`]: json({ spent: false }),
+      [`${FIRST}/tx/${TXID}/outspend/1`]: json({ spent: true, txid: spender, vin: 0, status: { confirmed: true, block_height: 849_990, block_hash: 'b'.repeat(64) } }),
+      [`${FIRST}/tx/${TXID}/outspend/2`]: json({ spent: true, txid: spender, vin: 3, status: { confirmed: false } })
+    })
+    expect(await esplora.outspend(TXID, 0)).toEqual({ spent: false })
+    expect(await esplora.outspend(TXID, 1)).toEqual({ spent: true, txid: spender, height: 849_990 })
+    expect(await esplora.outspend(TXID, 2)).toEqual({ spent: true, txid: spender, height: null })
+    expect(await esplora.outspend('b'.repeat(64), 0)).toBeNull()
+    expect(requests.filter((request) => request.url.startsWith(FIRST)).map((request) => request.url.slice(FIRST.length))).toEqual([`/tx/${TXID}/outspend/0`, `/tx/${TXID}/outspend/1`, `/tx/${TXID}/outspend/2`, `/tx/${'b'.repeat(64)}/outspend/0`])
+  })
+
+  it('does not take an answer for an output that names no spender, a spender that is not an id, or an index that is not one', async () => {
+    const bad = client({
+      [`${FIRST}/tx/${TXID}/outspend/0`]: json({ spent: true, status: { confirmed: true, block_height: 5 } }),
+      [`${SECOND}/tx/${TXID}/outspend/0`]: json({ spent: true, txid: 'nope', status: { confirmed: false } }),
+      [`${FIRST}/tx/${TXID}/outspend/1`]: json({ status: {} }),
+      [`${SECOND}/tx/${TXID}/outspend/1`]: text('not json')
+    })
+    expect(await failure(bad.client.outspend(TXID, 0))).toBe('unavailable')
+    expect(await failure(bad.client.outspend(TXID, 1))).toBe('unavailable')
+    expect(await failure(bad.client.outspend(TXID, -1))).toBe('invalid')
+    expect(await failure(bad.client.outspend(TXID, 1.5))).toBe('invalid')
+    expect(await failure(bad.client.outspend('not an id', 0))).toBe('invalid')
+  })
+
   it('stops a read the caller abandoned and does not go on to the next server', async () => {
     const controller = new AbortController()
     const made = rig({ [`${FIRST}/blocks/tip/height`]: () => { controller.abort(new Error('closed')); return text('1') } })

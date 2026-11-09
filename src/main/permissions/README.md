@@ -87,7 +87,7 @@ exists there at all). Computing it once, before the branch, keeps both arms of `
 (registered, unregistered, and the manifest-read failure path) from having to remember it
 separately.
 
-**The site-info popup's "Manage" link opens the Extensions view of `orivon://integrations` through `../shell/tabs.ts`'s
+**The site-info popup's "Manage" link opens the Extensions view of `orivon://settings/integrations` through `../shell/tabs.ts`'s
 `openInternal`, the same mechanism `../pages/pages-domain.ts` uses for one internal page to open
 another.** `openSiteSettings` (the "Site settings" row) has the same shape (close the popup, then
 act); both are wired in at `../shell/window-panels.ts`.

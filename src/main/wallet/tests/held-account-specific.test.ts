@@ -47,11 +47,11 @@ describe('the Account (specific) grants a load from a server that cannot be chec
 
 describe('the Account (specific) grant a page that came over plain HTTP uses', () => {
   it('is kept as given under plain HTTP when the person lets it stand, with its duration and account as they were, and then is not held over either transport', () => {
-    const grants = createAccountSpecificGrants(null)
+    const grants = createAccountSpecificGrants(null, { now: () => 1000 })
     grants.grant(grant({ duration: 'this-time' }))
     const held = heldAccountSpecific(grants)
     held.seen(SITE, `account-specific:${TOKEN}`)
-    expect(grants.ofOrigin(SITE)).toEqual([grant({ duration: 'this-time', givenUnder: 'unchecked-http' })])
+    expect(grants.ofOrigin(SITE)).toEqual([grant({ duration: 'this-time', givenUnder: 'unchecked-http', givenAt: 1000 })])
     expect(held.held(SITE, 'http')).toEqual([])
     expect(held.held(SITE, 'https')).toEqual([])
     expect(held.held(SITE, 'node'), 'a node that chooses the content has not been seen').toHaveLength(1)

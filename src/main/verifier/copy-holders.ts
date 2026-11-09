@@ -2,7 +2,7 @@
 // many sites published the folder, so a copy may be let go of only when no other caller relies on it: the pins of each partition of each principal that
 // asked the node to keep something, and the roots it announces while the node announces. The asking caller's own partitions are not "another": a site
 // that is deleted whole is not another caller of itself, but one that loses the storage of one profile still has the rest. A partition that cannot be
-// asked leaves the answer unknown, which spares every folder. Durable: no Electron.
+// asked, or a record of a keeper that cannot be read, leaves the answer unknown, which spares every folder. Durable: no Electron.
 
 import type { IpfsForgetOp } from '../../protocols/verifier-host/keep-protocol.js'
 import type { HostReplies } from '../../protocols/verifier-host/protocol.js'
@@ -47,7 +47,9 @@ export function createCopyHolders (deps: CopyHoldersDeps): OthersHolding {
       if (open.delete(cid)) held.add(cid)
     }
     try {
-      for (const principal of deps.partitions().keepers()) {
+      const keepers = deps.partitions().keepers()
+      if (keepers === undefined) return undefined
+      for (const principal of keepers) {
         for (const profile of deps.profiles) {
           if (open.size === 0) return held
           if (principal === leaving.principal && leaving.partitions.includes(profile)) continue

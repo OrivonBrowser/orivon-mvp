@@ -83,18 +83,25 @@ describe('providedBy', () => {
 
   it('lists no library: it can be neither kept nor removed on its own, and goes with the last integration of its site', () => {
     expect(providedBy({ entries: () => withLibrary(), privateSession: false }, ORIGIN).map((each) => each.id)).toEqual([`${ORIGIN}#gold`])
-    expect(librariesOf({ entries: () => withLibrary(), privateSession: false }, ORIGIN)).toEqual([{ id: `${ORIGIN}#adder`, name: 'Shared adder' }])
+    expect(librariesOf({ entries: () => withLibrary(), privateSession: false, holdsUnreadable: () => false }, ORIGIN)).toEqual([{ id: `${ORIGIN}#adder`, name: 'Shared adder' }])
   })
 
   it('lists no library in a private window either, and no library of another site', () => {
-    expect(librariesOf({ entries: () => withLibrary(), privateSession: true }, ORIGIN).map((library) => library.name)).toEqual([])
-    expect(librariesOf({ entries: () => withLibrary(), privateSession: false }, OTHER_ORIGIN).map((library) => library.name)).toEqual([])
+    expect(librariesOf({ entries: () => withLibrary(), privateSession: true, holdsUnreadable: () => false }, ORIGIN).map((library) => library.name)).toEqual([])
+    expect(librariesOf({ entries: () => withLibrary(), privateSession: false, holdsUnreadable: () => false }, OTHER_ORIGIN).map((library) => library.name)).toEqual([])
+  })
+
+  it('lists no library of a site that holds a row this build cannot read, which may be one of its libraries or one an integration of it uses', () => {
+    const held = { entries: () => withLibrary(), privateSession: false, holdsUnreadable: (origin: string) => origin === ORIGIN }
+    expect(librariesOf(held, ORIGIN)).toEqual([])
+    expect([...libraryIdsOf(held, ORIGIN)]).toEqual([])
+    expect(librariesOf(held, OTHER_ORIGIN)).toEqual([])
   })
 
   it('names the ids of the libraries of a site apart, none in a private window and none of another site', () => {
-    expect([...libraryIdsOf({ entries: () => withLibrary(), privateSession: false }, ORIGIN)]).toEqual([`${ORIGIN}#adder`])
-    expect([...libraryIdsOf({ entries: () => withLibrary(), privateSession: true }, ORIGIN)]).toEqual([])
-    expect([...libraryIdsOf({ entries: () => withLibrary(), privateSession: false }, OTHER_ORIGIN)]).toEqual([])
+    expect([...libraryIdsOf({ entries: () => withLibrary(), privateSession: false, holdsUnreadable: () => false }, ORIGIN)]).toEqual([`${ORIGIN}#adder`])
+    expect([...libraryIdsOf({ entries: () => withLibrary(), privateSession: true, holdsUnreadable: () => false }, ORIGIN)]).toEqual([])
+    expect([...libraryIdsOf({ entries: () => withLibrary(), privateSession: false, holdsUnreadable: () => false }, OTHER_ORIGIN)]).toEqual([])
   })
 
   it('lists no row the browser made to remember the app chosen for a kind of link: that is a choice, not an installed integration', () => {

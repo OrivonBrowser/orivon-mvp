@@ -75,6 +75,22 @@ describe('the Account (specific) grants', () => {
     expect(store.declined(TOKEN, SITE)).toBe(false)
   })
 
+  it('spares the grants and the declines of the principals it is told to keep, in a Delete and in Clear data', () => {
+    const store = createAccountSpecificGrants(null)
+    const kept = `integration:${SITE}#second`
+    store.grant(grant())
+    store.grant(grant({ principal: kept }))
+    store.decline(TOKEN, SITE)
+    store.decline(kept, SITE)
+    expect(store.forgetOrigin(SITE, (principal) => principal === kept)).toBe(1)
+    expect(store.ofOrigin(SITE).map((each) => each.principal)).toEqual([kept])
+    expect(store.declined(TOKEN, SITE)).toBe(false)
+    expect(store.declined(kept, SITE)).toBe(true)
+    expect(store.forgetAll((principal) => principal === kept)).toBe(0)
+    expect(store.all().map((each) => each.principal)).toEqual([kept])
+    expect(store.forgetAll()).toBe(1)
+  })
+
   it('drops every grant of an integration the person added to the browser, whatever its duration', () => {
     const store = createAccountSpecificGrants(null)
     store.grant(grant())

@@ -61,6 +61,7 @@ export const actionsSection: EntrySection = {
       })
     if (remove !== null) remove.dataset['focus'] = `${entry.id}:remove`
     if (back === null && remove === null) return null
-    return h('section', { className: 'entry-section entry-actions', id: 'section-actions' }, back, remove)
+    const warning = remove === null || entry.removeWarning === undefined ? null : h('p', { className: 'entry-line entry-remove-warning', textContent: entry.removeWarning })
+    return h('section', { className: 'entry-section entry-actions', id: 'section-actions' }, warning, back, remove)
   }
 }

@@ -30,6 +30,7 @@ import type { ThorchainPorts, ThornodePort } from '../../src/main/payments/execu
 import type { ThorchainState } from '../../src/main/payments/executors/thorchain-state.js'
 import { createEsploraClient } from '../../src/protocols/esplora/client.js'
 import type { EsploraClient } from '../../src/protocols/esplora/client.js'
+import { outspendOf } from './pay-route-bitcoin-support.js'
 import { encodeAddress } from '../../src/wallet/btc/btc-address.js'
 import { dataScriptOf } from '../../src/wallet/btc/btc-build.js'
 import { readSignedBitcoinTransaction } from '../../src/wallet/btc/btc-signed.js'
@@ -103,7 +104,7 @@ function thornodeOver (swaps: Readonly<Record<string, string>>, asked: Readonly<
 const REAL_NODE = (vault: string): Readonly<Record<string, string>> => ({ [MOCK_BTC_VAULT]: vault, [MOCK_ROUTER]: PINNED_ROUTER })
 
 const facilitatorOver = (thornode: ThornodePort, network: 'mainnet' | 'regtest' = 'mainnet'): ReturnType<typeof createThorchainFacilitator> =>
-  createThorchainFacilitator({ now: Date.now, receiptsProvable: () => true, ethereumChain: async () => 1, bitcoinNetwork: network, code: async () => new Uint8Array(), thornode })
+  createThorchainFacilitator({ now: Date.now, receiptsProvable: () => true, ethereumChain: async () => 1, ethereumFees: async () => ({ maxFeePerGas: 30_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n }), bitcoinFeeRate: async () => 2, bitcoinNetwork: network, code: async () => new Uint8Array(), thornode })
 
 async function confirm (facilitator: ReturnType<typeof createThorchainFacilitator>, request: LegRequest, destination: string, refund: string): Promise<ConfirmedLeg> {
   const [quoted] = await facilitator.quote(request)
@@ -288,7 +289,9 @@ const btcPorts: BtcPort = {
   feeRate: async () => 2,
   build: async () => { throw new Error('a deposit is built by buildDeposit') },
   send: async (raw) => await (esplora as EsploraClient).broadcast(raw).catch((error: { failure?: string }) => { throw new PortError(error.failure === 'invalid' ? 'rejected' : 'unavailable') }),
-  confirmations: async (txid) => await confirmationsOf(txid)
+  confirmations: async (txid) => await confirmationsOf(txid),
+  raw: async (txid) => await (esplora as EsploraClient).txHex(txid),
+  outspend: async (txid, index) => await outspendOf(esplora as EsploraClient)(txid, index, new AbortController().signal)
 }
 
 async function confirmationsOf (txid: string): Promise<number | null> {

@@ -3,7 +3,7 @@ import type { Integration } from '../../../contracts/index.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
-import { checkDeclaration, filesOf } from '../install-plan.js'
+import { checkDeclaration, filesOf, runFilesOf } from '../install-plan.js'
 import type { DeclarationContext } from '../install-plan.js'
 import type { RefusalCode } from '../install-refusals.js'
 import { SHA, standardsWith, withUses } from './plan-support.js'
@@ -67,6 +67,15 @@ describe('the runnable gate', () => {
 
     expect(checkDeclaration(extension, CTX)).toEqual([])
     expect(filesOf(extension)).toEqual(['e.crx'])
+  })
+
+  it('fetches the icon a declaration names with its files, and does not count it among the files the declaration runs from', () => {
+    const search: Integration = { type: 'search', id: 's', name: 'S', url: 'https://s.example/?q=%s', icon: 'icon.png' }
+    expect(filesOf(search)).toEqual(['icon.png'])
+    expect(runFilesOf(search)).toEqual([])
+    const dashboard: Integration = { type: 'dashboard', id: 'dash', name: 'Dash', entry: 'dash.html', icon: 'icon.png' }
+    expect(filesOf(dashboard)).toEqual(['dash.html', 'icon.png'])
+    expect(runFilesOf(dashboard)).toEqual(['dash.html'])
   })
 
   it('lets in a name resolver hosted as a page or as a component, and refuses one hosted as data', () => {

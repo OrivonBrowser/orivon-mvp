@@ -91,6 +91,8 @@ export type EntryScope = typeof BROWSER_SCOPE | { readonly origin: string }
 export interface EntryUse {
   readonly code: StandardCode
   readonly optional?: boolean
+  /** The uses that name one family are met by that family answered whole, and the families are alternatives (`needed-uses.ts`). A use of no family is needed on its own. */
+  readonly family?: string
 }
 
 /**

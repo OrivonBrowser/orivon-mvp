@@ -17,7 +17,7 @@ import { createDirectTransferExecutor } from '../direct-transfer.js'
 import { createNonceLedger } from '../nonce-ledger.js'
 import { PortError } from '../ports.js'
 import { MIN_LEFT_MS } from '../uniswap.js'
-import { ask as askDirect, ETH_ADDRESS, NOW, PAYEE, PAYER, receiptOf, rig } from './rig.js'
+import { ask as askDirect, ETH_ADDRESS, NOW, PAYEE, PAYER, receiptOf, rig, waitsForAddress } from './rig.js'
 import type { SwapRig } from './uniswap-rig.js'
 import { DAI, DAI_PRICE, ETH_PRICE, ROUTER, swapRig, USDC, WETH } from './uniswap-rig.js'
 import { single } from '../../../../payments/facilitators/tests/uniswap-node.js'
@@ -127,12 +127,16 @@ describe('a swap of Ether for a token', () => {
     const stored = JSON.parse(JSON.stringify(before)) as LegState
     const restarted = r.executor()
     restarted.adopt(stored)
-    const next = await restarted.start(await r.confirm(ask('ETH', 'USDC', USD_1500), PAYEE), r.signal)
-    expect(next.nonce).toBe(6)
+    // The address is held again for the leg, so a payment of the new launch waits for it and signs the nonce after it.
+    expect(await waitsForAddress(async (signal) => await restarted.start(await r.confirm(ask('ETH', 'USDC', USD_1500), PAYEE), signal), () => r.eth.world.signs)).toBe(true)
     r.world.mine = false
     const after = await restarted.advance(stored, r.signal)
     expect(after.phase).toBe('broadcast')
     expect(after.signedHex).toBe(stored.signedHex)
+    r.eth.world.count = 6
+    r.eth.world.receipts.set(stored.txid, { receipt: receiptOf(stored.txid, 1, { token: USDC, to: PAYEE, amount: USD_1500 }), verified: true })
+    expect((await restarted.advance(after, r.signal)).phase).toBe('done')
+    expect((await restarted.start(await r.confirm(ask('ETH', 'USDC', USD_1500), PAYEE), r.signal)).nonce).toBe(6)
     expect(r.eth.world.signs).toBe(2)
   })
 })
@@ -377,7 +381,7 @@ describe('a payment that ends before its router call is signed', () => {
     expect(asked.map((transaction) => transaction.nonce).slice(0, 2)).toEqual([5, 5])
   })
 
-  it('keeps the nonce of an allowance whose send timed out or was cut off by a quit, since the network may still take it', async () => {
+  it('keeps the address and the nonce of an allowance whose send timed out or was cut off by a quit, since the network may still take it', async () => {
     const r = swapRig()
     r.eth.world.token = DAI_CAP
     const asked = watchSigning(r)
@@ -387,6 +391,8 @@ describe('a payment that ends before its router call is signed', () => {
     expect((await refusal(executor.start(leg, r.signal))).kind).toBe('unavailable')
     r.eth.world.sendError = null
     r.world.now = NOW
+    expect(await waitsForAddress(async (signal) => await executor.start(leg, signal), () => r.eth.world.signs)).toBe(true)
+    r.eth.world.count = 6
     await executor.start(leg, r.signal)
     expect(asked.map((transaction) => transaction.nonce).slice(0, 2)).toEqual([5, 6])
   })
@@ -425,6 +431,9 @@ describe('a payment that ends before its router call is signed', () => {
     const swap = swapRig()
     const direct = rig()
     const nonces = createNonceLedger()
+    // Each payment is in a block as soon as it is signed, so none waits for another's hold: what is tested is that two never take one nonce.
+    const hold = nonces.hold
+    nonces.hold = (key, nonce, until) => { hold(key, nonce, until); nonces.unhold(key, nonce) }
     const noBitcoin = direct.btc.port
     const transfer = createDirectTransferExecutor({
       now: () => NOW, monotonic: () => NOW, testNetworks: () => false, receiptsProvable: () => true, nonces,

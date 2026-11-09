@@ -186,6 +186,13 @@ export class CodeGrantLedger {
     return this.#existing(principal)?.rows.get(rowKey(code, group))
   }
 
+  /** The integrations that hold a row now, stored or not. Throws `internal` when the stored principals could not be listed: a list that leaves some out would hide a grant. */
+  integrationPrincipals (): readonly Principal[] {
+    const listing = this.#listing()
+    if (listing.failure !== undefined) throw listing.failure
+    return [...new Set<Principal>([...this.#principals.keys(), ...listing.stored])].filter((principal) => parsePrincipal(principal)?.kind === 'integration' && (this.#existing(principal)?.rows.size ?? 0) > 0)
+  }
+
   granted (principal: Principal): readonly CodeGrant[] {
     return [...(this.#existing(principal)?.rows.values() ?? [])]
   }

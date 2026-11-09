@@ -1,8 +1,9 @@
-// Which place an address names: `orivon://integrations/` the first type, `/type/<type>` a type's list, `/entry/<id>`
-// one integration, `/health`, `/loading` and `/models`; under `/type/extension`, the details of an extension and its keyboard
-// shortcuts. Pure.
+// Which place an address names, below the section's path (`/integrations`, section-path.ts): nothing is the first type,
+// `/type/<type>` a type's list, `/entry/<id>` one integration, `/health`, `/loading` and `/models`; under `/type/extension`, the
+// details of an extension and its keyboard shortcuts. Pure.
 import { INTEGRATION_TYPES } from '../../../contracts/integrations.js'
 import type { IntegrationType } from '../../../contracts/integrations.js'
+import { SECTION_PATH } from './section-path.js'
 import { pathFor as extensionPathFor, placeFor as extensionPlaceFor } from './types/extensions/router.js'
 import type { Place as ExtensionPlace } from './types/extensions/router.js'
 
@@ -26,12 +27,17 @@ export function pathFor (place: Place): string {
   switch (place.view) {
     case 'type':
       if (place.extension !== undefined) return extensionPathFor(place.extension.view, place.extension.id ?? undefined)
-      return place.type === null ? '/' : `/type/${place.type}`
-    case 'entry': return `/entry/${encodeURIComponent(place.id)}`
-    case 'health': return '/health'
-    case 'loading': return '/loading'
-    case 'models': return '/models'
+      return place.type === null ? SECTION_PATH : `${SECTION_PATH}/type/${place.type}`
+    case 'entry': return `${SECTION_PATH}/entry/${encodeURIComponent(place.id)}`
+    case 'health': return `${SECTION_PATH}/health`
+    case 'loading': return `${SECTION_PATH}/loading`
+    case 'models': return `${SECTION_PATH}/models`
   }
+}
+
+/** What follows the section's name in `pathFor(place)`: what Settings keeps as the section's own part of the address. */
+export function restFor (place: Place): string {
+  return pathFor(place).slice(SECTION_PATH.length)
 }
 
 function idFrom (segment: string | undefined): string | null {
@@ -44,10 +50,11 @@ function idFrom (segment: string | undefined): string | null {
   }
 }
 
-/** An address that names no place, or a type or an id that is none, is the first type's list. */
+/** An address that names no place, or a type or an id that is none, is the first type's list. `pathname` starts with the section's path. */
 export function placeFor (pathname: string, search = ''): Resolved {
   const asked = `${pathname}${search}`
-  const [first, second, ...below] = pathname.split('/').filter((part) => part !== '')
+  const inside = pathname === SECTION_PATH || pathname.startsWith(`${SECTION_PATH}/`) ? pathname.slice(SECTION_PATH.length) : ''
+  const [first, second, ...below] = inside.split('/').filter((part) => part !== '')
   let place: Place = { view: 'type', type: null }
   if (first === 'type' && second === 'extension') {
     const extension = extensionPlaceFor(`/${below.join('/')}`, search)

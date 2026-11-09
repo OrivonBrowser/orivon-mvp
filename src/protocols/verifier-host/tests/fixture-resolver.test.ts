@@ -24,6 +24,17 @@ describe('the fixture resolver', () => {
     ])
   })
 
+  it('maps a name to an eth:// contenthash, and reads its content.ethfs record, as an EthFS file', async () => {
+    const pointer = `0x${'5a'.repeat(20)}`
+    const resolver = createFixtureResolver({ 'chain.eth': { contenthash: `eth://${pointer}`, 'content.ethfs': `eth://${pointer.toUpperCase().replace('0X', '0x')}` } })
+    expect(await resolver.resolve('chain.eth')).toEqual([
+      { type: 'contenthash', pointer: { kind: 'ethfs', pointer }, provenance: fixture },
+      { type: 'ethfs', key: 'content.ethfs', pointer: { kind: 'ethfs', pointer }, provenance: fixture }
+    ])
+    expect(() => createFixtureResolver({ 'bad.eth': { contenthash: 'eth://snake.svg' } })).toThrow('bad.eth')
+    expect(() => createFixtureResolver({ 'bad.eth': { 'content.ethfs': 'eth://snake.svg' } })).toThrow('content.ethfs')
+  })
+
   it('needs no contenthash for an object', async () => {
     expect((await createFixtureResolver({ 'text.eth': { 'content.ipfs': cid } }).resolve('text.eth')).map((r) => r.type)).toEqual(['ipfs'])
   })

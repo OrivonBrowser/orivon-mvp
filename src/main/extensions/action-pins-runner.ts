@@ -90,8 +90,8 @@ function install (ctx: ExtensionApiContext): void {
       if (tabs !== undefined) openExtensionTab(tabs, target, extensionPagePartition(toolbarSession, target))
     },
     togglePin: () => { ctx.prefs.update(id, { pinned: !pinned(id) }) },
-    manage: () => { focusedTabs()?.openInternal('integrations', extensionsPath(`/details?id=${id}`)) },
-    remove: isBuiltInExtension(id) ? undefined : () => { focusedTabs()?.openInternal('integrations', extensionsPath(`/details?id=${id}`)) }
+    manage: () => { focusedTabs()?.openInternal('settings', extensionsPath(`/details?id=${id}`)) },
+    remove: isBuiltInExtension(id) ? undefined : () => { focusedTabs()?.openInternal('settings', extensionsPath(`/details?id=${id}`)) }
   }))
 
   setExtensionsMenuDeps({

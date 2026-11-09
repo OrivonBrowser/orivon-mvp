@@ -1,10 +1,14 @@
-# `src/protocols/ethfs/`: EthFS files, read and written as pure code
+# `src/protocols/ethfs/`: EthFS files, read and written as pure code, and the protocol that loads one
 
-**What lives here.** A library for the files kept in EthFS's `FileStore` contract (`0xFe14...0FB`, the same address
-on every chain that has it; see [`file-store.ts`](file-store.ts)). It reads a file, holds every byte against the
+**What lives here.** Two parts. A library for the files kept in EthFS's `FileStore` contract (`0xFe14...0FB`, the same
+address on every chain that has it; see [`file-store.ts`](file-store.ts)): it reads a file, holds every byte against the
 address that names it, and plans the transactions that store one. It has no network of its own: the reads come in
 through an [`EthfsReader`](reader.ts), the three reads of ETH_NET_0_1 (`call`, `getCode`, `getStorageAt`), and a plan
-comes out as transactions whose `signable` part is the argument of `ETH_0_1.signTransaction`. Nothing here signs, sends or loads a page.
+comes out as transactions whose `signable` part is an element of the argument of `ETH_0_1.signTransactions`. Nothing in the library signs or sends.
+
+On top of it, the EthFS protocol ([`protocol.ts`](protocol.ts)): its descriptor, the `eth` scheme and its resolver, and the
+`DataGatherer` ([`../resolution/`](../resolution/)) that loads a record naming a File, a `.eth` name's included, through the
+Ethereum nodes the person chose. A File is a one-file site: `eth://0x<pointer>` is the page, and no other path is in it.
 
 | File | What it does |
 |---|---|
@@ -13,15 +17,25 @@ comes out as transactions whose `signable` part is the argument of `ETH_0_1.sign
 | [`file.ts`](file.ts), [`pointer.ts`](pointer.ts), [`verify.ts`](verify.ts) | The File struct, a pointer as a CREATE2 address, and what is checked before a byte is used |
 | [`encoding.ts`](encoding.ts) | base64, a bounded gunzip, and `encodeUpload`, the form the ethfs.xyz uploader writes |
 | [`write.ts`](write.ts), [`gas.ts`](gas.ts), [`filename.ts`](filename.ts) | `planWrite`: ordered unsigned transactions, a gas figure for each, and the filename rules |
+| [`folder.ts`](folder.ts) | `planFolder`: the plans of a folder's files and of the `.ethfs-folder.json` each folder keeps, as one ordered series that deploys a shared chunk once |
+| [`reader.ts`](reader.ts) | `EthfsReader`, and `cachedReader`, which asks the node for the code at an address once however many files name it |
 | [`eth-url.ts`](eth-url.ts) | `eth://0x<pointer>`, the address of a file |
 | [`limits.ts`](limits.ts) | Every bound: file size, slices, concurrency, inflated size, transaction data |
+| [`protocol.ts`](protocol.ts), [`descriptor.ts`](descriptor.ts) | The protocol: the `eth` scheme, the address resolver and the one built-in source, the `ethfs` row of the load order |
+| [`address-resolver.ts`](address-resolver.ts) | `eth://0x<pointer>` as the one record that names the File; any other spelling is refused with the form to write |
+| [`gatherer.ts`](gatherer.ts) | `mount`: the nodes in the person's order, one block per node, `readEthfsFile` at that block, the file; a node that withholds passes the read on, one that lies is skipped, one that proves its answers ends it |
+| [`node-reader.ts`](node-reader.ts) | An Ethereum node (an EIP-1193 provider) as an `EthfsReader`, and the block tag every read of one file is pinned to |
+| [`stored.ts`](stored.ts) | What the stored text of a File is once read the way the web uploader writes it, and the media type of a file that has no name |
 
 **Not tied to Electron.** Durable. It is pure functions over an injected reader.
 
-**What it depends on.** `viem` (ABI coding, keccak-256, the CREATE2 address) and `pako` (gzip). Nothing else.
+**What it depends on.** `viem` (ABI coding, keccak-256, the CREATE2 address) and `pako` (gzip); for the protocol,
+[`../resolution/`](../resolution/) (records, the walk's timing, the HTML sniff) and [`../protocol.ts`](../protocol.ts).
 
 **What it must never import.** `electron`, `src/main/`, `src/loader/`, `src/broker/`, any `node:*` module, another
-protocol's folder, and anything that reaches a network. Tests read their vectors from [`tests/vectors/`](tests/vectors/).
+protocol's folder, and anything that reaches a network. The Ethereum nodes come in as a function
+([`EthfsNodes`](node-reader.ts)), which the verifier host gives from the person's selection; with no node, a mount fails
+as `unavailable` and nothing is asked. Tests read their vectors from [`tests/vectors/`](tests/vectors/).
 
 **Owner stream.** `ens-ipfs`.
 
@@ -70,6 +84,16 @@ anything is sent, so the `eth://` address of a file is known to the publisher in
 namespace where the first writer keeps a name for good: `planWrite` refuses a name that holds another File and
 `inFolder` puts a person's files under a folder of their own. Metadata is emitted in the creation event and never stored.
 
+**A folder keeps a manifest for each folder.** `<folder>/.ethfs-folder.json` is a file on EthFS holding
+`{ "format": "ethfs-folder/1", "entries": [{ "name", "type": "file" | "folder", "pointer" }] }`, sorted by name; an entry of type
+`folder` names the pointer of that folder's own manifest, so the tree reads back from the chain with no other record. A pointer commits
+to its bytes, so every manifest address is known before anything is sent and the manifests are planned deepest first, each after the
+files it lists. A file or a folder cannot be named as the manifest is, a name is at most 255 UTF-16 units and a folder lists at
+most 256 entries: the site that reads the tree refuses a whole manifest at one that breaks these, so `planFolder` refuses them
+first. It plans the files together through one [`cachedReader`](reader.ts) and refuses a plan of more than 256 transactions, the
+most one series holds; the prefix is a name that is written once, so a folder uploaded again with other content is refused as
+`taken` and one with the same content is free.
+
 **Gas figures are models, and the margin is on the limit.** [`gas.ts`](gas.ts) adds up the cost of the call, the CREATE2,
 the code deposit and the cold accounts, and [`tests/gas.test.ts`](tests/gas.test.ts) holds them within 3 percent of
 `eth_estimateGas` on Ethereum for chunks of 1 to 24,575 bytes and Files of 1 to 250 slices. `gas` on a planned
@@ -80,3 +104,27 @@ what the account signs against. The creation event is charged at 8 gas a byte of
 **`eth://0x<pointer>` names the File, not a filename.** A pointer cannot be taken by someone else before its owner writes
 it and cannot change under the name. `parseEthUrl` reads that one form (any hexadecimal case, nothing after it) and
 `formatEthUrl` writes the lower-case spelling; whoever needs a single spelling compares the two.
+
+**One block per node.** A mount asks a node for its newest block first and pins every later read of the File to that block's
+number, so the File struct, its chunks and their sizes are one state of the chain and a reorganisation cannot hand over half of
+one file and half of another. A node that does not answer within its share of the mount's time passes the read to the next
+node. Bytes are held against their address, so a node that sent bytes that are not the File's cannot make the load show them,
+and the next node is still asked: only a node that proves its answers (the light client) is believed when it says the File
+is not there (`not-found`) or that its bytes do not match (`unverifiable`), and that ends the read. A File made of part of
+a contract's code has a part no address commits to: a node that proves its answers serves it, and an unproven node's answer
+passes the read to the next. A File over a bound of the library ends the read whatever node reads it. An empty answer for
+the File's own address looks the same from a File that does not exist and from a node that holds no state, which is why only
+a proven node's counts.
+
+**What the stored text is wrapped in is read from the text, because an address carries no filename.** A File named by
+`eth://0x<pointer>` has no `.gz` or `.html` to read it by, so [`stored.ts`](stored.ts) takes the text as the web uploader writes it
+when the whole text is base64 in its one spelling, gunzips the result when it begins as a gzip member, and otherwise takes the
+text as the file's own bytes. A publisher who wants raw bytes that happen to be valid base64 stores something that is not.
+The media type is `text/html` when the file starts like a page and is left unset otherwise. *Provisional*: this convention
+covers the files the web uploader writes and the plain HTML files a person stores by hand; what would settle it is a
+publishing tool of Orivon's own recording how a File is wrapped.
+
+**Where a name carries the address.** A `.eth` name points at a File by a contenthash that starts with the bytes of `eth://`
+followed by the text of the address, or by a `content.ethfs` text record that holds `eth://0x<pointer>`. Both are read
+by the same decoders as the other records ([`../ens/`](../ens/)); the ENS app and the public gateways do not read either,
+so a name that carries only this record opens in Orivon and nowhere else.

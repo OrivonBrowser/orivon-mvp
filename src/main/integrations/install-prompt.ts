@@ -38,6 +38,8 @@ export interface PromptItem {
   readonly conformance: ConformanceReport | undefined
   /** How well connected the answers of a network node are, by the Web3 Score providers' word on the content it runs from; absent when it was not asked (any other type). */
   readonly connection?: ConnectionRating | 'not rated'
+  /** The vetted icon the integration names, as a `data:` URL: drawn beside the name when the question is about this one integration alone. */
+  readonly icon?: string
 }
 
 export interface PromptModel {
@@ -240,6 +242,7 @@ export function describeInstall (model: PromptModel, list: readonly PromptItem[]
       message: `${single === undefined ? 'These will be used by your browser for every site.' : `${single.name} from ${display} will be used by your browser for every site.`}${model.turnsAgentsOn === true ? ` AI agents are off in your browser, and adding ${single === undefined ? 'an AI agent' : single.name} turns them on.` : ''}`,
       choices,
       facts,
+      ...(single?.icon === undefined ? {} : { icon: single.icon }),
       ...(model.score.badge === undefined ? {} : { badge: model.score.badge }),
       buttons: ['Cancel', 'Add to browser'],
       cancelId: CANCEL,

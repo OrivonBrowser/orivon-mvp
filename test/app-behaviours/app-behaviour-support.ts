@@ -15,7 +15,7 @@ export interface AppServer {
   readonly close: () => Promise<void>
 }
 
-export interface Route { readonly type: string, readonly body: string }
+export interface Route { readonly type: string, readonly body: string | Uint8Array }
 
 /** A loopback server on port 0: `routes` by path, `/` an empty titled page unless given. */
 export async function startAppServer (routes: Readonly<Record<string, Route>> = {}): Promise<AppServer> {

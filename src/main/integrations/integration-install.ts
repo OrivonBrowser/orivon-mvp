@@ -1,6 +1,8 @@
 // What the rest of the browser asks to add or remove the integrations a site offers: one service over the runner and the
 // removal, so the two never overlap.
 import { createCarriedUpdates } from './carried-extensions.js'
+import { createInstalledIcons } from './installed-icons.js'
+import type { InstalledIcons } from './installed-icons.js'
 import { createInstallEntryPoints, libraryIdsOf } from './install-entry-points.js'
 import type { InstallEntryDeps, InstallEntryPoints } from './install-entry-points.js'
 import { createInstallRunner } from './install-runner.js'
@@ -26,13 +28,25 @@ export interface IntegrationInstall extends InstallEntryPoints {
    * A Delete passes the libraries of the site it was answered for as `known`: one an install added while the release waited its turn is left, with the site's entry off the list of releases owed.
    */
   readonly releaseIfLast: (origin: string, known?: ReadonlySet<string>) => Promise<Release>
+  /** Whether the folder the site's files were pinned in is there: what `releaseIfLast` lets go of beside the libraries. */
+  readonly holdsFiles: (origin: string) => Promise<boolean>
+  /** Writes the site down as owed a release, for `releaseLeftovers` to try at the next start, when a release was refused before it could. False when it could not be written, and in a private window. */
+  readonly oweRelease?: (origin: string) => boolean
+  /**
+   * Writes `origin` down as owed a release before records that hold it are set aside, so a set-aside cut short before its release is made is finished by the next start, which asks again
+   * of every site on the list. Returns what takes the entry off again when nothing was set aside; undefined when the site is on the list already, the entry could not be written, or
+   * this is a private window.
+   */
+  readonly oweBeforeSetAside: (origin: string) => (() => void) | undefined
   /**
    * Tries again the release of every site that is owed one (`releaseIfLast` answered `stuck` or was cut short, or an install was cut short with files pinned for a site that held no row); the sites released. Run at the start, since nothing else asks again.
-   * Nothing is released by what the registry holds, and nothing at all when the rows were not read whole.
+   * Nothing is released by what the registry holds, and nothing of a site whose rows were not read whole: one that holds a row this build cannot read, or any site while a row that names no site is kept.
    */
   readonly releaseLeftovers: () => Promise<string[]>
   /** The look at what the installed integrations came from: a new version, a new publisher. Absent when the build was not given what it needs. */
   readonly updates?: IntegrationUpdates
+  /** The vetted icons of the installed integrations, read from the files pinned for their sites. */
+  readonly icons: InstalledIcons
 }
 
 /**
@@ -64,9 +78,11 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
     await releaseWithoutTurn(deps, origin) ?? await turns(async () => stillOwed() ? await releaseIfLast(removing, origin, known) : 'stays')
   const base = extras === undefined ? undefined : createIntegrationUpdates({ ...deps, ...extras }, turns)
   const updates = base === undefined || extras === undefined ? undefined : withCarried(base, deps, extras)
-  const { install } = createInstallRunner(updates === undefined ? deps : { ...deps, updates }, turns)
+  const icons = createInstalledIcons(deps.bundles)
+  const { install } = createInstallRunner(updates === undefined ? { ...deps, icons } : { ...deps, icons, updates }, turns)
   return {
     install,
+    icons,
     ...(updates === undefined ? {} : { updates }),
     ...createInstallEntryPoints({ install: { install }, integrations: deps.integrations, ...(deps.widgets === undefined ? {} : { widgets: deps.widgets }) }),
     remove: async (id, known) => {
@@ -76,11 +92,20 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
       return await turns(async () => await removeIntegration(removing, id, asked))
     },
     releaseIfLast: async (origin, known) => await releaseIfLastTurn(origin, undefined, known),
+    holdsFiles: async (origin) => await deps.bundles.holdsFiles(origin),
+    oweBeforeSetAside: (origin) => {
+      const owed = deps.owed
+      if (owed === undefined || deps.integrations.privateSession || owed.holds(origin) || !owed.add(origin)) return undefined
+      return () => { owed.drop(origin) }
+    },
+    oweRelease: (origin) => !deps.integrations.privateSession && deps.owed?.add(origin) === true,
     releaseLeftovers: async () => {
       const released: string[] = []
       const owed = deps.owed
-      if (owed === undefined || deps.integrations.privateSession || !deps.integrations.loadedWhole) return released
+      if (owed === undefined || deps.integrations.privateSession) return released
       for (const origin of owed.list()) {
+        // A site is released only when the rows of the site were read whole: one that holds a row this build cannot read waits for a start that can read it.
+        if (!deps.integrations.loadedWholeFor(origin)) continue
         try {
           if (await releaseIfLastTurn(origin, () => owed.list().includes(origin)) === 'released') released.push(origin)
         } catch (error) {

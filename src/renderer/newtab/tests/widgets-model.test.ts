@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bodyHeight, boxOf, cellStep, COLUMN_WIDTH, DEFAULT_BODY_HEIGHT, hasRoom, NO_WIDGETS, readPlacement, readWidgets, sameBox, spansBothColumns } from '../widgets-model.js'
+import { bodyHeight, boxOf, cellStep, COLUMN_WIDTH, DEFAULT_BODY_HEIGHT, hasRoom, movesOf, NO_WIDGETS, readPlacement, readWidgets, sameBox, spansBothColumns } from '../widgets-model.js'
 
 const WEATHER = { id: 'https://weather.eth#widget:weather', name: 'Weather', origin: 'weather.eth', minWidth: 200, minHeight: 240 }
 
@@ -14,6 +14,20 @@ describe('the widgets main answered', () => {
   it('is not editable unless main says so', () => {
     expect(readWidgets({ widgets: [WEATHER] }).editable).toBe(false)
     expect(readWidgets({ widgets: [WEATHER], editable: 'yes' }).editable).toBe(false)
+  })
+
+  it('reads the words that say the order is held, and none unless main sends text of a length the page draws', () => {
+    expect(readWidgets({ widgets: [WEATHER], editable: true, orderHeld: 'The order cannot be changed now.' }).orderHeld).toBe('The order cannot be changed now.')
+    for (const held of [undefined, null, '', 7, true, 'x'.repeat(401)]) expect(readWidgets({ widgets: [WEATHER], editable: true, orderHeld: held }).orderHeld).toBeUndefined()
+  })
+
+  it('lets a widget move up and down unless it is at the end of the list, and none while the order is held', () => {
+    const two = readWidgets({ widgets: [WEATHER, { ...WEATHER, id: 'b' }], editable: true })
+    expect(movesOf(two, 0)).toEqual({ up: false, down: true })
+    expect(movesOf(two, 1)).toEqual({ up: true, down: false })
+    const held = readWidgets({ widgets: [WEATHER, { ...WEATHER, id: 'b' }], editable: true, orderHeld: 'Held.' })
+    expect(movesOf(held, 0)).toEqual({ up: false, down: false, why: 'Held.' })
+    expect(movesOf(held, 1)).toEqual({ up: false, down: false, why: 'Held.' })
   })
 
   it('leaves out a record that is not one, a repeat and a size that is no number above zero', () => {

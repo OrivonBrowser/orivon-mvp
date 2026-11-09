@@ -5,10 +5,11 @@ import type { BesideWindows } from '../open-beside.js'
 import type { TabTunnelChoice } from '../../route/tab-tunnel.js'
 
 const URL_TO_OPEN = 'https://explore.orivonstack.eth/#/search?q=BTC_NET_0_1'
-const shellWindow = (choiceOfTab: Readonly<Record<string, TabTunnelChoice>> = {}): { entry: ShellWindow, createTab: ReturnType<typeof vi.fn> } => {
+const shellWindow = (choiceOfTab: Readonly<Record<string, TabTunnelChoice>> = {}): { entry: ShellWindow, createTab: ReturnType<typeof vi.fn>, openInternal: ReturnType<typeof vi.fn> } => {
   const createTab = vi.fn()
+  const openInternal = vi.fn()
   const record = (id: string): { tunnelChoice: TabTunnelChoice | undefined } => ({ tunnelChoice: choiceOfTab[id] })
-  return { entry: { tabs: { createTab, record } } as unknown as ShellWindow, createTab }
+  return { entry: { tabs: { createTab, openInternal, record } } as unknown as ShellWindow, createTab, openInternal }
 }
 
 describe('openBeside', () => {
@@ -39,7 +40,17 @@ describe('openBeside', () => {
     expect(focused.createTab).toHaveBeenCalledTimes(2)
   })
 
+  it('opens an address of the shell\'s own pages (Integrations is a section of Settings) as that page, in the window of the tab it is for, and never as a web tab', () => {
+    const holder = shellWindow({ t1: 'nym' })
+    const windows: BesideWindows = { findTab: () => ({ window: holder.entry, tabId: 't1' }), focused: () => undefined }
+    openBeside(windows, 'orivon://integrations', {})
+    openBeside(windows, 'orivon://wallet/import', {})
+    expect(holder.openInternal.mock.calls).toEqual([['settings', '/integrations'], ['wallet', '/import']])
+    expect(holder.createTab).not.toHaveBeenCalled()
+  })
+
   it('does nothing when no window is open', () => {
     expect(() => { openBeside({ findTab: () => null, focused: () => undefined }, URL_TO_OPEN, undefined) }).not.toThrow()
+    expect(() => { openBeside({ findTab: () => null, focused: () => undefined }, 'orivon://wallet', undefined) }).not.toThrow()
   })
 })

@@ -1,6 +1,10 @@
+import * as dagPb from '@ipld/dag-pb'
+import { UnixFS } from 'ipfs-unixfs'
 import { importer } from 'ipfs-unixfs-importer'
 import type { ImportCandidate, ImporterOptions } from 'ipfs-unixfs-importer'
 import { CID } from 'multiformats/cid'
+import * as raw from 'multiformats/codecs/raw'
+import { sha256 } from 'multiformats/hashes/sha2'
 import type { Fetch } from '../../gateways/gateways.js'
 
 export interface Dag {
@@ -26,6 +30,24 @@ export async function buildDag (files: Record<string, string | Uint8Array>, opti
     root = entry.cid
   }
   if (root === undefined) throw new Error('empty import')
+  return { root, blocks }
+}
+
+/**
+ * A folder that lists two links of one `name`, the first to a file holding `first` and the second to a file holding `second`, as a directory built by hand can:
+ * an importer never writes one.
+ */
+export async function buildTwinLinkDag (name: string, first: string, second: string): Promise<Dag> {
+  const blocks = new Map<string, Uint8Array>()
+  const leaf = async (text: string): Promise<ReturnType<typeof dagPb.createLink>> => {
+    const bytes = new TextEncoder().encode(text)
+    const cid = CID.createV1(raw.code, await sha256.digest(bytes))
+    blocks.set(cid.toString(), bytes)
+    return dagPb.createLink(name, bytes.length, cid)
+  }
+  const folder = dagPb.encode(dagPb.createNode(new UnixFS({ type: 'directory' }).marshal(), [await leaf(first), await leaf(second)]))
+  const root = CID.createV1(dagPb.code, await sha256.digest(folder))
+  blocks.set(root.toString(), folder)
   return { root, blocks }
 }
 

@@ -3,8 +3,9 @@
 // set by the page being asked about.
 import { h } from '../../pages/shared/dom.js'
 import { stopIcon } from '../../pages/shared/icons.js'
+import { markChips } from '../../pages/shared/integration-mark-view.js'
 import { isWarningLine } from '../../../trust/warning-words.js'
-import { paintShield, web3Shield } from '../../web3-shield.js'
+import { paintAddedMark, paintMark, paintShield, web3Shield } from '../../web3-shield.js'
 import type { QuestionAmount, QuestionBadge, QuestionOption, RiskLevel } from '../../../main/shell/question/question-rows.js'
 
 const RISK_WORD: Readonly<Record<RiskLevel, string>> = { low: 'Low', medium: 'Medium', high: 'High', severe: 'Severe' }
@@ -17,18 +18,43 @@ export function riskChip (risk: RiskLevel): HTMLElement {
   return chip
 }
 
+/** The only `data:` URLs the title's image is set from: the shape main's `ICON_URL` (`question-spec.ts`) lets through, checked again here. */
+const ICON_URL = /^data:image\/(?:png|webp|x-icon|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/
+
+/** The image beside the title of a question about one thing, or nothing when main sent none or the image will not load. */
+export function titleIcon (url: string | undefined): HTMLImageElement | undefined {
+  if (url === undefined || !ICON_URL.test(url)) return undefined
+  const image = h('img', { className: 'q-icon', src: url, alt: '', draggable: false })
+  image.setAttribute('aria-hidden', 'true')
+  image.addEventListener('error', () => { image.remove() }, { once: true })
+  return image
+}
+
 /** What the badge says: `L4 · Attila`, `L2` for a level nobody judged, `Not rated`. */
 export function badgeText (badge: QuestionBadge): string {
   if (badge.level === null) return 'Not rated'
   return badge.by === undefined ? `L${String(badge.level)}` : `L${String(badge.level)} · ${badge.by}`
 }
 
-/** The asker's Web3 Score beside the origin: the shield in its level's colour, then the words. */
+/**
+ * The asker's Web3 Score beside the origin: the shield in its level's colour, then the words. When the provider that judged
+ * the asker draws its verdict in marks of its own, the graded mark in its look and the mark it added follow, as in the address bar.
+ * An integration asker has the mark alone.
+ */
 export function scoreBadge (badge: QuestionBadge): HTMLElement {
+  // An integration asker wears the mark its row in Settings wears: Web3, Web2.5, Web2, or Web? when no provider has judged it.
+  if (badge.integration !== undefined) return h('span', { className: 'q-badge' }, ...markChips(badge.integration))
   const shield = web3Shield()
   paintShield(shield, badge.level)
   const element = h('span', { className: 'q-badge' }, shield, h('span', { className: 'q-badge-text' }, badgeText(badge)))
   element.setAttribute('aria-label', badge.level === null ? 'Web3 Score: not rated' : `Web3 Score level ${String(badge.level)}${badge.by === undefined ? '' : `, judged by ${badge.by}`}`)
+  if (badge.level !== null && badge.look !== undefined) {
+    const graded = h('span', { className: 'web3-mark small' })
+    paintMark(graded, badge.level, false, false, false, badge.look)
+    const added = h('span', { className: 'web3-mark small', hidden: true })
+    paintAddedMark(added, badge.look)
+    element.append(graded, added)
+  }
   return element
 }
 

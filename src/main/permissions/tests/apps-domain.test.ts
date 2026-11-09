@@ -114,6 +114,20 @@ describe('the apps domain', () => {
     expect(links.get('mailto')).toBe('https://mail.example')
   })
 
+  it('says in words that a file of the registry cannot be used when the kind of link stays', async () => {
+    const userData = join(dir, 'registry')
+    const first = createIntegrationsService({ userData, privateSession: false, log: () => {} })
+    first.seedBuiltIns(['magnet'].map(askEachTimeRow))
+    new SchemeChoices(first).set('magnet', 'https://app.example')
+    await writeFile(join(userData, 'integrations', 'builtins.json'), JSON.stringify({ version: 2, entries: [] }))
+    const service = createIntegrationsService({ userData, privateSession: false, log: () => {} })
+    service.seedBuiltIns(['magnet'].map(askEachTimeRow))
+    const links = new SchemeChoices(service)
+    const { call } = setup(NO_DEVICES, links)
+    expect(await call({ type: 'forgetLink', origin: 'https://app.example', scheme: 'magnet' })).toEqual({ ok: false, reason: 'list-unreadable', detail: expect.stringContaining('Orivon cannot use your choices for the built-in integrations') })
+    expect(links.get('magnet')).toBe('https://app.example')
+  })
+
   it('forgets a kind of link only for the app it was chosen for, and refuses the rest', async () => {
     const links = new SchemeChoices(null)
     links.set('magnet', 'https://app.example')

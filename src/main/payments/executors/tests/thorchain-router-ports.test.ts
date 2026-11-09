@@ -49,6 +49,16 @@ describe('the THORNode and wallet ports', () => {
     await expect(rig(() => undefined, async () => { throw new Error('no node') }).ports.code('0x1', signal)).rejects.toBeInstanceOf(PortError)
   })
 
+  it('reads the code on the network it is asked for: a test network by name, and mainnet by none', async () => {
+    const reads: unknown[] = []
+    const proven: RouterPortsDeps['provenRead'] = async (_fn, _args, options) => { reads.push(options.network); return { value: new Uint8Array(), proven: true } }
+    const r = rig(() => undefined, proven)
+    await r.ports.code('0x1', signal)
+    await r.ports.code('0x1', signal, 'mainnet')
+    await r.ports.code('0x1', signal, 'sepolia')
+    expect(reads).toEqual([undefined, undefined, 'sepolia'])
+  })
+
   it('asks the node standard as the payments principal on behalf of the paying site and reads the answers back as bigints', async () => {
     const r = rig(({ fn }) => fn === 'quote' ? quoteAnswer : fn === 'inboundAddresses' ? [vaultAnswer] : fn === 'depositStatus' ? null : undefined)
     const quote = await r.ports.thornode.quote({ from: 'BTC.BTC', to: 'ETH.ETH', amount: 5n, destination: '0xabc' }, signal)

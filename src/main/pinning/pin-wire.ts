@@ -14,6 +14,8 @@ export const MAX_LISTED = 1000
 export const CID_BATCH = 16
 /** The longest detail of a failed pin that is shown. */
 export const MAX_DETAIL = 160
+/** The longest name of a pin that is read: it is compared, never shown. */
+export const MAX_NAME = 200
 const DEFAULT_TIMEOUT_MS = 15_000
 const STATUSES = ['queued', 'pinning', 'pinned', 'failed'] as const
 export type PinStatusName = typeof STATUSES[number]
@@ -25,13 +27,20 @@ export interface WireFailure {
 }
 export type WireResult<T> = { readonly ok: true, readonly value: T } | { readonly ok: false, readonly failure: WireFailure }
 
-/** One pin as the service reports it: its request id, its state, the content id it says it holds (as the canonical CIDv1) and, for a failed one, why. */
+/** One pin as the service reports it: its request id, its state, the content id it says it holds (as the canonical CIDv1), the name it was made under and, for a failed one, why. */
 export interface WirePin {
   readonly requestId: string
   readonly status: PinStatusName
   readonly cid: string
+  readonly name: string | undefined
   readonly detail: string | undefined
 }
+
+/** The name `add` gives the pin of a folder: the only mark that tells a pin the browser made from one the person made at the same service. */
+export const pinNameOf = (cid: string): string => `Orivon ${cid.slice(0, 16)}`
+
+/** Whether the browser made this pin, by the name `add` writes for the content id it holds. A pin made at the service by the person is never the browser's to remove. */
+export const madeByOrivon = (pin: Pick<WirePin, 'cid' | 'name'>): boolean => pin.name?.startsWith(pinNameOf(pin.cid)) === true
 
 export interface PinWire {
   /** Whether the address answers the API, and the token is accepted. */
@@ -117,7 +126,8 @@ function pinOf (value: unknown, token: string): WirePin | undefined {
   if (state === undefined || cid === undefined) return undefined
   const info = value['info']
   const said = isRecord(info) && typeof info['status_details'] === 'string' ? plainText(info['status_details'], token) : ''
-  return { requestId: value['requestid'], status: state, cid, detail: said === '' ? undefined : said }
+  const name = isRecord(pin) && typeof pin['name'] === 'string' ? pin['name'].slice(0, MAX_NAME) : undefined
+  return { requestId: value['requestid'], status: state, cid, name, detail: said === '' ? undefined : said }
 }
 
 /** How a success is read: the value in a box (so `undefined` can be a value), or undefined when the body is not what the API sends. `none` is an answer with no body to read. */
@@ -167,7 +177,7 @@ export function createPinWire (options: PinWireOptions): PinWire {
   return {
     check: async (signal) => await request<undefined>('GET', '/pins?limit=1', undefined, signal, (answer) => listOf(answer) === undefined ? undefined : { value: undefined }),
     find: async (cids, signal) => await request('GET', `/pins?cid=${cids.map(encodeURIComponent).join(',')}&status=${STATUSES.join(',')}&limit=100`, undefined, signal, listOf),
-    add: async (cid, origins, signal) => await request('POST', '/pins', { cid, ...(origins.length > 0 && { origins }), name: `Orivon ${cid.slice(0, 16)}` }, signal, oneOf),
+    add: async (cid, origins, signal) => await request('POST', '/pins', { cid, ...(origins.length > 0 && { origins }), name: pinNameOf(cid) }, signal, oneOf),
     remove: async (requestId, signal) => await request<undefined>('DELETE', `/pins/${encodeURIComponent(requestId)}`, undefined, signal, 'none', [200, 202, 404])
   }
 }
