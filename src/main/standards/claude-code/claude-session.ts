@@ -1,15 +1,15 @@
 // One running program and the bridge it is connected to: the unit a conversation is kept in. Opening a session starts the bridge, writes the
-// file that names it (readable by the person alone), and starts the program with the fixed flags and the allowed environment; ending it stops the
-// program and its children, closes the bridge and removes the file. What the program prints, what the bridge is asked and the program's end all
-// arrive in one queue, in order.
+// file that names it and the file of the instructions (each readable by the person alone), and starts the program with the fixed flags and the
+// allowed environment; ending it stops the program and its children, closes the bridge and removes the files. What the program prints, what the
+// bridge is asked and the program's end all arrive in one queue, in order.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ChildProcess } from 'node:child_process'
 import type { ModelTool } from '../model-providers/model-types.js'
 import { parseLine } from './cli-events.js'
-import type { CliEvent } from './cli-events.js'
+import type { CliEvent, StartupRefusal } from './cli-events.js'
 import { EventQueue } from './event-queue.js'
-import { bridgeConfigText, launchArguments } from './launch-args.js'
+import { bridgeConfigText, instructionsText, launchArguments } from './launch-args.js'
 import { BRIDGE_TOOL_PREFIX, MAX_LINE_BYTES } from './limits.js'
 import { startBridge } from './mcp-bridge.js'
 import type { Bridge, BridgeCall, Refusal } from './mcp-bridge.js'
@@ -36,6 +36,8 @@ export interface OpenParams {
   readonly tools: readonly ModelTool[]
   readonly now: () => number
   readonly onRefused?: (why: Refusal) => void
+  /** Told why the program's first event was refused, once, by the read that refuses it. */
+  readonly onStartRefused?: (why: StartupRefusal) => void
 }
 
 /** How much of what the program wrote to its error output is kept, to tell why it failed. */
@@ -50,6 +52,8 @@ export class ClaudeSession {
   lastUsedAt: number
   /** Whether the first event of the program has been checked. */
   started = false
+  /** Called by the read that finds the first event not what was asked for. */
+  onStartRefused?: (why: StartupRefusal) => void
   errors = ''
   private closing: Promise<void> | undefined
 
@@ -107,11 +111,20 @@ export async function openSession (params: OpenParams): Promise<ClaudeSession> {
     throw error
   })
   const configPath = join(dir, 'bridge.json')
-  writeFileSync(configPath, bridgeConfigText(bridge.url, bridge.token), { mode: 0o600 })
+  const instructionsPath = join(dir, 'instructions.txt')
+  try {
+    writeFileSync(configPath, bridgeConfigText(bridge.url, bridge.token), { mode: 0o600 })
+    writeFileSync(instructionsPath, instructionsText(params.instructions), { mode: 0o600 })
+  } catch (error) {
+    await bridge.close().catch(() => undefined)
+    rmSync(dir, { recursive: true, force: true })
+    throw error
+  }
   const toolNames = params.tools.map((tool) => tool.name)
-  const args = [...params.program.leadingArgs, ...launchArguments({ model: params.model, instructions: params.instructions, bridgeConfigPath: configPath, toolNames })]
+  const args = [...params.program.leadingArgs, ...launchArguments({ model: params.model, instructionsPath, bridgeConfigPath: configPath, toolNames })]
   const child = startProgram(params.program.path, args, { env: params.env, cwd: dir })
   const live = new ClaudeSession(params.key, params.fingerprint, params.program.version, new Set(toolNames.map((name) => `${BRIDGE_TOOL_PREFIX}${name}`)), queue, child, bridge, dir, params.now())
+  if (params.onStartRefused !== undefined) live.onStartRefused = params.onStartRefused
   let buffer = ''
   child.stdout?.setEncoding('utf8')
   child.stdout?.on('data', (chunk: string) => {

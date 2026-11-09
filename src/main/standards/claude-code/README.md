@@ -9,13 +9,13 @@ offers the caller's tools. The program is the only one this process starts on a 
 |---|---|
 | `limits.ts` | the names and bounds (version floor, session count and idle time, kill grace, timeouts, size caps), the fixed id, the models |
 | `executable-format.ts` | whether a file's first bytes are a native program of this system's kind (ELF, Mach-O, PE), never its extension |
-| `program-finder.ts` | the places the program is looked for, the header and version checks, and each refusal in words |
+| `program-finder.ts` | the places the program is looked for, the header, owner and version checks, and each refusal in words |
 | `login-check.ts`, `managed-policy.ts`, `preflight.ts` | the login must be the person's own plan with no API key behind it; a managed policy of the computer is refused; the three in the order they are asked |
 | `child-env.ts`, `launch-args.ts` | the environment as an allowlist of names, and the command line as one fixed list |
 | `run-program.ts`, `process-kill.ts` | the only place a process is started (no shell, no inherited environment), and how it and everything it started are ended on each system |
 | `mcp-bridge.ts` | the loopback server of the program's tools: a bearer token, no `Origin`, no other host name, a body bound, five methods |
 | `cli-events.ts`, `event-queue.ts`, `claude-segment.ts` | the program's stream-json lines into the items, usage and stop of `LLM_0_1`, and its failures into the failure kinds |
-| `conversation.ts` | the signatures that say whether a call continues a session or needs a new one, and the transcript a new one is started with |
+| `conversation.ts` | the signatures that say whether a call continues a session or needs a new one, the transcript a new one is started with, and the one place a turn is written to the program |
 | `claude-session.ts`, `session-manager.ts` | one process with its bridge and private folder, and the bound sessions: lease, finish, idle sweep, end all |
 | `claude-provider.ts` | `createClaudeProvider`: the `CodeProvider`, its cancel, its deadline, its health (a spent plan rests) and its record |
 | `claude-code-service.ts`, `connection-flag.ts` | connecting (every check passes first), the kept flag, disconnecting, the row's condition and the reading a bug report states |
@@ -45,9 +45,22 @@ properties that matter here (bearer token compared in constant time, `Origin` re
 turn that carried it ends with a `toolCall` item and the stop `tool`, and the process stays. Several calls the program makes in one breath are gathered for `TOOL_BATCH_MS` (or until each tool the
 message asked for has been called). A call that does not continue the session (`conversation.ts`) ends it and starts another from a transcript; it never answers a call with a different result.
 
-**The bridge's token is in a file, not in the command line.** The command line of a process is readable by every user of a computer; the file is in a folder of the session's own (0700) and is mode 0600,
-and it goes with the session. The caller's instructions are in the command line (`--system-prompt`), which is readable and capped on Windows, so they are bounded (`MAX_INSTRUCTIONS_CHARS`). Whether the
-program can read them from a file is *provisional* until a live check says (practice test), and would then replace this.
+**The bridge's token and the caller's instructions are in files, not in the command line.** The command line of a process is readable by every user of a computer; the two files are in a folder of the session's
+own (0700), mode 0600, and go with the session. `--system-prompt-file` names the instructions. The installed program's help names that option in the text of `--bare` and does not list it among its own options, so
+that a session answers under a file prompt is *provisional* until a live check (practice test) says; a program that did not know the option would stop at its start and be reported as a failed program, never run with
+the instructions elsewhere. `MAX_INSTRUCTIONS_CHARS` is this provider's own bound, the same on every system.
+
+**No slash command reaches the program.** A turn the program reads that begins with a slash is one of its own commands: `/config` rewrites the person's own settings, and what a command prints comes back as the
+answer. Three layers keep a caller's text words. `--disable-slash-commands` is one of the fixed flags. `userLine`, the only place a turn is written to the program, puts `User: ` before a turn whose first character
+past white space and invisible characters is a slash, on the first turn and on every continued one; it needs no knowledge of what the flag does. A first event that lists any `slash_commands` or `skills` ends the
+session as `rejected`. The first turn is written before the first event is read, because the program prints its first event only after it has read a turn: the check of the first event is the backstop for a program
+that ignores the flag, after the fact, and the flag and the framing are the fix. A reading of the connection counts each refused session by a fixed word (`sessionsRefused`: `slash-commands-listed`, `not-yours`,
+`writable-by-others` and the others), never a path or a word the program printed.
+
+**The program must be the person's own.** The finder runs a file only when it, and every folder above it, belongs to the person or to root; the file is not writable by its group or anyone, and no folder is writable
+by anyone unless it is sticky. A folder writable by its group passes: Homebrew's folders are group-writable by the administrators, and refusing them would refuse an ordinary install. The judgement is made on the
+file a link leads to and the program is started by the path it ended on, so a file replaced between the two is not noticed. Only the candidate a test build is told to use (`ownersUnchecked`) skips who owns the file and its folders, because the runtime that stands in for the program is wherever the test runner's is; its mode is still judged. On Windows no owner and no access list is checked: Node reports neither, and reading
+them takes a native module, which Rule 8 keeps out of this repository's dependencies. The file is judged by its header, and a folder of `Path` that other users of the computer can write to is not noticed there.
 
 **A login that cannot be named is refused.** The plan names pass (Pro, Max, Ultra) and a value the check does not know is refused rather than allowed, because letting an unknown plan through would be the
 failure the check exists to stop. A managed policy of the computer (files, folders, the macOS managed preferences, the Windows registry) is refused for the same reason: the person's own plan is not the one
@@ -68,8 +81,8 @@ cut in the middle of a message cannot be asked anything more). What a message wr
 than English text takes, so the cut is early rather than late; *provisional*, a live run settles it). The usage a cut answer reports is not that estimate: it holds the input the program read, from the start of
 its message, and an output no lower than the bytes seen of the message under way, because a token is at least a byte and a count the router trusts must not fall short of what was written.
 
-**What a call is counted for when nothing reports its use.** The router adds `meterOverhead` to the request's bound and its input: `CLAUDE_METER_OVERHEAD`, the program's own prompt with the short `--system-prompt` every start passes
-(609 tokens, measured; the default prompt, about 3,500, is never used) and what the bridge's listing of the most tools a request may carry (128, the module's bound) weighs beyond the router's count of them. The two are added,
+**What a call is counted for when nothing reports its use.** The router adds `meterOverhead` to the request's bound and its input: `CLAUDE_METER_OVERHEAD`, the program's own prompt with the short system prompt every start passes
+(609 tokens, measured with the prompt inline, *provisional* until a run with the file form; the default prompt, about 3,500, is never used) and what the bridge's listing of the most tools a request may carry (128, the module's bound) weighs beyond the router's count of them. The two are added,
 which is more than the larger of them. `tests/claude-usage.test.ts` holds the bound equal to the module's and the figure above what the listing of 128 full tools weighs.
 
 **The call record names one destination.** Orivon cannot see where the program sends its requests, so the record's destination is the constant `CLAUDE_API_ORIGIN`, and who pays is the plan, not a key.

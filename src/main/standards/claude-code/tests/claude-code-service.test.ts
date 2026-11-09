@@ -188,8 +188,44 @@ describe('the row\'s condition and the report', () => {
     const stream = await providers[0]?.call('LLM_0_1', 'respond', [request([user('script:plan-limit')])], context())
     await read(stream)
     const status = service.status()
-    expect(status).toMatchObject({ kind: 'claude-code', billing: 'subscription', local: true, models: 3, state: 'usage-limit', reason: 'usage-limit', calls: 1, outcomes: { 'usage-limit': 1 }, siteCalls: { 'usage-limit': 1 }, program: { pathKind: 'test-program', version: '2.1.296', login: 'ok', plan: 'max', sessions: 0, bridgeRefused: {} } })
+    expect(status).toMatchObject({ kind: 'claude-code', billing: 'subscription', local: true, models: 3, state: 'usage-limit', reason: 'usage-limit', calls: 1, outcomes: { 'usage-limit': 1 }, siteCalls: { 'usage-limit': 1 }, program: { pathKind: 'test-program', version: '2.1.296', login: 'ok', plan: 'max', sessions: 0, bridgeRefused: {}, sessionsRefused: {} } })
     expect(JSON.stringify(status)).not.toMatch(/script:plan-limit|resets at|person@|org-1|orivon-claude-fixture/)
+  })
+})
+
+describe('the sessions it refused, for a bug report', () => {
+  it('counts each refused start by a fixed word: a program that is not the person\'s, one that lists commands, a login that changed', async () => {
+    await service.connect()
+    expect(service.status()?.program.sessionsRefused).toEqual({})
+    outcome = { ok: false, code: 'not-yours', words: 'The Claude Code on this computer belongs to another user.', kind: 'connection', program: run.program }
+    await read(await providers[0]?.call('LLM_0_1', 'respond', [request([user('hello')])], context()))
+    await read(await providers[0]?.call('LLM_0_1', 'respond', [request([user('hello')])], context()))
+    outcome = good(run.program)
+    run.configure({ slashCommands: ['config'] })
+    const refused = await read(await providers[0]?.call('LLM_0_1', 'respond', [request([user('hello')])], context()))
+    expect(refused.error).toMatchObject({ platformCode: 'rejected' })
+    outcome = { ok: false, code: 'api-key-login', words: 'Claude Code is signed in with an API key.', kind: 'auth', program: run.program }
+    await read(await providers[0]?.call('LLM_0_1', 'respond', [request([user('hello')])], context()))
+    const status = service.status()
+    expect(status?.program.sessionsRefused).toEqual({ 'not-yours': 2, 'slash-commands-listed': 1, 'api-key-login': 1 })
+    expect(JSON.stringify(status)).not.toMatch(/belongs to another|signed in with an API key|orivon-claude-fixture/)
+  })
+
+  it('counts nothing for a check the person asked for, which starts no session', async () => {
+    await service.connect()
+    outcome = { ok: false, code: 'not-yours', words: 'x', kind: 'connection', program: run.program }
+    await service.check()
+    expect(service.status()?.program.sessionsRefused).toEqual({})
+  })
+
+  it('starts counting again from nothing after a disconnect and a new connection', async () => {
+    await service.connect()
+    outcome = { ok: false, code: 'not-yours', words: 'x', kind: 'connection', program: run.program }
+    await read(await providers[0]?.call('LLM_0_1', 'respond', [request([user('hello')])], context()))
+    await service.disconnect()
+    outcome = good(run.program)
+    await service.connect()
+    expect(service.status()?.program.sessionsRefused).toEqual({})
   })
 })
 
