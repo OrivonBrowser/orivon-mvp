@@ -14,6 +14,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { FAKE_SECRETS } from '../../src/main/publish-scan/tests/fixtures.test-helpers.js'
+import { MAX_FEED_WRITES_PER_DAY, MAX_FEEDS_PER_CALLER } from '../../src/main/swarm-publish/feed-limits.js'
 import type { SwarmPublishingReading } from '../../src/main/diagnostics/publishing-stated.js'
 import { verifySoc, feedUpdateAddress } from '../../src/protocols/swarm/chunk.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
@@ -85,11 +86,11 @@ async function callOnce (site: AppServer, view: Page, fn: string, args: unknown[
 }
 
 /** Calls `fn` and answers the sheet it raises with the button labelled `label`; returns what the sheet said and what the page was told. */
-async function callAnswering (site: AppServer, view: Page, fn: string, args: unknown[], label: string): Promise<{ said: Awaited<ReturnType<typeof readQuestion>>, outcome: StepOutcome }> {
+async function callAnswering (site: AppServer, view: Page, fn: string, args: unknown[], label: string, shell: ElectronApplication = app): Promise<{ said: Awaited<ReturnType<typeof readQuestion>>, outcome: StepOutcome }> {
   const pending = callOnce(site, view, fn, args)
-  const panel = await waitQuestion(app)
+  const panel = await waitQuestion(shell)
   const said = await readQuestion(panel)
-  await answerQuestion(app, label)
+  await answerQuestion(shell, label)
   return { said, outcome: await pending }
 }
 
@@ -323,8 +324,9 @@ it('[app:swarm-code-feed-signed-by-the-browser] makes a feed with a key the brow
   expect(await callOnce(site, view, 'feedCreate', ['a label with spaces'])).toEqual({ ok: false, code: 'invalid' })
 
   // Updates go to the next index each time, and each chunk is signed by the feed's key, at the address a reader looks for it.
-  expect(await callOnce(site, view, 'feedUpdate', ['my-site', OTHER_REFERENCE])).toEqual({ ok: true, value: { owner: feed.owner, index: 0 } })
-  expect(await callOnce(site, view, 'feedUpdate', ['my-site', 'ab'.repeat(32)])).toEqual({ ok: true, value: { owner: feed.owner, index: 1 } })
+  // The references here were not uploaded from this computer, so each is asked about first (the spec of the feed's target holds what the sheet says).
+  expect((await callAnswering(site, view, 'feedUpdate', ['my-site', OTHER_REFERENCE], 'Point the feed')).outcome).toEqual({ ok: true, value: { owner: feed.owner, index: 0 } })
+  expect((await callAnswering(site, view, 'feedUpdate', ['my-site', 'ab'.repeat(32)], 'Point the feed')).outcome).toEqual({ ok: true, value: { owner: feed.owner, index: 1 } })
   expect(await updateAt(feed.owner, feed.topic, 0n)).toEqual({ reference: OTHER_REFERENCE })
   expect(await updateAt(feed.owner, feed.topic, 1n)).toEqual({ reference: 'ab'.repeat(32) })
   expect(await updateAt(feed.owner, feed.topic, 2n)).toBeUndefined()
@@ -355,6 +357,77 @@ it('[app:swarm-code-feed-signed-by-the-browser] makes a feed with a key the brow
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
+it('[app:swarm-code-feed-points-at-what-was-checked] points a feed with no question at the folder the page uploaded here, asks about any other reference on a sheet that says it was not uploaded from this computer, and sends nothing on Not now', async () => {
+  const start = await reading()
+  const { site, view } = await newSite('swarm-feed-target')
+  const cid = await keepFolder(site, view, GOOD)
+  const feed = ((await callOnce(site, view, 'feedCreate', ['my-site'])) as { value: Made }).value
+  const uploaded = await callAnswering(site, view, 'upload', [cid], 'Publish')
+  const reference = (uploaded.outcome as { value: { reference: string } }).value.reference
+  expect(reference).toMatch(REFERENCE)
+
+  // The folder the page uploaded here was read, checked and said yes to, so pointing the feed at it asks nothing.
+  expect(await callOnce(site, view, 'feedUpdate', ['my-site', reference])).toEqual({ ok: true, value: { owner: feed.owner, index: 0 } })
+  expect(await questionGone(app)).toBe(true)
+  expect(await updateAt(feed.owner, feed.topic, 0n)).toEqual({ reference })
+
+  // A reference that was not uploaded from this computer is asked about first, and Not now sends nothing.
+  const posted = node.posts('/soc').length
+  const declined = await callAnswering(site, view, 'feedUpdate', ['my-site', OTHER_REFERENCE], 'Not now')
+  expect(declined.said.title).toBe('Point this feed at something not uploaded here?')
+  expect(declined.said.warning).toBe(true)
+  expect(declined.said.buttons).toEqual(['Not now', 'Point the feed'])
+  expect(declined.said.facts.join('\n')).toContain(`${OTHER_REFERENCE.slice(0, 8)}...${OTHER_REFERENCE.slice(-4)}`)
+  expect(`${declined.said.message} ${declined.said.facts.join(' ')}`).toMatch(/not upload(ed)? from this computer/i)
+  expect(declined.outcome).toEqual({ ok: false, code: 'unavailable' })
+  expect(node.posts('/soc')).toHaveLength(posted)
+  expect(await updateAt(feed.owner, feed.topic, 1n)).toBeUndefined()
+
+  // A yes points the feed at it, at the index that was waiting, and the same reference is not asked about again.
+  const pointed = await callAnswering(site, view, 'feedUpdate', ['my-site', OTHER_REFERENCE], 'Point the feed')
+  expect(pointed.outcome).toEqual({ ok: true, value: { owner: feed.owner, index: 1 } })
+  expect(await updateAt(feed.owner, feed.topic, 1n)).toEqual({ reference: OTHER_REFERENCE })
+  expect(await callOnce(site, view, 'feedUpdate', ['my-site', OTHER_REFERENCE])).toEqual({ ok: true, value: { owner: feed.owner, index: 2 } })
+  expect(await questionGone(app)).toBe(true)
+
+  const counts = await reading()
+  expect(gained(start, counts, 'feedUpdates')).toEqual({ done: 3, declined: 1 })
+  expect(gained(start, counts, 'sheet')).toEqual({ asked: 1, publish: 1, 'target-asked': 2 })
+  expect(JSON.stringify(counts)).not.toContain(OTHER_REFERENCE)
+  expect(JSON.stringify(counts)).not.toContain(reference)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:swarm-code-feed-writes-are-bounded] makes no more feeds than a site may have and writes no more to them in a day than it may spend of one batch, and stamps nothing past either', async () => {
+  const start = await reading()
+  const { site, view } = await newSite('swarm-feed-bound')
+  const cid = await keepFolder(site, view, GOOD)
+  const uploaded = await callAnswering(site, view, 'upload', [cid], 'Publish')
+  const reference = (uploaded.outcome as { value: { reference: string } }).value.reference
+  const manifests = node.posts('/feeds').length
+  const updates = node.posts('/soc').length
+
+  // The most feeds a site may have are made, and the next label is refused with no key and no manifest.
+  const labels = Array.from({ length: MAX_FEEDS_PER_CALLER + 1 }, (_, i) => `feed-${String(i)}`)
+  const made = await runCode(site, view, CODE, labels.map((label) => ({ fn: 'feedCreate', args: [label] })))
+  expect(made.steps.map((step) => step.ok)).toEqual([...Array.from({ length: MAX_FEEDS_PER_CALLER }, () => true), false])
+  expect(made.steps.at(-1)).toEqual({ ok: false, code: 'unavailable' })
+  expect(node.posts('/feeds')).toHaveLength(manifests + MAX_FEEDS_PER_CALLER)
+
+  // What is left of the day's writes is spent on updates, and the one after it stamps nothing.
+  const room = MAX_FEED_WRITES_PER_DAY - MAX_FEEDS_PER_CALLER
+  const written = await runCode(site, view, CODE, Array.from({ length: room + 1 }, () => ({ fn: 'feedUpdate', args: ['feed-0', reference] })))
+  expect(written.steps.slice(0, room).every((step) => step.ok)).toBe(true)
+  expect(written.steps.at(-1)).toEqual({ ok: false, code: 'unavailable' })
+  expect(node.posts('/soc')).toHaveLength(updates + room)
+
+  const counts = await reading()
+  expect(gained(start, counts, 'feedCreates')).toEqual({ done: MAX_FEEDS_PER_CALLER, bounded: 1 })
+  expect(gained(start, counts, 'feedUpdates')).toEqual({ done: room, bounded: 1 })
+  expect(gained(start, counts, 'sheet')).toEqual({ asked: 1, publish: 1 })
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
 /** A site registered and granted again on a shell started anew, at the origin it had before. */
 async function reopen (shell: { app: ElectronApplication, chrome: Page }, site: AppServer, id: string): Promise<Page> {
   await registerBareSite(shell.app, site.origin, id)
@@ -374,8 +447,9 @@ it('[app:swarm-code-feed-signed-by-the-browser] keeps the sealed key and the nex
     const opened = await openSite(first.app, first.chrome, 'swarm-restart', GRANTS)
     site = opened.site
     servers.push(site)
-    const made = stepOf(await runCode(site, opened.view, CODE, [{ fn: 'feedCreate', args: ['kept'] }, { fn: 'feedUpdate', args: ['kept', OTHER_REFERENCE] }]))
+    const made = await callOnce(site, opened.view, 'feedCreate', ['kept'])
     expect(made).toMatchObject({ ok: true, value: { sealed: true } })
+    expect((await callAnswering(site, opened.view, 'feedUpdate', ['kept', OTHER_REFERENCE], 'Point the feed', first.app)).outcome).toMatchObject({ ok: true })
     owner = (made as { value: Made }).value.owner
     topic = (made as { value: Made }).value.topic
     key = await keyHeld(first.app, site.origin, 'kept')
@@ -397,7 +471,7 @@ it('[app:swarm-code-feed-signed-by-the-browser] keeps the sealed key and the nex
     const before = await reading(second.app)
     // The same key, so the same owner, and the index after the one written before the restart; nothing was asked of the network to find it.
     expect(await callOnce(site as AppServer, view, 'feedCreate', ['kept'])).toMatchObject({ ok: true, value: { owner, topic } })
-    expect(await callOnce(site as AppServer, view, 'feedUpdate', ['kept', 'ab'.repeat(32)])).toEqual({ ok: true, value: { owner, index: 1 } })
+    expect((await callAnswering(site as AppServer, view, 'feedUpdate', ['kept', 'ab'.repeat(32)], 'Point the feed', second.app)).outcome).toEqual({ ok: true, value: { owner, index: 1 } })
     expect(await updateAt(owner, topic, 1n)).toEqual({ reference: 'ab'.repeat(32) })
     expect(gained(before, await reading(second.app), 'indexes')).toEqual({ kept: 1 })
     expect(node.seen.filter((each) => each.path.startsWith('/chunks/') || each.path.startsWith('/feeds/')).filter((each) => each.method === 'GET')).toEqual([])

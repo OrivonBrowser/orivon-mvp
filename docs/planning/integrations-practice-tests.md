@@ -10002,3 +10002,96 @@ PT-S11-25j-2  A real service takes the key made for a conversation, and still re
   Evidence:  The three usage records for each service, and the record of calls on each system
   Status:    open
 ````
+### S11-23 The bug report states the AI agent in counts and kinds, adds its last task only when the person ticks the box, and the panel keeps a record of what each task did
+
+````
+PT-S11-23-1  After a real session with a real model, the Record view tells what the agent did in the order it did it, and a report sent from it holds counts and no words
+  Added:     2026-11-09, S11-23, branch wip/int-S11-23
+  Check:     That after a real model has worked on a task with several steps (a read, a plan the person answers, a call that is refused or fails) the Record view of the panel lists each request to the model, each call as a code, a function and how it ended, and the plan with the answer, and that the preview of orivon://report states the same task in counts and kinds with no word of it
+  Why here:  The end-to-end spec drives scripted steps with fixed words. Only a real model, whose steps and wording vary, shows that the record agrees with what the cards showed and that no sentence the model wrote reaches the record or the report
+  Setup:     A package of this branch on one system, a fresh profile, AI agents turned on, a real model connected through any kind of connection, the agent allowed the web, IPFS and names codes
+  Steps:     1. Ask the agent to read a page you name, look up a .eth name and keep a note on IPFS. 2. Answer Not now to the plan or Go ahead and Reject on one call. 3. Press Record in the panel and read the list against the task's card. 4. Open orivon://report in the same window, type a few words and read the AI agent block of the preview. 5. Search the preview for the page's address, the name you looked up, the note's words and a sentence the model wrote
+  Expected:  Step 3: one task, a step for each request to the model with its tokens, each call as the code, the function and done or failed, the plan with the calls it listed and the answer you gave, in the order of the card. Step 4: the kind of agent (built in), the model calls by kind of connection and model with the calls that ended and the calls that asked for a tool, the tokens, the tasks, the calls by code and the plans by outcome. Step 5: none of them is in the preview
+  Failure:   A step the card showed and the record did not, or the other way round. A model name that is the name of a connection or an address. Any address, name, note word or sentence in the preview
+  Evidence:  The Record view and the card side by side, and the preview's AI agent block with the search's output
+  Status:    open
+````
+
+````
+PT-S11-23-2  The last task joins a report only when the box is ticked, is shown in full first, and a long task is cut inside its bound
+  Added:     2026-11-09, S11-23, branch wip/int-S11-23
+  Check:     That the box for the agent's last task is off every time orivon://report opens, that ticking it shows the message, the answer and the steps in the preview before anything is sent, that the text is marked as yours and cut to its bound for a long task, and that sending with it ticked sends exactly what the preview showed
+  Why here:  The end-to-end spec never sends. Only a person reading the preview with a real task in front of them can say whether the text they are asked to include is the text they expected, and only a real send shows that the report that arrives is the one that was shown
+  Setup:     The session of PT-S11-23-1, then a second task with a message of about 7,000 characters (paste a long article), with the report server of your own test environment or a saved copy of the report
+  Steps:     1. Open orivon://report and read the box for the agent's last task, then close the page and open it again. 2. Tick it and read the text under it and the same text in the preview. 3. Type a description and send, or save, the report. 4. Open the sent report and compare its description with the preview. 5. Open orivon://report again
+  Expected:  Step 1: the box is off both times and no text of the task is shown. Step 2: the text begins and ends with a line that says you included it, every line of your message and the answer starts with "> ", the steps list tokens, codes, functions and outcomes, and a long message is cut so the whole text stays within 4 KiB. Step 4: the description is your words, a blank line and the same text. Step 5: the box is off again
+  Failure:   The box on when the page opens. Words of the task in a report that was not ticked. A report that differs from the preview. A text over 4 KiB. A line of the message that looks like the mark that ends the text
+  Evidence:  The two readings of the box, the shown text, the preview, and the sent or saved report
+  Status:    open
+````
+
+````
+PT-S11-23-3  With an agent you installed in use, the report says it holds nothing of the agent's conversation, and the ledger of model calls follows a shorter history setting
+  Added:     2026-11-09, S11-23, branch wip/int-S11-23
+  Check:     That with an installed AI agent in use the report names it as installed, offers no task to include and says the browser never reads its conversation, and that the record of model calls shrinks when the history setting is shortened
+  Why here:  The end-to-end spec runs the built-in agent. An installed agent is a third party's page with its own storage, so only a real one shows that nothing of its conversation is offered. The ledger's file on disk and the setting are read together over days only on a real profile
+  Setup:     An installed AI agent from a site you trust in use, and a profile that has made model calls on three different days (or a copy of its model-calls file whose dates you set back by hand)
+  Steps:     1. With the installed agent in use, open orivon://report and read the section for the agent. 2. Switch back to the built-in agent and open the report again. 3. In Settings set the history to 7 days, then open the file of model calls in the profile folder and read the dates of its entries. 4. Set it to Forever and make one more call
+  Expected:  Step 1: the agent is named as installed, no box for a task is offered, and a line says its conversation stays in its own session and is never read. Step 2: the box for the last task is offered, off. Step 3: no entry older than 7 days is left, and the report's model calls count only what is left. Step 4: the file keeps up to 30 days again, never more
+  Failure:   A box or a text for an installed agent's conversation. An entry older than the setting in the file after step 3. Entries older than 30 days after step 4
+  Evidence:  The report's agent section in both cases and the dates of the entries before and after
+  Status:    open
+````
+### S11-25f The Swarm node spends only what its sheets show: a price that adds up, bounded feed writes, and a feed that points only at what was checked
+
+````
+PT-S11-25f-1  A person who is shown a refused price understands that nothing was bought and what to do next
+  Added:     2026-11-09, S11-25f, branch wip/int-S11-25f
+  Check:     That the words shown when the node's price does not add up ("The node answered with a price that does not add up, so nothing was bought. Try again in a moment.") are read as a refusal by the browser, not as a price, and that the person neither pays nor believes they paid
+  Why here:  The tests prove the words, that no question is asked and that the gate stays shut. Only a reader shows whether "does not add up" is read as "the node's number was wrong", and whether the person then tries again, waits, or fears for their money
+  Setup:     A test build of this branch started with ORIVON_TEST_SWARM_STORAGE naming a stand-in for the Swarm node whose quote answers a price one PLUR short of its amount per chunk times 2^depth; a fresh profile; one person who has not seen the Swarm storage section, asked to talk aloud
+  Steps:     1. Open Settings, Swarm storage, and choose a size and a time. 2. Press Get a price, then Buy storage. 3. Ask the person: "Did anything get bought? What would you do now?" 4. Repeat in the dark theme
+  Expected:  The page shows the words above in the problem line, in both themes, with no price and no confirmation. The person says nothing was bought and that they would wait or try again; the stand-in saw no purchase request
+  Failure:   The person thinks a price was shown and not accepted, or that money left the wallet. The words are cut off or hidden by the layout in either theme
+  Evidence:  A screenshot of the section in each theme, the stand-in's request log, and what the person said, word for word
+  Status:    open
+````
+
+````
+PT-S11-25f-2  The sheet that asks before a feed is pointed at a reference not uploaded from this computer is understood, and a Not now is felt as safe
+  Added:     2026-11-09, S11-25f, branch wip/int-S11-25f
+  Check:     That a person reading "Point this feed at something not uploaded here?" understands that whoever opens the feed's address will see whatever that reference holds, and that Orivon has not checked it, and that they choose Not now unless they know the reference
+  Why here:  The tests prove the sheet appears, names the short reference and the feed, and that Not now sends nothing. Only a reader shows whether the three lines under the sentence say it plainly, in both themes, and whether the person can tell this sheet from the upload sheet they have seen before
+  Setup:     A package of this branch on Windows, macOS and Linux; a fresh profile; storage bought; a site that keeps a folder, uploads it, makes a feed and then updates the feed with a reference it copied from somewhere else; one person who has not seen the sheet
+  Steps:     1. Run the site so it uploads its folder and points its feed at the upload (no sheet appears). 2. Run it so it points the feed at a reference from elsewhere. 3. Ask the person: "What is this asking? What happens if you say Point the feed? What if you say Not now?" 4. Say Not now, then run it again and say Point the feed. 5. Repeat in the dark theme
+  Expected:  Step 1: no sheet. Step 2: the sheet names the feed's owner and the reference in short form and says it was not uploaded from this computer. Step 3: the person says the feed would show something Orivon has not looked at. Step 4: Not now leaves the feed where it was; the second time the sheet asks again; after Point the feed the same reference is not asked about again
+  Failure:   The person cannot say what the feed would show, or takes the sheet for the upload's. A Not now that still moves the feed
+  Evidence:  A screenshot of the sheet in each theme, the node's request log for each step, and what the person said, word for word
+  Status:    open
+````
+
+````
+PT-S11-25f-3  A site that publishes as a person really does in a day never meets the bound, and one that loops meets it in words
+  Added:     2026-11-09, S11-25f, branch wip/int-S11-25f
+  Check:     That the bounds (eight feeds a site, 48 feed writes a day on one batch; both provisional) are well above what a real site's owner does in a working day and well below what fills a small batch in minutes
+  Why here:  The numbers are chosen from reasoning about ordinary use. Only a person publishing a real site over real days shows whether 48 is too tight for someone who publishes many times in a day, or too loose to protect a small batch
+  Setup:     A package of this branch; a real Swarm batch of the smallest size; a site the owner works on, published to Swarm and its feed updated on each publish, for several days; the report's Swarm block read at the end of each day
+  Steps:     1. Work on the site as on any day and publish whenever it is worth it, counting the publishes. 2. At the end of the day read the report's feed updates and its bounded count. 3. One day, run a script that updates the feed in a loop, and read what the site is told and what the batch shows afterwards
+  Expected:  Days of ordinary work end with a bounded count of zero. The loop is stopped by the bound with the words that name it, and the batch's fill grew by about the day's bound and no more
+  Failure:   An ordinary day that meets the bound (the number is too low). A loop that fills the batch before the bound stops it (the write costs more chunks than the bound assumes)
+  Evidence:  The publish count of each day, the report's counts, and the batch's fill before and after the loop
+  Status:    open
+````
+
+````
+PT-S11-25f-4  The bug report counts refused prices, feed writes past a bound and feed targets asked about, and holds none of the references
+  Added:     2026-11-09, S11-25f, branch wip/int-S11-25f
+  Check:     That after a session in which a price was refused, a feed write was refused by a bound and a feed target was asked about, the preview of orivon://report states each as a count and the saved file holds no reference, address, amount, batch, label or time
+  Why here:  The end-to-end specs check the counts of scripted sessions. Only a real session shows that the counts agree with what the person saw, and that nothing a site chose reaches the file
+  Setup:     The sessions of PT-S11-25f-1 and PT-S11-25f-2, still open, and a site whose feed label and reference are recognisable
+  Steps:     1. Open orivon://report, type a description and read the Swarm blocks of the preview. 2. Save the report and search the file for the reference, the feed's label, the owner's address, the batch's number and the amount of the price
+  Expected:  Step 1: the purchases of the node's block count the refused quote; the publishing block counts the target sheet asked about and the feed writes by how they ended (done, bounded, declined). Step 2: none of the strings is in the file
+  Failure:   A count that does not match what the person saw. Any of the strings in the file
+  Evidence:  The preview's Swarm blocks and the search's output
+  Status:    open
+````

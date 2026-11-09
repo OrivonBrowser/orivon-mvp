@@ -31,8 +31,10 @@ no more network than the page has.
 | `codes/` | The codes the agent may use as tools: one per function of a code the person allowed, built from the standard's module, the `plan` tool, and the counts for a bug report ([`codes/README.md`](codes/README.md)) |
 | `build/` | Starting a site from a template and building it into `dist/` in a worker, from the site's files and a curated set of packages ([`build/README.md`](build/README.md)) |
 | `panel-model.ts`, `panel.ts` | The panel's state, the card of a task, the Files view with its checkpoints and the question before a restore, the controls, and their DOM |
+| `record-model.ts` | The Record view: each task of the conversation on show, newest first, with each request to the AI model and its tokens, each call as code, function and outcome, and each plan with the answer the person gave. It holds no word the person or the model wrote, and the refusal words of a code only, not what any tool answered |
 | `pages.ts` | The two documents and the stylesheet |
 | `export-result.ts` | How a save as a folder ended, as the panel's bridge to the browser reports it, and the words the person is told |
+| `last-task.ts` | The most recent task in the form a person may put in a bug report (what they asked, the answer, how it ended, each step as tokens and calls by code, function and outcome), cut to `MAX_INCLUDED_TASK_BYTES`, and the cookies the hidden page leaves it in and the browser reads it from |
 | `usage-cookie.ts` | The name of the cookie in which the hidden page leaves its counts for a bug report (conversations, tasks, workspace, builds, calls of codes), and how they are written and read |
 
 **Tied to Electron?** No. Every file is plain TypeScript for a Chromium page and runs under plain vitest (the store over
@@ -119,3 +121,16 @@ nothing outside it.
 **A restore is a step of the task and a note to the model.** The person's Restore pauses a running task, puts the files back, and is
 recorded as a step of the task, shown as the person's own act. The model is told at its next step that the files may have changed,
 so it lists and reads again before it relies on what it remembers.
+
+**The Record view reads the task records, and shows no word anyone wrote.** `record-model.ts` turns the tasks of the conversation on show into
+lines of codes, functions, outcomes and token counts, plus the words the browser itself gave when it refused a call of a code or the person answered a plan.
+A plan call keeps the code and function of each of its steps (`StoredCall.plan`) and not the reasons the model gave; the answer of any other tool stays on
+the task card and out of the record, because it may hold a page's words or the person's files. The record is built from what the agent keeps in its own
+session and goes with the conversation.
+
+**What a bug report may hold of a task is the person's choice, and the browser never reads a conversation.** The counts in the usage cookie are what a report
+states by default. The last task (`last-task.ts`) is written to two more cookies of the same session after each change, and read by the browser only when the
+person ticks the box for it on `orivon://report`, where the form shows it in full, quoted line by line under two marks, before anything is sent. It holds the
+words of the task's first message and answer, which the person is already looking at in the panel, and the steps as code, function and outcome: never the words
+the agent wrote between steps nor what a tool answered. A task stays readable only in the session the agent keeps it in, so "Delete its data" removes it with
+the conversations; an installed agent's conversation lives in that agent's session and is never read.

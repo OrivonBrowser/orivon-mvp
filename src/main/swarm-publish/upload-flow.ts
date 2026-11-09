@@ -165,7 +165,12 @@ export function createUploadFlow (deps: PublisherDeps, notify: Notify): (call: P
     const paths = read.files.map((file) => file.path)
     const tar = tarOf(read.files)
     if (call.signal.aborted) return stopped()
-    const job = deps.jobs.start(key, { bytes: content, files: files.length, site: call.origin, node: target.kind }, async (signal) => await target.node.upload({ tar, batchId: batch.batchId, index: hasIndexDocument(paths), error: hasErrorDocument(paths), files: read.files, signal }))
+    const job = deps.jobs.start(key, { bytes: content, files: files.length, site: call.origin, node: target.kind }, async (signal) => {
+      const posted = await target.node.upload({ tar, batchId: batch.batchId, index: hasIndexDocument(paths), error: hasErrorDocument(paths), files: read.files, signal })
+      // Kept before the job ends, so a caller that has the reference can point a feed at it at once.
+      if (posted.ok) await deps.feeds.noteUploaded(call.caller, posted.reference).catch(() => false)
+      return posted
+    })
     tally.handedOver()
     void job.done.then((end) => { deps.stats.uploaded(end.ok ? (end.afterPause ? 'paused-then-done' : 'done') : 'failed', target.kind) }).catch((error: unknown) => { console.error('[swarm-publish] counting an upload failed:', error) })
     return await answer(call, key, job)

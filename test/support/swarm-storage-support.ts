@@ -42,6 +42,8 @@ export interface StorageFixtures {
   onBuy: () => Promise<void>
   /** What the purchase request is answered with. */
   buyStatus: number
+  /** Changes the quote the stand-in gives before it is sent: a node whose price is not the one its depth and amount come to. Honest by default. */
+  reshapeQuote: (quote: Record<string, unknown>) => Record<string, unknown>
   readonly close: () => Promise<void>
 }
 
@@ -64,7 +66,7 @@ export async function startFixtures (): Promise<StorageFixtures> {
   const wallet = { xdai: 0n, xbzz: 0n }
   const stamps: Listed[] = []
   const requests: string[] = []
-  const fixtures = { requests, wallet, stamps, onBuy: async () => {}, buyStatus: 201 } as { -readonly [K in keyof StorageFixtures]: StorageFixtures[K] }
+  const fixtures = { requests, wallet, stamps, onBuy: async () => {}, buyStatus: 201, reshapeQuote: (quote: Record<string, unknown>) => quote } as { -readonly [K in keyof StorageFixtures]: StorageFixtures[K] }
 
   const node = createServer((request, response) => {
     void (async () => {
@@ -79,11 +81,11 @@ export async function startFixtures (): Promise<StorageFixtures> {
         const amountPerChunk = PER_CHUNK_DAY * BigInt(days)
         const plan = amountPerChunk << BigInt(depth)
         const lacksBzz = wallet.xbzz < plan
-        send(response, 200, {
+        send(response, 200, fixtures.reshapeQuote({
           depth, days, amountPerChunk: amountPerChunk.toString(), planCostPlur: plan.toString(), settlementDepositPlur: '0', walletAddress: NODE_ADDRESS,
           walletBzzPlur: wallet.xbzz.toString(), walletXdaiWei: wallet.xdai.toString(), bzzToAcquirePlur: (lacksBzz ? plan - wallet.xbzz : 0n).toString(), swapInputWei: '0',
           gasReserveWei: GAS_RESERVE.toString(), xdaiRequiredWei: GAS_RESERVE.toString(), xdaiToSendWei: '0', sufficientFunds: !lacksBzz && wallet.xdai >= GAS_RESERVE
-        })
+        }))
       } else if (method === 'POST' && url.pathname === '/v0/storage/buy') {
         await fixtures.onBuy()
         if (fixtures.buyStatus === 201) {

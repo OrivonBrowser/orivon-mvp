@@ -68,6 +68,13 @@ describe('what the two pages of the built-in agent say to each other', () => {
       for (const state of ['running', 'paused', 'done', 'stopped', 'step-limit', 'token-limit', 'failed']) expect(parsed({ ...conversation, tasks: [{ ...task, state }] }), state).not.toBeNull()
     })
 
+    it('is read with the calls a plan declared, and refused when they are not a list of codes and functions', () => {
+      const planned = { ...call, name: 'plan', plan: [{ code: 'IPFS_0_2', fn: 'add' }] }
+      const withCall = (each: unknown): unknown => parsed({ ...conversation, tasks: [{ ...task, steps: [{ kind: 'model', text: '', tokens: 1, calls: [each] }] }] })
+      expect(withCall(planned)).toMatchObject({ conversation: { tasks: [{ steps: [{ calls: [{ plan: [{ code: 'IPFS_0_2', fn: 'add' }] }] }] }] } })
+      for (const plan of ['add', {}, [null], [{ code: 'IPFS_0_2' }], [{ code: 1, fn: 'add' }]]) expect(withCall({ ...planned, plan })).toBeNull()
+    })
+
     it('is refused when a task, a step or a call is of the wrong shape, or a state is not one of the seven', () => {
       expect(parsed({ ...conversation, tasks: [{ ...task, state: 'sleeping' }] })).toBeNull()
       expect(parsed({ ...conversation, tasks: [{ ...task, steps: [{ kind: 'think', text: 'x' }] }] })).toBeNull()
