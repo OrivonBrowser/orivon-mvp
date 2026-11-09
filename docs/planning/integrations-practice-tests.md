@@ -7863,3 +7863,16 @@ PT-S11-25g-3  A folder that lists one file name twice, imported into a real IPFS
   Evidence:  The import's answer, the sheet as a screenshot and the report's counts
   Status:    open
 ````
+
+````
+PT-S11-25g-4  What leaves the computer while a site is published and Swarm content is read matches the rows of the egress list
+  Added:     2026-11-09, S11-25g, branch wip/int-S11-25g
+  Check:     That a capture of the browser's connections while a site is published (relay set, announcing on, a pinning service connected) and while a page reads Swarm content shows only the peers and servers the rows for the IPFS node, the pinning service, Gnosis Chain and its checkpoint describe, and that each row says what the capture shows it reveals
+  Why here:  The guard checks that every file that reaches the network has a row, not that a row is complete. Only a capture shows a peer, a server or a request no row names
+  Setup:     A package of this branch on Windows, macOS and Linux; a fresh profile; a relay and a pinning service set; a packet capture or a firewall log of the browser's processes; a site published and a Swarm site visited
+  Steps:     1. Start the capture, publish the site, wait for the pin to read pinned, and leave it running for a quarter of an hour. 2. Visit a Swarm site and stop the capture. 3. List every remote address by process and match each to a row in docs/architecture/egress.md, section Protocols and the rows for the pinning service and the verifier
+  Expected:  Every address belongs to a row; the relay is the one set; the Gnosis servers are Orivon's or the ones set under Settings, Web3
+  Failure:   An address or a request kind no row names. A row that says something the capture does not show
+  Evidence:  The capture's connection list with the matching row beside each address
+  Status:    open
+````
