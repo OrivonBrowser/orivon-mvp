@@ -190,7 +190,8 @@ export function installMarkWatch (): void {
   if (location.protocol !== 'http:' && location.protocol !== 'https:') return
   if (window.top !== window) return
 
-  const attr = `o${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`
+  // Not crypto.randomUUID(): it exists only in a secure context, and a plain http page would lose the whole preload to a TypeError.
+  const attr = `o${Array.from(crypto.getRandomValues(new Uint8Array(6)), (byte) => byte.toString(16).padStart(2, '0')).join('')}`
   const send = (message: MarkWatchMessage): void => { ipcRenderer.send(MARK_WATCH_CHANNEL, message) }
   const watch = createMarkWatch({
     hosts: () => document.getElementsByTagName('orivon-mark'),
