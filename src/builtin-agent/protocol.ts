@@ -1,6 +1,6 @@
 // What the built-in agent's two pages say to each other over a BroadcastChannel of their shared session: the hidden page that holds the
 // conversations and asks the model, and the panel the person types in. Pure: the parsers take what arrives and return a message or null.
-import { MAX_MESSAGE_CHARS, NO_TASKS } from './bounds.js'
+import { CALL_ENDS, MAX_MESSAGE_CHARS, NO_TASKS } from './bounds.js'
 import type { ConversationSummary, StoredConversation, TaskCounts, TaskState } from './bounds.js'
 import type { Usage } from './store.js'
 import type { CheckpointInfo, FileInfo } from './workspace/store.js'
@@ -85,7 +85,7 @@ const STATES: readonly string[] = ['running', 'paused', 'done', 'stopped', 'step
 const isPlanStep = (value: unknown): boolean => isRecord(value) && typeof value.code === 'string' && typeof value.fn === 'string'
 
 const isCall = (value: unknown): boolean =>
-  isRecord(value) && typeof value.id === 'string' && typeof value.name === 'string' && typeof value.summary === 'string' && ['pending', 'ok', 'error'].includes(value.outcome as string) &&
+  isRecord(value) && typeof value.id === 'string' && typeof value.name === 'string' && typeof value.summary === 'string' && (CALL_ENDS as readonly unknown[]).includes(value.outcome) &&
   (value.plan === undefined || (Array.isArray(value.plan) && value.plan.every(isPlanStep)))
 
 const isStep = (value: unknown): boolean => {

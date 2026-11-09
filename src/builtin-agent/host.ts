@@ -8,6 +8,7 @@ import type { BuildCounts } from './build/counts.js'
 import { spawnBuildWorker } from './build/spawn.js'
 import { createCodeAccess } from './codes/access.js'
 import { idbCountStorage, openCodeCounter } from './codes/counts.js'
+import { TOOL_CODES } from './codes/uses.js'
 import type { CodeCounts } from './codes/counts.js'
 import { createAgentHost } from './host-core.js'
 import type { ModelHandle } from './host-core.js'
@@ -77,7 +78,7 @@ async function start (): Promise<void> {
   const codes = createCodeAccess(surface === undefined ? undefined : {
     use: async (list) => await surface.use(list) as ReadonlyArray<CodeHandle | null>,
     ...(agent === undefined ? {} : { plan: async (steps: readonly AgentPlanStep[]) => { await agent.plan(steps) } })
-  }, counter)
+  }, counter, TOOL_CODES, workspace)
   const host = createAgentHost({
     store,
     workspace,

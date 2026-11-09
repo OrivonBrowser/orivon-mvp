@@ -15,31 +15,71 @@ const SKIPPED = [
 
 const HEADINGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6']
 
-/** The markup is parsed to this size and breadth and no further, so a page built to make the parser work cannot hold the main process. */
+/** The markup is parsed to this size and breadth and no further, and `cutDeep` bounds the product of depth and breadth, so a page built to make the parser work cannot hold the main process. */
 const PARSE_LIMITS = { maxInputLength: 1_000_000, maxDepth: 200, maxChildNodes: 5000, maxBaseElements: 2 }
 
 /** Deeper than this nests no page a person reads; what is past it is left out, since reading it costs more than the square of its depth. */
 const MAX_NESTING = 256
 
-const TOO_DEEP = new Error('nested too deep')
+/**
+ * Elements that write something before every line inside them (`> ` for a quote, a bullet or a number for a list item), so the library's output for
+ * a block grows with how many of them are open around it, and with nothing that bounds the sum of the bounds above.
+ */
+const QUOTING = new Set(['blockquote', 'ul', 'ol'])
 
-/** The markup up to the point it nests deeper than `MAX_NESTING` elements, found by the parser's own reading of which elements are open. */
-export function cutDeep (markup: string): string {
+/**
+ * The most a page may spend on quoting before the rest of it is left out: each element and each run of text counts the number of quoting elements open
+ * around it. An honest page stays far under (a thread with a 12-deep chain of quotes and 3,000 replies costs a tenth of it, a 3-deep menu of 30,000
+ * links a third), and the shapes that took the library 8 s and 600 MB on a page of under 1 MB are cut after a fraction of a second.
+ * Provisional: it is measured on the library's output of today, and an honest page it cuts is what would move it.
+ */
+export const MAX_QUOTING_WORK = 800_000
+
+const CUT = new Error('past what a page is read for')
+
+/** The markup as far as it was read, and whether the rest was left out. */
+export interface CutMarkup {
+  readonly markup: string
+  readonly cut: boolean
+}
+
+/**
+ * The markup up to the point it nests deeper than `MAX_NESTING` elements or spends more than `MAX_QUOTING_WORK` on quoting, found by the parser's own
+ * reading of which elements are open.
+ */
+export function cutDeep (markup: string): CutMarkup {
   let depth = 0
+  let quoting = 0
+  let work = 0
+  const opened: boolean[] = []
+  const spend = (): void => {
+    work += quoting
+    if (work > MAX_QUOTING_WORK) throw CUT
+  }
   const parser = new Parser({
-    onopentag () {
+    onopentag (name) {
       depth += 1
-      if (depth > MAX_NESTING) throw TOO_DEEP
+      if (depth > MAX_NESTING) throw CUT
+      const quotes = QUOTING.has(name)
+      opened.push(quotes)
+      if (quotes) quoting += 1
+      spend()
     },
-    onclosetag () { depth -= 1 }
+    onclosetag () {
+      depth -= 1
+      if (opened.pop() === true) quoting -= 1
+    },
+    ontext (text) {
+      if (/\S/u.test(text)) spend()
+    }
   })
   try {
     parser.write(markup)
     parser.end()
-    return markup
+    return { markup, cut: false }
   } catch (error) {
-    if (error !== TOO_DEEP) throw error
-    return markup.slice(0, parser.startIndex)
+    if (error !== CUT) throw error
+    return { markup: markup.slice(0, parser.startIndex), cut: true }
   }
 }
 
@@ -64,9 +104,10 @@ function linkTo (base: string): (href: string, meta?: unknown, element?: { reado
   }
 }
 
-/** A page's markup as text. A relative link in it is written as the address it leads to from `base`, so a caller can read the page it points at. */
-function htmlText (markup: string, base: string): string {
-  return convert(cutDeep(markup), {
+/** A page's markup as text. A relative link in it is written as the address it leads to from `base`, so a caller can read the page it points at. `cut` is true when `cutDeep` left the end of the page out. */
+function htmlText (markup: string, base: string): PageText {
+  const read = cutDeep(markup)
+  const text = convert(read.markup, {
     wordwrap: false,
     limits: PARSE_LIMITS,
     baseElements: { selectors: ['title', 'body'], orderBy: 'selectors', returnDomByDefault: true },
@@ -76,6 +117,7 @@ function htmlText (markup: string, base: string): string {
       { selector: 'a', options: { pathRewrite: linkTo(base), hideLinkHrefIfSameAsText: true, noAnchorUrl: true, linkBrackets: ['(', ')'] } }
     ]
   })
+  return { text, cut: read.cut }
 }
 
 /** A half of a pair on its own, which no encoder of a text accepts. */
@@ -94,7 +136,7 @@ function tidy (text: string): string {
 
 export interface PageText {
   readonly text: string
-  /** The text was longer than one answer carries. */
+  /** The text was longer than one answer carries, or the markup was cut for how deep or how much quoting it holds. */
   readonly cut: boolean
 }
 
@@ -107,5 +149,8 @@ export function clipText (text: string, max = MAX_PAGE_TEXT): PageText {
 
 /** The text of a page read as `kind`, from the address `base` it came from. */
 export function pageText (decoded: string, kind: TextKind, base: string): PageText {
-  return clipText(tidy(kind === 'html' ? htmlText(decoded, base) : decoded))
+  if (kind === 'plain') return clipText(tidy(decoded))
+  const reduced = htmlText(decoded, base)
+  const clipped = clipText(tidy(reduced.text))
+  return { text: clipped.text, cut: clipped.cut || reduced.cut }
 }

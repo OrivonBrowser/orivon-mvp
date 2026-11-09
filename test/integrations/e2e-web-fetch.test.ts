@@ -4,7 +4,8 @@
 // read of each website asks the person with the address in full and sends nothing until the answer, a yes reads the page as text with nothing of the
 // caller's on the request, a second read of the website asks nothing, a redirect to another website asks again, a refusal is `denied` and sends
 // nothing, and an address that is this computer, a local network, not https or carries a credential is refused with no request made, whether it is
-// the address asked for, the place a name leads to or the place a redirect leads to.
+// the address asked for, the place a name leads to or the place a redirect leads to. A page built to multiply its text with nested quotes is cut and
+// says so without holding the browser's main process.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web-fetch.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -14,10 +15,13 @@ import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
 import { askUseTracked, grantCode, openSite, readRows } from './code-support.js'
 import { callCode } from './use-support.js'
-import { ARTICLE_WORDS, BIG_BYTES, FETCH_CODE, HOST_A, HOST_B, HOST_C, HOST_INSIDE, HOST_REBIND, LEAKED_WORDS, READER, READER_NAME, launchReader, openProxyRoad, pointSessionAt, startProxy } from './web-fetch-support.js'
+import { ARTICLE_WORDS, BIG_BYTES, FETCH_CODE, HOST_A, HOST_B, HOST_C, HOST_INSIDE, HOST_REBIND, LEAKED_WORDS, NESTED_END, NESTED_START, READER, READER_NAME, launchReader, openProxyRoad, pointSessionAt, startProxy } from './web-fetch-support.js'
 import type { Read, ReaderRun } from './web-fetch-support.js'
 
 let run: ReaderRun
+
+/** Without the cut the same page held the main process for 8 to 9 s on an idle machine; with it, a fraction of a second. */
+const MAIN_STALL_MS = 3_000
 
 beforeAll(async () => {
   run = await launchReader()
@@ -32,6 +36,21 @@ afterAll(async () => {
 
 const urlA = (path: string): string => run.pages.url(HOST_A, path)
 const hitsOf = (host: string): string[] => run.pages.hits.filter((hit) => hit.host === host).map((hit) => hit.path)
+
+/** The longest the main process went without answering a call of the spec's while `pending` ran: a page read on its thread holds it for as long as the page takes. */
+async function longestStall (pending: Promise<unknown>): Promise<number> {
+  let settled = false
+  const watched = pending.finally(() => { settled = true })
+  let longest = 0
+  while (!settled) {
+    const asked = Date.now()
+    await run.app.evaluate(() => 0)
+    longest = Math.max(longest, Date.now() - asked)
+    await delay(25)
+  }
+  await watched
+  return longest
+}
 
 /** Starts the read and answers the question it raises with `label`, returning what the question said and what the read came to. */
 async function readAnswering (url: string, label: string): Promise<{ readonly said: Awaited<ReturnType<typeof readQuestion>>, readonly read: Read }> {
@@ -183,6 +202,21 @@ it('[app:web-fetch-0-1-refuses-a-proxy-on-this-computer-or-a-local-network] a re
   }
   expect((await run.read(urlA('/article'))).value, 'with no proxy the website is read again').toMatchObject({ status: 200, contentType: 'text/html; charset=utf-8' })
   expect(run.pages.hits.length).toBe(before + 1)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:web-fetch-0-1-cuts-a-page-built-to-multiply-its-text] a page whose nested quotes would make the text ninety times the page is read without holding the main process, from its start, cut and marked truncated, within the call\'s deadline', async () => {
+  const started = Date.now()
+  const pending = run.read(urlA('/nested'))
+  const stall = await longestStall(pending)
+  const read = await pending
+  expect(read.error).toBeNull()
+  expect(read.value).toMatchObject({ url: urlA('/nested'), status: 200, contentType: 'text/html; charset=utf-8', truncated: true, trust: 'untrusted' })
+  expect(read.value?.text, 'the start of the page is what the cut keeps').toContain(NESTED_START)
+  expect(read.value?.text).not.toContain(NESTED_END)
+  expect(read.value?.text.length).toBeLessThanOrEqual(100_000)
+  expect(Date.now() - started, 'the call\'s own deadline is 60 s').toBeLessThan(60_000)
+  expect(stall, 'the main process answered while the page was read').toBeLessThan(MAIN_STALL_MS)
+  expect((await run.read(urlA('/article'))).value, 'and the next read is answered').toMatchObject({ status: 200, truncated: false })
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:web-fetch-0-1-keeps-a-record-without-content] each read is recorded by caller, website, outcome and size, and neither the record nor the file of answers holds a word of a page or an address past the website', async () => {

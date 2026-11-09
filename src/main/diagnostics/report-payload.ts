@@ -1,7 +1,8 @@
 // The body of a bug report, built in main and never by the page: what the preview shows is this object, and
 // what is sent is the same object. Every field is cut to the length the server accepts (a report never goes
 // over a limit and is refused for it), the person's home directory is replaced by `~` everywhere, and so is a key
-// in an Ethereum server's address the person typed in Settings (secret-scrub.ts), before a field is cut.
+// in an Ethereum server's address the person typed in Settings (secret-scrub.ts), before a field is cut. The task the person includes is redacted
+// before `agentTaskText` cuts it, and again here once it is text.
 import type { CrashRecord } from './crash-records.js'
 import { redactDeep, redactHome } from './redact.js'
 import type { Diagnostics } from './diagnostics-facts.js'
@@ -127,7 +128,7 @@ export function fitDiagnostics (diagnostics: Diagnostics): Diagnostics {
 }
 
 /** What a report may say of `value`: the home directory is `~`, and no noted key is left. */
-const redacted = (value: string, home: string, ignoreCase: boolean): string => scrub(redactHome(value, home, ignoreCase))
+export const redacted = (value: string, home: string, ignoreCase: boolean): string => scrub(redactHome(value, home, ignoreCase))
 
 /** The task the person chose to include, through the same redaction as every other field; null when they did not choose it or there is none. */
 export function taskBlock (sources: Pick<ReportSources, 'choices' | 'agentTask' | 'home' | 'ignoreCase'>): string | null {

@@ -3,7 +3,7 @@
 // conversation of its own and reaches nothing else.
 import { MAX_MESSAGE_CHARS } from './bounds.js'
 import { exportWords, parseExportResult } from './export-result.js'
-import { INITIAL, checkpointChanges, checkpointTitle, kib, reduce, restoreQuestion, shownItems, taskControl, usageLine, waiting, workspaceLine } from './panel-model.js'
+import { CALL_WORDS, INITIAL, checkpointChanges, checkpointTitle, kib, reduce, restoreQuestion, shownItems, taskControl, usageLine, waiting, workspaceLine } from './panel-model.js'
 import type { PanelEvent, PanelState, ShownTask } from './panel-model.js'
 import { CHANNEL, parseHostMessage } from './protocol.js'
 import { recordOf, recordTitle } from './record-model.js'
@@ -80,7 +80,7 @@ function drawTask (task: ShownTask): HTMLElement {
       for (const call of step.calls) {
         const line = element('li', 'call', '')
         line.dataset.outcome = call.outcome
-        line.append(element('span', 'call-name', `${call.name}: ${call.outcome === 'pending' ? 'running' : call.outcome === 'ok' ? 'done' : 'failed'}`), ...(call.summary === '' ? [] : [element('span', 'call-summary', call.summary)]))
+        line.append(element('span', 'call-name', `${call.name}: ${CALL_WORDS[call.outcome]}`), ...(call.summary === '' ? [] : [element('span', 'call-summary', call.summary)]))
         calls.append(line)
       }
       row.append(calls)

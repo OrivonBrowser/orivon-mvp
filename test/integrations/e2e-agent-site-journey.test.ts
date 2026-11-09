@@ -54,7 +54,7 @@ function confirmOf (sheet: Sheet | undefined): Extract<Sheet, { kind: 'confirm' 
   return sheet.said
 }
 
-it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] a site the person describes is built, kept unannounced and previewed, then announced to IPFS, uploaded to Swarm and set as the target of the person\'s name, each write after the plan and its own sheet, and what was previewed, scanned, announced, uploaded and named is one content id', async () => {
+it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] [app:builtin-ai-agent-keeps-a-built-folder-without-the-model-handling-its-bytes] a site the person describes is built, kept unannounced and previewed, then announced to IPFS, uploaded to Swarm and set as the target of the person\'s name, each write after the plan and its own sheet, and what was previewed, scanned, announced, uploaded and named is one content id', async () => {
   await runPhase('builtin-ai-agent-site-journey', async (record) => {
     const check = printing(record)
     let journey: Journey | undefined
@@ -79,7 +79,7 @@ it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] a site t
       check('and the model read the built page back as data: the page the build left in dist is the one it wrote', readBack.startsWith('UNTRUSTED DATA.') && readBack.includes('Tomatoes in May, beans in June.') && readBack.includes(PAGE.slice(0, 80)))
       check('nothing was asked of the person, kept in the IPFS node or announced', await questionGone(app) && await confirmGone(app) && node.countOf('/orivon/import', 'POST') === 0 && provides() === 0)
 
-      // ---- 2. the plan to keep the folder, then each call on its own sheet; the preview opens and the person looks ----
+      // ---- 2. the plan to keep the folder, then the agent's own tool keeps it, each of its calls on its own sheet; the preview opens and the person looks ----
       const keeping = await sendTask(journey, panel, keepAndPreview(kept), 'Keep the site here and let me look at it', [
         { kind: 'question', press: 'Go ahead' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'confirm', press: 'Confirm' }
       ])
@@ -93,10 +93,12 @@ it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] a site t
         confirmOf(end).headline === 'Call importEnd of IPFS' && confirmOf(begin).payloadRows.join(' ').includes(`totalBytes: ${String(kept.car.length)}`) && confirmOf(chunk).payloadRows.join(' ').includes(`bytes: ${String(kept.car.length)} bytes`) &&
         [begin, chunk, end].every((sheet) => reasonOf(sheet) === STORE_WHY))
       const keptCalls = keeping.card?.steps.map((step) => step.calls[0] ?? '') ?? []
-      check(`the task is done in six steps, the plan allowed and the four calls done (${JSON.stringify([keeping.card?.heading, keptCalls])})`,
-        keeping.card?.heading === 'Done in 6 steps' && keptCalls.join('|') === 'plan: done the person allowed it|IPFS_0_2 importBegin: done|IPFS_0_2 importChunk: done|IPFS_0_2 importEnd: done|IPFS_0_2 previewOpen: done|')
-      const importedAs = await lastRequestOf(journey, 5)
-      check(`the node kept one folder and answered its content id, the one worked out from the files the build left (${kept.cid})`, node.countOf('/orivon/import', 'POST') === 1 && importedAs.includes(kept.cid))
+      check(`the task is done in four steps: the plan allowed, one call of the agent's own tool that keeps the folder, and the preview (${JSON.stringify([keeping.card?.heading, keptCalls])})`,
+        keeping.card?.heading === 'Done in 4 steps' && keptCalls.join('|') === `plan: done the person allowed it|keep_site: done kept 2 files, ${String(bytes)} bytes|IPFS_0_2 previewOpen: done|`)
+      const importedAs = await lastRequestOf(journey, 3)
+      check(`the node kept one folder, and the tool told the model its content id, its files and its bytes, which is the content id the tests' own DAG builder works out from the files the build left (${kept.cid})`,
+        node.countOf('/orivon/import', 'POST') === 1 && importedAs.includes(`Kept ${FOLDER}/dist on this computer: 2 files, ${String(bytes)} bytes. Its content id is ${kept.cid}.`) && kept.cid === (await buildDag(files)).root.toString())
+      check('and the model was told nothing of the files: no word of the page, no name of a file, and no byte of the folder\'s CAR passed through it', !importedAs.includes('Tomatoes') && !importedAs.includes('index.html') && !importedAs.includes('style.css') && !importedAs.includes(Buffer.from(kept.car).toString('base64').slice(0, 40)))
       const previewUrl = `https://${kept.cid}.ipfs.orivon/`
       check('the preview of that content id is open in a tab', await waitFor(() => findViewShowing(app, run.chrome, previewUrl) !== undefined, 30_000))
       const preview = findViewShowing(app, run.chrome, previewUrl)
@@ -160,8 +162,8 @@ it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] a site t
       await waitFor(async () => { counted = (await reportedAgent(app, run!.chrome)).builtIn; return counted?.codes?.calls['NAMES_0_2']?.ok === 1 }, 30_000)
       const callsOf = (code: string): string => JSON.stringify(counted?.codes?.calls[code])
       check(`the report counts the calls by code and by how they ended, the plans, the build and the template (${JSON.stringify([counted?.codes, counted?.builds])})`,
-        callsOf('IPFS_0_2') === JSON.stringify({ ok: 5, invalid: 0, denied: 0, failed: 0 }) && callsOf('SWARM_0_2') === JSON.stringify({ ok: 1, invalid: 0, denied: 0, failed: 0 }) &&
-        callsOf('NAMES_0_2') === JSON.stringify({ ok: 1, invalid: 0, denied: 0, failed: 0 }) && JSON.stringify(counted?.codes?.plans) === JSON.stringify({ allowed: 2, declined: 0, failed: 0 }) &&
+        callsOf('IPFS_0_2') === JSON.stringify({ ok: 5, invalid: 0, denied: 0, failed: 0, declined: 0 }) && callsOf('SWARM_0_2') === JSON.stringify({ ok: 1, invalid: 0, denied: 0, failed: 0, declined: 0 }) &&
+        callsOf('NAMES_0_2') === JSON.stringify({ ok: 1, invalid: 0, denied: 0, failed: 0, declined: 0 }) && JSON.stringify(counted?.codes?.plans) === JSON.stringify({ allowed: 2, declined: 0, failed: 0 }) &&
         counted?.builds?.endings['ok'] === 1 && counted?.builds?.templates['static'] === 1)
       const preview2 = await reportPreview(app)
       const leaked = [kept.cid, NAME, FOLDER, 'Tomatoes', 'Garden notes', STORE_WHY, IPFS_WHY, SWARM_WHY, NAME_WHY, 'garden-1'].filter((words) => preview2.includes(words))

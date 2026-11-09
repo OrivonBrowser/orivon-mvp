@@ -43,7 +43,9 @@ for (const scheme of SCHEMES) {
       await stubNativeDialogs(app)
       await runPhase('visual states of the AI agent publishing a site it built', async (check) => {
         const panel = await startAgent(run)
-        const kept = await keptAs(builtFiles({ [CONFIG_PATH]: CONFIG }))
+        const files = builtFiles({ [CONFIG_PATH]: CONFIG })
+        const kept = await keptAs(files)
+        const bytes = Object.values(files).reduce((sum, text) => sum + Buffer.byteLength(text), 0)
         await sendTask(journey!, panel, describedSite({ [CONFIG_PATH]: CONFIG }), 'Make me a small site about my garden, with the token in its config')
         await sendTask(journey!, panel, keepAndPreview(kept), 'Keep the site here and let me look at it', [
           { kind: 'question', press: 'Go ahead' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'confirm', press: 'Confirm' }
@@ -52,7 +54,7 @@ for (const scheme of SCHEMES) {
         check('the preview of the kept folder is open', preview)
         await findViewShowing(app, run.chrome, `https://${kept.cid}.ipfs.orivon/`)?.waitForSelector('h1')
         await state(check, app, `agent-site-preview-${scheme}`, {
-          expected: `Three tabs: "New Tab", "Integrations", and the active one titled "Preview" followed by a short form of a content id (eight characters, three dots, six characters). In the address pill, left of the Web3 badge, an eye icon, the word "Preview" in bold, the same short form and the dim words "Not published". The page on the left is white (or near black in dark) and shows a heading "Garden notes" in large bold type and under it the line "Tomatoes in May, beans in June." in the page's own type. At the right is the side panel of the agent: the header "AI agent", the strip "Orivon AI agent Built in" with the buttons "Full view" and "Stop", the heading "Ask the agent" and the buttons "Record", "Files", "Conversations" and "New". Under them the conversation scrolls inside the panel, so the task card's top is cut and a scroll bar runs at the right: the card's steps read "IPFS_0_2 importBegin: done", "IPFS_0_2 importChunk: done", "IPFS_0_2 importEnd: done" and "IPFS_0_2 previewOpen: done", then the words "The site is kept here and its preview is open." under "Step 6" and again in a shaded bubble labelled "Agent". At the bottom, the box with the hint "Write a message" above a filled "Send" button. No question card or sheet is on screen and nothing else is cut.`,
+          expected: `Three tabs: "New Tab", "Integrations", and the active one titled "Preview" followed by a short form of a content id (eight characters, three dots, six characters). In the address pill, left of the Web3 badge, an eye icon, the word "Preview" in bold, the same short form and the dim words "Not published". The page on the left is white (or near black in dark) and shows a heading "Garden notes" in large bold type and under it the line "Tomatoes in May, beans in June." in the page's own type. At the right is the side panel of the agent: the header "AI agent", the strip "Orivon AI agent Built in" with the buttons "Full view" and "Stop", the heading "Ask the agent" and the buttons "Record", "Files", "Conversations" and "New". Under them the conversation scrolls inside the panel, so the task card's top is cut and a scroll bar runs at the right: the card's steps read "keep_site: done kept 3 files, ${String(bytes)} bytes" and "IPFS_0_2 previewOpen: done", then the words "The site is kept here and its preview is open." under "Step 4" and again in a shaded bubble labelled "Agent". At the bottom, the box with the hint "Write a message" above a filled "Send" button. No question card or sheet is on screen and nothing else is cut.`,
           action: 'Had the agent build a small site, keep it on this computer and open its preview, and waited for the preview tab to paint.',
           pointer: 'keep'
         })

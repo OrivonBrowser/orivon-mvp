@@ -5,7 +5,7 @@ import { NO_CODE_COUNTS, idbCountStorage, openCodeCounter, readCounts } from '..
 describe('the counts of calls of codes and plans', () => {
   it('start at nothing for every code the agent has tools for', () => {
     expect(Object.keys(NO_CODE_COUNTS.calls)).toEqual(['WEB_FETCH_0_1', 'NAMES_0_2', 'IPFS_0_2', 'SWARM_0_2'])
-    expect(NO_CODE_COUNTS.calls['IPFS_0_2']).toEqual({ ok: 0, invalid: 0, denied: 0, failed: 0 })
+    expect(NO_CODE_COUNTS.calls['IPFS_0_2']).toEqual({ ok: 0, invalid: 0, denied: 0, failed: 0, declined: 0 })
     expect(NO_CODE_COUNTS.plans).toEqual({ allowed: 0, declined: 0, failed: 0 })
   })
 
@@ -14,9 +14,11 @@ describe('the counts of calls of codes and plans', () => {
     counter.call('IPFS_0_2', 'ok')
     counter.call('IPFS_0_2', 'ok')
     counter.call('IPFS_0_2', 'denied')
+    counter.call('IPFS_0_2', 'declined')
+    counter.call('IPFS_0_2', 'declined')
     counter.call('WEB_FETCH_0_1', 'invalid')
     counter.plan('declined')
-    expect(counter.usage().calls['IPFS_0_2']).toEqual({ ok: 2, invalid: 0, denied: 1, failed: 0 })
+    expect(counter.usage().calls['IPFS_0_2']).toEqual({ ok: 2, invalid: 0, denied: 1, failed: 0, declined: 2 })
     expect(counter.usage().calls['WEB_FETCH_0_1']).toMatchObject({ invalid: 1 })
     expect(counter.usage().plans).toEqual({ allowed: 0, declined: 1, failed: 0 })
   })
@@ -49,8 +51,8 @@ describe('the counts of calls of codes and plans', () => {
   })
 
   it('read only whole numbers of known codes and outcomes from what was stored', () => {
-    const read = readCounts({ calls: { IPFS_0_2: { ok: 3, denied: -1, failed: 1.5, invalid: 'x', extra: 9 }, MADE_UP_0_1: { ok: 1 } }, plans: { allowed: 2, other: 5 } })
-    expect(read.calls['IPFS_0_2']).toEqual({ ok: 3, invalid: 0, denied: 0, failed: 0 })
+    const read = readCounts({ calls: { IPFS_0_2: { ok: 3, denied: -1, failed: 1.5, invalid: 'x', declined: 4, extra: 9 }, MADE_UP_0_1: { ok: 1 } }, plans: { allowed: 2, other: 5 } })
+    expect(read.calls['IPFS_0_2']).toEqual({ ok: 3, invalid: 0, denied: 0, failed: 0, declined: 4 })
     expect(Object.keys(read.calls)).not.toContain('MADE_UP_0_1')
     expect(read.plans).toEqual({ allowed: 2, declined: 0, failed: 0 })
     expect(readCounts('garbage')).toEqual(NO_CODE_COUNTS)

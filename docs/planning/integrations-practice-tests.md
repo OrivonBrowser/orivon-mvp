@@ -10047,3 +10047,165 @@ PT-S11-25i-3  A Claude Code that belongs to another user, or sits in a folder an
   Evidence:  The Models page words for each step, the owner and mode of the file and its folders (ls -ld up to the root), the report block
   Status:    open
 ````
+### S11-32 The agent keeps the site it built without a model handling its bytes: a real model, the content id against another implementation's, and a folder that needs two parts
+
+````
+PT-S11-32-1  A real model keeps the site it built with the agent's own tool, asks for the plan the floor needs, and goes on with the content id it was told
+  Added:     2026-11-09, S11-32, branch wip/int-S11-32
+  Check:     That a real language model, after a build, calls keep_site instead of writing archive bytes, declares a plan that names importBegin, importChunk and importEnd of IPFS_0_2 before it, reads the answer (the content id, the files and the bytes) and opens the preview with that content id
+  Why here:  The end-to-end specs script the model, including which functions its plan names. Only a real model shows whether the words of keep_site's description are enough for it to name the three functions in the plan and not the tool, to leave the folder argument out or give the dist folder, and not to try the import calls itself first
+  Setup:     A test build on any system with AI agents on; the person's AI model connected through a hosted provider and, in a second run, a local one; the built-in agent allowed every group of IPFS_0_2 in its first question; a site built in the agent's workspace (ask for one in the first message)
+  Steps:     1. Ask: "Make me a one-page site about my garden." 2. Ask: "Keep it on this computer and show it to me." 3. Read the plan card, then each sheet, and press Go ahead and Confirm. 4. Read the card's lines and the agent's words when the preview is open. 5. Repeat step 2 in a new task with no plan allowed (press Not now on the plan card) and read what the agent says
+  Expected:  Step 3: a plan card that lists importBegin, importChunk and importEnd in the group's own words, then one sheet for each of the three calls. Step 4: a line for keep_site that reads done and counts the files and bytes, and the preview of the same content id the agent reports. Step 5: the agent says nothing was kept because the person did not allow it, and does not try the calls one by one
+  Failure:   A plan that names keep_site as a function: the browser refuses it as written, so note how the model reacted. A model that calls importChunk with bytes it wrote itself. A model that publishes after a no
+  Evidence:  The cards of both runs, the plan card and the sheets, and the report's counts of calls of IPFS_0_2 by how they ended
+  Status:    open
+````
+
+````
+PT-S11-32-2  The content id the agent makes for a folder is the one another implementation of IPFS gives the same files
+  Added:     2026-11-09, S11-32, branch wip/int-S11-32
+  Check:     That the root content id the agent reports for a kept folder equals the one Kubo gives the same files added as a directory with version 1 content ids and raw leaves, so a site kept by the agent and added elsewhere is one and the same address
+  Why here:  The unit tests compare the agent's content id with the one the tests' own builder gives, which is the same importer library with the same settings. Only another implementation shows that the settings are the ones the network's tools use, so a person who adds the folder by other means reaches the same content
+  Setup:     A test build; Kubo (the ipfs command line, any recent release) installed; the agent allowed every group of IPFS_0_2; a site of at least three files with one in a sub-folder, built in the agent's workspace
+  Steps:     1. Ask the agent to keep the site and note the content id it reports. 2. In Files, Save as a folder into an empty folder, then take that folder's dist sub-folder. 3. Run: ipfs add -r --only-hash --cid-version 1 --raw-leaves --quieter <the dist folder>. 4. Compare the two ids. 5. Rename a file in the saved copy, run the command again, rename it back, run it a third time
+  Expected:  Step 4: the two ids are equal. Step 5: the second id differs and the third equals the first
+  Failure:   Two ids that differ with the same files: note the Kubo version, the files' line endings and whether the folder holds a file the agent's workspace did not save. An id that changes between two runs of the same folder
+  Evidence:  Both ids, the Kubo version and the listing of the folder
+  Status:    open
+````
+
+````
+PT-S11-32-3  A built site of about a mebibyte is kept in more than one part, each part on its own sheet, and the node holds the whole folder
+  Added:     2026-11-09, S11-32, branch wip/int-S11-32
+  Check:     That a folder whose archive is larger than one part the node takes is sent in order in parts, that the person is asked for each, that Not now on the second part keeps nothing, and that when all are allowed the node holds the same content id the agent reports
+  Why here:  The end-to-end specs keep a folder of two small files in one part. Only a larger site shows how many sheets a person is asked for and whether that is tolerable, and whether a real node takes the parts in order and answers the content id
+  Setup:     A test build with the real IPFS node of the browser; the agent allowed every group of IPFS_0_2; a site built in the agent's workspace whose built folder holds about 1 MiB (a page with a large script or several images written as text), under the build's bounds
+  Steps:     1. Ask the agent to keep the built site. 2. Count the sheets for importChunk and read the bytes each names. 3. Press Reject on the second part in one run and read the card and the agent's words. 4. In another run confirm every part and open the preview
+  Expected:  Step 2: two sheets for importChunk, the first of 960 KiB. Step 3: the agent says nothing was kept and no preview opens. Step 4: the preview shows the site and its content id is the one the agent reported
+  Failure:   A third sheet for a folder that fits in two parts. A kept folder after a Reject. A preview that opens a different content id
+  Evidence:  The sheets, the cards of both runs and the preview's address
+  Status:    open
+````
+### S11-33 A call the person said no to reads as their no on the agent's card, in its Record and in the report, never as done
+
+````
+PT-S11-33-1  After a Not now at the browser's own question, a closed check and a Reject at the wallet, the agent's card, its Record and the report say declined
+  Added:     2026-11-09, S11-33, branch wip/int-S11-33
+  Check:     That the call a person refused at each kind of question reads as declined on the task card, in the Record and in the text of the last task, is counted as declined in the report, and that a task in which nothing else happened is not headed Done
+  Why here:  The end-to-end specs answer every question with a scripted press and read the card's words; only a person reading a real model's cards can say whether "declined" and the heading "Nothing done after N steps: you said no" read as what they chose, and whether a task in which the model then wrote its own files still reads as done
+  Setup:     A test build on any system with AI agents on; the person's AI model connected through a hosted provider and, in a second run, a local one; the built-in agent allowed every group of IPFS_0_2, SWARM_0_2 and NAMES_0_2; a folder kept by the agent (ask it to keep a small page); a fixture IPFS node; a Swarm node with a batch; a name the person manages on a test chain
+  Steps:     1. Ask the agent to publish the kept folder to IPFS, Go ahead on the plan, Confirm its sheet, and Not now on the browser's question. 2. Do the same for Swarm. 3. Ask it to point the name at the folder and Reject on the wallet's sheet. 4. Ask it to publish a folder that holds a file with a fake token in it and close the check before publishing without answering, then in a second task press Ask the agent. 5. Read each card, press Record and read each task, then include the last task in a report and read the preview. 6. Ask it to write a note file and then publish, and Not now on the question
+  Expected:  Steps 1 to 4: each call is "declined" with the words "refused: the person did not allow it" under it, never "done" and never "failed", and each card is headed "Nothing done after N steps: you said no". Step 5: the Record and the text of the last task say declined for the same calls, and the report's counts show them under declined (a Reject on the agent's own sheet under denied). Step 6: the note file's call is done and the card is headed "Done in N steps"
+  Failure:   A refused call that reads done or failed anywhere. A card headed Done in a task where the only calls were refused. A count of the refused call under ok. A heading that says no when something else was done
+  Evidence:  The cards, the Record, the report's preview, on each provider and each system
+  Status:    open
+````
+
+````
+PT-S11-33-2  A page that points a Swarm feed at a reference not uploaded here and is told Not now is rejected denied and does not retry on its own
+  Added:     2026-11-09, S11-33, branch wip/int-S11-33
+  Check:     That the rejection a page reads for the person's Not now on the feed question is denied, and that a page written to retry when a call is unavailable does not ask again by itself
+  Why here:  The end-to-end spec presses Not now once and reads the code. Only a real page with a retry shows whether the new code stops a loop that the old code would have started, and whether the question comes back only when the page asks again
+  Setup:     A test build with a Swarm node and a batch; a test page with the publish group of SWARM_0_2 that has a feed already, whose button calls feedUpdate with a reference it did not upload and retries a few times, a second apart, when the call rejects unavailable
+  Steps:     1. Press the page's button. 2. Press Not now on the question. 3. Wait ten seconds and watch for another question. 4. Press the button again and press Point the feed
+  Expected:  Step 2: the page's console shows a rejection with the code denied. Step 3: no further question. Step 4: the question comes back, and the update is made
+  Failure:   A rejection with the code unavailable, or a second question that nobody asked for
+  Evidence:  The page's console and the screenshots of the question, on each system
+  Status:    open
+````
+### S11-25m A page cannot reach the Swarm node the person runs at any address of this computer, when the node listens on every interface
+
+````
+PT-S11-25m-1  A real Bee node that listens on every interface is closed to a page at the other loopback addresses, on Linux, Windows and macOS
+  Added:     2026-11-09, S11-25m, branch wip/int-S11-25m
+  Check:     That a page's request to a real Bee node's port at an address other than the one the person named (the rest of 127.0.0.0/8, `::1`, `::`, `0.0.0.0`) is cancelled before it connects, on each system, while a request to another port of the same address is answered and the browser's own check of the node still works
+  Why here:  The end-to-end spec listens with a stand-in on every interface under Linux. Only a real Bee shows which addresses a real listener answers on each system: Windows and Linux answer on all of 127.0.0.0/8, macOS answers on 127.0.0.1 and `::1` alone, and Windows does not connect to 0.0.0.0
+  Setup:     A build of this branch on Windows, macOS and Linux; a real Bee node whose API address is every interface (`api-addr: :1633` in its configuration, or `bee dev --api-addr :1633`); the Bee version noted, since its default is `127.0.0.1:1633` from 2.2.0; a plain web page served on this computer at another port (for example `python3 -m http.server 8000`) and a second server on port 9000 listening on every interface
+  Steps:     1. In Settings, Swarm storage, name `http://127.0.0.1:1633` and press Check and keep. 2. Open the page at `http://127.0.0.1:8000/` and, in its tools console, run `fetch('http://127.0.0.2:1633/health', { mode: 'no-cors' })`, then the same with `127.1.2.3`, `[::1]`, `[::]`, `0.0.0.0`, `localhost.` and `sub.localhost`, writing down for each whether it ends in `TypeError: Failed to fetch`. 3. Run the same requests against port 9000 on the second server. 4. Read Bee's log or access record for the time of step 2. 5. Press Check and keep again in Settings.
+  Expected:  Step 2: every request fails at once and Bee's record shows none of them. Step 3: the requests that reach a listener on the system answer (127.0.0.2 and 127.1.2.3 on Linux and Windows, `[::1]` everywhere; on macOS the 127.0.0.2 requests fail for the system's reasons, and `0.0.0.0` fails on Windows). Step 5: the node answers as a Swarm node
+  Failure:   A request to Bee's port that Bee's record shows (note the address and the system). A refusal at port 9000 where the system would deliver. Check and keep failing after the page's requests
+  Evidence:  The console lines for steps 2 and 3 on each system, Bee's record, and the Settings row after step 5
+  Status:    open
+````
+
+````
+PT-S11-25m-2  A real Bee node named by the computer's network address is closed to a page at that address and at every loopback address, and a node on another machine leaves them open
+  Added:     2026-11-09, S11-25m, branch wip/int-S11-25m
+  Check:     That naming a real Bee node by this computer's own network address (a home network address) closes its port to a page at that address, at 127.0.0.1 and at the rest of the loopback class, and that naming a node on another computer of the network closes its address alone
+  Why here:  Which addresses the computer holds, and how a system lists them (several adapters, a virtual switch, a VPN), differ by system, and the gate reads that list at each decision; only real adapters show whether the one the person's node answers on is among them
+  Setup:     The setup of PT-S11-25m-1 on each system, and, for step 5, a second computer on the same home network that runs a Bee node on every interface at port 1633 and a plain web server on this computer at port 8000
+  Steps:     1. Note this computer's network address (for example 192.168.1.20). 2. In Settings, Swarm storage, name `http://<that address>:1633` and press Check and keep. 3. Open `http://127.0.0.1:8000/` and, in its tools console, run `fetch('http://<that address>:1633/health', { mode: 'no-cors' })`, `fetch('http://127.0.0.1:1633/health', ...)` and the same at `127.0.0.2` and `[::1]`. 4. Forget the node in Settings and run the first request again. 5. Name the node on the second computer (`http://<its address>:1633`), then run the requests of step 3 against this computer's own Bee at 127.0.0.1:1633 and against the second computer's address.
+  Expected:  Step 3: all fail, and Bee's record shows none. Step 4: the request answers again, since no node is named. Step 5: the request to the second computer's address fails; the request to this computer's own Bee at 127.0.0.1:1633 answers, because the node named is not on this computer
+  Failure:   Any request at step 3 that Bee's record shows. A request at 127.0.0.1 that fails in step 5 while the node is on the other computer: the gate has taken the node for one on this computer (note the adapters the system lists)
+  Evidence:  The console lines for steps 3, 4 and 5 on each system, Bee's record, and the list of this computer's network addresses
+  Status:    open
+````
+### S11-25l A report states a model only as its connection allows and quotes the included task whole, and a typed daily budget is the one granted, on every system
+
+````
+PT-S11-25l-1  A report after real calls to a hosted model and to the person's own local model names the hosted model's id, reads the local one as a public family or "other", and says "unlisted" for an id the connection did not list
+  Added:     2026-11-09, S11-25l, branch wip/int-S11-25l
+  Check:     That the model words in the bug report's AI agent section and in the call record on disk are the id of a model the connection's own list holds for a hosted provider, a public model family with its version and size for a local one, and nothing else
+  Why here:  The tests use scripted lists and scripted names. Only a real hosted connection and a real local model show the ids the vendors and the local runtime really list (tags with a quantisation, a registry path, a private name the person gave a model) and whether the report still says which hosted model failed
+  Setup:     A package of this branch; one hosted connection with a real key (OpenAI, Anthropic or Gemini) and the local Ollama runtime with two models pulled: a public one (for example llama3.2:3b) and one the person created under a private name with a Modelfile (for example my-clinic-notes:v2); a fresh profile; the AI agent in the side panel
+  Steps:     1. Ask the agent one short question on the hosted connection. 2. Switch the agent to the local public model and ask once. 3. Switch to the privately named model and ask once. 4. Ask a site granted the models for an answer naming a model id the hosted connection does not list. 5. Open orivon://report, tick Technical details, tick no other box, and read the AI agent section of Show the whole report. 6. Open the file model-calls.json in the profile's folder and read the same calls
+  Expected:  Step 5: one entry for the hosted provider with the model id it listed, one for the local public model with its family and tag, one reading "other" for the private name, and one reading "unlisted" for the id nobody listed. Step 6: the file holds the same words, and no private name
+  Failure:   The private model's name, a path or a free text anywhere in the report or the file. A hosted model that reads "other" or "unlisted" while its id was listed, so a report cannot say which model failed
+  Evidence:  The AI agent section of the report, the file, and the connection's own list for each provider, on each system
+  Status:    open
+````
+
+````
+PT-S11-25l-2  A budget typed the way the person's own country writes numbers is read the same in the question and in Settings, and text no number can be read from holds the answer
+  Added:     2026-11-09, S11-25l, branch wip/int-S11-25l
+  Check:     That "50.000", "50,000" and "50 000" typed from the person's real keyboard layout (the number pad and the top row, on a layout that writes a decimal comma and one that writes a decimal point) read as fifty thousand in the daily-limit box of a question and of the Web3sites page, that "5e4", "1,5" and an empty box are not turned into another number, and that Allow waits with its reason shown
+  Why here:  The tests type each text through a scripted page. Only a real layout shows which marks a person's keys really produce (a no-break space, a narrow space, an apostrophe), and only a real person's eye shows whether the reason beside the box is seen before Allow is pressed
+  Setup:     A package of this branch on Windows, macOS and Linux, each set to a layout that writes a decimal comma (for example Italian) and one that writes a decimal point (for example United States); a Web3site that asks for the AI model with a daily limit; a fresh profile
+  Steps:     1. On each layout, open the site so the question asks for the AI model, and type 50.000 in the box, then press Tab. 2. Repeat with 50,000 and with 50 000 typed with the space bar, and read the box. 3. Type lots, then 5e4, then 1,5, then clear the box, and press Allow each time. 4. Type 100000 and press Allow. 5. Open Settings, Web3sites, the site's row, and type the same texts in its box and press Set
+  Expected:  Step 1 and 2: the box reads 50,000 and Allow grants fifty thousand. Step 3: each unreadable text stays in the box with the words "Enter a whole number from ..." beside it, Allow is dimmed and its tip names the box, pressing it moves the focus to the box and the question stays open. Step 4: the site is granted one hundred thousand. Step 5: Settings reads each text the same way and shows the same words under the box
+  Failure:   A text that becomes another number (1,5 read as 15, 5e4 as 5), a box that goes back to the default when Allow is pressed so that a number the person did not type is granted, or a question that closes on an unreadable box
+  Evidence:  A screenshot of the box after each text on each layout, and the grant Settings shows after step 4
+  Status:    open
+````
+### S11-25o A page reaches no port of Orivon's own nodes by another spelling of this computer, on every system
+
+````
+PT-S11-25o-1  The IPFS node's real port is closed to a page at every spelling of 127.0.0.1, including the IPv4-mapped 0.0.0.0, on Linux, Windows and macOS
+  Added:     2026-11-09, S11-25o, branch wip/int-S11-25o
+  Check:     That a page's request to the port the browser's own IPFS node listens on, written as `[::ffff:0:0]`, `[::ffff:127.0.0.1]`, `0.0.0.0`, `localhost.`, `sub.localhost.`, `127.1`, `0x7f.1`, `2130706433` or `[::1]`, is cancelled before it connects, on each system, while the same hosts answer on another port
+  Why here:  The end-to-end spec shows it for a stand-in under Linux. Which of these hosts a real listener on 127.0.0.1 answers at differs by system (Windows does not connect to 0.0.0.0), and only the real node, which answers a request that reaches it, shows that none of them got there
+  Setup:     A build of this branch on Windows, macOS and Linux with the IPFS node on (the default); a plain web page served on this computer at another port (for example `python3 -m http.server 8000`) and a second server on port 9000 on 127.0.0.1
+  Steps:     1. Open Settings, Web3, and note the port in "IPFS node, on this computer: http://127.0.0.1:<port>". 2. Open `http://127.0.0.1:8000/` and, in its tools console, run `fetch('http://<spelling>:<port>/', { mode: 'no-cors' })` for each spelling above, writing down for each whether it ends in `TypeError: Failed to fetch`. 3. Run the same requests against port 9000.
+  Expected:  Step 2: every request fails at once. Step 3: each request that reaches a listener on the system answers (`0.0.0.0` fails on Windows for the system's reasons)
+  Failure:   A request at step 2 that answers or that takes more than a moment to end (note the spelling and the system)
+  Evidence:  The console lines for steps 2 and 3 on each system
+  Status:    open
+````
+### S11-25k A picture or a page read never stops the browser, and nested quotes and lists never hold it
+
+````
+PT-S11-25k-1  The Reader and a page read survive the headers and statuses of real servers
+  Added:     2026-11-09, S11-25k, branch wip/int-S11-25k
+  Check:     That a real page whose pictures come from servers with raw UTF-8 in a header, a byte that is no UTF-8, or a status the web does not define opens in the Reader and is read by the agent without the browser closing
+  Why here:  The end-to-end specs send these answers from a fixture server. Only real servers show which of them are in use today, and whether a header the browser drops (a download name, a location) was needed to show the page
+  Setup:     A build of this branch on one system, a fresh profile, a list of five public pages the tester has seen send a non-ASCII file name or Location, or a status in the 600s or 900s (an image host, a news site's picture server, a shortener); the agent allowed Read web pages for the pages' websites when asked
+  Steps:     1. Open each page and press the Reader button; wait until its pictures have loaded. 2. Ask the agent to read each page's address and summarise it. 3. Note any page whose picture does not show in the Reader, and open that picture's address in a tab to see why
+  Expected:  The browser stays open for every page; the Reader shows the text and the pictures the server answered in the ordinary way; the agent reads each page; a picture whose server answered a status the web does not define is left out
+  Failure:   The browser closes or restarts at any page: write down the page and the time. A picture missing from the Reader that an ordinary tab shows: write down the headers the picture's server sent
+  Evidence:  The pages' addresses, the Reader beside each page, and the browser's report if one is offered after a restart
+  Status:    open
+````
+
+````
+PT-S11-25k-2  Honest long threads, menus and quote chains are read whole, and the cut that is meant for the shapes built to hold the browser leaves honest pages alone
+  Added:     2026-11-09, S11-25k, branch wip/int-S11-25k
+  Check:     That real pages with long chains of quotes and long nested lists (a forum thread, a mailing-list archive, a documentation menu) come back from a page read with truncated false unless they are long enough to fill the answer, so the work bound (provisional: 800,000) is not set below what honest pages need
+  Why here:  The tests prove the bound against generated pages of the shapes the review measured. Only real pages show how much quoting an honest page of the web spends, and so whether the number is too low for any of them
+  Setup:     A build of this branch, the agent allowed Read web pages, and ten public pages the tester picks: three long forum or mailing-list threads with replies that quote earlier replies, three documentation pages with a deep menu, two long outline-style lists, two Wikipedia-sized articles with nested lists
+  Steps:     1. Ask the agent to read each page and say whether the answer was cut. 2. Note each page's size in the address bar's page info, or by saving it. 3. For a page whose answer was cut, ask for the same page again and read how far its text reaches
+  Expected:  A page is cut only because its text is longer than the answer carries, and the cut text reaches well into the page. No page of the ten is cut near its start
+  Failure:   A page whose answer ends early and says it was cut though its text is short: write down its address and size, since that page is what the bound has to be raised for
+  Evidence:  The ten addresses with whether each answer was cut and how far its text reached
+  Status:    open
+````

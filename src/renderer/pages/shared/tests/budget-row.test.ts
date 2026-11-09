@@ -12,7 +12,14 @@ describe('typedBudget', () => {
     expect(typedBudget(BOUNDS, '1,000,000,000')).toBe(1_000_000_000)
   })
 
-  it.each(['', '0', '1,000,000,001', '12.5', '-3', '1e6', '12k', 'lots', '9'.repeat(16)])('is no budget for %j, so it is never sent', (text) => {
+  it('reads the text the question reads, a dot that groups thousands included', () => {
+    expect(typedBudget(BOUNDS, '50.000')).toBe(50_000)
+    expect(typedBudget(BOUNDS, '1.000.000')).toBe(1_000_000)
+    expect(typedBudget(BOUNDS, '50 000')).toBe(50_000)
+    expect(typedBudget(BOUNDS, "50'000")).toBe(50_000)
+  })
+
+  it.each(['', '0', '1,000,000,001', '1.000.000.001', '12.5', '-3', '1e6', '5e4', '12k', 'lots', '9'.repeat(16)])('is no budget for %j, so it is never sent', (text) => {
     expect(typedBudget(BOUNDS, text)).toBeNull()
   })
 
