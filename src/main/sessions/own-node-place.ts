@@ -1,10 +1,11 @@
 // Where the node the person named listens, when that is this computer or a home network, so the gate can keep every page away from it. A node that
 // keeps what it fetched answers a page's request in a time that tells what else was opened, as a local node of Orivon's own does, so a request to it
 // from any tab, app or frame is cancelled before it connects. A node on the internet is an ordinary website to a page and is not listed here.
-// Pure: the Electron half is own-node-gate.ts.
+// A node the person runs may listen on every interface, unlike Orivon's own, which bind 127.0.0.1 alone: then every address of this computer
+// reaches the same listener, so for a node on this computer the whole class is refused on its port, not the spellings of one address.
+// Pure: the Electron half is own-node-gate.ts, which reads this computer's interfaces and hands them in.
 
-import { canonicalAddress } from '../../broker/policy/address.js'
-import { LOOPBACK_URL_PATTERNS, reachesLocalNode } from './local-node-ports.js'
+import { canonicalAddress, classifyAddress } from '../../broker/policy/address.js'
 
 export interface OwnNodePlace {
   /** The host as a URL spells it: an address literal (an IPv6 one in brackets) or `localhost`. */
@@ -12,7 +13,7 @@ export interface OwnNodePlace {
   readonly port: number
 }
 
-const SCHEMES = ['http', 'https', 'ws', 'wss'] as const
+const NETWORK_SCHEMES: ReadonlySet<string> = new Set(['http:', 'https:', 'ws:', 'wss:'])
 const DEFAULT_PORT: Readonly<Record<string, number>> = { 'http:': 80, 'ws:': 80, 'https:': 443, 'wss:': 443 }
 
 let current: OwnNodePlace | undefined
@@ -31,8 +32,6 @@ export function onOwnNodePlaceChanged (listener: () => void): void {
   listeners.add(listener)
 }
 
-const isLoopback = (place: OwnNodePlace): boolean => reachesLocalNode(`http://${place.host}:${String(place.port)}/`, new Set([place.port]))
-
 /** An address as one spelling: an IPv4-mapped IPv6 literal is the IPv4 address it maps. */
 function spelled (host: string): string {
   const bare = host.replace(/^\[|\]$/g, '').toLowerCase()
@@ -40,23 +39,51 @@ function spelled (host: string): string {
   return canonical === null ? bare : canonical.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, '')
 }
 
-/** The match patterns a request to the node must be looked at under: every loopback spelling for a node on this computer, the host and its IPv4-mapped spelling otherwise. */
-export function ownNodePatterns (place: OwnNodePlace): readonly string[] {
-  if (isLoopback(place)) return LOOPBACK_URL_PATTERNS
-  const hosts = new Set([place.host])
-  if (/^\d+\.\d+\.\d+\.\d+$/.test(place.host)) hosts.add(new URL(`http://[::ffff:${place.host}]`).hostname)
-  return SCHEMES.flatMap((scheme) => [...hosts].map((host) => `${scheme}://${host}/*`))
+/** The address of every interface of this computer, from `os.networkInterfaces()`, with no zone: a URL cannot carry one. */
+export function interfaceAddresses (interfaces: Readonly<Record<string, ReadonlyArray<{ readonly address: string }> | undefined>>): readonly string[] {
+  return Object.values(interfaces).flatMap((each) => (each ?? []).map(({ address }) => address.replace(/%.*$/, '')))
 }
 
-/** True for a URL that names the node, on any spelling of its address, under any scheme a page can use. */
-export function reachesOwnNode (url: string, place: OwnNodePlace): boolean {
-  let parsed: URL
+const LOCALHOST_NAME = /(?:^|\.)localhost\.*$/i
+
+/** True for `localhost` and the names under it, with or without a trailing dot, and for loopback and the unspecified address on any spelling (all of 127.0.0.0/8, `::1`, `::`, the IPv4-mapped forms). */
+function namesLoopbackClass (host: string): boolean {
+  if (LOCALHOST_NAME.test(host)) return true
+  const kind = classifyAddress(host)
+  return kind === 'loopback' || kind === 'unspecified'
+}
+
+function parse (url: string): URL | undefined {
   try {
-    parsed = new URL(url)
+    return new URL(url)
   } catch {
-    return false
+    return undefined
   }
-  const port = parsed.port === '' ? DEFAULT_PORT[parsed.protocol] : Number(parsed.port)
-  if (port !== place.port) return false
-  return isLoopback(place) ? reachesLocalNode(url, new Set([place.port])) : spelled(parsed.hostname) === spelled(place.host)
+}
+
+/** The port a request asks for under a scheme a page can reach a node by: the one the address names, or the scheme's own. */
+function networkPort (parsed: URL): number | undefined {
+  if (!NETWORK_SCHEMES.has(parsed.protocol)) return undefined
+  return parsed.port === '' ? DEFAULT_PORT[parsed.protocol] : Number(parsed.port)
+}
+
+/** True for a request to the node's port under a network scheme, on any host: the test that runs before the host is looked at or the interfaces are read. */
+export function requestsNodePort (url: string, place: OwnNodePlace): boolean {
+  const parsed = parse(url)
+  return parsed !== undefined && networkPort(parsed) === place.port
+}
+
+/**
+ * True for a request that names the node. The node's own address, on any spelling, always does. When the node is on this computer (named by a loopback
+ * address, or by one of `here`'s) it listens, for all this can tell, on every interface, so every address of the loopback class and of `here` does too.
+ * `here` is this computer's interface addresses, or undefined when they could not be read: then a node named by a network address is taken to be on this
+ * computer, since refusing one port of a few extra addresses costs less than a page timing the node.
+ */
+export function reachesOwnNode (url: string, place: OwnNodePlace, here: readonly string[] | undefined): boolean {
+  const parsed = parse(url)
+  if (parsed === undefined || networkPort(parsed) !== place.port) return false
+  if (spelled(parsed.hostname) === spelled(place.host)) return true
+  const known = here === undefined ? undefined : new Set(here.map(spelled))
+  if (!namesLoopbackClass(place.host) && known !== undefined && !known.has(spelled(place.host))) return false
+  return namesLoopbackClass(parsed.hostname) || known?.has(spelled(parsed.hostname)) === true
 }

@@ -39,8 +39,20 @@ publishes is the person's choice alone.
   token before the address was known, so a name that connects inside reaches that listener once with the token and the upload's bytes, and what is
   closed is that nothing it answers is read or believed. The token goes to a name only over TLS, to a certificate valid for that name, which a service
   on this computer that is not the node's cannot present.
-- **A page cannot reach it.** `../../sessions/own-node-place.ts` and `own-node-gate.ts` cancel a page's request to a node on this computer or a home
-  network before it connects.
+- **A page cannot reach it, at any address of this computer.** `../../sessions/own-node-place.ts` and `own-node-gate.ts` cancel a page's request to a node on this
+  computer or a home network before it connects. Orivon's own nodes bind 127.0.0.1 alone, but a node the person runs may listen on every interface: Bee's
+  `api-addr` defaults to `:1633` (every interface) up to 2.1.0 and to `127.0.0.1:1633` from 2.2.0, and a configuration that sets `:1633`, or a container that
+  publishes the port, listens everywhere. One listener then answers at every address of this computer, so for a node on this computer (named by a loopback
+  address, or by an address one of its interfaces holds) the gate refuses the node's port at every host of the class: 127.0.0.0/8, `::1`,
+  `::ffff:127.0.0.0/104`, `0.0.0.0`, `::`, `localhost` and any name under `.localhost` (with or without a trailing dot), and every address of this computer's
+  interfaces, plain or IPv4-mapped. Match patterns cannot say 127.0.0.0/8, so the gate takes every URL, the web-request owner's predicate keeps only the
+  node's port under `http`, `https`, `ws` and `wss`, and the host is decided with `canonicalAddress` and `classifyAddress`. The interfaces are read again at each
+  decision (`os.networkInterfaces()`, only for a request to the node's port, so every other request costs a port comparison), not once at start, because an
+  address this computer gains or loses changes what the node's address names. When the system will not list them the node is taken to be on this computer
+  and the log says so once. A node on another machine of the network is refused at its own address alone, so a page still reaches a service of this
+  computer on the same port. Not covered: a name that leads to this computer (its host name, a `.local` name, one a hosts file or a rebinding answer points
+  at it), which a URL filter cannot see (`docs/architecture/security-model.md` T12), and a node named by an address this computer no longer holds, which is
+  taken for a node on another machine.
 
 **Tied to Electron?** No: roads and the lookup are handed in by `../install-publisher.ts`, the only file that imports `electron`.
 

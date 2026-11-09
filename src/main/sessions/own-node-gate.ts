@@ -1,26 +1,42 @@
 // Keeps every page away from the node the person named when it is on this computer or a home network (`own-node-place.ts` says why and how it is
 // recognised). Registered through the web-request owner on every session, as the gate for the ports Orivon's own nodes hold is, and taken back out
-// and registered again when the person names another node or forgets it.
+// and registered again when the person names another node or forgets it. Match patterns cannot say 127.0.0.0/8, so it takes every URL, lets the
+// owner's predicate drop all but the node's port, and decides the host from this computer's interfaces, read afresh at each decision.
 
+import { networkInterfaces } from 'node:os'
 import { app, session } from 'electron'
 import type { Session } from 'electron'
 import { forEachAppSession } from '../../loader/electron/serve.js'
 import type { Subsystem } from '../registry.js'
-import { onOwnNodePlaceChanged, ownNodePatterns, ownNodePlace, reachesOwnNode } from './own-node-place.js'
+import { interfaceAddresses, onOwnNodePlaceChanged, ownNodePlace, reachesOwnNode, requestsNodePort } from './own-node-place.js'
 import { webRequestOwnerFor } from './web-request-owner.js'
 import type { WebRequestHandlerHandle } from './web-request-owner.js'
 
 const installed = new WeakSet<Session>()
 const sessions = new Set<WeakRef<Session>>()
 const handles = new WeakMap<Session, WebRequestHandlerHandle>()
+let unreadSaid = false
+
+/** This computer's interface addresses now, or undefined when the system will not list them (said once: the gate then judges on the side of doubt). */
+function addressesHere (): readonly string[] | undefined {
+  try {
+    return interfaceAddresses(networkInterfaces())
+  } catch (error) {
+    if (!unreadSaid) {
+      unreadSaid = true
+      console.error('[own-node-gate] this computer\'s addresses could not be listed; a node named by a network address is taken to be on this computer', error)
+    }
+    return undefined
+  }
+}
 
 function apply (target: Session): void {
   handles.get(target)?.remove()
   handles.delete(target)
   const place = ownNodePlace()
   if (place === undefined) return
-  handles.set(target, webRequestOwnerFor(target).onBeforeRequest(0, { urls: [...ownNodePatterns(place)] }, () => true, async (details, current) =>
-    reachesOwnNode(details.url, place) ? { ...current, cancel: true } : current))
+  handles.set(target, webRequestOwnerFor(target).onBeforeRequest(0, { urls: ['<all_urls>'] }, (url) => requestsNodePort(url, place), async (details, current) =>
+    reachesOwnNode(details.url, place, addressesHere()) ? { ...current, cancel: true } : current))
 }
 
 /** Covers `target` with the gate, once, and for as long as it lives. */
