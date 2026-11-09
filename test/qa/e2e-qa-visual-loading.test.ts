@@ -50,9 +50,17 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
   checkState(check, await captureState(app, name, spec))
 }
 
-/** Shows the page from its top edge and leaves the pointer in the empty margin, so no row wears the hover look. */
-async function showTable (settings: Page): Promise<void> {
-  await settings.evaluate(() => { document.querySelector('.content')?.scrollTo(0, 0) })
+/** The room left under the table's foot when the page is shown from its foot, in px: enough to see that no line stands under the table, or to read the one that does. */
+const ROOM_UNDER_TABLE = 24
+
+/** Shows the page from its top edge, or scrolled just far enough that the foot of the table (and the line under it, when there is one) stands `ROOM_UNDER_TABLE` above the window's foot, and leaves the pointer in the empty margin, so no row wears the hover look. */
+async function showTable (settings: Page, from: 'top' | 'foot' = 'top'): Promise<void> {
+  await settings.evaluate(({ edge, room }) => {
+    const column = document.querySelector('.content')
+    const table = document.querySelector('.load-order')
+    column?.scrollTo(0, 0)
+    if (edge === 'foot' && column !== null && table !== null) column.scrollBy(0, Math.max(0, Math.ceil(table.getBoundingClientRect().bottom - (window.innerHeight - room))))
+  }, { edge: from, room: ROOM_UNDER_TABLE })
   await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
   await settings.mouse.move(1270, 20)
 }
@@ -65,13 +73,14 @@ for (const scheme of SCHEMES) {
         const settings = await openIntegrations(app, chrome, '/loading')
         await settings.waitForSelector(ROWS)
         await prepareWindow(app)
-        await showTable(settings)
+        await showTable(settings, 'foot')
         check('seven rows are drawn', await settings.locator(ROWS).count() === 7)
         await state(check, app, `integrations-loading-${scheme}`, {
-          expected: 'orivon://settings/integrations/loading is open: the Settings sidebar with its one line "Integrations" highlighted and a small orange dot at its right end, no line nested under it, and in the content a small link "Integrations" with a chevron pointing left before it over the heading "Loading" with a muted paragraph that starts "Load sites from, in this order." Under it "In this order" on the left and the muted hint "Drag", a dotted-grip character and "or press Alt+Up / Alt+Down" on the right, then one framed list of seven source rows and two more rows among them, all of the same height; the seven sources each start with a small grip of dots. 1 "Site Owner Default" (no badge) with a grey note and the control On | Off with On chosen. 2 an "IPFS" badge, "Orivon\'s IPFS node", a grey note starting "Verified. Runs on this computer", and On | Ask | Off with On chosen. 3 "Swarm", "Orivon\'s Swarm node", On chosen. 4 "EthFS", "Files on Ethereum", a grey note starting "Verified. Read through the Ethereum node you use", On chosen. 5 "IPFS", "Public gateways", Ask chosen. Under them, before the two servers, two quieter rows, each starting with the same small grip of dots as the sources above and with no On | Off control: an "Arweave" badge, the grey words "No source yet" and a small button "Find one" at the right edge; then the same for a "Torrent" badge. Then 6 "HTTPS", "The site\'s server", On chosen. 7 "HTTP", "The site\'s server", a red "Unprotected" badge before its note, and the row dimmed with Off chosen. The sources, notes and controls line up in columns, long notes end in an ellipsis and nothing wraps or overlaps. Between each source\'s note and its control sits one small grey "Web?" mark (a small round grey dot before the word, no chip and no "!"), the same on all seven sources and on neither "No source yet" row; it ends before the control and never covers the note. No red wash, no warning line and no "Restore the recommended order" link are shown.',
+          expected: 'orivon://settings/integrations/loading is open: the Settings sidebar with its one line "Integrations" highlighted and a small orange dot at its right end, no line nested under it, and in the content a small link "Integrations" with a chevron pointing left before it over the heading "Loading" with a muted paragraph that starts "Load sites from, in this order." Under it "In this order" on the left and the muted hint "Drag", a dotted-grip character and "or press Alt+Up / Alt+Down" on the right, then one framed list of seven source rows and two more rows among them, all of the same height; the seven sources each start with a small grip of dots. 1 "Site Owner Default" (no badge) with a grey note and the control On | Off with On chosen. 2 an "IPFS" badge, "Orivon\'s IPFS node", a grey note starting "Verified. Runs on this computer", and On | Ask | Off with On chosen. 3 "Swarm", "Orivon\'s Swarm node", On chosen. 4 "EthFS", "Files on Ethereum", a grey note starting "Verified. Read through the Ethereum node you use", On chosen. 5 "IPFS", "Public gateways", Ask chosen. Under them, before the two servers, two quieter rows, each starting with the same small grip of dots as the sources above and with no On | Off control: an "Arweave" badge, the grey words "No source yet" and a small button "Find one" at the right edge; then the same for a "Torrent" badge. Then 6 "HTTPS", "The site\'s server", On chosen. 7 "HTTP", "The site\'s server", a red "Unprotected" badge before its note, and the row dimmed with Off chosen. The sources, notes and controls line up in columns, long notes end in an ellipsis and nothing wraps or overlaps. Between each source\'s note and its control sits one small grey "Web?" mark (a small round grey dot before the word, no chip and no "!"), the same on all seven sources and on neither "No source yet" row; it ends before the control and never covers the note. No red wash, no warning line and no "Restore the recommended order" link are shown: the page is scrolled a little, so the foot of the table stands above the window foot with empty space under it, where a warning line or that link would be.',
           action: 'Opened orivon://settings/integrations/loading on a fresh profile.'
         })
 
+        await showTable(settings)
         const grip = await settings.locator(`${ROWS}[data-id="https"] .drag-grip`).boundingBox()
         const above = await settings.locator(`${ROWS}[data-id="swarm-node"]`).boundingBox()
         if (grip === null || above === null) throw new Error('the table is not drawn')
@@ -92,9 +101,10 @@ for (const scheme of SCHEMES) {
         await settings.locator(`${ROWS}[data-id="http"] .segmented button`, { hasText: /^On$/ }).click()
         await settings.locator(`${ROWS}[data-id="http"] .segmented button.armed`).click()
         check('the HTTP row is on and marked', await waitFor(async () => await settings.locator(`${ROWS}[data-id="http"].unprotected`).count() === 1 && await settings.locator('.load-order .lo-warning').isVisible()))
-        await showTable(settings)
+        await showTable(settings, 'foot')
+        check('the red line is inside the window', await settings.locator('.load-order .lo-warning').evaluate((line) => line.getBoundingClientRect().bottom <= window.innerHeight))
         await state(check, app, `integrations-loading-http-on-${scheme}`, {
-          expected: 'The same list with the "HTTP" row switched on: the row has a light red wash, is no longer dimmed, its "Unprotected" badge is red and On is chosen in a red tint. Under the list a red line reads "HTTP sites load under their name in a secure tab, yet anyone on the network can change them. Such a page is marked Unprotected." The other five rows and the two "No source yet" rows between the gateways and HTTPS are as before, every source (the HTTP row too, on its red wash) wearing its grey "Web?" mark before its control, nothing overlaps, no "Press again" is left on any button, and no "Restore the recommended order" link is shown, since the rows are in their recommended sequence.',
+          expected: 'The same list with the "HTTP" row switched on: the row has a light red wash, is no longer dimmed, its "Unprotected" badge is red and On is chosen in a red tint. The page is scrolled to the foot of the table, so the page heading "Integrations" with its sentence and its button is above the window and the red line under the list stands whole above the window foot: it reads "HTTP sites load under their name in a secure tab, yet anyone on the network can change them. Such a page is marked Unprotected." The other five rows and the two "No source yet" rows between the gateways and HTTPS are as before, every source (the HTTP row too, on its red wash) wearing its grey "Web?" mark before its control, nothing overlaps, no "Press again" is left on any button, and no "Restore the recommended order" link is shown, since the rows are in their recommended sequence.',
           action: 'Pressed On on the HTTP row, then pressed it again when it asked.'
         })
       })
@@ -125,9 +135,9 @@ for (const scheme of SCHEMES) {
         })
         await page.mouse.up()
         check('the Arweave row sits between EthFS and the gateways', await waitFor(async () => (await page.locator('.load-order .lo-list > li').evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['id'] ?? ''))).join() === 'owner,ipfs-node,swarm-node,ethfs,builtin:no-source-arw,ipfs-gateways,builtin:no-source-magnet,https,http'))
-        await showTable(page)
+        await showTable(page, 'foot')
         await state(check, app, `integrations-loading-gap-moved-${scheme}`, {
-          expected: 'The list after the drop, nine rows of the same height in one frame. In order: the Site Owner Default, "IPFS" "Orivon\'s IPFS node", "Swarm" "Orivon\'s Swarm node", "EthFS" "Files on Ethereum", then the quieter "Arweave" row with a grip of dots, the grey words "No source yet" and a small "Find one" button at the right edge, then "IPFS" "Public gateways", then the "Torrent" "No source yet" row with its grip and "Find one" button, then "HTTPS", and last the dimmed red-badged "HTTP" row. The Arweave row has no On | Off control and no mark; each source wears its grey "Web?" mark before its control. Nothing is lifted, no drop line is drawn, no row is hovered, and "Restore the recommended order" is not shown since the seven sources are in their recommended sequence.',
+          expected: 'The list after the drop, nine rows of the same height in one frame. In order: the Site Owner Default, "IPFS" "Orivon\'s IPFS node", "Swarm" "Orivon\'s Swarm node", "EthFS" "Files on Ethereum", then the quieter "Arweave" row with a grip of dots, the grey words "No source yet" and a small "Find one" button at the right edge, then "IPFS" "Public gateways", then the "Torrent" "No source yet" row with its grip and "Find one" button, then "HTTPS", and last the dimmed red-badged "HTTP" row. The Arweave row has no On | Off control and no mark; each source wears its grey "Web?" mark before its control. Nothing is lifted, no drop line is drawn, no row is hovered, and "Restore the recommended order" is not shown since the seven sources are in their recommended sequence: the page is scrolled a little, so the foot of the table stands above the window foot with empty space under it, where that link would be.',
           action: 'Released the Arweave row above the Public gateways.'
         })
       })
@@ -401,7 +411,7 @@ for (const scheme of SCHEMES) {
         check('the question is gone', await waitFor(async () => await questionGone(running), 20_000))
         check('the holding page stays', (await waitForTab(chrome, { title: HOLDING_TITLE }, 20_000)).ok)
         await state(check, running, `unchecked-source-holding-page-${scheme}`, {
-          expected: 'A tab at https://reask.eth/ shows the heading "Orivon is asking before this site loads from its server", under it the paragraph that the name\'s next source is its server, which Orivon cannot check, that the site holds permissions it was given while its files were checked so Orivon asks first, and to answer the question above, or Try again to be asked again, and that another source can be chosen under Load from in the site panel, then the address https://reask.eth, the detail line that a source Orivon cannot check is held back until the person answers, and a Try again button. No question panel is open, the address bar names reask.eth, and nothing overlaps or is cut.',
+          expected: 'A tab whose address bar reads ipfs://reask.eth/ shows the heading "Orivon is asking before this site loads from its server", under it the paragraph that the name\'s next source is its server, which Orivon cannot check, that the site holds permissions it was given while its files were checked so Orivon asks first, and to answer the question above, or Try again to be asked again, and that another source can be chosen under Load from in the site panel, then the address ipfs://reask.eth in a monospace face, the detail line that a source Orivon cannot check is held back until the person answers, and a Try again button. No question panel is open, and nothing overlaps or is cut.',
           action: 'Pressed Not now on the question, so only the holding page is left.'
         })
       })
