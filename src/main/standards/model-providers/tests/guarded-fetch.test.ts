@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { guardedFetch } from '../guarded-fetch.js'
 import type { Fetch } from '../guarded-fetch.js'
+import { HostedRefused } from '../../../route/hosted-road.js'
 
 const seen = (): { base: Fetch, calls: Array<{ url: string, init: RequestInit | undefined }> } => {
   const calls: Array<{ url: string, init: RequestInit | undefined }> = []
@@ -51,5 +52,21 @@ describe('the fetch a model request leaves by', () => {
   it('refuses a request made as a Request object', async () => {
     const guard = guardedFetch(seen().base, 'https://api.example.test/v1')
     await expect(guard.fetch(new Request('https://api.example.test/v1/models'))).rejects.toThrow('an address and options')
+  })
+
+  it('marks the evidence of a request the road refused for where its server is, and throws what the road threw', async () => {
+    for (const reason of ['inside', 'connected-inside', 'unobserved', 'proxy'] as const) {
+      const refusal = new HostedRefused(reason)
+      const guard = guardedFetch(async () => await Promise.reject(refusal), 'https://api.example.test/v1')
+      await expect(guard.fetch('https://api.example.test/v1/models'), reason).rejects.toBe(refusal)
+      expect(guard.evidence(), reason).toEqual({ network: refusal.message, local: true })
+    }
+  })
+
+  it('does not call a name that could not be looked up a server that is local', async () => {
+    const refusal = new HostedRefused('unresolved')
+    const guard = guardedFetch(async () => await Promise.reject(refusal), 'https://api.example.test/v1')
+    await expect(guard.fetch('https://api.example.test/v1/models')).rejects.toBe(refusal)
+    expect(guard.evidence()).toEqual({ network: refusal.message })
   })
 })
