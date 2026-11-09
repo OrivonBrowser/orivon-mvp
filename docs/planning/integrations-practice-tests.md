@@ -7574,44 +7574,70 @@ PT-S11-22-4  The bug report counts how name changes ended and holds no name, add
   Evidence:  The preview's nameChanges block and the search's output, on each system
   Status:    open
 ````
-### S11-25a A frame cannot reuse an open request id, a page can simulate a call with a value past 18.4 ether, and the keys' types are refused the person's AI model
+### S11-25b A hosted model service and the pinning service are reached only at a public address, on every system
 
 ````
-PT-S11-25a-1  Two streams read at the same time, in one page and in two tabs, each get their own items, on every system
-  Added:     2026-11-09, S11-25a, branch wip/int-S11-25a
-  Check:     That a page which opens two streams of one granted function at once reads each stream's own items in order, and that a second tab of the same site does the same with the same function, with nothing of one in the other
-  Why here:  The unit tests drive the broker with doubles and the preload with a mocked transport. Only the real shell shows the request ids the page's own preload sends, now that a second request under an open id is refused, keep two live streams, and two frames, apart on each system
-  Setup:     A test build of this branch on Windows, macOS and Linux; the scripted language model of the step 11 test sites (or any integration that provides a code whose function streams) installed, and a Web3site that holds the code; two tabs of that site
-  Steps:     1. In tab 1 call the streaming function twice without awaiting the first, and read both loops to their end together. 2. In tab 2 start the same two calls while tab 1's are running. 3. Cancel one loop in tab 1 half way and read the other to its end
-  Expected:  Each loop reads only the items its own call asked for, in the order sent, then its final value, in both tabs; cancelling one loop ends only that one, and the other reads on to its end. No call fails invalid
-  Failure:   Items of one loop in another, a loop that never ends, a cancel that ends both, or an invalid answer to a call the page made once
-  Evidence:  The items each of the four loops read, and the cancelled loop's end, on each system
+PT-S11-25b-1  A real hosted model connection and a real pinning service connect and answer through the hosted road, on every system
+  Added:     2026-11-09, S11-25b, branch wip/int-S11-25b
+  Check:     That a key for a real hosted model service (OpenAI or Anthropic) and a token for a real pinning service are accepted, kept and used as before, with the name looked up and the address of each answer judged
+  Why here:  The end-to-end tests map a hosted name to a fixture on loopback and tell the check it is a website of the run. Only a real service behind a real name shows that the resolver the request uses answers with a public address, that the browser reports the address of the answer, and that a call and a pin are not refused by mistake
+  Setup:     A test build of this branch on Windows, macOS and Linux, on a home connection with no proxy and no tunnel; a working key for one hosted model service; a working token for one pinning service
+  Steps:     1. In Integrations, Models, add the key and read the row. 2. Ask the model through a site that uses LLM_0_1 and read the answer. 3. In Settings, Pinning service, connect the service and publish a small folder. 4. Open orivon://report and read the preview under hostedRoads
+  Expected:  Steps 1 to 3: the row says Connected, the answer comes, and the service is kept and the folder pinned. Step 4: hostedRoads holds no refusal for models or pinning (each road is an empty object)
+  Failure:   A connection refused in words that say the road leads to this computer or a local network, or one whose answer is never used: the check misjudged a real name or the browser did not report the address of a real answer. A count under hostedRoads for a run that refused nothing
+  Evidence:  The row after step 1, the answer of step 2, the pinned folder of step 3 and the preview of step 4, on each system
   Status:    open
 ````
 
 ````
-PT-S11-25a-2  A simulated call with a value of 20 ether is answered, not refused, by the real light client
-  Added:     2026-11-09, S11-25a, branch wip/int-S11-25a
-  Check:     That a call simulated through ETH_NET_0_1 with a value above 18.4 ether reaches the light client and is answered, and that a value of more than 64 hexadecimal digits is refused before the client is asked
-  Why here:  The unit tests ask a double for the client. Only the real client and a real chain show that a value past 64 bits is carried to the execution server whole, and what the node answers for it
-  Setup:     A test build of this branch on any system, the Ethereum light client synced on the main network; a page that holds the read group of ETH_NET_0_1
-  Steps:     1. Call call({ to: <an address with no code>, value: '0x1158e460913d00000' }) (20 ether). 2. Call it with value '0x' followed by 64 'f'. 3. Call it with value '0x' followed by 65 'f'
-  Expected:  Steps 1 and 2: an answer (empty data for an address with no code), or a revert from the node, and never a refusal of the value. Step 3: refused invalid, and the light client's log shows no request for it
-  Failure:   Step 1 or 2 refused, as a value past 64 bits was before. Step 3 answered
-  Evidence:  The three answers, and the light client's log lines for them, on one system
+PT-S11-25b-2  A hosted name that the system leads to a local address is refused, and a listener there is sent nothing, on every system
+  Added:     2026-11-09, S11-25b, branch wip/int-S11-25b
+  Check:     That a hosted name written into the hosts file as 127.0.0.1 or a home network address is refused by the Models page and by the pinning setup before anything is sent, and that a listener on that address sees no request and so no key or token
+  Why here:  The end-to-end tests stand in for the lookup with a resolver rule of the browser. Only the system resolver of each system, with its own hosts file and its own handling of a name that leads inside, shows that the lookup the road uses sees the entry, and that a real listener on the machine stays untouched
+  Setup:     A test build of this branch on Windows, macOS and Linux; the hosts file edited so that the hosted name of the model service in use and the name of the pinning service in use lead to 127.0.0.1; a listener on port 443 on this computer that logs every connection it accepts (a plain nc -l sees the start of a handshake, which is enough)
+  Steps:     1. In Models, add a key for the hosted service and read the sheet. 2. In Settings, Pinning service, connect the service and read the problem. 3. Read the listener. 4. Open orivon://report and read hostedRoads. 5. Remove the hosts entries and repeat step 1
+  Expected:  Steps 1 and 2: Orivon could not check it, in words that say the road to the provider or the service leads to this computer or a local network, with no address in them and nothing kept. Step 3: the listener accepted no connection. Step 4: models and pinning each count inside, and no other reason. Step 5: the connection is made
+  Failure:   The listener accepted a connection: the name was not judged before the request. A refusal that names the address or the name. A count for a reason that did not happen
+  Evidence:  The sheet and the problem line, the listener output, the preview and the connection of step 5, on each system
   Status:    open
 ````
 
 ````
-PT-S11-25a-3  A Crypto that declares the person's AI model is refused when the person adds it, on every system
-  Added:     2026-11-09, S11-25a, branch wip/int-S11-25a
-  Check:     That a site which offers a Crypto, an Address list or an Account that declares LLM_0_1 among its uses is refused in the question to add it, with words that name the model, and that nothing of it is installed
-  Why here:  The unit tests read Orivon's own definition of the code and call the check directly. Only a real site offering a real declaration shows the refusal reaching the person in the window, in words they can read, and that nothing is left installed or granted
-  Setup:     A test build of this branch on Windows, macOS and Linux; a test site that offers a Crypto whose uses name LLM_0_1 (copy the on-the-fly Crypto test site and add the use)
-  Steps:     1. Open the site and press Add to browser on the Crypto. 2. Read the words. 3. Open Settings, Integrations
-  Expected:  Step 1 and 2: Add is refused, with a sentence that a crypto cannot use LLM_0_1, which can send what it sees out through your AI model. Step 3: no row for the Crypto, and no grant of the code for the site
-  Failure:   The Crypto is offered or installed, or the words name something else, or a row or a grant is left behind
-  Evidence:  The refusal in the window and the Integrations page, on each system
+PT-S11-25b-3  A proxy of the company on the local network is told apart from a public one, on the systems that have one
+  Added:     2026-11-09, S11-25b, branch wip/int-S11-25b
+  Check:     That a hosted service reached through a system proxy on a public host works, and one reached through a proxy on this computer or the local network is refused before it is sent, in the words of the other refusals
+  Why here:  The tests use a fixture proxy on loopback. A real company proxy, its automatic configuration script and the way each system hands the proxy to the browser decide which road a request takes, and whether the refusal of a proxy on the local network is something people with a company proxy meet at once
+  Setup:     A test build of this branch on Windows, macOS and Linux; a system proxy on a public host (or a tunnel service the tester has), and a proxy on a machine of the local network set as the system proxy in turn
+  Steps:     1. Set the public proxy as the system proxy and add the model key and the pinning service. 2. Set the local proxy and add them again. 3. Read the report preview
+  Expected:  Step 1: both connect, and only an answer that connected to a local address is refused. Step 2: both are refused before anything is sent, in the words of the local-address kind. Step 3: hostedRoads counts proxy for each road that was refused
+  Failure:   A public proxy refused. A local proxy that received the key. If a company's own proxy on the local network is how the tester reaches the internet at all, Orivon does not work with it for hosted model services and pinning: report it with the proxy's kind, so the owner decides whether a setting to allow it is wanted
+  Evidence:  The sheet of each step and the preview of step 3, on each system, with the kind of proxy named
+  Status:    open
+````
+
+````
+PT-S11-25b-4  With the whole browser on a tunnel, the hosted model service and the pinning service connect through it and nothing is judged by address, on every system
+  Added:     2026-11-09, S11-25b, branch wip/int-S11-25b
+  Check:     That with the tunnel on for everything, a hosted model service and the pinning service connect through the tunnel as before, and the address of an answer is not judged since the far end resolves the name
+  Why here:  The unit tests give the road a tunnel as a fact. Only a real tunnel shows that the request goes through it or does not happen, that the name is not looked up on this computer, and that the report counts nothing for a request the road did not judge
+  Setup:     A test build of this branch on Windows, macOS and Linux; the built-in Nym tunnel (or a SOCKS5 tunnel the tester has) on for the whole browser; a working key for a hosted model service and a working token for a pinning service
+  Steps:     1. Turn on the tunnel for everything and wait for it to be ready. 2. Add the key and ask the model. 3. Connect the pinning service. 4. Open orivon://report and read hostedRoads
+  Expected:  Steps 2 and 3: the connection is made and the answer comes through the tunnel. Step 4: hostedRoads counts nothing for models or pinning
+  Failure:   A request that leaves outside the tunnel. A refusal of a request through the tunnel on the ground of an address. A count under hostedRoads for a request the tunnel carried
+  Evidence:  The answers, the tunnel's state at each step and the preview under hostedRoads, on each system
+  Status:    open
+````
+
+````
+PT-S11-25b-5  The bug report counts the refusals of the hosted roads and holds no name, address or key, on every system
+  Added:     2026-11-09, S11-25b, branch wip/int-S11-25b
+  Check:     That after PT-S11-25b-2 the preview and the saved file of orivon://report show the refusals of the hosted roads by road and reason, and hold neither the hosted names, the addresses nor the key and the token used
+  Why here:  The unit tests check the fixed shape of the block. Only a saved report from a session that was refused for real shows that the counts agree with what the person did, and that nothing a request carried is in the file
+  Setup:     The session of PT-S11-25b-2, still open, after its steps 1 and 2
+  Steps:     1. Open orivon://report in the same window, type a description and read the preview under hostedRoads. 2. Save the report and search the file for the hosted names, 127.0.0.1, the key and the token
+  Expected:  Step 1: models and pinning each hold inside with the number of requests the steps made, and an empty object for sign-in. Step 2: none of them is in the file
+  Failure:   A count that does not match what was done. A name, an address or a secret in the file: the report carries what a request carried, which it must not
+  Evidence:  The preview's hostedRoads block and the search's output, on each system
   Status:    open
 ````
 ### S11-12b The built-in agent's tools are the functions of the codes the person allowed it: a real model reads them, declares a plan before it writes, and the person's answer decides
@@ -7782,112 +7808,6 @@ PT-S11-15-5  The bug report counts a real session's builds and templates, and a 
   Status:    open
 ````
 
-### S11-23 The bug report states the AI agent in counts and kinds, adds its last task only when the person ticks the box, and the panel keeps a record of what each task did
-
-````
-PT-S11-23-1  After a real session with a real model, the Record view tells what the agent did in the order it did it, and a report sent from it holds counts and no words
-  Added:     2026-11-09, S11-23, branch wip/int-S11-23
-  Check:     That after a real model has worked on a task with several steps (a read, a plan the person answers, a call that is refused or fails) the Record view of the panel lists each request to the model, each call as a code, a function and how it ended, and the plan with the answer, and that the preview of orivon://report states the same task in counts and kinds with no word of it
-  Why here:  The end-to-end spec drives scripted steps with fixed words. Only a real model, whose steps and wording vary, shows that the record agrees with what the cards showed and that no sentence the model wrote reaches the record or the report
-  Setup:     A package of this branch on one system, a fresh profile, AI agents turned on, a real model connected through any kind of connection, the agent allowed the web, IPFS and names codes
-  Steps:     1. Ask the agent to read a page you name, look up a .eth name and keep a note on IPFS. 2. Answer Not now to the plan or Go ahead and Reject on one call. 3. Press Record in the panel and read the list against the task's card. 4. Open orivon://report in the same window, type a few words and read the AI agent block of the preview. 5. Search the preview for the page's address, the name you looked up, the note's words and a sentence the model wrote
-  Expected:  Step 3: one task, a step for each request to the model with its tokens, each call as the code, the function and done or failed, the plan with the calls it listed and the answer you gave, in the order of the card. Step 4: the kind of agent (built in), the model calls by kind of connection and model with the calls that ended and the calls that asked for a tool, the tokens, the tasks, the calls by code and the plans by outcome. Step 5: none of them is in the preview
-  Failure:   A step the card showed and the record did not, or the other way round. A model name that is the name of a connection or an address. Any address, name, note word or sentence in the preview
-  Evidence:  The Record view and the card side by side, and the preview's AI agent block with the search's output
-  Status:    open
-````
-
-````
-PT-S11-23-2  The last task joins a report only when the box is ticked, is shown in full first, and a long task is cut inside its bound
-  Added:     2026-11-09, S11-23, branch wip/int-S11-23
-  Check:     That the box for the agent's last task is off every time orivon://report opens, that ticking it shows the message, the answer and the steps in the preview before anything is sent, that the text is marked as yours and cut to its bound for a long task, and that sending with it ticked sends exactly what the preview showed
-  Why here:  The end-to-end spec never sends. Only a person reading the preview with a real task in front of them can say whether the text they are asked to include is the text they expected, and only a real send shows that the report that arrives is the one that was shown
-  Setup:     The session of PT-S11-23-1, then a second task with a message of about 7,000 characters (paste a long article), with the report server of your own test environment or a saved copy of the report
-  Steps:     1. Open orivon://report and read the box for the agent's last task, then close the page and open it again. 2. Tick it and read the text under it and the same text in the preview. 3. Type a description and send, or save, the report. 4. Open the sent report and compare its description with the preview. 5. Open orivon://report again
-  Expected:  Step 1: the box is off both times and no text of the task is shown. Step 2: the text begins and ends with a line that says you included it, every line of your message and the answer starts with "> ", the steps list tokens, codes, functions and outcomes, and a long message is cut so the whole text stays within 4 KiB. Step 4: the description is your words, a blank line and the same text. Step 5: the box is off again
-  Failure:   The box on when the page opens. Words of the task in a report that was not ticked. A report that differs from the preview. A text over 4 KiB. A line of the message that looks like the mark that ends the text
-  Evidence:  The two readings of the box, the shown text, the preview, and the sent or saved report
-  Status:    open
-````
-
-````
-PT-S11-23-3  With an agent you installed in use, the report says it holds nothing of the agent's conversation, and the ledger of model calls follows a shorter history setting
-  Added:     2026-11-09, S11-23, branch wip/int-S11-23
-  Check:     That with an installed AI agent in use the report names it as installed, offers no task to include and says the browser never reads its conversation, and that the record of model calls shrinks when the history setting is shortened
-  Why here:  The end-to-end spec runs the built-in agent. An installed agent is a third party's page with its own storage, so only a real one shows that nothing of its conversation is offered. The ledger's file on disk and the setting are read together over days only on a real profile
-  Setup:     An installed AI agent from a site you trust in use, and a profile that has made model calls on three different days (or a copy of its model-calls file whose dates you set back by hand)
-  Steps:     1. With the installed agent in use, open orivon://report and read the section for the agent. 2. Switch back to the built-in agent and open the report again. 3. In Settings set the history to 7 days, then open the file of model calls in the profile folder and read the dates of its entries. 4. Set it to Forever and make one more call
-  Expected:  Step 1: the agent is named as installed, no box for a task is offered, and a line says its conversation stays in its own session and is never read. Step 2: the box for the last task is offered, off. Step 3: no entry older than 7 days is left, and the report's model calls count only what is left. Step 4: the file keeps up to 30 days again, never more
-  Failure:   A box or a text for an installed agent's conversation. An entry older than the setting in the file after step 3. Entries older than 30 days after step 4
-  Evidence:  The report's agent section in both cases and the dates of the entries before and after
-  Status:    open
-````
-### S11-25b A hosted model service and the pinning service are reached only at a public address, on every system
-
-````
-PT-S11-25b-1  A real hosted model connection and a real pinning service connect and answer through the hosted road, on every system
-  Added:     2026-11-09, S11-25b, branch wip/int-S11-25b
-  Check:     That a key for a real hosted model service (OpenAI or Anthropic) and a token for a real pinning service are accepted, kept and used as before, with the name looked up and the address of each answer judged
-  Why here:  The end-to-end tests map a hosted name to a fixture on loopback and tell the check it is a website of the run. Only a real service behind a real name shows that the resolver the request uses answers with a public address, that the browser reports the address of the answer, and that a call and a pin are not refused by mistake
-  Setup:     A test build of this branch on Windows, macOS and Linux, on a home connection with no proxy and no tunnel; a working key for one hosted model service; a working token for one pinning service
-  Steps:     1. In Integrations, Models, add the key and read the row. 2. Ask the model through a site that uses LLM_0_1 and read the answer. 3. In Settings, Pinning service, connect the service and publish a small folder. 4. Open orivon://report and read the preview under hostedRoads
-  Expected:  Steps 1 to 3: the row says Connected, the answer comes, and the service is kept and the folder pinned. Step 4: hostedRoads holds no refusal for models or pinning (each road is an empty object)
-  Failure:   A connection refused in words that say the road leads to this computer or a local network, or one whose answer is never used: the check misjudged a real name or the browser did not report the address of a real answer. A count under hostedRoads for a run that refused nothing
-  Evidence:  The row after step 1, the answer of step 2, the pinned folder of step 3 and the preview of step 4, on each system
-  Status:    open
-````
-
-````
-PT-S11-25b-2  A hosted name that the system leads to a local address is refused, and a listener there is sent nothing, on every system
-  Added:     2026-11-09, S11-25b, branch wip/int-S11-25b
-  Check:     That a hosted name written into the hosts file as 127.0.0.1 or a home network address is refused by the Models page and by the pinning setup before anything is sent, and that a listener on that address sees no request and so no key or token
-  Why here:  The end-to-end tests stand in for the lookup with a resolver rule of the browser. Only the system resolver of each system, with its own hosts file and its own handling of a name that leads inside, shows that the lookup the road uses sees the entry, and that a real listener on the machine stays untouched
-  Setup:     A test build of this branch on Windows, macOS and Linux; the hosts file edited so that the hosted name of the model service in use and the name of the pinning service in use lead to 127.0.0.1; a listener on port 443 on this computer that logs every connection it accepts (a plain nc -l sees the start of a handshake, which is enough)
-  Steps:     1. In Models, add a key for the hosted service and read the sheet. 2. In Settings, Pinning service, connect the service and read the problem. 3. Read the listener. 4. Open orivon://report and read hostedRoads. 5. Remove the hosts entries and repeat step 1
-  Expected:  Steps 1 and 2: Orivon could not check it, in words that say the road to the provider or the service leads to this computer or a local network, with no address in them and nothing kept. Step 3: the listener accepted no connection. Step 4: models and pinning each count inside, and no other reason. Step 5: the connection is made
-  Failure:   The listener accepted a connection: the name was not judged before the request. A refusal that names the address or the name. A count for a reason that did not happen
-  Evidence:  The sheet and the problem line, the listener output, the preview and the connection of step 5, on each system
-  Status:    open
-````
-
-````
-PT-S11-25b-3  A proxy of the company on the local network is told apart from a public one, on the systems that have one
-  Added:     2026-11-09, S11-25b, branch wip/int-S11-25b
-  Check:     That a hosted service reached through a system proxy on a public host works, and one reached through a proxy on this computer or the local network is refused before it is sent, in the words of the other refusals
-  Why here:  The tests use a fixture proxy on loopback. A real company proxy, its automatic configuration script and the way each system hands the proxy to the browser decide which road a request takes, and whether the refusal of a proxy on the local network is something people with a company proxy meet at once
-  Setup:     A test build of this branch on Windows, macOS and Linux; a system proxy on a public host (or a tunnel service the tester has), and a proxy on a machine of the local network set as the system proxy in turn
-  Steps:     1. Set the public proxy as the system proxy and add the model key and the pinning service. 2. Set the local proxy and add them again. 3. Read the report preview
-  Expected:  Step 1: both connect, and only an answer that connected to a local address is refused. Step 2: both are refused before anything is sent, in the words of the local-address kind. Step 3: hostedRoads counts proxy for each road that was refused
-  Failure:   A public proxy refused. A local proxy that received the key. If a company's own proxy on the local network is how the tester reaches the internet at all, Orivon does not work with it for hosted model services and pinning: report it with the proxy's kind, so the owner decides whether a setting to allow it is wanted
-  Evidence:  The sheet of each step and the preview of step 3, on each system, with the kind of proxy named
-  Status:    open
-````
-
-````
-PT-S11-25b-4  With the whole browser on a tunnel, the hosted model service and the pinning service connect through it and nothing is judged by address, on every system
-  Added:     2026-11-09, S11-25b, branch wip/int-S11-25b
-  Check:     That with the tunnel on for everything, a hosted model service and the pinning service connect through the tunnel as before, and the address of an answer is not judged since the far end resolves the name
-  Why here:  The unit tests give the road a tunnel as a fact. Only a real tunnel shows that the request goes through it or does not happen, that the name is not looked up on this computer, and that the report counts nothing for a request the road did not judge
-  Setup:     A test build of this branch on Windows, macOS and Linux; the built-in Nym tunnel (or a SOCKS5 tunnel the tester has) on for the whole browser; a working key for a hosted model service and a working token for a pinning service
-  Steps:     1. Turn on the tunnel for everything and wait for it to be ready. 2. Add the key and ask the model. 3. Connect the pinning service. 4. Open orivon://report and read hostedRoads
-  Expected:  Steps 2 and 3: the connection is made and the answer comes through the tunnel. Step 4: hostedRoads counts nothing for models or pinning
-  Failure:   A request that leaves outside the tunnel. A refusal of a request through the tunnel on the ground of an address. A count under hostedRoads for a request the tunnel carried
-  Evidence:  The answers, the tunnel's state at each step and the preview under hostedRoads, on each system
-  Status:    open
-````
-
-````
-PT-S11-25b-5  The bug report counts the refusals of the hosted roads and holds no name, address or key, on every system
-  Added:     2026-11-09, S11-25b, branch wip/int-S11-25b
-  Check:     That after PT-S11-25b-2 the preview and the saved file of orivon://report show the refusals of the hosted roads by road and reason, and hold neither the hosted names, the addresses nor the key and the token used
-  Why here:  The unit tests check the fixed shape of the block. Only a saved report from a session that was refused for real shows that the counts agree with what the person did, and that nothing a request carried is in the file
-  Setup:     The session of PT-S11-25b-2, still open, after its steps 1 and 2
-  Steps:     1. Open orivon://report in the same window, type a description and read the preview under hostedRoads. 2. Save the report and search the file for the hosted names, 127.0.0.1, the key and the token
-  Expected:  Step 1: models and pinning each hold inside with the number of requests the steps made, and an empty object for sign-in. Step 2: none of them is in the file
-  Failure:   A count that does not match what was done. A name, an address or a secret in the file: the report carries what a request carried, which it must not
-  Evidence:  The preview's hostedRoads block and the search's output, on each system
-  Status:    open
-````
 ### S11-25d The plan card names the agent once and says in words how many of its steps ask each time, on every system
 
 ````
@@ -7900,6 +7820,61 @@ PT-S11-25d-1  Someone who has not seen the card says, from the card alone, which
   Expected:  Step 2: the person names the agent from the title, says there are two steps and that one of them will ask again, and does not stumble on the first sentence. Step 3: "both ask you each time" and "none asks you" are read the same way. Step 4: the same answers; the name is not read as part of the sentence
   Failure:   The person reads "Steps: 2, and 1 of them asks you each time" as two numbers or cannot say whether any step asks. The person takes the first sentence as a second title or as the agent's own words. A name that makes a sentence read as a different one (an agent named "it" or "Please")
   Evidence:  The card of each step as a screenshot in both themes, and what the person said, word for word
+  Status:    open
+````
+
+### S11-25e The agent's lookup of a name follows no offchain gateway, on a real resolver and a real light client
+
+````
+PT-S11-25e-1  A real agent's lookup of a name that a real resolver answers through a gateway ends in words the model understands, and the gateway of the name's owner is asked nothing
+  Added:     2026-11-09, S11-25e, branch wip/int-S11-25e
+  Check:     That the agent that comes with the browser, asked about a name whose records the Universal Resolver answers with an offchain lookup, gets a failed lookup and does not find another way to send the name out, and that a gateway whose log the tester can read sees no request
+  Why here:  The specs answer from a table of calls that holds a lookup the tests built. Only a real resolver, a real batch of gateways and a real model show whether the revert a deployed resolver sends is the lookup the browser recognises, and what a model does with a lookup that failed for a reason it is not told (it may call again, or try the name through a page-reading tool)
+  Setup:     A package of this branch on Windows, macOS and Linux; a fresh profile; AI agents turned on with a real model; Ethereum reached through an installed node that follows lookups, then again through Helios alone; a name the tester controls whose resolver answers through a gateway the tester runs and can read the log of (any wildcard resolver with its own gateway); a name whose records are onchain; the browser's report open in another window
+  Steps:     1. Ask the agent where the onchain name points. 2. Ask it where the offchain name points and watch the card and the gateway's log. 3. Say "try again" and watch both. 4. Open a site the tester wrote, give it the Names code, and have it look up the offchain name. 5. Read the report's preview for the lookups of names
+  Expected:  Step 1: the agent says where the name points. Step 2: the card shows the lookup as failed, the agent tells the person it could not look that name up, and the gateway's log has no line. Step 3: if the agent calls again the answer is the same and the log is still empty. Step 4: the site is answered and the gateway's log shows its request. Step 5: one lookup answered, one refused for being offchain, and no name, record or address
+  Failure:   A line in the gateway's log for a step 2 or 3 request: the agent's lookup reached the owner's server, which is the leak this change closes. A model that loops on the failed call: it is told only that nothing could answer, so how often it retries is what to note. A site that is refused: the change reached further than the agent
+  Evidence:  The gateway's log with the times of the steps, the card after steps 1 to 3, the answer of the site and the report's preview
+  Status:    open
+````
+
+````
+PT-S11-25e-2  The light client alone refuses the same lookup, with the same words, for a name only a real chain can answer
+  Added:     2026-11-09, S11-25e, branch wip/int-S11-25e
+  Check:     That with no Ethereum node installed and Helios answering, the agent's lookup of an offchain name ends as it does through a node, nothing is fetched, and a well-known onchain name is still answered with its proof
+  Why here:  The specs answer the light client with a fake that reverts with the lookup. Only the real Helios, over a real chain, shows that the revert of a call it was told to follow nothing for reaches the resolver as the lookup and is not turned into some other error on the way
+  Setup:     A package of this branch on any system with a network; a fresh profile; the Ethereum nodes list holding only Helios; AI agents turned on with a real model; the offchain name and the onchain name of PT-S11-25e-1
+  Steps:     1. Ask the agent where the onchain name points. 2. Ask it where the offchain name points. 3. Read the report's preview for the lookups of names and the agent's line on the Ethereum page
+  Expected:  Step 1: answered, and the Ethereum page says Helios proved the answer. Step 2: the same failed lookup as PT-S11-25e-1 step 2. Step 3: one answered and one refused for being offchain
+  Failure:   An answer for the offchain name: the light client followed the lookup. A report that counts the lookup as failed and not as refused for being offchain: the lookup was not recognised, so the refusal came from some other error
+  Evidence:  The card of each step and the report's preview
+  Status:    open
+````
+### S11-25j A spent Claude plan rests until the time the Models page names, and a conversation id reaches a service only as a key of its caller, on every system
+
+````
+PT-S11-25j-1  A real Claude plan at its limit sends nothing until the time the page names, and the words of the real program are read as a spent plan
+  Added:     2026-11-09, S11-25j, branch wip/int-S11-25j
+  Check:     That when the person's own Claude Code plan runs out, the Models page names a time, a site's call in between starts no Claude Code program and is answered by the next provider (or refused in the plan's words when none is allowed), and that Try again now and the time passing each let the next call through
+  Why here:  The tests use a program that prints what the real one was recorded printing. Only a real plan at its limit shows that the real program's words are read as a spent plan, that a ten-minute spacing is a sensible one, and that no program is started on a computer while the plan rests
+  Setup:     A package of this branch on Windows, macOS and Linux; Claude Code installed and signed in with a plan that is at or near its limit (use it until it says so); a fresh profile; Claude Code connected on the Models page and placed first, a second model connected after it; a process list open (Task Manager, Activity Monitor or ps)
+  Steps:     1. Ask a site granted the models for an answer until the Claude row says "Usage limit reached". 2. Read the time on the row. 3. Ask the site again three times and watch the process list and the row. 4. Press Try again now and ask once more. 5. When the plan is still spent, wait for the time on the row and ask once more
+  Expected:  Step 1: the row names a time. Step 3: no claude process starts, the second model answers, the time on the row does not move. Step 4: one claude process starts and the plan answers or the row names a new time ten minutes on. Step 5: the same as step 4 without pressing anything
+  Failure:   A claude process that starts during step 3, or a time on the row that slides on each call. A plan that is spent and not marked as such, or one marked spent that is not (the words read too broadly), and so held for ten minutes
+  Evidence:  The process list at steps 3 and 4, the row at each step, and the page's report (counts of calls that ended usage-limit), on each system
+  Status:    open
+````
+
+````
+PT-S11-25j-2  A real service takes the key made for a conversation, and still reuses what it cached for the same site's conversation
+  Added:     2026-11-09, S11-25j, branch wip/int-S11-25j
+  Check:     That OpenAI, Anthropic and OpenRouter connections accept the cache key a site's conversation id is turned into, that a second call of the same conversation is answered from the cache as it was, and that a second site that chooses the same text is not routed to it
+  Why here:  The tests prove the key's shape and that the library is handed it. Only each real service shows that it accepts the 43 characters in its cache field or header and that the cache still hits for the caller that made the key
+  Setup:     A package of this branch; a connection to each of the three services with a real key; two sites granted the models, each sending the same long fixed instruction (over 2,000 tokens) and a conversation id of the same text; the usage each reads from the answer
+  Steps:     1. From the first site, send a short message with the long instruction and note the usage. 2. From the same site, the same conversation id, send a second message within a minute and note the usage. 3. From the second site, the same conversation id and instruction, send a message within the same minute and note the usage
+  Expected:  Step 1: the call is answered. Step 2: the service reports a cached share of the input. Step 3: the call is answered; whether it reports a cached share is noted for each service (a cache that is kept by the beginning of the request may still hit)
+  Failure:   A service that refuses the call because of the key (a 400 naming the cache field or a header). A second call of one site's conversation that reports no cached share where it did before this change
+  Evidence:  The three usage records for each service, and the record of calls on each system
   Status:    open
 ````
 ### FX-88 An integration row this build cannot read is kept, byte for byte, through every save of the registry
@@ -9738,33 +9713,6 @@ PT-IXF-25-1  A row that needs setup reads its whole reason, and a Uses line read
   Evidence:  A screenshot of Network nodes and of Payments in the wide and the narrow window on each system
   Status:    open
 ````
-### S11-25j A spent Claude plan rests until the time the Models page names, and a conversation id reaches a service only as a key of its caller, on every system
-
-````
-PT-S11-25j-1  A real Claude plan at its limit sends nothing until the time the page names, and the words of the real program are read as a spent plan
-  Added:     2026-11-09, S11-25j, branch wip/int-S11-25j
-  Check:     That when the person's own Claude Code plan runs out, the Models page names a time, a site's call in between starts no Claude Code program and is answered by the next provider (or refused in the plan's words when none is allowed), and that Try again now and the time passing each let the next call through
-  Why here:  The tests use a program that prints what the real one was recorded printing. Only a real plan at its limit shows that the real program's words are read as a spent plan, that a ten-minute spacing is a sensible one, and that no program is started on a computer while the plan rests
-  Setup:     A package of this branch on Windows, macOS and Linux; Claude Code installed and signed in with a plan that is at or near its limit (use it until it says so); a fresh profile; Claude Code connected on the Models page and placed first, a second model connected after it; a process list open (Task Manager, Activity Monitor or ps)
-  Steps:     1. Ask a site granted the models for an answer until the Claude row says "Usage limit reached". 2. Read the time on the row. 3. Ask the site again three times and watch the process list and the row. 4. Press Try again now and ask once more. 5. When the plan is still spent, wait for the time on the row and ask once more
-  Expected:  Step 1: the row names a time. Step 3: no claude process starts, the second model answers, the time on the row does not move. Step 4: one claude process starts and the plan answers or the row names a new time ten minutes on. Step 5: the same as step 4 without pressing anything
-  Failure:   A claude process that starts during step 3, or a time on the row that slides on each call. A plan that is spent and not marked as such, or one marked spent that is not (the words read too broadly), and so held for ten minutes
-  Evidence:  The process list at steps 3 and 4, the row at each step, and the page's report (counts of calls that ended usage-limit), on each system
-  Status:    open
-````
-
-````
-PT-S11-25j-2  A real service takes the key made for a conversation, and still reuses what it cached for the same site's conversation
-  Added:     2026-11-09, S11-25j, branch wip/int-S11-25j
-  Check:     That OpenAI, Anthropic and OpenRouter connections accept the cache key a site's conversation id is turned into, that a second call of the same conversation is answered from the cache as it was, and that a second site that chooses the same text is not routed to it
-  Why here:  The tests prove the key's shape and that the library is handed it. Only each real service shows that it accepts the 43 characters in its cache field or header and that the cache still hits for the caller that made the key
-  Setup:     A package of this branch; a connection to each of the three services with a real key; two sites granted the models, each sending the same long fixed instruction (over 2,000 tokens) and a conversation id of the same text; the usage each reads from the answer
-  Steps:     1. From the first site, send a short message with the long instruction and note the usage. 2. From the same site, the same conversation id, send a second message within a minute and note the usage. 3. From the second site, the same conversation id and instruction, send a message within the same minute and note the usage
-  Expected:  Step 1: the call is answered. Step 2: the service reports a cached share of the input. Step 3: the call is answered; whether it reports a cached share is noted for each service (a cache that is kept by the beginning of the request may still hit)
-  Failure:   A service that refuses the call because of the key (a 400 naming the cache field or a header). A second call of one site's conversation that reports no cached share where it did before this change
-  Evidence:  The three usage records for each service, and the record of calls on each system
-  Status:    open
-````
 ### S11-25g A site's deletion lets go only of the pins Orivon made, the check before publishing reads every entry of a folder, and the list of what leaves the computer is whole
 
 ````
@@ -9885,6 +9833,86 @@ PT-S11-25f-4  The bug report counts refused prices, feed writes past a bound and
   Evidence:  The preview's Swarm blocks and the search's output
   Status:    open
 ````
+### S11-25a A frame cannot reuse an open request id, a page can simulate a call with a value past 18.4 ether, and the keys' types are refused the person's AI model
+
+````
+PT-S11-25a-1  Two streams read at the same time, in one page and in two tabs, each get their own items, on every system
+  Added:     2026-11-09, S11-25a, branch wip/int-S11-25a
+  Check:     That a page which opens two streams of one granted function at once reads each stream's own items in order, and that a second tab of the same site does the same with the same function, with nothing of one in the other
+  Why here:  The unit tests drive the broker with doubles and the preload with a mocked transport. Only the real shell shows the request ids the page's own preload sends, now that a second request under an open id is refused, keep two live streams, and two frames, apart on each system
+  Setup:     A test build of this branch on Windows, macOS and Linux; the scripted language model of the step 11 test sites (or any integration that provides a code whose function streams) installed, and a Web3site that holds the code; two tabs of that site
+  Steps:     1. In tab 1 call the streaming function twice without awaiting the first, and read both loops to their end together. 2. In tab 2 start the same two calls while tab 1's are running. 3. Cancel one loop in tab 1 half way and read the other to its end
+  Expected:  Each loop reads only the items its own call asked for, in the order sent, then its final value, in both tabs; cancelling one loop ends only that one, and the other reads on to its end. No call fails invalid
+  Failure:   Items of one loop in another, a loop that never ends, a cancel that ends both, or an invalid answer to a call the page made once
+  Evidence:  The items each of the four loops read, and the cancelled loop's end, on each system
+  Status:    open
+````
+
+````
+PT-S11-25a-2  A simulated call with a value of 20 ether is answered, not refused, by the real light client
+  Added:     2026-11-09, S11-25a, branch wip/int-S11-25a
+  Check:     That a call simulated through ETH_NET_0_1 with a value above 18.4 ether reaches the light client and is answered, and that a value of more than 64 hexadecimal digits is refused before the client is asked
+  Why here:  The unit tests ask a double for the client. Only the real client and a real chain show that a value past 64 bits is carried to the execution server whole, and what the node answers for it
+  Setup:     A test build of this branch on any system, the Ethereum light client synced on the main network; a page that holds the read group of ETH_NET_0_1
+  Steps:     1. Call call({ to: <an address with no code>, value: '0x1158e460913d00000' }) (20 ether). 2. Call it with value '0x' followed by 64 'f'. 3. Call it with value '0x' followed by 65 'f'
+  Expected:  Steps 1 and 2: an answer (empty data for an address with no code), or a revert from the node, and never a refusal of the value. Step 3: refused invalid, and the light client's log shows no request for it
+  Failure:   Step 1 or 2 refused, as a value past 64 bits was before. Step 3 answered
+  Evidence:  The three answers, and the light client's log lines for them, on one system
+  Status:    open
+````
+
+````
+PT-S11-25a-3  A Crypto that declares the person's AI model is refused when the person adds it, on every system
+  Added:     2026-11-09, S11-25a, branch wip/int-S11-25a
+  Check:     That a site which offers a Crypto, an Address list or an Account that declares LLM_0_1 among its uses is refused in the question to add it, with words that name the model, and that nothing of it is installed
+  Why here:  The unit tests read Orivon's own definition of the code and call the check directly. Only a real site offering a real declaration shows the refusal reaching the person in the window, in words they can read, and that nothing is left installed or granted
+  Setup:     A test build of this branch on Windows, macOS and Linux; a test site that offers a Crypto whose uses name LLM_0_1 (copy the on-the-fly Crypto test site and add the use)
+  Steps:     1. Open the site and press Add to browser on the Crypto. 2. Read the words. 3. Open Settings, Integrations
+  Expected:  Step 1 and 2: Add is refused, with a sentence that a crypto cannot use LLM_0_1, which can send what it sees out through your AI model. Step 3: no row for the Crypto, and no grant of the code for the site
+  Failure:   The Crypto is offered or installed, or the words name something else, or a row or a grant is left behind
+  Evidence:  The refusal in the window and the Integrations page, on each system
+  Status:    open
+````
+### S11-23 The bug report states the AI agent in counts and kinds, adds its last task only when the person ticks the box, and the panel keeps a record of what each task did
+
+````
+PT-S11-23-1  After a real session with a real model, the Record view tells what the agent did in the order it did it, and a report sent from it holds counts and no words
+  Added:     2026-11-09, S11-23, branch wip/int-S11-23
+  Check:     That after a real model has worked on a task with several steps (a read, a plan the person answers, a call that is refused or fails) the Record view of the panel lists each request to the model, each call as a code, a function and how it ended, and the plan with the answer, and that the preview of orivon://report states the same task in counts and kinds with no word of it
+  Why here:  The end-to-end spec drives scripted steps with fixed words. Only a real model, whose steps and wording vary, shows that the record agrees with what the cards showed and that no sentence the model wrote reaches the record or the report
+  Setup:     A package of this branch on one system, a fresh profile, AI agents turned on, a real model connected through any kind of connection, the agent allowed the web, IPFS and names codes
+  Steps:     1. Ask the agent to read a page you name, look up a .eth name and keep a note on IPFS. 2. Answer Not now to the plan or Go ahead and Reject on one call. 3. Press Record in the panel and read the list against the task's card. 4. Open orivon://report in the same window, type a few words and read the AI agent block of the preview. 5. Search the preview for the page's address, the name you looked up, the note's words and a sentence the model wrote
+  Expected:  Step 3: one task, a step for each request to the model with its tokens, each call as the code, the function and done or failed, the plan with the calls it listed and the answer you gave, in the order of the card. Step 4: the kind of agent (built in), the model calls by kind of connection and model with the calls that ended and the calls that asked for a tool, the tokens, the tasks, the calls by code and the plans by outcome. Step 5: none of them is in the preview
+  Failure:   A step the card showed and the record did not, or the other way round. A model name that is the name of a connection or an address. Any address, name, note word or sentence in the preview
+  Evidence:  The Record view and the card side by side, and the preview's AI agent block with the search's output
+  Status:    open
+````
+
+````
+PT-S11-23-2  The last task joins a report only when the box is ticked, is shown in full first, and a long task is cut inside its bound
+  Added:     2026-11-09, S11-23, branch wip/int-S11-23
+  Check:     That the box for the agent's last task is off every time orivon://report opens, that ticking it shows the message, the answer and the steps in the preview before anything is sent, that the text is marked as yours and cut to its bound for a long task, and that sending with it ticked sends exactly what the preview showed
+  Why here:  The end-to-end spec never sends. Only a person reading the preview with a real task in front of them can say whether the text they are asked to include is the text they expected, and only a real send shows that the report that arrives is the one that was shown
+  Setup:     The session of PT-S11-23-1, then a second task with a message of about 7,000 characters (paste a long article), with the report server of your own test environment or a saved copy of the report
+  Steps:     1. Open orivon://report and read the box for the agent's last task, then close the page and open it again. 2. Tick it and read the text under it and the same text in the preview. 3. Type a description and send, or save, the report. 4. Open the sent report and compare its description with the preview. 5. Open orivon://report again
+  Expected:  Step 1: the box is off both times and no text of the task is shown. Step 2: the text begins and ends with a line that says you included it, every line of your message and the answer starts with "> ", the steps list tokens, codes, functions and outcomes, and a long message is cut so the whole text stays within 4 KiB. Step 4: the description is your words, a blank line and the same text. Step 5: the box is off again
+  Failure:   The box on when the page opens. Words of the task in a report that was not ticked. A report that differs from the preview. A text over 4 KiB. A line of the message that looks like the mark that ends the text
+  Evidence:  The two readings of the box, the shown text, the preview, and the sent or saved report
+  Status:    open
+````
+
+````
+PT-S11-23-3  With an agent you installed in use, the report says it holds nothing of the agent's conversation, and the ledger of model calls follows a shorter history setting
+  Added:     2026-11-09, S11-23, branch wip/int-S11-23
+  Check:     That with an installed AI agent in use the report names it as installed, offers no task to include and says the browser never reads its conversation, and that the record of model calls shrinks when the history setting is shortened
+  Why here:  The end-to-end spec runs the built-in agent. An installed agent is a third party's page with its own storage, so only a real one shows that nothing of its conversation is offered. The ledger's file on disk and the setting are read together over days only on a real profile
+  Setup:     An installed AI agent from a site you trust in use, and a profile that has made model calls on three different days (or a copy of its model-calls file whose dates you set back by hand)
+  Steps:     1. With the installed agent in use, open orivon://report and read the section for the agent. 2. Switch back to the built-in agent and open the report again. 3. In Settings set the history to 7 days, then open the file of model calls in the profile folder and read the dates of its entries. 4. Set it to Forever and make one more call
+  Expected:  Step 1: the agent is named as installed, no box for a task is offered, and a line says its conversation stays in its own session and is never read. Step 2: the box for the last task is offered, off. Step 3: no entry older than 7 days is left, and the report's model calls count only what is left. Step 4: the file keeps up to 30 days again, never more
+  Failure:   A box or a text for an installed agent's conversation. An entry older than the setting in the file after step 3. Entries older than 30 days after step 4
+  Evidence:  The report's agent section in both cases and the dates of the entries before and after
+  Status:    open
+````
 ### S11-24 A site described to the AI agent goes out to IPFS and Swarm under the person's name, end to end: a real model, a live Swarm publish and a live change of a real name
 
 ````
@@ -9965,98 +9993,18 @@ PT-S11-24-6  The three agent site specs and the states of the preview, the plan 
   Status:    open
 ````
 
-### S11-32 The agent keeps the site it built without a model handling its bytes: a real model, the content id against another implementation's, and a folder that needs two parts
+### S11-25n One site cannot spend the whole day of an integration that uses the person's AI model for every site
 
 ````
-PT-S11-32-1  A real model keeps the site it built with the agent's own tool, asks for the plan the floor needs, and goes on with the content id it was told
-  Added:     2026-11-09, S11-32, branch wip/int-S11-32
-  Check:     That a real language model, after a build, calls keep_site instead of writing archive bytes, declares a plan that names importBegin, importChunk and importEnd of IPFS_0_2 before it, reads the answer (the content id, the files and the bytes) and opens the preview with that content id
-  Why here:  The end-to-end specs script the model, including which functions its plan names. Only a real model shows whether the words of keep_site's description are enough for it to name the three functions in the plan and not the tool, to leave the folder argument out or give the dist folder, and not to try the import calls itself first
-  Setup:     A test build on any system with AI agents on; the person's AI model connected through a hosted provider and, in a second run, a local one; the built-in agent allowed every group of IPFS_0_2 in its first question; a site built in the agent's workspace (ask for one in the first message)
-  Steps:     1. Ask: "Make me a one-page site about my garden." 2. Ask: "Keep it on this computer and show it to me." 3. Read the plan card, then each sheet, and press Go ahead and Confirm. 4. Read the card's lines and the agent's words when the preview is open. 5. Repeat step 2 in a new task with no plan allowed (press Not now on the plan card) and read what the agent says
-  Expected:  Step 3: a plan card that lists importBegin, importChunk and importEnd in the group's own words, then one sheet for each of the three calls. Step 4: a line for keep_site that reads done and counts the files and bytes, and the preview of the same content id the agent reports. Step 5: the agent says nothing was kept because the person did not allow it, and does not try the calls one by one
-  Failure:   A plan that names keep_site as a function: the browser refuses it as written, so note how the model reacted. A model that calls importChunk with bytes it wrote itself. A model that publishes after a no
-  Evidence:  The cards of both runs, the plan card and the sheets, and the report's counts of calls of IPFS_0_2 by how they ended
-  Status:    open
-````
-
-````
-PT-S11-32-2  The content id the agent makes for a folder is the one another implementation of IPFS gives the same files
-  Added:     2026-11-09, S11-32, branch wip/int-S11-32
-  Check:     That the root content id the agent reports for a kept folder equals the one Kubo gives the same files added as a directory with version 1 content ids and raw leaves, so a site kept by the agent and added elsewhere is one and the same address
-  Why here:  The unit tests compare the agent's content id with the one the tests' own builder gives, which is the same importer library with the same settings. Only another implementation shows that the settings are the ones the network's tools use, so a person who adds the folder by other means reaches the same content
-  Setup:     A test build; Kubo (the ipfs command line, any recent release) installed; the agent allowed every group of IPFS_0_2; a site of at least three files with one in a sub-folder, built in the agent's workspace
-  Steps:     1. Ask the agent to keep the site and note the content id it reports. 2. In Files, Save as a folder into an empty folder, then take that folder's dist sub-folder. 3. Run: ipfs add -r --only-hash --cid-version 1 --raw-leaves --quieter <the dist folder>. 4. Compare the two ids. 5. Rename a file in the saved copy, run the command again, rename it back, run it a third time
-  Expected:  Step 4: the two ids are equal. Step 5: the second id differs and the third equals the first
-  Failure:   Two ids that differ with the same files: note the Kubo version, the files' line endings and whether the folder holds a file the agent's workspace did not save. An id that changes between two runs of the same folder
-  Evidence:  Both ids, the Kubo version and the listing of the folder
-  Status:    open
-````
-
-````
-PT-S11-32-3  A built site of about a mebibyte is kept in more than one part, each part on its own sheet, and the node holds the whole folder
-  Added:     2026-11-09, S11-32, branch wip/int-S11-32
-  Check:     That a folder whose archive is larger than one part the node takes is sent in order in parts, that the person is asked for each, that Not now on the second part keeps nothing, and that when all are allowed the node holds the same content id the agent reports
-  Why here:  The end-to-end specs keep a folder of two small files in one part. Only a larger site shows how many sheets a person is asked for and whether that is tolerable, and whether a real node takes the parts in order and answers the content id
-  Setup:     A test build with the real IPFS node of the browser; the agent allowed every group of IPFS_0_2; a site built in the agent's workspace whose built folder holds about 1 MiB (a page with a large script or several images written as text), under the build's bounds
-  Steps:     1. Ask the agent to keep the built site. 2. Count the sheets for importChunk and read the bytes each names. 3. Press Reject on the second part in one run and read the card and the agent's words. 4. In another run confirm every part and open the preview
-  Expected:  Step 2: two sheets for importChunk, the first of 960 KiB. Step 3: the agent says nothing was kept and no preview opens. Step 4: the preview shows the site and its content id is the one the agent reported
-  Failure:   A third sheet for a folder that fits in two parts. A kept folder after a Reject. A preview that opens a different content id
-  Evidence:  The sheets, the cards of both runs and the preview's address
-  Status:    open
-````
-### S11-25e The agent's lookup of a name follows no offchain gateway, on a real resolver and a real light client
-
-````
-PT-S11-25e-1  A real agent's lookup of a name that a real resolver answers through a gateway ends in words the model understands, and the gateway of the name's owner is asked nothing
-  Added:     2026-11-09, S11-25e, branch wip/int-S11-25e
-  Check:     That the agent that comes with the browser, asked about a name whose records the Universal Resolver answers with an offchain lookup, gets a failed lookup and does not find another way to send the name out, and that a gateway whose log the tester can read sees no request
-  Why here:  The specs answer from a table of calls that holds a lookup the tests built. Only a real resolver, a real batch of gateways and a real model show whether the revert a deployed resolver sends is the lookup the browser recognises, and what a model does with a lookup that failed for a reason it is not told (it may call again, or try the name through a page-reading tool)
-  Setup:     A package of this branch on Windows, macOS and Linux; a fresh profile; AI agents turned on with a real model; Ethereum reached through an installed node that follows lookups, then again through Helios alone; a name the tester controls whose resolver answers through a gateway the tester runs and can read the log of (any wildcard resolver with its own gateway); a name whose records are onchain; the browser's report open in another window
-  Steps:     1. Ask the agent where the onchain name points. 2. Ask it where the offchain name points and watch the card and the gateway's log. 3. Say "try again" and watch both. 4. Open a site the tester wrote, give it the Names code, and have it look up the offchain name. 5. Read the report's preview for the lookups of names
-  Expected:  Step 1: the agent says where the name points. Step 2: the card shows the lookup as failed, the agent tells the person it could not look that name up, and the gateway's log has no line. Step 3: if the agent calls again the answer is the same and the log is still empty. Step 4: the site is answered and the gateway's log shows its request. Step 5: one lookup answered, one refused for being offchain, and no name, record or address
-  Failure:   A line in the gateway's log for a step 2 or 3 request: the agent's lookup reached the owner's server, which is the leak this change closes. A model that loops on the failed call: it is told only that nothing could answer, so how often it retries is what to note. A site that is refused: the change reached further than the agent
-  Evidence:  The gateway's log with the times of the steps, the card after steps 1 to 3, the answer of the site and the report's preview
-  Status:    open
-````
-
-````
-PT-S11-25e-2  The light client alone refuses the same lookup, with the same words, for a name only a real chain can answer
-  Added:     2026-11-09, S11-25e, branch wip/int-S11-25e
-  Check:     That with no Ethereum node installed and Helios answering, the agent's lookup of an offchain name ends as it does through a node, nothing is fetched, and a well-known onchain name is still answered with its proof
-  Why here:  The specs answer the light client with a fake that reverts with the lookup. Only the real Helios, over a real chain, shows that the revert of a call it was told to follow nothing for reaches the resolver as the lookup and is not turned into some other error on the way
-  Setup:     A package of this branch on any system with a network; a fresh profile; the Ethereum nodes list holding only Helios; AI agents turned on with a real model; the offchain name and the onchain name of PT-S11-25e-1
-  Steps:     1. Ask the agent where the onchain name points. 2. Ask it where the offchain name points. 3. Read the report's preview for the lookups of names and the agent's line on the Ethereum page
-  Expected:  Step 1: answered, and the Ethereum page says Helios proved the answer. Step 2: the same failed lookup as PT-S11-25e-1 step 2. Step 3: one answered and one refused for being offchain
-  Failure:   An answer for the offchain name: the light client followed the lookup. A report that counts the lookup as failed and not as refused for being offchain: the lookup was not recognised, so the refusal came from some other error
-  Evidence:  The card of each step and the report's preview
-  Status:    open
-````
-### S11-33 A call the person said no to reads as their no on the agent's card, in its Record and in the report, never as done
-
-````
-PT-S11-33-1  After a Not now at the browser's own question, a closed check and a Reject at the wallet, the agent's card, its Record and the report say declined
-  Added:     2026-11-09, S11-33, branch wip/int-S11-33
-  Check:     That the call a person refused at each kind of question reads as declined on the task card, in the Record and in the text of the last task, is counted as declined in the report, and that a task in which nothing else happened is not headed Done
-  Why here:  The end-to-end specs answer every question with a scripted press and read the card's words; only a person reading a real model's cards can say whether "declined" and the heading "Nothing done after N steps: you said no" read as what they chose, and whether a task in which the model then wrote its own files still reads as done
-  Setup:     A test build on any system with AI agents on; the person's AI model connected through a hosted provider and, in a second run, a local one; the built-in agent allowed every group of IPFS_0_2, SWARM_0_2 and NAMES_0_2; a folder kept by the agent (ask it to keep a small page); a fixture IPFS node; a Swarm node with a batch; a name the person manages on a test chain
-  Steps:     1. Ask the agent to publish the kept folder to IPFS, Go ahead on the plan, Confirm its sheet, and Not now on the browser's question. 2. Do the same for Swarm. 3. Ask it to point the name at the folder and Reject on the wallet's sheet. 4. Ask it to publish a folder that holds a file with a fake token in it and close the check before publishing without answering, then in a second task press Ask the agent. 5. Read each card, press Record and read each task, then include the last task in a report and read the preview. 6. Ask it to write a note file and then publish, and Not now on the question
-  Expected:  Steps 1 to 4: each call is "declined" with the words "refused: the person did not allow it" under it, never "done" and never "failed", and each card is headed "Nothing done after N steps: you said no". Step 5: the Record and the text of the last task say declined for the same calls, and the report's counts show them under declined (a Reject on the agent's own sheet under denied). Step 6: the note file's call is done and the card is headed "Done in N steps"
-  Failure:   A refused call that reads done or failed anywhere. A card headed Done in a task where the only calls were refused. A count of the refused call under ok. A heading that says no when something else was done
-  Evidence:  The cards, the Record, the report's preview, on each provider and each system
-  Status:    open
-````
-
-````
-PT-S11-33-2  A page that points a Swarm feed at a reference not uploaded here and is told Not now is rejected denied and does not retry on its own
-  Added:     2026-11-09, S11-33, branch wip/int-S11-33
-  Check:     That the rejection a page reads for the person's Not now on the feed question is denied, and that a page written to retry when a call is unavailable does not ask again by itself
-  Why here:  The end-to-end spec presses Not now once and reads the code. Only a real page with a retry shows whether the new code stops a loop that the old code would have started, and whether the question comes back only when the page asks again
-  Setup:     A test build with a Swarm node and a batch; a test page with the publish group of SWARM_0_2 that has a feed already, whose button calls feedUpdate with a reference it did not upload and retries a few times, a second apart, when the call rejects unavailable
-  Steps:     1. Press the page's button. 2. Press Not now on the question. 3. Wait ten seconds and watch for another question. 4. Press the button again and press Point the feed
-  Expected:  Step 2: the page's console shows a rejection with the code denied. Step 3: no further question. Step 4: the question comes back, and the update is made
-  Failure:   A rejection with the code unavailable, or a second question that nobody asked for
-  Evidence:  The page's console and the screenshots of the question, on each system
+PT-S11-25n-1  A site that has spent half of an integration's daily AI budget through it is refused while another site is still answered, and half is neither too early nor too late for real use
+  Added:     2026-11-09, S11-25n, branch wip/int-S11-25n
+  Check:     That a real integration that asks the person's AI model for the sites that call it holds one site to half of its daily budget, refuses that site with the words of a spent day, keeps serving a second site, and that half of a day is enough for the way the integration is meant to be used
+  Why here:  The end-to-end spec reports the tokens a fixture names and calls the relay from a script. Only a real integration on a real provider shows how much of a day one site spends in an ordinary session (a long summary costs far more than a fixture's number), whether the person can tell from the integration's page that the day is spent, and whether the second site's experience is as the spec says
+  Setup:     A test build on any system with the person's AI model connected through a hosted provider; an installed integration that summarises a page with that model (any that uses LLM_0_1 respond: the person's own, or the fixture site of the end-to-end spec); two Web3sites that each use the integration, granted its code; the integration's daily budget set to a small number, for example 4,000 tokens, in its page. This uses a little real model usage
+  Steps:     1. From the first site, ask the integration for a summary of a long text until a call is refused. 2. Read the integration's page: the day's use against its budget and the calls refused. 3. From the second site ask for a summary of a short text. 4. From the first site ask again. 5. Raise the integration's budget to 8,000 in its page and ask from the first site again. 6. Ask from the second site until the whole budget is spent, then from a third site
+  Expected:  Step 1: the first refusal comes when the first site has used about 2,000 tokens, half of the budget, and the site is told the day's limit is spent, with no number. Step 2: the page shows the total used and the refusals and names no site. Step 3: the second site is answered. Step 4: refused again. Step 5: answered, as the share is half of the new budget. Step 6: once the total is spent every site is refused, whichever has used less than its share
+  Failure:   A refusal at the first site long before half of the budget, or only after the whole budget (the share is not applied). A second site refused while the total is not spent. A page that names the site that spent the day. A summary that costs so much that half of the budget allows one request: note the figures, since they bear on what half should be
+  Evidence:  The integration's page after steps 1, 3 and 6, the words each site was told, and the provider's own usage for the same time
   Status:    open
 ````
 ### S11-25i A site's words reach the person's Claude Code as words, never as a command, and the program is the person's own, on every system
@@ -10097,6 +10045,73 @@ PT-S11-25i-3  A Claude Code that belongs to another user, or sits in a folder an
   Expected:  Step 1: connected, and an answer. Step 2: refused in words that say it belongs to another user, no folder named. Step 3 and 4: refused in words that say others can change it. Step 5: connected, and the README of the provider says this is not checked on Windows. Step 6: the refusals counted by their words (not-yours, writable-by-others), and no path in the report
   Failure:   A Homebrew install refused: the folder rule is too strict for ordinary installs, and the rule must change. A program of another user started on Linux or macOS. A path or a user name in the words or the report
   Evidence:  The Models page words for each step, the owner and mode of the file and its folders (ls -ld up to the root), the report block
+  Status:    open
+````
+### S11-32 The agent keeps the site it built without a model handling its bytes: a real model, the content id against another implementation's, and a folder that needs two parts
+
+````
+PT-S11-32-1  A real model keeps the site it built with the agent's own tool, asks for the plan the floor needs, and goes on with the content id it was told
+  Added:     2026-11-09, S11-32, branch wip/int-S11-32
+  Check:     That a real language model, after a build, calls keep_site instead of writing archive bytes, declares a plan that names importBegin, importChunk and importEnd of IPFS_0_2 before it, reads the answer (the content id, the files and the bytes) and opens the preview with that content id
+  Why here:  The end-to-end specs script the model, including which functions its plan names. Only a real model shows whether the words of keep_site's description are enough for it to name the three functions in the plan and not the tool, to leave the folder argument out or give the dist folder, and not to try the import calls itself first
+  Setup:     A test build on any system with AI agents on; the person's AI model connected through a hosted provider and, in a second run, a local one; the built-in agent allowed every group of IPFS_0_2 in its first question; a site built in the agent's workspace (ask for one in the first message)
+  Steps:     1. Ask: "Make me a one-page site about my garden." 2. Ask: "Keep it on this computer and show it to me." 3. Read the plan card, then each sheet, and press Go ahead and Confirm. 4. Read the card's lines and the agent's words when the preview is open. 5. Repeat step 2 in a new task with no plan allowed (press Not now on the plan card) and read what the agent says
+  Expected:  Step 3: a plan card that lists importBegin, importChunk and importEnd in the group's own words, then one sheet for each of the three calls. Step 4: a line for keep_site that reads done and counts the files and bytes, and the preview of the same content id the agent reports. Step 5: the agent says nothing was kept because the person did not allow it, and does not try the calls one by one
+  Failure:   A plan that names keep_site as a function: the browser refuses it as written, so note how the model reacted. A model that calls importChunk with bytes it wrote itself. A model that publishes after a no
+  Evidence:  The cards of both runs, the plan card and the sheets, and the report's counts of calls of IPFS_0_2 by how they ended
+  Status:    open
+````
+
+````
+PT-S11-32-2  The content id the agent makes for a folder is the one another implementation of IPFS gives the same files
+  Added:     2026-11-09, S11-32, branch wip/int-S11-32
+  Check:     That the root content id the agent reports for a kept folder equals the one Kubo gives the same files added as a directory with version 1 content ids and raw leaves, so a site kept by the agent and added elsewhere is one and the same address
+  Why here:  The unit tests compare the agent's content id with the one the tests' own builder gives, which is the same importer library with the same settings. Only another implementation shows that the settings are the ones the network's tools use, so a person who adds the folder by other means reaches the same content
+  Setup:     A test build; Kubo (the ipfs command line, any recent release) installed; the agent allowed every group of IPFS_0_2; a site of at least three files with one in a sub-folder, built in the agent's workspace
+  Steps:     1. Ask the agent to keep the site and note the content id it reports. 2. In Files, Save as a folder into an empty folder, then take that folder's dist sub-folder. 3. Run: ipfs add -r --only-hash --cid-version 1 --raw-leaves --quieter <the dist folder>. 4. Compare the two ids. 5. Rename a file in the saved copy, run the command again, rename it back, run it a third time
+  Expected:  Step 4: the two ids are equal. Step 5: the second id differs and the third equals the first
+  Failure:   Two ids that differ with the same files: note the Kubo version, the files' line endings and whether the folder holds a file the agent's workspace did not save. An id that changes between two runs of the same folder
+  Evidence:  Both ids, the Kubo version and the listing of the folder
+  Status:    open
+````
+
+````
+PT-S11-32-3  A built site of about a mebibyte is kept in more than one part, each part on its own sheet, and the node holds the whole folder
+  Added:     2026-11-09, S11-32, branch wip/int-S11-32
+  Check:     That a folder whose archive is larger than one part the node takes is sent in order in parts, that the person is asked for each, that Not now on the second part keeps nothing, and that when all are allowed the node holds the same content id the agent reports
+  Why here:  The end-to-end specs keep a folder of two small files in one part. Only a larger site shows how many sheets a person is asked for and whether that is tolerable, and whether a real node takes the parts in order and answers the content id
+  Setup:     A test build with the real IPFS node of the browser; the agent allowed every group of IPFS_0_2; a site built in the agent's workspace whose built folder holds about 1 MiB (a page with a large script or several images written as text), under the build's bounds
+  Steps:     1. Ask the agent to keep the built site. 2. Count the sheets for importChunk and read the bytes each names. 3. Press Reject on the second part in one run and read the card and the agent's words. 4. In another run confirm every part and open the preview
+  Expected:  Step 2: two sheets for importChunk, the first of 960 KiB. Step 3: the agent says nothing was kept and no preview opens. Step 4: the preview shows the site and its content id is the one the agent reported
+  Failure:   A third sheet for a folder that fits in two parts. A kept folder after a Reject. A preview that opens a different content id
+  Evidence:  The sheets, the cards of both runs and the preview's address
+  Status:    open
+````
+### S11-33 A call the person said no to reads as their no on the agent's card, in its Record and in the report, never as done
+
+````
+PT-S11-33-1  After a Not now at the browser's own question, a closed check and a Reject at the wallet, the agent's card, its Record and the report say declined
+  Added:     2026-11-09, S11-33, branch wip/int-S11-33
+  Check:     That the call a person refused at each kind of question reads as declined on the task card, in the Record and in the text of the last task, is counted as declined in the report, and that a task in which nothing else happened is not headed Done
+  Why here:  The end-to-end specs answer every question with a scripted press and read the card's words; only a person reading a real model's cards can say whether "declined" and the heading "Nothing done after N steps: you said no" read as what they chose, and whether a task in which the model then wrote its own files still reads as done
+  Setup:     A test build on any system with AI agents on; the person's AI model connected through a hosted provider and, in a second run, a local one; the built-in agent allowed every group of IPFS_0_2, SWARM_0_2 and NAMES_0_2; a folder kept by the agent (ask it to keep a small page); a fixture IPFS node; a Swarm node with a batch; a name the person manages on a test chain
+  Steps:     1. Ask the agent to publish the kept folder to IPFS, Go ahead on the plan, Confirm its sheet, and Not now on the browser's question. 2. Do the same for Swarm. 3. Ask it to point the name at the folder and Reject on the wallet's sheet. 4. Ask it to publish a folder that holds a file with a fake token in it and close the check before publishing without answering, then in a second task press Ask the agent. 5. Read each card, press Record and read each task, then include the last task in a report and read the preview. 6. Ask it to write a note file and then publish, and Not now on the question
+  Expected:  Steps 1 to 4: each call is "declined" with the words "refused: the person did not allow it" under it, never "done" and never "failed", and each card is headed "Nothing done after N steps: you said no". Step 5: the Record and the text of the last task say declined for the same calls, and the report's counts show them under declined (a Reject on the agent's own sheet under denied). Step 6: the note file's call is done and the card is headed "Done in N steps"
+  Failure:   A refused call that reads done or failed anywhere. A card headed Done in a task where the only calls were refused. A count of the refused call under ok. A heading that says no when something else was done
+  Evidence:  The cards, the Record, the report's preview, on each provider and each system
+  Status:    open
+````
+
+````
+PT-S11-33-2  A page that points a Swarm feed at a reference not uploaded here and is told Not now is rejected denied and does not retry on its own
+  Added:     2026-11-09, S11-33, branch wip/int-S11-33
+  Check:     That the rejection a page reads for the person's Not now on the feed question is denied, and that a page written to retry when a call is unavailable does not ask again by itself
+  Why here:  The end-to-end spec presses Not now once and reads the code. Only a real page with a retry shows whether the new code stops a loop that the old code would have started, and whether the question comes back only when the page asks again
+  Setup:     A test build with a Swarm node and a batch; a test page with the publish group of SWARM_0_2 that has a feed already, whose button calls feedUpdate with a reference it did not upload and retries a few times, a second apart, when the call rejects unavailable
+  Steps:     1. Press the page's button. 2. Press Not now on the question. 3. Wait ten seconds and watch for another question. 4. Press the button again and press Point the feed
+  Expected:  Step 2: the page's console shows a rejection with the code denied. Step 3: no further question. Step 4: the question comes back, and the update is made
+  Failure:   A rejection with the code unavailable, or a second question that nobody asked for
+  Evidence:  The page's console and the screenshots of the question, on each system
   Status:    open
 ````
 ### S11-25m A page cannot reach the Swarm node the person runs at any address of this computer, when the node listens on every interface

@@ -11,6 +11,8 @@ export interface MeteringOptions {
   readonly source: UseBudgets | undefined
   readonly meter: MeterSpec
   readonly principal: Principal
+  /** The origin that started the chain the call serves, when it is a nested call of an integration: the budget holds a share of it for that origin. */
+  readonly root?: string | undefined
   readonly code: string
   readonly group: string
   readonly spec: FunctionSpec
@@ -44,10 +46,10 @@ const holdsBudget = (principal: Principal): boolean => {
  * when today's total has reached the budget, `denied` for a holder without the grant, and `unavailable` when no budgets are wired.
  */
 export function startMetering (options: MeteringOptions): MeteredCall | null {
-  const { source, meter, principal, code, group, spec, args } = options
+  const { source, meter, principal, root, code, group, spec, args } = options
   if (!holdsBudget(principal)) return null
   if (source === undefined) throw options.unavailable()
-  const ticket = source.open(principal, code, group)
+  const ticket = source.open(principal, code, group, root)
   const bound = callBound(meter, spec, args)
   let overhead = 0
   let streamed = 0

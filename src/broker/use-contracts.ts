@@ -224,8 +224,10 @@ export interface UseBudgets {
    * Called for a call of a metered function, before any provider is asked. Throws `limit` with `platformCode` `BUDGET_REASON` once
    * what the holder has used today of the group has reached the budget of its grant, and `denied` for a holder with no such grant.
    * `caller` is the principal that holds the grant: a site, an integration or an extension; anything else throws `internal`.
+   * `root` is the origin that started the chain a nested call serves, when it is not the caller: the call is refused as well once that
+   * origin has spent its share of the budget through the caller, and counted under it as well as under the caller's total.
    */
-  open (caller: Principal, code: string, group: string): BudgetTicket
+  open (caller: Principal, code: string, group: string, root?: string): BudgetTicket
   /** Today's use of every holder that has used a metered group or been refused one. */
   readings (): readonly BudgetReading[]
   /**

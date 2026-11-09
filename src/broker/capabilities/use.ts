@@ -7,7 +7,7 @@ import { topLevel } from '../../standards/call-context.js'
 import { streamingFunctions } from '../../standards/module-format.js'
 import { fail } from '../errors.js'
 import type { CodeGrantLedger } from '../grants/code-grant-ledger.js'
-import { DEFAULT_DAILY_BUDGET, isDailyBudget } from '../grants/code-grant-storage.js'
+import { DEFAULT_DAILY_BUDGET, isDailyBudget, rootShareOf } from '../grants/code-grant-storage.js'
 import { MeterLedger } from '../grants/meter-ledger.js'
 import { parseStandardCode } from '../policy/standard-code.js'
 import { parsePrincipal } from '../policy/principal.js'
@@ -150,13 +150,16 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
   const moduleOf = (code: string): string | undefined => standards?.lookup(code)?.code
 
   const budgets: UseBudgets = {
-    open (caller, code, group): BudgetTicket {
+    open (caller, code, group, root): BudgetTicket {
       const kind = parsePrincipal(caller)?.kind
       if (kind !== 'site' && kind !== 'integration' && kind !== 'extension') throw fail('internal', 'only the holder of a grant has a budget')
       const row = ledger.get(caller, code, group)
       const counted = moduleOf(code)
       if (row === undefined || counted === undefined) throw denied()
-      if (meter.used(caller, counted, group) >= (row.dailyBudget ?? DEFAULT_DAILY_BUDGET)) {
+      const budget = row.dailyBudget ?? DEFAULT_DAILY_BUDGET
+      // A call that serves another origin's chain is held to that origin's share as well, or one site could spend the day every other site and the person share.
+      const served = root === caller ? undefined : root
+      if (meter.used(caller, counted, group) >= budget || (served !== undefined && meter.usedForRoot(caller, counted, group, served) >= rootShareOf(budget))) {
         meter.refuse(caller, counted, group)
         throw fail('limit', 'the daily budget for this is spent', undefined, BUDGET_REASON)
       }
@@ -165,7 +168,7 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
         count (amount) {
           if (told) return
           told = true
-          meter.add(caller, counted, group, amount)
+          meter.add(caller, counted, group, amount, served)
         }
       }
     },

@@ -180,7 +180,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     if (meter !== null && !take(meter, found.moduleCode, internal, principal)) throw fail('limit', wordsFor('limit'))
     // Before any provider is asked, and before the lack of one is known: a page whose budget is spent is told so whoever could have answered.
     const counting = internal ? null : registry.meterFor(code, fn)
-    const metered = counting === null ? null : startMetering({ source: budgets?.(), meter: counting, principal, code, group: found.group, spec: found.spec, args, unavailable: () => fail('unavailable', wordsFor('unavailable')) })
+    const metered = counting === null ? null : startMetering({ source: budgets?.(), meter: counting, principal, root: rooted === '' ? undefined : context.onBehalfOf, code, group: found.group, spec: found.spec, args, unavailable: () => fail('unavailable', wordsFor('unavailable')) })
     const list = candidates(principal, code, fn, args, found.moduleCode, found.group, found.keyed, only)
     if (list.length === 0) throw fail('unavailable', wordsFor('unavailable'))
     // A cancel and a timeout end the wait, not necessarily the provider's work, so the work is counted until it ends: the limit on

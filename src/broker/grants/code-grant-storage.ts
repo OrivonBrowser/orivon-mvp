@@ -30,6 +30,16 @@ export interface CodeGrant {
 /** The daily budget a grant of a metered group gets when nothing else says (provisional: what a few long conversations come to). */
 export const DEFAULT_DAILY_BUDGET = 200_000
 
+/**
+ * The part of an integration's daily budget that one site may spend through it (provisional). Two sites reaching their share still spend the
+ * day, so this keeps one site from spending it alone and leaves the total as the bound. What would settle it: practice tests showing that
+ * half stops a site that uses an integration the way it is meant to be used, or a budget the person sets for each site in its grant.
+ */
+export const ROOT_SHARE = 0.5
+
+/** What one site may spend through a holder whose daily budget is `budget`: `ROOT_SHARE` of it rounded down, and at least one unit. */
+export const rootShareOf = (budget: number): number => Math.max(1, Math.floor(budget * ROOT_SHARE))
+
 /** The least a daily budget may be: above zero, because none at all is what switching the group off says. */
 export const MIN_DAILY_BUDGET = 1
 

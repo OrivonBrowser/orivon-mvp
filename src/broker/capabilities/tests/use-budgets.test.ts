@@ -184,6 +184,115 @@ describe('the budget a call is held to', () => {
   })
 })
 
+describe('a nested call: the share of the site it serves', () => {
+  const ROOT_A = 'https://a.eth'
+  const ROOT_B = 'https://b.eth'
+  const ROOT_C = 'https://c.eth'
+
+  /** An integration that holds the group under `budget`, and a ledger to read what was counted. */
+  function held (budget: number) {
+    const built = build()
+    built.use.grantPrincipal(ASSISTANT, built.use.plan(SITE, [CODE]), allow(CODE, ['spend'], { spend: budget }), { askedAtInstall: true })
+    return built
+  }
+  const through = (use: ReturnType<typeof build>['use'], root: string | undefined, amount: number): void => { use.budgets.open(ASSISTANT, CODE, 'spend', root).count(amount) }
+  const refusedFor = (use: ReturnType<typeof build>['use'], root: string | undefined) => refusal(() => use.budgets.open(ASSISTANT, CODE, 'spend', root))
+
+  it('refuses a site that has spent half of the integration\'s budget through it, with the words of a spent day, while another site is still answered', () => {
+    const { use } = held(1000)
+    through(use, ROOT_A, 499)
+    expect(() => use.budgets.open(ASSISTANT, CODE, 'spend', ROOT_A)).not.toThrow()
+    through(use, ROOT_A, 1)
+    const refused = refusedFor(use, ROOT_A)
+    expect(refused).toMatchObject({ code: 'limit', platformCode: BUDGET_REASON, message: 'the daily budget for this is spent' })
+    expect(() => use.budgets.open(ASSISTANT, CODE, 'spend', ROOT_B)).not.toThrow()
+    expect(refusal(() => use.budgets.open(ASSISTANT, CODE, 'spend')).code, 'the integration\'s own call has no share to spend').toBeUndefined()
+  })
+
+  it('refuses with the very words the integration\'s total is refused with', () => {
+    const spentDay = held(100)
+    through(spentDay.use, undefined, 100)
+    const spentShare = held(100)
+    through(spentShare.use, ROOT_A, 50)
+    const words = (error: { code?: string, platformCode?: string }): unknown => ({ code: error.code, platformCode: error.platformCode, message: (error as Error).message })
+    expect(words(refusedFor(spentShare.use, ROOT_A))).toEqual(words(refusedFor(spentDay.use, undefined)))
+    expect(words(refusedFor(spentShare.use, ROOT_A))).toEqual({ code: 'limit', platformCode: BUDGET_REASON, message: 'the daily budget for this is spent' })
+  })
+
+  it('counts a call under the integration\'s total and under its root, once', () => {
+    const { use, ledger } = held(1000)
+    const call = use.budgets.open(ASSISTANT, CODE, 'spend', ROOT_A)
+    call.count(30)
+    call.count(30)
+    expect(ledger.used(ASSISTANT, CODE, 'spend')).toBe(30)
+    expect(ledger.usedForRoot(ASSISTANT, CODE, 'spend', ROOT_A)).toBe(30)
+    through(use, undefined, 5)
+    expect(ledger.used(ASSISTANT, CODE, 'spend')).toBe(35)
+    expect(ledger.usedForRoot(ASSISTANT, CODE, 'spend', ROOT_A)).toBe(30)
+  })
+
+  it('still holds the integration to its total, however many sites share it', () => {
+    const { use } = held(100)
+    through(use, ROOT_A, 40)
+    through(use, ROOT_B, 40)
+    expect(() => use.budgets.open(ASSISTANT, CODE, 'spend', ROOT_C)).not.toThrow()
+    through(use, ROOT_C, 40)
+    expect(refusedFor(use, 'https://d.eth'), 'a site that spent nothing is refused: the day is spent').toMatchObject({ code: 'limit', platformCode: BUDGET_REASON })
+    expect(refusedFor(use, undefined), 'and so is the integration\'s own call').toMatchObject({ code: 'limit', platformCode: BUDGET_REASON })
+  })
+
+  it('is half the budget rounded down, and at least one token', () => {
+    for (const [budget, share] of [[101, 50], [3, 1], [2, 1], [1, 1], [1_000_000_000, 500_000_000]] as const) {
+      const { use } = held(budget)
+      if (share > 1) through(use, ROOT_A, share - 1)
+      expect(() => use.budgets.open(ASSISTANT, CODE, 'spend', ROOT_A), `${String(budget)}: under the share`).not.toThrow()
+      through(use, ROOT_A, 1)
+      expect(refusedFor(use, ROOT_A).platformCode, `${String(budget)}: at the share`).toBe(BUDGET_REASON)
+    }
+  })
+
+  it('follows the budget the person sets for the integration', () => {
+    const { use } = held(100)
+    through(use, ROOT_A, 50)
+    expect(refusedFor(use, ROOT_A).platformCode).toBe(BUDGET_REASON)
+    expect(use.setDailyBudget(ASSISTANT, CODE, 'spend', 1000)).toBe(true)
+    expect(() => use.budgets.open(ASSISTANT, CODE, 'spend', ROOT_A)).not.toThrow()
+  })
+
+  it('counts a call the integration makes on its own behalf, or for itself as the root, against the total only', () => {
+    const { use, ledger } = held(100)
+    through(use, ASSISTANT, 60)
+    through(use, undefined, 10)
+    expect(ledger.used(ASSISTANT, CODE, 'spend')).toBe(70)
+    expect(ledger.usedForRoot(ASSISTANT, CODE, 'spend', ASSISTANT)).toBe(0)
+    expect(() => use.budgets.open(ASSISTANT, CODE, 'spend', ASSISTANT)).not.toThrow()
+  })
+
+  it('counts the calls it refuses for the integration, as it counts a spent day', () => {
+    const { use, ledger } = held(100)
+    through(use, ROOT_A, 50)
+    refusedFor(use, ROOT_A)
+    refusedFor(use, ROOT_A)
+    expect(ledger.refused(ASSISTANT, CODE, 'spend')).toBe(2)
+  })
+
+  it('is never in what the page of the integration or a report reads', () => {
+    const { use } = held(100)
+    through(use, ROOT_A, 50)
+    expect(use.budgets.holdings(ASSISTANT)).toEqual([{ code: CODE, group: 'spend', unit: 'tokens', budget: 100, used: 50, refused: 0 }])
+    expect(use.budgets.readings()).toEqual([{ kind: 'integration', code: CODE, group: 'spend', used: 50, budget: 100, refused: 0 }])
+    expect(JSON.stringify([use.budgets.holdings(ASSISTANT), use.budgets.readings()])).not.toMatch(/a\.eth|[0-9a-f]{64}/)
+  })
+
+  it('starts again at local midnight', () => {
+    const { use, advance } = held(100)
+    through(use, ROOT_A, 50)
+    expect(refusedFor(use, ROOT_A).platformCode).toBe(BUDGET_REASON)
+    advance(26 * 3_600_000)
+    expect(() => use.budgets.open(ASSISTANT, CODE, 'spend', ROOT_A)).not.toThrow()
+  })
+})
+
 describe('what a report reads', () => {
   it('gives today\'s use, the budget and the refusals of each holder and group, and names no site', () => {
     const { use } = build()
