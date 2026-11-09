@@ -5,7 +5,7 @@ import { defineProtocol } from '../../protocol.js'
 import { ProtocolRegistry } from '../../registry.js'
 import { ResolutionError } from '../../resolution/records.js'
 import type { NameResolver } from '../../resolution/providers.js'
-import { createIntegrationNames, withIntegrationNames } from '../integration-names.js'
+import { afterBuiltIn, createIntegrationNames, withIntegrationNames } from '../integration-names.js'
 import { nameRecords } from '../name-records.js'
 import { reportingEthWait } from '../eth-wait.js'
 import type { HostRequest } from '../protocol.js'
@@ -69,6 +69,16 @@ describe('the resolvers that wrap a resolver pass the option on', () => {
     const quiet = reportingEthWait(resolverSeeing(asked), vi.fn(), () => false)
     await quiet.resolve('quiet.eth', undefined, undefined, { ccipRead: false })
     expect(asked).toEqual([['site.eth', { ccipRead: false }], ['quiet.eth', { ccipRead: false }]])
+  })
+
+  it('the installed resolver that is asked when the built-in ones found nothing', async () => {
+    const builtInAsked: Asked[] = []
+    const installedAsked: Asked[] = []
+    const builtIn = resolverSeeing(builtInAsked, () => { throw new ResolutionError('not-found', 'no such name') })
+    const installed = resolverSeeing(installedAsked)
+    await afterBuiltIn([builtIn], installed).resolve('site.eth', undefined, undefined, { ccipRead: false })
+    expect(builtInAsked).toEqual([['site.eth', { ccipRead: false }]])
+    expect(installedAsked).toEqual([['site.eth', { ccipRead: false }]])
   })
 
   it('the built-in resolver that an installed resolver comes after', async () => {
