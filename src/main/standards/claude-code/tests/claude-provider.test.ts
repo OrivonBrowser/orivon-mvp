@@ -130,6 +130,17 @@ describe('a request that breaks the rules of the code', () => {
   })
 })
 
+describe('the model the record names for a call', () => {
+  it('is unlisted for a model the program is not offered, whatever the caller wrote, and the alias for one it is', async () => {
+    for (const asked of ['gpt-9', 'alice@example.com', '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed']) expect((await respond(request([user('hi')], { model: asked }))).error).toMatchObject({ platformCode: 'model-unavailable' })
+    expect((await respond(request([user('hi')], { model: 'alice@example.com', instructions: 'x'.repeat(MAX_INSTRUCTIONS_CHARS + 1) }))).error).toMatchObject({ code: 'invalid' })
+    expect((await respond(request([user('hi')], { model: 'opus', instructions: 'x'.repeat(MAX_INSTRUCTIONS_CHARS + 1) }))).error).toMatchObject({ code: 'invalid' })
+    expect((await respond(request([user('script:plain')], { model: 'sonnet' }))).error).toBeUndefined()
+    expect(ledger.entries().map((entry) => [entry.model, entry.outcome])).toEqual([['unlisted', 'model-unavailable'], ['unlisted', 'model-unavailable'], ['unlisted', 'model-unavailable'], ['unlisted', 'invalid'], ['opus', 'invalid'], ['sonnet', 'end']])
+    expect(JSON.stringify(ledger.entries())).not.toMatch(/alice|0x5aAe|gpt-9/)
+  })
+})
+
 describe('a tool call across two calls of respond', () => {
   it('ends the first answer with the stop tool and the call, and the second call of the conversation answers the waiting call in the same program', async () => {
     const first = await respond(request([user('script:tool')], { conversationId: 'c1', tools: [TIME_TOOL] }))

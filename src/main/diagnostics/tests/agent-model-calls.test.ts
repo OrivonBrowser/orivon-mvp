@@ -12,12 +12,60 @@ describe('the words a group of model calls may use', () => {
     expect(PROVIDER_WORDS).toContain('claude-code')
     expect(PROVIDER_WORDS).toContain('openai-compatible')
   })
+})
 
-  it.each(['gpt-5', 'claude-sonnet-4', 'llama3:8b', 'meta-llama/llama-3-8b-instruct', 'gemini-2.5-pro'])('keeps the model id %s', (id) => {
-    expect(modelWord(id)).toBe(id)
+describe('the model a group names', () => {
+  it.each([
+    ['openai', 'gpt-5'],
+    ['openai', 'gpt-4o-mini-2024-07-18'],
+    ['xai', 'grok-4'],
+    ['anthropic', 'claude-sonnet-4'],
+    ['gemini', 'gemini-2.5-pro'],
+    ['openrouter', 'meta-llama/llama-3-8b-instruct'],
+    ['chatgpt-plan', 'gpt-5-codex'],
+    ['claude-code', 'sonnet']
+  ])('keeps the id that a %s service lists, %s', (provider, id) => {
+    expect(modelWord(provider, id)).toBe(id)
   })
 
   it.each([
+    ['ollama', 'llama3:8b'],
+    ['ollama', 'llama3.2:latest'],
+    ['ollama', 'qwen2.5-coder:7b'],
+    ['ollama', 'gemma3:27b'],
+    ['ollama', 'deepseek-r1:7b'],
+    ['ollama', 'mistral:7b-instruct-q4_K_M'],
+    ['ollama', 'phi3'],
+    ['openai-compatible', 'llama3.1:70b'],
+    ['openai-compatible', 'mixtral'],
+    ['other', 'qwen2.5:0.5b']
+  ])('keeps the public family a %s server names, %s, with its version and size', (provider, id) => {
+    expect(modelWord(provider, id)).toBe(id)
+  })
+
+  it.each([
+    ['an own fine-tune under ollama', 'ollama', 'llama3-acme-support:latest'],
+    ['an owner and a name under ollama', 'ollama', 'alice/llama3-diary-ft:latest'],
+    ['a model of a registry on the network under ollama', 'ollama', 'registry.lan:5000/team/model:v1'],
+    ['a model of a hub under ollama', 'ollama', 'hf.co/alice-private/notes-model:Q4_K_M'],
+    ['a host and a port under openai-compatible', 'openai-compatible', '192.168.1.20:11434/llama3'],
+    ['a fine-tune of a hosted service under openai-compatible', 'openai-compatible', 'ft:gpt-4o-mini-2024-07-18:acme-corp:support-bot:9ZxYwV1'],
+    ['an email address under openai-compatible', 'openai-compatible', 'alice@example.com'],
+    ['a deployment alias under openai-compatible', 'openai-compatible', 'prod-gpt4-eu'],
+    ['a wallet address under ollama', 'ollama', '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'],
+    ['a version with a tail that is not a size', 'ollama', 'llama3:acme'],
+    ['a family followed by text', 'ollama', 'llama3 my diary'],
+    ['an id of a connection the browser no longer holds', 'other', 'my-private-model']
+  ])('writes other for %s', (_name, provider, id) => {
+    expect(modelWord(provider, id)).toBe('other')
+  })
+
+  it.each(['unlisted', 'none', 'other'])('keeps the word %s for every kind, since the call record writes it where it has no id to write', (word) => {
+    for (const provider of [...PROVIDER_WORDS, 'other']) expect(modelWord(provider, word)).toBe(word)
+  })
+
+  it.each([
+    ['an email address', 'alice@example.com'],
     ['an address', 'https://models.example/v1/private'],
     ['a sentence', 'summarise my notes for me'],
     ['a long id', 'm'.repeat(65)],
@@ -25,8 +73,8 @@ describe('the words a group of model calls may use', () => {
     ['a number', 7],
     ['a path', '../../etc/passwd'],
     ['a query', 'gpt?key=abc']
-  ])('does not say %s as a model, and writes other', (_name, id) => {
-    expect(modelWord(id)).toBe('other')
+  ])('does not say %s as a model even of a service that lists its own, and writes other', (_name, id) => {
+    for (const provider of ['openai', 'anthropic', 'gemini', 'xai', 'openrouter', 'chatgpt-plan', 'claude-code']) expect(modelWord(provider, id)).toBe('other')
   })
 })
 
@@ -37,6 +85,30 @@ describe('restating the groups', () => {
     expect(stated).toEqual(group())
     expect(Object.keys(stated ?? {})).toEqual(['provider', 'model', 'calls', 'outcomes', 'inputTokens', 'outputTokens'])
     expect(JSON.stringify(stated)).not.toMatch(/orivon\.invalid|api\.example|sk-1|balance/)
+  })
+
+  it('states a private tag of a server on this computer as other, so two of them are one group, and keeps the public family beside it', () => {
+    const stated = modelCallsStated([
+      group({ provider: 'ollama', model: 'alice/llama3-diary-ft:latest', calls: 2 }),
+      group({ provider: 'ollama', model: 'registry.lan:5000/team/model:v1', calls: 3 }),
+      group({ provider: 'ollama', model: 'llama3:8b', calls: 1 })
+    ])
+    expect(stated.map((each) => [each.provider, each.model, each.calls])).toEqual([['ollama', 'other', 5], ['ollama', 'llama3:8b', 1]])
+    expect(JSON.stringify(stated)).not.toMatch(/alice|registry|diary/)
+  })
+
+  it('states a refused call\'s asked id as the word the call record wrote for it, and a hosted model that failed by its own id, so a report still says which hosted model failed', () => {
+    const stated = modelCallsStated([
+      group({ provider: 'openai', model: 'unlisted', calls: 1, outcomes: { 'model-unavailable': 1 } }),
+      group({ provider: 'openai', model: 'gpt-5', calls: 4, outcomes: { 'rate-limit': 4 } }),
+      group({ provider: 'ollama', model: 'unlisted', calls: 2, outcomes: { 'model-unavailable': 2 } })
+    ])
+    expect(stated.map((each) => [each.provider, each.model, each.calls])).toEqual([['openai', 'gpt-5', 4], ['ollama', 'unlisted', 2], ['openai', 'unlisted', 1]])
+  })
+
+  it('reads the model of a group by its stated kind, so a word that is no kind of connection is other and its model is read as a server\'s', () => {
+    const stated = modelCallsStated([group({ provider: 'my home server', model: 'llama3:8b' }), group({ provider: 'model-0123456789ab', model: 'gpt-5' })])
+    expect(stated.map((each) => [each.provider, each.model])).toEqual([['other', 'llama3:8b'], ['other', 'other']])
   })
 
   it('writes other for a connection id or any word that is not a kind of connection', () => {

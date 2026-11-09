@@ -3,6 +3,7 @@
 // from main (`BudgetRow`); the page decides nothing, and a number that is not a whole one inside the bounds is never sent.
 import type { BudgetRow } from '../../../main/standards/budget-rows.js'
 import { h } from './dom.js'
+import { groupedNumber, typedWholeNumber, wholeNumberWords } from './whole-number.js'
 
 export interface BudgetControlOptions {
   /** Sends the number. The page asks main, then reads the rows again, so the row shows the budget main holds. */
@@ -15,21 +16,17 @@ export interface BudgetControlOptions {
   readonly problem?: string
 }
 
-const grouped = (value: number): string => value.toLocaleString('en-US')
-
-/** The whole number typed, thousands separators and spaces ignored; null for text that is no whole number or lies outside the row's bounds. */
+/** The whole number typed (`typedWholeNumber`, the reading the question's box shares); null for text that is no whole number or lies outside the row's bounds. */
 export function typedBudget (row: Pick<BudgetRow, 'min' | 'max'>, text: string): number | null {
-  const digits = text.replace(/[\s,'’]/gu, '')
-  if (!/^\d{1,15}$/u.test(digits)) return null
-  const value = Number(digits)
-  return value >= row.min && value <= row.max ? value : null
+  const value = typedWholeNumber(text)
+  return value !== null && value >= row.min && value <= row.max ? value : null
 }
 
 /** What a box that holds something else says. */
-export const budgetBoundsWords = (row: Pick<BudgetRow, 'min' | 'max'>): string => `Enter a whole number from ${grouped(row.min)} to ${grouped(row.max)}.`
+export const budgetBoundsWords = (row: Pick<BudgetRow, 'min' | 'max'>): string => wholeNumberWords(row.min, row.max)
 
 export function budgetItem (row: BudgetRow, options: BudgetControlOptions): HTMLElement {
-  const input = h('input', { type: 'text', className: 'budget-input', value: grouped(row.budget), maxLength: 18, disabled: options.busy === true })
+  const input = h('input', { type: 'text', className: 'budget-input', value: groupedNumber(row.budget), maxLength: 18, disabled: options.busy === true })
   input.setAttribute('inputmode', 'numeric')
   input.setAttribute('autocomplete', 'off')
   input.setAttribute('aria-label', `Daily limit of ${row.words}, in ${row.unit}`)
