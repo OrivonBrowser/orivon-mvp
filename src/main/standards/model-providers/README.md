@@ -22,7 +22,7 @@ the items of the code, written in a record that holds no content, and tells the 
 | `plan-fetch.ts`, `plan-request.ts` | the plan's request: a refused access token renewed once and the request repeated, and the body the route is sent (store off, streamed, none of the fields it rejects, the instructions not as a `system` item) |
 | `plan-output.ts` | the output limit of a request to the plan, kept on the stream because the route takes none: the items are passed, shortened where the limit falls or dropped, and a call that was cut is recorded as the router counts one that ends with no report |
 | `plan-connection.ts`, `plan-words.ts` | the plan as a connection (its address, its name, the models it offers) and the sentences the sign-in and the plan's state are shown with, kept in one place |
-| `call-ledger.ts`, `ledger-file.ts` | the record of calls (caller, connection, model, destination origin, tokens, outcome), bounded in size and age, per profile; and the count of the calls sites made, by outcome, which a report states |
+| `call-ledger.ts`, `ledger-file.ts` | the record of calls (caller, connection, model, destination origin, tokens, outcome), bounded in size and in age (thirty days, or the person's history retention when that is shorter), per profile; and the count of the calls sites made, by outcome, which a report states |
 | `model-health.ts` | each connection's state: connected, needs sign-in, usage limit, failing; a spent plan is paused, and asked again only at a spacing or when the person asks |
 | `model-service.ts` | the connections as one service: add (checked first), refresh, remove, list, the row of the registry each one stands as, and what a bug report says of them |
 

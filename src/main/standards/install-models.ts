@@ -13,7 +13,7 @@ import { captureRedirect } from '../shell/redirect-capture.js'
 import type { OpenedTab } from '../shell/redirect-capture.js'
 import { publishModels } from '../registry-models.js'
 import type { SubsystemContext } from '../registry.js'
-import { createCallLedger } from './model-providers/call-ledger.js'
+import { createCallLedger, ledgerAgeBound } from './model-providers/call-ledger.js'
 import { isLocalConnection } from './model-providers/connection.js'
 import { createConnectionStore } from './model-providers/connection-store.js'
 import { createCredentialVault } from './model-providers/credential-vault.js'
@@ -48,6 +48,8 @@ export interface ModelInputs {
   readonly fallbackToPerRequest: () => boolean
   /** Opens `url` in a tab in front, in the window the person is using, for them to sign in on; undefined when there is no window. */
   readonly openSignInTab: (url: string) => OpenedTab | undefined
+  /** How long the person's history is kept (the setting's own words) and when the choice changes: the call record is kept no longer than that. */
+  readonly historyRetention: { readonly days: () => string, readonly onChange: (listener: () => void) => void }
 }
 
 /** The model service of this process, and the way to hand a site the providers of the person's order. */
@@ -81,7 +83,8 @@ export function installModels (ctx: SubsystemContext, standards: StandardsServic
       now: Date.now
     })
   }
-  const ledger = createCallLedger({ now: Date.now, storage: ledgerFile(join(folder, 'model-calls.json')), privateSession: isPrivate })
+  const ledger = createCallLedger({ now: Date.now, maxAgeMs: () => ledgerAgeBound(inputs.historyRetention.days()), storage: ledgerFile(join(folder, 'model-calls.json')), privateSession: isPrivate })
+  inputs.historyRetention.onChange(() => { ledger.retentionChanged() })
   const runner = createPiRunner()
   const service = createModelService({
     store: createConnectionStore({ path: join(folder, 'model-connections.json'), now: Date.now, privateSession: isPrivate }),
