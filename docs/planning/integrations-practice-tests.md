@@ -7822,3 +7822,18 @@ PT-S11-25d-1  Someone who has not seen the card says, from the card alone, which
   Evidence:  The card of each step as a screenshot in both themes, and what the person said, word for word
   Status:    open
 ````
+
+### S11-25g A site's deletion lets go only of the pins Orivon made, the check before publishing reads every entry of a folder, and the list of what leaves the computer is whole
+
+````
+PT-S11-25g-1  A real pinning service gives back the name Orivon sent with a pin, so a Delete lets go of Orivon's pin and of nothing else
+  Added:     2026-11-09, S11-25g, branch wip/int-S11-25g
+  Check:     That at each pinning service the owner uses, a pin made by Orivon is listed with the name Orivon gave it ("Orivon" and the start of the content id) and a pin the person makes in the service's own console for the same folder keeps its own name, so that Delete and "stop announcing" remove the first and leave the second
+  Why here:  The tests use a service that echoes names. A hosted service may drop, shorten or rewrite a name, and then Orivon's pin would never be recognised as its own: the Delete would say nothing was held and the paid copy would stay at the service until the person removed it there
+  Setup:     A package of this branch; a fresh profile; a relay set and announcing on; an account at each hosted pinning service the owner uses (and one on this computer), connected under Settings, Pinning service; a small site published from Orivon
+  Steps:     1. Publish the site and wait for the pin to read pinned. 2. In the service's own console, open the pin and read its name. 3. Pin the same folder again in the console under the name "my backup". 4. In Orivon, stop announcing the folder (or Delete the site). 5. Reload the service's console
+  Expected:  Step 2: the name is "Orivon " and the first 16 characters of the content id. Step 5: the pin Orivon made is gone and "my backup" is still there; Orivon's report counts one release as released
+  Failure:   Step 2: another name or none (note how the service writes it). Step 5: Orivon's pin is still there and the Delete says nothing was held, or "my backup" is gone
+  Evidence:  The console's list of pins before and after, for each service, and the release counts in the saved report
+  Status:    open
+````
