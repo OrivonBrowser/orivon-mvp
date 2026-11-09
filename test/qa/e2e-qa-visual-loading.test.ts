@@ -50,15 +50,16 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
   checkState(check, await captureState(app, name, spec))
 }
 
-/** The room left under the table's foot when the page is shown from its foot, in px: enough to see that no line stands under the table, or to read the one that does. */
+/** The room left under the table's foot when the page is shown from its foot, in px: enough to see that no line stands under the table, and little enough that the page heading above stays whole. */
 const ROOM_UNDER_TABLE = 24
 
-/** Shows the page from its top edge, or scrolled just far enough that the foot of the table (and the line under it, when there is one) stands `ROOM_UNDER_TABLE` above the window's foot, and leaves the pointer in the empty margin, so no row wears the hover look. */
-async function showTable (settings: Page, from: 'top' | 'foot' = 'top'): Promise<void> {
+/** Shows the page from its top edge, from its end (the heading above the table leaves the window and the line under the table stands whole), or scrolled just far enough that the foot of the table stands `ROOM_UNDER_TABLE` above the window's foot, and leaves the pointer in the empty margin, so no row wears the hover look. */
+async function showTable (settings: Page, from: 'top' | 'foot' | 'end' = 'top'): Promise<void> {
   await settings.evaluate(({ edge, room }) => {
     const column = document.querySelector('.content')
     const table = document.querySelector('.load-order')
     column?.scrollTo(0, 0)
+    if (edge === 'end') column?.scrollTo(0, column.scrollHeight)
     if (edge === 'foot' && column !== null && table !== null) column.scrollBy(0, Math.max(0, Math.ceil(table.getBoundingClientRect().bottom - (window.innerHeight - room))))
   }, { edge: from, room: ROOM_UNDER_TABLE })
   await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
@@ -101,10 +102,10 @@ for (const scheme of SCHEMES) {
         await settings.locator(`${ROWS}[data-id="http"] .segmented button`, { hasText: /^On$/ }).click()
         await settings.locator(`${ROWS}[data-id="http"] .segmented button.armed`).click()
         check('the HTTP row is on and marked', await waitFor(async () => await settings.locator(`${ROWS}[data-id="http"].unprotected`).count() === 1 && await settings.locator('.load-order .lo-warning').isVisible()))
-        await showTable(settings, 'foot')
+        await showTable(settings, 'end')
         check('the red line is inside the window', await settings.locator('.load-order .lo-warning').evaluate((line) => line.getBoundingClientRect().bottom <= window.innerHeight))
         await state(check, app, `integrations-loading-http-on-${scheme}`, {
-          expected: 'The same list with the "HTTP" row switched on: the row has a light red wash, is no longer dimmed, its "Unprotected" badge is red and On is chosen in a red tint. The page is scrolled to the foot of the table, so the page heading "Integrations" with its sentence and its button is above the window and the red line under the list stands whole above the window foot: it reads "HTTP sites load under their name in a secure tab, yet anyone on the network can change them. Such a page is marked Unprotected." The other five rows and the two "No source yet" rows between the gateways and HTTPS are as before, every source (the HTTP row too, on its red wash) wearing its grey "Web?" mark before its control, nothing overlaps, no "Press again" is left on any button, and no "Restore the recommended order" link is shown, since the rows are in their recommended sequence.',
+          expected: 'The same list with the "HTTP" row switched on: the row has a light red wash, is no longer dimmed, its "Unprotected" badge is red and On is chosen in a red tint. The page is scrolled to its end, so the page heading "Integrations" with its sentence and its button is above the window and the red line under the list stands whole, with room under it: it reads "HTTP sites load under their name in a secure tab, yet anyone on the network can change them. Such a page is marked Unprotected." The other five rows and the two "No source yet" rows between the gateways and HTTPS are as before, every source (the HTTP row too, on its red wash) wearing its grey "Web?" mark before its control, nothing overlaps, no "Press again" is left on any button, and no "Restore the recommended order" link is shown, since the rows are in their recommended sequence.',
           action: 'Pressed On on the HTTP row, then pressed it again when it asked.'
         })
       })
