@@ -181,26 +181,46 @@ back in its own form: a provider chooses colours, a label and a shape, never mar
   At most one mark restyles each.
 
 A label may not be, or contain, a word the client draws itself: `web2`, `web2.5`, `web3`, `web?`, `unprotected`,
-`warning`, or an exclamation mark. It is compared after Unicode compatibility folding, lower-casing, and dropping accents,
-every character that is not a letter, a digit, "?" or "!", and reading each character as the one Unicode's table of
-characters that look alike (UTS #39, the "confusables" data) reads it as, with the small capitals and the ornamental
-"!" and "?" that table leaves out, so "Web 3", "WEB-3", "Web/3", a "Web3" with an accent on the e and the same word wholly
-in Cyrillic letters are all `web3`. Two characters that draw as one letter read as it, in the label and in the reserved
-word alike: `vv` and `uu` for `w`, `cl` for `d`, `ri` for `n`, `lo` for `b`, `rn` for `m` (so "Waming" is `warning`), and the
-punctuation that draws a letter (`\/\/`, `\X/`, `\^/` for `w`, `|\|` for `n`, `|_|` for `u`), so "VVeb3", "Vveb3"
-and `\/\/eb3` are `web3` as well. The pairs are the ones in common use, not every one that could be drawn: a label drawn some other way is not
-refused by this rule, and what remains is the tooltip and accessible name of each mark, which say which provider drew it.
+`warning`, or an exclamation mark. The client folds a label before it compares, so a word written in a form that draws as
+one of these breaks the file as the plain word does. The folds, all of them:
+
+- Unicode compatibility form and lower case, accents dropped, and every character that is not a letter, a digit, "?" or "!"
+  dropped: "Web 3", "WEB-3", "Web/3" and a "Web3" with an accent on the e are `web3`.
+- Each character is read as Unicode's table of characters that look alike (UTS #39, the "confusables" data) reads it, and
+  read again where the result is itself a character the table reads, with the small capitals and the ornamental marks that
+  table leaves out: the same word wholly in Cyrillic letters is `web3`. U+203D, U+2E2E, U+00BF, U+1367 and U+2370 read as
+  "?", and U+26A0 reads as "!".
+- `l`, capital `I`, `1` and `|` read alike, in any case: the table reads a capital I as an `l` and a lower-case one as an
+  `i`, so each character that reads differently in capitals and in lower case is tried both ways (the first eight of them),
+  and every `l` is read as an `i`.
+- Circled, parenthesised and dingbat digits read as digits (U+2462 and U+2778 are 3), and the Roman numerals II, III and II.V
+  right after Web read as 2, 3 and 2.5, as a word of their own: "Web III", "Web Ill", "Weblll" and Web followed by U+2162
+  are `web3`, while "Web Lite", "Web Link" and "Weblink" are not, their numeral being followed by a letter.
+- Two characters that draw as one letter read as it, in the label and in the reserved word alike: `vv` and `uu` for `w`,
+  `cl` for `d`, `ri` for `n`, `lo` for `b`, `rn` for `m` (so "Waming" is `warning`), and the punctuation that draws a letter
+  (`\/\/`, `\X/`, `\^/` for `w`, `|\|` for `n`, `|_|` for `u`), so "VVeb3", "Vveb3" and `\/\/eb3` are `web3` as well.
+
+The pairs are the ones in common use, not every one that could be drawn: a label drawn some other way is not refused by this
+rule, and what remains is the tooltip and accessible name of each mark, which say which provider drew it.
 A mark that restyles a graded mark names that grade in the provider's own words: `Legacy` for `web2`, `Classic`, `Web2 plus` and an
 emoji are drawn as given. Its label may hold the graded mark's own word, read as above (`Web2`, `WEB 2` and `Wéb2` for `web2`,
 `Web2.5` and `Web 2.5` for `web25`, `Web3` and `VVeb3` for `web3`), and no other word the client draws itself: a restyle whose
 label holds another reserved word (`Web3 Legacy` or a Cyrillic `Web3` on a `web2` restyle, `Web?`, `Unprotected`) breaks the file,
-as an added mark's label does. That refusal is all that bounds a restyle's label, so its limit is the rule's, in two classes the rule does not see. One is a
-letter that draws as one of a reserved word's and that the table above does not read as it (U+15EF or U+2C72 in place of the W of
-`Web3`, U+025C in place of its 3). The other is a number spelled out in words (`Web Three`, `Web Two`, `Webthree`). A restyle
-labelled so is drawn. A restyle dresses the verdicts of its own grade only, and a graded mark in a word of its own names the
-client's word for the grade beside it in its tooltip and accessible name ("Legacy (Web2), a mark from P"), as the shield's
-words do ("Website level 1 (Web2), judged by P (its mark: Legacy)"). The provider's name is not drawn beside the plate: the
-address bar names it in the tooltip alone. An added mark's label is free text beyond the rule above.
+as an added mark's label does. That refusal is all that bounds a restyle's label, so its limit is the rule's. What the rule does
+not see, and a restyle labelled so is drawn:
+
+- a letter that draws as one of a reserved word's and that the table above does not read as it: U+15EF or U+2C72 in place of
+  the W of `Web3`, U+025C in place of its 3;
+- a number spelled out in words: `Web Three`, `Web Two`, `Webthree`;
+- a look-alike that needs the other case once eight characters before it have used up the tries: Unicode compatibility form
+  writes a Roman numeral such as VIII as several letters, so eight capital I's, then U+019C, `e`, U+0184 and `3` are not read
+  as `web3`, and seven capital I's before them are.
+
+A restyle dresses the verdicts of its own grade only, and a graded mark in a word of its own names the client's word for the
+grade beside it in its tooltip and accessible name ("Legacy (Web2), a mark from P"), as the shield's words do ("Website
+level 1 (Web2), judged by P (its mark: Legacy)"). The plate carries only the label. The provider is named in the plate's
+tooltip, in the badge text of the confirmation sheet and of the question ("L4 · Attila", before the plate) and in the
+site info's glance ("judged by P"). An added mark's label is free text beyond the rule above.
 Web?, Unprotected and the red "!" that marks a warning are the client's: no mark restyles or adds them.
 
 A client rejects the whole file for a missing or malformed field, a value that breaks a rule above, a repeated `id`, or
