@@ -250,7 +250,11 @@ does; it binds 9000 and 6667. The server's release check may reach `api.github.c
 A spec that needs a USB HID device makes one with
 [`virtual-hid`](../../test/support/virtual-hid/README.md): a Docker container creates it through `/dev/uhid`
 and opens its hidraw node to the user. Where Docker or `/dev/uhid` is missing the spec skips with the reason in
-its name, and `ORIVON_REQUIRE_VIRTUAL_HID=1` makes the skip a failure.
+its name, and `ORIVON_REQUIRE_VIRTUAL_HID=1` makes the skip a failure. A step that plugs a device in while the app runs
+also needs the process to be in the initial user namespace, because the kernel sends hotplug events nowhere else; the
+spec asks `virtualHidHotplugHeard()` and skips or fails the same way, with the reason. Every run that makes a virtual device
+also holds the machine's lock on them (`holdVirtualHid()`), because Chromium lists the devices of the whole machine and two runs at
+once would find each other's.
 
 A spec that needs a Ledger Nano X plugs the emulated one from
 [`speculos`](../../test/support/speculos/README.md): Ledger's Ethereum app in Speculos behind a virtual device with Ledger's ids,

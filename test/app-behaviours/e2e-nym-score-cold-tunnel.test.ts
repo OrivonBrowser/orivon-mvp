@@ -48,6 +48,8 @@ async function launched (fake: object) {
     [`/score/website/${bucketOf(SCORED)}.json`, bucketFile(SCORED, 3)]
   ])
   let directHits = 0
+  // The browser starts off the tunnel, and a request of its own made then leaves the ordinary way, as it should: Settings, opened here to switch the tunnel on, reads the integrations' ratings from the provider as it opens. Only what reaches the decoy once the browser is on the tunnel went around it.
+  let onTunnel = false
   // What the provider does to the next requests: `failFirst` answers a 503, and `holdMs` holds each answer back, as a provider behind a slow route does.
   const behaviour = { failFirst: 0, holdMs: 0 }
   const real = await listen((request, response) => {
@@ -65,7 +67,7 @@ async function launched (fake: object) {
     else answer()
   })
   // The same name and port on loopback, which only a fetch that skipped the tunnel would reach.
-  const decoy = await listen((_request, response) => { directHits += 1; response.writeHead(404).end() })
+  const decoy = await listen((_request, response) => { if (onTunnel) directHits += 1; response.writeHead(404).end() })
   const scored = await startSite('scored fixture', SCORED)
   cleanups.push(async () => { for (const each of [real.server, decoy.server, scored.server]) await new Promise<void>((resolve) => { each.close(() => { resolve() }); each.closeAllConnections() }) })
   const configFile = join(dir, 'fake.json')
@@ -78,7 +80,7 @@ async function launched (fake: object) {
     seedProfile: async (userDataDir) => { writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 2, values: { 'network.tunnel.everywhere': false, 'web3.scoreProvider': `http://${PROVIDER}:${String(decoy.port)}/score` } })) }
   })
   cleanups.push(async () => { await app.close().catch(() => {}) })
-  return { app, chrome, behaviour, scoredUrl: `http://127.0.0.1:${String(scored.port)}/`, directHits: () => directHits }
+  return { app, chrome, behaviour, scoredUrl: `http://127.0.0.1:${String(scored.port)}/`, directHits: () => directHits, browserIsOnTunnel: () => { onTunnel = true } }
 }
 
 /** Switches the whole browser onto the tunnel in Settings, as a person does. */
@@ -90,6 +92,7 @@ async function putBrowserOnTunnel (world: Awaited<ReturnType<typeof launched>>):
   await settings.locator('#row-route-everywhere input[type=checkbox]').click()
   await delay(300)
   await settings.close()
+  world.browserIsOnTunnel()
 }
 
 const shield = async (world: Awaited<ReturnType<typeof launched>>): Promise<{ level: string, label: string }> => await world.chrome.evaluate(() => {

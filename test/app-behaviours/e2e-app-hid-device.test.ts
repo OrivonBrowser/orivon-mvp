@@ -2,8 +2,8 @@
 // Chromium's own HID stack. An app that only calls `getDevices()` is asked in its tab to connect the device; Allow
 // is remembered and told to the page as a `connect` event; "Not now" keeps the device away; a second serial number
 // is a second question; Switching the device off and switching the grant off take the approval back. A website picks in the chooser.
-// The specs skip, with the reason on the console, where Docker or /dev/uhid is missing; ORIVON_REQUIRE_VIRTUAL_HID=1
-// (CI) turns that into a failure.
+// The specs skip, with the reason on the console, where Docker or /dev/uhid is missing, or where the process runs in a user
+// namespace (a second device is plugged in while the app runs); ORIVON_REQUIRE_VIRTUAL_HID=1 (CI) turns that into a failure.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-hid-device.test.ts
 import type { ElectronApplication, Page } from 'playwright'
@@ -16,13 +16,17 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { answerQuestion, questionGone, readQuestion, waitQuestion } from '../support/question-support.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
-import { startVirtualHidDevice, virtualHidAvailable, type VirtualHidDevice } from '../support/virtual-hid/index.ts'
+import { holdVirtualHid, releaseVirtualHid, startVirtualHidDevice, virtualHidAvailable, virtualHidHotplugHeard, type VirtualHidDevice } from '../support/virtual-hid/index.ts'
 import { openWeb3site } from '../support/web3sites-support.js'
 
-const availability = await virtualHidAvailable()
+// A second device is plugged in while the app runs, and the kernel sends that hotplug event only to the initial user namespace.
+const available = await virtualHidAvailable()
+const availability = available === true ? virtualHidHotplugHeard() : available
 if (availability !== true && process.env.ORIVON_REQUIRE_VIRTUAL_HID === '1') throw new Error(`virtual HID is required but unavailable: ${availability}`)
 if (availability !== true) console.warn(`[e2e-app-hid-device] skipped: ${availability}`)
 const test = availability === true ? it : it.skip
+// Chromium lists every device the machine has, so another run's virtual devices would be in this run's lists: hold the machine's lock on them from before the app launches.
+if (availability === true) await holdVirtualHid()
 
 const GRANT = { capability: 'devices.hid', patterns: ['vendor=1209'] }
 const MANIFEST = (id: string) => appManifest(id, { devices: { hid: [{ vendorId: 0x1209 }] } })
@@ -35,7 +39,7 @@ beforeAll(async () => {
 afterAll(async () => {
   for (const device of devices.splice(0)) await device.stop().catch(() => {})
   for (const server of servers) await server.close()
-  expect(await assertNoElectronSurvivors()).toEqual([])
+  try { expect(await assertNoElectronSurvivors()).toEqual([]) } finally { await releaseVirtualHid() }
 })
 
 const app = (): AppServer => servers[0] as AppServer

@@ -3,6 +3,9 @@
 // the Account's own site never sees the approval; the approval follows the device through a re-enumeration that changes its product id; and
 // switching the grant off ends the connection the host held open and forgets the devices. A virtual USB device stands in for the Nano X.
 // The spec skips, with the reason on the console, where Docker or /dev/uhid is missing; ORIVON_REQUIRE_VIRTUAL_HID=1 (CI) turns that into a failure.
+// The first test unplugs a device and plugs another in while the app runs, so it needs the kernel's hotplug event, which only the initial
+// user namespace gets: it skips the same way, and fails under ORIVON_REQUIRE_VIRTUAL_HID=1, in a process that runs in another (a private
+// network namespace). The other two plug before the app starts and run anywhere.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-hid.test.ts
 import { afterAll, afterEach, expect, it } from 'vitest'
@@ -13,7 +16,7 @@ import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electro
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { activeTabInfo, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
-import { virtualHidAvailable } from '../support/virtual-hid/index.ts'
+import { holdVirtualHid, releaseVirtualHid, virtualHidAvailable, virtualHidHotplugHeard } from '../support/virtual-hid/index.ts'
 import type { VirtualHidDevice } from '../support/virtual-hid/index.ts'
 import { seam } from './channel-support.js'
 import { HID_PANEL_URL, HID_PRINCIPAL as PRINCIPAL, KEY_NAME as NAME, askFromPanel, connectFromPanel, launchHidSite, openHidPanelSheet, plugKey, requestResult } from './hid-panel-support.js'
@@ -23,6 +26,12 @@ const availability = await virtualHidAvailable()
 if (availability !== true && process.env.ORIVON_REQUIRE_VIRTUAL_HID === '1') throw new Error(`virtual HID is required but unavailable: ${availability}`)
 if (availability !== true) console.warn(`[e2e-integration-hid] skipped: ${availability}`)
 const test = availability === true ? it : it.skip
+const hotplug = availability === true ? virtualHidHotplugHeard() : availability
+if (hotplug !== true && process.env.ORIVON_REQUIRE_VIRTUAL_HID === '1') throw new Error(`ORIVON_REQUIRE_VIRTUAL_HID=1 needs a device plugged in while the app runs to be seen, but ${hotplug}`)
+if (hotplug !== true && availability === true) console.warn(`[e2e-integration-hid] the re-enumeration test is skipped: ${hotplug}`)
+const testWithHotplug = hotplug === true ? test : it.skip
+// Chromium lists every device the machine has, so another run's virtual devices would be in this run's strips: hold the machine's lock on them from before the app launches.
+if (availability === true) await holdVirtualHid()
 
 const SERIAL = 'SN-NANO'
 
@@ -30,7 +39,9 @@ const devices: VirtualHidDevice[] = []
 afterEach(async () => {
   for (const device of devices.splice(0)) await device.stop().catch(() => {})
 })
-afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+afterAll(async () => {
+  try { expect(await assertNoElectronSurvivors()).toEqual([]) } finally { await releaseVirtualHid() }
+})
 
 async function plug (productId: number): Promise<VirtualHidDevice> {
   const device = await plugKey(productId, SERIAL)
@@ -48,7 +59,7 @@ async function startHost (app: ElectronApplication): Promise<void> {
   expect(started, JSON.stringify(started)).toMatchObject({ ok: true })
 }
 
-test('an Account holding the USB grant lists approved devices in its host, asks in its panel through the sheet, keeps the approval through a re-enumeration, and loses it with the switch', async () => {
+testWithHotplug('an Account holding the USB grant lists approved devices in its host, asks in its panel through the sheet, keeps the approval through a re-enumeration, and loses it with the switch', async () => {
   const first = await plug(0x0001)
   const run = await launchHidSite()
   const { app } = run

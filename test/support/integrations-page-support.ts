@@ -189,6 +189,21 @@ export async function namesUnder (page: Page, heading: string): Promise<string[]
   return await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) }).locator('.irow:not(.served-row) .row-name').allTextContents()
 }
 
+/** The row of the list whose text holds `name`. */
+export const rowNamed = (page: Page, name: string): Locator => page.locator('.irow', { hasText: name })
+
+/** What each row under the heading that holds `heading` says, in the order drawn, read from the page: a row below the window's foot is read as well as one inside it. */
+export async function rowFacts (page: Page, heading: string): Promise<Array<{ name: string, origin: string, health: string, badge: number, makeDefault: boolean, orivonMark: number }>> {
+  return await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) }).locator('.irow').evaluateAll((items) => items.map((item) => ({
+    name: item.querySelector('.row-name')?.textContent ?? '',
+    origin: item.querySelector('.row-origin')?.textContent ?? '',
+    health: item.querySelector('.row-health')?.textContent ?? '',
+    badge: item.querySelectorAll('.default-badge').length,
+    makeDefault: [...item.querySelectorAll('button')].some((button) => button.textContent === 'Make default'),
+    orivonMark: item.querySelectorAll('img.row-tile.service-mark').length
+  })))
+}
+
 /** The names of the rows listed under the heading because they serve its code, though they are stored under another key, in the order drawn. */
 export async function servedNamesUnder (page: Page, heading: string): Promise<string[]> {
   return await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) }).locator('.irow.served-row .row-name').allTextContents()
