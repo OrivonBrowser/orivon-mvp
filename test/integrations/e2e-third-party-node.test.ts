@@ -8,7 +8,7 @@
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-node.test.ts
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { codeGrantStorageFor } from '../../src/broker/grants/node-code-grant-storage.js'
@@ -42,17 +42,24 @@ afterAll(async () => {
 const principalOf = (origin: string): string => integrationPrincipal(origin, 'node') ?? ''
 
 /**
- * Whether any file under `directory` holds `marker`: the data a page wrote that its partition still has. A file shorter than the
- * marker is not read: it cannot hold it, and on Windows the engine's own lock files (a store's `LOCK`, empty) are locked whole
- * for as long as the session lives, so reading one fails with EBUSY.
+ * Whether any file under `directory` holds `marker`: the data a page wrote that its partition still has. On Windows a file the running
+ * browser holds open without sharing (its cookie database, a store's `LOCK`) cannot be read by anyone else and fails with EBUSY;
+ * such a file is not read and its path goes into `locked`, so the caller can tell which files went unread.
  */
-function holdsMarker (directory: string, marker: string): boolean {
+function holdsMarker (directory: string, marker: string, locked: string[]): boolean {
   if (!existsSync(directory)) return false
   return readdirSync(directory).some((name) => {
     const path = join(directory, name)
-    const entry = statSync(path)
-    if (entry.isDirectory()) return holdsMarker(path, marker)
-    return entry.size >= Buffer.byteLength(marker) && readFileSync(path).includes(marker)
+    if (statSync(path).isDirectory()) return holdsMarker(path, marker, locked)
+    try {
+      return readFileSync(path).includes(marker)
+    } catch (error) {
+      if (process.platform === 'win32' && ['EBUSY', 'EPERM'].includes((error as NodeJS.ErrnoException).code ?? '')) {
+        locked.push(path)
+        return false
+      }
+      throw error
+    }
   })
 }
 const partitionDirectory = (userData: string, origin: string): string => join(userData, 'Partitions', (hostPartition(origin, 'node') ?? '').replace(/^persist:/, ''))
@@ -119,7 +126,12 @@ it('[app:integration-node-tested-at-install] a node a site offers as a page is t
       check('none of its files were kept', !existsSync(join(bundleDirectory(userData, BAD_ORIGIN), 'pin.json')) && !existsSync(join(bundleDirectory(userData, BAD_ORIGIN), 'staging')))
       check('no host of it is left: only the node that passed has one', !(await seam<string[]>(app, 'live')).includes(principalOf(BAD_ORIGIN)) && (await seam<unknown[]>(app, 'hosts')).length === 1)
       check('the node that passed is as it was', existsSync(join(bundleDirectory(userData, GOOD_ORIGIN), 'pin.json')) && rowIds(userData).includes(`${GOOD_ORIGIN}#node`))
-      check('and the storage its host kept is gone', existsSync(partitionDirectory(userData, BAD_ORIGIN)) && !holdsMarker(partitionDirectory(userData, BAD_ORIGIN), 'bad-node-left-this-behind'))
+      // The page wrote its marker to local storage and IndexedDB: a file of either that went unread would leave this check saying nothing.
+      const folder = partitionDirectory(userData, BAD_ORIGIN)
+      const locked: string[] = []
+      const holds = holdsMarker(folder, 'bad-node-left-this-behind', locked)
+      const unreadStores = locked.map((path) => relative(folder, path)).filter((path) => /^(Local Storage|IndexedDB)[\\/]/.test(path))
+      check(`and the storage its host kept is gone (${locked.length} files the browser holds open were not read)`, existsSync(folder) && !holds && unreadStores.length === 0, JSON.stringify(unreadStores))
 
       // A node of Ethereum offered from a `.eth` name is turned away for what it is, before its tests and before anyone is asked.
       const kept = { rows: rowIds(userData), records: readStoredGrants(userData).length }
