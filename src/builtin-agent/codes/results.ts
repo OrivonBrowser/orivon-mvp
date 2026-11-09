@@ -1,5 +1,8 @@
 // What comes back from a call of a code, as the words the model is handed and the words the person's task card shows. Both are built here from the
 // call's value or from the code it ended with, and neither holds a word the browser wrote in a message: a message may carry what a page said.
+import { AGENT_PLAN_LIMITS } from '../../contracts/index.js'
+import type { StoredPlanStep } from '../bounds.js'
+import { MAX_TOOL_NAME_CHARS } from './names.js'
 
 /** How a call of a code ended, as the report counts it: `invalid` is a call the agent did not send. */
 export type CallOutcome = 'ok' | 'invalid' | 'denied' | 'failed'
@@ -10,13 +13,30 @@ const MAX_BYTES_READ = 16 * 1024
 /** A tool result carries this as its details when its words on the card are not the words the model reads. */
 export interface CallCard {
   readonly card: string
+  /** The calls of a plan, as the plan tool declared them. */
+  readonly plan?: readonly StoredPlanStep[]
 }
+
+/** The longest a code or function is kept in the record of a plan: a tool name is never longer. */
+export const MAX_PLAN_NAME_CHARS = MAX_TOOL_NAME_CHARS
 
 /** The words for the card out of a result's details, or null when the result has none of its own. */
 export function cardOf (details: unknown): string | null {
   if (typeof details !== 'object' || details === null) return null
   const { card } = details as { card?: unknown }
   return typeof card === 'string' ? card : null
+}
+
+/** The code and function of each call a result's details declare as a plan, or null when it declares none. Anything else the details hold is left out. */
+export function planOf (details: unknown): readonly StoredPlanStep[] | null {
+  if (typeof details !== 'object' || details === null) return null
+  const { plan } = details as { plan?: unknown }
+  if (!Array.isArray(plan)) return null
+  return (plan as unknown[]).slice(0, AGENT_PLAN_LIMITS.steps).flatMap((step): StoredPlanStep[] => {
+    if (typeof step !== 'object' || step === null) return []
+    const { code, fn } = step as { code?: unknown, fn?: unknown }
+    return typeof code === 'string' && typeof fn === 'string' ? [{ code: code.slice(0, MAX_PLAN_NAME_CHARS), fn: fn.slice(0, MAX_PLAN_NAME_CHARS) }] : []
+  })
 }
 
 function bytesText (bytes: Uint8Array): string {

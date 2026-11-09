@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { AGENT_PLAN_LIMITS } from '../../../contracts/index.js'
 import type { AgentPlanStep } from '../../../contracts/index.js'
 import type { PlanOutcome } from '../counts.js'
-import { cardOf } from '../results.js'
+import { cardOf, planOf } from '../results.js'
 import { PLAN_TOOL, createPlanTool } from '../plan-tool.js'
 import { refusedWith } from './fixture.js'
 
@@ -13,7 +13,7 @@ function begin (plan: (steps: readonly AgentPlanStep[]) => Promise<void>) {
   const tool = createPlanTool({ plan: async (steps) => { given.push([...steps]); await plan(steps) }, codes: ['IPFS_0_2', 'NAMES_0_2'], counted: (outcome) => { counted.push(outcome) } })
   const call = async (args: unknown) => {
     const outcome = await runToolCall({ type: 'toolCall', id: 'p1', name: PLAN_TOOL, arguments: args as never }, { assistantMessage: {} as never, context: { messages: [], tools: [tool] }, tools: [tool] } as never)
-    return { text: outcome.result.content.map((part) => part.type === 'text' ? part.text : '').join(''), isError: outcome.isError, card: cardOf(outcome.result.details) }
+    return { text: outcome.result.content.map((part) => part.type === 'text' ? part.text : '').join(''), isError: outcome.isError, card: cardOf(outcome.result.details), plan: planOf(outcome.result.details), details: JSON.stringify(outcome.result.details) }
   }
   return { tool, call, given, counted }
 }
@@ -25,6 +25,15 @@ describe('the plan tool', () => {
     const run = begin(async () => {})
     await run.call({ steps: STEPS })
     expect(run.given).toEqual([[{ code: 'IPFS_0_2', fn: 'add', why: 'Keep the note.' }, { code: 'NAMES_0_2', fn: 'setRecord', why: 'Point the name at it.' }]])
+  })
+
+  it('keeps the code and function of each step for the record, whatever the person answered, and not the reasons', async () => {
+    for (const refuse of [false, true]) {
+      const run = begin(async () => { if (refuse) throw refusedWith('denied') })
+      const result = await run.call({ steps: STEPS })
+      expect(result.plan).toEqual([{ code: 'IPFS_0_2', fn: 'add' }, { code: 'NAMES_0_2', fn: 'setRecord' }])
+      expect(result.details).not.toContain('Keep the note')
+    }
   })
 
   it('succeeds when the person pressed Go ahead, and says each call is still confirmed', async () => {

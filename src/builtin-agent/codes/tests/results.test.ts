@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cardOf, refusalOf, resultText } from '../results.js'
+import { MAX_PLAN_NAME_CHARS, cardOf, planOf, refusalOf, resultText } from '../results.js'
 
 describe('the text a result of a code is handed to the model as', () => {
   it('is the record written out, with bytes shown as text when they are text', () => {
@@ -71,5 +71,26 @@ describe('the words a call has on the task card', () => {
     expect(cardOf({ other: 'x' })).toBeNull()
     expect(cardOf(undefined)).toBeNull()
     expect(cardOf('answered')).toBeNull()
+  })
+})
+
+describe('the steps of a plan a call keeps for the record', () => {
+  it('are a code and a function each, read only from the form the plan tool gives', () => {
+    expect(planOf({ card: 'x', plan: [{ code: 'IPFS_0_2', fn: 'add' }, { code: 'NAMES_0_2', fn: 'setRecord' }] })).toEqual([{ code: 'IPFS_0_2', fn: 'add' }, { code: 'NAMES_0_2', fn: 'setRecord' }])
+    for (const odd of [undefined, null, 'x', {}, { plan: 'x' }, { plan: {} }]) expect(planOf(odd)).toBeNull()
+  })
+
+  it('leave out a step that is not two strings, and keep no word the model gave beside them', () => {
+    const plan = planOf({ plan: [{ code: 'IPFS_0_2', fn: 'add', why: 'secret reason' }, { code: 1, fn: 'x' }, null, { code: 'A_0_1' }, 'x'] })
+    expect(plan).toEqual([{ code: 'IPFS_0_2', fn: 'add' }])
+    expect(JSON.stringify(plan)).not.toContain('secret')
+  })
+
+  it('are cut to the most steps a plan may hold and to a name that fits a tool name', () => {
+    const many = Array.from({ length: 40 }, () => ({ code: 'C'.repeat(500), fn: 'f'.repeat(500) }))
+    const kept = planOf({ plan: many })
+    expect(kept).toHaveLength(16)
+    expect(kept?.[0]?.code).toHaveLength(MAX_PLAN_NAME_CHARS)
+    expect(kept?.[0]?.fn).toHaveLength(MAX_PLAN_NAME_CHARS)
   })
 })
