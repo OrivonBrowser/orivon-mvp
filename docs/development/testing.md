@@ -400,7 +400,9 @@ shown shell view and reports: content outside the viewport, clipped text, a cont
 another element, a zero-size control, unexpected scrolling, a broken image or empty icon, a modal
 that is off-centre or outside the window, and `disabled` disagreeing with `aria-disabled`. An
 intended case is allowlisted in the spec with a written reason. A control hidden by `opacity` is
-not audited, because hover-revealed buttons make that mostly intended. On every `orivon://settings`
+not audited, because hover-revealed buttons make that mostly intended. A control that a scrolling
+ancestor cuts is probed one pixel inside the part in view, since a point in the last pixel names what
+abuts the ancestor; a control scrolled out of view, or with less than a pixel in view, is skipped. On every `orivon://settings`
 page the audit also fails a document taller than the window, whatever the spec allows: the content
 column scrolls and the document never does (`auditOptionsFor` in `qa-visual.ts`).
 
