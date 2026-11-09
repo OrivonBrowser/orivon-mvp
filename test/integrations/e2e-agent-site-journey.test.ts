@@ -86,7 +86,7 @@ it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] a site t
       const [storePlan, begin, chunk, end] = keeping.sheets
       const plan1 = questionOf(storePlan)
       check(`the first plan is a card that names the agent, lists the three steps in the group's own words and says all three ask each time (${JSON.stringify([plan1.title, plan1.facts])})`,
-        plan1.title === `${AGENT_NAME} plans these steps` && plan1.buttons.join() === 'Not now,Go ahead' && plan1.facts.join(' ').includes('Steps: 3, 3 ask you each time') &&
+        plan1.title === `${AGENT_NAME} plans these steps` && plan1.buttons.join() === 'Not now,Go ahead' && plan1.facts.join(' ').includes('Steps: 3, and all of them ask you each time') &&
         ['importBegin', 'importChunk', 'importEnd'].every((fn) => plan1.detail.includes(`Keep files on this computer through IPFS (${fn}), asks you each time`)) && plan1.detail.includes(`The agent says: "${STORE_WHY}"`))
       check(`each call is a sheet that names the agent as the asker, shows the browser's facts, and shows the agent's reason apart (${JSON.stringify([begin, chunk, end].map((sheet) => confirmOf(sheet).headline))})`,
         [begin, chunk, end].every((sheet) => confirmOf(sheet).asker.includes(`AI agent: ${AGENT_NAME}`)) && confirmOf(begin).headline === 'Call importBegin of IPFS' && confirmOf(chunk).headline === 'Call importChunk of IPFS' &&
@@ -118,7 +118,7 @@ it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] a site t
       const [plan2, announce, announceAsk, upload, uploadAsk, rename] = published.sheets
       const plan = questionOf(plan2)
       check(`the second plan names the three writes in the group's own words, each with the agent's reason (${JSON.stringify(plan.detail)})`,
-        plan.title === `${AGENT_NAME} plans these steps` && plan.facts.join(' ').includes('Steps: 3, 3 ask you each time') && plan.detail.includes('Publish files from this computer to the IPFS network (provide), asks you each time') &&
+        plan.title === `${AGENT_NAME} plans these steps` && plan.facts.join(' ').includes('Steps: 3, and all of them ask you each time') && plan.detail.includes('Publish files from this computer to the IPFS network (provide), asks you each time') &&
         plan.detail.includes('Publish files to Swarm (upload), asks you each time') && plan.detail.includes('Change where your names point (setRecord), asks you each time') &&
         [IPFS_WHY, SWARM_WHY, NAME_WHY].every((why) => plan.detail.includes(`The agent says: "${why}"`)))
       check(`the announce is a sheet for provide with the content id in full and the agent's reason apart (${confirmOf(announce).headline})`,
