@@ -20,7 +20,7 @@ function score (overrides: Partial<Web3Score> = {}): Web3Score {
 
 async function mount (answer: Web3Score) {
   const nodes: Record<string, FakeNode> = {}
-  for (const id of ['#web3-score-btn', '#web3-mark', '#web3-mark-added', '#site-permissions-btn']) nodes[id] = new FakeNode('button')
+  for (const id of ['#web3-score-btn', '#web3-mark', '#web3-mark-added', '#site-permissions-btn']) nodes[id] = new FakeNode(id === '#web3-mark-added' ? 'span' : 'button')
   Object.assign(nodes['#site-permissions-btn'] as FakeNode, { toggleAttribute: () => {} })
   vi.stubGlobal('document', { querySelector: (selector: string) => nodes[selector] ?? null })
   const act = vi.fn(() => Promise.resolve(undefined))

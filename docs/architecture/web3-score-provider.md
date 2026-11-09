@@ -181,20 +181,46 @@ back in its own form: a provider chooses colours, a label and a shape, never mar
   At most one mark restyles each.
 
 A label may not be, or contain, a word the client draws itself: `web2`, `web2.5`, `web3`, `web?`, `unprotected`,
-`warning`, or an exclamation mark. It is compared after Unicode compatibility folding, lower-casing, and dropping accents,
-every character that is not a letter, a digit, "?" or "!", and reading each character as the one Unicode's table of
-characters that look alike (UTS #39, the "confusables" data) reads it as, with the small capitals and the ornamental
-"!" and "?" that table leaves out, so "Web 3", "WEB-3", "Web/3", a "Web3" with an accent on the e and the same word wholly
-in Cyrillic letters are all `web3`. Two characters that draw as one letter read as it, in the label and in the reserved
-word alike: `vv` and `uu` for `w`, `cl` for `d`, `ri` for `n`, `lo` for `b`, `rn` for `m` (so "Waming" is `warning`), and the
-punctuation that draws a letter (`\/\/`, `\X/`, `\^/` for `w`, `|\|` for `n`, `|_|` for `u`), so "VVeb3", "Vveb3"
-and `\/\/eb3` are `web3` as well. The pairs are the ones in common use, not every one that could be drawn: a label drawn some other way is not
-refused by this rule, and what remains is the provider's name beside every mark it draws.
-A mark that restyles a graded mark has that mark's own word as its label and nothing more, read as above: `Web2`, `WEB 2` and
-`Wéb2` for `web2`, `Web2.5` and `Web 2.5` for `web25`, `Web3` and `VVeb3` for `web3`. A restyle whose label is any other text
-(`Legacy`, `Web2 plus`, or a letter that draws as one of the word's and that the table above does not read as it) stays in the
-file and is not drawn, as one whose ink falls short is not: the client's own look for that grade is used. A restyle whose label
-is another reserved word breaks the file, as an added mark's does. Letters drawn from punctuation (`\/\/eb3`) do not count for a restyle: such a label leaves the restyle undrawn. An added mark's label is free text beyond the rule above.
+`warning`, or an exclamation mark. The client folds a label before it compares, so a word written in a form that draws as
+one of these breaks the file as the plain word does. The folds, all of them:
+
+- Unicode compatibility form and lower case, accents dropped, and every character that is not a letter, a digit, "?" or "!"
+  dropped: "Web 3", "WEB-3", "Web/3" and a "Web3" with an accent on the e are `web3`.
+- Each character is read as Unicode's table of characters that look alike (UTS #39, the "confusables" data) reads it, and
+  read again where the result is itself a character the table reads, with the small capitals and the ornamental marks that
+  table leaves out: the same word wholly in Cyrillic letters is `web3`. U+203D, U+2E2E, U+00BF, U+1367 and U+2370 read as
+  "?", and U+26A0 reads as "!".
+- `l`, capital `I`, `1` and `|` read alike, in any case: the table reads a capital I as an `l` and a lower-case one as an
+  `i`, so each character that reads differently in capitals and in lower case is tried both ways (the first eight of them),
+  and every `l` is read as an `i`.
+- Circled, parenthesised and dingbat digits read as digits (U+2462 and U+2778 are 3), and the Roman numerals II, III and II.V
+  right after Web read as 2, 3 and 2.5, as a word of their own: "Web III", "Web Ill", "Weblll" and Web followed by U+2162
+  are `web3`, while "Web Lite", "Web Link" and "Weblink" are not, their numeral being followed by a letter.
+- Two characters that draw as one letter read as it, in the label and in the reserved word alike: `vv` and `uu` for `w`,
+  `cl` for `d`, `ri` for `n`, `lo` for `b`, `rn` for `m` (so "Waming" is `warning`), and the punctuation that draws a letter
+  (`\/\/`, `\X/`, `\^/` for `w`, `|\|` for `n`, `|_|` for `u`), so "VVeb3", "Vveb3" and `\/\/eb3` are `web3` as well.
+
+The pairs are the ones in common use, not every one that could be drawn: a label drawn some other way is not refused by this
+rule, and what remains is the tooltip and accessible name of each mark, which say which provider drew it.
+A mark that restyles a graded mark names that grade in the provider's own words: `Legacy` for `web2`, `Classic`, `Web2 plus` and an
+emoji are drawn as given. Its label may hold the graded mark's own word, read as above (`Web2`, `WEB 2` and `Wéb2` for `web2`,
+`Web2.5` and `Web 2.5` for `web25`, `Web3` and `VVeb3` for `web3`), and no other word the client draws itself: a restyle whose
+label holds another reserved word (`Web3 Legacy` or a Cyrillic `Web3` on a `web2` restyle, `Web?`, `Unprotected`) breaks the file,
+as an added mark's label does. That refusal is all that bounds a restyle's label, so its limit is the rule's. What the rule does
+not see, and a restyle labelled so is drawn:
+
+- a letter that draws as one of a reserved word's and that the table above does not read as it: U+15EF or U+2C72 in place of
+  the W of `Web3`, U+025C in place of its 3;
+- a number spelled out in words: `Web Three`, `Web Two`, `Webthree`;
+- a look-alike that needs the other case once eight characters before it have used up the tries: Unicode compatibility form
+  writes a Roman numeral such as VIII as several letters, so eight capital I's, then U+019C, `e`, U+0184 and `3` are not read
+  as `web3`, and seven capital I's before them are.
+
+A restyle dresses the verdicts of its own grade only, and a graded mark in a word of its own names the client's word for the
+grade beside it in its tooltip and accessible name ("Legacy (Web2), a mark from P"), as the shield's words do ("Website
+level 1 (Web2), judged by P (its mark: Legacy)"). The plate carries only the label. The provider is named in the plate's
+tooltip, in the badge text of the confirmation sheet and of the question ("L4 · Attila", before the plate) and in the
+site info's glance ("judged by P"). An added mark's label is free text beyond the rule above.
 Web?, Unprotected and the red "!" that marks a warning are the client's: no mark restyles or adds them.
 
 A client rejects the whole file for a missing or malformed field, a value that breaks a rule above, a repeated `id`, or
@@ -216,7 +242,7 @@ gave like this, and only such a verdict; a level the client observed itself is d
 
 - **The graded mark is always drawn**, and the level alone decides which: Web2 for Level 1, Web2.5 for 2 and 3, Web3 for 4.
   It takes the look of the provider's mark that restyles that grade, when its file has one that reads, and the client's own look
-  otherwise. A restyle never dresses a verdict of another grade: a Level 1 verdict is never drawn in Web3's look.
+  otherwise. A restyle never dresses a verdict of another grade: a Level 1 verdict never takes the look the provider gave its Web3 mark.
 - **A mark the evaluation names is drawn beside it**, never in its place, when it is not a restyle and its ink reads.
 - **An id that adds nothing leaves the verdict as it is.** An id the file does not hold, a mark whose ink falls short, and a
   file the client does not have yet draw no added mark, and the graded mark stands: a mark is how a verdict is drawn, never
@@ -224,7 +250,8 @@ gave like this, and only such a verdict; a level the client observed itself is d
 - **A mark changes nothing else.** The shield's colour, the level, what a mix may unlock, the cap a source puts on a page and
   the counts a client keeps follow the level and never the mark.
 - **It is the provider's.** A client names the provider whose mark it draws wherever it draws one: in the mark's tooltip and
-  accessible name, and in the words of the shield. A mark never feeds the counts of sites by class a client reports.
+  accessible name, and in the words of the shield. A graded mark in a word of the provider's own also names the client's word
+  for the grade there. A mark never feeds the counts of sites by class a client reports.
 
 ### Test vectors
 

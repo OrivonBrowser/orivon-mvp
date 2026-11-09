@@ -25,7 +25,7 @@ const SHIELD_PATH = 'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 1
 export { MARK_LABELS, markOfLevel, web3Mark } from '../trust/web3-mark.js'
 export type { MarkId, Web3Mark } from '../trust/web3-mark.js'
 export { paintAddedMark } from './pages/shared/mark-look.js'
-export { paintMark } from './pages/shared/mark-paint.js'
+export { badgeName, paintMark } from './pages/shared/mark-paint.js'
 
 /** Builds the shield element, in its "no level yet" state. */
 export function web3Shield (): SVGSVGElement {

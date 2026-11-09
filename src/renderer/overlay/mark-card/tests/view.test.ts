@@ -22,6 +22,14 @@ describe('verdictWords', () => {
     expect(verdictWords(CARD)).toBe('Test provider judged this Level 4.')
   })
 
+  it('names the browser\'s word for the grade when the mark above it is the provider\'s own word', () => {
+    const style = { id: 'legacy', label: 'Legacy', tone: '#475569', ink: { light: '#1e293b', dark: '#e2e8f0' }, icon: undefined, note: undefined }
+    const word = (label: string): MarkCard => ({ ...CARD, graded: 'web2', level: 1, look: { by: 'Test provider', level: 1, graded: { ...style, label }, added: undefined } })
+    expect(verdictWords(word('Legacy'))).toBe('Test provider judged this Level 1 (Web2).')
+    expect(verdictWords(word('Web2'))).toBe('Test provider judged this Level 1.')
+    expect(verdictWords({ ...word('Legacy'), look: { by: 'Test provider', level: 1, graded: undefined, added: style } })).toBe('Test provider judged this Level 1.')
+  })
+
   it.each([
     ['no-provider', /no Web3 Score provider turned on/],
     ['names-nothing', /no provider can rate/],

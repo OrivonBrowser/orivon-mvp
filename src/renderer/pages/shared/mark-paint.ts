@@ -27,5 +27,17 @@ export function paintMark (el: HTMLElement, level: ScoreLevel | null, unscored =
   if (warned) el.dataset['warned'] = 'true'
   else delete el.dataset['warned']
   el.textContent = mark
-  paintLook(el, id === 'web2' || id === 'web25' || id === 'web3' ? look?.graded : undefined, look?.by)
+  paintLook(el, id === 'web2' || id === 'web25' || id === 'web3' ? look?.graded : undefined, look?.by, mark)
+}
+
+/**
+ * The accessible name of a Web3 Score badge: the level, who judged it, and, when the provider draws the graded mark in a word
+ * of its own, the browser's word for it and the provider's ("level 1 (Web2), judged by P (its mark: Legacy)").
+ */
+export function badgeName (level: ScoreLevel | null, by: string | undefined, look: ProviderLook | undefined): string {
+  if (level === null) return 'Web3 Score: not rated'
+  const grade = web3Mark(level)
+  const word = look?.graded?.label
+  const restyled = word !== undefined && word !== grade
+  return `Web3 Score level ${String(level)}${restyled ? ` (${grade})` : ''}${by === undefined ? '' : `, judged by ${by}${restyled ? ` (its mark: ${word})` : ''}`}`
 }
