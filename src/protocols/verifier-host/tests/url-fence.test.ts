@@ -142,7 +142,7 @@ describe('a host the verifier serves or is to serve, in any spelling', () => {
     BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.orv']))
     const dns = { 'vitalik.eth': ['93.184.216.34'], 'bafy.ipfs.orivon': ['93.184.216.34'], 'id.orv': ['93.184.216.34'] }
     for (const name of ['vitalik.eth', 'bafy.ipfs.orivon', 'id.orv', 'a..eth', 'a..id.orv']) {
-      for (const dots of ['', '.', '..', '...', '....']) {
+      for (const dots of ['', '.', '..', '...', '....', '..x', '..x.']) {
         for (const farEnd of [undefined, true as const]) {
           const h = host(dns, farEnd)
           expect(await refusal(`https://${name}${dots}/x`, h, HTTPS), `${name}${dots}${farEnd === true ? ' through a tunnel' : ''}`).toMatch(/not a public name/)

@@ -186,7 +186,7 @@ describe('CONNECT', () => {
     const asked: string[] = []
     const target = await echoServer()
     const f = await front(providerFor({ 'vitalik.eth:443': target, 'vitalik.eth.:443': target, 'vitalik.eth..:443': target }, asked))
-    for (const name of ['vitalik.eth', 'vitalik.eth.', 'vitalik.eth..', 'vitalik.eth...', 'VITALIK.ETH.', 'abc.ipfs.orivon.']) {
+    for (const name of ['vitalik.eth', 'vitalik.eth.', 'vitalik.eth..', 'vitalik.eth...', 'vitalik.eth..x.', 'a..eth', 'VITALIK.ETH.', 'abc.ipfs.orivon.']) {
       expect((await connectThrough(f, `${name}:443`, basic(f))).status, name).toBe('HTTP/1.1 403 Forbidden')
     }
     expect(asked).toEqual([])

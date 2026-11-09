@@ -133,7 +133,7 @@ describe('the namespace the launch mapped', () => {
     expect(verifierNameFilter().urls).toEqual(['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'])
     for (const suffix of ROUTED) {
       for (const scheme of ['https', 'http', 'wss', 'ws']) {
-        for (const dots of ['', ...SPELLINGS]) expect(namesVerifierHost(`${scheme}://name.${suffix}${dots}/`), `${scheme} ${suffix}${dots}`).toBe(true)
+        for (const dots of ['', ...SPELLINGS, '..x', '..x.']) expect(namesVerifierHost(`${scheme}://name.${suffix}${dots}/`), `${scheme} ${suffix}${dots}`).toBe(true)
       }
     }
     expect(namesVerifierHost(`https://name.${LIVE}.example.com./`)).toBe(false)
@@ -149,14 +149,14 @@ describe('the namespace the launch mapped', () => {
       req.on('error', reject)
       req.end()
     })
-    for (const suffix of ROUTED) for (const dots of ['', ...SPELLINGS]) expect(await status(`name.${suffix}${dots}`), `${suffix}${dots}`).toBe(403)
+    for (const suffix of ROUTED) for (const dots of ['', ...SPELLINGS, '..x', '..x.']) expect(await status(`name.${suffix}${dots}`), `${suffix}${dots}`).toBe(403)
     expect(await status(`a..${LIVE}`)).toBe(403)
     expect(asked).toEqual([])
   })
 
   it('is fenced from the verifier host\'s fetches and kept out of the servers the person may type', async () => {
     for (const suffix of ROUTED) {
-      for (const dots of ['', ...SPELLINGS, '....']) {
+      for (const dots of ['', ...SPELLINGS, '....', '..x', '..x.']) {
         const asked: string[] = []
         const check = await checkUrl(`https://name.${suffix}${dots}/x`, { resolveHost: async (name) => { asked.push(name); return ['93.184.216.34'] } }, FENCE)
         expect(check, `${suffix}${dots}`).toMatchObject({ ok: false })
@@ -171,7 +171,7 @@ describe('the namespace the launch mapped', () => {
 describe('a namespace a resolver claims in the run and the launch did not map', () => {
   it('is held in every spelling: no tunnel carries it, no fetch is made for it and the guard cancels it', async () => {
     expect(BUILTIN_ADDRESSES.routesToVerifier(`name.${PENDING}`)).toBe(false)
-    for (const dots of ['', '.', '..', '...', '....']) {
+    for (const dots of ['', '.', '..', '...', '....', '..x', '..x.']) {
       const host = `name.${PENDING}${dots}`
       expect(pendingNamespaceOfHost(host, BUILTIN_ADDRESSES), host).toBe(`.${PENDING}`)
       expect(heldHost(host, BUILTIN_ADDRESSES), host).toBe(true)

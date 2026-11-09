@@ -180,24 +180,34 @@ export class ProtocolAddresses {
     return labels.length >= 2 && labels.every((label) => label !== '') && suffixes.includes(last)
   }
 
-  /** Whether `host` is under a routed suffix in any spelling, the root-dot one (`vitalik.eth.`) and an empty label included: the check for refusing a name, where `routesToVerifier` is the precise one for serving it. */
+  /**
+   * Whether `host` is under a routed suffix in any spelling: with any number of trailing dots (`vitalik.eth.`), with an empty
+   * label inside or right after the suffix (`a..eth`, `vitalik.eth..x`), the spellings the resolver rules refuse. The check for
+   * refusing a name, where `routesToVerifier` is the precise one for serving it.
+   */
   namesServedHost (host: string): boolean {
-    return this.endsInSuffix(host, this.routedSuffixes())
+    return this.suffixUnder(host, this.routedSuffixes()) !== undefined
   }
 
   /**
-   * Whether `host` is under a suffix the verifier serves or is to serve, in any spelling: a routed suffix as `namesServedHost`
-   * reads it, or one an installed resolver claims now (`claimedByVerifier` holds for its names), whatever the number of
-   * trailing dots and whether or not an empty label stands inside. The check for refusing a name that no route may carry and
-   * no resolver may be asked about, for a claimed namespace Chromium was not told about as well as for a mapped one.
+   * Whether `host` is under a suffix the verifier serves or is to serve, in any spelling `namesServedHost` reads: a routed suffix,
+   * or one an installed resolver claims now (`claimedByVerifier` holds for its names). The check for refusing a name that no
+   * route may carry and no resolver may be asked about, for a claimed namespace Chromium was not told about as well as for a mapped one.
    */
   namesClaimedHost (host: string): boolean {
-    return this.endsInSuffix(host, [...this.routedSuffixes(), ...this.claimed])
+    return this.suffixUnder(host, [...this.routedSuffixes(), ...this.claimed]) !== undefined
   }
 
-  private endsInSuffix (host: string, suffixes: readonly string[]): boolean {
-    const bare = host.toLowerCase().replace(/\.+$/, '')
-    return suffixes.some((suffix) => bare.endsWith(`.${suffix}`))
+  /** The claimed namespace that was not mapped (`orv`, without its dot) which `host` is under, in any spelling `namesServedHost` reads; undefined for any other host, a mapped name included. */
+  pendingSuffixOf (host: string): string | undefined {
+    const mapped = new Set(this.routedSuffixes())
+    return this.suffixUnder(host, this.claimed.filter((domain) => !mapped.has(domain)))
+  }
+
+  private suffixUnder (host: string, suffixes: readonly string[]): string | undefined {
+    const lower = host.toLowerCase()
+    const bare = lower.replace(/\.+$/, '')
+    return suffixes.find((suffix) => bare.endsWith(`.${suffix}`) || lower.includes(`.${suffix}..`))
   }
 
   /** `vitalik.eth` is `.eth`'s `vitalik.eth`; `<label>.ipfs.orivon` is `ipfs:`'s name for that label. */

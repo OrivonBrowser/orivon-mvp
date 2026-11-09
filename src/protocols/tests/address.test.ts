@@ -46,11 +46,22 @@ describe('ProtocolAddresses', () => {
     const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS)
     mine.mapNamespaces(installedNamesDescriptor(['.fixturens']))
     mine.claimNamespaces(installedNamesDescriptor(['.orv']))
-    for (const host of ['vitalik.eth', 'Vitalik.ETH.', 'vitalik.eth..', 'vitalik.eth....', 'a..eth', 'site.fixturens.', 'site.fixturens..', 'id.orv', 'id.orv.', 'id.orv...', 'a..orv', `${CID}.ipfs.orivon.`]) expect(mine.namesClaimedHost(host), host).toBe(true)
-    for (const host of ['eth', 'orv.', 'example.com', 'example.com.', 'id.orv.example.com.', 'vitalik.eth.example.com', 'id.sol', '']) expect(mine.namesClaimedHost(host), host).toBe(false)
-    for (const host of ['id.orv', 'id.orv.', 'id.orv..']) expect(mine.namesServedHost(host), host).toBe(false)
+    for (const host of ['vitalik.eth', 'Vitalik.ETH.', 'vitalik.eth..', 'vitalik.eth....', 'vitalik.eth..x', 'a.b.eth..x.y', 'a..eth', 'site.fixturens.', 'site.fixturens..', 'id.orv', 'id.orv.', 'id.orv...', 'id.orv..x.', 'a..orv', `${CID}.ipfs.orivon.`]) expect(mine.namesClaimedHost(host), host).toBe(true)
+    for (const host of ['eth', 'orv.', 'example.com', 'example.com.', 'id.orv.example.com.', 'vitalik.eth.example.com', 'vitalik.eth.x..y', 'id.sol', '']) expect(mine.namesClaimedHost(host), host).toBe(false)
+    for (const host of ['id.orv', 'id.orv.', 'id.orv..', 'id.orv..x']) expect(mine.namesServedHost(host), host).toBe(false)
+    for (const host of ['vitalik.eth..x', 'site.fixturens..x.']) expect(mine.namesServedHost(host), host).toBe(true)
     mine.claimNamespaces(undefined)
     expect(mine.namesClaimedHost('id.orv.')).toBe(false)
+  })
+
+  it('names the claimed namespace that was not mapped which a host is under, in every spelling, and none for a mapped one', () => {
+    const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    mine.mapNamespaces(installedNamesDescriptor(['.fixturens']))
+    mine.claimNamespaces(installedNamesDescriptor(['.orv', '.fixturens']))
+    for (const host of ['id.orv', 'ID.ORV.', 'id.orv..', 'a.b.orv...', 'id.orv..x', 'a..orv']) expect(mine.pendingSuffixOf(host), host).toBe('orv')
+    for (const host of ['site.fixturens', 'site.fixturens.', 'site.fixturens..x', 'vitalik.eth.', `${CID}.ipfs.orivon`, 'orv', 'example.com', 'id.sol', '']) expect(mine.pendingSuffixOf(host), host).toBeUndefined()
+    mine.claimNamespaces(undefined)
+    expect(mine.pendingSuffixOf('id.orv')).toBeUndefined()
   })
 
   it('reads a host as its namespace and name', () => {
