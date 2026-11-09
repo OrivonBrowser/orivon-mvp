@@ -72,15 +72,15 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
 
   /**
    * The keyboard stays with the person across a move between the index and a section: a row they opened is gone, so it goes to
-   * the link back, and the link they used is gone, so it goes to the row of the section they left. A move that did not take
-   * the keyboard from this page leaves it where it is.
+   * the link back, and the link they used is gone, so it goes to the row of the section they left (for an integration's own page,
+   * the row of its type). A move that did not take the keyboard from this page leaves it where it is.
    */
   function settleFocus (before: Place, hadFocus: boolean): void {
     if (!hadFocus || root.contains(document.activeElement)) return
     const now = drawnPlace()
     if (before.view === 'index' && now.view !== 'index') root.querySelector<HTMLElement>(`[data-focus="${BACK_KEY}"]`)?.focus()
     else if (before.view !== 'index' && now.view === 'index') {
-      const id = rowFor(INDEX, before)
+      const id = rowFor(INDEX, before, state.snapshot.rows)
       if (id !== null) root.querySelector<HTMLElement>(`[data-focus="${CSS.escape(indexKey(id))}"]`)?.focus()
     }
   }
@@ -112,9 +112,12 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
 
   function draw (): void {
     if (ended) return
+    const current = drawnPlace()
+    const id = pathFor(current)
+    // A place drawn from scratch lists the copies that serve it as they serve now: one switched off in the last view is gone from it.
+    if (shown !== null && shown.id !== id) state.forgetServed()
     const ctx = context(!rebuildRows)
     rebuildRows = false
-    const current = drawnPlace()
     host.attention(needsAttention(state.snapshot))
     replaceChildren(crumb, current.view === 'index' ? null : backLink())
     crumb.hidden = current.view === 'index'
@@ -122,7 +125,6 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
     blocked.hidden = state.snapshot.blocked === undefined || current.view === 'health'
     blocked.textContent = state.snapshot.blocked ?? ''
     adding.update(ctx)
-    const id = pathFor(current)
     if (shown !== null && shown.id !== id) shown.leave?.()
     if (current.view === 'type') {
       const info = infoFor(current.type) as TypeInfo

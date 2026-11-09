@@ -38,8 +38,9 @@ address asks its context (`address()`). Every address a link writes starts with 
 can be copied and opened in a new tab. Settings draws one line for the section and nothing under it: the places are listed by the
 index, the page the bare address shows, and every other place has a link back to it above its title. What the body gives Settings is
 whether something needs the person (`host.attention`), for the dot on that one line; `Host` in `types.ts` is what it needs, so nothing here imports from Settings.
+Settings also asks `attention.ts` (`watchAttention`: a read of the same list with nothing drawn, again after each change main announces), so the line carries the dot while another section is open; while the body is on show it reports for itself and the watch reads nothing, and the line keeps the body's last answer when it is left.
 A move between the index and a place keeps the keyboard with the person: the row they opened is gone after the move, so the link back takes it,
-and the link back they used is gone, so the row of the place they left takes it.
+and the link back they used is gone, so the row of the place they left takes it (the row of its type, for an integration's own page).
 
 **The stylesheet applies inside the section's body only.** `style.css` and the Extensions type's files are written inside
 `.integrations-body`, because Settings draws `.layout`, `.row-control` and `.muted` of its own. The container is the section's body
@@ -83,6 +84,14 @@ drawn on the element the row already has (`remark` in `views/row.ts`). A draw fo
 shows what the registry holds; so does a row whose type words or controls it itself (`RowParts.words`, `RowParts.control`), for
 those read more than the row. A row whose words did change is made again. A press on a grip holds the redraws from the press
 (`onGrab` of the drag engine), not from the first move that starts the drag.
+
+**A copy that serves a group stays in it when its switch turns it off, until the page is drawn from scratch.** Main lists in `servedBy`
+only the rows that are on, so a copy switched off would leave its group under the hand that pressed its switch, with the keyboard on a
+control that is gone. `PageState` keeps what each group has listed (`keepServed` in `model.ts`) and puts a listed copy that is off back
+in the group's `servedBy`, in the place its order gives, drawn as any off row; the router is not told, so it serves nothing meanwhile. A
+change main announces, a command's answer and a switch turned back on keep the list; a place drawn from scratch (`main.ts` `draw`, when the
+place differs from the last one) and a new visit to Settings start with only what serves. A row the registry no longer holds, or one that is not
+off, does not stay. The row under its own key is listed whatever its state, so it needs nothing.
 
 **The order is the person's, kept by main.** A drop or an Alt+Up / Alt+Down names the place the row should land among the
 rows of its key (`dropIndex` counts it once the row is lifted out) and main renumbers the group; the page waits for the

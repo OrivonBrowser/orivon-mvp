@@ -144,3 +144,40 @@ describe('a group that keeps a row first', () => {
     expect(first?.querySelectorAll('.pin-mark')).toHaveLength(0)
   })
 })
+
+describe('a copy that serves the group and is switched off', () => {
+  const SERVED: IntegrationGroup = { ...GROUP, key: 'READ_0_1', heading: 'READ_0_1', servedBy: [{ id: 'h', key: 'BTC_0_1' }] }
+  const home = (state: IntegrationRow['state']): IntegrationRow => row('h', 0, state === 'off' ? { state, health: { status: 'off' } } : {})
+  const served = (root: FakeNode): FakeNode[] => root.querySelectorAll('.served-row')
+  const switchOf = (element: FakeNode | undefined): FakeNode | undefined => element?.querySelector('.switch')?.kids[0]
+
+  it('is drawn in the group as an off row with its switch off, and the group does not read empty', () => {
+    const root = new FakeNode('div')
+    draw(root, { rows: [home('off')], groups: [GROUP, SERVED], gaps: [] }, false)
+    const [copy] = served(root)
+    expect(served(root)).toHaveLength(1)
+    expect(copy?.classes.has('off')).toBe(true)
+    expect(copy?.querySelector('.row-health')?.textContent).toBe('Off')
+    expect(switchOf(copy)?.getAttribute('aria-label')).toBe('H is off')
+    expect(switchOf(copy)).toMatchObject({ checked: false })
+    expect(copy?.querySelectorAll('.drag-grip')).toHaveLength(0)
+    expect(root.querySelectorAll('.empty-key')).toHaveLength(0)
+  })
+
+  it('names the switch of the copy apart from the switch of the row under its own key, so the keyboard comes back to the copy', () => {
+    const root = new FakeNode('div')
+    draw(root, { rows: [home('off')], groups: [GROUP, SERVED], gaps: [] }, false)
+    const keys = root.querySelectorAll('.irow').map((each) => switchOf(each)?.dataset['focus'])
+    expect(keys).toEqual(['h\nBTC_0_1:switch', 'h\nBTC_0_1\n@READ_0_1:switch'])
+  })
+
+  it('is drawn as an on row when its switch is turned back on', () => {
+    const root = new FakeNode('div')
+    draw(root, { rows: [home('off')], groups: [GROUP, SERVED], gaps: [] }, false)
+    draw(root, { rows: [home('on')], groups: [GROUP, SERVED], gaps: [] }, true)
+    const [copy] = served(root)
+    expect(served(root)).toHaveLength(1)
+    expect(copy?.classes.has('off')).toBe(false)
+    expect(switchOf(copy)).toMatchObject({ checked: true })
+  })
+})

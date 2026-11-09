@@ -72,9 +72,19 @@ describe('rowFor', () => {
     expect(idFor({ view: 'health' })).toBe('health')
   })
 
-  it('names no row for the index, one integration, or a type the index does not list', () => {
+  it('names no row for the index, an integration the registry does not hold, or a type the index does not list', () => {
     expect(idFor({ view: 'index' })).toBeNull()
     expect(idFor({ view: 'entry', id: 'x' })).toBeNull()
     expect(idFor({ view: 'type', type: 'data-gathering' })).toBeNull()
+    expect(rowFor(INDEX, { view: 'entry', id: 'x' }, SNAPSHOT.rows)).toBeNull()
+  })
+
+  it('names the row of its type for the page of one integration, whichever key of it the registry lists first', () => {
+    expect(rowFor(INDEX, { view: 'entry', id: 'a' }, SNAPSHOT.rows)).toBe('network-node')
+    expect(rowFor(INDEX, { view: 'entry', id: 'c' }, SNAPSHOT.rows)).toBe('search')
+  })
+
+  it('names no row for the page of an integration whose type the index does not list', () => {
+    expect(rowFor(INDEX, { view: 'entry', id: 'g' }, [row('g', 'data-gathering')])).toBeNull()
   })
 })

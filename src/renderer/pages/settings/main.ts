@@ -81,7 +81,7 @@ function renderSearchBody (query: string): HTMLElement {
 
 /** The sidebar list: a muted group heading before the first section of each
  * group, then the section itself, icon and label together in its `.nav-item`,
- * with the amber dot when the section's body says something in it needs the person. */
+ * with the amber dot when something in the section needs the person, whichever section is open. */
 function renderNav (): void {
   // The list is drawn again for every change of the page; the keyboard stays on the link it was on.
   const focused = document.activeElement instanceof HTMLElement && nav.contains(document.activeElement) ? document.activeElement.dataset['nav'] : undefined
@@ -178,6 +178,7 @@ function showRowFromHash (): void {
 async function start (): Promise<void> {
   await state.load()
   sections = sectionsFor(state)
+  for (const section of sections) section.watchAttention?.((needs) => { bodies.watch(section, needs) }, () => bodies.shows(section))
   state.onShowSection((id, rest) => {
     const section = sections.find((each) => each.id === id)
     if (section !== undefined) go(section, undefined, rest)

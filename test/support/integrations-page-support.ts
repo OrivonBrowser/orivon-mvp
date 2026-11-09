@@ -159,8 +159,9 @@ export async function countHeld (app: ElectronApplication, type: string): Promis
 }
 
 /**
- * Scrolls Settings' sidebar list, and nothing else, so that the current line (the Integrations section's own) stands at its
- * top. `scrollIntoView` would also move the sidebar's clipped frame and leave a blank band at the foot of the page.
+ * Scrolls Settings' sidebar list, and nothing else, by the distance of the current line (the Integrations section's own) from the
+ * top of the list. Only a few lines follow it, so the list stops at its end with the line near the top, not at it. `scrollIntoView`
+ * would also move the sidebar's clipped frame and leave a blank band at the foot of the page.
  */
 export async function scrollSidebarTo (page: Page): Promise<void> {
   await page.locator('.nav-scroll').evaluate((list) => {

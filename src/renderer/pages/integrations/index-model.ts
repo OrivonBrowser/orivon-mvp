@@ -2,7 +2,7 @@
 // with the type's count and whether it needs the person. Pure.
 import type { Place } from './router.js'
 import { restFor } from './router.js'
-import type { IndexGroup, IndexItem, Snapshot } from './types.js'
+import type { IndexGroup, IndexItem, IntegrationRow, Snapshot } from './types.js'
 
 /** The rows of the index in groups: a 'separator' in `items` ends one. */
 export function indexGroups (items: ReadonlyArray<IndexItem | 'separator'>, snapshot: Snapshot): IndexGroup[] {
@@ -33,8 +33,13 @@ function standsFor (item: IndexItem, place: Place): boolean {
   return (place.view === 'health' || place.view === 'loading') && item.place.view === place.view
 }
 
-/** The id of the index row `place` is under, for the keyboard to come back to it. Null for a place no row stands for (the index, one integration). */
-export function rowFor (items: ReadonlyArray<IndexItem | 'separator'>, place: Place): string | null {
-  for (const item of items) if (item !== 'separator' && standsFor(item, place)) return item.id
+/**
+ * The id of the index row `place` is under, for the keyboard to come back to it. An integration's own page is under the row of its
+ * type, which `rows` (the registry's) say. Null for a place no row stands for (the index, an integration the registry no longer holds).
+ */
+export function rowFor (items: ReadonlyArray<IndexItem | 'separator'>, place: Place, rows: ReadonlyArray<Pick<IntegrationRow, 'id' | 'type'>> = []): string | null {
+  const type = place.view === 'entry' ? rows.find((row) => row.id === place.id)?.type : undefined
+  const under: Place = place.view === 'entry' ? (type === undefined ? { view: 'index' } : { view: 'type', type }) : place
+  for (const item of items) if (item !== 'separator' && standsFor(item, under)) return item.id
   return null
 }

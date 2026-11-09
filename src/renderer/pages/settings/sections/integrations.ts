@@ -1,5 +1,6 @@
 // The Integrations section is a body (../../integrations/main.ts) that draws its own heading and views. Its rows are not
 // listed on the page: each is a place of the body, so a search for 'nodes' or 'loading' finds it and opens it.
+import { watchAttention } from '../../integrations/attention.js'
 import { mountIntegrations, SUBTITLE } from '../../integrations/main.js'
 import { INDEX, TYPES } from '../../integrations/registry.js'
 import { restFor } from '../../integrations/router.js'
@@ -60,5 +61,6 @@ export const integrations: Section = {
     },
     ...INDEX.filter((item): item is IndexItem => item !== 'separator').map(rowOf)
   ],
-  body: mountIntegrations
+  body: mountIntegrations,
+  watchAttention: (set, shown) => { watchAttention(set, shown) }
 }

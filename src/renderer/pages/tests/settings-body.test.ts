@@ -253,6 +253,92 @@ describe('the attention dot of a section body', () => {
   })
 })
 
+describe('the attention dot of a section that watches itself', () => {
+  it('is what the watch said while the section is not open, and the sidebar is drawn again when it changes', () => {
+    const { content, bodyOf } = setup()
+    const told = vi.fn()
+    const host = new BodyHost(content as unknown as HTMLElement, { push: vi.fn(), replace: vi.fn() }, told)
+    const places = bodyOf('places')
+    expect(host.needsAttention(places)).toBe(false)
+    host.watch(places, true)
+    expect(host.needsAttention(places)).toBe(true)
+    host.watch(places, true)
+    expect(told).toHaveBeenCalledTimes(1)
+    host.watch(places, false)
+    expect(host.needsAttention(places)).toBe(false)
+    expect(told).toHaveBeenCalledTimes(2)
+  })
+
+  it('is kept apart for each section, and never given to a section that has no watch', () => {
+    const { host, bodyOf } = setup()
+    host.watch(bodyOf('places'), true)
+    expect(host.needsAttention(bodyOf('places'))).toBe(true)
+    expect(host.needsAttention(bodyOf('other'))).toBe(false)
+    expect(host.needsAttention(PLAIN)).toBe(false)
+  })
+
+  it('starts a visit with what the watch said, so the dot does not go out while the body reads its first answer', () => {
+    const { host, bodyOf } = setup()
+    const places = bodyOf('places')
+    host.watch(places, true)
+    host.show(places)
+    expect(host.needsAttention(places)).toBe(true)
+  })
+
+  it('gives way to the body while it is on show, and keeps what the body last said when the person leaves', () => {
+    const { content, bodyOf, navs } = setup()
+    const told = vi.fn()
+    const host = new BodyHost(content as unknown as HTMLElement, { push: vi.fn(), replace: vi.fn() }, told)
+    const places: Section = { ...bodyOf('places'), watchAttention: () => {} }
+    host.watch(places, true)
+    host.show(places)
+    told.mockClear()
+    navs['places']?.attention(false)
+    expect(host.needsAttention(places)).toBe(false)
+    host.watch(places, false)
+    host.watch(places, true)
+    expect(host.needsAttention(places)).toBe(false)
+    expect(told).toHaveBeenCalledTimes(1)
+    host.show(PLAIN)
+    expect(host.needsAttention(places)).toBe(false)
+    navs['places']?.attention(true)
+    expect(host.needsAttention(places)).toBe(false)
+  })
+
+  it('carries a body\'s last answer over when it is left, and the watch speaks from then on', () => {
+    const { content, bodyOf, navs } = setup()
+    const host = new BodyHost(content as unknown as HTMLElement, { push: vi.fn(), replace: vi.fn() })
+    const places: Section = { ...bodyOf('places'), watchAttention: () => {} }
+    host.show(places)
+    navs['places']?.attention(true)
+    host.show(PLAIN)
+    expect(host.needsAttention(places)).toBe(true)
+    host.watch(places, false)
+    expect(host.needsAttention(places)).toBe(false)
+  })
+
+  it('gives a section with no watch no dot once its body is left', () => {
+    const { content, bodyOf, navs } = setup()
+    const host = new BodyHost(content as unknown as HTMLElement, { push: vi.fn(), replace: vi.fn() })
+    const places = bodyOf('places')
+    host.show(places)
+    navs['places']?.attention(true)
+    expect(host.needsAttention(places)).toBe(true)
+    host.show(PLAIN)
+    expect(host.needsAttention(places)).toBe(false)
+  })
+
+  it('says whether the body of a section is on show', () => {
+    const { host, bodyOf } = setup()
+    const places = bodyOf('places')
+    expect(host.shows(places)).toBe(false)
+    host.show(places)
+    expect(host.shows(places)).toBe(true)
+    host.show(PLAIN)
+    expect(host.shows(places)).toBe(false)
+  })
+})
+
 describe('the page title', () => {
   it('follows a section with a body, and is Settings for any other or while a search shows', () => {
     const body: Section = { id: 'places', title: 'Places', rows: [], body: () => () => {} }

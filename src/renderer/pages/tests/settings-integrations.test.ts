@@ -15,6 +15,10 @@ describe('the Integrations section', () => {
     expect(listedSections([integrations])).toEqual([integrations])
   })
 
+  it('watches its own registry for the dot of its line, which the other sections have no body to give', () => {
+    expect(integrations.watchAttention).toBeTypeOf('function')
+  })
+
   it('has one searchable row for the section and one for each row of its index', () => {
     const places = INDEX.filter((item) => item !== 'separator')
     expect(integrations.rows.map((row) => row.id)).toEqual(['integrations-add', ...places.map((item) => `integrations-${item.id}`)])

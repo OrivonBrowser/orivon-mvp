@@ -85,4 +85,10 @@ export interface Section {
   readonly rows: readonly Row[]
   /** A section with a body draws itself and owns the address after `/<section>`, query and hash included. Its rows are not listed on the page: they are what a search finds, each naming the place it opens in `rest`. */
   readonly body?: SectionBody
+  /**
+   * Says whether something in the section needs the person while its body is not on show, so the sidebar's line carries the dot from every section: a read of
+   * the data with nothing drawn, repeated when the data changes, for as long as the page lives. `set` is called with every answer. `shown` says whether the
+   * body is on show, which reports for itself through `SectionNav.attention` and whose last answer the line keeps once it is left, so nothing is read then.
+   */
+  readonly watchAttention?: (set: (needs: boolean) => void, shown: () => boolean) => void
 }

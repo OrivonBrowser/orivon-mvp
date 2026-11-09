@@ -1,7 +1,8 @@
 // The generic list of a type: its name and one line, then the rows of each group under the heading of their key, in
 // the person's order. An ordered group's rows are moved by their grip or by Alt+Up / Alt+Down; a group that can go
 // back to what the browser ships says so under its rows. A row stored under another key that serves the group's code is
-// listed after the group's own rows, as the same row. Another view for a type replaces this one (`TYPE_VIEWS`).
+// listed after the group's own rows, as the same row, and stays there drawn as off when its switch turns it off (`keepServed`).
+// Another view for a type replaces this one (`TYPE_VIEWS`).
 import { h, replaceChildren } from '../../shared/dom.js'
 import { installListDrag } from '../../shared/drag-list.js'
 import { dropIndex, firstPlace, groupsOf, movedWords, nudgedIndex, placeKey, rowSignature, rowsOf, servedRowsOf, staysBelowWords } from '../model.js'
