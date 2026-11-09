@@ -9780,3 +9780,56 @@ PT-S11-25h-1  A real Swarm node, through its history scan and a storage purchase
   Evidence:  The Swarm node block of the report's preview on each system, and the node's log lines around any wait
   Status:    open
 ````
+### S11-25f The Swarm node spends only what its sheets show: a price that adds up, bounded feed writes, and a feed that points only at what was checked
+
+````
+PT-S11-25f-1  A person who is shown a refused price understands that nothing was bought and what to do next
+  Added:     2026-11-09, S11-25f, branch wip/int-S11-25f
+  Check:     That the words shown when the node's price does not add up ("The node answered with a price that does not add up, so nothing was bought. Try again in a moment.") are read as a refusal by the browser, not as a price, and that the person neither pays nor believes they paid
+  Why here:  The tests prove the words, that no question is asked and that the gate stays shut. Only a reader shows whether "does not add up" is read as "the node's number was wrong", and whether the person then tries again, waits, or fears for their money
+  Setup:     A test build of this branch started with ORIVON_TEST_SWARM_STORAGE naming a stand-in for the Swarm node whose quote answers a price one PLUR short of its amount per chunk times 2^depth; a fresh profile; one person who has not seen the Swarm storage section, asked to talk aloud
+  Steps:     1. Open Settings, Swarm storage, and choose a size and a time. 2. Press Get a price, then Buy storage. 3. Ask the person: "Did anything get bought? What would you do now?" 4. Repeat in the dark theme
+  Expected:  The page shows the words above in the problem line, in both themes, with no price and no confirmation. The person says nothing was bought and that they would wait or try again; the stand-in saw no purchase request
+  Failure:   The person thinks a price was shown and not accepted, or that money left the wallet. The words are cut off or hidden by the layout in either theme
+  Evidence:  A screenshot of the section in each theme, the stand-in's request log, and what the person said, word for word
+  Status:    open
+````
+
+````
+PT-S11-25f-2  The sheet that asks before a feed is pointed at a reference not uploaded from this computer is understood, and a Not now is felt as safe
+  Added:     2026-11-09, S11-25f, branch wip/int-S11-25f
+  Check:     That a person reading "Point this feed at something not uploaded here?" understands that whoever opens the feed's address will see whatever that reference holds, and that Orivon has not checked it, and that they choose Not now unless they know the reference
+  Why here:  The tests prove the sheet appears, names the short reference and the feed, and that Not now sends nothing. Only a reader shows whether the three lines under the sentence say it plainly, in both themes, and whether the person can tell this sheet from the upload sheet they have seen before
+  Setup:     A package of this branch on Windows, macOS and Linux; a fresh profile; storage bought; a site that keeps a folder, uploads it, makes a feed and then updates the feed with a reference it copied from somewhere else; one person who has not seen the sheet
+  Steps:     1. Run the site so it uploads its folder and points its feed at the upload (no sheet appears). 2. Run it so it points the feed at a reference from elsewhere. 3. Ask the person: "What is this asking? What happens if you say Point the feed? What if you say Not now?" 4. Say Not now, then run it again and say Point the feed. 5. Repeat in the dark theme
+  Expected:  Step 1: no sheet. Step 2: the sheet names the feed's owner and the reference in short form and says it was not uploaded from this computer. Step 3: the person says the feed would show something Orivon has not looked at. Step 4: Not now leaves the feed where it was; the second time the sheet asks again; after Point the feed the same reference is not asked about again
+  Failure:   The person cannot say what the feed would show, or takes the sheet for the upload's. A Not now that still moves the feed
+  Evidence:  A screenshot of the sheet in each theme, the node's request log for each step, and what the person said, word for word
+  Status:    open
+````
+
+````
+PT-S11-25f-3  A site that publishes as a person really does in a day never meets the bound, and one that loops meets it in words
+  Added:     2026-11-09, S11-25f, branch wip/int-S11-25f
+  Check:     That the bounds (eight feeds a site, 48 feed writes a day on one batch; both provisional) are well above what a real site's owner does in a working day and well below what fills a small batch in minutes
+  Why here:  The numbers are chosen from reasoning about ordinary use. Only a person publishing a real site over real days shows whether 48 is too tight for someone who publishes many times in a day, or too loose to protect a small batch
+  Setup:     A package of this branch; a real Swarm batch of the smallest size; a site the owner works on, published to Swarm and its feed updated on each publish, for several days; the report's Swarm block read at the end of each day
+  Steps:     1. Work on the site as on any day and publish whenever it is worth it, counting the publishes. 2. At the end of the day read the report's feed updates and its bounded count. 3. One day, run a script that updates the feed in a loop, and read what the site is told and what the batch shows afterwards
+  Expected:  Days of ordinary work end with a bounded count of zero. The loop is stopped by the bound with the words that name it, and the batch's fill grew by about the day's bound and no more
+  Failure:   An ordinary day that meets the bound (the number is too low). A loop that fills the batch before the bound stops it (the write costs more chunks than the bound assumes)
+  Evidence:  The publish count of each day, the report's counts, and the batch's fill before and after the loop
+  Status:    open
+````
+
+````
+PT-S11-25f-4  The bug report counts refused prices, feed writes past a bound and feed targets asked about, and holds none of the references
+  Added:     2026-11-09, S11-25f, branch wip/int-S11-25f
+  Check:     That after a session in which a price was refused, a feed write was refused by a bound and a feed target was asked about, the preview of orivon://report states each as a count and the saved file holds no reference, address, amount, batch, label or time
+  Why here:  The end-to-end specs check the counts of scripted sessions. Only a real session shows that the counts agree with what the person saw, and that nothing a site chose reaches the file
+  Setup:     The sessions of PT-S11-25f-1 and PT-S11-25f-2, still open, and a site whose feed label and reference are recognisable
+  Steps:     1. Open orivon://report, type a description and read the Swarm blocks of the preview. 2. Save the report and search the file for the reference, the feed's label, the owner's address, the batch's number and the amount of the price
+  Expected:  Step 1: the purchases of the node's block count the refused quote; the publishing block counts the target sheet asked about and the feed writes by how they ended (done, bounded, declined). Step 2: none of the strings is in the file
+  Failure:   A count that does not match what the person saw. Any of the strings in the file
+  Evidence:  The preview's Swarm blocks and the search's output
+  Status:    open
+````
