@@ -7,7 +7,7 @@ session (`../main/builtin-agent/`). The agent is a bundle that runs exactly as a
 and for the codes its declaration names through `orivon.use`, reaches only what the person allowed, and holds no privilege a third
 party's agent lacks. A message is a task: the loop of `pi-agent-core` runs in the hidden page, one `respond` request per step, over
 the tools the page is handed (the five of its workspace, [`workspace/`](workspace/), and the two that start a site and build it,
-[`build/`](build/); one for each function of a code the person allowed it and a `plan` tool, [`codes/`](codes/)), within a step limit
+[`build/`](build/); one for each function of a code the person allowed it, `keep_site` that keeps a built folder in the IPFS node, and a `plan` tool, [`codes/`](codes/)), within a step limit
 and a token limit, and the person can stop it, pause it and add words to it. The files it writes are its own to keep, and the person
 can look through them, roll them back and take them out as a folder. A build runs in one worker the page starts for that alone, with
 no more network than the page has.
@@ -28,7 +28,7 @@ no more network than the page has.
 | `host-core.ts` | What the hidden page does with a message from the panel: keeps the conversation, runs the task, relays it; everything outside the page is handed in |
 | `host.ts` | The hidden page's script: opens the store, settles the tasks a restart cut off, reads the channel, reports the counts |
 | `workspace/` | The agent's files: the path rules, the bounds, the checkpoints and the five tools ([`workspace/README.md`](workspace/README.md)) |
-| `codes/` | The codes the agent may use as tools: one per function of a code the person allowed, built from the standard's module, the `plan` tool, and the counts for a bug report ([`codes/README.md`](codes/README.md)) |
+| `codes/` | The codes the agent may use as tools: one per function of a code the person allowed, built from the standard's module, the tool that keeps a built folder, the `plan` tool, and the counts for a bug report ([`codes/README.md`](codes/README.md)) |
 | `build/` | Starting a site from a template and building it into `dist/` in a worker, from the site's files and a curated set of packages ([`build/README.md`](build/README.md)) |
 | `panel-model.ts`, `panel.ts` | The panel's state, the card of a task, the Files view with its checkpoints and the question before a restore, the controls, and their DOM |
 | `record-model.ts` | The Record view: each task of the conversation on show, newest first, with each request to the AI model and its tokens, each call as code, function and outcome, and each plan with the answer the person gave. It holds no word the person or the model wrote, and the refusal words of a code only, not what any tool answered |
@@ -44,9 +44,11 @@ Durable: nothing here would change with the engine.
 **What it depends on.** [`../contracts/`](../contracts/) for the declaration's type,
 [`../integrations/reserved-origin.ts`](../integrations/reserved-origin.ts) for the name its origin is built from,
 [`../standards/`](../standards/) and [`../broker/policy/`](../broker/policy/) for what [`codes/`](codes/) builds its tools from,
-[`../libraries/library-ref.ts`](../libraries/library-ref.ts) for the reference that names the bundler's module, and packages bundled
+[`../libraries/library-ref.ts`](../libraries/library-ref.ts) for the reference that names the bundler's module,
+[`../protocols/ipfs/folder-car.ts`](../protocols/ipfs/folder-car.ts) for the CAR of a folder it keeps, and packages bundled
 into the scripts: `@earendil-works/pi-agent-core`, pinned to an exact version because its API changes between releases, and
-`@earendil-works/pi-ai`, which it needs for its message types and a few small functions, in `host.js`; `esbuild-wasm` and `preact`,
+`@earendil-works/pi-ai`, which it needs for its message types and a few small functions, and `ipfs-unixfs-importer`, which makes the directory of a folder it
+keeps, in `host.js`; `esbuild-wasm` and `preact`,
 pinned to exact versions, in the build worker's script. None is a native module.
 
 **What it must never import.** `electron`, anything under `../main/`, or a module that reaches the network. The scripts are bundled
