@@ -110,16 +110,17 @@ const rowOf = (page: Page, title: string) => page.locator('.bm-row', { has: page
  * Resolves once nothing under the page has been added or removed for `quietMs`. The page redraws its list when a change of its
  * own is answered, and once more when the change pushed to it is let through (the pushes are coalesced for 150 ms, so a delete's
  * can land just after an undo's own redraw): a row read between the two is gone before the next step uses it. A drag reads the
- * rows' boxes first, so it starts only on a list that has stopped.
+ * rows' boxes first, so it starts only on a list that has stopped. A list still changing after `ceilingMs` is a failure.
  */
-const untilQuiet = async (page: Page, quietMs = 600): Promise<void> => {
-  await page.evaluate(async (ms: number) => await new Promise<void>((resolve) => {
+const untilQuiet = async (page: Page, quietMs = 600, ceilingMs = 5_000): Promise<void> => {
+  await page.evaluate(async ([quiet, ceiling]: [number, number]) => await new Promise<void>((resolve, reject) => {
     let timer: ReturnType<typeof setTimeout> | undefined
     const observer = new MutationObserver(() => { arm() })
-    const arm = (): void => { clearTimeout(timer); timer = setTimeout(() => { observer.disconnect(); resolve() }, ms) }
+    const limit = setTimeout(() => { clearTimeout(timer); observer.disconnect(); reject(new Error('the list never settled')) }, ceiling)
+    const arm = (): void => { clearTimeout(timer); timer = setTimeout(() => { clearTimeout(limit); observer.disconnect(); resolve() }, quiet) }
     observer.observe(document.body, { childList: true, subtree: true })
     arm()
-  }), quietMs)
+  }), [quietMs, ceilingMs] as [number, number])
 }
 const crumbs = async (page: Page): Promise<string> => (await page.locator('.crumbs li').allInnerTexts()).map((text) => text.trim()).filter((text) => text !== '').join(' ')
 

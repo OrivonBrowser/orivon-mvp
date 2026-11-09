@@ -283,9 +283,10 @@ it('copies the storage of a site kept offline, in its own partition, out and bac
           // reads the same as the app's. What it seeded is the app's only once the tab has been sent into the partition, and the
           // page the partition runs seeds again: read the title from that one. The partition exists already (the app is pinned).
           const inOwnPartition = async (): Promise<boolean> => await running.evaluate(({ webContents, session }, arg: { prefix: string, partition: string }) => {
-            const tab = webContents.getAllWebContents().find((contents) => contents.getURL().startsWith(arg.prefix))
+            // The newest page of the site: the one the tab swap leaves behind is destroyed, and its URL can no longer be read.
+            const tab = webContents.getAllWebContents().filter((contents) => !contents.isDestroyed() && contents.getURL().startsWith(arg.prefix)).sort((a, b) => b.id - a.id)[0]
             return tab !== undefined && tab.session !== session.defaultSession && tab.session === session.fromPartition(arg.partition)
-          }, { prefix: origin, partition })
+          }, { prefix: origin, partition }).catch(() => false)
           if (!await waitFor(inOwnPartition, 60_000)) throw new Error('the site tab was never sent into its own partition')
           return await readTitle(running, `${origin}/`)
         }
