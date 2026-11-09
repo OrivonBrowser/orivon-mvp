@@ -61,8 +61,10 @@ export interface SiteDataStatus {
    * many, left out while the IPFS node is not running or cannot say (the question never starts it).
    */
   readonly lastingAddresses?: { readonly count?: number }
-  /** How many Swarm feeds the site publishes under: their keys stay unless the Delete question is ticked for them. */
+  /** How many Swarm feeds the site publishes under, its integrations' included: the site's own keys stay unless the Delete question is ticked for them, and an integration's go only with that integration. */
   readonly swarmFeeds: number
+  /** How many of those feeds belong to integrations installed from the site; absent when none does. */
+  readonly integrationFeeds?: number
 }
 
 export type OpenFolderReply = { readonly ok: true } | { readonly ok: false, readonly reason: string }

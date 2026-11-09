@@ -85,6 +85,50 @@ describe('what the scan could not read is a finding', () => {
   })
 })
 
+/** A source whose folders list the entries named in `twice` two (or `times`) times, as a directory built by hand with several links of one name does. */
+function listingTwice (files: Parameters<typeof memorySource>[0], twice: readonly string[], times = 2, kindOfLater?: 'file' | 'folder'): ReturnType<typeof memorySource> {
+  const inner = memorySource(files)
+  return {
+    ...inner,
+    folder: async (path, signal) => {
+      const answer = await inner.folder(path, signal)
+      if (!answer.ok || answer.kind !== 'folder') return answer
+      const repeated = answer.entries.filter((entry) => twice.includes(`${path === '' ? '' : `${path}/`}${entry.name}`)).flatMap((entry) => Array.from({ length: times - 1 }, () => ({ ...entry, kind: kindOfLater ?? entry.kind })))
+      return { ...answer, entries: [...answer.entries, ...repeated] }
+    }
+  }
+}
+
+describe('a folder that names two entries alike', () => {
+  const blocks = (report: Awaited<ReturnType<typeof scanContent>>): string[] => report.findings.filter((finding) => finding.severity === 'block').map((finding) => `${finding.kind}:${finding.path}`)
+
+  it('blocks the check with a finding at the shared name, reads neither entry, and still reads the rest of the folder', async () => {
+    const source = listingTwice({ 'index.html': 'plain', 'config.js': `export const token = "${FAKE_SECRETS['github'] ?? ''}"` }, ['config.js'])
+    const report = await scanContent(source)
+    expect(blocks(report)).toEqual(['unreadable:config.js'])
+    expect(report.findings.find((finding) => finding.kind === 'unreadable')?.reason).toBe('this folder names two entries alike, so only one of them can be checked')
+    expect(source.reads).toEqual(['index.html'])
+  })
+
+  it('blocks it for a name repeated more than twice with one finding, and for a file that shares its name with a folder', async () => {
+    expect(blocks(await scanContent(listingTwice({ 'a.txt': 'x', 'b.txt': 'y' }, ['a.txt'], 3)))).toEqual(['unreadable:a.txt'])
+    expect(blocks(await scanContent(listingTwice({ 'app/main.js': 'x', 'ok.txt': 'y' }, ['app'], 2, 'file')))).toEqual(['unreadable:app'])
+  })
+
+  it('blocks it in a folder below the root, naming the path, and still walks the other folders', async () => {
+    const source = listingTwice({ 'site/a/key.txt': 'x', 'site/a/ok.txt': 'y', 'site/b/fine.txt': 'z' }, ['site/a/key.txt'])
+    const report = await scanContent(source)
+    expect(blocks(report)).toEqual(['unreadable:site/a/key.txt'])
+    expect(source.reads.sort()).toEqual(['site/a/ok.txt', 'site/b/fine.txt'])
+  })
+
+  it('does not take names that differ in case or in a character as the same name, and finds nothing in a folder whose names are all different', async () => {
+    const source = memorySource({ 'Config.js': 'a', 'config.js': 'b', 'config.js.txt': 'c' })
+    expect(blocks(await scanContent(source))).toEqual([])
+    expect(source.reads.sort()).toEqual(['Config.js', 'config.js', 'config.js.txt'])
+  })
+})
+
 describe('the bounds', () => {
   it('stops at the file bound with a finding for it, never a pass', async () => {
     const files: Record<string, string> = {}

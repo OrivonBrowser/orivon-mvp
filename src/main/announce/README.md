@@ -48,9 +48,10 @@ A call that ends while a step waits (the page closed, the deadline passed) is `u
 `namePublish(label, cid)` runs the same refusal rules (the label is a key the caller made, the content id one it keeps), and, when the folder is
 not yet announced, the same check and yes, because naming a folder is the first word of it on the network. `keyCreate(label)` makes a key in the
 node under the caller's key scope, the same key every time for a label. `published()` lists what the caller keeps, where it is held, whether it
-is announced or named, whether a relay is set and whether the node can be reached by peers, and for each folder what the pinning service holds of it
+is announced or named, whether a relay is set and whether the node can be reached by peers, and for each folder it announced what the pinning service holds of it
 (`pin`: none, queued, pinning, pinned, failed or unknown, with a reason in words), read at most once every few seconds per folder and never naming the
-service. `namePublish` does not ask the service and its sheet promises no copy. `unprovide` asks the service to let go of a folder only when the node
+service. A folder the caller keeps without announcing reads `none` and the service is asked nothing about it, so a page cannot ask the person's service,
+one content id at a time, what it holds; with announcing off or no relay set no folder is announced and every one reads `none`. `namePublish` does not ask the service and its sheet promises no copy. `unprovide` asks the service to let go of a folder only when the node
 confirmed this caller announced it, so a page cannot make the service drop a content id it never announced. `addresses()` is for the browser's own
 use, never a page's: the `ipns://` of each key the caller made and the `ipfs://` of each folder it announced, so a change of where a name
 points can say whether the new value was published here (`../names/`); it is not counted in the report.

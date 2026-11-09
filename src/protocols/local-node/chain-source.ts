@@ -2,6 +2,7 @@
 // same id. A call whose answer is no longer wanted (the import timed out) is forgotten, so an answer that comes later is dropped, and main
 // answers each call exactly once. Nothing here retries: a transaction is asked once.
 
+import { chainCallFits } from './chain-limits.js'
 import type { ParentChannel } from './route-source.js'
 import { CHAIN_FAILURES } from './protocol.js'
 import type { ChainAnswer, ChainFailure, ChainResult } from './protocol.js'
@@ -29,6 +30,11 @@ export function createParentChain (channel: ParentChannel): ChainAnswer {
   return async (fn, args, signal) => await new Promise<ChainResult>((resolve) => {
     if (signal.aborted) {
       resolve({ ok: false, failure: 'closed' })
+      return
+    }
+    // Main would hold the whole call before it could look at it, so a call over the bound is refused here and never posted.
+    if (!chainCallFits(args)) {
+      resolve({ ok: false, failure: 'invalid' })
       return
     }
     nextId += 1

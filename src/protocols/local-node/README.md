@@ -137,6 +137,22 @@ main's side, which names the functions it will serve, caps the calls open at onc
 [`../../main/verifier/node-chain-answerer.ts`](../../main/verifier/node-chain-answerer.ts). A node's thread waits on an import that has not
 answered (see the Swarm node's design notes), so each call is bounded.
 
+**A node's call for the chain has a size.** What the node's process posts reaches main as a structured clone, copied whole into main's memory before any
+check can read it, and Electron puts no cap on one message that would stop that: in Electron 44.9.3 (Chromium 152) a utility process posted to main a string of
+320 MB, and byte arrays of 384, 512, 640 and 768 MB, and every one arrived whole (main's resident memory reached 2.4 GB at the last), and the typings of
+`postMessage` for both ends (`electron.d.ts`) name the structured clone algorithm and no limit. So the bound is applied where the message is made, and main's own
+check is a second line that keeps an oversized call from being used, not one that saves the memory. [`chain-limits.ts`](chain-limits.ts) holds the figures, all
+*provisional*: the standard's own largest values and a little room, to be tightened when a node is found to need less (an `oversized` count in the report beside calls
+the node needed would settle it). An argument is at most 135,168 bytes (the 131,072 that a call's data or a raw transaction may hold, and 4,096 for the other fields of its
+object), all the arguments of one call at most 139,264, and the request text the node's import takes at most 266,240 characters (the largest datum written in hexadecimal,
+and the same room). A value is counted as `chainCallFits` counts it, a string by its characters and bytes by their length, and it stops at the first value that does not
+fit; a nest deeper than six, a list or an object of more than 64 entries, and a value no call carries (a cycle, a function, a big integer, a class instance) do not fit.
+In the process, [`../swarm-node/chain-mapper.ts`](../swarm-node/chain-mapper.ts) refuses a request text over its bound, data over 131,072 bytes and a filter of more than 32
+addresses or 4 topics (the standard's bounds) before building the call, and [`chain-source.ts`](chain-source.ts) answers `invalid` to a call over the bound and posts nothing.
+In main, [`local-node-supervisor.ts`](../../main/verifier/local-node-supervisor.ts) checks a `chain-call` before anything else is done with it: one over the bound is
+dropped, no answer goes back, the supervisor logs a message it drops by its type alone, and
+[`node-chain-answerer.ts`](../../main/verifier/node-chain-answerer.ts) counts it as `oversized` under its function in the counts `orivon://report` carries.
+
 **The component runs where JSPI is on.** jco's output suspends through `WebAssembly.Suspending`, which
 Electron 44's utility processes have without a flag. No other route is needed. The core modules
 compile in tens of milliseconds, because V8 compiles their functions lazily, and the process settles

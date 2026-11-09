@@ -93,7 +93,7 @@ const logLightClient = lightClientLog()
 let hostDown: string | undefined
 const testnetCheckpoints = createTestnetCheckpoints({ enabled: () => hostConfigInputs.ethTestnets?.() === true && !lightClientSwitchedOff() && asksBeaconServers(ethTestSeam()), get: async (url) => await beaconJson(url) })
 /** Gnosis Chain's light client: its servers, its checkpoints and what the host last said of it (`gnosis-wiring.ts`). */
-const gnosis = createGnosisWiring({ asksServers: () => !lightClientSwitchedOff() && asksBeaconServers(ethTestSeam()), get: async (url, local) => await beaconJson(url, local), now: () => ethTestSeam()?.gnosisClockMs ?? Date.now() })
+const gnosis = createGnosisWiring({ asksServers: () => !lightClientSwitchedOff() && asksBeaconServers(ethTestSeam()), get: async (url, local) => await beaconJson(url, local), now: () => ethTestSeam()?.gnosisClockMs ?? Date.now(), note: (line) => { console[line.level](`[verifier] ${line.text}`) } })
 /**
  * What the host asks of main mid-request, and the Ethereum nodes it reads names through, in the person's order. The light clients of the test networks
  * and of Gnosis Chain ask for a checkpoint each time they start: the test networks' only while the person has them on, and none in a test build, which asks no server.

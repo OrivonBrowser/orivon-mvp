@@ -9908,3 +9908,97 @@ PT-LP-08-1  A real eth:// load names the Ethereum node and counts the chunks it 
   Evidence:  A screen recording of steps 1 and 3 on each system, and the report's lines for the load
   Status:    open
 ````
+### S11-25h A real Swarm node's reads of the chain all fit the size bounds, and the report says when one did not
+
+````
+PT-S11-25h-1  A real Swarm node, through its history scan and a storage purchase, asks the chain nothing the bounds drop
+  Added:     2026-11-09, S11-25h, branch wip/int-S11-25h
+  Check:     That the real Swarm node, started from a fresh profile with a funded wallet, reads the chain for its history and for a purchase of storage without one call being dropped for its size: the report's chain calls show no `oversized`, and the purchase is offered as before
+  Why here:  The tests prove each bound with calls of the sizes the standard allows. Only the real node shows whether any call it makes, a history scan over many windows or a purchase's transaction, is larger than the bounds (provisional: the standard's largest values and a little room) allow
+  Setup:     A package of this branch on Windows, macOS and Linux; a fresh profile; a wallet with a little xDAI and xBZZ on Gnosis Chain; the Swarm node switched on (a Swarm address opened once to start it); the browser's Gnosis Chain light client synced
+  Steps:     1. Open a Swarm address and wait until the node is ready. 2. In Settings, begin a purchase of storage and confirm it. 3. Open orivon://report, write a description and read the Swarm node block of the preview.
+  Expected:  Step 3: the node's calls for the chain are listed by function with `ok` counts and no `oversized` anywhere, and the purchase went as it did before this change
+  Failure:   An `oversized` count under any function, or a purchase that stops with the node waiting on a call that was dropped (the node answers after the call timeout)
+  Evidence:  The Swarm node block of the report's preview on each system, and the node's log lines around any wait
+  Status:    open
+````
+### S11-25g A site's deletion lets go only of the pins Orivon made, the check before publishing reads every entry of a folder, and the list of what leaves the computer is whole
+
+````
+PT-S11-25g-1  A real pinning service gives back the name Orivon sent with a pin, so a Delete lets go of Orivon's pin and of nothing else
+  Added:     2026-11-09, S11-25g, branch wip/int-S11-25g
+  Check:     That at each pinning service the owner uses, a pin made by Orivon is listed with the name Orivon gave it ("Orivon" and the start of the content id) and a pin the person makes in the service's own console for the same folder keeps its own name, so that Delete and "stop announcing" remove the first and leave the second
+  Why here:  The tests use a service that echoes names. A hosted service may drop, shorten or rewrite a name, and then Orivon's pin would never be recognised as its own: the Delete would say nothing was held and the paid copy would stay at the service until the person removed it there
+  Setup:     A package of this branch; a fresh profile; a relay set and announcing on; an account at each hosted pinning service the owner uses (and one on this computer), connected under Settings, Pinning service; a small site published from Orivon
+  Steps:     1. Publish the site and wait for the pin to read pinned. 2. In the service's own console, open the pin and read its name. 3. Pin the same folder again in the console under the name "my backup". 4. In Orivon, stop announcing the folder (or Delete the site). 5. Reload the service's console
+  Expected:  Step 2: the name is "Orivon " and the first 16 characters of the content id. Step 5: the pin Orivon made is gone and "my backup" is still there; Orivon's report counts one release as released
+  Failure:   Step 2: another name or none (note how the service writes it). Step 5: Orivon's pin is still there and the Delete says nothing was held, or "my backup" is gone
+  Evidence:  The console's list of pins before and after, for each service, and the release counts in the saved report
+  Status:    open
+````
+
+````
+PT-S11-25g-2  A person reads the Delete question of a site whose integrations publish Swarm feeds and says whose keys go
+  Added:     2026-11-09, S11-25g, branch wip/int-S11-25g
+  Check:     That a person who has not seen the Delete question reads the row for the keys of the Swarm feeds, with one integration ticked and one not, and says that the ticked integration's keys go and the other's stay
+  Why here:  The tests prove the exact words and which keys are dropped. Only a reader shows whether "and those of the integrations ticked above" is understood as the rows above and not as every integration of the site
+  Setup:     A package of this branch on Windows, macOS and Linux; a site that offers two integrations that each publish a Swarm feed, and publishes one of its own; both integrations added; one person who has not seen the question before
+  Steps:     1. Open Settings, Web3sites, the site, and press Delete once. 2. Tick one integration and the row for the keys, leave the other integration unticked. 3. Ask the person: "Which keys will go if you press again?" 4. Press again, then open the integration that stayed and publish an update to its feed
+  Expected:  Step 3: the person says the site's own keys and the ticked integration's, not the other's. Step 4: the integration that stayed can still update its feed
+  Failure:   The person says every key of every integration will go. The integration that stayed can no longer update its feed
+  Evidence:  The question as a screenshot in both themes, what the person said word for word, and the feed update's result
+  Status:    open
+````
+
+````
+PT-S11-25g-3  A folder that lists one file name twice, imported into a real IPFS node, is either refused or stopped by the check before publishing
+  Added:     2026-11-09, S11-25g, branch wip/int-S11-25g
+  Check:     That a hand-built folder whose directory lists two links of the same name, brought in as a CAR by a page, ends in the check's sheet that names the shared path (or is refused by the node), and that no content of the folder is announced before the person answers
+  Why here:  The end-to-end spec uses a fixture that stands for the node. Only the node Orivon ships shows whether its import accepts such a folder at all, and whether a gateway of the network serves the first link or the second
+  Setup:     A package of this branch with the IPFS node of the release; a fresh profile; a page granted the IPFS publishing code that can import a CAR; the CAR of a folder with two links named config.js (the first holding a harmless line, the second a line that looks like an access key)
+  Steps:     1. Import the CAR and note the answer. 2. Ask to announce the folder and read the sheet. 3. Choose Ask the agent. 4. Read the page's answer and the report's counts of the check
+  Expected:  Step 1: either the node refuses the import (note its words) or it keeps the folder. Step 2: if kept, the sheet lists "config.js: this folder names two entries alike, so only one of them can be checked" under Not checked and does not show the line that looks like a key. Step 3: nothing is announced. Step 4: the page is told the finding by kind and path, and the report counts one unreadable finding and no path or content id
+  Failure:   The folder is announced with no sheet. The sheet shows the line that looks like a key
+  Evidence:  The import's answer, the sheet as a screenshot and the report's counts
+  Status:    open
+````
+
+````
+PT-S11-25g-4  What leaves the computer while a site is published and Swarm content is read matches the rows of the egress list
+  Added:     2026-11-09, S11-25g, branch wip/int-S11-25g
+  Check:     That a capture of the browser's connections while a site is published (relay set, announcing on, a pinning service connected) and while a page reads Swarm content shows only the peers and servers the rows for the IPFS node, the pinning service, Gnosis Chain and its checkpoint describe, and that each row says what the capture shows it reveals
+  Why here:  The guard checks that every file that reaches the network has a row, not that a row is complete. Only a capture shows a peer, a server or a request no row names
+  Setup:     A package of this branch on Windows, macOS and Linux; a fresh profile; a relay and a pinning service set; a packet capture or a firewall log of the browser's processes; a site published and a Swarm site visited
+  Steps:     1. Start the capture, publish the site, wait for the pin to read pinned, and leave it running for a quarter of an hour. 2. Visit a Swarm site and stop the capture. 3. List every remote address by process and match each to a row in docs/architecture/egress.md, section Protocols and the rows for the pinning service and the verifier
+  Expected:  Every address belongs to a row; the relay is the one set; the Gnosis servers are Orivon's or the ones set under Settings, Web3
+  Failure:   An address or a request kind no row names. A row that says something the capture does not show
+  Evidence:  The capture's connection list with the matching row beside each address
+  Status:    open
+````
+### S11-25j A spent Claude plan rests until the time the Models page names, and a conversation id reaches a service only as a key of its caller, on every system
+
+````
+PT-S11-25j-1  A real Claude plan at its limit sends nothing until the time the page names, and the words of the real program are read as a spent plan
+  Added:     2026-11-09, S11-25j, branch wip/int-S11-25j
+  Check:     That when the person's own Claude Code plan runs out, the Models page names a time, a site's call in between starts no Claude Code program and is answered by the next provider (or refused in the plan's words when none is allowed), and that Try again now and the time passing each let the next call through
+  Why here:  The tests use a program that prints what the real one was recorded printing. Only a real plan at its limit shows that the real program's words are read as a spent plan, that a ten-minute spacing is a sensible one, and that no program is started on a computer while the plan rests
+  Setup:     A package of this branch on Windows, macOS and Linux; Claude Code installed and signed in with a plan that is at or near its limit (use it until it says so); a fresh profile; Claude Code connected on the Models page and placed first, a second model connected after it; a process list open (Task Manager, Activity Monitor or ps)
+  Steps:     1. Ask a site granted the models for an answer until the Claude row says "Usage limit reached". 2. Read the time on the row. 3. Ask the site again three times and watch the process list and the row. 4. Press Try again now and ask once more. 5. When the plan is still spent, wait for the time on the row and ask once more
+  Expected:  Step 1: the row names a time. Step 3: no claude process starts, the second model answers, the time on the row does not move. Step 4: one claude process starts and the plan answers or the row names a new time ten minutes on. Step 5: the same as step 4 without pressing anything
+  Failure:   A claude process that starts during step 3, or a time on the row that slides on each call. A plan that is spent and not marked as such, or one marked spent that is not (the words read too broadly), and so held for ten minutes
+  Evidence:  The process list at steps 3 and 4, the row at each step, and the page's report (counts of calls that ended usage-limit), on each system
+  Status:    open
+````
+
+````
+PT-S11-25j-2  A real service takes the key made for a conversation, and still reuses what it cached for the same site's conversation
+  Added:     2026-11-09, S11-25j, branch wip/int-S11-25j
+  Check:     That OpenAI, Anthropic and OpenRouter connections accept the cache key a site's conversation id is turned into, that a second call of the same conversation is answered from the cache as it was, and that a second site that chooses the same text is not routed to it
+  Why here:  The tests prove the key's shape and that the library is handed it. Only each real service shows that it accepts the 43 characters in its cache field or header and that the cache still hits for the caller that made the key
+  Setup:     A package of this branch; a connection to each of the three services with a real key; two sites granted the models, each sending the same long fixed instruction (over 2,000 tokens) and a conversation id of the same text; the usage each reads from the answer
+  Steps:     1. From the first site, send a short message with the long instruction and note the usage. 2. From the same site, the same conversation id, send a second message within a minute and note the usage. 3. From the second site, the same conversation id and instruction, send a message within the same minute and note the usage
+  Expected:  Step 1: the call is answered. Step 2: the service reports a cached share of the input. Step 3: the call is answered; whether it reports a cached share is noted for each service (a cache that is kept by the beginning of the request may still hit)
+  Failure:   A service that refuses the call because of the key (a 400 naming the cache field or a header). A second call of one site's conversation that reports no cached share where it did before this change
+  Evidence:  The three usage records for each service, and the record of calls on each system
+  Status:    open
+````

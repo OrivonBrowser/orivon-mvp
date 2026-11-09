@@ -4,8 +4,8 @@
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { RecordType } from '../../protocols/resolution/records.js'
-import { fetchPartyOf, TESTNETS_OFF_REASON } from '../../protocols/verifier-host/protocol.js'
-import type { EthRpcReply, GatherRecordType, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
+import { ETH_TEST_NETWORKS, fetchPartyOf, TESTNETS_OFF_REASON } from '../../protocols/verifier-host/protocol.js'
+import type { EthRpcReply, EthTestNetwork, GatherRecordType, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { INTERNAL_PARTITION } from '../../protocols/verifier-host/keep-protocol.js'
 import type { IpfsForgetOp, IpfsPageOp, IpfsPublishing } from '../../protocols/verifier-host/keep-protocol.js'
 import type { LightClientNetwork } from '../../protocols/verifier-host/chain-params.js'
@@ -20,6 +20,11 @@ export { codePartition }
 
 /** A mount may wait for the light client to sync, resolve a name and follow its pointers: the host's own bound (verifier-host/pace.ts) and this much beyond it, so the host's answer is the one that comes. */
 const MOUNT_GRACE_MS = 5_000
+
+/** How many different failures of the test networks one run writes to the log (*provisional*: a developer reads a handful of reasons, and a page that varies a word of one can make thousands). */
+const MAX_LOGGED_TESTNET_FAILURES = 32
+
+const isEthTestNetwork = (network: LightClientNetwork): network is EthTestNetwork => (ETH_TEST_NETWORKS as readonly string[]).includes(network)
 
 /** The route of a profile: the tunnel it is the profile of, none for the direct one. */
 function routeForProfile (profile: Profile | undefined): { readonly route?: TunnelRoute } {
@@ -172,15 +177,26 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
   async function verifierEthRpc (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, network?: LightClientNetwork, webContentsId?: number): Promise<EthRpcReply> {
     const supervisor = await readySupervisor()
     const reply = await supervisor.request({ kind: 'eth-rpc', method, params, deadlineMs, ...routeForProfile(profileFor(origin, webContentsId)), ...(ccipRead === false && { ccipRead }), ...(network !== undefined && network !== 'mainnet' && { network }) }, deadlineMs, signal)
-    if (network !== undefined && network !== 'mainnet' && !reply.ok) noteTestnetFailure(network, reply.reason)
+    if (network !== undefined && isEthTestNetwork(network) && !reply.ok) noteTestnetFailure(network, reply.reason)
     return reply
   }
 
-  /** The host's own output does not reach a bug report and a test network's client reports no status, so a failure of one is a line of main's log: once for each reason, not for each read. */
+  /**
+   * The host's own output does not reach a bug report and a test network's client reports no status, so a failure of one is a line of main's log: once for each
+   * reason, not for each read, and for at most `MAX_LOGGED_TESTNET_FAILURES` reasons, since a page chooses some of the words (the block it asked for) and a log line
+   * for each would push every other line out of the ring the report reads. Gnosis Chain is not here: it reports its own status.
+   */
   const loggedTestnetFailures = new Set<string>()
-  function noteTestnetFailure (network: LightClientNetwork, reason: string): void {
-    if (reason === TESTNETS_OFF_REASON || loggedTestnetFailures.has(`${network}/${reason}`)) return
-    loggedTestnetFailures.add(`${network}/${reason}`)
+  let furtherNoted = false
+  function noteTestnetFailure (network: EthTestNetwork, reason: string): void {
+    const key = `${network}/${reason}`
+    if (reason === TESTNETS_OFF_REASON || loggedTestnetFailures.has(key)) return
+    if (loggedTestnetFailures.size >= MAX_LOGGED_TESTNET_FAILURES) {
+      if (!furtherNoted) console.error('[verifier] further test network failures are not logged')
+      furtherNoted = true
+      return
+    }
+    loggedTestnetFailures.add(key)
     console.error(`[verifier] ${network}: ${reason}`)
   }
 
