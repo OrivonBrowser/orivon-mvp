@@ -106,7 +106,7 @@ export interface VerifierRequests {
   /** One file of the content the record `recordType`/`value` names, for the code of `principal`, read through the person's rows for the type and checked against the record; the calls to a source go out for the page of `origin` (or an anonymous page), by the route of the tab that shows it. */
   verifierRecordFetch: (principal: string, recordType: GatherRecordType, value: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['record-fetch']>
   verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, network?: LightClientNetwork, webContentsId?: number) => Promise<EthRpcReply>
-  verifierNameRecords: (origin: string, name: string, deadlineMs: number, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['name-records']>
+  verifierNameRecords: (origin: string, name: string, deadlineMs: number, signal?: AbortSignal, webContentsId?: number, ccipRead?: boolean) => Promise<HostReplies['name-records']>
   /** Who controls the name `name` and the IPNS key its contenthash names, read through the light client of the route `origin` travels at a block it has verified. */
   verifierNameOwner: (origin: string, name: string, deadlineMs: number, signal?: AbortSignal) => Promise<HostReplies['name-owner']>
   verifierDnslinkValues: (origin: string, domain: string, deadlineMs: number, signal?: AbortSignal) => Promise<HostReplies['dnslink-values']>
@@ -203,11 +203,11 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
   /**
    * The records of the name `name` for the page at `origin`, read by the resolver of the route that origin's requests travel, as a load of the
    * name would read them. A name with no record is an answer with none; a resolution that fails is the reply's `failure`, and a host that is
-   * down or silent rejects.
+   * down or silent rejects. `ccipRead` false: the lookup follows no offchain gateway, as `verifierEthRpc` does when told, so a name that one answers is `unavailable`.
    */
-  async function verifierNameRecords (origin: string, name: string, deadlineMs: number, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['name-records']> {
+  async function verifierNameRecords (origin: string, name: string, deadlineMs: number, signal?: AbortSignal, webContentsId?: number, ccipRead?: boolean): Promise<HostReplies['name-records']> {
     const supervisor = await readySupervisor()
-    return await supervisor.request({ kind: 'name-records', name, ...routeForProfile(profileFor(origin, webContentsId)) }, deadlineMs, signal)
+    return await supervisor.request({ kind: 'name-records', name, ...routeForProfile(profileFor(origin, webContentsId)), ...(ccipRead === false && { ccipRead }) }, deadlineMs, signal)
   }
 
   /** Who controls `name` for the integrations of the site at `origin`; a reply that says `proven` was checked against the consensus the light client follows. */
