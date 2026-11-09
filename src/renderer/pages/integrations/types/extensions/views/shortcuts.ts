@@ -134,9 +134,10 @@ function emptyState (reply: ShortcutsReply): HTMLElement {
     h('p', { textContent: 'Shortcuts of the extensions you add appear here.' }))
 }
 
+/** Placeholder cards while the list loads: they do not take `sc-card`, which names an extension's own card. */
 function skeleton (): HTMLElement {
   const list = h('div', { className: 'sc-list' },
-    ...[0, 1].map(() => h('div', { className: 'card sc-card' }, h('span', { className: 'skeleton line' }), h('span', { className: 'skeleton line short' }))))
+    ...[0, 1].map(() => h('div', { className: 'card' }, h('span', { className: 'skeleton line' }), h('span', { className: 'skeleton line short' }))))
   list.setAttribute('aria-busy', 'true')
   return list
 }
