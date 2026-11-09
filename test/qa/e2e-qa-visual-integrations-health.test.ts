@@ -289,7 +289,7 @@ for (const scheme of SCHEMES) {
         await page.evaluate(() => { document.querySelector('.content')?.scrollTo(0, 0) })
         await page.mouse.move(1270, 20)
         await state(check, app, `integrations-health-list-kept-confirm-${scheme}`, {
-          expected: `orivon://settings/integrations/health is open with the card "Your integrations are kept as they are". Under the entry for "integrations/installed.json" a paragraph of whole words in strong text reads: "${blockedItem('installed.json').confirm}" Under it three small buttons side by side: a solid red "Start with a new list" with white words, "Cancel" and "Show the file". The paragraph wraps inside the card, the buttons do not overlap it, and nothing is cut.`,
+          expected: `orivon://settings/integrations/health is open with the card "Your integrations are kept as they are". Under the entry for "integrations/installed.json" a paragraph of whole words in strong text reads: "${blockedItem('installed.json').confirm}" Under it three small buttons side by side: a solid red "Start with a new list" with white words, "Cancel" and "Show the file", and under them, on a row of their own, a fourth small button "Report this problem". The paragraph wraps inside the card, the buttons do not overlap it, and nothing is cut.`,
           action: 'Pressed "Start with a new list…" once on the same card.'
         })
         await page.getByRole('button', { name: /^Start with a new list:/ }).click()
