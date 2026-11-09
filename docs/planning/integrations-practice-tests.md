@@ -7574,3 +7574,69 @@ PT-S11-22-4  The bug report counts how name changes ended and holds no name, add
   Evidence:  The preview's nameChanges block and the search's output, on each system
   Status:    open
 ````
+### S11-25b A hosted model service and the pinning service are reached only at a public address, on every system
+
+````
+PT-S11-25b-1  A real hosted model connection and a real pinning service connect and answer through the hosted road, on every system
+  Added:     2026-11-09, S11-25b, branch wip/int-S11-25b
+  Check:     That a key for a real hosted model service (OpenAI or Anthropic) and a token for a real pinning service are accepted, kept and used as before, with the name looked up and the address of each answer judged
+  Why here:  The end-to-end tests map a hosted name to a fixture on loopback and tell the check it is a website of the run. Only a real service behind a real name shows that the resolver the request uses answers with a public address, that the browser reports the address of the answer, and that a call and a pin are not refused by mistake
+  Setup:     A test build of this branch on Windows, macOS and Linux, on a home connection with no proxy and no tunnel; a working key for one hosted model service; a working token for one pinning service
+  Steps:     1. In Integrations, Models, add the key and read the row. 2. Ask the model through a site that uses LLM_0_1 and read the answer. 3. In Settings, Pinning service, connect the service and publish a small folder. 4. Open orivon://report and read the preview under hostedRoads
+  Expected:  Steps 1 to 3: the row says Connected, the answer comes, and the service is kept and the folder pinned. Step 4: hostedRoads holds no refusal for models or pinning (each road is an empty object)
+  Failure:   A connection refused in words that say the road leads to this computer or a local network, or one whose answer is never used: the check misjudged a real name or the browser did not report the address of a real answer. A count under hostedRoads for a run that refused nothing
+  Evidence:  The row after step 1, the answer of step 2, the pinned folder of step 3 and the preview of step 4, on each system
+  Status:    open
+````
+
+````
+PT-S11-25b-2  A hosted name that the system leads to a local address is refused, and a listener there is sent nothing, on every system
+  Added:     2026-11-09, S11-25b, branch wip/int-S11-25b
+  Check:     That a hosted name written into the hosts file as 127.0.0.1 or a home network address is refused by the Models page and by the pinning setup before anything is sent, and that a listener on that address sees no request and so no key or token
+  Why here:  The end-to-end tests stand in for the lookup with a resolver rule of the browser. Only the system resolver of each system, with its own hosts file and its own handling of a name that leads inside, shows that the lookup the road uses sees the entry, and that a real listener on the machine stays untouched
+  Setup:     A test build of this branch on Windows, macOS and Linux; the hosts file edited so that the hosted name of the model service in use and the name of the pinning service in use lead to 127.0.0.1; a listener on port 443 on this computer that logs every connection it accepts (a plain nc -l sees the start of a handshake, which is enough)
+  Steps:     1. In Models, add a key for the hosted service and read the sheet. 2. In Settings, Pinning service, connect the service and read the problem. 3. Read the listener. 4. Open orivon://report and read hostedRoads. 5. Remove the hosts entries and repeat step 1
+  Expected:  Steps 1 and 2: Orivon could not check it, in words that say the road to the provider or the service leads to this computer or a local network, with no address in them and nothing kept. Step 3: the listener accepted no connection. Step 4: models and pinning each count inside, and no other reason. Step 5: the connection is made
+  Failure:   The listener accepted a connection: the name was not judged before the request. A refusal that names the address or the name. A count for a reason that did not happen
+  Evidence:  The sheet and the problem line, the listener output, the preview and the connection of step 5, on each system
+  Status:    open
+````
+
+````
+PT-S11-25b-3  A proxy of the company on the local network is told apart from a public one, on the systems that have one
+  Added:     2026-11-09, S11-25b, branch wip/int-S11-25b
+  Check:     That a hosted service reached through a system proxy on a public host works, and one reached through a proxy on this computer or the local network is refused before it is sent, in the words of the other refusals
+  Why here:  The tests use a fixture proxy on loopback. A real company proxy, its automatic configuration script and the way each system hands the proxy to the browser decide which road a request takes, and whether the refusal of a proxy on the local network is something people with a company proxy meet at once
+  Setup:     A test build of this branch on Windows, macOS and Linux; a system proxy on a public host (or a tunnel service the tester has), and a proxy on a machine of the local network set as the system proxy in turn
+  Steps:     1. Set the public proxy as the system proxy and add the model key and the pinning service. 2. Set the local proxy and add them again. 3. Read the report preview
+  Expected:  Step 1: both connect, and only an answer that connected to a local address is refused. Step 2: both are refused before anything is sent, in the words of the local-address kind. Step 3: hostedRoads counts proxy for each road that was refused
+  Failure:   A public proxy refused. A local proxy that received the key. If a company's own proxy on the local network is how the tester reaches the internet at all, Orivon does not work with it for hosted model services and pinning: report it with the proxy's kind, so the owner decides whether a setting to allow it is wanted
+  Evidence:  The sheet of each step and the preview of step 3, on each system, with the kind of proxy named
+  Status:    open
+````
+
+````
+PT-S11-25b-4  With the whole browser on a tunnel, the hosted model service and the pinning service connect through it and nothing is judged by address, on every system
+  Added:     2026-11-09, S11-25b, branch wip/int-S11-25b
+  Check:     That with the tunnel on for everything, a hosted model service and the pinning service connect through the tunnel as before, and the address of an answer is not judged since the far end resolves the name
+  Why here:  The unit tests give the road a tunnel as a fact. Only a real tunnel shows that the request goes through it or does not happen, that the name is not looked up on this computer, and that the report counts nothing for a request the road did not judge
+  Setup:     A test build of this branch on Windows, macOS and Linux; the built-in Nym tunnel (or a SOCKS5 tunnel the tester has) on for the whole browser; a working key for a hosted model service and a working token for a pinning service
+  Steps:     1. Turn on the tunnel for everything and wait for it to be ready. 2. Add the key and ask the model. 3. Connect the pinning service. 4. Open orivon://report and read hostedRoads
+  Expected:  Steps 2 and 3: the connection is made and the answer comes through the tunnel. Step 4: hostedRoads counts nothing for models or pinning
+  Failure:   A request that leaves outside the tunnel. A refusal of a request through the tunnel on the ground of an address. A count under hostedRoads for a request the tunnel carried
+  Evidence:  The answers, the tunnel's state at each step and the preview under hostedRoads, on each system
+  Status:    open
+````
+
+````
+PT-S11-25b-5  The bug report counts the refusals of the hosted roads and holds no name, address or key, on every system
+  Added:     2026-11-09, S11-25b, branch wip/int-S11-25b
+  Check:     That after PT-S11-25b-2 the preview and the saved file of orivon://report show the refusals of the hosted roads by road and reason, and hold neither the hosted names, the addresses nor the key and the token used
+  Why here:  The unit tests check the fixed shape of the block. Only a saved report from a session that was refused for real shows that the counts agree with what the person did, and that nothing a request carried is in the file
+  Setup:     The session of PT-S11-25b-2, still open, after its steps 1 and 2
+  Steps:     1. Open orivon://report in the same window, type a description and read the preview under hostedRoads. 2. Save the report and search the file for the hosted names, 127.0.0.1, the key and the token
+  Expected:  Step 1: models and pinning each hold inside with the number of requests the steps made, and an empty object for sign-in. Step 2: none of them is in the file
+  Failure:   A count that does not match what was done. A name, an address or a secret in the file: the report carries what a request carried, which it must not
+  Evidence:  The preview's hostedRoads block and the search's output, on each system
+  Status:    open
+````
