@@ -46,6 +46,8 @@ export interface FinderDeps {
   readonly candidates?: readonly ProgramCandidate[]
   /** The user the program is to belong to besides root; this process's own user when not given. A test seam: nothing outside a test gives it. */
   readonly uid?: number
+  /** The ids that stand for root; `[0]` when not given. A test seam: a test run in a user namespace sees root's files as owned by an id that namespace does not map. */
+  readonly rootUids?: readonly number[]
 }
 
 export const REFUSAL_WORDS: Readonly<Record<Exclude<ProgramRefusalCode, 'too-old'>, string>> = {
@@ -103,12 +105,12 @@ const OTHER_WRITE = 0o002
 const STICKY = 0o1000
 
 /**
- * Why others could change a program, or undefined when only `uid` and root can. The file must be theirs and not writable by its group or anyone; each
+ * Why others could change a program, or undefined when only `owners` (the person and root) can. The file must be theirs and not writable by its group or anyone; each
  * folder above it must be theirs and may be writable by its group (the administrators' folders of a package manager are) but not by anyone, unless
  * it is sticky, where a user cannot replace what another owns. Whose it is is said first.
  */
-export function changeableByOthers (file: FileFacts, folders: readonly FileFacts[], uid: number): 'not-yours' | 'writable-by-others' | undefined {
-  const theirs = (facts: FileFacts): boolean => facts.uid === uid || facts.uid === 0
+export function changeableByOthers (file: FileFacts, folders: readonly FileFacts[], owners: readonly number[]): 'not-yours' | 'writable-by-others' | undefined {
+  const theirs = (facts: FileFacts): boolean => owners.includes(facts.uid)
   if (!theirs(file) || !folders.every(theirs)) return 'not-yours'
   if ((file.mode & GROUP_OR_OTHER_WRITE) !== 0) return 'writable-by-others'
   if (folders.some((folder) => (folder.mode & OTHER_WRITE) !== 0 && (folder.mode & STICKY) === 0)) return 'writable-by-others'
@@ -146,7 +148,7 @@ function headOf (path: string): Uint8Array | undefined {
  * change, in folders that only they may change (`changeableByOthers`). Windows reports no owner and no access list to Node, so the file is judged by
  * its header there.
  */
-function inspect (path: string, platform: NodeJS.Platform, uid: number | undefined, ownersUnchecked: boolean): Inspection {
+function inspect (path: string, platform: NodeJS.Platform, owners: readonly number[] | undefined, ownersUnchecked: boolean): Inspection {
   let real: string
   let file: FileFacts
   try {
@@ -164,8 +166,8 @@ function inspect (path: string, platform: NodeJS.Platform, uid: number | undefin
   if (platform !== 'win32') {
     let others: ReturnType<typeof changeableByOthers>
     try {
-      if (uid === undefined) return { ok: false, code: 'not-runnable' }
-      others = ownersUnchecked ? changeableByOthers(file, [], file.uid) : changeableByOthers(file, foldersAbove(real), uid)
+      if (owners === undefined) return { ok: false, code: 'not-runnable' }
+      others = ownersUnchecked ? changeableByOthers(file, [], [file.uid]) : changeableByOthers(file, foldersAbove(real), owners)
     } catch {
       return { ok: false, code: 'not-runnable' }
     }
@@ -186,11 +188,12 @@ const FURTHEST: readonly ProgramRefusalCode[] = ['too-old', 'unreadable-version'
 export async function findProgram (deps: FinderDeps): Promise<FindResult> {
   const places = deps.candidates ?? candidatesFor(deps.platform, deps.env, deps.home)
   const env = childEnvironment(deps.env, deps.platform)
-  const uid = deps.uid ?? process.getuid?.()
+  const person = deps.uid ?? process.getuid?.()
+  const owners = person === undefined ? undefined : [person, ...(deps.rootUids ?? [0])]
   const seen = new Set<string>()
   const refusals: Array<{ code: ProgramRefusalCode, words: string }> = []
   for (const place of places) {
-    const checked = inspect(place.path, deps.platform, uid, place.ownersUnchecked === true)
+    const checked = inspect(place.path, deps.platform, owners, place.ownersUnchecked === true)
     if (!checked.ok) {
       if (checked.code !== 'not-found') refusals.push({ code: checked.code, words: REFUSAL_WORDS[checked.code as Exclude<ProgramRefusalCode, 'too-old'>] })
       continue

@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -30,7 +30,10 @@ const printing = (output: string): RunProgram & { calls: Array<{ file: string, a
   return Object.assign(run, { calls })
 }
 
-const common = (run: RunProgram, env: NodeJS.ProcessEnv = {}): Parameters<typeof findProgram>[0] => ({ platform: 'linux', env, home: dir, run })
+/** Root as this test run sees it: the owner of `/`, which a user namespace shows as an unmapped id instead of 0. */
+const ROOT_IDS = [0, statSync('/').uid]
+
+const common = (run: RunProgram, env: NodeJS.ProcessEnv = {}): Parameters<typeof findProgram>[0] => ({ platform: 'linux', env, home: dir, run, rootUids: ROOT_IDS })
 
 describe('findProgram', () => {
   it('finds the installer\'s program through its link, and reports the file the link leads to', async () => {
@@ -167,36 +170,37 @@ describe('versions', () => {
 
 describe('changeableByOthers', () => {
   const ME = 1000
+  const OWNERS = [ME, 0]
   const file = (uid: number, mode: number): { uid: number, mode: number } => ({ uid, mode })
   const GOOD_FOLDERS = [file(ME, 0o755), file(0, 0o755), file(0, 0o755)]
 
   it('passes a program of the person or of root that no one else can write, in folders that are theirs or root\'s', () => {
-    expect(changeableByOthers(file(ME, 0o755), GOOD_FOLDERS, ME)).toBeUndefined()
-    expect(changeableByOthers(file(0, 0o755), GOOD_FOLDERS, ME)).toBeUndefined()
-    expect(changeableByOthers(file(ME, 0o500), [], ME)).toBeUndefined()
+    expect(changeableByOthers(file(ME, 0o755), GOOD_FOLDERS, OWNERS)).toBeUndefined()
+    expect(changeableByOthers(file(0, 0o755), GOOD_FOLDERS, OWNERS)).toBeUndefined()
+    expect(changeableByOthers(file(ME, 0o500), [], OWNERS)).toBeUndefined()
   })
 
   it('passes the folders a package manager shares with the administrators: group-writable, the person\'s or root\'s', () => {
-    expect(changeableByOthers(file(ME, 0o755), [file(ME, 0o775), file(ME, 0o775), file(0, 0o775), file(0, 0o755)], ME)).toBeUndefined()
+    expect(changeableByOthers(file(ME, 0o755), [file(ME, 0o775), file(ME, 0o775), file(0, 0o775), file(0, 0o755)], OWNERS)).toBeUndefined()
   })
 
   it('passes a folder anyone can write when it is sticky, since a user there cannot replace what another user owns', () => {
-    expect(changeableByOthers(file(ME, 0o755), [file(ME, 0o700), file(0, 0o1777)], ME)).toBeUndefined()
+    expect(changeableByOthers(file(ME, 0o755), [file(ME, 0o700), file(0, 0o1777)], OWNERS)).toBeUndefined()
   })
 
   it('refuses a program, or a folder above it, that belongs to another user', () => {
-    expect(changeableByOthers(file(ME + 1, 0o755), GOOD_FOLDERS, ME)).toBe('not-yours')
-    expect(changeableByOthers(file(ME, 0o755), [file(ME, 0o755), file(ME + 1, 0o755)], ME)).toBe('not-yours')
-    expect(changeableByOthers(file(ME + 1, 0o777), [], ME), 'whose it is is said before who else can write it').toBe('not-yours')
+    expect(changeableByOthers(file(ME + 1, 0o755), GOOD_FOLDERS, OWNERS)).toBe('not-yours')
+    expect(changeableByOthers(file(ME, 0o755), [file(ME, 0o755), file(ME + 1, 0o755)], OWNERS)).toBe('not-yours')
+    expect(changeableByOthers(file(ME + 1, 0o777), [], OWNERS), 'whose it is is said before who else can write it').toBe('not-yours')
   })
 
   it('refuses a program that its group or anyone can write', () => {
-    for (const mode of [0o775, 0o664, 0o757, 0o666, 0o777, 0o722]) expect(changeableByOthers(file(ME, mode), GOOD_FOLDERS, ME), mode.toString(8)).toBe('writable-by-others')
+    for (const mode of [0o775, 0o664, 0o757, 0o666, 0o777, 0o722]) expect(changeableByOthers(file(ME, mode), GOOD_FOLDERS, OWNERS), mode.toString(8)).toBe('writable-by-others')
   })
 
   it('refuses a folder above it that anyone can write and that is not sticky', () => {
-    expect(changeableByOthers(file(ME, 0o755), [file(ME, 0o777)], ME)).toBe('writable-by-others')
-    expect(changeableByOthers(file(ME, 0o755), [file(ME, 0o755), file(0, 0o757)], ME)).toBe('writable-by-others')
+    expect(changeableByOthers(file(ME, 0o755), [file(ME, 0o777)], OWNERS)).toBe('writable-by-others')
+    expect(changeableByOthers(file(ME, 0o755), [file(ME, 0o755), file(0, 0o757)], OWNERS)).toBe('writable-by-others')
   })
 })
 
