@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { NO_TASKS } from '../bounds.js'
 import { parseUsage, usageValue } from '../usage-cookie.js'
+import type { BuildCounts } from '../build/counts.js'
 import type { CodeCounts } from '../codes/counts.js'
 import type { WorkspaceCounts } from '../workspace/store.js'
 
@@ -57,6 +58,34 @@ describe('the counts of the workspace in the same cookie', () => {
   })
 })
 
+const builds: BuildCounts = {
+  endings: { ok: 7, import: 2, source: 3, check: 0, time: 1, files: 0, bytes: 4, refused: 5, failed: 6 },
+  templates: { static: 8, app: 9 }
+}
+
+describe('the counts of the builds in the same cookie', () => {
+  const head = '3:2048:5,2,1,1,0,1,0,40,9000:4,5120,3,1,2,0,5,1,6,2,3,4,7,8'
+
+  it('follow the workspace: each way a build ended in the order of the endings, then each template in the order of the templates', () => {
+    expect(usageValue({ conversations: 3, bytes: 2048, tasks, workspace, builds })).toBe(`${head}:7,2,3,0,1,0,4,5,6,8,9`)
+  })
+
+  it('are read back as they were written, and absent from a cookie written without them', () => {
+    expect(parseUsage(usageValue({ conversations: 3, bytes: 2048, tasks, workspace, builds }))).toEqual({ conversations: 3, bytes: 2048, tasks, workspace, builds })
+    expect(parseUsage(head)).toEqual({ conversations: 3, bytes: 2048, tasks, workspace })
+  })
+
+  it('are left out when the workspace is, because they are counted in it', () => {
+    expect(usageValue({ conversations: 3, bytes: 2048, tasks, builds })).toBe('3:2048:5,2,1,1,0,1,0,40,9000')
+  })
+
+  it('are read from nothing else: too few or too many numbers, a word, a sign, or a trailing line is no counts', () => {
+    for (const value of [`${head}:7,2,3,0,1,0,4,5,6,8`, `${head}:7,2,3,0,1,0,4,5,6,8,9,1`, `${head}:7,2,3,0,1,0,4,5,6,8,x`, `${head}:7,2,3,0,1,0,4,5,6,8,-9`, `${head}:7,2,3,0,1,0,4,5,6,8,9\n`, `${head}:main.jsx`]) {
+      expect(parseUsage(value), value).toBeNull()
+    }
+  })
+})
+
 const codes: CodeCounts = {
   calls: {
     WEB_FETCH_0_1: { ok: 1, invalid: 2, denied: 3, failed: 4 },
@@ -68,22 +97,24 @@ const codes: CodeCounts = {
 }
 
 describe('the counts of the calls of codes in the same cookie', () => {
-  const full = '3:2048:5,2,1,1,0,1,0,40,9000:4,5120,3,1,2,0,5,1,6,2,3,4,7,8:1,2,3,4,5,0,0,0,6,7,8,9,0,0,1,0,10,11,12'
+  const head = '3:2048:5,2,1,1,0,1,0,40,9000:4,5120,3,1,2,0,5,1,6,2,3,4,7,8:7,2,3,0,1,0,4,5,6,8,9'
+  const full = `${head}:1,2,3,4,5,0,0,0,6,7,8,9,0,0,1,0,10,11,12`
 
-  it('follow the workspace, in a fixed order: each code in the order of its tools by its calls that ended in each way, then the plans', () => {
-    expect(usageValue({ conversations: 3, bytes: 2048, tasks, workspace, codes })).toBe(full)
+  it('follow the builds, in a fixed order: each code in the order of its tools by its calls that ended in each way, then the plans', () => {
+    expect(usageValue({ conversations: 3, bytes: 2048, tasks, workspace, builds, codes })).toBe(full)
   })
 
   it('are read back as they were written, and absent from a cookie written without them', () => {
-    expect(parseUsage(full)).toEqual({ conversations: 3, bytes: 2048, tasks, workspace, codes })
-    expect(parseUsage(usageValue({ conversations: 3, bytes: 2048, tasks, workspace }))).toEqual({ conversations: 3, bytes: 2048, tasks, workspace })
+    expect(parseUsage(full)).toEqual({ conversations: 3, bytes: 2048, tasks, workspace, builds, codes })
+    expect(parseUsage(head)).toEqual({ conversations: 3, bytes: 2048, tasks, workspace, builds })
   })
 
-  it('are written only beside the workspace\'s counts', () => {
+  it('are written only beside the builds\' counts, which are written only beside the workspace\'s', () => {
+    expect(usageValue({ conversations: 3, bytes: 2048, tasks, workspace, codes })).toBe('3:2048:5,2,1,1,0,1,0,40,9000:4,5120,3,1,2,0,5,1,6,2,3,4,7,8')
     expect(usageValue({ conversations: 3, bytes: 2048, tasks, codes })).toBe('3:2048:5,2,1,1,0,1,0,40,9000')
   })
 
   it('are read from nothing else: the wrong number of fields, a word or a sign is no counts', () => {
-    for (const value of [`${full},1`, full.slice(0, -3), full.replace('12', 'x'), full.replace('12', '-12'), `${full}:1`]) expect(parseUsage(value), value).toBeNull()
+    for (const value of [`${full},1`, full.slice(0, -3), `${full.slice(0, -2)}x`, `${full.slice(0, -2)}-12`, `${full}:1`]) expect(parseUsage(value), value).toBeNull()
   })
 })

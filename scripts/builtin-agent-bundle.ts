@@ -3,17 +3,21 @@
 // electron.vite.config.ts embeds the result in the main build; a unit test builds it the same way.
 import { resolve } from 'node:path'
 import { build } from 'vite'
+import type { Plugin } from 'vite'
+import { buildDataPlugin } from './agent-build-data.js'
 import { assembleBundle } from '../src/main/builtin-agent/assemble.js'
 import type { EmbeddedBundle } from '../src/main/builtin-agent/assemble.js'
 
 export const BUILTIN_AGENT_HOST_SOURCE = 'src/builtin-agent/host.ts'
 export const BUILTIN_AGENT_PANEL_SOURCE = 'src/builtin-agent/panel.ts'
+export const BUILTIN_AGENT_WORKER_SOURCE = 'src/builtin-agent/build/worker.ts'
 
-async function pageScript (root: string, source: string): Promise<string> {
+async function pageScript (root: string, source: string, plugins: Plugin[] = []): Promise<string> {
   const result = await build({
     configFile: false,
     root,
     logLevel: 'warn',
+    plugins,
     build: {
       write: false,
       minify: false,
@@ -27,6 +31,15 @@ async function pageScript (root: string, source: string): Promise<string> {
   return chunk.code
 }
 
+/** The build worker's script alone, with the bundler's module and the packages of the curated set carried inside it. */
+export async function builtinAgentWorkerScript (root: string): Promise<string> {
+  return await pageScript(root, BUILTIN_AGENT_WORKER_SOURCE, [buildDataPlugin(root)])
+}
+
 export async function builtinAgentBundle (root: string): Promise<EmbeddedBundle> {
-  return await assembleBundle({ host: await pageScript(root, BUILTIN_AGENT_HOST_SOURCE), panel: await pageScript(root, BUILTIN_AGENT_PANEL_SOURCE) })
+  return await assembleBundle({
+    host: await pageScript(root, BUILTIN_AGENT_HOST_SOURCE),
+    panel: await pageScript(root, BUILTIN_AGENT_PANEL_SOURCE),
+    worker: await builtinAgentWorkerScript(root)
+  })
 }

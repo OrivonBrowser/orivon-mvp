@@ -2,7 +2,7 @@
 // test/apps/integrations/scripted-model/. A task of three model steps shows each step as it is taken and hands the model each tool result inside a
 // wrapping that says it is data; a task that would run on ends at its step limit and says so; Stop ends the request under way and keeps the
 // conversation; Pause lets the step under way finish and starts no next one until Resume; words added to a task are read at its next step. The
-// browser's Stop ends a task at once, a restart shows an interrupted task as stopped and starts nothing, and the bug report counts the tasks by
+// browser's Stop ends a task at once, a restart shows an interrupted task as stopped and starts nothing (a quit while the model is answering too), and the bug report counts the tasks by
 // how they ended and never says what they were.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-tasks.test.ts
@@ -205,6 +205,22 @@ it('[app:builtin-ai-agent-task-ends-with-the-browsers-stop-and-a-restart] the br
       await delay(ABSENCE_SETTLE_MS * 2)
       check('and still nothing asked the model: a task is never taken up again by itself', (await run.state('a')).requests.length === 0 && (await lastCard(quit))?.state === 'stopped')
       check('the report counts all three as stopped', await waitFor(async () => { const tasks = (await reportedAgent(run!.app, run!.chrome)).builtIn?.tasks; return tasks?.stopped === 3 && tasks.running === 0 && tasks.paused === 0 }, 30_000))
+
+      // ---- 4. a quit while the model is still answering ends the request as the browser's, so the task reads stopped and not failed ----
+      await queueScripts(run, [toolStep('call-5', 'Fourth.'), hangStep])
+      await say(quit, 'Work until the browser quits')
+      check('a fourth task is at its second step, written as far as it came', await waitFor(async () => (await lastAnswer(quit)) === 'Starting' && await quit.locator('#stop').isVisible(), 30_000))
+      await closeElectron(run.app, { keepProfile: true })
+      run = await launchModels({ reuse: userData, rig: first.rig })
+      const afterAnswer = await reopen(run)
+      check('after the quit the panel opens with no question', afterAnswer !== null)
+      const cut = afterAnswer as Page
+      check('and the conversation shows all four tasks stopped', await waitFor(async () => { const cards = await cardsOf(cut); return cards.length === 4 && cards.every((card) => card.state === 'stopped') }, 30_000))
+      const answering = await lastCard(cut)
+      check(`the fourth says how far it got (${answering?.heading ?? ''})`, answering?.heading.startsWith('Stopped') === true && (answering.steps.length >= 1))
+      await delay(ABSENCE_SETTLE_MS * 2)
+      check('nothing asked the model again by itself', (await run.state('a')).requests.length === 0 && (await lastCard(cut))?.state === 'stopped')
+      check('and the report counts all four as stopped, none as failed or running', await waitFor(async () => { const tasks = (await reportedAgent(run!.app, run!.chrome)).builtIn?.tasks; return tasks?.stopped === 4 && tasks.failed === 0 && tasks.running === 0 }, 30_000))
       check('no native message box was opened', (await noNativeDialogs(run.app)).length === 0)
     } finally {
       await run?.close().catch(() => {})

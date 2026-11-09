@@ -19,8 +19,14 @@ export interface Script {
 
 const USAGE = { inputTokens: 100, outputTokens: 10 }
 
-/** The five tools of the agent's workspace, which it offers the model first. */
-export const WORKSPACE_TOOLS = 'list_files,read_file,write_file,edit_file,search_files'
+/** The tools of the workspace's files, in the order the agent offers them. */
+export const FILE_TOOLS = 'list_files,read_file,write_file,edit_file,search_files'
+
+/** The two tools that start a site from a template and build it. */
+export const SITE_TOOLS = 'new_site,build'
+
+/** The tools the agent offers the model with each request, in the order it offers them: the five of its workspace's files, then the two that make a site. */
+export const WORKSPACE_TOOLS = `${FILE_TOOLS},${SITE_TOOLS}`
 
 /** The tools of its four codes with every group allowed, in the order of the codes and of the functions of each, and the plan tool, offered after the workspace's. */
 export const CODE_TOOLS = [

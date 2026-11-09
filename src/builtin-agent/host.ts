@@ -2,6 +2,10 @@
 // answers its panel over a BroadcastChannel, and asks the person's AI model through `orivon.use` like any agent a site offers.
 import type { AgentPlanStep, CodeHandle } from '../contracts/index.js'
 import { MODEL_CODE } from './answer.js'
+import { createBuildClient } from './build/client.js'
+import { buildCountsOf } from './build/counts.js'
+import type { BuildCounts } from './build/counts.js'
+import { spawnBuildWorker } from './build/spawn.js'
 import { createCodeAccess } from './codes/access.js'
 import { idbCountStorage, openCodeCounter } from './codes/counts.js'
 import type { CodeCounts } from './codes/counts.js'
@@ -26,11 +30,12 @@ const channel = new BroadcastChannel(CHANNEL)
 let kept: Usage | null = null
 let workspaceCounts: WorkspaceCounts | undefined
 let codeCounts: CodeCounts | undefined
+let buildCounts: BuildCounts | undefined
 
 /** Tells the browser how much is kept, in a cookie of this session: counts only, which a bug report states. */
 function report (): void {
   if (kept === null) return
-  const usage = workspaceCounts === undefined ? kept : { ...kept, workspace: workspaceCounts, ...(codeCounts === undefined ? {} : { codes: codeCounts }) }
+  const usage = workspaceCounts === undefined ? kept : { ...kept, workspace: workspaceCounts, ...buildCounts === undefined ? {} : { builds: buildCounts }, ...(codeCounts === undefined ? {} : { codes: codeCounts }) }
   document.cookie = `${USAGE_COOKIE}=${usageValue(usage)}; path=/; max-age=31536000; secure; samesite=strict`
 }
 
@@ -41,9 +46,12 @@ async function start (): Promise<void> {
   await store.settleTasks()
   kept = await store.usage()
   workspaceCounts = await workspace.usage()
+  buildCounts = buildCountsOf(await workspace.tallies())
   report()
   const reportWorkspace = (): void => {
-    workspace.usage().then((counts) => { workspaceCounts = counts; report() }).catch((error: unknown) => { console.error('[orivon-agent]', error) })
+    Promise.all([workspace.usage(), workspace.tallies()])
+      .then(([counts, tallies]) => { workspaceCounts = counts; buildCounts = buildCountsOf(tallies); report() })
+      .catch((error: unknown) => { console.error('[orivon-agent]', error) })
   }
   const counter = await openCodeCounter(idbCountStorage())
   codeCounts = counter.usage()
@@ -57,6 +65,7 @@ async function start (): Promise<void> {
   const host = createAgentHost({
     store,
     workspace,
+    build: createBuildClient(spawnBuildWorker),
     codes,
     model: async () => surface === undefined ? null : await surface.use(MODEL_CODE) as ModelHandle | null,
     post: (message) => {
