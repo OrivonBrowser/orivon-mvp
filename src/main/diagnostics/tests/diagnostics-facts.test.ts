@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { appSocketReadings, budgetChangeReadings, buildDiagnostics, channelOf, meteredReadings, REPORTED_APPS, REPORTED_METERED, REPORTED_SETTINGS, reportedOwnServers, reportedSettings, siteAnswerCounts } from '../diagnostics-facts.js'
+import { buildDiagnostics, channelOf, REPORTED_SETTINGS, reportedOwnServers, reportedSettings, siteAnswerCounts } from '../diagnostics-facts.js'
+import { appSocketReadings, budgetChangeReadings, meteredReadings, REPORTED_APPS, REPORTED_METERED } from '../metered-readings.js'
 import type { DiagnosticsFacts } from '../diagnostics-facts.js'
 import type { CrashRecord } from '../crash-records.js'
 import { CRASH, FACTS } from './report-fixtures.js'
@@ -8,7 +9,7 @@ describe('buildDiagnostics', () => {
   const diagnostics = buildDiagnostics(FACTS)
 
   it('has the groups the notice describes, in order, and nothing else', () => {
-    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'recentCrashes', 'problems'])
+    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'loads', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
     expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges', 'promptApi'])
@@ -35,6 +36,17 @@ describe('buildDiagnostics', () => {
     expect(buildDiagnostics({ ...FACTS, integrationScores: [wider] }).integrationScores).toEqual([{ row: 'installed', type: 'catalogue', filedBy: 'declaration', outcome: 'no-score' }])
   })
 
+  it('states each load that ended as the kind of name, how it went and how long each step took, and nothing the load named or said', () => {
+    expect(diagnostics.loads).toEqual(FACTS.loads)
+    expect(Object.keys(diagnostics.loads[0] ?? {})).toEqual(['namespace', 'outcome', 'ms', 'steps'])
+    expect(Object.keys(diagnostics.loads[0]?.steps[0] ?? {})).toEqual(['stage', 'by', 'state', 'ms'])
+  })
+
+  it('copies only those fields of a load, so a reader that knows more cannot put a name, a page or a line a step said in a report', () => {
+    const wider = { namespace: '.eth', outcome: 'loaded' as const, ms: 10, host: 'vitalik.eth', partition: 'https://vitalik.eth', steps: [{ stage: 'name', by: 'ENS', state: 'done', ms: 10, label: 'Finding where vitalik.eth points', detail: 'Found 2 records' }] }
+    expect(buildDiagnostics({ ...FACTS, loads: [wider] }).loads).toEqual([{ namespace: '.eth', outcome: 'loaded', ms: 10, steps: [{ stage: 'name', by: 'ENS', state: 'done', ms: 10 }] }])
+  })
+
   it('copies only those four fields of a reading, so a reader that knows more cannot put it in a report', () => {
     const wider = { id: 'ipfs', status: 'Not running', tone: 'bad', on: true, note: 'it stopped at http://127.0.0.1:5001', reason: 'exit 1' }
     expect(buildDiagnostics({ ...FACTS, networks: [wider] }).networks).toEqual([{ id: 'ipfs', status: 'Not running', tone: 'bad', on: true }])
@@ -52,6 +64,25 @@ describe('buildDiagnostics', () => {
     expect(report.browser.aiAgent).toEqual({ switchOn: false, inUse: null, panelOpen: false, lastEnd: { by: 'switch-off', calls: 0, secondsAgo: 5 } })
   })
 
+  it('states the kind of agent in use and its model calls by kind of connection, model and ending, and leaves out what a reader added', () => {
+    const call = { provider: 'ollama', model: 'llama3:8b', calls: 4, outcomes: { end: 3, timeout: 1 }, inputTokens: 700, outputTokens: 90, caller: 'integration:https://agent.orivon.invalid#agent', prompt: 'my secret plan' }
+    const reading = { switchOn: true, inUse: 'agent', type: 'built-in' as const, panelOpen: false, lastEnd: null, modelCalls: [call, { ...call, provider: 'model-0123456789ab', model: 'https://leak.example/v1' }] }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
+    expect(report.browser.aiAgent.type).toBe('built-in')
+    expect(report.browser.aiAgent.modelCalls).toEqual([
+      { provider: 'ollama', model: 'llama3:8b', calls: 4, outcomes: { end: 3, timeout: 1 }, inputTokens: 700, outputTokens: 90 },
+      { provider: 'other', model: 'other', calls: 4, outcomes: { end: 3, timeout: 1 }, inputTokens: 700, outputTokens: 90 }
+    ])
+    expect(JSON.stringify(report.browser.aiAgent)).not.toMatch(/orivon\.invalid|my secret plan|leak\.example|0123456789ab/)
+    expect(Object.keys(report.browser.aiAgent)).toEqual(['switchOn', 'inUse', 'type', 'panelOpen', 'lastEnd', 'modelCalls'])
+  })
+
+  it('writes no kind of agent a reader invented, and none when the reader gave none', () => {
+    const wrong = { switchOn: true, inUse: 'agent', type: 'trusted-friend', panelOpen: false, lastEnd: null } as unknown as DiagnosticsFacts['browser']['aiAgent']
+    expect('type' in buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: wrong } }).browser.aiAgent).toBe(false)
+    expect('modelCalls' in diagnostics.browser.aiAgent).toBe(false)
+  })
+
   it('states how the questions about an agent ended as counts by section, and leaves out what a reader added', () => {
     const none = { accepted: {}, declined: {}, closed: {} }
     const asks = {
@@ -67,7 +98,7 @@ describe('buildDiagnostics', () => {
 
   it('states how the built-in agent\'s tasks ended as counts, field by field, and nothing a reader knows beyond them', () => {
     const counts = { done: 3, stopped: 1, paused: 0, stepLimit: 1, tokenLimit: 0, failed: 1, running: 0, steps: 14, tokens: 5200 }
-    const builtIn = { bundle: 'matched' as const, bundleHash: 'sha256:abc', conversations: 2, storageBytes: 900, tasks: { ...counts, lastQuestion: 'what is my balance?' }, workspace: null, exports: { saved: 0, cancelled: 0, refused: 0, failed: 0 } }
+    const builtIn = { bundle: 'matched' as const, bundleHash: 'sha256:abc', conversations: 2, storageBytes: 900, tasks: { ...counts, lastQuestion: 'what is my balance?' }, workspace: null, builds: null, codes: null, exports: { saved: 0, cancelled: 0, refused: 0, failed: 0 } }
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...FACTS.browser.aiAgent, builtIn } } })
     expect(report.browser.aiAgent.builtIn?.tasks).toEqual(counts)
     expect(Object.keys(report.browser.aiAgent.builtIn?.tasks ?? {})).toEqual(Object.keys(counts))
@@ -79,11 +110,29 @@ describe('buildDiagnostics', () => {
     const call = (ok: number, error: number): { ok: number, error: number, path: string } => ({ ok, error, path: 'index.html' })
     const workspace = { files: 4, bytes: 5120, checkpoints: 3, restores: 1, calls: { list_files: call(2, 0), read_file: call(5, 1), write_file: call(6, 2), edit_file: call(3, 4), search_files: call(7, 8) }, lastFile: 'index.html' }
     const exports = { saved: 2, cancelled: 1, refused: 0, failed: 1, lastFolder: '/home/someone/site' }
-    const builtIn = { bundle: 'matched' as const, bundleHash: 'sha256:abc', conversations: 2, storageBytes: 900, tasks: null, workspace, exports }
+    const builtIn = { bundle: 'matched' as const, bundleHash: 'sha256:abc', conversations: 2, storageBytes: 900, tasks: null, workspace, builds: null, codes: null, exports }
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...FACTS.browser.aiAgent, builtIn } } })
     expect(report.browser.aiAgent.builtIn?.workspace).toEqual({ files: 4, bytes: 5120, checkpoints: 3, restores: 1, calls: { list_files: { ok: 2, error: 0 }, read_file: { ok: 5, error: 1 }, write_file: { ok: 6, error: 2 }, edit_file: { ok: 3, error: 4 }, search_files: { ok: 7, error: 8 } } })
     expect(report.browser.aiAgent.builtIn?.exports).toEqual({ saved: 2, cancelled: 1, refused: 0, failed: 1 })
     expect(JSON.stringify(report.browser.aiAgent.builtIn)).not.toMatch(/index\.html|someone/)
+  })
+
+  it('states the builds of the built-in agent by how each ended and by template as counts, and nothing a reader knows beyond them', () => {
+    const endings = { ok: 7, import: 2, source: 3, check: 0, time: 1, files: 0, bytes: 4, refused: 5, failed: 6 }
+    const builds = { endings: { ...endings, lastFolder: 'my-secret-site' }, templates: { static: 8, app: 9, lastName: 'portfolio' }, lastError: 'cannot import "left-pad"' }
+    const builtIn = { bundle: 'matched' as const, bundleHash: 'sha256:abc', conversations: 2, storageBytes: 900, tasks: null, workspace: null, builds, codes: null, exports: { saved: 0, cancelled: 0, refused: 0, failed: 0 } }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...FACTS.browser.aiAgent, builtIn } } })
+    expect(report.browser.aiAgent.builtIn?.builds).toEqual({ endings, templates: { static: 8, app: 9 } })
+    expect(JSON.stringify(report.browser.aiAgent.builtIn)).not.toMatch(/my-secret-site|portfolio|left-pad/)
+  })
+
+  it('states the calls of codes of the built-in agent and its plans as counts by code, and drops a code it has no tool for and every word beside the counts', () => {
+    const outcomes = (ok: number, invalid: number, denied: number, failed: number): { ok: number, invalid: number, denied: number, failed: number, argument: string } => ({ ok, invalid, denied, failed, argument: 'bank.example/x' })
+    const codes = { calls: { IPFS_0_2: outcomes(4, 1, 2, 0), SECRET_9_9: outcomes(7, 7, 7, 7) }, plans: { allowed: 3, declined: 2, failed: 1, words: 'keep my notes' } }
+    const builtIn = { bundle: 'matched' as const, bundleHash: 'sha256:abc', conversations: 2, storageBytes: 900, tasks: null, workspace: null, builds: null, codes, exports: { saved: 0, cancelled: 0, refused: 0, failed: 0 } }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...FACTS.browser.aiAgent, builtIn } } })
+    expect(report.browser.aiAgent.builtIn?.codes).toEqual({ calls: { IPFS_0_2: { ok: 4, invalid: 1, denied: 2, failed: 0 } }, plans: { allowed: 3, declined: 2, failed: 1 } })
+    expect(JSON.stringify(report.browser.aiAgent.builtIn)).not.toMatch(/bank\.example|SECRET_9_9|keep my notes/)
   })
 
   it('states how the log reads of each chain ended as six counts, and nothing else', () => {
@@ -158,6 +207,15 @@ describe('buildDiagnostics', () => {
     const stated = buildDiagnostics({ ...FACTS, webFetch: { answers: { allowed: 2, unreadable: 0, blocked: false }, reads: [wider] } }).webFetch
     expect(stated).toEqual({ answers: { allowed: 2, unreadable: 0, blocked: false }, reads: [reading] })
     expect(JSON.stringify(stated)).not.toMatch(/token=abc|the page said|private/)
+  })
+
+  it('states the refusals of the hosted roads by road and reason, above zero only, and nothing a road might have known of the server', () => {
+    const reading = { models: { 'connected-inside': 2 }, 'sign-in': {}, pinning: { inside: 1, proxy: 3 } }
+    const wider = { ...reading, models: { ...reading.models, unobserved: 0 }, address: 'https://192.168.1.20/v1', pinning: { ...reading.pinning, 'host-name': 0 } }
+    const stated = buildDiagnostics({ ...FACTS, hostedRoads: wider }).hostedRoads
+    expect(stated).toEqual(reading)
+    expect(Object.keys(stated)).toEqual(['models', 'sign-in', 'pinning'])
+    expect(JSON.stringify(stated)).not.toMatch(/192\.168|host-name|unobserved/)
   })
 
   it('states what the scans before publishing did as counts and fixed words, and copies only the fields of a reading', () => {
@@ -454,6 +512,13 @@ describe('reportedSettings', () => {
   it('counts none while Orivon\'s servers are chosen, whatever addresses the settings still hold', () => {
     const values: Record<string, string> = { 'web3.ethServers': 'orivon', 'web3.ethRpcs': 'https://eth.example/k', 'web3.gnosisServers': 'orivon', 'web3.gnosisRpcs': 'https://gnosis.example/k', 'web3.gnosisBeacon': 'https://beacon.example' }
     expect(reportedOwnServers((key) => values[key])).toEqual({ ethereum: { execution: 0, beacon: 0 }, gnosis: { execution: 0, beacon: 0 } })
+  })
+
+  it('states how the new tab picture is chosen and how bright it is drawn, a number only for a setting that is one', () => {
+    const values = reportedSettings((key) => key === 'appearance.newTabBrightness' ? 60 : key === 'appearance.newTabBackground' ? 'custom' : 'x')
+    expect(values['appearance.newTabBrightness']).toBe(60)
+    expect(values['appearance.newTabBackground']).toBe('custom')
+    expect(reportedSettings(() => 60)).not.toHaveProperty('appearance.theme')
   })
 
   it('reads values only, and skips anything that is not a string or a flag', () => {

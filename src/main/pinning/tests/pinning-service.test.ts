@@ -225,6 +225,67 @@ describe('releasing a folder', () => {
   })
 })
 
+describe('releasing a folder the person also pinned at the service themselves', () => {
+  it('removes the pin the browser made and leaves the one the person made for the very same folder', async () => {
+    const pins = await connect({ polls: 0 })
+    const { cid } = await announced()
+    await pins.keep(cid, [])
+    service.pinByHand(cid, 'my backup')
+    expect(service.held().map((pin) => pin.name)).toEqual([`Orivon ${cid.slice(0, 16)}`, 'my backup'])
+    expect(await pins.release(cid)).toBe('released')
+    expect(service.held().map((pin) => pin.name)).toEqual(['my backup'])
+    expect(service.requests.filter((request) => request.method === 'DELETE').map((request) => request.path)).toHaveLength(1)
+  })
+
+  it('says nothing was held, and sends no delete, when every pin of the folder is the person\'s own', async () => {
+    const pins = await connect({ polls: 0 })
+    const { cid } = await announced()
+    service.pinByHand(cid, 'my backup')
+    service.pinByHand(cid, 'Orivon notes of mine')
+    expect(await pins.release(cid)).toBe('nothing-held')
+    expect(await pins.releaseMany([cid])).toBe('nothing-held')
+    expect(service.requests.filter((request) => request.method === 'DELETE')).toEqual([])
+    expect(service.held()).toHaveLength(2)
+    expect(lines.filter((line) => line.startsWith('[ipfs-pinning] release:'))).toEqual(['[ipfs-pinning] release: nothing-held', '[ipfs-pinning] release: nothing-held'])
+  })
+
+  it('does not take a pin as the browser\'s for a name that starts alike but names another folder', async () => {
+    const pins = await connect({ polls: 0 })
+    const { cid } = await announced()
+    const other = (await announced({ 'other.txt': 'another folder' })).cid
+    service.pinByHand(cid, `Orivon ${other.slice(0, 16)}`)
+    expect(await pins.release(cid)).toBe('nothing-held')
+    expect(service.held()).toHaveLength(1)
+  })
+
+  it('lets go of the browser\'s pins of several folders in one round while a pin of the person for one of them stays', async () => {
+    const pins = await connect({ polls: 0 })
+    const first = (await announced({ 'a.txt': 'a' })).cid
+    const second = (await announced({ 'b.txt': 'b' })).cid
+    await pins.keep(first, [])
+    await pins.keep(second, [])
+    service.pinByHand(second, 'my backup')
+    expect(await pins.releaseMany([first, second])).toBe('released')
+    expect(service.held().map((pin) => [pin.cid, pin.name])).toEqual([[second, 'my backup']])
+  })
+})
+
+describe('asking again for a folder after a pin of it failed', () => {
+  it('replaces the failed pin the browser made, and leaves a failed pin the person made', async () => {
+    const pins = await connect({ polls: 3 })
+    const { cid } = await announced()
+    service.pinByHand(cid, 'my backup', 'failed')
+    expect(await pins.keep(cid, [])).toBe('asked')
+    expect(service.held().map((pin) => pin.name)).toEqual(['my backup', `Orivon ${cid.slice(0, 16)}`])
+    service.behave('fail')
+    expect((await pins.states([cid])).get(cid)?.state).toBe('failed')
+    service.behave('normal')
+    expect(await pins.keep(cid, [])).toBe('asked')
+    expect(service.held().map((pin) => pin.name)).toEqual(['my backup', `Orivon ${cid.slice(0, 16)}`])
+    expect(service.requests.filter((request) => request.method === 'DELETE')).toHaveLength(1)
+  })
+})
+
 describe('releasing a folder that another caller still keeps', () => {
   /** Reads the cids the fixture service holds, in order. */
   const heldCids = (): string[] => service.held().map((pin) => pin.cid)

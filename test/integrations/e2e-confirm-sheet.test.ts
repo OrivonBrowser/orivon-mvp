@@ -123,7 +123,7 @@ it('the sheet draws the asker, the facts and the buttons over a dimmed page, sig
     expect(said.shellRows).toEqual(['Network: Ethereum'])
     expect(said.payloadRows).toEqual(['Memo: Looks like a normal line SECOND LINE'])
     expect(said.chips).toEqual(['New address'])
-    expect(said.note).toContain('Only Reject and Confirm')
+    expect(said.note).toBe('Only Reject and Sign here answer')
     expect(said.confirm).toBe('Sign (press twice)')
     expect(said.bodyTitle).toBe('Details')
 
@@ -344,6 +344,29 @@ it('in a split window the wash lies over both panes, and neither page hears the 
       await delay(ABSENCE_SETTLE_MS)
       expect(await Promise.all(pages.map(async (candidate) => await heard(candidate as Page)))).toEqual(before)
     }
+  } finally {
+    await closeElectron(app)
+  }
+}, E2E_TIMEOUT_MS)
+
+const LOOK = {
+  by: 'Attila',
+  level: 4 as const,
+  graded: undefined,
+  added: { id: 'audited', label: 'Audited', tone: '#2563eb', ink: { light: '#1e3a8a', dark: '#bfdbfe' }, icon: undefined, note: undefined }
+}
+
+it('the asker\'s badge carries the marks of the provider that judged it, named after that provider', async () => {
+  const origin = await serveCountingPage()
+  const { app, chrome } = await launchShell()
+  try {
+    await visit(app, chrome, `${origin}/`)
+    await askConfirm(app, { ...HIGH, asker: { kind: 'site', origin: 'https://bisq.eth', scoreLevel: 4, provider: 'Attila', look: LOOK } })
+    const sheet = await waitConfirm(app)
+    const chip = sheet.locator('.cs-badge .web3-mark[data-look="audited"]')
+    await chip.waitFor({ state: 'visible', timeout: 5_000 })
+    expect(await chip.textContent()).toBe('Audited')
+    expect(await chip.getAttribute('aria-label')).toBe('Audited, a mark from Attila')
   } finally {
     await closeElectron(app)
   }

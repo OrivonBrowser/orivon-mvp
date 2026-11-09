@@ -72,6 +72,16 @@ describe('what the built-in agent panel shows', () => {
     expect(reduce(shown, { kind: 'show', view: 'list' }).view).toBe('list')
   })
 
+  it('shows the record of what the agent did, and keeps showing it while the same conversation changes under it', () => {
+    const shown = run([host({ type: 'conversation', conversation: conversation(), streaming: '' })])
+    const recording = reduce(shown, { kind: 'show', view: 'record' })
+    expect(recording.view).toBe('record')
+    const changed = { ...conversation(), updatedAt: 2 }
+    expect(run([host({ type: 'conversation', conversation: changed, streaming: '' })], recording).view).toBe('record')
+    expect(run([host({ type: 'conversation', conversation: { ...changed, id: 'b' }, streaming: '' })], recording).view).toBe('chat')
+    expect(reduce(recording, { kind: 'new' })).toMatchObject({ view: 'chat', current: null })
+  })
+
   it('keeps the notice about deleted conversations until it is dismissed', () => {
     const state = run([host({ type: 'notice', text: '1 of the oldest conversations was deleted.' })])
     expect(state.notice).toContain('deleted')
@@ -132,6 +142,18 @@ describe('what the built-in agent panel shows of a task', () => {
       tokens: '1,234 of 100,000 tokens',
       steps: [{ kind: 'model', label: 'Step 1', calls: [{ name: 'read_page', outcome: 'ok', summary: 'A page' }] }, { kind: 'model', label: 'Step 2', text: 'Hello' }]
     })
+  })
+
+  it('names a call of a code by its code and function, and a tool of its own by its name', () => {
+    const task = taskOf('done', [call('IPFS_0_2__get', 'ok'), call('NAMES_0_2__setRecord', 'error', 'refused: the person did not allow it'), call('plan', 'ok', 'the person allowed it'), call('made_up__thing', 'ok')])
+    const card = shownItems(run([host({ type: 'conversation', conversation: withTask(task), streaming: '' })])).find((item) => item.kind === 'task')
+    const calls = card?.kind === 'task' ? card.task.steps.flatMap((step) => step.kind === 'model' ? step.calls : []) : []
+    expect(calls).toEqual([
+      { name: 'IPFS_0_2 get', outcome: 'ok', summary: '' },
+      { name: 'NAMES_0_2 setRecord', outcome: 'error', summary: 'refused: the person did not allow it' },
+      { name: 'plan', outcome: 'ok', summary: 'the person allowed it' },
+      { name: 'made_up__thing', outcome: 'ok', summary: '' }
+    ])
   })
 
   it('numbers only the model steps and labels the words the person added as theirs', () => {

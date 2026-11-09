@@ -6,7 +6,7 @@ import type { PinRecord } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { InstalledRows } from '../../protocols/resolution/load-order.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import type { HostLoadChoice, SiteProvenance, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
+import type { FetchRoute, HostLoadChoice, SiteProvenance, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import { canTunnel } from '../route/site-partition.js'
 import type { Profile } from '../route/site-partition.js'
@@ -40,6 +40,8 @@ export interface SiteEvidence {
   readonly profileOf: (origin: string, webContentsId?: number) => Profile | undefined
   /** The route of the profile of `profileOf(origin)`, for the provenance request: the tunnel it is the profile of, none for the direct one. */
   readonly routeOf: (origin: string, webContentsId?: number) => { readonly route?: TunnelRoute }
+  /** How the requests of the page at `origin` in the tab `webContentsId` leave, as the host names a route: the tunnel of the profile the page runs in, else `direct`. */
+  readonly loadRouteOf: (origin: string, webContentsId: number) => FetchRoute
   /** Whether a tab showing `origin` carries a tunnel choice that cannot carry the page (this computer's own pages): its verifier reads fail, never go direct. */
   readonly barredOf: (origin: string, webContentsId?: number) => boolean
   /** Where a protocol origin's content came from and whether DDOC holds, as a tab showing that origin sees it; null when it is not mounted there or the host is down. */
@@ -77,5 +79,6 @@ export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
     const unanswered = address ? 'The verifier has not loaded it in this tab yet.' : inputs.summary()
     return chooseNameEvidence(pin?.content, servedFromCache, live, unanswered, Date.now(), address, nodeEndpointNames(), kept, inputs.installedRows?.())
   }
-  return { profileOf, routeOf, barredOf, siteProvenance, verifierNameEvidence }
+  const loadRouteOf = (origin: string, webContentsId: number): FetchRoute => routeOf(origin, webContentsId).route ?? 'direct'
+  return { profileOf, routeOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence }
 }

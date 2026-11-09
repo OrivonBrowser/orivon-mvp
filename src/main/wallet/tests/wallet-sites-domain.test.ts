@@ -2,7 +2,10 @@
 // signer's own logic) with a fake broker (who holds which code) and a fake question. The threat cases are written first: two sites
 // never meet at one address through a change of default or of a site's list, a list is taken only when the Account can derive it, a
 // site switched off cannot connect again unasked, and looking at a table of addresses takes no index.
-import { describe, expect, it } from 'vitest'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
 import { makeDefault, setState } from '../../../integrations/registry-edit.js'
 import type { AddressListInfo } from '../../../wallet/address-list.js'
 import { choiceFor, MAIN_GROUP_ID } from '../../../wallet/address-groups.js'
@@ -31,15 +34,15 @@ const site = (name: string): string => `https://${name}.example`
 
 type Reply = Record<string, any>
 
-async function rig (options: { privateSession?: boolean, extraLists?: readonly AddressListInfo[], installedAccount?: { readonly label: string, readonly origin: string } } = {}) {
+async function rig (options: { privateSession?: boolean, extraLists?: readonly AddressListInfo[], installedAccount?: { readonly label: string, readonly origin: string }, connectionsDir?: string } = {}) {
   const fixture = await walletFixture()
   const { triage, integrations } = fixture
-  const connections = createConnections({ triage, log: () => {} })
+  const connections = createConnections({ ...(options.connectionsDir === undefined ? {} : { dir: options.connectionsDir }), triage, log: () => {} })
   const holding = new Map<string, Set<string>>()
   const revoked: Array<[string, string]> = []
   const icons = new Map<string, string>()
   const asked: QuestionSpec[] = []
-  const state = { answer: CANCELLED, revokeFails: false, groups: ['addresses'] }
+  const state = { answer: CANCELLED, revokeFails: false, groups: ['addresses'], defaultRefused: false }
   const installed = options.installedAccount
   const base: WalletService = installed === undefined
     ? fixture.service
@@ -89,7 +92,8 @@ async function rig (options: { privateSession?: boolean, extraLists?: readonly A
         revoked.push([origin, code])
         holding.get(code)?.delete(origin)
       },
-      setDefault: (code, listId) => integrations.change((entries) => makeDefault(entries, { id: listId, key: code })).ok,
+      setDefault: (code, listId) => state.defaultRefused ? 'list-unreadable' : integrations.change((entries) => makeDefault(entries, { id: listId, key: code })).ok,
+      defaultRefused: (code, listId) => state.defaultRefused || integrations.wouldRefuse((entries) => makeDefault(entries, { id: listId, key: code })) === 'list-unreadable',
       favicon: (origin) => icons.get(origin) ?? null,
       display: (origin) => origin.replace('https://', '')
     }
@@ -258,6 +262,101 @@ describe('switching a site off', () => {
   })
 })
 
+describe('what the connections file keeps that this build cannot use', () => {
+  const dirs: string[] = []
+  afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+  const kept = (a: string): Record<string, unknown> => ({ principal: a, code: ETH, connectedAt: 1, how: 'trusted', switchedOff: [] })
+  function folder (text: string | undefined): string {
+    const dir = mkdtempSync(join(tmpdir(), 'sites-domain-'))
+    dirs.push(dir)
+    if (text !== undefined) writeFileSync(join(dir, 'connections.json'), text)
+    return dir
+  }
+  const filed = (...records: unknown[]): string => folder(JSON.stringify({ version: 1, records }))
+  const copies = (dir: string): string[] => readdirSync(dir).filter((name) => name.startsWith('connections.set-aside-'))
+
+  it('lists nothing of it when the file holds none, and what it keeps with the connections when it does', async () => {
+    expect((await (await rig({ connectionsDir: filed() })).send({ type: 'connections.list' })).unread).toBeUndefined()
+    const r = await rig({ connectionsDir: filed(kept(site('a')), 7) })
+    const reply = await r.send({ type: 'connections.list' })
+    expect(reply.unread).toMatchObject({ kind: 'records', count: 2, everySite: true })
+    expect(reply.unread.items.map((item: Reply) => item.names)).toEqual([site('a'), expect.stringMatching(/no site/)])
+  })
+
+  it('writes the switch-off of a site the file has an item for beside the item, ends its grant, and keeps the item', async () => {
+    const dir = filed(kept(site('a')))
+    const r = await rig({ connectionsDir: dir })
+    await r.join(site('a'))
+    expect(await r.send({ type: 'connections.turnOff', origin: site('a') })).toEqual({ ok: true })
+    expect(r.revoked).toEqual([[site('a'), ETH]])
+    const written = (JSON.parse(readFileSync(join(dir, 'connections.json'), 'utf8')) as { records: Array<Record<string, unknown>> }).records
+    expect(written).toContainEqual(kept(site('a')))
+    expect(written.filter((each) => each['principal'] === site('a') && each['code'] === ETH && each['how'] === 'asked')).toMatchObject([{ switchedOff: ['addresses'] }])
+  })
+
+  it('ends the grant and holds the mark for this run alone when the file is not read at all', async () => {
+    const dir = folder('{"version":2}')
+    const r = await rig({ connectionsDir: dir })
+    await r.join(site('a'))
+    expect(await r.send({ type: 'connections.turnOff', origin: site('a') })).toEqual({ ok: true })
+    expect(r.revoked).toEqual([[site('a'), ETH]])
+    expect(r.connections.isSwitchedOff(site('a'), ETH, 'addresses')).toBe(true)
+    expect(readFileSync(join(dir, 'connections.json'), 'utf8')).toBe('{"version":2}')
+    expect((await r.send({ type: 'connections.list' })).unread).toMatchObject({ kind: 'file', copied: true })
+  })
+
+  it('asks first, changes nothing on Cancel, and on the press copies the file, takes the items out and answers with the copy', async () => {
+    const dir = filed(kept(site('a')), 7)
+    const before = readFileSync(join(dir, 'connections.json'), 'utf8')
+    const r = await rig({ connectionsDir: dir })
+
+    r.state.answer = CANCELLED
+    expect(await r.send({ type: 'connections.setAside' })).toEqual({ ok: false, reason: 'cancelled' })
+    expect(readFileSync(join(dir, 'connections.json'), 'utf8')).toBe(before)
+    expect(copies(dir)).toEqual([])
+
+    r.state.answer = PRESSED
+    const reply = await r.send({ type: 'connections.setAside' })
+
+    expect(reply).toMatchObject({ ok: true, items: 2 })
+    expect(copies(dir)).toEqual([reply.copy])
+    expect(readFileSync(join(dir, reply.copy as string), 'utf8')).toBe(before)
+    expect(r.asked.at(-1)).toMatchObject({ kind: 'confirm', buttons: ['Cancel', 'Set aside (press twice)'], cancelId: 0, guarded: [1], doublePress: [1] })
+    expect(r.asked.at(-1)?.message).toMatch(/copies the file first/)
+    const after = await r.send({ type: 'connections.list' })
+    expect(after.unread).toBeUndefined()
+    expect(after.copies).toEqual([reply.copy])
+    expect(r.connections.marksUnknown(site('a'))).toBe(false)
+  })
+
+  it('says what stays unknown to the person before it asks, and what a Level 4 site may then do', async () => {
+    const r = await rig({ connectionsDir: filed(kept(site('a'))) })
+    r.state.answer = CANCELLED
+    await r.send({ type: 'connections.setAside' })
+    const said = `${r.asked[0]?.title ?? ''} ${r.asked[0]?.message ?? ''} ${r.asked[0]?.detail ?? ''}`
+    expect(said).toMatch(/1 item/)
+    expect(said).toMatch(/Level 4/)
+    expect(said).toMatch(/without a question/)
+  })
+
+  it('refuses with nothing to set aside, without asking, and with the copy that could not be made', async () => {
+    const none = await rig({ connectionsDir: filed() })
+    expect(await none.send({ type: 'connections.setAside' })).toEqual({ ok: false, reason: 'nothing-kept' })
+    expect(none.asked).toEqual([])
+
+    const dir = folder(undefined)
+    mkdirSync(join(dir, 'connections.json'))
+    const stuck = await rig({ connectionsDir: dir })
+    stuck.state.answer = PRESSED
+    expect(await stuck.send({ type: 'connections.setAside' })).toEqual({ ok: false, reason: 'copy-failed' })
+  })
+
+  it('is refused in a private runtime, like every change of the page', async () => {
+    const r = await rig({ privateSession: true })
+    expect(await r.send({ type: 'connections.setAside' })).toEqual({ ok: false, reason: 'private' })
+  })
+})
+
 describe('the table of addresses', () => {
   it('derives five rows a press and takes no index, makes no group and moves no counter', async () => {
     const r = await rig()
@@ -338,6 +437,18 @@ describe('the default list', () => {
     expect(await r.addressOf(site('b'))).toBe(bBefore)
     const listing = await r.send({ type: 'addresses.list' })
     expect(listing.cryptos.find((panel: Reply) => panel.code === ETH).lists.map((list: Reply) => list.id)[0]).toBe(LEGACY)
+  })
+
+  it('refuses before the question, with the reason, when a file of the registry cannot be used, and changes nothing', async () => {
+    const r = await rig()
+    await r.join(site('a'))
+    const before = await r.addressOf(site('a'))
+    r.state.answer = PRESSED
+    r.state.defaultRefused = true
+    expect(await r.send({ type: 'lists.setDefault', code: ETH, listId: LEGACY })).toEqual({ ok: false, reason: 'list-unreadable' })
+    expect(r.asked).toEqual([])
+    r.state.defaultRefused = false
+    expect(await r.addressOf(site('a'))).toBe(before)
   })
 
   it('does not ask when the list is already the default', async () => {
@@ -509,7 +620,7 @@ describe('before the wallet is ready', () => {
     const domain = walletDomain({
       keystore: r.keystore, privateSession: false, allowedInPrivate: () => true, vault: () => undefined, clipboard: { copy: async () => await Promise.resolve(true) },
       ask: async () => await Promise.resolve(CANCELLED), serving: async () => [], forget: () => {}, lockSigner: () => {},
-      sites: { service: () => undefined, triage: r.triage, connections: r.connections, signingLog: r.log, holders: () => [], groupsOf: () => [], revoke: () => {}, setDefault: () => false, favicon: () => null, display: (origin) => origin }
+      sites: { service: () => undefined, triage: r.triage, connections: r.connections, signingLog: r.log, holders: () => [], groupsOf: () => [], revoke: () => {}, setDefault: () => false, defaultRefused: () => false, favicon: () => null, display: (origin) => origin }
     })
     for (const type of ['addresses.list', 'connections.list', 'log.read']) expect(await domain.handle({ type }, caller())).toEqual({ ok: false, reason: 'unavailable' })
   })

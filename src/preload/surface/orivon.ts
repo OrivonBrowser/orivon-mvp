@@ -12,7 +12,7 @@ import { useCallBridge, useRequestBridge, useStreamBridge } from './use.js'
 import { webOpenContextBridge } from './web.js'
 import type { MainWorldWebContextBridge } from './web.js'
 import type { MainWorldBridge } from './main-world-bridges.js'
-import type { CapabilityRequest, FileStat, Grant, Manifest, OrivonErrorCode, WebsiteScore } from '../../contracts/index.js'
+import type { CapabilityRequest, FileStat, Grant, Manifest, MarkResult, OrivonErrorCode, WebsiteScore } from '../../contracts/index.js'
 import { LIMITS } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import { toOrivonError } from '../orivon-error.js'
@@ -230,6 +230,10 @@ async function trustWebsiteScore (address: string): Promise<WebsiteScore> {
   return await call('trust.websiteScore', { address }, TIMEOUT_MS.trust)
 }
 
+async function trustMark (of: string): Promise<MarkResult> {
+  return await call('trust.mark', { of }, TIMEOUT_MS.trust)
+}
+
 /**
  * web.context: `OrivonWeb.openContext(origin, options?)` (capability-api.ts)
  * takes `origin` as its own argument -- unlike every other method on this
@@ -302,7 +306,7 @@ function exposeFallback (): void {
     },
     id: { publicKey: deniedRejection, sign: deniedRejection, requestIdentity: deniedRejection },
     secrets: { available: deniedRejection, encrypt: deniedRejection, decrypt: deniedRejection },
-    trust: { websiteScore: deniedRejection },
+    trust: { websiteScore: deniedRejection, mark: deniedRejection },
     net: { lookup: deniedRejection },
     use: deniedRejection,
     pay: deniedRejection,
@@ -363,6 +367,7 @@ export function buildOrivonBridge (): MainWorldBridge {
     secretsEncrypt,
     secretsDecrypt,
     trustWebsiteScore,
+    trustMark,
     webOpenContext: webOpenContextBridge,
     webSetEmbedScript,
     netConnect: netConnectBridge,

@@ -24,6 +24,7 @@ function node (asked: Array<{ principal: string, code: string, fn: string, args:
   return (async (principal: string, code: string, fn: string, args: readonly unknown[], options: { onBehalfOf?: string }) => {
     asked.push({ principal, code, fn, args, ...(options.onBehalfOf === undefined ? {} : { onBehalfOf: options.onBehalfOf }) })
     if (fn === 'chainId') return 1
+    if (fn === 'estimateFees') return { fast: 5 }
     if (fn === 'inboundAddresses') return [vault('BTC', BTC_VAULT, null), vault('ETH', '0x4444444444444444444444444444444444444444', ROUTER)]
     if (fn === 'quote') {
       const amount = BigInt((args[0] as { amount: string }).amount)
@@ -56,7 +57,7 @@ describe('THORChain among the payment facilitators', () => {
   it('is a built-in row of the payment type, after the direct transfer, on from the first start', () => {
     const rows = describeBuiltins({ modules: [] }).filter((row) => row.type === 'payment')
     expect(rows.map((row) => row.id)).toEqual(['builtin:direct-transfer', BOLTZ_FACILITATOR_ID, THORCHAIN_ID, UNISWAP_ID])
-    expect(rows[2]).toEqual({ builtIn: true, id: THORCHAIN_ID, type: 'payment', key: 'payment', name: 'THORChain (built in)', installedAt: 0, icon: 'thorchain' })
+    expect(rows[2]).toEqual({ builtIn: true, id: THORCHAIN_ID, type: 'payment', key: 'payment', name: 'THORChain (built in)', installedAt: 0, icon: 'thorchain', uses: expect.any(Array) })
   })
 
   it('quotes by reading the node standard as the payments principal for the paying site, and sends it neither a destination nor a refund address', async () => {
@@ -65,7 +66,8 @@ describe('THORChain among the payment facilitators', () => {
     expect(facilitator?.id).toBe(THORCHAIN_ID)
     const quoted = await facilitator?.quote({ from: BTC, to: ETH, amount: 10n ** 17n })
     expect(quoted).toHaveLength(1)
-    expect(quoted?.[0]).toMatchObject({ mechanism: 'swap', custody: 'network' })
+    // The deposit is a Bitcoin payment with a memo: the quote states the rate it is built at, the higher of the wallet's (5) and the vault's (3), and the memo's room.
+    expect(quoted?.[0]).toMatchObject({ mechanism: 'swap', custody: 'network', network: { kind: 'bitcoin', rate: 5, dataBytes: 80 } })
     const reads = r.asked.filter((call) => call.code === 'THORNODE_NET_0_1')
     expect(reads.map((call) => call.fn)).toContain('quote')
     for (const call of reads) expect(call).toMatchObject({ principal: 'internal:payments', onBehalfOf: SITE })

@@ -14,7 +14,7 @@ import { siteAccessPart } from './details-site-access.js'
 import { summaryPart } from './extensions-summary.js'
 import { shortcutsPart } from './shortcuts-page.js'
 
-/** The row of the Integrations registry that stands for the extension, for the link to its page. */
+/** The row of the Integrations registry that stands for the extension: the link to its page, and the Web3 mark its card wears. */
 const integrationPart: ExtensionPart = (entry) => ({ integration: { rowId: builtInRowOf(entry.id)?.id ?? principalOf(entry.id) } })
 
 export type ExtensionPart = (entry: InstalledExtension, facts: ExtensionFacts, deps: ExtensionsDomainDeps) => Record<string, unknown>
@@ -31,6 +31,7 @@ export const DETAIL_PARTS: ReadonlyArray<ExtensionPart> = [
 
 /** Merged into `ExtensionRow.parts` of every list row. One per line, alphabetical. */
 export const ROW_PARTS: ReadonlyArray<ExtensionPart> = [
+  integrationPart,
   summaryPart
 ]
 

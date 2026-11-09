@@ -8,13 +8,14 @@ import {
 } from '../../protocols/swarm-node/storage-plan.js'
 import type { BatchState, Quote, Stamp } from '../../protocols/swarm-node/storage-plan.js'
 import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
+import { planCost } from '../../protocols/swarm-node/postage.js'
 import { nodeUnreadyWords } from '../../protocols/swarm-node/protocol.js'
 import type { NodeBroadcastGate } from './node-broadcast-gate.js'
 import { readBalances } from './swarm-storage-chain.js'
 import type { Ask, LoopbackFetch } from './swarm-storage-chain.js'
 
 /** How a purchase ended, in fixed words: a report counts these and nothing else about a purchase. */
-export const PURCHASE_OUTCOMES = ['bought', 'declined', 'not-funded', 'not-ready', 'busy', 'node-refused', 'failed'] as const
+export const PURCHASE_OUTCOMES = ['bought', 'declined', 'not-funded', 'not-ready', 'busy', 'node-refused', 'failed', 'quote-refused'] as const
 export type PurchaseOutcome = typeof PURCHASE_OUTCOMES[number]
 
 /** The node's own bound on a buy is five minutes; a quote or a list of batches takes it far less. */
@@ -26,6 +27,7 @@ const WATCH_EVERY_MS = 5_000
 /** The wait for a batch is followed for as long as the network may take to know it, then twice that. */
 const WATCH_FOR_MS = PROPAGATION_SECONDS * 2 * 1000
 const LISTED_BATCHES = 6
+const PRICE_DOES_NOT_ADD_UP = 'The node answered with a price that does not add up, so nothing was bought. Try again in a moment.'
 const REASON_CHARS = 140
 
 export interface StorageNode {
@@ -274,6 +276,8 @@ export function createSwarmStorage (deps: StorageDeps): SwarmStorage {
       const quote = parseQuote(await response.json())
       if (quote === undefined) return { problem: 'The node answered with a price this browser does not understand.', outcome: 'not-ready' }
       if (address === undefined || quote.walletAddress !== address) return { problem: "The node's wallet is not the one the browser knows. Nothing was bought.", outcome: 'not-ready' }
+      // The gate lets the node spend what depth and amount per chunk come to, so the price the person is shown must be that, for the size and days asked.
+      if (quote.depth !== choice.depth || quote.days !== days || quote.planCostPlur !== planCost(quote.amountPerChunk, quote.depth)) return { problem: PRICE_DOES_NOT_ADD_UP, outcome: 'quote-refused' }
       return { quote }
     } catch {
       return { problem: 'The node did not answer. Try again in a moment.', outcome: 'not-ready' }
@@ -313,7 +317,10 @@ export function createSwarmStorage (deps: StorageDeps): SwarmStorage {
         const found = await fetchQuote(size, days)
         phase = 'idle'
         if ('quote' in found) quoted = { size, days, quote: found.quote }
-        else problem = found.problem
+        else {
+          problem = found.problem
+          if (found.outcome === 'quote-refused') outcomes[found.outcome] += 1
+        }
       })
     },
     async buy (size, days, confirm) {
@@ -330,7 +337,7 @@ export function createSwarmStorage (deps: StorageDeps): SwarmStorage {
         phase = 'confirming'
         changed()
         const label = SIZES.find((choice) => choice.id === size)?.label ?? ''
-        const sure = await confirm({ size: `${label}, holds about ${sizeWords(effectiveBytes(quote.depth))}`, days: quote.days, cost: bzzWords(quote.planCostPlur), fees: xdaiWords(quote.gasReserveWei), wallet: quote.walletAddress })
+        const sure = await confirm({ size: `${label}, holds about ${sizeWords(effectiveBytes(quote.depth))}`, days: quote.days, cost: bzzWords(planCost(quote.amountPerChunk, quote.depth)), fees: xdaiWords(quote.gasReserveWei), wallet: quote.walletAddress })
         if (!sure) { phase = 'idle'; end('declined'); return }
         const opened = deps.gate.open({ kind: 'buy', depth: quote.depth, amountPerChunk: quote.amountPerChunk, immutable: true })
         if (!opened) { phase = 'idle'; end('busy', 'Another purchase is still being paid for.'); return }

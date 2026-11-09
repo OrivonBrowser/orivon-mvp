@@ -9,14 +9,14 @@ come from, who it is, and what it was granted.
 
 | File | Job |
 |---|---|
-| `assemble.ts` | Puts the files, the manifest, the bundle hash and the pin together; the build runs it once |
+| `assemble.ts` | Puts the files (the pages, the host script, the panel script and the build worker's script), the manifest, the bundle hash and the pin together; the build runs it once |
 | `embedded.ts` | The one place the build leaves the bundle, and the throw when it left none |
 | `bundle-storage.ts` | The bundle as a read-only `LoaderStorage`: every write rejects, and no origin but the agent's has anything in it |
 | `host-spec.ts` | `AGENT_PRINCIPAL`, and `builtinAgentSpec`: the `HostSpec` of the agent's host, read from its registry row like an installed agent's |
 | `first-run.ts` | The question the person is asked the first time the panel opens, and the record of the answer |
 | `grant-seam.ts` | Draws that question in the window whose panel is opening |
 | `delete-data.ts` | "Delete its data": closes the panels and ends the host with its session cleared |
-| `facts.ts`, `facts-seam.ts` | What a bug report says of the agent: whether its files match their pin, how many conversations and bytes, how its tasks ended with their steps and tokens, what its workspace holds and how its tools were called, and how its saves as a folder ended |
+| `facts.ts`, `facts-seam.ts` | What a bug report says of the agent: whether its files match their pin, how many conversations and bytes, how its tasks ended with their steps and tokens, what its workspace holds and how its tools were called, how its builds ended and which templates sites started from, how its calls of codes and its plans ended, and how its saves as a folder ended |
 
 **Tied to Electron?** `grant-seam.ts`, `delete-data.ts`, `facts-seam.ts` and `host-spec.ts` (through the host service types) are tied to
 Electron; `assemble.ts`, `embedded.ts`, `bundle-storage.ts`, `first-run.ts` and `facts.ts` import nothing from `electron` and run
@@ -51,5 +51,9 @@ answer records nothing and is asked again. The record carries no bundle hash: th
 pinned them, and `agentStateOf` does not require one of the built-in agent for that reason.
 
 **Facts reach main through a cookie because main cannot run code in a sealed host.** The hidden page writes its counts (conversations
-and bytes, then tasks by how they ended with their steps and tokens, then the workspace's files, bytes, checkpoints, restores and each tool's calls by outcome; never content or a path) into a cookie of its own session after each change; `readUsageCookie` reads it only when the session already exists, so
+and bytes, then tasks by how they ended with their steps and tokens, then the workspace's files, bytes, checkpoints, restores and each tool's calls by outcome, then the builds by how each ended and the sites by template, then the calls of each code by outcome and the plans by outcome; never content, an argument, a result or a path) into a cookie of its own session after each change; `readUsageCookie` reads it only when the session already exists, so
 asking never creates a partition on disk.
+
+**The last task is read from cookies too, and only for a person who asked.** `readLastTask` in `facts-seam.ts` reads the two cookies in which the hidden page leaves
+its most recent task (`../../builtin-agent/last-task.ts`) and parses them as untrusted text. It runs when the person ticks the AI agent's task on the report form, never
+when the form opens or a report is built without the box; the counts of `facts.ts` need no word of a task.

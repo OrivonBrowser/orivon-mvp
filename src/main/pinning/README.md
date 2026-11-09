@@ -32,8 +32,10 @@ page learns `service` as a host name and each folder's state as a word.
 
 ## Which fetch
 
-A hosted service goes through the network stack the person's proxy and certificate settings apply to; a service on this computer or a home network (`local`)
-goes direct, as the connection check allows only that for plain `http`.
+A hosted service goes through the network stack the person's proxy and certificate settings apply to, by the hosted road of [`../route/hosted-road.ts`](../route/hosted-road.ts): its name is looked up
+before anything is sent, and a name that leads to this computer or a local network is refused with the token still unsent; the address each response came from is judged too, and an answer from an address that is
+not public is cancelled unread. The refusal is the failure kind `local-address`, in words that say the service is on this computer or a local network, never its address. A service on this computer or a home
+network (`local`) goes direct, as the connection check allows only that for plain `http`, and is not judged by this.
 
 ## Which acts, and when
 
@@ -41,6 +43,15 @@ goes direct, as the connection check allows only that for plain `http`.
 asked when a site is deleted (for the folders it kept) and `release` when the page stops announcing a folder. `states` is what `published()` reads. A service that
 refuses a `keep` is remembered, in words, until the next ask, so the folder reads `failed` with the service's reason rather than as never asked. Delete reports a
 service it could not ask or that refused, since the copy there stays until the person removes it at the service.
+
+## Only the pins the browser made
+
+A person may hold a pin of the same folder at the same service that the browser did not make (made in the service's own console, by another tool or on another
+device), and a site needs only the content id to keep the same folder locally. `add` therefore names every pin it makes `Orivon ` and the first 16 characters of the
+content id (`pinNameOf`), `find` reads the name back, and `madeByOrivon` is true only for a pin whose name starts with that for its own content id. `release`,
+`releaseMany` and the removal of a failed pin before `keep` asks again take only those: a pin the person made at the service stays, and a folder with no pin of the
+browser's reads `nothing-held`, so Delete does not say the service may still hold a copy it was never asked to keep. `states` reads every pin of the folder, the
+person's included, because what the service holds of the folder is what it shows.
 
 ## One copy for every site that published a folder
 
@@ -52,9 +63,9 @@ is asked only once a service is set. When it cannot be answered (a partition wou
 ([`../verifier/copy-holders.ts`](../verifier/copy-holders.ts)) for a Delete, and for a page that stopped announcing through `../announce/pin-after-announce.ts`. A
 copy therefore stays while any other site still has the folder pinned or announced, a site that stopped announcing included, and goes with the last Delete.
 
-**Tied to Electron?** Only `install-pinning.ts`. The rest is durable: it takes a `fetch`, the vault, the log and a clock, so a test hands it fakes or the
+**Tied to Electron?** Only `install-pinning.ts`, and the hosted road it takes from [`../route/install-hosted-roads.ts`](../route/install-hosted-roads.ts). The rest is durable: it takes a `fetch`, the vault, the log and a clock, so a test hands it fakes or the
 fixture service in `test/apps/pinning-service/`.
 
 **What it depends on.** [`../diagnostics/`](../diagnostics/) (`pinning-hook.ts`, which the report reads the counts through), [`../standards/model-providers/`](../standards/model-providers/) (the credential vault and the address check),
 [`../../protocols/ipfs/names.ts`](../../protocols/ipfs/names.ts) (the canonical content id), [`../../protocols/verifier-host/light-client/endpoint-mask.ts`](../../protocols/verifier-host/light-client/endpoint-mask.ts)
-(the host name shown). It must never import `../announce/`: the announcer imports this.
+(the host name shown), [`../route/hosted-road.ts`](../route/hosted-road.ts) (the refusal a hosted road raises, read by `pin-wire.ts`). It must never import `../announce/`: the announcer imports this.

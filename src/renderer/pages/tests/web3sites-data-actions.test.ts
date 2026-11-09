@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ARM_CHOICES_MS, ARM_MS, STATUS_POLL_MS, Web3sitesPart } from '../settings/web3sites/web3sites-part.js'
-import { armedDeleteWords, dataBusyWords, FEED_KEYS_ID, deleteFailureWords, deletedWithFailuresWords, deleteItems, deletedWords, exportFailureWords, exportedWords, importedWords, importFailureWords, libraryWords, noExportWords, noFolderWords, noImportWords, openFolderFailureWords, refusedWords, removalOf } from '../settings/web3sites/web3sites-model.js'
+import { armedDeleteWords, dataBusyWords, FEED_KEYS_ID, deleteFailureWords, deletedWithFailuresWords, deleteItems, deletedWords, firstTicked, KEPT_RECORDS_ID, libraryWords, noFolderWords, openFolderFailureWords, refusedWords, removalOf } from '../settings/web3sites/web3sites-model.js'
+import { exportFailureWords, exportedWords, importedWords, importFailureWords, noExportWords, noImportWords } from '../settings/web3sites/data-transfer-words.js'
+import { keptRecordsWords } from '../settings/web3sites/kept-records-words.js'
 import type { SiteDataStatus, SiteRow } from '../settings/web3sites/web3sites-model.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 
@@ -193,6 +195,17 @@ describe('the question of an armed Delete', () => {
     expect(armedDeleteWords(site, { ...status([]), swarmFeeds: 1 })).toBe('Press again to delete. The keys of the Swarm feeds scoresite.eth publishes under stay on this computer unless you tick them. Without a key nobody can update that address again:')
   })
 
+  it('says that the keys of an integration go only when it is ticked, when integrations installed from the site have feeds of their own', () => {
+    const feeds = (count: number, integrations: number): SiteDataStatus => ({ ...status([item(`${ORIGIN}#score`, 'Site score', 'Web3 Score')]), swarmFeeds: count, integrationFeeds: integrations })
+    const lastRow = (count: number, integrations: number): { name: string, typeWords: string } => deleteItems(feeds(count, integrations)).at(-1) as { name: string, typeWords: string }
+    expect(lastRow(3, 2)).toMatchObject({ name: 'The key of its Swarm feed, and those of the integrations ticked above', typeWords: 'their addresses stop being updated' })
+    expect(lastRow(4, 1)).toMatchObject({ name: 'The keys of its 3 Swarm feeds, and those of the integrations ticked above' })
+    expect(lastRow(1, 1)).toMatchObject({ name: 'The keys of the Swarm feeds of the integrations ticked above', typeWords: 'their addresses stop being updated' })
+    expect(lastRow(2, 2)).toMatchObject({ name: 'The keys of the Swarm feeds of the integrations ticked above' })
+    expect(lastRow(1, 0)).toMatchObject({ name: 'The key of its Swarm feed', typeWords: 'its address stops being updated' })
+    expect(deleteItems({ ...feeds(1, 0), swarmFeeds: 0 }).map((each) => each.kind)).toEqual(['integration'])
+  })
+
   it('names the libraries of a site that added no integration or extension, since they go with it, and says nothing without any', () => {
     const libraries = [{ id: `${ORIGIN}#adder`, name: 'Shared adder' }, { id: `${ORIGIN}#second`, name: 'Second adder' }]
     expect(armedDeleteWords(site, { ...status([]), libraries })).toBe('Press again to delete. The libraries scoresite.eth added to your browser go with it: Shared adder, Second adder.')
@@ -377,7 +390,7 @@ describe('Web3sitesPart Delete of a site that added something to the browser', (
     const { apps, request } = await armed()
     apps.tick(ORIGIN, EXTENSION, true)
     await apps.pressDelete(ORIGIN)
-    expect(deletes(request)).toEqual([{ type: 'delete', origin: ORIGIN, remove: { integrations: [], extensions: [EXTENSION], libraries: [] } }])
+    expect(deletes(request)).toEqual([{ type: 'delete', origin: ORIGIN, remove: { integrations: [], extensions: [EXTENSION], libraries: [], keptRecords: false } }])
     expect(apps.deleted.get('permissions')).toBe('Deleted site.example: its files, browser storage, permissions and offline copy. Removed from your browser too: Carried blocker.')
   })
 
@@ -400,7 +413,7 @@ describe('Web3sitesPart Delete of a site that added something to the browser', (
       const { apps, request } = await armedWithFeeds()
       apps.tick(ORIGIN, FEED_KEYS_ID, true)
       await apps.pressDelete(ORIGIN)
-      expect(deletes(request)).toEqual([{ type: 'delete', origin: ORIGIN, remove: { integrations: [], extensions: [], libraries: [], feedKeys: true } }])
+      expect(deletes(request)).toEqual([{ type: 'delete', origin: ORIGIN, remove: { integrations: [], extensions: [], libraries: [], keptRecords: false, feedKeys: true } }])
       expect(apps.deleted.get('permissions')).toBe('Deleted site.example: its files, browser storage, permissions and offline copy. Removed from your browser too: the keys of its Swarm feeds.')
     })
   })
@@ -416,7 +429,7 @@ describe('Web3sitesPart Delete of a site that added something to the browser', (
     vi.advanceTimersByTime(ARM_CHOICES_MS)
     expect(apps.armedDelete).toBeNull()
     await apps.pressDelete(ORIGIN)
-    expect(apps.ticked.get(ORIGIN)).toBeUndefined()
+    expect(apps.ticked.get(ORIGIN)).toEqual(new Set())
   })
 
   it('does not tick an item of a Delete that is not armed', async () => {
@@ -471,7 +484,7 @@ describe('Web3sitesPart Delete of a site that added something to the browser', (
     await made.apps.pressDelete(ORIGIN)
     made.apps.tick(ORIGIN, `${ORIGIN}#score`, true)
     await made.apps.pressDelete(ORIGIN)
-    expect(deletes(made.request)).toEqual([{ type: 'delete', origin: ORIGIN, remove: { integrations: [`${ORIGIN}#score`], extensions: [], libraries: [`${ORIGIN}#adder`] } }])
+    expect(deletes(made.request)).toEqual([{ type: 'delete', origin: ORIGIN, remove: { integrations: [`${ORIGIN}#score`], extensions: [], libraries: [`${ORIGIN}#adder`], keptRecords: false } }])
     expect(made.apps.deleted.get('permissions')).toBe('Deleted site.example: its files, browser storage, permissions and offline copy. Removed from your browser too: Site score, Shared adder.')
   })
 
@@ -483,7 +496,26 @@ describe('Web3sitesPart Delete of a site that added something to the browser', (
     vi.advanceTimersByTime(ARM_MS)
     expect(made.apps.armedDelete).toBe(ORIGIN)
     await made.apps.pressDelete(ORIGIN)
-    expect(deletes(made.request)).toEqual([{ type: 'delete', origin: ORIGIN, remove: { integrations: [], extensions: [], libraries: [`${ORIGIN}#adder`] } }])
+    expect(deletes(made.request)).toEqual([{ type: 'delete', origin: ORIGIN, remove: { integrations: [], extensions: [], libraries: [`${ORIGIN}#adder`], keptRecords: false } }])
+  })
+
+  it('sends the records this version cannot read as set aside while their box is ticked, which it is at first, and as spared once unticked', async () => {
+    const withKept = part((command) => command.type === 'status' ? { ...added, providedExtensions: [], keptRecords: 2 } : { ok: true, failed: [] })
+    await withKept.apps.fetch()
+    await withKept.apps.loadStatus(ORIGIN)
+    await withKept.apps.pressDelete(ORIGIN)
+    expect(withKept.apps.ticked.get(ORIGIN)).toEqual(new Set(['kept-records']))
+    await withKept.apps.pressDelete(ORIGIN)
+    expect(deletes(withKept.request)).toEqual([{ type: 'delete', origin: ORIGIN, remove: { integrations: [], extensions: [], libraries: [], keptRecords: true } }])
+    expect(withKept.apps.deleted.get('permissions')).toBe('Deleted site.example: its files, browser storage, permissions and offline copy. Removed from your browser too: 2 records this version of Orivon cannot read, set aside.')
+
+    const spared = part((command) => command.type === 'status' ? { ...added, providedExtensions: [], keptRecords: 2 } : { ok: true, failed: [] })
+    await spared.apps.fetch()
+    await spared.apps.loadStatus(ORIGIN)
+    await spared.apps.pressDelete(ORIGIN)
+    spared.apps.tick(ORIGIN, 'kept-records', false)
+    await spared.apps.pressDelete(ORIGIN)
+    expect(deletes(spared.request)).toEqual([{ type: 'delete', origin: ORIGIN }])
   })
 
   it('sends only the ids still among the site\'s items: an item that went since is not asked for', async () => {
@@ -665,5 +697,65 @@ describe('Web3sitesPart Import', () => {
     expect(noImportWords({ busy: null, filesFolder: 'none', private: true })).toBe('Not available in a private window')
     expect(noImportWords({ busy: null, filesFolder: 'none', private: false })).toBeUndefined()
     expect(noImportWords(undefined)).toBeUndefined()
+  })
+})
+
+describe('the records of the site this version cannot read, in the question of an armed Delete', () => {
+  const site = { display: 'https://scoresite.eth' }
+  const base = { busy: null, filesFolder: 'none', private: false, providedIntegrations: [{ id: `${ORIGIN}#score`, name: 'Site score', typeWords: 'Web3 Score' }], providedExtensions: [] } as SiteDataStatus
+  const withKept = (records: number, extra: Partial<SiteDataStatus> = {}): SiteDataStatus => ({ ...base, ...extra, keptRecords: records })
+
+  it('are a row after the integrations and extensions, counted in words, ticked at first', () => {
+    const status = withKept(3)
+    expect(deleteItems(status).map((each) => [each.kind, each.id, each.name])).toEqual([['integration', `${ORIGIN}#score`, 'Site score'], ['kept', KEPT_RECORDS_ID, '3 records this version of Orivon cannot read']])
+    expect(deleteItems(withKept(1)).at(-1)?.name).toBe('1 record this version of Orivon cannot read')
+    expect(firstTicked(status)).toEqual(new Set([KEPT_RECORDS_ID]))
+    expect(firstTicked(base)).toEqual(new Set())
+    expect(deleteItems(base).some((each) => each.kind === 'kept')).toBe(false)
+  })
+
+  it('are asked about alone for a site that added nothing else, in words that say what they hold', () => {
+    const alone = withKept(2, { providedIntegrations: [] })
+    expect(armedDeleteWords(site, alone)).toBe('Press again to delete. scoresite.eth has records this version of Orivon cannot read, which hold integrations of it:')
+    expect(armedDeleteWords(site, withKept(2))).toContain('stay there unless you tick them')
+  })
+
+  it('go with a Delete that leaves them ticked, and stay with one that unticks them, and either way the words say what happens to what they held', () => {
+    const status = withKept(2)
+    expect(removalOf(status, firstTicked(status))).toMatchObject({ keptRecords: true, integrations: [], names: ['2 records this version of Orivon cannot read, set aside'] })
+    expect(removalOf(status, new Set())).toMatchObject({ keptRecords: false, names: [] })
+    expect(removalOf(status, undefined).keptRecords).toBe(false)
+    expect(keptRecordsWords(site, status, firstTicked(status))).toContain('copies grants.json first, then sets them aside and takes back what the integrations they hold were given')
+    expect(keptRecordsWords(site, status, new Set())).toContain('They stay as written, and so do the integrations they hold')
+    expect(keptRecordsWords(site, base, new Set())).toBeUndefined()
+  })
+
+  it('say, when a record is kept for another site too, that setting it aside ends what that site\'s integration was given as well, and only when it is set aside', () => {
+    const one = withKept(1, { alsoFor: ['https://other.example'] })
+    expect(keptRecordsWords(site, one, firstTicked(one))).toContain('A record kept for this site also names https://other.example: setting it aside takes it from that site too, and ends what the integrations it holds there were given.')
+    const two = withKept(2, { alsoFor: ['https://a.example', 'https://b.example'] })
+    expect(keptRecordsWords(site, two, firstTicked(two))).toContain('also names https://a.example, https://b.example: setting it aside takes it from those sites too, and ends what the integrations it holds there were given.')
+    expect(keptRecordsWords(site, one, new Set())).not.toContain('also names')
+    expect(keptRecordsWords(site, withKept(1), firstTicked(withKept(1)))).not.toContain('also names')
+    expect(keptRecordsWords(site, withKept(1, { alsoFor: [] }), firstTicked(withKept(1)))).not.toContain('also names')
+  })
+
+  it('do not stop the libraries of the site going with the last integration the person ticks, while they are set aside too', () => {
+    const status = withKept(1, { libraries: [{ id: `${ORIGIN}#adder`, name: 'Shared adder' }] })
+    expect(removalOf(status, new Set([`${ORIGIN}#score`, KEPT_RECORDS_ID])).libraries).toEqual([`${ORIGIN}#adder`])
+    expect(libraryWords(site, status, new Set([`${ORIGIN}#score`, KEPT_RECORDS_ID]))).toContain('Its libraries go too')
+  })
+
+  it('keep the libraries of the site with it when the person unticks the records, and say the records are why', () => {
+    const status = withKept(1, { libraries: [{ id: `${ORIGIN}#adder`, name: 'Shared adder' }] })
+    expect(removalOf(status, new Set([`${ORIGIN}#score`])).libraries).toEqual([])
+    expect(libraryWords(site, status, new Set([`${ORIGIN}#score`]))).toBe('Its libraries stay while the records of scoresite.eth that this version cannot read stay: Shared adder.')
+  })
+
+  it('say which file a copy is kept of: grants.json, installed.json, or both', () => {
+    const copies = (keptRecords: number, keptRows: number): string | undefined => keptRecordsWords(site, { ...base, keptRecords, keptRows }, new Set([KEPT_RECORDS_ID]))
+    expect(copies(2, 0)).toContain('copies grants.json first')
+    expect(copies(2, 2)).toContain('copies installed.json first')
+    expect(copies(3, 1)).toContain('copies grants.json and installed.json first')
   })
 })

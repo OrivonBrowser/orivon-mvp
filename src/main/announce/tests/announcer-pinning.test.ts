@@ -41,6 +41,8 @@ interface Setup {
     keepOutcome: KeepOutcome
     releaseOutcome: ReleaseOutcome
     readings: Map<string, PinReading>
+    /** The folders the service was asked about, one entry for each ask. */
+    statesAsked: string[][]
     statesFail: boolean
     asked: number
     /** Runs while the sheet is up. */
@@ -55,7 +57,7 @@ function setup (host: string | null = HOST): Setup {
   const kept: Setup['kept'] = []
   const released: string[] = []
   const releasedFor: Setup['releasedFor'] = []
-  const state: Setup['state'] = { host: host ?? undefined, nameFails: false, verdict: CLEAN, answer: { response: PUBLISH, clicked: true }, announced: [], origins: [ORIGIN], pins: [CID, OTHER], nodeFailure: undefined, keepOutcome: 'asked', releaseOutcome: 'released', readings: new Map(), statesFail: false, asked: 0, whileAsking: undefined }
+  const state: Setup['state'] = { host: host ?? undefined, nameFails: false, verdict: CLEAN, answer: { response: PUBLISH, clicked: true }, announced: [], origins: [ORIGIN], pins: [CID, OTHER], nodeFailure: undefined, keepOutcome: 'asked', releaseOutcome: 'released', readings: new Map(), statesAsked: [], statesFail: false, asked: 0, whileAsking: undefined }
   const stats = new AnnounceStats(() => {}, () => true)
   const pinning: PinningSide = {
     name: async () => {
@@ -72,6 +74,7 @@ function setup (host: string | null = HOST): Setup {
       return state.releaseOutcome
     },
     states: async (cids) => {
+      state.statesAsked.push([...cids])
       if (state.statesFail) throw new Error('the service did not answer')
       return new Map(cids.map((cid): [string, PinReading] => [cid, state.readings.get(cid) ?? { state: 'none' }]))
     }
@@ -302,9 +305,13 @@ describe('unprovide: the service lets go of what this computer stopped announcin
   })
 })
 
+/** The node's record that this caller announced these folders. */
+const announcedBy = (run: Setup['state'], ...cids: string[]): void => { run.announced.push(...cids.map((cid): IpfsProvided => ({ cid, announced: 1_700_000_000_000 }))) }
+
 describe('published: what the service holds of each folder', () => {
   it('says none for every folder when no service is set, and never reads the service', async () => {
     const { announcer, state: run } = setup(null)
+    announcedBy(run, CID, OTHER)
     run.readings.set(CID, { state: 'pinned' })
     const list = await announcer.published(callOf())
     expect(list.sites.map((site) => site.pin)).toEqual([{ state: 'none' }, { state: 'none' }])
@@ -312,6 +319,7 @@ describe('published: what the service holds of each folder', () => {
 
   it('carries the state the service holds for each folder, and the reason in words', async () => {
     const { announcer, state: run } = setup()
+    announcedBy(run, CID, OTHER)
     run.readings.set(CID, { state: 'pinned' })
     run.readings.set(OTHER, { state: 'failed', reason: 'the service says the account has no funds left' })
     const list = await announcer.published(callOf())
@@ -323,6 +331,7 @@ describe('published: what the service holds of each folder', () => {
 
   it('says unknown, in words, when the service could not be read, and the list still comes', async () => {
     const { announcer, state: run } = setup()
+    announcedBy(run, CID, OTHER)
     run.statesFail = true
     const list = await announcer.published(callOf())
     expect(list.sites.map((site) => site.pin)).toEqual([{ state: 'unknown', reason: UNREADABLE_WORDS }, { state: 'unknown', reason: UNREADABLE_WORDS }])
@@ -330,8 +339,40 @@ describe('published: what the service holds of each folder', () => {
 
   it('never tells the page which service holds it, or anything of how to reach it', async () => {
     const { announcer, state: run } = setup()
+    announcedBy(run, CID)
     run.readings.set(CID, { state: 'queued' })
     const list = await announcer.published(callOf())
     expect(JSON.stringify(list)).not.toContain(HOST)
+  })
+
+  it('asks the service only about the folders this caller announced, and reads none for one it keeps but never announced, even when the service holds it', async () => {
+    const { announcer, state: run } = setup()
+    announcedBy(run, CID)
+    run.readings.set(CID, { state: 'pinned' })
+    run.readings.set(OTHER, { state: 'pinned' })
+    const list = await announcer.published(callOf())
+    expect(list.sites).toEqual([
+      expect.objectContaining({ cid: CID, announced: 'yes', pin: { state: 'pinned' } }),
+      expect.objectContaining({ cid: OTHER, announced: 'no', pin: { state: 'none' } })
+    ])
+    expect(run.statesAsked).toEqual([[CID]])
+  })
+
+  it('asks the service nothing when the caller kept folders and announced none', async () => {
+    const { announcer, state: run } = setup()
+    run.readings.set(CID, { state: 'pinned' })
+    run.readings.set(OTHER, { state: 'pinned' })
+    const list = await announcer.published(callOf())
+    expect(list.sites.map((site) => site.pin)).toEqual([{ state: 'none' }, { state: 'none' }])
+    expect(run.statesAsked).toEqual([])
+  })
+
+  it('reads a folder after it was announced, and none again once the caller stopped announcing it', async () => {
+    const { announcer, state: run } = setup()
+    announcedBy(run, CID)
+    run.readings.set(CID, { state: 'pinned' })
+    expect((await announcer.published(callOf())).sites[0]?.pin).toEqual({ state: 'pinned' })
+    expect(await announcer.unprovide(callOf(), CID)).toBe(true)
+    expect((await announcer.published(callOf())).sites[0]?.pin).toEqual({ state: 'none' })
   })
 })

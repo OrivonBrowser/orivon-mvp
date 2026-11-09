@@ -59,6 +59,8 @@ export interface ChannelDeps {
   readonly strike: (reason: string) => void
   /** The component's background instance ended by itself, in this failure or by returning. */
   readonly backgroundEnded?: (failure: OrivonErrorCode | undefined) => void
+  /** The document's implementation of a declared code lacks functions the standard defines: the code was refused whole and nothing is routed to it. Told with no functions each time a document provides the code, so a note an earlier host left is taken back. */
+  readonly lacks?: (code: string, missing: readonly string[]) => void
   readonly now?: () => number
   readonly provideWaitMs?: number
   /** Settles when the port is connected to the document: the provide-wait window starts then, not when the channel is made. */
@@ -130,6 +132,8 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   // Without a connection to wait on the host is young from the start; with one, calls wait until it settles and then for the window.
   let youngUntil = deps.connected === undefined ? opened + provideWaitMs : Infinity
   let provides: readonly string[] = []
+  /** The codes the document has told this start what it lacks of. */
+  const noted = new Set<string>()
   let nextId = 1
   let closed = false
   let tokens: number = REQUEST_BUCKET.capacity
@@ -379,9 +383,17 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     ended: (id) => { outbound.delete(id) }
   })
 
+  function onLacks (message: Extract<FromIntegration, { type: 'lacks' }>): void {
+    if (!declared.provides.includes(message.code) || provides.includes(message.code) || noted.has(message.code)) return
+    // The page says it once for a code, and a page that keeps saying it, or alternates what it lacks, is not heard again: this start already told the browser.
+    noted.add(message.code)
+    deps.lacks?.(message.code, message.missing)
+  }
+
   function onReady (message: Extract<FromIntegration, { type: 'ready' }>): void {
     if (message.provides.some((code) => !declared.provides.includes(code))) deps.strike('it provides a code its declaration does not name')
     provides = declared.provides.filter((code) => message.provides.includes(code))
+    for (const code of provides) deps.lacks?.(code, [])
     for (const wake of [...waiters]) wake()
   }
 
@@ -397,6 +409,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     const { message } = parsed
     switch (message.type) {
       case 'ready': onReady(message); return
+      case 'lacks': onLacks(message); return
       case 'reply': onReply(message); return
       case 'step': {
         const held = pending.get(message.id)

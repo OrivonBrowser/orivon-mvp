@@ -177,7 +177,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     // resolver would empty the bucket every other site's nested reads through that resolver need.
     const rooted = !internal && context.onBehalfOf !== undefined && parsePrincipal(principal)?.kind === 'integration' ? `${context.onBehalfOf}\n` : ''
     const meter = internal ? (context.onBehalfOf === undefined ? null : `internal\n${principal}\n${context.onBehalfOf}\n${found.moduleCode}`) : `page\n${principal}\n${rooted}${found.moduleCode}`
-    if (meter !== null && !take(meter, found.moduleCode, internal)) throw fail('limit', wordsFor('limit'))
+    if (meter !== null && !take(meter, found.moduleCode, internal, principal)) throw fail('limit', wordsFor('limit'))
     // Before any provider is asked, and before the lack of one is known: a page whose budget is spent is told so whoever could have answered.
     const counting = internal ? null : registry.meterFor(code, fn)
     const metered = counting === null ? null : startMetering({ source: budgets?.(), meter: counting, principal, code, group: found.group, spec: found.spec, args, unavailable: () => fail('unavailable', wordsFor('unavailable')) })

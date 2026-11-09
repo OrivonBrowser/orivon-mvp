@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countOf, dropIndex, groupsOf, healthCard, healthWords, loadSources, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, placeKey, problemRows, refusalWords, rowKey, rowsOf, servedRowsOf, showsRemove, turnedOffWords, typeNoun } from '../model.js'
+import { copyWords, countOf, dropIndex, groupsOf, healthCard, healthWords, loadSources, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, placeKey, problemRows, refusalWords, rowKey, rowsOf, servedRowsOf, setAsideRefusalWords, setAsideWords, showsRemove, turnedOffWords, typeNoun, withIcons } from '../model.js'
 import type { IntegrationGroup, IntegrationRow, Snapshot } from '../types.js'
 
 function row (id: string, key: string, order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow {
@@ -106,6 +106,51 @@ describe('needsAttention', () => {
     const with_ = (extra: Partial<IntegrationRow>): Snapshot => ({ rows: [row('a', 'k', 0, extra)], groups: [], gaps: [] })
     expect(needsAttention(with_({ turnedOff: 'It sent addresses away.' }))).toBe(true)
     expect(needsAttention(with_({ state: 'off', health: { status: 'off' }, turnedOff: 'It sent addresses away.' }))).toBe(true)
+  })
+
+  it('is true while a file of the registry cannot be used, with no row at all', () => {
+    expect(needsAttention({ rows: [], groups: [], gaps: [], blocked: 'Orivon cannot use the list of integrations you installed.' })).toBe(true)
+    expect(needsAttention({ rows: [], groups: [], gaps: [] })).toBe(false)
+  })
+})
+
+describe('records this version cannot read, in the Health view', () => {
+  const kept = { origin: 'https://site.example', records: 2, words: 'two records are kept', confirm: 'Press again.' }
+
+  it('need the person like a failing row does, though no row is listed for them', () => {
+    expect(needsAttention({ rows: [], groups: [], gaps: [], kept: [kept] })).toBe(true)
+    expect(needsAttention({ rows: [], groups: [], gaps: [], kept: [] })).toBe(false)
+    expect(needsAttention({ rows: [], groups: [], gaps: [] })).toBe(false)
+  })
+
+  it('say after a set-aside how many records went, for which site, what was taken back, and where the copy of the file is', () => {
+    expect(setAsideWords('https://site.example', 2, ['grants.set-aside-7.json'])).toBe('Set aside 2 records kept for https://site.example, and took back what the integrations they held were given. A copy of the file that held them is kept as grants.set-aside-7.json in the integrations folder of your profile.')
+    expect(setAsideWords('https://site.example', 1, ['grants.set-aside-7.json'])).toContain('Set aside 1 record kept for')
+    expect(setAsideWords('https://site.example', 1, ['grants.set-aside-7.json'])).toContain('held it')
+  })
+
+  it('say when what the site left behind could not be removed, and when not everything the records held could be taken back', () => {
+    expect(setAsideWords('https://site.example', 1, ['c.json'], { release: 'stuck' })).toContain('tries again when it starts')
+    expect(setAsideWords('https://site.example', 1, ['c.json'], { release: 'unfinished' })).toContain('does not try again when it starts')
+    expect(setAsideWords('https://site.example', 1, ['c.json'], { release: 'released' })).not.toContain('left behind')
+    expect(setAsideWords('https://site.example', 1, ['c.json'], { leftover: 'the choice' })).toContain('Not everything those integrations were given could be taken back')
+    expect(setAsideWords('https://site.example', 2, ['grants.set-aside-7.json', 'installed.set-aside-7.json'])).toContain('Copies of the files that held them are kept as grants.set-aside-7.json and installed.set-aside-7.json in the integrations folder of your profile.')
+  })
+
+  it('list a copy by its file name and the time it was made', () => {
+    expect(copyWords({ name: 'grants.set-aside-1700000000000.json', at: 1700000000000 })).toBe('grants.set-aside-1700000000000.json (2023-11-14 22:13 UTC)')
+  })
+
+  it('say in their own words why nothing was set aside, never of an integration', () => {
+    expect(setAsideRefusalWords('not-saved')).toContain('records are still kept')
+    expect(setAsideRefusalWords('unknown-entry')).toContain('No record')
+    expect(setAsideRefusalWords('private-session')).toContain('normal window')
+    expect(setAsideRefusalWords('list-unreadable')).toContain('Nothing was set aside')
+    expect(setAsideRefusalWords('list-unreadable')).toContain('start with a new list')
+    expect(setAsideRefusalWords('list-unreadable', 'Orivon cannot use builtins.json.')).toBe('Nothing was set aside. Orivon cannot use builtins.json.')
+    expect(setAsideRefusalWords('half-set-aside', 'installed.set-aside-9.json')).toContain('installed.set-aside-9.json')
+    expect(setAsideRefusalWords('half-set-aside', 'installed.set-aside-9.json')).toContain('Press Set aside again')
+    expect(setAsideRefusalWords('something else')).toBe(refusalWords('something else'))
   })
 })
 
@@ -239,10 +284,16 @@ describe('the words', () => {
     expect(refusalWords('private-session')).toBe('Integrations are added, removed and allowed in a normal window.')
     expect(refusalWords('built-in')).toContain('never removed')
     expect(refusalWords('not-switchable')).toBe('A payment is never available in a private window.')
+    expect(refusalWords('not-saved')).toBe('That change could not be saved.')
+    const noRoom = refusalWords('no-room')
+    expect(noRoom).not.toBe(refusalWords('not-saved'))
+    for (const part of ['Nothing was removed', 'no room left to keep safe the copies beside this one', 'not in the list may make room', 'move index.json out of the libraries folder of the profile and start it again']) expect(noRoom).toContain(part)
     expect(refusalWords('failed', 'This site declares no integrations')).toBe('This site declares no integrations')
     expect(refusalWords('declined')).toContain('Your dashboard stays as it was')
     expect(refusalWords('declined', 'Orivon Nostr stays as it was: you did not replace it.')).toBe('Orivon Nostr stays as it was: you did not replace it.')
     expect(refusalWords('wrong-state')).toBe('That could not be done.')
+    expect(refusalWords('list-unreadable', 'Orivon cannot use the list of integrations you installed (integrations/installed.json).')).toBe('Orivon cannot use the list of integrations you installed (integrations/installed.json).')
+    expect(refusalWords('list-unreadable')).toContain('Integrations, Health says how')
   })
 })
 
@@ -253,5 +304,29 @@ describe('mixDetail: what the Scores switch changes', () => {
 
   it('says only the first is asked, and that the others learn nothing, while it is off', () => {
     expect(mixDetail(false)).toBe('Only the first provider is asked, so the others learn nothing about the sites you visit. Softer colours and automatic connection need the first provider and no warnings.')
+  })
+})
+
+describe('withIcons', () => {
+  const icons = { a: 'data:image/png;base64,AAAA', 'builtin:x': 'data:image/png;base64,BBBB', toString: 'data:image/png;base64,CCCC' }
+
+  it('sets the icon main vetted on every row of the integration it belongs to, and no other', () => {
+    const rows = withIcons({ ...SNAPSHOT, icons }).rows
+    expect(rows.filter((each) => each.iconUrl !== undefined).map((each) => `${each.id}/${each.key}`)).toEqual(['a/IPFS_0_1', 'a/SWARM_0_1'])
+    expect(rows.find((each) => each.id === 'b')).not.toHaveProperty('iconUrl')
+  })
+
+  it('never sets one on a built-in, whatever the list says', () => {
+    const list: Snapshot = { ...SNAPSHOT, rows: [row('builtin:x', 'IPFS_0_1', 0)], icons }
+    expect(withIcons(list).rows[0]).not.toHaveProperty('iconUrl')
+  })
+
+  it('reads only the ids the list names, not what every object inherits', () => {
+    const list: Snapshot = { ...SNAPSHOT, rows: [row('toString', 'k', 0), row('constructor', 'k', 0)], icons: {} }
+    expect(withIcons(list).rows.some((each) => each.iconUrl !== undefined)).toBe(false)
+  })
+
+  it('is the snapshot itself when main sent no icons', () => {
+    expect(withIcons(SNAPSHOT)).toBe(SNAPSHOT)
   })
 })

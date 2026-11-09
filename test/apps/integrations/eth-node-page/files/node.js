@@ -1,7 +1,8 @@
 // An Ethereum read node that is a page: it answers ETH_NET_0_1_READONLY from a static map of one chain, and a few addresses make
 // it do what a spec needs to watch (hold a call open, ask the browser for another code, say what it was handed, refuse). It
 // refuses what the standard's tests ask it to refuse: an address that is none and a range of logs it will not scan. A site that
-// carries a table of calls (table.js) also answers `call` from it, and follows an offchain lookup the way the standard has a node do.
+// carries a table of calls (table.js) also answers `call` from it, and follows an offchain lookup the way the standard has a node do;
+// one that carries a map of code (`codes`) answers `getCode` from it, as a node holds the contracts of a chain.
 const CHAIN_ID = 1
 const HEAD = 19_000_000
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/
@@ -20,7 +21,7 @@ const NESTED_SLOW = '0x00000000000000000000000000000000000000f5'
 const OWN = '0x00000000000000000000000000000000000000f6'
 
 /** What happened here, for a spec to read with the host seam's `call`. */
-const state = { started: [], aborted: [], nested: [], calls: [], gateway: [], blocks: [] }
+const state = { started: [], aborted: [], nested: [], calls: [], gateway: [], blocks: [], codes: [] }
 window.nodeState = () => state
 window.resetNodeState = () => { for (const each of Object.values(state)) each.length = 0; return true }
 
@@ -121,6 +122,14 @@ function block (_context, tag) {
   }
 }
 
+/** The code of a contract, from the table's map of code (lower-case address to hex); an address the map does not list has none, as on a chain. */
+function code (_context, address, block) {
+  if (TABLE.codes === undefined) return unknown()
+  const key = account(address)
+  state.codes.push({ address: key, block })
+  return bytesOf(TABLE.codes[key] ?? '0x')
+}
+
 /** The widest range of blocks one log query may cover. */
 const MAX_LOG_RANGE = 1024
 
@@ -145,7 +154,14 @@ window.tryProvide = ({ code, names }) => {
   }
 }
 
-window.orivonIntegration.provide('ETH_NET_0_1_READONLY', {
+/** Names the functions this page leaves out of what it provides from its next start on, as a node built before the standard gained them does. */
+window.leaveOut = (names) => { localStorage.setItem('left-out', JSON.stringify(names)) }
+
+const leftOut = () => {
+  try { return JSON.parse(localStorage.getItem('left-out') ?? '[]') } catch { return [] }
+}
+
+const readonly = {
   chainId: () => CHAIN_ID,
   blockNumber: () => HEAD,
   getBalance: async (context, address) => {
@@ -162,7 +178,7 @@ window.orivonIntegration.provide('ETH_NET_0_1_READONLY', {
   },
   getTransactionCount: (_context, address) => NONCES[account(address)] ?? 0,
   gasPrice: () => '0x3b9aca00',
-  getCode: unknown,
+  getCode: code,
   getStorageAt: unknown,
   call,
   estimateGas: unknown,
@@ -173,4 +189,6 @@ window.orivonIntegration.provide('ETH_NET_0_1_READONLY', {
   getTransactionReceipt: unknown,
   getLogs: logs,
   getProof: unknown
-})
+}
+for (const name of leftOut()) delete readonly[name]
+window.orivonIntegration.provide('ETH_NET_0_1_READONLY', readonly)

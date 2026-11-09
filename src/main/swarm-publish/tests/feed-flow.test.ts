@@ -10,7 +10,7 @@ import { createFakeKeyring } from '../../passwords/dev-password-storage.js'
 import { createCredentialVault } from '../../standards/model-providers/credential-vault.js'
 import { feedIdOf } from '../feed-keys.js'
 import type { FeedVault } from '../feed-keys.js'
-import { BATCH, call, fakeNode, gate, kit, SITE, stamp } from './kit.js'
+import { BATCH, call, fakeNode, gate, kit, SITE, stamp, uploadedBefore } from './kit.js'
 
 const TARGET = 'cd'.repeat(32)
 const OTHER_TARGET = 'ee'.repeat(32)
@@ -119,6 +119,7 @@ describe('making a feed', () => {
 describe('updating a feed', () => {
   it('posts an update the reader accepts, signed by the host for the feed\'s owner, under the person\'s batch', async () => {
     const k = kit({ vault: sealedVault() })
+    await uploadedBefore(k, TARGET, OTHER_TARGET)
     const feed = await k.publisher.feedCreate(call(), 'site')
     const result = await k.publisher.feedUpdate(call(), 'site', TARGET)
     expect(result).toEqual({ owner: feed.owner, index: 0 })
@@ -134,6 +135,7 @@ describe('updating a feed', () => {
 
   it('is refused by the reader when any byte of what the host recorded changes', async () => {
     const k = kit({ vault: sealedVault() })
+    await uploadedBefore(k, TARGET, OTHER_TARGET)
     const feed = await k.publisher.feedCreate(call(), 'site')
     await k.publisher.feedUpdate(call(), 'site', TARGET)
     const chunk = (k.node.updates[0] as (typeof k.node.updates)[number]).update.chunk
@@ -147,6 +149,7 @@ describe('updating a feed', () => {
   it('writes the next index each time, and the index follows after the browser restarts', async () => {
     const node = fakeNode()
     const first = kit({ vault: sealedVault(), node })
+    await uploadedBefore(first, TARGET, OTHER_TARGET)
     const feed = await first.publisher.feedCreate(call(), 'site')
     expect((await first.publisher.feedUpdate(call(), 'site', TARGET)).index).toBe(0)
     expect((await first.publisher.feedUpdate(call(), 'site', OTHER_TARGET)).index).toBe(1)
@@ -159,6 +162,7 @@ describe('updating a feed', () => {
 
   it('writes two updates made at once at two indexes', async () => {
     const k = kit({ vault: sealedVault() })
+    await uploadedBefore(k, TARGET, OTHER_TARGET)
     await k.publisher.feedCreate(call(), 'site')
     const both = await Promise.all([k.publisher.feedUpdate(call(), 'site', TARGET), k.publisher.feedUpdate(call(), 'site', OTHER_TARGET)])
     expect(both.map((each) => each.index).sort()).toEqual([0, 1])
@@ -166,6 +170,7 @@ describe('updating a feed', () => {
 
   it('asks the network where the feed ends after an update whose end is not known, and never writes over one that landed', async () => {
     const k = kit({ vault: sealedVault() })
+    await uploadedBefore(k, TARGET, OTHER_TARGET)
     const feed = await k.publisher.feedCreate(call(), 'site')
     k.node.updateAnswer = async () => ({ ok: false, because: 'unreachable' })
     await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'unavailable' })
@@ -179,6 +184,7 @@ describe('updating a feed', () => {
 
   it('writes again at the same index after an update that did not reach the network', async () => {
     const k = kit({ vault: sealedVault() })
+    await uploadedBefore(k, TARGET, OTHER_TARGET)
     await k.publisher.feedCreate(call(), 'site')
     k.node.updateAnswer = async () => ({ ok: false, because: 'no-peer' })
     await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'unavailable' })
@@ -188,6 +194,7 @@ describe('updating a feed', () => {
 
   it('writes nothing while the network cannot say where the feed ends, and asks again next time', async () => {
     const k = kit({ vault: sealedVault() })
+    await uploadedBefore(k, TARGET, OTHER_TARGET)
     await k.publisher.feedCreate(call(), 'site')
     k.node.updateAnswer = async () => ({ ok: false, because: 'unreachable' })
     await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toBeDefined()
@@ -202,6 +209,7 @@ describe('updating a feed', () => {
 
   it('refuses a feed the caller never made, and one another site made, the same way', async () => {
     const k = kit({ vault: sealedVault() })
+    await uploadedBefore(k, TARGET, OTHER_TARGET)
     await k.publisher.feedCreate(call({ caller: 'code:https://shop.example' }), 'site')
     await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'invalid' })
     await expect(k.publisher.feedUpdate(call(), 'never-made', TARGET)).rejects.toMatchObject({ code: 'invalid' })
@@ -211,6 +219,7 @@ describe('updating a feed', () => {
 
   it('refuses a reference that is not 64 lowercase hexadecimal characters, and a label that is not a name', async () => {
     const k = kit({ vault: sealedVault() })
+    await uploadedBefore(k, TARGET, OTHER_TARGET)
     await k.publisher.feedCreate(call(), 'site')
     for (const reference of ['', 'not-a-reference', 'CD'.repeat(32), 'cd'.repeat(31), 'cd'.repeat(64), `0x${'cd'.repeat(32)}`]) {
       await expect(k.publisher.feedUpdate(call(), 'site', reference), reference).rejects.toMatchObject({ code: 'invalid' })
@@ -221,6 +230,7 @@ describe('updating a feed', () => {
 
   it('signs and sends nothing while there is no batch, and leaves the feed\'s index where it was', async () => {
     const k = kit({ vault: sealedVault() })
+    await uploadedBefore(k, TARGET, OTHER_TARGET)
     await k.publisher.feedCreate(call(), 'site')
     k.node.stampsNow = [stamp({ utilization: 16 })]
     await expect(k.publisher.feedUpdate(call(), 'site', TARGET)).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('Settings, Swarm storage') as string })
@@ -234,6 +244,7 @@ describe('updating a feed', () => {
 
   it('stops with the call, and writes nothing, when the call ended', async () => {
     const k = kit({ vault: sealedVault() })
+    await uploadedBefore(k, TARGET, OTHER_TARGET)
     await k.publisher.feedCreate(call(), 'site')
     const abort = new AbortController()
     const held = gate<boolean>()
@@ -271,6 +282,7 @@ describe('the batches a site is told of', () => {
 describe('what the report keeps', () => {
   it('holds counts alone: no label, owner, topic, reference, content id or batch', async () => {
     const k = kit({ vault: sealedVault() })
+    await uploadedBefore(k, TARGET)
     const feed = await k.publisher.feedCreate(call(), 'private-label')
     await k.publisher.feedUpdate(call(), 'private-label', TARGET)
     const text = JSON.stringify(k.stats.reading())

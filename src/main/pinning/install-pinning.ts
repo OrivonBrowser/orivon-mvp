@@ -1,13 +1,14 @@
 // Puts the person's pinning service into this process: the sealed connection in the profile's credential file, the three acts over it and the setup the
-// Settings page asks. Every request goes the way the browser sends its own: a hosted service through the person's route, one on this computer or a
-// home network straight to its address, each held to the origin it was saved with. Tied to Electron through `net` and `safeStorage`.
+// Settings page asks. Every request goes the way the browser sends its own: a hosted service through the person's route and only to a public address
+// (`../route/hosted-road.ts`), one on this computer or a home network straight to its address, each held to the origin it was saved with. Tied to Electron
+// through `safeStorage`, and through the hosted road.
 
 import { join } from 'node:path'
-import { net, safeStorage } from 'electron'
+import { safeStorage } from 'electron'
 import { setPinningReader } from '../diagnostics/pinning-hook.js'
 import { devPasswordStorage } from '../passwords/dev-password-storage.js'
 import { SESSION_ONLY_STORAGE } from '../keyring/seed-store.js'
-import { ownFetch } from '../route/own-requests.js'
+import { installHostedRoads } from '../route/install-hosted-roads.js'
 import { createCredentialVault } from '../standards/model-providers/credential-vault.js'
 import { guardedFetch } from '../standards/model-providers/guarded-fetch.js'
 import { createLocalRpcFetch } from '../../protocols/verifier-host/local-rpc-fetch.js'
@@ -36,7 +37,7 @@ export interface InstalledPinning {
 }
 
 export function installPinning ({ folder, isPrivate, log = (line) => { console.log(line) } }: PinningInputs): InstalledPinning {
-  const hosted = ownFetch(async (url, init) => await net.fetch(url, init))
+  const hosted = installHostedRoads()('pinning')
   const local = createLocalRpcFetch({ idleTimeoutMs: LOCAL_IDLE_MS, deletes: true })
   const sessionOnly = isPrivate || folder === undefined
   const vault = createCredentialVault({ path: join(folder ?? '', 'pinning-credentials.json'), storage: sessionOnly ? SESSION_ONLY_STORAGE : devPasswordStorage() ?? safeStorage })

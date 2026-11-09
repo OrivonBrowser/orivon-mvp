@@ -8,7 +8,7 @@ import type { IntegrationSteps } from '../integration-steps.js'
 
 const named = (name: string): DeleteStep => ({ name, run: () => {} })
 
-const INTEGRATION = ['dashboardHeld', 'keptFiles', 'walletConnections', 'integrations', 'released', 'removedConnections', 'removedFiles', 'addresses', 'keptDashboard'] as const
+const INTEGRATION = ['keptRecords', 'dashboardHeld', 'keptFiles', 'walletConnections', 'integrations', 'released', 'removedConnections', 'removedFiles', 'addresses', 'keptDashboard'] as const
 const OTHERS = ['offlineDownload', 'offlineServing', 'permissions', 'sharedLibraries', 'feedKeys', 'choices', 'loadChoices', 'confirmedGrants', 'accountSpecific', 'onTheFly', 'modelCalls', 'extensions', 'browserStorage', 'files', 'list'] as const
 
 function parts (): DeleteParts {
@@ -18,13 +18,14 @@ function parts (): DeleteParts {
 }
 
 const ORDER = [
+  'keptRecords',
   'dashboardHeld',
   'offlineDownload', 'offlineServing', 'permissions', 'sharedLibraries',
-  'keptFiles', 'feedKeys',
+  'keptFiles',
   'choices', 'loadChoices', 'confirmedGrants',
   'walletConnections',
   'accountSpecific', 'onTheFly',
-  'integrations', 'released', 'removedConnections', 'removedFiles', 'addresses', 'keptDashboard',
+  'integrations', 'released', 'removedConnections', 'removedFiles', 'feedKeys', 'addresses', 'keptDashboard',
   'modelCalls',
   'extensions', 'browserStorage', 'files', 'list'
 ]
@@ -32,6 +33,11 @@ const ORDER = [
 describe('the steps of a Delete', () => {
   it('run in this order, each once: dropping or moving one changes what a kept integration keeps', () => {
     expect(deleteStepsOf(parts()).map((step) => step.name)).toEqual(ORDER)
+  })
+
+  it('set aside the records this version cannot read before any step that spares what they hold', () => {
+    const names = deleteStepsOf(parts()).map((step) => step.name)
+    expect(names[0]).toBe('keptRecords')
   })
 
   it('note what the dashboard held before the permissions step takes it, and give it back after the removal', () => {
@@ -65,6 +71,12 @@ describe('the steps of a Delete', () => {
     expect(names.indexOf('feedKeys')).toBeGreaterThan(names.indexOf('permissions'))
   })
 
+  it('forget the feed keys after every integration the person ticked is removed, so one whose removal was refused still holds its keys', () => {
+    const names = deleteStepsOf(parts()).map((step) => step.name)
+    expect(names.indexOf('feedKeys')).toBeGreaterThan(names.indexOf('integrations'))
+    expect(names.indexOf('feedKeys')).toBeLessThan(names.indexOf('browserStorage'))
+  })
+
   it('end the integrations before the browser storage they ran over', () => {
     const names = deleteStepsOf(parts()).map((step) => step.name)
     expect(names.indexOf('onTheFly')).toBeLessThan(names.indexOf('browserStorage'))
@@ -77,7 +89,7 @@ describe('the step that forgets where the site was chosen to take links', () => 
     const forgotten: string[] = []
     const schemesOf = vi.fn(() => ['mailto', 'magnet'])
     const deps = {
-      schemes: { choicesOf: vi.fn(() => choices), forget: (scheme: string) => { forgotten.push(scheme) }, schemesOf },
+      schemes: { choicesOf: vi.fn(() => choices), forget: (scheme: string) => { forgotten.push(scheme); return true }, schemesOf },
       forgetDevices: vi.fn(),
       forgetRoute: vi.fn(),
       resetSettings: vi.fn()

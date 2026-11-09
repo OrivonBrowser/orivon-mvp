@@ -185,6 +185,59 @@
       "deadlineMs": 10000,
       "effect": "network"
     },
+    "getOutspend": {
+      "group": "read",
+      "args": [
+        {
+          "name": "txid",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "index",
+          "type": {
+            "kind": "integer",
+            "min": 0,
+            "max": 4294967295
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "of": {
+          "kind": "object",
+          "fields": {
+            "spent": {
+              "kind": "boolean"
+            },
+            "txid": {
+              "kind": "nullable",
+              "of": {
+                "kind": "string",
+                "maxLength": 64
+              }
+            },
+            "height": {
+              "kind": "nullable",
+              "of": {
+                "kind": "integer",
+                "min": 0,
+                "max": 100000000
+              }
+            },
+            "confirmations": {
+              "kind": "integer",
+              "min": 0,
+              "max": 100000000
+            }
+          }
+        }
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
     "addressActivity": {
       "group": "read",
       "args": [
@@ -248,7 +301,7 @@
     }
   },
   "behaviour": {
-    "text": "Amounts are in satoshis and fee rates in satoshis per virtual byte. getUTXOs lists the unspent outputs of an address; getTransaction answers the raw transaction, the height of its block (null while unconfirmed) and its confirmations, or null when unknown; getAddressHistory lists the transactions touching an address with the net change to it; estimateFees answers the rate for confirmation within 1 (fastest), 3 (fast), 6 (normal) and 144 (economy) blocks; getBlockHeight answers the height of the best chain; addressActivity lists the transactions touching an address from sinceHeight on, including unconfirmed ones, which is how a page follows an address by asking again. broadcastTransaction sends a signed transaction and answers its id, refusing bytes that are not a transaction with invalid. A READONLY profile keeps the read group.",
+    "text": "Amounts are in satoshis and fee rates in satoshis per virtual byte. getUTXOs lists the unspent outputs of an address; getTransaction answers the raw transaction, the height of its block (null while unconfirmed) and its confirmations, or null when unknown; getAddressHistory lists the transactions touching an address with the net change to it; estimateFees answers the rate for confirmation within 1 (fastest), 3 (fast), 6 (normal) and 144 (economy) blocks; getBlockHeight answers the height of the best chain; getOutspend answers whether output `index` of a transaction is spent and, when it is, by which transaction, the height of the block that has that one (null while it is only in a mempool) and its confirmations, or null when the transaction is unknown; addressActivity lists the transactions touching an address from sinceHeight on, including unconfirmed ones, which is how a page follows an address by asking again. broadcastTransaction sends a signed transaction and answers its id, refusing bytes that are not a transaction with invalid. A READONLY profile keeps the read group.",
     "vectors": [
       {
         "fn": "getBlockHeight",

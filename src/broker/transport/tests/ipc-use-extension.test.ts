@@ -162,7 +162,7 @@ describe('every other method from the page of an extension', () => {
     'fs.readFile', 'fs.writeFile', 'fs.mkdir', 'fs.readdir', 'fs.stat', 'fs.rm', 'fs.rename', 'fs.open', 'fs.read', 'fs.write', 'fs.fstat', 'fs.truncate', 'fs.sync', 'fs.close',
     'fs.userSelected', 'fs.dirReaddir', 'fs.dirStat', 'fs.dirMkdir', 'fs.dirRm', 'fs.dirRename', 'fs.dirReadFile', 'fs.dirWriteFile', 'fs.dirOpen',
     'id.publicKey', 'id.sign', 'net.connect', 'net.connectSecure', 'net.udpBind', 'net.listen', 'net.close', 'net.setNoDelay', 'net.setKeepAlive', 'net.lookup', 'net.cancel',
-    'web.openContext', 'web.evaluate', 'web.close', 'web.awaitClose', 'web.setEmbedScript', 'secrets.available', 'secrets.encrypt', 'secrets.decrypt', 'trust.websiteScore'
+    'web.openContext', 'web.evaluate', 'web.close', 'web.awaitClose', 'web.setEmbedScript', 'secrets.available', 'secrets.encrypt', 'secrets.decrypt', 'trust.websiteScore', 'trust.mark'
   ]
 
   it.each(OTHER_METHODS)('refuses %s as an unauthenticated frame, and calls nothing', async (method) => {

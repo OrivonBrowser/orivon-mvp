@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { GatewaysOffered, MAX_NODE_NAME, ResolutionError, SourceOffered, installedNodeName, integrationSourceName, isBuiltinSourceName, rootId } from '../records.js'
+import { GatewaysOffered, MAX_NODE_NAME, RESOLVER_TITLES, ResolutionError, SourceOffered, installedNodeName, installedResolverTitle, integrationSourceName, isBuiltinSourceName, rootId } from '../records.js'
+import { MAX_STEP_BY } from '../progress.js'
 
 describe('rootId', () => {
   it('is the CID of an IPFS or Swarm root', () => {
@@ -34,6 +35,26 @@ describe('SourceOffered', () => {
     expect(offered.row).toBe('ipfs-gateways')
     expect(offered.failure).toBe('unavailable')
     expect(offered.offersGateways).toBe(true)
+  })
+})
+
+describe('installedResolverTitle', () => {
+  it('is the name of the resolver, cleaned, and the kind when it gave none', () => {
+    expect(installedResolverTitle('Fixture names')).toBe('Fixture names')
+    expect(installedResolverTitle('  Fix\u202eture\u200b \n names  ')).toBe('Fixture names')
+    expect(installedResolverTitle('\u202e ')).toBe('Name resolver')
+  })
+
+  it('is qualified when the name would read as a resolver of Orivon\'s own, so an installed one is never shown as the built-in', () => {
+    for (const own of [...Object.values(RESOLVER_TITLES), 'ipfs', ' I P F S ', 'Swarm!', 'e\u202ens', 'Helios', 'Orivon', 'DNS']) {
+      expect(installedResolverTitle(own)).toMatch(/\(installed resolver\)$/)
+    }
+    expect(installedResolverTitle('Swarm nodes')).toBe('Swarm nodes')
+  })
+
+  it('keeps the qualifier inside the longest title a step can show', () => {
+    expect(installedResolverTitle(`E${' '.repeat(80)}NS`).length).toBeLessThanOrEqual(MAX_STEP_BY)
+    expect(installedResolverTitle(`E${' '.repeat(80)}NS`)).toMatch(/\(installed resolver\)$/)
   })
 })
 

@@ -4,14 +4,16 @@
 // that, and its gateway (`GET /ipfs/<cid>?format=raw`) serves the root block it fetched. `behave` makes it lie, fail, refuse or never finish; `freeze-queued`
 // and `freeze-pinning` leave the pins made while they are set in that state for good, so one service can show a pin in each state at once.
 import { createServer } from 'node:http'
+import { createServer as createSecureServer } from 'node:https'
 import { CID } from 'multiformats/cid'
 
 const HOST = '127.0.0.1'
 
 /**
- * @param {{ token?: string, network?: { blocks: Map<string, Uint8Array> }, polls?: number }} [options] `token`: the bearer token it accepts; `network`: where it
- * fetches a folder from (see `createFixtureNetwork` in `../ipfs-gateway/gateway.mjs`); `polls`: how many times a pin is read as `queued` and then `pinning`
- * before it is `pinned`, so a test can watch the states pass
+ * @param {{ token?: string, network?: { blocks: Map<string, Uint8Array> }, polls?: number, tls?: { cert: string, key: string }, name?: string }} [options] `token`: the bearer
+ * token it accepts; `network`: where it fetches a folder from (see `createFixtureNetwork` in `../ipfs-gateway/gateway.mjs`); `polls`: how many times a pin is read as
+ * `queued` and then `pinning` before it is `pinned`, so a test can watch the states pass; `tls`: serve https with this certificate; `name`: the host name `url` carries
+ * in place of the loopback address, for a run whose resolver rules send that name here (it listens on loopback whatever it is called)
  */
 export async function startFixturePinningService (options = {}) {
   const token = options.token ?? 'fixture-pinning-token-0123456789'
@@ -86,20 +88,21 @@ export async function startFixturePinningService (options = {}) {
     failure(res, 404, 'NOT_FOUND', 'no such request')
   }
 
-  const server = createServer((req, res) => { handle(req, res).catch(() => { res.writeHead(500).end('broken') }) })
+  const serve = (req, res) => { handle(req, res).catch(() => { res.writeHead(500).end('broken') }) }
+  const server = options.tls === undefined ? createServer(serve) : createSecureServer(options.tls, serve)
   await new Promise((resolve) => { server.listen(0, HOST, resolve) })
   const { port } = /** @type {import('node:net').AddressInfo} */ (server.address())
 
   return {
-    url: `http://${HOST}:${String(port)}`,
+    url: `${options.tls === undefined ? 'http' : 'https'}://${options.name ?? HOST}:${String(port)}`,
     token,
     requests,
     /** What the service does from now on. */
     behave: (next) => { behaviour = next },
     /** The pins it holds, as the API would show them, without moving any on. */
-    held: () => [...pins.values()].map((pin) => ({ requestid: pin.requestid, cid: pin.cid, origins: pin.origins, status: pin.status })),
-    /** Pins a folder it was never asked for, as one the person made by hand. */
-    pinByHand: (cid) => { counter += 1; pins.set(`hand-${String(counter)}`, { requestid: `hand-${String(counter)}`, status: 'pinned', cid, origins: [], name: 'by hand', reads: 99 }) },
+    held: () => [...pins.values()].map((pin) => ({ requestid: pin.requestid, cid: pin.cid, origins: pin.origins, status: pin.status, name: pin.name })),
+    /** Pins a folder as the person does at the service, outside the browser: under a name of their own and, unless told otherwise, already pinned. The folder may be one the browser asked for too. */
+    pinByHand: (cid, name = 'by hand', status = 'pinned') => { counter += 1; pins.set(`hand-${String(counter)}`, { requestid: `hand-${String(counter)}`, status, cid, origins: [], name, reads: 99 }) },
     close: async () => {
       const closed = new Promise((resolve) => { server.close(() => { resolve(undefined) }) })
       server.closeAllConnections()

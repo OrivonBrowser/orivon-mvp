@@ -475,7 +475,7 @@ describe('what the Models page is told of a connection', () => {
     expect(rig().service.canSignIn).toBe(false)
   })
 
-  it.each(['connection', 'timeout', 'rate-limit', 'auth'] as const)('answers again a connection that failed with %s once its list is read', async (reason) => {
+  it.each(['connection', 'timeout', 'rate-limit', 'auth', 'local-address'] as const)('answers again a connection that failed with %s once its list is read', async (reason) => {
     const r = rig()
     const added = await r.service.add(HOSTED, KEY)
     if (!added.ok) throw new Error('refused')

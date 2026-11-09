@@ -27,6 +27,24 @@ describe('what the table says of a row an installed integration brought', () => 
 })
 
 describe('loadOrderRowsOf', () => {
+  const builtIn = { id: 'builtin:load-ipfs-node', key: 'ipfs', type: 'data-gathering', state: 'on', order: 1, builtIn: true, name: "Orivon's IPFS node" }
+
+  it('carries the mark the providers gave a source, so the table draws it beside the source', () => {
+    const mark = { level: 4, by: 'Attila' } as const
+    const [row] = loadOrderRowsOf([{ ...builtIn, mark }])
+    expect(row?.mark).toEqual(mark)
+    const [unjudged] = loadOrderRowsOf([{ ...builtIn, mark: { level: null, why: 'no-score' } }])
+    expect(unjudged?.mark).toEqual({ level: null, why: 'no-score' })
+  })
+
+  it('leaves the field out of a source with no mark, and of the place of a record type no source gathers', () => {
+    expect('mark' in (loadOrderRowsOf([builtIn])[0] ?? {})).toBe(false)
+    const gap = { id: 'gap:arw', key: 'arw', type: 'data-gathering', state: 'off', order: 9, builtIn: true, name: 'Arweave', placeholder: true }
+    const rows = loadOrderRowsOf([builtIn, gap])
+    expect(rows.map((each) => each.gap)).toEqual([undefined, 'arw'])
+    expect('mark' in (rows[1] ?? {})).toBe(false)
+  })
+
   it('carries the endpoint of an installed row with the site that brought it', () => {
     const source = { id: 'https://source.example#mirror', key: 'ipfs', type: 'data-gathering', state: 'on', order: 4, builtIn: false, name: 'Example mirror', site: 'source.example', endpoint: 'https://gateway.example' }
     expect(loadOrderRowsOf([source])).toEqual([{ id: source.id, mode: 'on', name: 'Example mirror', builtIn: false, kind: 'ipfs', site: 'source.example', endpoint: 'https://gateway.example' }])

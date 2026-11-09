@@ -50,7 +50,7 @@ export type {
   AppRequestGrantParams, ControlMethod, FsPathWithRecursiveParams, FsReaddirParams, FsReadFileParams, FsRenameParams,
   FsStatParams, FsWriteFileParams, IdPublicKeyParams, IdSignParams,
   NetCancelParams, NetConnectParams, NetCloseParams, NetSetKeepAliveParams, NetSetNoDelayParams, NetUdpBindParams, RequestGrantCtx,
-  SecretsDecryptParams, SecretsEncryptParams, TrustCtx, TrustWebsiteScoreParams,
+  SecretsDecryptParams, SecretsEncryptParams, TrustCtx, TrustMarkParams, TrustWebsiteScoreParams,
   WebCloseParams, WebEvaluateParams, WebOpenContextParams
 } from './ipc-validation.js'
 export type {
@@ -141,6 +141,7 @@ async function dispatch (
     case 'secrets.decrypt':
       return await dispatchSecrets(broker, origin, method, payload)
     case 'trust.websiteScore':
+    case 'trust.mark':
       return await dispatchTrust(broker, origin, method, payload, requestGrantCtx)
     case 'use.request':
     case 'use.call':

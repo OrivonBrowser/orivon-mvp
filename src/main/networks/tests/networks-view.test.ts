@@ -115,6 +115,17 @@ describe('the IPFS and Swarm cards', () => {
     expect(view.dot).toBe('none')
   })
 
+  it('holds the IPFS switch and says why while a file of the registry cannot be used, whatever else the card says', () => {
+    const held = { unusable: true, gatewaysOn: false, traffic: { active: 0, bytes: 0 } }
+    const words = 'A file of your integrations cannot be used, so this switch cannot be changed. Integrations, Health says which file and how to go on.'
+    const running = card(buildNetworksView(facts({ ipfs: { ...held, enabled: true, state: { state: 'ready', peers: 3 } } })), 'ipfs')
+    expect(running).toMatchObject({ on: true, disabled: true, note: words })
+    expect(card(buildNetworksView(facts({ ipfs: { ...held, enabled: false, state: { state: 'off' } } })), 'ipfs')).toMatchObject({ on: false, disabled: true, note: expect.stringMatching(/^Switched off: .* A file of your integrations cannot be used/) as string })
+    expect(card(buildNetworksView(facts({ ipfs: { ...held, enabled: true, state: { state: 'failed', reason: 'it trapped' } } })), 'ipfs')).toMatchObject({ disabled: true, note: `it trapped. ${words}` })
+    expect(card(buildNetworksView(facts()), 'ipfs')).toMatchObject({ disabled: false })
+    expect(card(buildNetworksView(facts({ swarm: { enabled: true, state: { state: 'ready', peers: 1 }, traffic: { active: 0, bytes: 0 } } })), 'swarm')).toMatchObject({ disabled: false })
+  })
+
   it('says what a switched-off node means for the person', () => {
     const view = buildNetworksView(facts({ ipfs: { enabled: false, gatewaysOn: true, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } }, swarm: { enabled: false, state: { state: 'off' }, traffic: { active: 0, bytes: 0 } } }))
     expect(card(view, 'ipfs')).toMatchObject({ status: 'Off', on: false, note: expect.stringContaining('public gateways') as string })

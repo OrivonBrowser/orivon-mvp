@@ -11,7 +11,7 @@ const optionalString = (value: unknown): boolean => value === undefined || typeo
 function isAsker (value: unknown): boolean {
   if (!isRecord(value)) return false
   if (value['kind'] === 'internal') return typeof value['label'] === 'string'
-  return value['kind'] === 'site' && typeof value['origin'] === 'string' && (value['scoreLevel'] === null || LEVELS.includes(value['scoreLevel'])) && optionalString(value['provider'])
+  return value['kind'] === 'site' && typeof value['origin'] === 'string' && (value['scoreLevel'] === null || LEVELS.includes(value['scoreLevel'])) && optionalString(value['provider']) && (value['look'] === undefined || isRecord(value['look']))
 }
 
 function isOperationScore (value: unknown): boolean {
@@ -38,7 +38,8 @@ function isRouteView (value: unknown): boolean {
 function isPaymentBody (value: Record<string, unknown>): boolean {
   const { routes } = value
   return typeof value['amount'] === 'string' && optionalString(value['rule']) && Array.isArray(routes) && routes.every(isRouteView) && optionalString(value['selected']) &&
-    optionalString(value['notice']) && typeof value['canWaive'] === 'boolean' && typeof value['waived'] === 'boolean'
+    optionalString(value['notice']) && typeof value['canWaive'] === 'boolean' && typeof value['waived'] === 'boolean' && optionalString(value['setAside']) &&
+    Array.isArray(value['earlier']) && value['earlier'].every((each) => typeof each === 'string')
 }
 
 function isBody (value: unknown): boolean {
@@ -51,13 +52,23 @@ function isPanelFrame (value: unknown): boolean {
   return isRecord(value) && typeof value['name'] === 'string' && ['top', 'label', 'foot', 'height'].every((key) => typeof value[key] === 'number' && Number.isFinite(value[key]) && (value[key] as number) >= 0 && (value[key] as number) <= 2000)
 }
 
+/** The room main sends for the sheet: a whole number of CSS pixels no taller than any window. */
+export const isRoom = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 10_000
+
+/**
+ * The room under which the sheet scrolls as a whole instead of pinning the headline and the buttons and scrolling the rows: past the lines of
+ * the shell, the buttons and a headline with its chips, a room this short would leave the rows only a few pixels. The window that gives it is
+ * about 530 pixels of content or less.
+ */
+export const TIGHT_ROOM_PX = 440
+
 export function isConfirmView (value: unknown): value is ConfirmView {
   if (!isRecord(value)) return false
   return typeof value['id'] === 'string' && isAsker(value['asker']) && optionalString(value['onBehalfOf']) && typeof value['verb'] === 'string' &&
     typeof value['code'] === 'string' && isFacts(value['facts']) && isOperationScore(value['operationScore']) && RISKS.includes(value['risk']) &&
     typeof value['riskWord'] === 'string' && isBody(value['body']) && typeof value['confirmLabel'] === 'string' && typeof value['doublePress'] === 'boolean' &&
     typeof value['guardMs'] === 'number' && typeof value['doublePressMs'] === 'number' && typeof value['minSecondPressMs'] === 'number' &&
-    PHASES.includes(value['phase']) && optionalString(value['failure']) && optionalString(value['step']) && (value['panel'] === undefined || isPanelFrame(value['panel'])) && (value['setup'] === undefined || value['setup'] === true) &&
+    PHASES.includes(value['phase']) && optionalString(value['failure']) && optionalString(value['step']) && (value['panel'] === undefined || isPanelFrame(value['panel'])) && (value['room'] === undefined || isRoom(value['room'])) && (value['setup'] === undefined || value['setup'] === true) &&
     (value['unprotected'] === undefined || value['unprotected'] === true) && optionalString(value['agentWords'])
 }
 
@@ -82,6 +93,14 @@ export function operationScoreText (score: ConfirmView['operationScore']): strin
 export function askerScoreText (level: number | null, provider: string | undefined): string {
   if (level === null) return 'Not rated'
   return provider === undefined ? `L${String(level)}` : `L${String(level)} · ${provider}`
+}
+
+/** The word on the button that refuses. */
+export const REJECT_LABEL = 'Reject'
+
+/** The line over the buttons: it names the two that answer by the words they wear, so it can never send the person to a button that is not there. */
+export function answerNote (view: Pick<ConfirmView, 'confirmLabel'>): string {
+  return `Only ${REJECT_LABEL} and ${view.confirmLabel} here answer`
 }
 
 /** What the accepting button says: the label, then (for a pair of presses) that it takes two. */

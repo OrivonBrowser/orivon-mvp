@@ -8,6 +8,7 @@ import { GNOSIS_ENDPOINTS } from '../../../../main/verifier/endpoints.js'
 import { CHAIN_PARAMS } from '../../chain-params.js'
 import { NO_CHECKPOINT } from '../../checkpoint-protocol.js'
 import { answerEthRpc } from '../../eth-rpc.js'
+import { DIRECT_LIGHT_CLIENT_PACE } from '../../pace.js'
 import type { EthSource } from '../../eth-rpc.js'
 import type { EthRpcReply, FromHost } from '../../protocol.js'
 import type { LightClient } from '../../service.js'
@@ -48,7 +49,7 @@ async function start (answers: RecordedAnswers, clockMs: number = answers.clockM
     replay.fetch(),
     (message: FromHost) => { if (message.type === 'status') states.push(message.status.state === 'failed' ? `failed: ${message.status.reason}` : message.status.state) },
     'direct',
-    { syncWaitMs: SYNC_WAIT_MS, startAfterMs: 0 },
+    { ...DIRECT_LIGHT_CLIENT_PACE, syncWaitMs: SYNC_WAIT_MS, startAfterMs: 0 },
     async () => answers.checkpoint
   )
   running = client

@@ -2,7 +2,8 @@
 import type { PreparedLeg } from '../../payments/facilitator.js'
 import type { RuleKind } from '../../payments/rules.js'
 import type { Leg } from '../../payments/types.js'
-import type { Payer } from './executors/executor.js'
+import type { LegExecutor, Payer } from './executors/executor.js'
+import type { StoredLeg, StoredPayment } from './in-progress-model.js'
 
 const CONFIRMED: unique symbol = Symbol('confirmed payment')
 
@@ -31,3 +32,23 @@ export const confirmedPayment = (plan: PaymentPlan): ConfirmedPayment => ({ ...p
 const UPPER_INVOICE = /^LN[A-Z0-9]{1,4090}$/
 
 export const isConfirmedPayment = (value: unknown): value is ConfirmedPayment => typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[CONFIRMED] === true
+
+/** The payment as the runner keeps it from the moment its route is confirmed: every leg quoted, the first as the facilitator prepared it. */
+export const storedPaymentOf = (input: ConfirmedPayment, id: string, now: number): StoredPayment => ({
+  id,
+  payer: input.payer.origin,
+  unit: input.unit,
+  amount: input.amount,
+  waived: input.waived,
+  createdAt: now,
+  ...(input.deadlineAt === undefined ? {} : { deadlineAt: input.deadlineAt }),
+  legs: input.legs.map((leg, at): StoredLeg => ({ leg, destination: (input.details[at] as { destination: string }).destination, ...(input.details[at]?.refund === undefined ? {} : { refund: input.details[at]?.refund as string }), ...(at === 0 ? { prepared: input.first } : {}), state: 'quoted', since: now }))
+})
+
+/** Why a payment cannot be run at all, or undefined when it can: it is not one the sheet confirmed, its legs are not a plan, or a leg names a facilitator no executor serves. */
+export function unrunnable (input: unknown, executorFor: (facilitatorId: string) => LegExecutor | undefined): 'not-confirmed' | 'invalid' | 'no-executor' | undefined {
+  if (!isConfirmedPayment(input)) return 'not-confirmed'
+  const { legs, details, payer } = input
+  if (legs.length < 1 || legs.length > 3 || details.length !== legs.length || payer.sender === undefined) return 'invalid'
+  return legs.some((leg) => executorFor(leg.facilitator) === undefined) ? 'no-executor' : undefined
+}

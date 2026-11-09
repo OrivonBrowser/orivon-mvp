@@ -1,5 +1,6 @@
 // The order of a Delete's steps, and the one step that forgets what the site was chosen for. No Electron: every step comes in, built from the
 // dependencies of the machine it runs on, so the order, which is what keeps one step from undoing another, runs under plain vitest. See README.md.
+import { Told } from './delete-site-data.js'
 import type { DeleteStep } from './delete-site-data.js'
 import type { IntegrationSteps } from './integration-steps.js'
 
@@ -27,6 +28,8 @@ export interface DeleteParts {
 export function deleteStepsOf (parts: DeleteParts): DeleteStep[] {
   const { integration } = parts
   return [
+    // First: the steps after it read what the records this version cannot read hold, and spare it, so the ones the person set aside are not spared.
+    integration.keptRecords,
     // Before the permissions step takes the site's grants: only a list the site held is given back to its dashboard.
     integration.dashboardHeld,
     // An allowed app's download goes on after its tab closes and would pin the site again once the rest was deleted.
@@ -36,8 +39,6 @@ export function deleteStepsOf (parts: DeleteParts): DeleteStep[] {
     parts.sharedLibraries,
     // After the grants: nothing of the site can ask the node for anything more. The files of an installed integration are its removal's to let go of.
     integration.keptFiles,
-    // After the grants too: a site that is let publish again makes a new key and a new address, and an address whose key is gone is never updated again.
-    parts.feedKeys,
     parts.choices,
     parts.loadChoices,
     parts.confirmedGrants,
@@ -53,6 +54,9 @@ export function deleteStepsOf (parts: DeleteParts): DeleteStep[] {
     integration.released,
     integration.removedConnections,
     integration.removedFiles,
+    // After the grants and the removals: a site that is let publish again makes a new key and a new address, and an address whose key is gone is never updated
+    // again, so an integration that stays, or whose removal was refused, keeps its own.
+    parts.feedKeys,
     // After the removals: an integration that went no longer holds its lasting addresses, and one that stays keeps its own.
     integration.addresses,
     // After the removal: a dashboard that stays installed and in use is given back the list its site's grants held.
@@ -71,7 +75,8 @@ export interface ChoicesDeps {
   readonly schemes: {
     /** The schemes the site itself was chosen for: the rows the browser made, never an installed integration that takes the same links. */
     readonly choicesOf: (origin: string) => readonly string[]
-    readonly forget: (scheme: string) => void
+    /** Back to asking each time. The words of the refusal when a file of the registry cannot be used. */
+    readonly forget: (scheme: string) => boolean | { readonly refused: string }
   }
   readonly forgetDevices: (origin: string) => void
   /** Forgets the tunnel route of the origin, when it has one. */
@@ -84,10 +89,16 @@ export function choicesStep (deps: ChoicesDeps): DeleteStep {
   return {
     name: 'link, device and tunnel choices',
     run: (origin) => {
-      for (const scheme of deps.schemes.choicesOf(origin)) deps.schemes.forget(scheme)
+      let refused: string | undefined
+      for (const scheme of deps.schemes.choicesOf(origin)) {
+        const done = deps.schemes.forget(scheme)
+        if (typeof done === 'object') refused ??= done.refused
+      }
       deps.forgetDevices(origin)
       deps.forgetRoute(origin)
       deps.resetSettings(origin)
+      // After the rest: a link choice that stays is told in its own words, and the devices, route and settings are forgotten all the same.
+      if (refused !== undefined) throw new Told(`Orivon could not take back the links the site was chosen to open. The choice stays recorded: it does nothing while the site is not allowed, and applies again only if the site is allowed again. ${refused}`)
     }
   }
 }

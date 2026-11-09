@@ -10,6 +10,7 @@ import type { SubsystemContext } from '../registry.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { askQuestion } from '../shell/question/ask-question.js'
 import { forgetServed, sitesServedBy } from './account-connections.js'
+import { accountKeyPinsOf } from './account-key-pins.js'
 import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import { phraseClipboard, walletDomain } from './wallet-domain.js'
 import { seatedWalletService } from './wallet-service-seat.js'
@@ -37,7 +38,7 @@ function faviconOf (windows: Pick<ShellServices['windows'], 'all'>, origin: stri
   return null
 }
 
-export function walletDomainFor (ctx: SubsystemContext, services: Pick<ShellServices, 'windows'>): InternalDomain {
+export function walletDomainFor (ctx: SubsystemContext, services: Pick<ShellServices, 'windows' | 'internalPages'>): InternalDomain {
   const wallet = started()
   const secrets = phraseClipboard({
     write: async (text) => { await clipboard.writeText(text) },
@@ -67,9 +68,27 @@ export function walletDomainFor (ctx: SubsystemContext, services: Pick<ShellServ
       holders: (code) => ctx.broker?.use.holders(code) ?? [],
       groupsOf: (code) => ctx.standards?.view.groupsFor(code) ?? [],
       revoke: (origin, code) => { ctx.broker?.use.revoke(origin, code) },
-      setDefault: (code, listId) => ctx.integrations?.change((entries) => makeDefault(entries, { id: listId, key: code })).ok === true,
+      setDefault: (code, listId) => {
+        const result = ctx.integrations?.change((entries) => makeDefault(entries, { id: listId, key: code }))
+        return result?.ok === true ? true : result?.reason === 'list-unreadable' ? 'list-unreadable' : false
+      },
+      defaultRefused: (code, listId) => ctx.integrations?.wouldRefuse((entries) => makeDefault(entries, { id: listId, key: code })) === 'list-unreadable',
       favicon: (origin) => faviconOf(services.windows, origin),
       display: formatOriginForDisplay
+    },
+    sparedKeys: () => accountKeyPinsOf(ctx).sparedCount(),
+    keys: {
+      blocked: () => accountKeyPinsOf(ctx).blocked(),
+      asides: () => accountKeyPinsOf(ctx).asides(),
+      startAgain: () => {
+        const moved = accountKeyPinsOf(ctx).startAgain()
+        // The rows of the Accounts say why they need setup from these keys, and the wallet page draws the banner from them.
+        if (moved.ok || moved.reason === 'not-blocked') {
+          services.internalPages.publish('integrations.changed', undefined, ['settings'])
+          services.internalPages.publish('wallet.changed', undefined, ['wallet'])
+        }
+        return moved
+      }
     },
     lockSigner: () => { wallet.signer.lockNow() },
     forget: (served) => { forgetServed({ triage: wallet.triage, revoke: (principal, code) => { ctx.broker?.use.revoke(principal, code) } }, served) }

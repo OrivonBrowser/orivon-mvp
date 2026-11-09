@@ -2,13 +2,14 @@
 // agent's panel over the registry, the host pool and the standards' router. Without them there is nothing to start.
 import { app } from 'electron'
 import { agentFloors } from '../agent-floor/seat.js'
-import { setAgentReader, setAgentRefresh } from '../diagnostics/agent-hook.js'
+import { setAgentReader, setAgentRefresh, setAgentTaskReader } from '../diagnostics/agent-hook.js'
+import { agentModelCallsOf } from '../diagnostics/model-hook.js'
 import { closePanelsOf } from '../integration-host/panel-view.js'
 import { agentSwitchChanged, seatAgentSwitch } from '../integrations/agent-switch.js'
 import type { ShellInstaller } from '../shell/shell-installers.js'
 import { embeddedBundle } from '../builtin-agent/embedded.js'
 import { createBuiltInFacts } from '../builtin-agent/facts.js'
-import { readUsageCookie } from '../builtin-agent/facts-seam.js'
+import { readLastTask, readUsageCookie } from '../builtin-agent/facts-seam.js'
 import { seatDataDeleted } from '../builtin-agent/delete-data.js'
 import { builtInGrants } from '../builtin-agent/grant-seam.js'
 import { createAgentPanel } from './agent-panel.js'
@@ -33,6 +34,16 @@ export const installAgentPanel: ShellInstaller = {
       now: Date.now,
       log: (message) => { console.warn(message) }
     })
+    // Ahead of the handler that holds the quit while the stores flush, which starts shutting the hosts down: the agent's calls are
+    // answered `closed` before the model's host can fail them, so its tasks end as stopped and not as faults.
+    app.prependListener('before-quit', () => {
+      try {
+        work.quit(integrations.entries().flatMap((row) => row.type === 'ai-agent' && row.principal !== undefined ? [row.principal] : []))
+      } catch (error) {
+        // A throw out of a quit listener is an uncaught exception: a blocking error dialog over a browser that is leaving.
+        console.error('[ai-agent] answering the agent\'s calls at quit failed:', error)
+      }
+    })
     const folders = createFolderExporter()
     const panel = createAgentPanel({
       integrations,
@@ -45,12 +56,14 @@ export const installAgentPanel: ShellInstaller = {
     })
     const builtIn = createBuiltInFacts({ bundle: embeddedBundle, usageCookie: async () => await readUsageCookie(app.getPath('userData')), exports: folders.counts })
     setAgentRefresh(builtIn.refresh)
+    setAgentTaskReader(async () => await readLastTask(app.getPath('userData')))
     seatDataDeleted(panel.dataDeleted)
     setAgentReader(() => {
       const facts = panel.reading()
       const { lastEnd } = facts
       const asks = agentFloors()?.counts.reading()
-      return { ...facts, lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: Math.max(0, Math.round((Date.now() - lastEnd.at) / 1000)) }, builtIn: builtIn.reading(), ...(asks === undefined ? {} : { asks }) }
+      const agents = new Set(integrations.entries().flatMap((row) => row.type === 'ai-agent' && row.principal !== undefined ? [row.principal as string] : []))
+      return { ...facts, lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: Math.max(0, Math.round((Date.now() - lastEnd.at) / 1000)) }, modelCalls: agentModelCallsOf(agents), builtIn: builtIn.reading(), ...(asks === undefined ? {} : { asks }) }
     })
   }
 }

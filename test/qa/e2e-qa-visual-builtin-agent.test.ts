@@ -1,7 +1,7 @@
-// Visual QA of the panel of the AI agent that comes with the browser: the question that asks what it may use when its panel first opens,
-// the empty chat once the person has allowed it, a conversation whose answer was written by the scripted model, the list of kept
-// conversations, and the entry after its data was deleted, each in light and in dark, audited, compared with a machine-local pixel
-// baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
+// Visual QA of the panel of the AI agent that comes with the browser: the question that asks what it may use when its panel first opens (its list
+// of rows at the top and scrolled to the end), the empty chat once the person has allowed it, a conversation whose answer was written by the
+// scripted model, the list of kept conversations, and the entry after its data was deleted, each in light and in dark, audited, compared with
+// a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
@@ -18,6 +18,7 @@ import { captureState, checkState, prepareWindow, type Check, type Rect, type St
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { framedOverlay, panelPage, toggleAgent } from '../integrations/ai-agent-panel-support.js'
 import { AGENT_PANEL_URL, AGENT_ROW, connected, lastAnswer, pressAgentSwitch, say } from '../integrations/builtin-agent-support.js'
+import { rowsOf } from '../integrations/builtin-agent-codes-support.js'
 import { launchModels } from '../integrations/model-support.js'
 import type { ModelRun } from '../integrations/model-support.js'
 
@@ -54,10 +55,22 @@ for (const scheme of SCHEMES) {
         const question = await readQuestion(asked)
         check(`the question names ${AGENT_NAME} and has a row for the AI model it asks to use`, question.title.includes(AGENT_NAME) && question.choices.some((row) => row.includes('your AI model')), JSON.stringify(question))
         const fit = await panelFits(asked)
-        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
-        await state(check, app, `builtin-agent-question-${scheme}`, {
-          expected: `Settings is open on Integrations, with the side panel open at the right under the header "AI agent" and the single line "Starting ${AGENT_NAME}..." in its body. Hanging under the address pill at the left is a question card titled "Let ${AGENT_NAME} use what you allow?". Its bold message says the agent comes with Orivon, has no network of its own and can use nothing until something is allowed; a grey line reads "Web3 Score: Not rated"; two rows follow, "AI agent: acts for you through the standards you let it use" with a red "High" chip and "Can send what it sees out through your AI model" with a yellow "Medium" chip, each with a grey "Required"; a red line says to press Allow twice; the buttons "Not now" and "Allow" close the card, "Allow" filled. Nothing is cut or scrolled and the dim text is readable in this colour scheme.`,
+        check('the card sits inside its view, uncut and unscrolled; its list of rows scrolls inside it', fit.fits, fit.detail)
+        const rows = (await rowsOf(asked)).map((row) => row.text)
+        check(`the list has a row for each group of the standards the agent may use, from reading web pages to publishing to Swarm (${rows.length} rows)`, rows.some((text) => text.includes('Read web pages as text')) && rows.some((text) => text.includes('Publish files to Swarm')))
+        check('and it scrolls inside the card', await asked.evaluate(() => { const el = document.querySelector('.q-choice-list'); return el !== null && el.scrollHeight > el.clientHeight }))
+        await state(check, app, `builtin-agent-question-codes-${scheme}`, {
+          expected: `Settings is open on Integrations, with the side panel open at the right under the header "AI agent" and the single line "Starting ${AGENT_NAME}..." in its body. Hanging under the address pill at the left is a question card titled "Let ${AGENT_NAME} use what you allow?". Its bold message says the agent comes with Orivon, has no network of its own and can use nothing until something is allowed; a grey line reads "Web3 Score: Not rated"; then a list of rows that scrolls inside the card, with a thin scroll bar at its right edge, showing its first rows: "AI agent: acts for you through the standards you let it use" with a red "High" chip and a grey "Required", and "Can send what it sees out through your AI model" with a yellow "Medium" chip, a grey "Required", the code LLM_0_1, the words "Use your AI model", the models that answer it and a line "Up to", a box and "tokens a day" that the list cuts at its bottom edge; a red line says to press Allow twice; the buttons "Not now" and "Allow" close the card, "Allow" filled. The card itself is not cut or scrolled and the dim text is readable in this colour scheme.`,
           action: 'Turned AI agents on and opened the agent of the side panel for the first time.',
+          pointer: 'keep',
+          ignore: [FIXTURE_ADDRESS]
+        })
+
+        await asked.evaluate(() => { const el = document.querySelector('.q-choice-list'); if (el !== null) el.scrollTop = el.scrollHeight })
+        check('the list scrolls to its last row', await asked.evaluate(() => { const el = document.querySelector('.q-choice-list'); return el !== null && el.scrollTop + el.clientHeight >= el.scrollHeight - 1 }))
+        await state(check, app, `builtin-agent-question-codes-end-${scheme}`, {
+          expected: `The same question card, its list of rows scrolled to the end: the scroll bar at the right of the list is at its bottom and its last two rows are shown, each with a risk chip, a switch that is on and the code SWARM_0_2 with the words that say which node answers it: "Read files from Swarm" with a grey "Low" chip, and "Can send data out through Swarm (upload a folder, update a feed)" over "Publish files to Swarm" with a red "High" chip. The row above them is cut by the top edge of the list. The red line, "Not now" and "Allow" are in place under the list, the card itself is not cut and the dim text is readable in this colour scheme.`,
+          action: 'Scrolled the list of the first question to its last row.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
         })
@@ -67,8 +80,8 @@ for (const scheme of SCHEMES) {
         check('the panel connects to its hidden page', await connected(panel))
         const frame = await framedOverlay(app)
         check(`the browser's frame names the agent and says it is built in (${(await frame.locator('.sp-frame-site').textContent()) ?? ''})`, (await frame.locator('.sp-frame-name').textContent()) === AGENT_NAME && (await frame.locator('.sp-frame-site').textContent()) === 'Built in')
-        await state(check, app, `builtin-agent-panel-empty-${scheme}`, {
-          expected: `The side panel is open at the right of the window with "AI agent" in its header. Directly under the header a strip drawn by the browser holds "${AGENT_NAME}" in bold with "Built in" dimmer beside it and, at its right, "Full view" and a red-outlined "Stop". Under the strip the agent's page fills the panel: the heading "Ask the agent" with two buttons, "Conversations" and "New", at its right; a dim line that says to write a message, that the agent asks the AI model you connected and that it cannot open pages or act for you; and at the bottom a text box with the hint "Write a message" above a filled "Send" button. No "Stop" button of the page is shown and no error line. The strip and the page do not overlap and nothing is cut.`,
+        await state(check, app, `builtin-agent-panel-empty-codes-${scheme}`, {
+          expected: `The side panel is open at the right of the window with "AI agent" in its header. Directly under the header a strip drawn by the browser holds "${AGENT_NAME}" in bold with "Built in" dimmer beside it and, at its right, "Full view" and a red-outlined "Stop". Under the strip the agent's page fills the panel: the heading "Ask the agent" with three buttons, "Files", "Conversations" and "New", under it; a dim line that says to write a message, that the agent asks the AI model you connected and answers here, that it uses only what you allowed it and that it asks you before it writes, spends or acts as you; and at the bottom a text box with the hint "Write a message" above a filled "Send" button. No "Stop" button of the page is shown and no error line. The strip and the page do not overlap and nothing is cut.`,
           action: 'Answered Allow on the first question; the panel opened with no conversation.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
@@ -100,9 +113,9 @@ for (const scheme of SCHEMES) {
         const overlay = await waitOverlay(app, 'side-panel')
         await overlay.waitForSelector('.sp-notice:not([hidden])')
         check('the entry says what the agent kept was deleted', await waitFor(async () => ((await overlay.locator('.sp-notice-text').textContent()) ?? '').includes('was deleted'), 20_000))
-        await state(check, app, `builtin-agent-panel-deleted-${scheme}`, {
-          expected: `The window shows orivon://integrations on the entry of "${AGENT_NAME}", marked "Built in" under its name, with the lines "What it may do", "Uses from your browser", "Updates" (which reads "Ships with Orivon", not a version or a date), "Private windows" and the red-outlined button "Delete its data". Beside it the side panel is open at the right with "AI agent" in its header and no strip with a name or Stop. In the panel's body a sentence says that what "${AGENT_NAME}" kept was deleted and that what it was doing has ended, and that it starts again, fresh, when opened; one link-style button reads "Start it again". The agent's page is gone. Nothing is cut or overlaps.`,
-          action: 'Pressed Delete its data twice on the agent\'s page of orivon://integrations.',
+        await state(check, app, `builtin-agent-panel-deleted-codes-${scheme}`, {
+          expected: `The window shows orivon://settings/integrations on the entry of "${AGENT_NAME}", scrolled to its end: the list of what it uses from the browser, one row for each of the AI model ("AI model (respond) · answered by Scripted model A" with a "Change" link), web page reading ("no provider yet"), names, IPFS and Swarm, each of the last four with a grey "Optional" chip and a dim line of what it does; the line "Daily limits" over a card for the AI model with "277 of 200,000 tokens used today", a box with 200,000 and a faded "Set" button; "Updates" (which reads "Ships with Orivon", not a version or a date), "Private windows" and the red-outlined button "Delete its data". Beside it the side panel is open at the right with "AI agent" in its header and no strip with a name or Stop. In the panel's body a sentence says that what "${AGENT_NAME}" kept was deleted and that what it was doing has ended, and that it starts again, fresh, when opened; one link-style button reads "Start it again". The agent's page is gone. Nothing is cut or overlaps.`,
+          action: 'Pressed Delete its data twice on the agent\'s page of orivon://settings/integrations.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
         })

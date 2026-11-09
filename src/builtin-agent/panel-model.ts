@@ -3,6 +3,7 @@
 import { MAX_CONVERSATIONS, MAX_STORED_BYTES, isOpen } from './bounds.js'
 import type { ConversationSummary, StoredConversation, StoredStep, StoredTask, TaskState } from './bounds.js'
 import { MAX_TASK_STEPS, MAX_TASK_TOKENS } from './budget.js'
+import { callLabel } from './codes/names.js'
 import type { HostMessage } from './protocol.js'
 import type { Usage } from './store.js'
 import { MAX_WORKSPACE_BYTES, MAX_WORKSPACE_FILES } from './workspace/bounds.js'
@@ -15,8 +16,10 @@ export interface WorkspaceView {
   readonly checkpoints: readonly CheckpointInfo[]
 }
 
+export type PanelView = 'chat' | 'list' | 'files' | 'record'
+
 export interface PanelState {
-  readonly view: 'chat' | 'list' | 'files'
+  readonly view: PanelView
   readonly connected: boolean
   readonly conversations: readonly ConversationSummary[]
   readonly usage: Usage | null
@@ -45,7 +48,7 @@ export type PanelEvent =
   | { readonly kind: 'sent' }
   | { readonly kind: 'steered' }
   | { readonly kind: 'new' }
-  | { readonly kind: 'show', readonly view: 'chat' | 'list' | 'files' }
+  | { readonly kind: 'show', readonly view: PanelView }
   | { readonly kind: 'ask-restore', readonly seq: number }
   | { readonly kind: 'drop-restore' }
   | { readonly kind: 'exporting' }
@@ -69,7 +72,8 @@ function fromHost (state: PanelState, message: HostMessage): PanelState {
     case 'conversation':
       return {
         ...state,
-        view: 'chat',
+        // The record of a task is read while it runs, so an update to the conversation it belongs to leaves it on show.
+        view: state.view === 'record' && state.current?.id === message.conversation.id ? 'record' : 'chat',
         current: message.conversation,
         streaming: message.streaming === '' ? null : { id: message.conversation.id, text: message.streaming }
       }
@@ -129,7 +133,7 @@ export function usageLine (usage: Usage | null): string {
   return `${String(usage.conversations)} of ${String(MAX_CONVERSATIONS)} conversations, ${kib(usage.bytes)} of ${String(MAX_STORED_BYTES / (1024 * 1024))} MiB`
 }
 
-const plural = (count: number, word: string): string => `${String(count)} ${word}${count === 1 ? '' : 's'}`
+export const plural = (count: number, word: string): string => `${String(count)} ${word}${count === 1 ? '' : 's'}`
 const modelSteps = (task: StoredTask): number => task.steps.filter((step) => step.kind === 'model').length
 
 /** The task the conversation on show ran last, or null. */
@@ -190,7 +194,7 @@ function shownTask (task: StoredTask, steered: number): ShownTask {
     if (step.kind === 'steer') return { kind: 'steer', label: 'You added', text: step.text }
     if (step.kind === 'restore') return { kind: 'restore', label: 'You restored', text: step.text }
     number += 1
-    return { kind: 'model', label: `Step ${String(number)}`, text: step.text, calls: step.calls.map((call) => ({ name: call.name, outcome: call.outcome, summary: call.summary })) }
+    return { kind: 'model', label: `Step ${String(number)}`, text: step.text, calls: step.calls.map((call) => ({ name: callLabel(call.name), outcome: call.outcome, summary: call.summary })) }
   })
   const read = task.steps.filter((step) => step.kind === 'steer').length
   return { id: task.id, state: task.state, heading: taskHeading(task), tokens: `${task.tokens.toLocaleString('en-US')} of ${MAX_TASK_TOKENS.toLocaleString('en-US')} tokens`, steps, unread: isOpen(task.state) ? Math.max(0, steered - read) : 0 }

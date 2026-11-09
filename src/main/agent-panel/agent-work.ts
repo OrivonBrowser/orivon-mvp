@@ -1,5 +1,6 @@
 // Ending the work of the AI agent: the calls it has in flight, the panels that show it and its host, in that order, whatever the
-// agent's page does meanwhile. A Stop and the Settings switch turned off both come here. What it did is kept for the bug report. No Electron.
+// agent's page does meanwhile. A Stop and the Settings switch turned off both come here, and so does a quit, which ends the calls
+// alone. What it did is kept for the bug report. No Electron.
 import type { Principal } from '../../broker/policy/principal.js'
 
 export type EndedBy = 'stop' | 'switch-off'
@@ -26,6 +27,12 @@ export interface AgentWork {
   /** Ends what `principal` is doing. Never rejects: a host that does not leave is logged, and its calls were cut off already. */
   end: (principal: Principal, by: EndedBy) => Promise<LastEnd>
   last: () => LastEnd | null
+  /**
+   * The browser is quitting: answers every call `principals` have in flight `closed`, at once, and ends nothing else (their panels and
+   * hosts leave with the browser). A call the browser answers `closed` reads as a stop in the agent, where the loss of the model's host
+   * a moment later would read as a fault. Never throws; returns how many calls it ended.
+   */
+  quit: (principals: readonly Principal[]) => number
 }
 
 export function createAgentWork (deps: AgentWorkDeps): AgentWork {
@@ -46,6 +53,18 @@ export function createAgentWork (deps: AgentWorkDeps): AgentWork {
       last = { by, calls, at: last.at }
       return last
     },
-    last: () => last
+    last: () => last,
+    quit (principals) {
+      let calls = 0
+      for (const principal of principals) {
+        try {
+          calls += deps.cancelCalls(principal)
+        } catch (error) {
+          deps.log(`[ai-agent] the calls of ${principal} could not be answered as the browser quit: ${String(error)}`)
+        }
+      }
+      if (calls > 0) deps.log(`[ai-agent] the browser is quitting: ${String(calls)} ${calls === 1 ? 'call of the AI agent was' : 'calls of the AI agent were'} answered closed, so its tasks read stopped when it starts again.`)
+      return calls
+    }
   }
 }

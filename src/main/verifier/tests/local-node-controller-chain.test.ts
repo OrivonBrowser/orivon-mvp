@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { MAX_CHAIN_ARG_BYTES, MAX_CHAIN_DATA_BYTES } from '../../../protocols/local-node/chain-limits.js'
 import type { ChainResult } from '../../../protocols/local-node/protocol.js'
 import { SWARM_NODE_IDENTITY } from '../../../protocols/swarm-node/protocol.js'
 import type { HostProcess } from '../process-supervisor.js'
@@ -17,8 +18,9 @@ class FakeNode extends EventEmitter implements HostProcess {
 function setup (withChain: boolean) {
   const nodes: FakeNode[] = []
   const answered: Array<{ call: NodeChainCall, reply: (result: ChainResult) => void }> = []
+  const dropped: string[] = []
   let stops = 0
-  const chain: NodeChainAnswerer = { answer: (call, reply) => { answered.push({ call, reply }) }, stop: () => { stops += 1 }, counts: () => ({}) }
+  const chain: NodeChainAnswerer = { answer: (call, reply) => { answered.push({ call, reply }) }, dropped: (fn) => { dropped.push(fn) }, stop: () => { stops += 1 }, counts: () => ({}) }
   const controller = new LocalNodeController({
     kind: SWARM_NODE_IDENTITY,
     fork: () => { const node = new FakeNode(); nodes.push(node); return node },
@@ -34,7 +36,7 @@ function setup (withChain: boolean) {
     setTimer: () => {},
     ...(withChain ? { chain } : {})
   })
-  return { controller, nodes, answered, stops: () => stops }
+  return { controller, nodes, answered, dropped, stops: () => stops }
 }
 
 const settle = async (): Promise<void> => { await new Promise((resolve) => setImmediate(resolve)) }
@@ -49,6 +51,49 @@ describe('answering a node\'s calls for the chain', () => {
     t.answered[0]?.reply({ ok: true, value: '0x10' })
     t.answered[0]?.reply({ ok: false, failure: 'timeout' })
     expect(t.nodes[0]?.sent).toContainEqual({ type: 'chain-reply', id: 5, ok: true, value: '0x10' })
+  })
+
+  it('drops a call whose arguments are over the bound before it is used: the answerer is told only its function, nothing goes back, and nothing of it is logged', async () => {
+    const t = setup(true)
+    void t.controller.ensure()
+    await settle()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      t.nodes[0]?.say({ type: 'chain-call', id: 8, fn: 'call', args: [{ data: new Uint8Array(MAX_CHAIN_ARG_BYTES + 1) }] })
+      t.nodes[0]?.say({ type: 'chain-call', id: 9, fn: 'getBalance', args: ['x'.repeat(MAX_CHAIN_ARG_BYTES + 1), 'latest'] })
+      t.nodes[0]?.say({ type: 'chain-call', id: 10, fn: 'sendRawTransaction', args: [new Uint8Array(100_000), new Uint8Array(100_000)] })
+      expect(t.answered).toEqual([])
+      expect(t.dropped).toEqual(['call', 'getBalance', 'sendRawTransaction'])
+      expect(t.nodes[0]?.sent.filter((message) => (message as { type?: string }).type === 'chain-reply')).toEqual([])
+      expect(JSON.stringify(log.mock.calls)).not.toContain('xxxx')
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  it('logs a message it drops as malformed by its type alone, so a hostile process cannot fill the log with what it posts', async () => {
+    const t = setup(true)
+    void t.controller.ensure()
+    await settle()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      t.nodes[0]?.say({ type: 'chain-call', id: 1, fn: 'call', args: [1, 2, 3, 4, 'x'.repeat(5_000)] })
+      expect(log.mock.calls).toEqual([[expect.stringContaining('dropped a malformed message') as unknown, 'chain-call']])
+      expect(t.answered).toEqual([])
+      expect(t.dropped).toEqual([])
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  it('takes a call of the largest datum the standard allows, and the next call after a dropped one', async () => {
+    const t = setup(true)
+    void t.controller.ensure()
+    await settle()
+    t.nodes[0]?.say({ type: 'chain-call', id: 1, fn: 'call', args: [{ data: new Uint8Array(MAX_CHAIN_ARG_BYTES + 1) }] })
+    t.nodes[0]?.say({ type: 'chain-call', id: 2, fn: 'call', args: [{ data: new Uint8Array(MAX_CHAIN_DATA_BYTES) }, 'latest'] })
+    expect(t.answered.map((a) => a.call.id)).toEqual([2])
+    expect(t.dropped).toEqual(['call'])
   })
 
   it('sends a failure as the reason it was', async () => {

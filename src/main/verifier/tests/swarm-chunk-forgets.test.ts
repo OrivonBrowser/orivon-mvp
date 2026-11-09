@@ -9,8 +9,8 @@ import { swarmChunkFile } from '../../../protocols/verifier-host/swarm-chunk-fil
 import { KeptChunkMemory } from '../../../protocols/verifier-host/swarm-chunk-memory.js'
 import { chunkStoreKeys } from '../../../protocols/verifier-host/swarm-chunk-sites.js'
 import { PROFILES } from '../../route/site-partition.js'
-import { CodePartitions, MAX_CHUNKS_TO_FORGET, codePartition, createCodeFilesForgetter, createProfileFilesForgetter } from '../code-partitions.js'
-import { createOriginProfileForgetter } from '../code-partitions.js'
+import { createCodeFilesForgetter, createOriginProfileForgetter, createProfileFilesForgetter } from '../code-files-forget.js'
+import { CodePartitions, MAX_CHUNKS_TO_FORGET, codePartition } from '../code-partitions.js'
 import { createChunkDelivery } from '../swarm-chunk-forgets.js'
 
 // The Swarm chunk rows the verifier host keeps for a partition, and how a retirement and a Delete get them deleted: the queue is

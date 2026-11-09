@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DIRECT_LIGHT_CLIENT_PACE } from '../../pace.js'
 import type { LightClientConfig } from '../../protocol.js'
 import { CLIENT_FACTORIES } from '../client-factories.js'
 import type { ClientFactory, ClientOptions, Helios } from '../client-factories.js'
 import { startHeliosLightClient } from '../light-client.js'
 import type { LightClient } from '../../service.js'
-import { resetHeliosClock } from '../clock.js'
+import { heliosClockLead, resetHeliosClock } from '../clock.js'
 
 // See light-client.test.ts for why Helios is mocked. Each test plugs a fake Gnosis client into the table in place of the real build's factory, which the table gets back after it.
 vi.mock('@a16z/helios', () => ({ createHeliosProvider: vi.fn() }))
@@ -83,6 +84,23 @@ describe('startHeliosLightClient -- Gnosis Chain', () => {
     expect(mainnetFetch).toHaveBeenCalledWith('https://beacon.example/eth/v1/beacon/headers/finalized', expect.anything())
   })
 
+  it('allows for a computer whose clock is behind with a lead of its own, which the mainnet client never reads', async () => {
+    const helios = fakeHelios()
+    helios.waitSynced = vi.fn().mockRejectedValueOnce(new Error('sync failed: invalid timestamp')).mockResolvedValue(undefined)
+    table.gnosis = vi.fn<ClientFactory>(async () => helios)
+    vi.mocked(createHeliosProvider).mockResolvedValue(fakeHelios() as never)
+    const serversAhead = (async () => new Response(null, { headers: { date: new Date(Date.now() + 90_000).toUTCString() } })) as never
+    const gnosis = startHeliosLightClient(GNOSIS, serversAhead, () => {}, 'direct', undefined, async () => FRESH)
+    const mainnet = startHeliosLightClient(MAINNET, (async () => answerWith('0x1')) as never, () => {})
+    await settled(gnosis, 'synced')
+    await settled(mainnet, 'synced')
+    expect(heliosClockLead('gnosis')).toBeGreaterThan(88_000)
+    expect(heliosClockLead('gnosis')).toBeLessThan(92_000)
+    expect(heliosClockLead()).toBe(0)
+    expect(gnosis.status()).toMatchObject({ state: 'synced', clockLeadMs: heliosClockLead('gnosis') })
+    expect(mainnet.status()).not.toHaveProperty('clockLeadMs')
+  })
+
   it('starts from the checkpoint it is given for the attempt, not the one the host was configured with', async () => {
     const factory = plugIn()
     const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', undefined, async () => FRESH)
@@ -102,7 +120,7 @@ describe('startHeliosLightClient -- Gnosis Chain', () => {
     const factory = plugIn()
     let asked = 0
     const renewal = async (): Promise<string | undefined> => (++asked === 1 ? undefined : FRESH)
-    const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', { syncWaitMs: 20_000, startAfterMs: 0, releaseOnFailure: true }, renewal)
+    const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', { ...DIRECT_LIGHT_CLIENT_PACE, syncWaitMs: 20_000, startAfterMs: 0, releaseOnFailure: true }, renewal)
     const read = client.provider.request({ method: 'eth_blockNumber' }).catch((error: unknown) => error)
     expect(String(await read)).toContain('Helios failed: no recent Gnosis Chain checkpoint could be fetched')
     expect(factory).not.toHaveBeenCalled()
@@ -115,7 +133,7 @@ describe('startHeliosLightClient -- Gnosis Chain', () => {
     plugIn()
     let asked = 0
     const renewal = async (): Promise<string | undefined> => (++asked === 1 ? undefined : FRESH)
-    const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', { syncWaitMs: 20_000, startAfterMs: 0 }, renewal)
+    const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', { ...DIRECT_LIGHT_CLIENT_PACE, syncWaitMs: 20_000, startAfterMs: 0 }, renewal)
     let settledRead = false
     const read = client.provider.request({ method: 'eth_chainId' }).then(() => { settledRead = true }, () => { settledRead = true })
     await vi.advanceTimersByTimeAsync(500)

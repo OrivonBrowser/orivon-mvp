@@ -7,6 +7,7 @@ import { base36 } from 'multiformats/bases/base36'
 import * as Digest from 'multiformats/hashes/digest'
 import { hexToBytes } from 'viem'
 import { dnsName } from '../resolution/dns-name.js'
+import { parseEthUrl } from '../resolution/pointer-text.js'
 import type { ContentPointer } from '../resolution/records.js'
 
 export const IPFS_NS = 0xe3
@@ -18,6 +19,9 @@ export const LIBP2P_KEY = 0x72
 const IDENTITY = 0x00
 const ARWEAVE_NS = 0xb29910
 const ARWEAVE_TRANSACTION_BYTES = 32
+
+/** The raw bytes of `eth://`: a contenthash that starts with them is the UTF-8 text of an `eth://` address, not an ENSIP-7 value. */
+const ETH_URL_PREFIX = new TextEncoder().encode('eth://')
 
 const OTHER_PROTOCOLS: ReadonlyMap<number, string> = new Map([
   [0x01bc, 'onion'],
@@ -83,9 +87,29 @@ export function ipnsPointer (value: Uint8Array): ContentPointer {
   return { kind: 'ipns-key', key: CID.createV1(LIBP2P_KEY, cid.multihash).toString(base36) }
 }
 
-/** `undefined` for an empty contenthash, which means no record. */
+function startsWithEthUrl (bytes: Uint8Array): boolean {
+  return bytes.length >= ETH_URL_PREFIX.length && ETH_URL_PREFIX.every((byte, index) => bytes[index] === byte)
+}
+
+/** The EthFS file an `eth://` contenthash names; any text after the pointer, or a pointer that is not 40 hexadecimal digits, makes it unsupported and never another codec. */
+function ethfsPointer (bytes: Uint8Array): ContentPointer {
+  let text: string
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return unsupported('eth (malformed)')
+  }
+  const pointer = parseEthUrl(text)
+  return pointer === undefined ? unsupported('eth (malformed)') : { kind: 'ethfs', pointer }
+}
+
+/**
+ * `undefined` for an empty contenthash, which means no record. The bytes of `eth://` are checked before the multicodec varint: no
+ * ENSIP-7 codec starts with them, and a value that does is the UTF-8 text of an address, whatever a codec table would make of its first byte.
+ */
 export function decodeContenthash (bytes: Uint8Array): ContentPointer | undefined {
   if (bytes.length === 0) return undefined
+  if (startsWithEthUrl(bytes)) return ethfsPointer(bytes)
   let code: number
   let offset: number
   try {

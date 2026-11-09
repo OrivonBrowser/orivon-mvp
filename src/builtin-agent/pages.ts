@@ -18,6 +18,7 @@ export const PANEL_PAGE = `<!doctype html>
   <header>
     <h1>Ask the agent</h1>
     <div class="bar">
+      <button id="record-button" type="button">Record</button>
       <button id="workspace" type="button">Files</button>
       <button id="history" type="button">Conversations</button>
       <button id="new" type="button">New</button>
@@ -27,7 +28,7 @@ export const PANEL_PAGE = `<!doctype html>
   <p id="notice" class="notice" role="status" hidden></p>
   <p id="error" class="notice error" role="alert" hidden></p>
   <section id="chat">
-    <p id="empty" class="hint">Write a message. The agent asks the AI model you connected and answers here. It cannot open pages or act for you.</p>
+    <p id="empty" class="hint">Write a message. The agent asks the AI model you connected and answers here. It uses only what you allowed it, and asks you before it writes, spends or acts as you.</p>
     <ol id="messages" aria-live="polite"></ol>
     <form id="form">
       <textarea id="field" rows="3" aria-label="Your message" placeholder="Write a message"></textarea>
@@ -52,6 +53,12 @@ export const PANEL_PAGE = `<!doctype html>
     <h2>Checkpoints</h2>
     <p id="no-checkpoints" class="hint">No checkpoint yet. One is kept before each step that changes a file.</p>
     <ol id="checkpoints" class="plain"></ol>
+  </section>
+  <section id="record" hidden>
+    <p id="record-line" class="hint"></p>
+    <p id="no-record" class="hint">No task yet. When the agent works on a message in steps, each request to your AI model, each call it makes and each plan you answer is listed here.</p>
+    <ol id="record-tasks" class="plain"></ol>
+    <p class="hint">The record holds codes, functions, outcomes and token counts, and no word of yours or the agent's. It is kept by the agent on this computer, with the conversation, and goes when the conversation does.</p>
   </section>
   <section id="list" hidden>
     <p id="none" class="hint">No conversations yet.</p>
@@ -109,7 +116,7 @@ button[type="submit"] { background: var(--accent); color: var(--accent-fg); bord
 .hint { color: var(--muted); margin: 0; }
 .notice { margin: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bubble); }
 .error { color: var(--danger); border-color: var(--danger); }
-#chat, #list, #files { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1; }
+#chat, #list, #files, #record { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1; }
 #messages { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 8px; }
 .message { padding: 8px 10px; border-radius: 8px; background: var(--bubble); max-width: 100%; }
 .message.user { border: 1px solid var(--line); background: transparent; }
@@ -130,7 +137,16 @@ button[type="submit"] { background: var(--accent); color: var(--accent-fg); bord
 form { display: flex; flex-direction: column; gap: 8px; }
 textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; resize: none; width: 100%; }
 .row { display: flex; gap: 8px; }
-#files { overflow-y: auto; }
+#files, #record { overflow-y: auto; }
+.record-task { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); border-left: 4px solid var(--ended); display: flex; flex-direction: column; gap: 4px; }
+.record-task[data-state="running"] { border-left-color: var(--working); }
+.record-task[data-state="paused"] { border-left-color: var(--paused); }
+.record-task[data-state="step-limit"], .record-task[data-state="token-limit"], .record-task[data-state="failed"] { border-left-color: var(--limit); }
+.record-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.record-calls { list-style: none; margin: 2px 0 0; padding: 0 0 0 12px; }
+.record-call[data-outcome="error"] .record-call-text { color: var(--danger); }
+.record-answer, .record-plan-step, .record-ended { color: var(--muted); font-size: 12px; display: block; overflow-wrap: anywhere; }
+.record-plan { list-style: none; margin: 0; padding: 0 0 0 12px; }
 .plain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 #file-list li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; }
 .file-path { overflow-wrap: anywhere; }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { canonicalCid } from '../../../protocols/ipfs/names.js'
-import { createPinWire, MAX_ANSWER_BYTES } from '../pin-wire.js'
+import { createPinWire, madeByOrivon, MAX_ANSWER_BYTES, MAX_NAME, pinNameOf } from '../pin-wire.js'
 import type { Fetch } from '../pin-wire.js'
+import { HostedRefused } from '../../route/hosted-road.js'
 
 const TOKEN = 'tk_live_8f3a91c2d7e04b65a1f0'
 const BASE = 'https://pins.example.test/psa'
@@ -100,6 +101,33 @@ describe('the requests', () => {
     expect(seen[1]?.init.method).toBe('DELETE')
   })
 
+  it('reads the name a pin was made under, and takes a pin as made by the browser only when the name is the one `add` writes for that very content id', async () => {
+    const added = serving(() => json(status(), 202))
+    await wireOf(added.fetch).add(CID, [])
+    const writtenName = (JSON.parse(String(added.seen[0]?.init.body)) as { name: string }).name
+    expect(writtenName).toBe(pinNameOf(CID))
+    const { fetch } = serving(() => json({
+      count: 4,
+      results: [
+        status({ requestid: 'a', pin: { cid: CID, name: writtenName } }),
+        status({ requestid: 'b', pin: { cid: CID, name: 'my backup' } }),
+        status({ requestid: 'c', pin: { cid: CID } }),
+        status({ requestid: 'd', pin: { cid: CID, name: `Orivon ${OTHER.slice(0, 16)}` } })
+      ]
+    }))
+    const found = await wireOf(fetch).find([CID])
+    if (!found.ok) throw new Error('the list was not read')
+    expect(found.value.map((pin) => [pin.requestId, pin.name, madeByOrivon(pin)])).toEqual([['a', writtenName, true], ['b', 'my backup', false], ['c', undefined, false], ['d', `Orivon ${OTHER.slice(0, 16)}`, false]])
+  })
+
+  it('cuts a very long name and never reads a name that is not text', async () => {
+    const { fetch } = serving(() => json({ count: 2, results: [status({ requestid: 'a', pin: { cid: CID, name: 'x'.repeat(5000) } }), status({ requestid: 'b', pin: { cid: CID, name: { not: 'text' } } })] }))
+    const found = await wireOf(fetch).find([CID])
+    if (!found.ok) throw new Error('the list was not read')
+    expect(found.value[0]?.name?.length).toBeLessThanOrEqual(MAX_NAME)
+    expect(found.value[1]?.name).toBeUndefined()
+  })
+
   it('reads a content id the service spells another way as the one it was asked for', async () => {
     const v0 = 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
     const { fetch } = serving(() => json(status({ pin: { cid: v0 } }), 202))
@@ -169,5 +197,20 @@ describe('what the service answered', () => {
     const waiting = createPinWire({ fetch: hanging, base: BASE, token: TOKEN, timeoutMs: 60_000 }).check(stop.signal)
     stop.abort()
     expect(await waiting).toMatchObject({ ok: false, failure: { kind: 'timeout' } })
+  })
+})
+
+describe('a request the road refused for where the service is', () => {
+  it.each(['inside', 'connected-inside', 'unobserved', 'proxy'] as const)('is a failure of its own kind, with words that say where the service is, when the reason is %s', async (reason) => {
+    const wire = wireOf(async () => await Promise.reject(new HostedRefused(reason)))
+    const result = await wire.check()
+    expect(result).toMatchObject({ ok: false, failure: { kind: 'local-address' } })
+    expect(JSON.stringify(result)).toMatch(/this computer or a local network/)
+    expect(JSON.stringify(result)).not.toContain(TOKEN)
+  })
+
+  it('is a network failure, not a local one, when the name could not be looked up', async () => {
+    const wire = wireOf(async () => await Promise.reject(new HostedRefused('unresolved')))
+    expect(await wire.check()).toMatchObject({ ok: false, failure: { kind: 'network' } })
   })
 })

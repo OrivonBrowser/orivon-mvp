@@ -164,17 +164,23 @@ export function paymentsSpendableAddresses (service: Pick<WalletService, 'siteAd
   }
 }
 
+/** What a payment can spend: its sum and the coins it is made of, which the planner prices the inputs of a payment from. */
+export interface SpendableBitcoin {
+  readonly units: bigint
+  readonly coins: readonly OwnCoin[]
+}
+
 /**
  * What a payment can spend: the confirmed coins of every address `paymentsSpendableAddresses` lists, a Boltz refund's included. Undefined when the first
  * two addresses cannot be named or read, which is no holding and never zero.
  */
-export function paymentsSpendableBitcoin (service: Pick<WalletService, 'siteAddress' | 'accountOf' | 'ownIndexes'>, net: (origin: string) => ((fn: string, args: readonly unknown[]) => Promise<unknown>) | undefined): (origin: string) => Promise<bigint | undefined> {
+export function paymentsSpendableBitcoin (service: Pick<WalletService, 'siteAddress' | 'accountOf' | 'ownIndexes'>, net: (origin: string) => ((fn: string, args: readonly unknown[]) => Promise<unknown>) | undefined): (origin: string) => Promise<SpendableBitcoin | undefined> {
   return async (origin) => {
     const read = net(origin)
     const addresses = read === undefined ? null : await paymentsSpendableAddresses(service)()
     if (read === undefined || addresses === null) return undefined
     const coins = await confirmedCoinsOf(addresses, read)
-    return coins.reduce((sum, coin) => sum + BigInt(coin.sats), 0n)
+    return { units: coins.reduce((sum, coin) => sum + BigInt(coin.sats), 0n), coins }
   }
 }
 

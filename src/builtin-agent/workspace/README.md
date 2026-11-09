@@ -8,12 +8,12 @@ agent's own session, so no site and no other integration can list or read them, 
 |---|---|
 | `bounds.ts` | Every number: the workspace's files and bytes, one file, a path's length and depth, the checkpoints, what a read, a search and a note may return |
 | `paths.ts` | The one rule for a path: relative, composed, plain names a file system on any computer keeps as they are |
-| `plan.ts` | Whether a write fits: the file's bytes, the number of files, the bytes in all, names that cannot live side by side |
+| `plan.ts` | Whether a write fits: the file's bytes, the number of files, the bytes in all, names that cannot live side by side; and the same for a whole folder replaced at once |
 | `edit.ts` | Replace an exact span that must occur once, else refuse with the count |
 | `read.ts` | A bounded range of a file by lines, and the listing of a folder |
 | `search.ts` | A plain string or a checked pattern across the files, with bounded results and time |
 | `checkpoints.ts` | Pure: what a checkpoint holds, how two states differ, when a step needs one, which are dropped |
-| `store.ts` | The IndexedDB store: a change and its checkpoint are one transaction, and so is a restore |
+| `store.ts` | The IndexedDB store: a change and its checkpoint are one transaction, and so are a restore and the replacement of a whole folder (what a build writes), which can be refused unless the folder is empty; it also keeps the named counts the report states (builds, templates) |
 | `tools.ts` | The five tools, each result counted by tool and outcome |
 
 **Tied to Electron?** No. Plain TypeScript for a Chromium page; the store takes the `IDBFactory` it opens and runs under
@@ -52,7 +52,7 @@ checkpoint before its first change, and a step that changes none takes none. The
 newest, and a version nothing names goes in the same transaction. A restore first keeps the files as they are as a checkpoint of its
 own, so it can be undone, and a restore to a state the files are already in does nothing and says so.
 
-**There is no tool to delete a file.** The workspace has five tools, and none deletes: a deletion the model chooses can be undone
+**There is no tool to delete a file.** The workspace has five tools, and none deletes (the build tools in [`../build/`](../build/) replace a whole `dist/`, and a checkpoint taken first can take it back): a deletion the model chooses can be undone
 only from a checkpoint, and a file that should go is removed by restoring a checkpoint that does not have it. *Provisional*: a task
 that must clean up after itself would settle whether a sixth tool earns its place.
 

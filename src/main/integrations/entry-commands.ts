@@ -7,9 +7,10 @@ import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { budgetChangeOf } from '../standards/budget-rows.js'
 import type { BudgetChange } from '../standards/budget-rows.js'
-import { entryDetail, optionsOfUse } from './entry-detail.js'
+import { entryDetail } from './entry-detail.js'
 import type { DetailFacts, EntryDetail, LevelFact } from './entry-detail.js'
 import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
+import { optionsOfUse } from './uses-facts.js'
 
 export type EntryReply =
   | { readonly ok: true }
@@ -48,6 +49,12 @@ export function entryCommands (service: IntegrationsService, facts: DetailFacts 
     return row === undefined || grant === undefined ? undefined : { row, grant }
   }
 
+  /** Refused because the record of what was accepted cannot be used: noted, so a report carries it. */
+  const listUnreadable = (): EntryReply => {
+    service.noteBlocked()
+    return refused('list-unreadable')
+  }
+
   const keep = (grant: IntegrationGrant): EntryReply => {
     try {
       service.grants.put(grant)
@@ -73,6 +80,7 @@ export function entryCommands (service: IntegrationsService, facts: DetailFacts 
     },
 
     override (id, code, chosen) {
+      if (service.grants.blocked) return listUnreadable()
       const held = recordOf(id)
       if (held === undefined) return refused('unknown-entry')
       if (!entryUses(held.row).some((use) => use.code === code)) return INVALID
@@ -86,6 +94,8 @@ export function entryCommands (service: IntegrationsService, facts: DetailFacts 
     },
 
     setGrant (id, grant, on) {
+      // The record of what was accepted is the file that cannot be used: a row with no record in memory is not an integration that is gone.
+      if (service.grants.blocked) return listUnreadable()
       const held = recordOf(id)
       if (held === undefined) return refused('unknown-entry')
       const item = held.grant.grants.find((each) => each.id === grant)

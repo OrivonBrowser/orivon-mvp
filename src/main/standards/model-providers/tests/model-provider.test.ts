@@ -90,6 +90,45 @@ describe('respond', () => {
   })
 })
 
+describe('a conversation id', () => {
+  const talk = (conversationId: string): ModelRequest => ({ ...ASK, conversationId })
+
+  it('reaches the library as a key of the caller, never as the caller wrote it: the same for one caller twice, another for a caller that chose the same id', async () => {
+    let caller = 'https://one.eth'
+    const built = await build({ caller: () => caller })
+    await read(await respond(built, talk('talk')))
+    await read(await respond(built, talk('talk')))
+    caller = 'https://two.eth'
+    await read(await respond(built, talk('talk')))
+    const [first, again, other] = built.runner.calls.map((call) => call.request.conversationId)
+    expect(first).toBeDefined()
+    expect(again).toBe(first)
+    expect(other).toBeDefined()
+    expect(other).not.toBe(first)
+    for (const key of [first, other]) {
+      expect(key).not.toBe('talk')
+      expect(key).not.toContain('talk')
+      expect(key).not.toMatch(/one\.eth|two\.eth/)
+    }
+  })
+
+  it('changes nothing else of the request, and gives a request with no id to the library as it is', async () => {
+    const built = await build()
+    await read(await respond(built, { ...ASK, conversationId: 'talk', instructions: 'Answer briefly.', maxOutputTokens: 100 }))
+    await read(await respond(built))
+    expect(built.runner.calls[0]?.request).toMatchObject({ input: ASK.input, instructions: 'Answer briefly.', maxOutputTokens: 100 })
+    expect(built.runner.calls[1]?.request).toBe(ASK)
+  })
+
+  it('is another key in another connection, since a service is told nothing that links its calls to another service\'s', async () => {
+    const one = await build()
+    const two = await build({ connection: LOCAL })
+    await read(await respond(one, talk('talk')))
+    await read(await respond(two, talk('talk')))
+    expect(one.runner.calls[0]?.request.conversationId).not.toBe(two.runner.calls[0]?.request.conversationId)
+  })
+})
+
 describe('a failure', () => {
   it.each([
     [429, '{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}', 'usage-limit', 'usage-limit'],

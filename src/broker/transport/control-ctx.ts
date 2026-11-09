@@ -1,7 +1,7 @@
 // What the control channel reads, live, from the subsystem context. Split out of ./ipc-validation.ts, which
 // keeps the payload shapes and validators and re-exports these names.
 
-import type { CapabilityRequest, WebsiteScore } from '../../contracts/index.js'
+import type { CapabilityRequest, MarkResult, WebsiteScore } from '../../contracts/index.js'
 import type { CodeGrantCaller, UseCtx } from '../use-contracts.js'
 import type { CompatEvent, CompatReply, CompatRequest, WeblnRequest } from './compat-validation.js'
 import type { PayCtx, PayGrant } from './pay-host.js'
@@ -49,6 +49,8 @@ export interface RequestGrantCtx {
  */
 export interface TrustCtx {
   readonly websiteScore?: ((origin: string, address: string) => Promise<WebsiteScore>) | undefined
+  /** `trust.mark`'s lookup: what an `<orivon-mark of>` element would draw, answered by the same providers and the same allowance as `websiteScore`. */
+  readonly websiteMark?: ((origin: string, of: string) => Promise<MarkResult>) | undefined
 }
 
 /**

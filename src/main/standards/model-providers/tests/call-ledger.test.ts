@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { MAX_LEDGER_AGE_MS, MAX_LEDGER_ENTRIES, MAX_LEDGER_FIELD, createCallLedger, destinationOf, sanitize, siteOutcomes, usageSince } from '../call-ledger.js'
+import { MAX_LEDGER_AGE_MS, MAX_LEDGER_ENTRIES, MAX_LEDGER_FIELD, createCallLedger, destinationOf, ledgerAgeBound, sanitize, siteOutcomes, usageSince } from '../call-ledger.js'
 import type { LedgerEntry, LedgerStorage } from '../call-ledger.js'
 
 const NOW = 1_800_000_000_000
@@ -67,6 +67,60 @@ describe('how long and how much it keeps', () => {
     expect(createCallLedger({ now: () => NOW, storage: memory([1, null, { at: 'x' }, entry()]) }).entries()).toEqual([entry()])
     const throwing: LedgerStorage = { load: () => { throw new Error('unreadable') }, save: () => {} }
     expect(createCallLedger({ now: () => NOW, storage: throwing }).entries()).toEqual([])
+  })
+})
+
+const DAY = 24 * 60 * 60 * 1000
+
+describe('the history\'s retention shortens how long calls are kept, and never lengthens it', () => {
+  it.each([
+    ['7', 7 * DAY],
+    ['30', 30 * DAY],
+    ['90', MAX_LEDGER_AGE_MS],
+    ['forever', MAX_LEDGER_AGE_MS],
+    ['something else', MAX_LEDGER_AGE_MS]
+  ])('the retention %s keeps a call for %d ms at most', (setting, bound) => {
+    expect(ledgerAgeBound(setting)).toBe(bound)
+    const ledger = createCallLedger({ now: () => NOW, maxAgeMs: () => ledgerAgeBound(setting), storage: memory([entry({ at: NOW - bound - 1, outcome: 'timeout' }), entry({ at: NOW - bound })]) })
+    expect(ledger.entries()).toEqual([entry({ at: NOW - bound })])
+  })
+
+  it('prunes what the new bound leaves out when the choice changes, saves the rest and tells the listeners', () => {
+    let setting = '90'
+    const storage = memory([entry({ at: NOW - 20 * DAY, inputTokens: 1 }), entry({ at: NOW - 2 * DAY, inputTokens: 2 })])
+    const ledger = createCallLedger({ now: () => NOW, maxAgeMs: () => ledgerAgeBound(setting), storage })
+    expect(ledger.entries()).toHaveLength(2)
+    const told = vi.fn()
+    ledger.onChange(told)
+    setting = '7'
+    ledger.retentionChanged()
+    expect(ledger.entries().map((each) => each.inputTokens)).toEqual([2])
+    expect(storage.saved.at(-1)?.map((each) => each.inputTokens)).toEqual([2])
+    expect(told).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not bring back a call a shorter retention dropped when the choice is lengthened again', () => {
+    let setting = '7'
+    const ledger = createCallLedger({ now: () => NOW, maxAgeMs: () => ledgerAgeBound(setting), storage: memory([entry({ at: NOW - 20 * DAY })]) })
+    expect(ledger.entries()).toEqual([])
+    setting = 'forever'
+    ledger.retentionChanged()
+    expect(ledger.entries()).toEqual([])
+  })
+
+  it('says nothing and saves nothing when the choice changes and no call is past the bound', () => {
+    const storage = memory([entry({ at: NOW - DAY })])
+    const ledger = createCallLedger({ now: () => NOW, maxAgeMs: () => ledgerAgeBound('7'), storage })
+    const told = vi.fn()
+    ledger.onChange(told)
+    ledger.retentionChanged()
+    expect(told).not.toHaveBeenCalled()
+    expect(storage.saved).toEqual([])
+  })
+
+  it('keeps the thirty days when no bound is given', () => {
+    const ledger = createCallLedger({ now: () => NOW, storage: memory([entry({ at: NOW - 29 * DAY }), entry({ at: NOW - 31 * DAY })]) })
+    expect(ledger.entries()).toHaveLength(1)
   })
 })
 

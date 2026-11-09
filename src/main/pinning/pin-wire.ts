@@ -3,6 +3,7 @@
 // which is cut to plain text first. Pure over the `fetch` it is given.
 
 import { canonicalCid } from '../../protocols/ipfs/names.js'
+import { HostedRefused } from '../route/hosted-road.js'
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
@@ -13,24 +14,33 @@ export const MAX_LISTED = 1000
 export const CID_BATCH = 16
 /** The longest detail of a failed pin that is shown. */
 export const MAX_DETAIL = 160
+/** The longest name of a pin that is read: it is compared, never shown. */
+export const MAX_NAME = 200
 const DEFAULT_TIMEOUT_MS = 15_000
 const STATUSES = ['queued', 'pinning', 'pinned', 'failed'] as const
 export type PinStatusName = typeof STATUSES[number]
 
-export type FailureKind = 'token' | 'funds' | 'refused' | 'rate' | 'server' | 'network' | 'timeout' | 'shape' | 'redirect'
+export type FailureKind = 'token' | 'funds' | 'refused' | 'rate' | 'server' | 'network' | 'timeout' | 'shape' | 'redirect' | 'local-address'
 export interface WireFailure {
   readonly kind: FailureKind
   readonly words: string
 }
 export type WireResult<T> = { readonly ok: true, readonly value: T } | { readonly ok: false, readonly failure: WireFailure }
 
-/** One pin as the service reports it: its request id, its state, the content id it says it holds (as the canonical CIDv1) and, for a failed one, why. */
+/** One pin as the service reports it: its request id, its state, the content id it says it holds (as the canonical CIDv1), the name it was made under and, for a failed one, why. */
 export interface WirePin {
   readonly requestId: string
   readonly status: PinStatusName
   readonly cid: string
+  readonly name: string | undefined
   readonly detail: string | undefined
 }
+
+/** The name `add` gives the pin of a folder: the only mark that tells a pin the browser made from one the person made at the same service. */
+export const pinNameOf = (cid: string): string => `Orivon ${cid.slice(0, 16)}`
+
+/** Whether the browser made this pin, by the name `add` writes for the content id it holds. A pin made at the service by the person is never the browser's to remove. */
+export const madeByOrivon = (pin: Pick<WirePin, 'cid' | 'name'>): boolean => pin.name?.startsWith(pinNameOf(pin.cid)) === true
 
 export interface PinWire {
   /** Whether the address answers the API, and the token is accepted. */
@@ -60,7 +70,8 @@ export const FAILURE_WORDS: Readonly<Record<FailureKind, string>> = {
   network: 'the service could not be reached',
   timeout: 'the service did not answer in time',
   shape: 'this is not how a pinning service answers',
-  redirect: 'the service answered with a redirect, which is not followed'
+  redirect: 'the service answered with a redirect, which is not followed',
+  'local-address': 'the road to the service leads to this computer or a local network, or could not be told, so it was not used'
 }
 
 const failure = (kind: FailureKind, extra = ''): { readonly ok: false, readonly failure: WireFailure } => ({ ok: false, failure: { kind, words: extra === '' ? FAILURE_WORDS[kind] : `${FAILURE_WORDS[kind]} (${extra})` } })
@@ -115,7 +126,8 @@ function pinOf (value: unknown, token: string): WirePin | undefined {
   if (state === undefined || cid === undefined) return undefined
   const info = value['info']
   const said = isRecord(info) && typeof info['status_details'] === 'string' ? plainText(info['status_details'], token) : ''
-  return { requestId: value['requestid'], status: state, cid, detail: said === '' ? undefined : said }
+  const name = isRecord(pin) && typeof pin['name'] === 'string' ? pin['name'].slice(0, MAX_NAME) : undefined
+  return { requestId: value['requestid'], status: state, cid, name, detail: said === '' ? undefined : said }
 }
 
 /** How a success is read: the value in a box (so `undefined` can be a value), or undefined when the body is not what the API sends. `none` is an answer with no body to read. */
@@ -135,6 +147,7 @@ export function createPinWire (options: PinWireOptions): PinWire {
       response = await options.fetch(`${base}${path}`, { method, headers, redirect: 'error', signal: stop, ...(body !== undefined && { body: JSON.stringify(body) }) })
     } catch (error) {
       if (stop.aborted) return failure('timeout')
+      if (error instanceof HostedRefused && error.reason !== 'unresolved') return failure('local-address')
       return /redirect/iu.test(error instanceof Error ? error.message : '') ? failure('redirect') : failure('network')
     }
     try {
@@ -164,7 +177,7 @@ export function createPinWire (options: PinWireOptions): PinWire {
   return {
     check: async (signal) => await request<undefined>('GET', '/pins?limit=1', undefined, signal, (answer) => listOf(answer) === undefined ? undefined : { value: undefined }),
     find: async (cids, signal) => await request('GET', `/pins?cid=${cids.map(encodeURIComponent).join(',')}&status=${STATUSES.join(',')}&limit=100`, undefined, signal, listOf),
-    add: async (cid, origins, signal) => await request('POST', '/pins', { cid, ...(origins.length > 0 && { origins }), name: `Orivon ${cid.slice(0, 16)}` }, signal, oneOf),
+    add: async (cid, origins, signal) => await request('POST', '/pins', { cid, ...(origins.length > 0 && { origins }), name: pinNameOf(cid) }, signal, oneOf),
     remove: async (requestId, signal) => await request<undefined>('DELETE', `/pins/${encodeURIComponent(requestId)}`, undefined, signal, 'none', [200, 202, 404])
   }
 }

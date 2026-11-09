@@ -3,6 +3,7 @@
 // should be asked, and writes every call in the call record (never its content) and tells the connection's health how it ended.
 import { fail } from '../../../broker/errors.js'
 import type { CallLedger, LedgerOutcome } from '../model-providers/call-ledger.js'
+import { createConversationKeys } from '../model-providers/conversation-key.js'
 import { failureError, failureKindOf } from '../model-providers/failure-kinds.js'
 import type { FailureKind } from '../model-providers/failure-kinds.js'
 import type { ModelHealth } from '../model-providers/model-health.js'
@@ -28,6 +29,8 @@ export interface ClaudeProviderDeps {
 }
 
 export function createClaudeProvider (deps: ClaudeProviderDeps): CodeProvider {
+  const keyOf = createConversationKeys()
+
   async function * respond (request: ModelRequest, context: ProviderContext): AsyncGenerator<ModelItem, ModelFinal> {
     const started = deps.now()
     const controller = new AbortController()
@@ -37,12 +40,18 @@ export function createClaudeProvider (deps: ClaudeProviderDeps): CodeProvider {
     let model = request.model ?? CLAUDE_MODELS[0]?.id ?? 'none'
     let lease: Lease | undefined
     let readToEnd = false
+    let waited = false
     const items: ModelItem[] = []
     const stop = (): void => { controller.abort() }
     context.signal.addEventListener('abort', stop, { once: true })
     if (context.signal.aborted) stop()
     const timer = setTimeout(() => { timedOut = true; stop() }, Math.max(0, context.deadlineAt - started))
     try {
+      // A plan that is spent is left alone until the time the Models page names: no program is looked for or started and nothing is sent, and the router goes on before the first item.
+      if (deps.health.paused(CLAUDE_CODE_ID)) {
+        waited = true
+        throw failureError('usage-limit')
+      }
       const refused = requestProblem(request) ?? (request.instructions !== undefined && request.instructions.length > MAX_INSTRUCTIONS_CHARS ? 'the instructions are longer than this provider takes' : undefined)
       if (refused !== undefined) {
         outcome = 'invalid'
@@ -57,7 +66,7 @@ export function createClaudeProvider (deps: ClaudeProviderDeps): CodeProvider {
         throw fail('invalid', unfit)
       }
       const caller = deps.partiesOf(context)?.caller ?? 'unknown'
-      lease = await deps.manager.lease(request, entry.id, request.conversationId === undefined ? undefined : `${caller}\0${request.conversationId}`)
+      lease = await deps.manager.lease(request, entry.id, request.conversationId === undefined ? undefined : keyOf(caller, request.conversationId))
       const reading = readSegment(lease.session, controller.signal, request.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS)
       for (;;) {
         const step = await reading.next()
@@ -81,8 +90,8 @@ export function createClaudeProvider (deps: ClaudeProviderDeps): CodeProvider {
       const known = failureKindOf(error)
       const kind = known ?? claudeFailureKind({ timedOut, said: error instanceof Error ? error.message : '' })
       outcome = kind
-      // A model the provider does not list says nothing about the connection.
-      if (kind !== 'model-unavailable') deps.health.failed(CLAUDE_CODE_ID, kind)
+      // A model the provider does not list says nothing about the connection, and a call that was held neither moves the time the next one is let through nor counts as a failure of the plan.
+      if (kind !== 'model-unavailable' && !waited) deps.health.failed(CLAUDE_CODE_ID, kind)
       deps.onFailure?.(kind)
       throw known === undefined ? failureError(kind) : error
     } finally {

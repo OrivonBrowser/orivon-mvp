@@ -12,6 +12,7 @@ import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { ASK_CODE, MODEL_CODE, MODEL_SITE, scriptedModelBundle } from '../apps/integrations/scripted-model/site.mjs'
 import { openSite } from './code-support.js'
+import { mappedNames, nameFixtures } from './hosted-road-support.js'
 import { callCode } from './use-support.js'
 import type { CodeOutcome } from './use-support.js'
 import { seam } from './install-seam-support.js'
@@ -29,7 +30,7 @@ export interface ModelState {
   readonly started: string[]
   readonly cancelled: string[]
   readonly left: string[]
-  readonly requests: ReadonlyArray<{ readonly model: string, readonly messages: number, readonly last: string, readonly tools: string[], readonly images: number, readonly instructions: number, readonly conversationId: string | null }>
+  readonly requests: ReadonlyArray<{ readonly model: string, readonly messages: number, readonly last: string, readonly lastFull: string, readonly tools: string[], readonly images: number, readonly instructions: number, readonly conversationId: string | null }>
 }
 
 /** What the asker saw of one answer: the items it read in order, the final value, and the code of the error that ended the stream. */
@@ -65,6 +66,8 @@ export interface LaunchOptions {
   readonly rig?: Rig
   /** The colour scheme the shell runs in; a launch with none follows the system. */
   readonly scheme?: 'light' | 'dark'
+  /** The names the run treats as public servers whose connection to this computer is let through (a hosted service the resolver rules send to a fixture); the names `args` map to this computer when absent. */
+  readonly names?: readonly string[]
 }
 
 /** Launches the shell, installs the site's standard and pages, orders scripted model `a` before `b`, and starts the hosts. */
@@ -79,6 +82,8 @@ export async function launchModels (options: LaunchOptions = {}): Promise<ModelR
       ...(options.reuse === undefined ? {} : { reuse: options.reuse }),
       ...(options.scheme === undefined ? {} : { scheme: options.scheme })
     })
+    const hosted = options.names ?? mappedNames(options.args ?? [])
+    if (hosted.length > 0) await nameFixtures(app, hosted)
     if (options.reuse !== undefined) {
       for (const id of ['a', 'b', 'asker'] as const) {
         const started = await seam<{ ok: boolean, reason?: string }>(app, 'start', principalOf(id))

@@ -10,10 +10,11 @@ import { wrapUntrusted } from './untrusted.js'
 const MAX_INPUT_MESSAGES = 1024
 const MAX_INSTRUCTION_CHARS = 65_536
 const MAX_ARGUMENT_CHARS = 65_000
-const MAX_TOOLS = 128
-const MAX_TOOL_NAME_CHARS = 64
-const MAX_TOOL_DESCRIPTION_CHARS = 2048
-const MAX_TOOL_PARAMETER_CHARS = 16_384
+export const MAX_TOOLS = 128
+export const MAX_TOOL_NAME_CHARS = 64
+export const MAX_TOOL_DESCRIPTION_CHARS = 2048
+/** A schema longer than this is replaced by an empty object, so a tool built from a module whose schema is longer is left out instead. */
+export const MAX_TOOL_PARAMETER_CHARS = 16_384
 
 const NO_IMAGES = '[an image was returned and is not shown]'
 

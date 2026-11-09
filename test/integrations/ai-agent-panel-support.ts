@@ -112,9 +112,24 @@ export async function slowCallsWithdrawn (app: ElectronApplication): Promise<boo
 
 export type { Routed }
 
+/** One line of what the report states of the model calls the agent made: a kind of connection, a model, and how the calls ended. */
+export interface ReportedModelCall {
+  readonly provider: string
+  readonly model: string
+  readonly calls: number
+  readonly outcomes: Readonly<Record<string, number>>
+  readonly inputTokens: number
+  readonly outputTokens: number
+}
+
 export interface AgentReport {
   readonly switchOn: boolean
   readonly inUse: string | null
+  /** `built-in` or `installed`, when an agent is in use. */
+  readonly type?: string
+  readonly modelCalls?: readonly ReportedModelCall[]
+  /** The questions the browser asked the person about the agent's plans and single calls, by how each ended and the section of the call. */
+  readonly asks?: Readonly<Record<'plan' | 'confirm', Readonly<Record<'accepted' | 'declined' | 'closed', Readonly<Record<string, number>>>>>>
   readonly panelOpen: boolean
   readonly lastEnd: { readonly by: string, readonly calls: number, readonly secondsAgo: number } | null
   /** What the report says of the agent that comes with the browser. */
@@ -132,6 +147,13 @@ export interface AgentReport {
       readonly checkpoints: number
       readonly restores: number
       readonly calls: Readonly<Record<string, { readonly ok: number, readonly error: number }>>
+    } | null
+    /** The sites it built, by how each build ended and by template, as counts. */
+    readonly builds?: { readonly endings: Readonly<Record<string, number>>, readonly templates: Readonly<Record<string, number>> } | null
+    /** How its calls of codes ended, by code, and how its plans ended, as counts. */
+    readonly codes: {
+      readonly calls: Readonly<Record<string, { readonly ok: number, readonly invalid: number, readonly denied: number, readonly failed: number }>>
+      readonly plans: { readonly allowed: number, readonly declined: number, readonly failed: number }
     } | null
     /** How its saves as a folder ended since the browser started. */
     readonly exports: { readonly saved: number, readonly cancelled: number, readonly refused: number, readonly failed: number }

@@ -7,7 +7,8 @@ import { hasPsbtMagic } from '../btc/psbt-inspect.js'
 import { readEthPayload } from '../eth/eth-decoder.js'
 import type { EthReading } from '../eth/eth-facts.js'
 import { knownToken, PERMIT2 } from '../eth/eth-known.js'
-import { parseSignIn } from '../eth/eth-siwe.js'
+import { parseSignIn, signInUriIsOnDomain } from '../eth/eth-siwe.js'
+import type { SignIn } from '../eth/eth-siwe.js'
 import { nostrTonePayload } from '../nostr/nostr-decoder.js'
 import { BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND } from '../sign-payloads/btc.js'
 import { ethBody, isEthPayloadType } from '../sign-payloads/eth.js'
@@ -40,6 +41,9 @@ export interface Screening {
   /** The address that gains power over the person's assets through the request (a spender, an operator). */
   readonly power?: OperationSubject
 }
+
+const DIFFERENT_SITE = 'It is written for a different site than the one asking'
+const ADDRESS_ELSEWHERE = 'The address it is for is not on the site asking'
 
 const UNREADABLE: Screening = { risk: 'severe', warnings: ['The browser cannot read this request'] }
 
@@ -77,17 +81,26 @@ function authorityOf (origin: string | undefined): { readonly scheme: string, re
   }
 }
 
-/** Whether the sign-in message in `body` is written for the site that asks: the same `host[:port]`, and no other scheme than the origin's. */
-function signInIsForOrigin (body: Uint8Array, origin: string | undefined): boolean {
-  const authority = authorityOf(origin)
-  let text: string
+/** The sign-in message in `body`, or null when the bytes are not one. */
+function signInOf (body: Uint8Array): SignIn | null {
   try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(body)
+    return parseSignIn(new TextDecoder('utf-8', { fatal: true }).decode(body))
   } catch {
-    return false
+    return null
   }
-  const signIn = parseSignIn(text)
-  if (authority === null || signIn === null) return false
+}
+
+/** Where the address a signature is for stands against the asking site: on it, on its host in another scheme (an http address for an https site), or elsewhere. */
+function addressOf (signIn: SignIn, origin: string | undefined): 'on-site' | 'other-scheme' | 'elsewhere' {
+  if (!signInUriIsOnDomain(signIn)) return 'elsewhere'
+  const authority = authorityOf(origin)
+  return authority !== null && new URL(signIn.uri).protocol === `${authority.scheme}:` ? 'on-site' : 'other-scheme'
+}
+
+/** Whether `signIn` is written for the site that asks: the same `host[:port]`, and no other scheme than the origin's. */
+function signInIsForOrigin (signIn: SignIn, origin: string | undefined): boolean {
+  const authority = authorityOf(origin)
+  if (authority === null) return false
   if (signIn.scheme !== null && signIn.scheme.toLowerCase() !== authority.scheme) return false
   return signIn.domain.toLowerCase() === authority.host
 }
@@ -106,9 +119,15 @@ function screenEth (input: ScreeningInput): Screening {
   const power = POWER_KINDS.has(reading.kind) || reading.kind === 'contract-call' ? subjectOf(reading, reading.spender) : undefined
   const named = { ...(contract === undefined ? {} : { contract }), ...(power === undefined ? {} : { power }) }
   if (reading.kind === 'sign-in') {
-    return signInIsForOrigin(body ?? new Uint8Array(), input.origin)
-      ? { risk: 'medium', warnings: [], ...named }
-      : { risk: 'high', warnings: ['The sign-in is written for a different site than the one asking'], ...named }
+    const signIn = signInOf(body ?? new Uint8Array())
+    const forSite = signIn !== null && signInIsForOrigin(signIn, input.origin)
+    // The reading warns, from the message alone, of an address on no site the message names; the asker's own scheme is the one thing only this layer knows.
+    const address = signIn === null ? 'elsewhere' : addressOf(signIn, input.origin)
+    const warnings = !forSite ? [DIFFERENT_SITE] : address === 'other-scheme' ? [ADDRESS_ELSEWHERE] : []
+    // The reading is the one that cannot name it in full, so it is rated at the top; an address off the asking site is rated as a message written for another site is.
+    if (reading.severe === true) return { risk: 'severe', warnings, ...named }
+    // A statement too long to read at a glance is rated High as well: the length is a way to push the clause that matters out of sight.
+    return { risk: forSite && address === 'on-site' && reading.longStatement !== true ? 'medium' : 'high', warnings, ...named }
   }
   if (reading.unlimited === true || reading.severe === true) return { risk: 'severe', warnings: [], ...named }
   return { risk: ETH_RISK[reading.kind], warnings: [], ...named }
