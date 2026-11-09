@@ -200,12 +200,12 @@ describe('buildDiagnostics', () => {
   })
 
   it('states the program behind a connection that runs one by its kind of place, its version, its login and counts, and copies nothing else of it', () => {
-    const program = { pathKind: 'home-install', version: '2.1.296', login: 'ok', plan: 'max', sessions: 1, bridgeRefused: { origin: 2 } }
+    const program = { pathKind: 'home-install', version: '2.1.296', login: 'ok', plan: 'max', sessions: 1, bridgeRefused: { origin: 2 }, sessionsRefused: { 'not-yours': 1, 'slash-commands-listed': 2 } }
     const reading = { kind: 'claude-code', billing: 'subscription', local: true, models: 3, state: 'connected', reason: '', calls: 2, outcomes: { end: 2 }, inputTokens: 90, outputTokens: 30, program }
     const wider = { ...reading, program: { ...program, path: '/home/person/.local/bin/claude', email: 'person@example.test', token: 'abc123' } }
     const stated = buildDiagnostics({ ...FACTS, models: [wider] }).models
     expect(stated).toEqual([reading])
-    expect(Object.keys(stated[0]?.program ?? {})).toEqual(['pathKind', 'version', 'login', 'plan', 'sessions', 'bridgeRefused'])
+    expect(Object.keys(stated[0]?.program ?? {})).toEqual(['pathKind', 'version', 'login', 'plan', 'sessions', 'bridgeRefused', 'sessionsRefused'])
     expect(JSON.stringify(stated)).not.toMatch(/person|example\.test|abc123/)
   })
 

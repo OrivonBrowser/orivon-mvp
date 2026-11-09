@@ -1,10 +1,12 @@
-// The command line a session starts with. Nothing here is read from the caller but the model, the instructions and the names of the tools: every
-// other flag is fixed, and the tests fail when one is missing or one more appears.
+// The command line a session starts with. The model and the names of the tools are the only values it takes from a request, and the instructions
+// are in a file it only names, since a command line is readable by every user of the computer: every other flag is fixed, and the tests fail
+// when one is missing or one more appears.
 import { BRIDGE_SERVER_NAME, BRIDGE_TOOL_PREFIX, DEFAULT_INSTRUCTIONS } from './limits.js'
 
 export interface SessionLaunch {
   readonly model: string
-  readonly instructions: string | undefined
+  /** The file that holds the instructions (`instructionsText`): the program reads them from it, and a command line is readable by every user of the computer. */
+  readonly instructionsPath: string
   /** The file that names the bridge and holds its bearer token. */
   readonly bridgeConfigPath: string
   readonly toolNames: readonly string[]
@@ -19,17 +21,23 @@ export function launchArguments (launch: SessionLaunch): string[] {
     '--verbose',
     '--include-partial-messages',
     '--model', launch.model,
-    '--system-prompt', launch.instructions === undefined || launch.instructions === '' ? DEFAULT_INSTRUCTIONS : launch.instructions,
+    '--system-prompt-file', launch.instructionsPath,
     '--tools', '',
     '--setting-sources', '',
     '--strict-mcp-config',
     '--mcp-config', launch.bridgeConfigPath,
     '--restricted',
     '--permission-mode', 'dontAsk',
-    '--no-session-persistence'
+    '--no-session-persistence',
+    '--disable-slash-commands'
   ]
   if (launch.toolNames.length > 0) args.push('--allowedTools', launch.toolNames.map((name) => `${BRIDGE_TOOL_PREFIX}${name}`).join(','))
   return args
+}
+
+/** What the instructions file holds: the caller's instructions in place of the program's own, or a fixed line when there are none. */
+export function instructionsText (instructions: string | undefined): string {
+  return instructions === undefined || instructions === '' ? DEFAULT_INSTRUCTIONS : instructions
 }
 
 /** The configuration file: the bridge, reached over HTTP with its bearer token, as the only server the program may use. */
