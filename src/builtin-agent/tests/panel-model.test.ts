@@ -134,6 +134,18 @@ describe('what the built-in agent panel shows of a task', () => {
     })
   })
 
+  it('names a call of a code by its code and function, and a tool of its own by its name', () => {
+    const task = taskOf('done', [call('IPFS_0_2__get', 'ok'), call('NAMES_0_2__setRecord', 'error', 'refused: the person did not allow it'), call('plan', 'ok', 'the person allowed it'), call('made_up__thing', 'ok')])
+    const card = shownItems(run([host({ type: 'conversation', conversation: withTask(task), streaming: '' })])).find((item) => item.kind === 'task')
+    const calls = card?.kind === 'task' ? card.task.steps.flatMap((step) => step.kind === 'model' ? step.calls : []) : []
+    expect(calls).toEqual([
+      { name: 'IPFS_0_2 get', outcome: 'ok', summary: '' },
+      { name: 'NAMES_0_2 setRecord', outcome: 'error', summary: 'refused: the person did not allow it' },
+      { name: 'plan', outcome: 'ok', summary: 'the person allowed it' },
+      { name: 'made_up__thing', outcome: 'ok', summary: '' }
+    ])
+  })
+
   it('numbers only the model steps and labels the words the person added as theirs', () => {
     const task = taskOf('running', [call('a'), { kind: 'steer', text: 'use the second page' }, call('b')])
     const card = shownItems(run([host({ type: 'conversation', conversation: withTask(task), streaming: '' })])).find((item) => item.kind === 'task')

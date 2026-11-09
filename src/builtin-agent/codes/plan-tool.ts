@@ -54,7 +54,7 @@ export function createPlanTool (deps: PlanToolDeps): AgentTool<any> {
             type: 'object',
             properties: {
               code: { type: 'string', enum: [...deps.codes], description: 'The code of the call.' },
-              function: { type: 'string', description: 'The function of that code, as the tool for it names it.' },
+              function: { type: 'string', description: 'The function of that code: the part of its tool\'s name after the two underscores, such as add.' },
               why: { type: 'string', maxLength: AGENT_PLAN_LIMITS.whyChars, description: `Why you need this call, in plain words, at most ${String(AGENT_PLAN_LIMITS.whyChars)} characters. The person reads it as your words.` }
             },
             required: ['code', 'function', 'why'],
