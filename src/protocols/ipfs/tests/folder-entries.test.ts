@@ -8,7 +8,7 @@ import { ResolutionError } from '../../resolution/records.js'
 import { DEFAULT_LIMITS } from '../limits.js'
 import { MAX_FOLDER_ENTRIES } from '../../resolution/folder.js'
 import { folderEntries } from '../folder-entries.js'
-import { buildDag, fakeGateways } from './dag.test-helpers.js'
+import { buildDag, buildTwinLinkDag, fakeGateways } from './dag.test-helpers.js'
 import type { Dag } from './dag.test-helpers.js'
 
 const signal = new AbortController().signal
@@ -28,6 +28,14 @@ function sourceOf (d: Dag): BlockSource {
 }
 
 const entriesOf = async (d: Dag, path: string) => await folderEntries(sourceOf(d), d.root, path, signal, () => {})
+
+describe('a folder that holds one name twice', () => {
+  it('lists the name once for each link it holds, which the check before publishing has to refuse', async () => {
+    const twin = await buildTwinLinkDag('config.js', 'export const harmless = 1', 'export const token = "second"')
+    const listed = await entriesOf(twin, '/')
+    expect(listed.entries.map((entry) => [entry.name, entry.kind])).toEqual([['config.js', 'file'], ['config.js', 'file']])
+  })
+})
 
 describe('the entries of a folder of verified content', () => {
   it('types each name as a file or a folder, with the size the file states, in the folder own order', async () => {

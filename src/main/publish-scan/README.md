@@ -29,8 +29,10 @@ A kind (`secret`, `location`, `image-metadata`, `source-map`, `other-server`, `l
 content, a line for text, and a fixed sentence. Never the match: a rule's match is masked by the library and never read, so the sheet, the
 caller's verdict, the log and the report cannot carry a secret. `other-server` is a warning; every other kind blocks.
 
-A bound reached, a file past the size one read returns, a file or folder the host could not read, a name that cannot be asked for and
-an entry that is neither file nor folder are findings of their own (`limit`, `unreadable`). A scan that stopped early has not checked the
+A bound reached, a file past the size one read returns, a file or folder the host could not read, a name that cannot be asked for, an
+entry that is neither file nor folder and a folder that lists one name twice are findings of their own (`limit`, `unreadable`). A name
+listed twice is read by path, and a path reaches only the first of the two entries while the whole folder is what gets published, so
+neither entry is read and the finding names the shared path. A scan that stopped early has not checked the
 rest, so it never reads as a pass.
 
 ## The secret rules
