@@ -111,10 +111,36 @@ describe('a row listed under a key it serves that is switched off', () => {
     expect(on.listed.get(groupKeyOf(group(READONLY)))).toHaveLength(2)
   })
 
-  it('does not stay when it stopped serving without being switched off, or when the registry no longer holds it', () => {
+  it('does not stay when it is on though main no longer lists it, or when the registry no longer holds it', () => {
     const first = keepServed(sent([helios(), second()], ['builtin:helios', 'second']), new Map())
     expect(listedIn(keepServed(sent([helios(), second()], ['second']), first.listed).snapshot)).toEqual(['second'])
     expect(listedIn(keepServed(sent([second()], ['second']), first.listed).snapshot)).toEqual(['second'])
+  })
+
+  it('keeps the place it was listed in among rows of an equal order stored under different keys', () => {
+    // The order counts within a key, so a row of each key sits at 0 and main lists the two in the order the registry holds them.
+    const tied = (a: IntegrationRow['state'], b: IntegrationRow['state']): Snapshot => ({
+      rows: [row('a', 'K0', 0, { state: a }), row('b', 'K1', 0, { state: b })],
+      groups: [group('K0'), group('K1'), group(READONLY, { servedBy: [...(a === 'on' ? [{ id: 'a', key: 'K0' }] : []), ...(b === 'on' ? [{ id: 'b', key: 'K1' }] : [])] })],
+      gaps: []
+    })
+    const listed = (snapshot: Snapshot): string[] => servedRowsOf(snapshot, snapshot.groups[2] as IntegrationGroup).map((each) => each.id)
+    const first = keepServed(tied('on', 'on'), new Map())
+    expect(listed(first.snapshot)).toEqual(['a', 'b'])
+    const aOff = keepServed(tied('off', 'on'), first.listed)
+    expect(listed(aOff.snapshot)).toEqual(['a', 'b'])
+    const bOff = keepServed(tied('on', 'off'), first.listed)
+    expect(listed(bOff.snapshot)).toEqual(['a', 'b'])
+    // Both off, and one back on: neither moves, whichever was switched first.
+    const both = keepServed(tied('off', 'off'), aOff.listed)
+    expect(listed(both.snapshot)).toEqual(['a', 'b'])
+    expect(listed(keepServed(tied('off', 'on'), both.listed).snapshot)).toEqual(['a', 'b'])
+    expect(listed(keepServed(tied('on', 'off'), both.listed).snapshot)).toEqual(['a', 'b'])
+    // A row listed in the other order keeps it.
+    const reversed = keepServed({ ...tied('on', 'on'), groups: [group('K0'), group('K1'), group(READONLY, { servedBy: [{ id: 'b', key: 'K1' }, { id: 'a', key: 'K0' }] })] }, new Map())
+    expect(listed(reversed.snapshot)).toEqual(['b', 'a'])
+    expect(listed(keepServed(tied('off', 'on'), reversed.listed).snapshot)).toEqual(['b', 'a'])
+    expect(listed(keepServed(tied('on', 'off'), reversed.listed).snapshot)).toEqual(['b', 'a'])
   })
 
   it('does not list in a group a row it never listed, though that row is off', () => {

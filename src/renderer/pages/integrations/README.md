@@ -90,8 +90,8 @@ only the rows that are on, so a copy switched off would leave its group under th
 control that is gone. `PageState` keeps what each group has listed (`keepServed` in `model.ts`) and puts a listed copy that is off back
 in the group's `servedBy`, in the place its order gives, drawn as any off row; the router is not told, so it serves nothing meanwhile. A
 change main announces, a command's answer and a switch turned back on keep the list; a place drawn from scratch (`main.ts` `draw`, when the
-place differs from the last one) and a new visit to Settings start with only what serves. A row that stopped serving without being switched
-off, or that the registry no longer holds, does not stay. The row under its own key is listed whatever its state, so it needs nothing.
+place differs from the last one) and a new visit to Settings start with only what serves. A row the registry no longer holds, or one that is not
+off, does not stay. The row under its own key is listed whatever its state, so it needs nothing.
 
 **The order is the person's, kept by main.** A drop or an Alt+Up / Alt+Down names the place the row should land among the
 rows of its key (`dropIndex` counts it once the row is lifted out) and main renumbers the group; the page waits for the

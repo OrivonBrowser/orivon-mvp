@@ -75,23 +75,42 @@ export const groupKeyOf = (group: Pick<IntegrationGroup, 'type' | 'key'>): strin
 /**
  * `snapshot` with each group still listing a row it listed in `listed` that is switched off now: main lists only the rows that
  * serve, so a served copy switched off would leave its group under the person's hand. It stays, in its place among the others, drawn
- * as an off row, until the page is drawn from scratch with no `listed`. A row the registry no longer holds, or that is off no
- * longer yet serves nothing here, is dropped. Gives back the lists to pass the next time.
+ * as an off row, until the page is drawn from scratch with no `listed`. A row the registry no longer holds, or that is not off, is
+ * dropped. Gives back the lists to pass the next time.
  */
 export function keepServed (snapshot: Snapshot, listed: ServedLists): { readonly snapshot: Snapshot, readonly listed: ServedLists } {
   const held = new Map(snapshot.rows.map((row) => [rowKey(row), row]))
-  const placeOf = (served: ServingRow): number => held.get(rowKey(served))?.order ?? Number.MAX_SAFE_INTEGER
+  const orderOf = (served: ServingRow): number => held.get(rowKey(served))?.order ?? Number.MAX_SAFE_INTEGER
   const next = new Map<string, readonly ServingRow[]>()
   const groups = snapshot.groups.map((group) => {
     const key = groupKeyOf(group)
+    const before = listed.get(key) ?? []
     const serving = new Set(group.servedBy.map(rowKey))
-    const stays = (listed.get(key) ?? []).filter((served) => !serving.has(rowKey(served)) && held.get(rowKey(served))?.state === 'off')
-    // A stable sort by the person's order: the rows that serve keep main's order among themselves, and an off row sits where its order puts it.
-    const servedBy = stays.length === 0 ? group.servedBy : [...group.servedBy, ...stays].sort((a, b) => placeOf(a) - placeOf(b))
+    const stays = before.filter((served) => !serving.has(rowKey(served)) && held.get(rowKey(served))?.state === 'off')
+    const servedBy = stays.length === 0 ? group.servedBy : mergeStays(group.servedBy, stays, orderOf, before.map(rowKey))
     next.set(key, servedBy)
     return servedBy === group.servedBy ? group : { ...group, servedBy }
   })
   return { snapshot: { ...snapshot, groups }, listed: next }
+}
+
+/**
+ * `stays` placed among `serving` by the person's order. The rows that serve keep main's order among themselves; an off row sits
+ * where its order puts it, and ahead of a row of an equal order that it was listed before (`before`, the keys as last listed): the
+ * order counts within a key, so the rows of two keys often tie.
+ */
+function mergeStays (serving: readonly ServingRow[], stays: readonly ServingRow[], orderOf: (served: ServingRow) => number, before: readonly string[]): ServingRow[] {
+  const wasAt = (served: ServingRow): number => {
+    const at = before.indexOf(rowKey(served))
+    return at === -1 ? Number.MAX_SAFE_INTEGER : at
+  }
+  const goesBefore = (stay: ServingRow, served: ServingRow): boolean => (orderOf(stay) - orderOf(served) || wasAt(stay) - wasAt(served)) < 0
+  const merged = [...serving]
+  for (const stay of [...stays].sort((a, b) => orderOf(a) - orderOf(b) || wasAt(a) - wasAt(b))) {
+    const at = merged.findIndex((served) => goesBefore(stay, served))
+    merged.splice(at === -1 ? merged.length : at, 0, stay)
+  }
+  return merged
 }
 
 /** The rows of one group, in the person's order. */
