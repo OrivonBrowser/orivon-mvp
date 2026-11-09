@@ -12,6 +12,8 @@ export interface DevClaudeCodeHook {
   connect: () => Promise<ConnectResult>
   disconnect: () => Promise<void>
   check: () => Promise<CheckSummary>
+  /** The person asking a spent plan again before the time the page names. */
+  resume: () => void
   view: () => ClaudeCodeView
   status: () => ClaudeCodeStatus | undefined
   /** Ends every session without disconnecting: the browser closing. */
@@ -47,6 +49,7 @@ export function exposeClaudeCodeForTests (service: ClaudeCodeService): void {
     connect: async () => await service.connect(),
     disconnect: async () => { await service.disconnect() },
     check: async () => await service.check(),
+    resume: () => { service.resume() },
     view: () => service.view(),
     status: () => service.status(),
     endAll: async () => { await service.endAll() }
