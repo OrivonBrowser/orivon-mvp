@@ -6,6 +6,7 @@ import { TASK_BEGIN } from '../agent-task-text.js'
 import { buildDiagnostics } from '../diagnostics-facts.js'
 import { wireBody } from '../report-payload.js'
 import { reportDomain } from '../report-domain.js'
+import { forgetSecrets, noteSecret } from '../secret-scrub.js'
 import type { ReportDeps, TestKind } from '../report-domain.js'
 import type { SentReport } from '../sent-reports.js'
 import { CRASH, FACTS, OTHER_PROBLEM, PROBLEM } from './report-fixtures.js'
@@ -450,6 +451,24 @@ describe('the built-in AI agent\'s last task', () => {
     await h.handle({ type: 'send', choices: TICKED })
     expect(JSON.parse(h.posts[0]?.body ?? '')).toEqual(JSON.parse(preview['text'] as string))
     expect(h.taskReads).toBe(1)
+  })
+
+  it('has a noted key and the home directory out of the words before they are cut, so neither is left as its first part at the cut', async () => {
+    const KEY = 'https://eth.example.test/v2/' + 'k'.repeat(300)
+    noteSecret(KEY)
+    try {
+      const h = setup(withAgent(kept))
+      h.task = { ...TASK, message: `${'é'.repeat(500)} ${KEY} ${'é'.repeat(1000)}`, answer: `${'é'.repeat(790)}/home/ann/docs ${'é'.repeat(500)}` }
+      await h.handle({ type: 'state' })
+      const shown = (await h.handle({ type: 'preview', choices: TICKED }))['agentTask'] as string
+      expect(shown).not.toMatch(/kkkkkkkk|eth\.example|\/ho/)
+      expect(shown).toContain('é~/docs')
+      expect(Buffer.byteLength(shown)).toBeLessThanOrEqual(4096)
+      await h.handle({ type: 'send', choices: TICKED })
+      expect(h.posts[0]?.body).not.toMatch(/kkkkkkkk|eth\.example|\/ho/)
+    } finally {
+      forgetSecrets()
+    }
   })
 
   it('reads the task again for a page that asks for its state again', async () => {

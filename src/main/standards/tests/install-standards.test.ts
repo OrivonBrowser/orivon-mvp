@@ -303,6 +303,16 @@ describe('installing the standards', () => {
     expect(await standards.useRouter.call(call('CRYPTO_ACCESS_0_1', 'supported'), never)).toEqual([])
   })
 
+  it('looks a .eth name up for the AI agent of the registry with no offchain gateway followed, and for any other caller as before', async () => {
+    const { standards, verifier, integrations } = setup(undefined, undefined, true)
+    const agent = integrations.entries().find((row) => row.type === 'ai-agent')?.principal
+    expect(agent).toMatch(/^integration:/)
+    await standards.useRouter.call(call('NAMES_0_1', 'resolve', ['bisq.eth'], agent as string), never)
+    expect(verifier.verifierNameRecords).toHaveBeenLastCalledWith(expect.any(String), 'bisq.eth', expect.any(Number), expect.any(AbortSignal), undefined, false)
+    await standards.useRouter.call(call('NAMES_0_1', 'resolve', ['bisq.eth']), never)
+    expect(verifier.verifierNameRecords).toHaveBeenLastCalledWith(SITE, 'bisq.eth', expect.any(Number), expect.any(AbortSignal), undefined)
+  })
+
   it('tells a page that keeping files is unavailable where the node lacks it', async () => {
     const { standards } = setup()
     const code = async (promise: Promise<unknown>): Promise<string> => await promise.then(() => 'resolved', (error: { code?: string }) => error.code ?? 'other')

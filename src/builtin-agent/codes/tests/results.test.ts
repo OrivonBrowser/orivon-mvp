@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_PLAN_NAME_CHARS, cardOf, planOf, refusalOf, resultText } from '../results.js'
+import { MAX_PLAN_NAME_CHARS, REFUSED_CARD, cardOf, declinedOf, planOf, refusalOf, resultText } from '../results.js'
 
 describe('the text a result of a code is handed to the model as', () => {
   it('is the record written out, with bytes shown as text when they are text', () => {
@@ -43,6 +43,11 @@ describe('what a refusal tells the model', () => {
     expect(refusalOf({ code: 'denied', message: 'the plan has expired', platformCode: 'budget' }).words).toBe(words('denied'))
   })
 
+  it('marks a denial, and no other ending, as the person having said no', () => {
+    expect(refusalOf({ code: 'denied' })).toMatchObject({ declined: true, card: REFUSED_CARD })
+    for (const code of ['revoked', 'closed', 'invalid', 'unavailable', 'timeout', 'limit', 'unreachable', 'whatever']) expect(refusalOf({ code }), code).not.toHaveProperty('declined')
+  })
+
   it('names the code a call ended with, in words, for every other ending', () => {
     for (const code of ['revoked', 'closed', 'invalid', 'unavailable', 'timeout', 'limit', 'unreachable']) {
       expect(words(code).length).toBeGreaterThan(10)
@@ -71,6 +76,13 @@ describe('the words a call has on the task card', () => {
     expect(cardOf({ other: 'x' })).toBeNull()
     expect(cardOf(undefined)).toBeNull()
     expect(cardOf('answered')).toBeNull()
+  })
+})
+
+describe('the mark of a call the person said no to', () => {
+  it('is carried by the result as its details, and read only as true', () => {
+    expect(declinedOf({ card: 'x', declined: true })).toBe(true)
+    for (const odd of [undefined, null, 'declined', true, {}, { card: 'x' }, { declined: false }, { declined: 'true' }, { declined: 1 }, { declined: [true] }]) expect(declinedOf(odd), JSON.stringify(odd)).toBe(false)
   })
 })
 

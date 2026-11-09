@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { AGENT_PLAN_LIMITS } from '../../../contracts/index.js'
 import type { AgentPlanStep } from '../../../contracts/index.js'
 import type { PlanOutcome } from '../counts.js'
-import { cardOf, planOf } from '../results.js'
+import { cardOf, declinedOf, planOf } from '../results.js'
 import { PLAN_TOOL, createPlanTool } from '../plan-tool.js'
 import { refusedWith } from './fixture.js'
 
@@ -13,7 +13,7 @@ function begin (plan: (steps: readonly AgentPlanStep[]) => Promise<void>) {
   const tool = createPlanTool({ plan: async (steps) => { given.push([...steps]); await plan(steps) }, codes: ['IPFS_0_2', 'NAMES_0_2'], counted: (outcome) => { counted.push(outcome) } })
   const call = async (args: unknown) => {
     const outcome = await runToolCall({ type: 'toolCall', id: 'p1', name: PLAN_TOOL, arguments: args as never }, { assistantMessage: {} as never, context: { messages: [], tools: [tool] }, tools: [tool] } as never)
-    return { text: outcome.result.content.map((part) => part.type === 'text' ? part.text : '').join(''), isError: outcome.isError, card: cardOf(outcome.result.details), plan: planOf(outcome.result.details), details: JSON.stringify(outcome.result.details) }
+    return { text: outcome.result.content.map((part) => part.type === 'text' ? part.text : '').join(''), isError: outcome.isError, card: cardOf(outcome.result.details), declined: declinedOf(outcome.result.details), plan: planOf(outcome.result.details), details: JSON.stringify(outcome.result.details) }
   }
   return { tool, call, given, counted }
 }
@@ -52,7 +52,13 @@ describe('the plan tool', () => {
     expect(result.text).toContain('The person did not allow this plan')
     expect(result.text).toContain('Do not make the calls it lists')
     expect(result.card).toBe('the person did not allow it')
+    expect(result.declined).toBe(true)
     expect(run.counted).toEqual(['declined'])
+  })
+
+  it('marks no plan as the person\'s no but the one they did not allow', async () => {
+    expect((await begin(async () => {}).call({ steps: STEPS })).declined).toBe(false)
+    for (const code of ['invalid', 'limit', 'unavailable']) expect((await begin(async () => { throw refusedWith(code) }).call({ steps: STEPS })).declined, code).toBe(false)
   })
 
   it('says no more for a plan the browser called invalid, or one still waiting, than what to change', async () => {

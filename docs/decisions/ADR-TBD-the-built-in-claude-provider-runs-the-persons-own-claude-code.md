@@ -23,8 +23,8 @@ signed in. The built-in provider of `LLM_0_1` runs that program and never reads,
 - **How it starts.** No shell is used. The environment is allowlisted: no API keys, no authentication overrides
   (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_OAUTH_TOKEN` each replace the plan login), no
   provider-routing variables (`CLAUDE_CODE_USE_BEDROCK` and its kind), and no inherited Claude configuration paths.
-  The flags are `-p` with stream-json in and out, `--system-prompt` (the caller's instructions, in place of the CLI's
-  own), `--tools ''`, `--setting-sources ''`, `--strict-mcp-config` with Orivon's bridge, `--restricted`,
+  The flags are `-p` with stream-json in and out, `--system-prompt-file` (a file of the session's own folder that holds
+  the caller's instructions, in place of the CLI's own), `--disable-slash-commands`, `--tools ''`, `--setting-sources ''`, `--strict-mcp-config` with Orivon's bridge, `--restricted`,
   `--permission-mode dontAsk` and `--no-session-persistence`. The CLI's own tools are off, it reads no
   settings sources, and its MCP configuration is strict and names only Orivon's bridge. Session persistence, hooks and
   memory are off.
@@ -56,8 +56,14 @@ The flags are those measured on the program at version 2.1.296, and the build ad
 `--model` (the alias the caller asked for) and `--allowedTools` naming each tool of the bridge (`mcp__orivon__<name>`), since `--permission-mode dontAsk` would
 otherwise refuse a tool call the person was never in a position to approve. The bridge's address and token are given in a file of the session's private
 folder (mode 0600, removed with the session) that `--mcp-config` names, never in the command line, where another user of this computer could read them.
-The caller's instructions are in the command line (`--system-prompt`), which Windows caps; instructions longer than 24,000 characters are refused with
-words saying so, and whether the program can read them from a file instead is a check owed on a real program.
+The caller's instructions are in a file of that folder (mode 0600, removed with the session) that `--system-prompt-file` names, never in the command line; instructions longer than
+24,000 characters are refused with words saying so, and that the real program answers under a file prompt is a check owed on a real program.
+
+A turn of a caller that begins with a slash is one of the program's own commands, and `/config` rewrites the person's own settings, so no turn reaches the program as one: the flag
+`--disable-slash-commands` is fixed, every turn is written through one function that puts `User: ` before it when its first character past white space is a slash, and a first event
+that lists a slash command or a skill ends the session. The program is started only when it, and every folder above it, belongs to the person or root, the file is not writable by its
+group or anyone, and no folder is writable by anyone unless sticky; a folder writable by its group passes, since Homebrew's are. Windows reports no owner to Node, so nothing of the kind
+is checked there. Refused sessions are counted in the report by a fixed word.
 
 The login check refuses a plan it cannot name: only the personal plans (Pro, Max and Ultra) pass, and a value it does not know is refused, not allowed.
 The models are asked for by alias (`sonnet`, `opus`, `haiku`), are stated as reading no pictures, and the program has no flag that caps

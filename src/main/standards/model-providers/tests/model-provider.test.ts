@@ -75,6 +75,30 @@ describe('respond', () => {
     expect(built.health.stateOf(CONNECTION.id), 'a model it never listed says nothing about the connection').toBe('connected')
   })
 
+  it('records the model a refused call asked for as unlisted, never as the caller wrote it, and a model it lists by its id', async () => {
+    const built = await build()
+    for (const asked of ['no-such-model-0', 'alice@example.com', '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed', 'ft:gpt-4o-mini:acme-corp:support-bot:9ZxYwV1']) {
+      expect((await read(await respond(built, { ...ASK, model: asked }))).error).toMatchObject({ platformCode: 'model-unavailable' })
+    }
+    expect((await read(await respond(built, { input: [], model: 'alice@example.com' }))).error).toMatchObject({ code: 'invalid' })
+    expect((await read(await respond(built, { ...ASK, model: 'large' }))).error).toBeUndefined()
+    expect(built.ledger.entries().map((entry) => [entry.model, entry.outcome])).toEqual([['unlisted', 'model-unavailable'], ['unlisted', 'model-unavailable'], ['unlisted', 'model-unavailable'], ['unlisted', 'model-unavailable'], ['unlisted', 'invalid'], ['large', 'end']])
+    expect(JSON.stringify(built.ledger.entries())).not.toMatch(/alice|0x5aAe|acme|no-such-model/)
+  })
+
+  it('records a model the connection lists by its id even when the request is refused as invalid, and the first one it lists for a request that names none', async () => {
+    const built = await build()
+    await read(await respond(built, { input: [], model: 'large' }))
+    await read(await respond(built, { input: [] }))
+    expect(built.ledger.entries().map((entry) => [entry.model, entry.outcome])).toEqual([['large', 'invalid'], ['small', 'invalid']])
+  })
+
+  it('records the word none for a request that names no model of a connection that lists none', async () => {
+    const built = await build({ connection: { ...CONNECTION, models: [] } })
+    expect((await read(await respond(built))).error).toMatchObject({ platformCode: 'model-unavailable' })
+    expect(built.ledger.entries().map((entry) => entry.model)).toEqual(['none'])
+  })
+
   it('is unavailable, and needs sign-in, while a hosted service has no key', async () => {
     const built = await build({ key: null })
     const answer = await read(await respond(built))

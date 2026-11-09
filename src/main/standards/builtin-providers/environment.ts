@@ -9,6 +9,7 @@ import type { PreviewOpener } from '../../preview/preview-ports.js'
 import type { VerifierRequests } from '../../verifier/verifier-requests.js'
 import type { ProviderContext, ServedParties } from '../standard-router.js'
 import type { NoteLogRead } from './log-reads.js'
+import type { NoteNameLookup } from './name-lookups.js'
 
 /** The host requests the built-in providers make: reads of Ethereum, the records of a name, IPFS and Swarm, the content a record names, and the keeping of files. */
 export type BuiltinVerifier = Pick<VerifierRequests, 'verifierEthRpc' | 'verifierNameRecords' | 'verifierNameForget' | 'verifierIpfsGet' | 'verifierIpfsFolder' | 'verifierIpfsAdd' | 'verifierIpfsImport' | 'verifierIpfsPin' | 'verifierIpfsPins' | 'verifierIpfsPublish' | 'verifierSwarmGet' | 'verifierRecordFetch'>
@@ -26,6 +27,10 @@ export interface BuiltinEnvironment {
   readonly noteServed?: (caller: Principal, code: string, group: string, name: string) => void
   /** Notes how a read of logs over a range of blocks ended, for the report: a count by chain and outcome, nothing a caller asked. */
   readonly noteLogRead?: NoteLogRead
+  /** Whether `principal` is the principal of an AI agent, as the person's registry says. A lookup it makes follows no offchain gateway; without it no caller is one. */
+  readonly isAgent?: (principal: Principal) => boolean
+  /** Notes how a lookup of a name ended, for the report: a count by ending, nothing a caller asked. */
+  readonly noteNameLookup?: NoteNameLookup
   /** Shows a folder the caller keeps in a preview tab (`../../preview/`); without it `previewOpen` is unavailable. */
   readonly previews?: PreviewOpener
 }

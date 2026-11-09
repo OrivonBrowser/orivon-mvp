@@ -2,6 +2,7 @@
 // score badge, the fact lines and the pick-one list. Everything here is drawn from what main sent; none of it can be
 // set by the page being asked about.
 import { h } from '../../pages/shared/dom.js'
+import { groupedNumber, typedWholeNumber, wholeNumberWords } from '../../pages/shared/whole-number.js'
 import { stopIcon } from '../../pages/shared/icons.js'
 import { markChips } from '../../pages/shared/integration-mark-view.js'
 import { withQualifier } from '../../pages/shared/provider-name-view.js'
@@ -128,42 +129,64 @@ export function optionList (options: readonly QuestionOption[], picked: (id: str
 
 export interface AmountControl {
   readonly element: HTMLElement
-  /** The number in the box, kept inside the bounds: text that is no whole number, or lies outside them, is put back to the nearest value the row allows. */
+  /** The number in the box, kept inside the bounds: a number outside them is put back to the nearest value the row allows. Text that is no whole number leaves the last number and `problem` says so. */
   readonly value: () => number
+  /** Why the box cannot be answered with now, in words: it is on and holds text that is no whole number. Undefined when it holds a number, or is switched off. */
+  readonly problem: () => string | undefined
+  /** Puts the keyboard in the box. */
+  readonly focus: () => void
   readonly setEnabled: (on: boolean) => void
 }
 
-/** The digits of what was typed, thousands separators and spaces ignored; null when it is not a whole number. */
-export function typedAmount (text: string): number | null {
-  const digits = text.replace(/[\s,'\u2019]/gu, '')
-  return /^\d{1,15}$/u.test(digits) ? Number(digits) : null
-}
+/** The whole number typed, as `typedWholeNumber` reads it (the reading the Settings row shares); null when it is not one. */
+export const typedAmount = typedWholeNumber
 
-/** A number in the bounds the row allows: the nearest end for one outside them, the starting value for text that is no number. */
-export function boundedAmount (amount: QuestionAmount, text: string): number {
+/** A number in the bounds the row allows: the nearest end for one outside them; null for text that is no whole number, which is refused and never swapped for another. */
+export function boundedAmount (amount: QuestionAmount, text: string): number | null {
   const typed = typedAmount(text)
-  return typed === null ? amount.value : Math.min(amount.max, Math.max(amount.min, typed))
+  return typed === null ? null : Math.min(amount.max, Math.max(amount.min, typed))
 }
 
-const grouped = (value: number): string => value.toLocaleString('en-US')
+/** Why a button waits, when it does: any answer but the way out is held while a box that is on holds text that is no whole number. The way out is never held. */
+export function heldBy (button: number, cancelId: number, problems: ReadonlyArray<string | undefined>): string | undefined {
+  return button === cancelId ? undefined : problems.find((problem) => problem !== undefined)
+}
 
 /**
  * `before [number] after` for a row: a box for a whole number that is read back inside the row's bounds when the person leaves it or
- * presses Enter, and reported then. The page never sees the box; main takes the number from the panel and checks it again.
+ * presses Enter, and reported then. Text that is no whole number stays as typed and is marked, with the bounds in words under it, and the
+ * panel answers nothing but the way out until it is fixed: the box is never put back to the number it had without the person seeing it. The
+ * page never sees the box; main takes the number from the panel and checks it again.
  */
-export function amountControl (amount: QuestionAmount, label: string, committed: (value: number) => void): AmountControl {
+export function amountControl (amount: QuestionAmount, label: string, committed: (value: number) => void, changed: () => void): AmountControl {
   let current = amount.value
-  const input = h('input', { type: 'text', className: 'q-amount-input', value: grouped(amount.value), maxLength: 18 })
+  let on = true
+  const input = h('input', { type: 'text', className: 'q-amount-input', value: groupedNumber(amount.value), maxLength: 18 })
   input.setAttribute('inputmode', 'numeric')
   input.setAttribute('aria-label', label)
   input.setAttribute('autocomplete', 'off')
+  const words = wholeNumberWords(amount.min, amount.max)
+  const hint = h('span', { className: 'q-amount-problem', role: 'alert', hidden: true }, words)
+  const problem = (): string | undefined => on && typedAmount(input.value) === null ? words : undefined
+  const mark = (): void => {
+    const wrong = typedAmount(input.value) === null
+    input.setAttribute('aria-invalid', String(wrong))
+    hint.hidden = !wrong
+    changed()
+  }
   const commit = (): void => {
-    const next = boundedAmount({ ...amount, value: current }, input.value)
-    input.value = grouped(next)
+    const next = boundedAmount(amount, input.value)
+    if (next === null) {
+      mark()
+      return
+    }
+    input.value = groupedNumber(next)
+    mark()
     if (next === current) return
     current = next
     committed(next)
   }
+  input.addEventListener('input', mark)
   input.addEventListener('change', commit)
   input.addEventListener('blur', commit)
   input.addEventListener('keydown', (event) => {
@@ -171,10 +194,17 @@ export function amountControl (amount: QuestionAmount, label: string, committed:
     event.preventDefault()
     commit()
   })
-  const element = h('label', { className: 'q-amount' }, amount.before === '' ? null : h('span', { className: 'q-amount-before' }, amount.before), input, amount.after === '' ? null : h('span', { className: 'q-amount-after' }, amount.after))
+  const element = h('label', { className: 'q-amount' }, amount.before === '' ? null : h('span', { className: 'q-amount-before' }, amount.before), input, amount.after === '' ? null : h('span', { className: 'q-amount-after' }, amount.after), hint)
   return {
     element,
     value: () => { commit(); return current },
-    setEnabled: (on) => { input.disabled = !on; element.classList.toggle('off', !on) }
+    problem,
+    focus: () => { input.focus() },
+    setEnabled: (state) => {
+      on = state
+      input.disabled = !state
+      element.classList.toggle('off', !state)
+      changed()
+    }
   }
 }

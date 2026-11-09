@@ -51,3 +51,9 @@ cannot read the request and rates it severe. It is never shown as if it were har
 
 **The floor table and the plan limits are provisional.** Practice tests with real tasks settle which sections tire the person and
 which miss something; the table in `floors.ts` says why each section is where it is.
+
+**A plan covers a call by the function the call is, whoever makes it.** The built-in agent's `keep_site` tool makes `importBegin`, `importChunk`
+and `importEnd` of `IPFS_0_2` on the agent's behalf, and the gate sees three ordinary calls of an agent: the plan the person accepted covers
+them when it names those three functions, and a call no accepted plan covers is put to the person as a call outside the plan, each time a
+different function is first called. The plan names the functions, not the tool, because the card is drawn from the code's own definition and
+must say what the browser will be asked; a step naming a tool the code does not define is refused. Nothing in the gate knows the tool exists.

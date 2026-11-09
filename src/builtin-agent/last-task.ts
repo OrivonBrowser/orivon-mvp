@@ -1,7 +1,8 @@
 // The agent's most recent task, in the form a person may choose to put in a bug report: what they asked, what the agent answered, how the task ended and each
 // step as its tokens and the calls it made (code, function and how each ended). The hidden page leaves it in cookies of its own session after each change;
 // the browser reads it only when the person ticks the box on the report form. Never the words the agent wrote between steps nor what a tool answered.
-import type { StoredConversation, StoredTask, TaskState } from './bounds.js'
+import { CALL_ENDS } from './bounds.js'
+import type { CallEnd, StoredConversation, StoredTask, TaskState } from './bounds.js'
 import { callLabel } from './codes/names.js'
 
 /** The most the part of a report that holds a task may be, in bytes: what the page writes, and the text the form shows and sends. */
@@ -15,7 +16,7 @@ const PART_CHARS = 3000
 export interface LastTaskCall {
   /** The code and the function of a call of a code (`IPFS_0_2 get`), or the name of the agent's own tool (`read_file`, `plan`). */
   readonly label: string
-  readonly outcome: 'pending' | 'ok' | 'error'
+  readonly outcome: CallEnd
 }
 
 export interface LastTaskStep {
@@ -33,7 +34,6 @@ export interface LastTask {
 }
 
 const STATES: readonly string[] = ['running', 'paused', 'done', 'stopped', 'step-limit', 'token-limit', 'failed']
-const OUTCOMES: readonly string[] = ['pending', 'ok', 'error']
 const LABEL_CHARS = 48
 /** What the browser reads at most of each part, whatever the page wrote: what the page writes at its mildest cut (`CUTS`). */
 const READ_TEXT_CHARS = 1200
@@ -42,9 +42,26 @@ const READ_CALLS = 4
 
 const encoder = new TextEncoder()
 const bytesOf = (text: string): number => encoder.encode(text).length
+/** The longest start of a word a cut drops with it; a longer run is a blob of text, not a word, and is cut where it falls. */
+const MAX_DROPPED_WORD = 160
+const isSpace = (char: string | undefined): boolean => char === undefined || /\s/u.test(char)
+
+/**
+ * `text` cut to `limit` characters with `...`. A word that the cut falls inside goes whole, so the start of a key or of the person's home folder never
+ * rides on the cut, where nothing that knows the whole word can redact it.
+ */
 export const cutChars = (text: string, limit: number): string => {
   const chars = [...text]
-  return chars.length <= limit ? text : `${chars.slice(0, Math.max(0, limit - 3)).join('')}...`
+  if (chars.length <= limit) return text
+  const kept = chars.slice(0, Math.max(0, limit - 3))
+  let end = kept.length
+  if (!isSpace(chars[end])) {
+    let start = end
+    while (start > 0 && !isSpace(kept[start - 1])) start -= 1
+    if (end - start <= MAX_DROPPED_WORD) end = start
+  }
+  const head = kept.slice(0, end).join('')
+  return `${end === kept.length ? head : head.trimEnd()}...`
 }
 const count = (value: unknown): number => typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0
 
@@ -98,7 +115,7 @@ export function lastTaskValues (task: LastTask | null): string[] {
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 function callOf (value: unknown): LastTaskCall | null {
-  if (!isRecord(value) || typeof value.label !== 'string' || typeof value.outcome !== 'string' || !OUTCOMES.includes(value.outcome)) return null
+  if (!isRecord(value) || typeof value.label !== 'string' || typeof value.outcome !== 'string' || !(CALL_ENDS as readonly string[]).includes(value.outcome)) return null
   return { label: cutChars(value.label, LABEL_CHARS), outcome: value.outcome as LastTaskCall['outcome'] }
 }
 

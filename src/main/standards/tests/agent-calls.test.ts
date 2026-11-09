@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { modelCallsStated } from '../../diagnostics/agent-model-calls.js'
 import { agentModelCalls } from '../agent-calls.js'
 import type { LedgerEntry } from '../model-providers/call-ledger.js'
 
 const AGENT = 'integration:https://agent.orivon.invalid#agent'
 const OTHER_AGENT = 'integration:https://helper.example#helper'
 const entry = (over: Partial<LedgerEntry> = {}): LedgerEntry => ({ at: 1, caller: AGENT, provider: 'model-0123456789ab', model: 'gpt-5', destination: 'https://api.example.test', inputTokens: 100, outputTokens: 10, outcome: 'end', ...over })
-const kinds: Record<string, string> = { 'model-0123456789ab': 'openai', 'model-c1a0de0c0de0': 'claude-code', 'model-ba5eba11ba5e': 'ollama' }
+const kinds: Record<string, string> = { 'model-0123456789ab': 'openai', 'model-c1a0de0c0de0': 'claude-code', 'model-ba5eba11ba5e': 'ollama', 'model-5e1f5e1f5e1f': 'openai-compatible' }
 const kindOf = (id: string): string | undefined => kinds[id]
 
 describe('the model calls of the AI agents, from the call record', () => {
@@ -33,5 +34,19 @@ describe('the model calls of the AI agents, from the call record', () => {
     const [group] = agentModelCalls([entry()], new Set([AGENT]), kindOf)
     expect(Object.keys(group ?? {})).toEqual(['provider', 'model', 'calls', 'outcomes', 'inputTokens', 'outputTokens'])
     expect(JSON.stringify(group)).not.toMatch(/orivon\.invalid|0123456789ab|api\.example/)
+  })
+
+  it('reaches a report with a vendor\'s id as it is, a private tag of a server as other, and the ask a connection refused as unlisted', () => {
+    const calls = agentModelCalls([
+      entry({ model: 'gpt-5' }),
+      entry({ provider: 'model-c1a0de0c0de0', model: 'sonnet' }),
+      entry({ provider: 'model-ba5eba11ba5e', model: 'llama3.2:3b' }),
+      entry({ provider: 'model-ba5eba11ba5e', model: 'alice/llama3-diary-ft:latest' }),
+      entry({ provider: 'model-5e1f5e1f5e1f', model: 'prod-gpt4-eu' }),
+      entry({ provider: 'model-5e1f5e1f5e1f', model: 'unlisted', outcome: 'model-unavailable' })
+    ], new Set([AGENT]), kindOf)
+    expect(modelCallsStated(calls).map((each) => [each.provider, each.model]).sort()).toEqual([
+      ['claude-code', 'sonnet'], ['ollama', 'llama3.2:3b'], ['ollama', 'other'], ['openai', 'gpt-5'], ['openai-compatible', 'other'], ['openai-compatible', 'unlisted']
+    ])
   })
 })

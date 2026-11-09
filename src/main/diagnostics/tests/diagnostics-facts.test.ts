@@ -12,7 +12,7 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'loads', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges', 'promptApi'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges', 'nameLookups', 'promptApi'])
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -77,6 +77,19 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(report.browser.aiAgent)).toEqual(['switchOn', 'inUse', 'type', 'panelOpen', 'lastEnd', 'modelCalls'])
   })
 
+  it('states the model of each kind as the kind allows: a hosted id kept, a server\'s private tag and an unlisted ask as the words other and unlisted', () => {
+    const call = { calls: 1, outcomes: { end: 1 }, inputTokens: 10, outputTokens: 2 }
+    const modelCalls = [
+      { ...call, provider: 'anthropic', model: 'claude-sonnet-4' },
+      { ...call, provider: 'ollama', model: 'alice/llama3-diary-ft:latest' },
+      { ...call, provider: 'openai-compatible', model: 'prod-gpt4-eu' },
+      { ...call, provider: 'openai', model: 'unlisted', outcomes: { 'model-unavailable': 1 } }
+    ]
+    const stated = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { switchOn: true, inUse: 'agent', type: 'built-in' as const, panelOpen: false, lastEnd: null, modelCalls } } }).browser.aiAgent.modelCalls
+    expect(stated?.map((each) => [each.provider, each.model])).toEqual([['anthropic', 'claude-sonnet-4'], ['ollama', 'other'], ['openai-compatible', 'other'], ['openai', 'unlisted']])
+    expect(JSON.stringify(stated)).not.toMatch(/alice|diary|prod-gpt4/)
+  })
+
   it('writes no kind of agent a reader invented, and none when the reader gave none', () => {
     const wrong = { switchOn: true, inUse: 'agent', type: 'trusted-friend', panelOpen: false, lastEnd: null } as unknown as DiagnosticsFacts['browser']['aiAgent']
     expect('type' in buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: wrong } }).browser.aiAgent).toBe(false)
@@ -127,11 +140,11 @@ describe('buildDiagnostics', () => {
   })
 
   it('states the calls of codes of the built-in agent and its plans as counts by code, and drops a code it has no tool for and every word beside the counts', () => {
-    const outcomes = (ok: number, invalid: number, denied: number, failed: number): { ok: number, invalid: number, denied: number, failed: number, argument: string } => ({ ok, invalid, denied, failed, argument: 'bank.example/x' })
-    const codes = { calls: { IPFS_0_2: outcomes(4, 1, 2, 0), SECRET_9_9: outcomes(7, 7, 7, 7) }, plans: { allowed: 3, declined: 2, failed: 1, words: 'keep my notes' } }
+    const outcomes = (ok: number, invalid: number, denied: number, failed: number, declined: number): { ok: number, invalid: number, denied: number, failed: number, declined: number, argument: string } => ({ ok, invalid, denied, failed, declined, argument: 'bank.example/x' })
+    const codes = { calls: { IPFS_0_2: outcomes(4, 1, 2, 0, 5), SECRET_9_9: outcomes(7, 7, 7, 7, 7) }, plans: { allowed: 3, declined: 2, failed: 1, words: 'keep my notes' } }
     const builtIn = { bundle: 'matched' as const, bundleHash: 'sha256:abc', conversations: 2, storageBytes: 900, tasks: null, workspace: null, builds: null, codes, exports: { saved: 0, cancelled: 0, refused: 0, failed: 0 } }
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...FACTS.browser.aiAgent, builtIn } } })
-    expect(report.browser.aiAgent.builtIn?.codes).toEqual({ calls: { IPFS_0_2: { ok: 4, invalid: 1, denied: 2, failed: 0 } }, plans: { allowed: 3, declined: 2, failed: 1 } })
+    expect(report.browser.aiAgent.builtIn?.codes).toEqual({ calls: { IPFS_0_2: { ok: 4, invalid: 1, denied: 2, failed: 0, declined: 5 } }, plans: { allowed: 3, declined: 2, failed: 1 } })
     expect(JSON.stringify(report.browser.aiAgent.builtIn)).not.toMatch(/bank\.example|SECRET_9_9|keep my notes/)
   })
 
@@ -154,6 +167,14 @@ describe('buildDiagnostics', () => {
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, nameChanges: wider } })
     expect(Object.keys(report.browser.nameChanges)).toEqual(['sent', 'seen', 'declined', 'not-manager', 'no-resolver', 'failed', 'invalid', 'unjudged', 'unreachable', 'wallet', 'stopped'])
     expect(JSON.stringify(report.browser.nameChanges)).not.toContain('site.eth')
+  })
+
+  it('states how the name lookups ended as one count for each ending, and nothing else', () => {
+    expect(diagnostics.browser.nameLookups).toEqual({ answered: 5, refusedOffchain: 2, failed: 1 })
+    const wider = { ...FACTS.browser.nameLookups, name: 'site.eth', gateway: 'https://gateway.example' }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, nameLookups: wider } })
+    expect(Object.keys(report.browser.nameLookups)).toEqual(['answered', 'refusedOffchain', 'failed'])
+    expect(JSON.stringify(report.browser.nameLookups)).not.toMatch(/site\.eth|gateway/)
   })
 
   it('states each model connection by its kind, how it is paid, its state and the counts of its calls, and nothing that names it', () => {
@@ -192,12 +213,12 @@ describe('buildDiagnostics', () => {
   })
 
   it('states the program behind a connection that runs one by its kind of place, its version, its login and counts, and copies nothing else of it', () => {
-    const program = { pathKind: 'home-install', version: '2.1.296', login: 'ok', plan: 'max', sessions: 1, bridgeRefused: { origin: 2 } }
+    const program = { pathKind: 'home-install', version: '2.1.296', login: 'ok', plan: 'max', sessions: 1, bridgeRefused: { origin: 2 }, sessionsRefused: { 'not-yours': 1, 'slash-commands-listed': 2 } }
     const reading = { kind: 'claude-code', billing: 'subscription', local: true, models: 3, state: 'connected', reason: '', calls: 2, outcomes: { end: 2 }, inputTokens: 90, outputTokens: 30, program }
     const wider = { ...reading, program: { ...program, path: '/home/person/.local/bin/claude', email: 'person@example.test', token: 'abc123' } }
     const stated = buildDiagnostics({ ...FACTS, models: [wider] }).models
     expect(stated).toEqual([reading])
-    expect(Object.keys(stated[0]?.program ?? {})).toEqual(['pathKind', 'version', 'login', 'plan', 'sessions', 'bridgeRefused'])
+    expect(Object.keys(stated[0]?.program ?? {})).toEqual(['pathKind', 'version', 'login', 'plan', 'sessions', 'bridgeRefused', 'sessionsRefused'])
     expect(JSON.stringify(stated)).not.toMatch(/person|example\.test|abc123/)
   })
 

@@ -138,7 +138,7 @@ it('[app:builtin-ai-agent-code-reads-run-with-no-question-and-reach-the-model-as
       await planCard(app)
       await answerQuestion(app, 'Not now')
       const declined = await newCard(panel, cards, 'done')
-      check(`the task goes on and ends in two steps, the plan shown as not allowed (${JSON.stringify(declined?.steps.map((step) => step.calls))})`, declined?.heading === 'Done in 2 steps' && declined.steps[0]?.calls.join() === 'plan: failed the person did not allow it')
+      check(`the task goes on and ends in two steps, the plan shown as declined and the card not headed Done (${JSON.stringify([declined?.heading, declined?.steps.map((step) => step.calls)])})`, declined?.heading === 'Nothing done after 2 steps: you said no' && declined.steps[0]?.calls.join() === 'plan: declined the person did not allow it')
       const afterNotNow = await lastRequestOf(2)
       check(`the model read that the person did not allow the plan (${afterNotNow.slice(0, 160)})`, afterNotNow.startsWith('UNTRUSTED DATA.') && afterNotNow.includes('The person did not allow this plan'))
       check('and nothing more was asked or added', await questionGone(app) && await confirmGone(app) && added() === 1)
@@ -152,7 +152,7 @@ it('[app:builtin-ai-agent-code-reads-run-with-no-question-and-reach-the-model-as
       await answerQuestion(app, 'Go ahead')
       await pressReject(await waitConfirm(app))
       const rejected = await newCard(panel, cards, 'done')
-      check(`the task ends in three steps, the call shown as refused (${JSON.stringify(rejected?.steps.map((step) => step.calls))})`, rejected?.heading === 'Done in 3 steps' && rejected.steps[1]?.calls.join() === 'IPFS_0_2 add: failed refused: the person did not allow it')
+      check(`the task ends in three steps, the call shown as declined and the card not headed Done (${JSON.stringify([rejected?.heading, rejected?.steps.map((step) => step.calls)])})`, rejected?.heading === 'Nothing done after 3 steps: you said no' && rejected.steps[1]?.calls.join() === 'IPFS_0_2 add: declined refused: the person did not allow it')
       const afterReject = await lastRequestOf(3)
       check(`the model read that the call was refused (${afterReject.slice(0, 160)})`, afterReject.startsWith('UNTRUSTED DATA.') && afterReject.includes('The call was refused: the person did not allow it'))
       check('and the node holds no second copy', added() === 1)
@@ -173,7 +173,7 @@ it('[app:builtin-ai-agent-code-reads-run-with-no-question-and-reach-the-model-as
       // ---- 6. the report counts the calls by code and by how they ended, and the plans, and says nothing of what they were ----
       let counts = (await reportedAgent(app, run.chrome)).builtIn?.codes ?? null
       await waitFor(async () => { counts = (await reportedAgent(app, run!.chrome)).builtIn?.codes ?? null; return counts?.calls['IPFS_0_2']?.invalid === 1 && counts.plans.allowed === 2 }, 30_000)
-      check(`the report counts the calls of IPFS_0_2 (${JSON.stringify(counts)})`, JSON.stringify(counts?.calls['IPFS_0_2']) === JSON.stringify({ ok: 2, invalid: 1, denied: 1, failed: 0 }))
+      check(`the report counts the calls of IPFS_0_2 (${JSON.stringify(counts)})`, JSON.stringify(counts?.calls['IPFS_0_2']) === JSON.stringify({ ok: 2, invalid: 1, denied: 1, failed: 0, declined: 0 }))
       check('and the plans: two allowed, one not', JSON.stringify(counts?.plans) === JSON.stringify({ allowed: 2, declined: 1, failed: 0 }))
       check('with none of the other codes called', ['WEB_FETCH_0_1', 'NAMES_0_2', 'SWARM_0_2'].every((code) => Object.values(counts?.calls[code] ?? {}).every((count) => count === 0)))
       const preview = await previewOf(launched)

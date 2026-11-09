@@ -24,6 +24,7 @@ import { integrationLoopbackAllowed } from '../../main/route/integration-test-se
 import { liveRegistry } from '../../main/standards/live-registry.js'
 import { createWebContextHost } from '../../main/sessions/web-context-host.js'
 import { createElectronKeychain } from '../../main/keyring/electron-keychain.js'
+import { noteReusedRequestId } from '../../main/diagnostics/request-id-notes.js'
 import { SESSION_ONLY_STORAGE } from '../../main/keyring/seed-store.js'
 import { createPortRegistry } from './relay/port-registry.js'
 import { createPendingDials } from './pending-dials.js'
@@ -152,7 +153,7 @@ export const brokerIpcSubsystem: Subsystem = {
       privateSessionGuard,
       notifyPickRefused: (info) => { notifyPickRefused(info, ctx.showNotice) }
     }
-    const transport: PortTransport = { createPortPair: realPortPair, registry: createPortRegistry(), dials: createPendingDials(), uses: createPendingUses() }
+    const transport: PortTransport = { createPortPair: realPortPair, registry: createPortRegistry(), dials: createPendingDials(), uses: createPendingUses(), onReusedId: noteReusedRequestId }
     // fs.open's own per-origin lookup (A184) -- the same generic
     // createPortRegistry `transport.registry` above uses, over
     // FailableFileHandle instead of RegisteredSocket. One instance for the

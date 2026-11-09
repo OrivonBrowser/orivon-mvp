@@ -26,9 +26,13 @@ port is not one its own listeners hold, on the default session and on each sessi
 from, with the pure decision in [`../../broker/policy/own-listener-media.ts`](../../broker/policy/own-listener-media.ts).
 `score-filter-gate.ts` cancels, in every session a website loads in, a page's request that a Web3 Score provider's block list names (`../browsing/score-filter-lists.ts` holds the lists, `../browsing/score-filter-enforcer.ts` decides which requests a list may cancel); it runs after the extension handlers, so it counts only what they let through, and registers itself only while a list is in use.
 `local-node-port-gate.ts` cancels, in every session, a request from any page to a loopback port a local node holds
-(`local-node-ports.ts` is the pure decision), so no page can time a node that keeps what it fetched.
-`own-node-gate.ts` does the same for the Swarm node the person named in Settings when it is on this computer or a home network, on every spelling of its address and every scheme a page can use
-(`own-node-place.ts` is the pure decision, told where the node is by `../swarm-publish/own-node/`), and drops its rule when the node is forgotten or moves to an address on the internet.
+(`local-node-ports.ts` is the pure decision), so no page can time a node that keeps what it fetched. It takes every URL,
+drops all but the held ports first and decides the host itself, on every spelling of 127.0.0.1, `0.0.0.0` and `::1` a URL
+can carry, since a match pattern names hosts one by one and cannot say them all.
+`own-node-gate.ts` does the same for the Swarm node the person named in Settings when it is on this computer or a home network, under every scheme a page can use. Their node may listen on every
+interface, which Orivon's own do not, so for a node on this computer it refuses the node's port at every address of this computer (the loopback class and each address of its interfaces, read afresh
+at each decision), not at the spellings of one; `../swarm-publish/own-node/README.md` lists the class. `own-node-place.ts` is the pure decision, told where the node is by `../swarm-publish/own-node/`,
+and the gate drops its rule when the node is forgotten or moves to an address on the internet.
 `app-files-by-url.ts` is `ADR-0070`'s Electron half: on the same sessions it redirects an app page's image or
 media request for `/orivon/app/<path>` to the `orivon-file:` scheme and answers that scheme with the app's own
 file (`app-file-response.ts`, no Electron in it), with the pure decision in
@@ -45,7 +49,7 @@ a document is fixed for its life, so only the session can be wrong.
 
 **What it depends on.** `electron`, [`../../contracts/`](../../contracts/) (`LIMITS`),
 [`../../broker/`](../../broker/) (`grants/origin-hash.ts`, `grants/node-ledger-storage.ts`'s
-`writeFileAtomic`, `policy/origin.ts`, `broker-contracts.ts` types),
+`writeFileAtomic`, `policy/origin.ts`, `policy/address.ts`, `broker-contracts.ts` types),
 [`../../loader/electron/serve.ts`](../../loader/electron/serve.ts),
 [`../../protocols/builtin.ts`](../../protocols/builtin.ts), [`../shell/`](../shell/) (the native
 question `external-link-prompt.ts`; `showing-window.ts`;

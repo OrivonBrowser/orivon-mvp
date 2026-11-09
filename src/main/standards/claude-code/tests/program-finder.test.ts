@@ -1,9 +1,9 @@
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MIN_CLAUDE_CODE_VERSION } from '../limits.js'
-import { REFUSAL_WORDS, candidatesFor, compareVersions, findProgram, versionOf } from '../program-finder.js'
+import { REFUSAL_WORDS, candidatesFor, changeableByOthers, compareVersions, findProgram, versionOf } from '../program-finder.js'
 import type { RunProgram } from '../run-program.js'
 import { ELF_EXECUTABLE, PE_EXECUTABLE, SCRIPT_SHIM } from './header-vectors.js'
 
@@ -30,7 +30,10 @@ const printing = (output: string): RunProgram & { calls: Array<{ file: string, a
   return Object.assign(run, { calls })
 }
 
-const common = (run: RunProgram, env: NodeJS.ProcessEnv = {}): Parameters<typeof findProgram>[0] => ({ platform: 'linux', env, home: dir, run })
+/** Root as this test run sees it: the owner of `/`, which a user namespace shows as an unmapped id instead of 0. */
+const ROOT_IDS = [0, statSync('/').uid]
+
+const common = (run: RunProgram, env: NodeJS.ProcessEnv = {}): Parameters<typeof findProgram>[0] => ({ platform: 'linux', env, home: dir, run, rootUids: ROOT_IDS })
 
 describe('findProgram', () => {
   it('finds the installer\'s program through its link, and reports the file the link leads to', async () => {
@@ -162,5 +165,113 @@ describe('versions', () => {
     expect(compareVersions('2.1.296', '2.1.296')).toBe(0)
     expect(compareVersions('2.1.9', '2.1.296')).toBeLessThan(0)
     expect(compareVersions('2.10.0', '2.9.999')).toBeGreaterThan(0)
+  })
+})
+
+describe('changeableByOthers', () => {
+  const ME = 1000
+  const OWNERS = [ME, 0]
+  const file = (uid: number, mode: number): { uid: number, mode: number } => ({ uid, mode })
+  const GOOD_FOLDERS = [file(ME, 0o755), file(0, 0o755), file(0, 0o755)]
+
+  it('passes a program of the person or of root that no one else can write, in folders that are theirs or root\'s', () => {
+    expect(changeableByOthers(file(ME, 0o755), GOOD_FOLDERS, OWNERS)).toBeUndefined()
+    expect(changeableByOthers(file(0, 0o755), GOOD_FOLDERS, OWNERS)).toBeUndefined()
+    expect(changeableByOthers(file(ME, 0o500), [], OWNERS)).toBeUndefined()
+  })
+
+  it('passes the folders a package manager shares with the administrators: group-writable, the person\'s or root\'s', () => {
+    expect(changeableByOthers(file(ME, 0o755), [file(ME, 0o775), file(ME, 0o775), file(0, 0o775), file(0, 0o755)], OWNERS)).toBeUndefined()
+  })
+
+  it('passes a folder anyone can write when it is sticky, since a user there cannot replace what another user owns', () => {
+    expect(changeableByOthers(file(ME, 0o755), [file(ME, 0o700), file(0, 0o1777)], OWNERS)).toBeUndefined()
+  })
+
+  it('refuses a program, or a folder above it, that belongs to another user', () => {
+    expect(changeableByOthers(file(ME + 1, 0o755), GOOD_FOLDERS, OWNERS)).toBe('not-yours')
+    expect(changeableByOthers(file(ME, 0o755), [file(ME, 0o755), file(ME + 1, 0o755)], OWNERS)).toBe('not-yours')
+    expect(changeableByOthers(file(ME + 1, 0o777), [], OWNERS), 'whose it is is said before who else can write it').toBe('not-yours')
+  })
+
+  it('refuses a program that its group or anyone can write', () => {
+    for (const mode of [0o775, 0o664, 0o757, 0o666, 0o777, 0o722]) expect(changeableByOthers(file(ME, mode), GOOD_FOLDERS, OWNERS), mode.toString(8)).toBe('writable-by-others')
+  })
+
+  it('refuses a folder above it that anyone can write and that is not sticky', () => {
+    expect(changeableByOthers(file(ME, 0o755), [file(ME, 0o777)], OWNERS)).toBe('writable-by-others')
+    expect(changeableByOthers(file(ME, 0o755), [file(ME, 0o755), file(0, 0o757)], OWNERS)).toBe('writable-by-others')
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('findProgram: whose program it is', () => {
+  const place = (): string => join(dir, '.local', 'bin', 'claude')
+  const asked = (): ReturnType<typeof printing> => printing('2.1.296 (Claude Code)')
+
+  it.skipIf(process.getuid?.() === 0)('does not run a program that belongs to another user, and says so in words that name no folder', async () => {
+    put(place(), padded(ELF_EXECUTABLE))
+    const run = asked()
+    const found = await findProgram({ ...common(run), uid: (process.getuid?.() ?? 1) + 1 })
+    expect(found).toEqual({ ok: false, code: 'not-yours', words: REFUSAL_WORDS['not-yours'] })
+    expect(REFUSAL_WORDS['not-yours']).not.toContain(dir)
+    expect(run.calls, 'it was not even asked its version').toEqual([])
+  })
+
+  it('does not run a program that its group can write, though it is the person\'s', async () => {
+    put(place(), padded(ELF_EXECUTABLE), 0o775)
+    const run = asked()
+    expect(await findProgram(common(run))).toMatchObject({ ok: false, code: 'writable-by-others' })
+    chmodSync(place(), 0o720)
+    expect(await findProgram(common(run))).toMatchObject({ ok: false, code: 'writable-by-others' })
+    expect(run.calls).toEqual([])
+  })
+
+  it('does not run a program in a folder anyone can write, and runs it when the folder is sticky', async () => {
+    put(place(), padded(ELF_EXECUTABLE))
+    const run = asked()
+    chmodSync(join(dir, '.local', 'bin'), 0o777)
+    expect(await findProgram(common(run))).toMatchObject({ ok: false, code: 'writable-by-others' })
+    expect(run.calls).toEqual([])
+    chmodSync(join(dir, '.local', 'bin'), 0o1777)
+    expect(await findProgram(common(run))).toMatchObject({ ok: true })
+  })
+
+  it('runs a program installed as Homebrew does: the person\'s, behind a link, in folders the administrators\' group can write', async () => {
+    const target = put(join(dir, 'opt', 'homebrew', 'Caskroom', 'claude-code', '2.1.296', 'claude'), padded(ELF_EXECUTABLE), 0o755)
+    for (const folder of ['opt', 'opt/homebrew', 'opt/homebrew/bin', 'opt/homebrew/Caskroom', 'opt/homebrew/Caskroom/claude-code', 'opt/homebrew/Caskroom/claude-code/2.1.296']) {
+      mkdirSync(join(dir, folder), { recursive: true })
+      chmodSync(join(dir, folder), 0o775)
+    }
+    symlinkSync(target, join(dir, 'opt', 'homebrew', 'bin', 'claude'))
+    const found = await findProgram({ ...common(asked()), candidates: [{ path: join(dir, 'opt', 'homebrew', 'bin', 'claude'), kind: 'package-manager' }] })
+    expect(found).toMatchObject({ ok: true, program: { path: target, pathKind: 'package-manager' } })
+  })
+
+  it('judges the folders of the file a link leads to, not those of the link', async () => {
+    const target = put(join(dir, 'real', 'claude'), padded(ELF_EXECUTABLE))
+    mkdirSync(join(dir, '.local', 'bin'), { recursive: true })
+    symlinkSync(target, place())
+    chmodSync(join(dir, 'real'), 0o777)
+    expect(await findProgram(common(asked()))).toMatchObject({ ok: false, code: 'writable-by-others' })
+  })
+
+  it('makes no such check of a Windows program, whose owner and access list Node does not report', async () => {
+    const exe = put(join(dir, 'tools', 'claude.exe'), padded(PE_EXECUTABLE), 0o777)
+    chmodSync(join(dir, 'tools'), 0o777)
+    const found = await findProgram({ platform: 'win32', env: {}, home: dir, run: asked(), candidates: [{ path: exe, kind: 'on-path' }], uid: (process.getuid?.() ?? 1) + 1 })
+    expect(found).toMatchObject({ ok: true, program: { format: 'pe' } })
+  })
+
+  it.skipIf(process.getuid?.() === 0)('skips whose it is for a test fixture\'s candidate and not what others can write', async () => {
+    const run = asked()
+    const node = put(join(dir, 'runtime', 'node'), padded(ELF_EXECUTABLE))
+    const foreign = (process.getuid?.() ?? 1) + 1
+    const judged = { path: node, kind: 'test-program' as const, leadingArgs: ['fixture.mjs'] }
+    const candidate = { ...judged, ownersUnchecked: true as const }
+    chmodSync(join(dir, 'runtime'), 0o777)
+    expect(await findProgram({ ...common(run), candidates: [candidate], uid: foreign })).toMatchObject({ ok: true, program: { pathKind: 'test-program' } })
+    expect(await findProgram({ ...common(run), candidates: [judged], uid: foreign })).toMatchObject({ ok: false, code: 'not-yours' })
+    chmodSync(node, 0o775)
+    expect(await findProgram({ ...common(run), candidates: [candidate], uid: foreign })).toMatchObject({ ok: false, code: 'writable-by-others' })
   })
 })

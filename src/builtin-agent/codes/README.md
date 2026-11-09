@@ -5,7 +5,8 @@ asks to use, the hidden page asks `orivonIntegration.use` for the handle at the 
 tool per function of the group they allowed, written from the standard's own module: the parameter schema from the argument shapes,
 the description from the group's words and the module's description, the name from the code and the function. A code the person did
 not allow gives no handle and no tool, and the model is told in words which code it may not use. A `plan` tool lets the agent put the
-calls it is about to make to the person before it makes them.
+calls it is about to make to the person before it makes them. One more tool, `keep_site`, keeps a folder of the workspace in the IPFS node through the
+code's own import calls, so the model never handles the bytes of a site it built.
 
 | File | Job |
 |---|---|
@@ -13,8 +14,10 @@ calls it is about to make to the person before it makes them.
 | `modules.ts` | The module of each of those codes (its functions, shapes and groups), bundled from the standards the browser ships |
 | `names.ts` | The name of a tool from its code and function, its inverse, and the label the panel shows for a call |
 | `schema.ts` | A parameter schema from the argument shapes of a function, and the positional arguments back from what the model gave |
-| `results.ts` | A result or a refusal as text for the model, and as the outcome and card words the person sees; and the code and function of each call of a plan, which the task keeps for its record |
+| `results.ts` | A result or a refusal as text for the model, and as the outcome and card words the person sees; the mark of a call the person said no to; and the code and function of each call of a plan, which the task keeps for its record |
+| `declines.ts` | The answers of the official codes that are the person's no, as a fixed table of code, function, result member and value, and the one question "is this answer one of them" |
 | `tools.ts` | The tools of one code: the argument check before any call, the call, and how it is counted |
+| `keep-site.ts` | The `keep_site` tool: reads a folder of the workspace, makes its CAR, and sends it with `importBegin`, `importChunk` and `importEnd` through the code's handle |
 | `plan-tool.ts` | The `plan` tool: the steps handed unchanged to the browser, and what each answer of the person means to the model |
 | `access.ts` | The tools of a task: which codes are allowed now, the tools of those, the `plan` tool, and the codes that are not allowed |
 | `counts.ts` | Counts of calls by code and outcome and of plans by outcome, kept in the agent's session for a bug report |
@@ -22,7 +25,7 @@ calls it is about to make to the person before it makes them.
 **Tied to Electron?** No. Plain TypeScript for a Chromium page; the counts take the storage they are given and run under
 `fake-indexeddb`. Durable: the module of a code is its standard, not an engine's API.
 
-**What it depends on.** [`../../contracts/`](../../contracts/) for the handle, the plan step and the shape types;
+**What it depends on.** [`../../contracts/`](../../contracts/) for the handle, the plan step and the shape types; [`../workspace/`](../workspace/) and [`../build/bounds.ts`](../build/bounds.ts) for the files `keep_site` reads and the name of the folder a build writes; [`../../protocols/ipfs/folder-car.ts`](../../protocols/ipfs/folder-car.ts) for the CAR of a folder;
 [`../../standards/`](../../standards/) for the JSON modules the tools are made from;
 [`../../broker/policy/`](../../broker/policy/) for the code grammar, the shape language's checker and its quantity expression, so a
 tool refuses an argument in the words and by the rule the browser would; the tool type of `@earendil-works/pi-agent-core`.
@@ -73,6 +76,37 @@ The page cannot skip a plan, answer one or confirm a call: the browser asks the 
 writes, spends or reaches an Account. The instructions tell the model to declare a plan before such a call, which only saves the
 person a surprise.
 
-**The counts are numbers and the codes the agent has tools for.** A count carries a code name from `uses.ts`, one of four outcomes
-(`ok`, `invalid`, `denied`, `failed`) or one of three plan outcomes (`allowed`, `declined`, `failed`), and nothing the agent was
-given or wrote. A refusal the person caused (Not now, Stop, a withdrawn grant) counts as `denied`, and any other failure as `failed`.
+**The counts are numbers and the codes the agent has tools for.** A count carries a code name from `uses.ts`, one of five outcomes
+(`ok`, `invalid`, `denied`, `failed`, `declined`) or one of three plan outcomes (`allowed`, `declined`, `failed`), and nothing the agent was
+given or wrote. A rejection that says the person refused (a Reject on a sheet, a withdrawn grant, a Stop) counts as `denied`, a call that
+resolved with the person's no as its answer counts as `declined`, and any other failure as `failed`.
+
+**A no is a no whichever way the code answers it.** A function that asks the person itself (the announce, the upload, the name's record)
+answers their no as a value, so a reader that counted every call that resolved as `ok` would show "done" for what the person refused.
+`declines.ts` lists those answers: the verdicts `declined` (Not now), `dismissed` (the sheet closed), `exclude` and `ask-agent` (the other
+two buttons of the check before publishing, each of which ends with nothing published) of `IPFS_0_2` `provide` and `namePublish` and of
+`SWARM_0_2` `upload`, and the status `declined` of `NAMES_0_2` `setRecord`. A test reads every line against the module it names, and fails
+when a module gains a `declined` or `dismissed` that the table lacks. A call whose answer matches is `declined` in the counts and on the
+card, and so is a rejection `denied` and a plan the person did not allow; the card says "declined", with the words it already used for a
+refusal under it, and a task that ended on its own with nothing else done reads "Nothing done after 3 steps: you said no", not "Done in 3 steps". The model is
+told the answer exactly as the provider gave it, and a rejection in the words it always was; nothing names the person's reasons.
+*Provisional*: `exclude` and `ask-agent` are the person choosing a different way forward, not saying no to the whole task. They are
+listed because the call did not go ahead and a card reading "done" for it would be wrong; a card line of their own would settle it.
+
+A code whose function rejects `denied` for the person's no needs no line here (the wallet's Reject, the feed target's Not now), because
+the rejection is read by its code. A router rewrites a provider's message to one fixed wording per code, so a code is the only thing a
+caller can read of a no.
+
+**`keep_site` sends a folder the page made, and the model sends nothing of it.** A CAR is bytes no model can write, and a CAR in base64 through
+`importChunk` would put a whole site into the model's context twice. So the tool reads the folder from the workspace, makes the directory
+with the importer's fixed parameters ([`folder-car.ts`](../../protocols/ipfs/folder-car.ts): the same files always come to the same content id),
+and makes `importBegin`, one `importChunk` for each part the node says it takes, and `importEnd` through the handle the person's grant gave.
+Every floor applies to those calls as it does to a model's own: the browser draws the plan card, then the sheet of each call, and a call
+outside the plan is a question of its own. A Not now or a Reject on any one of them ends the tool there, so no later part is sent, and the card and the Record read it as the person's no, as for any call; the node
+drops the open import when it has been idle for two minutes, since the code has no call to abandon one. A plan covers the tool's calls by
+naming the three functions and not `keep_site`: the card is the browser's, drawn from the code's own functions, so a step that names the tool
+would be refused as a function its code does not define. The tool is offered only beside all three functions, so a person who left the group
+that keeps files off gives the model neither. Its bounds come from the code's own definition (the largest import `importBegin` takes, and the
+largest part `importChunk` carries) and the workspace's file count, and a folder past either is refused in words before any call. The model is
+answered with the content id, the number of files and their bytes, and the card with the numbers alone. Each call is counted under the code like
+any other call of it, and the node's answer is held to what was sent (the bytes it counted, the content id it kept) before the folder is called kept.

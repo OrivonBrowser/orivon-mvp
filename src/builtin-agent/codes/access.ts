@@ -3,6 +3,8 @@
 import type { AgentTool } from '@earendil-works/pi-agent-core'
 import type { AgentPlanStep, CodeHandle } from '../../contracts/index.js'
 import type { CodeCounter } from './counts.js'
+import { KEEP_CODE, keepSiteTool } from './keep-site.js'
+import type { FolderSource } from './keep-site.js'
 import { moduleOf } from './modules.js'
 import { createPlanTool } from './plan-tool.js'
 import { toolsOfCode } from './tools.js'
@@ -20,7 +22,8 @@ export interface CodeAccess {
   readonly tools: () => Promise<{ readonly tools: AgentTool<any>[], readonly notAllowed: readonly string[] }>
 }
 
-export function createCodeAccess (surface: CodeSurface | undefined, counter: CodeCounter, codes: readonly string[] = TOOL_CODES): CodeAccess {
+/** `files` is the workspace the tool that keeps a site reads; without it the agent has no such tool. */
+export function createCodeAccess (surface: CodeSurface | undefined, counter: CodeCounter, codes: readonly string[] = TOOL_CODES, files?: FolderSource): CodeAccess {
   return {
     tools: async () => {
       if (surface === undefined) return { tools: [], notAllowed: [...codes] }
@@ -38,6 +41,8 @@ export function createCodeAccess (surface: CodeSurface | undefined, counter: Cod
         const module = moduleOf(code)
         if (handle === null || handle === undefined || module === undefined) { notAllowed.push(code); return }
         const made = toolsOfCode(handle, module, { counted: counter.call })
+        const keep = code === KEEP_CODE && files !== undefined ? keepSiteTool(handle, module, { files, counted: counter.call }) : null
+        if (keep !== null) made.tools.push(keep)
         if (made.tools.length > 0) allowed.push(code)
         tools.push(...made.tools)
       })
