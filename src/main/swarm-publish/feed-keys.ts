@@ -7,6 +7,8 @@ import { createHash } from 'node:crypto'
 import { bytesToHex, hexToBytes } from 'viem'
 import { feedOwnerOf, newFeedKey } from '../../protocols/swarm/feed-update.js'
 import type { CredentialVault } from '../standards/model-providers/credential-vault.js'
+import { callerHash, createFeedLimits, MAX_FEEDS_PER_CALLER } from './feed-limits.js'
+import type { FeedLimits } from './feed-limits.js'
 
 export type FeedVault = Pick<CredentialVault, 'get' | 'put' | 'has' | 'remove' | 'ids' | 'persistent'>
 
@@ -34,6 +36,8 @@ export type Made =
   | { readonly state: 'ok', readonly record: FeedRecord, readonly made: boolean }
   | { readonly state: 'unreadable' }
   | { readonly state: 'failed' }
+  /** The caller already has the most feeds it may have. */
+  | { readonly state: 'full' }
 
 const VERSION = 1
 const HEX64 = /^[0-9a-f]{64}$/
@@ -41,7 +45,7 @@ const MAX_INDEX = 2n ** 64n - 1n
 const sha = (text: string): string => createHash('sha256').update(text).digest('hex')
 
 /** The prefix every id of `caller` starts with, so the feeds of a caller can be listed without reading them. */
-const callerPrefix = (caller: string): string => `fk-${sha(`caller\n${caller}`).slice(0, 24)}-`
+const callerPrefix = (caller: string): string => `fk-${callerHash(caller)}-`
 /** The vault's name for the feed (`caller`, `label`): a hash of each, so the file names neither. */
 export const feedIdOf = (caller: string, label: string): string => `${callerPrefix(caller)}${sha(`label\n${label}`).slice(0, 24)}`
 
@@ -64,9 +68,9 @@ function recordOf (body: Record<string, unknown>, sealed: boolean): FeedRecord |
   return { key: bytes, owner: feedOwnerOf(bytes), topic, next: BigInt(next), sealed, ...(manifest === undefined ? {} : { manifest }), ...(pending === undefined ? {} : { pending: BigInt(pending) }) }
 }
 
-export interface FeedKeys {
+export interface FeedKeys extends Pick<FeedLimits, 'stamp' | 'noteUploaded' | 'uploaded'> {
   find: (caller: string, label: string) => Promise<Found>
-  /** The feed for `caller` and `label`, made when there is none; a kept record this version cannot read is never replaced. */
+  /** The feed for `caller` and `label`, made when there is none and the caller has room for another; a kept record this version cannot read is never replaced. */
   create: (caller: string, label: string) => Promise<Made>
   /** Notes that an update at `index` is about to be written, before it is. False when the record could not be written. */
   markPending: (caller: string, label: string, index: bigint) => Promise<boolean>
@@ -79,7 +83,7 @@ export interface FeedKeys {
   count: (caller: string) => Promise<number>
   /** The references of the feed manifests `caller` made, for each key this version can read; a feed whose manifest is not posted yet is left out. */
   manifests: (caller: string) => Promise<readonly string[]>
-  /** Removes every key of `caller`. Rejects if any could not be removed, after trying every one. */
+  /** Removes every key of `caller`, and the records of what it may spend and what it uploaded. Resolves to the number of keys; rejects if any could not be removed, after trying every one. */
   dropCaller: (caller: string) => Promise<number>
   /** Whether a key made now outlives this run. */
   sealed: () => Promise<boolean>
@@ -89,6 +93,15 @@ export interface FeedKeys {
 
 export function createFeedKeys (vault: FeedVault): FeedKeys {
   const tails = new Map<string, Promise<unknown>>()
+  const limits = createFeedLimits(vault)
+
+  /** Runs `work` after the work before it under the same `id`, so it is the only thing touching what `id` names. */
+  async function queued<T> (id: string, work: () => Promise<T>): Promise<T> {
+    const before = tails.get(id) ?? Promise.resolve()
+    const run = before.then(work, work)
+    tails.set(id, run.catch(() => undefined))
+    return await run
+  }
 
   async function read (id: string): Promise<{ readonly found: Found, readonly body?: Record<string, unknown> }> {
     const had = vault.has(id)
@@ -107,21 +120,30 @@ export function createFeedKeys (vault: FeedVault): FeedKeys {
   }
 
   return {
+    stamp: limits.stamp,
+    noteUploaded: limits.noteUploaded,
+    uploaded: limits.uploaded,
+
     async find (caller, label) {
       return (await read(feedIdOf(caller, label))).found
     },
 
     async create (caller, label) {
-      const id = feedIdOf(caller, label)
-      const { found } = await read(id)
-      if (found.state === 'ok') return { state: 'ok', record: found.record, made: false }
-      if (found.state === 'unreadable') return { state: 'unreadable' }
-      const key = newFeedKey()
-      const topic = bytesToHex(crypto.getRandomValues(new Uint8Array(32))).slice(2)
-      const body = { v: VERSION, key: bytesToHex(key).slice(2), topic, next: 0 }
-      if (!await vault.put(id, JSON.stringify(body))) return { state: 'failed' }
-      const stored = await read(id)
-      return stored.found.state === 'ok' ? { state: 'ok', record: stored.found.record, made: true } : { state: 'failed' }
+      // One key is made at a time for a caller: two made at once would both count the room that is left.
+      return await queued(callerPrefix(caller), async () => {
+        const id = feedIdOf(caller, label)
+        const { found } = await read(id)
+        if (found.state === 'ok') return { state: 'ok', record: found.record, made: false }
+        if (found.state === 'unreadable') return { state: 'unreadable' }
+        const prefix = callerPrefix(caller)
+        if (vault.ids().filter((one) => one.startsWith(prefix)).length >= MAX_FEEDS_PER_CALLER) return { state: 'full' }
+        const key = newFeedKey()
+        const topic = bytesToHex(crypto.getRandomValues(new Uint8Array(32))).slice(2)
+        const body = { v: VERSION, key: bytesToHex(key).slice(2), topic, next: 0 }
+        if (!await vault.put(id, JSON.stringify(body))) return { state: 'failed' }
+        const stored = await read(id)
+        return stored.found.state === 'ok' ? { state: 'ok', record: stored.found.record, made: true } : { state: 'failed' }
+      })
     },
 
     async markPending (caller, label, index) {
@@ -170,6 +192,11 @@ export function createFeedKeys (vault: FeedVault): FeedKeys {
           failed ??= error
         }
       }
+      try {
+        await limits.dropCaller(caller)
+      } catch (error) {
+        failed ??= error
+      }
       if (failed !== undefined) throw failed instanceof Error ? failed : new Error('a feed key could not be removed')
       return ids.length
     },
@@ -177,11 +204,7 @@ export function createFeedKeys (vault: FeedVault): FeedKeys {
     sealed: async () => await vault.persistent(),
 
     async exclusive (caller, label, work) {
-      const id = feedIdOf(caller, label)
-      const before = tails.get(id) ?? Promise.resolve()
-      const run = before.then(work, work)
-      tails.set(id, run.catch(() => undefined))
-      return await run
+      return await queued(feedIdOf(caller, label), work)
     }
   }
 }

@@ -61,3 +61,13 @@ function ownFailedWords (because: FailedBecause, what: 'upload' | 'update'): str
     case 'unverified': return NODE_WORDS.notAgain
   }
 }
+
+/** The feeds one site has are at the most Orivon lets it have, so no new one was made. */
+export const feedsFullWords = (most: number): string => `This site already has ${String(most)} Swarm feeds, the most Orivon lets one site have, so no new one was made.`
+
+/** A site has written to its feeds as often as Orivon lets it spend one batch of storage in a day. */
+export const writesOverWords = (most: number): string => `This site has already written ${String(most)} times to its Swarm feeds in the last day, the most Orivon lets it spend on one batch of storage, so nothing was sent. Try again later.`
+
+export const COUNT_UNREADABLE = 'Orivon cannot read what it kept of how often this site has written to its Swarm feeds, so nothing was sent.'
+export const COUNT_NOT_KEPT = 'Orivon could not keep the count of this site\'s writes to its Swarm feeds on this computer, so nothing was sent.'
+export const TARGET_DECLINED = 'The person chose not to point this feed at a reference that was not uploaded from this computer, so nothing was sent.'

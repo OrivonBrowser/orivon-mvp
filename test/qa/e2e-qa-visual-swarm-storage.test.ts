@@ -55,7 +55,7 @@ async function fund (fixtures: StorageFixtures, settings: Page): Promise<void> {
 }
 
 for (const scheme of SCHEMES) {
-  it(`Settings > Swarm storage shows the node's wallet empty, a price for a funded wallet, and the question before anything is paid (${scheme})`, async () => {
+  it(`Settings > Swarm storage shows the node's wallet empty, a price for a funded wallet, the question before anything is paid, and a price that does not add up refused (${scheme})`, async () => {
     const fixtures = await startFixtures()
     const { app, chrome } = await launchStorageShell(fixtures, scheme)
     try {
@@ -93,6 +93,17 @@ for (const scheme of SCHEMES) {
           pointer: 'keep'
         })
         await answerQuestion(app, 'Cancel')
+        check('Buy is offered again once the question is answered', await waitFor(async () => await settings.locator('#storage-buy').isEnabled(), 30_000))
+
+        // The node now prices a deep batch low: Buy prices again, finds the sum wrong and says so, with no question and nothing bought.
+        fixtures.reshapeQuote = (quote) => ({ ...quote, planCostPlur: '1' })
+        await settings.click('#storage-buy')
+        check('the refusal is drawn in words', await waitFor(async () => ((await settings.locator('#storage-problem').first().textContent().catch(() => '')) ?? '').includes('does not add up'), 30_000))
+        await rest(settings)
+        await state(check, app, `swarm-storage-quote-refused-${scheme}`, {
+          expected: 'The same page as the price state, the size select still reading in full, the line "41.2 MB for 30 days costs 0.2674 xBZZ, and up to 0.015 xDAI in fees." still under the selects. Under it one problem line reads "The node answered with a price that does not add up, so nothing was bought. Try again in a moment." in the danger colour, whole and not cut off. No question panel is over the page, and Get a price and Buy are enabled again.',
+          action: 'After Cancel on the question, made the stand-in node quote a price of one PLUR for the same depth and amount per chunk, and pressed Buy again.'
+        })
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
     } finally {
