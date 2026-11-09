@@ -233,7 +233,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
     lastHeadReadAt = Date.now()
     consecutiveFailures = 0
     const at = Number(BigInt(head.timestamp)) * 1000
-    const lead = heliosClockLead()
+    const lead = heliosClockLead(network)
     setState({ state: 'synced', block: Number(BigInt(head.number)), at, ...(lead !== 0 && { clockLeadMs: lead }) })
     // Wakes a request waiting in `provider.request` the moment a refresh
     // recovers from a downgrade, instead of after its full SYNC_WAIT_MS.
@@ -283,7 +283,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
           const insideGrace = lastHeadReadAt !== undefined && Date.now() - lastHeadReadAt <= HEAD_GRACE_MS
           if (!(insideGrace && consecutiveFailures < 2) && state.state === 'synced') {
             // A stall while a lead is lent may be the lead's fault, and a head that looks too old may be a clock that has drifted ahead.
-            if (heliosClockLead() !== 0 || outOfSync(error) !== undefined) recheckDue = true
+            if (heliosClockLead(network) !== 0 || outOfSync(error) !== undefined) recheckDue = true
             synced = new Promise<void>((resolve) => { markSynced = resolve })
             setState({ state: 'syncing', since: Date.now() })
           }
@@ -314,7 +314,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
     // The jump check starts from the moment of this measurement, so a clock set between it and the next refresh is seen.
     clockJump()
     if (lead !== undefined) {
-      setHeliosClockLead(lead)
+      setHeliosClockLead(lead, network)
       recheckDue = false
     }
     return lead
@@ -323,7 +323,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
   /** Asks the servers again when the lead may be wrong: the system clock was set back (whatever the lead), or set forward or woke up with a lead lent, or a measurement is still due. A measurement that could not be made keeps the lead and is tried again at most once a `REFRESH_MS`: the network may simply be down, as after the computer wakes. */
   const recheckClock = async (): Promise<void> => {
     const jump = clockJump()
-    if (jump < 0 || (jump > 0 && heliosClockLead() !== 0)) recheckDue = true
+    if (jump < 0 || (jump > 0 && heliosClockLead(network) !== 0)) recheckDue = true
     if (recheckDue && performance.now() - lastMeasuredAt >= REFRESH_MS) await measureLead()
   }
 
@@ -370,7 +370,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
       const headAgeSeconds = outOfSync(error)
       const ahead = headAgeSeconds !== undefined
       // A lead already lent can be the cause too: one that is too large makes Helios fail with another text.
-      const measured = behind || ahead || heliosClockLead() !== 0 ? await measureLead() : undefined
+      const measured = behind || ahead || heliosClockLead(network) !== 0 ? await measureLead() : undefined
       const lent = measured !== undefined && ((behind && measured > 0) || (ahead && measured < 0))
       if (lent) {
         console.error(`[verifier] this computer's clock is about ${String(Math.round(Math.abs(measured) / 1000))} s ${measured > 0 ? 'behind' : 'ahead of'} the servers'; the light client allows for it`)

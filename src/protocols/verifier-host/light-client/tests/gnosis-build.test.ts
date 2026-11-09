@@ -210,7 +210,7 @@ describe('glueModuleUrl', () => {
   it('names the frames of the glue so that the clock lent to Helios, and the one a test pins, reach the Gnosis build and nothing else', async () => {
     installHeliosClock()
     const glue = await import(/* @vite-ignore */ glueModuleUrl(Buffer.from('export const now = () => Date.now()'))) as { now: () => number }
-    setHeliosClockLead(120_000)
+    setHeliosClockLead(120_000, 'gnosis')
     expect(glue.now() - Date.now()).toBeGreaterThan(119_000)
     pinGnosisClock(1_700_000_000_000)
     expect(glue.now()).toBe(1_700_000_000_000)
