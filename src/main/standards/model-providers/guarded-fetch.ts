@@ -3,6 +3,8 @@
 // redirect, tells the service nothing of this computer that the vendors' client libraries add on their own (their platform, architecture and runtime
 // headers), and keeps the status and the start of the body of a response that was not a success, since the library reports a failure as text only.
 // That evidence stays in this process: it goes to the failure kind and nowhere else.
+import { HostedRefused } from '../../route/hosted-road.js'
+
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
 /** The shape the library calls its `fetch` with. A request made as a `Request` object is refused: the library makes none, and its method, headers and body would be lost on the way. */
@@ -27,6 +29,8 @@ export interface WireEvidence {
   readonly body?: string
   /** The network layer's own words, when no response came. */
   readonly network?: string
+  /** The request was refused for where its server is (`../../route/hosted-road.ts`): this computer, a local network, or an address that could not be told. */
+  readonly local?: true
 }
 
 export interface GuardedFetch {
@@ -75,7 +79,7 @@ export function guardedFetch (base: Fetch, baseUrl: string): GuardedFetch {
       try {
         response = await base(url, { ...init, headers: headersOf(init?.headers), redirect: 'error' })
       } catch (error) {
-        last = { network: error instanceof Error ? error.message : 'the request failed' }
+        last = { network: error instanceof Error ? error.message : 'the request failed', ...(error instanceof HostedRefused && error.reason !== 'unresolved' ? { local: true as const } : {}) }
         throw error
       }
       if (response.status >= 300 && response.status < 400) {

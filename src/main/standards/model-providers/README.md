@@ -8,9 +8,9 @@ the items of the code, written in a record that holds no content, and tells the 
 |---|---|
 | `model-types.ts` | the shapes of a request, an item and the final value, as `src/standards/official/llm-0-1.json` states them |
 | `request-rules.ts` | the one validator of `respond` requests and items, including what the module cannot state (exactly one payload per part and per item); the scripted model of the test integrations keeps a copy held equal by a test |
-| `failure-kinds.ts` | the failure kinds (auth, usage-limit, rate-limit, too-large, model-unavailable, timeout, connection, rejected), the map from what a service said to a kind, and the fixed words of each; a failure is `unavailable` with the kind in `platformCode` |
+| `failure-kinds.ts` | the failure kinds (auth, usage-limit, rate-limit, too-large, model-unavailable, timeout, connection, rejected, local-address), the map from what a service said to a kind, and the fixed words of each; a failure is `unavailable` with the kind in `platformCode` |
 | `stream-mapping.ts` | the library's stream events into items, the total usage and the stop; cuts what is longer than the code allows and ends a refusal as `refused`, not as a failure |
-| `guarded-fetch.ts` | the `fetch` the library is given: only the connection's own origin, no redirect, and the status and the first bytes of a refusal kept for the failure map |
+| `guarded-fetch.ts` | the `fetch` the library is given: only the connection's own origin, no redirect, and the status and the first bytes of a refusal kept for the failure map; a request that the hosted road refused for where its server is (`../../route/hosted-road.ts`) is kept as `local`, and the failure kind is `local-address` |
 | `pi-bridge.ts` | the one file that imports the library, when a connection is first asked and not before: one provider of its own for each connection, spoken through the adapter of its kind, the request into the library's conversation, the events out, and the library's catalogue of the limits of models |
 | `model-provider.ts` | `createModelProvider`: the `CodeProvider` of one connection, its cancel, its deadline, its health and its record |
 | `connection-kinds.ts` | the kinds of connection (OpenAI, Anthropic, Gemini, xAI, OpenRouter, Ollama, any OpenAI-compatible server, the ChatGPT plan) as one table: address, the library's adapter, how the service lists its models, whether a key or a sign-in is needed, how it is paid |
@@ -28,14 +28,14 @@ the items of the code, written in a record that holds no content, and tells the 
 
 The connection to the person's own Claude Code is not a connection of this folder: it has no key, no address and no list a service gives, and lives in [`../claude-code/`](../claude-code/README.md), sharing this folder's failure kinds, record and health.
 
-The wiring that is tied to Electron is [`../install-models.ts`](../install-models.ts) and nothing else: the route a request leaves by, the system keyring,
-the profile folder.
+The wiring that is tied to Electron is [`../install-models.ts`](../install-models.ts) and nothing else: the route a request leaves by (a hosted service by the hosted road of
+[`../../route/install-hosted-roads.ts`](../../route/install-hosted-roads.ts)), the system keyring, the profile folder.
 
 **Tied to Electron?** No file here. Each takes the `fetch` it is given, the storage it is given and the places it puts providers and rows, so a test hands it fakes
 or a loopback server (`test/integrations/model-server.ts`).
 
 **What it depends on.** [`../standard-router.ts`](../standard-router.ts) (the provider type and the router's context), [`../who-pays.ts`](../who-pays.ts) (how a connection is paid),
-[`../../../broker/errors.ts`](../../../broker/errors.ts), [`../../../broker/adapters/atomic-write.ts`](../../../broker/adapters/atomic-write.ts),
+[`../../../broker/errors.ts`](../../../broker/errors.ts), [`../../route/hosted-road.ts`](../../route/hosted-road.ts) (the refusal a hosted road raises, read by `guarded-fetch.ts`), [`../../../broker/adapters/atomic-write.ts`](../../../broker/adapters/atomic-write.ts),
 [`../../keyring/seed-store.ts`](../../keyring/seed-store.ts) (the storage type and whether a real keyring is behind it),
 [`../../../standards/meter.ts`](../../../standards/meter.ts) and the official registry (`plan-output.ts`: the weight of a request, for a call that was cut), [`../../../integrations/registry-edit.ts`](../../../integrations/registry-edit.ts) (the row type), [`../../../protocols/verifier-host/light-client/endpoint-mask.ts`](../../../protocols/verifier-host/light-client/endpoint-mask.ts)
 (which addresses are this computer's or a home network's) and the model library, in `pi-bridge.ts` alone: its core, the three adapters it speaks (chat completions, Responses, Messages) and its catalogues of the models of four services.
@@ -46,6 +46,8 @@ or a loopback server (`test/integrations/model-server.ts`).
 **Owner stream.** `broker`.
 
 ## Design notes
+
+**A hosted service is reached only at a public address.** The person's key and the conversation go to the service the connection names, so the road to a hosted service (`../../route/hosted-road.ts`, which `../install-models.ts` builds for the connections and for the sign-in service of a plan) looks the name up before it sends anything, and refuses a name that leads to this computer or a local network with the key unsent. The address each response came from is judged as well, since the network stack looks the name up again for the request: a response from an address that is not public is cancelled unread. No browser API reports the address a request connects to before its first byte is written, so a name whose answer changes between the lookup and the connection is reached once, with the request, and its answer is not used; what is closed is that nothing of it is believed, shown or kept. A refusal is the failure kind `local-address`, counted by road and reason in the report, and its words never name the address. A server of this computer or a home network is not on this road: the person typed its address.
 
 **Every request goes out by the route the browser chose for its own requests.** A hosted service is asked through `ownFetch`, so the whole browser being on the tunnel carries a model
 call too, and a call is never made outside it. A server of this computer or a home network is asked directly at the address the person gave, never through a tunnel (its address means nothing

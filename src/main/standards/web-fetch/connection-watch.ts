@@ -3,11 +3,13 @@
 // this computer or a local network in the second. The browser reports the address each response came from, and this judges it with the same rule as the
 // fence: a response that came from anywhere but a public address is cancelled unread and the read is `unavailable`. A request that leaves by a proxy is
 // told by its road (`proxy-road.ts`): refused before it is sent when the proxy is inside, and otherwise judged as far as the proxy's own address allows.
-// Electron-free: what reports an address, and the road of a request, are handed in by `install-web-fetch.ts`.
+// A caller whose request carries a credential also gives `reach`, the lookup of the name, which runs before anything is sent on the road that leaves by the server.
+// Electron-free: what reports an address, the road of a request and the lookup are handed in by the installers (`install-web-fetch.ts`, `../../route/install-hosted-roads.ts`).
 import { isPublicUnicast } from '../../../broker/policy/address.js'
 import type { OwnFetch } from '../../route/own-requests.js'
 import type { ReadOutcome } from './fetch-record.js'
 import type { ReadRoad } from './proxy-road.js'
+import type { ReachRefusal } from './target.js'
 
 /** How long a response waits for the browser to say where it came from, before it is taken as not said. */
 const OBSERVE_MS = 3_000
@@ -123,6 +125,14 @@ export class ProxyInside extends Error {
   }
 }
 
+/** The name of a request led nowhere public when it was looked up, or the lookup failed: raised before any request is made. */
+export class ReachRefused extends Error {
+  constructor (readonly outcome: ReachRefusal) {
+    super(outcome)
+    this.name = 'ReachRefused'
+  }
+}
+
 export interface ConnectionCheck {
   readonly ledger: ConnectLedger
   /**
@@ -131,6 +141,12 @@ export interface ConnectionCheck {
    * the request is not sent.
    */
   readonly road: (url: string) => Promise<ReadRoad>
+  /**
+   * Asked once, after the road and before the request is made, for a request that leaves by the server's own road (`server`), where this computer
+   * resolves the name: why the name leads nowhere public, or undefined. A proxy or a tunnel resolves the name elsewhere, so nothing is asked of those.
+   * Without it, only the address a response came from is judged.
+   */
+  readonly reach?: (url: string) => Promise<ReachRefusal | undefined>
 }
 
 /** `pending`, or the reason `signal` fired when it fires first. */
@@ -149,11 +165,19 @@ async function until<T> (pending: Promise<T>, signal: AbortSignal | undefined): 
   }
 }
 
-/** `send`, with each response judged by the address it came from before it is handed on; a response that came from inside is cancelled and raises `ConnectedInside`, and a proxy inside raises `ProxyInside` with nothing sent. */
-export function connectionChecked (send: OwnFetch, { ledger, road }: ConnectionCheck): OwnFetch {
+/**
+ * `send`, with each response judged by the address it came from before it is handed on; a response that came from inside is cancelled and raises
+ * `ConnectedInside`, and a proxy inside raises `ProxyInside` with nothing sent. When `reach` is given, a name that leads inside raises `ReachRefused` with
+ * nothing sent either.
+ */
+export function connectionChecked (send: OwnFetch, { ledger, road, reach }: ConnectionCheck): OwnFetch {
   return async (url, init) => {
     const leaves = await until(road(url), init?.signal ?? undefined)
     if (leaves === 'inside-proxy') throw new ProxyInside()
+    if (leaves === 'server' && reach !== undefined) {
+      const refusal = await until(reach(url), init?.signal ?? undefined)
+      if (refusal !== undefined) throw new ReachRefused(refusal)
+    }
     const watch = ledger.watch(url)
     try {
       const response = await send(url, init)

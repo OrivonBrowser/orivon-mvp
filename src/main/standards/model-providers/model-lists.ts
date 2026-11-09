@@ -214,7 +214,9 @@ async function ask (request: ListRequest, url: string, init: RequestInit, maxByt
     return { ok: true, json }
   } catch (error) {
     if (signal.aborted && !(request.signal?.aborted ?? false)) return { ok: false, failure: 'timeout' }
-    return { ok: false, failure: error instanceof SyntaxError ? 'rejected' : classifyFailure({ message: `${error instanceof Error ? error.message : ''} ${request.guard.evidence()?.network ?? ''}` }) }
+    if (error instanceof SyntaxError) return { ok: false, failure: 'rejected' }
+    const wire = request.guard.evidence()
+    return { ok: false, failure: classifyFailure({ message: `${error instanceof Error ? error.message : ''} ${wire?.network ?? ''}`, ...(wire?.local === true ? { local: true } : {}) }) }
   }
 }
 
