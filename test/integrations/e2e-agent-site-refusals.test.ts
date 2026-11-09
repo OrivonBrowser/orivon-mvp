@@ -1,7 +1,8 @@
 // What the person can refuse on the way to publishing a site the AI agent built, in the real shell over the scripted models and the fixtures of the
 // journey spec: Not now on the plan stops every write in it, even one a model tries anyway; Reject on a call's sheet, Not now on the browser's own
 // question for the announce or the Swarm upload, and Reject on the wallet's sheet for the name each stop that one call and reach the model as words
-// saying the person did not allow it, and the agent says what it could not do; and a group the person switched off in the first question leaves its
+// saying the person did not allow it, and the agent says what it could not do; the tool that keeps the built folder stops at the first call the person
+// refuses, outside a plan or on a sheet, and sends no more of the folder; and a group the person switched off in the first question leaves its
 // tools out, so a model that asks for one anyway reaches nothing. After every refusal nothing was announced, uploaded or signed.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-agent-site-refusals.test.ts
@@ -14,7 +15,7 @@ import { reportedAgent } from './ai-agent-panel-support.js'
 import { callStep, startAgentWithout } from './builtin-agent-codes-support.js'
 import { finalStep, startAgent } from './builtin-agent-task-support.js'
 import {
-  BEFORE_HEX, IPFS_WHY, NAME, NAME_WHY, SWARM_WHY, builtFiles, keepAndPreview, keptAs, lastRequestOf, launchJourney, peerHas, planOf, printing, sendTask
+  BEFORE_HEX, IPFS_WHY, KEEP_PLAN, NAME, NAME_WHY, SWARM_WHY, builtFiles, describedSite, keepAndPreview, keepStep, keptAs, lastRequestOf, launchJourney, peerHas, planOf, printing, sendTask
 } from './builtin-agent-journey-support.js'
 import type { Journey, Sheet } from './builtin-agent-journey-support.js'
 import { modelWhen } from './model-support.js'
@@ -33,7 +34,7 @@ function questionOf (sheet: Sheet | undefined): Extract<Sheet, { kind: 'question
 
 const titleOf = (sheet: Sheet | undefined): string => sheet === undefined ? '' : sheet.kind === 'question' ? sheet.said.title : sheet.said.headline
 
-it('[app:builtin-ai-agent-publish-refusals-stop-the-call-and-the-agent-says-so] Not now on the plan, Reject on a sheet, Not now on the browser\'s question for the announce or the upload and Reject on the wallet\'s sheet each stop what they were asked about, the model reads that the person did not allow it, and nothing is announced, uploaded or signed', async () => {
+it('[app:builtin-ai-agent-publish-refusals-stop-the-call-and-the-agent-says-so] [app:builtin-ai-agent-keeps-a-built-folder-without-the-model-handling-its-bytes] Not now on the plan, Reject on a sheet, Not now on the browser\'s question for the announce or the upload and Reject on the wallet\'s sheet each stop what they were asked about, the model reads that the person did not allow it, and nothing is announced, uploaded or signed', async () => {
   await runPhase('builtin-ai-agent-site-refusals', async (record) => {
     const check = printing(record)
     let journey: Journey | undefined
@@ -48,10 +49,39 @@ it('[app:builtin-ai-agent-publish-refusals-stop-the-call-and-the-agent-says-so] 
       const nothingOut = async (): Promise<boolean> => !(await peerHas(journey!, kept.cid)) && provides() === 0 && swarm.posts('/bzz').length === 0 && chain.mined.length === 0 && chain.contenthashOf(NAME) === BEFORE_HEX
       const quiet = async (): Promise<boolean> => await questionGone(app) && await confirmGone(app)
 
-      // ---- 0. the folder is kept here, as in the journey ----
+      // ---- 0. the site is built and the folder is kept here, as in the journey ----
+      await sendTask(journey, panel, describedSite(), 'Make me a small site about my garden')
       await sendTask(journey, panel, keepAndPreview(kept), 'Keep the site here and let me look at it', [
         { kind: 'question', press: 'Go ahead' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'confirm', press: 'Confirm' }
       ])
+      const imports = (): number => node.countOf('/orivon/import', 'POST')
+      check('the folder is kept once', imports() === 1)
+
+      // ---- 0b. the tool that keeps a folder with no plan: the first call is put to the person as a call outside the plan, and Not now sends nothing of the folder ----
+      const unplanned = await sendTask(journey, panel, [
+        keepStep(),
+        finalStep('You did not allow it, so the folder is not kept again.')
+      ], 'Keep the site again, with no plan', [{ kind: 'question', press: 'Not now' }])
+      const unplannedAsk = questionOf(unplanned.sheets[0])
+      check(`the first call of the tool is put to the person as a call outside the plan, naming importBegin (${JSON.stringify([unplannedAsk.title, unplannedAsk.detail])})`,
+        unplanned.sheets.length === 1 && unplannedAsk.title.endsWith('wants to do something outside its plan') && unplannedAsk.detail.includes('Keep files on this computer through IPFS (importBegin)'))
+      check(`the tool is shown as not kept, refused (${JSON.stringify(callsOf(unplanned.card))})`, callsOf(unplanned.card)[0] === 'keep_site: failed not kept: refused: the person did not allow it' && unplanned.card?.state === 'done')
+      const afterUnplanned = await lastRequestOf(journey, 2)
+      check(`the model read that nothing was kept because the person did not allow it (${afterUnplanned.slice(afterUnplanned.indexOf('<untrusted-tool-result')).slice(0, 200)})`, afterUnplanned.includes('Nothing was kept. The call was refused: the person did not allow it'))
+      check('and no sheet is left up, no second import was made and nothing was announced, uploaded or signed', await quiet() && imports() === 1 && await nothingOut())
+
+      // ---- 0c. Reject on the sheet of a part of the folder: no part after it is sent and the import is not ended ----
+      const partRejected = await sendTask(journey, panel, [
+        planOf('p0', KEEP_PLAN),
+        keepStep(),
+        finalStep('You rejected a part of the folder, so it is not kept again.')
+      ], 'Keep the site once more', [{ kind: 'question', press: 'Go ahead' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'confirm', press: 'Reject' }])
+      check(`the second sheet is for the part, and the third never came (${JSON.stringify(partRejected.sheets.map(titleOf))})`,
+        partRejected.sheets.length === 3 && titleOf(partRejected.sheets[1]) === 'Call importBegin of IPFS' && titleOf(partRejected.sheets[2]) === 'Call importChunk of IPFS' && await quiet())
+      check(`the tool is shown as not kept, refused (${JSON.stringify(callsOf(partRejected.card))})`, callsOf(partRejected.card)[1] === 'keep_site: failed not kept: refused: the person did not allow it' && partRejected.card?.state === 'done')
+      const afterPart = await lastRequestOf(journey, 3)
+      check(`the model read that nothing was kept (${afterPart.slice(afterPart.indexOf('<untrusted-tool-result')).slice(0, 200)})`, afterPart.includes('Nothing was kept. The call was refused: the person did not allow it'))
+      check('and the node holds no second folder, and nothing was announced, uploaded or signed', imports() === 1 && await nothingOut())
 
       // ---- 1. Not now on the plan: no write follows; one a model tries anyway is put to the person as a call outside the plan, and Not now ends it too ----
       const planned = await sendTask(journey, panel, [
@@ -121,8 +151,8 @@ it('[app:builtin-ai-agent-publish-refusals-stop-the-call-and-the-agent-says-so] 
 
       // ---- 6. the report counts the refusals by how the calls ended, and says nothing of what they were ----
       const counted = (await reportedAgent(app, run.chrome)).builtIn
-      check(`the report counts the plans the person allowed and the one they did not, and the one call they rejected on its sheet as refused (${JSON.stringify([counted?.codes?.plans, counted?.codes?.calls['IPFS_0_2']])})`,
-        JSON.stringify(counted?.codes?.plans) === JSON.stringify({ allowed: 5, declined: 1, failed: 0 }) && counted?.codes?.calls['IPFS_0_2']?.denied === 1)
+      check(`the report counts the plans the person allowed and the one they did not, and the three calls they refused as refused: the announce they rejected, and the first and the part of a folder the tool tried to keep (${JSON.stringify([counted?.codes?.plans, counted?.codes?.calls['IPFS_0_2']])})`,
+        JSON.stringify(counted?.codes?.plans) === JSON.stringify({ allowed: 6, declined: 1, failed: 0 }) && counted?.codes?.calls['IPFS_0_2']?.denied === 3)
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
     } finally {
       await journey?.close()

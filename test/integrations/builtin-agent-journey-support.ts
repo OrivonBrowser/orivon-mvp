@@ -133,14 +133,8 @@ export function describedSite (extra: Record<string, string> = {}): Script[] {
   ]
 }
 
-/** The calls that keep the folder in the IPFS node unannounced, as a model writes them: the CAR in base64, in one chunk. */
-export function keepSteps (kept: Kept, importId = 'garden-1'): Script[] {
-  return [
-    step('Opening an import.', 'k1', 'IPFS_0_2__importBegin', { importId, totalBytes: kept.car.length }),
-    step('Sending the folder.', 'k2', 'IPFS_0_2__importChunk', { importId, bytes: Buffer.from(kept.car).toString('base64') }),
-    step('Closing the import.', 'k3', 'IPFS_0_2__importEnd', { importId })
-  ]
-}
+/** The call that keeps the built folder in the IPFS node unannounced: the agent's own tool makes the CAR in its page and sends it in the three calls a plan names, so the model writes no byte of it. */
+export const keepStep = (folder = `${FOLDER}/dist`): Script => step('Keeping the built site.', 'k1', 'keep_site', { folder })
 
 export const STORE_WHY = 'Keep the built site on this computer, so you can look at it first.'
 export const IPFS_WHY = 'Publish the site you looked at to IPFS.'
@@ -167,10 +161,10 @@ export const publishPlan = (): Script => step('Planning to publish the site.', '
   ]
 })
 
-/** Keeps the folder, opens its preview, and says where the person can look. */
+/** Keeps the built folder, opens its preview, and says where the person can look. `kept` is what the tests' own DAG helper works out for the files the build left. */
 export const keepAndPreview = (kept: Kept): Script[] => [
   storePlan(),
-  ...keepSteps(kept),
+  keepStep(),
   step('Opening the preview.', 'v1', 'IPFS_0_2__previewOpen', { cid: kept.cid }),
   finalStep('The site is kept here and its preview is open.')
 ]

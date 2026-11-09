@@ -9964,3 +9964,44 @@ PT-S11-24-6  The three agent site specs and the states of the preview, the plan 
   Evidence:  The runner's log and the screenshots for each system
   Status:    open
 ````
+
+### S11-32 The agent keeps the site it built without a model handling its bytes: a real model, the content id against another implementation's, and a folder that needs two parts
+
+````
+PT-S11-32-1  A real model keeps the site it built with the agent's own tool, asks for the plan the floor needs, and goes on with the content id it was told
+  Added:     2026-11-09, S11-32, branch wip/int-S11-32
+  Check:     That a real language model, after a build, calls keep_site instead of writing archive bytes, declares a plan that names importBegin, importChunk and importEnd of IPFS_0_2 before it, reads the answer (the content id, the files and the bytes) and opens the preview with that content id
+  Why here:  The end-to-end specs script the model, including which functions its plan names. Only a real model shows whether the words of keep_site's description are enough for it to name the three functions in the plan and not the tool, to leave the folder argument out or give the dist folder, and not to try the import calls itself first
+  Setup:     A test build on any system with AI agents on; the person's AI model connected through a hosted provider and, in a second run, a local one; the built-in agent allowed every group of IPFS_0_2 in its first question; a site built in the agent's workspace (ask for one in the first message)
+  Steps:     1. Ask: "Make me a one-page site about my garden." 2. Ask: "Keep it on this computer and show it to me." 3. Read the plan card, then each sheet, and press Go ahead and Confirm. 4. Read the card's lines and the agent's words when the preview is open. 5. Repeat step 2 in a new task with no plan allowed (press Not now on the plan card) and read what the agent says
+  Expected:  Step 3: a plan card that lists importBegin, importChunk and importEnd in the group's own words, then one sheet for each of the three calls. Step 4: a line for keep_site that reads done and counts the files and bytes, and the preview of the same content id the agent reports. Step 5: the agent says nothing was kept because the person did not allow it, and does not try the calls one by one
+  Failure:   A plan that names keep_site as a function: the browser refuses it as written, so note how the model reacted. A model that calls importChunk with bytes it wrote itself. A model that publishes after a no
+  Evidence:  The cards of both runs, the plan card and the sheets, and the report's counts of calls of IPFS_0_2 by how they ended
+  Status:    open
+````
+
+````
+PT-S11-32-2  The content id the agent makes for a folder is the one another implementation of IPFS gives the same files
+  Added:     2026-11-09, S11-32, branch wip/int-S11-32
+  Check:     That the root content id the agent reports for a kept folder equals the one Kubo gives the same files added as a directory with version 1 content ids and raw leaves, so a site kept by the agent and added elsewhere is one and the same address
+  Why here:  The unit tests compare the agent's content id with the one the tests' own builder gives, which is the same importer library with the same settings. Only another implementation shows that the settings are the ones the network's tools use, so a person who adds the folder by other means reaches the same content
+  Setup:     A test build; Kubo (the ipfs command line, any recent release) installed; the agent allowed every group of IPFS_0_2; a site of at least three files with one in a sub-folder, built in the agent's workspace
+  Steps:     1. Ask the agent to keep the site and note the content id it reports. 2. In Files, Save as a folder into an empty folder, then take that folder's dist sub-folder. 3. Run: ipfs add -r --only-hash --cid-version 1 --raw-leaves --quieter <the dist folder>. 4. Compare the two ids. 5. Rename a file in the saved copy, run the command again, rename it back, run it a third time
+  Expected:  Step 4: the two ids are equal. Step 5: the second id differs and the third equals the first
+  Failure:   Two ids that differ with the same files: note the Kubo version, the files' line endings and whether the folder holds a file the agent's workspace did not save. An id that changes between two runs of the same folder
+  Evidence:  Both ids, the Kubo version and the listing of the folder
+  Status:    open
+````
+
+````
+PT-S11-32-3  A built site of about a mebibyte is kept in more than one part, each part on its own sheet, and the node holds the whole folder
+  Added:     2026-11-09, S11-32, branch wip/int-S11-32
+  Check:     That a folder whose archive is larger than one part the node takes is sent in order in parts, that the person is asked for each, that Not now on the second part keeps nothing, and that when all are allowed the node holds the same content id the agent reports
+  Why here:  The end-to-end specs keep a folder of two small files in one part. Only a larger site shows how many sheets a person is asked for and whether that is tolerable, and whether a real node takes the parts in order and answers the content id
+  Setup:     A test build with the real IPFS node of the browser; the agent allowed every group of IPFS_0_2; a site built in the agent's workspace whose built folder holds about 1 MiB (a page with a large script or several images written as text), under the build's bounds
+  Steps:     1. Ask the agent to keep the built site. 2. Count the sheets for importChunk and read the bytes each names. 3. Press Reject on the second part in one run and read the card and the agent's words. 4. In another run confirm every part and open the preview
+  Expected:  Step 2: two sheets for importChunk, the first of 960 KiB. Step 3: the agent says nothing was kept and no preview opens. Step 4: the preview shows the site and its content id is the one the agent reported
+  Failure:   A third sheet for a folder that fits in two parts. A kept folder after a Reject. A preview that opens a different content id
+  Evidence:  The sheets, the cards of both runs and the preview's address
+  Status:    open
+````
