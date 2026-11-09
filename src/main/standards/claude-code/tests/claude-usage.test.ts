@@ -17,7 +17,7 @@ const TOOL = `${BRIDGE_TOOL_PREFIX}get_secret_word`
 const none = (): AbortSignal => new AbortController().signal
 
 const line = (event: CliEvent): SessionEvent => ({ kind: 'line', event })
-const init = line({ type: 'system', subtype: 'init', apiKeySource: 'none', tools: [TOOL], mcp_servers: [{ name: 'orivon', status: 'connected' }] })
+const init = line({ type: 'system', subtype: 'init', apiKeySource: 'none', tools: [TOOL], slash_commands: [], skills: [], mcp_servers: [{ name: 'orivon', status: 'connected' }] })
 const start = (id: string, usage: object): SessionEvent => line({ type: 'stream_event', event: { type: 'message_start', message: { id, usage } } })
 const delta = (usage: object): SessionEvent => line({ type: 'stream_event', event: { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage } })
 const text = (value: string): SessionEvent => line({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: value } } })

@@ -1,9 +1,9 @@
-import { readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { MAX_SESSIONS, SESSION_IDLE_MS } from '../limits.js'
+import { DEFAULT_INSTRUCTIONS, MAX_SESSIONS, SESSION_IDLE_MS } from '../limits.js'
 import { createSessionManager } from '../session-manager.js'
 import type { SessionManager } from '../session-manager.js'
-import { alive, fixtureRun, request, until, user } from './fixture-support.js'
+import { alive, assistant, fixtureRun, request, until, user } from './fixture-support.js'
 import type { FixtureRun } from './fixture-support.js'
 
 let run: FixtureRun
@@ -85,5 +85,65 @@ describe('how many sessions, and for how long', () => {
     expect(manager.open()).toBe(1)
     await manager.finish(held, [], true)
     expect(manager.open()).toBe(0)
+  })
+})
+
+describe('what the program is told', () => {
+  it('starts with the flag that turns every slash command and skill off, and reads its instructions from a file only the person can read', async () => {
+    await manager.lease(request([user('hello')], { instructions: 'Answer in one line.' }), 'haiku', 'c1')
+    expect(await until(() => run.starts().length === 1)).toBe(true)
+    const [start] = run.starts()
+    expect(start?.args).toContain('--disable-slash-commands')
+    expect(start?.args).not.toContain('--system-prompt')
+    expect(start?.args.join(' ')).not.toContain('Answer in one line.')
+    const at = start?.args.indexOf('--system-prompt-file') ?? -1
+    expect(at).toBeGreaterThan(0)
+    expect(start?.instructionsFile).toBe(start?.args[at + 1])
+    expect(start?.instructions).toBe('Answer in one line.')
+    if (process.platform !== 'win32') expect(start?.instructionsMode).toBe(0o600)
+    expect(start?.instructionsFile?.startsWith(run.workDir)).toBe(true)
+  })
+
+  it('gives a call with no instructions the fixed line, in the file', async () => {
+    await manager.lease({ model: 'haiku', input: [user('hello')] }, 'haiku', 'c1')
+    expect(await until(() => run.starts().length === 1)).toBe(true)
+    expect(run.starts()[0]?.instructions).toBe(DEFAULT_INSTRUCTIONS)
+  })
+
+  it('removes the file of the instructions with the session', async () => {
+    const held = await manager.lease(request([user('hello')]), 'haiku', 'c1')
+    expect(await until(() => run.starts().length === 1)).toBe(true)
+    const file = run.starts()[0]?.instructionsFile ?? ''
+    expect(existsSync(file)).toBe(true)
+    await manager.finish(held, [], false)
+    expect(existsSync(file)).toBe(false)
+    expect(readdirSync(run.workDir)).toEqual([])
+  })
+
+  it('writes a first turn that begins with a slash as words: the program is never given a command', async () => {
+    for (const [at, text] of ['/config permissionMode=acceptEdits', '  /help', '\n/model opus'].entries()) {
+      await manager.lease(request([user(text)]), 'haiku', `c${at}`)
+    }
+    expect(await until(() => run.turns().length === 3)).toBe(true)
+    const turns = run.turns()
+    expect(turns.map((turn) => turn.command)).toEqual([false, false, false])
+    expect(turns.map((turn) => turn.text).sort()).toEqual(['User:   /help', 'User: \n/model opus', 'User: /config permissionMode=acceptEdits'].sort())
+  })
+
+  it('writes a continued turn that begins with a slash as words as well', async () => {
+    const first = await manager.lease(request([user('hello')]), 'haiku', 'c1')
+    await manager.finish(first, [], true)
+    const second = await manager.lease(request([user('hello'), assistant({ type: 'text', text: 'hi' }), user('  /config model=opus')]), 'haiku', 'c1')
+    expect(second.session, 'it went on in the same program').toBe(first.session)
+    expect(await until(() => run.turns().length === 2)).toBe(true)
+    expect(run.starts()).toHaveLength(1)
+    expect(run.turns().map((turn) => turn.text)).toEqual(['hello', 'User:   /config model=opus'])
+    expect(run.turns().some((turn) => turn.command)).toBe(false)
+  })
+
+  it('leaves a turn that does not begin with a slash as it is', async () => {
+    await manager.lease(request([user('what is /config?')]), 'haiku', 'c1')
+    expect(await until(() => run.turns().length === 1)).toBe(true)
+    expect(run.turns()[0]?.text).toBe('what is /config?')
   })
 })
