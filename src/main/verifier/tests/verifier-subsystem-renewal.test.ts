@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import shippedCheckpoint from '../mainnet-checkpoint.json'
 import { MAINNET_GENESIS_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
+import { loadSubsystemGraphOnce } from './subsystem-graph.test-helpers.js'
 
 const SHIPPED_AT_MS = (MAINNET_GENESIS_SECONDS + shippedCheckpoint.slot * SECONDS_PER_SLOT) * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -67,6 +68,8 @@ vi.mock('../../dev/eth-resolver.js', () => ({
   devEthNames: () => ({ names: [], rules: '', secureOrigins: '' }),
   isDevEthName: () => false
 }))
+
+await loadSubsystemGraphOnce()
 
 const forks = (): FakeProcess[] => electron.forks as FakeProcess[]
 
