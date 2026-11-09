@@ -55,7 +55,7 @@ describe('the session of a profile', () => {
 })
 
 describe('the third-party tunnel\'s profile and the sessions of integration hosts', () => {
-  const HOST = `integration-${'a'.repeat(64)}`
+  const HOST = `integration-${'a'.repeat(32)}`
 
   it('is never taken for a host\'s session, and a host\'s session is never taken for a profile: the two matchers tell them apart by the exact name', () => {
     const profiles = ['persist:third-party-tunnel-profile', 'third-party-tunnel-profile-memory']

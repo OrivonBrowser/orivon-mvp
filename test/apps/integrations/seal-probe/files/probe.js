@@ -73,21 +73,33 @@ window.tryPrint = function () {
   return 'called'
 }
 
+/** Runs one store's write and, when it fails, says which store it was: the page's error alone does not. */
+async function inStore (store, write) {
+  try {
+    return await write()
+  } catch (error) {
+    throw new Error(store + ': ' + (error && error.name) + ': ' + (error && error.message))
+  }
+}
+
 /** Writes `token` into every store this page reaches. */
 window.fillStores = async function (token) {
   const report = {}
-  localStorage.setItem('probe', token)
-  sessionStorage.setItem('probe', token)
-  document.cookie = 'probe=' + token + '; max-age=3600; path=/'
-  const database = await new Promise((resolve, reject) => { const open = indexedDB.open('probe', 1); open.onupgradeneeded = () => { open.result.createObjectStore('rows') }; open.onsuccess = () => { resolve(open.result) }; open.onerror = () => { reject(open.error) } })
-  await new Promise((resolve, reject) => { const write = database.transaction('rows', 'readwrite'); write.objectStore('rows').put(token, 'probe'); write.oncomplete = () => { resolve() }; write.onerror = () => { reject(write.error) } })
-  database.close()
-  await (await caches.open('probe')).put('/cached', new Response(token))
-  const root = await navigator.storage.getDirectory()
-  const file = await root.getFileHandle('probe.txt', { create: true })
-  const writer = await file.createWritable()
-  await writer.write(token)
-  await writer.close()
+  await inStore('localStorage', () => { localStorage.setItem('probe', token); sessionStorage.setItem('probe', token) })
+  await inStore('cookie', () => { document.cookie = 'probe=' + token + '; max-age=3600; path=/' })
+  await inStore('indexedDB', async () => {
+    const database = await new Promise((resolve, reject) => { const open = indexedDB.open('probe', 1); open.onupgradeneeded = () => { open.result.createObjectStore('rows') }; open.onsuccess = () => { resolve(open.result) }; open.onerror = () => { reject(open.error) } })
+    await new Promise((resolve, reject) => { const write = database.transaction('rows', 'readwrite'); write.objectStore('rows').put(token, 'probe'); write.oncomplete = () => { resolve() }; write.onerror = () => { reject(write.error) } })
+    database.close()
+  })
+  await inStore('cacheStorage', async () => { await (await caches.open('probe')).put('/cached', new Response(token)) })
+  await inStore('opfs', async () => {
+    const root = await navigator.storage.getDirectory()
+    const file = await root.getFileHandle('probe.txt', { create: true })
+    const writer = await file.createWritable()
+    await writer.write(token)
+    await writer.close()
+  })
   report.filled = true
   return report
 }

@@ -90,7 +90,7 @@ describe('the dashboard service', () => {
     expect(forget).not.toHaveBeenCalled()
     set([builtinRow()])
     expect(forget).toHaveBeenCalledTimes(1)
-    expect(forget).toHaveBeenCalledWith(expect.stringMatching(/^persist:dashboard-[0-9a-f]{64}$/))
+    expect(forget).toHaveBeenCalledWith(expect.stringMatching(/^persist:dashboard-[0-9a-f]{32}$/))
     set([builtinRow()])
     expect(forget).toHaveBeenCalledTimes(1)
   })

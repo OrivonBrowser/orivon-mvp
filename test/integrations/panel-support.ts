@@ -126,16 +126,20 @@ export async function sheetLayout (sheet: Page): Promise<{ readonly top: Place, 
   })
 }
 
+/** How long one page gets to answer `hostHeard`: a page whose view has just been closed never settles a script, and without a bound that read waits for it forever. */
+const PAGE_ANSWER_MS = 2_000
+
 /** What the fixture Account's hidden host has heard on the channel it shares with the panel, read from main (the host is a page no driver lists). */
 export async function hostHeard (app: ElectronApplication): Promise<string[]> {
-  return await app.evaluate(async ({ webContents }) => {
+  return await app.evaluate(async ({ webContents }, answerMs) => {
     for (const contents of webContents.getAllWebContents()) {
       if (contents.isDestroyed()) continue
       try {
-        const heard = await contents.executeJavaScript('typeof window.hostState === "function" ? window.hostState().heard : null') as string[] | null
+        const asked = contents.executeJavaScript('typeof window.hostState === "function" ? window.hostState().heard : null') as Promise<string[] | null>
+        const heard = await Promise.race([asked, new Promise<null>((resolve) => { setTimeout(resolve, answerMs, null) })])
         if (heard !== null) return heard
       } catch { /* a page that cannot run it is not the host */ }
     }
     return []
-  })
+  }, PAGE_ANSWER_MS)
 }
