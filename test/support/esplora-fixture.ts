@@ -14,6 +14,8 @@ export const POOL_COIN = { txid: 'c'.repeat(64), vout: 1, status: { confirmed: f
 /** The confirmed transaction that paid CONFIRMED_COIN: its raw bytes in hexadecimal, and the id a broadcast is answered with. */
 export const KNOWN_TX_HEX = '0200000001aa'
 export const BROADCAST_TXID = 'd'.repeat(64)
+/** The transaction that spends output 0 of CONFIRMED_COIN's transaction, and the block that has it; output 1 of that transaction is unspent. */
+export const SPENDING_TX = { txid: 'f'.repeat(64), block_height: 849_995 }
 export const FEE_ESTIMATES = { 1: 87.5, 2: 60, 3: 40.1, 6: 22, 25: 8, 144: 2, 504: 1.1 }
 /** The coin transactions as the history lists them: the unconfirmed one first. */
 const HISTORY = [
@@ -80,6 +82,8 @@ export async function startEsploraFixture (options: { readonly coins?: readonly 
       else if (url === '/blocks/tip/height') send(200, 'text/plain', String(TIP_HEIGHT))
       // mempool.space answers this route with 203 and a deprecation header.
       else if (url === '/fee-estimates') { response.setHeader('x-warning-from-mempool', 'deprecated'); asJson(FEE_ESTIMATES, 203) }
+      else if (url === `/tx/${CONFIRMED_COIN.txid}/outspend/0`) asJson({ spent: true, txid: SPENDING_TX.txid, vin: 0, status: { confirmed: true, block_height: SPENDING_TX.block_height, block_hash: 'b'.repeat(64), block_time: 1_700_000_600 } })
+      else if (url === `/tx/${CONFIRMED_COIN.txid}/outspend/1`) asJson({ spent: false })
       else if (url === `/tx/${CONFIRMED_COIN.txid}/hex`) send(200, 'text/plain', KNOWN_TX_HEX)
       else if (url === `/tx/${CONFIRMED_COIN.txid}/status`) asJson({ confirmed: true, block_height: CONFIRMED_COIN.status.block_height, block_hash: CONFIRMED_COIN.status.block_hash, block_time: CONFIRMED_COIN.status.block_time })
       else send(404, 'text/plain', 'not found')

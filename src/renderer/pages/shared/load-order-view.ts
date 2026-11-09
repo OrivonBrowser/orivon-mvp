@@ -2,10 +2,12 @@
 // or by Alt+Up / Alt+Down. A record type no source gathers yet keeps a row of its own among them, with a grip and no mode.
 // One view is kept across redraws (the page draws itself again on every change): a drag, the keyboard on a grip and a mode
 // waiting for its second press have to survive that.
+import type { IntegrationMark } from '../../../trust/integration-mark.js'
 import { armEnded } from './armed.js'
 import { h } from './dom.js'
 import { installListDrag } from './drag-list.js'
 import { gripIcon } from './icons.js'
+import { showMark } from './integration-mark-view.js'
 import {
   BUILTIN_ROWS, BUILTIN_ROW_IDS, DEFAULT_LOAD_ORDER, loadSlotsOf, moveRow, nudgeRow, rowWordsOf
 } from '../../../protocols/resolution/load-order.js'
@@ -29,6 +31,8 @@ export interface LoadOrderRow extends LoadRow {
   readonly builtIn: boolean
   /** The record type whose place this row holds, when no source gathers it yet. */
   readonly gap?: string
+  /** What the Web3 Score providers say of the integration the row is, as the mark it wears; none for the place of a record type no source gathers. */
+  readonly mark?: IntegrationMark
 }
 
 /** What the table reads and writes; the page that draws it gives these. A refusal is returned as the words for it, `null` when main took the change. */
@@ -47,14 +51,15 @@ export interface LoadOrderState {
 }
 
 /** The rows of the table from what the Integrations page holds of the registry. */
-export function loadOrderRowsOf (sources: readonly (TableSource & { readonly name: string, readonly site?: string, readonly endpoint?: string })[]): LoadOrderRow[] {
+export function loadOrderRowsOf (sources: readonly (TableSource & { readonly name: string, readonly site?: string, readonly endpoint?: string, readonly mark?: IntegrationMark })[]): LoadOrderRow[] {
   return loadSlotsOf(sources).map(({ row, source, gap }) => ({
     ...row,
     name: source.name,
     builtIn: source.builtIn && gap === undefined,
     ...(gap !== undefined ? { gap } : source.builtIn ? {} : { kind: source.key }),
     ...(source.site === undefined ? {} : { site: source.site }),
-    ...(source.endpoint === undefined ? {} : { endpoint: source.endpoint })
+    ...(source.endpoint === undefined ? {} : { endpoint: source.endpoint }),
+    ...(source.mark === undefined ? {} : { mark: source.mark })
   }))
 }
 
@@ -71,6 +76,7 @@ const NOTES: Readonly<Record<typeof BUILTIN_ROW_IDS[number], string>> = {
   owner: "The record the name's owner set as its content, loaded through the rows of its type below",
   'ipfs-node': ipfsNodeNote(true),
   'swarm-node': 'Verified. Runs on this computer',
+  ethfs: 'Verified. Read through the Ethereum node you use, which sees which file you open',
   'ipfs-gateways': 'Verified. The gateways see which sites you open',
   https: 'Checked file by file when the name has a DDOC record; otherwise the server is trusted and the page is marked Web2',
   http: 'Anyone on the network can change what it sends'
@@ -124,6 +130,8 @@ interface Entry {
   readonly grip: HTMLElement
   readonly note: HTMLElement
   readonly noteText: HTMLElement
+  /** Where the row's Web3 mark is drawn, between its note and its mode. */
+  readonly marks: HTMLElement
   readonly buttons: ReadonlyMap<LoadMode, HTMLButtonElement>
   name: string
 }
@@ -220,13 +228,14 @@ function createView (): LoadOrderView {
       buttons.set(mode, button)
       segmented.append(button)
     }
+    const marks = h('span', { className: 'lo-marks', hidden: true })
     const item = h('li', { className: badge === null || badge === '' ? 'lo-row no-badge' : 'lo-row' },
       grip,
       badge === null || badge === '' ? null : h('span', { className: 'badge lo-badge', textContent: badge }),
       h('span', { className: 'lo-source', textContent: words?.source ?? row.name }),
-      noteBox, segmented)
+      noteBox, marks, segmented)
     item.dataset['id'] = row.id
-    const entry: Entry = { item, grip, note: noteBox, noteText, buttons, name }
+    const entry: Entry = { item, grip, note: noteBox, noteText, marks, buttons, name }
     entries.set(row.id, entry)
     return entry
   }
@@ -264,6 +273,7 @@ function createView (): LoadOrderView {
       const http = row.id === 'http'
       entry.item.classList.toggle('off', row.mode === 'off')
       entry.item.classList.toggle('unprotected', http && row.mode !== 'off')
+      showMark(entry.marks, row.mark)
       for (const [mode, button] of entry.buttons) {
         const waiting = armed?.id === row.id && armed.mode === mode
         button.setAttribute('aria-pressed', String(row.mode === mode))

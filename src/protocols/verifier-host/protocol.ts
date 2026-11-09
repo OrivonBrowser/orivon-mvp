@@ -18,6 +18,7 @@ import type { CodeCallMessage, CodeCancelMessage, CodeReplyMessage, ETH_READONLY
 import type { NameResolverConfig, NameResolversMessage } from './name-resolver-protocol.js'
 import type { IpfsImport, IpfsPin, IpfsPublishOp, IpfsPublished } from './keep-protocol.js'
 import type { ServedFile } from './served-file.js'
+import type { LoadProgressNotice, SourceHeldNotice } from './load-notices-protocol.js'
 
 export * from './checkpoint-protocol.js'
 export * from './gather-protocol.js'
@@ -26,6 +27,7 @@ export * from './eth-node-protocol.js'
 export * from './name-owner-protocol.js'
 export * from './name-resolver-protocol.js'
 export * from './keep-protocol.js'
+export * from './load-notices-protocol.js'
 
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
@@ -322,7 +324,7 @@ export type CodeFailure = 'refused' | 'unavailable' | 'unverifiable' | 'not-foun
 export type CodeReply<T extends object = Record<never, never>> = (T & { readonly ok: true }) | { readonly ok: false, readonly failure: CodeFailure, readonly reason: string }
 
 /** The record types a name lists beside its owner's default: the text records that name content. `link` is only shown, and the contenthash is the default. */
-export const LISTED_RECORD_TYPES = ['ipfs', 'bzz', 'arw', 'magnet', 'https', 'http', 'ddoc'] as const
+export const LISTED_RECORD_TYPES = ['ipfs', 'bzz', 'arw', 'magnet', 'ethfs', 'https', 'http', 'ddoc'] as const
 export type ListedRecordType = typeof LISTED_RECORD_TYPES[number]
 
 /** A name's records as `NAMES_0_1` answers them: values are written as an address is (`ipfs://<cid>`), and a record this build cannot read is left out. */
@@ -446,21 +448,6 @@ export type ToHost =
   | { readonly type: 'gather-reply', readonly id: number, readonly ok: false, readonly code: GatherFailure }
   | CheckpointGiven
 
-/**
- * A load of `host` reached a row nothing can check while the shell held the site back from one, and was answered with the holding page. `server`: the web server the row would load from.
- * `navigation`: the request was a page load, not a file. Main asks about the site `host` names, in the tabs showing it, whatever page the request came from.
- */
-export interface SourceHeldNotice {
-  readonly type: 'source-held'
-  readonly host: string
-  readonly row: string
-  readonly server?: string
-  /** The Ethereum node, or with `resolver` the installed name resolver, that said where the name points without proving it, for a load held because of that and not because of a server. */
-  readonly node?: string
-  readonly resolver?: true
-  readonly navigation: boolean
-}
-
 export type FromHost =
   | { readonly type: 'listening', readonly fingerprint: string }
   | { readonly type: 'failed', readonly stage: 'start' | 'listen', readonly message: string }
@@ -476,6 +463,7 @@ export type FromHost =
   /** What the host has read from the local node `node` this session: reads in flight now, and bytes read in all. Sent at most once a second, and only while the node is read. */
   | { readonly type: 'node-traffic', readonly node: string, readonly active: number, readonly bytes: number }
   | SourceHeldNotice
+  | LoadProgressNotice
   /** A top-level-domain name was mounted from content of the protocol serving `scheme`, so the shell can show `<scheme>://<host>`. An empty `scheme` is a source with none (a web server's record): main forgets the name's scheme and the shell shows its plain origin. */
   | { readonly type: 'name-scheme', readonly host: string, readonly scheme: string }
   /**

@@ -1,4 +1,4 @@
-// The Models page of orivon://integrations in the real shell: the person connects an API key and a server on this computer through its sheets, reads how each
+// The Models page of orivon://settings/integrations in the real shell: the person connects an API key and a server on this computer through its sheets, reads how each
 // connection is doing and what it answered today, moves one in the order the base asks them, sees a failure in words, removes one, connects their own
 // Claude Code, and finds it all again after a restart. Hosted services are fixtures (test/integrations/model-server.ts) behind the names the browser has for
 // them; a server of this computer is a fixture on loopback; the person's Claude Code is the fixture program of test/integrations/claude-code-fixture.mjs.

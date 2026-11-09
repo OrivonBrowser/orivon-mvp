@@ -173,6 +173,25 @@ describe('the ports over the standards', () => {
     expect(await rig(() => failing('unavailable')).ports.btc.feeRate(signal)).toBeNull()
   })
 
+  it('reads what spends an output through the Bitcoin read code, and takes no answer that names no spender', async () => {
+    const spender = 'd'.repeat(64)
+    const answers: Record<string, unknown> = {
+      '0': { spent: false, txid: null, height: null, confirmations: 0 },
+      '1': { spent: true, txid: spender, height: 5, confirmations: 3 },
+      '2': { spent: true, txid: null, height: 5, confirmations: 3 },
+      '3': { spent: true, txid: spender, height: 5, confirmations: -1 },
+      '4': { confirmations: 3 }
+    }
+    const r = rig(({ fn, args }) => fn === 'getOutspend' ? answers[String(args[1])] ?? null : null)
+    const { btc } = r.ports
+    expect(await btc.outspend('aa', 0, signal)).toEqual({ spent: false })
+    expect(await btc.outspend('aa', 1, signal)).toEqual({ spent: true, txid: spender, confirmations: 3 })
+    expect(await btc.outspend('aa', 9, signal)).toBeNull()
+    for (const index of [2, 3, 4]) await expect(btc.outspend('aa', index, signal)).rejects.toMatchObject({ kind: 'unavailable' })
+    expect(r.seen[0]).toMatchObject({ principal: PAYMENTS_PRINCIPAL, code: 'BTC_NET_0_1_READONLY', fn: 'getOutspend', args: ['aa', 0], options: { onBehalfOf: SITE } })
+    await expect(rig(() => failing('unavailable')).ports.btc.outspend('aa', 0, signal)).rejects.toMatchObject({ kind: 'unavailable' })
+  })
+
   it('signs on the paying tab, and tells the person\'s no from a wallet that could not ask', async () => {
     const signed = Uint8Array.of(1, 2, 3)
     const ok = rig(({ fn }) => fn === 'signTransaction' ? signed : null)

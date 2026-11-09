@@ -1,4 +1,4 @@
-// Visual QA of the Models page of orivon://integrations: the page with no connection, with two (one that has answered today), with three that are not
+// Visual QA of the Models page of orivon://settings/integrations: the page with no connection, with two (one that has answered today), with three that are not
 // working (a spent plan, a key the service no longer takes, a server that stopped answering), with the question that asks before Remove, and each
 // sheet that connects a model (an API key, a server, the ChatGPT plan and the person's own Claude Code), each in light and in dark, audited, compared
 // with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
@@ -43,7 +43,7 @@ async function rectOf (app: ElectronApplication, page: Page, selector: string): 
   const view = await app.evaluate(({ BaseWindow }) => {
     const [win] = BaseWindow.getAllWindows()
     const views = (win?.contentView.children ?? []) as unknown as Array<{ getBounds: () => { x: number, y: number }, webContents?: { getURL: () => string } }>
-    return views.find((v) => (v.webContents?.getURL() ?? '').startsWith('orivon://integrations'))?.getBounds() ?? { x: 0, y: 0 }
+    return views.find((v) => (v.webContents?.getURL() ?? '').startsWith('orivon://settings'))?.getBounds() ?? { x: 0, y: 0 }
   })
   const x = Math.floor(view.x + box.x)
   const y = Math.floor(view.y + box.y)
@@ -74,8 +74,8 @@ for (const scheme of SCHEMES) {
         const page = await openModels(running)
         check('the page says no model is connected', await page.locator('.models .empty-state:not([hidden])').isVisible())
         await state(check, running.app, `integration-models-empty-${scheme}`, {
-          expected: 'orivon://integrations is open on "Models", the item in the sidebar that is marked as the page shown, under "AI agent". Under the title a line says these are the models that answer when a site or an AI agent asks, in the order listed, top first. Below it a row of outlined buttons: "Add an API key", "Add a server on this computer", "Add your ChatGPT plan" and "Connect your Claude Code". A quiet block holds the bold words "No model is connected" and, under them in grey, a line that says to connect an API key, a server, your plan or your own Claude Code and that nothing leaves the computer until then. Under it a grey line says two more integrations also answer and are listed under Network nodes, then a checkbox, unchecked, with the title "When a plan’s limit is reached, ask a connection paid per request" and grey words that say it can cost money. There is no row. Nothing overlaps, nothing is cut at a side, and the grey text is readable in this colour scheme.',
-          action: 'Opened orivon://integrations/models on a fresh profile with two scripted integrations that also answer LLM_0_1.'
+          expected: 'orivon://settings/integrations is open on "Models", the item in the sidebar that is marked as the page shown, under "AI agent". Under the title a line says these are the models that answer when a site or an AI agent asks, in the order listed, top first. Below it a row of outlined buttons: "Add an API key", "Add a server on this computer", "Add your ChatGPT plan" and "Connect your Claude Code". A quiet block holds the bold words "No model is connected" and, under them in grey, a line that says to connect an API key, a server, your plan or your own Claude Code and that nothing leaves the computer until then. Under it a grey line says two more integrations also answer and are listed under Network nodes, then a checkbox, unchecked, with the title "When a plan’s limit is reached, ask a connection paid per request" and grey words that say it can cost money. There is no row. Nothing overlaps, nothing is cut at a side, and the grey text is readable in this colour scheme.',
+          action: 'Opened orivon://settings/integrations/models on a fresh profile with two scripted integrations that also answer LLM_0_1.'
         })
 
         const work = await addConnection(running.app, { kind: 'anthropic', name: GOOD_NAMES[0] }, FIXTURE_KEY)
@@ -87,7 +87,7 @@ for (const scheme of SCHEMES) {
         expect((await running.chat(asker, 'script:plain')).final?.stopReason).toBe('end')
         check('the first connection shows the call it answered', await waitFor(async () => /^1 call today/.test(await rowOf(page, GOOD_NAMES[0]).locator('.model-usage').textContent() ?? '')))
         await state(check, running.app, `integration-models-connections-${scheme}`, {
-          expected: 'orivon://integrations/models lists two rows under the buttons, numbered 1 and 2 at the left with a small up chevron and a small down chevron under each number (the up one of row 1 and the down one of row 2 are dimmed). Row 1 has a letter tile and the name "Work Anthropic", under it "Anthropic · Per request" and "Claude Fixture", then "1 call today, 10 tokens in and 4 out"; at the right a green dot with "Connected" and a small "Remove" button. Row 2 has the name "Home Ollama", under it "Ollama · No charge · reached directly on this computer or a home network", its model name, "No calls today", a green dot with "Connected" and "Remove". The grey line about other integrations and the unchecked setting follow. Nothing overlaps, nothing is cut at a side, and the dim text is readable in this colour scheme.',
+          expected: 'orivon://settings/integrations/models lists two rows under the buttons, numbered 1 and 2 at the left with a small up chevron and a small down chevron under each number (the up one of row 1 and the down one of row 2 are dimmed). Row 1 has a letter tile and the name "Work Anthropic", under it "Anthropic · Per request" and "Claude Fixture", then "1 call today, 10 tokens in and 4 out"; at the right a green dot with "Connected" and a small "Remove" button. Row 2 has the name "Home Ollama", under it "Ollama · No charge · reached directly on this computer or a home network", its model name, "No calls today", a green dot with "Connected" and "Remove". The grey line about other integrations and the unchecked setting follow. Nothing overlaps, nothing is cut at a side, and the dim text is readable in this colour scheme.',
           action: 'Connected an Anthropic key and an Ollama server through the test hook, put them first in that order, and made one call.'
         })
 
@@ -103,7 +103,7 @@ for (const scheme of SCHEMES) {
           return /Usage limit reached/.test(read[0] ?? '') && /Needs a new key/.test(read[1] ?? '') && /Failing since/.test(read[2] ?? '')
         }))
         await state(check, running.app, `integration-models-failing-${scheme}`, {
-          expected: 'orivon://integrations/models lists three rows. Row 1 "Work OpenAI" has an amber dot and "Usage limit reached. Orivon asks again with the next call.", with only the button "Remove". Row 2 "Work Anthropic" has a red dot and "Needs a new key: the provider did not accept the sign-in or the key", with "Check again" and "Remove". Row 3 "Home Ollama" has a red dot and "Failing since" a time and ": the provider could not be reached", with "Check again" and "Remove". Each row also says how many calls it answered today. The health text wraps inside its column, nothing overlaps and nothing is cut at a side. The times are not compared.',
+          expected: 'orivon://settings/integrations/models lists three rows. Row 1 "Work OpenAI" has an amber dot and "Usage limit reached. Orivon asks again with the next call.", with only the button "Remove". Row 2 "Work Anthropic" has a red dot and "Needs a new key: the provider did not accept the sign-in or the key", with "Check again" and "Remove". Row 3 "Home Ollama" has a red dot and "Failing since" a time and ": the provider could not be reached", with "Check again" and "Remove". Each row also says how many calls it answered today. The health text wraps inside its column, nothing overlaps and nothing is cut at a side. The times are not compared.',
           action: 'Made a call that a spent plan, a refused key and a stopped stream each failed.',
           ignore: [await rectOf(running.app, page, '.model-row:nth-child(1) .model-health'), await rectOf(running.app, page, '.model-row:nth-child(3) .model-health')]
         })
@@ -111,7 +111,7 @@ for (const scheme of SCHEMES) {
         await rowOf(page, 'Home Ollama').locator('button', { hasText: 'Remove' }).click()
         await rowOf(page, 'Home Ollama').locator('.model-ask').waitFor()
         await state(check, running.app, `integration-models-remove-question-${scheme}`, {
-          expected: 'orivon://integrations/models lists three rows, and under the row "Home Ollama" a boxed question says that removing it deletes its address and any key from this computer, its record of calls and its place in the order, and that anything that asked for a model is answered by the next connection. Beside it two buttons: "Keep it" and a red filled "Remove". The row\'s own "Remove" button is gone while the question is open. Nothing overlaps and nothing is cut.',
+          expected: 'orivon://settings/integrations/models lists three rows, and under the row "Home Ollama" a boxed question says that removing it deletes its address and any key from this computer, its record of calls and its place in the order, and that anything that asked for a model is answered by the next connection. Beside it two buttons: "Keep it" and a red filled "Remove". The row\'s own "Remove" button is gone while the question is open. Nothing overlaps and nothing is cut.',
           action: 'Pressed Remove on the third row.',
           ignore: [await rectOf(running.app, page, '.model-row:nth-child(1) .model-health'), await rectOf(running.app, page, '.model-row:nth-child(3) .model-health')]
         })
@@ -119,7 +119,7 @@ for (const scheme of SCHEMES) {
 
         let sheet = await openSheet(page, 'Add an API key')
         await state(check, running.app, `integration-models-key-sheet-${scheme}`, {
-          expected: 'orivon://integrations/models shows, under the buttons (the "Add an API key" one filled), a bordered sheet titled "Connect an API key". It says Orivon asks the service for its models with the key before it keeps anything, that the key is encrypted by the system and kept on this computer, never shown again, never given to a site or an AI agent; then that each call is billed to your account by the service. Fields: a "Service" select, a "Name" field, and an "API key" field that shows dots when it has text. Buttons "Cancel" and a filled "Add". Nothing overlaps and nothing is cut.',
+          expected: 'orivon://settings/integrations/models shows, under the buttons (the "Add an API key" one filled), a bordered sheet titled "Connect an API key". It says Orivon asks the service for its models with the key before it keeps anything, that the key is encrypted by the system and kept on this computer, never shown again, never given to a site or an AI agent; then that each call is billed to your account by the service. Fields: a "Service" select, a "Name" field, and an "API key" field that shows dots when it has text. Buttons "Cancel" and a filled "Add". Nothing overlaps and nothing is cut.',
           action: 'Pressed Add an API key.'
         })
         await sheet.locator('input[type=password]').fill('sk-visual-not-a-real-key')

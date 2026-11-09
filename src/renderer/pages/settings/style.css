@@ -8,8 +8,14 @@
 @import './sites/sites.css';
 @import './web3sites/web3sites.css';
 @import './engines.css';
+@import './nav-places.css';
+@import '../integrations/style.css';
 
-.layout { display: flex; height: 100vh; }
+/* One window-tall frame: the document never scrolls, the content column and the sidebar's list do. The frame, the sidebar
+   and the column are each a containing block, so an absolutely positioned element a section appends (a live region, a
+   drop line) is placed inside what holds it and scrolls with it, instead of against the document, which it would grow;
+   what still reaches outside the frame is clipped, not scrolled to. */
+.layout { display: flex; height: 100vh; position: relative; overflow: clip; }
 
 .sidebar {
   width: 272px;
@@ -20,6 +26,7 @@
   background: color-mix(in srgb, var(--wpanel) 82%, transparent);
   backdrop-filter: blur(8px);
   overflow: hidden;
+  position: relative;
 }
 .sidebar-head { display: flex; align-items: center; gap: 10px; padding: 22px 20px 16px; flex: none; }
 .sidebar-head h1 { font-size: 17px; font-weight: 700; color: var(--waccent-text); }
@@ -53,8 +60,9 @@
 .nav-item:hover { background: var(--whover); color: var(--wink); }
 .nav-item.current { background: var(--waccent-wash); color: var(--waccent-text); font-weight: 600; }
 
-.content { flex: 1 1 auto; padding: 40px 48px 80px; overflow-y: auto; outline: none; }
+.content { flex: 1 1 auto; padding: 40px 48px 80px; overflow-y: auto; outline: none; position: relative; }
 .section { max-width: 820px; }
+.section-body { max-width: none; }
 .section h2 { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
 .intro { color: var(--wink-dim); margin-bottom: 14px; }
 .section > .card { margin-top: 14px; }
@@ -144,7 +152,8 @@
 }
 
 @media (max-width: 760px) {
-  .layout { flex-direction: column; height: auto; min-height: 100vh; }
+  /* Narrow, the frame is the one scroller: the strip and the column scroll together, so a zoomed window still reaches every row. */
+  .layout { display: block; overflow: hidden auto; }
   .sidebar { width: auto; border-right: none; border-bottom: 1px solid var(--wborder); }
   .nav-scroll { padding: 2px 12px 10px; }
   .nav-list { display: flex; overflow-x: auto; gap: 4px; scrollbar-width: none; }
@@ -153,7 +162,7 @@
   .row { flex-direction: column; align-items: stretch; gap: 12px; }
   .row:has(.switch), .row:has(.row-control > kbd.value) { flex-direction: row; align-items: center; }
   .row-control { max-width: none; }
-  .content { padding: 20px 16px 48px; }
+  .content { padding: 20px 16px 48px; overflow: visible; }
 }
 
 .usage { display: grid; gap: 10px; width: 100%; }

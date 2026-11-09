@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DARK_SURFACE, LIGHT_SURFACE, MAX_ICON_PATH, colourOf, iconPathOf, isMarkId, isReadable, markLabel, plainText, plateContrast, reservedWordsIn } from '../mark-values.js'
+import { DARK_SURFACE, LIGHT_SURFACE, MAX_ICON_PATH, PLATE_TINTS, colourOf, iconPathOf, isMarkId, isReadable, markLabel, plainText, plateContrast } from '../mark-values.js'
 
 describe('isMarkId', () => {
   it('is a lower-case word of at most 24 characters that starts with a letter', () => {
@@ -88,43 +88,6 @@ describe('markLabel', () => {
   })
 })
 
-describe('reservedWordsIn', () => {
-  it.each([
-    ['Web2', ['web2']],
-    ['Web2.5', ['web25']],
-    ['WEB3', ['web3']],
-    ['Web?', ['web?']],
-    ['Unprotected', ['unprotected']],
-    ['Warning', ['warning']],
-    ['Safe!', ['!']],
-    ['Web 3', ['web3']],
-    ['web-3', ['web3']],
-    ['W.E.B 2.5', ['web25']],
-    ['Wéb3', ['web3']],
-    ['Ｗｅｂ３', ['web3']],
-    ['Not unprotected', ['unprotected']],
-    ['Web3 warning', ['web3', 'warning']],
-    ['Web2 Web3', ['web2', 'web3']],
-    ['\u051C\u0415\u0412' + '3', ['web3']],
-    ['\u051C\u0395\u0392' + '3', ['web3']],
-    ['\u13D4\u13AC\u13F4' + '3', ['web3']],
-    ['Web\u01B7', ['web3']],
-    ['Web\u2010' + '3', ['web3']],
-    ['Web\u2011' + '3', ['web3']],
-    ['Web\u2013' + '3', ['web3']],
-    ['Web\u2212' + '3', ['web3']],
-    ['Web/3', ['web3']],
-    ['\u2757', ['!']],
-    ['\u01C3', ['!']]
-  ])('reads %j as %j', (label, words) => {
-    expect(reservedWordsIn(label)).toEqual(words)
-  })
-
-  it.each(['Audited', 'Webby', 'Spider web', 'Trusted', 'Web', 'Wave 2'])('finds nothing in %j', (label) => {
-    expect(reservedWordsIn(label)).toEqual([])
-  })
-})
-
 describe('colourOf', () => {
   it('reads #rrggbb in either case and writes it in lower case', () => {
     expect(colourOf('#22c55e')).toBe('#22c55e')
@@ -148,6 +111,12 @@ describe('plateContrast', () => {
     expect(plateContrast('#000000', '#000000', '#ffffff')).toBeCloseTo((0.7305 + 0.05) / 0.05, 1)
   })
 
+  it('measures the plate at the tint it is given, and at the one at rest when it is given none', () => {
+    expect(plateContrast('#000000', '#4a4a4a', LIGHT_SURFACE)).toBeCloseTo(5.23, 2)
+    expect(plateContrast('#000000', '#4a4a4a', LIGHT_SURFACE, PLATE_TINTS[0])).toBeCloseTo(5.23, 2)
+    expect(plateContrast('#000000', '#4a4a4a', LIGHT_SURFACE, PLATE_TINTS[1])).toBeCloseTo(4.19, 2)
+  })
+
   it('does not depend on which of ink and plate is lighter', () => {
     expect(plateContrast('#22c55e', '#ffffff', '#2b2c31')).toBeGreaterThan(1)
     expect(plateContrast('#eab308', '#000000', '#ffffff')).toBeGreaterThan(10)
@@ -156,15 +125,25 @@ describe('plateContrast', () => {
 })
 
 describe('isReadable', () => {
-  it('needs 4.5:1 on white for the light ink and on the dark surface for the dark ink', () => {
-    expect(LIGHT_SURFACE).toBe('#ffffff')
-    expect(DARK_SURFACE).toBe('#2b2c31')
+  it('needs 4.5:1 on the darkest light surface for the light ink and on the lightest dark surface for the dark ink', () => {
+    expect(LIGHT_SURFACE).toBe('#e4e4eb')
+    expect(DARK_SURFACE).toBe('#35294b')
     expect(isReadable('#22c55e', { light: '#14532d', dark: '#bbf7d0' })).toBe(true)
   })
 
   it('fails when either ink is too faint, though the other reads', () => {
     expect(isReadable('#22c55e', { light: '#86efac', dark: '#bbf7d0' })).toBe(false)
     expect(isReadable('#22c55e', { light: '#14532d', dark: '#15803d' })).toBe(false)
+  })
+
+  it('needs the ink to read under the pointer too, where the plate is drawn at a 22% tint', () => {
+    // 5.23:1 at rest and 4.19:1 under the pointer, on the darkest light surface.
+    expect(plateContrast('#000000', '#4a4a4a', LIGHT_SURFACE, PLATE_TINTS[0])).toBeGreaterThanOrEqual(4.5)
+    expect(isReadable('#000000', { light: '#4a4a4a', dark: '#ffffff' })).toBe(false)
+    // 5.54:1 at rest and 4.14:1 under the pointer, on the lightest dark surface.
+    expect(plateContrast('#ffffff', '#cccccc', DARK_SURFACE, PLATE_TINTS[0])).toBeGreaterThanOrEqual(4.5)
+    expect(isReadable('#ffffff', { light: '#000000', dark: '#cccccc' })).toBe(false)
+    expect(isReadable('#000000', { light: '#2a2a2a', dark: '#ffffff' })).toBe(true)
   })
 
   it('does not take light ink on the light plate for its dark one', () => {
@@ -201,12 +180,53 @@ describe('iconPathOf', () => {
     expect(iconPathOf('M0 0A1 1 0 1 0 2 2')).toBe('M 0 0 A 1 1 0 1 0 2 2')
   })
 
-  it('takes a path of exactly the most characters and refuses one more', () => {
-    const body = 'L1 1'.repeat(1)
-    const atLimit = `M0 0${' '.repeat(MAX_ICON_PATH - 4 - body.length)}${body}`
+  it('takes a path whose written-back form is exactly the most characters and refuses one more', () => {
+    const atLimit = `M 0 0${' L 1 1'.repeat(168)} L 11.123 1`
     expect(atLimit).toHaveLength(MAX_ICON_PATH)
-    expect(iconPathOf(atLimit)).toBe('M 0 0 L 1 1')
-    expect(iconPathOf(`${atLimit} `)).toBeUndefined()
+    expect(iconPathOf(atLimit)).toBe(atLimit)
+    expect(iconPathOf(atLimit.replace('L 11.123', 'L -11.123'))).toBeUndefined()
+    expect(iconPathOf(`${atLimit} Z`)).toBeUndefined()
+  })
+
+  it('bounds the form it writes back, not the form it was sent in', () => {
+    // 1004 characters sent; written back with a space between every value it is 1505.
+    const compact = `M0 0${'l1 1'.repeat(250)}`
+    expect(compact.length).toBeLessThanOrEqual(MAX_ICON_PATH)
+    expect(iconPathOf(compact)).toBeUndefined()
+    // Over 1024 sent, 1019 written back: blanks and zeros that are not written back do not count.
+    const padded = `M0 0${' '.repeat(200)}${'L1.000 1.000'.repeat(1)}${' L1 1'.repeat(168)}`
+    expect(padded.length).toBeGreaterThan(MAX_ICON_PATH)
+    expect(iconPathOf(padded)).toBe(`M 0 0 L 1 1${' L 1 1'.repeat(168)}`)
+  })
+
+  it('reads what it wrote back as the same path, for any path it takes, at any length', () => {
+    let seed = 20261106
+    const next = (bound: number): number => {
+      seed = (seed + 0x6d2b79f5) | 0
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+      return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * bound)
+    }
+    const commands = ['L', 'l', 'H', 'h', 'V', 'v', 'C', 'c', 'S', 's', 'Q', 'q', 'T', 't', 'Z']
+    const arity: Record<string, number> = { L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, Z: 0 }
+    let taken = 0
+    let refused = 0
+    for (let round = 0; round < 400; round++) {
+      let d = `M${String(next(100))} ${String(next(100))}`
+      const length = 1 + next(260)
+      for (let k = 0; k < length; k++) {
+        const command = commands[next(commands.length)] ?? 'Z'
+        const numbers = Array.from({ length: arity[command.toUpperCase()] ?? 0 }, () => (next(3) === 0 ? `-${String(next(100))}` : String(next(100))))
+        d += `${command}${numbers.join(next(2) === 0 ? ' ' : ',')}${next(4) === 0 ? ' ' : ''}`
+      }
+      const once = iconPathOf(d)
+      if (once === undefined) { refused++; continue }
+      taken++
+      expect(once.length).toBeLessThanOrEqual(MAX_ICON_PATH)
+      expect(iconPathOf(once)).toBe(once)
+    }
+    expect(taken).toBeGreaterThan(40)
+    expect(refused).toBeGreaterThan(40)
   })
 
   it.each([
@@ -244,5 +264,6 @@ describe('iconPathOf', () => {
 
   it('refuses a path past the character bound however it is made', () => {
     expect(iconPathOf(`M0 0 ${'L1 1 '.repeat(300)}`)).toBeUndefined()
+    expect(iconPathOf(`M0 0${' '.repeat(2 * MAX_ICON_PATH)}L1 1`)).toBeUndefined()
   })
 })

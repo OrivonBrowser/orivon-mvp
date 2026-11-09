@@ -3,7 +3,7 @@ import { BUCKET_CAPACITY, createRateBuckets, REFILL_PER_SECOND } from '../rate-b
 
 const spend = (buckets: ReturnType<typeof createRateBuckets>, key: string, code: string, internal: boolean, times: number): number => {
   let taken = 0
-  for (let n = 0; n < times; n++) if (buckets.take(key, code, internal)) taken += 1
+  for (let n = 0; n < times; n++) if (buckets.take(key, code, internal, 'internal:wallet')) taken += 1
   return taken
 }
 

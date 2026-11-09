@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import type { Facilitator } from '../../../payments/facilitator.js'
 import type { RankedRoute } from '../../../payments/rank.js'
+import { NO_RULES } from '../../../payments/rules.js'
+import { hold, NOW, pair, quoted, quoter } from '../../../payments/tests/fixtures.js'
 import type { Leg, Route } from '../../../payments/types.js'
-import { sameSheet } from '../payment-plan.js'
+import { planRoutes, sameSheet } from '../payment-plan.js'
+import type { PlanServices } from '../payment-plan.js'
 
 const ETH = { code: 'ETH_0_1', asset: 'ETH' }
 const USDC = { code: 'ETH_0_1', asset: 'USDC' }
@@ -39,5 +43,29 @@ describe('whether a quote taken at Pay is the sheet the person pressed Pay on', 
 
   it('is the same for a time that passes, which the person does not read as a price', () => {
     expect(sameSheet(shown, [{ ...ranked('a'), route: { ...ranked('a').route, expiresAt: 999 } }, shown[1] as RankedRoute])).toBe(true)
+  })
+})
+
+describe('the network the code of a payee is read on', () => {
+  const SEPOLIA = { code: 'ETH_0_1', asset: 'ETH@sepolia' }
+  const MAIN_PAYEE = '0x1111111111111111111111111111111111111111'
+  const TEST_PAYEE = '0x2222222222222222222222222222222222222222'
+
+  it('is the network of the asset the payee is paid in, so a payee on a test network is read on that network and a payee on mainnet on mainnet', async () => {
+    const reads: Array<{ address: string, network: string }> = []
+    const transfers = quoter('pay', [pair(ETH, ETH), pair(SEPOLIA, SEPOLIA)], (request) => [quoted(request, { mechanism: 'transfer', input: request.amount, network: { kind: 'gas', asset: request.from, amount: 1_000n, contractAmount: 5_000n } })], ['transfer'])
+    const services: PlanServices = {
+      facilitators: () => [transfers as unknown as Facilitator],
+      supportedAssets: () => [{ asset: ETH, decimals: 18 }, { asset: SEPOLIA, decimals: 18 }],
+      holdings: async () => [hold(ETH, 10n ** 18n), hold(SEPOLIA, 10n ** 18n)],
+      rules: () => ({ rules: () => NO_RULES, ruleContext: (unit) => ({ unit, priceFee: () => 0n }) }),
+      scores: { rate: async (routes) => routes },
+      now: () => NOW,
+      codeAt: async (_origin, address, network) => { reads.push({ address, network }); return false }
+    }
+    const ask = { unit: { symbol: 'ETH', decimals: 18 }, accepts: [{ asset: ETH, amount: '0.001' }, { asset: SEPOLIA, amount: '0.001' }] }
+    const planned = await planRoutes(services, 'https://shop.eth', ask, new AbortController().signal, (asset) => asset.asset === 'ETH' ? MAIN_PAYEE : TEST_PAYEE)
+    expect(planned.routes.map((route) => route.legs[0]?.from.asset).sort()).toEqual(['ETH', 'ETH@sepolia'])
+    expect(reads.sort((a, b) => a.address.localeCompare(b.address))).toEqual([{ address: MAIN_PAYEE, network: 'mainnet' }, { address: TEST_PAYEE, network: 'sepolia' }])
   })
 })

@@ -60,7 +60,7 @@ export function ipfsEndpointRows (sources: readonly EndpointSource[] | undefined
   return acceptedEndpointSources(sources).filter((source) => source.record === 'ipfs').map((source) => ({
     row: source.row,
     installed: { type: 'ipfs', name: source.name },
-    gatherer: createIpfsGatherer({ fetch: fenceOf(source, deps), gateways: [source.endpoint], ipnsNameServices: [], resolveTxt: deps.resolveTxt, ipnsSequences: deps.ipnsSequences, route: deps.route })
+    gatherer: createIpfsGatherer({ fetch: fenceOf(source, deps), gateways: [source.endpoint], ipnsNameServices: [], resolveTxt: deps.resolveTxt, ipnsSequences: deps.ipnsSequences, route: deps.route, sourceName: source.name })
   }))
 }
 
@@ -69,6 +69,6 @@ export function swarmEndpointRows (sources: readonly EndpointSource[] | undefine
   return acceptedEndpointSources(sources).filter((source) => source.record === 'bzz').map((source) => ({
     row: source.row,
     installed: { type: 'bzz', name: source.name },
-    gatherer: createSwarmGatherer({ fetch: fenceOf(source, deps), endpoints: [source.endpoint], feedIndexes: deps.feedIndexes, route: deps.route, log: deps.log })
+    gatherer: createSwarmGatherer({ fetch: fenceOf(source, deps), endpoints: [source.endpoint], feedIndexes: deps.feedIndexes, route: deps.route, log: deps.log, sourceName: source.name })
   }))
 }

@@ -55,6 +55,7 @@ function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes 
   const doc = document()
   const observers: Array<(principal: Principal, adapter: HostProcessAdapter) => unknown> = []
   const started: Principal[] = []
+  const lacks: Array<{ principal: Principal, code: string, missing: readonly string[] }> = []
   const log: string[] = []
   const ctx = {
     integrations: service,
@@ -72,13 +73,18 @@ function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes 
     integrationHost: {
       onFork: (observer: (principal: Principal, adapter: HostProcessAdapter) => unknown) => { observers.push(observer) },
       functionsFrom: () => {},
+      lifetime: {
+        noteLack: (principal: Principal, code: string, missing: readonly string[]) => { lacks.push({ principal, code, missing }) },
+        backgroundEnded: () => {},
+        strike: (principal: Principal, _kind: string, reason: string) => { log.push(`[integration-host] ${principal}: ${reason}`) }
+      },
       start: async (principal: Principal): Promise<AcquireResult> => { started.push(principal); return { ok: true, adapter: doc.adapter } },
       principalOfPort: () => 'ownerOfPort' in options ? options.ownerOfPort : PRINCIPAL
     }
   } as unknown as SubsystemContext
   const hosted = createHostedProviders(ctx, standards, (message) => { log.push(message) })
   const row = (id: string) => service.entries().find((entry) => entry.id === `${ORIGIN}#${id}`)
-  return { hosted, standards, doc, observers, started, log, row, service }
+  return { hosted, standards, doc, observers, started, lacks, log, row, service }
 }
 
 describe('the providers of integrations that run in a host of their own', () => {
@@ -130,6 +136,14 @@ describe('the channel of a host', () => {
     expect(started).toEqual([PRINCIPAL])
     expect(channel.provided()).toEqual([READ])
     expect(hostedChannelsOf(standards)).toBe(hosted.hub)
+  })
+
+  it('tells the integration\'s lifetime what its document lacks of a declared code, and takes the note back once a document provides it', () => {
+    const { doc, observers, lacks } = setup()
+    observers[0]?.(PRINCIPAL, doc.adapter)
+    doc.deliver({ type: 'lacks', code: READ, missing: ['getProof'] })
+    doc.deliver({ type: 'ready', provides: [READ] })
+    expect(lacks).toEqual([{ principal: PRINCIPAL, code: READ, missing: ['getProof'] }, { principal: PRINCIPAL, code: READ, missing: [] }])
   })
 
   it('is closed when the host exits, so a call to it ends', async () => {

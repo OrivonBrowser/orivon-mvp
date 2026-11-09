@@ -1,7 +1,9 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { hostFieldsOf, LoadChoicesStore, MAX_CHOICE_ORIGINS, MAX_CONFIRMED_GRANTS, rowKnownIn } from '../load-choices.js'
 
 const dirs: string[] = []
@@ -15,7 +17,12 @@ function tempFile (contents?: string): string {
   }
   return file
 }
-afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+const noted: NewProblem[] = []
+setProblemNoter((problem) => { noted.push(problem); return 'note' })
+afterEach(() => {
+  noted.length = 0
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
 
 const SITE = 'https://pick.eth'
 
@@ -128,20 +135,20 @@ describe('LoadChoicesStore', () => {
 
   describe('a file the person may have edited', () => {
     it.each([
-      ['not JSON', '{'],
-      ['another version', JSON.stringify({ version: 2, sites: { [SITE]: { from: 'https' } } })],
-      ['no sites', JSON.stringify({ version: 1 })],
-      ['sites as a list', JSON.stringify({ version: 1, sites: [] })]
-    ])('starts empty from %s', (_name, contents) => {
+      ['not JSON', '{', false],
+      ['another version', JSON.stringify({ version: 2, sites: { [SITE]: { from: 'https' } } }), true],
+      ['no sites', JSON.stringify({ version: 1 }), true],
+      ['sites as a list', JSON.stringify({ version: 1, sites: [] }), true]
+    ])('starts with no choice from %s, and compares the sources when the file is left as it is', (_name, contents, doubt) => {
       vi.spyOn(console, 'warn').mockImplementation(() => {})
-      expect(new LoadChoicesStore(tempFile(contents)).get(SITE)).toEqual({ crossCheck: false })
+      expect(new LoadChoicesStore(tempFile(contents)).get(SITE)).toEqual({ crossCheck: doubt })
     })
 
     it('starts empty from a missing file', () => {
       expect(new LoadChoicesStore(join(tmpdir(), 'orivon-no-such-dir', 'load-choices.json')).get(SITE)).toEqual({ crossCheck: false })
     })
 
-    it('keeps what this build would write and drops the rest', () => {
+    it('reads what this build would write, and nothing else', () => {
       const file = tempFile(JSON.stringify({
         version: 1,
         sites: {
@@ -312,7 +319,7 @@ describe('the grants a person confirmed for a site', () => {
     expect(store.get(SITE).from).toBe('swarm-node')
   })
 
-  it('keeps what this build would write and drops the rest of a file the person edited', () => {
+  it('reads what this build would write of a file the person edited, and nothing else', () => {
     const file = tempFile(JSON.stringify({
       version: 1,
       sites: {
@@ -450,5 +457,344 @@ describe('the grants a person confirmed for a site', () => {
     for (let index = 0; index <= MAX_CHOICE_ORIGINS; index++) store.confirmGrants(`https://s${String(index)}.eth`, [KEY], 'https')
     expect(store.confirmedGrants('https://s0.eth', 'https')).toEqual([])
     expect(store.confirmedGrants('https://s1.eth', 'https')).toEqual([KEY])
+  })
+})
+
+describe('an entry this build cannot read', () => {
+  /** What a newer build or a hand edit could have left: spaced, numbered and escaped as JSON.stringify never writes it. */
+  const FUTURE = '{ "from": {"kind": "node",  "n": 1.0}, "s": "\\u00e9" }'
+  const textOf = (file: string): string => readFileSync(file, 'utf8')
+  const quiet = (): void => {}
+  const open = (file: string): LoadChoicesStore => new LoadChoicesStore(file, undefined, quiet)
+
+  it('is in the file byte for byte after readable choices are made, forgotten and saved', async () => {
+    const file = tempFile(`{"version":1,"sites":{"${SITE}":{"from":"swarm-node"},"https://future.eth":${FUTURE},"https://b.eth":{"crossCheck":true}}}`)
+    const store = open(file)
+    store.setFrom('https://c.eth', 'https')
+    store.setCrossCheck(SITE, true)
+    store.confirmGrants('https://b.eth', ['fs:[]'], 'https')
+    store.forget('https://c.eth')
+    await store.flush()
+    expect(textOf(file)).toContain(`"https://future.eth":${FUTURE}`)
+    expect(JSON.parse(textOf(file))).toMatchObject({ sites: { [SITE]: { from: 'swarm-node', crossCheck: true }, 'https://b.eth': { crossCheck: true, confirmedGrants: ['https fs:[]'] } } })
+    expect(Object.keys((JSON.parse(textOf(file)) as { sites: object }).sites)).toEqual(['https://future.eth', SITE, 'https://b.eth'])
+    const next = open(file)
+    expect(next.get(SITE)).toEqual({ from: 'swarm-node', crossCheck: true })
+    expect(next.get('https://b.eth')).toEqual({ crossCheck: true })
+  })
+
+  it('loads nothing, and the site follows the person\'s order, while the file keeps it when a choice is made beside it', async () => {
+    const file = tempFile(`{"version":1,"sites":{"https://future.eth":${FUTURE},"https://num.eth":5,"https://list.eth":[1]}}`)
+    const before = textOf(file)
+    const store = open(file)
+    for (const origin of ['https://future.eth', 'https://num.eth', 'https://list.eth']) {
+      expect(store.get(origin)).toEqual({ crossCheck: false })
+      expect(store.confirmedGrants(origin, 'https')).toEqual([])
+    }
+    expect(textOf(file)).toBe(before)
+    store.setFrom('https://other.eth', 'https')
+    await store.flush()
+    expect(textOf(file)).toBe(`{"version":1,"sites":{"https://future.eth":${FUTURE},"https://num.eth":5,"https://list.eth":[1],"https://other.eth":{"from":"https"}}}`)
+  })
+
+  it('keeps an entry of an origin that is none, one that is no object, and the origins past the room it has', async () => {
+    const sites = Array.from({ length: MAX_CHOICE_ORIGINS + 2 }, (_, index) => `"https://s${String(index)}.eth":{"from":"https"}`)
+    const odd = '"not an origin": {"from":"https"},"https://path.eth/x":{"from":"https"},"https://list.eth":[ ],"https://nul.eth":null'
+    const file = tempFile(`{"version":1,"sites":{${odd},${sites.join(',')}}}`)
+    const store = open(file)
+    expect(store.get('https://s0.eth').from).toBeUndefined()
+    expect(store.get('https://s2.eth').from).toBe('https')
+    store.setFrom('https://new.eth', 'https')
+    await store.flush()
+    const text = textOf(file)
+    for (const kept of ['"not an origin": {"from":"https"}'.replace(': ', ':'), '"https://path.eth/x":{"from":"https"}', '"https://list.eth":[ ]', '"https://nul.eth":null', '"https://s0.eth":{"from":"https"}', '"https://s1.eth":{"from":"https"}']) expect(text).toContain(kept)
+    expect(Object.keys((JSON.parse(text) as { sites: object }).sites)).toHaveLength(4 + 2 + MAX_CHOICE_ORIGINS)
+  })
+
+  it('keeps the members of an entry it reads that it does not know, and of the file, through the writes that are not the choice they belong to', async () => {
+    const file = tempFile(`{"version":1,"future":{"n":1.0},"sites":{"${SITE}":{"from":"https","mode": {"a":1.0},"crossCheck":true}},"also":2}`)
+    const store = open(file)
+    store.confirmGrants(SITE, ['fs:[]'], 'https')
+    store.setFrom('https://other.eth', 'swarm-node')
+    await store.flush()
+    expect(textOf(file)).toBe(`{"version":1,"sites":{"${SITE}":{"from":"https","crossCheck":true,"confirmedGrants":["https fs:[]"],"mode":{"a":1.0}},"https://other.eth":{"from":"swarm-node"}},"future":{"n":1.0},"also":2}`)
+    store.forgetConfirmedGrants(SITE)
+    await store.flush()
+    expect(textOf(file)).toBe(`{"version":1,"sites":{"${SITE}":{"from":"https","crossCheck":true,"mode":{"a":1.0}},"https://other.eth":{"from":"swarm-node"}},"future":{"n":1.0},"also":2}`)
+  })
+
+  describe('when the person chooses for a site', () => {
+    it('has the latest choice win over the members of the entry that this build cannot read, whichever way the choice is made', async () => {
+      const file = tempFile(`{"version":1,"sites":{"${SITE}":{"from":"https","fromV2":{"kind":"node"},"mode":3},"https://b.eth":{"crossCheck":true,"modeV2":[1.0]},"https://c.eth":{"from":"https","extra":1}}}`)
+      const store = open(file)
+      store.setFrom(SITE, 'swarm-node')
+      store.setCrossCheck('https://b.eth', false)
+      store.setFrom('https://c.eth', 'https')
+      await store.flush()
+      expect(JSON.parse(textOf(file))).toEqual({ version: 1, sites: { [SITE]: { from: 'swarm-node' }, 'https://c.eth': { from: 'https' } } })
+    })
+
+    it('leaves what it cannot read of the confirmations when the person chooses a source', async () => {
+      const file = tempFile(`{"version":1,"sites":{"${SITE}":{"from":"https","fromV2":1,"confirmedGrants":["https a","<new> b"]},"https://b.eth":{"from":"https","confirmedGrants":"secrets"}}}`)
+      const store = open(file)
+      store.setFrom(SITE, 'swarm-node')
+      store.setFrom('https://b.eth', 'swarm-node')
+      await store.flush()
+      expect(textOf(file)).toBe(`{"version":1,"sites":{"${SITE}":{"from":"swarm-node","confirmedGrants":["https a","<new> b"]},"https://b.eth":{"from":"swarm-node","confirmedGrants":"secrets"}}}`)
+    })
+
+    it('counts a cross-check it cannot read as on, with the source it can read, and keeps it on when the source is chosen anew', async () => {
+      const file = tempFile(`{"version":1,"sites":{"${SITE}":{"from":"https","crossCheck":"strict"},"https://b.eth":{"crossCheck":{"mode":"strict"}}}}`)
+      const store = open(file)
+      expect(store.get(SITE)).toEqual({ from: 'https', crossCheck: true })
+      expect(hostFieldsOf(store.get(SITE))).toEqual({ loadFrom: 'https', crossCheck: true })
+      expect(store.get('https://b.eth')).toEqual({ crossCheck: true })
+      store.setFrom(SITE, 'swarm-node')
+      await store.flush()
+      expect(JSON.parse(textOf(file)).sites[SITE]).toEqual({ from: 'swarm-node', crossCheck: true })
+      expect(open(file).get(SITE)).toEqual({ from: 'swarm-node', crossCheck: true })
+    })
+
+    it('turns a cross-check it cannot read off when the person turns it off, and not before', async () => {
+      const file = tempFile(`{"version":1,"sites":{"${SITE}":{"from":"https","crossCheck":"strict"}}}`)
+      const store = open(file)
+      expect(store.setCrossCheck(SITE, false)).toBe(true)
+      expect(store.get(SITE)).toEqual({ from: 'https', crossCheck: false })
+      await store.flush()
+      expect(JSON.parse(textOf(file)).sites[SITE]).toEqual({ from: 'https' })
+    })
+  })
+
+  describe('when the person forgets what it belongs to', () => {
+    const entries = `"https://a.eth":{"from":{"kind":"node"}},"https://b.eth":{"from":{"kind":"node"},"crossCheck":true},"https://c.eth":{"from":"https","confirmedGrants":["https k","<new> k2"],"fromV2":1}`
+
+    it('takes out what it cannot read of the source and the cross-check with them, for one site as for every site', async () => {
+      const file = tempFile(`{"version":1,"sites":{${entries}}}`)
+      const store = open(file)
+      store.forget('https://a.eth')
+      store.forget('https://b.eth')
+      store.forget('https://c.eth')
+      await store.flush()
+      expect(textOf(file)).toBe('{"version":1,"sites":{"https://c.eth":{"confirmedGrants":["https k","<new> k2"]}}}')
+      expect(open(file).get('https://c.eth')).toEqual({ crossCheck: false })
+    })
+
+    it('takes out every entry, the confirmations it cannot read included, when everything is forgotten', async () => {
+      const file = tempFile(`{"version":1,"later":{"n":1.0},"sites":{${entries},"not an origin":{"from":"https"}}}`)
+      const store = open(file)
+      store.forgetAll()
+      await store.flush()
+      expect(textOf(file)).toBe('{"version":1,"sites":{"not an origin":{"from":"https"}},"later":{"n":1.0}}')
+    })
+
+    it('tells the listeners that a site was forgotten, also when only what it cannot read of it was', async () => {
+      const store = open(tempFile(`{"version":1,"sites":{${entries}}}`))
+      const told: Array<string | null> = []
+      store.onChange((origin) => { told.push(origin) })
+      store.forget('https://a.eth')
+      store.forget('https://never.eth')
+      store.forgetAll()
+      await store.flush()
+      expect(told).toEqual(['https://a.eth', null])
+    })
+
+    it('takes out the confirmations of a site, the ones it cannot read included, and no choice', async () => {
+      const file = tempFile(`{"version":1,"sites":{${entries},"https://d.eth":{"from":"https","confirmedGrants":"secrets"}}}`)
+      const store = open(file)
+      store.forgetConfirmedGrants('https://c.eth')
+      store.forgetConfirmedGrants('https://d.eth')
+      await store.flush()
+      expect(JSON.parse(textOf(file)).sites['https://c.eth']).toEqual({ from: 'https', fromV2: 1 })
+      expect(JSON.parse(textOf(file)).sites['https://d.eth']).toEqual({ from: 'https' })
+    })
+
+    it('takes out a site past the room the file has with the site, and every such site with everything, and leaves the members that name no site', async () => {
+      const sites = Array.from({ length: MAX_CHOICE_ORIGINS + 2 }, (_, index) => `"https://s${String(index)}.eth":{"from":"https"}`)
+      const file = tempFile(`{"version":1,"sites":{"not an origin":{"from":"https"},"https://list.eth":[ ],${sites.join(',')}}}`)
+      const store = open(file)
+      store.forget('https://s0.eth')
+      store.forget('https://list.eth')
+      await store.flush()
+      expect(textOf(file)).not.toContain('"https://s0.eth"')
+      expect(textOf(file)).not.toContain('"https://list.eth"')
+      expect(textOf(file)).toContain('"https://s1.eth":{"from":"https"}')
+      store.forgetAll()
+      await store.flush()
+      expect(textOf(file)).toBe('{"version":1,"sites":{"not an origin":{"from":"https"}}}')
+      expect(open(file).get('https://s1.eth')).toEqual({ crossCheck: false })
+    })
+  })
+
+  describe('a confirmation it cannot read', () => {
+    it('stays in the list of the site when another is added, and the entry that holds only such confirmations is not erased by it', async () => {
+      const file = tempFile(`{"version":1,"sites":{"${SITE}":{"confirmedGrants":["https a","<new> b"]},"https://b.eth":{"confirmedGrants":["<new> only"]}}}`)
+      const store = open(file)
+      expect(store.confirmedGrants(SITE, 'https')).toEqual(['a'])
+      store.confirmGrants(SITE, ['c'], 'https')
+      store.confirmGrants('https://b.eth', ['d'], 'https')
+      await store.flush()
+      expect(textOf(file)).toBe(`{"version":1,"sites":{"${SITE}":{"confirmedGrants":["https a","https c","<new> b"]},"https://b.eth":{"confirmedGrants":["https d","<new> only"]}}}`)
+    })
+
+    it('stays when the confirmations of a grant the site no longer holds are forgotten, which it cannot tell', async () => {
+      const file = tempFile(`{"version":1,"sites":{"${SITE}":{"confirmedGrants":["https a","<new> b"]}}}`)
+      const store = open(file)
+      store.retainConfirmedGrants(SITE, [])
+      await store.flush()
+      expect(textOf(file)).toBe(`{"version":1,"sites":{"${SITE}":{"confirmedGrants":["<new> b"]}}}`)
+    })
+
+    it('is in no confirmation the store gives, and is counted among what the entry holds that it cannot read', () => {
+      const file = tempFile(`{"version":1,"sites":{"${SITE}":{"confirmedGrants":["<new> b"]}}}`)
+      const lines: string[] = []
+      const store = new LoadChoicesStore(file, undefined, (line) => { lines.push(line) })
+      expect(store.confirmedGrants(SITE, 'https')).toEqual([])
+      expect(lines).toEqual([expect.stringMatching(/^\[load-choices\] 1 site load choices hold something this build cannot read/)])
+    })
+  })
+
+  describe('an entry for a site that this build cannot read as an entry', () => {
+    it('is not written over by a choice, a cross-check or a confirmation for the site, which are refused', async () => {
+      const file = tempFile(`{"version":1,"sites":{"https://num.eth":5,"${SITE}":{"from":"https"}}}`)
+      const before = textOf(file)
+      const store = open(file)
+      expect(store.setFrom('https://num.eth', 'https')).toBe(false)
+      expect(store.setCrossCheck('https://num.eth', true)).toBe(false)
+      store.confirmGrants('https://num.eth', ['k'], 'https')
+      expect(store.confirmedGrants('https://num.eth', 'https')).toEqual([])
+      store.setFrom(SITE, 'swarm-node')
+      await store.flush()
+      expect(textOf(file)).toBe(before.replace('"from":"https"', '"from":"swarm-node"'))
+    })
+  })
+
+  it('keeps an entry that holds only members it cannot read, which count as a cross-check turned on when that is the member, and the answer the person gives later replaces them', async () => {
+    const file = tempFile(`{"version":1,"sites":{"${SITE}":{"from": {"kind":"node"},"crossCheck":"yes","mode":3}}}`)
+    const store = open(file)
+    expect(store.get(SITE)).toEqual({ crossCheck: true })
+    store.setCrossCheck(SITE, true)
+    await store.flush()
+    expect(JSON.parse(textOf(file))).toEqual({ version: 1, sites: { [SITE]: { crossCheck: true } } })
+  })
+
+  it('is not read as a choice when its confirmations are no list, the member stays, and no confirmation is written beside it', async () => {
+    const file = tempFile(`{"version":1,"sites":{"${SITE}":{"from":"https","confirmedGrants":"secrets:[]"}}}`)
+    const store = open(file)
+    expect(store.confirmedGrants(SITE, 'https')).toEqual([])
+    store.setFrom(SITE, 'swarm-node')
+    await store.flush()
+    expect(JSON.parse(textOf(file))).toEqual({ version: 1, sites: { [SITE]: { from: 'swarm-node', confirmedGrants: 'secrets:[]' } } })
+    store.confirmGrants(SITE, ['fs:[]'], 'https')
+    await store.flush()
+    expect(JSON.parse(textOf(file))).toEqual({ version: 1, sites: { [SITE]: { from: 'swarm-node', confirmedGrants: 'secrets:[]' } } })
+    expect(store.confirmedGrants(SITE, 'https')).toEqual([])
+  })
+
+  it('has the members it cannot read replaced by the choice made for the same site', async () => {
+    const file = tempFile(`{"version":1,"sites":{"https://future.eth":${FUTURE}}}`)
+    const store = open(file)
+    store.setFrom('https://future.eth', 'https')
+    await store.flush()
+    expect(JSON.parse(textOf(file))).toEqual({ version: 1, sites: { 'https://future.eth': { from: 'https' } } })
+  })
+
+  it('is said once in the log under the name of the store, and to a report as a count in fixed words', () => {
+    const file = tempFile(`{"version":1,"sites":{"https://future.eth":${FUTURE},"https://num.eth":5,"${SITE}":{"from":"https","mode":1}}}`)
+    const lines: string[] = []
+    new LoadChoicesStore(file, undefined, (line) => { lines.push(line) }).get(SITE)
+    expect(lines).toEqual([expect.stringMatching(/^\[load-choices\] 3 site load choices hold something this build cannot read/)])
+    expect(noted).toEqual([{ area: 'load-choices', summary: 'The site load choices: 3 entries are kept as the file has them, because this build cannot read them.', code: 'kept-records', detail: 'load-choices.json' }])
+  })
+
+  describe('in a file that cannot be used as a whole', () => {
+    it('is copied beside itself when it is not JSON, read as empty and written over once the copy is read back, and the store says so under its own name and to a report', async () => {
+      const text = '{ not json'
+      const file = tempFile(text)
+      const lines: string[] = []
+      const store = new LoadChoicesStore(file, undefined, (line) => { lines.push(line) })
+      expect(store.get(SITE)).toEqual({ crossCheck: false })
+      expect(store.setFrom(SITE, 'https')).toBe(true)
+      await store.flush()
+      expect(readFileSync(`${file}.corrupt`, 'utf8')).toBe(text)
+      expect(JSON.parse(textOf(file))).toEqual({ version: 1, sites: { [SITE]: { from: 'https' } } })
+      expect(lines).toEqual([expect.stringMatching(/^\[load-choices\] .*a copy is kept beside it$/)])
+      expect(noted).toEqual([expect.objectContaining({ area: 'load-choices', code: 'set-aside', detail: 'load-choices.json' })])
+    })
+
+    it.each([
+      ['is of another version', `{"version":2,"sites":{"${SITE}":{"from":"https","crossCheck":true}}}`],
+      ['holds no object of sites', '{"version":1,"sites":[]}'],
+      ['holds only its version', '{"version":1}']
+    ])('is copied beside itself and left as it is when it %s: a choice is refused and told, nothing is written over it, and the store says so under its own name and to a report', async (_what, text) => {
+      const file = tempFile(text)
+      const lines: string[] = []
+      const store = new LoadChoicesStore(file, undefined, (line) => { lines.push(line) })
+      expect(store.get(SITE)).toEqual({ crossCheck: true })
+      expect(store.setFrom(SITE, 'https')).toBe(false)
+      expect(store.setCrossCheck(SITE, true)).toBe(false)
+      expect(store.refusalOf(SITE)).toContain('cannot be changed safely')
+      store.confirmGrants(SITE, ['k'], 'https')
+      expect(() => { store.forget(SITE) }).toThrow('written down')
+      expect(() => { store.forgetConfirmedGrants(SITE) }).toThrow('written down')
+      expect(() => { store.forgetAll() }).toThrow('written down')
+      await store.flush()
+      expect(readFileSync(`${file}.corrupt`, 'utf8')).toBe(text)
+      expect(textOf(file)).toBe(text)
+      expect(lines[0]).toMatch(/^\[load-choices\] .*a copy is kept beside it$/)
+      expect(noted).toEqual([expect.objectContaining({ area: 'load-choices', code: 'blocked', detail: 'load-choices.json' })])
+      expect(noted[0]?.summary).toContain('left as it is')
+    })
+
+    it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('is left as it is when it cannot be read, which a restart may mend, and a choice is refused', async () => {
+      const text = `{"version":1,"sites":{"${SITE}":{"from":"https","crossCheck":true}}}`
+      const file = tempFile(text)
+      chmodSync(file, 0o000)
+      try {
+        const store = new LoadChoicesStore(file, undefined, () => {})
+        expect(store.get(SITE)).toEqual({ crossCheck: true })
+        expect(store.setFrom(SITE, 'swarm-node')).toBe(false)
+        expect(() => { store.forgetAll() }).toThrow('written down')
+        await store.flush()
+        expect(noted[0]).toEqual(expect.objectContaining({ area: 'load-choices', code: 'blocked' }))
+        expect(noted[0]?.summary).toContain('could not be read, which a restart may mend')
+      } finally {
+        chmodSync(file, 0o600)
+      }
+      expect(textOf(file)).toBe(text)
+      expect(new LoadChoicesStore(file, undefined, () => {}).get(SITE)).toEqual({ crossCheck: true }) // a file found unreadable stays blocked for the run
+    })
+
+    it('is not written over when no copy could be made, and no choice is taken for this run only', async () => {
+      const text = '{ not json'
+      const file = tempFile(text)
+      for (let n = 0; n < 64; n += 1) writeFileSync(`${file}.corrupt${n === 0 ? '' : `-${String(n)}`}`, `taken ${String(n)}`)
+      const lines: string[] = []
+      const store = new LoadChoicesStore(file, undefined, (line) => { lines.push(line) })
+      expect(store.setFrom(SITE, 'https')).toBe(false)
+      expect(store.setCrossCheck(SITE, true)).toBe(false)
+      store.confirmGrants(SITE, ['k'], 'https')
+      expect(() => { store.forgetAll() }).toThrow('written down')
+      await store.flush()
+      expect(textOf(file)).toBe(text)
+      expect(store.get(SITE)).toEqual({ crossCheck: true })
+      expect(store.confirmedGrants(SITE, 'https')).toEqual([])
+      expect(lines.join('\n')).toContain('no copy could be kept')
+      expect(lines.every((line) => line.startsWith('[load-choices]'))).toBe(true)
+      expect(noted).toEqual([expect.objectContaining({ area: 'load-choices', code: 'blocked' })])
+    })
+
+    it('is not copied when the file is missing, and the first choice writes it', async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'orivon-no-such-'))
+      dirs.push(dir)
+      const file = join(dir, 'verifier', 'load-choices.json')
+      const store = open(file)
+      expect(store.get(SITE)).toEqual({ crossCheck: false })
+      expect(existsSync(file)).toBe(false)
+      expect(store.setFrom(SITE, 'https')).toBe(true)
+      await store.flush()
+      expect(existsSync(`${file}.corrupt`)).toBe(false)
+      expect(JSON.parse(textOf(file))).toEqual({ version: 1, sites: { [SITE]: { from: 'https' } } })
+      expect(noted).toEqual([])
+    })
   })
 })

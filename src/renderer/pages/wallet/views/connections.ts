@@ -1,23 +1,30 @@
 // The sites connected to the wallet: for each, its icon and address, the Cryptos it holds with the address and the list each comes
 // from, a switch that disconnects it and a switch that gives it an address of its own. The list is main's reading of the broker's
 // grants and the wallet's per-site choice; this page keeps nothing of its own. A site the wallet switched off is gone from the list,
-// and its next request is asked again.
+// and its next request is asked again. Above the list, when the file that says what was switched off holds what Orivon cannot use, a
+// card says so in main's words, lists the items, and offers to set them aside (main asks first, and copies the file before anything leaves it).
 import { h, replaceChildren } from '../../shared/dom.js'
 import { letterTile } from '../../shared/letter-tile.js'
-import type { ConnectionRow, PageContext, WalletView } from '../types.js'
-import { SITE_REASONS, refusalWords } from '../words.js'
+import type { ConnectionRow, PageContext, UnreadReading, WalletView } from '../types.js'
+import { SITE_REASONS, refusalWords, setAsideWords } from '../words.js'
 import { loaded } from './loaded.js'
 import { privateNotice } from './private-notice.js'
 
 interface Reading {
   readonly rows: readonly ConnectionRow[]
   readonly more: boolean
+  readonly unread: UnreadReading | null
+  readonly copies: readonly string[]
 }
 
 const reading = loaded<Reading>(async (ctx) => {
-  const reply = await ctx.request<{ ok?: boolean } & Partial<Reading>>('connections.list')
-  return reply.ok === true && Array.isArray(reply.rows) ? { rows: reply.rows, more: reply.more === true } : null
+  const reply = await ctx.request<{ ok?: boolean, unread?: UnreadReading, copies?: unknown } & Partial<Pick<Reading, 'rows' | 'more'>>>('connections.list')
+  const copies = Array.isArray(reply.copies) ? reply.copies.filter((name): name is string => typeof name === 'string') : []
+  return reply.ok === true && Array.isArray(reply.rows) ? { rows: reply.rows, more: reply.more === true, unread: reply.unread ?? null, copies } : null
 })
+
+/** What the last set-aside came to, said until the view is left: the card it answered for goes with the items. */
+let setAsideDone: string | null = null
 
 /** Sends one change, then reads again whatever came of it: a refusal is said in words and the row is drawn from what main holds. */
 async function change (ctx: PageContext, type: string, body: object, done: string): Promise<void> {
@@ -30,6 +37,43 @@ async function change (ctx: PageContext, type: string, body: object, done: strin
   }
   reading.refresh()
   ctx.repaint()
+}
+
+/** 'Set aside' sends one request: main asks with a double press, copies the file, and answers with the copy; a refusal is said in words and nothing is changed. */
+function setAsideButton (unread: UnreadReading, ctx: PageContext): HTMLElement {
+  const button = h('button', { className: 'btn danger small', type: 'button', textContent: unread.kind === 'file' ? 'Set the file aside...' : 'Set these items aside...' })
+  button.dataset['focus'] = 'unread:aside'
+  button.addEventListener('click', () => {
+    button.disabled = true
+    void (async () => {
+      const reply = await ctx.request<{ ok?: boolean, copy?: unknown, items?: unknown }>('connections.setAside')
+      const failure = refusalWords(reply, SITE_REASONS)
+      if (failure === null && reply.ok === true && typeof reply.copy === 'string') {
+        setAsideDone = setAsideWords(typeof reply.items === 'number' ? reply.items : 0, reply.copy, unread.kind === 'file')
+        ctx.say(null)
+        ctx.announce(setAsideDone)
+      } else {
+        setAsideDone = null
+        ctx.say(failure === '' ? null : failure ?? 'Something went wrong. Nothing was changed.')
+      }
+      reading.refresh()
+      ctx.repaint()
+    })()
+  })
+  return button
+}
+
+function unreadCard (unread: UnreadReading, ctx: PageContext): HTMLElement {
+  const more = unread.count - unread.items.length
+  const heading = unread.kind === 'file' ? 'The connections file cannot be read' : unread.kind === 'unsaved' ? 'A change was not saved' : 'Items Orivon does not use'
+  const card = h('section', { className: 'unread' },
+    h('h3', { textContent: heading }),
+    h('p', { className: 'unread-words', textContent: unread.words }),
+    unread.items.length === 0 ? null : h('ul', { className: 'unread-items' }, ...unread.items.map((item) => h('li', null, h('span', { className: 'unread-name', textContent: item.names }), h('span', { className: 'muted', textContent: ` ${item.why}` })))),
+    more > 0 ? h('p', { className: 'muted', textContent: `And ${String(more)} more.` }) : null,
+    unread.kind === 'unsaved' ? null : h('div', { className: 'unread-actions' }, setAsideButton(unread, ctx)))
+  card.setAttribute('aria-label', heading)
+  return card
 }
 
 function toggle (label: string, on: boolean, focus: string, onchange: (on: boolean) => void): HTMLElement {
@@ -83,6 +127,9 @@ export const connectionsView: WalletView = {
     const data = reading.read(ctx)
     replaceChildren(content,
       h('div', { className: 'view-head' }, h('h2', { textContent: 'Connections' })),
+      setAsideDone === null ? null : h('p', { className: 'unread-done', role: 'status', textContent: setAsideDone }),
+      data === null || data.copies.length === 0 ? null : h('p', { className: 'muted unread-copies', textContent: `Copies of the file kept beside it in the wallet folder of your profile: ${data.copies.join(', ')}.` }),
+      data?.unread == null ? null : unreadCard(data.unread, ctx),
       data === null ? h('p', { className: 'muted', textContent: 'Reading the connections...' }) : null,
       data !== null && data.rows.length === 0 ? h('p', { className: 'empty', textContent: 'No site is connected to your wallet.' }) : null,
       data !== null && data.rows.length > 0 ? h('ul', { className: 'sites' }, ...data.rows.map((row) => siteCard(row, ctx))) : null,
@@ -90,5 +137,6 @@ export const connectionsView: WalletView = {
   },
   leave () {
     reading.reset()
+    setAsideDone = null
   }
 }

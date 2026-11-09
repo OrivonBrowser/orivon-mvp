@@ -8,7 +8,7 @@ import { grantIcon, isGrantIconKind } from '../../grant-icons.js'
 import type { Overlay, OverlayPage } from '../kit.js'
 import type { QuestionView } from '../../../main/shell/question/question-spec.js'
 import { createArrival } from './arrival.js'
-import { amountControl, factLines, linkRow, optionList, riskChip, scoreBadge, type AmountControl, type OptionList } from './rows.js'
+import { amountControl, factLines, linkRow, optionList, riskChip, scoreBadge, titleIcon, type AmountControl, type OptionList } from './rows.js'
 import { displayOrder, isPageQuestion, isQuestionView, primaryIndex } from './view.js'
 import './question.css'
 
@@ -167,6 +167,14 @@ export const questionPage: OverlayPage = {
       return h('div', { className: 'q-choices' }, h('ul', { className: 'q-choice-list' }, ...items), note)
     }
 
+    /** The title, with the image main vetted beside it when the question is the browser's own and has one. */
+    function titleRow (view: QuestionView, page: boolean): HTMLElement | undefined {
+      if (view.title === undefined) return undefined
+      const title = h('h1', { className: 'sheet-title q-title' }, view.title)
+      const icon = page ? undefined : titleIcon(view.icon)
+      return icon === undefined ? title : h('div', { className: 'q-title-row' }, icon, title)
+    }
+
     function draw (view: QuestionView): void {
       // The panel is built afresh at every show, so main holds the switches and hands them back as each row's `on`.
       showing = view
@@ -219,7 +227,7 @@ export const questionPage: OverlayPage = {
       root.setAttribute('aria-describedby', 'q-detail')
       replaceChildren(root,
         h('div', { className: 'q-head' }, h('p', { className: 'origin q-origin' }, page ? `${view.origin ?? 'This page'} says` : view.origin ?? ''), view.badge === undefined || page ? undefined : scoreBadge(view.badge)),
-        view.title !== undefined && h('h1', { className: 'sheet-title q-title' }, view.title),
+        titleRow(view, page),
         view.risk === undefined ? h('p', { className: 'q-message', id: 'q-message' }, view.message) : h('div', { className: 'q-message-row' }, h('p', { className: 'q-message', id: 'q-message' }, view.message), riskChip(view.risk)),
         factLines(view.facts),
         view.link === undefined ? undefined : linkRow(view.link, () => { if (!root.classList.contains('arming')) void overlay.request({ type: 'link', id: view.id }) }),

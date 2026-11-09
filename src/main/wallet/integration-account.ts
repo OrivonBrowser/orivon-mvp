@@ -114,8 +114,9 @@ export function createIntegrationAccount (deps: IntegrationAccountDeps): Account
       deps.strike('answered another public key for a path it answered before')
       return refused('failed')
     }
-    // A key that cannot be held is not believed: the next answer could be another one and nothing would say so.
-    if (held === undefined && !keys.put(name, publicKey)) return refused('failed')
+    // A key that cannot be held is not believed: the next answer could be another one and nothing would say so. An Account held back says so, where the
+    // person reads it; any other reason (the limit, a file that would not be written) is a failure.
+    if (held === undefined && !keys.put(name, publicKey)) return refused(keys.heldBack?.() === undefined ? 'failed' : 'needs-setup')
     return { ok: true, publicKey: publicKey.slice() }
   }
 

@@ -37,9 +37,20 @@ const FAILED_WORDS: Readonly<Record<string, string>> = {
   onTheFly: 'the integrations sites run for themselves',
   keptVersions: 'which new versions of a site\'s integrations you turned down',
   codeGrants: 'what sites may use from your browser',
+  loadChoicesStuck: 'where each site loads from: the choices are cleared, but a forget written down earlier could not be finished, so a choice for some sites is still refused. Restart Orivon; if this stays, move load-choices.json and load-choices-owed.json out of your profile folder',
+  onTheFlyStuck: 'the integrations sites run for themselves: they are cleared, but a forget written down earlier could not be finished, so a choice to run one is still refused. Restart Orivon; if this stays, move on-the-fly.json and on-the-fly-owed.json out of your profile folder',
   walletConnections: 'which sites are connected to your wallet and the addresses they were given',
+  walletConnectionsBlocked: 'which sites are connected to your wallet and the addresses they were given: Orivon could not read the file that holds them, so set it aside under Wallet > Connections and clear again',
   accountSpecificGrants: 'what the integrations sites run for themselves may use of your account',
   appData: 'data of Web3sites kept offline'
+}
+
+/** What was written down to be cleared at the first start that can, by the name the main side gives it. */
+const OWED_WORDS: Readonly<Record<string, string>> = {
+  loadChoices: 'where each site loads from',
+  onTheFly: 'the integrations sites run for themselves',
+  walletConnections: 'which sites are connected to your wallet (the addresses they were given are already forgotten)',
+  accountSpecificGrants: 'what the integrations sites run for themselves may use of your account'
 }
 
 interface Selection {
@@ -54,13 +65,16 @@ interface Selection {
 
 const selection: Selection = { historyChecked: true, range: 'day', siteData: false, cache: false, zoomLevels: false, siteSettings: false, appData: false }
 
-function clearWords (outcome: ClearOutcome | null): string {
+const writtenDown = (names: readonly string[]): string => `Written down to be cleared at the first start that can read the file that holds them: ${names.map((name) => OWED_WORDS[name] ?? name).join(', ')}.`
+
+export function clearWords (outcome: ClearOutcome | null): string {
   if (outcome === null) return ''
   switch (outcome.kind) {
     case 'nothing-chosen': return 'Choose what to clear.'
     case 'refused': return 'That could not be cleared.'
     case 'ok': return 'Cleared.'
-    case 'failed': return `Could not clear ${outcome.names.map((name) => FAILED_WORDS[name] ?? name).join(', ')}.`
+    case 'owed': return `Cleared. ${writtenDown(outcome.names)}`
+    case 'failed': return `Could not clear ${outcome.names.map((name) => FAILED_WORDS[name] ?? name).join(', ')}.${outcome.owed === undefined ? '' : ` ${writtenDown(outcome.owed)}`}`
   }
 }
 

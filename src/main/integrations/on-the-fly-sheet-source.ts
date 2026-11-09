@@ -9,7 +9,12 @@ import type { OnTheFly, OnTheFlyOffer } from './on-the-fly.js'
 export interface OnTheFlySheetDeps {
   /** Read at each sheet: the service is published after the sheet is built. */
   readonly onTheFly: () => Pick<OnTheFly, 'offersFor' | 'choose'> | undefined
+  /** Tells the person the choice was not kept and why (the store's words), so that they know the site's integration will not run. */
+  readonly refused?: (name: string, why: string) => void
 }
+
+/** Said when the store refused a choice without saying why. */
+const NOT_KEPT = 'Orivon could not keep this choice.'
 
 const levelWords = (level: OnTheFlyOffer['level']): string => level === undefined ? '' : level === null ? ' · Not rated' : ` · Score L${String(level)}`
 
@@ -28,12 +33,18 @@ export function onTheFlySheetSource (deps: OnTheFlySheetDeps): SheetEntrySource 
         ...(offer.level === undefined ? {} : { score: offer.level })
       },
       preselected: index === 0,
-      choose: () => { service.choose(origin, offer) }
+      choose: () => {
+        let why: string | undefined
+        if (!service.choose(origin, offer, (said) => { why = said })) deps.refused?.(offer.name, why ?? NOT_KEPT)
+      }
     }))
   }
 }
 
 /** The source over what the running app publishes, read when a sheet is asked. */
-export function onTheFlySheetSourceFor (ctx: Pick<SubsystemContext, 'onTheFly'>): SheetEntrySource {
-  return onTheFlySheetSource({ onTheFly: () => ctx.onTheFly })
+export function onTheFlySheetSourceFor (ctx: Pick<SubsystemContext, 'onTheFly' | 'showNotice'>): SheetEntrySource {
+  return onTheFlySheetSource({
+    onTheFly: () => ctx.onTheFly,
+    refused: (name, why) => { ctx.showNotice?.({ title: `${name} was not chosen`, message: `${why} The site's own integration will not run.` }) }
+  })
 }

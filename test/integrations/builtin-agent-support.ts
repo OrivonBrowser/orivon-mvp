@@ -13,9 +13,9 @@ export const AGENT_HOST_URL = `${AGENT_ORIGIN}/index.html`
 export const AGENT_PRINCIPAL = integrationPrincipal(AGENT_ORIGIN, AGENT_DECLARATION_ID) ?? ''
 export const AGENT_ROW = 'builtin:orivon-agent'
 
-/** Opens Settings in front and presses the switch of the AI agent row. */
+/** Opens Settings at the AI agent place of Integrations and presses the switch above its list. */
 export async function pressAgentSwitch (app: ElectronApplication, chrome: Page): Promise<void> {
-  const page = await openSettings(app, chrome, '/integrations')
+  const page = await openSettings(app, chrome, '/integrations/type/ai-agent')
   await page.waitForSelector('#row-ai-agent .switch')
   await page.locator('#row-ai-agent .switch').click()
 }

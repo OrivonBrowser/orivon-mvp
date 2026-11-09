@@ -51,9 +51,16 @@ export function applyAllowlist (findings: LayoutFinding[], allow: AllowedFinding
   return { findings: kept, allowed }
 }
 
-export async function auditLayout (page: Page, options: { verticalScroll?: 'allow' | 'forbid', allow?: AllowedFinding[] } = {}): Promise<ReturnType<typeof applyAllowlist>> {
+export interface AuditOptions { verticalScroll?: 'allow' | 'forbid', allow?: AllowedFinding[] }
+
+export async function auditLayout (page: Page, options: AuditOptions = {}): Promise<ReturnType<typeof applyAllowlist>> {
   const raw = await page.evaluate(layoutAudit, { verticalScroll: options.verticalScroll ?? 'allow' })
   return applyAllowlist(raw, options.allow)
+}
+
+/** A Settings page lays out one window-tall frame whose content column scrolls, so its document never does: a state of it fails when the document is taller than the window, whatever its spec asked for. */
+export function auditOptionsFor (url: string, options: AuditOptions = {}): AuditOptions {
+  return url.startsWith('orivon://settings') ? { ...options, verticalScroll: 'forbid' } : options
 }
 
 export function baselineDir (): string {
@@ -185,6 +192,9 @@ export interface StateSpec {
 /** One shown shell view whose pre-paint colour disagrees with the colour its own page paints. */
 export interface BackingFinding { url: string, recorded: string, page: string }
 
+/** One shown view whose backing colour was not compared, and why: the state reports it so a skipped read is seen, not mistaken for a pass. */
+export interface BackingSkip { url: string, why: string }
+
 export interface StateReport {
   name: string
   expected: string
@@ -193,6 +203,8 @@ export interface StateReport {
   audit: ReturnType<typeof applyAllowlist>
   /** Shown shell views whose recorded backing differs from the page's own root background, in this scheme. */
   backing: BackingFinding[]
+  /** Shown views whose backing was not compared because their tab was still loading and its page did not answer, or failed the read. */
+  backingSkipped: BackingSkip[]
   errors: Array<{ kind: string, url: string, text: string }>
   blank: boolean
   baseline: BaselineResult
@@ -207,19 +219,36 @@ const asHex = (rgb: string): string | undefined => {
   return `#${[m[1], m[2], m[3]].map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`
 }
 
+/** How long the page of a tab that is still loading is given to answer a read. */
+const READ_MS = 3_000
+
+/** `read`'s answer, or why there is none: it did not come within `READ_MS` (a tab still loading its document, with the loading screen over it, answers no read until the document commits), or it failed at once (the page's context is destroyed under a navigation), in the failure's own first line. */
+async function answeredInTime<T> (read: Promise<T>): Promise<{ answer: T } | { why: string }> {
+  let timer: NodeJS.Timeout | undefined
+  const late = new Promise<{ why: string }>((resolve) => { timer = setTimeout(() => { resolve({ why: `its page did not answer within ${String(READ_MS / 1000)} s` }) }, READ_MS) })
+  const failed = (error: unknown): { why: string } => ({ why: `reading its page failed: ${(error instanceof Error ? error.message : String(error)).split('\n')[0] ?? ''}` })
+  try {
+    return await Promise.race([read.then((answer) => ({ answer }), failed), late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /**
  * The colour main paints behind each shown shell view before its page has, against the colour that page paints
  * (the root element's, else the body's). A mismatch is the frame a person sees between the two, in whichever
  * scheme the run is in. A page that paints no background of its own, and a view main records no colour for,
- * has nothing to compare and is left out, as is an address two views or pages share.
+ * has nothing to compare and is left out, as is an address two views or pages share. The page of a view whose tab is
+ * still loading its main frame is given `READ_MS` to answer; one that does not, or whose read fails, is listed as skipped with the reason, never as a pass.
+ * Any other page is waited for, and its failure is the caller's.
  */
-export async function backingFindings (app: ElectronApplication, pages: Page[]): Promise<BackingFinding[]> {
+export async function backingFindings (app: ElectronApplication, pages: Page[]): Promise<{ found: BackingFinding[], skipped: BackingSkip[] }> {
   const recorded = await app.evaluate(({ BaseWindow }) => {
     const hook = (globalThis as unknown as { __orivonDevViewBackgrounds?: Map<number, string> }).__orivonDevViewBackgrounds
-    const shown: Array<{ url: string, color: string | undefined }> = []
+    const shown: Array<{ url: string, color: string | undefined, loading: boolean }> = []
     const walk = (view: { children?: unknown[] }): void => {
-      for (const child of (view.children ?? []) as Array<{ webContents?: { id: number, getURL: () => string }, getVisible?: () => boolean, children?: unknown[] }>) {
-        if (child.webContents !== undefined && (child.getVisible?.() ?? true)) shown.push({ url: child.webContents.getURL(), color: hook?.get(child.webContents.id) })
+      for (const child of (view.children ?? []) as Array<{ webContents?: { id: number, getURL: () => string, isLoadingMainFrame: () => boolean }, getVisible?: () => boolean, children?: unknown[] }>) {
+        if (child.webContents !== undefined && (child.getVisible?.() ?? true)) shown.push({ url: child.webContents.getURL(), color: hook?.get(child.webContents.id), loading: child.webContents.isLoadingMainFrame() })
         walk(child)
       }
     }
@@ -227,6 +256,7 @@ export async function backingFindings (app: ElectronApplication, pages: Page[]):
     return shown
   })
   const found: BackingFinding[] = []
+  const skipped: BackingSkip[] = []
   for (const view of recorded) {
     // Views pair with pages by address: two views or two pages at one address could cross, so neither is compared.
     const sameAddress = pages.filter((p) => p.url() === view.url)
@@ -234,14 +264,19 @@ export async function backingFindings (app: ElectronApplication, pages: Page[]):
     // A view backed fully transparent (the wash of a confirmation) shows what is under it until its page has drawn: no frame of another colour is possible.
     if (page === undefined || sameAddress.length > 1 || recorded.filter((v) => v.url === view.url).length > 1 || view.color === undefined || view.color.toLowerCase() === '#00000000' || isContent(view.url)) continue
     // A page that paints a gradient (the internal pages) starts it in the colour main backs the view with: its first stop.
-    const painted = await page.evaluate(() => [document.documentElement, document.body].flatMap((el) => {
+    const read = page.evaluate(() => [document.documentElement, document.body].flatMap((el) => {
       const style = getComputedStyle(el)
       return [style.backgroundColor, /rgba?\([^)]*\)/.exec(style.backgroundImage)?.[0] ?? '']
-    })).catch(() => [])
-    const pageColor = painted.map(asHex).find((c) => c !== undefined)
+    }))
+    const painted = view.loading ? await answeredInTime(read) : { answer: await read }
+    if ('why' in painted) {
+      skipped.push({ url: view.url, why: `the tab was still loading and ${painted.why}` })
+      continue
+    }
+    const pageColor = painted.answer.map(asHex).find((c) => c !== undefined)
     if (pageColor !== undefined && pageColor !== view.color.toLowerCase()) found.push({ url: view.url, recorded: view.color.toLowerCase(), page: pageColor })
   }
-  return found
+  return { found, skipped }
 }
 
 const lastMark = new WeakMap<ElectronApplication, ReturnType<typeof mark>>()
@@ -287,13 +322,13 @@ export async function captureState (app: ElectronApplication, name: string, spec
   const targets = spec.audit?.pages ?? pages.filter((p) => shownUrls.includes(p.url()) && !isContent(p.url()))
   const audit: ReturnType<typeof applyAllowlist> = { findings: [], allowed: [] }
   for (const page of targets) {
-    const one = await auditLayout(page, { ...spec.audit })
+    const one = await auditLayout(page, auditOptionsFor(page.url(), spec.audit))
     const tag = (f: LayoutFinding): LayoutFinding => ({ ...f, selector: `[${page.url().slice(-40)}] ${f.selector}` })
     audit.findings.push(...one.findings.map(tag))
     audit.allowed.push(...one.allowed.map((f) => ({ ...tag(f), reason: f.reason })))
   }
 
-  const backing = await backingFindings(app, pages.filter((p) => shownUrls.includes(p.url())))
+  const { found: backing, skipped: backingSkipped } = await backingFindings(app, pages.filter((p) => shownUrls.includes(p.url())))
 
   const composite: Buffer | undefined = snap.composites[0]?.png
   const approximate = snap.composites[0]?.ambiguous === true
@@ -322,6 +357,7 @@ export async function captureState (app: ElectronApplication, name: string, spec
     views: snap.views.map((v) => ({ url: v.url, title: v.title, shown: v.png !== undefined })),
     audit,
     backing,
+    backingSkipped,
     errors,
     blank: spec.allowBlank === true ? false : blank,
     baseline,

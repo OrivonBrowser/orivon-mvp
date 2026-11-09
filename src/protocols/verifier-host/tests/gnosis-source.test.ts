@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ResolutionError } from '../../resolution/records.js'
 import type { CheckpointAsker } from '../checkpoint-asker.js'
 import { GNOSIS_SYNC_WAIT_MS, GNOSIS_TUNNEL_REASON, gnosisSources } from '../gnosis-source.js'
-import type { CheckpointRenewal, LightClientPace } from '../light-client/light-client.js'
+import type { CheckpointRenewal } from '../light-client/light-client.js'
+import { DIRECT_LIGHT_CLIENT_PACE } from '../pace.js'
+import type { LightClientPace } from '../pace.js'
 import { GNOSIS_IDLE_MS, GNOSIS_OFF_REASON } from '../protocol.js'
 import type { FromHost, HostConfig, LightClientConfig, LightClientState, TunnelRoute } from '../protocol.js'
 import type { HostDeps, LightClient } from '../service.js'
@@ -67,7 +69,7 @@ describe('the source of Gnosis Chain', () => {
     expect(await read(source)).toBe('0x64')
     expect(started).toHaveLength(1)
     expect(started[0]?.config).toBe(CLIENT)
-    expect(started[0]?.pace).toEqual({ syncWaitMs: GNOSIS_SYNC_WAIT_MS, startAfterMs: 0, maxRetryMs: 30_000, releaseOnFailure: true })
+    expect(started[0]?.pace).toEqual({ ...DIRECT_LIGHT_CLIENT_PACE, syncWaitMs: GNOSIS_SYNC_WAIT_MS, startAfterMs: 0, maxRetryMs: 30_000, releaseOnFailure: true })
     expect(started[0]?.request).toHaveBeenCalledWith({ method: 'eth_chainId' })
   })
 

@@ -4,7 +4,7 @@ import { formatUnits } from '../../payments/units.js'
 import { totalFee } from '../../payments/rules.js'
 import type { PaymentRules, Rule, RuleContext, RuleKind, RuleVerdict } from '../../payments/rules.js'
 import { rulesOf } from '../../payments/rules.js'
-import type { AssetRef, Custody, Leg, LegFee, Mechanism, PaymentType, Route, Stopper } from '../../payments/types.js'
+import type { AssetRef, Custody, FeeShortfall, Leg, LegFee, Mechanism, PaymentType, Route, Stopper, Unpriced } from '../../payments/types.js'
 import { sameAsset } from '../../payments/types.js'
 import { ratingOf } from '../../payments/weakest-leg.js'
 import type { PaymentLegView, PaymentRouteView } from '../shell/confirm-sheet/payment-body.js'
@@ -47,6 +47,55 @@ export function assetWords (asset: AssetRef): string {
   const network = NETWORK_WORDS[asset.code] ?? asset.code
   const where = named === undefined ? network : `${network} ${named.charAt(0).toUpperCase()}${named.slice(1)}`
   return `${symbol ?? asset.asset} (${where})`
+}
+
+/**
+ * The sentence for ways to pay the person holds enough for the amount and not for the network fee of: they are not offered. A fee paid in another asset than the
+ * one the way starts from (a token's gas, in Ether) names that asset. `offered` says whether the sheet lists other ways to pay.
+ */
+export function feeShortWords (shortfalls: readonly FeeShortfall[], offered: boolean): string | undefined {
+  if (shortfalls.length === 0) return undefined
+  const own = shortfalls.filter((short) => sameAsset(short.asset, short.feeAsset)).map((short) => assetWords(short.asset))
+  const other = shortfalls.filter((short) => !sameAsset(short.asset, short.feeAsset))
+  if (offered) {
+    const parts = [...own, ...other.map((short) => `${assetWords(short.asset)}, for which the network fee, paid in ${assetWords(short.feeAsset)}, is not covered`)]
+    return `Not offered, because what you hold would not also cover the network fee: ${parts.join('; ')}.`
+  }
+  const sentences = [
+    ...(own.length === 0 ? [] : [`What you hold in ${own.join(', ')} covers the amount but not the fee.`]),
+    ...other.map((short) => `What you hold in ${assetWords(short.asset)} covers the amount, but not the network fee, paid in ${assetWords(short.feeAsset)}.`)
+  ]
+  return `Nothing you hold can pay this and its network fee right now. ${sentences.join(' ')}`
+}
+
+/**
+ * What the sheet adds to its words when what the person holds falls short: of Ether and tokens only what the paying address holds counts, which address that is, and how to bring
+ * more to it. An executor pays from that address alone, so Ether at another of the person's addresses is not a holding a payment can use.
+ */
+export function payingAddressWords (address: string | undefined): string {
+  const who = address === undefined ? 'the paying address' : `the paying address, ${shortAddress(address)},`
+  return `Of Ether and tokens, only what ${who} holds counts, not what sits at your other addresses. To pay with those, send them to it: the wallet page lists your addresses and copies them.`
+}
+
+const UNPRICED_WORDS: Readonly<Record<Unpriced, string>> = {
+  'fee-unreadable': 'The network fee could not be read, or is above what is paid here, so no way to pay can be offered.',
+  'payee-contract': 'This payee is a contract, which cannot be paid from here through more than one step, so those ways to pay are not offered.',
+  'payee-unreadable': 'Whether this payee is a contract could not be read, so ways to pay it through more than one step are not offered.'
+}
+
+/** The same reasons for the log that orivon://report reads, without the person's words. */
+export const UNPRICED_LOG: Readonly<Record<Unpriced, string>> = {
+  'fee-unreadable': 'the network fee could not be read, or is above what is paid here',
+  'payee-contract': 'the payee holds code, and a route of several steps cannot be priced for it',
+  'payee-unreadable': 'the code at the payee could not be read, and a route of several steps cannot be priced without it'
+}
+
+/**
+ * The sentence for ways to pay that the person holds enough for and that could not be priced, said when nothing else is offered: a fee that could not be read, or a payee
+ * that is a contract (or cannot be read) and needs more than one step. Never "nothing you hold can pay this": the holding was not the reason.
+ */
+export function unpricedWords (reasons: readonly Unpriced[]): string | undefined {
+  return reasons.length === 0 ? undefined : reasons.map((reason) => UNPRICED_WORDS[reason]).join(' ')
 }
 
 /** Units with their zeros dropped, kept to at least two places for a currency (`0.40`) and to what the coin has otherwise. */
@@ -98,12 +147,20 @@ function ruleWords (rule: Rule, names: (id: string) => string): string {
     case 'prefer-lightning': return 'prefer Lightning'
     case 'only-facilitators': return `only ${rule.ids.map(names).join(', ')}`
     case 'always-shield-through': return `always shield through ${rule.protocol}`
+    case 'unread': return 'a rule this version cannot read'
   }
 }
 
 /** `never custodial, fee at most 2.00`: the rules of the kinds `kinds` for a payment type, as the person set them. */
 function kindsWords (rules: PaymentRules, type: PaymentType, kinds: readonly RuleKind[], names: (id: string) => string): string {
   return rulesOf(rules, type).filter((rule) => kinds.includes(rule.kind)).map((rule) => ruleWords(rule, names)).join(', ')
+}
+
+/** `never custodial, a rule this version cannot read`: the rules, of the kinds `kinds`, that a payment sheet sets aside for the one payment, each named as the person set it. */
+export function waivedWords (rules: PaymentRules, routes: readonly Route[], kinds: readonly RuleKind[], names: (id: string) => string): string | undefined {
+  const types = [...new Set(routes.map((route) => route.paymentType))]
+  const words = [...new Set(types.flatMap((type) => rulesOf(rules, type).filter((rule) => kinds.includes(rule.kind)).map((rule) => ruleWords(rule, names))))]
+  return words.length === 0 ? undefined : words.join(', ')
 }
 
 /** The line over the rows: the rules of the kinds of funds the rows spend, or none when the person set none. */

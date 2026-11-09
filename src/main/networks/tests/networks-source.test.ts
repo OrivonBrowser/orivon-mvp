@@ -154,6 +154,18 @@ describe('moving a card\'s switch', () => {
     expect(source.setSwitch('ipfs', false)).toBe(false)
   })
 
+  it('holds the IPFS switch while a file of the registry cannot be used: the card says so and a press moves nothing', () => {
+    const r = rig()
+    let unusable = true
+    const source = createNetworksSource({ ...r.env, loadOrder: { ...r.env.loadOrder, unusable: () => unusable } })
+    expect(source.view().cards[1]).toMatchObject({ id: 'ipfs', disabled: true, note: expect.stringContaining('Integrations, Health') as string })
+    expect(source.setSwitch('ipfs', false)).toBe(false)
+    expect(r.ipfsAsked).toEqual([])
+    unusable = false
+    expect(source.view().cards[1]).toMatchObject({ disabled: false })
+    expect(source.setSwitch('ipfs', false)).toBe(true)
+  })
+
   it('reports whether the gateways row is On beside the node being the source', () => {
     const r = rig()
     const source = createNetworksSource(r.env)

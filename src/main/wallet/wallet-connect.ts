@@ -65,6 +65,8 @@ export interface ConnectOffer {
 export interface WalletConnect {
   /** The offer for a question whose rows are `rows`, or undefined when the wallet has nothing to add: no wallet code among the rows, or no Account that could answer one. */
   readonly offer: (principal: string, display: string, rows: readonly AskedRow[], facts: ConnectFacts) => Promise<ConnectOffer | undefined>
+  /** What the person switched off for `principal` is not known (`Connections.marksUnknown`): the question has no answer that remembers, whether or not an offer comes, and nothing is answered unasked. */
+  readonly marksUnknown: (principal: string) => boolean
 }
 
 export interface WalletConnectDeps extends ChoiceDeps {
@@ -93,6 +95,7 @@ async function bitcoinLines (deps: WalletConnectDeps, view: AddressView): Promis
 
 export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
   return {
+    marksUnknown: (principal) => deps.connections.marksUnknown(principal),
     async offer (principal, display, rows, facts) {
       const codes = [...new Set(rows.filter((row) => isWalletConnectCode(row.code)).map((row) => row.code))]
       if (codes.length === 0) return undefined
@@ -103,7 +106,7 @@ export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
         views.push(view)
       }
       const switchedOff = rows.some((row) => row.group !== undefined && deps.connections.isSwitchedOff(principal, row.code, row.group))
-      const silent = onlyWalletRows(rows) && connectDecision({ ...facts, existing: { switchedOff } }) === 'silent'
+      const silent = onlyWalletRows(rows) && connectDecision({ ...facts, existing: { switchedOff, unknown: deps.connections.marksUnknown(principal) } }) === 'silent'
       const [only] = views
       const accountViews = views.length === 1 && only !== undefined ? await accountViewsFor(deps, principal, only.code) : []
       const accounts = only !== undefined && accountViews.length > 1
