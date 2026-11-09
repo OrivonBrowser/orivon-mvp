@@ -266,6 +266,84 @@ describe('whose budget a call is counted against', () => {
   })
 })
 
+describe('a call nested in the chain of a site: the share that site may spend through the integration', () => {
+  const ROOT_A = 'https://a.eth'
+  const ROOT_B = 'https://b.eth'
+  /** What the integration's own call asks of the router for the site `root` it serves; with no root, the integration's own. */
+  const nestedIn = (root: string | undefined, fn = 'answer', args: readonly unknown[] = [REQUEST]) => ({ ...topLevel(ASSISTANT, Date.now(), 20_000, root), code: CODE, fn, args })
+  const spending = (tokens: number) => provider('p', { answer: () => ({ text: 'ok', usage: used(tokens) }), respond: async function * () { return { stopReason: 'end', usage: used(tokens) } } })
+
+  it('refuses the site that has spent its share, answers another site, and still answers the integration\'s own call', async () => {
+    const only = spending(60)
+    const built = build([only], { budget: 200 })
+    await built.router.forBroker.call(nestedIn(ROOT_A), never)
+    await built.router.forBroker.call(nestedIn(ROOT_A), never)
+    expect(built.usedBy(ASSISTANT), 'sixty is under a hundred, so the second call is answered although it takes the site past it').toBe(120)
+    const asked = only.asked.length
+
+    await expect(built.router.forBroker.call(nestedIn(ROOT_A), never)).rejects.toMatchObject({ code: 'limit', platformCode: BUDGET_REASON })
+    await expect(built.router.forBroker.stream(nestedIn(ROOT_A, 'respond'), never)).rejects.toMatchObject({ code: 'limit', platformCode: BUDGET_REASON })
+    expect(only.asked.length, 'no provider was asked for either').toBe(asked)
+    expect(built.usedBy(ASSISTANT), 'a refusal counts nothing').toBe(120)
+    expect(built.meter.refused(ASSISTANT, CODE, 'spend')).toBe(2)
+
+    await expect(built.router.forBroker.call(nestedIn(ROOT_B), never), 'another site has a share of its own').resolves.toMatchObject({ text: 'ok' })
+    await expect(built.router.forBroker.call(nestedIn(undefined), never), 'the integration\'s own call is held to the total only').resolves.toMatchObject({ text: 'ok' })
+    expect(built.usedBy(ASSISTANT)).toBe(240)
+  })
+
+  it('holds every call to the integration\'s total, whichever site it serves', async () => {
+    const built = build([spending(60)], { budget: 200 })
+    for (const root of [ROOT_A, ROOT_A, ROOT_B, undefined]) await built.router.forBroker.call(nestedIn(root), never)
+    expect(built.usedBy(ASSISTANT)).toBe(240)
+    expect(built.meter.usedForRoot(ASSISTANT, CODE, 'spend', ROOT_B), 'the second site is under its share').toBe(60)
+    expect(await codeOf(built.router.forBroker.call(nestedIn(ROOT_B), never))).toBe('limit')
+    expect(await codeOf(built.router.forBroker.call(nestedIn('https://c.eth'), never)), 'and so is a site that spent nothing').toBe('limit')
+    expect(await codeOf(built.router.forBroker.call(nestedIn(undefined), never))).toBe('limit')
+  })
+
+  it('counts a nested call under the site by what the provider reported, and the integration\'s call for nothing but the total', async () => {
+    const built = build([spending(60)], { budget: 1000 })
+    await built.router.forBroker.call(nestedIn(ROOT_A), never)
+    await built.router.forBroker.call(nestedIn(undefined), never)
+    expect(built.meter.usedForRoot(ASSISTANT, CODE, 'spend', ROOT_A)).toBe(60)
+    expect(built.usedBy(ASSISTANT)).toBe(120)
+  })
+
+  it('does not take a share from a site\'s own call, whatever it serves', async () => {
+    const built = build([spending(60)], { budget: 100 })
+    const served = { ...topLevel(SITE, Date.now(), 20_000, ROOT_A), code: CODE, fn: 'answer', args: [REQUEST] }
+    await built.router.forBroker.call(served, never)
+    await built.router.forBroker.call(served, never)
+    expect(built.usedBy(SITE), 'a site holds the budget alone: no share applies to it').toBe(120)
+    expect(built.meter.usedForRoot(SITE, CODE, 'spend', ROOT_A)).toBe(0)
+  })
+
+  it('is still spent after a restart, for the site and for no other', async () => {
+    const disks: Disks = { grants: memoryGrants(), meter: memoryMeter() }
+    const before = build([spending(60)], { budget: 200, disks })
+    await before.router.forBroker.call(nestedIn(ROOT_A), never)
+    await before.router.forBroker.call(nestedIn(ROOT_A), never)
+
+    const only = spending(60)
+    const after = build([only], { disks })
+    expect(await codeOf(after.router.forBroker.call(nestedIn(ROOT_A), never))).toBe('limit')
+    expect(only.asked).toEqual([])
+    await expect(after.router.forBroker.call(nestedIn(ROOT_B), never)).resolves.toMatchObject({ text: 'ok' })
+    vi.setSystemTime(new Date(2026, 10, 7, 0, 5))
+    await expect(after.router.forBroker.call(nestedIn(ROOT_A), never)).resolves.toMatchObject({ text: 'ok' })
+  })
+
+  it('goes with the integration when it is forgotten', async () => {
+    const built = build([spending(60)], { budget: 200 })
+    await built.router.forBroker.call(nestedIn(ROOT_A), never)
+    expect(built.disks.meter.read(ASSISTANT)?.some((row) => row.root !== undefined)).toBe(true)
+    built.grants.forgetPrincipal(ASSISTANT)
+    expect(built.meter.usedForRoot(ASSISTANT, CODE, 'spend', ROOT_A)).toBe(0)
+    expect(built.disks.meter.read(ASSISTANT)).toBeUndefined()
+  })
+})
+
 /** A stream that sends `items` and then waits for the gate before it ends with `final`. */
 const streaming = (items: unknown[], final: unknown, hold?: Promise<void>) => () => (async function * () {
   for (const item of items) yield item

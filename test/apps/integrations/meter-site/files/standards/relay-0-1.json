@@ -1,0 +1,70 @@
+{
+  "format": "orivon-standard/1",
+  "code": "RELAY_0_1@meters.eth",
+  "kind": "network-node",
+  "title": "Metered relay",
+  "waitWords": "Asking the meter",
+  "description": "Asks METER_0_1@meters.eth to spend what its request says, inside the call it answers, so a metered group can be watched being spent through an integration that serves a site. A fixture of Orivon's own tests: it answers nothing a person would ask.",
+  "groups": {
+    "ask": {
+      "words": "Ask the meter for you",
+      "risk": 2,
+      "section": "read",
+      "learns": "the numbers you pass in",
+      "privacy": "nothing leaves this computer"
+    }
+  },
+  "functions": {
+    "relay": {
+      "group": "ask",
+      "args": [
+        {
+          "name": "request",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "report": {
+                "kind": "integer",
+                "min": 0,
+                "max": 1000000
+              },
+              "maxTokens": {
+                "kind": "integer",
+                "min": 1,
+                "max": 1000
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "text": {
+            "kind": "string",
+            "maxLength": 100
+          },
+          "usage": {
+            "kind": "object",
+            "fields": {
+              "tokens": {
+                "kind": "integer",
+                "min": 0,
+                "max": 1000000
+              }
+            }
+          }
+        },
+        "optional": [
+          "usage"
+        ]
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "relay asks METER_0_1@meters.eth to spend what the request says to report, inside the call it answers, and answers what the meter answered; when the meter refuses, it answers the words refused: and the code of the refusal.",
+    "vectors": []
+  }
+}
