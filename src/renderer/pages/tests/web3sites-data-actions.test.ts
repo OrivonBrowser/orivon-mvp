@@ -193,6 +193,17 @@ describe('the question of an armed Delete', () => {
     expect(armedDeleteWords(site, { ...status([]), swarmFeeds: 1 })).toBe('Press again to delete. The keys of the Swarm feeds scoresite.eth publishes under stay on this computer unless you tick them. Without a key nobody can update that address again:')
   })
 
+  it('says that the keys of an integration go only when it is ticked, when integrations installed from the site have feeds of their own', () => {
+    const feeds = (count: number, integrations: number): SiteDataStatus => ({ ...status([item(`${ORIGIN}#score`, 'Site score', 'Web3 Score')]), swarmFeeds: count, integrationFeeds: integrations })
+    const lastRow = (count: number, integrations: number): { name: string, typeWords: string } => deleteItems(feeds(count, integrations)).at(-1) as { name: string, typeWords: string }
+    expect(lastRow(3, 2)).toMatchObject({ name: 'The key of its Swarm feed, and those of the integrations ticked above', typeWords: 'their addresses stop being updated' })
+    expect(lastRow(4, 1)).toMatchObject({ name: 'The keys of its 3 Swarm feeds, and those of the integrations ticked above' })
+    expect(lastRow(1, 1)).toMatchObject({ name: 'The keys of the Swarm feeds of the integrations ticked above', typeWords: 'their addresses stop being updated' })
+    expect(lastRow(2, 2)).toMatchObject({ name: 'The keys of the Swarm feeds of the integrations ticked above' })
+    expect(lastRow(1, 0)).toMatchObject({ name: 'The key of its Swarm feed', typeWords: 'its address stops being updated' })
+    expect(deleteItems({ ...feeds(1, 0), swarmFeeds: 0 }).map((each) => each.kind)).toEqual(['integration'])
+  })
+
   it('names the libraries of a site that added no integration or extension, since they go with it, and says nothing without any', () => {
     const libraries = [{ id: `${ORIGIN}#adder`, name: 'Shared adder' }, { id: `${ORIGIN}#second`, name: 'Second adder' }]
     expect(armedDeleteWords(site, { ...status([]), libraries })).toBe('Press again to delete. The libraries scoresite.eth added to your browser go with it: Shared adder, Second adder.')

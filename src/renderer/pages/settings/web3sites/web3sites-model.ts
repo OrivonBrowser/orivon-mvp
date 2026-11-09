@@ -84,8 +84,10 @@ export interface SiteDataStatus {
    * out while the IPFS node is not running or cannot say. Absent from an older answer.
    */
   readonly lastingAddresses?: { readonly count?: number }
-  /** How many Swarm feeds the site publishes under: Delete lists their keys and keeps them unless the person ticks them. Absent from an older answer. */
+  /** How many Swarm feeds the site publishes under, its integrations' included: Delete lists their keys and keeps them unless the person ticks them. Absent from an older answer. */
   readonly swarmFeeds?: number
+  /** How many of those feeds belong to integrations installed from the site, whose keys go only with the integration the person ticks. Absent when none does, and from an older answer. */
+  readonly integrationFeeds?: number
 }
 
 /** A library the site added to the browser, as the Delete question names it. */
@@ -102,12 +104,14 @@ export interface DeleteItem extends ProvidedItem {
 /** The row of the Delete question for the keys of a site's Swarm feeds. */
 export const FEED_KEYS_ID = 'swarm-feed-keys'
 
-function feedKeysItem (feeds: number): DeleteItem {
+function feedKeysItem (feeds: number, integrationFeeds: number): DeleteItem {
+  const own = feeds - integrationFeeds
+  const ownWords = own === 1 ? 'The key of its Swarm feed' : `The keys of its ${String(own)} Swarm feeds`
   return {
     id: FEED_KEYS_ID,
     kind: 'feeds',
-    name: feeds === 1 ? 'The key of its Swarm feed' : `The keys of its ${String(feeds)} Swarm feeds`,
-    typeWords: feeds === 1 ? 'its address stops being updated' : 'their addresses stop being updated'
+    name: integrationFeeds === 0 ? ownWords : own === 0 ? 'The keys of the Swarm feeds of the integrations ticked above' : `${ownWords}, and those of the integrations ticked above`,
+    typeWords: feeds === 1 && own === 1 ? 'its address stops being updated' : 'their addresses stop being updated'
   }
 }
 
@@ -283,10 +287,11 @@ export function dataBusyWords (busy: SiteDataStatus['busy']): string | undefined
 /** The integrations and extensions the site added to the browser and the keys of its Swarm feeds, in the order the Delete question lists them. */
 export function deleteItems (status: SiteDataStatus | undefined): readonly DeleteItem[] {
   const feeds = status?.swarmFeeds ?? 0
+  const integrationFeeds = Math.min(status?.integrationFeeds ?? 0, feeds)
   return [
     ...(status?.providedIntegrations ?? []).map((item): DeleteItem => ({ ...item, kind: 'integration' })),
     ...(status?.providedExtensions ?? []).map((item): DeleteItem => ({ ...item, kind: 'extension' })),
-    ...(feeds > 0 ? [feedKeysItem(feeds)] : [])
+    ...(feeds > 0 ? [feedKeysItem(feeds, integrationFeeds)] : [])
   ]
 }
 

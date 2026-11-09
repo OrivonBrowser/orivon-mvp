@@ -7837,3 +7837,16 @@ PT-S11-25g-1  A real pinning service gives back the name Orivon sent with a pin,
   Evidence:  The console's list of pins before and after, for each service, and the release counts in the saved report
   Status:    open
 ````
+
+````
+PT-S11-25g-2  A person reads the Delete question of a site whose integrations publish Swarm feeds and says whose keys go
+  Added:     2026-11-09, S11-25g, branch wip/int-S11-25g
+  Check:     That a person who has not seen the Delete question reads the row for the keys of the Swarm feeds, with one integration ticked and one not, and says that the ticked integration's keys go and the other's stay
+  Why here:  The tests prove the exact words and which keys are dropped. Only a reader shows whether "and those of the integrations ticked above" is understood as the rows above and not as every integration of the site
+  Setup:     A package of this branch on Windows, macOS and Linux; a site that offers two integrations that each publish a Swarm feed, and publishes one of its own; both integrations added; one person who has not seen the question before
+  Steps:     1. Open Settings, Web3sites, the site, and press Delete once. 2. Tick one integration and the row for the keys, leave the other integration unticked. 3. Ask the person: "Which keys will go if you press again?" 4. Press again, then open the integration that stayed and publish an update to its feed
+  Expected:  Step 3: the person says the site's own keys and the ticked integration's, not the other's. Step 4: the integration that stayed can still update its feed
+  Failure:   The person says every key of every integration will go. The integration that stayed can no longer update its feed
+  Evidence:  The question as a screenshot in both themes, what the person said word for word, and the feed update's result
+  Status:    open
+````
