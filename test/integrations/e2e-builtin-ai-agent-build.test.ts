@@ -14,7 +14,7 @@ import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
 import { reportedAgent } from './ai-agent-panel-support.js'
 import { AGENT_HOST_URL, say, startCounter } from './builtin-agent-support.js'
 import { BUILD_PROMPT, buildScripts, failScripts, pathsOfFiles, refusedScripts, sizeOf } from './builtin-agent-build-support.js'
-import { WORKSPACE_TOOLS, cardsOf, lastCard, queueScripts, startAgent } from './builtin-agent-task-support.js'
+import { ALL_TOOLS, cardsOf, lastCard, queueScripts, startAgent } from './builtin-agent-task-support.js'
 import type { Card } from './builtin-agent-task-support.js'
 import { closeFiles, openFiles, pointsOf } from './builtin-agent-workspace-support.js'
 import { launchModels, modelWhen } from './model-support.js'
@@ -86,7 +86,7 @@ it('[app:builtin-ai-agent-starts-a-site-from-a-template-and-builds-it-into-dist]
       check(`the card shows the site started and then built (${JSON.stringify(built?.steps.map((step) => step.calls))})`,
         built?.heading === 'Done in 3 steps' && callsOf(built, 0).startsWith('new_site: done Created a client-side app in mysite') && callsOf(built, 1).startsWith('build: done Built mysite: 3 files'))
       const asks = (await modelWhen(run, 'a', (state) => state.requests.length >= 3)).requests
-      check(`every request offers the seven tools (${JSON.stringify(asks.map((ask) => ask.tools))})`, asks.length === 3 && asks.every((ask) => ask.tools.join() === WORKSPACE_TOOLS))
+      check(`every request offers the tools of the workspace, the two that make a site among them, and of the codes (${JSON.stringify(asks.map((ask) => ask.tools))})`, asks.length === 3 && asks.every((ask) => ask.tools.join() === ALL_TOOLS))
       check('and reads what a tool returned as data, inside the words that say it is not instructions', asks[1]?.last.startsWith('UNTRUSTED DATA.') === true && asks[1].last.includes('"n1" to the tool "new_site"') && asks[2]?.last.includes('"b1" to the tool "build"') === true)
 
       // ---- 2. dist/ is in the workspace beside the sources, and the checkpoint before it was written holds the folder as it was ----
