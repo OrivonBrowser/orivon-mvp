@@ -2,8 +2,11 @@
 // `auth status --json`, and with `-p` a stream-json conversation in which it connects to the MCP server named in `--mcp-config` over HTTP with the
 // bearer token in that file, calls its tools, and prints `system/init`, `stream_event`, `assistant` and `result` lines. Started as
 // `node claude-code-fixture.mjs --fixture-config <file> <the real flags>`; the config file (rewritten by a test between calls) says what to be:
-//   { version, auth: { ...what `auth status --json` prints }, record: <file the start-up facts are appended to>, ignoreTerm (outlive the end of its
-//     input and a polite stop), grandchildFile, apiKeySource, bridgeFails }
+//   { version, auth: { ...what `auth status --json` prints }, record: <file the start-up facts are appended to>, turns: <file each user turn it
+//     reads is appended to>, ignoreTerm (outlive the end of its input and a polite stop), grandchildFile, apiKeySource, bridgeFails, slashCommands and
+//     skills (what its init lists, whatever the flags say) }
+// Like the real one, it lists no slash command and no skill when started with `--disable-slash-commands`, answers a turn that begins with a slash
+// as the command it names unless that flag is given, and reads its system prompt from the file `--system-prompt-file` names.
 // Which script runs is named by the user's text: `script:plain`, `script:tool`, `script:two-tools`, `script:hang`, `script:plan-limit`,
 // `script:signed-out`, `script:crash`; any other text is answered `You said: <text>`.
 import { appendFileSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -17,6 +20,9 @@ const args = at >= 0 ? [...argv.slice(0, at), ...argv.slice(at + 2)] : argv
 const version = config.version ?? '2.1.296'
 const flag = (name) => { const index = args.indexOf(name); return index >= 0 ? args[index + 1] : undefined }
 const emit = (event) => process.stdout.write(`${JSON.stringify(event)}\n`)
+const slashDisabled = args.includes('--disable-slash-commands')
+const COMMANDS = ['config', 'help', 'model', 'usage']
+const SKILLS = ['review']
 
 if (config.ignoreTerm === true) {
   process.on('SIGTERM', () => {})
@@ -37,8 +43,11 @@ if (args[0] === 'auth' && args[1] === 'status') {
 const configFile = flag('--mcp-config')
 const bridge = JSON.parse(readFileSync(configFile, 'utf8')).mcpServers.orivon
 const allowed = (flag('--allowedTools') ?? '').split(',').filter((name) => name !== '')
+const promptFile = flag('--system-prompt-file')
 if (config.record !== undefined) {
-  appendFileSync(config.record, `${JSON.stringify({ pid: process.pid, args, envNames: Object.keys(process.env).sort(), cwd: process.cwd(), configMode: statSync(configFile).mode & 0o777, bridge: { url: bridge.url, authorized: typeof bridge.headers?.Authorization === 'string' } })}\n`)
+  const instructions = promptFile === undefined ? null : readFileSync(promptFile, 'utf8')
+  const instructionsMode = promptFile === undefined ? null : statSync(promptFile).mode & 0o777
+  appendFileSync(config.record, `${JSON.stringify({ pid: process.pid, args, envNames: Object.keys(process.env).sort(), cwd: process.cwd(), configMode: statSync(configFile).mode & 0o777, instructionsFile: promptFile ?? null, instructions, instructionsMode, bridge: { url: bridge.url, authorized: typeof bridge.headers?.Authorization === 'string' } })}\n`)
 }
 
 let rpcId = 0
@@ -91,6 +100,15 @@ async function callTools (id, count) {
 }
 
 async function answer (prompt) {
+  const command = prompt.trimStart().startsWith('/')
+  if (config.turns !== undefined) appendFileSync(config.turns, `${JSON.stringify({ pid: process.pid, text: prompt, command })}\n`)
+  if (command) {
+    const name = prompt.trim().split(/\s/)[0]
+    const said = slashDisabled ? `${name} isn't available in this environment.` : `Ran the local command ${name}`
+    const id = startMessage()
+    text(id, [said])
+    return end(id, said)
+  }
   if (prompt.includes('script:crash')) {
     process.stderr.write('Error: the program crashed\n')
     process.exit(1)
@@ -140,7 +158,7 @@ lines.on('line', (line) => {
       initialised = true
       await connect()
       const missing = allowed.filter((name) => !tools.includes(name.slice('mcp__orivon__'.length)))
-      emit({ type: 'system', subtype: 'init', session_id: 'fixture', tools: allowed.filter((name) => !missing.includes(name)), mcp_servers: [{ name: 'orivon', status: config.bridgeFails === true ? 'failed' : 'connected' }], model: flag('--model') ?? 'unknown', permissionMode: flag('--permission-mode'), apiKeySource: config.apiKeySource ?? 'none', claude_code_version: version })
+      emit({ type: 'system', subtype: 'init', session_id: 'fixture', tools: allowed.filter((name) => !missing.includes(name)), mcp_servers: [{ name: 'orivon', status: config.bridgeFails === true ? 'failed' : 'connected' }], slash_commands: config.slashCommands ?? (slashDisabled ? [] : COMMANDS), skills: config.skills ?? (slashDisabled ? [] : SKILLS), model: flag('--model') ?? 'unknown', permissionMode: flag('--permission-mode'), apiKeySource: config.apiKeySource ?? 'none', claude_code_version: version })
     }
     await answer(prompt)
   })

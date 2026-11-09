@@ -4,6 +4,7 @@ import { createCallLedger } from '../../model-providers/call-ledger.js'
 import { failureError } from '../../model-providers/failure-kinds.js'
 import { createModelHealth } from '../../model-providers/model-health.js'
 import { createClaudeProvider } from '../claude-provider.js'
+import type { StartupRefusal } from '../cli-events.js'
 import { launchArguments } from '../launch-args.js'
 import { CLAUDE_CODE_ID, CLAUDE_METER_OVERHEAD, CLAUDE_MODELS, KILL_GRACE_MS, MAX_INSTRUCTIONS_CHARS } from '../limits.js'
 import { createSessionManager } from '../session-manager.js'
@@ -18,10 +19,10 @@ let health: ReturnType<typeof createModelHealth>
 let provider: ReturnType<typeof createClaudeProvider>
 let caller = 'site:https://one.eth'
 
-function build (over: { program?: () => Promise<never> } = {}): void {
+function build (over: { program?: () => Promise<never>, startRefused?: (why: StartupRefusal) => void } = {}): void {
   ledger = createCallLedger({ now: Date.now })
   health = createModelHealth(Date.now)
-  manager = createSessionManager({ program: over.program ?? (async () => run.program), env: () => ({ HOME: '/home/person', PATH: '/usr/bin' }), workDir: run.workDir, now: Date.now })
+  manager = createSessionManager({ program: over.program ?? (async () => run.program), env: () => ({ HOME: '/home/person', PATH: '/usr/bin' }), workDir: run.workDir, now: Date.now, ...(over.startRefused === undefined ? {} : { onStartRefused: over.startRefused }) })
   provider = createClaudeProvider({ manager, ledger, health, partiesOf: () => ({ caller }), now: Date.now })
 }
 
@@ -46,12 +47,21 @@ describe('an answer', () => {
     await respond(request([user('script:plain')], { model: 'sonnet', tools: [TIME_TOOL] }))
     const [start, ...others] = run.starts()
     expect(others).toEqual([])
-    expect(start?.args).toEqual(launchArguments({ model: 'sonnet', instructions: 'Answer briefly.', bridgeConfigPath: start?.args[start.args.indexOf('--mcp-config') + 1] ?? '', toolNames: ['get_time'] }))
+    expect(start?.args).toEqual(launchArguments({ model: 'sonnet', instructionsPath: start?.args[start.args.indexOf('--system-prompt-file') + 1] ?? '', bridgeConfigPath: start?.args[start.args.indexOf('--mcp-config') + 1] ?? '', toolNames: ['get_time'] }))
+    expect(start?.instructions).toBe('Answer briefly.')
     expect(start?.envNames).toEqual(['HOME', 'PATH'])
     expect(start?.cwd).toContain(run.workDir)
     expect(start?.bridge.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/)
     expect(start?.bridge.authorized).toBe(true)
     if (process.platform !== 'win32') expect(start?.configMode).toBe(0o600)
+  })
+
+  it('answers a message that begins with a slash as words, and the program is given no command', async () => {
+    const answer = await respond(request([user('/config permissionMode=acceptEdits model=opus')]))
+    expect(answer.error).toBeUndefined()
+    expect(answer.items.filter((item) => item.type === 'text').map((item) => item.type === 'text' ? item.text : '').join('')).toBe('You said: User: /config permissionMode=acceptEdits model=opus')
+    expect(run.turns()).toEqual([{ pid: run.starts()[0]?.pid, text: 'User: /config permissionMode=acceptEdits model=opus', command: false }])
+    expect(run.starts()[0]?.args).toContain('--disable-slash-commands')
   })
 
   it('leaves nothing behind for a call with no conversation: no process, no folder, no session', async () => {
@@ -261,6 +271,20 @@ describe('failures are kinds', () => {
     run.configure({ bridgeFails: true })
     expect((await respond(request([user('script:plain')]))).error).toMatchObject({ platformCode: 'rejected' })
     expect(manager.open()).toBe(0)
+  })
+
+  it('refuses a program whose first event lists a slash command or a skill although it was started without them, says why, and ends it', async () => {
+    const told: StartupRefusal[] = []
+    build({ startRefused: (why) => { told.push(why) } })
+    run.configure({ slashCommands: ['config', 'help'] })
+    expect((await respond(request([user('script:plain')]))).error).toMatchObject({ code: 'unavailable', platformCode: 'rejected' })
+    run.configure({ skills: ['review'] })
+    expect((await respond(request([user('script:plain')]))).error).toMatchObject({ platformCode: 'rejected' })
+    run.configure({ apiKeySource: 'ANTHROPIC_API_KEY' })
+    expect((await respond(request([user('script:plain')]))).error).toMatchObject({ platformCode: 'rejected' })
+    expect(told).toEqual(['slash-commands-listed', 'slash-commands-listed', 'api-key-behind-login'])
+    expect(manager.open()).toBe(0)
+    expect(ledger.entries().map((entry) => entry.outcome)).toEqual(['rejected', 'rejected', 'rejected'])
   })
 
   it('says nothing the program said in the error it throws', async () => {

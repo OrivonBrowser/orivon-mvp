@@ -17,8 +17,10 @@ export interface FixtureRun {
   readonly program: Program
   /** Rewrites the fixture's config. */
   configure (config: Record<string, unknown>): void
-  /** What each start of the fixture recorded of itself. */
-  starts (): Array<{ pid: number, args: string[], envNames: string[], cwd: string, configMode: number, bridge: { url: string, authorized: boolean } }>
+  /** What each start of the fixture recorded of itself, with the system prompt it read from its file. */
+  starts (): Array<{ pid: number, args: string[], envNames: string[], cwd: string, configMode: number, instructionsFile: string | null, instructions: string | null, instructionsMode: number | null, bridge: { url: string, authorized: boolean } }>
+  /** Each user turn the fixture read, and whether it began with a slash (what the real program would run as a command). */
+  turns (): Array<{ pid: number, text: string, command: boolean }>
   /** The id of the process the fixture's `script:hang` left running, if any. */
   grandchild (): number | undefined
   remove (): void
@@ -30,16 +32,19 @@ export function fixtureRun (config: Record<string, unknown> = {}): FixtureRun {
   mkdirSync(workDir)
   const configPath = join(dir, 'config.json')
   const record = join(dir, 'record.jsonl')
+  const turns = join(dir, 'turns.jsonl')
   const grandchildFile = join(dir, 'grandchild')
-  const write = (over: Record<string, unknown>): void => { writeFileSync(configPath, JSON.stringify({ record, grandchildFile, ...over })) }
+  const write = (over: Record<string, unknown>): void => { writeFileSync(configPath, JSON.stringify({ record, turns, grandchildFile, ...over })) }
   write(config)
   appendFileSync(record, '')
+  appendFileSync(turns, '')
   return {
     dir,
     workDir,
     program: { path: process.execPath, leadingArgs: [FIXTURE, '--fixture-config', configPath], pathKind: 'test-program', format: 'elf', version: '2.1.296' },
     configure: write,
     starts: () => readFileSync(record, 'utf8').split('\n').filter((line) => line !== '').map((line) => JSON.parse(line)),
+    turns: () => readFileSync(turns, 'utf8').split('\n').filter((line) => line !== '').map((line) => JSON.parse(line)),
     grandchild: () => { try { return Number(readFileSync(grandchildFile, 'utf8')) } catch { return undefined } },
     remove: () => { rmSync(dir, { recursive: true, force: true }) }
   }

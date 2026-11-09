@@ -6,7 +6,8 @@
 // What it proves: an API-key login is refused at the connect and at the start of a session; an integration reads a streamed answer with its usage; a tool
 // call the program makes comes out as a `toolCall` item that ends the turn, and the next `respond` of the same conversation carries the result into the
 // same process; the integration leaving its stream ends the process and the program it started; a spent plan answers `usage-limit` and the call walks on;
-// the report's reading and the profile hold no path, token or content; disconnecting ends every session and removes the row and the provider.
+// the report's reading and the profile hold no path, token or content; a message that begins with a slash reaches the program as words, never as one
+// of its commands, and a program that lists commands is refused and counted; disconnecting ends every session and removes the row and the provider.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-claude-code-provider.test.ts
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -132,6 +133,33 @@ it('[app:claude-code-tool-call-round-trips-through-the-bridge] a tool the progra
   expect((await view()).sessions).toBe(1)
 }, QA_TEST_TIMEOUT_MS)
 
+it('[app:claude-code-slash-commands-never-reach-the-program] a message that begins with a slash, as the first turn or as a later one, is answered as plain words: the program is started with the flag that turns its commands off, is given the text framed, and runs no command', async () => {
+  fixture.forget()
+  const first = await run.chat(asker, '/config permissionMode=acceptEdits model=opus', { conversationId: 'cc-slash' })
+  expect(first.error).toBeNull()
+  expect(joined(first)).toBe('You said: User: /config permissionMode=acceptEdits model=opus')
+  expect(first.final).toMatchObject({ stopReason: 'end' })
+  const [start] = fixture.starts()
+  expect(start?.args, 'no slash command or skill of the program can be run').toContain('--disable-slash-commands')
+  expect(start?.args.join(' '), 'the instructions are in a file, not in the command line').not.toContain('Answer briefly.')
+  expect(start?.instructions).toBe('Answer briefly.')
+
+  const second = await run.chat(asker, 'unused', {
+    conversationId: 'cc-slash',
+    input: JSON.stringify([
+      { role: 'user', parts: [{ type: 'text', text: '/config permissionMode=acceptEdits model=opus' }] },
+      { role: 'assistant', parts: [{ type: 'text', text: joined(first) }] },
+      { role: 'user', parts: [{ type: 'text', text: '  /help' }] }
+    ])
+  })
+  expect(second.error).toBeNull()
+  expect(joined(second)).toBe('You said: User:   /help')
+  expect(fixture.starts().map((each) => each.pid), 'both turns ran in one process').toEqual([start?.pid])
+  expect(fixture.turns().map((turn) => turn.text)).toEqual(['User: /config permissionMode=acceptEdits model=opus', 'User:   /help'])
+  expect(fixture.turns().filter((turn) => turn.command), 'the program was given no command').toEqual([])
+  expect((await status())?.program.sessionsRefused, 'nothing was refused').toEqual({})
+}, QA_TEST_TIMEOUT_MS)
+
 it('[app:claude-code-cancel-ends-the-process-and-its-children] an integration that leaves its stream ends the program and the program it started, on this system, and the connection is not marked as failing', async () => {
   fixture.forget()
   const left = await run.chat(asker, 'script:hang', { stopAfter: 1 })
@@ -175,6 +203,32 @@ it('[app:claude-code-login-is-checked-before-each-session] a login that became a
   expect(summary).toMatchObject({ ok: false, code: 'api-key-login' })
   fixture.configure(MAX_PLAN)
   expect(await claudeHook<CheckSummary>(run.app, 'check')).toMatchObject({ ok: true })
+  expect((await status())?.state).toBe('connected')
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:claude-code-refuses-a-program-that-lists-commands] a program whose first event lists a slash command or a skill although it was started without them is ended and counted by that reason in the report, with the commands it listed named nowhere', async () => {
+  await run.reset()
+  fixture.forget()
+  const before = (await status())?.program.sessionsRefused ?? {}
+  const open = (await view()).sessions
+  try {
+    fixture.configure(MAX_PLAN, { slashCommands: ['config', 'help'], skills: ['review'] })
+    await run.chat(asker, 'script:plain', { conversationId: 'cc-refused' })
+    expect((await calls()).filter((entry) => entry.provider === CLAUDE_CODE_ID).at(-1), 'the call to the program ended as refused').toMatchObject({ outcome: 'rejected' })
+    expect(fixture.turns().filter((turn) => turn.command), 'the framed turn was no command').toEqual([])
+    const reading = await status()
+    expect(reading?.program.sessionsRefused, 'one more session was refused, for that reason alone').toEqual({ ...before, 'slash-commands-listed': (before['slash-commands-listed'] ?? 0) + 1 })
+    expect(JSON.stringify(reading)).not.toMatch(/"config"|"help"|"review"/)
+    expect((await view()).sessions, 'the refused session was ended: only the conversations kept before remain').toBe(open)
+    const pid = fixture.starts()[0]?.pid ?? 0
+    expect(await gone(pid), 'the program is gone').toBe(true)
+  } finally {
+    fixture.configure(MAX_PLAN)
+  }
+
+  await run.reset()
+  const recovered = await run.chat(asker, 'script:plain')
+  expect(joined(recovered)).toBe('Hello, world')
   expect((await status())?.state).toBe('connected')
 }, QA_TEST_TIMEOUT_MS)
 

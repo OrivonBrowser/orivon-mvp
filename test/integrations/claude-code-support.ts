@@ -21,17 +21,28 @@ export interface FixtureStart {
   readonly envNames: readonly string[]
   readonly cwd: string
   readonly configMode: number
+  readonly instructionsFile: string | null
+  readonly instructions: string | null
+}
+
+/** One user turn the fixture read: its text as it arrived, and whether it began with a slash (a command, for the real program). */
+export interface FixtureTurn {
+  readonly pid: number
+  readonly text: string
+  readonly command: boolean
 }
 
 export interface FixtureFiles {
   readonly config: string
   readonly record: string
+  readonly turnsFile: string
   readonly grandchild: string
   /** The environment of a launch that makes the fixture the only program the browser looks for. */
   readonly env: Record<string, string>
-  /** Rewrites what the fixture is, taking effect at its next start. */
-  configure: (auth: Record<string, unknown>) => void
+  /** Rewrites what the fixture is, taking effect at its next start; `more` is what else it is told (`slashCommands`, `skills`). */
+  configure: (auth: Record<string, unknown>, more?: Record<string, unknown>) => void
   starts: () => FixtureStart[]
+  turns: () => FixtureTurn[]
   /** Forgets the starts so far, and the program the fixture last started. */
   forget: () => void
 }
@@ -40,19 +51,24 @@ export interface FixtureFiles {
 export function fixtureFiles (dir: string): FixtureFiles {
   const config = join(dir, 'fixture.json')
   const record = join(dir, 'starts.jsonl')
+  const turnsFile = join(dir, 'turns.jsonl')
   const grandchild = join(dir, 'grandchild.pid')
-  const write = (auth: Record<string, unknown>): void => { writeFileSync(config, JSON.stringify({ auth, record, grandchildFile: grandchild })) }
+  const write = (auth: Record<string, unknown>, more: Record<string, unknown> = {}): void => { writeFileSync(config, JSON.stringify({ auth, record, turns: turnsFile, grandchildFile: grandchild, ...more })) }
   write(MAX_PLAN)
   appendFileSync(record, '')
+  appendFileSync(turnsFile, '')
   return {
     config,
     record,
+    turnsFile,
     grandchild,
     env: { ORIVON_TEST_CLAUDE_CODE: JSON.stringify({ program: process.execPath, args: [FIXTURE, '--fixture-config', config] }) },
     configure: write,
     starts: () => readFileSync(record, 'utf8').split('\n').filter((line) => line !== '').map((line) => JSON.parse(line) as FixtureStart),
+    turns: () => readFileSync(turnsFile, 'utf8').split('\n').filter((line) => line !== '').map((line) => JSON.parse(line) as FixtureTurn),
     forget: () => {
       writeFileSync(record, '')
+      writeFileSync(turnsFile, '')
       rmSync(grandchild, { force: true })
     }
   }

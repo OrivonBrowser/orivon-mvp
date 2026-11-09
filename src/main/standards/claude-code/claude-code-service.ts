@@ -68,6 +68,8 @@ export interface ClaudeCodeStatus {
     readonly plan: string
     readonly sessions: number
     readonly bridgeRefused: Readonly<Record<string, number>>
+    /** Sessions refused before or at their first event, by a fixed word: the code of a check that failed (`not-yours`, `writable-by-others`, `api-key-login`) or what the first event showed (`slash-commands-listed`). */
+    readonly sessionsRefused: Readonly<Record<string, number>>
   }
 }
 
@@ -130,6 +132,8 @@ export function createClaudeCodeService (deps: ClaudeCodeServiceDeps): ClaudeCod
   const { places, ledger, health, flag } = deps
   const listeners = new Set<() => void>()
   const refused: Record<string, number> = {}
+  const sessionsRefused: Record<string, number> = {}
+  const countRefusedSession = (why: string): void => { sessionsRefused[why] = (sessionsRefused[why] ?? 0) + 1 }
   let lastCheck: CheckSummary | undefined
   let attached: { readonly unbind: () => void, readonly manager: SessionManager } | undefined
 
@@ -140,13 +144,16 @@ export function createClaudeCodeService (deps: ClaudeCodeServiceDeps): ClaudeCod
     const result = await deps.check()
     lastCheck = summaryOf(result, deps.now())
     changed()
-    if (!result.ok) throw failureError(result.kind)
+    if (!result.ok) {
+      countRefusedSession(result.code)
+      throw failureError(result.kind)
+    }
     return result.program
   }
 
   function attach (connectedAt: number): void {
     if (attached !== undefined) return
-    const manager = createSessionManager({ program, env: deps.env, workDir: deps.workDir, now: deps.now, onRefused: (why: Refusal) => { refused[why] = (refused[why] ?? 0) + 1 } })
+    const manager = createSessionManager({ program, env: deps.env, workDir: deps.workDir, now: deps.now, onRefused: (why: Refusal) => { refused[why] = (refused[why] ?? 0) + 1 }, onStartRefused: countRefusedSession })
     places.addProvider(createClaudeProvider({ manager, ledger, health, partiesOf: deps.partiesOf, now: deps.now }))
     attached = { unbind: places.bind(CLAUDE_ROW_ID, CLAUDE_CODE_ID), manager }
     places.seedRows([rowOf(connectedAt)])
@@ -212,6 +219,7 @@ export function createClaudeCodeService (deps: ClaudeCodeServiceDeps): ClaudeCod
       ledger.forget(CLAUDE_CODE_ID)
       flag.clear()
       lastCheck = undefined
+      for (const counts of [refused, sessionsRefused]) for (const why of Object.keys(counts)) delete counts[why]
       changed()
     },
     conditionOf: (rowId) => {
@@ -238,7 +246,7 @@ export function createClaudeCodeService (deps: ClaudeCodeServiceDeps): ClaudeCod
         siteCalls: siteOutcomes(mine),
         inputTokens: mine.reduce((sum, entry) => sum + entry.inputTokens, 0),
         outputTokens: mine.reduce((sum, entry) => sum + entry.outputTokens, 0),
-        program: { pathKind: lastCheck?.pathKind ?? '', version: lastCheck?.version ?? '', login: lastCheck?.code ?? 'not-checked', plan: lastCheck?.plan ?? '', sessions: view.sessions, bridgeRefused: { ...refused } }
+        program: { pathKind: lastCheck?.pathKind ?? '', version: lastCheck?.version ?? '', login: lastCheck?.code ?? 'not-checked', plan: lastCheck?.plan ?? '', sessions: view.sessions, bridgeRefused: { ...refused }, sessionsRefused: { ...sessionsRefused } }
       }
     },
     onChange: (listener) => {

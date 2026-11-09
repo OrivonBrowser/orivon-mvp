@@ -11,7 +11,7 @@ import type { BridgeCall } from './mcp-bridge.js'
 import { MessageTally, usageOfResult } from './message-tally.js'
 
 /** What reading an answer takes of a session: its queue, what it was started to be and the calls it waits on. */
-export type SegmentSession = Pick<ClaudeSession, 'started' | 'expectedTools' | 'version' | 'queue' | 'pending' | 'errors'>
+export type SegmentSession = Pick<ClaudeSession, 'started' | 'expectedTools' | 'version' | 'queue' | 'pending' | 'errors' | 'onStartRefused'>
 
 function* slices (type: 'text' | 'reasoning', text: string): Generator<ModelItem> {
   for (let at = 0; at < text.length; at += MAX_ITEM_TEXT) yield { type, text: text.slice(at, at + MAX_ITEM_TEXT) }
@@ -69,7 +69,10 @@ export async function * readSegment (session: SegmentSession, signal: AbortSigna
       if (event['type'] === 'system' && event['subtype'] === 'init') {
         if (!session.started) {
           const problem = startupProblem(event, session.expectedTools, session.version)
-          if (problem !== undefined) throw failureError('rejected')
+          if (problem !== undefined) {
+            session.onStartRefused?.(problem)
+            throw failureError('rejected')
+          }
           session.started = true
         }
         continue

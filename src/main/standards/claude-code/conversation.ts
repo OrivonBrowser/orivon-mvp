@@ -31,9 +31,20 @@ export function fingerprintOf (model: string, instructions: string | undefined, 
   return hash([model, instructions ?? '', tools.map((tool) => [tool.name, tool.description, tool.parameters])])
 }
 
-/** One line of the program's input: a user's turn. */
+/** The words put before a turn that would otherwise begin with a slash. They begin with a letter, so the program never reads the turn as one of its commands. */
+export const COMMAND_FRAME = 'User: '
+
+/** Whether the program would take a turn for one of its own commands: the first character of it that is not white space or invisible is a slash. */
+const BEGINS_WITH_SLASH = /^[\s\p{Cf}\p{Cc}]*\//u
+
+/** The turn as text the program takes for words: one that begins with a slash, past white space and invisible characters, is framed. */
+export function asPlainText (text: string): string {
+  return BEGINS_WITH_SLASH.test(text) ? `${COMMAND_FRAME}${text}` : text
+}
+
+/** One line of the program's input: a user's turn, which is written only through here so that no turn reaches the program as a command. */
 export function userLine (text: string): string {
-  return `${JSON.stringify({ type: 'user', message: { role: 'user', content: text } })}\n`
+  return `${JSON.stringify({ type: 'user', message: { role: 'user', content: asPlainText(text) } })}\n`
 }
 
 /** The messages after the first `from` ones, as the text of one user's turn. */
