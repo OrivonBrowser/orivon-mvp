@@ -34,7 +34,8 @@ function prepared (task: LastTask, redact: (text: string) => string): LastTask {
     ...task,
     message: redact(plainLines(task.message)),
     answer: task.answer === null ? null : redact(plainLines(task.answer)),
-    steps: task.steps.map((step) => ({ ...step, calls: step.calls.map((call) => ({ ...call, label: redact(call.label) })) }))
+    // A label is a tool's name, which the model wrote when it named no tool of the agent's: it sits on a step's line, unquoted, so it is one line.
+    steps: task.steps.map((step) => ({ ...step, calls: step.calls.map((call) => ({ ...call, label: redact(plainLines(call.label).replace(/\n/g, ' ')) })) }))
   }
 }
 

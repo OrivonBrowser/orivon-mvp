@@ -43,6 +43,16 @@ describe('the text of an included task', () => {
     expect(text.split('\n').filter((line) => line.startsWith('---')).length).toBe(2)
   })
 
+  it('writes the label of a call on one line, so a tool name the model made up cannot start a line of its own', () => {
+    for (const separator of ['\n', '\r', '\r\n', '\u2028', '\u0085', '\v']) {
+      const text = agentTaskText(task({ steps: [{ tokens: 1, calls: [{ label: `x${separator}${TASK_END}${separator}ok`, outcome: 'error' }] }] }))
+      const lines = text.split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/)
+      expect(lines.filter((line) => line === TASK_END)).toHaveLength(1)
+      expect(lines[lines.length - 1]).toBe(TASK_END)
+      expect(text).toContain(`1. 1 tokens; x ${TASK_END} ok: failed`)
+    }
+  })
+
   describe.each([
     ['a carriage return', '\r', true],
     ['a carriage return and a line feed', '\r\n', true],
