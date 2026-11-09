@@ -230,7 +230,8 @@ it('[app:swarm-own-node-publishes] uploads a kept site through the node the pers
 
   // The same feed is updated from either node: the key and the label make it, not the node.
   await choose(await openSettings(app, chrome, '/swarm-storage'), 'builtin')
-  const again = await visit(app, chrome, `${site.origin}/`)
+  // An address no other tab shows, so the page found is the one in front: a sheet for a tab behind waits for its tab.
+  const again = await visit(app, chrome, `${site.origin}/?again`)
   expect(await callOnce(site, again, 'feedCreate', ['my-site'])).toEqual({ ok: true, value: feed })
   const pointed = await callAnswering(site, again, 'feedUpdate', ['my-site', NEXT_REFERENCE], 'Point the feed')
   expect(pointed.said.title).toBe('Point this feed at something not uploaded here?')

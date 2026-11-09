@@ -70,7 +70,7 @@ export function createFeedLimits (vault: LimitVault): FeedLimits {
     const run = before.then(work, work)
     const tail = run.catch(() => undefined)
     tails.set(id, tail)
-    void tail.then(() => { if (tails.get(id) === tail) tails.delete(id) })
+    tail.then(() => { if (tails.get(id) === tail) tails.delete(id) }).catch((error: unknown) => { console.error('[swarm-publish] a feed record queue could not be released:', error) })
     return await run
   }
 

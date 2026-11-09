@@ -137,10 +137,10 @@ for (const scheme of SCHEMES) {
         const targetFit = await panelFits(target)
         check('the card sits inside its view', targetFit.fits, targetFit.detail)
         await state(check, app, `swarm-publish-feed-target-${scheme}`, {
-          expected: 'The site\'s page behind and a question panel under the address pill at the top left. Its heading reads "Point this feed at something not uploaded here?", with the site\'s own address as the origin line above it (left out of the comparison); under it, in the warning colour, the sentence that the site wants its Swarm feed, the lasting address it publishes under, to show a reference it did not upload from this computer; three fact lines: "Point the feed of 0x" with the owner\'s short address "at cdcdcdcd...cdcd on Swarm", "Not uploaded from this computer, so not checked before publishing" and "Whoever opens the feed\'s address would see what it holds"; two buttons, "Not now" with the focus ring and "Point the feed" in the primary colour. Nothing is cut off.',
+          expected: 'The site\'s page behind and a question panel under the address pill at the top left. Its heading reads "Point this feed at something not uploaded here?", with the site\'s own address as the origin line above it (left out of the comparison); under it, in the warning colour, the sentence that the site wants its Swarm feed, the lasting address it publishes under, to show a reference it did not upload from this computer; three fact lines: the first, "Point the feed of 0x" with the owner\'s short address "at cdcdcdcd...cdcd on Swarm" (the line is left out of the comparison, the feed\'s owner being new each run), then "Not uploaded from this computer, so not checked before publishing" and "Whoever opens the feed\'s address would see what it holds"; two buttons, "Not now" with the focus ring and "Point the feed" in the primary colour. Nothing is cut off.',
           action: 'The site made a feed and asked to point it at a reference it never uploaded; the sheet\'s guard has run out.',
           pointer: 'keep',
-          ignore: [SITE_ADDRESS, await rectIn(app, target, '.q-origin', 'overlay=question')]
+          ignore: [SITE_ADDRESS, await rectIn(app, target, '.q-origin', 'overlay=question'), await rectIn(app, target, '.q-fact', 'overlay=question')]
         })
         await answerQuestion(app, 'Not now')
         check('Not now sent nothing to the feed', (await pointing).steps[0]?.ok === false && world.node.posts('/soc').length === 0)

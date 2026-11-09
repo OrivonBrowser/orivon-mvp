@@ -169,10 +169,10 @@ it('[app:swarm-node-refuses-a-price-that-does-not-add-up] refuses a quote whose 
       for (const [what, reshape] of steered) {
         fixtures.reshapeQuote = reshape
         await settings.click('#storage-buy')
-        const problem = await waitFor(async () => (await words(settings, '.problem[role="status"]')).includes('does not add up'), 30_000)
+        const problem = await waitFor(async () => (await words(settings, '#storage-problem')).includes('does not add up'), 30_000)
         await ended(settings)
         refused += problem ? 1 : 0
-        check(`${what} is refused in words that say the price does not add up`, problem, await words(settings, '.problem[role="status"]'))
+        check(`${what} is refused in words that say the price does not add up`, problem, await words(settings, '#storage-problem'))
         check(`${what} raised no question`, await questionGone(app))
       }
       check('every steered quote was refused', refused === steered.length)
