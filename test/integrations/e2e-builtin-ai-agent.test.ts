@@ -2,7 +2,7 @@
 // agent in use in a fresh profile and runs only once AI agents are on. Its first panel open asks what it may use and starts nothing before
 // the answer; Not now leaves it unable to reach the model and is not asked again. After Allow it runs as an agent a site offers does: its
 // pages are served from the files the browser carries and the bug report says they match their pin, a request from either page to this
-// computer reaches nothing, a message is one LLM_0_1 request (its instructions, the conversation, the five tools of its workspace) whose answer is shown as the
+// computer reaches nothing, a message is one LLM_0_1 request (its instructions, the conversation, the tools of its workspace and of the codes it was allowed) whose answer is shown as the
 // model writes it, and Stop ends that request at the model. Its conversations are listed in the panel, survive a restart, are counted in the
 // report (never their words) and go with "Delete its data" on its Integrations page, leaving what the person allowed in place.
 //
@@ -21,7 +21,7 @@ import { profileOf } from '../web3/app-update-support.js'
 import { storedSetting } from './ai-agent-support.js'
 import { hostPages, live, panelPage, reportedAgent, sidePanel, toggleAgent } from './ai-agent-panel-support.js'
 import { AGENT_HOST_URL, AGENT_PANEL_URL, AGENT_PRINCIPAL, AGENT_ROW, connected, lastAnswer, messagesOf, pressAgentSwitch, say, startCounter, tryToReach } from './builtin-agent-support.js'
-import { WORKSPACE_TOOLS } from './builtin-agent-task-support.js'
+import { ALL_TOOLS } from './builtin-agent-task-support.js'
 import { launchModels, modelWhen } from './model-support.js'
 import type { ModelRun } from './model-support.js'
 
@@ -127,8 +127,8 @@ it('[app:builtin-ai-agent-runs-sealed-from-files-pinned-in-the-browser] [app:bui
       await say(panel, 'script:plain')
       check('the answer is the scripted line', await waitFor(async () => (await lastAnswer(panel)) === 'Hello, world', 30_000))
       const asked = (await modelWhen(run, 'a', (state) => state.requests.length >= 1)).requests[0]
-      check(`the model got one request: the person's words, the agent's instructions, the conversation, and the five tools of its workspace (${JSON.stringify(asked)})`,
-        asked?.last === 'script:plain' && asked.messages === 1 && asked.tools.join() === WORKSPACE_TOOLS && asked.images === 0 && asked.instructions > 0 && typeof asked.conversationId === 'string' && asked.conversationId.length > 0)
+      check(`the model got one request: the person's words, the agent's instructions, the conversation, and the tools of its workspace and of the codes it was allowed (${JSON.stringify(asked)})`,
+        asked?.last === 'script:plain' && asked.messages === 1 && asked.tools.join() === ALL_TOOLS && asked.images === 0 && asked.instructions > 0 && typeof asked.conversationId === 'string' && asked.conversationId.length > 0)
       await say(panel, 'script:slow')
       check('the next answer is shown while it is still being written', await waitFor(async () => (await lastAnswer(panel)) === 'First' && await panel.locator('#stop').isVisible(), 20_000))
       check('and is whole when the model has finished', await waitFor(async () => (await lastAnswer(panel)) === 'First second' && !(await panel.locator('#stop').isVisible()), 30_000))

@@ -19,8 +19,27 @@ export interface Script {
 
 const USAGE = { inputTokens: 100, outputTokens: 10 }
 
-/** The tools the agent offers the model with each request, in the order it offers them: the five of its workspace. */
-export const WORKSPACE_TOOLS = 'list_files,read_file,write_file,edit_file,search_files'
+/** The tools of the workspace's files, in the order the agent offers them. */
+export const FILE_TOOLS = 'list_files,read_file,write_file,edit_file,search_files'
+
+/** The two tools that start a site from a template and build it. */
+export const SITE_TOOLS = 'new_site,build'
+
+/** The tools the agent offers the model with each request, in the order it offers them: the five of its workspace's files, then the two that make a site. */
+export const WORKSPACE_TOOLS = `${FILE_TOOLS},${SITE_TOOLS}`
+
+/** The tools of its four codes with every group allowed, in the order of the codes and of the functions of each, and the plan tool, offered after the workspace's. */
+export const CODE_TOOLS = [
+  'WEB_FETCH_0_1__fetchText',
+  'NAMES_0_2__resolve', 'NAMES_0_2__setRecord',
+  'IPFS_0_2__get', 'IPFS_0_2__stat', 'IPFS_0_2__add', 'IPFS_0_2__pin', 'IPFS_0_2__unpin', 'IPFS_0_2__pins', 'IPFS_0_2__importBegin', 'IPFS_0_2__importChunk', 'IPFS_0_2__importEnd',
+  'IPFS_0_2__previewOpen', 'IPFS_0_2__provide', 'IPFS_0_2__unprovide', 'IPFS_0_2__published', 'IPFS_0_2__keyCreate', 'IPFS_0_2__namePublish',
+  'SWARM_0_2__get', 'SWARM_0_2__upload', 'SWARM_0_2__feedCreate', 'SWARM_0_2__feedUpdate', 'SWARM_0_2__batches',
+  'plan'
+].join()
+
+/** The tools the agent offers the model with each request when the person allowed everything its first question offers. */
+export const ALL_TOOLS = `${WORKSPACE_TOOLS},${CODE_TOOLS}`
 
 /** A step that writes `text` and then asks for a tool the agent was not given, after `wait` milliseconds. */
 export const toolStep = (id: string, text = 'Working.', wait = 0): Script =>

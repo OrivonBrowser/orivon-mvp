@@ -12,14 +12,14 @@ off, the entry shows a notice that says so and links to where the person can cha
 |---|---|
 | `agent-page.ts` | Pure: which agent a window offers (`chosenAgent`), the state of the entry (`agentStateOf`: ready, off, unavailable, none) and the address of the panel page |
 | `agent-notices.ts` | Pure: the sentence and the link of each notice the entry shows |
-| `agent-work.ts` | Pure over its dependencies: ends everything an agent is doing, for Stop and for the switch turned off, and remembers how it last ended |
+| `agent-work.ts` | Pure over its dependencies: ends everything an agent is doing, for Stop and for the switch turned off, and remembers how it last ended; at a quit it answers the agents' calls `closed` and nothing more |
 | `agent-entry.ts` | Whether the entry is offered at all, for the picker, the toolbar button and the shortcut |
 | `agent-panel.ts` | One panel per window: starts the host, creates the panel view, hands it to the side panel as a guest, ends it |
 | `folder-export.ts` | Pure over an injected file system: plans the files a save as a folder would write (the workspace's own path and size rules, again) and writes them inside the folder, overwriting nothing and following no link |
 | `folder-export-channel.ts` | What the built-in agent's panel may ask: to save its files as a folder. Answers the panel's main frame at its address only, plans before it asks the person for a folder, tallies the outcomes. No Electron import |
 | `folder-export-disk.ts` | Node's file system behind that slice |
 | `folder-exporter.ts` | The pieces on the real computer: the browser's folder picker and the rule a folder an app is handed is held to. Tied to Electron |
-| `install-agent-panel.ts` | The shell installer: seats the switch from the `ai.agent` setting and wires the pieces together |
+| `install-agent-panel.ts` | The shell installer: seats the switch from the `ai.agent` setting, wires the pieces together and, ahead of the quit's own handler, has the agents' calls answered `closed` |
 
 **What other code uses.** `AGENT_ENTRY` (the picker's entry id, `ai:agent`) and `onAgentOffered` for the toolbar button and
 the shortcut; the `AgentFacts` the panel returns, which [`../diagnostics/agent-hook.ts`](../diagnostics/agent-hook.ts) hands
@@ -30,6 +30,13 @@ last ended.
 principal has in flight `closed` at the router (streams included), closes its panels, and puts its host to sleep (the host's
 session storage is kept, its process is not), then cancels once more for a call that was started while the host was ending.
 The next open starts a new host, so the agent starts fresh.
+
+**A quit ends the agents' calls first, and nothing else.** The installer's `before-quit` listener is prepended, so it runs before the
+handler that holds the quit while the stores flush and the hosts are shut down. It answers the calls of every AI agent `closed`,
+as a Stop does, and leaves their panels and hosts to leave with the browser. Without it the model's host would go first and fail the
+agent's request with a fault of its own, which the built-in agent's page would keep as a task that failed; answered `closed`, the
+page reads it as a stop, and a task it had no time to write is shown as stopped when the agent starts again. Any other caller's calls
+end as they did.
 
 **Tied to Electron, in `agent-panel.ts` and `folder-exporter.ts`.** `agent-panel.ts` imports `session` from `electron` to give the panel
 view the host's session; `folder-exporter.ts` imports the app and the folder picker; `install-agent-panel.ts` is the shell installer

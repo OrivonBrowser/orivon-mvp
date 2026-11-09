@@ -49,3 +49,41 @@ describe('ending the work of the AI agent', () => {
     expect(log.some((line) => line.startsWith('log ') && line.includes('did not leave') && line.includes('it stayed'))).toBe(true)
   })
 })
+
+describe('the browser quitting while the AI agent works', () => {
+  const OTHER = 'integration:https://other-agent.example#helper'
+
+  it('answers the calls of every agent it is given at once, and ends nothing else', () => {
+    const { work, log } = setup({ cancels: [2, 1] })
+    expect(work.quit([AGENT, OTHER])).toBe(3)
+    expect(log).toEqual([`cancel ${AGENT}`, `cancel ${OTHER}`, 'log [ai-agent] the browser is quitting: 3 calls of the AI agent were answered closed, so its tasks read stopped when it starts again.'])
+  })
+
+  it('says nothing when no call was in flight, and a second quit pass ends none', () => {
+    const { work, log } = setup({ cancels: [0, 4, 0] })
+    expect(work.quit([AGENT])).toBe(0)
+    expect(log).toEqual([`cancel ${AGENT}`])
+    expect(work.quit([AGENT])).toBe(4)
+    expect(work.quit([AGENT])).toBe(0)
+    expect(log.filter((line) => line.startsWith('log '))).toHaveLength(1)
+  })
+
+  it('names one call in the singular', () => {
+    const { work, log } = setup({ cancels: [1] })
+    work.quit([AGENT])
+    expect(log).toContain('log [ai-agent] the browser is quitting: 1 call of the AI agent was answered closed, so its tasks read stopped when it starts again.')
+  })
+
+  it('never throws out of the quit: a call that cannot be cancelled is logged and the others are still answered', () => {
+    const log: string[] = []
+    const work = createAgentWork({
+      cancelCalls: (principal) => { if (principal === AGENT) throw new Error('router gone'); return 1 },
+      closePanels: () => {},
+      sleepHost: async () => {},
+      now: () => 1_000,
+      log: (message) => { log.push(message) }
+    })
+    expect(work.quit([AGENT, OTHER])).toBe(1)
+    expect(log.some((line) => line.includes('router gone'))).toBe(true)
+  })
+})

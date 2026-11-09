@@ -1,0 +1,116 @@
+// What the specs of the built-in agent's tools made from codes share: a launch with a fixture that stands in for the IPFS node (the site of the scripted
+// models is read through it, so it holds that too), the first question answered with some of its rows switched off, the scripts that call a tool by name,
+// and the plan card read back through the page.
+import { CID } from 'multiformats/cid'
+import * as raw from 'multiformats/codecs/raw'
+import { sha256 } from 'multiformats/hashes/sha2'
+import type { ElectronApplication, Page } from 'playwright'
+import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { scriptedModelBundle } from '../apps/integrations/scripted-model/site.mjs'
+import { answerQuestion, readQuestion, waitQuestion } from '../support/question-support.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
+import { profileOf, startRig } from '../web3/app-update-support.js'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { panelPage, toggleAgent } from './ai-agent-panel-support.js'
+import { storedSetting } from './ai-agent-support.js'
+import { AGENT_PANEL_URL, connected, pressAgentSwitch } from './builtin-agent-support.js'
+import { launchModels } from './model-support.js'
+import type { LaunchOptions, ModelRun } from './model-support.js'
+import { cardsOf } from './builtin-agent-task-support.js'
+import type { Card, Script } from './builtin-agent-task-support.js'
+
+export const NOTE = 'a note the agent keeps for the person'
+export const WHY = 'Keep the note the person asked for.'
+
+const USAGE = { inputTokens: 100, outputTokens: 10 }
+
+export type Node = Awaited<ReturnType<typeof startFixtureGateway>>
+
+export interface CodesRun {
+  readonly run: ModelRun
+  readonly node: Node
+  /** The content id of the folder the node holds `note.txt` in. */
+  readonly docs: string
+  readonly close: () => Promise<void>
+}
+
+/** The shell with a fixture node that adds and keeps content, holding a folder with the note, and the scripted models. */
+export async function launchWithNode (options: Pick<LaunchOptions, 'scheme'> = {}): Promise<CodesRun> {
+  const tree = await withDeclaredTree(scriptedModelBundle())
+  const node = await startFixtureGateway({ docs: { 'index.html': '<!doctype html><title>docs</title>', 'note.txt': NOTE }, v1: tree }, { features: 'add,pin' })
+  let run: ModelRun | undefined
+  try {
+    const rig = await startRig({ v1: tree }, {})
+    run = await launchModels({ rig, ...options, env: { ORIVON_TEST_IPFS_NODE: node.url, ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500' } })
+  } catch (error) {
+    await node.close()
+    throw error
+  }
+  const started = run
+  return { run: started, node, docs: node.roots['docs'] ?? '', close: async () => { await started.close().catch(() => {}); await node.close().catch(() => {}) } }
+}
+
+export const cidOf = async (bytes: Uint8Array): Promise<string> => CID.createV1(raw.code, await sha256.digest(bytes)).toString()
+
+/** The requests the node has had that begin with `prefix`. */
+export const requestsTo = (node: Node, prefix: string): number => node.requests.filter((request) => request.startsWith(prefix)).length
+
+/** A step of the model that writes `text` and calls the tool `name` with `args`. */
+export const callStep = (id: string, name: string, args: Record<string, unknown>, text = 'Working.'): Script =>
+  ({ steps: [{ text }, { toolCall: { id, name, arguments: JSON.stringify(args) } }], stop: 'tool', usage: USAGE })
+
+/** One row of the question the first panel open draws, as the person reads it and as its switch is named. */
+export interface QuestionRow { readonly id: string, readonly text: string, readonly on: boolean }
+
+export async function rowsOf (question: Page): Promise<QuestionRow[]> {
+  return await question.evaluate(() => Array.from(document.querySelectorAll('.q .q-choice')).map((row) => ({
+    id: (row.querySelector('.q-switch') as HTMLElement | null)?.dataset['choice'] ?? '',
+    text: (row.textContent ?? '').replace(/\s+/g, ' ').trim(),
+    on: row.querySelector('.q-switch')?.getAttribute('aria-checked') === 'true'
+  })))
+}
+
+/** With AI agents on, opens the agent's panel, switches off each row of the first question whose text holds one of `off`, allows the rest, and gives the panel once it is connected. */
+export async function startAgentWithout (run: ModelRun, off: readonly string[]): Promise<{ panel: Page, rows: QuestionRow[] }> {
+  await pressAgentSwitch(run.app, run.chrome)
+  if (!(await waitFor(() => storedSetting(profileOf(run.app), 'ai.agent') === true, 20_000))) throw new Error('AI agents did not turn on')
+  await toggleAgent(run.app)
+  const question = await waitQuestion(run.app)
+  await question.waitForSelector('.q:not(.arming)')
+  const rows = await rowsOf(question)
+  for (const row of rows) {
+    if (row.id === '' || !off.some((words) => row.text.includes(words))) continue
+    await question.locator(`.q .q-switch[data-choice="${row.id}"]`).click()
+    await question.waitForSelector(`.q .q-switch[data-choice="${row.id}"][aria-checked="false"]`)
+  }
+  await answerQuestion(run.app, 'Allow')
+  const panel = await panelPage(run.app, AGENT_PANEL_URL)
+  if (!(await connected(panel))) throw new Error('the panel did not connect')
+  return { panel, rows }
+}
+
+/** What the plan card of the browser showed. */
+export interface PlanCard { readonly title: string, readonly detail: string, readonly buttons: string[], readonly message: string }
+
+/** Waits for the plan card, past its guard, and says what it showed; the caller presses. */
+export async function planCard (app: ElectronApplication): Promise<PlanCard> {
+  const page = await waitQuestion(app)
+  await page.waitForSelector('.q:not(.arming)')
+  const said = await readQuestion(page)
+  return { title: said.title, detail: said.detail, buttons: said.buttons, message: said.message }
+}
+
+/** Waits until the conversation shows more than `before` cards and the last is in `state`, and gives it: the card of the task just sent, never that of the one before. */
+export async function newCard (panel: Page, before: number, state: string, timeoutMs = 60_000): Promise<Card | undefined> {
+  await waitFor(async () => { const cards = await cardsOf(panel); return cards.length > before && cards.at(-1)?.state === state }, timeoutMs)
+  const cards = await cardsOf(panel)
+  return cards.length > before ? cards.at(-1) : undefined
+}
+
+/** The reason the agent gave, as the confirmation sheet shows it apart from the browser's facts, and the caption over it. */
+export async function agentBox (sheet: Page): Promise<{ caption: string, words: string }> {
+  return await sheet.evaluate(() => ({
+    caption: (document.querySelector('.cs-agent .cs-payload-caption, .cs-agent > :first-child')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+    words: (document.querySelector('.cs-agent-words')?.textContent ?? '').replace(/\s+/g, ' ').trim()
+  }))
+}

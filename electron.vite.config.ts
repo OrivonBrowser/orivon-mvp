@@ -9,7 +9,7 @@ import { isShimSource } from './src/shim/is-shim-source.js'
 import { privacyNotice } from './scripts/privacy-notice-plugin.js'
 import { buildCommit } from './scripts/build-commit.js'
 import { CHUNK_CHECK_WORKER_SOURCE, chunkCheckWorkerCode } from './scripts/chunk-check-worker-bundle.js'
-import { BUILTIN_AGENT_HOST_SOURCE, BUILTIN_AGENT_PANEL_SOURCE, builtinAgentBundle } from './scripts/builtin-agent-bundle.js'
+import { BUILTIN_AGENT_HOST_SOURCE, BUILTIN_AGENT_PANEL_SOURCE, BUILTIN_AGENT_WORKER_SOURCE, builtinAgentBundle } from './scripts/builtin-agent-bundle.js'
 import { releaseNotes } from './src/main/info/release-notes.js'
 
 export const root = dirname(fileURLToPath(import.meta.url))
@@ -213,6 +213,7 @@ export function builtinAgent (): Plugin {
       embedded = false
       this.addWatchFile(resolve(root, BUILTIN_AGENT_HOST_SOURCE))
       this.addWatchFile(resolve(root, BUILTIN_AGENT_PANEL_SOURCE))
+      this.addWatchFile(resolve(root, BUILTIN_AGENT_WORKER_SOURCE))
     },
     async transform (source, id) {
       if (normalizePath(id.split('?')[0] ?? id) !== BUILTIN_AGENT_EMBEDDED) return null
