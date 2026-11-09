@@ -47,7 +47,7 @@ for (const scheme of SCHEMES) {
         const page = await openIntegrations(app, chrome)
         await turnOff(app, { [`${SITE_ORIGIN}#mine`]: 'It sent addresses away.' })
         await redraw(page)
-        check('the index lists seventeen rows in two lists, Health alone in the second', await waitFor(async () => (await page.locator('a.index-row').count()) === 17 && (await page.locator('ul.index-list').count()) === 2))
+        check('the index lists nineteen rows in two lists, Health alone in the second', await waitFor(async () => (await page.locator('a.index-row').count()) === 19 && (await page.locator('ul.index-list').count()) === 2))
         check('the dot is on the line of Settings and on the Health row, and on no other row', await waitFor(async () => await sidebarDots(page) === 1 && (await page.locator('a.index-row .dot.warn').count()) === 1))
         check('no link back to the index is drawn over the index', await backLink(page).count() === 0)
         await prepareWindow(app, WIDE)
