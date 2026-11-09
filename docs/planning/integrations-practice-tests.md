@@ -9992,3 +9992,31 @@ PT-S11-24-6  The three agent site specs and the states of the preview, the plan 
   Evidence:  The runner's log and the screenshots for each system
   Status:    open
 ````
+
+### S11-25k A picture or a page read never stops the browser, and nested quotes and lists never hold it
+
+````
+PT-S11-25k-1  The Reader and a page read survive the headers and statuses of real servers
+  Added:     2026-11-09, S11-25k, branch wip/int-S11-25k
+  Check:     That a real page whose pictures come from servers with raw UTF-8 in a header, a byte that is no UTF-8, or a status the web does not define opens in the Reader and is read by the agent without the browser closing
+  Why here:  The end-to-end specs send these answers from a fixture server. Only real servers show which of them are in use today, and whether a header the browser drops (a download name, a location) was needed to show the page
+  Setup:     A build of this branch on one system, a fresh profile, a list of five public pages the tester has seen send a non-ASCII file name or Location, or a status in the 600s or 900s (an image host, a news site's picture server, a shortener); the agent allowed Read web pages for the pages' websites when asked
+  Steps:     1. Open each page and press the Reader button; wait until its pictures have loaded. 2. Ask the agent to read each page's address and summarise it. 3. Note any page whose picture does not show in the Reader, and open that picture's address in a tab to see why
+  Expected:  The browser stays open for every page; the Reader shows the text and the pictures the server answered in the ordinary way; the agent reads each page; a picture whose server answered a status the web does not define is left out
+  Failure:   The browser closes or restarts at any page: write down the page and the time. A picture missing from the Reader that an ordinary tab shows: write down the headers the picture's server sent
+  Evidence:  The pages' addresses, the Reader beside each page, and the browser's report if one is offered after a restart
+  Status:    open
+````
+
+````
+PT-S11-25k-2  Honest long threads, menus and quote chains are read whole, and the cut that is meant for the shapes built to hold the browser leaves honest pages alone
+  Added:     2026-11-09, S11-25k, branch wip/int-S11-25k
+  Check:     That real pages with long chains of quotes and long nested lists (a forum thread, a mailing-list archive, a documentation menu) come back from a page read with truncated false unless they are long enough to fill the answer, so the work bound (provisional: 800,000) is not set below what honest pages need
+  Why here:  The tests prove the bound against generated pages of the shapes the review measured. Only real pages show how much quoting an honest page of the web spends, and so whether the number is too low for any of them
+  Setup:     A build of this branch, the agent allowed Read web pages, and ten public pages the tester picks: three long forum or mailing-list threads with replies that quote earlier replies, three documentation pages with a deep menu, two long outline-style lists, two Wikipedia-sized articles with nested lists
+  Steps:     1. Ask the agent to read each page and say whether the answer was cut. 2. Note each page's size in the address bar's page info, or by saving it. 3. For a page whose answer was cut, ask for the same page again and read how far its text reaches
+  Expected:  A page is cut only because its text is longer than the answer carries, and the cut text reaches well into the page. No page of the ten is cut near its start
+  Failure:   A page whose answer ends early and says it was cut though its text is short: write down its address and size, since that page is what the bound has to be raised for
+  Evidence:  The ten addresses with whether each answer was cut and how far its text reached
+  Status:    open
+````
