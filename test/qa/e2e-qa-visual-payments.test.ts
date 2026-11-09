@@ -42,15 +42,32 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 const PART = '/wallet-popover/'
 /** The paying site's port changes between runs, and so do the digits it draws. */
 const NAMES_A_PORT = 0.002
-/** The "since" and the clock time on a failing card are the clock's, so they differ every minute. The rectangle is read from the card as it is drawn, in the picture of the window, with a margin around it, so a layout change above the card cannot uncover it. */
-async function sinceClock (app: ElectronApplication, page: Page): Promise<Rect[]> {
+/** What a failing card says after its status: the words are fixed, the time after "since" is the clock's and differs every minute. */
+const SINCE_WORDS = /^ \u00b7 since \d\d:\d\d$/
+
+/**
+ * The clock time on a failing card, as a rectangle in the picture of the window with a margin around it, and the words of the span it
+ * stands in. It is the digits alone that are left out of the comparison: the middle dot and "since" before them are compared. The
+ * rectangle is read from the card as it is drawn, so a layout change above the card cannot uncover the time.
+ */
+async function sinceClock (app: ElectronApplication, page: Page): Promise<Array<{ words: string, mask: Rect | null }>> {
   const view = (await windowGeometry(app))[0]?.views.find((candidate) => candidate.visible && candidate.url === page.url())
   if (view === undefined) throw new Error('the Settings page is not in the window')
-  const boxes = await page.evaluate(() => [...document.querySelectorAll('.health-card[data-id="builtin:direct-transfer"] .card-since')].map((each) => {
-    const { x, y, width, height } = each.getBoundingClientRect()
-    return { x, y, width, height }
+  const spans = await page.evaluate(() => [...document.querySelectorAll('.health-card[data-id="builtin:direct-transfer"] .card-since')].map((each) => {
+    const words = each.textContent ?? ''
+    const time = /\d\d:\d\d$/.exec(words)
+    const node = each.firstChild
+    if (time === null || node === null || node.nodeType !== Node.TEXT_NODE) return { words, box: null }
+    const digits = document.createRange()
+    digits.setStart(node, time.index)
+    digits.setEnd(node, words.length)
+    const { x, y, width, height } = digits.getBoundingClientRect()
+    return { words, box: { x, y, width, height } }
   }))
-  return boxes.map((box) => ({ x: Math.floor(view.bounds.x + box.x) - 3, y: Math.floor(view.bounds.y + box.y) - 3, width: Math.ceil(box.width) + 6, height: Math.ceil(box.height) + 6 }))
+  return spans.map((span) => ({
+    words: span.words,
+    mask: span.box === null ? null : { x: Math.floor(view.bounds.x + span.box.x) - 3, y: Math.floor(view.bounds.y + span.box.y) - 3, width: Math.ceil(span.box.width) + 6, height: Math.ceil(span.box.height) + 6 }
+  }))
 }
 const servers: AppServer[] = []
 let rpc: RunningEthRpcFixture
@@ -223,11 +240,11 @@ for (const scheme of SCHEMES) {
         await page.mouse.move(1270, 20)
         await prepareWindow(app)
         const clock = await sinceClock(app, page)
-        check('the clock of the failing card is masked', clock.length === 1, JSON.stringify(clock))
+        check('the failing card ends its status with " \u00b7 since HH:MM", and the time alone is masked', clock.length === 1 && SINCE_WORDS.test(clock[0]?.words ?? '') && clock[0]?.mask !== null, JSON.stringify(clock))
         checkState(check, await captureState(app, `payments-health-unreadable-${scheme}`, {
           expected: 'orivon://settings/integrations/health is open: the Settings sidebar with its one line "Integrations" highlighted and a small orange dot at its right end, and in the content the link "Integrations" with a chevron pointing left over the heading "Health". A framed card is named "Direct transfer (built in)" followed by a small grey "Web?" mark and a small grey line "Payment · Built in", and its status line reads "Failing: a payment is stuck: a saved payment could not be read" (the first word may be set apart from the rest) followed by a small grey "since" and a clock time, with the small buttons "Details" and "Report this problem". Other built-in integrations may have cards of their own. Cards share the same left and right edges, the words wrap inside the card and nothing overlaps or is cut.',
           action: 'Started a profile whose saved payments file holds one record the browser cannot read, and opened orivon://settings/integrations/health.',
-          ignore: clock
+          ignore: clock.flatMap((each) => each.mask === null ? [] : [each.mask])
         }))
       })
     } finally {
