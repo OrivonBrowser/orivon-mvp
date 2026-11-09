@@ -13,6 +13,7 @@ import type { ElectronApplication } from 'playwright'
 import { closeElectron, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { prepareWindow } from '../support/qa-visual.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 
@@ -123,6 +124,8 @@ export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = 
   if (!listening) throw new Error('the verifier host never reported listening')
   await waitFor(() => app.windows().length === 2)
   await waitForAddressBarStable(findChrome(app))
+  // A launch that names a scheme is a visual state: its window is brought to the capture size before a spec opens a popover (launchShell says why).
+  if (scheme !== undefined) await prepareWindow(app)
   return app
 }
 
