@@ -182,16 +182,14 @@ describe('CONNECT', () => {
     expect((await connectThrough(f, 'echo.test:443', basic(f))).status).toBe('HTTP/1.1 503 Service Unavailable')
   })
 
-  it('refuses a name a protocol serves written with the root dot, however many, and never asks the route', async () => {
+  it('refuses a name a protocol serves, written with the root dot however many times or without it, and never asks the route', async () => {
     const asked: string[] = []
     const target = await echoServer()
     const f = await front(providerFor({ 'vitalik.eth:443': target, 'vitalik.eth.:443': target, 'vitalik.eth..:443': target }, asked))
-    for (const name of ['vitalik.eth.', 'vitalik.eth..', 'VITALIK.ETH.', 'abc.ipfs.orivon.']) {
+    for (const name of ['vitalik.eth', 'vitalik.eth.', 'vitalik.eth..', 'vitalik.eth...', 'VITALIK.ETH.', 'abc.ipfs.orivon.']) {
       expect((await connectThrough(f, `${name}:443`, basic(f))).status, name).toBe('HTTP/1.1 403 Forbidden')
     }
     expect(asked).toEqual([])
-    expect((await connectThrough(f, 'vitalik.eth:443', basic(f))).status, 'the name without the dot is the route\'s to carry').toBe('HTTP/1.1 200 Connection Established')
-    expect(asked).toEqual(['vitalik.eth:443'])
   })
 
   it('carries a root-dot host that no protocol serves', async () => {

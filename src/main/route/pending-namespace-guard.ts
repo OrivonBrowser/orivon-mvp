@@ -19,9 +19,9 @@ const SCHEMES = ['http', 'https', 'ws', 'wss']
 /** A name with its root dot, which Chromium's `MAP *.suffix` rule does not match, is the name all the same to a resolver. */
 const withoutRootDot = (host: string): string => host.replace(/\.+$/, '')
 
-/** Whether `host` is one the verifier serves or is to serve (mapped or claimed), under either spelling: no tunnel carries it and no fetch is made for it. */
-export function heldHost (host: string, table: Pick<ProtocolAddresses, 'claimedByVerifier'>): boolean {
-  return table.claimedByVerifier(withoutRootDot(host))
+/** Whether `host` is one the verifier serves or is to serve (mapped or claimed), in any spelling, the root dot however many included: no tunnel carries it and no fetch is made for it. */
+export function heldHost (host: string, table: Pick<ProtocolAddresses, 'namesClaimedHost'>): boolean {
+  return table.namesClaimedHost(host)
 }
 
 /** The namespace (`.orv`) `host` is pending for, or undefined when it is not: a mapped name goes to the verifier, an unclaimed one is any other host's. */

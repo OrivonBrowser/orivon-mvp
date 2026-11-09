@@ -42,6 +42,17 @@ describe('ProtocolAddresses', () => {
     for (const host of ['eth', 'eth.', 'orivon', 'example.com', 'example.com.', 'vitalik.eth.example.com.', 'orivon.example', '']) expect(addresses.namesServedHost(host), host).toBe(false)
   })
 
+  it('names a host under a suffix that is routed or claimed in every spelling, the claim included, which a mapped suffix alone does not', () => {
+    const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    mine.mapNamespaces(installedNamesDescriptor(['.fixturens']))
+    mine.claimNamespaces(installedNamesDescriptor(['.orv']))
+    for (const host of ['vitalik.eth', 'Vitalik.ETH.', 'vitalik.eth..', 'vitalik.eth....', 'a..eth', 'site.fixturens.', 'site.fixturens..', 'id.orv', 'id.orv.', 'id.orv...', 'a..orv', `${CID}.ipfs.orivon.`]) expect(mine.namesClaimedHost(host), host).toBe(true)
+    for (const host of ['eth', 'orv.', 'example.com', 'example.com.', 'id.orv.example.com.', 'vitalik.eth.example.com', 'id.sol', '']) expect(mine.namesClaimedHost(host), host).toBe(false)
+    for (const host of ['id.orv', 'id.orv.', 'id.orv..']) expect(mine.namesServedHost(host), host).toBe(false)
+    mine.claimNamespaces(undefined)
+    expect(mine.namesClaimedHost('id.orv.')).toBe(false)
+  })
+
   it('reads a host as its namespace and name', () => {
     expect(addresses.servedName('Vitalik.ETH')).toEqual({ namespace: '.eth', name: 'vitalik.eth' })
     expect(addresses.servedName(`${CID}.ipfs.orivon`)).toEqual({ namespace: 'ipfs:', name: CID })

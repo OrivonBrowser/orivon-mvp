@@ -231,14 +231,22 @@ rule is generated from the same list of routed suffixes as the rules for the dot
 |---|---|
 | Any name Chromium would resolve itself, from any session, process or code path | The `--host-resolver-rules` switch ends with `MAP *.suffix. ~NOTFOUND` and `MAP *.suffix..* ~NOTFOUND` for every routed suffix (`resolver-rules.ts`), after the rules already given, as for onion names; the second finds a host with more than one trailing dot, an empty label no valid name has. Neither matches the dotless spelling, which keeps `MAP *.suffix` to the verifier. This is the floor under the rows below |
 | A session pointed at a front, and the requests made with no session while the whole browser is on a tunnel | The bypass rules carry `*.suffix.` (`rootDotBypass`, and `sharedBypass` and a website's `bypass` in both spellings: `route-subsystem.ts`, `route-controller.ts`), so the name goes direct and fails as not found. An app's routed session, a temporary routed tab and the requests made with no session carry the root-dot spelling alone |
-| A front, asked for a root-dot name anyway | `front.ts` answers 403 and never asks the route, however many dots the host ends in: no bypass list names more than one, and Chromium keeps `vitalik.eth..` as a host of its own, so a session that sends it to the front would otherwise hand it to the route's far end |
+| A front, asked for a root-dot name anyway | `front.ts` answers 403 and never asks the route, however many dots the host ends in (`heldHost`, which reads the table's routed and claimed suffixes): no bypass list names more than one, and Chromium keeps `vitalik.eth..` as a host of its own, so a session that sends it to the front would otherwise hand it to the route's far end |
 | A session that follows the system | `namesVerifierHost` names the root-dot spelling too, so the guard above cancels the request while the session's proxy would carry it; a request the proxy answers `DIRECT` for meets the resolver clause, as every one does behind a proxy Orivon copies from the system's settings, whose exceptions carry `*.suffix.` |
-| The verifier host's CCIP-Read fetch | `egress.ts` refuses a CCIP-Read address at a root-dot name (`namesThisComputer`), with or without a proxy and through a tunnel, so neither the system's resolver nor the tunnel's far end is asked |
+| The verifier host's CCIP-Read fetch | `url-fence.ts`, which `egress.ts` applies to every CCIP-Read address, refuses a root-dot name with any number of dots (`namesClaimedHost`), with or without a proxy and through a tunnel, so neither the system's resolver nor the tunnel's far end is asked |
 | A server address typed in Settings, a manifest's host | Refused: a trailing dot is not an address of a server on the internet, and a host with one is not a bare host name |
 | An app's `orivon.net` | The broker reads the root dot away and asks Chromium's resolver (`chromium-resolver.ts`), which the clause above covers |
 | Orivon's own requests (`request-fetch.ts`, `direct-fetch.ts`, `routed-fetch.ts`, `own-requests.ts`, the loader's reads, a tab icon, the Web3 Score provider) | They go through a session, so the bypass rules and the clause above apply; the ones that ask first whether a proxy would carry a name (`refuseWhenProxySees`) do so for the root-dot spelling too |
 
-[`e2e-eth-root-dot-names`](../../test/web3/e2e-eth-root-dot-names.test.ts) proves it from Chromium's own net log.
+**Every namespace the launch maps is on these lists.** The suffixes are read from the address table each time a list is made, and
+the launch maps the namespaces of the installed name resolvers into it before the resolver rules are composed, so `name.sol.` is
+refused as `vitalik.eth.` is. A namespace a resolver claims in the run is not mapped until the next start, so no rule lists it;
+every spelling of its names is held instead: the guard on every session cancels the request, a front answers 403, the verifier
+host's fetches and the server addresses refuse it, and nothing is looked up for it; the sheet over the tab tells the person to
+restart.
+
+[`e2e-eth-root-dot-names`](../../test/web3/e2e-eth-root-dot-names.test.ts) proves it from Chromium's own net log for `.eth`, and
+[`e2e-live-namespace-root-dot-names`](../../test/web3/e2e-live-namespace-root-dot-names.test.ts) for the namespaces the launch maps.
 
 ## What the scan cannot see
 
