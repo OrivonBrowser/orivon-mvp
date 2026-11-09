@@ -4,6 +4,7 @@
 // an idle one is ended, because each is a running program.
 import { failureError } from '../model-providers/failure-kinds.js'
 import type { ModelMessage, ModelRequest } from '../model-providers/model-types.js'
+import type { StartupRefusal } from './cli-events.js'
 import { ClaudeSession, openSession } from './claude-session.js'
 import type { OpenParams } from './claude-session.js'
 import { answerSignature, fingerprintOf, replayText, signaturesOf, startsWith, turnText, userLine } from './conversation.js'
@@ -18,6 +19,8 @@ export interface ManagerDeps {
   readonly workDir: string
   readonly now: () => number
   readonly onRefused?: OpenParams['onRefused']
+  /** Told why a session was refused at its first event: the program was not what was asked for. */
+  readonly onStartRefused?: (why: StartupRefusal) => void
 }
 
 export interface Lease {
@@ -108,7 +111,8 @@ export function createSessionManager (deps: ManagerDeps): SessionManager {
         instructions: request.instructions,
         tools: request.tools ?? [],
         now: deps.now,
-        ...(deps.onRefused === undefined ? {} : { onRefused: deps.onRefused })
+        ...(deps.onRefused === undefined ? {} : { onRefused: deps.onRefused }),
+        ...(deps.onStartRefused === undefined ? {} : { onStartRefused: deps.onStartRefused })
       })
       session.busy = true
       all.add(session)

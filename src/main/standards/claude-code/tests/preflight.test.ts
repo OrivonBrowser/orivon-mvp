@@ -23,7 +23,7 @@ const deps = (over: Partial<PreflightDeps> = {}): PreflightDeps => ({
   run: runProgram,
   probe: none,
   cwd: run.workDir,
-  candidates: [{ path: run.program.path, kind: 'test-program', leadingArgs: run.program.leadingArgs }],
+  candidates: [{ path: run.program.path, kind: 'test-program', leadingArgs: run.program.leadingArgs, ownersUnchecked: true }],
   ...over
 })
 
