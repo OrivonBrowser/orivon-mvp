@@ -160,8 +160,8 @@ it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] a site t
       await waitFor(async () => { counted = (await reportedAgent(app, run!.chrome)).builtIn; return counted?.codes?.calls['NAMES_0_2']?.ok === 1 }, 30_000)
       const callsOf = (code: string): string => JSON.stringify(counted?.codes?.calls[code])
       check(`the report counts the calls by code and by how they ended, the plans, the build and the template (${JSON.stringify([counted?.codes, counted?.builds])})`,
-        callsOf('IPFS_0_2') === JSON.stringify({ ok: 5, invalid: 0, denied: 0, failed: 0 }) && callsOf('SWARM_0_2') === JSON.stringify({ ok: 1, invalid: 0, denied: 0, failed: 0 }) &&
-        callsOf('NAMES_0_2') === JSON.stringify({ ok: 1, invalid: 0, denied: 0, failed: 0 }) && JSON.stringify(counted?.codes?.plans) === JSON.stringify({ allowed: 2, declined: 0, failed: 0 }) &&
+        callsOf('IPFS_0_2') === JSON.stringify({ ok: 5, invalid: 0, denied: 0, failed: 0, declined: 0 }) && callsOf('SWARM_0_2') === JSON.stringify({ ok: 1, invalid: 0, denied: 0, failed: 0, declined: 0 }) &&
+        callsOf('NAMES_0_2') === JSON.stringify({ ok: 1, invalid: 0, denied: 0, failed: 0, declined: 0 }) && JSON.stringify(counted?.codes?.plans) === JSON.stringify({ allowed: 2, declined: 0, failed: 0 }) &&
         counted?.builds?.endings['ok'] === 1 && counted?.builds?.templates['static'] === 1)
       const preview2 = await reportPreview(app)
       const leaked = [kept.cid, NAME, FOLDER, 'Tomatoes', 'Garden notes', STORE_WHY, IPFS_WHY, SWARM_WHY, NAME_WHY, 'garden-1'].filter((words) => preview2.includes(words))
