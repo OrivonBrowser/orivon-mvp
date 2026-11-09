@@ -385,7 +385,7 @@ describe('the rows a question may carry', () => {
   })
 
   it('keeps a link cleaned and cut to its length, and drops one that is empty or on a page question', () => {
-    expect(normaliseSpec(spec({ link: '  Open a preview‮  ' })).link).toBe('Open a preview')
+    expect(normaliseSpec(spec({ link: '  Open a preview‮  ' })).link).toBe('Open a preview\\u{202e}')
     expect(normaliseSpec(spec({ link: 'x'.repeat(200) })).link).toHaveLength(80)
     expect(normaliseSpec(spec({ link: '   ' })).link).toBeUndefined()
     expect(normaliseSpec(spec()).link).toBeUndefined()

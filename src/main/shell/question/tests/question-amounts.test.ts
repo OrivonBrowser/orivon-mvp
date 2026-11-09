@@ -27,9 +27,9 @@ function rig (question: QuestionSpec = spec()) {
 }
 
 describe('the number of a row, in a spec', () => {
-  it('is kept with its bounds and its words cleaned', () => {
+  it('is kept with its bounds and its words spelled where they hold a character that draws as blank', () => {
     const [first] = spec([{ ...rows[0] as QuestionChoice, amount: { ...AMOUNT, before: '  Up to‮ ', after: 'tokens a day\u0007' } }]).choices ?? []
-    expect(first?.amount).toEqual(AMOUNT)
+    expect(first?.amount).toEqual({ ...AMOUNT, before: 'Up to\\u{202e}', after: 'tokens a day\\u{7}' })
   })
 
   it.each([

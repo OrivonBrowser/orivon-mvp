@@ -99,13 +99,13 @@ describe('what a row model holds', () => {
   })
 })
 
-describe('the Models line of the sidebar', () => {
+describe('the Models row of the index', () => {
   it('opens the Models page at its own address, after the AI agent', async () => {
-    const { PAGE_VIEWS, SIDEBAR } = await import('../registry.js')
+    const { INDEX, PAGE_VIEWS } = await import('../registry.js')
     const { pathFor, placeFor } = await import('../router.js')
-    const lines = SIDEBAR.filter((item) => item !== 'separator').map((item) => (item as { id: string }).id)
+    const lines = INDEX.filter((item) => item !== 'separator').map((item) => (item as { id: string }).id)
     expect(lines.indexOf('models')).toBe(lines.indexOf('ai-agent') + 1)
-    const line = SIDEBAR.find((item) => item !== 'separator' && item.id === 'models')
+    const line = INDEX.find((item) => item !== 'separator' && item.id === 'models')
     expect(line).toMatchObject({ label: 'Models', place: { view: 'models' } })
     expect(PAGE_VIEWS['models']).toBeDefined()
     expect(pathFor({ view: 'models' })).toBe('/integrations/models')
