@@ -129,3 +129,20 @@ asking under another profile of the same module cannot multiply the budget. Refu
 - **Reading back is untrusted.** `parseMeterRows` keeps a row only when its fields have their types and `used` is a whole number,
   caps a principal at `MAX_METER_ROWS_PER_PRINCIPAL` rows, and reads a file naming another principal as empty.
 - **Forgetting a holder forgets its counts** (`CodeGrantLedger`'s `onForget`), so a removed integration or a deleted site leaves no row behind.
+
+**One site cannot spend an integration's whole day.** A call an integration makes inside another origin's chain (a site called the integration, and
+the integration asked the metered group) is counted against the integration, which holds the grant, and the integration's total alone would let that
+one site spend the day every other site and the person share. So `use.budgets.open` takes the chain's root origin and holds the call to the root's
+share as well: what the root has spent through the holder today must be below `rootShareOf(budget)`, half the budget rounded down and at least one
+unit (`ROOT_SHARE`, *provisional*: practice tests showing that half stops a real use, or a budget the person sets for each site, would settle it). A
+refusal is the one of a spent day, `limit` with the reason `budget` and the same words, and a call is counted under both, in one write
+(`MeterLedger.add`'s `root`). The holder's total check is never replaced by the share: total spend through an integration would then grow with the
+number of sites. Two sites can still spend the day between them. A holder's own calls, and a root that is the holder, have no share.
+
+- **A row of a root is the holder's file's, by hash.** `MeterRow.root` is `originHash` of the root, never the origin, so the file names no site that
+  used an integration. The rows follow the totals and are capped apart from them (`MAX_ROOT_ROWS_PER_PRINCIPAL`, the newest kept, at read, at write
+  and in memory), so a crowd of sites never costs the holder a total. A row whose `root` is not such a hash is dropped, never read as a total.
+- **Never listed.** `today()` (the report) and the integration's page read totals only; a row of a root is read by `usedForRoot` for the browser's
+  own check and nowhere else. A private window keeps them in memory with the rest, and forgetting the holder removes them with its file.
+- **A refusal for a share is the holder's refusal.** It counts in the holder's refused calls like a spent day, so the integration's page can show
+  refused calls while its total is under its budget; the page does not say which site was refused.

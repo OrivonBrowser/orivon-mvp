@@ -1,11 +1,11 @@
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { MeterLedger, localDay } from '../meter-ledger.js'
-import { nodeMeterStorage } from '../node-meter-storage.js'
+import { meterStorageFor, nodeMeterStorage } from '../node-meter-storage.js'
 import { originHash } from '../origin-hash.js'
-import { parseMeterRows } from '../meter-storage.js'
+import { MAX_METER_ROWS_PER_PRINCIPAL, MAX_ROOT_ROWS_PER_PRINCIPAL, parseMeterRows } from '../meter-storage.js'
 import type { MeterRow, MeterStorage } from '../meter-storage.js'
 import { integrationPrincipal } from '../../policy/principal.js'
 
@@ -141,7 +141,130 @@ describe('what a report may read', () => {
   })
 })
 
+const ROOT_A = 'https://a.eth'
+const ROOT_B = 'https://b.eth'
+
+describe('what a root spent through a holder', () => {
+  it('counts a call under the holder\'s total and under its root, and the root\'s count is its own', () => {
+    const { ledger } = clocked(at(6, 10))
+    ledger.add(INTEGRATION, CODE, 'spend', 100, ROOT_A)
+    ledger.add(INTEGRATION, CODE, 'spend', 30, ROOT_B)
+    ledger.add(INTEGRATION, CODE, 'spend', 5)
+    expect(ledger.used(INTEGRATION, CODE, 'spend'), 'the total holds every call').toBe(135)
+    expect(ledger.usedForRoot(INTEGRATION, CODE, 'spend', ROOT_A)).toBe(100)
+    expect(ledger.usedForRoot(INTEGRATION, CODE, 'spend', ROOT_B)).toBe(30)
+    expect(ledger.usedForRoot(INTEGRATION, CODE, 'spend', 'https://c.eth')).toBe(0)
+    expect(ledger.usedForRoot(INTEGRATION, CODE, 'other', ROOT_A), 'another group is another count').toBe(0)
+    expect(ledger.usedForRoot(SITE, CODE, 'spend', ROOT_A), 'another holder is another count').toBe(0)
+  })
+
+  it('starts again at local midnight, with the total', () => {
+    const { ledger, set } = clocked(at(6, 10))
+    ledger.add(INTEGRATION, CODE, 'spend', 100, ROOT_A)
+    set(at(7, 0, 0, 1))
+    expect(ledger.usedForRoot(INTEGRATION, CODE, 'spend', ROOT_A)).toBe(0)
+    ledger.add(INTEGRATION, CODE, 'spend', 7, ROOT_A)
+    expect(ledger.usedForRoot(INTEGRATION, CODE, 'spend', ROOT_A)).toBe(7)
+    expect(ledger.used(INTEGRATION, CODE, 'spend')).toBe(7)
+  })
+
+  it('is never in what the report and the integration\'s page read', () => {
+    const { ledger } = clocked(at(6, 10))
+    ledger.add(INTEGRATION, CODE, 'spend', 100, ROOT_A)
+    ledger.refuse(INTEGRATION, CODE, 'spend')
+    expect(ledger.today()).toEqual([{ principal: INTEGRATION, code: CODE, group: 'spend', used: 100, refused: 1 }])
+  })
+
+  it('is written in the holder\'s file under the hash of the root, never the root itself, after the totals', () => {
+    const storage = memoryStorage()
+    const { ledger } = clocked(at(6, 10), storage)
+    ledger.add(INTEGRATION, CODE, 'spend', 100, ROOT_A)
+    ledger.add(INTEGRATION, CODE, 'other', 4)
+    const day = '2026-11-06'
+    expect(storage.files.get(INTEGRATION)).toEqual([
+      { code: CODE, group: 'spend', day, used: 100 },
+      { code: CODE, group: 'other', day, used: 4 },
+      { code: CODE, group: 'spend', day, used: 100, root: originHash(ROOT_A) }
+    ])
+    expect(JSON.stringify([...storage.files.values()])).not.toContain('a.eth')
+  })
+
+  it('survives a restart on a real folder, and the total with it', () => {
+    const userData = mkdtempSync(join(tmpdir(), 'orivon-meter-'))
+    clocked(at(6, 10), nodeMeterStorage(userData)).ledger.add(INTEGRATION, CODE, 'spend', 80, ROOT_A)
+    const later = clocked(at(6, 18), nodeMeterStorage(userData)).ledger
+    expect(later.usedForRoot(INTEGRATION, CODE, 'spend', ROOT_A)).toBe(80)
+    expect(later.usedForRoot(INTEGRATION, CODE, 'spend', ROOT_B)).toBe(0)
+    expect(later.used(INTEGRATION, CODE, 'spend')).toBe(80)
+    later.add(INTEGRATION, CODE, 'spend', 20, ROOT_A)
+    expect(clocked(at(6, 19), nodeMeterStorage(userData)).ledger.usedForRoot(INTEGRATION, CODE, 'spend', ROOT_A)).toBe(100)
+    expect(clocked(at(7, 0, 0, 5), nodeMeterStorage(userData)).ledger.usedForRoot(INTEGRATION, CODE, 'spend', ROOT_A), 'and not the next day').toBe(0)
+  })
+
+  it('goes with the holder when the holder is forgotten, in memory and on disk', () => {
+    const userData = mkdtempSync(join(tmpdir(), 'orivon-meter-'))
+    const { ledger } = clocked(at(6, 10), nodeMeterStorage(userData))
+    ledger.add(INTEGRATION, CODE, 'spend', 80, ROOT_A)
+    ledger.add(SITE, CODE, 'spend', 3)
+    ledger.forget(INTEGRATION)
+    expect(ledger.usedForRoot(INTEGRATION, CODE, 'spend', ROOT_A)).toBe(0)
+    expect(ledger.used(INTEGRATION, CODE, 'spend')).toBe(0)
+    expect(existsSync(join(userData, 'grants', originHash(INTEGRATION), 'meter.json'))).toBe(false)
+    const again = clocked(at(6, 11), nodeMeterStorage(userData)).ledger
+    expect(again.usedForRoot(INTEGRATION, CODE, 'spend', ROOT_A), 'it does not come back after a restart').toBe(0)
+    expect(again.used(SITE, CODE, 'spend')).toBe(3)
+  })
+
+  it('writes nothing to disk in a private session, and counts in memory', () => {
+    const userData = mkdtempSync(join(tmpdir(), 'orivon-meter-'))
+    const { ledger } = clocked(at(6, 10), meterStorageFor(userData, true))
+    ledger.add(INTEGRATION, CODE, 'spend', 80, ROOT_A)
+    expect(ledger.usedForRoot(INTEGRATION, CODE, 'spend', ROOT_A)).toBe(80)
+    expect(existsSync(join(userData, 'grants'))).toBe(false)
+  })
+
+  it('does not write a holder that is never stored (a local address), and counts it in memory all the same', () => {
+    const local = integrationPrincipal('http://127.0.0.1:41000', 'assistant') ?? ''
+    const storage = memoryStorage()
+    const { ledger } = clocked(at(6, 10), storage)
+    ledger.add(local, CODE, 'spend', 80, ROOT_A)
+    expect(ledger.usedForRoot(local, CODE, 'spend', ROOT_A)).toBe(80)
+    expect(storage.files.size).toBe(0)
+  })
+
+  it('is kept to a number of roots of its own, the newest, and never at the cost of the totals', () => {
+    const storage = memoryStorage()
+    const { ledger } = clocked(at(6, 10), storage)
+    ledger.add(INTEGRATION, CODE, 'spend', 1)
+    for (let index = 0; index < MAX_ROOT_ROWS_PER_PRINCIPAL + 5; index += 1) ledger.add(INTEGRATION, CODE, 'spend', 1, `https://site${String(index)}.eth`)
+    const rows = storage.files.get(INTEGRATION) ?? []
+    expect(rows.filter((row) => row.root === undefined), 'the total is still written').toEqual([{ code: CODE, group: 'spend', day: '2026-11-06', used: MAX_ROOT_ROWS_PER_PRINCIPAL + 6 }])
+    expect(rows.filter((row) => row.root !== undefined)).toHaveLength(MAX_ROOT_ROWS_PER_PRINCIPAL)
+    expect(ledger.usedForRoot(INTEGRATION, CODE, 'spend', 'https://site0.eth'), 'the oldest roots went first').toBe(0)
+    expect(ledger.usedForRoot(INTEGRATION, CODE, 'spend', `https://site${String(MAX_ROOT_ROWS_PER_PRINCIPAL + 4)}.eth`)).toBe(1)
+  })
+})
+
 describe('parseMeterRows', () => {
+  it('keeps a row of a root only with the hash of one, apart from the holder\'s own row of the same group', () => {
+    const total = { code: CODE, group: 'spend', day: '2026-11-06', used: 3 }
+    const rooted = { ...total, used: 2, root: originHash(ROOT_A) }
+    expect(parseMeterRows([total, rooted, { ...rooted, used: 9 }, { ...rooted, root: originHash(ROOT_B) }])).toEqual([total, rooted, { ...rooted, root: originHash(ROOT_B) }])
+    for (const root of ['https://a.eth', originHash(ROOT_A).toUpperCase(), originHash(ROOT_A).slice(1), '', 5, null]) {
+      expect(parseMeterRows([total, { ...rooted, group: 'other', root }]), String(root)).toEqual([total])
+    }
+  })
+
+  it('keeps the newest roots past their cap and the first totals past theirs, each apart from the other', () => {
+    const rows: MeterRow[] = []
+    for (let index = 0; index < MAX_METER_ROWS_PER_PRINCIPAL + 3; index += 1) rows.push({ code: CODE, group: `group-${String(index)}`, day: '2026-11-06', used: index })
+    for (let index = 0; index < MAX_ROOT_ROWS_PER_PRINCIPAL + 3; index += 1) rows.push({ code: CODE, group: 'spend', day: '2026-11-06', used: index, root: originHash(`https://site${String(index)}.eth`) })
+    const read = parseMeterRows(rows) ?? []
+    expect(read.filter((row) => row.root === undefined)).toEqual(rows.slice(0, MAX_METER_ROWS_PER_PRINCIPAL))
+    expect(read.filter((row) => row.root !== undefined)).toEqual(rows.slice(-MAX_ROOT_ROWS_PER_PRINCIPAL))
+  })
+
+
   it('keeps the rows that are well formed, the first of each code and group', () => {
     const good = { code: CODE, group: 'spend', day: '2026-11-06', used: 3 }
     const rows = parseMeterRows([good, { ...good, used: 9 }, { ...good, group: 'Bad Group' }, { ...good, day: 'today' }, { ...good, used: -1 }, { ...good, used: 1.5 }, { ...good, code: 'nope' }, 'text', null])
