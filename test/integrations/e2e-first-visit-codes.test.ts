@@ -52,9 +52,14 @@ function savedCodeGrants (userData: string, origin: string): Array<{ row: string
 
 type Running = Awaited<ReturnType<typeof launchElectron>>
 
-/** The page's own `orivon.use(codes)`, started now once the page has become the app; read what it came to with `useOutcome`. */
+/**
+ * The page's own `orivon.use(codes)`, started now once the tab has reloaded as the app; read what it came to with `useOutcome`.
+ * The page of a first visit runs as an ordinary website while the question is open, with `orivon` already on it, and the answer
+ * replaces it by the app's own document, so a call started before that ends with the page and no question comes for it: the
+ * Node globals only the app's document has are what say it is the one.
+ */
 async function startUse (app: Running, url: string, codes: readonly string[]): Promise<void> {
-  const isApp = await waitFor(async () => await pageValue(app, url, 'typeof window.orivon === "object"') === true, 30_000)
+  const isApp = await waitFor(async () => await pageValue(app, url, 'typeof window.orivon === "object" && typeof process !== "undefined" && document.body?.dataset.app === "ran"') === true, 30_000)
   expect(isApp).toBe(true)
   expect(await pageValue(app, url, `window.__use = undefined; window.postMessage({ useCodes: ${JSON.stringify(codes)} }, '*'); 1`)).toBe(1)
 }
@@ -118,7 +123,7 @@ it('[app:first-visit-declared-codes] asks for the groups of the codes a site dec
       const granted = await useOutcome(running, url)
       check(`the granted code is answered with no question (${JSON.stringify(granted)})`, granted?.handles?.[0]?.code === 'WEB3_SCORE_0_1' && await questionGone(running))
       await startUse(running, url, ['BTC_NET_0_1'])
-      const asked = await waitQuestion(running, 20_000)
+      const asked = await waitQuestion(running, 20_000).catch(async (error: unknown) => { throw new Error(`no question came for the code left off; the page's call is at ${JSON.stringify(await pageValue(running, url, 'JSON.stringify({ use: window.__use ?? null, process: typeof process })'))}`, { cause: error }) })
       await asked.waitForSelector('.q:not(.arming)')
       const askedRows = await readRows(asked)
       check(`the code left off is still asked about by the site, and only its groups (${JSON.stringify(askedRows.map((row) => row.tag))})`, askedRows.length === btcRows && askedRows.every((row) => row.tag === 'BTC_NET_0_1'))
