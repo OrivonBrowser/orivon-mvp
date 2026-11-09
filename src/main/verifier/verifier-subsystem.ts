@@ -6,7 +6,7 @@
 // every such load fails closed and nothing else changes.
 
 import { join } from 'node:path'
-import { app, session, type Session } from 'electron'
+import { app, session } from 'electron'
 import type { Subsystem } from '../registry.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
 import type { EndpointSource, GatherSource, HostLoadChoice, LightClientState, LoadChoice } from '../../protocols/verifier-host/protocol.js'
@@ -45,7 +45,7 @@ import { createVerifierView } from './verifier-view.js'
 import { HostLifecycle } from './host-lifecycle.js'
 import { installedSources } from './installed-sources.js'
 import { pinnedRecordOf } from './pinned-record.js'
-import { installCertificateCheck as certificateCheckWith, installListeningGate } from './session-hooks.js'
+import { installCertificateCheck, installListeningGate } from './session-hooks.js'
 import type { SessionHookInputs } from './session-hooks.js'
 import { createSiteEvidence } from './site-evidence.js'
 import { ethNodeStateFrom } from './ethereum-nodes.js'
@@ -281,9 +281,8 @@ function verifierStore (): VerifierStore {
 
 const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, consensus: () => ethServers.consensus() })
 
-const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate }
-/** Puts the certificate check on a session again: the new network service a restart brings starts without it (`network-service-reapply.ts`). */
-export const installCertificateCheck = (target: Session): void => { certificateCheckWith(target, sessionHooks) }
+// Exported for `network-service-reapply.ts`: a network service that restarts starts without the certificate check, and it goes on again with these.
+export const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate }
 
 const hostConfigInputs: HostConfigInputs = {
   loadOrder: () => loadOrderChoice(),
@@ -358,7 +357,7 @@ export const verifierSubsystem: Subsystem = {
   name: 'verifier',
   beforeReady: () => {
     setLaunchRules(app)
-    app.on('session-created', (target) => { certificateCheckWith(target, sessionHooks) })
+    app.on('session-created', (target) => { installCertificateCheck(target, sessionHooks) })
   },
   afterReady: (ctx) => {
     routesOf = () => ctx.routes
@@ -374,7 +373,7 @@ export const verifierSubsystem: Subsystem = {
     hostAsks.integrationsFrom(() => ctx.integrations?.entries() ?? [])
     hostAsks.nodeStateFrom((id) => ethNodeStateFrom(ctx.integrations?.entries().find((entry) => entry.id === id), ctx.integrationHealth))
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
-    certificateCheckWith(session.defaultSession, sessionHooks)
+    installCertificateCheck(session.defaultSession, sessionHooks)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
     forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel, stampedChoiceOf); installFileFailureWatch(target); installDocumentLoadWatch(target); installListeningGate(target, sessionHooks) })
     const host = new HostSupervisor({
