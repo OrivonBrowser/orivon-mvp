@@ -52,6 +52,8 @@ export interface AgentFacts {
   readonly switchOn: boolean
   /** The declaration id of the agent in use, or null. */
   readonly inUse: string | null
+  /** The agent in use is the one that comes with the browser or one the person installed; absent while none is in use. */
+  readonly type?: 'built-in' | 'installed'
   readonly panelOpen: boolean
   readonly lastEnd: LastEnd | null
 }
@@ -239,7 +241,7 @@ export function createAgentPanel (deps: AgentPanelDeps): AgentPanel {
   return {
     reading: () => {
       const inUse = agentInUse(integrations.entries(), agentsOn())
-      return { switchOn: agentsOn(), inUse: inUse?.declaration?.id ?? null, panelOpen: shown.size > 0, lastEnd: work.last() }
+      return { switchOn: agentsOn(), inUse: inUse?.declaration?.id ?? null, ...(inUse === undefined ? {} : { type: inUse.builtIn ? 'built-in' as const : 'installed' as const }), panelOpen: shown.size > 0, lastEnd: work.last() }
     },
     dataDeleted: () => {
       epoch += 1

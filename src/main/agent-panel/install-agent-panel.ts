@@ -3,6 +3,7 @@
 import { app } from 'electron'
 import { agentFloors } from '../agent-floor/seat.js'
 import { setAgentReader, setAgentRefresh } from '../diagnostics/agent-hook.js'
+import { agentModelCallsOf } from '../diagnostics/model-hook.js'
 import { closePanelsOf } from '../integration-host/panel-view.js'
 import { agentSwitchChanged, seatAgentSwitch } from '../integrations/agent-switch.js'
 import type { ShellInstaller } from '../shell/shell-installers.js'
@@ -60,7 +61,8 @@ export const installAgentPanel: ShellInstaller = {
       const facts = panel.reading()
       const { lastEnd } = facts
       const asks = agentFloors()?.counts.reading()
-      return { ...facts, lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: Math.max(0, Math.round((Date.now() - lastEnd.at) / 1000)) }, builtIn: builtIn.reading(), ...(asks === undefined ? {} : { asks }) }
+      const agents = new Set(integrations.entries().flatMap((row) => row.type === 'ai-agent' && row.principal !== undefined ? [row.principal as string] : []))
+      return { ...facts, lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: Math.max(0, Math.round((Date.now() - lastEnd.at) / 1000)) }, modelCalls: agentModelCallsOf(agents), builtIn: builtIn.reading(), ...(asks === undefined ? {} : { asks }) }
     })
   }
 }

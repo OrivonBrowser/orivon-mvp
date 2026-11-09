@@ -1,6 +1,8 @@
 // The agent's block of a report: its fields and no others, so a reader that knows more cannot put it in a report. The questions the
-// browser asked the person about an agent's plans and calls are counts by section, never a call, an argument or a word the agent wrote.
+// browser asked the person about an agent's plans and calls are counts by section, and its model calls counts by kind, model and ending: never a call, an
+// argument, an address or a word the person or the agent wrote.
 import { SECTIONS } from '../../standards/floors.js'
+import { modelCallsStated } from './agent-model-calls.js'
 import { builtInStated } from './builtin-agent-reading.js'
 import type { AgentReading } from './diagnostics-facts.js'
 
@@ -31,12 +33,14 @@ function bySection (counts: Readonly<Record<string, number>>): Record<string, nu
 const askOutcomesOf = (outcomes: AgentAskOutcomes): AgentAskOutcomes => ({ accepted: bySection(outcomes.accepted), declined: bySection(outcomes.declined), closed: bySection(outcomes.closed) })
 
 export function agentSummary (reading: AgentReading): AgentReading {
-  const { switchOn, inUse, panelOpen, lastEnd, builtIn, asks } = reading
+  const { switchOn, inUse, type, panelOpen, lastEnd, modelCalls, builtIn, asks } = reading
   return {
     switchOn,
     inUse,
+    ...(type === 'built-in' || type === 'installed' ? { type } : {}),
     panelOpen,
     lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: lastEnd.secondsAgo },
+    ...(modelCalls === undefined ? {} : { modelCalls: modelCallsStated(modelCalls) }),
     ...(builtIn === undefined ? {} : { builtIn: builtInStated(builtIn) }),
     ...(asks === undefined ? {} : { asks: { plan: askOutcomesOf(asks.plan), confirm: askOutcomesOf(asks.confirm) } })
   }
