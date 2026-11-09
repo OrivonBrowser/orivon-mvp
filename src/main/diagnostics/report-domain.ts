@@ -17,7 +17,7 @@ import type { LogSource } from './diagnostics-service.js'
 import type { ProblemNote } from './problem-notes.js'
 import { eraseReport, FAILURE_TEXT, sendReport } from './report-channel.js'
 import type { Post } from './report-channel.js'
-import { buildPayload, cut, isSendable, LIMITS, previewText, taskBlock, wireBody } from './report-payload.js'
+import { buildPayload, cut, isSendable, LIMITS, previewText, redacted, taskBlock, wireBody } from './report-payload.js'
 import type { ReportChoices, ReportPayload } from './report-payload.js'
 import { reportMarkdown } from './report-text.js'
 import { summaryOf } from './sent-reports.js'
@@ -167,7 +167,7 @@ export function reportDomain (deps: ReportDeps): InternalDomain {
 
   /** The agent's last task as text, read once for this page and only when a report asks for it; a read that fails or finds nothing is no task. */
   function taskTextOf (snapshot: Snapshot): Promise<string | undefined> {
-    snapshot.agentTask ??= deps.agentTask().then((task) => task === null ? undefined : agentTaskText(task), () => undefined)
+    snapshot.agentTask ??= deps.agentTask().then((task) => task === null ? undefined : agentTaskText(task, (text) => redacted(text, deps.home, deps.ignoreCase)), () => undefined)
     return snapshot.agentTask
   }
 

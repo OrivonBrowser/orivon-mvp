@@ -42,9 +42,26 @@ const READ_CALLS = 4
 
 const encoder = new TextEncoder()
 const bytesOf = (text: string): number => encoder.encode(text).length
+/** The longest start of a word a cut drops with it; a longer run is a blob of text, not a word, and is cut where it falls. */
+const MAX_DROPPED_WORD = 160
+const isSpace = (char: string | undefined): boolean => char === undefined || /\s/u.test(char)
+
+/**
+ * `text` cut to `limit` characters with `...`. A word that the cut falls inside goes whole, so the start of a key or of the person's home folder never
+ * rides on the cut, where nothing that knows the whole word can redact it.
+ */
 export const cutChars = (text: string, limit: number): string => {
   const chars = [...text]
-  return chars.length <= limit ? text : `${chars.slice(0, Math.max(0, limit - 3)).join('')}...`
+  if (chars.length <= limit) return text
+  const kept = chars.slice(0, Math.max(0, limit - 3))
+  let end = kept.length
+  if (!isSpace(chars[end])) {
+    let start = end
+    while (start > 0 && !isSpace(kept[start - 1])) start -= 1
+    if (end - start <= MAX_DROPPED_WORD) end = start
+  }
+  const head = kept.slice(0, end).join('')
+  return `${end === kept.length ? head : head.trimEnd()}...`
 }
 const count = (value: unknown): number => typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0
 

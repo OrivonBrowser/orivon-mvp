@@ -14,8 +14,8 @@ The bug report states the AI agent in counts and kinds drawn from fixed word lis
 outcome, its model calls by kind of connection, model and outcome with token counts (the model is the id a hosted service lists for it, a public family such as `llama3.1:8b` where the connection is a server of the person's, else `unlisted` or `other`, so a name the person or a caller chose never reaches a report), its calls of codes and its plans by
 outcome, and its builds. Words reach a report in one case: the person ticks a box, off for every report, that adds the
 built-in agent's latest task (the message, the answer, and each step as a code, a function and an outcome). The text is built
-in the main process, quoted line by line under two marks that say the person included it, redacted like the rest of the
-report, cut to a fixed number of bytes, shown in full in the preview that equals what is sent, and carried inside the
+in the main process, redacted like the rest of the report, then quoted line by line (every kind of line break counts as one, and the
+other control characters are taken out first) under two marks that say the person included it, cut to a fixed number of bytes, shown in full in the preview that equals what is sent, and carried inside the
 report's description. The browser never reads an installed agent's conversation, which lives in that agent's own session, and
 the report says so.
 
