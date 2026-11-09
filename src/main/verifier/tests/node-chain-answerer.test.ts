@@ -40,6 +40,17 @@ describe('answering a node\'s call for the chain', () => {
     expect(t.replies).toEqual([{ ok: true, value: '0x10' }])
   })
 
+  it('counts a call main dropped for its size under its function, and as other when the function is not one it serves', () => {
+    const t = setup()
+    t.answerer.dropped('chainId')
+    t.answerer.dropped('chainId')
+    t.answerer.dropped('getStorageAt')
+    t.answerer.dropped('x'.repeat(1_000))
+    expect(t.answerer.counts()).toEqual({ chainId: { oversized: 2 }, other: { oversized: 2 } })
+    expect(t.asked).toEqual([])
+    expect(t.replies).toEqual([])
+  })
+
   it('refuses a function it was not told to serve without asking the router', () => {
     const t = setup()
     t.answerer.answer({ id: 1, fn: 'getStorageAt', args: [] }, t.reply)

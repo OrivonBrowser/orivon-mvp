@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHAIN_CALL_TIMEOUT_MS } from '../../local-node/protocol.js'
 import type { ChainAnswer, ChainResult } from '../../local-node/protocol.js'
+import { MAX_CHAIN_BODY_CHARS } from '../../local-node/chain-limits.js'
 import { createChainImport } from '../chain-import.js'
 
 beforeEach(() => { vi.useFakeTimers() })
@@ -31,6 +32,15 @@ describe('the node\'s import of the chain', () => {
     const answer = createChainImport(async () => ({ ok: false, failure: 'unavailable' }))
     expect(JSON.parse(await answer(request('eth_blockNumber'))).error.message).toMatch(/^unavailable:/)
     expect(JSON.parse(await answer(request('eth_gasPrice'))).error.code).toBe(-32601)
+  })
+
+  it('answers invalid to a request text over the bound, asks nothing of the chain, and starts no timer', async () => {
+    const call = held()
+    const answer = createChainImport(call.ask)
+    const text = await answer(`{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[],"pad":"${'x'.repeat(MAX_CHAIN_BODY_CHARS)}"}`)
+    expect(JSON.parse(text)).toMatchObject({ error: { code: -32602, message: 'invalid: the call is not one the chain source accepts' } })
+    expect(call.asked).toEqual([])
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('answers a reason after the timeout, stops the call, and drops the answer that comes later', async () => {
