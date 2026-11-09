@@ -12,6 +12,7 @@ import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { launchElectron } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { prepareWindow } from '../support/qa-visual.js'
 import { selfSigned } from '../support/self-signed.js'
 import { pressLabelled } from '../support/question-support.js'
 import { startRecordServer } from './record-server-support.js'
@@ -103,6 +104,8 @@ export async function startReaskRig (): Promise<ReaskRig> {
       await waitFor(() => app.windows().length === 2)
       const chrome = findChrome(app)
       await waitForAddressBarStable(chrome)
+      // A launch that names a scheme is a visual state: its window is brought to the capture size before a spec opens a popover (launchShell says why).
+      if (scheme !== undefined) await prepareWindow(app)
       return { app, chrome }
     },
     close: async () => {

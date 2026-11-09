@@ -355,6 +355,7 @@ last run. All three launch Electron headless, like `test:e2e`.
 | [`e2e-qa-journey`](../../test/qa/e2e-qa-journey.test.ts) | A bookmark starred in the toolbar is on disk, survives a relaunch on the same profile, and so does removing it; a name carrying an IPFS contenthash and a Swarm record opens, and its site info reads the Loaded from block with the Load from button |
 | [`e2e-qa-adversarial`](../../test/qa/e2e-qa-adversarial.test.ts) | Corrupt profile files, tab churn, a killed renderer and an abandoned load leave the shell working and consistent |
 | [`e2e-qa-evidence`](../../test/qa/e2e-qa-evidence.test.ts) | The failure bundle holds what the page logged and threw, a dead renderer, the main log and real pixels |
+| [`e2e-qa-launch-size`](../../test/qa/e2e-qa-launch-size.test.ts) | A launch that names a colour scheme is brought to the capture size before the spec opens anything, so a popover opened before the first state is not closed by that state's own sizing: a window that opens smaller (the Windows runner's 1024 by 768 display) is sized at launch, and the popover is still open after `prepareWindow` |
 
 **Colour schemes.** Playwright pins every page it attaches to `prefers-color-scheme: light` unless the
 launch passes `colorScheme: null`, while the shell's own colours follow `nativeTheme`; a launch with
