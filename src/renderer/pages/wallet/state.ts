@@ -11,11 +11,34 @@ interface ContextReply {
   readonly keyring: boolean
 }
 
+const wholeCount = (value: unknown): number => typeof value === 'number' && value > 0 ? Math.floor(value) : 0
+
+const namesOf = (value: unknown): readonly string[] => Array.isArray(value) ? value.filter((name): name is string => typeof name === 'string') : []
+
+function blockedOf (value: unknown): PageState['blocked'] {
+  if (typeof value !== 'object' || value === null) return undefined
+  const { cause, copy } = value as { cause?: unknown, copy?: unknown }
+  if (cause !== 'form' && cause !== 'read') return undefined
+  return typeof copy === 'string' ? { cause, copy } : { cause }
+}
+
 export class PageState {
   isPrivate = false
   available = true
   keyring = true
   accounts: readonly AccountRow[] = []
+  /** How many saved accounts the file keeps that this version does not use. */
+  unreadable = 0
+  /** Set while the file that holds the accounts is left as it is: why, and the copy kept beside it. */
+  blocked: { readonly cause: 'form' | 'read', readonly copy?: string } | undefined
+  /** The files of saved accounts that were set aside, by name. */
+  asides: readonly string[] = []
+  /** How many Accounts that are no longer installed have their saved keys kept for now. */
+  sparedKeys = 0
+  /** Set while the file of the keys saved for installed Accounts is left as it is: why, and the copy kept beside it. */
+  keysBlocked: PageState['blocked']
+  /** The files of saved Account keys that were set aside, by name. */
+  keyAsides: readonly string[] = []
   version = 0
   private readonly listeners = new Set<() => void>()
 
@@ -34,8 +57,16 @@ export class PageState {
       this.available = context.available === true
       this.keyring = context.keyring === true
     }
-    const list = await this.bridge.request('wallet', { type: 'list' }) as { accounts?: readonly AccountRow[] } | undefined
-    if (list !== undefined && Array.isArray(list.accounts)) this.accounts = list.accounts
+    const list = await this.bridge.request('wallet', { type: 'list' }) as { accounts?: readonly AccountRow[], unreadable?: unknown, blocked?: unknown, asides?: unknown, sparedKeys?: unknown, keysBlocked?: unknown, keyAsides?: unknown } | undefined
+    if (list !== undefined && Array.isArray(list.accounts)) {
+      this.accounts = list.accounts
+      this.unreadable = wholeCount(list.unreadable)
+      this.blocked = blockedOf(list.blocked)
+      this.asides = namesOf(list.asides)
+      this.sparedKeys = wholeCount(list.sparedKeys)
+      this.keysBlocked = blockedOf(list.keysBlocked)
+      this.keyAsides = namesOf(list.keyAsides)
+    }
   }
 
   /** The reply of main. A call that fails is a refusal like any other, and says nothing of what it carried. */

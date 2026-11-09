@@ -2,17 +2,19 @@
 // clears "Site settings and permissions" in Settings, and not after they clear something else: the grant is what the person
 // said about the site, and so goes with the rest of what they said about it. A stored file of a site goes with it, and a stored
 // file of an integration does not. The site under test is a loopback one, whose grants are held in memory only, so the stored
-// files are written beside it the way an earlier run of the browser left them.
+// files are written beside it the way an earlier run of the browser left them. A Clear data over a grants file this build cannot
+// use is told in Settings as written down, not as failed.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-clear-data.test.ts
 import { existsSync } from 'node:fs'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { nodeCodeGrantStorage } from '../../src/broker/grants/node-code-grant-storage.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
-import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -92,4 +94,38 @@ it('[app:clear-data-forgets-code-grants] a site allowed a standard is asked agai
   await answerQuestion(app, 'Not now')
   expect(await reasked.outcome).toEqual({ error: 'denied' })
   expect(hasStoredGrants(STORED_INTEGRATION)).toBe(true)
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('says in Settings that a Clear data of site settings was written down, not that it failed, while the Account (specific) grants file cannot be used', async () => {
+  const NEWER = '{"version":9,"grants":[]}'
+  const other = await launchShell({
+    seedProfile: async (dir: string) => {
+      await mkdir(join(dir, 'integrations'), { recursive: true })
+      await writeFile(join(dir, 'integrations', 'account-specific.json'), NEWER)
+    }
+  })
+  try {
+    const dir = await other.app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
+    await other.chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('siteSettings.open') })
+    expect(await waitFor(() => other.app.windows().some((w) => w.url().startsWith('orivon://settings') && !w.isClosed()))).toBe(true)
+    const settings = other.app.windows().find((w) => w.url().startsWith('orivon://settings') && !w.isClosed()) as Page
+    await settings.click('a.nav-item:has-text("Privacy")')
+    await settings.locator('.clear-option', { hasText: 'Site settings and permissions' }).waitFor()
+    await settings.locator('.clear-history input').uncheck()
+    await settings.locator('.clear-option', { hasText: 'Site settings and permissions' }).locator('input').check()
+    await settings.click('.clear-actions .btn.danger')
+    await settings.click('.clear-actions .btn.danger.armed')
+    await settings.waitForFunction(() => /^Cleared\./.test(document.querySelector('.clear-actions p')?.textContent ?? ''))
+
+    const said = (await settings.locator('.clear-actions p').textContent()) ?? ''
+    expect(said).toContain('Written down to be cleared at the first start that can read the file that holds them')
+    expect(said).toContain('what the integrations sites run for themselves may use of your account')
+    expect(said).not.toContain('Could not')
+    const owed = JSON.parse(await readFile(join(dir, 'integrations', 'account-specific-owed.json'), 'utf8')) as { origins: string[] }
+    expect(owed.origins).toHaveLength(1)
+    expect(owed.origins[0]).toMatch(/^every-site @\d+$/)
+    expect(await readFile(join(dir, 'integrations', 'account-specific.json'), 'utf8')).toBe(NEWER)
+  } finally {
+    await closeElectron(other.app)
+  }
 }, QA_TEST_TIMEOUT_MS * 2)

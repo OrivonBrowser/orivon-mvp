@@ -13,7 +13,7 @@ import { ROWS_IN_TOTAL, WALLET_CODES, addressRows, cryptoName, cryptoPanels } fr
 import type { CryptoPanel } from './address-table.js'
 import { connectedSites, connectionRows } from './connection-rows.js'
 import type { ConnectionsDeps } from './connection-rows.js'
-import type { Connections } from './connections.js'
+import type { Connections, UnreadReading } from './connections.js'
 import { readLog, callerWords } from './log-rows.js'
 import type { LogDeps } from './log-rows.js'
 import { groupLabel, applyChoices } from './site-choice.js'
@@ -22,14 +22,14 @@ import type { SigningLog } from './signing-log.js'
 import type { TriageStore } from './triage-store.js'
 import type { WalletService } from './wallet-service.js'
 
-export type SiteRefusal = 'unavailable' | 'invalid-request' | 'invalid-label' | 'not-connected' | 'unknown-list' | 'unknown-group' | 'cancelled' | 'busy' | 'not-saved' | 'not-ended' | 'failed'
+export type SiteRefusal = 'unavailable' | 'invalid-request' | 'invalid-label' | 'not-connected' | 'unknown-list' | 'unknown-group' | 'cancelled' | 'busy' | 'not-saved' | 'not-ended' | 'nothing-kept' | 'copy-failed' | 'failed' | 'list-unreadable'
 type Refusal = { readonly ok: false, readonly reason: SiteRefusal }
 
 export interface SiteHost {
   /** The wallet service, once the wallet codes are installed. */
   readonly service: () => WalletService | undefined
   readonly triage: Pick<TriageStore, 'state' | 'edit'>
-  readonly connections: Pick<Connections, 'get' | 'switchOff'>
+  readonly connections: Pick<Connections, 'get' | 'switchOff' | 'unread' | 'setAside' | 'copies'>
   readonly signingLog: Pick<SigningLog, 'page' | 'principals'>
   /** Who holds a grant of `code` (the broker's ledger). */
   readonly holders: (code: string) => readonly string[]
@@ -37,8 +37,10 @@ export interface SiteHost {
   readonly groupsOf: (code: string) => readonly string[]
   /** Ends the grant of `code` for the site, every group of it. An open handle of the site then fails its next check. */
   readonly revoke: (origin: string, code: string) => void
-  /** Makes the list the default of its code in the registry; false when the registry would not. */
-  readonly setDefault: (code: string, listId: string) => boolean
+  /** Makes the list the default of its code in the registry; false when the registry would not, `list-unreadable` when a file of the registry that this build cannot use would have to record it. */
+  readonly setDefault: (code: string, listId: string) => boolean | 'list-unreadable'
+  /** Whether `setDefault` would be refused for a file of the registry that this build cannot use, without making the change: asked before the question, so the person is not asked for what cannot be done. */
+  readonly defaultRefused: (code: string, listId: string) => boolean
   readonly favicon: (origin: string) => string | null
   readonly display: (origin: string) => string
 }
@@ -60,13 +62,32 @@ export interface SiteRequest {
 
 export const SITE_REQUESTS: ReadonlySet<string> = new Set([
   'addresses.list', 'addresses.more', 'lists.setDefault', 'groups.rename',
-  'connections.list', 'connections.turnOff', 'connections.setSeparate', 'connections.setList', 'log.read'
+  'connections.list', 'connections.turnOff', 'connections.setSeparate', 'connections.setList', 'connections.setAside', 'log.read'
 ])
 
 const MAX_NAME = 512
 const USE_IT = 1
+const SET_ASIDE = 1
 const refuse = (reason: SiteRefusal): Refusal => ({ ok: false, reason })
 const text = (value: unknown): value is string => typeof value === 'string' && value !== '' && value.length <= MAX_NAME
+
+/** The question before a copy of the connections file is made and what it holds that is not used leaves it. Says what the person gives up. */
+function setAsideQuestion (unread: UnreadReading): QuestionSpec {
+  const what = unread.kind === 'file'
+    ? 'Then it starts a new file from what you switched off since Orivon started. Everything the old file said about switch-offs is no longer used'
+    : `Then it takes ${String(unread.count)} ${unread.count === 1 ? 'item' : 'items'} out of the file. What ${unread.count === 1 ? 'it' : 'they'} said about switch-offs is no longer used, except what Orivon can read of it`
+  return {
+    kind: 'confirm',
+    title: unread.kind === 'file' ? 'Set the connections file aside?' : 'Set these items aside?',
+    message: `Orivon copies the file first and keeps the copy beside it. ${what}, so a site you switched off before may be connected again without a question if its Web3 Score is Level 4.`,
+    warning: true,
+    buttons: ['Cancel', 'Set aside (press twice)'],
+    cancelId: 0,
+    guarded: [SET_ASIDE],
+    doublePress: [SET_ASIDE],
+    focus: 'dialog'
+  }
+}
 
 const RENAME_REFUSALS: Readonly<Record<string, SiteRefusal>> = { 'invalid-label': 'invalid-label', 'unknown-group': 'unknown-group', unwritable: 'not-saved' }
 
@@ -116,6 +137,7 @@ export function siteRequests (host: SiteHost): (request: SiteRequest, caller: In
     const list = await usableList(held.service, code, listId)
     if (list === undefined) return refuse('unknown-list')
     if (list.isDefault) return { ok: true }
+    if (host.defaultRefused(code, listId)) return refuse('list-unreadable')
     const state = host.triage.state()
     const following = host.holders(code).filter((principal) => parsePrincipal(principal)?.kind === 'site' && state.choices.find((choice) => choice.principal === principal && choice.code === code)?.listId === undefined).length
     const answer = await ask(caller, {
@@ -130,7 +152,8 @@ export function siteRequests (host: SiteHost): (request: SiteRequest, caller: In
     })
     if ('ok' in answer) return refuse(answer.reason === 'busy' ? 'busy' : 'failed')
     if (answer.clicked !== true || answer.response !== USE_IT) return refuse('cancelled')
-    return host.setDefault(code, listId) ? { ok: true } : refuse('failed')
+    const done = host.setDefault(code, listId)
+    return done === true ? { ok: true } : refuse(done === 'list-unreadable' ? 'list-unreadable' : 'failed')
   }
 
   function groupsRename (request: SiteRequest): unknown {
@@ -144,7 +167,22 @@ export function siteRequests (host: SiteHost): (request: SiteRequest, caller: In
 
   async function connectionsList (): Promise<unknown> {
     const held = wallet()
-    return held === undefined ? refuse('unavailable') : { ok: true, ...await connectionRows(connectionDeps(held.service)) }
+    if (held === undefined) return refuse('unavailable')
+    const unread = host.connections.unread()
+    const copies = host.connections.copies()
+    return { ok: true, ...await connectionRows(connectionDeps(held.service)), ...(unread === undefined ? {} : { unread }), ...(copies.length === 0 ? {} : { copies }) }
+  }
+
+  /** Copies the file and takes the kept items out of it, on the person's second press. Nothing changes on any refusal. */
+  async function setAside (caller: InternalCaller, ask: AskFn): Promise<unknown> {
+    const unread = host.connections.unread()
+    if (unread === undefined || unread.kind === 'unsaved') return refuse('nothing-kept')
+    const answer = await ask(caller, setAsideQuestion(unread))
+    if ('ok' in answer) return refuse(answer.reason === 'busy' ? 'busy' : 'failed')
+    if (answer.clicked !== true || answer.response !== SET_ASIDE) return refuse('cancelled')
+    const done = host.connections.setAside()
+    if (done.ok) return { ok: true, copy: done.copy, items: done.items }
+    return refuse(done.reason === 'nothing' ? 'nothing-kept' : done.reason === 'copy-failed' ? 'copy-failed' : 'not-saved')
   }
 
   /** The codes the site holds, or undefined for a request that names no connected site. */
@@ -211,6 +249,7 @@ export function siteRequests (host: SiteHost): (request: SiteRequest, caller: In
       case 'groups.rename': return groupsRename(request)
       case 'connections.list': return await connectionsList()
       case 'connections.turnOff': return turnOff(request)
+      case 'connections.setAside': return await setAside(caller, ask)
       case 'connections.setSeparate': return await setSeparate(request)
       case 'connections.setList': return await setList(request)
       case 'log.read': return await logRead(request)

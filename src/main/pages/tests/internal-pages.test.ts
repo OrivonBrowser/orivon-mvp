@@ -31,15 +31,28 @@ describe('parseInternalUrl', () => {
   })
 
   it.each([
-    ['orivon://extensions', '/type/extension'],
-    ['orivon://extensions/', '/type/extension'],
-    ['  ORIVON://Extensions/  ', '/type/extension'],
-    ['orivon://extensions/shortcuts', '/type/extension/shortcuts'],
-    ['orivon://extensions/shortcuts#abc', '/type/extension/shortcuts#abc'],
-    ['orivon://extensions/details?id=abc', '/type/extension/details?id=abc'],
-    ['orivon://extensions/?x=1', '/type/extension/?x=1']
-  ])('reads %s as the Extensions view of Integrations', (input, path) => {
-    expect(parseInternalUrl(input)).toEqual({ page: 'integrations', path })
+    ['orivon://extensions', '/integrations/type/extension'],
+    ['orivon://extensions/', '/integrations/type/extension'],
+    ['  ORIVON://Extensions/  ', '/integrations/type/extension'],
+    ['orivon://extensions/shortcuts', '/integrations/type/extension/shortcuts'],
+    ['orivon://extensions/shortcuts#abc', '/integrations/type/extension/shortcuts#abc'],
+    ['orivon://extensions/details?id=abc', '/integrations/type/extension/details?id=abc'],
+    ['orivon://extensions/?x=1', '/integrations/type/extension/?x=1']
+  ])('reads %s as the Extensions view in the Integrations section of Settings', (input, path) => {
+    expect(parseInternalUrl(input)).toEqual({ page: 'settings', path })
+  })
+
+  it.each([
+    ['orivon://integrations', '/integrations'],
+    ['orivon://integrations/', '/integrations'],
+    ['  ORIVON://Integrations/  ', '/integrations'],
+    ['orivon://integrations/type/web3-score', '/integrations/type/web3-score'],
+    ['orivon://integrations/health', '/integrations/health'],
+    ['orivon://integrations/loading', '/integrations/loading'],
+    ['orivon://integrations/entry/builtin%3Aipfs-node', '/integrations/entry/builtin%3Aipfs-node'],
+    ['orivon://integrations/type/extension/details?id=abc#top', '/integrations/type/extension/details?id=abc#top']
+  ])('reads %s as the Integrations section of Settings', (input, path) => {
+    expect(parseInternalUrl(input)).toEqual({ page: 'settings', path })
   })
 
   it.each(['orivon://extensions:8080/', 'orivon://user@extensions/', 'https://extensions/', 'orivon://extension/', 'orivon://constructor/'])('does not move %s', (input) => {
@@ -76,14 +89,16 @@ describe('MOVED_PAGES', () => {
   })
 
   it('answers a moved name as the place under its new page, and any other name with nothing', () => {
-    expect(movedAddress('extensions', '/')).toEqual({ page: 'integrations', path: '/type/extension' })
-    expect(movedAddress('extensions', '/shortcuts')).toEqual({ page: 'integrations', path: '/type/extension/shortcuts' })
-    for (const name of ['history', 'integrations', 'toString', '__proto__', '']) expect(movedAddress(name, '/')).toBeNull()
+    expect(movedAddress('extensions', '/')).toEqual({ page: 'settings', path: '/integrations/type/extension' })
+    expect(movedAddress('extensions', '/shortcuts')).toEqual({ page: 'settings', path: '/integrations/type/extension/shortcuts' })
+    expect(movedAddress('integrations', '/')).toEqual({ page: 'settings', path: '/integrations' })
+    expect(movedAddress('integrations', '/health')).toEqual({ page: 'settings', path: '/integrations/health' })
+    for (const name of ['history', 'settings', 'toString', '__proto__', '']) expect(movedAddress(name, '/')).toBeNull()
   })
 
   it('builds the path of a place inside the Extensions view', () => {
-    expect(extensionsPath()).toBe('/type/extension')
-    expect(extensionsPath('/details?id=a')).toBe('/type/extension/details?id=a')
-    expect(parseInternalUrl(internalUrl('integrations', extensionsPath('/shortcuts')))).toEqual({ page: 'integrations', path: '/type/extension/shortcuts' })
+    expect(extensionsPath()).toBe('/integrations/type/extension')
+    expect(extensionsPath('/details?id=a')).toBe('/integrations/type/extension/details?id=a')
+    expect(parseInternalUrl(internalUrl('settings', extensionsPath('/shortcuts')))).toEqual({ page: 'settings', path: '/integrations/type/extension/shortcuts' })
   })
 })

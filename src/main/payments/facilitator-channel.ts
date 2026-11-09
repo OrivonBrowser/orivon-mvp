@@ -7,10 +7,15 @@
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { readDeclaredLegs } from '../../payments/declared-legs.js'
 import type { DeclaredLeg } from '../../payments/declared-legs.js'
+import { FeeUnreadable } from '../../payments/facilitator.js'
 import type { Facilitator, PreparedLeg, PrepareDetails } from '../../payments/facilitator.js'
 import { checksumOf, readSteps } from '../../payments/facilitator-steps.js'
 import type { StepRefusal } from '../../payments/facilitator-steps.js'
 import { readQuotedLeg, readWireAsset, readWireUnits, wireAsset, wireLeg, wireRequest } from '../../payments/facilitator-wire.js'
+import { ethFeesInBounds } from '../../payments/fees.js'
+import type { EthFees } from '../../payments/fees.js'
+import { gasReserve } from '../../payments/gas-reserve.js'
+import { ethereumAsset, NATIVE_SYMBOL } from '../../payments/assets.js'
 import type { Leg, LegFee, Mechanism, QuotedLeg } from '../../payments/types.js'
 import { assetKey } from '../../payments/types.js'
 
@@ -99,6 +104,8 @@ export interface ChannelFacilitatorDeps {
   readonly now: () => number
   /** Counts against the integration; the reason is a fixed word of this file, never taken from an answer. */
   readonly strike: (reason: string) => void
+  /** What the Ether node says a transaction should pay now, or null, which leaves the integration with no leg to offer. Left out, a leg states no network fee and is offered on its input alone. */
+  readonly ethereumFees?: (signal: AbortSignal | undefined) => Promise<EthFees | null>
 }
 
 /** The routes a row declared at install. */
@@ -117,6 +124,14 @@ function quotedOf (leg: Leg): QuotedLeg {
   const { facilitator: _facilitator, provider: _provider, score: _score, inputs, ...rest } = leg
   return { ...rest, ...(inputs.timelockBlocks === null ? {} : { timelockBlocks: inputs.timelockBlocks }), whoCanStop: inputs.whoCanStop }
 }
+
+/**
+ * What the executor will need on top of a leg's input: the most gas it signs for each transaction, at the fee cap, in the Ether of the leg's chain. The facilitator says
+ * how many signatures; the browser's own cap and the going fee are the rest, so an answer cannot lower the reserve. A declaration admits only the legs the executor carries
+ * out (Ether or a pinned token of the mainnet in, a pinned token out: `declared-legs.ts`), so every leg here is paid for in the Ether of that chain.
+ */
+const networkOf = (signs: number, fees: EthFees): Pick<QuotedLeg, 'network'> =>
+  ({ network: { kind: 'gas', asset: ethereumAsset('mainnet', NATIVE_SYMBOL), amount: gasReserve({ kind: 'steps', count: signs }, fees) } })
 
 function feeOf (value: unknown): LegFee | undefined {
   const fields = record(value)
@@ -157,6 +172,9 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
     const raw = await deps.call('quote', [wireRequest(request)], signal)
     if (!Array.isArray(raw)) return []
     const legs: QuotedLeg[] = []
+    // A going fee that cannot be read, or that the browser would not pay, leaves no gas to reserve and no leg to offer: the direct transfer and the Boltz lockup hide a route the same way.
+    const fees = deps.ethereumFees === undefined ? undefined : await deps.ethereumFees(signal).catch((): null => null)
+    if (fees !== undefined && !ethFeesInBounds(fees)) throw new FeeUnreadable()
     for (const item of raw.slice(0, MAX_RAW_LEGS)) {
       const read = readQuotedLeg(item, request, declared, self, deps.now())
       if (!read.ok) {
@@ -164,7 +182,7 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
         continue
       }
       deps.memory.remember(legKey(self.id, read.quoted.leg), { contracts: read.quoted.contracts, signs: read.quoted.signs }, read.quoted.leg.expiresAt)
-      legs.push(read.quoted.leg)
+      legs.push({ ...read.quoted.leg, ...(fees === undefined ? {} : networkOf(read.quoted.signs, fees)) })
     }
     return legs
   }
@@ -176,7 +194,7 @@ export function createChannelFacilitator (deps: ChannelFacilitatorDeps): Facilit
     // A quote the browser no longer remembers (a restart between two legs) is asked for again, and prepared only if it stands as it was.
     let memo = deps.memory.recall(key)
     if (memo === undefined) {
-      await quote({ from: leg.from, to: leg.to, amount: leg.output }, signal)
+      await quote({ from: leg.from, to: leg.to, amount: leg.output }, signal).catch((): undefined => undefined)
       memo = deps.memory.recall(key)
     }
     if (memo === undefined) throw new Error('the facilitator no longer offers this leg')

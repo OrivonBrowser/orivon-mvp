@@ -16,6 +16,7 @@ import { nameChangesStated } from './name-change-hook.js'
 import type { NameChanges } from './name-change-hook.js'
 import type { ProblemNote } from './problem-notes.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
+import type { AppSocketReading, BudgetChangeReading, MeteredReading } from './metered-readings.js'
 import { publishingStated, publishScanStated, swarmPublishingStated } from './publishing-stated.js'
 import type { KeepingReading, PinningReading, SwarmPublishingReading } from './publishing-stated.js'
 import type { PromptApiReading } from './prompt-api-hook.js'
@@ -218,69 +219,32 @@ export interface SwarmNodeReading {
   readonly storage: { readonly purchases: Readonly<Record<string, number>>, readonly batch: string }
 }
 
+/** One step of a load of a name, as a report tells it: how it ended and how long it took, never what it said. */
+export interface LoadStepReading {
+  /** Which part of the load: `route`, `name`, `content` or `page`. */
+  readonly stage: string
+  /** Who did it, when it is something every Orivon has built in (a resolver or a row of the load order); `installed` for anything a site added. */
+  readonly by: string
+  /** `running`, `done`, `failed`, `skipped` or `asking`. */
+  readonly state: string
+  readonly ms: number
+}
+
+/** One finished load of a name a protocol serves: the kind of name and how it went, never the name, the page or a line a step said. */
+export interface LoadReading {
+  /** The namespace of a protocol every Orivon has built in (`.eth`, `ipfs:`, `ipns:`, `bzz:`), or `installed`. */
+  readonly namespace: string
+  readonly outcome: 'loaded' | 'failed'
+  /** How long the steps took in all, in milliseconds. */
+  readonly ms: number
+  readonly steps: readonly LoadStepReading[]
+}
+
 export interface ExtensionReading {
   readonly id: string
   readonly name: string
   readonly version: string
   readonly enabled: boolean
-}
-
-/** What one installed app holds in the broker against what it may hold: numbers only, so a report names no app. */
-export interface AppSocketReading {
-  /** Sockets, listeners and accepted connections it has open; what its allowance counts. */
-  readonly open: number
-  /** Calls it has running or waiting, among them every connection attempt that has not answered. */
-  readonly inFlight: number
-  readonly allowance: number
-}
-
-/** The most apps a report lists: the ones holding the most. */
-export const REPORTED_APPS = 8
-
-/**
- * What one holder has spent of a metered group today against what it may: the standard's code and group and who holds the grant
- * as a kind, never an origin or an integration, and never what a call asked or answered.
- */
-export interface MeteredReading {
-  readonly kind: 'site' | 'integration' | 'extension'
-  readonly code: string
-  readonly group: string
-  readonly used: number
-  /** The daily budget, or null when the holder's grant of the group has gone. */
-  readonly budget: number | null
-  readonly refused: number
-}
-
-/** How many daily budgets the person set this run, by who holds the grant: a count, never which holder or what number. */
-export interface BudgetChangeReading {
-  readonly kind: 'site' | 'integration' | 'extension'
-  readonly changes: number
-}
-
-/** The kinds that had a budget set, as counts: a kind nobody set one for says nothing. */
-export function budgetChangeReadings (counts: readonly BudgetChangeReading[]): BudgetChangeReading[] {
-  return counts.filter(({ changes }) => changes > 0).map(({ kind, changes }) => ({ kind, changes }))
-}
-
-/** The most metered groups a report lists: the ones refused most, then spent most. */
-export const REPORTED_METERED = 8
-
-/** The groups that counted a call or refused one today. A group nobody used says nothing about why another ran out. */
-export function meteredReadings (readings: readonly MeteredReading[]): MeteredReading[] {
-  return readings
-    .filter(({ used, refused }) => used > 0 || refused > 0)
-    .sort((a, b) => b.refused - a.refused || b.used - a.used)
-    .slice(0, REPORTED_METERED)
-    .map(({ kind, code, group, used, budget, refused }) => ({ kind, code, group, used, budget, refused }))
-}
-
-/** The apps that hold anything, the fullest first. An idle app says nothing about why another ran out. */
-export function appSocketReadings (usages: readonly AppSocketReading[]): AppSocketReading[] {
-  return usages
-    .filter(({ open, inFlight }) => open > 0 || inFlight > 0)
-    .sort((a, b) => b.open - a.open || b.inFlight - a.inFlight)
-    .slice(0, REPORTED_APPS)
-    .map(({ open, inFlight, allowance }) => ({ open, inFlight, allowance }))
 }
 
 /** The AI agent as a report states it: the Settings switch, the declaration id of the agent in use, whether a panel of it is open, and how its work last ended. Never what it was asked or answered. */
@@ -334,7 +298,7 @@ export interface DiagnosticsFacts {
     readonly metered: readonly MeteredReading[]
     readonly budgetChanges: readonly BudgetChangeReading[]
     readonly aiAgent: AgentReading
-    readonly settings: Readonly<Record<string, string | boolean>>
+    readonly settings: Readonly<Record<string, string | boolean | number>>
     /** How many of the servers each light client asks the person named in Settings: counts only, never an address. */
     readonly ownServers: OwnServers
     /** How the reads of logs over a range of blocks ended in this run, by chain: counts only, never an address, a topic or a range. */
@@ -354,6 +318,7 @@ export interface DiagnosticsFacts {
   /** What publishing to Swarm did, as counts. */
   readonly swarmPublishing: SwarmPublishingReading
   readonly swarmNode: SwarmNodeReading
+  readonly loads: readonly LoadReading[]
   readonly crashes: readonly CrashRecord[]
   /** The failures noted in this run, newest first. */
   readonly problems: readonly ProblemNote[]
@@ -393,6 +358,8 @@ export interface Diagnostics {
   readonly swarmPublishing: SwarmPublishingReading
   /** The Swarm node's chain and key when the report was made. */
   readonly swarmNode: SwarmNodeReading
+  /** The last loads of a name that ended, newest first: the kind of name, the outcome and how long each step took, with no name, page or line a step said. */
+  readonly loads: readonly LoadReading[]
   readonly recentCrashes: ReadonlyArray<{ readonly kind: CrashKind, readonly at: string, readonly process: string, readonly reason: string, readonly exitCode: number | null }>
   /** What Orivon noticed go wrong in this run and showed the person, in the words it showed, with a short reason code. */
   readonly problems: readonly ProblemNote[]
@@ -406,19 +373,19 @@ export const RECENT_CRASHES = 10
 export { reportedOwnServers } from './light-client-facts.js'
 export type { LogReadOutcomes, LogReads, OwnServerCount, OwnServers } from './light-client-facts.js'
 
-/** The settings a report states, as values only: a switch or one of a fixed list of choices, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice. */
+/** The settings a report states, as values only: a switch, one of a fixed list of choices or a number within fixed bounds, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice. */
 export const REPORTED_SETTINGS: readonly SettingKey[] = [
-  'appearance.theme', 'privacy.cookies', 'privacy.globalPrivacyControl', 'privacy.doNotTrack', 'privacy.httpsOnly', 'privacy.secureDns',
+  'appearance.theme', 'appearance.newTabBackground', 'appearance.newTabBrightness', 'privacy.cookies', 'privacy.globalPrivacyControl', 'privacy.doNotTrack', 'privacy.httpsOnly', 'privacy.secureDns',
   'performance.memorySaver', 'performance.energySaver', 'graphics.webgpuOnX11', 'startup.mode', 'spellcheck.enabled', 'developer.tools', 'extensions.developerMode', 'updates.check', 'consent.softenForLevel4', 'wallet.connectAtLevel4', 'models.fallbackToPerRequest',
   'network.route.kind', 'network.nym.enabled', 'network.tunnel.everywhere',
   ...(Object.keys(SETTINGS) as SettingKey[]).filter((key) => key.startsWith('web3.') && (SETTINGS[key].kind === 'bool' || SETTINGS[key].kind === 'enum'))
 ]
 
-export function reportedSettings (get: (key: SettingKey) => unknown): Record<string, string | boolean> {
-  const values: Record<string, string | boolean> = {}
+export function reportedSettings (get: (key: SettingKey) => unknown): Record<string, string | boolean | number> {
+  const values: Record<string, string | boolean | number> = {}
   for (const key of REPORTED_SETTINGS) {
     const value = get(key)
-    if (typeof value === 'string' || typeof value === 'boolean') values[key] = value
+    if (typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && SETTINGS[key].kind === 'int')) values[key] = value
   }
   return values
 }
@@ -463,6 +430,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     publishing: publishingStated(facts.publishing),
     swarmPublishing: swarmPublishingStated(facts.swarmPublishing),
     swarmNode: { chainConfigured: facts.swarmNode.chainConfigured, key: facts.swarmNode.key, plainLeft: facts.swarmNode.plainLeft, chainCalls: Object.fromEntries(Object.entries(facts.swarmNode.chainCalls).map(([fn, outcomes]) => [fn, { ...outcomes }])), broadcasts: { allowed: facts.swarmNode.broadcasts.allowed, refused: seen(facts.swarmNode.broadcasts.refused) }, storage: { purchases: seen(facts.swarmNode.storage.purchases), batch: facts.swarmNode.storage.batch } },
+    loads: facts.loads.map(({ namespace, outcome, ms, steps }) => ({ namespace, outcome, ms, steps: steps.map(({ stage, by, state, ms: took }) => ({ stage, by, state, ms: took })) })),
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),
     problems: facts.problems
   }

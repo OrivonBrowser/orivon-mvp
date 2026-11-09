@@ -75,6 +75,20 @@ export function topBand (spec: ConfirmSpec): number {
   return Math.min(MAX_TOP_PX, head + BLOCK_GAP + facts)
 }
 
+/** The least height the overlay host gives the sheet, whatever the room: a sliver reads as broken, so the floor wins over a tiny room. */
+export const SHEET_MIN_PX = 260
+
+/**
+ * The tallest the sheet that carries no panel may be in a window whose content is `content` tall, with `chrome` of it above the tab area:
+ * the room the overlay host leaves a centred view (the area less its edges), at most the sheet's full height and at least the floor. The
+ * page bounds the sheet to it, so a long statement scrolls only its rows and the headline, the pill and the two buttons stay in view. It is
+ * worked out from the window alone, never from the sheet's own height, which would make the page's size report chase itself.
+ */
+export function roomForSheet (content: number, chrome: number): number {
+  const room = content - chrome - 2 * AREA_EDGE_PX
+  return Math.round(Math.max(SHEET_MIN_PX, Math.min(PANEL_SHEET_HEIGHT, Number.isFinite(room) ? room : PANEL_SHEET_HEIGHT)))
+}
+
 /** Whether a window whose content is `content` tall, with `chrome` of it above the tab area, leaves the sheet its full height and the room the overlay host keeps to the area's edges. */
 export function roomForPanelSheet (content: number, chrome: number): boolean {
   return content - chrome - 2 * AREA_EDGE_PX >= PANEL_SHEET_HEIGHT

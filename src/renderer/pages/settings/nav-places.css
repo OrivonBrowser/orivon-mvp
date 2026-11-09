@@ -1,0 +1,11 @@
+/* The places a section with a body lists under its name in the sidebar (Integrations' types): indented under the section,
+   each with its icon, how many it holds, and a dot when it needs the person. */
+.nav-item.nav-sub { margin-left: 14px; padding: 6px 12px; gap: 8px; font-size: 13.5px; }
+.nav-item.nav-sub[aria-current="page"] { background: var(--waccent-wash); color: var(--waccent-text); font-weight: 600; }
+.nav-sub .dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--wwarn); }
+.nav-count { margin-left: auto; padding-left: 8px; color: var(--wink-off); font-size: 12px; font-variant-numeric: tabular-nums; }
+.nav-sub .nav-label { flex: 0 1 auto; }
+
+@media (max-width: 760px) {
+  .nav-item.nav-sub { margin-left: 0; }
+}

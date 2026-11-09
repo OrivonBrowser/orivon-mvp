@@ -317,7 +317,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         allowStarts: removal.allow,
         lifetime: {
           stateOf: kept.stateOf, failing: kept.failing, skipped: kept.skipped, conditionOf: kept.conditionOf, refusalOf: kept.refusalOf,
-          strike: kept.strike, backgroundEnded: kept.backgroundEnded, outcomes: kept.outcomes, states: kept.states, onChange: kept.onChange
+          strike: kept.strike, noteLack: kept.noteLack, lacksOf: kept.lacksOf, backgroundEnded: kept.backgroundEnded, outcomes: kept.outcomes, states: kept.states, onChange: kept.onChange
         },
         tunnels
       })

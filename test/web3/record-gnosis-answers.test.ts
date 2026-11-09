@@ -18,6 +18,7 @@ import { FIRST_PIECE_BLOCKS } from '../../src/protocols/verifier-host/log-reads.
 import type { WebFetch } from '../../src/protocols/verifier-host/egress.js'
 import { pinGnosisClock, resetHeliosClock } from '../../src/protocols/verifier-host/light-client/clock.js'
 import { startHeliosLightClient } from '../../src/protocols/verifier-host/light-client/light-client.js'
+import { DIRECT_LIGHT_CLIENT_PACE } from '../../src/protocols/verifier-host/pace.js'
 import { NO_CHECKPOINT } from '../../src/protocols/verifier-host/checkpoint-protocol.js'
 import type { FromHost } from '../../src/protocols/verifier-host/protocol.js'
 import manifest from '../../resources/gnosis-light-client/gnosis-light-client.json'
@@ -110,7 +111,7 @@ describe.skipIf(!RECORD)('the recording of Gnosis Chain\'s answers', () => {
       recording,
       (message: FromHost) => { if (message.type === 'status') states.push(message.status.state) },
       'direct',
-      { syncWaitMs: 90_000, startAfterMs: 0 },
+      { ...DIRECT_LIGHT_CLIENT_PACE, syncWaitMs: 90_000, startAfterMs: 0 },
       async () => checkpoint
     )
     try {

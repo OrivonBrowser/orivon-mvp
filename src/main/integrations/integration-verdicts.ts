@@ -8,7 +8,7 @@ import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationIdentity } from '../../trust/integration-subject.js'
 import { identityOfInstalled, integrationIdOf } from '../../trust/integration-subject.js'
-import type { IntegrationKnown, MixedVerdict } from '../../trust/score-mix.js'
+import type { IntegrationKnown, MixedVerdict, MixWarning } from '../../trust/score-mix.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { IntegrationScoreReading } from '../diagnostics/diagnostics-facts.js'
 
@@ -17,7 +17,8 @@ export type NoVerdict = 'asking' | 'no-score' | 'no-answer' | 'no-provider' | 'n
 
 export type IntegrationJudgement =
   | ({ readonly kind: 'judged' } & IntegrationKnown)
-  | { readonly kind: 'none', readonly why: NoVerdict }
+  /** `warnings`: what the providers that already answered warn of while the first has yet to answer and no level is known; the row's mark keeps the red "!". */
+  | { readonly kind: 'none', readonly why: NoVerdict, readonly warnings?: readonly MixWarning[] }
 
 export interface IntegrationVerdicts {
   /** The identity a row is judged under: what its install record and declaration name, or the id of its row for a built-in. Undefined when nothing does. */
@@ -33,7 +34,7 @@ export interface IntegrationVerdicts {
 }
 
 export interface IntegrationVerdictsDeps {
-  readonly scores: Pick<MixedScoreClient, 'integrationFor' | 'integrationKnown'>
+  readonly scores: Pick<MixedScoreClient, 'integrationFor' | 'integrationKnown' | 'integrationWarnings'>
   readonly entries: () => readonly IntegrationEntry[]
   readonly grantOf: (principal: Principal) => IntegrationGrant | undefined
   /** An answer changed what a read gives. Several answers that land together are announced once. */
@@ -45,8 +46,10 @@ export interface IntegrationVerdictsDeps {
 const ASKS_AT_ONCE = 4
 /** How long answers that land close together are held to be announced as one change. */
 const ANNOUNCE_AFTER_MS = 100
-/** How many rows' last outcomes are remembered for a report. */
-const OUTCOMES_KEPT = 512
+/** How often a lookup under way is checked for a change in what a read gives: a provider that answers early is shown without waiting for the slowest. */
+const RECHECK_MS = 1000
+/** How many rows' last outcomes are remembered, for a report and for the reason a row has no verdict: more than a profile stores rows (1024) and the built-ins together, since a list asks for all of them on each redraw and a row whose outcome was evicted is asked for again. */
+const OUTCOMES_KEPT = 2048
 /** The most rows a report lists: the ones without a verdict first, since they are what it is asked about. */
 export const REPORTED_VERDICTS = 60
 
@@ -105,22 +108,34 @@ export function createIntegrationVerdicts (deps: IntegrationVerdictsDeps): Integ
   function judgementFor (id: string, identity: IntegrationIdentity): IntegrationJudgement {
     const known = deps.scores.integrationKnown(identity)
     if (known !== undefined) return { kind: 'judged', ...known }
+    // No level is known only while the first provider has yet to answer or none judged the row; a warning a later provider gave stands in the first case, since the first can only add to it.
+    const warnings = deps.scores.integrationWarnings(identity)
+    if (warnings.length > 0) return { kind: 'none', why: 'asking', warnings }
     const outcome = outcomes.get(id)
     return { kind: 'none', why: outcome === undefined || outcome.why === 'judged' ? 'asking' : outcome.why }
   }
 
   async function ask (id: string, identity: IntegrationIdentity): Promise<void> {
-    const before = JSON.stringify(judgementFor(id, identity))
+    const asking = deps.scores.integrationFor(identity)
+    // Compared with what a read gives while the lookup is under way, since a redraw in the meantime drew that: a first provider that has not answered yet holds back the level, and a later provider's warning must show before it does.
+    let drawn = JSON.stringify(judgementFor(id, identity))
+    const watch = setInterval(() => {
+      const current = JSON.stringify(judgementFor(id, identity))
+      if (current !== drawn) { drawn = current; announce() }
+    }, RECHECK_MS)
+    watch.unref()
     let outcome: Outcome
     try {
-      outcome = outcomeOf(await deps.scores.integrationFor(identity), now())
+      outcome = outcomeOf(await asking, now())
     } catch {
       outcome = { why: 'no-answer', at: now() }
+    } finally {
+      clearInterval(watch)
     }
     outcomes.delete(id)
     outcomes.set(id, outcome)
     if (outcomes.size > OUTCOMES_KEPT) outcomes.delete(outcomes.keys().next().value as string)
-    if (JSON.stringify(judgementFor(id, identity)) !== before) announce()
+    if (JSON.stringify(judgementFor(id, identity)) !== drawn) announce()
   }
 
   function pump (): void {

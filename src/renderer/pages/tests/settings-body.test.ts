@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BodyHost, pageTitle } from '../settings/body-host.js'
-import type { Section, SectionBody, SectionNav } from '../settings/model.js'
+import type { Section, SectionBody, SectionNav, SectionPlace } from '../settings/model.js'
+import { shownPlaceKey } from '../settings/nav.js'
 import { listedSections } from '../settings/sections/index.js'
 
 class FakeContent {
   scrollTop = 40
+  parentElement: { scrollTop: number } | null = { scrollTop: 0 }
   kids: unknown[] = []
   replaced = 0
   get firstChild (): unknown { return this.kids[0] ?? null }
@@ -189,6 +191,68 @@ describe('the places of a section body', () => {
     expect(content.scrollTop).toBe(0)
     expect(scrollTo).not.toHaveBeenCalled()
   })
+
+  it('scrolls the frame to the top when the frame is what scrolls, in a narrow window', () => {
+    const { host, bodyOf, navs, content } = setup()
+    content.scrollTop = 0
+    content.parentElement = { scrollTop: 90 }
+    host.show(bodyOf('places'))
+    navs['places']?.scrollToTop()
+    expect(content.parentElement.scrollTop).toBe(0)
+  })
+
+  it('shows another section of Settings through the page, and not once its own section is left', () => {
+    const shown: Array<[string, string]> = []
+    const { content, bodyOf, navs } = setup()
+    const host = new BodyHost(content as unknown as HTMLElement, { push: () => {}, replace: () => {} }, () => {}, (id, rest) => { shown.push([id, rest]) })
+    host.show(bodyOf('places'))
+    const nav = navs['places']
+    nav?.showSection('shortcuts')
+    nav?.showSection('web3', '/loading')
+    host.show(PLAIN)
+    nav?.showSection('late')
+    expect(shown).toEqual([['shortcuts', ''], ['web3', '/loading']])
+  })
+})
+
+describe('the sidebar places of a section body', () => {
+  const link = (id: string, current = false): SectionPlace => ({ id, label: id, rest: `/${id}`, current })
+
+  it('are none until the body gives some, and the last list it gave after', () => {
+    const { host, bodyOf, navs } = setup()
+    const places = bodyOf('places')
+    expect(host.placesOf(places)).toEqual([])
+    host.show(places)
+    expect(host.placesOf(places)).toEqual([])
+    navs['places']?.places([link('a', true), link('b')])
+    expect(host.placesOf(places).map((place) => place.id)).toEqual(['a', 'b'])
+    navs['places']?.places([link('c')])
+    expect(host.placesOf(places).map((place) => place.id)).toEqual(['c'])
+  })
+
+  it('tell the page to draw the sidebar again each time they change', () => {
+    const { content, bodyOf, navs } = setup()
+    const told = vi.fn()
+    const host = new BodyHost(content as unknown as HTMLElement, { push: vi.fn(), replace: vi.fn() }, told)
+    const places = bodyOf('places')
+    host.show(places)
+    navs['places']?.places([link('a')])
+    navs['places']?.places([])
+    expect(told).toHaveBeenCalledTimes(2)
+  })
+
+  it('belong to the section on show: another section has none, and a body that was left cannot give any', () => {
+    const { host, bodyOf, navs } = setup()
+    const places = bodyOf('places')
+    host.show(places)
+    const old = navs['places']
+    old?.places([link('a')])
+    expect(host.placesOf(bodyOf('other'))).toEqual([])
+    host.show(PLAIN)
+    expect(host.placesOf(places)).toEqual([])
+    old?.places([link('late')])
+    expect(host.placesOf(places)).toEqual([])
+  })
 })
 
 describe('the page title', () => {
@@ -205,5 +269,16 @@ describe('the sections listed', () => {
     const body: Section = { id: 'places', title: 'Places', rows: [], body: () => () => {} }
     const withRows: Section = { id: 'rows', title: 'Rows', rows: [{ id: 'r', label: 'R', control: { type: 'info', text: () => '' } }] }
     expect(listedSections([PLAIN, body, withRows])).toEqual([body, withRows])
+  })
+})
+
+describe('the place the sidebar scrolls to', () => {
+  const link = (id: string, current: boolean): SectionPlace => ({ id, label: id, rest: `/${id}`, current })
+
+  it('is the same key for a redraw of the same place, and another when the shown place changes', () => {
+    const health = [link('type/node', false), link('health', true)]
+    expect(shownPlaceKey('integrations', health)).toBe(shownPlaceKey('integrations', [...health]))
+    expect(shownPlaceKey('integrations', [link('type/node', true), link('health', false)])).not.toBe(shownPlaceKey('integrations', health))
+    expect(shownPlaceKey('integrations', [])).not.toBe(shownPlaceKey('web3', []))
   })
 })

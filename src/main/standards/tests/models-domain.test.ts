@@ -88,8 +88,8 @@ function rig (over: { rows?: IntegrationEntry[], connections?: ConnectionView[],
 }
 
 describe('who may ask', () => {
-  it('serves the Integrations page and no other', () => {
-    expect(rig().domain.pages).toEqual(['integrations'])
+  it('serves the Settings page and no other', () => {
+    expect(rig().domain.pages).toEqual(['settings'])
   })
 
   it('answers nothing to a command it does not know, and says so for one without a type', async () => {

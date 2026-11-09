@@ -20,7 +20,7 @@ function score (overrides: Partial<Web3Score> = {}): Web3Score {
 
 async function mount (answer: Web3Score) {
   const nodes: Record<string, FakeNode> = {}
-  for (const id of ['#web3-score-btn', '#web3-mark', '#site-permissions-btn']) nodes[id] = new FakeNode('button')
+  for (const id of ['#web3-score-btn', '#web3-mark', '#web3-mark-added', '#site-permissions-btn']) nodes[id] = new FakeNode('button')
   Object.assign(nodes['#site-permissions-btn'] as FakeNode, { toggleAttribute: () => {} })
   vi.stubGlobal('document', { querySelector: (selector: string) => nodes[selector] ?? null })
   const act = vi.fn(() => Promise.resolve(undefined))
@@ -35,7 +35,7 @@ async function mount (answer: Web3Score) {
   badges.init(ctx)
   badges.render?.({} as never, ctx)
   await new Promise((resolve) => setTimeout(resolve, 0))
-  return { mark: nodes['#web3-mark'] as FakeNode, act, press }
+  return { mark: nodes['#web3-mark'] as FakeNode, added: nodes['#web3-mark-added'] as FakeNode, act, press }
 }
 
 describe('the Web mark in the address bar', () => {
@@ -58,6 +58,52 @@ describe('the Web mark in the address bar', () => {
     expect(press).toHaveBeenCalledExactlyOnceWith('web3-score')
     mark.fire('click')
     expect(act).toHaveBeenCalledExactlyOnceWith('overlay.toggle', { name: 'web3-score', anchor: ANCHOR, payload: { level: 3, unscored: false, unprotected: false } })
+  })
+
+  it('draws the provider\'s look on the mark and its added chip, names the provider, and hands the look to the card', async () => {
+    const look = {
+      by: 'Attila',
+      level: 4 as const,
+      graded: { id: 'web3', label: 'Web3', tone: '#7c3aed', ink: { light: '#4c1d95', dark: '#ddd6fe' }, icon: undefined, note: undefined },
+      added: { id: 'audited', label: 'Audited', tone: '#0369a1', ink: { light: '#0c4a6e', dark: '#bae6fd' }, icon: undefined, note: undefined }
+    }
+    const { mark, added, act } = await mount(score({ level: 4, judgedBy: 'Attila', look }))
+    expect(mark.dataset['look']).toBe('web3')
+    expect(mark.style.props.get('--tone')).toBe('#7c3aed')
+    expect(added.hidden).toBe(false)
+    expect(added.textContent).toBe('Audited')
+    expect(added.getAttribute('aria-label')).toBe('Audited, a mark from Attila')
+    mark.fire('click')
+    expect(act).toHaveBeenCalledExactlyOnceWith('overlay.toggle', { name: 'web3-score', anchor: ANCHOR, payload: { level: 4, unscored: false, unprotected: false, look } })
+  })
+
+  it('keeps the added chip hidden and the mark Orivon\'s own when the provider draws nothing', async () => {
+    const { mark, added } = await mount(score({ level: 4, judgedBy: 'Attila' }))
+    expect(mark.dataset['look']).toBeUndefined()
+    expect(added.hidden).toBe(true)
+  })
+
+  it('asks again soon while the provider\'s marks are still being asked for', async () => {
+    vi.useFakeTimers()
+    try {
+      const calls = vi.fn(() => Promise.resolve(score({ level: 4, judgedBy: 'Attila', markPending: true })))
+      const ctx = {
+        shell: { act: vi.fn(), press: vi.fn(), web3ScoreFor: calls, siteSummaryFor: () => Promise.resolve({ asked: false, warning: false, missing: false }) },
+        activeTab: () => siteTab,
+        anchorFor: () => ANCHOR
+      } as unknown as ChromeContext
+      const permissions = Object.assign(new FakeNode('button'), { toggleAttribute: () => {} })
+      vi.stubGlobal('document', { querySelector: (selector: string) => selector === '#site-permissions-btn' ? permissions : new FakeNode('button') })
+      const badges = createSiteBadges()
+      badges.init(ctx)
+      badges.render?.({} as never, ctx)
+      await vi.advanceTimersByTimeAsync(0)
+      const first = calls.mock.calls.length
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(calls.mock.calls.length).toBeGreaterThan(first)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('tells the card when the site is a Level 2 no provider has scored', async () => {

@@ -24,9 +24,11 @@ export interface NodeStart {
    * shared by every read that arrives while it is pending.
    */
   readonly again: () => NodeStart
+  /** Whether the node is still starting, so that a read made now would wait for it. */
+  readonly waiting: () => boolean
 }
 
-const NO_NODE: NodeStart = { ready: async () => {}, again: () => NO_NODE }
+const NO_NODE: NodeStart = { ready: async () => {}, again: () => NO_NODE, waiting: () => false }
 
 /** `promise`, unless `reader` aborts first; the listener is gone either way. */
 async function unlessAborted (promise: Promise<void>, reader: AbortSignal): Promise<void> {
@@ -66,7 +68,8 @@ export function startNode (start: StartNode | undefined, signal: AbortSignal): N
       if (state !== 'refused') return self
       renewed = (renewed ?? startNode(start, signal)).again()
       return renewed
-    }
+    },
+    waiting: () => state === 'asking'
   }
   return self
 }

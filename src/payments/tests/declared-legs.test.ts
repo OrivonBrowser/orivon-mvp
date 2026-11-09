@@ -23,6 +23,17 @@ describe('the routes an integration declares', () => {
     expect(why('swap:USDC>USDC')).toBe('same')
   })
 
+  it('admits no route that leaves from Bitcoin or from a test network, so a leg of an installed row always pays its network fee in the Ether of the mainnet', () => {
+    const why = (text: string): string => { const read = readDeclaredLeg(text); return read.ok ? 'ok' : read.reason }
+    expect(why('swap:BTC>USDC')).toBe('asset')
+    expect(why('swap:ETH>BTC')).toBe('asset')
+    expect(why('swap:ETH@sepolia>USDC')).toBe('form')
+    expect(why('swap:ETH@hoodi>USDC@hoodi')).toBe('form')
+    const read = readDeclaredLeg('swap:USDC>DAI')
+    expect(read.ok && read.leg.from.code).toBe('ETH_0_1')
+    expect(read.ok && read.leg.from.asset).not.toContain('@')
+  })
+
   it('reads a list, and names the first route that cannot be offered', () => {
     expect(readDeclaredLegs(['swap:ETH>USDC', 'swap:USDC>DAI'])).toMatchObject({ ok: true })
     expect(readDeclaredLegs(['swap:ETH>USDC', 'atomic-swap:BTC>XMR'])).toEqual({ ok: false, text: 'atomic-swap:BTC>XMR', reason: 'asset' })

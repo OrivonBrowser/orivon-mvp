@@ -8,7 +8,7 @@ import { circle, line, path, rect, svg } from './svg-primitives.js'
 
 /** A 24x24 outline icon, sized by CSS (`.icon`) rather than an attribute, so a
  * caller can make one bigger (a page header) or smaller (a nav row) with one class. */
-function icon (build: (el: SVGSVGElement) => void): SVGSVGElement {
+export function icon (build: (el: SVGSVGElement) => void): SVGSVGElement {
   const el = svg('0 0 24 24')
   el.classList.add('icon')
   build(el)

@@ -12,6 +12,7 @@ import { lightClientForcedOff, nodeTraffic, onVerifierChange, verifierProcessInf
 import type { SettingsStore } from '../settings/settings-store.js'
 import type { SubsystemContext } from '../registry.js'
 import { typeWords } from '../integrations/install-refusals.js'
+import { GRANTS_FILE } from '../integrations/stored-file.js'
 import { nymSourceFor, tunnelSourceFor } from './nym-watch.js'
 import { createNetworksSource } from './networks-source.js'
 import type { NetworksSource, ProcessMetric } from './networks-source.js'
@@ -36,6 +37,8 @@ export function createNetworks (settings: SettingsStore, ctx: SubsystemContext):
     loadOrder: {
       rows: () => ctx.integrations === undefined ? DEFAULT_LOAD_ORDER : loadOrderOf(ctx.integrations.entries()),
       useIpfsSource: (source) => ctx.integrations?.change(useIpfsSource(source)).ok ?? false,
+      // The switch moves rows of the built-in choices and of the installed list; the record of what was allowed is not written by it.
+      unusable: () => (ctx.integrations?.blockedFiles() ?? []).some((file) => file !== GRANTS_FILE),
       onChange: (listener) => ctx.integrations?.onChange(listener) ?? (() => {})
     },
     settings: { get: (key) => settings.get(key), set: (key, value) => settings.set(key, value), isHeld: (key) => settings.heldKeys().includes(key), onChange: (listener) => settings.onChange(listener) },

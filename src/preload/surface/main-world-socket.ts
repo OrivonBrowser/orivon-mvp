@@ -452,7 +452,10 @@ export function installOrivon (
       encrypt: guarded(async (plaintext: Uint8Array) => await callRevived(bridge.secretsEncrypt(plaintext))),
       decrypt: guarded(async (ciphertext: Uint8Array) => await callRevived(bridge.secretsDecrypt(ciphertext)))
     }),
-    trust: Object.freeze({ websiteScore: guarded(async (address: string) => await callRevived(bridge.trustWebsiteScore(address))) }),
+    trust: Object.freeze({
+      websiteScore: guarded(async (address: string) => await callRevived(bridge.trustWebsiteScore(address))),
+      mark: guarded(async (of: string) => await callRevived(bridge.trustMark(of)))
+    }),
     use: guarded(useCodes),
     pay: guarded(async (request: unknown) => buildPayment(await callRevived(bridge.payRequest(payRequestCopy(request))))),
     web: Object.freeze({

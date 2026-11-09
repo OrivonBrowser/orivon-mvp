@@ -7,6 +7,10 @@ body[data-overlay^='question'] .q-head { display: flex; align-items: flex-start;
 body[data-overlay^='question'] .q-head .q-origin { flex: 1; min-width: 0; margin: 0; }
 body[data-overlay^='question'] .q-head:empty { display: none; }
 body[data-overlay^='question'] .sheet-title { margin: 0 0 6px; }
+/* The image an integration is offered with, beside its name. */
+body[data-overlay^='question'] .q-title-row { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; }
+body[data-overlay^='question'] .q-title-row .sheet-title { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+body[data-overlay^='question'] .q-icon { flex: none; display: block; width: 28px; height: 28px; border-radius: 6px; object-fit: contain; user-select: none; }
 body[data-overlay^='question'] .q-message { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; white-space: pre-wrap; }
 /* A long detail scrolls inside the card, so the buttons stay in view. The cap is in pixels: the view is as tall as its content, so a cap in vh would follow the content down. */
 body[data-overlay^='question'] .q-detail { margin: 8px 0 0; color: var(--wink-dim); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 400px; overflow-y: auto; }

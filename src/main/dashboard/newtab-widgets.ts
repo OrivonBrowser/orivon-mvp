@@ -1,6 +1,7 @@
 // What Orivon's own new tab asks about the widgets the person added: which there are, where to show them in the page, and the two
 // things the person can do to one (move it, remove it). The page is no integration and holds no grant: it asks through its own
 // channel, and the browser puts each widget over the tab that asked, exactly as it does for a dashboard that asks WIDGETS_0_1.
+import { ORDER_HELD_WORDS } from '../integrations/blocked-lists.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import { moveWidget } from '../../integrations/registry-edit.js'
 import { siteOf } from '../integrations/page-rows.js'
@@ -23,6 +24,8 @@ export interface NewTabWidgetList {
   readonly widgets: readonly NewTabWidget[]
   /** Whether the person can move and remove them here: a private window changes no list. */
   readonly editable: boolean
+  /** Why moving them is held, in words, while a file of the integrations cannot be used and a move would have to be recorded in it; absent otherwise. */
+  readonly orderHeld?: string
 }
 
 export type NewTabWidgetCommand =
@@ -43,7 +46,7 @@ export interface NewTabWidgetsDeps {
   /** The widgets that can show in this window now. */
   readonly widgets: () => readonly AddedWidget[]
   readonly placer: WidgetPlacer
-  readonly integrations: Pick<IntegrationsService, 'change' | 'onChange' | 'privateSession'>
+  readonly integrations: Pick<IntegrationsService, 'change' | 'onChange' | 'privateSession' | 'wouldRefuse'>
   /** Removes an added widget as the Integrations page does. Absent while the install service is not up. */
   readonly remove: (id: string) => Promise<unknown> | undefined
 }
@@ -70,9 +73,16 @@ export function createNewTabWidgets (deps: NewTabWidgetsDeps): NewTabWidgets {
   /** The widgets listed, in the order the person sees them. */
   const shown = (): readonly AddedWidget[] => deps.widgets().filter(({ id }) => id.length <= MAX_ID).slice(0, NEWTAB_WIDGET_LIMIT)
 
+  /** Whether moving the first widget past the second would be refused for a file of the integrations that cannot be used; any move of the list is refused for the same file. */
+  const orderHeld = (): boolean => {
+    const [first, second] = shown()
+    return !deps.integrations.privateSession && first !== undefined && second !== undefined && deps.integrations.wouldRefuse((entries) => moveWidget(entries, first.id, second.id)) === 'list-unreadable'
+  }
+
   const list = (): NewTabWidgetList => ({
     widgets: shown().map(({ id, origin, widget }) => ({ id, name: widget.name, origin: tail(siteOf(origin)), minWidth: widget.minWidth ?? null, minHeight: widget.minHeight ?? null })),
-    editable: !deps.integrations.privateSession
+    editable: !deps.integrations.privateSession,
+    ...(orderHeld() ? { orderHeld: ORDER_HELD_WORDS } : {})
   })
 
   const place = (command: Extract<NewTabWidgetCommand, { type: 'placeWidget' }>, owner: unknown): { placement: string } | null => {

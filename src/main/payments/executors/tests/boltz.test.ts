@@ -53,6 +53,21 @@ describe('the lockup of a swap', () => {
     expect(r.w.sent).toHaveLength(0)
   })
 
+  it('names the file of swaps, not the swap, when that file could be neither read nor set aside, and signs nothing', async () => {
+    const r = rig()
+    r.w.kept = undefined
+    r.w.blocked = 'the swaps file could not be read: EBUSY'
+    const error = await refusal(r.executor().start(await r.confirm(), r.signal))
+    expect(error.reason).toContain('could not be read or set aside')
+    expect(error.reason).not.toContain('not consistent')
+    expect(error.code).toBe('swaps-file-blocked')
+    expect(r.w.lockupSigns).toBe(0)
+    r.w.blocked = undefined
+    const missing = await refusal(r.executor().start(await r.confirm(), r.signal))
+    expect(missing.reason).toContain('is not kept')
+    expect(missing.code).toBe('swap-not-found')
+  })
+
   it('refuses an invoice with a bad checksum, one for another payment hash, and one that lapses before the lockup would confirm', async () => {
     const r = rig()
     const leg = await r.confirm()
@@ -80,6 +95,31 @@ describe('the lockup of a swap', () => {
     expect(r.w.lockupSigns).toBe(1)
     expect(r.w.sent.map((raw) => bytesToHex(raw))).toEqual([stored.signedHex])
     expect(after).toMatchObject({ phase: 'confirming', txid: stored.txid })
+  })
+})
+
+describe('a leg whose swap is not in the file of swaps', () => {
+  it('is neither sent nor ended: the executor says the swap is not there (unavailable, never refused), and reads the file again at the next step', async () => {
+    const r = rig()
+    const started = await r.executor().start(await r.confirm(), r.signal)
+    const sent = await r.executor().advance(started, r.signal)
+    expect(sent.phase).toBe('confirming')
+    const kept = r.w.kept
+    r.w.kept = undefined
+    const error = await refusal(r.executor().advance(sent, r.signal))
+    expect(error).toMatchObject({ kind: 'unavailable', code: 'swap-not-found' })
+    expect(r.w.settled).toEqual([])
+    r.w.kept = kept
+    expect((await r.executor().advance(sent, r.signal)).txid).toBe(sent.txid)
+  })
+
+  it('is told as waiting on the file, not as a swap that is not there, while the file cannot be read', async () => {
+    const r = rig()
+    const started = await r.executor().start(await r.confirm(), r.signal)
+    const sent = await r.executor().advance(started, r.signal)
+    r.w.kept = undefined
+    r.w.blocked = 'the swaps file could not be read: EBUSY'
+    expect(await r.executor().advance(sent, r.signal)).toEqual(sent)
   })
 })
 
