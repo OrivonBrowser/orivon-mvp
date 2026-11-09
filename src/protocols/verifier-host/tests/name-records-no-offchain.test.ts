@@ -17,7 +17,7 @@ function resolverSeeing (asked: Asked[], answer: () => never | [] = () => []): N
   return {
     id: 'ens',
     namespaces: ['.eth'],
-    resolve: async (name, _signal, options) => {
+    resolve: async (name, _signal, _report, options) => {
       asked.push([name, options])
       return answer()
     }
@@ -65,9 +65,9 @@ describe('the resolvers that wrap a resolver pass the option on', () => {
   it('the wait on Ethereum that is reported around a resolution', async () => {
     const asked: Asked[] = []
     const wrapped = reportingEthWait(resolverSeeing(asked), vi.fn())
-    await wrapped.resolve('site.eth', undefined, { ccipRead: false })
+    await wrapped.resolve('site.eth', undefined, undefined, { ccipRead: false })
     const quiet = reportingEthWait(resolverSeeing(asked), vi.fn(), () => false)
-    await quiet.resolve('quiet.eth', undefined, { ccipRead: false })
+    await quiet.resolve('quiet.eth', undefined, undefined, { ccipRead: false })
     expect(asked).toEqual([['site.eth', { ccipRead: false }], ['quiet.eth', { ccipRead: false }]])
   })
 

@@ -63,22 +63,28 @@ function failureOf (error: unknown): ResolutionError {
  * of one that detected a lie or could not be asked. So is the nothing an Ethereum node that does not prove its answers found: its word is no more than
  * the installed resolver's, and the two together would take a name the light client never saw. The registry alone would pass to it after any failure.
  */
-function afterBuiltIn (builtIn: readonly NameResolver[], installed: NameResolver): NameResolver {
+export function afterBuiltIn (builtIn: readonly NameResolver[], installed: NameResolver): NameResolver {
   const answered = new WeakMap<object, string>()
   const canonicalName = builtIn.find((resolver) => resolver.canonicalName !== undefined)?.canonicalName
   return {
     id: installed.id,
+    // The built-in resolvers asked first and the installed one after them, as the person reads the order they are asked in.
+    get title () {
+      const asked = builtIn.filter((resolver) => resolver.available?.() !== false).map((resolver) => resolver.title ?? resolver.id)
+      if (installed.available?.() !== false) asked.push(installed.title ?? installed.id)
+      return asked.join(', then ')
+    },
     namespaces: installed.namespaces,
     ...(canonicalName !== undefined && { canonicalName }),
     answeredBy: (records) => answered.get(records) ?? installed.id,
     available: () => installed.available?.() !== false || builtIn.some((resolver) => resolver.available?.() !== false),
-    async resolve (name, signal = new AbortController().signal, options) {
+    async resolve (name, signal = new AbortController().signal, report, options) {
       const failures: ResolutionError[] = []
       let unproven = false
       for (const resolver of builtIn) {
         if (resolver.available?.() === false) continue
         try {
-          const records = await resolver.resolve(name, signal, options)
+          const records = await resolver.resolve(name, signal, report, options)
           if (records.length > 0) {
             answered.set(records, resolver.id)
             return records
@@ -91,7 +97,11 @@ function afterBuiltIn (builtIn: readonly NameResolver[], installed: NameResolver
           failures.push(failure)
         }
       }
-      if (!unproven && failures.every((failure) => failure.failure === 'not-found') && installed.available?.() !== false) return await installed.resolve(name, signal, options)
+      if (!unproven && failures.every((failure) => failure.failure === 'not-found') && installed.available?.() !== false) {
+        // The built-in resolvers' last line and fraction are not the installed resolver's: its own line replaces them before it says one.
+        report?.(`Asking ${installed.title ?? installed.id}`)
+        return await installed.resolve(name, signal, report, options)
+      }
       const [first] = failures
       if (first === undefined) return []
       if (failures.length === 1) throw first

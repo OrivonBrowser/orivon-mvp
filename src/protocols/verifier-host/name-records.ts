@@ -37,6 +37,7 @@ function written (pointer: ContentPointer): { readonly protocol: string, readonl
     }
     case 'arweave': return { protocol: 'arw', value: `ar://${pointer.id}` }
     case 'magnet': return { protocol: 'magnet', value: pointer.version === 1 ? `magnet:?xt=urn:btih:${pointer.infohash}` : `magnet:?xt=urn:btmh:1220${pointer.infohash}` }
+    case 'ethfs': return { protocol: 'eth', value: `eth://${pointer.pointer}` }
     case 'url': return { protocol: pointer.scheme, value: pointer.url }
     case 'ddoc-root': return { protocol: 'ddoc', value: pointer.bundleHash }
     case 'link': case 'unsupported': return undefined
@@ -102,7 +103,7 @@ export async function nameRecords (request: NameRecordsRequest, registry: Pick<P
   const served = request.name.length > MAX_ADDRESS_NAME ? undefined : registry.addresses.servedName(request.name)
   if (served === undefined || !served.namespace.startsWith('.')) return refuse('that is not a name this build resolves')
   try {
-    const resolved = await registry.resolve(request.name, cancelled, ccipRead === false ? { ccipRead } : undefined)
+    const resolved = await registry.resolve(request.name, cancelled, undefined, ccipRead === false ? { ccipRead } : undefined)
     return { ok: true, ...answerOfRecords(resolved.records) }
   } catch (error) {
     if (error instanceof ResolutionError && error.failure === 'not-found') return { ok: true, ...answerOfRecords([]) }

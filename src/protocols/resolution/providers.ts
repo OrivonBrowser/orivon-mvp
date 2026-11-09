@@ -2,6 +2,7 @@
 // pages, as internal interfaces. Built in, not yet open to Apps; a protocol
 // (../protocol.ts) groups them under the namespaces it serves.
 
+import type { StepReport } from './progress.js'
 import type { ContentIdentity, ContentRoot, NameRecord, PointerStep, RecordType, ResolutionError, SourceChecks, SourceFailure } from './records.js'
 import type { FolderEntries } from './folder.js'
 
@@ -20,6 +21,8 @@ export interface ResolveOptions {
 /** Resolves names in the namespaces it declares, to every record a gatherer can use. */
 export interface NameResolver {
   readonly id: string
+  /** The name its step shows on the loading screen ("ENS"), read each time a name is resolved. Absent: `id`. */
+  readonly title?: string
   /** Lowercase: `['.eth']`, `['ipfs:']`. */
   readonly namespaces: readonly Namespace[]
   /**
@@ -28,8 +31,11 @@ export interface NameResolver {
    * ResolutionError `invalid-name`. Without it, the lowercased name is canonical.
    */
   canonicalName?: (name: string) => string
-  /** Throws a ResolutionError; an empty list means the name has no usable record. */
-  resolve: (name: string, signal?: AbortSignal, options?: ResolveOptions) => Promise<NameRecord[]>
+  /**
+   * Throws a ResolutionError; an empty list means the name has no usable record. `report` says what the resolver is doing now, for the step the registry opened
+   * for it: absent when nobody watches the load, and a call to it never throws. `options` narrows what the resolution may do (`ResolveOptions`).
+   */
+  resolve: (name: string, signal?: AbortSignal, report?: StepReport, options?: ResolveOptions) => Promise<NameRecord[]>
   /** False while the resolver has nothing to ask (no installed resolver is on for its namespace): the registry then does not count it among the resolvers that failed. Absent: always available. */
   available?: () => boolean
   /** The id to report for the list `resolve` returned, for a resolver made of several (the built-in ones, then an installed one): the one that answered. Absent: `id`. */
@@ -108,8 +114,13 @@ export interface MountedSite {
    * again, or another tab's page load of the site replaces it, an open page's later requests read the newer version.
    */
   hasNewer?: () => boolean
-  /** `/` and a directory serve its `index.html` (a protocol may list a directory that has none). Throws a ResolutionError; `not-found` for a missing path. */
-  open: (path: string, range?: GatherRange, signal?: AbortSignal) => Promise<GatheredFile>
+  /**
+   * `/` and a directory serve its `index.html` (a protocol may list a directory that has none). Throws a ResolutionError; `not-found` for a missing path.
+   * `report` is handed only to the read of a page the person asked to open, and says what the gatherer is doing now (blocks checked, bytes, from which source)
+   * on the step that lists that read, until the read ends. A gatherer that says anything owns the step's line from its first word; one that says nothing leaves
+   * the server's bytes-sent line. Absent for every other file, and for a load nobody watches.
+   */
+  open: (path: string, range?: GatherRange, signal?: AbortSignal, report?: StepReport) => Promise<GatheredFile>
   /** The entries of the folder at `path`, each typed, which a scan of the whole content needs: `open` of a folder answers a page made for people. Offered by a protocol whose content is folders and files (IPFS). Throws a ResolutionError. */
   folder?: (path: string, signal?: AbortSignal) => Promise<FolderEntries>
   ddoc: () => DdocReport
@@ -141,4 +152,6 @@ export interface MountHints {
   readonly fallback?: boolean
   /** Whom the mount is for when it is not a load of the name, as a progress line says it ("fetch for example.com"): a gatherer that asks a source on someone's behalf names this party. */
   readonly party?: string
+  /** Says what the gatherer is doing now, for the step the walk opened for this mount: absent when nobody watches the load, and a call to it never throws. */
+  readonly report?: StepReport
 }

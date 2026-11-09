@@ -348,6 +348,39 @@ it('[app:ipfs-code-published-pin-at-service] asks the service to let a folder go
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
+/** The names of the pins the service holds of `cid`. */
+const pinNames = (cid: string): string[] => service.held().filter((pin) => pin.cid === cid).map((pin) => pin.name)
+
+it('[app:ipfs-code-published-pin-at-service] lets go only of the pin the browser made, when the page stops announcing a folder and when the site is deleted, and leaves a pin the person made at the service for the very same folder', async () => {
+  const stopped = await newSite('pin-same-withdraw')
+  const first = await keeps(stopped.site, stopped.view, { 'index.html': '<!doctype html><title>pinned by the browser and by hand</title>' })
+  await callAnswering(stopped.site, stopped.view, 'provide', [first], 'Publish')
+  await until(stopped.site, stopped.view, first, 'pinned')
+  service.pinByHand(first, 'my backup')
+  expect(pinNames(first)).toEqual([`Orivon ${first.slice(0, 16)}`, 'my backup'])
+  const withdrawn = deletes()
+  expect(await callOnce(stopped.site, stopped.view, 'unprovide', [first])).toEqual({ ok: true, value: true })
+  expect(await waitFor(() => deletes() > withdrawn)).toBe(true)
+  expect(pinNames(first)).toEqual(['my backup'])
+  expect(deletes()).toBe(withdrawn + 1)
+
+  const deleted = await newSite('pin-same-delete')
+  const second = await keeps(deleted.site, deleted.view, { 'index.html': '<!doctype html><title>deleted, and pinned by hand</title>' })
+  await callAnswering(deleted.site, deleted.view, 'provide', [second], 'Publish')
+  await until(deleted.site, deleted.view, second, 'pinned')
+  service.pinByHand(second, 'my backup')
+  const before = deletes()
+  const tab = await activeTabId(chrome)
+  await runCommand(chrome, 'tab.new')
+  await closeSiteTab(app, chrome, tab, deleted.site.origin)
+  await deleteWeb3site(await openSettings(app, chrome, '/apps'), 'Behaviour pin-same-delete')
+  expect(await waitFor(() => deletes() > before, PIN_WAIT_MS), 'the service was never asked to let the folder go').toBe(true)
+  expect(pinNames(second)).toEqual(['my backup'])
+  expect(deletes()).toBe(before + 1)
+  await leaveSettings()
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
 it('[app:ipfs-code-published-pin-at-service] keeps the copy at the service while another site still keeps or announces the same folder, and a site that never kept it cannot make the service let go of it', async () => {
   const SHARED = { 'index.html': '<!doctype html><title>two sites, one folder</title>' }
   const one = await newSite('pin-shared-a')

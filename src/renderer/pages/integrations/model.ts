@@ -6,12 +6,32 @@ import type { IntegrationGroup, IntegrationRow, IntegrationType, RowHealth, Snap
 /** A row, told apart from the others of its integration by its key. */
 export const rowKey = (row: Pick<IntegrationRow, 'id' | 'key'>): string => `${row.id}\n${row.key}`
 
+/** `snapshot` with the icon main vetted for each installed integration set on every one of its rows, so a view reads it beside the mark a built-in names. */
+export function withIcons (snapshot: Snapshot): Snapshot {
+  const icons = snapshot.icons
+  if (icons === undefined) return snapshot
+  return { ...snapshot, rows: snapshot.rows.map((row) => {
+    const iconUrl = row.builtIn || !Object.hasOwn(icons, row.id) ? undefined : icons[row.id]
+    return iconUrl === undefined ? row : { ...row, iconUrl }
+  }) }
+}
+
 /**
  * A row as one group draws it. A row listed under a key it serves is drawn again there, so what names its elements for the
  * keyboard and for a drag adds the group's key; under its own key the place is the row's key.
  */
 export const placeKey = (row: Pick<IntegrationRow, 'id' | 'key'>, group: Pick<IntegrationGroup, 'key'>): string =>
   group.key === row.key ? rowKey(row) : `${rowKey(row)}\n@${group.key}`
+
+/**
+ * What a row's element is made from, but its mark (a verdict that lands is drawn on the element the row already has). Two rows
+ * of one signature draw the same nodes, so a draw main announced keeps the first one's. `siblings` are the group's rows in order:
+ * the grip and the menu of a row know where it stands among them. `armed` is whether the row's Remove waits for its second press.
+ */
+export function rowSignature (row: IntegrationRow, group: IntegrationGroup, siblings: readonly IntegrationRow[], served: boolean, isPrivate: boolean, armed: boolean): string {
+  const { mark: _mark, ...shown } = row
+  return JSON.stringify([shown, group, siblings.findIndex((each) => each.id === row.id), siblings.length, served, isPrivate, armed])
+}
 
 /** The integrations of a type: one for each id, however many keys it answers. */
 export function countOf (snapshot: Snapshot, type: IntegrationType): number {
@@ -114,6 +134,8 @@ export function refusalWords (reason: string, detail?: string): string {
     case 'not-switchable': return 'A payment is never available in a private window.'
     case 'host-running': return 'It is still running for a site. Close that site and try again.'
     case 'not-saved': return 'That change could not be saved.'
+    case 'no-room': return 'Nothing was removed: the list of libraries has no room left to keep safe the copies beside this one. Removing copies this page shows as not in the list may make room. Otherwise close Orivon, move index.json out of the libraries folder of the profile and start it again: the copies stay, and are then listed here as not in the list.'
+    case 'list-unreadable': return detail ?? 'A file of your integrations cannot be used, so nothing is changed. Open the version of Orivon that can read it, or start with a new list: Integrations, Health says how, and Orivon uses it after you start Orivon again.'
     case 'unavailable': return 'This cannot be done in this build.'
     case 'failed': return detail ?? 'That could not be done.'
     default: return 'That could not be done.'
@@ -162,8 +184,45 @@ export function problemRows (snapshot: Snapshot): IntegrationRow[] {
   return [...first.values()].sort((a, b) => rank(a) - rank(b))
 }
 
-/** Whether any integration needs the person: the sidebar's Health item shows the amber dot. */
-export const needsAttention = (snapshot: Snapshot): boolean => problemRows(snapshot).length > 0
+/** Whether any integration needs the person, a list it could not use is set aside, or records this version cannot read hold a site's integrations: the sidebar's Health item shows the amber dot. */
+export const needsAttention = (snapshot: Snapshot): boolean => snapshot.blocked !== undefined || problemRows(snapshot).length > 0 || (snapshot.kept?.length ?? 0) > 0 || snapshot.keptNoSite !== undefined
+
+/** What main says after a set-aside beyond the copy: how the release of what the site left behind ended, and whether everything the records held was taken back. */
+export interface SetAsideAfter {
+  readonly release?: string
+  readonly leftover?: string
+}
+
+/** The words after records were set aside: how many, for which site (`null`: the ones that name none), where the copy of each file that held them is, and what could not be finished. */
+export function setAsideWords (origin: string | null, records: number, copies: readonly string[], after: SetAsideAfter = {}): string {
+  const one = records === 1
+  const kept = copies.length === 1 ? `A copy of the file that held ${one ? 'it' : 'them'} is kept as ${copies[0] ?? ''}` : `Copies of the files that held ${one ? 'it' : 'them'} are kept as ${copies.join(' and ')}`
+  const named = origin === null ? `${one ? 'record that names' : 'records that name'} no site` : `${one ? 'record' : 'records'} kept for ${origin}`
+  const done = `Set aside ${String(records)} ${named}, and took back what the integrations ${one ? 'it' : 'they'} held were given. ${kept} in the integrations folder of your profile.`
+  const files = after.release === 'stuck' ? ' Orivon could not remove the libraries and files the site left behind, and tries again when it starts.'
+    : after.release === 'unfinished' ? ' Orivon could not remove all the libraries and files the site left behind, and does not try again when it starts.' : ''
+  const rest = after.leftover === undefined ? '' : ' Not everything those integrations were given could be taken back.'
+  return `${done}${files}${rest}`
+}
+
+/** A copy a set-aside kept, as a line of the list: its file name and when it was made. */
+export function copyWords (copy: { readonly name: string, readonly at: number }): string {
+  return `${copy.name} (${new Date(copy.at).toISOString().slice(0, 16).replace('T', ' ')} UTC)`
+}
+
+/** The words for a request to set records aside that main refused; the generic words for a refusal would talk of an integration. `detail` is the copy of installed.json a half-done set-aside kept. */
+export function setAsideRefusalWords (reason: string, detail?: string): string {
+  switch (reason) {
+    case 'private-session': return 'Records are set aside in a normal window.'
+    case 'unknown-entry': return 'No record this version cannot read is kept for that site any more.'
+    case 'not-saved': return 'Nothing was set aside: Orivon could not copy the file that holds the records, or write it again, so the records are still kept.'
+    case 'list-unreadable': return detail === undefined
+      ? 'Nothing was set aside: a file of your integrations cannot be used, so the rows kept in installed.json cannot be written. Open the version of Orivon that can read that file, or start with a new list from the card above, which Orivon uses after you start it again.'
+      : `Nothing was set aside. ${detail}`
+    case 'half-set-aside': return `Only part of it was set aside: the rows kept in installed.json are, and a copy of that file is kept as ${detail ?? 'a file beside it'}. The records in grants.json could not be written and are still kept. Press Set aside again to finish.`
+    default: return refusalWords(reason)
+  }
+}
 
 /** What a card of the Health view says and offers for a row. */
 export interface HealthCard {

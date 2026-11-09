@@ -188,6 +188,15 @@ describe('what a page may provide', () => {
     expect([...runtime.provided().keys()]).toEqual([CODE])
   })
 
+  it('tells the browser which functions the implementation lacks, and only for that refusal', () => {
+    const runtime = createHostRuntime({ [CODE]: ['chainId', 'getLogs'], 'BTC_NET_0_1': ['getBalance'] })
+    const port = end()
+    runtime.accept(port)
+    expect(refused(() => { runtime.bridge.provide(CODE, ['chainId'], dispatch, () => {}, noPull) })).toMatchObject({ code: 'invalid' })
+    expect(refused(() => { runtime.bridge.provide('BTC_NET_0_1', ['getBalance', 'notDefined'], dispatch, () => {}, noPull) })).toMatchObject({ code: 'invalid' })
+    expect(port.sent).toEqual([{ type: 'lacks', code: CODE, missing: ['getLogs'] }])
+  })
+
   it('reads the launch argument, and reads anything unreadable as nothing', () => {
     const prefix = '--orivon-integration-provides='
     expect(declaredProvides(['electron', `${prefix}${JSON.stringify({ [CODE]: ['chainId'] })}`], prefix)).toEqual({ [CODE]: ['chainId'] })

@@ -7,9 +7,11 @@
 import { BaseError, ContractFunctionRevertedError, createPublicClient, custom, decodeErrorResult, decodeFunctionResult, encodeFunctionData, hexToBytes, parseAbi, toFunctionSelector, toHex } from 'viem'
 import type { Address, Hex } from 'viem'
 import { namehash, packetToBytes } from 'viem/ens'
-import { mostSpecificFailure, ResolutionError } from '../resolution/records.js'
+import { RESOLVER_TITLES, mostSpecificFailure, ResolutionError } from '../resolution/records.js'
 import type { NameRecord, ResolutionFailure } from '../resolution/records.js'
 import type { NameResolver, ResolveOptions } from '../resolution/providers.js'
+import type { StepReport } from '../resolution/progress.js'
+import { hostOf } from '../resolution/piece-tally.js'
 import { deadlineSignal, unlessAborted } from '../resolution/timing.js'
 import { subDeadlineMs } from '../resolution/walk.js'
 import { decodeContenthash } from './contenthash.js'
@@ -141,7 +143,7 @@ export function failureOf (error: unknown): ResolutionError {
  * recent blocks, so a call there fails whenever finality lags past the
  * RPC's proof window. README.md's Design notes say what that trades away.
  */
-export async function provenBlock (provider: Eip1193Provider, call: CallOptions): Promise<bigint> {
+export async function provenBlock (provider: Eip1193Provider, call: CallOptions & Pick<Eip1193Request, 'report'>): Promise<bigint> {
   const block = await provider.request({ method: 'eth_getBlockByNumber', params: ['latest', false], ...call })
   const number = (block as { number?: unknown } | null)?.number
   if (typeof number !== 'string' || !/^0x[0-9a-f]+$/i.test(number)) throw new ResolutionError('unavailable', 'the provider returned no verified block')
@@ -312,11 +314,16 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
    * needs more lookups than a node follows for one call. With `follows` false no lookup is followed by anyone: the call that needs one ends the
    * resolution, and no node is ever told to follow.
    */
-  async function resolveVia (entry: EthNetEntry, name: string, signal: AbortSignal, budget: { queries: number }, deadlineAt: number, follows: boolean): Promise<NameRecord[]> {
+  async function resolveVia (entry: EthNetEntry, name: string, signal: AbortSignal, budget: { queries: number }, deadlineAt: number, report: StepReport | undefined, follows: boolean): Promise<NameRecord[]> {
     const viaNode = entry.followsOffchain === true
     let offchain = false
     signal.throwIfAborted()
-    const block = await provenBlock(entry.provider, { signal, deadlineAt })
+    // A node that was given up on may still answer, and a line of its is no longer the load's: only this attempt's own signal lets it speak.
+    const say = (line: string): void => { if (!signal.aborted) report?.(line) }
+    say(`Asking ${entry.name} for the latest Ethereum block`)
+    const block = await provenBlock(entry.provider, { signal, deadlineAt, ...(report !== undefined && { report: say }) })
+    const reading = `Reading the records at block ${block.toLocaleString('en-US')} (${entry.proven ? `proven by ${entry.name}` : `${entry.name} does not prove it`})`
+    say(reading)
     const resolverCall = (follow: boolean) => {
       const client = createPublicClient({
         // The provider is local; it retries its own upstream requests, and a
@@ -329,7 +336,14 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
                 offchain = true
                 signal.throwIfAborted()
                 if (++budget.queries > MAX_CCIP_QUERIES) throw new Error(`more than ${String(MAX_CCIP_QUERIES)} offchain queries for one name`)
-                return await options.ccipRequest(parameters, signal)
+                // The gateway is a host the resolver contract named; its address, which may carry a key or the request itself, is not shown.
+                const gateway = parameters.urls[0] === undefined ? undefined : hostOf(parameters.urls[0])
+                say(gateway === undefined ? 'Following an offchain lookup' : `Following an offchain lookup at ${gateway}`)
+                try {
+                  return await options.ccipRequest(parameters, signal)
+                } finally {
+                  say(reading)
+                }
               }
             }
       })
@@ -378,9 +392,10 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
 
   return {
     id: 'ens',
+    title: RESOLVER_TITLES.ens,
     namespaces: ['.eth'],
     unprovenAnswerBy: (outcome) => unprovenWord.get(outcome),
-    async resolve (host, signal = new AbortController().signal, asked?: ResolveOptions) {
+    async resolve (host, signal = new AbortController().signal, report, asked?: ResolveOptions) {
       const name = ensNameFromHost(host)
       const follows = asked?.ccipRead !== false
       const nodes = options.ethNet({ host })
@@ -394,7 +409,7 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
         const share = left <= 1 ? undefined : subDeadlineMs(deadlineAt - Date.now(), left)
         const limited = share === undefined ? undefined : deadlineSignal(signal, share)
         try {
-          const work = resolveVia(entry, name, limited?.signal ?? signal, budget, share === undefined ? deadlineAt : Date.now() + share, follows)
+          const work = resolveVia(entry, name, limited?.signal ?? signal, budget, share === undefined ? deadlineAt : Date.now() + share, report, follows)
           const records = await (limited === undefined ? work : unlessAborted(work, limited.timeout))
           return records.length === 0 ? unprovenFrom(entry, records) : records
         } catch (error) {
@@ -403,6 +418,7 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
           // Nobody is waiting for another node's answer once the load was cancelled, and the answer about the name itself is final.
           if (signal.aborted || !PASSES_TO_NEXT.has(failure.failure) || failure instanceof OffchainNotFollowed) throw unprovenFrom(entry, failure)
           log(`${entry.name} could not answer for ${name} (${failure.message}); asking the next Ethereum node`)
+          if (index < nodes.length - 1) report?.(`${entry.name} did not answer; asking the next Ethereum node`)
           failures.push(failure)
         } finally {
           limited?.dispose()

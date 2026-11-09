@@ -25,5 +25,5 @@ export async function whileAskingEthereum<T> (post: (message: FromHost) => void,
  * waited on as a call through the standards, which main records itself, and the same wait would then be counted twice.
  */
 export function reportingEthWait (resolver: NameResolver, post: (message: FromHost) => void, reporting: () => boolean = () => true): NameResolver {
-  return { ...resolver, resolve: async (name, signal, options) => reporting() ? await whileAskingEthereum(post, name, async () => await resolver.resolve(name, signal, options)) : await resolver.resolve(name, signal, options) }
+  return { ...resolver, resolve: async (name, signal, report, options) => reporting() ? await whileAskingEthereum(post, name, async () => await resolver.resolve(name, signal, report, options)) : await resolver.resolve(name, signal, report, options) }
 }

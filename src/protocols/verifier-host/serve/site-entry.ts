@@ -1,5 +1,6 @@
 // What `Sites` keeps for one mounted name in one partition, and the forgetting of a name in every partition.
 
+import type { LoadProgress } from '../../resolution/progress.js'
 import type { SiteRecord } from './sites.js'
 
 export interface Entry {
@@ -35,6 +36,8 @@ export interface Entry {
   retryAt: number | undefined
   /** Present on a mount held to one record (`LoadChoice.only`), which is what `held` looks for. */
   readonly held?: { readonly host: string, readonly partition: string }
+  /** The steps of the mount `settled` first waited on, for a page load that joins it before it ends. Gone once a re-prove replaced the record. */
+  progress?: LoadProgress | undefined
 }
 
 /** Drops every entry of `host` from `entries`, whatever its partition or choice, and says how many there were. */

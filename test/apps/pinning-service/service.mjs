@@ -100,9 +100,9 @@ export async function startFixturePinningService (options = {}) {
     /** What the service does from now on. */
     behave: (next) => { behaviour = next },
     /** The pins it holds, as the API would show them, without moving any on. */
-    held: () => [...pins.values()].map((pin) => ({ requestid: pin.requestid, cid: pin.cid, origins: pin.origins, status: pin.status })),
-    /** Pins a folder it was never asked for, as one the person made by hand. */
-    pinByHand: (cid) => { counter += 1; pins.set(`hand-${String(counter)}`, { requestid: `hand-${String(counter)}`, status: 'pinned', cid, origins: [], name: 'by hand', reads: 99 }) },
+    held: () => [...pins.values()].map((pin) => ({ requestid: pin.requestid, cid: pin.cid, origins: pin.origins, status: pin.status, name: pin.name })),
+    /** Pins a folder as the person does at the service, outside the browser: under a name of their own and, unless told otherwise, already pinned. The folder may be one the browser asked for too. */
+    pinByHand: (cid, name = 'by hand', status = 'pinned') => { counter += 1; pins.set(`hand-${String(counter)}`, { requestid: `hand-${String(counter)}`, status, cid, origins: [], name, reads: 99 }) },
     close: async () => {
       const closed = new Promise((resolve) => { server.close(() => { resolve(undefined) }) })
       server.closeAllConnections()

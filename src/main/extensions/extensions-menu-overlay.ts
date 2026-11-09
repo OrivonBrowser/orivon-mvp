@@ -72,7 +72,7 @@ export function createExtensionsMenu (win: OverlayWindow, deps: ExtensionsMenuDe
     switch (type) {
       case 'manage-all':
         win.close()
-        window.tabs.openInternal('integrations', extensionsPath())
+        window.tabs.openInternal('settings', extensionsPath())
         return undefined
       case 'activate': case 'pin': case 'options': case 'manage': case 'remove': {
         const id = enabledId(body['id'])
@@ -97,7 +97,7 @@ export function createExtensionsMenu (win: OverlayWindow, deps: ExtensionsMenuDe
         const contents = window.tabs.activeWebContents()
         if (!deps.actions(contents?.id).has(id)) {
           win.close()
-          window.tabs.openInternal('integrations', extensionsPath(`/details?id=${id}`))
+          window.tabs.openInternal('settings', extensionsPath(`/details?id=${id}`))
           return undefined
         }
         if (contents === undefined || contents.isDestroyed() || !deps.canActivate(contents)) return undefined
@@ -120,12 +120,12 @@ export function createExtensionsMenu (win: OverlayWindow, deps: ExtensionsMenuDe
       }
       case 'manage':
         win.close()
-        window.tabs.openInternal('integrations', extensionsPath(`/details?id=${id}`))
+        window.tabs.openInternal('settings', extensionsPath(`/details?id=${id}`))
         return undefined
       default:
         if (services.isPrivate || isBuiltInExtension(id)) return undefined
         await deps.uninstall(id)
-        services.internalPages.publish('extensions.changed', undefined, ['integrations'])
+        services.internalPages.publish('extensions.changed', undefined, ['settings'])
         return await payload()
     }
   }

@@ -1,6 +1,6 @@
 # ADR-TBD: Integrations have their own internal page, `orivon://integrations`
 
-- **Status:** accepted
+- **Status:** superseded by [ADR-TBD](ADR-TBD-integrations-live-in-settings.md) where it makes Integrations a page of its own; the rest stands
 - **Date:** 2026-10-28
 - **Type:** product / architecture
 - **Decided by:** owner (an internal page of their own, a sidebar of types, order set by dragging, a page for each integration); AI recommendation for the layout below

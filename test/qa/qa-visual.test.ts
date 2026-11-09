@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import pngjs from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { applyAllowlist, baselineDir, compareBaseline, diffPngs, distinctColours } from '../support/qa-visual'
+import { applyAllowlist, auditOptionsFor, baselineDir, compareBaseline, diffPngs, distinctColours } from '../support/qa-visual'
 
 const { PNG } = pngjs
 
@@ -50,6 +50,24 @@ describe('applyAllowlist', () => {
 
   it('refuses an exemption with no reason', () => {
     expect(() => applyAllowlist(findings, [{ rule: 'clipped-text', reason: '  ' }])).toThrow(/needs a reason/)
+  })
+})
+
+describe('auditOptionsFor', () => {
+  it('forbids a scrolling document on every Settings page, over what a spec asked for', () => {
+    expect(auditOptionsFor('orivon://settings/integrations/entry/x', undefined).verticalScroll).toBe('forbid')
+    expect(auditOptionsFor('orivon://settings', { verticalScroll: 'allow' }).verticalScroll).toBe('forbid')
+  })
+
+  it('leaves the options of any other page as they were', () => {
+    const allow = [{ rule: 'clipped-text', reason: 'cut on purpose' }]
+    expect(auditOptionsFor('orivon://wallet/', undefined)).toEqual({})
+    expect(auditOptionsFor('orivon://wallet/', { verticalScroll: 'allow', allow })).toEqual({ verticalScroll: 'allow', allow })
+  })
+
+  it('keeps the other options of a Settings page', () => {
+    const allow = [{ rule: 'clipped-text', reason: 'cut on purpose' }]
+    expect(auditOptionsFor('orivon://settings/', { allow })).toEqual({ verticalScroll: 'forbid', allow })
   })
 })
 

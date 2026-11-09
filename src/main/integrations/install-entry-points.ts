@@ -96,14 +96,28 @@ export interface InstalledLibrary {
   readonly name: string
 }
 
-/** The libraries installed from `origin`, which go with the last integration of the site that goes. A private window lists none. */
-export function librariesOf (integrations: Pick<IntegrationsService, 'entries' | 'privateSession'>, origin: string): InstalledLibrary[] {
-  return integrations.privateSession ? [] : installedFrom(integrations.entries(), origin).filter((entry) => entry.type === 'library').map(({ id, name }) => ({ id, name }))
+/** What a Delete needs to know of the kept rows and records of a site: whether the set-aside it offers frees the site. */
+type KeptView = Partial<Pick<IntegrationsService, 'keptHoldOf'>>
+
+/** Whether setting aside what is kept for `origin` leaves nothing that holds it: something is kept for it, and nothing else this build cannot read is. */
+function freedBySetAside (integrations: KeptView, origin: string): boolean {
+  const hold = integrations.keptHoldOf?.(origin)
+  return hold !== undefined && hold.records > 0 && !hold.stays
+}
+
+/**
+ * The libraries installed from `origin`, which go with the last integration of the site that goes. A private window lists none, and neither does a
+ * site that holds a row this build cannot read: that row may be one of its libraries, or an integration that uses one, so none is let go of. With
+ * `setAside`, a Delete that sets the rows and records kept for the site aside, the site holds nothing then when that frees it, so its libraries are listed.
+ */
+export function librariesOf (integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'holdsUnreadable'> & KeptView, origin: string, setAside = false): InstalledLibrary[] {
+  const held = integrations.holdsUnreadable(origin) && !(setAside && freedBySetAside(integrations, origin))
+  return integrations.privateSession || held ? [] : installedFrom(integrations.entries(), origin).filter((entry) => entry.type === 'library').map(({ id, name }) => ({ id, name }))
 }
 
 /** The ids of the libraries installed from `origin`: what a removal that is asked for now may release of the site, so a library added while it waits its turn is not. */
-export function libraryIdsOf (integrations: Pick<IntegrationsService, 'entries' | 'privateSession'>, origin: string): ReadonlySet<string> {
-  return new Set(librariesOf(integrations, origin).map((library) => library.id))
+export function libraryIdsOf (integrations: Pick<IntegrationsService, 'entries' | 'privateSession' | 'holdsUnreadable'> & KeptView, origin: string, setAside = false): ReadonlySet<string> {
+  return new Set(librariesOf(integrations, origin, setAside).map((library) => library.id))
 }
 
 /** What 'Add from a site...' answers: it is the Integrations page's reply, so the reasons are the page's. A person who declined the question has done nothing wrong, so that is `ok`. */

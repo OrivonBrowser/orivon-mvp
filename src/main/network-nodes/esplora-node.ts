@@ -61,6 +61,13 @@ export function createEsploraProvider (deps: EsploraNodeDeps): CodeProvider {
         if (status === null) throw new EsploraError('unavailable', 'the server knows the transaction but not its status')
         return { raw, height: status.height, confirmations: status.height === null ? 0 : Math.max(1, tip - status.height + 1) }
       }
+      case 'getOutspend': {
+        const found = await client.outspend(args[0] as string, args[1] as number, call)
+        if (found === null) return null
+        if (!found.spent) return { spent: false, txid: null, height: null, confirmations: 0 }
+        const tip = found.height === null ? 0 : await client.tip(call)
+        return { spent: true, txid: found.txid, height: found.height, confirmations: found.height === null ? 0 : Math.max(1, tip - found.height + 1) }
+      }
       case 'broadcastTransaction': {
         const transaction = args[0]
         if (!(transaction instanceof Uint8Array) || transaction.byteLength === 0) throw new EsploraError('invalid', 'not a transaction')

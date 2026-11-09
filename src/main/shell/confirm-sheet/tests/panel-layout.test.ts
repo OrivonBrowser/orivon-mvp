@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FOOT_PX, GAP_PX, LABEL_PX, MAX_TOP_PX, MIN_SIDE_PX, PANEL_SHEET_HEIGHT, PANEL_SHEET_WIDTH, SIDE_PX, bandsOf, panelRectFor, roomForPanelSheet, topBand } from '../panel-layout.js'
+import { FOOT_PX, GAP_PX, LABEL_PX, MAX_TOP_PX, MIN_SIDE_PX, PANEL_SHEET_HEIGHT, PANEL_SHEET_WIDTH, SHEET_MIN_PX, SIDE_PX, bandsOf, panelRectFor, roomForPanelSheet, roomForSheet, topBand } from '../panel-layout.js'
 import { SPEC } from './confirm-support.js'
 
 const BANDS = { top: 200, label: LABEL_PX, foot: FOOT_PX, height: PANEL_SHEET_HEIGHT }
@@ -35,6 +35,22 @@ describe('the room for the sheet at its full height', () => {
     expect(roomForPanelSheet(716, 100)).toBe(true)
     expect(roomForPanelSheet(715, 100)).toBe(false)
     expect(roomForPanelSheet(0, 0)).toBe(false)
+  })
+})
+
+describe('the room for a sheet with no panel', () => {
+  it('is what the host leaves a centred view: the page area less its margin, at most the sheet\'s full height and at least its floor', () => {
+    expect(roomForSheet(900, 104)).toBe(600)
+    expect(roomForSheet(716, 100)).toBe(600)
+    expect(roomForSheet(715, 100)).toBe(599)
+    expect(roomForSheet(560, 104)).toBe(440)
+    expect(roomForSheet(400, 104)).toBe(280)
+    expect(roomForSheet(300, 104)).toBe(SHEET_MIN_PX)
+    expect(roomForSheet(0, 0)).toBe(SHEET_MIN_PX)
+  })
+
+  it('holds a sheet of any size to the window, so a short window leaves the rows to scroll and the buttons in view', () => {
+    for (const content of [400, 500, 560, 650, 700, 900]) expect(roomForSheet(content, 104)).toBeLessThanOrEqual(Math.max(SHEET_MIN_PX, content - 104 - 16))
   })
 })
 

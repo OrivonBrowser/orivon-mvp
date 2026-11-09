@@ -161,7 +161,7 @@ describe('startHeliosLightClient -- one bad refresh does not fail every mount', 
     let finish: () => void = () => {}
     helios.waitSynced = async () => await new Promise<void>((resolve) => { finish = resolve })
     vi.mocked(createHeliosProvider).mockResolvedValue(helios as never)
-    const client = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {}, 'direct', { syncWaitMs: 40_000, startAfterMs: 0 })
+    const client = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {}, 'direct', { syncWaitMs: 40_000, startAfterMs: 0, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000 })
     await vi.advanceTimersByTimeAsync(10)
     let answer: string | undefined
     void client.provider.request({ method: 'eth_chainId' }).then(() => { answer = 'answered' }, (error: unknown) => { answer = `failed: ${(error as Error).message}` })
@@ -172,10 +172,37 @@ describe('startHeliosLightClient -- one bad refresh does not fail every mount', 
     expect(answer).toBe('answered')
   })
 
+  it('tells a load waiting for the first sync that it is syncing, without counting how long', async () => {
+    const helios = fakeHelios()
+    let finish: () => void = () => {}
+    helios.waitSynced = async () => await new Promise<void>((resolve) => { finish = resolve })
+    vi.mocked(createHeliosProvider).mockResolvedValue(helios as never)
+    const client = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {})
+    await vi.advanceTimersByTimeAsync(3_000)
+    const lines: string[] = []
+    const answered = client.provider.request({ method: 'eth_chainId', report: (line) => { lines.push(line) } })
+    await vi.advanceTimersByTimeAsync(10)
+    expect(lines).toEqual(['Helios is syncing with the Ethereum network'])
+    finish()
+    await vi.advanceTimersByTimeAsync(100)
+    await expect(answered).resolves.toBe('0x1')
+    expect(lines).toHaveLength(1)
+  })
+
+  it('says nothing to a load that finds the light client synced', async () => {
+    const helios = fakeHelios()
+    vi.mocked(createHeliosProvider).mockResolvedValue(helios as never)
+    const client = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {})
+    await synced(client)
+    const lines: string[] = []
+    await client.provider.request({ method: 'eth_chainId', report: (line) => { lines.push(line) } })
+    expect(lines).toEqual([])
+  })
+
   it('with a start delay, waits to sync until a request needs it or the delay is over, whichever comes first', async () => {
     const helios = fakeHelios()
     vi.mocked(createHeliosProvider).mockResolvedValue(helios as never)
-    const later = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {}, 'direct', { syncWaitMs: 8_000, startAfterMs: 60_000 })
+    const later = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {}, 'direct', { syncWaitMs: 8_000, startAfterMs: 60_000, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000 })
     await vi.advanceTimersByTimeAsync(59_000)
     expect(createHeliosProvider).not.toHaveBeenCalled()
     expect(later.status().state).toBe('starting')
@@ -184,7 +211,7 @@ describe('startHeliosLightClient -- one bad refresh does not fail every mount', 
     await synced(later)
 
     vi.mocked(createHeliosProvider).mockClear()
-    const asked = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {}, 'direct', { syncWaitMs: 8_000, startAfterMs: 60_000 })
+    const asked = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {}, 'direct', { syncWaitMs: 8_000, startAfterMs: 60_000, rpcHedgeMs: 1_000, rpcAttemptTimeoutMs: 10_000 })
     await vi.advanceTimersByTimeAsync(1_000)
     expect(createHeliosProvider).not.toHaveBeenCalled()
     const answered = asked.provider.request({ method: 'eth_chainId' })

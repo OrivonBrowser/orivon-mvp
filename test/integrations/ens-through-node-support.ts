@@ -142,6 +142,6 @@ export async function onchainCallsFor (name: string, root: string): Promise<Reco
     }
   }
   const entry: EthNetEntry = { id: 'n1', name: 'recording', proven: false, followsOffchain: true, provider: recording }
-  await createEnsResolver({ ethNet: () => [entry], ccipRequest: noCcip }).resolve(name, undefined, { ccipRead: false })
+  await createEnsResolver({ ethNet: () => [entry], ccipRequest: noCcip }).resolve(name, undefined, undefined, { ccipRead: false })
   return calls
 }

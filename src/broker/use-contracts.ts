@@ -275,6 +275,8 @@ export interface BrokerUseMethods {
   setDailyBudget (holder: string, code: string, group: string, dailyBudget: number): boolean
   /** The daily budgets the router counts against. */
   readonly budgets: UseBudgets
+  /** The principals of the integrations that hold a code grant now, remembered or this-time, whether or not any record names them. Main's alone, for finding what a set-aside of records this version cannot read frees; no transport calls it. Throws `internal` when the stored ones could not be listed. */
+  integrationPrincipals (): readonly Principal[]
   /** One group, or every group of the code when `group` is absent; whether anything was removed. */
   revoke (origin: string, code: string, group?: string): boolean
   /**

@@ -163,7 +163,9 @@ export function appsDomain (deps: AppsDeps): InternalDomain {
         case 'forgetLink': {
           const origin = originOf(request.origin)
           if (origin === null || typeof request.scheme !== 'string' || deps.links.get(request.scheme) !== origin) return { ok: false }
-          return { ok: deps.links.forget(request.scheme) }
+          const done = deps.links.forget(request.scheme)
+          // A file of the registry that cannot be used refuses the change: the page says so in main's words, not with a bare refusal.
+          return typeof done === 'object' ? { ok: false, reason: 'list-unreadable', detail: done.refused } : { ok: done }
         }
         case 'setBudget': {
           // The page names a site, a module's code, a group and a number; nothing else decides a budget, and the broker checks the number again.

@@ -5,8 +5,8 @@ page: `defineProtocol` ([`protocol.ts`](protocol.ts)), the one function every pr
 through; [`address.ts`](address.ts), between the address a person reads (`ipfs://<cid>/x`) and the
 URL a page is served at (`https://<cid>.ipfs.orivon/x`); [`registry.ts`](registry.ts), the
 fallback rule across providers; the provider interfaces ([`resolution/`](resolution/)); each
-protocol ([`ens/`](ens/), [`ipfs/`](ipfs/), [`swarm/`](swarm/)), [`esplora/`](esplora/), the client of the Esplora explorers behind the Bitcoin node, [`ethfs/`](ethfs/), the library that reads an EthFS file and checks every
-byte against its pointer and plans the transactions that store one, with the gateway scheduling the
+protocol ([`ens/`](ens/), [`ipfs/`](ipfs/), [`swarm/`](swarm/), [`ethfs/`](ethfs/): the files kept in EthFS, read through the Ethereum nodes the person chose, every byte checked against the pointer
+that names it, and the transactions that store one planned), [`esplora/`](esplora/), the client of the Esplora explorers behind the Bitcoin node, with the gateway scheduling the
 content-addressed ones share ([`gateways/`](gateways/)); [`verifier-host/`](verifier-host/), the process
 that runs every provider and serves their pages; [`local-node/`](local-node/), the process
 that runs a node of Orivon's own on this computer; [`swarm-node/`](swarm-node/) and
@@ -49,6 +49,7 @@ over its message protocol.
    shows over a tab while one of its pages loads. The shell draws the screen and a protocol only
    words it. A top-level-domain name shows the screen of the protocol serving the scheme learned for
    it, else its own protocol's; the screen words itself again when a scheme is learned while it shows.
+   A name served by a protocol that words no screen (a namespace an installed integration brought) shows a plain "Loading".
 3. **Its entry in [`builtin.ts`](builtin.ts).** From there the shell routes, shows and
    canonicalises it everywhere: address bar, omnibox, links, consent dialogs, the certificate
    check and the resolver rules.
@@ -63,6 +64,10 @@ over its message protocol.
    second source with the one that loaded the page. A row id belongs to one protocol, and it must be one of the built-in ids of
    [`resolution/load-order.ts`](resolution/load-order.ts): `defineProtocol` refuses any other, because
    the walk tries only those rows.
+6. **Its progress**: a resolver gives itself a `title` (the name its step goes by, "ENS"), and a resolver or gatherer says what it
+   is doing through the `StepReport` it is handed (`resolve`'s third argument, `MountHints.report`): one short line and, when
+   it knows, how far along it is. The registry opens each step, names it and ends it, so a protocol never opens, orders or ends
+   one ([`resolution/README.md`](resolution/README.md) section Design notes).
 
 ## Design notes
 

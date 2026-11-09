@@ -7,6 +7,7 @@ import { app, session, shell, webContents } from 'electron'
 import type { WebContents } from 'electron'
 import type { Manifest } from '../../contracts/manifest.js'
 import { nodeFs } from '../../broker/adapters/node-fs-adapter.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import { appDataRoot, partitionFor } from '../../broker/grants/origin-hash.js'
 import { appRootDirectoryName } from '../../loader/index.js'
 import { nodeLoaderStorage } from '../../loader/cache/node-storage.js'
@@ -14,6 +15,9 @@ import { forgetServingFor, holdsFsGrant, isOriginServedFromCacheSync } from '../
 import { codeFactsOf, connectionsRefresherOf } from '../consent/code-grant-facts.js'
 import { isIntegrationHost } from '../integration-host/host-view.js'
 import { extensionsCarriedFrom } from '../integrations/carried-extensions.js'
+import { keptByNamedRecord } from '../integrations/held-principal.js'
+import { setAsideKept } from '../integrations/kept-set-aside.js'
+import { keptSetAsideDeps } from '../integrations/kept-set-aside-deps.js'
 import { installedFrom, librariesOf, providedBy } from '../integrations/install-entry-points.js'
 import { installedPublisher } from '../swarm-publish/installed.js'
 import { siteExtensionsOf } from '../install/site-extensions.js'
@@ -39,13 +43,15 @@ import { checkSiteStorage, exportSiteStorage, importSiteStorage, removeHostCooki
 import { isStorageDocument, storageDocumentOpen } from '../site-storage/storage-document.js'
 import { storageSessionFor } from '../site-storage/storage-session.js'
 import { addressesQuestion } from './address-steps.js'
-import { accountSpecificGrantsStep, browserStorageStep, confirmedGrantsStep, deleteSiteData, extensionsStep, feedKeysStep, loadChoicesStep, modelCallsStep, onTheFlyStep, permissionsStep } from './delete-site-data.js'
+import { accountSpecificGrantsStep, browserStorageStep, confirmedGrantsStep, deleteSiteData, extensionsStep, loadChoicesStep, modelCallsStep, onTheFlyStep, permissionsStep } from './delete-site-data.js'
 import { choicesStep, deleteStepsOf } from './delete-plan.js'
 import type { DeleteChoice, DeletePlan, DeleteRefusal, DeleteStep } from './delete-site-data.js'
 import { createExporter } from './export-site.js'
 import { replaceFilesFolder } from './files-swap.js'
 import { copyImportFolder, walkImportFolder } from './import-folder.js'
-import { installBackedDeps, installedPrincipalsOf, integrationSteps, namedLibraries, sparedCopies } from './integration-steps.js'
+import { feedKeysFor, feedOwners } from './feed-principals.js'
+import { installBackedDeps, installedPrincipalsOf, namedLibraries, stepsThatSpare } from './integration-steps.js'
+import type { OwedPrincipals } from './integration-steps.js'
 import { readSiteArchive } from './site-archive-reader.js'
 import { createImporter } from './import-site.js'
 import type { PermissionRow } from './import-site.js'
@@ -100,43 +106,56 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     service: async () => await pinningSlot.get(ctx)?.service.name(),
     states: async (cids) => await pinningSlot.get(ctx)?.service.states(cids) ?? new Map()
   }
-  // The principals of the origin that may hold a feed key: the site's own, the ones that kept files, and the integrations installed from it.
-  const feedPrincipals = (origin: string): string[] => [...new Set([origin, ...principalsKeepingFor(origin), ...installedFrom(ctx.integrations?.entries() ?? [], origin).flatMap(({ principal }) => principal === undefined ? [] : [principal])])]
-  const feedsOf = async (origin: string): Promise<number> => {
+  // The feeds the site publishes under: its own (the site, and the principals that kept files) and those of the integrations installed from it.
+  const feedsOf = async (origin: string): Promise<{ readonly own: number, readonly integrations: number }> => {
     const feeds = installedPublisher()?.feeds
-    if (feeds === undefined) return 0
-    return (await Promise.all(feedPrincipals(origin).map(async (principal) => await feeds.count(principal)))).reduce((sum, count) => sum + count, 0)
+    if (feeds === undefined) return { own: 0, integrations: 0 }
+    const owners = feedOwners(origin, principalsKeepingFor(origin), installedPrincipalsOf(ctx.integrations, origin))
+    const counted = async (principals: readonly string[]): Promise<number> => (await Promise.all(principals.map(async (principal) => await feeds.count(principal)))).reduce((sum, count) => sum + count, 0)
+    return { own: await counted(owners.own), integrations: await counted(owners.integrations) }
   }
 
   // Whether a handler was serving the origin before the first step ended it: its partition then holds data the origin's pin does not name.
   const servedBefore = new Set<string>()
 
+  // Nothing a record this build cannot read names is forgotten with the site: its Account use stays with its grants. A record that names no site names none.
+  const keptByRecord = (principal: string): boolean => ctx.integrations !== undefined && keptByNamedRecord(ctx.integrations, principal as Principal)
+
   // The origins whose permissions step failed in this delete: their address choices stay with the grants.
   const permissionsFailed = new Set<string>()
+
+  // The integrations a Delete removed whose wallet connections it could not forget yet, by site: the next Delete of the site in this run still forgets them.
+  const connectionsOwed: OwedPrincipals = new Map()
 
   // The steps of one Delete, built for what the person ticked: an integration or an extension that was not ticked stays in the browser.
   // The libraries the question named are the only ones the Delete releases: one an install adds while it waits its turn, or after the question was shown, is not the Delete's.
   const stepsFor = (choice: DeleteChoice, origin: string): DeleteStep[] => {
     // Bounded when the request arrives, to the libraries the site holds: a page cannot name one the browser did not show for it.
-    const libraries = namedLibraries(ctx.integrations, origin, choice.libraries)
-    const integration = integrationSteps({
+    const libraries = namedLibraries(ctx.integrations, origin, choice.libraries, choice.keptRecords)
+    // The steps that spare what a row this build cannot read may own say so for the report, once, and only when they run: after the refusals.
+    const { integration, sharedLibraries } = stepsThatSpare({
       chosen: choice.integrations,
       integrations: () => ctx.integrations,
+      pastCapOnly: (site) => ctx.integrations?.holdsPastCapOrigin(site) === true,
       principalsKeepingFor,
       forgetCodeFiles,
       connections: () => walletServices()?.connections,
+      owed: connectionsOwed,
+      setAsideChosen: choice.keptRecords,
+      setAside: async (origin) => await setAsideKept(keptSetAsideDeps(ctx), origin, { release: false }),
+      choicePrincipals: () => walletServices()?.triage.state().choices.map(({ principal }) => principal) ?? [],
       permissionsFailed,
       broker: () => ctx.broker,
       lastingAddresses: { chosen: choice.addresses, blocked: lastingAddresses.blocked, principalsOf: lastingAddresses.principalsOf, forget: lastingAddresses.forget, kept: (principals) => { forgetStats.note('kept-by-choice', principals) } },
       ...installBackedDeps(() => ctx.integrationInstall, libraries)
-    })
+    }, { libraries: () => ctx.libraries, named: libraries })
     return deleteStepsOf({
       integration,
       offlineDownload: { name: 'offline download', run: async (origin) => { await firstVisitNow()?.forget(origin) } },
       offlineServing: { name: 'offline serving', run: async (origin) => { if (isOriginServedFromCacheSync(origin)) servedBefore.add(origin); await forgetServingFor(origin) } },
       permissions: permissionsStep(async (origin) => { await ctx.broker?.forgetOrigin(origin) }, permissionsFailed),
-      feedKeys: feedKeysStep({ principalsOf: feedPrincipals, drop: async (principal) => await installedPublisher()?.feeds.dropCaller(principal), chosen: choice.feedKeys === true }),
-      sharedLibraries: { name: 'shared libraries', run: async (origin) => { await ctx.libraries?.forgetSite(origin, sparedCopies(ctx.integrations, origin, choice.integrations, libraries)) } },
+      sharedLibraries,
+      feedKeys: feedKeysFor({ installed: () => installedFrom(ctx.integrations?.entries() ?? [], origin), keeping: principalsKeepingFor, drop: async (principal) => await installedPublisher()?.feeds.dropCaller(principal), choice }, origin),
       choices: choicesStep({
         schemes: services.schemeChoices,
         forgetDevices: (origin) => { services.hidDevices.forgetOrigin(origin) },
@@ -144,11 +163,11 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
         resetSettings: (origin) => { siteSettings.resetSite(origin) }
       }),
       loadChoices: loadChoicesStep((origin) => { loadChoices().forget(origin) }),
-      confirmedGrants: confirmedGrantsStep((origin) => { loadChoices().forgetConfirmedGrants(origin); siteDataForgotten() }),
-      accountSpecific: accountSpecificGrantsStep((origin) => { walletServices()?.accountSpecific.forgetOrigin(origin) }),
+      confirmedGrants: confirmedGrantsStep((origin) => { try { loadChoices().forgetConfirmedGrants(origin) } finally { siteDataForgotten() } }),
+      accountSpecific: accountSpecificGrantsStep((origin) => { walletServices()?.accountSpecific.forgetOrigin(origin, keptByRecord) }),
       onTheFly: onTheFlyStep(async (origin) => { await ctx.onTheFly?.forget(origin) }),
       modelCalls: modelCallsStep((origin) => { modelsSlot.get(ctx)?.forgetCallsOf(origin) }),
-      extensions: extensionsStep({ carriedBy, chosen: choice.extensions, remove: async (id) => { await ctx.extensions?.uninstall(id); services.internalPages.publish('extensions.changed', undefined, ['integrations']) } }),
+      extensions: extensionsStep({ carriedBy, chosen: choice.extensions, remove: async (id) => { await ctx.extensions?.uninstall(id); services.internalPages.publish('extensions.changed', undefined, ['settings']) } }),
       browserStorage: browserStorageStep({
         // Only an origin that has a partition: asking for any other would make an empty one.
         ownSession: async (origin) => servedBefore.delete(origin) || (await nodeLoaderStorage(userDataPath).listPinnedOrigins()).includes(origin) ? session.fromPartition(partitionFor(origin)) : undefined,
@@ -243,8 +262,11 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       private: services.isPrivate,
       providedIntegrations: addedBy(origin).map(({ id, name, typeWords }) => ({ id, name, typeWords })),
       providedExtensions: carriedBy(origin).map(({ id, name }) => ({ id, name, typeWords: 'extension' })),
-      libraries: ctx.integrations === undefined ? [] : librariesOf(ctx.integrations, origin),
-      swarmFeeds: await feedsOf(origin),
+      libraries: ctx.integrations === undefined ? [] : librariesOf(ctx.integrations, origin, true),
+      keptRecords: ctx.integrations === undefined || services.isPrivate ? 0 : ctx.integrations.keptHoldOf(origin).records,
+      keptRows: ctx.integrations === undefined || services.isPrivate ? 0 : ctx.integrations.keptHoldOf(origin).rows,
+      alsoFor: ctx.integrations === undefined || services.isPrivate ? [] : ctx.integrations.keptSites().find((site) => site.origin === origin)?.alsoFor ?? [],
+      ...await feedsOf(origin).then(({ own, integrations }) => ({ swarmFeeds: own + integrations, ...(integrations > 0 && { integrationFeeds: integrations }) })),
       ...await publishedStatus(origin, publishedSource).then((published) => published === undefined ? {} : { published })
     }),
     openFolder: async (origin) => {
