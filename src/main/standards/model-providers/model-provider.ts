@@ -4,6 +4,7 @@
 // it ended. It holds no Electron object: the request leaves by the `fetch` it is given for the connection.
 import { fail } from '../../../broker/errors.js'
 import type { CallLedger, LedgerOutcome } from './call-ledger.js'
+import { createConversationKeys } from './conversation-key.js'
 import { isLocalConnection } from './connection.js'
 import { PLAN_KIND } from './plan-connection.js'
 import type { ModelConnection } from './connection.js'
@@ -51,6 +52,7 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
   const keepsLimit = signsIn
   const { plan } = deps
   const listed = (): readonly ModelEntry[] => deps.models?.() ?? connection.models
+  const keyOf = createConversationKeys()
 
   /** The key to make a request with, or why the connection cannot be asked now. */
   async function keyFor (): Promise<string> {
@@ -107,7 +109,9 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
         throw fail('invalid', unfit)
       }
       const apiKey = await keyFor()
-      mapped = mapPiEvents(deps.runner.stream({ connection: { ...connection, models: listed() }, entry, apiKey, request, fetch: guard.fetch, signal: controller.signal }), controller.signal)
+      // The service is given a key of the caller in place of the id the caller wrote (`conversation-key.ts`).
+      const asked = request.conversationId === undefined ? request : { ...request, conversationId: keyOf(deps.partiesOf(context)?.caller ?? 'unknown', request.conversationId) }
+      mapped = mapPiEvents(deps.runner.stream({ connection: { ...connection, models: listed() }, entry, apiKey, request: asked, fetch: guard.fetch, signal: controller.signal }), controller.signal)
       for (;;) {
         const step = await mapped.next()
         if (step.done === true) {

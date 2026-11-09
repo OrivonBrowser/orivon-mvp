@@ -93,14 +93,14 @@ export interface Built {
   readonly runner: FakeRunner
 }
 
-export async function build (over: { connection?: ModelConnection, runner?: FakeRunner, key?: string | null, base?: Fetch } = {}): Promise<Built> {
+export async function build (over: { connection?: ModelConnection, runner?: FakeRunner, key?: string | null, base?: Fetch, caller?: () => string } = {}): Promise<Built> {
   const connection = over.connection ?? CONNECTION
   const vault = createCredentialVault({ path: join(mkdtempSync(join(tmpdir(), 'orivon-model-provider-')), 'credentials.json'), storage: createFakeKeyring() })
   if (over.key !== null) await vault.put(connection.id, over.key ?? 'sk-test-key-0123456789')
   const ledger = createCallLedger({ now: () => NOW })
   const health = createModelHealth(() => NOW)
   const runner = over.runner ?? fakeRunner()
-  const deps: ModelProviderDeps = { connection, vault, ledger, health, runner, fetchFor: () => over.base ?? answering(200, '{}'), partiesOf: () => ({ caller: 'https://bisq.eth' }), now: () => NOW }
+  const deps: ModelProviderDeps = { connection, vault, ledger, health, runner, fetchFor: () => over.base ?? answering(200, '{}'), partiesOf: () => ({ caller: over.caller?.() ?? 'https://bisq.eth' }), now: () => NOW }
   return { provider: createModelProvider(deps), ledger, health, vault, runner }
 }
 
