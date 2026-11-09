@@ -4,7 +4,7 @@
 import { describeFailure } from './answer.js'
 import type { StoredCall, StoredConversation, StoredStep, StoredTask, TaskState } from './bounds.js'
 import { MAX_TOOL_NAME_CHARS, PLAN_TOOL, callLabel, parseToolName } from './codes/names.js'
-import { plural, taskHeading } from './panel-model.js'
+import { CALL_WORDS, plural, taskHeading } from './panel-model.js'
 
 export interface RecordCall {
   /** `CODE function: done`, or `Plan of 2 calls: the person allowed it`. */
@@ -32,15 +32,13 @@ export interface RecordTask {
   readonly ended: string | null
 }
 
-const OUTCOME_WORDS: Readonly<Record<StoredCall['outcome'], string>> = { pending: 'running', ok: 'done', error: 'failed' }
-
 function recordCall (call: StoredCall): RecordCall {
   if (call.name === PLAN_TOOL) {
     const plan = (call.plan ?? []).map((each) => `${each.code} ${each.fn}`)
     return { text: `${call.plan === undefined ? 'Plan' : `Plan of ${plural(plan.length, 'call')}`}: ${call.outcome === 'pending' ? 'waiting for your answer' : call.summary}`, outcome: call.outcome, answer: '', plan }
   }
   return {
-    text: `${callLabel(call.name).slice(0, MAX_TOOL_NAME_CHARS)}: ${OUTCOME_WORDS[call.outcome]}`,
+    text: `${callLabel(call.name).slice(0, MAX_TOOL_NAME_CHARS)}: ${CALL_WORDS[call.outcome]}`,
     outcome: call.outcome,
     // A code's refusal words are the browser's; what any other tool answered may hold the person's files or a page's words.
     answer: parseToolName(call.name) === null ? '' : call.summary,

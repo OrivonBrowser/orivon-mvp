@@ -15,7 +15,7 @@ const ENDED: Readonly<Record<LastTask['state'], string>> = {
   'token-limit': 'stopped at the token limit',
   failed: 'failed'
 }
-const CALL_WORDS: Readonly<Record<LastTaskCall['outcome'], string>> = { ok: 'ok', error: 'failed', pending: 'not finished' }
+const CALL_WORDS: Readonly<Record<LastTaskCall['outcome'], string>> = { ok: 'ok', error: 'failed', pending: 'not finished', declined: 'declined' }
 
 /** The words cut to `cap` characters, each line after a `> ` so none begins like a mark. */
 const quoted = (text: string, cap: number): string => cutChars(text, cap).split('\n').map((line) => `> ${line}`).join('\n')

@@ -6,7 +6,7 @@ import { TASK_BEGIN, TASK_END, agentTaskText } from '../agent-task-text.js'
 const bytes = (text: string): number => new TextEncoder().encode(text).length
 const task = (over: Partial<LastTask> = {}): LastTask => ({
   state: 'done', message: 'Read the note', answer: 'The note is read.', tokens: 700,
-  steps: [{ tokens: 300, calls: [{ label: 'IPFS_0_2 get', outcome: 'ok' }, { label: 'plan', outcome: 'error' }] }, { tokens: 400, calls: [] }],
+  steps: [{ tokens: 300, calls: [{ label: 'IPFS_0_2 get', outcome: 'ok' }, { label: 'IPFS_0_2 add', outcome: 'error' }] }, { tokens: 400, calls: [] }],
   ...over
 })
 
@@ -19,9 +19,15 @@ describe('the text of an included task', () => {
     expect(TASK_BEGIN).toMatch(/included by you/)
     expect(text).toContain('> Read the note')
     expect(text).toContain('> The note is read.')
-    expect(text).toContain('1. 300 tokens; IPFS_0_2 get: ok; plan: failed')
+    expect(text).toContain('1. 300 tokens; IPFS_0_2 get: ok; IPFS_0_2 add: failed')
     expect(text).toContain('2. 400 tokens; no calls')
     expect(text).toMatch(/ended: done/)
+  })
+
+  it('reads a plan the person did not allow and a call they said no to as declined, and a call that failed as failed', () => {
+    const text = agentTaskText(task({ steps: [{ tokens: 10, calls: [{ label: 'plan', outcome: 'declined' }, { label: 'NAMES_0_2 setRecord', outcome: 'declined' }, { label: 'IPFS_0_2 get', outcome: 'error' }, { label: 'IPFS_0_2 add', outcome: 'pending' }] }] }))
+    expect(text).toContain('1. 10 tokens; plan: declined; NAMES_0_2 setRecord: declined; IPFS_0_2 get: failed; IPFS_0_2 add: not finished')
+    expect(text).not.toContain('plan: failed')
   })
 
   it('says in words how the task ended', () => {

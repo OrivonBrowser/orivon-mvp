@@ -13,7 +13,7 @@ import { REPLY_MARGIN_MS } from './ports.js'
 import type { BatchListed, FeedMade, FeedUpdated, NodeTarget, PublishCall, PublisherDeps } from './ports.js'
 import type { FeedOutcome } from './stats.js'
 import { targetOf } from './target.js'
-import { asOrivonError, COUNT_NOT_KEPT, COUNT_UNREADABLE, feedFailedWords, feedsFullWords, refused, TARGET_DECLINED, unavailable, writesOverWords } from './words.js'
+import { asOrivonError, COUNT_NOT_KEPT, COUNT_UNREADABLE, feedFailedWords, feedsFullWords, declined, refused, TARGET_DECLINED, unavailable, writesOverWords } from './words.js'
 
 const LABEL = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 const REFERENCE = /^[0-9a-f]{64}$/
@@ -101,7 +101,7 @@ export function createFeedFlow (deps: PublisherDeps, notify: Notify): FeedFlow {
     if (found.state === 'unreadable') { decide('unreadable'); return unavailable(NOT_READABLE) }
     await ready(target)
     const batch = await pickBatch(target, notify, call, FEED_STAMP_BYTES, () => { decide('no-batch') })
-    if (!await mayPointAt(call, found.record.owner, reference, target)) { decide('declined'); return unavailable(TARGET_DECLINED) }
+    if (!await mayPointAt(call, found.record.owner, reference, target)) { decide('declined'); return declined(TARGET_DECLINED) }
     // One update of a feed at a time: two at once would be written at one index.
     return await deps.feeds.exclusive(call.caller, label, async () => {
       const now = await deps.feeds.find(call.caller, label)

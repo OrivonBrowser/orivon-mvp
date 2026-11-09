@@ -10059,3 +10059,72 @@ PT-S11-25e-2  The light client alone refuses the same lookup, with the same word
   Evidence:  The card of each step and the report's preview
   Status:    open
 ````
+### S11-25m A page cannot reach the Swarm node the person runs at any address of this computer, when the node listens on every interface
+
+````
+PT-S11-25m-1  A real Bee node that listens on every interface is closed to a page at the other loopback addresses, on Linux, Windows and macOS
+  Added:     2026-11-09, S11-25m, branch wip/int-S11-25m
+  Check:     That a page's request to a real Bee node's port at an address other than the one the person named (the rest of 127.0.0.0/8, `::1`, `::`, `0.0.0.0`) is cancelled before it connects, on each system, while a request to another port of the same address is answered and the browser's own check of the node still works
+  Why here:  The end-to-end spec listens with a stand-in on every interface under Linux. Only a real Bee shows which addresses a real listener answers on each system: Windows and Linux answer on all of 127.0.0.0/8, macOS answers on 127.0.0.1 and `::1` alone, and Windows does not connect to 0.0.0.0
+  Setup:     A build of this branch on Windows, macOS and Linux; a real Bee node whose API address is every interface (`api-addr: :1633` in its configuration, or `bee dev --api-addr :1633`); the Bee version noted, since its default is `127.0.0.1:1633` from 2.2.0; a plain web page served on this computer at another port (for example `python3 -m http.server 8000`) and a second server on port 9000 listening on every interface
+  Steps:     1. In Settings, Swarm storage, name `http://127.0.0.1:1633` and press Check and keep. 2. Open the page at `http://127.0.0.1:8000/` and, in its tools console, run `fetch('http://127.0.0.2:1633/health', { mode: 'no-cors' })`, then the same with `127.1.2.3`, `[::1]`, `[::]`, `0.0.0.0`, `localhost.` and `sub.localhost`, writing down for each whether it ends in `TypeError: Failed to fetch`. 3. Run the same requests against port 9000 on the second server. 4. Read Bee's log or access record for the time of step 2. 5. Press Check and keep again in Settings.
+  Expected:  Step 2: every request fails at once and Bee's record shows none of them. Step 3: the requests that reach a listener on the system answer (127.0.0.2 and 127.1.2.3 on Linux and Windows, `[::1]` everywhere; on macOS the 127.0.0.2 requests fail for the system's reasons, and `0.0.0.0` fails on Windows). Step 5: the node answers as a Swarm node
+  Failure:   A request to Bee's port that Bee's record shows (note the address and the system). A refusal at port 9000 where the system would deliver. Check and keep failing after the page's requests
+  Evidence:  The console lines for steps 2 and 3 on each system, Bee's record, and the Settings row after step 5
+  Status:    open
+````
+
+````
+PT-S11-25m-2  A real Bee node named by the computer's network address is closed to a page at that address and at every loopback address, and a node on another machine leaves them open
+  Added:     2026-11-09, S11-25m, branch wip/int-S11-25m
+  Check:     That naming a real Bee node by this computer's own network address (a home network address) closes its port to a page at that address, at 127.0.0.1 and at the rest of the loopback class, and that naming a node on another computer of the network closes its address alone
+  Why here:  Which addresses the computer holds, and how a system lists them (several adapters, a virtual switch, a VPN), differ by system, and the gate reads that list at each decision; only real adapters show whether the one the person's node answers on is among them
+  Setup:     The setup of PT-S11-25m-1 on each system, and, for step 5, a second computer on the same home network that runs a Bee node on every interface at port 1633 and a plain web server on this computer at port 8000
+  Steps:     1. Note this computer's network address (for example 192.168.1.20). 2. In Settings, Swarm storage, name `http://<that address>:1633` and press Check and keep. 3. Open `http://127.0.0.1:8000/` and, in its tools console, run `fetch('http://<that address>:1633/health', { mode: 'no-cors' })`, `fetch('http://127.0.0.1:1633/health', ...)` and the same at `127.0.0.2` and `[::1]`. 4. Forget the node in Settings and run the first request again. 5. Name the node on the second computer (`http://<its address>:1633`), then run the requests of step 3 against this computer's own Bee at 127.0.0.1:1633 and against the second computer's address.
+  Expected:  Step 3: all fail, and Bee's record shows none. Step 4: the request answers again, since no node is named. Step 5: the request to the second computer's address fails; the request to this computer's own Bee at 127.0.0.1:1633 answers, because the node named is not on this computer
+  Failure:   Any request at step 3 that Bee's record shows. A request at 127.0.0.1 that fails in step 5 while the node is on the other computer: the gate has taken the node for one on this computer (note the adapters the system lists)
+  Evidence:  The console lines for steps 3, 4 and 5 on each system, Bee's record, and the list of this computer's network addresses
+  Status:    open
+````
+
+### S11-25o A page reaches no port of Orivon's own nodes by another spelling of this computer, on every system
+
+````
+PT-S11-25o-1  The IPFS node's real port is closed to a page at every spelling of 127.0.0.1, including the IPv4-mapped 0.0.0.0, on Linux, Windows and macOS
+  Added:     2026-11-09, S11-25o, branch wip/int-S11-25o
+  Check:     That a page's request to the port the browser's own IPFS node listens on, written as `[::ffff:0:0]`, `[::ffff:127.0.0.1]`, `0.0.0.0`, `localhost.`, `sub.localhost.`, `127.1`, `0x7f.1`, `2130706433` or `[::1]`, is cancelled before it connects, on each system, while the same hosts answer on another port
+  Why here:  The end-to-end spec shows it for a stand-in under Linux. Which of these hosts a real listener on 127.0.0.1 answers at differs by system (Windows does not connect to 0.0.0.0), and only the real node, which answers a request that reaches it, shows that none of them got there
+  Setup:     A build of this branch on Windows, macOS and Linux with the IPFS node on (the default); a plain web page served on this computer at another port (for example `python3 -m http.server 8000`) and a second server on port 9000 on 127.0.0.1
+  Steps:     1. Open Settings, Web3, and note the port in "IPFS node, on this computer: http://127.0.0.1:<port>". 2. Open `http://127.0.0.1:8000/` and, in its tools console, run `fetch('http://<spelling>:<port>/', { mode: 'no-cors' })` for each spelling above, writing down for each whether it ends in `TypeError: Failed to fetch`. 3. Run the same requests against port 9000.
+  Expected:  Step 2: every request fails at once. Step 3: each request that reaches a listener on the system answers (`0.0.0.0` fails on Windows for the system's reasons)
+  Failure:   A request at step 2 that answers or that takes more than a moment to end (note the spelling and the system)
+  Evidence:  The console lines for steps 2 and 3 on each system
+  Status:    open
+````
+### S11-33 A call the person said no to reads as their no on the agent's card, in its Record and in the report, never as done
+
+````
+PT-S11-33-1  After a Not now at the browser's own question, a closed check and a Reject at the wallet, the agent's card, its Record and the report say declined
+  Added:     2026-11-09, S11-33, branch wip/int-S11-33
+  Check:     That the call a person refused at each kind of question reads as declined on the task card, in the Record and in the text of the last task, is counted as declined in the report, and that a task in which nothing else happened is not headed Done
+  Why here:  The end-to-end specs answer every question with a scripted press and read the card's words; only a person reading a real model's cards can say whether "declined" and the heading "Nothing done after N steps: you said no" read as what they chose, and whether a task in which the model then wrote its own files still reads as done
+  Setup:     A test build on any system with AI agents on; the person's AI model connected through a hosted provider and, in a second run, a local one; the built-in agent allowed every group of IPFS_0_2, SWARM_0_2 and NAMES_0_2; a folder kept by the agent (ask it to keep a small page); a fixture IPFS node; a Swarm node with a batch; a name the person manages on a test chain
+  Steps:     1. Ask the agent to publish the kept folder to IPFS, Go ahead on the plan, Confirm its sheet, and Not now on the browser's question. 2. Do the same for Swarm. 3. Ask it to point the name at the folder and Reject on the wallet's sheet. 4. Ask it to publish a folder that holds a file with a fake token in it and close the check before publishing without answering, then in a second task press Ask the agent. 5. Read each card, press Record and read each task, then include the last task in a report and read the preview. 6. Ask it to write a note file and then publish, and Not now on the question
+  Expected:  Steps 1 to 4: each call is "declined" with the words "refused: the person did not allow it" under it, never "done" and never "failed", and each card is headed "Nothing done after N steps: you said no". Step 5: the Record and the text of the last task say declined for the same calls, and the report's counts show them under declined (a Reject on the agent's own sheet under denied). Step 6: the note file's call is done and the card is headed "Done in N steps"
+  Failure:   A refused call that reads done or failed anywhere. A card headed Done in a task where the only calls were refused. A count of the refused call under ok. A heading that says no when something else was done
+  Evidence:  The cards, the Record, the report's preview, on each provider and each system
+  Status:    open
+````
+
+````
+PT-S11-33-2  A page that points a Swarm feed at a reference not uploaded here and is told Not now is rejected denied and does not retry on its own
+  Added:     2026-11-09, S11-33, branch wip/int-S11-33
+  Check:     That the rejection a page reads for the person's Not now on the feed question is denied, and that a page written to retry when a call is unavailable does not ask again by itself
+  Why here:  The end-to-end spec presses Not now once and reads the code. Only a real page with a retry shows whether the new code stops a loop that the old code would have started, and whether the question comes back only when the page asks again
+  Setup:     A test build with a Swarm node and a batch; a test page with the publish group of SWARM_0_2 that has a feed already, whose button calls feedUpdate with a reference it did not upload and retries a few times, a second apart, when the call rejects unavailable
+  Steps:     1. Press the page's button. 2. Press Not now on the question. 3. Wait ten seconds and watch for another question. 4. Press the button again and press Point the feed
+  Expected:  Step 2: the page's console shows a rejection with the code denied. Step 3: no further question. Step 4: the question comes back, and the update is made
+  Failure:   A rejection with the code unavailable, or a second question that nobody asked for
+  Evidence:  The page's console and the screenshots of the question, on each system
+  Status:    open
+````

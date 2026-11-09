@@ -3,7 +3,7 @@
 import type { CallOutcome } from './results.js'
 import { TOOL_CODES } from './uses.js'
 
-export const CALL_OUTCOMES: readonly CallOutcome[] = ['ok', 'invalid', 'denied', 'failed']
+export const CALL_OUTCOMES: readonly CallOutcome[] = ['ok', 'invalid', 'denied', 'failed', 'declined']
 /** `allowed`: the person pressed Go ahead; `declined`: Not now, or the agent was stopped; `failed`: the plan was not put to the person. */
 export const PLAN_OUTCOMES = ['allowed', 'declined', 'failed'] as const
 export type PlanOutcome = typeof PLAN_OUTCOMES[number]

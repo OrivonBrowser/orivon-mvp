@@ -84,7 +84,7 @@ it('[app:builtin-ai-agent-record-lists-what-each-task-did] [app:builtin-ai-agent
       check(`it lists the one task, done in three steps, with its tokens (${JSON.stringify(tasks.map((task) => [task.heading, task.tokens]))})`, tasks.length === 1 && tasks[0]?.state === 'done' && tasks[0].heading === 'Done in 3 steps' && tasks[0].tokens === '330 tokens')
       check(`each step is a request to the model with its tokens (${JSON.stringify(tasks[0]?.steps.map((step) => step.text))})`, JSON.stringify(tasks[0]?.steps.map((step) => step.text)) === JSON.stringify(['Step 1: asked your AI model, 110 tokens', 'Step 2: asked your AI model, 110 tokens', 'Step 3: asked your AI model, 110 tokens']))
       check(`the read is its code, function and outcome (${JSON.stringify(tasks[0]?.steps[0]?.calls)})`, JSON.stringify(tasks[0]?.steps[0]?.calls) === JSON.stringify([{ text: 'IPFS_0_2 get: done', outcome: 'ok', answer: '', plan: [] }]))
-      check(`the plan lists the call it declared and the answer the person gave (${JSON.stringify(tasks[0]?.steps[1]?.calls)})`, JSON.stringify(tasks[0]?.steps[1]?.calls) === JSON.stringify([{ text: 'Plan of 1 call: the person did not allow it', outcome: 'error', answer: '', plan: ['IPFS_0_2 add'] }]))
+      check(`the plan lists the call it declared and the answer the person gave (${JSON.stringify(tasks[0]?.steps[1]?.calls)})`, JSON.stringify(tasks[0]?.steps[1]?.calls) === JSON.stringify([{ text: 'Plan of 1 call: the person did not allow it', outcome: 'declined', answer: '', plan: ['IPFS_0_2 add'] }]))
       const recordText = (await panel.locator('#record').textContent()) ?? ''
       check('and the view holds none of the words: not the message, the agent\'s words, the answer, the note, the plan\'s reason nor the content id', hasNone(recordText, [...TASK_WORDS, docs]))
       await panel.locator('#record-button').click()
@@ -110,7 +110,7 @@ it('[app:builtin-ai-agent-record-lists-what-each-task-did] [app:builtin-ai-agent
       const shown = (await page.locator('#report-agent-task-text').textContent()) ?? ''
       check(`it begins and ends with the marks that say the person included it (${shown.split('\n').at(0) ?? ''})`, shown.startsWith(TASK_BEGIN) && shown.endsWith(TASK_END))
       check(`it holds the message and the answer, quoted line by line (${shown.slice(0, 300)})`, shown.includes(`> ${ASKED}`) && shown.includes(`> ${ANSWER}`))
-      check('and each step as tokens, a code, a function and an outcome', shown.includes('1. 110 tokens; IPFS_0_2 get: ok') && shown.includes('2. 110 tokens; plan: failed') && shown.includes('3. 110 tokens; no calls'))
+      check('and each step as tokens, a code, a function and an outcome', shown.includes('1. 110 tokens; IPFS_0_2 get: ok') && shown.includes('2. 110 tokens; plan: declined') && shown.includes('3. 110 tokens; no calls'))
       check('without the words of the agent between its calls, the note, the plan\'s reason or the content id', hasNone(shown, [STEP_WORDS, NOTE, WHY, docs]))
       const withTask = JSON.parse(await previewText(page)) as { description?: string }
       check(`the preview is what would be sent: the person's words first, then the same text (${(withTask.description ?? '').slice(0, 80)})`, (withTask.description ?? '').startsWith('The agent did something I did not expect.') && (withTask.description ?? '').includes(shown))

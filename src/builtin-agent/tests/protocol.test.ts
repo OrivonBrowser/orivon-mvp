@@ -64,6 +64,12 @@ describe('what the two pages of the built-in agent say to each other', () => {
       expect(parsed({ ...conversation, tasks: undefined })).not.toBeNull()
     })
 
+    it('is read with each of the four ways a call can stand, and refused for any other word', () => {
+      const withCall = (outcome: unknown): unknown => parsed({ ...conversation, tasks: [{ ...task, steps: [{ kind: 'model', text: '', tokens: 1, calls: [{ ...call, outcome }] }] }] })
+      for (const outcome of ['pending', 'ok', 'error', 'declined']) expect(withCall(outcome), outcome).not.toBeNull()
+      for (const outcome of ['denied', 'refused', 'failed', 'Declined', '', 'constructor', 7, null, undefined, ['declined']]) expect(withCall(outcome), String(outcome)).toBeNull()
+    })
+
     it('is read in each of the seven states a task can be in', () => {
       for (const state of ['running', 'paused', 'done', 'stopped', 'step-limit', 'token-limit', 'failed']) expect(parsed({ ...conversation, tasks: [{ ...task, state }] }), state).not.toBeNull()
     })

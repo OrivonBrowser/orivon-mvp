@@ -36,11 +36,14 @@ export interface StoredPlanStep {
   readonly fn: string
 }
 
+/** How a call stands in a task's record: `pending` until the tool has answered, `error` when it failed, `declined` when the person said no to it. */
+export const CALL_ENDS = ['pending', 'ok', 'error', 'declined'] as const
+export type CallEnd = typeof CALL_ENDS[number]
+
 export interface StoredCall {
   readonly id: string
   readonly name: string
-  /** `pending` until the tool has answered. */
-  readonly outcome: 'pending' | 'ok' | 'error'
+  readonly outcome: CallEnd
   readonly summary: string
   /** The calls a plan tool call declared, for the record of the task. */
   readonly plan?: readonly StoredPlanStep[]

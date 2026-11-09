@@ -1,9 +1,9 @@
 // What the built-in agent's panel shows, as a function of what has happened: the messages of its hidden page and what the person pressed.
 // Pure, so the rules (which conversation an answer belongs to, when the person can send or must stop) run under plain vitest.
 import { MAX_CONVERSATIONS, MAX_STORED_BYTES, isOpen } from './bounds.js'
-import type { ConversationSummary, StoredConversation, StoredStep, StoredTask, TaskState } from './bounds.js'
+import type { CallEnd, ConversationSummary, StoredConversation, StoredStep, StoredTask, TaskState } from './bounds.js'
 import { MAX_TASK_STEPS, MAX_TASK_TOKENS } from './budget.js'
-import { callLabel } from './codes/names.js'
+import { PLAN_TOOL, callLabel } from './codes/names.js'
 import type { HostMessage } from './protocol.js'
 import type { Usage } from './store.js'
 import { MAX_WORKSPACE_BYTES, MAX_WORKSPACE_FILES } from './workspace/bounds.js'
@@ -148,7 +148,7 @@ export function taskControl (state: PanelState): 'running' | 'paused' | null {
 
 export interface ShownCall {
   readonly name: string
-  readonly outcome: 'pending' | 'ok' | 'error'
+  readonly outcome: CallEnd
   readonly summary: string
 }
 
@@ -166,13 +166,26 @@ export interface ShownTask {
   readonly unread: number
 }
 
+/** The word for how a call stands, on the task card and in the Record. */
+export const CALL_WORDS: Readonly<Record<CallEnd, string>> = { pending: 'running', ok: 'done', error: 'failed', declined: 'declined' }
+
+/**
+ * Whether a task that ended on its own got nowhere because the person said no: its last call was declined and no call but a plan ended well. A plan the person
+ * allowed is a promise and not work, so it does not count; what the agent's own tools did (a file it wrote) does.
+ */
+export function endedOnNo (task: StoredTask): boolean {
+  if (task.state !== 'done') return false
+  const calls = task.steps.flatMap((step) => step.kind === 'model' ? step.calls : [])
+  return calls.at(-1)?.outcome === 'declined' && !calls.some((call) => call.outcome === 'ok' && call.name !== PLAN_TOOL)
+}
+
 /** The words that head a task: how it stands or ended, and how far it got. */
 export function taskHeading (task: StoredTask): string {
   const steps = plural(modelSteps(task), 'step')
   switch (task.state) {
     case 'running': return `Working: ${steps} so far`
     case 'paused': return `Paused after ${steps}`
-    case 'done': return `Done in ${steps}`
+    case 'done': return endedOnNo(task) ? `Nothing done after ${steps}: you said no` : `Done in ${steps}`
     case 'stopped': return `${task.interrupted === true ? 'Stopped when the agent was closed' : 'Stopped'} after ${steps}`
     case 'step-limit': return `Stopped at the step limit of ${String(MAX_TASK_STEPS)} after ${steps}`
     case 'token-limit': return `Stopped at the token limit of ${MAX_TASK_TOKENS.toLocaleString('en-US')} after ${steps}`
