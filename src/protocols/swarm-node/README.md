@@ -162,7 +162,9 @@ and 22) with the room a batch of that depth really gives (a batch fills unevenly
 95 of 100 batches have not yet overflowed one: depth 17 holds about 4.3 MiB, 18 about 41, 20 about 996, 22 about 8.5 GiB), the
 durations, the words for a balance, a price, the time left and the batch's state, and the readers of the node's quote and of
 `/stamps`. [`../../main/verifier/swarm-storage.ts`](../../main/verifier/swarm-storage.ts) asks the node for a price
-(`/v0/storage/quote`), believes it only when it names the keystore's address, and buys only after the browser's own question
+(`/v0/storage/quote`), believes it only when it names the keystore's address, the depth of the size and the days that were asked, and a price equal to
+its amount per chunk shifted by its depth (the figure the gate's ceiling is computed from, so the price shown is the most the node can be let spend),
+and buys only after the browser's own question
 (naming the size, the time, the cost and the wallet, and saying it cannot be refunded) is answered yes: it opens the gate's window for exactly that purchase,
 posts `/v0/storage/buy`, and closes the window in every ending. The wallet is funded by the person's ordinary send to its
 address; the node's own swap of xDAI for xBZZ is not allowed through the gate, so Buy is offered only when the wallet already holds
@@ -224,7 +226,7 @@ after the start.
 whether a chain is configured (read from the YAML text the node is given), where the key stands (`kept`, `session` or `unused`),
 whether a plain key of an earlier version is still kept (`plainLeft`) and the node's calls for the chain in this run, counted by function and by how each ended, the broadcasts the gate passed and
 those it refused, counted by reason, the purchases of storage counted by how each ended (`bought`, `declined`, `not-funded`,
-`not-ready`, `busy`, `node-refused`, `failed`) and the newest batch's state in fixed words. Never an address, a key, a password,
+`not-ready`, `busy`, `node-refused`, `failed`, `quote-refused`) and the newest batch's state in fixed words. Never an address, a key, a password,
 an amount, a batch or an argument of a call.
 
 **Test seams.** `ORIVON_SWARM_NODE_LIVE=1` runs the real node
