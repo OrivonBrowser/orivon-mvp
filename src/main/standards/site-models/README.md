@@ -54,3 +54,8 @@ a site as a code and a few words that name no provider, plan or program. The fac
 
 **The report counts the calls of sites by how they ended.** `ModelStatus.siteCalls` is the call record's entries made by a site or an extension, counted by outcome for each connection, so a report states how each kind of connection
 (a key, a server of this computer, a plan) answered sites. It names no site, no model and no content.
+
+**A site cannot name another site's conversation, but can still ask what is cached.** A conversation id a site sends reaches a service only as a key of that site (`../model-providers/conversation-key.ts`), so a site cannot steer its request to the
+place another site's prompt was cached, and the service learns neither the site nor its id. That is not the whole of what a shared account's cache tells. It is kept by what a request begins with, so a site that sends the instructions and tools another
+site publishes is answered faster, and its usage reports `cachedInputTokens`, while the person's recent use of that site is still cached. A site learns one bit for each cache lifetime (its own first request fills the cache), at the price of the
+tokens it spends. This is not closed in this build; removing `cachedInputTokens` from what a site reads would close the count but not the time to the first item.

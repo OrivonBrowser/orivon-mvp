@@ -80,7 +80,8 @@ reached by a `chain-call` message from the utility process, and it makes the cal
 browser itself; while nothing answers `GNOSIS_NET_0_1` (the browser's own Gnosis Chain light client has no checkpoint, or is switched off), every call is `unavailable`, which the node reads as "no
 chain configured". Any other method, a malformed request and a batch answer a JSON-RPC error that is never `-32000`:
 the node reads that code as "this source cannot cover the request" and sends it again to its own URL, which for a
-transaction is a second broadcast. A failure of the call answers an error that names the failure's code in words.
+transaction is a second broadcast. A failure of the call answers an error that names the failure's code in words. A request over the bounds of
+[`../local-node/chain-limits.ts`](../local-node/chain-limits.ts) (the text, the data, the addresses and the topics) answers `invalid` before a call is made of it.
 
 **A call waits on the node's one thread.** The component runs on one thread and the import suspends it through
 JSPI, so while a call is pending the node serves nothing: its API, its network and its timers wait. Measured with
@@ -162,7 +163,9 @@ and 22) with the room a batch of that depth really gives (a batch fills unevenly
 95 of 100 batches have not yet overflowed one: depth 17 holds about 4.3 MiB, 18 about 41, 20 about 996, 22 about 8.5 GiB), the
 durations, the words for a balance, a price, the time left and the batch's state, and the readers of the node's quote and of
 `/stamps`. [`../../main/verifier/swarm-storage.ts`](../../main/verifier/swarm-storage.ts) asks the node for a price
-(`/v0/storage/quote`), believes it only when it names the keystore's address, and buys only after the browser's own question
+(`/v0/storage/quote`), believes it only when it names the keystore's address, the depth of the size and the days that were asked, and a price equal to
+its amount per chunk shifted by its depth (the figure the gate's ceiling is computed from, so the price shown is the most the node can be let spend),
+and buys only after the browser's own question
 (naming the size, the time, the cost and the wallet, and saying it cannot be refunded) is answered yes: it opens the gate's window for exactly that purchase,
 posts `/v0/storage/buy`, and closes the window in every ending. The wallet is funded by the person's ordinary send to its
 address; the node's own swap of xDAI for xBZZ is not allowed through the gate, so Buy is offered only when the wallet already holds
@@ -222,9 +225,9 @@ after the start.
 
 **What a report says of the node.** `orivon://report` carries `swarmNode` ([`../../main/diagnostics/swarm-node-hook.ts`](../../main/diagnostics/swarm-node-hook.ts)):
 whether a chain is configured (read from the YAML text the node is given), where the key stands (`kept`, `session` or `unused`),
-whether a plain key of an earlier version is still kept (`plainLeft`) and the node's calls for the chain in this run, counted by function and by how each ended, the broadcasts the gate passed and
+whether a plain key of an earlier version is still kept (`plainLeft`) and the node's calls for the chain in this run, counted by function and by how each ended (`ok`, a failure's code, or `oversized` for a call main dropped for its size), the broadcasts the gate passed and
 those it refused, counted by reason, the purchases of storage counted by how each ended (`bought`, `declined`, `not-funded`,
-`not-ready`, `busy`, `node-refused`, `failed`) and the newest batch's state in fixed words. Never an address, a key, a password,
+`not-ready`, `busy`, `node-refused`, `failed`, `quote-refused`) and the newest batch's state in fixed words. Never an address, a key, a password,
 an amount, a batch or an argument of a call.
 
 **Test seams.** `ORIVON_SWARM_NODE_LIVE=1` runs the real node
