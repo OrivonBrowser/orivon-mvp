@@ -253,6 +253,21 @@ describe('listening on the router\'s port, or punching a hole', () => {
     expect(port.via()).toBe('none')
   })
 
+  it('stops punching when the node comes to follow a tunnel after the router said it maps none: the next start listens as a tunnel\'s node must, and says it uses no port', () => {
+    const w = world()
+    w.settings.held = true
+    w.node.state = 'ready'
+    const port = createPublishPort(w.deps)
+    port.options()
+    w.router.answer({ state: 'none' })
+    expect(port.options()).toEqual(PUNCHING)
+    expect(port.via()).toBe('punch')
+    w.settings.tunnel = true
+    expect(port.punchable()).toBe(false)
+    expect(port.options()).toEqual(LISTENING)
+    expect(port.via()).toBe('none')
+  })
+
   it('gives no way to punch while Open a port is off or announcing is off, whatever the router once said', () => {
     const w = world()
     w.settings.held = true
