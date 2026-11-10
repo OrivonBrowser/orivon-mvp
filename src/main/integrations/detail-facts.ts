@@ -8,6 +8,7 @@ import { BUILTIN_ROW_PROVIDERS } from '../standards/builtin-providers/builtin-co
 import { NETWORK_NODE_PROVIDERS } from '../network-nodes/builtins.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import type { DetailFacts, LevelFact, SiteCodeGrant } from './entry-detail.js'
+import { useGroupSettings } from './use-groups.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 
@@ -74,6 +75,7 @@ export function detailFactsOf (sources: DetailFactsSources): DetailFacts {
     },
     restarts: sources.restarts,
     ...(sources.brokerNow === undefined ? {} : { budgets: budgetSettings(sources.brokerNow, (code) => standards.view.describe(code)?.title) }),
+    ...(sources.brokerNow === undefined ? {} : { useGroups: useGroupSettings({ view: standards.view }, sources.brokerNow) }),
     ...(sources.clears === undefined ? {} : { clears: sources.clears }),
     isCoreAnswered: (code, group) => standards.view.isCoreAnswered(code, group),
     ...(sources.skipped === undefined ? {} : { skipped: sources.skipped }),
