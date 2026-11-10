@@ -71,6 +71,8 @@ export interface ClearDeps {
   readonly forgetAccountSpecificGrants?: () => void
   /** The Website level each site last earned, which stays while a site cannot be looked at again: forgotten with site data, the cache and all history. */
   readonly forgetEarnedLevels?: () => void
+  /** The sites opened in tunnels whose sign-ins the browser keeps the same as normal browsing's (Settings, Tunnels), and the copies of their cookies in the tunnel profiles: forgotten with any history, since the list carries no times. */
+  readonly forgetMirroredSites?: () => Promise<void>
   readonly now: () => number
 }
 
@@ -146,6 +148,7 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
   if (request.siteSettings || request.history === 'all') await attempt('loadChoices', () => { deps.forgetLoadChoices?.() })
   if (request.siteSettings || request.history === 'all') await attempt('onTheFly', async () => { await deps.forgetOnTheFly?.() })
   if (request.siteSettings || request.history === 'all') await attempt('keptVersions', () => { deps.forgetKeptVersions?.() })
+  if (request.history !== 'none') await attempt('tunnelSignIns', async () => { await deps.forgetMirroredSites?.() })
   if (request.zoomLevels) await attempt('zoomLevels', () => { deps.zoom.clear() })
   if (request.siteSettings) {
     const grantsForgotten = await attempt('codeGrants', async () => { await deps.forgetCodeGrants?.() })

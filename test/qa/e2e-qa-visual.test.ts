@@ -113,8 +113,8 @@ it('prepareWindow sets the size the window keeps even when called the moment the
 }, QA_TEST_TIMEOUT_MS)
 
 /** The Settings page draws all its rows again whenever one of its parts reports (the tunnel, the profiles, the sites), and a redraw drops the scroll and detaches the row. So the row is scrolled to once the page has been quiet for half a second, from the page itself, which holds no element across a redraw. */
-async function scrollToTunnelRow (settings: Page, groupLabel?: string): Promise<void> {
-  await settings.evaluate(async (label) => {
+async function scrollToTunnelRow (settings: Page, groupLabel?: string, rowId = 'row-route-kind'): Promise<void> {
+  await settings.evaluate(async ({ label, id }) => {
     await new Promise<void>((resolve) => {
       let timer = setTimeout(done, 500)
       const watching = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(done, 500) })
@@ -127,8 +127,8 @@ async function scrollToTunnelRow (settings: Page, groupLabel?: string): Promise<
       heading.scrollIntoView({ block: 'start' })
       return
     }
-    ;(document.getElementById('row-route-kind') as (HTMLElement & { scrollIntoViewIfNeeded?: () => void }) | null)?.scrollIntoViewIfNeeded?.()
-  }, groupLabel)
+    ;(document.getElementById(id) as (HTMLElement & { scrollIntoViewIfNeeded?: () => void }) | null)?.scrollIntoViewIfNeeded?.()
+  }, { label: groupLabel, id: rowId })
 }
 
 for (const scheme of SCHEMES) {
@@ -339,6 +339,12 @@ for (const scheme of SCHEMES) {
         await state(check, app, `settings-tunnel-address-${scheme}`, {
           expected: 'orivon://settings/tunnels is open at its top. The "Default tunnel" row shows "Your own SOCKS5 address" in its drop-down, with a "Changed" chip after its name and a "Reset" link at the right of the drop-down; under it stand the "Send all of Orivon\'s traffic through the default tunnel" row with its switch off and the start of the "Use tunnel to run network nodes" row. The rows of the Nym and Your proxy groups, which a site or app can use whichever tunnel is the default, lie below the window\'s foot and are checked in the page, not in this picture.',
           action: 'Chose "Your own SOCKS5 address" in the default tunnel row.'
+        })
+        await scrollToTunnelRow(settings, undefined, 'row-route-separate-sign-ins')
+        check('the sign-ins row is on by default, so tunneled sites stay separate', await settings.locator('#row-route-separate-sign-ins input[type=checkbox]').isChecked())
+        await state(check, app, `settings-tunnel-sign-ins-${scheme}`, {
+          expected: 'In the "Sites and apps" group of orivon://settings/tunnels, a row "Keep tunneled sites separate" with a switch that is on, and under the label help text that says sites in a tunnel get their own sign-ins, that turning it off keeps the same accounts in tunneled tabs, and that turning it back on clears the cookies it kept the same from the tunnel profiles. The row sits above the "Sites and apps with their own tunnel setting" row; nothing is cut off or overlapping.',
+          action: 'Scrolled Settings > Tunnels to the Keep tunneled sites separate row.'
         })
       })
     } finally {
