@@ -66,7 +66,8 @@ like a site's.
   new, so a group the person allowed before stays as they left it. Every other type of integration starts every optional
   row on. A group is turned on or off later in the entry of the agent on the Integrations page, as in the entry of any
   integration, with a switch for each group of each code it uses that is not required. The question of an agent says
-  so in fixed words, and the model is told, in fixed words, that a group that is off is turned on there.
+  so in fixed words, one constant that the built-in agent's first question, the question that adds an agent a site offers
+  and the one that updates it all say, and the model is told, in fixed words, that a group that is off is turned on there.
 
 ## Context
 

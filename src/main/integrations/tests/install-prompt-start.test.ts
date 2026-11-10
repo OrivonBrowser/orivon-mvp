@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { SECTIONS } from '../../../standards/floors.js'
 import type { Section } from '../../../standards/floors.js'
 import type { QuestionResult } from '../../shell/question/question-spec.js'
-import { ADD_TO_BROWSER, describeInstall, readInstallAnswer } from '../install-prompt.js'
+import { ADD_TO_BROWSER, READS_START_ON_WORDS, describeInstall, readInstallAnswer } from '../install-prompt.js'
 import type { PromptItem } from '../install-prompt.js'
 import { onlyReads } from '../planned-uses.js'
 import type { PlannedGroup, PlannedUse, UseReach } from '../planned-uses.js'
@@ -108,5 +108,34 @@ describe('which rows of an item that starts with only its reads on start on', ()
 
   it('grants the required group alone when every optional switch was turned off', () => {
     expect(groupsOf(pressed(item, (shown) => shown.slice(0, 0)))).toEqual({ MODEL_0_1: ['respond'] })
+  })
+})
+
+describe('the line that says which rows start off, and where to turn one on', () => {
+  const READING = use('READING_0_1', true, [group('read', 'sends', 'read')])
+  const said = (...items: PromptItem[]): boolean => describeInstall({ origin: 'https://agent.example', score: { level: undefined, badge: undefined }, items }).question.message.includes(READS_START_ON_WORDS)
+
+  it('says that a row which changes something starts off, and that it is turned on in the agent\'s entry under Integrations in Settings', () => {
+    expect(READS_START_ON_WORDS).toContain('starts off until you turn it on')
+    expect(READS_START_ON_WORDS).toContain('Integrations in Settings')
+    expect(question(agent({ readsStartOn: true })).question.message.endsWith(READS_START_ON_WORDS)).toBe(true)
+  })
+
+  it('is in the question of an AI agent a row of which starts off', () => {
+    expect(said(agent({ readsStartOn: true }))).toBe(true)
+  })
+
+  it('is not in the question of an AI agent whose rows all start on, as no row starts off', () => {
+    expect(said(agent({ readsStartOn: true, uses: [MODEL, READING] }))).toBe(false)
+  })
+
+  it('is not in the question of any other type, whose rows start on', () => {
+    expect(said(agent())).toBe(false)
+  })
+
+  it('is not in a question that has an integration of another type among its agents, whose rows start on', () => {
+    const other = agent({ id: 'builtin:other', name: 'Other', type: 'search', uses: [FILES] })
+    expect(said(agent({ readsStartOn: true }), other)).toBe(false)
+    expect(said(agent({ readsStartOn: true }), agent({ id: 'builtin:second', name: 'Second', readsStartOn: true }))).toBe(true)
   })
 })

@@ -7,11 +7,12 @@
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
+import { READS_START_ON_WORDS } from '../../src/main/integrations/install-prompt.js'
 import { agentSiteFiles } from '../apps/integrations/agent-fixture/site.mjs'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
-import { answerQuestion, noNativeDialogs, stubNativeDialogs, switchRow, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, switchRow, waitQuestion } from '../support/question-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
@@ -37,6 +38,7 @@ async function addAgent (app: ElectronApplication, origin: string, replace: stri
   const question = await waitQuestion(app)
   await question.waitForSelector('.q:not(.arming)')
   const rows = await rowsOf(question)
+  expect((await readQuestion(question)).message, 'the question says which rows start off and where to turn one on later').toContain(READS_START_ON_WORDS)
   const store = rows.find((row) => row.text.includes(KEEPS_STORE))
   if (switchStoreOn && store !== undefined) await switchRow(question, store.id)
   await answerQuestion(app, 'Add to browser')

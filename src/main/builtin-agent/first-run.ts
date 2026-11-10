@@ -8,7 +8,7 @@ import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import { BROWSER_SCOPE } from '../../integrations/registry-model.js'
 import { declarationHashOf } from '../../loader/manifest/integrations.js'
 import { answerOf, offered, titlesOf } from '../integrations/code-grant-plan.js'
-import { describeInstall, readInstallAnswer } from '../integrations/install-prompt.js'
+import { READS_START_ON_WORDS, describeInstall, readInstallAnswer } from '../integrations/install-prompt.js'
 import type { ItemAnswer, PromptItem } from '../integrations/install-prompt.js'
 import { grantsOf } from '../integrations/install-plan.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
@@ -38,7 +38,7 @@ export function firstRunQuestion (standards: StandardsRead): { readonly question
   const question: QuestionSpec = {
     ...rest,
     title: `Let ${AGENT_NAME} use what you allow?`,
-    message: `${AGENT_NAME} comes with Orivon. It works like an agent from any site: it has no network of its own and reaches the world only through the standards you allow below. A row that only reads starts on; each that writes, changes a name or publishes starts off until you turn it on. Until you allow something, it can use nothing.`,
+    message: `${AGENT_NAME} comes with Orivon. It works like an agent from any site: it has no network of its own and reaches the world only through the standards you allow below. ${READS_START_ON_WORDS} Until you allow something, it can use nothing.`,
     buttons: ['Not now', 'Allow']
   }
   const none = (): ItemAnswer => ({ id: item.id, grants: item.grants.map((grant) => ({ id: grant.id, risk: grant.risk, optional: grant.optional, on: !grant.optional })), uses: [] })
