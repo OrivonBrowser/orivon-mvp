@@ -51,6 +51,19 @@ describe('changing where a name points, when the account manages it', () => {
     for (const read of r.reads) expect(read.options).toMatchObject({ caller: NAMES_PRINCIPAL, onBehalfOf: SITE })
   })
 
+  it('asks every read of one judgement at the block the first was answered at, and the read after the change at the newest block again', async () => {
+    const r = rig({ contenthashAfter: NEW_HASH })
+    await set(r)
+    const firstReceipt = r.reads.findIndex((one) => one.fn === 'getTransactionReceipt')
+    const calls = (reads: Rig['reads']): unknown[] => reads.filter((one) => one.fn === 'call').map((one) => one.block)
+    const judging = calls(r.reads.slice(0, firstReceipt))
+    expect(judging.length).toBeGreaterThan(2)
+    expect(judging).toEqual(['latest', ...judging.slice(1).map(() => `0x${r.chain.block.toString(16)}`)])
+    const after = calls(r.reads.slice(firstReceipt))
+    expect(after.length).toBeGreaterThan(2)
+    expect(after).toEqual(['latest', ...after.slice(1).map(() => `0x${r.chain.blockAfter.toString(16)}`)])
+  })
+
   it('holds what the wallet shows only while it signs: the name, the resolver, the value the name held and the addresses published for the site', async () => {
     const r = rig({ contenthashAfter: NEW_HASH })
     r.state.published = [NEW_ADDRESS, 'https://not-an-address.example', `ipns://${KEY.toUpperCase()}`]

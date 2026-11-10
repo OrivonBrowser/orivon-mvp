@@ -73,7 +73,8 @@ export interface Rig {
   readonly held: NameChangeContext[]
   readonly book: ReturnType<typeof createNameChangeBook>
   readonly forgotten: string[]
-  readonly reads: Array<{ readonly fn: string, readonly options: ProvenReadOptions }>
+  /** Every read of the light client, with the block a `call` asked for. */
+  readonly reads: Array<{ readonly fn: string, readonly options: ProvenReadOptions, readonly block?: unknown }>
   readonly clock: { now: number }
   /** What each router call answers or throws; the default for a signature is the signed change. */
   readonly router: {
@@ -120,7 +121,7 @@ export function rig (over: Partial<Chain> = {}, parts: { deadlineMs?: number, wo
     }
   }
   const provenRead: NameRecordsDeps['provenRead'] = async (fn, args, options): Promise<ProvenRead> => {
-    reads.push({ fn, options })
+    reads.push({ fn, options, ...(fn === 'call' ? { block: args[1] } : {}) })
     if (chain.readsFail) throw fail('unavailable', 'no provider can answer this call now')
     if (fn === 'getTransactionReceipt') {
       if (chain.receiptFails) throw fail('unavailable', 'no provider can answer this call now')
