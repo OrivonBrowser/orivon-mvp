@@ -107,7 +107,7 @@ function walk (world: World, labels: readonly string[]): { resolver: Address, of
   for (const [index, label] of rootFirst.entries()) {
     const here: V2Registry | undefined = registry === undefined ? undefined : world.registries?.[registry]
     if (here === undefined) break
-    const live = here.expired?.includes(label) !== true
+    const live: boolean = here.expired?.includes(label) !== true
     const resolver = live ? here.resolvers?.[label] : undefined
     if (resolver !== undefined && !same(resolver, ZERO)) {
       found = { resolver, offset: labels.slice(0, labels.length - 1 - index).reduce((sum, one) => sum + one.length + 1, 0) }
@@ -139,9 +139,9 @@ function exactOwnerV2 (world: World, labels: readonly string[]): Address {
   let registry: Address | undefined = ROOT_REGISTRY
   let owner: Address = ZERO
   for (const [index, label] of [...labels].reverse().entries()) {
-    const here = registry === undefined ? undefined : world.registries?.[registry]
+    const here: V2Registry | undefined = registry === undefined ? undefined : world.registries?.[registry]
     if (here === undefined) return ZERO
-    const live = here.expired?.includes(label) !== true
+    const live: boolean = here.expired?.includes(label) !== true
     owner = live ? here.owners?.[label] ?? ZERO : ZERO
     if (index === labels.length - 1) return owner
     registry = live ? here.subregistries?.[label] : undefined
@@ -208,7 +208,7 @@ function resolverCall (world: World, spec: ResolverSpec, input: Hex, from: Addre
     return data(encodeFunctionResult({ abi, functionName: 'contenthash', result: found === undefined ? '0x' : spec.hashes![found]! }))
   }
   if (selector !== SET_NODE) return REVERT
-  const [node] = decodeFunctionData({ abi: setNodeAbi, data: input }).args as [Hex]
+  const node = decodeFunctionData({ abi: setNodeAbi, data: input }).args[0]
   const candidates = [...Object.keys(world.v1 ?? {}), ...(spec.kind === 'public-v2' ? spec.wrapped ?? [] : [])]
   const named = candidates.find((one) => namehash(one) === node)
   if (named === undefined || from === undefined) return REVERT
