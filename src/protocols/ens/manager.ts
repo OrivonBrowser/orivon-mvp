@@ -5,15 +5,17 @@
 // takes (`contenthash-forms.ts`), and is the call to send. The chain is reached through `ChainRead`, which this file does not build: it owns
 // no node and no connection.
 
-import { decodeFunctionResult, encodeFunctionData, parseAbi } from 'viem'
+import { BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError } from 'viem'
 import type { Address, Hex } from 'viem'
 import { namehash } from 'viem/ens'
-import { ENS_REGISTRY, NAME_WRAPPER } from './owner.js'
+import { ownerAt } from './owner.js'
+import type { OwnerAt } from './owner.js'
 import { CANNOT_FIND_RESOLVER, CANNOT_JUDGE_RESOLVER, CANNOT_READ_OWNER, CANNOT_READ_RESOLVER, V2_RESOLVER_REFUSES_OWNER } from './manager-words.js'
 import { ensNameFromHost } from './name.js'
 import { contenthashCall, contenthashIn, recordsOf, setContenthashCall, setterOf } from './contenthash-forms.js'
 import type { Setter } from './contenthash-forms.js'
 import { pickResolver } from './resolver-pick.js'
+import { chainClient, ChainLookup } from './chain-read.js'
 import type { ChainCall, ChainRead, ChainReply } from './chain-read.js'
 
 export type { ChainAnswer, ChainCall, ChainRead, ChainReply } from './chain-read.js'
@@ -21,9 +23,6 @@ export type { Setter } from './contenthash-forms.js'
 export { setContenthashCall }
 
 const ZERO = '0x0000000000000000000000000000000000000000'
-
-const registryAbi = parseAbi(['function owner(bytes32 node) view returns (address)'])
-const wrapperAbi = parseAbi(['function ownerOf(uint256 id) view returns (address)'])
 
 /** What the resolver's own call and its reasons say of a name, for the transaction and the sheet that follow. */
 export interface Managed {
@@ -68,37 +67,36 @@ function provenAt (replies: readonly ChainReply[]): { readonly proven: boolean, 
   return { proven: replies.every((reply) => reply.proven), ...(blocks.length === 0 ? {} : { block: Math.min(...blocks) }) }
 }
 
-interface Held {
-  readonly owner: Address
-  readonly wrapped: boolean
-  readonly registry: 'v1' | 'v2'
-  readonly entry: string
+/** Whether the owner could not be read because of what a contract answered (a revert, nothing, or an offchain lookup), not because the node could not answer. */
+function ownerUnanswered (error: unknown): boolean {
+  return error instanceof BaseError && error.walk((one) => one instanceof ContractFunctionRevertedError || one instanceof ContractFunctionZeroDataError || one instanceof ChainLookup) !== null
 }
 
-function addressOf (reply: ChainReply, abi: typeof registryAbi | typeof wrapperAbi, functionName: string): Address | null {
-  if (reply.kind !== 'data') return null
+/**
+ * Who controls the name, as `owner.ts` reads it through the same reads as the rest of the judgement: undefined when nobody does, null when
+ * what the contracts answered does not say. A read the node could not make is not an answer, and throws.
+ */
+async function ownerOf (read: ChainRead, name: string, replies: ChainReply[]): Promise<(OwnerAt & { readonly owner: Address }) | undefined | null> {
+  const unread: { failed: boolean, error?: unknown } = { failed: false }
+  const { client, replies: made } = chainClient(async (call) => {
+    try {
+      return await read(call)
+    } catch (error) {
+      unread.failed = true
+      unread.error = error
+      throw error
+    }
+  })
   try {
-    return (decodeFunctionResult({ abi, functionName, data: reply.data } as never) as string).toLowerCase() as Address
-  } catch {
-    return null
+    const at = await ownerAt(client, name)
+    return at === undefined ? undefined : { ...at, owner: at.owner as Address }
+  } catch (error) {
+    if (unread.failed) throw unread.error
+    if (ownerUnanswered(error)) return null
+    throw error
+  } finally {
+    replies.push(...made)
   }
-}
-
-/** Who controls the name, and the replies that said so: undefined when nobody does, null when it could not be read. */
-async function heldBy (read: ChainRead, name: string, replies: ChainReply[]): Promise<Held | undefined | null> {
-  const node = namehash(name)
-  const asked = async (call: ChainCall): Promise<ChainReply> => {
-    const reply = await read(call)
-    replies.push(reply)
-    return reply
-  }
-  const registry = await asked({ to: ENS_REGISTRY, data: encodeFunctionData({ abi: registryAbi, functionName: 'owner', args: [node] }) })
-  const held = addressOf(registry, registryAbi, 'owner')
-  if (held === null) return null
-  const wrapped = held === NAME_WRAPPER
-  const owner = wrapped ? addressOf(await asked({ to: NAME_WRAPPER, data: encodeFunctionData({ abi: wrapperAbi, functionName: 'ownerOf', args: [BigInt(node)] }) }), wrapperAbi, 'ownerOf') : held
-  if (owner === null) return null
-  return owner === ZERO ? undefined : { owner, wrapped, registry: 'v1', entry: name }
 }
 
 /**
@@ -115,7 +113,7 @@ export async function readManagement (read: ChainRead, name: string, account: Ad
     replies.push(reply)
     return reply
   }
-  const held = await heldBy(read, name, replies)
+  const held = await ownerOf(read, name, replies)
   if (held === null) return { kind: 'unjudged', words: CANNOT_READ_OWNER }
   if (held === undefined) return { kind: 'not-manager', owner: ZERO }
   const owns = sameAddress(held.owner, account)

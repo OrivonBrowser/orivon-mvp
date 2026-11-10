@@ -10,16 +10,16 @@ import type { Address, Hex } from 'viem'
 import { namehash } from 'viem/ens'
 import type { ChainCall, ChainRead, ChainReply } from '../manager.js'
 import type { Eip1193Provider } from '../eth-net-selection.js'
-import { ENS_REGISTRY, NAME_WRAPPER } from '../owner.js'
+import { ENS_REGISTRY, ENSV1_GRAVEYARD, ENSV2_ROOT_REGISTRY, NAME_WRAPPER } from '../owner.js'
 import { UNIVERSAL_RESOLVER } from '../resolver.js'
 
 export const ZERO = `0x${'00'.repeat(20)}` as Address
 export const ME = `0x${'a1'.repeat(20)}` as Address
 export const OTHER = `0x${'b2'.repeat(20)}` as Address
 export const THIRD = `0x${'d4'.repeat(20)}` as Address
-/** ENSv2's root registry and the owner ENSv1 keeps for a name that moved to ENSv2, as on mainnet. */
-export const ROOT_REGISTRY = '0x2553c09be6447beffdb86fa622ad41fb8f77a91e' as Address
-export const GRAVEYARD = '0xda021a2c1c2f99574d861ef8c6fa745851beb7f6' as Address
+/** ENSv2's root registry and the owner ENSv1 keeps for a name that moved to ENSv2, as the owner module pins them. */
+export const ROOT_REGISTRY: Address = ENSV2_ROOT_REGISTRY
+export const GRAVEYARD: Address = ENSV1_GRAVEYARD
 export const ETH_REGISTRY = `0x${'e1'.repeat(20)}` as Address
 export const PERMISSIONED = `0x${'c3'.repeat(20)}` as Address
 export const LEGACY = `0x${'c4'.repeat(20)}` as Address
@@ -78,7 +78,8 @@ const abi = parseAbi([
   'function text(bytes32 node, string key) view returns (string)',
   'function multicall(bytes[] data) view returns (bytes[] results)',
   'function resolve(bytes name, bytes data) view returns (bytes)',
-  'function getRecordId(bytes32 node) view returns (uint256)'
+  'function getRecordId(bytes32 node) view returns (uint256)',
+  'function REGISTRY_V1() view returns (address)'
 ])
 const compositeAbi = parseAbi(['function getResolver(bytes name) view returns (address, bool)'])
 const setNodeAbi = parseAbi(['function setContenthash(bytes32 node, bytes hash)'])
@@ -179,6 +180,7 @@ function resolverCall (world: World, spec: ResolverSpec, input: Hex, from: Addre
     return data(encodeFunctionResult({ abi, functionName: 'supportsInterface', result: yes }))
   }
   if (spec.kind === 'mirror') {
+    if (selector === toFunctionSelector('REGISTRY_V1()')) return data(encodeFunctionResult({ abi, functionName: 'REGISTRY_V1', result: ENS_REGISTRY }))
     if (selector !== GET_COMPOSITE) return REVERT
     const [dns] = decodeFunctionData({ abi: compositeAbi, data: input }).args
     return data(encodeAbiParameters([{ type: 'address' }, { type: 'bool' }], [v1Resolver(world, labelsOfDns(dns as Hex)), false]))
