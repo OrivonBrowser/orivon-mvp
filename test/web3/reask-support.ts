@@ -125,7 +125,7 @@ export const WINDOWS_PATH_CHARS = 259
 
 /**
  * The longest path Chromium makes under `userData` for the cache a service worker of the app at `origin` fills (an app runs in a
- * session of its own, so the path carries the partition's 64-hex name). Past the limit the cache cannot be made, the worker's install
+ * session of its own, so the path carries the partition's name of 32 hex digits). Past the limit the cache cannot be made, the worker's install
  * fails without a word, and the site's pages are no longer answered by it.
  */
 export function workerCachePathChars (userData: string, origin: string): number {
