@@ -10499,3 +10499,31 @@ PT-S11-36-2  A real model asked to write, name or publish with the rows left off
   Evidence:  The conversation, the cards and sheets shown, and the node's list of published folders, on one system
   Status:    open
 ````
+
+### S11-49 Every AI agent's install question starts with only the rows that read switched on
+
+````
+PT-S11-49-1  A person adding an AI agent from a site understands why some of its optional rows start off, and can turn one on, on every system
+  Added:     2026-11-10, S11-49, branch wip/int-S11-49
+  Check:     That in the question that adds an AI agent a site offers, a person can tell which optional rows are on and which are off without reading each switch, can see that the ones that start off are the ones that keep files, publish, change a name or spend, can turn one on, and hears the state of each row from a screen reader. The question carries no line of its own saying that such rows start off, unlike the one the built-in agent asks
+  Why here:  The screenshots are compared in one window, one font and one scheme. Only a person on a real system shows whether the rows that start off look deliberate or look like a mistake, in the system's own scheme and contrast settings, and what a screen reader says for a row that is off when the question opens
+  Setup:     A test build on Windows and on macOS with a fresh profile; a site that offers an AI agent using one code with a group that reads and a group that keeps files; light, dark and the system's high-contrast setting; the system's screen reader
+  Steps:     1. Add the agent from the site and read the question without pressing anything. 2. Move through the rows with the screen reader. 3. Turn on the row that keeps files and press Add to browser. 4. Open the agent's entry on Integrations and read the groups it holds
+  Expected:  Step 1: the group that reads is on and the group that keeps files is off, and the two states differ by more than colour. Step 2: each row is announced with its state. Step 4: the entry holds the group that reads and the group that keeps files
+  Failure:   A switch that reads as on when it is off, or the reverse, in one scheme; a row announced with no state; a person who takes the off row for an error and cannot tell how to turn it on; a group on the entry that was left off
+  Evidence:  The question in light, dark and high contrast, the screen reader's words for the two rows, and the entry's groups, on each system
+  Status:    open
+````
+
+````
+PT-S11-49-2  An update that adds a use to an AI agent asks about the new rows only, starts the ones that read on, and leaves what the person allowed or refused as it was, across a restart
+  Added:     2026-11-10, S11-49, branch wip/int-S11-49
+  Check:     That after an agent was added with its group that keeps files left off and the browser was restarted, a new version of its site that adds a code with a group that reads and a group that keeps files draws an update question about the new rows only, with the read on and the keeping off, that Update changes no earlier answer, and that the group left off earlier is still off afterwards
+  Why here:  The unit tests run the update over an in-memory record. Only a real profile shows whether the record read back after a restart is the one that is merged with the new answer
+  Setup:     A test build on one system with a fresh profile; a site that offers an AI agent and a second version of it that adds a use; the name served by the test node
+  Steps:     1. Add the agent with the group that keeps files off. 2. Restart the browser. 3. Serve the second version and wait for the update question. 4. Read its rows, then press Update with nothing changed. 5. Open the agent's entry on Integrations
+  Expected:  Step 3: the question lists only the new use, and not the one the agent had. Step 4: the read of the new use is on and the group of the new use that keeps files is off. Step 5: the entry holds the groups it held before, with the group that keeps files still off, and the read of the new use
+  Failure:   The earlier use listed again with its switches back to their start; the group left off earlier on after Update; a new group that keeps files on at the start
+  Evidence:  The update question and the entry's groups before and after, on one system
+  Status:    open
+````
