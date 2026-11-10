@@ -100,6 +100,7 @@ import { siteKeepsData } from './site-storage/storage-kept-runner.js'
 import type { Runtime } from './launch/start-launch.js'
 import { decideDefaultProfile } from './default-profile/profile-start.js'
 import { diagnostics as runningDiagnostics, recordFatal as recordFatalCrash, setPageClassifier, startDiagnostics } from './diagnostics/diagnostics-runner.js'
+import { setWebsiteLookup } from './diagnostics/prompt-api-hook.js'
 import { attachX11Vulkan, startX11Vulkan, x11VulkanStartAborted, x11VulkanWindowPainted, x11VulkanWindowShown } from './graphics/x11-vulkan-runner.js'
 
 // Do not add `ozone-platform: x11` here without solving its GPU crash on
@@ -413,6 +414,9 @@ export function boot (runtime: Runtime): void {
     startInternalPages(shell, ctx)
     attachX11Vulkan(shell.settings, () => { shell.internalPages.publish('graphics.changed', undefined, ['settings']) })
     setPageClassifier((contents) => ({ internalPage: shell.internalPages.pageOf(contents), isTab: shell.windows.findTab(contents) !== null }))
+    // The report counts a LanguageModel word under websites when its page is no registered Web3site: the broker exists now.
+    const registeredAt = ctx.broker?.app
+    if (registeredAt !== undefined) setWebsiteLookup((origin) => !registeredAt.isRegisteredSync(origin))
     // Another profile's own process can rename, add, remove or start one --
     // profiles-watcher.ts's own header on why this is the one store the
     // filesystem itself has to announce.
