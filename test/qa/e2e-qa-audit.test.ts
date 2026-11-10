@@ -47,6 +47,21 @@ const CLEAN = `<!doctype html><meta charset="utf-8"><title>clean</title>
 <svg width="20" height="20"><circle cx="10" cy="10" r="8"/></svg>
 <div id="dlg" role="dialog" aria-label="Centred">Dialog</div>`
 
+// A list that scrolls inside a box with a footer right under it, the shape of the payment sheet's routes above its buttons. `.edge`
+// is cut by the box and its centre is the box's last row: the footer starts there, and the control is not under it. The second box
+// has the same list with a veil laid over the control's visible part: a real cover, which must still be found.
+const EDGE = `<!doctype html><meta charset="utf-8"><title>edge</title>
+<style>
+  body { margin: 0; font: 16px sans-serif }
+  .box { position: relative; height: 100px; overflow-y: auto }
+  .foot { height: 30px; background: #ccc }
+  .tall { height: 300px }
+  .edge { display: block; margin-top: 80px; height: 40px }
+  .veil { position: absolute; left: 0; top: 80px; width: 100%; height: 20px; background: red }
+</style>
+<div class="box"><button class="edge">Cut by the box</button><div class="tall"></div></div><div class="foot">Footer</div>
+<div class="box"><button class="edge">Veiled in the box</button><div class="veil"></div><div class="tall"></div></div><div class="foot">Footer</div>`
+
 const OK_PNG = PNG.sync.write(new PNG({ width: 2, height: 2 }))
 const EXPECTED_RULES = ['outside-viewport', 'clipped-text', 'overlapped-control', 'invisible-control', 'unexpected-scroll', 'broken-image', 'modal-placement', 'disabled-mismatch']
 
@@ -55,6 +70,7 @@ beforeAll(async () => {
   server = await startServer((req, res) => {
     if (req.url === '/broken') html(res, BROKEN)
     else if (req.url === '/clean') html(res, CLEAN)
+    else if (req.url === '/edge') html(res, EDGE)
     else if (req.url === '/ok.png') { res.setHeader('content-type', 'image/png'); res.end(OK_PNG) }
     else html(res, 'not found', 404)
   })
@@ -80,6 +96,11 @@ it('fires every audit rule on a page broken on purpose, and none on a clean page
 
       const allowed = applyAllowlist(found.findings, [{ rule: 'modal-placement', reason: 'this dialog is off centre on purpose' }])
       check('an allowlisted rule moves to allowed, with its reason', allowed.findings.every((f) => f.rule !== 'modal-placement') && allowed.allowed.some((f) => f.rule === 'modal-placement' && f.reason !== ''))
+
+      const edge = await auditLayout(await visit(app, chrome, `${server.origin}/edge`))
+      const covered = edge.findings.filter((f) => f.rule === 'overlapped-control')
+      check('a control cut by its scroll box is not reported as covered by what starts where the box ends', !covered.some((f) => f.selector.includes('Cut by the box')), JSON.stringify(covered))
+      check('a control cut by its scroll box is still reported when something covers the part in view', covered.some((f) => f.selector.includes('Veiled in the box') && f.detail.includes('div.veil')), JSON.stringify(covered))
 
       const clean = await visit(app, chrome, `${server.origin}/clean`)
       await clean.waitForFunction(() => Array.from(document.images).every((i) => i.complete))

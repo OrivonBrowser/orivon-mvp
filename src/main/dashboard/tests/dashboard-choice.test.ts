@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { IntegrationHealth } from '../../../integrations/health.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { hostPartition } from '../../integration-host/host-partition.js'
 import { chooseDashboard, dashboardOriginLeft, dashboardPartition } from '../dashboard-choice.js'
 import type { DashboardInputs } from '../dashboard-choice.js'
 import { builtinRow, DASH_ID, installedRow, SITE } from './dashboard-fixtures.js'
@@ -23,8 +24,13 @@ describe('which dashboard a new tab opens', () => {
     expect(notice).toBeUndefined()
     expect(pick).toMatchObject({ kind: 'integration', origin: SITE, declarationId: 'home', url: `${SITE}/home.html`, bundleHash: HASH })
     expect(pick.kind === 'integration' && pick.partition).toBe(dashboardPartition(SITE, 'home'))
-    expect(dashboardPartition(SITE, 'home')).toMatch(/^persist:dashboard-[0-9a-f]{64}$/)
+    expect(dashboardPartition(SITE, 'home')).toMatch(/^persist:dashboard-[0-9a-f]{32}$/)
     expect(dashboardPartition('not an origin', 'home')).toBeNull()
+  })
+
+  it('names its session no longer than a host\'s, so its folder fits the path budget a host\'s does on Windows', () => {
+    const folder = (partition: string | null): string => (partition ?? '').replace(/^persist:/, '')
+    expect(folder(dashboardPartition(SITE, 'home')).length).toBeLessThanOrEqual(folder(hostPartition(SITE, 'home')).length)
   })
 
   it('falls back to the built-in with a reason when the dashboard fails its health', () => {

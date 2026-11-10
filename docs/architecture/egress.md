@@ -89,8 +89,9 @@ tab set to the proxy or to the tunnel integration offers no private window, whic
 | `src/main/preview/preview-session.ts` | Nothing: its proxy is a port nothing listens on | A preview's session answers `https` for its own address itself, from the files the asking site keeps on this computer, refuses `http`, cancels every other request and WebSocket, and denies every permission, device and download; the proxy stops what neither sees (a preconnect, WebRTC) | Not routed, and meant to carry nothing: the files are read by the browser's own host, by the route of the site that asked |
 | `src/main/route/front.ts` | Listens on `127.0.0.1`; opens streams only through the route's provider | The loopback HTTP proxy Chromium is pointed at for a routed app or website | Routed (this is the tunnel's local end) |
 | `src/main/route/dead-end.ts` | Listens on a random `127.0.0.1` port, accepts and closes; reads and sends nothing | The place a session is pointed at to stop it (a session made while the whole browser is on the tunnel, one that could not be pointed, the requests made with no session), so a stopped request fails at once and no other listener on this computer is shown a destination name | Loopback |
+| `src/main/route/proxy-mirror/read-kde.ts` | Nothing: uses only `isIPv4` and `isIPv6` | Telling an address from a hostname in KDE's proxy exceptions | Loopback |
 | `src/main/route/route-controller.ts` | Sets the proxy of an app's or a website's sessions, and of every other session the runtime creates while the whole browser is on the tunnel: the front, or the dead end (the moment a session is made or switched on, before the front is had); also `app.setProxy` for the requests made with no session | Where a session takes the tunnel; it marks a session as changing from before each `setProxy` until the call ends (`proxy-answers.ts`) | Routed (it makes sessions take it) |
-| `src/main/route/route-subsystem.ts` | Nothing of its own: wires the sessions, `app.setProxy`, the system-proxy session that T20 asks and the system-mirror session that Orivon's direct requests and the lookups about a site set to off use; registers the guard that keeps a name the verifier serves from a proxy the system sets, on every website session | Starting the routes | Routed (it makes the rest take the tunnel) |
+| `src/main/route/route-subsystem.ts` | Nothing of its own: wires the sessions, `app.setProxy`, the system-proxy session that T20 asks, the system-mirror session that Orivon's direct requests and the lookups about a site set to off use, and the system-check session where a copy of the system's proxy settings is tried (`proxy-mirror/`; it runs `gsettings`, and sets a proxy on the sessions that follow the system only after the check); registers the guard that keeps a name the verifier serves from a proxy the system sets, on every website session | Starting the routes | Routed (it makes the rest take the tunnel) |
 | `src/main/self-update/update-check-runner.ts` | GitHub's releases API | Looking for a newer release | Tunnelled while the whole browser is on it (`ownFetch`): the check goes through the tunnel or does not happen. Not routed otherwise |
 | `src/main/sessions/web-context-host.ts` | Nothing from the session: its proxy is a port nothing listens on | A web context answers `https` itself (through `reach`), refuses `http` and WebSocket | Takes the app's route through `reach`; the session's proxy only confines it |
 | `src/main/settings/proxy-checks.ts` | Nothing: uses only `isIPv6` | Reading a SOCKS5 address | Loopback |
@@ -156,7 +157,7 @@ bypass at their front when they are on a tunnel; an app's routed session and a t
 name to the front, which is the person's own tunnel and not the system's proxy. A session that follows the system's proxy cannot
 be given a bypass list (`{ mode: 'system' }` takes none), so the proxy would be asked to carry `CONNECT name.eth:443`, would
 learn the name, and could answer a plain `http://name.eth/` with a page of its own that loads under the `.eth` address (the
-HTTPS-only upgrade leaves these names alone, and no certificate exists to refuse). Two things keep the names from it
+HTTPS-only upgrade leaves these names alone, and no certificate exists to refuse). Three things keep the names from it
 ([T90](security-model.md)):
 
 - **A proxy of the environment (Linux, no desktop proxy setting).** Before Chromium starts, `src/main/verifier/no-proxy.ts`
@@ -164,6 +165,25 @@ HTTPS-only upgrade leaves these names alone, and no certificate exists to refuse
   resolves those names direct. A program Orivon starts inherits the variable, including one opened with `openExternal` or
   `openPath`, and asks no proxy about these names either. A proxy found with a script (`auto_proxy`) is not exempted this
   way; the guard below covers it.
+- **A manual proxy in GNOME's settings (and the desktops that share them).** `src/main/route/proxy-mirror/` reads the settings
+  (`gsettings list-recursively org.gnome.system.proxy`, run without a shell, three seconds at most, its output never logged) and
+  sets every session that would follow the system to the same servers and exceptions, plus `*.suffix` for every
+  routed suffix, so Chromium resolves those names direct. The root-dot spelling (`name.eth.`) gets no rule, because the resolver rules
+  do not map it to the verifier: it stays on the proxy and the guard refuses it. A copy reaches a session only after `orivon-system-check`, a session of the
+  mirror's own set to it, answers as `orivon-system-proxy` (Chromium's own answer, never leaving `{ mode: 'system' }`) does for
+  two ordinary addresses and up to three the system's exceptions cover; a difference, read again at once, leaves every session
+  on `{ mode: 'system' }`. Settings that name a script or detection, cannot be carried exactly or cannot be read stay on it
+  too, but a copy already applied outlasts a read that failed, or a check that got no answer, while Chromium's answers for the two
+  ordinary addresses are what they were when it passed. The settings are read every thirty seconds and Chromium's answer asked every two.
+- **A manual proxy in KDE's settings.** The same copy, read from the `kioslaverc` files Chromium reads (`$HOME/.config`, the
+  `XDG_CONFIG_DIRS` below it, or `$KDEHOME/share/config`; a file read of at most a megabyte, three seconds at most, nothing run and
+  nothing logged). Its hostname exceptions are turned into the suffix matches Chromium makes of them, since `setProxy` makes none.
+  Reversed exceptions and environment-variable names stay on `{ mode: 'system' }`.
+- **A manual proxy in Windows' settings.** The same, reading the registry with `%SystemRoot%\System32\reg.exe` (three `query` calls
+  run without a shell, three seconds at most, the output never logged): the per-user Internet Settings key, its
+  `DefaultConnectionSettings` blob, and the machine policy `ProxySettingsPerUser`, which makes the settings `unsupported`.
+  `ProxyServer` and `ProxyOverride` are copied as written, `<local>` included, by the rule Chromium's reader follows
+  (`proxy-mirror/README.md`). A proxy found by detection beside a manual one is copied and left to the check. Nothing is read or run on other desktops or macOS.
 - **Any session that follows the system.** `src/main/route/verifier-name-guard.ts` is registered on the default session and
   on every website session the runtime announces (`forEachWebsiteSession`: the tunnel, proxy and direct profiles and a
   temporary routed tab), through the shared request owner, for `http`, `https`, `ws` and `wss`. A session on a tunnel, or held
@@ -197,7 +217,7 @@ time, by a counter, by load) can send the request to a proxy after the guard was
 name from `CONNECT name.eth:443`; it holds no certificate that would be accepted for it, so it cannot serve a page under the
 name. This is the whole of what the guard leaves open for these schemes, and it needs a script written that way.
 
-**What this leaves.** Behind a proxy that GNOME or KDE settings, Windows or macOS provide, a name the verifier serves does not
+**What this leaves.** Behind a proxy that macOS settings provide, or KDE settings with reversed exceptions, a name the verifier serves does not
 open while the proxy would carry it, and the sheet says why. Adding the routed suffixes (`*.eth` and the rest) to the proxy's
 exceptions opens them ([`known-limitations.md`](../known-limitations.md)).
 

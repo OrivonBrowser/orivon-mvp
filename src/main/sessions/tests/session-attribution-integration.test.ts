@@ -52,12 +52,12 @@ function attribution (): (sender: unknown, origin: string) => boolean {
 const HOST_SESSIONS: ReadonlyArray<[string, string]> = [
   ['an installed host', hostPartition(SITE, 'resolver') ?? ''],
   ['an installed host of a plain-http origin, in memory', hostPartition('http://offer.example', 'resolver') ?? ''],
-  ['an on-the-fly host', `integration-otf-${hex(`${SITE}#resolver`)}`]
+  ['an on-the-fly host', `integration-otf-${hex(`${SITE}#resolver`).slice(0, 32)}`]
 ]
 
 describe('senderAttributed and the sessions of integration hosts', () => {
   it('names the partitions it is checked against', () => {
-    expect(HOST_SESSIONS.map(([, partition]) => partition.replace(/[0-9a-f]{64}$/, '<hex>'))).toEqual(['persist:integration-<hex>', 'integration-<hex>', 'integration-otf-<hex>'])
+    expect(HOST_SESSIONS.map(([, partition]) => partition.replace(/[0-9a-f]{32}$/, '<hex>'))).toEqual(['persist:integration-<hex>', 'integration-<hex>', 'integration-otf-<hex>'])
   })
 
   for (const [what, partition] of HOST_SESSIONS) {
