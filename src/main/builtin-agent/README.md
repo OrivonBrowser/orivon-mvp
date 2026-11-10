@@ -53,7 +53,7 @@ only reads (`onlyReads` in `../integrations/planned-uses.ts`); a group that writ
 off, and so does one the browser has no verdict on. Allow records exactly the switches that are on, so the tools of a group that writes exist only
 after the person turned its row on. The verdict comes from the group's section as the core's floors for an AI agent read it, with the reach
 table's verdict as a second check. The reach table alone would leave the row that changes a name on: it lists that function as free, because
-the wallet's own sheet asks on every call. In this build a third-party agent's install question starts every optional row on. The record carries no bundle hash: the files are not the
+the wallet's own sheet asks on every call. An agent a site offers is asked the same way, in the question that adds it and in the one that updates it (`readsStartOnOf` in `../integrations/install-prompt.ts`); every other type of integration starts every optional row on. The record carries no bundle hash: the files are not the
 person's to accept, the build pinned them, and `agentStateOf` does not require one of the built-in agent for that reason.
 
 **Facts reach main through a cookie because main cannot run code in a sealed host.** The hidden page writes its counts (conversations
