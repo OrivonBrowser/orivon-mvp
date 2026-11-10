@@ -112,6 +112,25 @@ describe('the hidden page of the built-in agent with tools made from codes', () 
     await sending
   })
 
+  it('names the groups of an allowed code that are off in the instructions of a task, and one the person revoked between two tasks', async () => {
+    provided = () => ({ ok: true })
+    const first = host.handle({ type: 'send', id: null, text: 'publish my folder' })
+    await settled()
+    const before = model.requests[0]?.instructions ?? ''
+    expect(before).toContain('Keep files on this computer through IPFS (IPFS_0_2)')
+    expect(before).toContain('Publish files to Swarm (SWARM_0_2)')
+    expect(before).not.toContain('Publish files from this computer to the IPFS network')
+    expect(before).not.toContain('Read web pages as text')
+    model.finish({ stopReason: 'end', usage })
+    await first
+    provided = undefined
+    const second = host.handle({ type: 'send', id: 'id1', text: 'and again' })
+    await settled()
+    expect(model.requests[1]?.instructions ?? '').toContain('Publish files from this computer to the IPFS network (IPFS_0_2)')
+    model.finish({ stopReason: 'end', usage })
+    await second
+  })
+
   it('hands the model what a page said only as untrusted data, with the words that it is not from the person', async () => {
     const sending = host.handle({ type: 'send', id: null, text: 'read a page' })
     await settled()
