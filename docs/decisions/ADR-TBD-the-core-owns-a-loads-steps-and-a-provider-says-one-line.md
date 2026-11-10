@@ -63,6 +63,15 @@ for the step the core opened for it and says one line through it.
   origin, a known route, and the steps within every limit above with the stages in order. A message that fails is dropped and the
   log says so once, without what a step said. What main keeps is a copy rebuilt from the checked fields, never the object the
   host's message was cloned into.
+- **The page's own files** (`LoadSteps.files`, `LoadProgress.file`). Most of a load's time is spent after the document is sent, on the
+  scripts, styles, modules and fonts the page asks for. The host counts them on the load of the document that asked
+  (asked, served, failed, bytes, and the path of the latest one still being sent) while the load goes and for 60 s after it ended
+  well, never after it failed; the steps themselves never change after the end. A file is attributed to the load the latest
+  document of its host and partition was served under, not to the load its own record names, since a subresource's record can
+  carry the mount's load; only a request the page made in its own origin counts (no document load, no prefetch, no read of the
+  shell's). The message that ends the load goes at once and the counts after it are sent at the same interval as the changes before it.
+  Main validates `files` whole, and keeps a message after the end only for its `files`: counts that went down are dropped. A report
+  carries the counts and the time of the last file, never a path.
 - **Retention in main** (`src/main/loading-screen/load-progress-store.ts`; in memory, never written to disk). The latest steps
   of each (host, partition, route) are kept while the load goes and for 60 s after it ended (`KEPT_AFTER_END_MS`), and at most 64
   loads are kept, the one told of longest ago dropped first. A message of an earlier load, or one that follows the end of its
@@ -90,6 +99,9 @@ for the step the core opened for it and says one line through it.
   who does it and its elapsed time, a thin bar (the fraction a source reported, else the share of the step's limit gone by, else a
   sliding hairline) and one line of what failed before. It draws every string as text. This is the shell's choice of presentation,
   not the contract's: a provider's line reaches it only as a step's detail.
+  Once the load ended well, main adds the one step only the shell knows, "Showing the page", and words its line from the counts of
+  the page's own files: which of them it waits for ("Waiting for 2 of 7 files: <path>", by the row that serves them), or that all are
+  fetched and the page is starting up. It has no fraction, because the total grows as files are found and a bar would go back.
 
 Scope. The intervals, caps and the 3 s window are this build's. The rules of the contract member bind every browser that hands out
 a context. The types and the contract are durable, and so is the store (plain TypeScript); the watcher and the overlay are tied to Electron

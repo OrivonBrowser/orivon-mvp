@@ -21,7 +21,7 @@ import { captureState, checkState, prepareWindow, type Check, type Rect, type St
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { waitOverlay } from '../support/auth-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import type { LoadStep, LoadSteps } from '../../src/protocols/resolution/progress.js'
+import type { LoadStep, LoadSteps, PageFiles } from '../../src/protocols/resolution/progress.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -125,6 +125,16 @@ function stepsAfterNode (startedAt: number, fetching: boolean): LoadSteps {
   return { startedAt, steps: fetching ? [name, node, next, page] : [name, node, next] }
 }
 
+/** A path cut to the 80 characters the host keeps of one, which is more than the line has room for beside the count it follows. */
+const LONG_PATH = `${'/assets/chunks/vendor-markdown-renderer-syntax-highlighting-languages-bundle-5f3a9c.js'.slice(0, 79)}\u2026`
+
+/** The load of `stepsAfterNode(.., true)` once the document was sent and the load ended well, with the counts of the files its page asked for after it. */
+function endedWithFiles (startedAt: number, files: PageFiles | undefined): LoadSteps {
+  const listed = stepsAfterNode(startedAt, true)
+  const steps = listed.steps.map((step) => step.state === 'running' ? { ...step, state: 'done' as const, endedMs: step.startedMs + 400 } : step)
+  return { ...listed, steps, ended: 'loaded', ...(files !== undefined && { files }) }
+}
+
 for (const scheme of SCHEMES) {
   it(`the loading screen shows the ruler, the step being tried and what failed before (${scheme})`, async () => {
     const site = { 'index.html': '<!doctype html><meta charset="utf-8"><title>loading screen fixture</title><body>the page</body>' }
@@ -191,6 +201,36 @@ for (const scheme of SCHEMES) {
           ignore: sliding,
           audit: { pages: [cover], verticalScroll: 'forbid' }
         })
+
+        // The document was sent and the load ended well: the screen goes on with "Showing the page", and the files the page then asks for reach it after the end.
+        await tellSteps(app, host, `https://${host}`, endedWithFiles(startedAt, undefined))
+        const showing = await waitFor(async () => await by() === GATEWAYS && await cover.locator('.loading-screen-step').textContent().then((text) => text?.includes('Showing the page') ?? false), 10_000)
+        check('the screen goes on with the step "Showing the page" once the load ended', showing, JSON.stringify([await ruler(), await by()]))
+        if (!showing) throw new Error(`the screen never showed the page being shown: ${JSON.stringify(await cover.locator('.loading-screen').innerText())}`)
+        check('with no file asked it says no more than the step\'s name', await cover.locator('.loading-screen-detail').textContent() === 'Showing the page')
+        check('the long path fits the 80 characters the host keeps', LONG_PATH.length === 80, String(LONG_PATH.length))
+        await tellSteps(app, host, `https://${host}`, endedWithFiles(startedAt, { asked: 7, served: 5, failed: 0, bytes: 120_000, waiting: LONG_PATH, lastEndedMs: 31_000 }))
+        const waiting = await waitFor(async () => (await cover.locator('.loading-screen-detail').textContent())?.startsWith('Waiting for 2 of 7 files: /assets/chunks/') ?? false, 10_000)
+        check('the step says how many files it waits for, and the path comes last', waiting, JSON.stringify(await cover.locator('.loading-screen-detail').textContent()))
+        if (!waiting) throw new Error(`the screen never said which files it waits for: ${JSON.stringify(await cover.locator('.loading-screen').innerText())}`)
+        const detail = (await cover.locator('.loading-screen-detail').textContent()) ?? ''
+        check('a line over the limit is cut at its end with an ellipsis, so the count stays whole', detail.length === 100 && detail.endsWith('\u2026'), JSON.stringify(detail))
+        check('the row that serves the files is the one named', await by() === GATEWAYS)
+        await holdClock(cover, HELD_SECONDS)
+        const waitingBar = await windowRects(app, cover, ['.loading-screen-bar'])
+        await state(check, app, `loading-screen-files-${scheme}`, {
+          expected: `${COLUMN}: a green disc with a white check and the word "Name" dim, a second green disc with a white check and the word "Content" dim, a third green disc with a white check and the word "Page" dim; the lines between the marks are green. Under the ruler the current step: the bold words "IPFS Public gateways" and, after a gap, the dim time "3 s" on the same line; under it the dim detail "Waiting for 2 of 7 files: /assets/chunks/vendor-markdown-renderer-syntax-highlighting-languages-bund..." ending in an ellipsis: the count is whole and the path is the part that was cut, on one or two lines, never past the column; under that a thin bar of 160px with a short indigo segment sliding on a faint track (masked: it follows the real time); under it, dim, "1 source tried before: Orivon's IPFS node (did not answer within 22.6 s)". ${SAME_FRAME}`,
+          action: 'Told main the steps of the load once it ended well, then the counts of the files the page asked for after it (7 asked, 5 served, one with an 80 character path still being sent); held the cover page clock at 3 s.',
+          ignore: waitingBar,
+          audit: { pages: [cover], verticalScroll: 'forbid' }
+        })
+        await tellSteps(app, host, `https://${host}`, endedWithFiles(startedAt, { asked: 7, served: 7, failed: 0, bytes: 120_000, lastEndedMs: 33_000 }))
+        const fetched = await waitFor(async () => await cover.locator('.loading-screen-detail').textContent() === 'All 7 files fetched (117 KB); the page is starting up', 10_000)
+        check('when every file has come it says so, with the bytes, and that the page is starting up', fetched, JSON.stringify(await cover.locator('.loading-screen-detail').textContent()))
+        check('and the row that serves them is no longer named, Orivon is', await by() === 'Orivon', JSON.stringify(await by()))
+        await tellSteps(app, host, `https://${host}`, endedWithFiles(startedAt, { asked: 6, served: 5, failed: 1, bytes: 90_000, lastEndedMs: 30_000 }))
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        check('a message in which a count went down changes nothing: the screen never goes back', await cover.locator('.loading-screen-detail').textContent() === 'All 7 files fetched (117 KB); the page is starting up')
 
         // The marks a stage can wear, drawn by the page's own stylesheet: the list is cloned and each copy is given a state, since a real load cannot be held in each.
         await cover.evaluate(() => {
