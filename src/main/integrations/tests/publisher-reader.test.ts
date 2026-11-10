@@ -5,12 +5,13 @@ import { createPublisherReader } from '../publisher-reader.js'
 
 const OWNER = `0x${'ab'.repeat(20)}`
 const proven = (over: Partial<Extract<HostReplies['name-owner'], { ok: true }>> = {}): HostReplies['name-owner'] =>
-  ({ ok: true, owner: OWNER, wrapped: false, ipnsKey: null, provenance: { by: 'Helios', proven: true, block: 20_000_000 }, ...over })
+  ({ ok: true, owner: OWNER, wrapped: false, ipnsKey: null, registry: 'v1', entry: 'bisq.eth', provenance: { by: 'Helios', proven: true, block: 20_000_000 }, ...over })
 
 const reader = (reply: HostReplies['name-owner'] | Error, dns: HostReplies['dnslink-values'] | Error = { ok: true, values: [] }) => {
   const nameOwner = vi.fn(async () => { if (reply instanceof Error) throw reply; return reply })
   const dnslinkValues = vi.fn(async () => { if (dns instanceof Error) throw dns; return dns })
-  return { read: createPublisherReader({ nameOwner, dnslinkValues }), nameOwner, dnslinkValues }
+  const noted: string[] = []
+  return { read: createPublisherReader({ nameOwner, dnslinkValues, note: (line) => noted.push(line) }), nameOwner, dnslinkValues, noted }
 }
 
 const KEY = 'k51qzi5uqu5dipklqpo2uq7advlajxx5wxob0mwyqbxb5zu4htblc4bjipy834'
@@ -37,6 +38,27 @@ describe('who publishes a site, as far as this build can tell', () => {
   it('is no answer when the verifier refused or failed', async () => {
     expect(await reader({ ok: false, failure: 'unavailable', reason: 'no node answered' }).read('https://bisq.eth')).toEqual({ ok: false, reason: 'no node answered' })
     expect(await reader(new Error('the verifier is not running')).read('https://bisq.eth')).toEqual({ ok: false, reason: 'the verifier is not running' })
+  })
+
+  it('notes which registry named the owner and which entry did, in fixed words that name no site, account or key', async () => {
+    const own = reader(proven({ ipnsKey: 'k51abc' }))
+    await own.read('https://bisq.eth')
+    expect(own.noted).toEqual(['[integrations] publisher of a .eth name: read from ENSv1, the entry of the name itself'])
+    const inherited = reader(proven({ registry: 'v2', entry: 'example.eth' }))
+    await inherited.read('https://app.sub.example.eth')
+    expect(inherited.noted).toEqual(['[integrations] publisher of a .eth name: read from ENSv2, the entry of an ancestor 2 labels up'])
+    const parent = reader(proven({ registry: 'v2', entry: 'example.eth' }))
+    await parent.read('https://app.example.eth')
+    expect(parent.noted).toEqual(['[integrations] publisher of a .eth name: read from ENSv2, the entry of an ancestor 1 label up'])
+    expect([own, inherited, parent].flatMap((one) => one.noted).join(' ')).not.toMatch(/bisq|example|0x|k51/)
+  })
+
+  it('notes nothing for a read that did not come to an owner, or for an address that is not a .eth name', async () => {
+    const failed = reader({ ok: false, failure: 'not-found', reason: 'no owner' })
+    await failed.read('https://bisq.eth')
+    const fixed = reader(proven())
+    await fixed.read(`https://${CID}.ipfs.orivon`)
+    expect([...failed.noted, ...fixed.noted]).toEqual([])
   })
 
   it('is fixed for an address that is its own content, and asks nobody', async () => {
