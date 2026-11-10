@@ -30,10 +30,17 @@ describe('the Ethereum nodes the host asks, in the person\'s order', () => {
 
   it('makes the light client the in-process entry and a node an entry that is unproven and follows offchain lookups itself', () => {
     const entries = createEthNodes([node('n1'), { kind: 'helios' }], () => {}).selection(helios)({ host: 'bisq.eth' })
-    expect(entries[0]).toMatchObject({ id: 'n1', name: 'dRPC', proven: false, followsOffchain: true })
+    expect(entries[0]).toMatchObject({ id: 'n1', name: 'dRPC', proven: false, followsOffchain: 'each-record' })
     expect(entries[1]).toMatchObject({ id: 'helios', name: HELIOS.provider, proven: true })
     expect(entries[1]?.provider).toBe(helios)
     expect(entries[1]).not.toHaveProperty('followsOffchain')
+  })
+
+  it('makes the light client an entry that follows offchain lookups itself when it is handed the request that fetches them, and never otherwise', () => {
+    const entries = createEthNodes([node('n1'), { kind: 'helios' }], () => {}).selection(helios, async () => '0x')({ host: 'bisq.eth' })
+    expect(entries[0]).toMatchObject({ id: 'n1', followsOffchain: 'each-record' })
+    expect(entries[1]).toMatchObject({ id: 'helios', proven: true, followsOffchain: 'whole-call' })
+    expect(entries[1]?.provider).not.toBe(helios)
   })
 
   it('leaves the light client out of the order where it does not run', () => {

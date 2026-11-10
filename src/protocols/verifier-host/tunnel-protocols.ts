@@ -11,6 +11,7 @@ import type { DataGatherer } from '../resolution/providers.js'
 import { ENS } from '../ens/descriptor.js'
 import { createEnsResolver } from '../ens/resolver.js'
 import { heliosOnly } from '../ens/eth-net-selection.js'
+import { lightClientOnly } from './lookup-following.js'
 import { reportingEthWait } from './eth-wait.js'
 import type { CcipRequest } from '../ens/resolver.js'
 import { ipfsProtocol, ipfsProtocolOf } from '../ipfs/protocol.js'
@@ -97,7 +98,7 @@ function startEns (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'],
   const ccip = tunnelCcipDeps(fetch)
   const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, ccip, DEFAULT_CCIP_LIMITS, signal)
   // Only the tunnel's own light client, whatever nodes the person ordered: a node that main reaches leaves the browser by its own route, and a tunnelled visit's name sent that way would be tied to this computer's address.
-  resolvers.push(reportingEthWait(createEnsResolver({ ethNet: heliosOnly(provider), ccipRequest }), deps.post))
+  resolvers.push(reportingEthWait(createEnsResolver({ ethNet: lightClientOnly(provider, ccipRequest) }), deps.post))
   return { protocol: defineProtocol(ENS, { resolvers }), eth: { provider, status, ccipRequest, by: 'helios' } }
 }
 

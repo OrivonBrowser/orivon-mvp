@@ -4,6 +4,8 @@
 
 import { heliosEntry } from '../ens/eth-net-selection.js'
 import type { Eip1193Provider, EthNetEntry, EthNetSelection } from '../ens/eth-net-selection.js'
+import type { CcipRequest } from '../ens/resolver.js'
+import { lightClientEntry } from './lookup-following.js'
 import { ethNodeProvider } from './eth-node-provider.js'
 import { createNodeAsker } from './node-asker.js'
 import type { NodeAsker } from './node-asker.js'
@@ -12,8 +14,12 @@ import type { EthProviderEntry, FromHost } from './protocol.js'
 import { MAX_NODE_NAME } from '../resolution/records.js'
 
 export interface EthNodes {
-  /** The nodes of the person's order for a resolution; the light client's place is left out when `helios` is undefined (it does not run). */
-  readonly selection: (helios: Eip1193Provider | undefined) => EthNetSelection
+  /**
+   * The nodes of the person's order for a resolution; the light client's place is left out when `helios` is undefined (it does not run). With a
+   * `ccipRequest` the light client follows an offchain lookup itself, as a node main reaches does, which a read of a name needs; without one it
+   * follows none, which a read of a contract does not need.
+   */
+  readonly selection: (helios: Eip1193Provider | undefined, ccipRequest?: CcipRequest) => EthNetSelection
   /** The person's order changed. */
   readonly set: (providers: readonly EthProviderEntry[]) => void
   /** Whether some node other than the light client is asked. */
@@ -52,9 +58,9 @@ export function createEthNodes (initial: readonly EthProviderEntry[] | undefined
     set: (next) => { providers = wellFormed(next) },
     hasNodes: () => providers.some((entry) => entry.kind === 'node'),
     heliosFirst: () => providers[0]?.kind === 'helios',
-    selection: (helios) => ({ host }) => providers.flatMap((entry): EthNetEntry[] => {
-      if (entry.kind === 'helios') return helios === undefined ? [] : [heliosEntry(helios)]
-      return [{ id: entry.handle, name: entry.name, proven: false, followsOffchain: true, provider: ethNodeProvider({ handle: entry.handle, name: entry.name, onBehalfOf: `load of ${host}`, ...(entry.state !== undefined && { state: entry.state }) }, asker) }]
+    selection: (helios, ccipRequest) => ({ host }) => providers.flatMap((entry): EthNetEntry[] => {
+      if (entry.kind === 'helios') return helios === undefined ? [] : [ccipRequest === undefined ? heliosEntry(helios) : lightClientEntry(helios, ccipRequest)]
+      return [{ id: entry.handle, name: entry.name, proven: false, followsOffchain: 'each-record', provider: ethNodeProvider({ handle: entry.handle, name: entry.name, onBehalfOf: `load of ${host}`, ...(entry.state !== undefined && { state: entry.state }) }, asker) }]
     })
   }
 }
