@@ -30,6 +30,8 @@ export interface AgentPrepared {
   readonly deadlineAt: number
   readonly limitAt: number
   readonly parentEnded: AbortSignal | undefined
+  /** Whose call this one is made inside, or undefined for a call of the host's own: told by `channel.ts`, the one file that names a chain. */
+  readonly chainRoot: string | undefined
   readonly routed: UseCall
 }
 
@@ -64,13 +66,13 @@ export function createAgentSteps (caller: Principal, door: ChannelAgentDoor | un
     return now() - started
   }
   /** The question about an address is the agent's whether it makes the call itself or a host works for it inside one of its calls (the chain's root). */
-  const readsFor = (routed: UseCall): ChannelAgentDoor['reads'] =>
-    door?.reads ?? (routed.onBehalfOf === undefined ? undefined : agentOf?.(routed.onBehalfOf)?.reads)
+  const readsFor = (prepared: AgentPrepared): ChannelAgentDoor['reads'] =>
+    door?.reads ?? (prepared.chainRoot === undefined ? undefined : agentOf?.(prepared.chainRoot)?.reads)
   return {
     ask,
     heard: (call, value) => door?.heard?.(call, value) ?? value,
     async after (call, prepared, stop) {
-      const reads = readsFor(prepared.routed)
+      const reads = readsFor(prepared)
       if (door === undefined && reads === undefined) return prepared
       const { authorization } = prepared
       let waited: number

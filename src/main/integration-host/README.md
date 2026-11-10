@@ -58,7 +58,7 @@ session, because attribution is what hands a page its site's grants (a unit test
 them. No file here calls `session.webRequest`: a second listener on an event replaces the first, and the route guard and the
 local-node port gate are registered on this session too. Nothing here reaches `partiesOf` or the standard router, so what a
 hosted integration is told of a call stays what `ProviderContext` carries; only `channel.ts` names `onBehalfOf`, to keep the root of a chain
-for the slots and the status line, and a unit test pins that it sends the document none of it.
+for the slots, the status line and the AI agent whose call it is (`channel-agent.ts` is handed that root, never the field), and a unit test pins that it sends the document none of it.
 
 **Owner stream.** `shell`.
 

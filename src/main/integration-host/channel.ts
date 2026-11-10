@@ -317,7 +317,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   }
 
   /** The call the integration asks for with `call-code`, once the browser has checked it and its place among the calls in flight is taken. Throws the refusal. */
-  function prepareCall (message: Extract<FromIntegration, { type: 'call-code' }>): PreparedStream & { readonly deadlineAt: number, readonly limitAt: number } {
+  function prepareCall (message: Extract<FromIntegration, { type: 'call-code' }>): PreparedStream & { readonly deadlineAt: number, readonly limitAt: number, readonly chainRoot: string | undefined } {
     if (!declaresUse(message.code)) throw fail('denied', 'this code is not one the integration declares')
     // A request is nested only inside a call this host is answering now; a `serving` it was never sent is a call on its own behalf.
     const parent = message.serving === undefined ? undefined : pending.get(message.serving)
@@ -334,7 +334,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     const args = withoutCcipRead(deps.moduleOf(message.code), message.fn, message.args)
     const authorization = doors.authorize(message.code, message.fn, args, chainRoot)
     const deadlineAt = Math.min(context.deadlineAt, authorization.deadlineAt)
-    return { authorization, deadlineAt, limitAt: context.deadlineAt, parentEnded: parent?.ended.signal, routed: { ...context, deadlineAt, code: message.code, fn: message.fn, args: [...args] } }
+    return { authorization, deadlineAt, limitAt: context.deadlineAt, parentEnded: parent?.ended.signal, chainRoot, routed: { ...context, deadlineAt, code: message.code, fn: message.fn, args: [...args] } }
   }
 
   /** `agent.plan`: the plan an AI agent declares. Another host has no such member, so a plan from it is refused and counts against it. */
