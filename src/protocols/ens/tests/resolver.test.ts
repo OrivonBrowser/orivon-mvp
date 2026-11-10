@@ -455,6 +455,17 @@ describe('the ENS resolver', () => {
       expect(second.methods).toEqual([])
     })
 
+    it('passes a name that needs an offchain lookup from a node that follows none to the next, after one call', async () => {
+      const callData = encodeFunctionData({ abi: batchGatewayAbi, functionName: 'query', args: [[{ sender: RESOLVER_ADDRESS, urls: ['https://gateway.example/{sender}/{data}.json'], data: '0xabcdef' }]] })
+      const offchain = revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'OffchainLookup', args: [UNIVERSAL_RESOLVER, ['x-batch-gateway:true'], callData, '0x12345678', '0x99'] }))
+      const first = provider(() => { throw offchain })
+      const second = provider(answering(IPFS_CONTENTHASH))
+      const resolver = createEnsResolver({ ethNet: () => [entry('plain', 'Plain', true, first), entry('drpc', 'dRPC', false, second)] })
+      const [record] = await resolver.resolve('vitalik.eth')
+      expect(record?.provenance).toMatchObject({ answeredBy: { id: 'drpc' } })
+      expect(first.calls).toHaveLength(1)
+    })
+
     it('ends the walk on a failed proof, so the next node cannot hide it with an unproven answer', async () => {
       const lying: Eip1193Provider = { request: async () => { throw new ResolutionError('unverifiable', 'a proof failed') } }
       const second = provider(answering(IPFS_CONTENTHASH))

@@ -350,13 +350,14 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
         return result
       }
     }
-    /** A call told to follow nothing that came to a lookup: the resolution ends there when no lookup is followed, and a node's lookup is noted otherwise. */
+    /** A call told to follow nothing that came to a lookup: the resolution ends there when no lookup is followed, passes to the next node when this one follows none, and a node's lookup is noted otherwise. */
     const lookups = (call: (data: Hex) => Promise<Hex>) => async (data: Hex): Promise<Hex> => {
       try {
         return await call(data)
       } catch (error) {
         if (isOffchainLookup(error)) {
           if (!follows) throw new OffchainNotFollowed()
+          if (mode === undefined) throw new ResolutionError('unavailable', `${entry.name} follows no offchain lookup`)
           if (mode === 'each-record') offchain = true
         }
         throw error

@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { createPublicClient, custom, toHex } from 'viem'
-import type { PublicClient } from 'viem'
+import { describe, expect, it, vi } from 'vitest'
+import { createPublicClient, custom, encodeErrorResult, parseAbi, toHex } from 'viem'
+import type { Address, PublicClient } from 'viem'
 import { namehash } from 'viem/ens'
 import { ResolutionError } from '../../resolution/records.js'
 import { ENS_REGISTRY, NAME_WRAPPER, ownerAt, readNameOwner } from '../owner.js'
@@ -12,6 +12,7 @@ import {
 const entry = (provider: Eip1193Provider, id = 'helios', proven = true): EthNetEntry => ({ id, name: id, proven, provider })
 const at = toHex(PROVEN)
 const clientOf = (provider: Eip1193Provider): PublicClient => createPublicClient({ transport: custom(provider, { retryCount: 0 }) })
+const offchainLookupAbi = parseAbi(['error OffchainLookup(address sender, string[] urls, bytes callData, bytes4 callbackFunction, bytes extraData)'])
 
 describe('who controls a .eth name', () => {
   it('is the account the registry names, read at the newest verified block', async () => {
@@ -52,6 +53,25 @@ describe('who controls a .eth name', () => {
   it('reports an owner from a node that cannot prove its answers as unproven, never as proven', async () => {
     const owner = await readNameOwner('bisq.eth', () => [entry(ownerNode({ v1: { 'bisq.eth': ALICE } }), 'rpc', false)])
     expect(owner.answeredBy.proven).toBe(false)
+  })
+
+  it('follows no offchain lookup a contract it reads asks for, so it fetches no gateway', async () => {
+    const fetched = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('a gateway was fetched'))
+    try {
+      const chain = ownerNode({ v1: { 'bisq.eth': ALICE } })
+      const lookingUp: Eip1193Provider = {
+        request: async (request) => {
+          if (request.method !== 'eth_call') return await chain.request(request)
+          const [tx] = request.params as [{ to: Address }]
+          const data = encodeErrorResult({ abi: offchainLookupAbi, errorName: 'OffchainLookup', args: [tx.to, ['https://gateway.example/{sender}/{data}.json'], '0x1234', '0x12345678', '0x'] })
+          throw Object.assign(new Error('execution reverted'), { code: 3, data })
+        }
+      }
+      await expect(readNameOwner('bisq.eth', () => [entry(lookingUp)])).rejects.toBeInstanceOf(ResolutionError)
+      expect(fetched).not.toHaveBeenCalled()
+    } finally {
+      fetched.mockRestore()
+    }
   })
 
   it('refuses a name that is not a .eth name before any node is asked, and reports no node as unavailable', async () => {
