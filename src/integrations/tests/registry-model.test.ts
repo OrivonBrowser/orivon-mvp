@@ -4,9 +4,9 @@ import type { Integration, IntegrationType } from '../../contracts/index.js'
 import { setState } from '../registry-edit.js'
 import {
   DEFAULTED_TYPES, ENTRY_STATES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, STATES_BY_GROUP, activeFor, allowedInPrivateWindows, defaultFor, entriesOf,
-  findEntry, groupOf, isWidgetKey, keysOf, providersFor, scopeOfKey, widgetKey
+  agentInUse, findEntry, groupOf, isWidgetKey, keysOf, providersFor, runsHost, scopeOfKey, widgetKey
 } from '../registry-model.js'
-import type { GroupKind } from '../registry-model.js'
+import type { GroupKind, IntegrationEntry } from '../registry-model.js'
 import { accepted, addressListDeclaration, builtIn, cryptoDeclaration, installed, installedId, nodeDeclaration, seeded } from './fixtures.js'
 
 const SHA = 'b'.repeat(64)
@@ -27,14 +27,15 @@ const SAMPLES: Record<IntegrationType, Integration> = {
   catalogue: { type: 'catalogue', id: 'feed', name: 'Feed', feed: 'https://feed.example/list.json' },
   dashboard: { type: 'dashboard', id: 'home', name: 'Home' },
   search: { type: 'search', id: 'engine', name: 'Engine', url: 'https://search.example/?q=%s' },
-  'link-scheme': { type: 'link-scheme', id: 'magnet', name: 'Magnet', schemes: ['magnet', 'bitcoin'] }
+  'link-scheme': { type: 'link-scheme', id: 'magnet', name: 'Magnet', schemes: ['magnet', 'bitcoin'] },
+  'ai-agent': { type: 'ai-agent', id: 'helper', name: 'Helper', panel: 'panel.html' }
 }
 
 const ofGroup = (group: GroupKind): string[] => INTEGRATION_TYPES.filter((type) => GROUP_BY_TYPE[type] === group).sort()
 
 describe('the group of each type', () => {
-  it('is exclusive for crypto, tunnel, dashboard and link-scheme', () => {
-    expect(ofGroup('exclusive')).toEqual(['crypto', 'dashboard', 'link-scheme', 'tunnel'])
+  it('is exclusive for ai-agent, crypto, tunnel, dashboard and link-scheme', () => {
+    expect(ofGroup('exclusive')).toEqual(['ai-agent', 'crypto', 'dashboard', 'link-scheme', 'tunnel'])
   })
 
   it('is ordered for network-node, name-resolution, data-gathering and web3-score', () => {
@@ -67,7 +68,7 @@ describe('the keys of a declaration', () => {
     expect(keysOf(SAMPLES['data-gathering'])).toEqual(['arw'])
     expect(keysOf(SAMPLES['link-scheme'])).toEqual(['magnet', 'bitcoin'])
     expect(keysOf(SAMPLES.tunnel)).toEqual(['browser'])
-    for (const type of ['account', 'payment', 'web3-score', 'extension', 'library', 'standard', 'catalogue', 'dashboard', 'search'] as const) {
+    for (const type of ['account', 'payment', 'web3-score', 'extension', 'library', 'standard', 'catalogue', 'dashboard', 'search', 'ai-agent'] as const) {
       expect(keysOf(SAMPLES[type]), type).toEqual([type])
     }
   })
@@ -83,6 +84,36 @@ describe('the keys of a declaration', () => {
   it('give a tunnel the scope its key names', () => {
     expect(scopeOfKey('browser')).toBe('browser')
     expect(scopeOfKey('https://bisq.example')).toEqual({ origin: 'https://bisq.example' })
+  })
+})
+
+describe('whether a row lets its integration run', () => {
+  it('is no for a row that is off, and yes for any other, except an AI agent that is not the one in use or whose switch is off', () => {
+    for (const type of INTEGRATION_TYPES) {
+      expect(runsHost({ type, state: 'off' }, true), type).toBe(false)
+      expect(runsHost({ type, state: 'on' }, true), type).toBe(true)
+    }
+    expect(runsHost({ type: 'crypto', state: 'idle' }, true)).toBe(true)
+    expect(runsHost({ type: 'network-node', state: 'ask' }, true)).toBe(true)
+    expect(runsHost({ type: 'ai-agent', state: 'idle' }, true)).toBe(false)
+  })
+
+  it('lets the agent in use run only while AI agents are switched on, and no other type is held back by the switch', () => {
+    expect(runsHost({ type: 'ai-agent', state: 'on' }, true)).toBe(true)
+    expect(runsHost({ type: 'ai-agent', state: 'on' }, false)).toBe(false)
+    expect(runsHost({ type: 'ai-agent', state: 'idle' }, false)).toBe(false)
+    for (const type of INTEGRATION_TYPES.filter((each) => each !== 'ai-agent')) {
+      expect(runsHost({ type, state: 'on' }, false), type).toBe(true)
+    }
+  })
+
+  it('names the agent in use by the same rule: a row with a host of its own that runs, never an idle one or a row with no host', () => {
+    const agent = (state: 'on' | 'idle' | 'off', hosted = true): Pick<IntegrationEntry, 'type' | 'state' | 'principal'> => ({ type: 'ai-agent', state, ...(hosted ? { principal: 'integration:https://agent.example#agent' } : {}) })
+    expect(agentInUse([agent('idle'), agent('on')], true)).toEqual(agent('on'))
+    expect(agentInUse([agent('on')], false)).toBeUndefined()
+    expect(agentInUse([agent('on', false)], true)).toBeUndefined()
+    expect(agentInUse([agent('off'), agent('idle')], true)).toBeUndefined()
+    expect(agentInUse([{ type: 'crypto', state: 'on', principal: 'integration:https://agent.example#agent' }], true)).toBeUndefined()
   })
 })
 

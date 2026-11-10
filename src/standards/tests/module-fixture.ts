@@ -124,4 +124,101 @@ export function sharingModuleJson (code = 'SEED_NET_0_1@seeds.eth'): Record<stri
   }
 }
 
+/** `moduleJson` plus `watchBlocks`, a function that streams the heights it sees and ends with how many it sent. */
+export function streamModuleJson (): Record<string, any> {
+  const module = moduleJson()
+  module.functions.watchBlocks = {
+    group: 'read',
+    args: [{ name: 'from', type: { kind: 'integer', min: 0, max: 100000000 } }],
+    result: {
+      kind: 'stream',
+      item: { kind: 'integer', min: 0, max: 100000000 },
+      final: { kind: 'object', fields: { sent: { kind: 'integer', min: 0, max: 1000000 } } }
+    },
+    deadlineMs: 30000,
+    effect: 'network'
+  }
+  return module
+}
+
 export type FixtureModule = StandardModule
+
+const TOKENS = { kind: 'integer', min: 0, max: 1_000_000_000 }
+
+/**
+ * A module with one metered group, shaped like a language model's: `respond` streams text and ends with the tokens it used (which it may leave
+ * out), `answer` is the same as one value, and `models` spends nothing. The request may leave out the bound, so the meter states what that counts as.
+ */
+export function meteredModuleJson (): Record<string, any> {
+  const request = {
+    name: 'request',
+    type: { kind: 'object', fields: { prompt: { kind: 'string', maxLength: 1000 }, maxOutputTokens: { kind: 'integer', min: 1, max: 100000 } }, optional: ['maxOutputTokens'] }
+  }
+  const usage = { kind: 'object', fields: { inputTokens: TOKENS, outputTokens: TOKENS } }
+  return JSON.parse(JSON.stringify({
+    format: 'orivon-standard/1',
+    code: 'TOKENS_0_1@tokens.eth',
+    kind: 'network-node',
+    title: 'Tokens',
+    waitWords: 'Spending tokens',
+    description: 'Answers a prompt and says how many tokens it used. A fixture of Orivon\'s own tests.',
+    groups: {
+      spend: {
+        words: 'Spend tokens',
+        risk: 3,
+        section: 'read',
+        learns: 'the prompt',
+        privacy: 'the answers it asks for',
+        meter: { unit: 'tokens', used: ['usage.inputTokens', 'usage.outputTokens'], bound: 'request.maxOutputTokens', boundDefault: 4000 }
+      }
+    },
+    functions: {
+      models: { group: 'spend', unmetered: true, args: [], result: { kind: 'array', maxItems: 8, items: { kind: 'string', maxLength: 64 } }, deadlineMs: 5000, effect: 'network' },
+      respond: {
+        group: 'spend',
+        args: [request],
+        result: {
+          kind: 'stream',
+          item: { kind: 'string', maxLength: 1000 },
+          final: { kind: 'object', fields: { stopReason: { kind: 'enum', values: ['end', 'length'] }, usage }, optional: ['usage'] }
+        },
+        deadlineMs: 20000,
+        effect: 'network'
+      },
+      answer: {
+        group: 'spend',
+        args: [request],
+        result: { kind: 'object', fields: { text: { kind: 'string', maxLength: 1000 }, usage }, optional: ['usage'] },
+        deadlineMs: 20000,
+        effect: 'network'
+      }
+    },
+    behaviour: { text: 'respond streams the answer and ends with the tokens used; answer is the same as one value; models lists the names on offer.', vectors: [] }
+  }))
+}
+
+/**
+ * `meteredModuleJson` for a request that carries input: a prompt of up to 1 MiB and up to eight pictures (each a run of bytes, counted at 5000 whatever its
+ * length), a stream whose items are text or a running total of the usage, and a meter that adds the request to the bound of a call with no report.
+ */
+export function meteredInputModuleJson (): Record<string, any> {
+  const module = meteredModuleJson()
+  const usage = { kind: 'object', fields: { inputTokens: TOKENS, outputTokens: TOKENS } }
+  const request = {
+    name: 'request',
+    type: {
+      kind: 'object',
+      fields: {
+        prompt: { kind: 'string', maxLength: 1_048_576 },
+        pictures: { kind: 'array', maxItems: 8, items: { kind: 'bytes', maxBytes: 1_048_576 } },
+        maxOutputTokens: { kind: 'integer', min: 1, max: 100000 }
+      },
+      optional: ['pictures', 'maxOutputTokens']
+    }
+  }
+  module.groups.spend.meter.input = { arg: 'request', perBlob: 5000 }
+  module.functions.respond.args = [request]
+  module.functions.answer.args = [request]
+  module.functions.respond.result.item = { kind: 'object', fields: { text: { kind: 'string', maxLength: 1000 }, usage }, optional: ['text', 'usage'] }
+  return module
+}

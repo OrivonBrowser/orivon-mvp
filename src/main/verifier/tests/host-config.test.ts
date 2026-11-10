@@ -66,7 +66,8 @@ describe('swarmEndpoints', () => {
 
 describe('buildHostConfig', () => {
   let chunkPlace: { readonly dir: string, readonly salt: string } | undefined
-  const store = { ipnsSequences: () => ({}), partitionSalt: () => 'salt', swarmFeedIndexes: () => ({}), allNameSchemes: () => ({ 'page.eth': 'ipfs' }), swarmChunks: () => chunkPlace } as unknown as VerifierStore
+  let keyScopeSalt: () => string
+  const store = { ipnsSequences: () => ({}), partitionSalt: () => 'salt', keyScopeSalt: () => keyScopeSalt(), swarmFeedIndexes: () => ({}), allNameSchemes: () => ({ 'page.eth': 'ipfs' }), swarmChunks: () => chunkPlace } as unknown as VerifierStore
   const inputs = (ipfsSource: 'node' | 'gateways'): HostConfigInputs => ({
     loadOrder: () => withIpfsSource(DEFAULT_LOAD_ORDER, ipfsSource),
     installedSources: { forHost: () => [], gatherForHost: () => [] },
@@ -79,6 +80,7 @@ describe('buildHostConfig', () => {
     store: () => store,
     listeningGate: new ListeningGate(1_000),
     lightClientSwitchedOff: () => true,
+    gnosis: { servers: new EthServersSource(), artifact: async () => ({ ok: false, reason: 'no files' }), files: [] },
     ethProviders: () => undefined,
     ethTestnets: () => false,
     throughTunnel: () => {}
@@ -86,6 +88,7 @@ describe('buildHostConfig', () => {
 
   beforeEach(() => {
     chunkPlace = undefined
+    keyScopeSalt = () => 'key-scope-salt'
     vi.mocked(ethTestSeam).mockReturnValue(undefined)
     vi.mocked(recordHttpDirectFor).mockResolvedValue(false)
     vi.mocked(tunnelFront).mockResolvedValue(undefined)
@@ -163,6 +166,21 @@ describe('buildHostConfig', () => {
     const config = await buildHostConfig(inputs('node'))
     expect(config.ipfsNode).toBeDefined()
     expect(config.swarmEndpoints).toEqual([swarmNodeEndpoint()])
+  })
+
+  it('gives the host the key scope salt beside the partition salt, each its own, so a replaced partition salt does not move the keys', async () => {
+    keyScopeSalt = () => 'scope-salt'
+    expect((await buildHostConfig(inputs('node'))).ipfsNode).toMatchObject({ partitionSalt: 'salt', keyScopeSalt: 'scope-salt' })
+  })
+
+  it('starts the host without a key scope when the salt cannot be read, so IPFS is read as before and no key is made', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    keyScopeSalt = () => { throw new Error('the key scope salt file is not a salt; it is left as it is') }
+    const config = await buildHostConfig(inputs('node'))
+    expect(config.ipfsNode).toMatchObject({ partitionSalt: 'salt' })
+    expect(config.ipfsNode).not.toHaveProperty('keyScopeSalt')
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('the key scope could not be read'), expect.any(String))
+    logged.mockRestore()
   })
 
   it('hands the host the order it loads by, the seam\'s conversion included', async () => {

@@ -213,6 +213,9 @@ export const PERMISSION_QUERY_CHANNEL = 'orivon-permission-query'
 /** A top frame's preload -> main, `ipcRenderer.invoke`: `{ adapter }`, whether Chromium gave the page's `requestAdapter()` an adapter. Main answers `true` only when the page may have it, from the sender's own frame (src/main/site-settings/webgpu-ask-ipc.ts). */
 export const WEBGPU_ASK_CHANNEL = 'orivon-webgpu-ask'
 
+/** A Web3site tab's preload -> main, `ipcRenderer.send`: one word counted for the report, a session made or how a prompt through `LanguageModel` ended (`src/main/diagnostics/prompt-api-hook.ts`). No site, model or content goes with it. */
+export const PROMPT_API_COUNT_CHANNEL = 'orivon-prompt-api-count'
+
 /** Main -> a tab's top frame: `hidden`, a boolean, whether the tab is out of the person's sight (behind another tab, or its window minimized or hidden). The ordinary-tab preload turns it into the page's `document.visibilityState` and a `visibilitychange` event (src/preload/page-visibility.ts). */
 export const TAB_VISIBILITY_CHANNEL = 'orivon-tab:visibility'
 
@@ -265,6 +268,9 @@ export const INTEGRATION_HOST_NET_PORT_CHANNEL = 'orivon-integration-host:net-po
 /** The launch argument that gives a sealed integration host's preload `provideTunnel`: set only for a host whose own declaration is of type tunnel and holds that grant, so it also carries `INTEGRATION_HOST_NET_ARGUMENT` (src/main/integration-host/host-view.ts). */
 export const INTEGRATION_HOST_TUNNEL_ARGUMENT = '--orivon-integration-tunnel'
 
+/** The launch argument that gives a sealed integration host's preload `agent.plan`: set only for a host whose registry row is an AI agent's, never from anything the page says (src/main/integration-host/host-view.ts). */
+export const INTEGRATION_HOST_AGENT_ARGUMENT = '--orivon-integration-agent'
+
 /** Main -> a tunnel integration's host main frame: one tunnel stream's port, tagged with the stream id its `tunnel-open` carries (src/main/integration-host/tunnel-bridge.ts). */
 export const INTEGRATION_HOST_TUNNEL_PORT_CHANNEL = 'orivon-integration-host:tunnel-port'
 
@@ -297,3 +303,9 @@ export const STORAGE_CARRY_PORT_CHANNEL = 'orivon-storage-carry:port'
 
 /** What the storage-carry preload posts to its page with the port, before the carry's nonce: the page takes the port only when the message names its own nonce. */
 export const STORAGE_CARRY_PORT_MESSAGE = 'orivon-storage-carry-port:'
+
+/** The one channel the built-in agent's panel speaks to the browser on (src/preload/agent-panel.ts): its request to save the workspace as a folder. */
+export const AGENT_PANEL_CHANNEL = 'orivon-agent-panel:message'
+
+/** The launch argument that names the address the agent's panel was opened at; its preload exposes `orivonAgentPanel` at that address only. */
+export const AGENT_PANEL_URL_ARGUMENT = '--orivon-agent-panel-url='

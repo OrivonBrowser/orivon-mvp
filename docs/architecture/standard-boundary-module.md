@@ -63,6 +63,23 @@ characters) and is never one of the reserved names below, because pages name gro
 `UseOptions.groups`. A module has at most 16 groups and 16 profiles; a profile name is upper case
 letters and digits, at most 32 characters.
 
+**Meter.** A group that spends something of the person's, such as a billed model, may declare a `meter`:
+`{ "unit": "tokens", "used": ["usage.inputTokens", "usage.outputTokens"], "bound": "request.maxOutputTokens", "boundDefault": 4000, "input": { "arg": "request", "perBlob": 5000 } }`.
+`unit` is a word from a short list (`tokens`). `used` lists one to four paths into a function's final value (the value of a
+function that does not stream) whose fields, all whole numbers of at least zero, add up to what a call used; `bound` is a path into
+the arguments naming the most a call may use, and `boundDefault` (a whole number up to one billion) is that most when the request
+leaves the field out. A stream item that holds the `used` fields is a running total of the call so far. The optional `input` names the argument
+that holds a call's input and what each run of bytes in it (an image) counts as, whatever its length; a call that ends without a report counts as its
+`bound` plus its input, a token for each byte of the argument written as JSON and `perBlob` for each run of bytes, plus what its provider declares it
+adds to every call, and never less than the largest running total its stream delivered. Every function of the group counts against the meter unless it says `"unmetered": true`, which is how a
+group lists what it offers (the names of its models, say) without spending; a metered group has at least one function that
+counts. Each counting function must declare the `used` fields in its final value (optional ones may be left out by a provider),
+the `bound` field in its arguments and the `input` argument, and the browser checks all three when it reads the module. The browser, not the provider,
+counts: a grant of a metered group carries a daily budget in the unit (below), and a call that finds the day's budget spent
+fails `limit` with the reason `budget` before any provider is asked. A call an installed integration makes inside the chain of a
+site is counted against the integration's budget and is also refused, in the same words, once that site has spent half of it through the
+integration, so one site cannot spend the day the integration's other sites share.
+
 **Text.** Every line a person reads (`title`, `waitWords`, `description`, a group's `words`, `learns`
 and `privacy`, a decoder fact) is refused when it holds a control character, a format character (the
 bidi overrides and isolates, the zero-width characters, the byte order mark) or a line or paragraph
@@ -72,7 +89,10 @@ separator, so a module cannot reorder or hide words of a consent prompt.
 `"optional": true`, and a required argument never follows an optional one; a `keyedBy` argument is
 required), a result, a deadline in
 milliseconds and an effect: `none`, `local`, `network` or `account`. The deadline is the browser's and
-never exceeds the longest a call may take (`USE_LIMITS.maxCallMs`).
+never exceeds the longest a call may take (`USE_LIMITS.maxCallMs`). A result is one type, or a stream
+(below). For a function that streams, the deadline is the longest the browser waits for an item, the first
+and each after, and never exceeds `USE_LIMITS.streamIdleMs`; the stream as a whole is bound by
+`USE_LIMITS.maxStreamMs`, which no module changes.
 
 **Names.** A function, argument or object field name starts with a lower case letter, holds letters and
 digits only and is at most 64 characters. These are refused whatever their shape, because a handle or
@@ -81,14 +101,43 @@ a copied object would treat them as more than data: `then`, `catch`, `finally`, 
 `propertyIsEnumerable`, `toLocaleString`, `__proto__`.
 
 **Types.** Arguments and results use a bounded language: `boolean`, `number`, `integer` (with `min` and
-`max`), `string` (`maxLength`), `bytes` (`maxBytes`), `enum` (up to 64 distinct strings), `nullable`,
-`array` (`items`, `maxItems`) and `object` (`fields`, optional `optional` list). A string, byte string or
-array with no bound, or a bound above what one result may carry, is refused, as is nesting deeper than
-6 containers.
+`max`), `string` (`maxLength`, and optionally a `format`), `bytes` (`maxBytes`), `enum` (up to 64 distinct
+strings), `nullable`, `array` (`items`, `maxItems`) and `object` (`fields`, optional `optional` list). A
+string, byte string or array with no bound, or a bound above what one result may carry, is refused, as is
+nesting deeper than 6 containers.
+
+**Formats.** A string may be held to one form besides its length: `"format": "quantity"` is a hexadecimal
+quantity, the form of a JSON-RPC amount: `0x`, then digits (either case) with no leading zero, `0x0` for zero,
+at most 64 digits. `0x`, `0x00`, `0x01`, a decimal string, a number and 65 digits all break it, in an argument
+and in an answer alike, and a `quantity` string declares a `maxLength` of 3 to 66. The core checks the form
+wherever the string stands, so a provider that answers an amount in another form is refused whatever it
+claims, and a refusal names the path and the form, never the value. A format is a key of a string and of no
+other kind.
+
+**A key the format does not know.** Every reader of `orivon-standard/1` is a validator that refuses an unknown
+field wherever it stands, so a reader that predates a key refuses a module that uses it and never loads it
+with the key ignored. That is what lets a key be added to this format without a new version: it is added only
+while a reader that does not know it fails closed, as one does for `format`, `meter` and `unmetered`. A rule
+that a reader ignoring an unknown key would silently drop would need a new format version instead.
+
+**Streams.** A function whose answer arrives in pieces over time declares
+`"result": { "kind": "stream", "item": <type>, "final": <type> }`: each item the provider sends has the
+`item` type, and the one value that ends the stream has the `final` type. Both are ordinary types, so a stream
+holds no stream, and an argument cannot be one. The page gets a `CodeStream` (capability-api.md, section
+`orivon.use`). A stream takes no input once started: a caller with more to say makes a new call. The bounds
+at run time are the browser's own, in `USE_LIMITS`: the longest wait for an item (`streamIdleMs`, or the
+function's deadline when that is shorter), the longest a stream runs (`maxStreamMs`), the bytes of one item
+(`streamItemBytes`) and the bytes of all of it (`streamTotalBytes`). A type that allows an item larger than
+`streamItemBytes` is valid; an item that is that large ends the stream `'limit'`. A function that streams
+cannot be answered by a WebAssembly component, whose export returns one value (see Conformance).
 
 **Behaviour.** Prose plus vectors: a function, its arguments, and what it must give (`equals` a value,
 match the result `shape`, or fail with a named `error`). A vector marked `live` needs the real network
-and runs only when a conformance run asks for live vectors.
+and runs only when a conformance run asks for live vectors. For a function that streams, a vector states
+`{ "kind": "stream", "items": [...], "final": <value> }` (at most 64 items, exactly these in this order, then
+this final value), or `shape` (every item and the final value have their declared shapes), or an `error`
+the stream ends with, whether before the first item or after; `equals` is for the other functions and
+`stream` is for this one, and a vector that uses the wrong one is refused.
 
 ## Flags
 
@@ -180,13 +229,17 @@ answers it, so nothing third-party may explain it.
 
 A different format; a code that does not parse or names a profile; an unknown field anywhere; a reserved
 or malformed name; a group no function uses; a function in a group that does not exist; a risk outside
-0 to 10; a deadline above the longest a call may take; a string, byte string or array with no bound;
-nesting beyond 6; a `keyedBy` argument missing from a page-visible function; a wasm decoder without a
+0 to 10; a deadline above the longest a call may take (above `USE_LIMITS.streamIdleMs` for a function that
+streams); a stream with no `item` or no `final`, or that holds another stream; a string, byte string or array with no bound;
+nesting beyond 6; a string `format` that is not on the list, or a `quantity` whose `maxLength` is not 3 to 66; a `keyedBy` argument missing from a page-visible function; a wasm decoder without a
 SHA-256 or without vectors, or on a core-answered module or group; a decoder file outside the bundle; a
 vector naming a function the module does not have or a number of arguments outside what the function
 takes; a decoder vector whose facts hold a raw character that draws as nothing or as a blank, a tab, a run
 of white space or a space at either end (the host writes none of them); a required argument after an
-optional one; a group id that is a reserved name.
+optional one; a group id that is a reserved name; a `meter` that is malformed, names a
+unit not on the list, or names a path that is not an integer field of at least zero in the final value of every function it counts
+(or an argument path for its `bound`) or an argument the function does not take (for its `input`); a metered group in which no function counts; an `unmetered` function in a group that is not
+metered.
 
 Validation does not decide who may define the code (above) or whether an integration implements it
 correctly; installation checks the first and conformance the second.
@@ -223,6 +276,12 @@ trailing arguments the function marks `optional`; an `undefined` there counts as
 counted as they are read, including what carries no content (a string costs its bytes plus one, a field
 its name, a list item one): all the arguments of a call together may not pass `USE_LIMITS.callPayloadBytes`,
 a result `USE_LIMITS.resultBytes`. A call that fails the check is refused `'invalid'` and goes nowhere.
+
+A stream is checked as it goes: every item against the `item` type and `USE_LIMITS.streamItemBytes`, the
+final value against the `final` type, and all the bytes of the items and the final value together against
+`USE_LIMITS.streamTotalBytes`. An item or final value that breaks its type ends the stream `'invalid'`; one
+that is past a bound ends it `'limit'`. Bytes are counted as for a result. The final value is held to what the
+items left of the total, not to the size of one item.
 
 ## Calls inside calls
 
@@ -271,9 +330,44 @@ rated" otherwise).
   that the browser's own work reads in bulk (`DATA_GATHERING_0_1`, a source read a chunk at a time, and `BTC_NET_0_1`, which a payment reads once for each address it may spend from,
   three times, for the sheet, for the plan again at Pay and for the executor: 384, which is 3 x 102); one that serves none is not metered. The 16 calls in flight are counted for each internal principal and code, shared by every request and site
   they serve, so the payment reads of one site (four at a time) leave room for those of three other sites only while no leg read or broadcast is in flight.
+- **Streams.** A function that streams is called through `stream` (and `streamInternal` for the browser's own
+  code), which resolves with a stream read one item at a time, `next()` giving an item or, at the end, the final
+  value, and `cancel()`. A provider answers it with a promise of an async iterable, such as an async generator's
+  result: each value it yields is an item and the value it returns is the final value; a provider that returns a plain value for a
+  stream function, or an iterable for another function, gives an answer of the wrong shape and the call ends
+  `'invalid'`. The provider is read only when the page asks for the next item, so one that is faster than its
+  reader waits for it. The asker's signal ends the stream `'closed'`, or `'denied'` when it was aborted with a
+  `'denied'` error as its reason, which is how the broker says the grant was taken back. The router also ends the stream when the provider fails or
+  goes (`'unavailable'`), an item or the final value breaks its shape (`'invalid'`) or its bytes (`'limit'`; for a provider that is an installed
+  integration the browser strikes it and tells the router `'unavailable'` instead, as for a plain answer of the wrong shape),
+  `USE_LIMITS.streamIdleMs` (or the function's shorter deadline) passes with no item (`'timeout'`, the first
+  item included) or `USE_LIMITS.maxStreamMs` passes in all (`'timeout'`). The provider's signal fires on every
+  end but the stream's own finish, and the router then calls the iterator's `return()`, never reads it again
+  and drops any item it sends after. **Fallback** is as for a call until the first item: a provider that is
+  `'unavailable'` before it has yielded anything is skipped for the next in the person's order, with the same
+  walk and the same refusal once none is left; once an item has gone out the stream belongs to that provider,
+  and a failure ends it, because another provider's answer would be spliced onto the first's. A stream counts
+  as one call in flight for its principal and code until the provider's own work ends, however the stream ended,
+  and as one in the status line until it ends.
+- **Metering.** A call of a function that counts against its group's `meter` is counted for whoever holds the grant: a
+  site, an installed integration or an extension, and never the browser's own principals. Each such grant carries a daily
+  budget in the meter's unit (the person's number, else the browser's default), counted per holder, code and group for the
+  local calendar day and kept across a restart. After the rate bucket and before any provider is asked, the router opens the
+  holder's budget; one already reached fails the call `'limit'` with the reason `budget`. A call counts the usage its answer
+  reports (a stream's final value), else the most it could have used (`bound`, or `boundDefault`, plus its `input`, plus what the provider adds to every
+  call, and at least the largest running total its stream sent): so an answer without usage,
+  one with usage that is not whole numbers of at least zero, a failure after the provider began, a deadline, a cancelled
+  stream and a cut-off one all count that most, and a call no provider took up (`'unavailable'` from each) counts nothing.
+  A call under way when the budget is crossed finishes; the next is refused. The count is of the module's code, however a
+  profile of it was asked, so a profile cannot multiply the budget. What a page sees of any of this is the refusal alone: it
+  is never told the budget or the total.
 - **Answers.** The router checks the answer against the declared shape and refuses a wrong one `'invalid'`
-  without asking another provider. `ETH_NET_0_1.call` must also set exactly one of `data`, `revert` and
-  `offchainLookup`, which the type language cannot say.
+  without asking another provider; the page reads one wording whatever was wrong, never the value, and
+  `orivon://report` counts the refusals by code and function (not the value, the provider or the caller), naming
+  only an official standard. An installed integration's answer is checked before the router sees it: one that
+  breaks the shape costs that integration a strike and is counted the same way, and the walk goes on to the next
+  provider. `ETH_NET_0_1.call` must also set exactly one of `data`, `revert` and
+  `offchainLookup`, and `GNOSIS_NET_0_1.call` exactly one of `data` and `revert`, which the type language cannot say.
 - **The status line.** Each routed call is listed by the call tracker from its start to its end, with whom it
   serves and the module's wait words. A wait the router does not see, such as the verifier host's, is recorded
   from outside and dropped on its own after the longest call a page may make.
@@ -311,6 +405,17 @@ and fails otherwise. So an integration does not have to re-check what the core r
 held to the function's `deadlineMs`: a call that has not settled by then counts as rejected with
 `timeout`.
 
+A function that streams answers an async iterable. Each wait for an item, and the wait for the iterable
+itself, is held to `deadlineMs` and the whole stream to `USE_LIMITS.maxStreamMs`; an item or final value
+that breaks its shape or the bytes a stream may carry fails the vector, as does a plain value for a function
+that streams. A `stream` vector passes on exactly its items and final value, a `shape` vector on any stream
+whose parts have the declared shapes, and an `error` vector when the stream ends with that code, wherever in
+the stream it comes.
+
+An integration that runs as a WebAssembly component is refused at install for a code with a function that
+streams in a group it provides, because a component's export returns one value. Its publisher declares a
+profile of the code that leaves the group out, or runs the integration as a page.
+
 ## Official modules
 
 Orivon's own modules are JSON files in `src/standards/official/`, one per code, named after it
@@ -324,9 +429,14 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 |---|---|---|---|
 | `WEB3_SCORE_0_1` | web3-score | `read` (score, risk 2): `websiteScore` | wait words "your Web3 Score provider" |
 | `IPFS_0_1` | network-node | `read` (risk 2): `get`, `stat`; `store` (write, risk 4): `add`, `pin`, `unpin`, `pins` | decoder `ipfs-store` |
+| `IPFS_0_2` | network-node | the functions of `IPFS_0_1`, and in `store` (write, risk 4) `importBegin`, `importChunk` and `importEnd`, which keep a folder the page built as a CAR, and in `preview` (read, risk 2, answered by the browser alone) `previewOpen`, which shows a kept folder in a sealed preview tab, and in `publish` (write, risk 6, answered by the browser alone) `provide`, `unprovide` and `published`, which announce a kept folder to the IPFS network, stop announcing it and say what is held where, and in `address` (write, risk 6, answered by the browser alone) `keyCreate` and `namePublish`, which make an IPNS name for the site and point it at a kept folder | decoder `ipfs-store` |
 | `SWARM_0_1` | network-node | `read` (risk 2): `get` | |
 | `ETHFS_0_1` | network-node | `read` (risk 2): `fileExists`, `pointerOf`, `readFile`; `write` (risk 6): `uploadFile`, `uploadFolder`, `uploadStatus`, `uploadCancel` | answered over `ETH_NET_0_1` and `ETH_0_1` as the principal `internal:ethfs`; a folder upload is signed after one confirmation |
+| `SWARM_0_2` | network-node | the functions of `SWARM_0_1`, and in `publish` (write, risk 7, answered by the browser alone) `upload`, which uploads a folder the site keeps to Swarm after the check and the person's yes, `feedCreate` and `feedUpdate`, which make a feed under a key the browser holds and point it at a reference, and `batches`, which says whether there is storage to upload with | decoder `swarm-publish`; the call answers `uploading` with a job when the folder takes longer than the call, and the same call joins it |
 | `ETH_NET_0_1` | network-node | `read` (risk 2): `chainId` to `getProof`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read` |
+| `GNOSIS_NET_0_1` | network-node | `read` (risk 2): `chainId`, `blockNumber`, `getBalance`, `getTransactionCount`, `getCode`, `call`, `getLogs`, `getTransactionReceipt`; `broadcast` (write, risk 4): `sendRawTransaction` | profile `READONLY` keeps `read`; chain id 100, amounts are xDAI as hexadecimal quantities of wei; `call` follows no CCIP-Read and answers `data` or `revert` |
+| `LLM_0_1` | network-node | `respond` (read, risk 5): `models`, `respond` | `respond` streams: items `text`, `reasoning`, a whole `toolCall` and `usage`, then a `stopReason` and the total usage; a call carries 1 MiB in all, images included; `respond` is metered in tokens (the input and output tokens its final value reports, else the most it could have used: the request's `maxOutputTokens`, else 8192, which is also all a request naming none is answered with, plus its input, plus what the provider adds to every call), so a grant of it, a site's or an integration's, carries a daily budget; `models` is not counted |
+| `WEB_FETCH_0_1` | core | `read` (risk 5): `fetchText` | `coreAnswered`: only the browser answers it. One GET of an https address (443 only), answered as the final address, the status, the content type and the text of the page, at most 2 MiB read and 100,000 characters answered (`truncated` says either cut it), with `trust` always `untrusted`; the person is asked before the first read of each website; no site is offered it, an integration is; wait words "your web page reader" |
 | `BTC_NET_0_1` | network-node | `read` (risk 2): `getUTXOs`, `getTransaction`, `getAddressHistory`, `estimateFees`, `getBlockHeight`, `getOutspend`, `addressActivity`; `broadcast` (write, risk 4): `broadcastTransaction` | profile `READONLY` keeps `read` |
 | `ETH_0_1` `plan` group | wallet | `plan` (section account, risk 8, browser only): `signTransactions` | signs a series of at most 256 transactions after one confirmation; only `internal:ethfs` may call it, and a handle never lists it |
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | |
@@ -334,6 +444,7 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `THORNODE_NET_0_1` | network-node | `quote` (read, risk 2): `quote`; `status` (read, risk 2): `inboundAddresses`, `depositStatus` | `browserOnly`: only the browser's own payments call it; amounts are strings in THORChain's eight decimals |
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | the built-in provider answers `USD` only, as one source |
 | `NAMES_0_1` | name-resolution | `resolve` (name-resolution, risk 2): `resolve` | `keyedBy` the `name` argument, kind `namespace` |
+| `NAMES_0_2` | name-resolution | `resolve` (name-resolution, risk 2): `resolve`, as in `NAMES_0_1`; `manage` (account, risk 8): `setRecord` | `keyedBy` the `name` argument, kind `namespace`. `setRecord(name, recordType, value)` sets the `contenthash` record to an `ipfs://`, `ipns://` or `bzz://` address and nothing else; its answer is a status (`sent`, `seen`, `declined`, `not-manager`, `no-resolver`, `failed`) with the transaction, the value, the value before and the verified block. Its behaviour vectors are refusals only, so a conformance run never sends a transaction |
 | `CRYPTO_ACCESS_0_1` | core | `read` (crypto-access, risk 1): `supported` | `coreAnswered` |
 | `PAY_0_1` | core | `request` (payments, risk 1): `request` | `coreAnswered`, and no provider is registered for it: the group is the site's right to ask, drawn by `orivon.pay` through the question `orivon.use` draws, and `orivon.use` hands a page no handle for the code |
 | `NOSTR_0_1` | crypto | `public-key` (addresses, risk 3): `getPublicKey`; `sign` (account, risk 8): `signEvent`; `encrypt` (account, risk 8): `nip44Encrypt`, `nip44Decrypt` | decoder `nostr-0-1`; the event's field is `createdAt`, because a name in the type language has no underscore |
@@ -341,6 +452,13 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `ACCOUNT_0_1` | account | `identity` (read, risk 2): `accountTypes`, `accountList`, `accountGetKey`; `operate` (account, risk 10): `accountOperate`; `cipher` (account, risk 8): `accountCipher` | `browserOnly` as a whole; only the browser's wallet calls it, and the one provider is an installed Account. An account is named by an id in the provider's own words; the browser verifies every signature against the key it was given |
 | `FACILITATOR_0_1` | payment | `quote` (read, risk 2): `quote`; `prepare` (write, risk 4): `prepare`; `status` (read, risk 2): `status` | `browserOnly` as a whole; only the browser's payments call it, and the providers are the payment facilitators the person installed. `quote` carries the pair and the amount alone; `prepare` is called once the person has paid and carries where the leg's output goes; amounts are strings of base units. `status` is asked with the id of the person's deposit, and the payout it names counts only if it carries that id, in its input or in a log of a contract the quote named. The browser bounds every answer against the quote it asked for |
 | `DATA_GATHERING_0_1` | data-gathering | `gather` (risk 2, `browserOnly`): `mount`, `read`, `report`; `fetch` (risk 2): `fetch` | `keyedBy` the `recordType` argument, kind `record-type`; the `fetch` group is `coreAnswered` |
+
+**The amounts of `ETH_0_1.signTransaction`** (`gasPrice`, `maxFeePerGas`, `maxPriorityFeePerGas`, `value`) are strings of at most 66 characters
+and do not declare the `quantity` format, which the amounts of `ETH_NET_0_1` do. The Ethereum Crypto holds each to `0x` and one to 64 hexadecimal
+digits, and to 256 bits, before it reads the network or reaches an Account, and answers `bad-arguments` for any other; the `window.ethereum` shim holds
+the same form before it calls. A wrong amount therefore never reaches a sheet or a signature, and the format would add only a refusal of a leading zero
+(`0x00`), which both of those accept. *Provisional*: it holds until an installed Crypto answers `ETH_0_1` and takes the amounts in
+a form its own check does not hold, which would make the format worth the new pin of the module.
 
 **Wait words.** `waitWords` completes the status line: a module with `"your Ethereum node"` shows "Asking
 your Ethereum node...".
@@ -366,7 +484,7 @@ that tunnel.
   `trust.score` stays the broker's check; once it holds, `trust.websiteScore` calls the router, so a score has one
   answer however it is asked.
 - **`ETH_NET_0_1`** answers the read group (`chainId` to `getProof`), each function by one JSON-RPC method, with
-  amounts as hexadecimal strings and counts as integers. `sendRawTransaction` of the `broadcast` group sends the
+  amounts as hexadecimal quantities (the `quantity` format) and counts as integers. `sendRawTransaction` of the `broadcast` group sends the
   signed transaction once, to one execution server, and answers its hash: a server that already has it answers the
   same hash, a refusal is `invalid`, and a send that may have reached the network without an answer is `timeout`,
   never `unavailable`, so no other provider sends it again. `call` follows an offchain lookup unless told
@@ -396,6 +514,7 @@ that tunnel.
   name offers, are left out. `provenance` names the node that answered and whether it proved the answer, at the oldest block
   any record was read at; a name with no record answers none, from `Orivon`, unproven, and a name that cannot be one is
   `invalid`. A test build's fixture names say `fixture` and are never proven.
+- **`NAMES_0_2`** answers `resolve` as `NAMES_0_1` does, and `setRecord` for a `.eth` name by the browser alone (`src/main/names/name-records.ts`): no installed integration is asked. It reads the name's resolver from the registry and whether the main address may change it as a read the light client proves, builds `setContenthash` itself from the checked name and value, and asks the person's wallet to sign it as the internal caller `internal:names`, so the wallet draws its sheet on the asking tab (the name, the value held now, the new value, the fee and whether this browser published that address for the site) and only Confirm signs. The signed bytes are compared with the transaction built before they are sent through `ETH_NET_0_1`. A name the main address does not manage answers `not-manager`, a name with no resolver `no-resolver`, Not now `declined`, each as a value with nothing sent; a path it cannot judge is `unavailable` in one of three fixed sentences (`src/protocols/ens/manager-words.ts`, passed through by the router as a closed set). After the send the verifier host drops the name's mounts, and the answer is `seen` once a verified block holds the receipt and the name reads the new value from a block at or after it, or `sent` with the hash when the call's time ends first.
 - **`CRYPTO_ACCESS_0_1.supported`** lists the codes of the cryptocurrencies the browser has an active integration for,
   and is empty while it has none. The provider is a core one, so a provider an integration adds under the code is
   never asked, whatever order the person chose.
@@ -418,6 +537,8 @@ that tunnel.
 - **`IPFS_0_1`** and **`SWARM_0_1`** read a file up to 4 MiB with every block checked. `stat` measures a file by
   reading it, so a folder, and a file past the read limit, are `unavailable` here, so a provider after this one in the person's order may measure them. `add`, `pin`, `unpin` and `pins` are
   `unavailable` wherever the node does not keep files. A site has one pin running or waiting at a time: a second is `limit`; a pin or add the space shared by every site cannot hold is `unavailable`, so a provider after this one may take it.
+  `IPFS_0_2` is `IPFS_0_1` and an import of a folder: the page names an id of its own choice, says how many bytes the CAR has, sends it in chunks of at most 960 KiB and ends the import. The browser holds the chunks in memory (a site two imports open, the computer eight and three CARs' worth of declared bytes, an import nothing is sent to for two minutes dropped), checks that the header names one root, hands the CAR to the node whole and answers the root only when it is the one the header names and the node serves it. `previewOpen`, the one function of the `preview` group, takes the content id of what the site kept and opens a preview tab beside the site's own ([`src/main/preview/`](../../src/main/preview/README.md)). The group is `coreAnswered`: a core provider of the browser answers it, and no installed integration that declares `IPFS_0_2` is ever asked for it, since a preview is a tab of the browser's own and what it reads is the caller's space on this computer. A person allows it apart from `store`. `provide` and `namePublish` are the one place a folder leaves this computer, so the `publish` and `address` groups are `coreAnswered` too, and their calls go through the order of the checks in [`src/main/announce/`](../../src/main/announce/README.md): a relay is set, the folder (or the key) is the caller's own, the scan passes, the person says yes, and only then the node announces. The check's verdict is the function's value (`ok`, `exclude` with paths, `ask-agent` with kinds, `dismissed`, `declined`, `unscanned` with a reason), and `published` says whether a relay is set, because the words of an error are fixed by its code. Both codes are answered by the same node, since a major version 0 code is satisfied only by its own minor version.
+  `SWARM_0_2` is `SWARM_0_1` and a `publish` group the browser alone answers, since a provider that skipped a step would put on the network what the person never saw. `upload(cid)` takes the content id of a folder the caller keeps in its own space (one that is not the caller's is `invalid`, and says nothing of what another site keeps) and does these in order, stopping at the first that says no: the node is ready and the folder fits what the node takes in one upload, a batch of the person has room for it (none is `unavailable` in words that send the person to Settings, Swarm storage), the check before publishing passes (its verdict is the function's value, as for `IPFS_0_2`), and the person says Publish on a sheet the browser draws that names the site, the folder, the batch and the days it lasts, and says the upload cannot be taken back. A yes is kept for the caller, the folder, the caller's retirements and the network, so a yes to announcing on IPFS is not one to uploading to Swarm. The value is the reference; when the upload takes longer than the call, the answer is `uploading` with `sending` or `paused`, and the same call again joins it. `feedCreate(label)` and `feedUpdate(label, reference)` give a site a lasting address: the browser makes the key for the caller and the label, seals it at rest, signs every update itself and hands the node only the signed chunk, so the node never holds a feed key. A feed write stamps the person's batch with no sheet of its own, so it is bounded: a caller has at most eight feeds and writes at most 48 times a day to one batch (past either, `unavailable` in words that name the bound, with nothing stamped), and `feedUpdate` points a feed only at a reference the same caller got from a finished `upload`, or at one the person says yes to on a sheet that says it was not uploaded from this computer. `batches()` says whether there is storage to upload with, without a batch's number. A Delete of a site asks before it drops the keys of its feeds, and Clear cached data never reaches them.
 
 The browser rates the connection of what it ships itself, and `connectionLine` words it "Connection L2 - Orivon"
 for the view that lists providers: the light client 2, the ENS resolver that reads through it 2, the IPFS node 3, the
@@ -438,6 +559,9 @@ each bytes or null, exactly one set. `revert` holds the data of an ordinary reve
 revert data of an `OffchainLookup` the node did not follow. The type language cannot say "exactly one", so the
 shape check also accepts none or two; the router that answers a use call refuses such an answer as `invalid`.
 One live vector follows a real offchain lookup.
+
+`GNOSIS_NET_0_1.call(transaction, block?)` follows no CCIP-Read and takes no `options`: it answers an object with `data` and
+`revert`, each bytes or null, exactly one set, and the router refuses none or two as `invalid` as it does for Ethereum.
 
 ## Record types
 

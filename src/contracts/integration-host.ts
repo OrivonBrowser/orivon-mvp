@@ -24,7 +24,11 @@ export interface IntegrationCallContext {
   readonly depth: number
   /** Milliseconds since the epoch at which the call is over. A nested call inherits what is left. */
   readonly deadlineAt: number
-  /** Fires when the answer is no longer wanted: the deadline passed or the asker left. */
+  /**
+   * Fires when the answer is no longer wanted: the deadline passed or the asker left. For a function that streams
+   * its result, also when the asker cancels the stream or the stream is cut off for waiting too long between items,
+   * for running too long in all, or for an item or a final value the browser refused.
+   */
   readonly signal: AbortSignal
   /**
    * `orivon.use` for this call: what it asks carries the request this call
@@ -60,6 +64,22 @@ export interface IntegrationCallContext {
  * to the asker, so the router walks the person's order to the next provider;
  * the same holds for a failure a component returns. `'invalid'`, `'timeout'`
  * and `'limit'` come only from the browser's own checks.
+ *
+ * A function whose standard declares a stream (`result.kind` is `'stream'`)
+ * returns an async iterable instead, such as an async generator: each value it
+ * yields is an item, and the value it returns when it finishes is the final
+ * value. The browser reads it one item at a time, checks each item and the
+ * final value against the shapes the standard declares, and passes them on as
+ * the asker's `CodeStream`. `context.signal` fires when the asker cancels, when
+ * the stream waits too long for an item or runs too long in all, and the
+ * browser then calls the iterator's `return()`; items yielded after that are
+ * dropped. A function that throws before it has yielded its first item is
+ * answered `'unavailable'`, so the router walks on to the next provider; one
+ * that throws after an item has gone out ends the stream with `'unavailable'`
+ * and no other provider takes over, since that would splice two providers'
+ * answers. A stream function that returns a plain value, or a plain function
+ * that returns an iterable, gives an answer of the wrong shape, and the call
+ * ends `'invalid'` as it does for an item that breaks its shape.
  */
 export type IntegrationFunction = (
   context: IntegrationCallContext,
@@ -93,6 +113,41 @@ export interface TunnelStream {
 
 /** Opens one stream to `target`, through the tunnel the integration runs. */
 export type TunnelOpener = (target: TunnelTarget) => Promise<TunnelStream>
+
+/** The most steps one plan may declare, and the most characters of a step's reason. */
+export const AGENT_PLAN_LIMITS = { steps: 16, whyChars: 160 } as const
+
+/** One call an AI agent intends to make. */
+export interface AgentPlanStep {
+  /** A code the agent's entry declares in `uses`. */
+  readonly code: StandardCode
+  /** A function of that code. */
+  readonly fn: string
+  /**
+   * Why the agent intends the call, in its own words: plain text of at most `AGENT_PLAN_LIMITS.whyChars` characters. The browser shows it
+   * beside the call under a label saying the agent wrote it, never as the browser's own words, and never as markup.
+   */
+  readonly why: string
+}
+
+/** What only an AI agent's host is handed. */
+export interface OrivonAgentHost {
+  /**
+   * Declares what the agent intends before it makes a call that asks the person. The browser draws a card listing the steps in each group's
+   * own words, and resolves once the person has pressed Go ahead. A plan replaces the one before it.
+   *
+   * Rejects `'denied'` when the person presses Not now or closes the card, and when the agent is stopped meanwhile; `'invalid'` for no steps,
+   * more than `AGENT_PLAN_LIMITS.steps`, a step whose code the entry does not declare in `uses`, whose function the code does not define, or
+   * whose reason is not text within `AGENT_PLAN_LIMITS.whyChars`; `'limit'` while an earlier plan is still on the card.
+   *
+   * A call of a function that writes or spends, or that reaches an Account, goes through only if it is in the plan the person has accepted
+   * and the plan has not ended: a call outside it makes the browser draw a card for the changed plan first, and its refusal reaches the
+   * agent as `'denied'`, which says no more than that the person did not allow it. A plan ends when the agent declares another, when the person
+   * stops the agent and after a time the browser fixes. A call that writes or spends is also confirmed by the person each time, never for the
+   * session; the browser's question shows the facts of the call, and beside them this step's `why`.
+   */
+  plan(steps: readonly AgentPlanStep[]): Promise<void>
+}
 
 /**
  * `window.orivonIntegration`: how a page-hosted integration answers the
@@ -151,4 +206,10 @@ export interface OrivonIntegrationHost {
    * integration settles its shape).
    */
   provideTunnel?(open: TunnelOpener): void
+
+  /**
+   * Present only on an integration whose entry is of type `ai-agent`; absent on every other, so no other type can put a plan to the person.
+   * The browser decides this from the registry's record of the integration, and no message of the page changes it.
+   */
+  readonly agent?: OrivonAgentHost
 }

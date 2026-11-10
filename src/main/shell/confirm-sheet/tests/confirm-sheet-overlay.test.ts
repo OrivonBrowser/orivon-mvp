@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DOUBLE_PRESS_MS, GUARD_MS } from '../../question/question-spec.js'
 import { MIN_SECOND_PRESS_MS } from '../confirm-gate.js'
 import { SPEC } from './confirm-support.js'
@@ -8,7 +8,7 @@ vi.mock('../../../overlays/tab-slots.js', () => ({ slotClosed: vi.fn() }))
 const cover = { up: true }
 vi.mock('../confirm-cover-overlay.js', () => ({ coverIsUp: () => cover.up, CONFIRM_COVER_OVERLAY: 'confirm-cover' }))
 
-const { confirmSheetOverlay, createConfirmSheet, holdConfirmation, heldConfirmation, bodyKeyPressed, setConfirmationPhase } = await import('../confirm-sheet-overlay.js')
+const { confirmSheetOverlay, createConfirmSheet, holdConfirmation, heldConfirmation, bodyKeyPressed, setConfirmationPhase, holdGuardClock, advanceGuardClock } = await import('../confirm-sheet-overlay.js')
 const { slotClosed } = await import('../../../overlays/tab-slots.js')
 
 const clock = { at: 100_000 }
@@ -119,6 +119,70 @@ describe('Reject', () => {
     handler.request({ type: 'press', id, button: 'reject' })
     handler.request({ type: 'press', id, button: 'confirm' })
     expect(answers).toEqual([])
+  })
+})
+
+describe('the guard clock a test holds', () => {
+  afterEach(() => { holdGuardClock(false); vi.useRealTimers() })
+
+  /** A sheet on the default clock, shown at the system time `at` and drawn at once. */
+  function drawnAt (at: number) {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(at)
+    const answers: string[] = []
+    const sent: unknown[] = []
+    const window = { window: new EventEmitter(), overlays: { send: () => {} } }
+    const handler = createConfirmSheet()({ window, services: {}, send: (event: unknown) => { sent.push(event) }, close: () => {} } as never)
+    const id = holdConfirmation(window as never, SPEC, (answer) => { answers.push(answer) })
+    handler.show?.({ id })
+    handler.request({ type: 'drawn', id })
+    return { handler, id, answers, sent }
+  }
+
+  it('runs on the real clock: a press inside the guard answers nothing and one after it rejects', () => {
+    const early = drawnAt(100_000)
+    vi.setSystemTime(100_000 + GUARD_MS - 1)
+    early.handler.request({ type: 'press', id: early.id, button: 'reject' })
+    expect(early.answers).toEqual([])
+    vi.setSystemTime(100_000 + GUARD_MS)
+    early.handler.request({ type: 'press', id: early.id, button: 'reject' })
+    expect(early.answers).toEqual(['reject'])
+  })
+
+  it('keeps a press inside the guard however late it comes, and the guard runs out only when the clock is moved on by it', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(100_000)
+    holdGuardClock(true)
+    const { handler, id, answers } = drawnAt(100_000)
+    vi.setSystemTime(100_000 + 40 * GUARD_MS)
+    handler.request({ type: 'press', id, button: 'reject' })
+    expect(answers).toEqual([])
+    advanceGuardClock(GUARD_MS - 1)
+    handler.request({ type: 'press', id, button: 'reject' })
+    expect(answers).toEqual([])
+    advanceGuardClock(1)
+    handler.request({ type: 'press', id, button: 'reject' })
+    expect(answers).toEqual(['reject'])
+  })
+
+  it('puts the gap between two presses where it is moved to, and leaves a clock that runs alone', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(100_000)
+    holdGuardClock(true)
+    const held = drawnAt(100_000)
+    advanceGuardClock(GUARD_MS)
+    held.handler.request({ type: 'press', id: held.id, button: 'confirm' })
+    expect(held.sent).toEqual([{ type: 'again', ms: DOUBLE_PRESS_MS }])
+    vi.setSystemTime(100_000 + 40 * DOUBLE_PRESS_MS)
+    advanceGuardClock(MIN_SECOND_PRESS_MS)
+    held.handler.request({ type: 'press', id: held.id, button: 'confirm' })
+    expect(held.answers).toEqual(['confirm'])
+
+    holdGuardClock(false)
+    advanceGuardClock(10 * GUARD_MS)
+    const running = drawnAt(200_000)
+    running.handler.request({ type: 'press', id: running.id, button: 'reject' })
+    expect(running.answers).toEqual([])
   })
 })
 

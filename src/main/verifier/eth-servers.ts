@@ -1,15 +1,16 @@
 // Which Ethereum servers the light client asks: Orivon's, or the ones the person named in Settings. Their servers replace
-// Orivon's for the field they fill and are never added to them (ADR-0100). Pure: the values come in, the servers go out.
+// Orivon's for the field they fill and are never added to them (ADR-0100). Gnosis Chain's light client takes its servers
+// the same way, from its own three settings. Pure: the values come in, the servers go out.
 
-import { DEFAULT_ENDPOINTS } from './endpoints.js'
+import { DEFAULT_ENDPOINTS, GNOSIS_ENDPOINTS } from './endpoints.js'
 import { displayEndpoint, isLocalLiteral, isWholeAddress, MASK, secretParts } from '../../protocols/verifier-host/light-client/endpoint-mask.js'
 
-/** The three settings, as the store holds them. The store has checked each, so a line is an address. */
+/** The three settings of a chain, as the store holds them. The store has checked each, so a line is an address. */
 export interface EthServerValues {
   readonly choice: 'orivon' | 'custom'
-  /** `web3.ethRpcs`: one address a line. */
+  /** `web3.ethRpcs` (`web3.gnosisRpcs`): one address a line. */
   readonly rpcs: string
-  /** `web3.ethBeacon`: empty, or one address. */
+  /** `web3.ethBeacon` (`web3.gnosisBeacon`): empty, or one address. */
   readonly beacon: string
 }
 
@@ -24,14 +25,23 @@ export interface EthServers {
 
 const lines = (text: string): string[] => text.split('\n').map((line) => line.trim()).filter((line) => line !== '')
 
-export function effectiveEthServers (values: EthServerValues): EthServers {
+function effectiveServers (values: EthServerValues, defaults: { readonly executionRpcs: readonly string[], readonly consensusRpc: string }): EthServers {
   const rpcs = values.choice === 'custom' ? lines(values.rpcs) : []
   // The light client and the checkpoint check append their paths to this address, so a trailing slash would double.
   const beacon = values.choice === 'custom' ? values.beacon.trim().replace(/\/+$/, '') : ''
-  const executionRpcs = rpcs.length > 0 ? rpcs : DEFAULT_ENDPOINTS.executionRpcs
-  const consensusRpc = beacon !== '' ? beacon : DEFAULT_ENDPOINTS.consensusRpc
+  const executionRpcs = rpcs.length > 0 ? rpcs : defaults.executionRpcs
+  const consensusRpc = beacon !== '' ? beacon : defaults.consensusRpc
   const localEndpoints = [...new Set([...executionRpcs, consensusRpc].filter((url) => isLocalLiteral(new URL(url).hostname)))]
   return { executionRpcs, consensusRpc, localEndpoints, own: { execution: rpcs.length > 0, consensus: beacon !== '' } }
+}
+
+export function effectiveEthServers (values: EthServerValues): EthServers {
+  return effectiveServers(values, DEFAULT_ENDPOINTS)
+}
+
+/** Gnosis Chain's servers: Orivon's (`GNOSIS_ENDPOINTS`), or the person's `web3.gnosisServers`, `web3.gnosisRpcs` and `web3.gnosisBeacon`. */
+export function effectiveGnosisServers (values: EthServerValues): EthServers {
+  return effectiveServers(values, GNOSIS_ENDPOINTS)
 }
 
 /** Whether a request would go to the same servers, in the same order: what decides that the host must start again. */
@@ -50,14 +60,30 @@ export function noteEthSecrets (servers: EthServers, note: (secret: string, show
   }
 }
 
-/** The one line the main log gets each time the host starts with the person's servers; undefined while Orivon's are asked. */
-export function ethServersLine (servers: EthServers): string | undefined {
+/** What a log line says of each chain: the client, and Orivon's servers for the field the person left empty. */
+interface LineWords {
+  readonly client: string
+  readonly orivonExecution: string
+  readonly orivonBeacon: string
+}
+
+function serversLine (servers: EthServers, words: LineWords): string | undefined {
   const { own } = servers
   if (!own.execution && !own.consensus) return undefined
   const yours = [
     ...(own.execution ? [servers.executionRpcs.map(displayEndpoint).join(', ')] : []),
     ...(own.consensus ? [`beacon ${displayEndpoint(servers.consensusRpc)}`] : [])
   ].join('; ')
-  const orivons = !own.execution ? "; Orivon's Ethereum servers" : !own.consensus ? "; Orivon's beacon server" : ''
-  return `light client asks your own servers: ${yours}${orivons}`
+  const orivons = !own.execution ? `; ${words.orivonExecution}` : !own.consensus ? `; ${words.orivonBeacon}` : ''
+  return `${words.client} asks your own servers: ${yours}${orivons}`
+}
+
+/** The one line the main log gets each time the host starts with the person's servers; undefined while Orivon's are asked. */
+export function ethServersLine (servers: EthServers): string | undefined {
+  return serversLine(servers, { client: 'light client', orivonExecution: "Orivon's Ethereum servers", orivonBeacon: "Orivon's beacon server" })
+}
+
+/** The line the main log gets each time Gnosis Chain's light client starts with the person's servers; undefined while Orivon's are asked. */
+export function gnosisServersLine (servers: EthServers): string | undefined {
+  return serversLine(servers, { client: 'Gnosis light client', orivonExecution: "Orivon's Gnosis servers", orivonBeacon: "Orivon's Gnosis beacon server" })
 }

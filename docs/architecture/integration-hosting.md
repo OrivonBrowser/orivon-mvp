@@ -94,6 +94,11 @@ reaches the hosted document of the same declaration through a `BroadcastChannel`
 the frame around it and decides where the panel goes; a placement that is not whole pixels inside the window, or smaller than 64
 pixels on a side, hides the panel. `createPanelView` in `src/main/integration-host/panel-view.ts` is the one place a panel is made.
 
+An AI agent's panel (`panel` in its declaration) is made the same way and placed by the side panel instead of by a sheet: the
+side panel owns the view's bounds, below its own header and the frame it draws for the agent. Each window's panel is another view
+in the one host's session, so a second window starts no second host, and closing a panel ends only that view. Stop and the AI agent
+switch close every panel of the agent's principal, answer its calls in flight `closed` and put its host to sleep.
+
 ### The node runner
 
 A network node that declares a `runner` page, a path in its bundle, shows a Node runner section on its page in the Integrations tab with
@@ -131,6 +136,7 @@ dashboard, an extension page. A page that finds it in any of those has found a d
 | `use` | always | `orivon.use`, on the integration's own grants |
 | `net` | types that reach the network | `connect`, `connectSecure`, `lookup`, with the checks and errors of `orivon.net` |
 | `provideTunnel(open)` | `tunnel` entries | Registers the opener the browser calls to carry its traffic |
+| `agent.plan(steps)` | `ai-agent` entries | Declares the calls the agent intends before one that asks the person; resolves once the person has said Go ahead |
 
 **Providing a code.** `provide` takes the code and an object of functions, named as the standard's module names
 them. It is called once per declared code: a code in the entry's `codes` or, for a type without `codes`, the
@@ -152,6 +158,18 @@ checked against the module's shape:
 the site, nor whom the chain serves, nor the code as the asker wrote it, so it learns what its own call
 carries and nothing of what the person browses. The browser checks the result against the shape the
 module defines before the asker sees it. A function that throws is answered `'unavailable'`, and so is a failure a component returns, of any kind: `'invalid'`, `'timeout'` and `'limit'` come only from the browser's own checks, so the router walks on to the next provider and a provider can never pass a `'denied'` off as the asker's revoked grant. The adapters that host a provider collapse its errors this way before they reach the router. Beneath the adapter the channel carries the code the function threw (the kind a component returned, for a component), as one of `OrivonError`'s spellings and `'unavailable'` for anything else, so the vectors the browser runs at install read a function's `'invalid'` or `'limit'` as it reported it, while an asker only ever reads `'unavailable'`.
+
+**Functions that stream.** A function whose standard declares a stream returns an async iterable instead of a value, such as an
+async generator: each value it yields is an item and the value it returns is the final value. The browser reads it one item at a
+time and checks each item and the final value against the shapes the standard declares. `context.signal` fires when the asker
+cancels, when the stream waits too long for an item or runs too long in all, or when an item or the final value is refused, and
+the browser then calls the iterator's `return()` and drops what it sends after. A function that throws before its first item, with any code, is
+answered `'unavailable'`, so the router walks to the next provider; one that throws after an item has gone ends the stream
+`'unavailable'`, because no other provider takes over a stream already begun. An item or a final value that breaks the shape
+the standard declares, or the bytes a stream may carry, is answered the same way and counts as a strike against the integration, so it
+never ends the router's walk with `'invalid'` or `'limit'`. A function of a write section is answered
+`'timeout'` in all these cases, since the write may have left, and that ends the router's walk. A plain value for a stream function, or an iterable
+for any other, is an answer of the wrong shape. A component cannot answer a function that streams.
 
 **Saying what a call is doing.** `progress(detail, fraction?)` tells the loading screen of the page load the call serves what the
 call is doing now, and what is taking the time. It is always present. A call that serves no page load (a site's own `orivon.use`, a
@@ -176,10 +194,19 @@ request, what is left of its deadline and a depth one greater. Attribution is ex
 be async with many calls in flight, and JavaScript has no context that tells which one a nested call belongs to.
 The depth limit (provisional: 4; a measured chain that needs more settles it) stops a chain the install-time graph missed.
 
+**An AI agent's plan.** `agent.plan(steps)` takes up to 16 steps, each a code the entry declares in `uses`, one of its functions and a
+reason of up to 160 characters in the agent's own words. The browser draws a card listing them in each group's own words and resolves the
+call on Go ahead; Not now, closing the card and Stop reject `'denied'`. A call to a function that writes or spends, or that reaches an Account,
+is made only inside an accepted plan: a call outside it, or with no plan, first draws a card for the changed plan. A plan ends when the
+agent declares another, when the person stops the agent, and after ten minutes (provisional). Every call that writes or spends is then
+confirmed by the person, each time and never for the session, in a question that shows the facts of the call with the plan's reason beside
+them under a label saying the agent wrote it. A call the person does not allow rejects `'denied'`, the same code whatever the reason. The
+floors are the core's (`src/standards/floors.ts`); no module, provider or agent changes them.
+
 **Reach.** `net` is present only on a type of the egress class (network node, data gathering, tunnel)
 that holds the grant, and is typed to the three operations that open traffic. A logic type
-(account, crypto, address list, payment, name resolution, library, standard) has no way out but
-codes, and its session refuses every request that is not its own bundle. The person's route for the
+(account, crypto, address list, payment, name resolution, library, standard, AI agent) has no way out but
+codes, and its session refuses every request that is not its own bundle. An AI agent that is not the one in use has no host at all. The agent that comes with the browser is held to the same seal: its files are served from the bundle embedded in the browser, through the same handler, to a session that refuses every other request. The person's route for the
 integration's origin lies beneath `net`, so the integration can add a layer and never remove it.
 
 The page's own `fetch`, `XMLHttpRequest`, `EventSource` and `WebSocket` in that host are the routed ones
@@ -232,11 +259,13 @@ is dropped and its ports are closed. The types and their validators are in
 |---|---|---|
 | `call { id, code, fn, args, depth, deadlineAt }` | to the document | Answer this call. It carries what `context` carries and nothing about the asker, and nothing that says whether anyone is looking at the call's progress lines. |
 | `cancel { id }` | to the document | The answer is no longer wanted: the deadline passed or the asker left. |
-| `reply { id, ok, value \| code }` | from the document | The answer to a `call`, or the code the function threw. |
+| `reply { id, ok, value \| code }` | from the document | The answer to a `call`, or the code the function threw. With `stream: true` and no value, the function returned an async iterable and the document holds it. |
+| `pull { id }`, `step { id, ok, done, value \| code }` | to the document, from the document | The read of a stream the document answered a `call` with: the next item (`done` false), or with `done` the final value, or the code the stream failed with. One read at a time. |
 | `ready { provides, tunnel? }` | from the document | The codes `provide` has run for. It narrows the declaration's codes and never widens them. `tunnel` says `provideTunnel` has run. |
 | `progress { id, detail, fraction? }` | from the document | What the call `id` is doing now: plain text of at most 100 characters and how far along it is, 0 to 1. The document sends it for every call in flight, and the browser drops a line nobody listens to. |
-| `use { id, codes, groups? }`, `call-code { id, code, fn, args, serving? }` | from the document | The integration's `use` and the calls of its handles. |
+| `use { id, codes, groups? }`, `call-code { id, code, fn, args, serving?, stream? }` | from the document | The integration's `use` and the calls of its handles. With `stream`, a call of a function that streams its result: no `answer` comes back, and the document reads the stream with `pull`. |
 | `answer { id, ok, value \| code }` | to the document | The answer to a `use` or a `call-code`. |
+| `pull { id }`, `cancel { id }`, `step { id, ok, done, value \| code }` | from the document, to the document | A stream the document opened with a `call-code` with `stream`: each `pull` is one read and its `step` the answer (a refusal of the call is the answer to the first `pull`); `cancel` ends the stream. |
 | `tunnel-open { id, host, port, isolation }`, `tunnel-opened { id, ok }` | to the document, from the document | A connection routed through a tunnel integration, and whether the document opened it. The stream's bytes are on a port of their own. |
 
 - **Who speaks is the port.** A message that names a caller, an origin, a declaration, a depth, a deadline or a party is refused
@@ -250,11 +279,18 @@ is dropped and its ports are closed. The types and their validators are in
   nested call belongs to the integration and the root of the chain, as the router's meter does, so one site's flood of requests
   through a resolver leaves the slots and the calls another site's need.
 - **Every reply is checked before the router sees it.** A value that is not plain data within the size a result may have, breaks the
-  shape the module defines or sets other than exactly one field of `ETH_NET_0_1.call`'s answer becomes `'unavailable'` and a
+  shape the module defines or sets other than exactly one field of the answer of `ETH_NET_0_1.call` or `GNOSIS_NET_0_1.call` becomes `'unavailable'` and a
   strike, so a provider that answers wrongly cannot end the router's walk.
 - **A call to `ETH_NET_0_1.call` never asks for an off-chain lookup.** The channel sets `options.ccipRead` to `false` whatever the
   integration wrote: a lookup is an address the contract chose, and reading the chain is free for any consumer only while a node reaches
   nothing but the chain.
+- **A stream is read one item at a time, by the side that wants it.** An async iterable a provided function returns is held by the document
+  and read by the browser's `pull`, one at a time; the router's iterator giving it back, the asker leaving or the host going is a `cancel`,
+  which fires the function's `signal` and gives the iterable back. A stream the integration asks for is opened by the browser through its own
+  router, read by the integration's `pull`s, and ended by its `cancel`, the host going, the call it is made inside ending, its grant being taken
+  back (the next read is `'denied'`) or the longest time a stream may run. A stream holds one of the 32 places of its direction until it ends, and a
+  step that is not plain data within the size a stream may carry is struck and ends it. The deadline of a call does not end a stream; the router's
+  idle time and its longest time do.
 - **A line reaches the loading screen through five checks, and the integration learns nothing from any of them.** The document does the same
   work for every call in flight, and the `call` message has no field that says whether anyone is looking, so a call cannot learn, from what
   it is told or from how long its own lines take, whether a screen shows them. The browser asks for lines only for a mount a page may show,

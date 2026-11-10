@@ -1,8 +1,9 @@
 // The one place a feature plugs into the Integrations page: a row in the index, a view for a type that needs more
 // than the generic list, a section on an integration's page, a view for the places that are not a type's list. Add a
 // line to the list that fits, in order; no other file changes.
-import { activityIcon, bookOpenIcon, puzzleIcon, searchGlassIcon, tunnelIcon } from '../shared/icons.js'
-import { atSignIcon, badgeCheckIcon, bookUserIcon, coinsIcon, creditCardIcon, keyRoundIcon, layoutDashboardIcon, libraryIcon, linkIcon, listOrderedIcon, networkTreeIcon, shieldTickIcon } from '../shared/integration-icons.js'
+import { AGENT_BLURB } from './agent-words.js'
+import { activityIcon, agentIcon, bookOpenIcon, puzzleIcon, searchGlassIcon, tunnelIcon } from '../shared/icons.js'
+import { atSignIcon, badgeCheckIcon, bookUserIcon, coinsIcon, cpuIcon, creditCardIcon, keyRoundIcon, layoutDashboardIcon, libraryIcon, linkIcon, listOrderedIcon, networkTreeIcon, shieldTickIcon } from '../shared/integration-icons.js'
 import { LIBRARIES_BLURB } from './library-words.js'
 import { countOf, needsAttention } from './model.js'
 import type { Place } from './router.js'
@@ -11,8 +12,10 @@ import { entryView } from './views/entry.js'
 import { healthView } from './views/health.js'
 import { indexView } from './views/index-view.js'
 import { loadingView } from './views/loading.js'
+import { modelsView } from './views/models.js'
 import { aboutSection } from './views/sections/about.js'
 import { actionsSection } from './views/sections/actions.js'
+import { budgetsSection } from './views/sections/budgets.js'
 import { grantsSection } from './views/sections/grants.js'
 import { healthSection } from './views/sections/health.js'
 import { privateWindowsSection } from './views/sections/private-windows.js'
@@ -21,6 +24,7 @@ import { updatesSection } from './views/sections/updates.js'
 import { usedBySection } from './views/sections/used-by.js'
 import { usesSection } from './views/sections/uses.js'
 import { accountsView } from './views/accounts.js'
+import { aiAgentView } from './views/ai-agent.js'
 import { addressListsView } from './views/address-lists.js'
 import { cryptoView } from './views/crypto.js'
 import { dashboardView } from './views/dashboard.js'
@@ -44,6 +48,7 @@ export const TYPES: readonly TypeInfo[] = [
   { type: 'search', label: 'Search', blurb: 'Search engines answer what you type in the address bar. One is the default.' },
   { type: 'dashboard', label: 'Dashboard', blurb: 'The dashboard is the page a new tab opens. One is shown at a time.' },
   { type: 'link-scheme', label: 'Link schemes', blurb: 'Links such as mailto: and magnet: open in the one you choose here, or the browser asks each time.' },
+  { type: 'ai-agent', label: 'AI agent', blurb: AGENT_BLURB },
   { type: 'payment', label: 'Payments', blurb: 'Facilitators find the ways to pay a site. Their order is your priority, and your rules decide which routes are allowed.' },
   { type: 'standard', label: 'Standards', blurb: 'Standards define the codes sites use to ask for things, such as ETH_NET_0_1. Every one that is on can be asked for.' },
   { type: 'account', label: 'Accounts', blurb: 'Accounts hold your keys and sign what you confirm.' },
@@ -69,6 +74,8 @@ export const INDEX: ReadonlyArray<IndexItem | 'separator'> = [
   typeLine('search', searchGlassIcon),
   typeLine('dashboard', layoutDashboardIcon),
   typeLine('link-scheme', linkIcon),
+  typeLine('ai-agent', agentIcon),
+  { id: 'models', label: 'Models', place: { view: 'models' }, icon: cpuIcon },
   typeLine('payment', creditCardIcon),
   typeLine('standard', badgeCheckIcon),
   typeLine('account', keyRoundIcon),
@@ -87,6 +94,7 @@ export const TYPE_VIEWS: Readonly<Partial<Record<IntegrationType, TypeView>>> = 
   library: librariesView(),
   payment: paymentsView(),
   dashboard: dashboardView,
+  'ai-agent': aiAgentView,
   extension: extensionsView,
   account: accountsView,
   crypto: cryptoView,
@@ -100,6 +108,7 @@ export const ENTRY_SECTIONS: readonly EntrySection[] = [
   healthSection,
   grantsSection,
   usesSection,
+  budgetsSection,
   usedBySection,
   updatesSection,
   privateWindowsSection,
@@ -117,7 +126,8 @@ export const PAGE_VIEWS: Readonly<Record<OtherView, PageView>> = {
   index: indexView(INDEX),
   entry: entryView(sortedSections),
   health: healthView,
-  loading: loadingView
+  loading: loadingView,
+  models: modelsView
 }
 
 /** What a type is called and says, or undefined for one the page hides. */

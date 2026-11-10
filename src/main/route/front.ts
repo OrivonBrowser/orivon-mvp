@@ -28,7 +28,7 @@ export interface RouteFrontOptions {
   readonly provider: () => RouteProvider | undefined
   /** Called once when the front stops listening, whoever closed it. */
   readonly onClosed?: () => void
-  /** Whether a host is one the verifier serves or is to serve, which no route carries (the address table's claimed set). Testing only: absent, the browser's own table decides. */
+  /** Whether a host is one the verifier serves or is to serve, in any spelling, which no route carries (the address table's routed and claimed sets). Testing only: absent, the browser's own table decides. */
   readonly held?: (host: string) => boolean
   /** Testing only. */
   readonly secret?: string

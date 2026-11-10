@@ -24,6 +24,7 @@ import { followPointer } from './pointers.js'
 import { firstStep } from '../resolution/pointer-chain.js'
 import type { PointerResolvers } from './pointers.js'
 import { holdingBlock, probeRoot } from './root-probe.js'
+import { folderEntries } from './folder-entries.js'
 import { openPath } from './unixfs.js'
 import { checkCidAccepted } from './verify-block.js'
 
@@ -208,6 +209,13 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
                 own?.flush()
               }
             })()
+          }
+        },
+        async folder (path, folderSignal = signal) {
+          try {
+            return await folderEntries(reading, root, path, folderSignal, onRefusal)
+          } catch (error) {
+            return noteFailure(error, path)
           }
         },
         ddoc (): DdocReport {

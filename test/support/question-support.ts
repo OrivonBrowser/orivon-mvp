@@ -87,6 +87,8 @@ export interface QuestionText {
   badge: string
   /** The short lines under the message. */
   facts: string[]
+  /** The words of the link under them, empty when the question has none. */
+  link: string
   /** The words of the risk chip of each switch row, in order (empty for a row with none), then the question's own. */
   risks: string[]
   /** The line above the buttons that says which need two presses, empty when none does. */
@@ -111,12 +113,30 @@ export async function readQuestion (page: Page): Promise<QuestionText> {
       note: (document.querySelector('.q .q-note') as HTMLElement | null)?.hidden === false ? document.querySelector('.q .q-note')?.textContent ?? '' : '',
       badge: text('.q .q-badge-text'),
       facts: Array.from(document.querySelectorAll('.q .q-fact')).map((fact) => fact.textContent ?? ''),
+      link: text('.q .q-link'),
       risks: Array.from(document.querySelectorAll('.q .q-choice, .q .q-message-row')).map((row) => row.querySelector('.q-chip')?.textContent ?? ''),
       doubleNote: text('.q .q-double'),
       options: Array.from(document.querySelectorAll('.q .q-option .q-option-message')).map((row) => row.textContent ?? ''),
       picked: document.querySelector('.q .q-option.on .q-option-message')?.textContent ?? ''
     }
   })
+}
+
+/** The number boxes of the rows that ask one (a daily budget): the choice each belongs to, the words around the box, what it holds and whether it is greyed. */
+export async function readAmounts (page: Page): Promise<Array<{ choice: string, before: string, value: string, after: string, disabled: boolean }>> {
+  return await page.evaluate(() => Array.from(document.querySelectorAll('.q .q-choice')).flatMap((row) => {
+    const input = row.querySelector('.q-amount-input') as HTMLInputElement | null
+    if (input === null) return []
+    return [{ choice: (row.querySelector('.q-switch') as HTMLElement | null)?.dataset['choice'] ?? '', before: row.querySelector('.q-amount-before')?.textContent ?? '', value: input.value, after: row.querySelector('.q-amount-after')?.textContent ?? '', disabled: input.disabled }]
+  }))
+}
+
+/** Types `text` into the number box of this row and presses Enter, as a person does, and returns what the box shows after the panel has read it back inside the row's bounds (it does so as the key is handled). */
+export async function typeAmount (page: Page, choice: string, text: string): Promise<string> {
+  const input = page.locator(`.q .q-choice:has(.q-switch[data-choice="${choice}"]) .q-amount-input`)
+  await input.fill(text)
+  await input.press('Enter')
+  return await input.inputValue()
 }
 
 /** Switches the row of this capability on (or off again) in the panel that is on screen. */
@@ -289,6 +309,16 @@ export async function askDevQuestion (app: App, spec: QuestionSpec): Promise<voi
     return hook !== undefined
   }, spec)
   expect(asked, 'the e2e build has the question test hook').toBe(true)
+}
+
+/** Presses the link of the question on screen, which does something for the person and leaves the question open. */
+export async function pressQuestionLink (page: Page): Promise<void> {
+  await page.locator('.q .q-link').click()
+}
+
+/** How many times the link of a question asked through the test hook has been pressed. */
+export async function devQuestionLinksPressed (app: App): Promise<number> {
+  return await app.evaluate(() => (globalThis as unknown as { __orivonDevAskQuestion?: { links: { pressed: number } } }).__orivonDevAskQuestion?.links.pressed ?? 0)
 }
 
 /** The answers the test hook's questions have been given so far, oldest first. */

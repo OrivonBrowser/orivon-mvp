@@ -109,7 +109,8 @@ export interface NetworkFacts {
   }
   /** `enabled` is the node being the IPFS source; `gatewaysOn` is the gateways row being On, which is what an Off node means for the person. */
   readonly ipfs: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn: boolean, readonly unusable?: boolean }
-  readonly swarm: NodeFacts & { readonly enabled: boolean }
+  /** `plainKeyLeft`: a key an earlier version left in plain hex is still on this computer, because no secret store has sealed it yet. */
+  readonly swarm: NodeFacts & { readonly enabled: boolean, readonly plainKeyLeft?: boolean }
   readonly nym: {
     /** The person's switch (`network.nym.enabled`). */
     readonly enabled: boolean
@@ -202,6 +203,22 @@ function lightClientCard (facts: NetworkFacts['lightClient'], now: number): Netw
   }
 }
 
+/**
+ * Gnosis Chain's light client as a report reads it: one reading, with no card on the popup, since it runs only while something reads the chain and
+ * is off the rest of the time. Words and a flag, never an address or a reason.
+ */
+export function gnosisReading (facts: NetworkFacts['lightClient']): { readonly id: 'gnosis', readonly status: StatusWord, readonly tone: Tone, readonly on: boolean } {
+  const on = facts.enabled && !facts.forcedOff
+  if (!on) return { id: 'gnosis', status: 'Off', tone: 'idle', on }
+  switch (facts.view.gnosis?.state) {
+    case undefined: case 'off': return { id: 'gnosis', status: 'Asleep', tone: 'idle', on }
+    case 'starting': return { id: 'gnosis', status: 'Starting', tone: 'busy', on }
+    case 'syncing': return { id: 'gnosis', status: 'Syncing', tone: 'busy', on }
+    case 'synced': return { id: 'gnosis', status: 'Running', tone: 'ok', on }
+    case 'failed': return { id: 'gnosis', status: 'Not running', tone: 'bad', on }
+  }
+}
+
 /** What an IPFS node that is not the source means: the gateways answer for it while their row is On, else the next IPFS row in the order does. */
 function ipfsOffNote (gatewaysOn: boolean): string {
   return gatewaysOn
@@ -209,12 +226,18 @@ function ipfsOffNote (gatewaysOn: boolean): string {
     : `Switched off: ipfs:// pages load from the next IPFS row in ${LOAD_ORDER_PLACE.words}.`
 }
 
+/** What the Swarm node's card adds while a key from an earlier version is kept unprotected. */
+const PLAIN_KEY_NOTE = 'A key from an earlier version is still kept unprotected on this computer until Orivon can seal it with the system\'s secret store.'
+
+const withKeyNote = (card: NetworkCard, facts: { readonly plainKeyLeft?: boolean }): NetworkCard =>
+  facts.plainKeyLeft === true ? { ...card, note: card.note === undefined ? PLAIN_KEY_NOTE : `${card.note} ${PLAIN_KEY_NOTE}` } : card
+
 /** What a switch that cannot move says while a file of the registry cannot be used: the switch changes a built-in's choice, which that file would have to record. */
 const FILE_UNUSABLE = 'A file of your integrations cannot be used, so this switch cannot be changed. Integrations, Health says which file and how to go on.'
 
-/** The card of an IPFS or Swarm node, and its switch held while a file of the registry cannot be used. */
-function nodeCard (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn?: boolean, readonly unusable?: boolean }, now: number): NetworkCard {
-  const card = nodeCardOf(kind, facts, now)
+/** The card of an IPFS or Swarm node, with the note a key kept unprotected adds, and its switch held while a file of the registry cannot be used. */
+function nodeCard (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled: boolean, readonly gatewaysOn?: boolean, readonly unusable?: boolean, readonly plainKeyLeft?: boolean }, now: number): NetworkCard {
+  const card = withKeyNote(nodeCardOf(kind, facts, now), facts)
   return facts.unusable === true ? { ...card, disabled: true, note: card.note === undefined ? FILE_UNUSABLE : `${card.note} ${FILE_UNUSABLE}` } : card
 }
 

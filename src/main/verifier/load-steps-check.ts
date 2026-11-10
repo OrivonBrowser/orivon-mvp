@@ -2,14 +2,15 @@
 // whole and against every limit `LoadProgress` keeps its steps to, so a host that sends more than a person can be shown is dropped, never trimmed.
 
 import { LOAD_STAGES, MAX_LOAD_STEPS, MAX_STEP_BY, MAX_STEP_DETAIL, MAX_STEP_LABEL } from '../../protocols/resolution/progress.js'
-import type { LoadSteps } from '../../protocols/resolution/progress.js'
+import type { LoadSteps, PageFiles } from '../../protocols/resolution/progress.js'
 import { MAX_ADDRESS_NAME } from '../../protocols/address.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { MAX_LOAD_PARTITION } from '../../protocols/verifier-host/load-notices-protocol.js'
 import type { FetchRoute } from '../../protocols/verifier-host/protocol.js'
 
 const STEP_KEYS: ReadonlySet<string> = new Set(['stage', 'by', 'label', 'state', 'detail', 'fraction', 'startedMs', 'endedMs', 'limitMs'])
-const STEPS_KEYS: ReadonlySet<string> = new Set(['startedAt', 'steps', 'folded', 'ended'])
+const STEPS_KEYS: ReadonlySet<string> = new Set(['startedAt', 'steps', 'folded', 'ended', 'files'])
+const FILES_KEYS: ReadonlySet<string> = new Set(['asked', 'served', 'failed', 'bytes', 'waiting', 'lastEndedMs'])
 const MESSAGE_KEYS: ReadonlySet<string> = new Set(['type', 'host', 'partition', 'route', 'steps'])
 /** How a load's fetches leave: direct, or through one of the tunnels. */
 export const LOAD_ROUTES: ReadonlySet<unknown> = new Set<FetchRoute>(['direct', 'nym', 'socks5', 'integration'])
@@ -28,6 +29,7 @@ const hasOnly = (value: Record<string, unknown>, keys: ReadonlySet<string>): boo
 const isPlainList = (value: unknown): value is unknown[] => Array.isArray(value) && Object.keys(value).length === value.length
 const isLine = (value: unknown, max: number): boolean => typeof value === 'string' && value.length > 0 && value.length <= max && !UNSHOWABLE.test(value)
 const isDuration = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value) && value >= 0
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 
 /** One step as `LoadProgress` lists it: the text within its limits, an end time only on a step that ended and never before it started, a fraction from 0 to 1. */
 function isStep (step: unknown): step is Record<string, unknown> {
@@ -40,6 +42,14 @@ function isStep (step: unknown): step is Record<string, unknown> {
     isDuration(step['startedMs']) && (step['limitMs'] === undefined || isDuration(step['limitMs']))
 }
 
+/** The files a page asked for after its document: counts (a file is served or failed once, so the two never exceed what was asked), and the path of the latest one still being sent. */
+function isPageFiles (value: unknown): boolean {
+  if (!isRecord(value) || !hasOnly(value, FILES_KEYS)) return false
+  const { asked, served, failed, bytes, waiting, lastEndedMs } = value
+  return isCount(asked) && isCount(served) && isCount(failed) && isCount(bytes) && asked > 0 && served + failed <= asked &&
+    (waiting === undefined || isLine(waiting, MAX_STEP_LABEL)) && (lastEndedMs === undefined || isDuration(lastEndedMs))
+}
+
 /** The steps of a load: at most `MAX_LOAD_STEPS`, each valid, the stages in the order they are listed, and none still running once the load ended (the core settles them). */
 function isLoadSteps (value: unknown): boolean {
   if (!isRecord(value) || !hasOnly(value, STEPS_KEYS)) return false
@@ -47,6 +57,7 @@ function isLoadSteps (value: unknown): boolean {
   if (!isDuration(value['startedAt']) || !isPlainList(steps) || steps.length > MAX_LOAD_STEPS) return false
   if (folded !== undefined && !(typeof folded === 'number' && Number.isSafeInteger(folded) && folded >= 0)) return false
   if (ended !== undefined && ended !== 'loaded' && ended !== 'failed') return false
+  if (value['files'] !== undefined && !isPageFiles(value['files'])) return false
   let rank = 0
   for (const step of steps) {
     if (!isStep(step)) return false
@@ -83,6 +94,18 @@ export function copyOfLoadSteps (steps: LoadSteps): LoadSteps {
       ...(step.limitMs !== undefined && { limitMs: step.limitMs })
     })),
     ...(steps.folded !== undefined && { folded: steps.folded }),
-    ...(steps.ended !== undefined && { ended: steps.ended })
+    ...(steps.ended !== undefined && { ended: steps.ended }),
+    ...(steps.files !== undefined && { files: copyOfFiles(steps.files) })
+  }
+}
+
+function copyOfFiles (files: PageFiles): PageFiles {
+  return {
+    asked: files.asked,
+    served: files.served,
+    failed: files.failed,
+    bytes: files.bytes,
+    ...(files.waiting !== undefined && { waiting: files.waiting }),
+    ...(files.lastEndedMs !== undefined && { lastEndedMs: files.lastEndedMs })
   }
 }

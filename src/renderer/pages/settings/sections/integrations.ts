@@ -2,6 +2,7 @@
 // listed on the page: each is a place of the body, so a search for 'nodes' or 'loading' finds it and opens it.
 import { watchAttention } from '../../integrations/attention.js'
 import { mountIntegrations, SUBTITLE } from '../../integrations/main.js'
+import { MODELS_BLURB } from '../../integrations/model-words.js'
 import { INDEX, TYPES } from '../../integrations/registry.js'
 import { restFor } from '../../integrations/router.js'
 import type { IndexItem } from '../../integrations/types.js'
@@ -10,6 +11,7 @@ import type { Row, Section } from '../model.js'
 /** What the index's rows that are not a type say of themselves. */
 const OTHER_WORDS: Readonly<Record<string, string>> = {
   loading: 'Load sites from, in this order: IPFS, Swarm, HTTPS and the other sources Orivon tries.',
+  models: MODELS_BLURB,
   health: 'What is not working, and what you can do about it.'
 }
 
@@ -24,6 +26,8 @@ const KEYWORDS: Readonly<Record<string, readonly string[]>> = {
   search: ['search engine', 'engines', 'address bar'],
   dashboard: ['new tab', 'home', 'widgets'],
   'link-scheme': ['links', 'link handlers', 'mailto', 'magnet', 'handlers'],
+  'ai-agent': ['ai', 'agent', 'assistant', 'llm', 'chat', 'intent', 'side panel', 'stop', 'switch'],
+  models: ['model', 'llm', 'api key', 'claude', 'chatgpt', 'ollama', 'server', 'plan', 'tokens'],
   payment: ['payments', 'pay', 'facilitators', 'rules', 'fee'],
   standard: ['standards', 'codes', 'eth_net_0_1'],
   account: ['accounts', 'keys', 'wallet', 'sign', 'ledger'],

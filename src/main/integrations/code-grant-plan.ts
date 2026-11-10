@@ -23,4 +23,11 @@ export function offered (uses: readonly PlannedUse[], origin: string): CodeGrant
   return { origin, codes, unasked: codes.length > 0 }
 }
 
-export const answerOf = (given: ItemAnswer): CodeGrantAnswer => ({ decision: 'remembered', groups: given.uses.map((use) => ({ code: use.code, groups: use.groups })) })
+/** What the person agreed to, as the ledger takes it: each granted group, with the daily budget the question settled for a metered one. */
+export const answerOf = (given: ItemAnswer): CodeGrantAnswer => ({
+  decision: 'remembered',
+  groups: given.uses.map((use) => {
+    const budgets = Object.fromEntries((given.budgets ?? []).filter((entry) => entry.code === use.code && use.groups.includes(entry.group)).map((entry) => [entry.group, entry.dailyBudget]))
+    return { code: use.code, groups: use.groups, ...(Object.keys(budgets).length === 0 ? {} : { budgets }) }
+  })
+})

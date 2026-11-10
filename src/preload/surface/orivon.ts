@@ -1,13 +1,14 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { SYNC_CONTROL_CHANNEL } from '../../main/channels.js'
 import { installOrivon } from './main-world-socket.js'
+import { installCodeStreamBuilder } from './main-world-code-stream.js'
 import { installStreamBuilders } from './main-world-streams.js'
 import type { MainWorldDirectoryBridge, MainWorldFileBridge } from './main-world-bridges.js'
 import { call, TIMEOUT_MS } from './control-call.js'
 import { netConnectBridge, netConnectSecureBridge, netListenBridge, netLookupBridge, netUdpBindBridge } from './net.js'
 import { appIsSchemeHandler, appOnOpenUrl, appRequestSchemeHandler } from './open-url.js'
 import { payRequestBridge } from './pay.js'
-import { useCallBridge, useRequestBridge } from './use.js'
+import { useCallBridge, useRequestBridge, useStreamBridge } from './use.js'
 import { webOpenContextBridge } from './web.js'
 import type { MainWorldWebContextBridge } from './web.js'
 import type { MainWorldBridge } from './main-world-bridges.js'
@@ -376,6 +377,7 @@ export function buildOrivonBridge (): MainWorldBridge {
     netLookup: netLookupBridge,
     useRequest: useRequestBridge,
     useCall: useCallBridge,
+    useStream: useStreamBridge,
     payRequest: payRequestBridge
   }
 }
@@ -388,9 +390,10 @@ export function exposeOrivon (): void {
 
   const bridge = buildOrivonBridge()
   try {
-    // Immediately before installOrivon, in the same synchronous turn: it leaves the stream builders on the window, and
-    // installOrivon takes them off it (README.md's Design notes).
+    // Immediately before installOrivon, in the same synchronous turn: they leave the stream builders and the code-stream builder on the
+    // window, and installOrivon takes them off it (README.md's Design notes).
     contextBridge.executeInMainWorld({ func: installStreamBuilders, args: [] })
+    contextBridge.executeInMainWorld({ func: installCodeStreamBuilder, args: [] })
     contextBridge.executeInMainWorld({
       func: installOrivon,
       args: [bridge, {

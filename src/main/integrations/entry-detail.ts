@@ -11,6 +11,7 @@ import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { KEY_KIND_BY_TYPE, allowedInPrivateWindows } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import type { BudgetRow, BudgetSettings } from '../standards/budget-rows.js'
 import { connectionLine } from '../standards/connection-levels.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
 import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, hidAccessRow, integrationGrantRow } from '../../standards/risk-table.js'
@@ -54,10 +55,14 @@ export interface DetailFacts {
   readonly serves?: (entry: IntegrationEntry) => boolean
   /** What restarts a built-in node, by the id of its row. */
   readonly restarts: ReadonlyMap<string, () => Promise<void>>
+  /** What deletes the data a built-in that keeps data of its own holds, by the id of its row. */
+  readonly clears?: ReadonlyMap<string, () => Promise<void>>
   /** The names of the USB devices the person approved for an installed Account. */
   readonly approvedDevices?: (principal: Principal) => readonly string[]
   /** Whether an installed Account answered another key for an address it gave before. */
   readonly keyChanged?: (principal: Principal) => boolean
+  /** The metered groups an integration holds with today's use, and the change of a daily budget. Without it the page shows no limits. */
+  readonly budgets?: BudgetSettings
   /** Why the newer version of a site is not applied, when a record this version of Orivon cannot read holds its integrations back. */
   readonly updateHeldBack?: (origin: string) => string | undefined
   /** Whether a record this version of Orivon cannot read says it runs from the files of the site `origin`, which removing an integration of the site does not free, and adding `declaration` again needs files of the site. */
@@ -135,8 +140,12 @@ export interface EntryDetail {
   readonly connection?: string
   readonly health: DetailHealth
   readonly canRestart: boolean
+  /** The row keeps data of its own that the person can delete without removing the row (a built-in has no remove). */
+  readonly canClearData?: true
   readonly grants: readonly DetailGrant[]
   readonly uses: readonly DetailUse[]
+  /** The metered groups the integration holds, each with today's use against its daily budget; empty for one that holds none. */
+  readonly budgets: readonly BudgetRow[]
   readonly usedBy: readonly DetailSite[]
   /** `heldBack`: why a newer version of the site is not applied, when it is not. */
   readonly update: { readonly hash?: string, readonly installedAt: number, readonly heldBack?: string }
@@ -164,7 +173,8 @@ const ABOUT: Readonly<Record<IntegrationType, string>> = {
   catalogue: 'Suggests sites and apps to open.',
   dashboard: 'The page a new tab opens.',
   search: 'Answers what you type in the address bar.',
-  'link-scheme': 'Opens the links of the schemes it lists.'
+  'link-scheme': 'Opens the links of the schemes it lists.',
+  'ai-agent': 'Turns what you ask into calls to the standards you let it use.'
 }
 
 const WIDGET_ABOUT = 'A small page of this site that a dashboard can show.'
@@ -183,7 +193,7 @@ export function privateWindowsWords (entry: Pick<IntegrationEntry, 'builtIn' | '
   if (entry.type === 'payment') return PAYMENT_WORDS
   if (entry.type === 'extension') return EXTENSION_WORDS
   if (entry.id === VAULT_ENTRY_ID) return VAULT_WORDS
-  if (entry.builtIn) return `${entry.type === 'account' ? BUILT_IN_ACCOUNT : BUILT_IN_WORDS} ${LATER}`
+  if (entry.builtIn && entry.type !== 'ai-agent') return `${entry.type === 'account' ? BUILT_IN_ACCOUNT : BUILT_IN_WORDS} ${LATER}`
   return `${entry.type === 'account' ? `${COPY_WORDS} ${ACCOUNT_COPY}` : COPY_WORDS} ${LATER}`
 }
 
@@ -321,10 +331,12 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
     ...(codes.length === 0 ? {} : { connection: connectionLine(resolved.connection) }),
     health: healthOf(rows, facts),
     canRestart: facts.restarts.has(id) && rows.some((row) => row.state !== 'off'),
+    ...(facts.clears?.has(id) === true ? { canClearData: true as const } : {}),
     grants: grantsOf(first, grant, facts),
     uses: usesOf(first, all, grant, facts),
+    budgets: first.principal === undefined ? [] : facts.budgets?.rowsFor(first.principal) ?? [],
     usedBy: rows.every((row) => row.state === 'off') ? [] : sitesUsing(provided, facts.siteGrants()),
-    update: { ...(first.declarationHash === undefined ? {} : { hash: first.declarationHash }), installedAt: first.installedAt, ...(heldBack === undefined ? {} : { heldBack }) },
+    update: { ...(first.declarationHash === undefined || first.builtIn ? {} : { hash: first.declarationHash }), installedAt: first.installedAt, ...(heldBack === undefined ? {} : { heldBack }) },
     privateWindows: { settable: first.type !== 'payment' && first.type !== 'extension', allowed: allowedInPrivateWindows(first), words: first.widget === undefined ? privateWindowsWords(first) : WIDGET_PRIVATE },
     ...(revoked === undefined ? {} : { turnedOffByOrivon: revoked }),
     removable: !first.builtIn,

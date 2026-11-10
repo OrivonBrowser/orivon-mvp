@@ -1,15 +1,19 @@
-// The Swarm node as a kind of local node: its arguments, its YAML and its
-// peer-count readiness, which are all the shared host needs from it.
+// The Swarm node as a kind of local node: its arguments, its YAML, its
+// peer-count readiness and its one import of the browser, which are all the
+// shared host needs from it.
 
 import type { NodeKind } from '../local-node/kind.js'
+import { NODE_CHAIN_IMPORT } from '../../shim/wasi-p2/jco-output.js'
+import { createChainImport } from './chain-import.js'
 import { nodeArguments, prepareDataDir } from './config.js'
 import { peerCountOfLog, watchReadiness } from './readiness.js'
 import { SWARM_NODE_IDENTITY } from './protocol.js'
 
 export const SWARM_NODE: NodeKind = {
   ...SWARM_NODE_IDENTITY,
-  arguments: () => nodeArguments(),
+  arguments: nodeArguments,
   prepare: prepareDataDir,
+  imports: ({ chain }) => ({ [NODE_CHAIN_IMPORT]: { request: createChainImport(chain) } }),
   watchReadiness: (deps) => {
     let logPeers: number | undefined
     const stop = watchReadiness({ ...deps, logPeers: () => logPeers })

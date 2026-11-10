@@ -18,12 +18,13 @@ import { createEthNodes } from './eth-nodes.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
-import { ETH_TEST_NETWORKS, MAX_FORGET_SITES, MAX_LOAD_ROWS } from './protocol.js'
-import type { EthNetwork, EthProviderEntry, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameResolverEntry, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
+import { ETH_TEST_NETWORKS, MAX_FORGET_SITES, MAX_HOST_CHARS, MAX_LOAD_ROWS } from './protocol.js'
+import type { EthProviderEntry, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameResolverEntry, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import type { CheckpointRenewal, ClientLane } from './light-client/light-client.js'
 import { ShellRelay } from './serve/shell-relay.js'
 import type { LightClientPace } from './pace.js'
+import { pinGnosisClock } from './light-client/clock.js'
 import { paceOn } from './pace.js'
 import { tunnelOfTable } from './tunnel-words.js'
 import { TunnelLatch } from './tunnel-latch.js'
@@ -39,8 +40,9 @@ import type { LoadRow } from '../resolution/load-order.js'
 import { recordTypeOf } from '../resolution/walk.js'
 import type { RecordType } from '../resolution/records.js'
 import type { SiteRecord, TunnelOfTable } from './serve/sites.js'
-import { codeOrderOf, ipfsGet, swarmGet } from './code-reads.js'
-import { ipfsAdd, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
+import { codeOrderOf, ipfsFolder, ipfsGet, swarmGet } from './code-reads.js'
+import { ipfsAdd, ipfsImport, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
+import { ipfsPublish } from './ipfs-publish.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { answerEthRpc, fixtureEthSource, offEthSource } from './eth-rpc.js'
 import { claimNamespacesOf } from './claimed-names.js'
@@ -55,6 +57,8 @@ import { PartitionSlots } from '../gateways/partition-slots.js'
 import { FETCHES_PER_PARTITION, recordFetch } from './record-fetch.js'
 import type { EthSource } from './eth-rpc.js'
 import { testnetSources } from './testnets.js'
+import { gnosisSources } from './gnosis-source.js'
+import type { LightClientNetwork } from './chain-params.js'
 import { createCheckpointAsker } from './checkpoint-asker.js'
 
 /** What a tunnel's websites are served from. `codeSites` is the table the reads of a principal's code mount in, with a cap of its own, so a principal that reads many CIDs evicts no website's proven mount, and a share of the proofs for each principal, so one that asks for names nobody serves holds one proof and not all four. */
@@ -64,6 +68,8 @@ export interface LightClient {
   /** Throws a ResolutionError `not-synced` while the client cannot yet prove anything. */
   readonly provider: Eip1193Provider
   status: () => LightClientState
+  /** Gives the client back: its timers, its WebAssembly and its place among the process's clients. Absent for a client that lives as long as the host. */
+  readonly stop?: () => Promise<void>
 }
 
 export interface HostDeps {
@@ -155,6 +161,7 @@ function choiceIn (request: HostLoadChoice & { readonly host: string, readonly p
 }
 
 export async function startHost (config: HostConfig, deps: HostDeps): Promise<RunningHost> {
+  if (deps.fixturesAllowed && config.fixtureGnosisClockMs !== undefined) pinGnosisClock(config.fixtureGnosisClockMs)
   const nodes = new NodeLinks(deps.post)
   const consent = new SourceConsent()
   const controls = { lookupService: config.ipfsNode?.lookupService !== false }
@@ -224,8 +231,10 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
 
   const checkpointAsker = createCheckpointAsker(deps.post)
   const testnetSourceOf = testnetSources(config, deps, checkpointAsker)
-  /** What answers a page's read of Ethereum on a route: a test build's endpoint when it names one, else the light client of that route. A test network has its own (`testnets.ts`). */
-  const ethSourceOf = (tunnel: TunnelRoute | undefined, network: EthNetwork | undefined): EthSource => {
+  const gnosisSourceOf = gnosisSources(config, deps, checkpointAsker)
+  /** What answers a page's read of Ethereum on a route: a test build's endpoint when it names one, else the light client of that route. A test network has its own (`testnets.ts`), and so has Gnosis Chain (`gnosis-source.ts`). */
+  const ethSourceOf = (tunnel: TunnelRoute | undefined, network: LightClientNetwork | undefined): EthSource => {
+    if (network === 'gnosis') return gnosisSourceOf(tunnel)
     if (network !== undefined && network !== 'mainnet') return ETH_TEST_NETWORKS.includes(network) ? testnetSourceOf(network, tunnel) : offEthSource(`${String(network)} is not a network this browser reads`)
     if (config.fixtureEthRpc !== undefined && deps.fixturesAllowed) return fixtureEthSource(config.fixtureEthRpc, tunnel === undefined ? deps.fetch : deps.routedFetch(tunnel))
     return tunnel === undefined ? eth : tunnelSet(tunnel).eth
@@ -253,14 +262,21 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
         return await dnslinkValuesOf(request, dohTxtResolver(config.dnsOverHttps, allowlisted(config.dnsOverHttps, fetch, 'DNS-over-HTTPS'), request.route === undefined ? route : tunnelSet(request.route).route), cancelled)
       }
       case 'ipfs-get': return await ipfsGet(request, codeSites, cancelled)
+      case 'ipfs-folder': return await ipfsFolder(request, codeSites, cancelled)
       case 'swarm-get': return await swarmGet(request, codeSites, cancelled)
       case 'record-fetch': return await recordFetch(request, codeSites, fetchSlots, registryOf(request.route).installedRows(), cancelled)
       case 'swarm-forget':
         if (request.sites.length > MAX_FORGET_SITES) throw new Error(`more than ${String(MAX_FORGET_SITES)} partitions to forget at once`)
         return { removed: stores.swarmChunks?.forget(request.sites) ?? 0 }
+      case 'name-forget': {
+        if (typeof request.host !== 'string' || request.host.length === 0 || request.host.length > MAX_HOST_CHARS) throw new Error('not a host name')
+        return { forgotten: everySites.reduce((total, kept) => total + kept.sites.forgetHost(request.host), 0) }
+      }
       case 'ipfs-add': return await ipfsAdd(request, keep, cancelled)
+      case 'ipfs-import': return await ipfsImport(request, keep, cancelled)
       case 'ipfs-pin': return await ipfsPin(request, keep, cancelled)
       case 'ipfs-pins': return await ipfsPins(request, keep, cancelled)
+      case 'ipfs-publish': return await ipfsPublish(request, keep, cancelled)
       case 'mount': {
         const choice = choiceIn(request)
         return provenanceOf(request.host, await (request.latest === true ? sites.proveNow(request.host, request.partition, request.route, choice) : sites.latest(request.host, request.partition, request.route, false, choice)), registryOf(request.route))

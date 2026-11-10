@@ -50,7 +50,8 @@ export type CodeGrantDecision = 'not-now' | 'this-time' | 'remembered'
 /** What the person answered: how long, and which groups of which asked code they left on. */
 export interface CodeGrantAnswer {
   readonly decision: CodeGrantDecision
-  readonly groups: ReadonlyArray<{ readonly code: string, readonly groups: readonly string[] }>
+  /** `budgets` holds the daily budget the person set for a metered group among `groups`; a metered group left out of it gets the browser's default. */
+  readonly groups: ReadonlyArray<{ readonly code: string, readonly groups: readonly string[], readonly budgets?: Readonly<Record<string, number>> }>
   /** Whether the page that showed the question had been loaded from a source Orivon checked. Set by main's asker, never read from a page; recorded with each group allowed. */
   readonly givenUnder?: GivenUnder
 }
@@ -96,10 +97,34 @@ export interface UseCall extends CallContext {
   readonly args: readonly unknown[]
 }
 
+/**
+ * What the router gives the asker of a function that streams its result: the answer one read at a time. The router reads the
+ * provider only when `next` asks, so a provider that is faster than its reader waits for it.
+ */
+export interface RoutedStream {
+  /**
+   * The next item as `{ done: false, value }`, or `{ done: true, value }` with the final value after the last one. Reads are taken one at a
+   * time, in order. A read rejects, once, with the `OrivonError` that ended the stream (a failure of a call, as `CodeStream` says); every
+   * read after that, and every read after `cancel`, gives `{ done: true, value: undefined }`.
+   */
+  next (): Promise<IteratorResult<unknown, unknown>>
+  /** Ends the stream from the asker's side and reaches the provider. Does nothing once the stream has ended. */
+  cancel (): void
+}
+
 /** Main's router. A call rejects with an `OrivonError`: `unavailable`, `timeout`, `denied`, `limit`, `invalid` or `closed`. */
 export interface UseRouter {
   hasProvider (code: string, caller: Principal): boolean
+  /** A function the module declares as one that streams is refused `'invalid'` here: it is called through `stream`. */
   call (call: UseCall, abandoned: AbortSignal): Promise<unknown>
+  /**
+   * A call of a function the module declares as one that streams its result (`'invalid'` for any other). Resolves once the provider has
+   * sent its first item, or has ended, and rejects as a call does until then, the providers of the person's order being tried as for a call;
+   * after that the stream is the provider's and only the stream's own failures end it. `abandoned` aborts when the asker no longer wants it:
+   * the stream ends `'closed'`, or `'denied'` when the signal's reason is a `'denied'` error, as when the grant is taken back. A router that
+   * carries no streams leaves it out, and a function that streams is then answered `'unavailable'`.
+   */
+  stream?(call: UseCall, abandoned: AbortSignal): Promise<RoutedStream>
 }
 
 /** What the person answered when asked again about grants a page whose document came over plain HTTP is about to use. */
@@ -133,6 +158,8 @@ export interface UseCtx {
 export interface CodeHandleSpec {
   readonly code: string
   readonly functions: readonly string[]
+  /** The functions among `functions` whose result is a stream, so the handle returns a `CodeStream` for them. Absent when none is. */
+  readonly streams?: readonly string[]
 }
 
 /** A call the broker let through. `release` frees its in-flight slot and is safe to call twice. */
@@ -147,6 +174,75 @@ export interface UseAuthorization {
   /** Aborts when the group stops being granted (a revoke, the end of an Only this time row, forgetting the site), so work already started is withdrawn rather than finished for a site that no longer holds the grant. */
   readonly signal: AbortSignal
   release (): void
+}
+
+/** A call the router started under a daily budget: it says what the call used when the call is over. */
+export interface BudgetTicket {
+  /** Adds what the call used to today's total, once: a second call does nothing. A call that is never counted used nothing. */
+  count (amount: number): void
+}
+
+/** What one holder has used today of one metered group, for `orivon://report`: numbers and a kind, never a name, an address or content. */
+export interface BudgetReading {
+  readonly kind: 'site' | 'integration' | 'extension'
+  /** The code of the module that defines the group. */
+  readonly code: string
+  readonly group: string
+  readonly used: number
+  /** The largest budget the holder's grants of the group give, or null when it holds none now. */
+  readonly budget: number | null
+  /** Calls refused today for a spent budget. */
+  readonly refused: number
+}
+
+/** What one holder has of one metered group, for the pages where the person sees and sets its budget. */
+export interface BudgetHolding {
+  /** The code of the module that defines the group, which is what a count is kept under. */
+  readonly code: string
+  readonly group: string
+  /** What the budget is counted in ("tokens"). */
+  readonly unit: string
+  /** The largest budget the holder's grants of the group give. */
+  readonly budget: number
+  /** Used today, and calls refused today for a spent budget. */
+  readonly used: number
+  readonly refused: number
+}
+
+/** How many budgets the person has set this run, by who holds the grant: counts only, for `orivon://report`. */
+export interface BudgetChangeCount {
+  readonly kind: 'site' | 'integration' | 'extension'
+  readonly changes: number
+}
+
+/**
+ * The daily budgets of metered groups as the router needs them. Main's alone: the router is given it, no transport calls it, and a
+ * page never learns its budget or its total.
+ */
+export interface UseBudgets {
+  /**
+   * Called for a call of a metered function, before any provider is asked. Throws `limit` with `platformCode` `BUDGET_REASON` once
+   * what the holder has used today of the group has reached the budget of its grant, and `denied` for a holder with no such grant.
+   * `caller` is the principal that holds the grant: a site, an integration or an extension; anything else throws `internal`.
+   * `root` is the origin that started the chain a nested call serves, when it is not the caller: the call is refused as well once that
+   * origin has spent its share of the budget through the caller, and counted under it as well as under the caller's total.
+   */
+  open (caller: Principal, code: string, group: string, root?: string): BudgetTicket
+  /** Today's use of every holder that has used a metered group or been refused one. */
+  readings (): readonly BudgetReading[]
+  /**
+   * The metered groups a holder has been granted, one for each module code and group, with today's use against the budget: a site given
+   * by its origin, an integration by its principal. Main's alone, for the Settings and Integrations pages; no transport calls it.
+   */
+  holdings (holder: string): readonly BudgetHolding[]
+  /**
+   * Changes the budget of a holder's grants of a group, whichever code or profile of the module they were given under, so the count the
+   * group shares has one budget. `code` is the module's. Whether the holder had such a grant; throws `invalid` for a number that is no budget.
+   * Main's alone, for the pages where the person sets it; no transport calls it.
+   */
+  change (holder: string, code: string, group: string, dailyBudget: number): boolean
+  /** The budgets the person has set this run, by kind of holder. In memory only: a restart starts the count again. */
+  changes (): readonly BudgetChangeCount[]
 }
 
 export interface BrokerUseMethods {
@@ -174,6 +270,13 @@ export interface BrokerUseMethods {
   forgetCodeEverywhere (code: string): void
   /** The sites that hold a grant of exactly `code`, remembered or this-time. Main's alone, for finding what an Account's removal reaches; no transport calls it. */
   holders (code: string): readonly string[]
+  /**
+   * Changes the daily budget of a metered group a holder has been granted: a site's, given by its origin, or an integration's, given by
+   * its principal. Whether the holder had the grant. Main's alone, no transport calls it; throws `invalid` for a number that is no budget.
+   */
+  setDailyBudget (holder: string, code: string, group: string, dailyBudget: number): boolean
+  /** The daily budgets the router counts against. */
+  readonly budgets: UseBudgets
   /** The principals of the integrations that hold a code grant now, remembered or this-time, whether or not any record names them. Main's alone, for finding what a set-aside of records this version cannot read frees; no transport calls it. Throws `internal` when the stored ones could not be listed. */
   integrationPrincipals (): readonly Principal[]
   /** One group, or every group of the code when `group` is absent; whether anything was removed. */

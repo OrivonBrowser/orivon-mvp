@@ -27,6 +27,7 @@ import { openQr } from '../qr/qr-open.js'
 import { copyLinkCommand, copyWebLinkCommand, emailLinkCommand } from '../os/share-commands.js'
 import { realShareDeps } from '../os/share-runner.js'
 import { openShortcutSheet } from '../os/shortcut-open.js'
+import { AGENT_ENTRY } from '../agent-panel/agent-entry.js'
 import { sidePanelFor } from '../side-panel/side-panel-host.js'
 import { TAB_SEARCH_OVERLAY } from '../tab-search/tab-search-overlay.js'
 import { dismissRestoreOffer } from '../startup/restore-offer.js'
@@ -147,6 +148,7 @@ export function runCommand (id: CommandId, target: ShellWindow, deps: CommandDep
     case 'bookmarks.toggleBar': toggleBookmarksBar(services); return
     case 'window.alwaysOnTop': window.setAlwaysOnTop(!window.isAlwaysOnTop()); return
     case 'sidePanel.toggle': sidePanelFor(target).toggle(); return
+    case 'aiAgent.toggle': sidePanelFor(target).toggle(AGENT_ENTRY); return
     case 'settings.open': tabs.openInternal('settings'); return
     case 'passwords.open': tabs.openInternal('settings', '/passwords'); return
     case 'siteSettings.open': tabs.openInternal('settings', '/sites'); return

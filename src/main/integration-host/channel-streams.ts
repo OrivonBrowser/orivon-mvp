@@ -1,0 +1,236 @@
+// The streams a host's channel carries, in both directions, read one item at a time. `createInboundStream` is what the router reads
+// when the integration answered a call with an async iterable; `createOutboundStreams` holds the streams the integration opened with
+// `call-code`, which it reads with `pull`. Neither side is sent an item it has not asked for, so a slow reader makes nothing pile up.
+import { fail, isOrivonErrorLike } from '../../broker/errors.js'
+import { measureClonedBytes } from '../../broker/transport/use-validation.js'
+import type { RoutedStream, UseAuthorization, UseCall, UseRouter } from '../../broker/use-contracts.js'
+import { USE_LIMITS } from '../../contracts/index.js'
+import type { OrivonErrorCode } from '../../contracts/index.js'
+import type { FromIntegration, ToIntegration } from '../../integrations/host-protocol.js'
+
+/** The stream a call of the integration answered with: each value is an item and the value it returns is the final value. */
+export type ChannelStream = AsyncIterable<unknown, unknown, undefined>
+
+type Step = Extract<FromIntegration, { type: 'step' }>
+type Read = IteratorResult<unknown, unknown>
+
+const codeOf = (error: unknown): OrivonErrorCode => isOrivonErrorLike(error) ? error.code : 'unavailable'
+
+export interface InboundStreamOptions {
+  /** The id of the call the integration answered. */
+  readonly id: number
+  /** Posts to the host; false when it could not be posted. */
+  readonly send: (message: ToIntegration) => boolean
+  /** Ends the call's bookkeeping: its place among those in flight, and the calls made inside it. Safe to call again. */
+  readonly release: () => void
+  readonly strike: (reason: string) => void
+}
+
+export interface InboundStream {
+  readonly stream: ChannelStream
+  /** A `step` the host sent: it settles the read in progress. */
+  step (message: Step): void
+  /** The stream is over without the host's say (the asker left, the deadline passed, the host is gone): the read in progress fails with `error`. */
+  fail (error: unknown): void
+}
+
+/** One read at a time: a `pull` goes to the host when the router asks for the next item, and the host's `step` is the answer. */
+export function createInboundStream ({ id, send, release, strike }: InboundStreamOptions): InboundStream {
+  let reading: { readonly resolve: (read: Read) => void, readonly reject: (error: unknown) => void } | undefined
+  let over = false
+
+  function end (): void {
+    over = true
+    release()
+  }
+
+  function step (message: Step): void {
+    const reader = reading
+    reading = undefined
+    if (reader === undefined) {
+      strike('a step nobody asked for')
+      return
+    }
+    if (!message.ok) {
+      end()
+      reader.reject(fail(message.code, 'the integration reported a failure'))
+      return
+    }
+    if (measureClonedBytes(message.value, USE_LIMITS.streamTotalBytes) === null) {
+      strike('a step that is not plain data within the size a stream may carry')
+      send({ type: 'cancel', id })
+      end()
+      reader.reject(fail('unavailable', 'the step was not data the browser accepts'))
+      return
+    }
+    if (message.done) end()
+    reader.resolve({ done: message.done, value: message.value })
+  }
+
+  function failWith (error: unknown): void {
+    if (over) return
+    const reader = reading
+    reading = undefined
+    end()
+    reader?.reject(error)
+  }
+
+  const iterator: AsyncIterator<unknown, unknown, undefined> = {
+    next: async () => await new Promise<Read>((resolve, reject) => {
+      if (over) {
+        resolve({ done: true, value: undefined })
+        return
+      }
+      if (reading !== undefined) {
+        reject(fail('invalid', 'a stream is read one item at a time'))
+        return
+      }
+      reading = { resolve, reject }
+      if (!send({ type: 'pull', id })) failWith(fail('unavailable', 'the read could not be posted to the host'))
+    }),
+    return: async () => {
+      if (!over) {
+        send({ type: 'cancel', id })
+        failWith(fail('closed', 'the stream was ended'))
+      }
+      return { done: true, value: undefined }
+    }
+  }
+  return { stream: { [Symbol.asyncIterator]: () => iterator }, step, fail: failWith }
+}
+
+/** A call the integration made for a stream, once the channel has checked it and taken its place among the calls in flight. */
+export interface PreparedStream {
+  readonly authorization: UseAuthorization
+  readonly routed: UseCall
+  /** Aborts when the call this one is made inside ends in any way. */
+  readonly parentEnded: AbortSignal | undefined
+}
+
+export interface OutboundStreamsOptions {
+  readonly router: UseRouter
+  readonly send: (message: ToIntegration) => boolean
+  readonly strike: (reason: string) => void
+  /** Aborts when the host is gone. */
+  readonly closing: AbortSignal
+  /**
+   * Refuses what the integration may not ask (throws the refusal) and builds the call, taking its place among those in flight. It may wait for
+   * the person, so it is handed a signal that fires when the stream is cancelled or cut off meanwhile.
+   */
+  readonly prepare: (message: Extract<FromIntegration, { type: 'call-code' }>, stop: AbortSignal) => PreparedStream | Promise<PreparedStream>
+  /** The stream `id` is over, whichever way: the channel frees the id. */
+  readonly ended: (id: number) => void
+}
+
+export interface OutboundStreams {
+  /** Starts the stream the integration asked for with `call-code`; a refusal is the answer to its first `pull`. */
+  open (message: Extract<FromIntegration, { type: 'call-code' }>): void
+  pull (id: number): void
+  /** The integration ended the stream. Nothing for one that is not there. */
+  cancel (id: number): void
+  closeAll (): void
+}
+
+interface Held {
+  readonly opening: Promise<RoutedStream>
+  reading: boolean
+  /** Ends the stream; `cutOff` also tells the router's stream to stop. */
+  readonly end: (cutOff: boolean) => void
+  readonly authorization: () => UseAuthorization | undefined
+}
+
+export function createOutboundStreams (deps: OutboundStreamsOptions): OutboundStreams {
+  const held = new Map<number, Held>()
+
+  function open (message: Extract<FromIntegration, { type: 'call-code' }>): void {
+    const { id } = message
+    const stop = new AbortController()
+    let authorization: UseAuthorization | undefined
+    let over = false
+    const undo: Array<() => void> = []
+    const stopWith = (error: Error): void => { if (!stop.signal.aborted) stop.abort(error) }
+    const listen = (signal: AbortSignal | undefined, on: () => void): void => {
+      if (signal === undefined) return
+      if (signal.aborted) on()
+      else {
+        signal.addEventListener('abort', on, { once: true })
+        undo.push(() => { signal.removeEventListener('abort', on) })
+      }
+    }
+    const end = (cutOff: boolean): void => {
+      if (over) return
+      over = true
+      if (cutOff) {
+        opening.then((stream) => { stream.cancel() }, () => {})
+        stopWith(fail('closed', 'the stream was ended'))
+      }
+      clearTimeout(limit)
+      for (const forget of undo) forget()
+      authorization?.release()
+      held.delete(id)
+      deps.ended(id)
+    }
+    // Started on a later turn, so `opening` and `limit` exist by the time anything below can end the stream.
+    const opening = Promise.resolve().then(async (): Promise<RoutedStream> => {
+      const prepared = await deps.prepare(message, stop.signal)
+      authorization = prepared.authorization
+      const granted = prepared.authorization
+      // A grant taken back frees the place at once and ends the stream `denied`; the integration is told at its next read.
+      listen(granted.signal, () => { stopWith(fail('denied', 'this code is not granted to this caller')); granted.release() })
+      listen(deps.closing, () => { end(true) })
+      listen(prepared.parentEnded, () => { end(true) })
+      if (deps.router.stream === undefined) throw fail('unavailable', 'this browser carries no streams')
+      return await deps.router.stream(prepared.routed, stop.signal)
+    })
+    // A refusal is told to the first read, which an honest integration makes at once; one that never reads is let go after the longest an item may take.
+    opening.catch(() => {
+      const wait = setTimeout(() => { end(false) }, USE_LIMITS.streamIdleMs)
+      wait.unref?.()
+      undo.push(() => { clearTimeout(wait) })
+    })
+    const limit = setTimeout(() => { end(true) }, USE_LIMITS.maxStreamMs + 1_000)
+    limit.unref?.()
+    held.set(id, { opening, reading: false, end, authorization: () => authorization })
+  }
+
+  function step (id: number, outcome: { readonly ok: true, readonly done: boolean, readonly value: unknown } | { readonly ok: false, readonly code: OrivonErrorCode }): void {
+    deps.send(outcome.ok ? { type: 'step', id, ok: true, done: outcome.done, value: outcome.value } : { type: 'step', id, ok: false, code: outcome.code })
+  }
+
+  function pull (id: number): void {
+    const stream = held.get(id)
+    if (stream === undefined) {
+      step(id, { ok: false, code: 'closed' })
+      return
+    }
+    if (stream.reading) {
+      deps.strike('a pull while one is waiting')
+      step(id, { ok: false, code: 'invalid' })
+      return
+    }
+    stream.reading = true
+    void (async () => {
+      try {
+        const read = await (await stream.opening).next()
+        if (stream.authorization()?.stillGranted() === false) throw fail('denied', 'this code is not granted to this caller')
+        if (measureClonedBytes(read.value, USE_LIMITS.streamTotalBytes) === null) {
+          deps.strike('a stream item that is not plain data within the size a stream may carry')
+          throw fail('unavailable', 'the item was not data the browser accepts')
+        }
+        stream.reading = false
+        if (read.done === true) stream.end(false)
+        step(id, { ok: true, done: read.done === true, value: read.value })
+      } catch (error) {
+        stream.end(true)
+        step(id, { ok: false, code: codeOf(error) })
+      }
+    })().catch((error: unknown) => { console.error('[integration-host] a stream read could not be answered:', error) })
+  }
+
+  return {
+    open,
+    pull,
+    cancel: (id) => { held.get(id)?.end(true) },
+    closeAll () { for (const stream of [...held.values()]) stream.end(true) }
+  }
+}

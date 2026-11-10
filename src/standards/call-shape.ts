@@ -5,23 +5,30 @@
 // trick, no size past what the module allowed.
 
 import { USE_LIMITS } from '../contracts/index.js'
-import type { FunctionSpec } from './module-format.js'
-import type { TypeSpec } from './type-spec.js'
+import { isStreamResult, type FunctionSpec } from './module-format.js'
+import { QUANTITY, type TypeSpec } from './type-spec.js'
 
 export type ShapeCheck =
   | { readonly ok: true, readonly bytes: number }
   | { readonly ok: false, readonly reason: string }
 
-class Refusal extends Error {}
+/** What `streamChecker` says of an item or a final value; it also says when a value is refused for its size and not for its shape, which a stream ends `'limit'` and not `'invalid'`. */
+export type StreamShapeCheck =
+  | { readonly ok: true, readonly bytes: number }
+  | { readonly ok: false, readonly reason: string, readonly tooBig?: true }
 
-/** Counts bytes against `budget` as a value is read; throws a Refusal past it. */
+class Refusal extends Error {
+  constructor (message: string, readonly tooBig = false) { super(message) }
+}
+
+/** Counts bytes against `budget` as a value is read; throws a Refusal past it. `bound` names what the budget bounds. */
 class Meter {
   used = 0
   readonly #buffers = new Set<ArrayBufferLike>()
-  constructor (private readonly budget: number) {}
+  constructor (private readonly budget: number, private readonly bound = 'one call may carry') {}
   add (bytes: number, path: string): void {
     this.used += bytes
-    if (this.used > this.budget) throw new Refusal(`${path}: past the ${this.budget} bytes one call may carry`)
+    if (this.used > this.budget) throw new Refusal(`${path}: past the ${this.budget} bytes ${this.bound}`, true)
   }
 
   /** A structured clone carries the whole buffer behind a view, not the window it shows, so that is what counts, once however many views share it. */
@@ -54,8 +61,9 @@ export function checkArgs (fn: FunctionSpec, args: readonly unknown[]): ShapeChe
   }
 }
 
-/** A result returned for `fn`, against its declared type and `USE_LIMITS.resultBytes`. */
+/** A result returned for `fn`, against its declared type and `USE_LIMITS.resultBytes`. A function that streams has no one result: see `streamChecker`. */
 export function checkResult (fn: FunctionSpec, value: unknown): ShapeCheck {
+  if (isStreamResult(fn.result)) return { ok: false, reason: 'result: a stream, whose items and final value are checked one by one' }
   const meter = new Meter(USE_LIMITS.resultBytes)
   try {
     check(fn.result, value, 'result', meter)
@@ -65,9 +73,48 @@ export function checkResult (fn: FunctionSpec, value: unknown): ShapeCheck {
   }
 }
 
-function refused (error: unknown): ShapeCheck {
-  if (error instanceof Refusal) return { ok: false, reason: error.message }
-  throw error
+/** Checks the items of one stream and its final value, and keeps the running total of bytes. */
+export interface StreamChecker {
+  /** An item against the declared `item` type and `USE_LIMITS.streamItemBytes`; the bytes of one that passes count toward `USE_LIMITS.streamTotalBytes`, and the item that takes the total past it is refused. */
+  item (value: unknown): StreamShapeCheck
+  /** The final value against the declared `final` type and the bytes of `USE_LIMITS.streamTotalBytes` the items left. */
+  final (value: unknown): StreamShapeCheck
+}
+
+/** The checker of one stream of `fn`, or null when `fn` does not stream. Each stream makes its own, since it holds the running total. */
+export function streamChecker (fn: FunctionSpec): StreamChecker | null {
+  const spec = fn.result
+  if (!isStreamResult(spec)) return null
+  let carried = 0
+  const run = (type: TypeSpec, value: unknown, path: string, budget: number, bound: string): StreamShapeCheck => {
+    const meter = new Meter(budget, bound)
+    try {
+      check(type, value, path, meter)
+      return { ok: true, bytes: meter.used }
+    } catch (error) {
+      return refused(error, true)
+    }
+  }
+  const room = (path: string): StreamShapeCheck => ({ ok: false, reason: `${path}: past the ${USE_LIMITS.streamTotalBytes} bytes a stream may carry in all`, tooBig: true })
+  return {
+    item (value) {
+      const checked = run(spec.item, value, 'item', USE_LIMITS.streamItemBytes, 'one item of a stream may carry')
+      if (!checked.ok) return checked
+      if (carried + checked.bytes > USE_LIMITS.streamTotalBytes) return room('item')
+      carried += checked.bytes
+      return checked
+    },
+    final (value) {
+      return run(spec.final, value, 'final', USE_LIMITS.streamTotalBytes - carried, 'a stream may carry in all')
+    }
+  }
+}
+
+function refused (error: unknown): ShapeCheck
+function refused (error: unknown, sized: true): StreamShapeCheck
+function refused (error: unknown, sized = false): StreamShapeCheck {
+  if (!(error instanceof Refusal)) throw error
+  return sized && error.tooBig ? { ok: false, reason: error.message, tooBig: true } : { ok: false, reason: error.message }
 }
 
 function check (spec: TypeSpec, value: unknown, path: string, meter: Meter): void {
@@ -88,6 +135,8 @@ function check (spec: TypeSpec, value: unknown, path: string, meter: Meter): voi
       return
     case 'string':
       if (typeof value !== 'string' || value.length > spec.maxLength) throw new Refusal(`${path}: not a string of at most ${spec.maxLength} characters`)
+      // The refusal names the form and never the value: it reaches a log and a report.
+      if (spec.format === 'quantity' && !QUANTITY.test(value)) throw new Refusal(`${path}: not a hexadecimal quantity`)
       meter.add(encoder.encode(value).byteLength + 1, path)
       return
     case 'bytes':

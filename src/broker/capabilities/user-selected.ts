@@ -31,6 +31,16 @@ import type { PickedPathLedger } from '../grants/picked-path-ledger.js'
 import type { BrokerFsMethods, OpenedFile } from '../fs-contracts.js'
 import type { CreateBrokerOptions } from '../broker-contracts.js'
 
+/** The fixed list of system folders no pick may be or sit in, with the account's credential folders when `home` is known. The folder a person saves files into is held to the same list. */
+export function pickSystemDirectories (home: string | undefined): readonly string[] {
+  return [
+    '/etc', '/usr', '/System', '/proc', '/sys', '/dev', '/boot', '/run',
+    '/bin', '/sbin', '/lib', '/lib32', '/lib64', '/var', '/private', '/Library',
+    'C:\\Windows', 'C:\\Program Files', 'C:\\ProgramData', 'C:\\Program Files (x86)',
+    ...(home === undefined ? [] : [join(home, '.ssh'), join(home, '.gnupg')])
+  ]
+}
+
 /**
  * Builds the one predicate both this capability and `PickedPathLedger`'s own
  * hydration re-check answer to (Rule 3: a single guard, never two that could
@@ -60,12 +70,7 @@ export function createPickGuardCheck (deps: CreateBrokerOptions): (path: string)
     // test runner) -- the home-folder check below simply does not apply.
     home = undefined
   }
-  const systemDirectories = [
-    '/etc', '/usr', '/System', '/proc', '/sys', '/dev', '/boot', '/run',
-    '/bin', '/sbin', '/lib', '/lib32', '/lib64', '/var', '/private', '/Library',
-    'C:\\Windows', 'C:\\Program Files', 'C:\\ProgramData', 'C:\\Program Files (x86)',
-    ...(home === undefined ? [] : [join(home, '.ssh'), join(home, '.gnupg')])
-  ]
+  const systemDirectories = pickSystemDirectories(home)
   return (path) => {
     const dataRoots = [deps.fs.dataRoot?.(), ...(deps.additionalProtectedRoots?.() ?? [])]
       .filter((root): root is string => root !== undefined)

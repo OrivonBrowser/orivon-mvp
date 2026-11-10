@@ -2,6 +2,8 @@
 // site belongs in, their order, and the words a row, its tunnel and its stored files are told in.
 import { BUILTIN_ADDRESSES } from '../../../../protocols/builtin.js'
 import type { ThirdPartyTunnelView } from '../../../../main/permissions/site-info.js'
+import type { PublishedStatus } from '../../../../main/web3site-data/web3site-data-domain.js'
+import type { BudgetRow } from '../../../../main/standards/budget-rows.js'
 import { installedTunnelLabel } from '../../shared/tunnel-words.js'
 import { shortVersion } from '../../shared/version-words.js'
 
@@ -19,6 +21,8 @@ export interface SiteRow {
   readonly capabilityRows: ReadonlyArray<CapabilityRow>
   readonly pickedPathRows: ReadonlyArray<{ readonly pickId: string, readonly kind: string, readonly warning: boolean, readonly message: string }>
   readonly deviceRows: ReadonlyArray<{ readonly key: string, readonly label: string }>
+  /** The metered groups the site holds, each with today's use against its daily budget and a box to change it. Absent from an older answer. */
+  readonly budgets?: readonly BudgetRow[]
   /** The kinds of link the person chose this site to open (`magnet`), each shown with a switch that takes it back. */
   readonly linkSchemes: readonly string[]
   readonly storage: { readonly filesBytes: number, readonly codeBytes: number }
@@ -79,6 +83,17 @@ export interface SiteDataStatus {
   readonly keptRows?: number
   /** The other sites a record kept for this one names too: setting it aside ends what their integrations were given as well. Absent from an older answer. */
   readonly alsoFor?: readonly string[]
+  /** The folders the site published from this computer and what the pinning service holds of each. Absent when it published none, and from an older answer. */
+  readonly published?: PublishedStatus
+  /**
+   * The lasting IPFS addresses the site made, when it made any: one more line of the Delete question, ticked unless the person unticks it. `count` is left
+   * out while the IPFS node is not running or cannot say. Absent from an older answer.
+   */
+  readonly lastingAddresses?: { readonly count?: number }
+  /** How many Swarm feeds the site publishes under, its integrations' included: Delete lists their keys and keeps them unless the person ticks them. Absent from an older answer. */
+  readonly swarmFeeds?: number
+  /** How many of those feeds belong to integrations installed from the site, whose keys go only with the integration the person ticks. Absent when none does, and from an older answer. */
+  readonly integrationFeeds?: number
 }
 
 /** A library the site added to the browser, as the Delete question names it. */
@@ -89,7 +104,21 @@ export interface LibraryItem {
 
 /** One row of the Delete question: an item the site added to the browser, which stays unless the person ticks it. */
 export interface DeleteItem extends ProvidedItem {
-  readonly kind: 'integration' | 'extension' | 'kept'
+  readonly kind: 'integration' | 'extension' | 'kept' | 'feeds'
+}
+
+/** The row of the Delete question for the keys of a site's Swarm feeds. */
+export const FEED_KEYS_ID = 'swarm-feed-keys'
+
+function feedKeysItem (feeds: number, integrationFeeds: number): DeleteItem {
+  const own = feeds - integrationFeeds
+  const ownWords = own === 1 ? 'The key of its Swarm feed' : `The keys of its ${String(own)} Swarm feeds`
+  return {
+    id: FEED_KEYS_ID,
+    kind: 'feeds',
+    name: integrationFeeds === 0 ? ownWords : own === 0 ? 'The keys of the Swarm feeds of the integrations ticked above' : `${ownWords}, and those of the integrations ticked above`,
+    typeWords: feeds === 1 && own === 1 ? 'its address stops being updated' : 'their addresses stop being updated'
+  }
 }
 
 /** The id of the row of the Delete question that stands for the records of the site this version cannot read. */
@@ -264,15 +293,18 @@ export function dataBusyWords (busy: SiteDataStatus['busy']): string | undefined
   return busy === 'copying' ? 'Orivon is copying this site\'s data. Try again when it has finished.' : undefined
 }
 
-const keptCount = (status: SiteDataStatus | undefined): number => status?.keptRecords ?? 0
+export const keptCount = (status: SiteDataStatus | undefined): number => status?.keptRecords ?? 0
 
-/** The integrations and extensions the site added to the browser, in the order the Delete question lists them, and the records of the site this version cannot read after them. */
+/** The integrations and extensions the site added to the browser, the records of the site this version cannot read, and the keys of its Swarm feeds, in the order the Delete question lists them. */
 export function deleteItems (status: SiteDataStatus | undefined): readonly DeleteItem[] {
   const records = keptCount(status)
+  const feeds = status?.swarmFeeds ?? 0
+  const integrationFeeds = Math.min(status?.integrationFeeds ?? 0, feeds)
   return [
     ...(status?.providedIntegrations ?? []).map((item): DeleteItem => ({ ...item, kind: 'integration' })),
     ...(status?.providedExtensions ?? []).map((item): DeleteItem => ({ ...item, kind: 'extension' })),
-    ...(records === 0 ? [] : [{ id: KEPT_RECORDS_ID, name: `${String(records)} ${records === 1 ? 'record' : 'records'} this version of Orivon cannot read`, typeWords: 'set aside, a copy kept', kind: 'kept' as const }])
+    ...(records === 0 ? [] : [{ id: KEPT_RECORDS_ID, name: `${String(records)} ${records === 1 ? 'record' : 'records'} this version of Orivon cannot read`, typeWords: 'set aside, a copy kept', kind: 'kept' as const }]),
+    ...(feeds > 0 ? [feedKeysItem(feeds, integrationFeeds)] : [])
   ]
 }
 
@@ -281,40 +313,48 @@ export function firstTicked (status: SiteDataStatus | undefined): ReadonlySet<st
   return new Set(keptCount(status) === 0 ? [] : [KEPT_RECORDS_ID])
 }
 
-/** Whether an armed Delete has something to read: an integration, an extension or a kept record to tick, or a library that goes with the site. */
+/** Whether an armed Delete has something to read: an integration, an extension or a kept record to tick, a library that goes with the site, or lasting IPFS addresses to keep or delete. */
 export function hasDeleteQuestion (status: SiteDataStatus | undefined): boolean {
-  return deleteItems(status).length > 0 || (status?.libraries ?? []).length > 0
+  return deleteItems(status).length > 0 || (status?.libraries ?? []).length > 0 || status?.lastingAddresses !== undefined
 }
 
-/** The line over the rows of an armed Delete of a site that added something to the browser, or undefined when it added nothing. */
+/** The line over the rows of an armed Delete of a site that added something to the browser or made lasting IPFS addresses, or undefined when it did neither. */
 export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDataStatus | undefined): string | undefined {
-  const added = deleteItems(status).some((item) => item.kind !== 'kept')
-  if (added) return `Press again to delete. The integrations and extensions ${domainOf(site)} added to your browser stay there unless you tick them:`
-  if (keptCount(status) > 0) return `Press again to delete. ${domainOf(site)} has records this version of Orivon cannot read, which hold integrations of it:`
+  const addresses = status?.lastingAddresses !== undefined
+  const items = deleteItems(status)
+  const added = items.some((item) => item.kind === 'integration' || item.kind === 'extension')
+  const feeds = items.some((item) => item.kind === 'feeds')
+  const records = keptCount(status) > 0
+  // What the site added, said once: the Swarm feeds' keys share the sentence of the rows they stay in, and the addresses end it.
+  const lead = added && feeds
+    ? `Press again to delete. The integrations and extensions ${domainOf(site)} added to your browser, and the keys of its Swarm feeds, stay unless you tick them. Without a key nobody can update that address again`
+    : added
+      ? `Press again to delete. The integrations and extensions ${domainOf(site)} added to your browser stay there unless you tick them`
+      : records && feeds
+        ? `Press again to delete. ${domainOf(site)} has records this version of Orivon cannot read, which hold integrations of it, and publishes under Swarm feeds whose keys stay unless you tick them. Without a key nobody can update that address again`
+        : records
+          ? `Press again to delete. ${domainOf(site)} has records this version of Orivon cannot read, which hold integrations of it`
+          : feeds
+            ? `Press again to delete. The keys of the Swarm feeds ${domainOf(site)} publishes under stay on this computer unless you tick them. Without a key nobody can update that address again`
+            : undefined
+  if (lead !== undefined) return addresses ? `${lead}${feeds ? '.' : ','} ${feeds ? 'Its' : 'and its'} lasting IPFS addresses go unless you untick them:` : `${lead}:`
   const libraries = status?.libraries ?? []
-  return libraries.length === 0 ? undefined : `Press again to delete. The libraries ${domainOf(site)} added to your browser go with it: ${libraries.map((library) => library.name).join(', ')}.`
+  if (libraries.length === 0) return addresses ? `Press again to delete. ${domainOf(site)} made lasting IPFS addresses on this computer, which go with it unless you untick them:` : undefined
+  return `Press again to delete. The libraries ${domainOf(site)} added to your browser go with it: ${libraries.map((library) => library.name).join(', ')}.${addresses ? ' Its lasting IPFS addresses go unless you untick them:' : ''}`
 }
 
-/** The file or files the records of the site this version cannot read are in, as the question says which a copy is kept of. */
-function keptFilesWords (status: SiteDataStatus | undefined): string {
-  const rows = status?.keptRows ?? 0
-  const grants = keptCount(status) - rows
-  return rows > 0 && grants > 0 ? 'grants.json and installed.json' : rows > 0 ? 'installed.json' : 'grants.json'
+/** The line of the Delete question for the site's lasting IPFS addresses, or undefined when it made none: a count, never a name or a label. */
+export function addressesLine (status: SiteDataStatus | undefined): string | undefined {
+  if (status?.lastingAddresses === undefined) return undefined
+  const { count } = status.lastingAddresses
+  return `Its lasting IPFS addresses${count === undefined ? '' : ` (${String(count)})`}: the sites you published under them stop being updatable`
 }
 
-/** The line under the rows of an armed Delete that says what happens to the records of the site this version cannot read, or undefined when it has none. */
-export function keptRecordsWords (site: Pick<SiteRow, 'display'>, status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined): string | undefined {
-  const records = keptCount(status)
-  if (records === 0) return undefined
-  const them = records === 1 ? 'it' : 'them'
-  if (ticked?.has(KEPT_RECORDS_ID) !== true) return `${records === 1 ? 'It stays' : 'They stay'} as written, and so do the integrations ${records === 1 ? 'it holds' : 'they hold'}, what they were given, and the libraries and files of ${domainOf(site)}.`
-  return `Orivon copies ${keptFilesWords(status)} first, then sets ${them} aside and takes back what the integrations ${records === 1 ? 'it holds were' : 'they hold were'} given (their grants, their use of an Account and the choice to run them for ${domainOf(site)}).${alsoWords(status?.alsoFor ?? [])}`
-}
-
-/** The other sites a record kept for this one names, as a clause that says setting it aside takes it from them too; empty when it names none. */
-function alsoWords (others: readonly string[]): string {
-  if (others.length === 0) return ''
-  return ` A record kept for this site also names ${others.join(', ')}: setting it aside takes it from ${others.length === 1 ? 'that site' : 'those sites'} too, and ends what the integrations it holds there were given.`
+/** What the line under the Delete question says of the lasting IPFS addresses: what happens to them, ticked or not. */
+export function addressesWords (site: Pick<SiteRow, 'display'>, kept: boolean): string {
+  return kept
+    ? `They stay in Orivon's IPFS node, and ${domainOf(site)} can use them again if you add it again.`
+    : 'Orivon deletes them from its IPFS node, and they cannot be made again.'
 }
 
 /** Whether the libraries of the site go with this Delete: no integration of it stays, which is so once every integration listed is ticked, or when it listed none, and the records of it this version cannot read that hold it are set aside. */
@@ -336,21 +376,26 @@ export function libraryWords (site: Pick<SiteRow, 'display'>, status: SiteDataSt
 /**
  * The ids of `ticked` that are still items of the site, split by kind as main's request takes them, the ids of the libraries it showed when they go,
  * and the names of what goes: the items, and the libraries of the site when no integration of it stays (every one listed was ticked, or it listed
- * none), since a library goes with the last integration of its site.
+ * none), since a library goes with the last integration of its site. The lasting IPFS addresses go unless the person unticked them (`keepAddresses`).
  */
-export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined): { readonly integrations: string[], readonly extensions: string[], readonly libraries: string[], readonly keptRecords: boolean, readonly names: string[] } {
+export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined, keepAddresses = false): { readonly integrations: string[], readonly extensions: string[], readonly libraries: string[], readonly keptRecords: boolean, readonly addresses: boolean, readonly feedKeys: boolean, readonly names: string[] } {
   const items = deleteItems(status)
   const chosen = items.filter((item) => ticked?.has(item.id) === true)
   const integrations = chosen.filter((item) => item.kind === 'integration')
   const extensions = chosen.filter((item) => item.kind === 'extension')
   const kept = chosen.filter((item) => item.kind === 'kept')
+  const feedKeys = chosen.some((item) => item.kind === 'feeds')
   const libraries = librariesGo(status, ticked) ? status?.libraries ?? [] : []
+  // The addresses are ticked unless the person unticked them: they are the person's, and the question only lists them when the site made some.
+  const addresses = status?.lastingAddresses !== undefined && !keepAddresses
   return {
     integrations: integrations.map((item) => item.id),
     extensions: extensions.map((item) => item.id),
     libraries: libraries.map((library) => library.id),
     keptRecords: kept.length > 0,
-    names: [...integrations.map((item) => item.name), ...libraries.map((library) => library.name), ...extensions.map((item) => item.name), ...kept.map((item) => `${item.name}, set aside`)]
+    addresses,
+    feedKeys,
+    names: [...integrations.map((item) => item.name), ...libraries.map((library) => library.name), ...extensions.map((item) => item.name), ...kept.map((item) => `${item.name}, set aside`), ...(feedKeys ? ['the keys of its Swarm feeds'] : []), ...(addresses ? ['its lasting IPFS addresses'] : [])]
   }
 }
 
@@ -394,85 +439,8 @@ export function noFolderWords (site: Pick<SiteRow, 'capabilityRows'>, status: Si
   return status.filesFolder === 'none' && !mayKeepFiles ? 'This site keeps no files' : undefined
 }
 
-const STORAGE_LEFT_OUT: Readonly<Record<string, string>> = {
-  open: 'Browser storage was left out because the site is open; close its tabs and export again to include it.',
-  background: 'Browser storage was left out because the site is still running in the background; export again in a minute to include it.',
-  'shared-storage': 'Browser storage was left out: this site shares the browser\'s storage.',
-  'too-large': 'Browser storage was left out because it is too large to include.'
-}
+/** The key a site's metered group is held under in the part: the site, the module's code and the group. */
+export const budgetKey = (origin: string, row: Pick<BudgetRow, 'code' | 'group'>): string => `${origin}|${row.code}|${row.group}`
 
-/** The line after an export: where it went, what is in it, and why browser storage is not when it is not. */
-export function exportedWords (reply: Extract<ExportReply, { ok: true }>): string {
-  if (reply.leftOut === undefined) return `Exported to ${reply.fileName}: its files, browser storage and permissions.`
-  return `Exported to ${reply.fileName}: its files and permissions. ${STORAGE_LEFT_OUT[reply.leftOut] ?? 'Browser storage was left out.'}`
-}
-
-/** What an export that did not finish says, or undefined when the person cancelled and nothing is to be said. */
-export function exportFailureWords (reason: string | undefined): string | undefined {
-  if (reason === 'cancelled') return undefined
-  if (reason === 'too-large') return 'Not exported: this site keeps more than 1 GB. Use Open folder to copy its files.'
-  if (reason === 'private') return 'Not available in a private window'
-  return 'Orivon could not export this site. Try again.'
-}
-
-/** Why Export cannot be pressed now, or undefined when it can. */
-export function noExportWords (status: SiteDataStatus | undefined): string | undefined {
-  return status?.private === true ? 'Not available in a private window' : undefined
-}
-
-/** Why Import cannot be pressed now, or undefined when it can: a private window deletes what it keeps when it closes. */
-export function noImportWords (status: SiteDataStatus | undefined): string | undefined {
-  return status?.private === true ? 'Not available in a private window' : undefined
-}
-
-const plural = (count: number, one: string, many: string): string => `${String(count)} ${count === 1 ? one : many}`
-
-/** "a", "a and b", "a, b and c". */
-function listWords (items: readonly string[]): string {
-  if (items.length <= 1) return items.join('')
-  return `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`
-}
-
-/** What came in, and what the person is left to do, after an import. */
-export function importedWords (reply: Extract<ImportReply, { ok: true }>): ImportOutcome {
-  if (reply.kind === 'folder') {
-    return { lines: [`Imported ${plural(reply.imported.files, 'file', 'files')} (${sizeWords(reply.imported.bytes)}) from ${reply.source}. Browser storage from another app is not imported.`], offerOpen: false }
-  }
-  const came = ['its files', ...(reply.storage === 'imported' ? ['browser storage'] : []), ...(reply.permissions > 0 ? [plural(reply.permissions, 'permission', 'permissions')] : [])]
-  const lines = [`Imported ${listWords(came)} from ${reply.source}.`]
-  if (reply.storage === 'not-in-export') lines.push('Browser storage was not in this export.')
-  if (reply.storage === 'busy') lines.push('Its browser storage was not imported because the site was opened meanwhile. Close its tabs and import again.')
-  if (reply.storage === 'failed') lines.push('Its browser storage could not be imported. Its files were.')
-  if (reply.notUnderstood > 0) lines.push(reply.notUnderstood === 1 ? '1 part of this export needs a newer Orivon and was not imported.' : `${String(reply.notUnderstood)} parts of this export need a newer Orivon and were not imported.`)
-  if (reply.notes.includes('permissions-not-registered')) lines.push('Its permissions were not given back: open the site once, then import again to be asked.')
-  const offerOpen = reply.notes.includes('kept-offline')
-  if (offerOpen) lines.push('It was kept offline where it was exported. Open it to keep it offline here.')
-  return { lines, offerOpen }
-}
-
-/** What an import that did not finish says, or undefined when the person cancelled and nothing is to be said. `domain` is the site's row. */
-export function importFailureWords (reply: Extract<ImportReply, { ok: false }> | undefined, domain = ''): string | undefined {
-  const detail = typeof reply?.detail === 'string' ? reply.detail : ''
-  switch (reply?.reason) {
-    case 'cancelled': return undefined
-    case 'private': return 'Not available in a private window'
-    case 'no-files': return 'This site does not keep files'
-    case 'open': return 'Close this site\'s tabs first.'
-    case 'background': return 'This site is still running in the background. Try again in a minute.'
-    case 'copying': return 'Orivon is copying this site\'s data. Try again when it has finished.'
-    case 'link': return `This folder holds a link to somewhere else (${detail}), which Orivon does not import.`
-    case 'special': return `This folder holds something that is not a plain file (${detail}), which Orivon does not import.`
-    case 'name': return `This folder or export holds a name this computer cannot keep (${detail}).`
-    case 'too-many':
-    case 'too-large': return 'This folder holds more than 50 000 files or more than 1 GB.'
-    case 'quota':
-      return typeof reply.detail === 'number' && typeof reply.size === 'number'
-        ? `This site keeps no more than ${sizeWords(reply.detail)}; the import holds ${sizeWords(reply.size)}.`
-        : 'This import holds more than this site is allowed to keep.'
-    case 'other-origin': return `This export is from ${detail.replace(/^https:\/\//, '')}, not ${domain}. Import it from that site's row.`
-    case 'not-export': return 'This is not an export made by Orivon.'
-    case 'newer': return 'This export was made by a newer Orivon and cannot be read here.'
-    case 'damaged': return `This export is damaged: ${detail === '' ? 'it cannot be read' : detail.replace(/\.$/, '')}.`
-    default: return 'Orivon could not import this. Try again.'
-  }
-}
+/** What the section says when a limit could not be set. */
+export const BUDGET_REFUSED = 'That limit could not be set. The site may no longer hold the permission, or the number is out of bounds.'

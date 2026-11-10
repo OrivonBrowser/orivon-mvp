@@ -116,6 +116,22 @@ describe('HostSupervisor', () => {
     expect(hosts[0]?.sent.at(-1)).toEqual({ type: 'checkpoint-given', id: 1, root: `0x${'ab'.repeat(32)}` })
   })
 
+  it('tells the events what Gnosis Chain\'s light client is doing, apart from the Ethereum client\'s status, and takes its question for a checkpoint', () => {
+    const heard: string[] = []
+    const hosts: FakeHost[] = []
+    const supervisor = new HostSupervisor({
+      fork: () => { const h = new FakeHost(); hosts.push(h); return h },
+      config: () => CONFIG,
+      events: { listening: () => {}, down: () => {}, status: (s) => heard.push(`ethereum ${s.state}`), gnosisStatus: (s) => heard.push(`gnosis ${s.state}`), checkpoint: () => {}, ipnsSequence: () => {}, swarmFeedIndex: () => {}, nameScheme: () => {}, checkpointWanted: (m) => heard.push(`wanted ${m.network}`) }
+    })
+    supervisor.start()
+    hosts[0]?.answer({ type: 'status', status: { state: 'syncing', since: 1 } })
+    hosts[0]?.answer({ type: 'gnosis-status', status: { state: 'starting' } })
+    hosts[0]?.answer({ type: 'gnosis-status', status: { state: 'off' } })
+    hosts[0]?.answer({ type: 'checkpoint-wanted', id: 1, network: 'gnosis' })
+    expect(heard).toEqual(['ethereum syncing', 'gnosis starting', 'gnosis off', 'wanted gnosis'])
+  })
+
   it('tells the events which node a mount needs, and posts main\'s answer to the host', () => {
     const wanted: string[] = []
     const hosts: FakeHost[] = []

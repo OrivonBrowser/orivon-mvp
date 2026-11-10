@@ -2,13 +2,14 @@
 // pointer and keyboard (they pass through the window's view stack, which a debugger's input never does): over an
 // ordinary tab it takes a click, a middle click, a wheel turn and a key, and the page counts none of
 // them, while the same input before and after reaches the page. The sheet is then driven as a person drives it: its
-// real buttons, after its guard, twice at high risk.
+// real buttons, after its guard, twice at high risk. The guard's clock is held and moved by hand where a press must be inside the guard
+// or two presses a given gap apart, so that no machine is too slow for the spec.
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { focusWebContents, underVirtualDisplay } from '../support/focus-helpers.js'
 import {
-  askAnchored, anchoredResults, askConfirm, confirmGone, confirmResults, failConfirm, finishConfirm, inputListeners, pressConfirm, pressConfirmOnce, pressReject, readConfirm,
+  advanceGuard, askAnchored, anchoredResults, askConfirm, confirmGone, confirmResults, failConfirm, finishConfirm, holdGuard, inputListeners, pressConfirm, pressConfirmOnce, pressReject, readConfirm,
   setCover, setLoadingCover, tabCentre, useDisplayInputOn, waitConfirm
 } from '../support/confirm-support.js'
 import { stubNativeDialogs, noNativeDialogs } from '../support/question-support.js'
@@ -16,9 +17,13 @@ import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { html, launchShell, startServer, visit } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, activeTabInfo, delay, popoverShown, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { MIN_SECOND_PRESS_MS } from '../../src/main/shell/confirm-sheet/confirm-gate.js'
 import type { ConfirmSpec } from '../../src/main/shell/confirm-sheet/confirm-spec.js'
+import { DOUBLE_PRESS_MS, GUARD_MS } from '../../src/main/shell/question/question-spec.js'
 
 const E2E_TIMEOUT_MS = 180_000
+/** Neither shorter than the gap a second press needs nor longer than the sheet remembers the first for. */
+const PAIR_GAP_MS = (MIN_SECOND_PRESS_MS + DOUBLE_PRESS_MS) / 2
 const servers: FixtureServer[] = []
 
 afterAll(async () => {
@@ -104,14 +109,20 @@ it('the sheet draws the asker, the facts and the buttons over a dimmed page, sig
     const page = await visit(app, chrome, `${origin}/`)
     await focusWebContents(app, page.url())
     const idle = await inputListeners(app, origin)
+    // The guard's clock stands still until this spec moves it: a press is inside the guard, and two presses are a given gap apart, however slowly the machine gets to them.
+    await holdGuard(app, true)
     const n = await askConfirm(app, HIGH)
 
-    // A press inside the guard answers nothing.
+    // A press inside the guard answers nothing: first as soon as the sheet has drawn, then once its page has stopped looking asleep and sends the press on to main.
     const sheet = await waitConfirm(app, false)
     await sheet.locator('.cs-confirm').click({ force: true, timeout: 5_000 })
     await sheet.locator('.cs-reject').click({ force: true, timeout: 5_000 })
     await waitConfirm(app)
+    await sheet.locator('.cs-confirm').click({ timeout: 5_000 })
+    await sheet.locator('.cs-reject').click({ timeout: 5_000 })
+    await delay(ABSENCE_SETTLE_MS)
     expect(await confirmResults(app)).toEqual([])
+    expect(await confirmGone(app)).toBe(false)
 
     const said = await readConfirm(sheet)
     expect(said.asker).toContain('bisq.eth')
@@ -123,7 +134,7 @@ it('the sheet draws the asker, the facts and the buttons over a dimmed page, sig
     expect(said.shellRows).toEqual(['Network: Ethereum'])
     expect(said.payloadRows).toEqual(['Memo: Looks like a normal line SECOND LINE'])
     expect(said.chips).toEqual(['New address'])
-    expect(said.note).toContain('Only Reject and Confirm')
+    expect(said.note).toBe('Only Reject and Sign here answer')
     expect(said.confirm).toBe('Sign (press twice)')
     expect(said.bodyTitle).toBe('Details')
 
@@ -139,15 +150,19 @@ it('the sheet draws the asker, the facts and the buttons over a dimmed page, sig
     }
 
     // One press of the pair says so, and is forgotten when the second does not come.
+    await advanceGuard(app, 2 * GUARD_MS)
     await pressConfirmOnce(sheet)
-    await sheet.waitForSelector('.cs-confirm.pressed')
-    expect((await readConfirm(sheet)).confirm).toBe('Press again to sign')
+    // The words under the press last as long as the sheet remembers it: they are read in the step that sees them.
+    const pressed = await sheet.waitForFunction(() => document.querySelector('.cs-confirm.pressed')?.textContent?.replace(/\s+/g, ' ').trim() ?? null)
+    expect(await pressed.jsonValue()).toBe('Press again to sign')
     expect(await confirmResults(app)).toEqual([])
+    await advanceGuard(app, DOUBLE_PRESS_MS + 1)
     await sheet.waitForSelector('.cs-confirm:not(.pressed)', { timeout: 5_000 })
     expect((await readConfirm(sheet)).confirm).toBe('Sign (press twice)')
     expect(await confirmResults(app)).toEqual([])
 
-    await pressConfirm(sheet)
+    // The pair: the second press comes a gap after the first that the sheet takes for a pair, whatever the machine's own delays between the clicks.
+    await pressConfirm(sheet, async () => { await advanceGuard(app, PAIR_GAP_MS) })
     expect(await waitFor(async () => (await confirmResults(app)).length === 1)).toBe(true)
     expect(await confirmResults(app)).toEqual(['confirm'])
     // Signed is not done: the sheet stays up, waiting on the account.

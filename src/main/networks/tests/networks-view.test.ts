@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LOAD_ORDER_PLACE } from '../../../protocols/resolution/load-order.js'
-import { buildNetworksView, bytesWords, dotOf, integrationCards, processMetrics } from '../networks-view.js'
+import { buildNetworksView, bytesWords, dotOf, gnosisReading, integrationCards, processMetrics } from '../networks-view.js'
 import type { IntegrationFacts, NetworkFacts } from '../networks-view.js'
 import { MNEMONIC_ACCOUNT_ID } from '../../wallet/builtins.js'
 import type { LightClientView } from '../../verifier/status-view.js'
@@ -245,6 +245,18 @@ describe('a node while the whole browser is on a tunnel', () => {
     expect(card(buildNetworksView(facts({ swarm: through({}) })), 'swarm')).toMatchObject({ status: 'Asleep', note: 'Asleep: it starts when a page needs it. It then connects through Nym.' })
   })
 
+  it('says in plain words that a key from an earlier version is still kept unprotected, whatever else the Swarm card says, and says it of no other card', () => {
+    const kept = { plainKeyLeft: true }
+    const words = expect.stringContaining('still kept unprotected on this computer until Orivon can seal it') as string
+    expect(card(buildNetworksView(facts({ swarm: { enabled: true, state: { state: 'ready', peers: 9 }, traffic: { active: 0, bytes: 0 }, ...kept } })), 'swarm')).toMatchObject({ status: 'Running', note: words })
+    expect(card(buildNetworksView(facts({ swarm: { enabled: true, state: { state: 'off' }, traffic: { active: 0, bytes: 0 }, ...kept } })), 'swarm')?.note).toMatch(/^Asleep: it starts when a page needs it\. A key from an earlier version/)
+    expect(card(buildNetworksView(facts({ swarm: { enabled: false, state: { state: 'off' }, traffic: { active: 0, bytes: 0 }, ...kept } })), 'swarm')).toMatchObject({ status: 'Off', note: words })
+    expect(card(buildNetworksView(facts({ swarm: { ...through({}), ...kept } })), 'swarm')?.note).toMatch(/It then connects through Nym\. A key from an earlier version/)
+    expect(card(buildNetworksView(facts({ swarm: { enabled: true, state: { state: 'ready', peers: 9 }, traffic: { active: 0, bytes: 0 } } })), 'swarm')?.note).toBeUndefined()
+    expect(card(buildNetworksView(facts({ swarm: { enabled: true, state: { state: 'ready', peers: 9 }, traffic: { active: 0, bytes: 0 }, plainKeyLeft: false } })), 'swarm')?.note).toBeUndefined()
+    expect(card(buildNetworksView(facts({ swarm: { enabled: true, state: { state: 'ready', peers: 9 }, traffic: { active: 0, bytes: 0 }, ...kept } })), 'ipfs')?.note ?? '').not.toContain('unprotected')
+  })
+
   it('names the person\'s own tunnel when that is the one', () => {
     const view = buildNetworksView(facts({ ipfs: through({ through: { name: 'your tunnel', seen: 'your tunnel' }, state: { state: 'ready', peers: 0 } }) }))
     expect(card(view, 'ipfs')?.note).toMatch(/^Connected through your tunnel: /)
@@ -326,3 +338,34 @@ describe('the integrations that do not work', () => {
     expect(dotOf([])).toBe('none')
   })
 })
+
+describe('Gnosis Chain\'s light client in a report', () => {
+  const reading = (gnosis: LightClientView['gnosis'], over: Partial<NetworkFacts['lightClient']> = {}): ReturnType<typeof gnosisReading> => gnosisReading({ view: VIEW(gnosis === undefined ? {} : { gnosis }), enabled: true, forcedOff: false, ...over })
+
+  it('is a reading with no card on the popup, which stays the four it was', () => {
+    expect(buildNetworksView(facts()).cards).toHaveLength(4)
+    expect(reading(undefined).id).toBe('gnosis')
+  })
+
+  it('is asleep until something has read the chain, and while it is off between reads', () => {
+    expect(reading(undefined)).toEqual({ id: 'gnosis', status: 'Asleep', tone: 'idle', on: true })
+    expect(reading({ state: 'off', summary: '' })).toMatchObject({ status: 'Asleep', tone: 'idle' })
+  })
+
+  it('says what it is doing in the words of the other nodes', () => {
+    expect(reading({ state: 'starting', summary: '' })).toMatchObject({ status: 'Starting', tone: 'busy' })
+    expect(reading({ state: 'syncing', summary: '' })).toMatchObject({ status: 'Syncing', tone: 'busy' })
+    expect(reading({ state: 'synced', summary: '' })).toMatchObject({ status: 'Running', tone: 'ok' })
+    expect(reading({ state: 'failed', summary: 'Failed: a reason' })).toMatchObject({ status: 'Not running', tone: 'bad' })
+  })
+
+  it('holds no summary, so no reason, address or message can reach a report through it', () => {
+    expect(Object.keys(reading({ state: 'failed', summary: 'Failed: https://secret.example/KEY' })).sort()).toEqual(['id', 'on', 'status', 'tone'])
+  })
+
+  it('is off with the light client, whether the person switched it off or this run was started without it', () => {
+    expect(reading({ state: 'synced', summary: '' }, { enabled: false })).toEqual({ id: 'gnosis', status: 'Off', tone: 'idle', on: false })
+    expect(reading(undefined, { forcedOff: true })).toMatchObject({ status: 'Off', on: false })
+  })
+})
+

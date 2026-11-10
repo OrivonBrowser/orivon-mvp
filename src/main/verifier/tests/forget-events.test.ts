@@ -1,0 +1,39 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ForgetEvents } from '../forget-events.js'
+
+afterEach(() => { vi.restoreAllMocks() })
+
+describe('what is told after a forget', () => {
+  it('tells each listener of a change, and a clear to the ones that asked for it only', () => {
+    const events = new ForgetEvents()
+    const changed = vi.fn()
+    const cleared = vi.fn()
+    events.onChanged(changed)
+    events.onCleared(cleared)
+    events.changed()
+    expect(changed).toHaveBeenCalledTimes(1)
+    expect(cleared).not.toHaveBeenCalled()
+    events.cleared()
+    expect(cleared).toHaveBeenCalledTimes(1)
+    expect(changed).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops telling a listener that unsubscribed', () => {
+    const events = new ForgetEvents()
+    const listener = vi.fn()
+    const off = events.onChanged(listener)
+    off()
+    events.changed()
+    expect(listener).not.toHaveBeenCalled()
+  })
+
+  it('does not let a listener that throws keep the others from hearing, or reach the forget that told it', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const events = new ForgetEvents()
+    const after = vi.fn()
+    events.onCleared(() => { throw new Error('broken') })
+    events.onCleared(after)
+    expect(() => { events.cleared() }).not.toThrow()
+    expect(after).toHaveBeenCalledTimes(1)
+  })
+})

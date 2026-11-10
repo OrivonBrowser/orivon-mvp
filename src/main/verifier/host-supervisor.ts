@@ -36,7 +36,9 @@ export interface SupervisorEvents extends ProcessEvents {
   codeCall?: (call: Omit<Extract<FromHost, { type: 'code-call' }>, 'type'>) => void
   /** The host no longer waits for the answer to a call it asked. */
   codeCancel?: (id: number) => void
-  /** A test network's light client is starting and asks for a checkpoint (`checkpoint-wanted`); the answer goes back with `send`. */
+  /** What Gnosis Chain's light client is doing (`gnosis-status`): it runs only while something reads the chain, so it is `off` most of the time. */
+  gnosisStatus?: (status: LightClientState) => void
+  /** A test network's light client, or Gnosis Chain's, is starting and asks for a checkpoint (`checkpoint-wanted`); the answer goes back with `send`. */
   checkpointWanted?: (message: Extract<FromHost, { type: 'checkpoint-wanted' }>) => void
   /** The names main last gave the host's name resolvers: a record is credited only to one of them. Absent: none, so none is. */
   integrationNames?: () => ReadonlySet<string>
@@ -138,6 +140,7 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
         this.fail(`the verifier host could not ${message.stage === 'listen' ? 'listen on its port' : 'start'}: ${message.message}`, true)
         break
       case 'status': events.status(message.status); break
+      case 'gnosis-status': events.gnosisStatus?.(message.status); break
       case 'checkpoint': events.checkpoint(message.root, message.timestamp); break
       case 'ipns-sequence': events.ipnsSequence(message.key, message.sequence); break
       case 'node-wanted': events.nodeWanted?.(message.node); break

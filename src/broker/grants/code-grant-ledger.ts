@@ -7,19 +7,23 @@ import { isPersistableOrigin } from '../policy/origin.js'
 import { parsePrincipal } from '../policy/principal.js'
 import type { ParsedPrincipal, Principal } from '../policy/principal.js'
 import { isGroupId, moduleCodeOf, parseStandardCode, satisfiesCode } from '../policy/standard-code.js'
-import { MAX_CODE_GRANTS_PER_PRINCIPAL } from './code-grant-storage.js'
+import { isDailyBudget, MAX_CODE_GRANTS_PER_PRINCIPAL } from './code-grant-storage.js'
 import type { CodeGrant, CodeGrantDuration, CodeGrantStorage, GivenUnder, PersistedCodeGrant } from './code-grant-storage.js'
 
 export interface GrantOptions {
   readonly duration: CodeGrantDuration
   readonly askedAtInstall?: boolean
   readonly givenUnder?: GivenUnder
+  /** The daily budget of each metered group among the groups granted; a group left out keeps the budget it holds, or has none. */
+  readonly budgets?: Readonly<Record<string, number>>
 }
 
 export interface CodeGrantLedgerOptions {
   /** Absent, nothing is written: the ledger of a private window. */
   readonly storage?: CodeGrantStorage | undefined
   readonly now: () => number
+  /** Told after everything held for a principal is forgotten, so what is kept apart for it (its use of a metered group) goes too. */
+  readonly onForget?: ((principal: Principal) => void) | undefined
 }
 
 export type CodeGrantListener = (principal: Principal) => void
@@ -46,6 +50,7 @@ const isHolder = (kind: ParsedPrincipal['kind'] | undefined): boolean => kind ==
 export class CodeGrantLedger {
   readonly #storage: CodeGrantStorage | undefined
   readonly #now: () => number
+  readonly #onForget: ((principal: Principal) => void) | undefined
   readonly #principals = new Map<Principal, PrincipalState>()
   readonly #listeners = new Set<CodeGrantListener>()
   /** The principals with a stored file, listed once on first use: what answers `holdsAny` for one nothing has touched. */
@@ -54,6 +59,7 @@ export class CodeGrantLedger {
   constructor (options: CodeGrantLedgerOptions) {
     this.#storage = options.storage
     this.#now = options.now
+    this.#onForget = options.onForget
   }
 
   /** Returns the unsubscribe. The listener is told which principal changed, after the change is applied. */
@@ -75,6 +81,7 @@ export class CodeGrantLedger {
     if (kind === 'internal') return
     if (parseStandardCode(code) === null) throw fail('invalid', 'not a standard code')
     if (!groups.every(isGroupId)) throw fail('invalid', 'not a group name')
+    if (!Object.values(options.budgets ?? {}).every(isDailyBudget)) throw fail('invalid', 'not a daily budget')
     const state = this.#state(principal)
     const added = new Set(groups.filter((group) => !state.rows.has(rowKey(code, group))))
     if (state.rows.size + added.size > MAX_CODE_GRANTS_PER_PRINCIPAL) throw fail('limit', 'too many code grants for one principal')
@@ -82,6 +89,7 @@ export class CodeGrantLedger {
     for (const group of new Set(groups)) {
       const held = state.rows.get(rowKey(code, group))
       if (held?.duration === 'remembered' && options.duration === 'this-time') continue
+      const dailyBudget = Object.hasOwn(options.budgets ?? {}, group) ? options.budgets?.[group] : held?.dailyBudget
       state.rows.set(rowKey(code, group), Object.freeze({
         principal,
         code,
@@ -89,7 +97,8 @@ export class CodeGrantLedger {
         grantedAt,
         duration: options.duration,
         askedAtInstall: options.askedAtInstall === true,
-        ...(options.givenUnder === undefined ? {} : { givenUnder: options.givenUnder })
+        ...(options.givenUnder === undefined ? {} : { givenUnder: options.givenUnder }),
+        ...(dailyBudget === undefined ? {} : { dailyBudget })
       }))
     }
     state.declined.delete(code)
@@ -110,6 +119,17 @@ export class CodeGrantLedger {
     const held = state?.rows.get(rowKey(code, group))
     if (state === undefined || held === undefined) return false
     state.rows.set(rowKey(code, group), Object.freeze({ ...held, givenUnder }))
+    this.#changed(principal, state)
+    return true
+  }
+
+  /** Replaces the daily budget of a row that is held. Whether the row was there; throws `invalid` for a number that is no budget. */
+  setDailyBudget (principal: Principal, code: string, group: string, dailyBudget: number): boolean {
+    if (!isDailyBudget(dailyBudget)) throw fail('invalid', 'not a daily budget')
+    const state = this.#existing(principal)
+    const held = state?.rows.get(rowKey(code, group))
+    if (state === undefined || held === undefined) return false
+    state.rows.set(rowKey(code, group), Object.freeze({ ...held, dailyBudget }))
     this.#changed(principal, state)
     return true
   }
@@ -159,6 +179,11 @@ export class CodeGrantLedger {
       if ([...(this.#existing(principal)?.rows.values() ?? [])].some((row) => row.code === code)) found.push(principal)
     }
     return found
+  }
+
+  /** The row `principal` holds for the group, or undefined. */
+  get (principal: Principal, code: string, group: string): CodeGrant | undefined {
+    return this.#existing(principal)?.rows.get(rowKey(code, group))
   }
 
   /** The integrations that hold a row now, and every one with a stored file whatever it reads as: a file that cannot be read still holds grants a set-aside must take back. Throws `internal` when the stored principals could not be listed: a list that leaves some out would hide a grant. */
@@ -292,6 +317,7 @@ export class CodeGrantLedger {
     }
     this.#principals.delete(principal)
     this.#stored?.delete(principal)
+    this.#onForget?.(principal)
     if (had) this.#tell(principal)
   }
 
@@ -370,8 +396,8 @@ export class CodeGrantLedger {
     if (this.#storage === undefined || parsed === null || parsed.kind === 'internal') return
     if (parsed.kind !== 'extension' && !isPersistableOrigin(parsed.origin)) return
     const remembered = [...state.rows.values()].filter((row) => row.duration === 'remembered').map(
-      ({ code, group, grantedAt, askedAtInstall, givenUnder }): PersistedCodeGrant => ({
-        code, group, grantedAt, askedAtInstall, ...(givenUnder === undefined ? {} : { givenUnder })
+      ({ code, group, grantedAt, askedAtInstall, givenUnder, dailyBudget }): PersistedCodeGrant => ({
+        code, group, grantedAt, askedAtInstall, ...(givenUnder === undefined ? {} : { givenUnder }), ...(dailyBudget === undefined ? {} : { dailyBudget })
       })
     )
     if (remembered.length === 0) this.#storage.delete(principal)

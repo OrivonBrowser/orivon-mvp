@@ -3,11 +3,9 @@
 import { app, session, shell } from 'electron'
 import { copyAddressesLogged, copyAddressLogged } from '../os/address-clipboard-runner.js'
 import { allLocalPartitions } from '../local-files/partition.js'
-import { devModeEnabled } from '../dev/dev-mode.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { extensionsDomain } from '../extensions/extensions-domain.js'
 import { extensionHost } from '../extensions/extension-host.js'
-import { devTurnedOffOf } from '../dev/dev-integrations.js'
 import { detailDeps } from '../integrations/detail-deps.js'
 import { keptByNamedRecord } from '../integrations/held-principal.js'
 import { setAsideKept } from '../integrations/kept-set-aside.js'
@@ -18,6 +16,8 @@ import { dialogCallerFor } from '../install/dialog-caller.js'
 import { askCaller } from '../consent/ask-caller.js'
 import { seatedCryptoReplace } from '../wallet/crypto-replace-seat.js'
 import { dashboardCommands } from '../dashboard/dashboard-commands.js'
+import { createAgentReplace } from '../integrations/agent-replace.js'
+import { isTurnedOff, turnedOffReason } from '../integrations/turned-off.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
 import { integrationMarkFacts } from '../integrations/integration-marks.js'
 import { startIntegrationVerdicts } from '../integrations/start-integration-verdicts.js'
@@ -35,6 +35,7 @@ import { startupDomain } from '../startup/startup-domain.js'
 import { shortcutsDomain } from '../shortcuts/shortcuts-domain.js'
 import { pagesDomain } from './pages-domain.js'
 import { appsDomain } from '../permissions/apps-domain.js'
+import { budgetSettings } from '../standards/budget-rows.js'
 import { thirdPartyTunnelView } from '../permissions/site-info.js'
 import { THIRD_PARTY_PROFILE_ORIGIN } from '../route/route-hub.js'
 import { web3siteDataDomainFor } from '../web3site-data/web3site-data-runner.js'
@@ -50,10 +51,18 @@ import { identityKeyStorage } from '../keyring/electron-keychain.js'
 import { forgetKeptProvenance } from '../verifier/kept-provenance.js'
 import { forgetNameSchemes, forgetNodeData, lightClientForcedOff, loadChoices, onVerifierChange, siteDataForgotten, verifierView } from '../verifier/verifier-subsystem.js'
 import { web3Domain } from '../verifier/web3-domain.js'
+import { swarmStorageDomain } from '../verifier/swarm-storage-domain.js'
+import { pinningDomain } from '../pinning/pinning-domain.js'
+import { pinningSlot } from '../registry-pinning.js'
+import { swarmOwnNodeDomain } from '../swarm-publish/own-node/domain.js'
+import { installedPublisher } from '../swarm-publish/installed.js'
+import { configureSwarmStorage, swarmStorage } from '../verifier/swarm-node-subsystem.js'
+import { askQuestion } from '../shell/question/ask-question.js'
 import { appDomain } from './app-domain.js'
 import { telemetryDomain } from './telemetry-domain.js'
 import { problemReportPath } from '../diagnostics/problem-hook.js'
 import { reportDomainFor } from '../diagnostics/report-runner.js'
+import { modelsDomainFor } from '../standards/models-runner.js'
 import { defaultBrowserHost } from '../os/default-browser-runner.js'
 import { osDomain } from '../os/os-domain.js'
 import { answerOfOffer, updatesDomain } from '../self-update/updates-domain.js'
@@ -108,6 +117,8 @@ import { relayableOrigins } from '../verifier/shell-serves.js'
 import { nodeLoaderStorage } from '../../loader/cache/node-storage.js'
 import { createPermissionsController, displayableName } from '../permissions/permissions.js'
 import type { SubsystemContext } from '../registry.js'
+import { modelsSlot } from '../registry-models.js'
+import { webFetchSlot } from '../registry-web-fetch.js'
 import { hasRunner, openRunnerSheet } from '../integration-host/runner-sheet.js'
 import { createConfirmPanelSource } from '../integration-host/confirm-panel.js'
 import { openAccountSetup, setupAccounts } from '../integration-host/account-setup.js'
@@ -119,25 +130,9 @@ import type { RunnerSheetDeps } from '../integration-host/runner-sheet.js'
 import type { InternalDomain } from './internal-ipc.js'
 import { registerInternalIpc } from './internal-ipc.js'
 import { cleanOrphanedAppPartitions } from './orphaned-app-partitions.js'
+import { aboutDomain } from './build-domain.js'
 import { internalSession } from './internal-session.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
-
-/** Facts about this build, for the About section. */
-function aboutDomain (): InternalDomain {
-  return {
-    pages: ['settings'],
-    handle: () => ({
-      version: app.getVersion(),
-      electron: process.versions.electron,
-      chromium: process.versions.chrome,
-      node: process.versions.node,
-      platform: process.platform,
-      userAgent: session.defaultSession.getUserAgent(),
-      developerMode: devModeEnabled(),
-      updatesFromStore: isStoreInstall()
-    })
-  }
-}
 
 /** Once per process. */
 export function startInternalPages (services: ShellServices, ctx: SubsystemContext): void {
@@ -157,6 +152,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     throw new Error('startInternalPages requires ctx.integrations -- check integrationsSubsystem\'s position in subsystems.ts')
   }
   const integrations = ctx.integrations
+  const agentReplace = createAgentReplace({ service: integrations, turnedOff: (entry) => isTurnedOff(integrations, entry) })
   const health = ctx.integrationHealth
   const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['settings']) }
   // What the Web3 Score providers say of each integration: a report reads it, a row wears its mark, and an answer or a set of marks that changes a mark redraws the page.
@@ -276,12 +272,13 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         }
       },
       accountSetup: { accounts: async (id) => await setupAccounts(accountSetup, id), open: (id, caller) => openAccountSetup(accountSetup, caller.contents, id) },
-      revocationOf: (entry) => integrations.revocationOf(entry) ?? devTurnedOffOf(entry),
+      revocationOf: (entry) => turnedOffReason(integrations, entry),
       setAside: async (origin) => await setAsideKept(keptSetAsideDeps(ctx), origin, { release: true }),
       iconsOf: async (entries) => await ctx.integrationInstall?.icons.urlsFor(entries) ?? new Map(),
       paymentRules: livePaymentRules,
       ask: async (caller, spec) => await askCaller(dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)), spec),
       scoreMix: { get: () => services.settings.get('web3.scoreMix'), set: (on) => services.settings.set('web3.scoreMix', on).ok },
+      agentSwitch: { get: () => services.settings.get('ai.agent'), set: (on) => services.settings.set('ai.agent', on).ok },
       scoreFilters: {
         isOn: (id) => !filterOffIds(services.settings.get(FILTER_OFF_SETTING)).has(id),
         set: (id, on) => {
@@ -306,13 +303,14 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         dashboard: () => ctx.dashboard,
         broker: () => ctx.broker,
         ask: async (caller, spec) => await askCaller(dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)), spec),
-        turnedOff: (entry) => (integrations.revocationOf(entry) ?? devTurnedOffOf(entry)) !== undefined
+        turnedOff: (entry) => isTurnedOff(integrations, entry)
       }).use,
       useCrypto: async (ref, caller) => {
         const replace = seatedCryptoReplace()
         if (replace === undefined) return { ok: false, reason: 'unavailable' }
         return await replace.use(ref, async (spec) => await askCaller(dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)), spec))
       },
+      useAgent: async (ref, caller) => await agentReplace.use(ref, async (spec) => await askCaller(dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)), spec)),
       findOne: (code) => { ctx.catalogue?.findOne(code).catch((error: unknown) => { console.error('[integrations] could not open the sheet that finds a provider:', error) }) },
       // The sheet opens in the tab of the Integrations page that asked; the catalogues are published after the pages start, so they are read at the press.
       findSource: (recordType, caller) => { ctx.catalogue?.findSource(recordType, dialogCallerFor(caller.contents)).catch((error: unknown) => { console.error('[integrations] the sheet that finds a source failed:', error) }) },
@@ -375,13 +373,13 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       now: Date.now
     }),
     sites: sitesDomain(siteSettings, { isPrivate: services.isPrivate, devices: deviceRows, declinedApps: { list: () => declinedApps()?.list() ?? [], remove: (origin) => declinedApps()?.remove(origin) === true } }),
-    siteData: siteDataDomain(() => session.defaultSession),
+    siteData: siteDataDomain(() => session.defaultSession, undefined, (origins) => { for (const origin of origins) { modelsSlot.get(ctx)?.forgetCallsOf(origin); webFetchSlot.get(ctx)?.forgetSite(origin) } }),
     localFileData: localFilesDomain({
       list: () => localFileApps()?.list() ?? [],
       deleteFile: async (key) => await deleteLocalFileData({ broker: ctx.broker, userDataPath: app.getPath('userData'), clearPartition: async (partition) => { await session.fromPartition(partition).clearData() } }, key),
       clearShared: async () => { await session.fromPartition(LOCAL_FILES_PARTITION).clearData() }
     }),
-    apps: appsDomain({ permissions, switches: appSwitches, devices: deviceRows, links: services.schemeChoices, userDataPath: app.getPath('userData'), identity: identityKeyStorage, routes: appRoutes, keptOffline: async (origin) => { const pin = await ctx.loader?.pinFor(origin); return pin === null || pin === undefined ? null : { version: pin.version, pinnedAt: pin.pinnedAt } }, iconFor: (address) => services.history.remembering ? knownIcon(services.history, address) : null, keptName: async (origin) => displayableName((await ctx.loader?.manifestFor(origin))?.name) ?? null, pinnedOrigins: async () => await nodeLoaderStorage(app.getPath('userData')).listPinnedOrigins(), changed: announceEntryChange }),
+    apps: appsDomain({ permissions, switches: appSwitches, devices: deviceRows, links: services.schemeChoices, userDataPath: app.getPath('userData'), identity: identityKeyStorage, routes: appRoutes, keptOffline: async (origin) => { const pin = await ctx.loader?.pinFor(origin); return pin === null || pin === undefined ? null : { version: pin.version, pinnedAt: pin.pinnedAt } }, iconFor: (address) => services.history.remembering ? knownIcon(services.history, address) : null, keptName: async (origin) => displayableName((await ctx.loader?.manifestFor(origin))?.name) ?? null, pinnedOrigins: async () => await nodeLoaderStorage(app.getPath('userData')).listPinnedOrigins(), budgets: budgetSettings(() => ctx.broker, (code) => ctx.standards?.view.describe(code)?.title), changed: announceEntryChange }),
     web3siteData: web3siteDataDomainFor(services, ctx, appSwitches),
     route: routeDomain({ proxy: () => services.settings.get('network.route.proxy'), kind: () => services.settings.get('network.route.kind'), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym', thirdParty: () => thirdPartyTunnelView(routes.activeTunnel()), removed: () => routes.routeSwitch.fallback(), carrier: () => routes.hub.kindOf(THIRD_PARTY_PROFILE_ORIGIN) === 'socks5' ? 'socks5' : 'nym' }),
     web3: web3Domain({
@@ -390,6 +388,9 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       enabled: () => services.settings.get('web3.lightClient'),
       forcedOff: lightClientForcedOff
     }),
+    swarmStorage: swarmStorageDomain({ storage: swarmStorage, isPrivate: services.profiles.isPrivate, ask: async (caller, spec) => await askQuestion({ contents: caller.contents }, spec, { endOnNavigation: true }) }),
+    pinning: pinningDomain({ setup: () => pinningSlot.get(ctx)?.setup, changed: (view) => { services.internalPages.publish('pinning.changed', view, ['settings']) } }),
+    swarmOwnNode: swarmOwnNodeDomain({ node: () => installedPublisher()?.ownNode, isPrivate: services.profiles.isPrivate }),
     app: appDomain(app, services.profiles.isPrivate),
     os: osDomain(defaultBrowserHost, services.profiles.isPrivate, async (ms) => { await new Promise<void>((resolve) => { setTimeout(resolve, ms) }) }),
     tasks: tasksDomain({
@@ -408,6 +409,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       (caller) => { services.windows.findOwner(caller.contents)?.tabs.openInternal('report', problemReportPath(services.browserUpdate.failedLook())) }
     ),
     report: reportDomainFor(services, ctx),
+    models: modelsDomainFor(services, ctx),
     about: aboutDomain()
   })
   extensions.prefs.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['settings']) })
@@ -417,10 +419,11 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   services.hidIntegrationDevices.onChange(integrationsChanged)
   health?.onChange(integrationsChanged)
   watchWallet(services, ctx)
-  // The Scores list shows the switch of `web3.scoreMix` and each provider's block list switch, whoever changed them, and what the browser holds of each list.
-  services.settings.onChange((change) => { if (change.key === 'web3.scoreMix' || change.key === FILTER_OFF_SETTING) integrationsChanged() })
+  // The Scores list shows the switch of `web3.scoreMix` and each provider's block list switch, whoever changed them, and what the browser holds of each list; the AI agent list shows `ai.agent`.
+  services.settings.onChange((change) => { if (change.key === 'web3.scoreMix' || change.key === 'ai.agent' || change.key === FILTER_OFF_SETTING) integrationsChanged() })
   services.scoreFilters.onChange(integrationsChanged)
   onVerifierChange(() => { services.internalPages.publish('web3.changed', verifierView(), ['settings']) })
+  configureSwarmStorage({ changed: () => { services.internalPages.publish('swarmStorage.changed', swarmStorage.view(), ['settings']) } })
   watchLoadOrder(integrations, () => { services.internalPages.publish('web3.loadOrder', loadOrderFacts(integrations.entries()), ['settings']) })
   // Reaches 'import' too, whose history box follows 'history.remember'.
   services.settings.onChange((change) => { services.internalPages.publish('settings.changed', change, ['settings', 'import']) })

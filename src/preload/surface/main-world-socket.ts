@@ -6,6 +6,7 @@
 
 import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { BindScope, CapabilityRequest, PaymentRequest, SecureConnectOptions } from '../../contracts/index.js'
+import type { MakeCodeStream } from './main-world-code-stream.js'
 import type { MakeStreamBuilders, StreamBuilders } from './main-world-streams.js'
 import type {
   CallSiteMethods, MainWorldBridge, MainWorldDirectoryBridge, MainWorldFile, MainWorldWebContextBridge, OrivonLimits
@@ -30,20 +31,24 @@ export function installOrivon (
     if (platformCode !== undefined) error.platformCode = platformCode
     return error
   }
-  /** Rebuilds a real `Error` from a bridge rejection (README.md's Design notes) -- one that does not look like one of ours (no string `.message`/`.code`) passes through unchanged. */
+  /** The real `Error` a bridge rejection stands for (README.md's Design notes) -- one that does not look like one of ours (no string `.message`/`.code`) is returned unchanged. */
+  function revived (error: unknown): unknown {
+    if (typeof error !== 'object' || error === null) return error
+    const candidate = error as { name?: unknown, message?: unknown, code?: unknown, platformCode?: unknown, handleId?: unknown }
+    if (typeof candidate.message !== 'string' || typeof candidate.code !== 'string') return error
+    const real = new Error(candidate.message) as Error & { code: string, platformCode?: string, handleId?: string }
+    real.name = typeof candidate.name === 'string' ? candidate.name : 'OrivonError'
+    real.code = candidate.code
+    if (typeof candidate.platformCode === 'string') real.platformCode = candidate.platformCode
+    if (typeof candidate.handleId === 'string') real.handleId = candidate.handleId
+    return real
+  }
+  /** Rethrows a bridge rejection as `revived` makes it. */
   async function callRevived<T> (promise: Promise<T>): Promise<T> {
     try {
       return await promise
     } catch (error) {
-      if (typeof error !== 'object' || error === null) throw error
-      const candidate = error as { name?: unknown, message?: unknown, code?: unknown, platformCode?: unknown, handleId?: unknown }
-      if (typeof candidate.message !== 'string' || typeof candidate.code !== 'string') throw error
-      const revived = new Error(candidate.message) as Error & { code: string, platformCode?: string, handleId?: string }
-      revived.name = typeof candidate.name === 'string' ? candidate.name : 'OrivonError'
-      revived.code = candidate.code
-      if (typeof candidate.platformCode === 'string') revived.platformCode = candidate.platformCode
-      if (typeof candidate.handleId === 'string') revived.handleId = candidate.handleId
-      throw revived
+      throw revived(error)
     }
   }
   /** A page-facing `closed`: revived, and marked handled so an abrupt close the page never listens for raises no `unhandledrejection` -- a page that does listen still sees the rejection. */
@@ -58,6 +63,10 @@ export function installOrivon (
   Reflect.deleteProperty(target, slotKey)
   let streams: StreamBuilders | undefined
   try { if (typeof makeStreamBuilders === 'function') streams = makeStreamBuilders({ toOrivonError, callRevived, pageClosed }, limits) } catch { /* no stream builders; the net methods that need them refuse */ }
+  const codeStreamKey = Symbol.for('orivon.code-stream')
+  /** The builder of a `CodeStream`, taken from the slot `./main-world-code-stream.ts`'s `installCodeStreamBuilder` left, as the stream builders are. Absent, a function that streams refuses. */
+  const makeCodeStream = Reflect.getOwnPropertyDescriptor(target, codeStreamKey)?.value as MakeCodeStream | undefined
+  Reflect.deleteProperty(target, codeStreamKey)
   function streamsOrDenied (): StreamBuilders {
     if (streams === undefined) throw toOrivonError('denied', { message: 'orivon: the stream builders are unavailable in this page' })
     return streams
@@ -272,10 +281,28 @@ export function installOrivon (
     }
     return copy
   }
+  /** Whether the own list `names` holds `name`, read as `field` reads, so nothing a page put on a prototype is consulted. */
+  function listed (names: unknown, name: string): boolean {
+    if (!isArrayOwn(names)) return false
+    for (let i = 0, count = field(names, 'length') as number; i < count; i++) if (field(names, i) === name) return true
+    return false
+  }
+  /** The `CodeStream` of a function that streams, handed back at once: the bridge's closures are wrapped in the main world, where an object with `Symbol.asyncIterator` survives. A call that cannot even start fails the stream, as a failure to open it does. */
+  function startStream (code: string, name: string, args: unknown[]): object {
+    if (makeCodeStream === undefined) throw toOrivonError('denied', { message: 'orivon: the stream builder is unavailable in this page' })
+    let source: ReturnType<typeof bridge.useStream>
+    try {
+      source = bridge.useStream(code, name, args)
+    } catch (error) {
+      source = { next: async () => await Promise.reject(error), cancel: () => {} }
+    }
+    return makeCodeStream({ next: async () => await callRevived(source.next()), cancel: () => { source.cancel() } }, (error) => revived(error) as Error)
+  }
   /** The frozen, null-prototype handle for `code` from one `use.request` entry, or null when the entry is not exactly what was asked or holds no usable function. */
   function buildCodeHandle (code: string, spec: unknown): object | null {
     const names = field(spec, 'functions')
     if (field(spec, 'code') !== code || !isArrayOwn(names)) return null
+    const streaming = field(spec, 'streams')
     const handle = { __proto__: null } as Record<string, unknown>
     defineOwn(handle, 'code', { __proto__: null, value: code, enumerable: true } as PropertyDescriptor)
     let methods = 0
@@ -283,7 +310,10 @@ export function installOrivon (
     for (let i = 0; i < count && methods < MAX_HANDLE_FUNCTIONS; i++) {
       const name = field(names, i)
       if (!isHandleName(name) || ownDescriptor(handle, name) !== undefined) continue
-      defineOwn(handle, name, { __proto__: null, enumerable: true, value: guarded(async (...args: unknown[]) => await callRevived(bridge.useCall(code, name, args))) } as PropertyDescriptor)
+      const member = listed(streaming, name)
+        ? guarded((...args: unknown[]) => startStream(code, name, args), true)
+        : guarded(async (...args: unknown[]) => await callRevived(bridge.useCall(code, name, args)))
+      defineOwn(handle, name, { __proto__: null, enumerable: true, value: member } as PropertyDescriptor)
       methods++
     }
     return methods === 0 ? null : freezeOwn(handle)

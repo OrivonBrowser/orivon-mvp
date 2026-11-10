@@ -10,13 +10,14 @@ import { CodePartitions } from '../../verifier/code-partitions.js'
 import { LoadChoicesStore } from '../../verifier/load-choices.js'
 import { codePartition } from '../../verifier/verifier-requests.js'
 import { createOnTheFlyChoices } from '../../integrations/on-the-fly-choices.js'
-import { ACCOUNT_SPECIFIC_OWED_DELETE_WORDS, accountSpecificGrantsStep, confirmedGrantsStep, deleteSiteData, integrationsStep, keptFilesStep, loadChoicesStep, onTheFlyStep, permissionsStep, releasedStep, removedConnectionsStep, walletConnectionsStep } from '../delete-site-data.js'
+import { ACCOUNT_SPECIFIC_OWED_DELETE_WORDS, accountSpecificGrantsStep, confirmedGrantsStep, deleteSiteData, feedKeysStep, integrationsStep, keptFilesStep, loadChoicesStep, modelCallsStep, onTheFlyStep, permissionsStep, releasedStep, removedConnectionsStep, walletConnectionsStep } from '../delete-site-data.js'
 import { allocateGroup, choiceFor, setSiteChoice } from '../../../wallet/address-groups.js'
 import type { TriageEdit } from '../../../wallet/address-groups.js'
 import { createAccountSpecificGrants } from '../../wallet/account-specific-grant.js'
 import { CONNECTIONS_FILE, createConnections } from '../../wallet/connections.js'
 import { createTriageStore } from '../../wallet/triage-store.js'
 import type { DeleteStep } from '../delete-site-data.js'
+import { createCallLedger } from '../../standards/model-providers/call-ledger.js'
 
 const ORIGIN = 'https://site.example'
 
@@ -230,6 +231,41 @@ describe('the step that forgets what a site asked the IPFS node to keep', () => 
     const forget = vi.fn(async () => {})
     await deleteSiteData({ refusals: [() => 'a tab of this site is open'], steps: [keptFilesStep({ principalsOf: (origin) => [origin], forget })] }, ORIGIN)
     expect(forget).not.toHaveBeenCalled()
+  })
+})
+
+describe('the step that removes the keys of the Swarm feeds a site publishes under', () => {
+  const INTEGRATION = `integration:${ORIGIN}#feed`
+
+  it('removes nothing unless the person ticked the keys on the question that says the addresses stop being updated', async () => {
+    const drop = vi.fn(async (_principal: string) => 1)
+    const report = await deleteSiteData({ refusals: [], steps: [feedKeysStep({ principalsOf: () => [ORIGIN], drop, chosen: false })] }, ORIGIN)
+    expect(report).toEqual({ ok: true, failed: [] })
+    expect(drop).not.toHaveBeenCalled()
+  })
+
+  it('removes the keys of the site\'s own principal and each integration of it, and of no other site', async () => {
+    const drop = vi.fn(async (_principal: string) => 1)
+    const principalsOf = vi.fn((origin: string) => [origin, INTEGRATION])
+    const report = await deleteSiteData({ refusals: [], steps: [feedKeysStep({ principalsOf, drop, chosen: true })] }, ORIGIN)
+    expect(report).toEqual({ ok: true, failed: [] })
+    expect(principalsOf).toHaveBeenCalledWith(ORIGIN)
+    expect(drop.mock.calls.map((call) => call[0])).toEqual([ORIGIN, INTEGRATION])
+  })
+
+  it('is named in the report when a principal\'s keys could not be removed, after every principal was tried', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const drop = vi.fn(async (principal: string) => { if (principal === ORIGIN) throw new Error('a key could not be removed') })
+    const report = await deleteSiteData({ refusals: [], steps: [feedKeysStep({ principalsOf: () => [ORIGIN, INTEGRATION], drop, chosen: true })] }, ORIGIN)
+    error.mockRestore()
+    expect(report).toEqual({ ok: false, failed: ['Swarm feed keys'] })
+    expect(drop).toHaveBeenCalledTimes(2)
+  })
+
+  it('is not run for a site in use', async () => {
+    const drop = vi.fn(async () => 1)
+    await deleteSiteData({ refusals: [() => 'a tab of this site is open'], steps: [feedKeysStep({ principalsOf: (origin) => [origin], drop, chosen: true })] }, ORIGIN)
+    expect(drop).not.toHaveBeenCalled()
   })
 })
 
@@ -595,6 +631,28 @@ describe('forgetting what a site\'s own integrations may use of an Account', () 
     const report = await deleteSiteData({ refusals: [() => 'a tab of this site is open'], steps: [accountSpecificGrantsStep((origin) => { grants.forgetOrigin(origin) })] }, ORIGIN)
     expect(report.ok).toBe(false)
     expect(grants.ofOrigin(ORIGIN)).toHaveLength(1)
+  })
+})
+
+describe('the step that forgets the calls a site made to the person\'s AI models', () => {
+  const call = (caller: string): Parameters<ReturnType<typeof createCallLedger>['record']>[0] => ({ at: 1_800_000_000_000, caller, provider: 'model-0123456789ab', model: 'small', destination: 'https://api.example.test', inputTokens: 4, outputTokens: 2, outcome: 'end' })
+
+  it('forgets the calls of the site and of its integrations, and no other site\'s', async () => {
+    const ledger = createCallLedger({ now: () => 1_800_000_000_000 })
+    ledger.record(call(ORIGIN))
+    ledger.record(call(`integration:${ORIGIN}#agent`))
+    ledger.record(call('https://other.example'))
+    const report = await deleteSiteData({ refusals: [], steps: [modelCallsStep((origin) => { ledger.forgetSite(origin) })] }, ORIGIN)
+    expect(report).toEqual({ ok: true, failed: [] })
+    expect(ledger.entries().map((entry) => entry.caller)).toEqual(['https://other.example'])
+  })
+
+  it('is named in the report when it fails, and the steps after it still run', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { ran, step } = recorder()
+    const report = await deleteSiteData({ refusals: [], steps: [modelCallsStep(() => { throw new Error('disk') }), step('after')] }, ORIGIN)
+    expect(report).toEqual({ ok: false, failed: ['record of calls to your AI models'] })
+    expect(ran).toEqual([`after:${ORIGIN}`])
   })
 })
 

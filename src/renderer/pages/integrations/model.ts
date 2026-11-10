@@ -62,7 +62,8 @@ export function loadSources (snapshot: Snapshot): LoadSource[] {
     isDefault: false,
     health: { status: 'off' },
     privateWindows: true,
-    placeholder: true
+    placeholder: true,
+    ...(gap.icon === undefined ? {} : { icon: gap.icon })
   }))
   return [...snapshot.rows, ...places]
 }
@@ -218,7 +219,8 @@ const TYPE_NOUN: Readonly<Record<IntegrationType, string>> = {
   catalogue: 'Catalogue',
   dashboard: 'Dashboard',
   search: 'Search engine',
-  'link-scheme': 'Link scheme'
+  'link-scheme': 'Link scheme',
+  'ai-agent': 'AI agent'
 }
 
 export const typeNoun = (type: IntegrationType): string => TYPE_NOUN[type]

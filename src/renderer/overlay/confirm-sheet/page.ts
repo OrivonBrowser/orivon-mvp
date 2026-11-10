@@ -11,7 +11,7 @@ import type { ConfirmPhase, ConfirmRow, ConfirmView } from '../../../main/shell/
 import type { Overlay, OverlayPage } from '../kit.js'
 import { paymentBody, paymentFoot } from './payment-view.js'
 import type { PaymentActions, PaymentPageState } from './payment-view.js'
-import { againButtonText, askerScoreText, asStrip, confirmButtonText, isConfirmView, isRoom, operationScoreText, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE } from './view.js'
+import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asStrip, confirmButtonText, isConfirmView, isRoom, operationScoreText, REJECT_LABEL, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE } from './view.js'
 import type { StripView } from './view.js'
 import './confirm-sheet.css'
 
@@ -21,7 +21,6 @@ function samePayment (before: ConfirmView | undefined, after: ConfirmView): bool
   return before.asker.kind === 'site' && after.asker.kind === 'site' && before.asker.origin === after.asker.origin && before.body.amount === after.body.amount
 }
 
-const NOTE = 'Only Reject and Confirm here answer'
 const PAYMENT_NOTE = 'Pay does not sign: each step asks for its own signature.'
 
 /** The words under the asker: what is being asked, in the shell's voice. */
@@ -79,9 +78,10 @@ function factsStrip (view: ConfirmView): HTMLElement {
       h('div', { className: 'cs-headline-row' }, h('h1', { className: 'cs-headline', id: 'cs-headline' }, view.facts.headline), risk),
       view.unprotected === true ? unprotectedNote() : null,
       view.facts.chips.length === 0 ? null : h('ul', { className: 'cs-chips' }, ...view.facts.chips.map((chip) => h('li', { className: `cs-chip ${chip.kind}` }, chip.kind === 'danger' ? stopIcon() : null, chip.text))),
-      shellRows.length === 0 && payloadRows.length === 0 ? null : h('div', { className: 'cs-facts-scroll' },
+      shellRows.length === 0 && payloadRows.length === 0 && view.agentWords === undefined ? null : h('div', { className: 'cs-facts-scroll' },
         shellRows.length === 0 ? null : rowList(shellRows, 'cs-rows'),
-        payloadRows.length === 0 ? null : h('div', { className: 'cs-payload' }, h('p', { className: 'cs-payload-caption' }, 'From the request'), rowList(payloadRows, 'cs-rows cs-payload-rows')))))
+        payloadRows.length === 0 ? null : h('div', { className: 'cs-payload' }, h('p', { className: 'cs-payload-caption' }, 'From the request'), rowList(payloadRows, 'cs-rows cs-payload-rows')),
+        view.agentWords === undefined ? null : h('div', { className: 'cs-payload cs-agent' }, h('p', { className: 'cs-payload-caption' }, AGENT_CAPTION), h('p', { className: 'cs-agent-words' }, view.agentWords === '' ? AGENT_NO_REASON : view.agentWords)))))
   strip.dataset['risk'] = view.risk
   return strip
 }
@@ -234,9 +234,9 @@ export const confirmSheetPage: OverlayPage = {
         return h('div', { className: 'cs-foot cs-failed', role: 'alert' }, h('p', { className: 'cs-failure' }, `Your account could not sign: ${failure ?? 'it gave no reason'}`), h('div', { className: 'btn-row' }, close))
       }
       if (view.body.kind === 'payment') return paymentFoot(view, view.body, payState, paymentActions, PAYMENT_NOTE)
-      const reject = h('button', { type: 'button', className: 'btn cs-reject', onclick: () => { press(view.id, 'reject') } }, 'Reject')
+      const reject = h('button', { type: 'button', className: 'btn cs-reject', onclick: () => { press(view.id, 'reject') } }, REJECT_LABEL)
       const confirm = h('button', { type: 'button', className: `btn primary cs-confirm${view.risk === 'severe' || view.risk === 'high' ? ' risky' : ''}`, onclick: () => { press(view.id, 'confirm') } }, confirmButtonText(view))
-      return h('div', { className: 'cs-foot' }, h('p', { className: 'cs-note' }, NOTE), h('div', { className: 'btn-row' }, reject, confirm))
+      return h('div', { className: 'cs-foot' }, h('p', { className: 'cs-note' }, answerNote(view)), h('div', { className: 'btn-row' }, reject, confirm))
     }
 
     /** Tells main where the box for the Account's panel is, in this page's pixels; main narrows it to the room between the bands it computed. */

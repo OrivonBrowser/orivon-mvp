@@ -8,14 +8,15 @@ import { createPacingLimiter, createTokenBucketLimiter } from './token-bucket.js
 import type { RateLimiter } from './token-bucket.js'
 
 /**
- * Calls against a handle the origin already holds, and `net.cancel` and `use.cancel` (which free a pending dial or call and so
- * must never wait behind the control budget the requests they cancel drew on): no path to confine, no grant to consult, no new resource.
+ * Calls against a handle the origin already holds (the next read of a stream it opened, `use.next`, included), and `net.cancel` and
+ * `use.cancel` (which free a pending dial, call or stream and so must never wait behind the control budget the requests they cancel
+ * drew on): no path to confine, no grant to consult, no new resource.
  * Everything else, including the `fs.dir*`
  * calls (each one names a path inside a picked folder), is a control call.
  */
 const HANDLE_IO_METHODS: ReadonlySet<string> = new Set<ControlMethod>([
   'fs.read', 'fs.write', 'fs.fstat', 'fs.truncate', 'fs.sync', 'fs.close',
-  'net.close', 'net.setNoDelay', 'net.setKeepAlive', 'net.cancel', 'use.cancel'
+  'net.close', 'net.setNoDelay', 'net.setKeepAlive', 'net.cancel', 'use.next', 'use.cancel'
 ])
 
 export interface ControlLimiter extends RateLimiter {

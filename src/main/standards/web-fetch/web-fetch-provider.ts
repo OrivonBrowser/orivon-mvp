@@ -1,0 +1,133 @@
+// WEB_FETCH_0_1 answered by the browser itself, for the caller that asked: one page read as text, by the person's own route, after the person
+// said yes to its website. A site's name never reaches the page; the address and the page never reach a report or the log. It is a core
+// provider, so no integration can stand in for it and skip the question or the fence.
+import { fail } from '../../../broker/errors.js'
+import type { Principal } from '../../../broker/policy/principal.js'
+import type { OrivonErrorCode } from '../../../contracts/index.js'
+import type { FenceHost } from '../../../protocols/verifier-host/url-fence.js'
+import type { OwnFetch } from '../../route/own-requests.js'
+import { msLeft, routeOriginOf, servedBy, type BuiltinEnvironment } from '../builtin-providers/environment.js'
+import type { CodeProvider } from '../standard-router.js'
+import { createFetchRecord, type FetchRecord, type ReadSummary } from './fetch-record.js'
+import { createOriginAnswers, type AnswerCounts, type AnswerStorage, type OriginAnswers } from './origin-answers.js'
+import { PageFailure, readPage } from './read-page.js'
+
+export const WEB_FETCH_PROVIDER_ID = 'builtin-web-fetch'
+export const WEB_FETCH_CODE = 'WEB_FETCH_0_1'
+
+/** What the person is asked: this caller wants to read this page. `sender` is the tab the chain began in, where the question is drawn. */
+export interface ReadQuestion {
+  readonly caller: Principal
+  readonly url: URL
+  readonly sender?: number
+}
+
+/** `refuse`: the person said no, which is kept for the run. `dismissed`: the call ended before the person answered, which is not remembered. */
+export type PersonsAnswer = 'allow' | 'refuse' | 'dismissed'
+
+/** What the browser gives the provider: the route a request leaves by, how the names on it are judged, and a way to ask the person. */
+export interface WebFetchHost {
+  readonly route: (routeOrigin: string | undefined) => { readonly fence: FenceHost, readonly send: OwnFetch }
+  readonly ask: (question: ReadQuestion, signal: AbortSignal) => Promise<PersonsAnswer>
+  /** Ports a page may name beside 443; empty in every build but a test build. */
+  readonly extraPorts?: () => readonly string[]
+}
+
+export interface WebFetchReport {
+  readonly answers: AnswerCounts
+  readonly reads: readonly ReadSummary[]
+}
+
+export interface WebFetch {
+  readonly provider: CodeProvider
+  readonly answers: OriginAnswers
+  readonly record: FetchRecord
+  report (): WebFetchReport
+  /** Forgets the answers and the reads that name the site at `origin`: as the caller's site, or as the website read. */
+  forgetSite (origin: string): void
+  /** Forgets every answer the person gave. */
+  forgetAnswers (): void
+  /** Forgets the reads that began from `from` to `to`: the span the person's history forgot. */
+  forgetReads (from: number, to: number): void
+}
+
+export interface WebFetchOptions {
+  readonly env: BuiltinEnvironment
+  readonly host: WebFetchHost
+  /** Where an Allow is kept; absent, it lasts the run (a private session). */
+  readonly storage?: AnswerStorage | undefined
+}
+
+/**
+ * What a read refused for its proxy says: the setting that can be changed, and nothing of the proxy. The refusal is the same for every address the proxy
+ * serves, so it tells a caller nothing about a name.
+ */
+export const PROXY_WORDS = "no page is read while the browser's proxy is on this computer or a local network: change the proxy in the system's network settings to one outside it, or to none"
+
+/** One wording for each code: what a caller learns is the code, never why. */
+const WORDS: Readonly<Partial<Record<OrivonErrorCode, string>>> = {
+  invalid: 'the address cannot be read',
+  denied: 'this page was not allowed',
+  timeout: 'the page did not arrive in time'
+}
+
+export function createWebFetch ({ env, host, storage }: WebFetchOptions): WebFetch {
+  const answers = createOriginAnswers(storage, env.now)
+  const record = createFetchRecord()
+  /** The questions open now, by caller and website: a second read of a website being asked about waits for the same answer. */
+  const asking = new Map<string, Promise<PersonsAnswer>>()
+
+  async function allowed (question: ReadQuestion, signal: AbortSignal): Promise<boolean> {
+    const { caller, url } = question
+    const known = answers.get(caller, url.origin)
+    if (known !== undefined) return known === 'allow'
+    const key = `${caller}\n${url.origin}`
+    let open = asking.get(key)
+    if (open === undefined) {
+      open = host.ask(question, signal).finally(() => { asking.delete(key) })
+      asking.set(key, open)
+    }
+    const answer = await open
+    // Every read that waited on the answer learns it, but only the first is the one that keeps it.
+    if (answer === 'allow') answers.allow(caller, url.origin)
+    else if (answer === 'refuse') answers.deny(caller, url.origin)
+    return answer === 'allow'
+  }
+
+  const provider: CodeProvider = {
+    id: WEB_FETCH_PROVIDER_ID,
+    name: "Orivon's web page reader",
+    where: 'this computer',
+    codes: [WEB_FETCH_CODE],
+    async call (_code, fn, args, context) {
+      if (fn !== 'fetchText') throw fail('unavailable', 'no provider can answer this call now')
+      const parties = servedBy(env, context)
+      const { caller } = parties
+      const route = host.route(routeOriginOf(parties))
+      const signal = AbortSignal.any([context.signal, AbortSignal.timeout(msLeft(env, context))])
+      const at = env.now()
+      const where = parties.sender === undefined ? {} : { sender: parties.sender }
+      try {
+        const page = await readPage(args[0], { ...route, ports: ['443', ...(host.extraPorts?.() ?? [])], allowed: async (url) => await allowed({ caller, url, ...where }, signal) }, signal)
+        record.add({ at, caller, origin: page.origin, outcome: 'read', status: page.answer.status, bytes: page.bytes })
+        return page.answer
+      } catch (error) {
+        const failure = error instanceof PageFailure ? error : new PageFailure('unavailable', 'unreachable')
+        record.add({ at, caller, origin: failure.origin, outcome: failure.outcome, status: undefined, bytes: 0 })
+        throw fail(failure.code, failure.outcome === 'proxy' ? PROXY_WORDS : WORDS[failure.code] ?? 'no provider can answer this call now')
+      }
+    }
+  }
+  return {
+    provider,
+    answers,
+    record,
+    report: () => ({ answers: answers.counts(), reads: record.summary() }),
+    forgetSite (origin) {
+      answers.forgetSite(origin)
+      record.forgetSite(origin)
+    },
+    forgetAnswers: () => { answers.forgetAll() },
+    forgetReads: (from, to) => { record.forgetBetween(from, to) }
+  }
+}

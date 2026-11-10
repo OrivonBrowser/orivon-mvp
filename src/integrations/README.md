@@ -6,7 +6,7 @@ what a person accepted when an integration was installed or updated (`grant-reco
 integration needs one that needs it (`dependency-graph.ts`), which rows serve a code, by the router's rule (`serving.ts`), which of the uses of a row it needs answered, with the uses of a family as alternatives (`needed-uses.ts`), and the catalogue feed: its format, how an untrusted file
 is read, and how a need is matched and ranked (`catalogue-feed.ts`). The kill switch is here as data: the format and parsing of the
 revocation list and what it names (`revocations.ts`), the rows it turns off (`revoked-rows.ts`), and the namespaces and
-codes no integration may claim (`reserved.ts`). The messages a hosted integration and the browser exchange over a host's channel, and
+codes no integration may claim (`reserved.ts`) and the origin names the browser keeps for the integrations it carries itself, which no site's bundle can be installed at (`reserved-origin.ts`). The messages a hosted integration and the browser exchange over a host's channel, and
 the checks on each, are `host-protocol.ts`. How long a hosted integration's host lives is `lifetime.ts` (its states, the ten idle
 minutes, who starts with the browser), and what counts against an integration that answers badly is `strikes.ts`. Keeping a component's background instance running, with the wait between its restarts, is `background-run.ts`. The design is in
 [`integrations.md`](../../docs/architecture/integrations.md), sections Registry and The kill switch.
@@ -104,6 +104,12 @@ ten minutes as the line between working and failing, lets one call through a min
 clean answer. Neither reads a clock, starts a process or keeps a file: `src/main/integration-host/lifetime-manager.ts` supplies the
 clock and acts on the answers. A document that is up is `running` whatever was expected, because a host started while its
 predecessor was leaving finds the state `idle`.
+
+**An AI agent runs only while it is the one in use.** [`registry-model.ts`](registry-model.ts)'s `runsHost(row)` is the one place that says
+whether a row lets its integration's host run: any row that is not off, except that an `ai-agent` row must be `on`, not `idle`. An agent
+added beside the one in use holds its grants from the install, and an idle one that ran could call every code in its `uses` with them
+though the person never chose it, so it has no host, and its code calls are refused, until its question ('Replace your AI agent?') is
+answered Replace.
 
 **There is one cleaning rule for a line an integration says, [`lineOf`](../protocols/resolution/progress.ts), and these hops apply it.** An
 integration's progress line is untrusted text bound for the loading screen. `lineOf` makes it one line of plain text (control, format and

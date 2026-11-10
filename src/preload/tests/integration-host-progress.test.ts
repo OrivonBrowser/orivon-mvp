@@ -29,7 +29,7 @@ function running () {
   const runtime: HostRuntime = createHostRuntime({ [CODE]: ['chainId'] })
   const release = new Map<number, () => void>()
   const aborted: number[] = []
-  runtime.bridge.provide(CODE, ['chainId'], async (id) => await new Promise((resolve) => { release.set(id, () => { resolve({ ok: true, value: 1 }) }) }), (id) => { aborted.push(id) })
+  runtime.bridge.provide(CODE, ['chainId'], async (id) => await new Promise((resolve) => { release.set(id, () => { resolve({ ok: true, value: 1 }) }) }), (id) => { aborted.push(id) }, async () => await Promise.resolve(null))
   runtime.accept(port)
   const call = async (id: number): Promise<void> => {
     port.arrive({ type: 'call', id, code: CODE, fn: 'chainId', args: [], depth: 1, deadlineAt: Date.now() + 60_000 })

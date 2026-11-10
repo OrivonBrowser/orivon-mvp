@@ -5,7 +5,7 @@
 facts of an `EthReading`. `universal-router-parse.ts` parses the call's bytes (canonical encodings only) into commands. `thorchain-router.ts`
 (`readThorchainRouterCall`) reads a call to THORChain's router, the one pinned for the chain, and its memo, as a deposit to THORChain. `ethfs.ts` (`readEthfsCall`) reads the two calls the browser's EthFS upload makes, a chunk deployed through the Safe Singleton Factory and `createFileFromPointers` on the FileStore, and
 refuses any other shape. A reader returns null for a call it
-does not own, so `../eth-decoder.ts` goes on to the next reader and then to the known token functions.
+does not own, so `../eth-decoder.ts` goes on to the next reader and then to the known token functions. `ens-resolver.ts` (`readNameRecordCall`) reads a resolver's `setContenthash(bytes32,bytes)`, the call that points an ENS name at a site, and is tried before the routers.
 
 **What it depends on.** `../eth-calldata.ts`, `../eth-facts.ts`, `../eth-known.ts`, `../tokens.ts`, `../uniswap-contracts.ts` and `../../sign-payloads/eth-address.ts`, and the noble packages. Nothing else.
 
@@ -16,6 +16,8 @@ import graph, which holds nothing but the noble packages (`../tests/eth-imports.
 **Tied to Electron?** No: pure functions over bytes.
 
 ## Design notes
+
+**A name change is read from its bytes, and told its name only by a context that fits.** The new value is spelled from the call's own bytes (`../eth-contenthash.ts`: an `ipfs://`, `ipns://` or `bzz://` address, or the start of the bytes when it is none). The name, the value the name held, whether that was checked by the node and the addresses this browser published for the caller come from the wallet as a `NameChangeContext`, and the reader uses it only when the call proves it fits: the call's node must be the hash of the context's name, and the call must go to the resolver the context read. A context that does not fit is dropped and the reading says the browser cannot tell which name this changes. A call that sends coin, or whose data is not the canonical encoding, is not a name change at all. An address this browser did not publish is a warning, never a refusal. A resolver is called directly: `multicall` is not needed, because one record changes at a time.
 
 **The reader never trusts the call to be a swap.** The headline is built from the commands in order, whatever the first one is, and every address a command
 pays is named. See the design note on the router in [`../README.md`](../README.md).

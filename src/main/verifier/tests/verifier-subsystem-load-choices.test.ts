@@ -6,6 +6,7 @@ import shippedCheckpoint from '../mainnet-checkpoint.json'
 import { MAINNET_GENESIS_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
 import { DEFAULT_LOAD_ORDER, setMode } from '../../../protocols/resolution/load-order.js'
 import { FRESH_MS } from '../site-data-hold.js'
+import { loadSubsystemGraphOnce } from './subsystem-graph.test-helpers.js'
 
 const SHIPPED_AT_MS = (MAINNET_GENESIS_SECONDS + shippedCheckpoint.slot * SECONDS_PER_SLOT) * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -38,6 +39,8 @@ vi.mock('../../sessions/web-request-owner.js', () => ({
 }))
 
 vi.mock('../../dev/eth-resolver.js', () => ({ devEthNames: () => ({ names: [], rules: '', secureOrigins: '' }), isDevEthName: () => false }))
+
+await loadSubsystemGraphOnce()
 
 async function launch (ctx: object = {}) {
   vi.resetModules()

@@ -76,6 +76,8 @@ import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import type { TunnelLook } from '../route/tunnel-mark.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { SubsystemContext } from '../registry.js'
+import { modelsSlot } from '../registry-models.js'
+import { webFetchSlot } from '../registry-web-fetch.js'
 import type { CallTracker } from '../standards/call-tracker.js'
 import { scoreAnswerKeptMs } from '../verifier/test-seam.js'
 import { TabLifecycle } from './tab-lifecycle.js'
@@ -218,7 +220,7 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
     extensionsLoaded: createLoadedExtensions(session.defaultSession),
     featured: new FeaturedStore(runtime.isPrivate ? null : join(userDataPath, 'new-tab.json')),
     newTabBackground: new BackgroundStore(join(userDataPath, NEW_TAB_BACKGROUND_FILE), settings),
-    history: new HistoryService(openedHistory.store, settings, openedHistory.problem, Date.now, (from, to) => { closedTabs.forgetBetween(from, to) }),
+    history: new HistoryService(openedHistory.store, settings, openedHistory.problem, Date.now, (from, to) => { closedTabs.forgetBetween(from, to); modelsSlot.get(ctx)?.forgetCalls(from, to); webFetchSlot.get(ctx)?.forgetReads(from, to) }),
     hidDevices: new HidApprovals(runtime.isPrivate ? null : join(userDataPath, 'hid-devices.json')),
     hidIntegrationDevices: integrationHidApprovals(userDataPath, runtime.isPrivate),
     schemeChoices: openSchemeChoices(userDataPath, runtime.isPrivate, ctx.integrations),

@@ -34,13 +34,14 @@ export interface CodeRun { readonly functions: readonly string[] | null, readonl
 
 /**
  * Leaves `origin` holding `groups` of `code` as an Allow on the question would, through the developer-only hook, and returns the
- * groups of that code it holds afterwards. Registered before the tab navigates (use-support's `registerBareSite`).
+ * groups of that code it holds afterwards. `budgets` is the daily budget the person would have set for a metered group among `groups`.
+ * Registered before the tab navigates (use-support's `registerBareSite`).
  */
-export async function grantCode (app: ElectronApplication, origin: string, code: string, groups: readonly string[]): Promise<readonly string[]> {
+export async function grantCode (app: ElectronApplication, origin: string, code: string, groups: readonly string[], budgets?: Readonly<Record<string, number>>): Promise<readonly string[]> {
   const held = await app.evaluate((_electron, request) => {
-    const hook = (globalThis as unknown as { __orivonDevGrantCode?: (origin: string, code: string, groups: readonly string[]) => readonly string[] }).__orivonDevGrantCode
-    return typeof hook === 'function' ? hook(request.origin, request.code, request.groups) : null
-  }, { origin, code, groups })
+    const hook = (globalThis as unknown as { __orivonDevGrantCode?: (origin: string, code: string, groups: readonly string[], budgets?: Readonly<Record<string, number>>) => readonly string[] }).__orivonDevGrantCode
+    return typeof hook === 'function' ? hook(request.origin, request.code, request.groups, request.budgets) : null
+  }, { origin, code, groups, budgets })
   if (held === null) throw new Error('globalThis.__orivonDevGrantCode is missing: run this against the e2e build (node scripts/build-e2e.mjs)')
   return held
 }
@@ -58,11 +59,11 @@ export async function verifierListening (app: ElectronApplication): Promise<bool
  * A fresh site, its own loopback origin so what one spec step records never reaches another: registered as a Web3site holding nothing,
  * given `grants` as an Allow would, and opened in the active tab. The caller closes `site` when the spec ends.
  */
-export async function openSite (app: ElectronApplication, chrome: Page, id: string, grants: ReadonlyArray<{ readonly code: string, readonly groups: readonly string[] }> = []): Promise<{ site: AppServer, view: Page }> {
+export async function openSite (app: ElectronApplication, chrome: Page, id: string, grants: ReadonlyArray<{ readonly code: string, readonly groups: readonly string[], readonly budgets?: Readonly<Record<string, number>> }> = []): Promise<{ site: AppServer, view: Page }> {
   const site = await startAppServer()
   await registerBareSite(app, site.origin, id)
-  for (const { code, groups } of grants) {
-    const held = await grantCode(app, site.origin, code, groups)
+  for (const { code, groups, budgets } of grants) {
+    const held = await grantCode(app, site.origin, code, groups, budgets)
     if (held.length !== groups.length) throw new Error(`${code} was granted ${JSON.stringify(groups)} and the site holds ${JSON.stringify(held)}`)
   }
   return { site, view: await visit(app, chrome, `${site.origin}/`) }

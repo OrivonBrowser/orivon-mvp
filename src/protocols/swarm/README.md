@@ -15,7 +15,8 @@ keeps verified chunks on disk, in the host that runs this code.
 
 **What it depends on.** [`../resolution/`](../resolution/), [`../gateways/`](../gateways/) (the
 scheduling every content-addressed protocol shares), `multiformats`, `@noble/hashes` (the keccak-256
-of [`chunk.ts`](chunk.ts)'s chunk tree) and `viem` (signature recovery, hex conversion, the manifest's hashes).
+of [`chunk.ts`](chunk.ts)'s chunk tree), `@noble/curves` (the secp256k1 signature of [`feed-update.ts`](feed-update.ts)) and `viem`
+(signature recovery, hex conversion, the manifest's hashes).
 
 **What it must never import.** `electron`, `src/main/`, `src/loader/`, `src/broker/`, any `node:*`
 module, and another protocol's folder. The verifier host gives it a `fetch` that reaches only the
@@ -40,6 +41,13 @@ A feed's end is only a 404 from every endpoint; an endpoint that does not answer
 | file tree | each intermediate chunk lists its children, and a child's span must equal the bytes its parent says it covers ([`joiner.ts`](joiner.ts)) |
 | manifest | Mantaray nodes are files read through the same joiner ([`mantaray.ts`](mantaray.ts)) |
 | feed to update | the single-owner chunk's signature recovers to the feed owner ([`feed.ts`](feed.ts)) |
+
+**Writing a feed is the reader's check run the other way.** [`feed-update.ts`](feed-update.ts) builds an update from a key, a topic, an
+index, a timestamp and a reference: the id and the update's address come from the same functions `feed.ts` reads with (`chunk.ts`), so the
+two cannot disagree about where an update lives, and the signature is made over the same Ethereum-signed digest the reader recovers
+from. Its tests pin the chunk bytes for fixed indexes and push every produced update through `followKept`, so a change to either side
+breaks the other's test. It holds no key: the caller passes one in, and `nextUpdateIndex` finds where the feed ends from a hint or by
+probing, believing a hint only when the update before it is on the network and it is not.
 
 **A file's leaves are read together.** Each 4 KB chunk is a round trip to the node, so a file is
 read by its intermediate chunks: the up to 128 leaves under one are asked for in a single

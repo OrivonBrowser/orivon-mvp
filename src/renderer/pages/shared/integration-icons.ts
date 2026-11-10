@@ -66,6 +66,13 @@ export function bookUserIcon (): SVGSVGElement {
   })
 }
 
+/** A chip with its pins: the language models that answer an AI agent or a site. */
+export function cpuIcon (): SVGSVGElement {
+  return icon((el) => {
+    el.append(rect(4, 4, 16, 16, 2), rect(9, 9, 6, 6, 1), path('M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2', '2'))
+  })
+}
+
 export function libraryIcon (): SVGSVGElement {
   return icon((el) => { el.append(path('m16 6 4 14', '2'), path('M12 6v14', '2'), path('M8 8v12', '2'), path('M4 4v16', '2')) })
 }

@@ -16,6 +16,9 @@ import { armEnded } from '../shared/armed.js'
 import type { SettingsState } from './state.js'
 import type { ClearOutcome } from './privacy-state.js'
 
+/** What the Cached files option says it removes, and what it leaves: a site published from this computer goes offline, and the addresses made for it stay. */
+export const CACHED_FILES_HELP = 'Pages and images kept to load sites faster, the files of sites you kept on this computer (a site you published goes offline until you publish it again), and which network each .eth name was last found on. The addresses you made for published sites are not removed. Always for all time.'
+
 const RANGES: ReadonlyArray<readonly [HistoryRange, string]> = [
   ['hour', 'The last hour'],
   ['day', 'The last 24 hours'],
@@ -102,7 +105,7 @@ export function renderClearData (state: SettingsState): HTMLElement {
   range.addEventListener('change', () => { selection.range = range.value as HistoryRange })
   range.setAttribute('aria-label', 'How far back to clear history')
   const siteData = option('Cookies and site data', 'Signs you out of websites and removes what they stored in this browser, but not the data of apps you allowed (App data does). Always for all time.', selection.siteData, (checked) => { selection.siteData = checked })
-  const cache = option('Cached files', 'Pages and images kept to load sites faster, and which network each .eth name was last found on. Always for all time.', selection.cache, (checked) => { selection.cache = checked })
+  const cache = option('Cached files', CACHED_FILES_HELP, selection.cache, (checked) => { selection.cache = checked })
   const zoom = option('Saved zoom levels', null, selection.zoomLevels, (checked) => { selection.zoomLevels = checked })
   const siteSettings = option('Site settings and permissions', 'Forgets what you allowed or blocked for each site.', selection.siteSettings, (checked) => { selection.siteSettings = checked })
   const appData = option('Data of Web3sites kept offline', 'What Web3sites kept offline keep in the browser, such as a signed-in session or a local database, including those of a Web3site you allowed. It cannot be undone. Files a Web3site saved in its own folder are not removed.', selection.appData, (checked) => { selection.appData = checked })

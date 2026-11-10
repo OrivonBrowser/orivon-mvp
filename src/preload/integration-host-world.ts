@@ -3,6 +3,7 @@
 // It stands `window.orivonIntegration` there. The functions the page provides are called, and the error code they throw is read,
 // in this world, because the bridge copies an Error without its own properties and an AbortSignal without its prototype.
 import type { HostBridge } from './integration-host-surface.js'
+import type { MakeCodeStream } from './surface/main-world-code-stream.js'
 
 export function installHostApi (bridge: HostBridge, target: { orivonIntegration?: unknown } = typeof window === 'undefined' ? {} : window as unknown as { orivonIntegration?: unknown }): void {
   /** A real `Error` carrying the code, as the page would have thrown it. */
@@ -45,13 +46,34 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     return list
   }
 
-  const buildHandle = (spec: { code?: unknown, functions?: unknown } | null, serving: number | undefined): unknown => {
+  // The builder of a `CodeStream`, left on `target` by `installCodeStreamBuilder` in the same synchronous preload turn, and taken here at once.
+  const codeStreamKey = Symbol.for('orivon.code-stream')
+  const makeCodeStream = Reflect.getOwnPropertyDescriptor(target, codeStreamKey)?.value as MakeCodeStream | undefined
+  Reflect.deleteProperty(target, codeStreamKey)
+  /** A function that streams its result gives its `CodeStream` at once; a call that cannot even start fails the stream, as a failure to open it does. */
+  const startStream = (code: string, name: string, args: unknown[], serving: number | undefined): unknown => {
+    if (makeCodeStream === undefined) throw revive({ code: 'denied', message: 'the stream builder is unavailable in this document' })
+    let source: ReturnType<HostBridge['callStream']>
+    try {
+      source = bridge.callStream(code, name, args, serving)
+    } catch (error) {
+      source = { next: async () => await Promise.reject(error), cancel: () => {} }
+    }
+    return makeCodeStream({ next: async () => await source.next(), cancel: () => { source.cancel() } }, (error) => revive(error))
+  }
+
+  const buildHandle = (spec: { code?: unknown, functions?: unknown, streams?: unknown } | null, serving: number | undefined): unknown => {
     if (spec === null || typeof spec.code !== 'string' || !Array.isArray(spec.functions)) return null
     const code = spec.code
+    const streaming = Array.isArray(spec.streams) ? spec.streams as unknown[] : []
     const handle = Object.create(null) as Record<string, unknown>
     handle.code = code
     for (const name of spec.functions as unknown[]) {
       if (typeof name !== 'string' || !NAME.test(name) || RESERVED.includes(name)) continue
+      if (streaming.includes(name)) {
+        handle[name] = (...args: unknown[]): unknown => startStream(code, name, args, serving)
+        continue
+      }
       handle[name] = async (...args: unknown[]): Promise<unknown> => {
         try {
           return await bridge.callCode(code, name, args, serving)
@@ -81,7 +103,7 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     }
     if (!Array.isArray(specs) || specs.length !== list.length) throw revive({ code: 'unavailable', message: 'the browser answered something else than was asked' })
     const handles: unknown[] = []
-    for (let index = 0; index < specs.length; index++) handles.push(buildHandle(specs[index] as { code?: unknown, functions?: unknown } | null, serving))
+    for (let index = 0; index < specs.length; index++) handles.push(buildHandle(specs[index] as { code?: unknown, functions?: unknown, streams?: unknown } | null, serving))
     return single ? handles[0] : Object.freeze(handles)
   }
 
@@ -97,30 +119,96 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
       functions[name] = member as (...args: unknown[]) => unknown
     }
     const running = new Map<number, AbortController>()
+    /** The async iterables that functions returned, by the call's id: read one item at a time by `pull`, given back by `abort`. */
+    const iterators = new Map<number, AsyncIterator<unknown, unknown, undefined>>()
+    const release = (id: number): void => {
+      iterators.delete(id)
+      running.delete(id)
+    }
+    const codeOf = (error: unknown): string => {
+      try {
+        const candidate = (error as { code?: unknown } | null)?.code
+        if (typeof candidate === 'string') return candidate
+      } catch { /* a getter that throws is a failure like any other */ }
+      return 'unavailable'
+    }
+    const isAsyncIterable = (value: unknown): value is AsyncIterable<unknown, unknown, undefined> =>
+      typeof value === 'object' && value !== null && typeof (value as { [Symbol.asyncIterator]?: unknown })[Symbol.asyncIterator] === 'function'
     const dispatch = async (id: number, fn: string, depth: number, deadlineAt: number, args: readonly unknown[]): Promise<unknown> => {
       const controller = new AbortController()
       running.set(id, controller)
+      let streaming = false
       try {
         const context = Object.freeze({ depth, deadlineAt, signal: controller.signal, use: useFor(id), progress: progressFor(id) })
         const value = await functions[fn]!(context, ...args)
+        if (isAsyncIterable(value)) {
+          const iterator = value[Symbol.asyncIterator]()
+          if (controller.signal.aborted) {
+            void Promise.resolve().then(async () => await iterator.return?.(undefined)).catch(() => {})
+            return { ok: false, code: 'closed' }
+          }
+          iterators.set(id, iterator)
+          streaming = true
+          return { ok: true, stream: true }
+        }
         return { ok: true, value }
       } catch (error) {
-        let code = 'unavailable'
-        try {
-          const candidate = (error as { code?: unknown } | null)?.code
-          if (typeof candidate === 'string') code = candidate
-        } catch { /* a getter that throws is a failure like any other */ }
-        return { ok: false, code }
+        return { ok: false, code: codeOf(error) }
       } finally {
-        running.delete(id)
+        if (!streaming) running.delete(id)
       }
     }
+    const pull = async (id: number): Promise<unknown> => {
+      const iterator = iterators.get(id)
+      if (iterator === undefined) return { ok: false, code: 'closed' }
+      try {
+        const step = await iterator.next()
+        if (step.done === true) release(id)
+        return { ok: true, done: step.done === true, value: step.value }
+      } catch (error) {
+        release(id)
+        return { ok: false, code: codeOf(error) }
+      }
+    }
+    /** The asker no longer wants the answer: the signal fires, and a stream's iterator is given back (what it yields after is dropped). */
+    const abort = (id: number): void => {
+      running.get(id)?.abort()
+      const iterator = iterators.get(id)
+      if (iterator === undefined) return
+      release(id)
+      void Promise.resolve().then(async () => await iterator.return?.(undefined)).catch(() => {})
+    }
     try {
-      bridge.provide(code, names, dispatch, (id) => { running.get(id)?.abort() })
+      bridge.provide(code, names, dispatch, abort, pull)
     } catch (error) {
       throw revive(error, 'invalid')
     }
   }
+
+  /** `agent.plan`, standing only in the host of an AI agent: the bridge has the member only there. The steps are read here, once, as plain text. */
+  const plan = typeof bridge.plan === 'function'
+    ? async (steps: unknown): Promise<void> => {
+      if (!Array.isArray(steps)) throw invalid('plan takes a list of steps')
+      const list: Array<{ code: string, fn: string, why: string }> = []
+      try {
+        for (let index = 0; index < steps.length; index++) {
+          const step: unknown = steps[index]
+          const given = typeof step === 'object' && step !== null && !Array.isArray(step) ? step as Record<string, unknown> : undefined
+          if (given === undefined || Object.keys(given).length !== 3) throw invalid('a step holds a code, a function and a reason')
+          const { code, fn, why } = given
+          if (typeof code !== 'string' || typeof fn !== 'string' || typeof why !== 'string') throw invalid('a step holds a code, a function and a reason, all text')
+          list.push({ code, fn, why })
+        }
+      } catch (error) {
+        throw revive(error, 'invalid')
+      }
+      try {
+        await bridge.plan?.(list)
+      } catch (error) {
+        throw revive(error)
+      }
+    }
+    : undefined
 
   // `net` is present only in the host of a type that reaches the network, where integration-host-net-world.ts left it on `target` in the same
   // synchronous preload turn; taken here and removed, so no script of the page gets a turn while it is there.
@@ -132,5 +220,5 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   const provideTunnel = Reflect.getOwnPropertyDescriptor(target, tunnelKey)?.value as ((open: unknown) => void) | undefined
   Reflect.deleteProperty(target, tunnelKey)
 
-  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, use: useFor(undefined), ...(net === undefined ? {} : { net }), ...(provideTunnel === undefined ? {} : { provideTunnel }) }), enumerable: true })
+  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, use: useFor(undefined), ...(net === undefined ? {} : { net }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan }) }) }), enumerable: true })
 }

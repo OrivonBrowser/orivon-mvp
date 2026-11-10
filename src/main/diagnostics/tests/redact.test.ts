@@ -11,6 +11,12 @@ describe('redactHome', () => {
     expect(redactHome('/home/anna/x /home/ann-b/y /home/ann.old/z', '/home/ann')).toBe('/home/anna/x /home/ann-b/y /home/ann.old/z')
   })
 
+  it('takes out a whole home folder that the three dots of a cut follow, and leaves a name that a dot continues', () => {
+    expect(redactHome('read /home/ann... and', '/home/ann')).toBe('read ~... and')
+    expect(redactHome('read /home/ann/x/...', '/home/ann')).toBe('read ~/x/...')
+    expect(redactHome('/home/ann.old /home/ann..old /home/ann.', '/home/ann')).toBe('/home/ann.old /home/ann..old /home/ann.')
+  })
+
   it('reads a Windows path with either slash, and ignores case when told to', () => {
     expect(redactHome('C:\\Users\\Ann\\AppData and C:/Users/Ann/x', 'C:\\Users\\Ann')).toBe('~\\AppData and ~/x')
     expect(redactHome('c:\\users\\ann\\x', 'C:\\Users\\Ann', true)).toBe('~\\x')

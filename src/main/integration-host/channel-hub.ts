@@ -9,6 +9,7 @@ import type { BrokerUseMethods, UseRouter } from '../../broker/use-contracts.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { CallContext } from '../../standards/call-context.js'
 import { createChannel } from './channel.js'
+import type { ChannelAgentDoor } from './channel-agent.js'
 import type { ChannelDeps, IntegrationChannel } from './channel.js'
 import type { AcquireResult, HostPool } from './host-pool.js'
 import type { HostProcessAdapter } from './host-process.js'
@@ -38,6 +39,8 @@ export interface ChannelHubDeps {
   readonly lacks?: (principal: Principal, code: string, missing: readonly string[]) => void
   /** The Account's door, read at every request: the wallet starts after the standards. */
   readonly accountDoor?: () => AccountDoorSeat | undefined
+  /** The floors of `principal` when it is an AI agent, from the registry's record of what it is; undefined for any other host. */
+  readonly agent?: (principal: Principal) => ChannelAgentDoor | undefined
 }
 
 export interface ChannelHub {
@@ -75,6 +78,9 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
     const mustBeOn = (): void => {
       if (!deps.mayRun(principal) && !expected.has(principal)) throw fail('denied', 'this integration is off')
     }
+    // An agent that was turned off is not asked about: its plan is refused as its calls are.
+    const door = deps.agent?.(principal)
+    const agent: ChannelAgentDoor | undefined = door === undefined ? undefined : { admit: door.admit, declare: async (steps, declaresUse, signal) => { mustBeOn(); await door.declare(steps, declaresUse, signal) } }
     const channel = createChannel({
       principal,
       send: (message) => { adapter.postMessage(message) },
@@ -91,6 +97,7 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
       backgroundEnded: (failure) => { deps.backgroundEnded?.(principal, failure) },
       lacks: (code, missing) => { deps.lacks?.(principal, code, missing) },
       connected: adapter.opened,
+      ...(agent === undefined ? {} : { agent }),
       account: {
         offers: () => deps.accountDoor?.()?.offers(principal) ?? null,
         call: async (call) => {

@@ -152,6 +152,8 @@ export interface PageGap {
   readonly key: string
   /** Its place in the list of every data-gathering row, as the rows' `order` counts. */
   readonly order: number
+  /** The id of the bundled mark of its record type, when the build bundles one. */
+  readonly icon?: string
 }
 
 export interface PageList {
@@ -160,6 +162,8 @@ export interface PageList {
   readonly gaps: readonly PageGap[]
   /** `web3.scoreMix`, when this build has the switch: whether every Web3 Score provider that is on is asked. Set by the domain, not by `pageList`. */
   readonly scoreMix?: boolean
+  /** `ai.agent`, when this build has the switch: whether an AI agent may run. Set by the domain, not by `pageList`. */
+  readonly agentsOn?: boolean
   /** The vetted icon of each installed integration that has a good one, as a `data:` URL, by row id: one copy for the rows of an integration that lists several keys. Set by the domain, not by `pageList`. */
   readonly icons?: Readonly<Record<string, string>>
   /** The sites records this version cannot read are kept for, with the words that say what they hold and the way out. Set by the domain; absent when none is kept. */
@@ -323,6 +327,6 @@ export function pageList (
       ...(uses.length === 0 ? {} : { uses })
     }
   })
-  const gaps = all.filter((entry) => entry.placeholder === true).map((entry): PageGap => ({ id: entry.id, key: entry.key, order: entry.order }))
+  const gaps = all.filter((entry) => entry.placeholder === true).map((entry): PageGap => ({ id: entry.id, key: entry.key, order: entry.order, ...(entry.icon === undefined ? {} : { icon: entry.icon }) }))
   return { rows, groups, gaps }
 }

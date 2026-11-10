@@ -10,7 +10,7 @@ import { createRealDiskFs, type RealDiskFs } from '../../tests/support/real-disk
 import { hasJspi, jspiWebAssembly } from '../../wasi/tests/support/jspi.js'
 import { componentImports } from '../imports.js'
 import { InputStream, OutputStream } from '../io.js'
-import { runComponent, transpileCommand, unmarkedAsyncImports } from '../run.js'
+import { nodeTranspileCommand, runComponent, transpileCommand, unmarkedAsyncImports, unmarkedNodeAsyncImports } from '../run.js'
 import { createFakeTcpSocket } from '../../tests/support/fake-tcp-socket.js'
 import { createFakeTcpServer } from '../../tests/support/fake-tcp-server.js'
 import { LISTENER_TARGET, SOCKET_TARGET, coreModules, instantiateFrom, listenerFixture, socketFixture, tourFixture } from './support/component-fixture.js'
@@ -32,6 +32,21 @@ describe('jco\'s output as a port ships it', () => {
     expect(unmarked).toContain('wasi:io/streams#blockingWriteAndFlush')
     expect(unmarked).toContain('wasi:filesystem/types#openAt')
     expect(transpileCommand('/bin/tool.wasm')).toMatch(/^jco transpile \/bin\/tool\.wasm --name tool -o tool\.p2 .*--async-imports 'wasi:io\/poll#poll'/)
+  })
+})
+
+describe('the import a local node has beyond WASI', () => {
+  const chain = (marked: boolean): string => `${tourFixture().glue}\nconst _chain = () => {};\n_chain.fnName = 'orivon:node/chain@0.1.0#request';${marked ? '\n_chain.manuallyAsync = true;' : ''}\n`
+
+  it('is named as asynchronous only for a node, which is refused output that lowers it synchronously', () => {
+    expect(unmarkedNodeAsyncImports(chain(false))).toEqual(['orivon:node/chain#request'])
+    expect(unmarkedNodeAsyncImports(chain(true))).toEqual([])
+    expect(unmarkedAsyncImports(chain(false))).toEqual([])
+    expect(unmarkedNodeAsyncImports(tourFixture().glue)).toEqual([])
+  })
+
+  it('is part of the command that transpiles a node, beside the command\'s own imports', () => {
+    expect(nodeTranspileCommand('/bin/node.wasm')).toBe(`${transpileCommand('/bin/node.wasm')} --async-imports 'orivon:node/chain#request'`)
   })
 })
 

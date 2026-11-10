@@ -15,7 +15,7 @@ import { LOG_AGAIN_MS } from '../diagnostics/problem-notes.js'
 import { noteProblem, problemReportPath } from '../diagnostics/problem-hook.js'
 import { integrationNotes } from '../integrations/integration-problems.js'
 import { problemOf } from './networks-problems.js'
-import { buildNetworksView, dotOf } from './networks-view.js'
+import { buildNetworksView, dotOf, gnosisReading } from './networks-view.js'
 import type { Dot, IntegrationFacts, NetworkCard, NetworkFacts, NetworkId, NetworksView, NodeFacts, ProcessFacts } from './networks-view.js'
 
 /** One process as `app.getAppMetrics()` reports it. */
@@ -59,6 +59,8 @@ export interface NetworksEnv {
   }
   readonly ipfs: LocalNodeSource
   readonly swarm: LocalNodeSource
+  /** Whether a key an earlier version left in plain hex is still on this computer: the Swarm node's card says so while it is. Left out: it never does. */
+  readonly swarmPlainKeyLeft?: () => boolean
   /** What the verifier host has read from a local node, by the node's name. */
   readonly traffic: (node: 'ipfs-node' | 'swarm-node') => { readonly active: number, readonly bytes: number }
   readonly nym: {
@@ -120,8 +122,8 @@ export interface NetworksSource {
   readonly view: () => NetworksView
   /** Only the toolbar dot: nothing is measured. */
   readonly dot: () => Dot
-  /** Where each node stands, for a bug report: the word on its card, its tone and its switch. Nothing is measured and no problem is noted. */
-  readonly states: () => ReadonlyArray<Pick<NetworkCard, 'id' | 'status' | 'tone' | 'on'>>
+  /** Where each node stands, for a bug report: the word on its card, its tone and its switch, and Gnosis Chain's light client, which has no card. Nothing is measured and no problem is noted. */
+  readonly states: () => ReadonlyArray<Pick<NetworkCard, 'status' | 'tone' | 'on'> & { readonly id: string }>
   /** Where a report about a failure opens: the note main made when the view last said the card (a node's, or an integration's by its row id) failed, never one the caller names. Undefined for something that is neither. */
   readonly reportPath: (id: unknown) => string | undefined
   /** Moves a card's switch. False when the card cannot be switched now, or the setting refused the value. */
@@ -179,7 +181,7 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
       integrations: env.integrations?.list() ?? [],
       lightClient: { view: env.lightClient.view(), enabled: env.settings.get('web3.lightClient') === true, forcedOff: env.lightClient.forcedOff(), ...(lightProcess === undefined ? {} : { process: lightProcess }) },
       ipfs: { ...node(env.ipfs, 'ipfs-node', SERVICE_NAMES.ipfs), enabled: order.find((row) => row.id === 'ipfs-node')?.mode !== 'off', gatewaysOn: order.some((row) => row.id === 'ipfs-gateways' && row.mode === 'on'), ...(env.loadOrder.unusable?.() === true ? { unusable: true } : {}) },
-      swarm: { ...node(env.swarm, 'swarm-node', SERVICE_NAMES.swarm), enabled: env.settings.get('web3.swarmNode') === true },
+      swarm: { ...node(env.swarm, 'swarm-node', SERVICE_NAMES.swarm), enabled: env.settings.get('web3.swarmNode') === true, ...(env.swarmPlainKeyLeft?.() === true ? { plainKeyLeft: true } : {}) },
       nym: { enabled: env.settings.get('network.nym.enabled') === true, ...(env.settings.isHeld?.('network.nym.enabled') === true ? { held: true } : {}), inUse: kind === 'nym' || env.nym.usedByRoutes?.() === true, ...insteadOf(kind, integration), state: env.nym.state(), tunnels: env.nym.tunnels(), ...(nymProcess === undefined ? {} : { process: nymProcess }) }
     }
   }
@@ -245,7 +247,10 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
       }
       return dot
     },
-    states: () => buildNetworksView(facts([])).cards.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
+    states: () => {
+      const read = facts([])
+      return [...buildNetworksView(read).cards.map(({ id, status, tone, on }) => ({ id, status, tone, on })), gnosisReading(read.lightClient)]
+    },
     reportPath: (id) => isNetworkId(id) ? problemReportPath(noted.get(id)?.id) : integrationNotes.reportPath(id),
     setSwitch: (id, on) => {
       if (!isNetworkId(id) || typeof on !== 'boolean') return false

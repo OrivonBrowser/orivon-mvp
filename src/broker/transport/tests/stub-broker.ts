@@ -32,7 +32,14 @@ function stubUse (calls: BrokerCall[], overrides: Partial<BrokerUseMethods>): Br
     plan: member('plan'), grant: member('grant'), revoke: member('revoke'), confirmGivenUnder: member('confirmGivenUnder'), granted: member('granted'), hasGrantsSync: member('hasGrantsSync'),
     declineFor: member('declineFor'), handleFor: member('handleFor'), authorize: member('authorize'),
     handleForPrincipal: member('handleForPrincipal'), authorizePrincipal: member('authorizePrincipal'),
-    grantPrincipal: member('grantPrincipal'), forgetPrincipal: member('forgetPrincipal'), endIntegrationVisit: member('endIntegrationVisit'), forgetCodeEverywhere: member('forgetCodeEverywhere'), holders: member('holders'), integrationPrincipals: member('integrationPrincipals'),
+    grantPrincipal: member('grantPrincipal'), forgetPrincipal: member('forgetPrincipal'), endIntegrationVisit: member('endIntegrationVisit'), forgetCodeEverywhere: member('forgetCodeEverywhere'), setDailyBudget: member('setDailyBudget'), holders: member('holders'), integrationPrincipals: member('integrationPrincipals'),
+    budgets: {
+      open: () => { throw new Error('this stub method was not configured for this test') },
+      readings: () => { throw new Error('this stub method was not configured for this test') },
+      holdings: () => { throw new Error('this stub method was not configured for this test') },
+      change: () => { throw new Error('this stub method was not configured for this test') },
+      changes: () => { throw new Error('this stub method was not configured for this test') }
+    },
     checkResult: ((code: string, fn: string, value: unknown) => {
       calls.push({ method: 'use.checkResult', origin: '', args: [code, fn, value] })
       if (overrides.checkResult === undefined) throw new Error('this stub method was not configured for this test')

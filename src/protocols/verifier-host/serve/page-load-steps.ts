@@ -1,5 +1,6 @@
 // The steps a table's mounts record, and the page loads that claim them. Every mount a table keeps in a partition records its steps in a
 // `LoadProgress` and tells no one; the page load that starts the mount or joins it claims them, and only a claimed load is posted to main.
+// The latest document served to a page is remembered with its load, which counts the files the page asks for after it.
 
 import { LoadProgress, NO_PROGRESS, openStep } from '../../resolution/progress.js'
 import type { StepHandle } from '../../resolution/progress.js'
@@ -22,6 +23,9 @@ export type ProgressPost = (progress: LoadProgress, host: string, partition: str
  */
 export const JUST_OVER_MS = 3_000
 
+/** The most documents a table remembers the load of, the one served longest ago dropped first: any page can be opened under any number of names. */
+export const MAX_DOCUMENT_LOADS = 64
+
 /** What the wait for a tunnel that has answered nothing yet says: the first connection through it is the slow one. */
 const CONNECTING_WORDS = 'Opening the first connection; this can take a minute or more'
 
@@ -30,6 +34,8 @@ export class PageLoadSteps {
   private readonly claimed = new WeakSet<LoadProgress>()
   /** When the mount of a load nobody had claimed was over. */
   private readonly over = new WeakMap<LoadProgress, number>()
+  /** The load the latest document of each host in each partition was served under, in the order they were served, oldest first. */
+  private readonly documents = new Map<string, LoadProgress>()
 
   /**
    * `post`: tells main of a claimed load. Absent: nothing is recorded (the reads of a principal's code are no page load).
@@ -78,7 +84,33 @@ export class PageLoadSteps {
     }
     const kept = record.progress
     const mine = live ?? this.claim(kept !== undefined && this.takable(kept) ? kept : new LoadProgress(), host, partition)
+    this.served(mine, host, partition)
     return mine === kept ? record : { ...record, progress: mine }
+  }
+
+  /**
+   * The load the latest document of `host` in `partition` was served under, while the files its page asks for are still counted on it: from
+   * the moment the document is asked, a page-only load given to a document served from a kept mount included. A subresource's own record
+   * can name another load (the mount's), so the files are attributed here and not by the record they are served from.
+   */
+  documentLoad (host: string, partition: string): LoadProgress | undefined {
+    const key = `${partition} ${host}`
+    const load = this.documents.get(key)
+    if (load !== undefined && !load.countsFiles()) {
+      this.documents.delete(key)
+      return undefined
+    }
+    return load
+  }
+
+  private served (progress: LoadProgress, host: string, partition: string): void {
+    const key = `${partition} ${host}`
+    this.documents.delete(key)
+    this.documents.set(key, progress)
+    for (const oldest of this.documents.keys()) {
+      if (this.documents.size <= MAX_DOCUMENT_LOADS) break
+      this.documents.delete(oldest)
+    }
   }
 
   /** A mount is over. One no page load claimed has its tunnel wait let go of, and is noted as over, for `takable`. */

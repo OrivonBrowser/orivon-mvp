@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { USE_LIMITS } from '../../../contracts/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
-import { keyedModuleJson, moduleJson } from '../../../standards/tests/module-fixture.js'
+import { keyedModuleJson, moduleJson, streamModuleJson } from '../../../standards/tests/module-fixture.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { CodeGrantLedger } from '../../grants/code-grant-ledger.js'
 import { integrationPrincipal } from '../../policy/principal.js'
@@ -327,6 +327,16 @@ describe('use.handleFor', () => {
     const { use } = build()
     use.grant(SITE, use.plan(SITE, [NET]), allow('remembered', [NET, ['read']]))
     expect(use.handleFor(SITE, NET, { provided: true })).toEqual({ code: NET, functions: ['getBlockHeight', 'getUTXOs'] })
+  })
+
+  it('names the functions that stream their result, among those of the granted groups, and only those', () => {
+    const ledger = new CodeGrantLedger({ now: () => 1000 })
+    const registry = createStandardRegistry([streamModuleJson() as StandardModule])
+    const use = createUseCapability({ ledger, standards: registry, now: () => 1000, canonical: (origin) => origin })
+    use.grant(SITE, use.plan(SITE, [NET]), allow('remembered', [NET, ['read']]))
+    expect(use.handleFor(SITE, NET, { provided: true })).toEqual({ code: NET, functions: ['getBlockHeight', 'getUTXOs', 'watchBlocks'], streams: ['watchBlocks'] })
+    use.grant(SITE, use.plan(SITE, [NET]), allow('remembered', [NET, ['broadcast']]))
+    expect(use.handleFor(SITE, NET, { provided: true, groups: ['broadcast'] })).toEqual({ code: NET, functions: ['broadcastTransaction'] })
   })
 
   it('narrows to the groups the page asked for', () => {

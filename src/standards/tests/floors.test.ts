@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { effectiveRisk, RISK_FLOORS, requiresCallConfirmation, SECTIONS } from '../floors.js'
+import { AGENT_FLOORS, agentFloor, effectiveRisk, RISK_FLOORS, requiresCallConfirmation, SECTIONS } from '../floors.js'
 
 describe('RISK_FLOORS', () => {
   it('holds the floors of the grants table, one per section', () => {
@@ -58,5 +58,39 @@ describe('requiresCallConfirmation', () => {
     expect(requiresCallConfirmation('read', 'network')).toBe(false)
     expect(requiresCallConfirmation('write', 'local')).toBe(false)
     expect(requiresCallConfirmation('integration-list', 'none')).toBe(false)
+  })
+})
+
+describe('agentFloor', () => {
+  it('decides each of the eleven sections, and the table cannot be changed at run time', () => {
+    expect(Object.keys(AGENT_FLOORS).sort()).toEqual([...SECTIONS].sort())
+    expect(Object.isFrozen(AGENT_FLOORS)).toBe(true)
+  })
+
+  it('asks the person on every call of a section that writes or shares the person\'s resources', () => {
+    expect(agentFloor('write', 'network')).toBe('gate')
+    expect(agentFloor('write', 'local')).toBe('gate')
+    expect(agentFloor('resource-sharing', 'network')).toBe('gate')
+  })
+
+  it('leaves a call that only reads to the grant', () => {
+    for (const section of ['read', 'addresses', 'crypto-access', 'name-resolution', 'data-gathering', 'score', 'integration-list'] as const) {
+      expect(agentFloor(section, 'network')).toBe('free')
+      expect(agentFloor(section, 'none')).toBe('free')
+    }
+  })
+
+  it('leaves a call the Account or the payment already asks about to its own sheet, in any section', () => {
+    expect(agentFloor('account', 'none')).toBe('own-sheet')
+    expect(agentFloor('payments', 'none')).toBe('own-sheet')
+    for (const section of SECTIONS) expect(agentFloor(section, 'account')).toBe('own-sheet')
+  })
+
+  it('is never looser than the floor every caller has', () => {
+    for (const section of SECTIONS) {
+      for (const effect of ['none', 'local', 'network', 'account']) {
+        if (requiresCallConfirmation(section, effect)) expect(agentFloor(section, effect)).not.toBe('free')
+      }
+    }
   })
 })

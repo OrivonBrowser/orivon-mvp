@@ -94,7 +94,7 @@ it('[app:integration-node-tested-at-install] a node a site offers as a page is t
       await page.waitForSelector('.q:not(.arming)')
       const asked = await readQuestion(page)
       check(`the question names the node and where it comes from (${asked.title})`, asked.title === 'Add Chain node to your browser?' && asked.message.includes(formatOriginForDisplay(GOOD_ORIGIN)))
-      check(`it says how many tests passed (${JSON.stringify(asked.facts)})`, asked.facts.includes('Checked: 2 tests passed'))
+      check(`it says how many tests passed (${JSON.stringify(asked.facts)})`, asked.facts.includes('Checked: 5 tests passed'))
       check(`and that nobody rated the content it runs from (${JSON.stringify(asked.facts)})`, asked.facts.includes('Connection: Not rated'))
       check(`the node is not added while the question is open (${JSON.stringify(rowIds(userData))})`, rowIds(userData).length === 0 && readStoredGrants(userData).length === 0)
       check('the host that ran the tests is gone', (await seam<unknown[]>(app, 'hosts')).length === 0)
@@ -104,7 +104,7 @@ it('[app:integration-node-tested-at-install] a node a site offers as a page is t
 
       // What passed is kept in its record: passing refusals alone is tested, and is not the badge.
       const record = readStoredGrants(userData).find((candidate) => candidate.declarationId === 'node')
-      check(`the record holds the tests that passed (${JSON.stringify(record?.conformance)})`, record?.conformance !== undefined && record.conformance.passed === 2 && record.conformance.ran === 2 && record.conformance.failed.length === 0)
+      check(`the record holds the tests that passed (${JSON.stringify(record?.conformance)})`, record?.conformance !== undefined && record.conformance.passed === 5 && record.conformance.ran === 5 && record.conformance.failed.length === 0)
       check('and a run that only saw refusals earns no badge', record?.conformance !== undefined && !isVerifiedImplementation(record.conformance))
       check('the files it runs from are pinned for it', existsSync(join(bundleDirectory(userData, GOOD_ORIGIN), 'pin.json')) && record?.bundleHash === added.bundleHash)
       check('no host runs for it yet', !(await seam<string[]>(app, 'live')).includes(principalOf(GOOD_ORIGIN)))
@@ -131,7 +131,7 @@ it('[app:integration-node-tested-at-install] a node a site offers as a page is t
       const refused = await outcome(app, 2)
       const reason = refused.refusals?.[0]
       check(`it is refused for failing its tests (${JSON.stringify(refused)})`, refused.outcome === 'refused' && reason?.code === 'conformance-failed')
-      check(`the words name the code and how many failed (${reason?.words})`, reason?.words === `Chain node did not pass the tests for ${READONLY}: 2 of 2 failed.`)
+      check(`the words name the code and how many failed (${reason?.words})`, reason?.words === `Chain node did not pass the tests for ${READONLY}: 2 of 5 failed.`)
       check('nobody was asked', await questionGone(app))
       check(`no row, record or code grant was written (${JSON.stringify(rowIds(userData))})`, JSON.stringify(rowIds(userData)) === JSON.stringify(before.rows) && readStoredGrants(userData).length === before.records && codesHeld(userData, BAD_ORIGIN) === 0)
       check('none of its files were kept', !existsSync(join(bundleDirectory(userData, BAD_ORIGIN), 'pin.json')) && !existsSync(join(bundleDirectory(userData, BAD_ORIGIN), 'staging')))

@@ -13,8 +13,11 @@ const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __OR
 
 // `var`, not `let`/`const`: TypeScript requires it for a `declare global` augmentation.
 declare global {
-  var __orivonDevEthFixtures: { readonly fixtures: EthFixtures, listening: boolean, start?: () => void, idle?: () => void, ethRpc?: EthRpcAsker, loadProgress?: LoadProgressTeller, holdServed?: (hold: boolean) => void } | undefined
+  var __orivonDevEthFixtures: { readonly fixtures: EthFixtures, listening: boolean, start?: () => void, idle?: () => void, ethRpc?: EthRpcAsker, nodeBroadcast?: NodeBroadcast, loadProgress?: LoadProgressTeller, holdServed?: (hold: boolean) => void } | undefined
 }
+
+/** A transaction the Swarm node would send, given as hex, put through the node's chain answerer as the node's own call is: its answer is `ok`, or the failure that ended it (`denied` when the broadcast gate refused it). */
+export type NodeBroadcast = (rawHex: string) => Promise<{ readonly ok: boolean, readonly failure?: string }>
 
 /** A read of Ethereum on `network`, asked of the verifier host as a wallet would, for a suite that has no page to ask it with (a page names no network). */
 export type EthRpcAsker = (network: EthNetwork, method: string, params: readonly unknown[]) => Promise<EthRpcReply>
@@ -38,11 +41,15 @@ export interface EthTestSeam {
   readonly ethRpc?: string
   /** The same for a test network, in place of that network's light client, and only while test networks are on. */
   readonly testnetRpcs?: Readonly<Partial<Record<EthTestNetwork, string>>>
-  /** The test networks' light clients ask the real beacon servers for a checkpoint, as an ordinary build's do, so a suite can prove the fetch. */
+  /** The light clients of the test networks and of Gnosis Chain ask the real beacon servers for a checkpoint, as an ordinary build's do, so a suite can prove the fetch. */
   readonly liveTestnetCheckpoints?: true
+  /** A fixture standing in for the Swarm node's storage: the node's API, the chain its wallet is read from, and the wallet's address, the first two on this computer. */
+  readonly swarmStorage?: { readonly node: string, readonly rpc: string, readonly address: string }
+  /** The instant Gnosis Chain's light client and the fetch of its checkpoint read as the time, in ms, so answers recorded from the chain can be replayed. */
+  readonly gnosisClockMs?: number
 }
 
-/** Whether the beacon servers are asked for a test network's checkpoint: always in an ordinary build, in a test build only when a suite opts in. */
+/** Whether the beacon servers are asked for the checkpoint of a test network or of Gnosis Chain: always in an ordinary build, in a test build only when a suite opts in. */
 export function asksBeaconServers (seam: EthTestSeam | undefined): boolean {
   return seam === undefined || seam.liveTestnetCheckpoints === true
 }
@@ -77,6 +84,18 @@ function parseEthRpc (raw: string | undefined): { readonly ethRpc?: string, read
   return { ...(mainnet !== undefined && { ethRpc: mainnet }), ...(Object.keys(rest).length > 0 && { testnetRpcs: rest as Readonly<Partial<Record<EthTestNetwork, string>>> }) }
 }
 
+/** `ORIVON_TEST_SWARM_STORAGE`: a JSON object of the node's API origin, the chain's origin (both loopback) and the wallet's address. Throws on anything else. */
+function parseSwarmStorage (raw: string | undefined): EthTestSeam['swarmStorage'] {
+  if (raw === undefined || raw.trim() === '') return undefined
+  const parsed: unknown = JSON.parse(raw)
+  const fields = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {}
+  const { node, rpc, address } = fields
+  if (typeof node !== 'string' || typeof rpc !== 'string' || !LOOPBACK_ORIGIN.test(node) || !LOOPBACK_ORIGIN.test(rpc) || typeof address !== 'string' || !/^0x[0-9a-f]{40}$/.test(address)) {
+    throw new Error('ORIVON_TEST_SWARM_STORAGE must be {"node": "http://127.0.0.1:<port>", "rpc": "http://127.0.0.1:<port>", "address": "0x<40 lowercase hex>"}')
+  }
+  return { node: node.replace(/\/$/, ''), rpc: rpc.replace(/\/$/, ''), address }
+}
+
 /** Throws on a malformed fixture map: a test naming content it cannot load must fail loudly. */
 export function parseEthTestSeam (env: Readonly<Record<string, string | undefined>>): EthTestSeam | undefined {
   const raw = env['ORIVON_TEST_ETH_FIXTURES']
@@ -89,7 +108,9 @@ export function parseEthTestSeam (env: Readonly<Record<string, string | undefine
   const retryWait = Number(env['ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS'])
   const ipfsNode = nodeEndpoint === undefined || nodeEndpoint === '' ? undefined : { endpoint: nodeEndpoint, ...(Number.isFinite(retryWait) && retryWait > 0 && { retryWaitMs: retryWait }) }
   const rpcs = parseEthRpc(env['ORIVON_TEST_ETH_RPC'])
-  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), gateways: list(env['ORIVON_TEST_IPFS_GATEWAYS']), swarmEndpoints: list(env['ORIVON_TEST_SWARM_ENDPOINTS']), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(env['ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS'] === '1' && { liveTestnetCheckpoints: true as const }), ...rpcs }
+  const gnosisClock = Number(env['ORIVON_TEST_GNOSIS_CLOCK_MS'])
+  const swarmStorage = parseSwarmStorage(env['ORIVON_TEST_SWARM_STORAGE'])
+  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), gateways: list(env['ORIVON_TEST_IPFS_GATEWAYS']), swarmEndpoints: list(env['ORIVON_TEST_SWARM_ENDPOINTS']), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(swarmStorage !== undefined && { swarmStorage }), ...(env['ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS'] === '1' && { liveTestnetCheckpoints: true as const }), ...(Number.isSafeInteger(gnosisClock) && gnosisClock > 0 && { gnosisClockMs: gnosisClock }), ...rpcs }
 }
 
 export function ethTestSeam (): EthTestSeam | undefined {
@@ -109,6 +130,12 @@ export function exposeVerifierStart (start: () => void, idle: () => void, ethRpc
   globalThis.__orivonDevEthFixtures.start = start
   globalThis.__orivonDevEthFixtures.idle = idle
   globalThis.__orivonDevEthFixtures.ethRpc = ethRpc
+}
+
+/** Test builds only, and only with the storage fixture: lets a suite put a signed transaction through the gate the way the node's broadcast goes, since the fixture node has no process to send one. */
+export function exposeNodeBroadcast (send: NodeBroadcast): void {
+  if (!SEAM_ENABLED || ethTestSeam()?.swarmStorage === undefined || globalThis.__orivonDevEthFixtures === undefined) return
+  globalThis.__orivonDevEthFixtures.nodeBroadcast = send
 }
 
 /**

@@ -10,8 +10,8 @@ import type { TLSSocket } from 'node:tls'
 import { isDnsLabel } from '../../resolution/dns-name.js'
 import { loadedUnderOf } from '../../resolution/loaded-under.js'
 import { rowNameOf } from '../../resolution/load-order.js'
-import { openStep } from '../../resolution/progress.js'
-import type { LoadProgress, LoadStep, StepHandle, StepReport } from '../../resolution/progress.js'
+import { openFile, openStep } from '../../resolution/progress.js'
+import type { FileHandle, LoadProgress, LoadStep, StepHandle, StepReport } from '../../resolution/progress.js'
 import { bytesText } from '../../resolution/progress-words.js'
 import { IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, rootId } from '../../resolution/records.js'
 import type { GatheredFile, GatherRange } from '../../resolution/providers.js'
@@ -28,6 +28,7 @@ import type { ErrorPage, SourceOffer } from './error-pages.js'
 import { CONSENT_PATH, SourceConsent } from '../gateway-consent.js'
 import { inLoad } from '../tunnel-latch.js'
 import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
+import { isPageFile } from './page-files.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './buffer-budget.js'
 import { expectedLeafOf } from './leaf-check.js'
 import type { ServedSites } from './sites.js'
@@ -255,6 +256,8 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   let servedByNode = false
   let loading: LoadProgress | undefined
   let page: StepHandle | undefined
+  /** A file the page asked for after its document: counted on the load of that document. */
+  let counted: FileHandle | undefined
   let failed = false
   /** The document is answered by a redirect to its folder's slash form: the request that follows it reads the file and ends the load. */
   let redirected = false
@@ -262,6 +265,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   // The choice made for this site holds in its own partition only: another site's page that embeds it would otherwise load it through a source the person never agreed to there, and learn from the result that they chose one.
   const choice = partition === `https://${host}` ? loadChoiceOf(req) : NO_CHOICE
   try {
+    if (isPageFile(req, host, partition)) counted = openFile(sites.documentLoad?.(host, partition, route), url.pathname)
     // One install reads one root: a request naming another means the name moved on mid-load, so it reads where the name points now,
     // while a page's own requests go on being served from the root its document came from.
     const expected = req.headers[CONTENT_ROOT_HEADER]
@@ -365,7 +369,10 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // Only a file sent whole is compared with a second source: the hash of a range, or of a listing the protocol made, is of no file.
     const whole = crossCheck?.wants(url.pathname) !== true || range.kind === 'satisfiable' || file.listing === true ? undefined : (digest: string): void => { crossCheck.compare(url.pathname, digest) }
     const step = page
-    const received = step === undefined ? undefined : (total: number): void => { if (!gathererSpoke) step.report(bytesText(total), length > 0 ? Math.min(1, total / length) : undefined) }
+    const received = step === undefined && counted === undefined ? undefined : (total: number): void => {
+      counted?.received(total)
+      if (step !== undefined && !gathererSpoke) step.report(bytesText(total), length > 0 ? Math.min(1, total / length) : undefined)
+    }
     failed = !await sendBody(res, status, headers, file, reopen, length, budget, partition, bufferedResponseDeadlineMs, typeof expected === 'string', plan, whole, received)
   } catch (error) {
     failed = true
@@ -379,6 +386,8 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   } finally {
     if (failed || res.statusCode >= 400) page?.failed(unsentWord(res.statusCode))
     page?.done()
+    if (failed || res.statusCode >= 400) counted?.failed()
+    else counted?.done()
     if (!redirected) loading?.end(failed || res.statusCode >= 400 ? 'failed' : 'loaded')
   }
 }

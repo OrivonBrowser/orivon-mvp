@@ -133,6 +133,24 @@
       "status": "status"
     }
   },
+  "GNOSIS_NET_0_1": {
+    "functions": {
+      "blockNumber": "read",
+      "call": "read",
+      "chainId": "read",
+      "getBalance": "read",
+      "getCode": "read",
+      "getLogs": "read",
+      "getTransactionCount": "read",
+      "getTransactionReceipt": "read",
+      "sendRawTransaction": "broadcast"
+    },
+    "profiles": {
+      "READONLY": [
+        "read"
+      ]
+    }
+  },
   "INTEGRATION_LIST_0_1": {
     "functions": {
       "list": "read"
@@ -148,9 +166,40 @@
       "unpin": "store"
     }
   },
+  "IPFS_0_2": {
+    "functions": {
+      "add": "store",
+      "get": "read",
+      "importBegin": "store",
+      "importChunk": "store",
+      "importEnd": "store",
+      "keyCreate": "address",
+      "namePublish": "address",
+      "pin": "store",
+      "pins": "store",
+      "previewOpen": "preview",
+      "provide": "publish",
+      "published": "publish",
+      "stat": "read",
+      "unpin": "store",
+      "unprovide": "publish"
+    }
+  },
+  "LLM_0_1": {
+    "functions": {
+      "models": "respond",
+      "respond": "respond"
+    }
+  },
   "NAMES_0_1": {
     "functions": {
       "resolve": "resolve"
+    }
+  },
+  "NAMES_0_2": {
+    "functions": {
+      "resolve": "resolve",
+      "setRecord": "manage"
     }
   },
   "NOSTR_0_1": {
@@ -179,6 +228,15 @@
       "get": "read"
     }
   },
+  "SWARM_0_2": {
+    "functions": {
+      "batches": "publish",
+      "feedCreate": "publish",
+      "feedUpdate": "publish",
+      "get": "read",
+      "upload": "publish"
+    }
+  },
   "THORNODE_NET_0_1": {
     "functions": {
       "depositStatus": "status",
@@ -189,6 +247,11 @@
   "WEB3_SCORE_0_1": {
     "functions": {
       "websiteScore": "read"
+    }
+  },
+  "WEB_FETCH_0_1": {
+    "functions": {
+      "fetchText": "read"
     }
   },
   "WIDGETS_0_1": {

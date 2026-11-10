@@ -130,7 +130,9 @@ page by the descriptor's number. A code handle has no `close` and no `closed`: i
 a forked child alive and nothing closes it before the port is disposed (`dispose()` skips it even when one of its functions
 is called `close`). A handle's functions only ask the page for that code's function, so the server gives one number to every
 handle with the same code and function names, and a Worker that asks again and again adds nothing to its table. A
-synchronous reply refuses a code handle by name (`not-applicable`), as it refuses a stream. A Worker that serves its own
+synchronous reply refuses a code handle by name (`not-applicable`), as it refuses a stream. A function of a code that streams its
+result gives the page a `CodeStream`, which holds an async iterator the port cannot carry: in this build the server ends the stream and
+answers `unavailable`, so a Worker that calls one is told at once and does not wait. A Worker that serves its own
 `orivon` to a child relays the call and the handle up the same way.
 
 **A Worker that starts a child serves its own `orivon` to it, and the call travels up to the page.**

@@ -19,7 +19,7 @@ import type { RouteSource } from './node-route.js'
 import type { WebFetch } from '../gateways/allowlisted-fetch.js'
 import { resolveLookup } from '../../broker/adapters/node-adapters.js'
 import { failure } from './protocol.js'
-import type { FromNode, LocalNodeConfig } from './protocol.js'
+import type { ChainAnswer, FromNode, LocalNodeConfig } from './protocol.js'
 
 export interface NodeServiceDeps {
   readonly post: (message: FromNode) => void
@@ -27,6 +27,8 @@ export interface NodeServiceDeps {
   readonly net?: NodeNetDeps
   /** Where the tunnel is, for a node started with `routed`: the process asks main (route-source.ts). Such a node with no route has no network. */
   readonly route?: RouteSource
+  /** The chain, asked of main, for a kind whose component imports it; absent, every ask is answered `unavailable`. */
+  readonly chain?: ChainAnswer
   /** The fetch behind the node's DNS-over-HTTPS lookups, which only ever reaches `config.dohEndpoints`; the process's own `fetch` by default. */
   readonly dohFetch?: WebFetch
   /** Every log line the node writes, as it writes it. */
@@ -60,7 +62,7 @@ function lineSink (onLine: (line: string) => void): OutputStream {
 export async function startNode (kind: NodeKind, config: LocalNodeConfig, deps: NodeServiceDeps): Promise<RunningNode> {
   const post = (message: FromNode): void => { deps.post(message.type === 'failed' ? failure(message.stage, message.message) : message) }
   try {
-    await kind.prepare(config.dataDir, config.apiPort)
+    await kind.prepare(config.dataDir, config.apiPort, config.secret)
   } catch (error) {
     post({ type: 'failed', stage: 'start', message: `could not prepare the data directory: ${describe(error)}` })
     throw error
@@ -74,9 +76,9 @@ export async function startNode (kind: NodeKind, config: LocalNodeConfig, deps: 
     deps.onLog?.(line)
   }
   let portTaken = false
-  let imports: ReturnType<typeof componentImports>
+  let imports: Record<string, Record<string, unknown>>
   try {
-    imports = componentImports({
+    const wasi = componentImports({
       fs: await createConfinedFs(config.dataDir),
       sockets: createNodeNet(config.apiPort, deps.net ?? netFor(config, deps, deps.onLog), { apiPortTaken: () => { portTaken = true } }),
       preopens: { [GUEST_DATA_DIR]: '/orivon/app' },
@@ -86,6 +88,7 @@ export async function startNode (kind: NodeKind, config: LocalNodeConfig, deps: 
       stdout: lineSink(onLine),
       stderr: lineSink(onLine)
     })
+    imports = { ...wasi, ...kind.imports?.({ chain: deps.chain ?? (async () => ({ ok: false, failure: 'unavailable' })) }) }
   } catch (error) {
     post({ type: 'failed', stage: 'start', message: `could not set up the node's files and network: ${describe(error)}` })
     throw error
