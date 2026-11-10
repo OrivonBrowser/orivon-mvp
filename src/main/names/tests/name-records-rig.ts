@@ -39,6 +39,8 @@ export interface Chain {
   allowed: Address[]
   /** The resolver refuses every change, the owner's too. */
   refuses: boolean
+  /** Makes the calls it names fail as they are named (the function and the contract), for what a chain does not do by itself. */
+  interfere?: (call: { readonly to: string, readonly fn: string }) => 'revert' | 'lookup' | 'empty' | undefined
   proven: boolean
   /** Whether the light client checked the receipt; the reads of the chain follow `proven`. */
   receiptProven: boolean
@@ -114,7 +116,7 @@ export function rig (over: Partial<Chain> = {}, parts: { deadlineMs?: number, wo
       v1: { [NAME]: { owner: chain.owner, resolver: chain.resolver } },
       registries: ethEntries({ [NAME.split('.')[0] as string]: { resolver: MIRROR } }),
       resolvers: { [MIRROR]: { kind: 'mirror' }, ...(zero ? {} : { [chain.resolver]: { kind: 'legacy', hashes: { [NAME]: hash }, approved: chain.allowed } }) },
-      interfere: ({ to, fn }) => (chain.refuses && fn === SET_CONTENTHASH_BY_NODE) || (chain.contenthash === 'reverts' && fn === 'contenthash' && to === chain.resolver) ? 'revert' : undefined
+      interfere: ({ to, fn }) => (chain.refuses && fn === SET_CONTENTHASH_BY_NODE) || (chain.contenthash === 'reverts' && fn === 'contenthash' && to === chain.resolver) ? 'revert' : chain.interfere?.({ to, fn })
     }
   }
   const provenRead: NameRecordsDeps['provenRead'] = async (fn, args, options): Promise<ProvenRead> => {

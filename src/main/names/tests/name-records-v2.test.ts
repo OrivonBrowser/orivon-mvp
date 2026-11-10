@@ -1,4 +1,4 @@
-import { decodeFunctionData, parseAbi, toHex } from 'viem'
+import { decodeFunctionData, encodeFunctionData, parseAbi, toHex } from 'viem'
 import type { Hex } from 'viem'
 import { packetToBytes } from 'viem/ens'
 import { describe, expect, it } from 'vitest'
@@ -47,6 +47,7 @@ describe('changing where a name on ENSv2 points', () => {
     const data = (signed?.args[0] as { data: Uint8Array }).data
     const decoded = decodeFunctionData({ abi: nameAbi, data: toHex(data) })
     expect(decoded.args).toEqual([toHex(packetToBytes(NAME)), NEW_HASH])
+    expect(toHex(data)).toBe(encodeFunctionData({ abi: nameAbi, functionName: 'setContenthash', args: [toHex(packetToBytes(NAME)), NEW_HASH] }))
     expect(sends(r)).toHaveLength(1)
     expect(r.stats.judgements()).toMatchObject({ registry: { v1: 0, v2: 1 }, entry: { own: 1 }, setter: { name: 1, node: 0 }, resolver: { direct: 1, mirrored: 0 } })
   })

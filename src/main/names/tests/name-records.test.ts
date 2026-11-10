@@ -2,7 +2,7 @@ import { bytesToHex } from 'viem'
 import type { Hex } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { encodeContenthash } from '../../../protocols/ens/contenthash-encode.js'
-import { CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER } from '../../../protocols/ens/manager.js'
+import { CANNOT_FIND_RESOLVER, CANNOT_JUDGE_RESOLVER, CANNOT_READ_OWNER, CANNOT_READ_RESOLVER } from '../../../protocols/ens/manager.js'
 import { NAMES_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { calldata, KEY, ME, NAME, NEW_ADDRESS, OLD_HASH, OTHER, RESOLVER, SITE, TX_BLOCK, ZERO, rig, signedChange } from './name-records-rig.js'
 import type { Rig } from './name-records-rig.js'
@@ -397,6 +397,18 @@ describe('the count of changes in the report', () => {
     expect(refused.stats.judgements().unjudged).toMatchObject({ 'resolver-not-judged': 1, 'v2-refuses': 0 })
     expect(unread.stats.judgements().unjudged).toMatchObject({ 'resolver-not-read': 1 })
     expect(refused.lines).toContain('[names] record judged: not judged, resolver-not-judged')
+  })
+
+  it.each([
+    ['owner', 'a registry that does not answer', { interfere: ({ fn }: { fn: string }) => fn === 'owner' ? 'revert' as const : undefined }, CANNOT_READ_OWNER],
+    ['resolver-not-found', 'resolution that cannot say which resolver reads the name', { interfere: ({ fn }: { fn: string }) => fn === 'requireResolver' ? 'lookup' as const : undefined }, CANNOT_FIND_RESOLVER],
+    ['resolver-not-judged', 'a resolver that refuses the owner', { refuses: true }, CANNOT_JUDGE_RESOLVER],
+    ['resolver-not-read', 'a resolver that does not give its contenthash', { contenthash: 'reverts' as const }, CANNOT_READ_RESOLVER]
+  ])('counts %s for %s, and no other reason', async (reason, _what, over, words) => {
+    const r = rig(over)
+    expect(await rejection(set(r))).toMatchObject({ code: 'unavailable', message: words })
+    const counted = Object.entries(r.stats.judgements().unjudged).filter(([, count]) => count > 0)
+    expect(counted).toEqual([[reason, 1]])
   })
 
   it('writes no name, address, value or transaction in the log', async () => {
