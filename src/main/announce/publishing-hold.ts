@@ -36,8 +36,10 @@ export interface PublishingHoldDeps {
   readonly awaken?: () => Promise<void>
   /** Whether the person keeps published sites announced. */
   readonly switchOn: () => boolean
-  /** Whether the person has set a relay: with none the node announces nothing and there is nothing to hold it for. */
+  /** Whether the person has named a relay. */
   readonly relaySet: () => boolean
+  /** Whether the router may be asked for a port. With neither a relay nor a port the node announces nothing and there is nothing to hold it for. */
+  readonly portOpens?: () => boolean
   /** Where the secret that seals the node's keys is kept, as the host knows it. */
   readonly keyStorage: () => 'unused' | 'kept' | 'session'
   readonly log: (line: string) => void
@@ -92,8 +94,8 @@ export function createPublishingHold (deps: PublishingHoldDeps): PublishingHold 
   let again = false
   let recordWarned = false
 
-  /** Announcing can happen: the person keeps sites announced and a relay is set. */
-  const possible = (): boolean => deps.switchOn() && deps.relaySet()
+  /** Announcing can happen: the person keeps sites announced and visitors have a way to reach this computer. */
+  const possible = (): boolean => deps.switchOn() && (deps.relaySet() || deps.portOpens?.() === true)
   const blocked = (): boolean => record?.read().blocked === true
 
   function setHeld (value: boolean): void {

@@ -16,7 +16,7 @@ import { storedSetting } from './ai-agent-support.js'
 import { AGENT_PANEL_URL, connected, pressAgentSwitch } from './builtin-agent-support.js'
 import { launchModels } from './model-support.js'
 import type { LaunchOptions, ModelRun } from './model-support.js'
-import { cardsOf } from './builtin-agent-task-support.js'
+import { cardsOf, switchEverythingOn } from './builtin-agent-task-support.js'
 import type { Card, Script } from './builtin-agent-task-support.js'
 
 export const NOTE = 'a note the agent keeps for the person'
@@ -37,7 +37,7 @@ export interface CodesRun {
 }
 
 /** The shell with a fixture node that adds and keeps content, holding a folder with the note, and the scripted models. */
-export async function launchWithNode (options: Pick<LaunchOptions, 'scheme' | 'env'> = {}): Promise<CodesRun> {
+export async function launchWithNode (options: Pick<LaunchOptions, 'scheme' | 'env' | 'args'> = {}): Promise<CodesRun> {
   const tree = await withDeclaredTree(scriptedModelBundle())
   const node = await startFixtureGateway({ docs: { 'index.html': '<!doctype html><title>docs</title>', 'note.txt': NOTE }, v1: tree }, { features: 'add,pin' })
   let run: ModelRun | undefined
@@ -61,6 +61,19 @@ export const requestsTo = (node: Node, prefix: string): number => node.requests.
 export const callStep = (id: string, name: string, args: Record<string, unknown>, text = 'Working.'): Script =>
   ({ steps: [{ text }, { toolCall: { id, name, arguments: JSON.stringify(args) } }], stop: 'tool', usage: USAGE })
 
+/** The words of the groups the first question offers for the four codes that only read: they start on. */
+export const READS = [
+  'Read web pages as text', 'Look up names such as bisq.eth and what they point to',
+  'Read files from IPFS', 'Show you a preview of a site it keeps on this computer',
+  'Read files from Swarm'
+]
+/** The words of those that write, change a name, keep files or publish: they start off. */
+export const CHANGES = [
+  'Change where your names point',
+  'Keep files on this computer through IPFS', 'Publish files from this computer to the IPFS network', 'Keep a lasting IPFS address for your site',
+  'Publish files to Swarm'
+]
+
 /** One row of the question the first panel open draws, as the person reads it and as its switch is named. */
 export interface QuestionRow { readonly id: string, readonly text: string, readonly on: boolean }
 
@@ -72,7 +85,7 @@ export async function rowsOf (question: Page): Promise<QuestionRow[]> {
   })))
 }
 
-/** With AI agents on, opens the agent's panel, switches off each row of the first question whose text holds one of `off`, allows the rest, and gives the panel once it is connected. */
+/** With AI agents on, opens the agent's panel, switches on every row of the first question, switches off each whose text holds one of `off`, allows the rest, and gives the panel once it is connected. `rows` is how the question started. */
 export async function startAgentWithout (run: ModelRun, off: readonly string[]): Promise<{ panel: Page, rows: QuestionRow[] }> {
   await pressAgentSwitch(run.app, run.chrome)
   if (!(await waitFor(() => storedSetting(profileOf(run.app), 'ai.agent') === true, 20_000))) throw new Error('AI agents did not turn on')
@@ -80,6 +93,7 @@ export async function startAgentWithout (run: ModelRun, off: readonly string[]):
   const question = await waitQuestion(run.app)
   await question.waitForSelector('.q:not(.arming)')
   const rows = await rowsOf(question)
+  await switchEverythingOn(question)
   for (const row of rows) {
     if (row.id === '' || !off.some((words) => row.text.includes(words))) continue
     await question.locator(`.q .q-switch[data-choice="${row.id}"]`).click()
@@ -107,6 +121,12 @@ export async function newCard (panel: Page, before: number, state: string, timeo
   await waitFor(async () => { const cards = await cardsOf(panel); return cards.length > before && cards.at(-1)?.state === state }, timeoutMs)
   const cards = await cardsOf(panel)
   return cards.length > before ? cards.at(-1) : undefined
+}
+
+/** Answers the question for a read of an address the person did not write with Allow once, and waits until the card shows the read done, so the next question a spec waits for is not this one closing. */
+export async function allowComposedRead (run: ModelRun, panel: Page, done = 'IPFS_0_2 get: done'): Promise<void> {
+  await answerQuestion(run.app, 'Allow once')
+  if (!(await waitFor(async () => (await cardsOf(panel)).at(-1)?.steps.some((step) => step.calls.includes(done)) === true, 30_000))) throw new Error(`the read did not finish after its question was answered (${done})`)
 }
 
 /** The reason the agent gave, as the confirmation sheet shows it apart from the browser's facts, and the caption over it. */
