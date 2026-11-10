@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { encodeFunctionResult, parseAbi, toHex } from 'viem'
-import type { Hex } from 'viem'
-import { ENS_REGISTRY } from '../../ens/owner.js'
 import type { Eip1193Provider } from '../../ens/eth-net-selection.js'
 import { heliosOnly } from '../../ens/eth-net-selection.js'
+import { ALICE, GRAVEYARD, ORIVONSTACK_OWNER, mainnetRegistries, ownerNode } from '../../ens/tests/owner-chain.js'
 import { BUILTIN_ADDRESSES } from '../../builtin.js'
 import { HELIOS, ResolutionError } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
@@ -11,14 +9,10 @@ import { nameOwner } from '../name-owner.js'
 import type { NameOwnerSources } from '../name-owner.js'
 import { fixtureOwnerOf } from '../fixture-resolver.js'
 
-const registryAbi = parseAbi(['function owner(bytes32 node) view returns (address)'])
-const ALICE = `0x${'a1'.repeat(20)}` as Hex
 const chain = { via: 'chain', block: 19_999_999, offchain: false, answeredBy: HELIOS } as const
 const request = (name: string): Parameters<typeof nameOwner>[0] => ({ kind: 'name-owner', name })
 
-const provider: Eip1193Provider = {
-  request: async ({ method }) => method === 'eth_getBlockByNumber' ? { number: toHex(20_000_000n) } : encodeFunctionResult({ abi: registryAbi, functionName: 'owner', result: ALICE })
-}
+const provider = ownerNode({ v1: { 'bisq.eth': ALICE } })
 
 function sources (records: readonly NameRecord[] | Error, extra: Partial<NameOwnerSources> = {}): NameOwnerSources {
   return {
@@ -31,7 +25,7 @@ function sources (records: readonly NameRecord[] | Error, extra: Partial<NameOwn
 describe('a name\'s owner for the shell', () => {
   it('answers the owner and no key for a name whose contenthash is not an IPNS key', async () => {
     const reply = await nameOwner(request('bisq.eth'), sources([{ type: 'contenthash', pointer: { kind: 'ipfs', cid: 'bafy' }, provenance: chain }]))
-    expect(reply).toEqual({ ok: true, owner: ALICE, wrapped: false, ipnsKey: null, provenance: { by: 'Helios', proven: true, block: 19_999_999 } })
+    expect(reply).toEqual({ ok: true, owner: ALICE, wrapped: false, ipnsKey: null, registry: 'v1', entry: 'bisq.eth', provenance: { by: 'Helios', proven: true, block: 19_999_999 } })
   })
 
   it('answers the IPNS key the contenthash names', async () => {
@@ -54,6 +48,19 @@ describe('a name\'s owner for the shell', () => {
     expect(await nameOwner(request('bisq.eth'), sources(new ResolutionError('unverifiable', 'lied')))).toMatchObject({ ok: false, failure: 'unverifiable' })
   })
 
+  it('answers the owner of a name that is on ENSv2 only, and of a subname that has no entry of its own, with the key its contenthash names', async () => {
+    const ethNet = heliosOnly(ownerNode({ v1: { 'orivonstack.eth': GRAVEYARD }, registries: mainnetRegistries() }))
+    const records = [{ type: 'contenthash', pointer: { kind: 'ipns-key', key: 'k51abc' }, provenance: chain }] as const
+    const direct = await nameOwner(request('orivonstack.eth'), sources(records, { ethNet }))
+    expect(direct).toEqual({ ok: true, owner: ORIVONSTACK_OWNER, wrapped: false, ipnsKey: 'k51abc', registry: 'v2', entry: 'orivonstack.eth', provenance: { by: 'Helios', proven: true, block: 19_999_999 } })
+    expect(await nameOwner(request('app.orivonstack.eth'), sources(records, { ethNet }))).toEqual(direct)
+  })
+
+  it('has no owner to answer for a name that is on neither registry', async () => {
+    const ethNet = heliosOnly(ownerNode({ registries: mainnetRegistries() }))
+    expect(await nameOwner(request('nobody.eth'), sources(new ResolutionError('not-found', 'no record'), { ethNet }))).toMatchObject({ ok: false, failure: 'not-found' })
+  })
+
   it('refuses a name that is not a .eth name and one that is far too long', async () => {
     expect(await nameOwner(request('example.com'), sources([]))).toMatchObject({ ok: false, failure: 'refused' })
     expect(await nameOwner(request(`${'a'.repeat(300)}.eth`), sources([]))).toMatchObject({ ok: false, failure: 'refused' })
@@ -61,7 +68,7 @@ describe('a name\'s owner for the shell', () => {
 
   it('answers a test build\'s fixture name from the fixture, proven, without asking a chain', async () => {
     const reply = await nameOwner(request('fixture.eth'), sources([], { ethNet: () => [], fixture: () => fixtureOwnerOf({ contenthash: 'ipns://k51fixture', owner: ALICE }) }))
-    expect(reply).toEqual({ ok: true, owner: ALICE, wrapped: false, ipnsKey: 'k51fixture', provenance: { by: 'fixture', proven: true } })
+    expect(reply).toEqual({ ok: true, owner: ALICE, wrapped: false, ipnsKey: 'k51fixture', registry: 'v1', entry: 'fixture.eth', provenance: { by: 'fixture', proven: true } })
   })
 
   it('gives a fixture name with no owner the same default owner every time', async () => {
