@@ -1,11 +1,11 @@
-// The node's arguments, from the API port, the data directory, the person's routing choice, the relay it publishes through and the secret that
+// The node's arguments, from the API port, the data directory, the person's routing choice, the relay and the port it publishes through and the secret that
 // seals its keys. It writes two SQLite databases (with their journals) in the data directory: the cache, and the keys of a node that publishes.
 
 import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { GUEST_DATA_DIR } from '../local-node/kind.js'
 import type { LocalNodeConfig } from '../local-node/protocol.js'
-import { FEATURES_OPTION, ROUTING_OPTION } from './protocol.js'
+import { FEATURES_OPTION, PUBLISH_PORT_OPTION, ROUTING_OPTION } from './protocol.js'
 import type { RoutingMode } from './protocol.js'
 import { KEEP_ANNOUNCED_OPTION, RELAY_OPTION, relayAddressProblem } from './relay.js'
 
@@ -48,16 +48,37 @@ function pinsOf (options: LocalNodeConfig['options']): boolean {
   return declares(options, 'pin')
 }
 
+/** What a start that publishes is given: the relay the person named, if any, and the port the node listens on, if there is one. At least one of the two, because the node needs a way to be reached. */
+export interface PublishPlan {
+  readonly relay: string | undefined
+  readonly port: number | undefined
+}
+
 /**
- * The relay the node publishes through: only when the manifest declares the build can publish (an older node would refuse `--publish`) and keeps
- * its keys sealed (a build that does not would keep them in plain), the person's relay is an address the node accepts, and the person has not
- * switched announcing off. A node started without it has no way to announce a site, and its host says so to a page that asks.
+ * Whether this start publishes, and how it is reached. It publishes only when the manifest declares the build can (an older node would refuse
+ * `--publish`) and keeps its keys sealed (a build that does not would keep them in plain), the person has not switched announcing off, and
+ * there is a way to be reached: a valid relay the person named, which opens no listener, or the port main handed over once publishing is on,
+ * which the node listens on and the router is asked to forward. A node that follows a tunnel listens nowhere, so it has only the relay.
+ * Without either, a page that asks to announce is told `unavailable` by the host.
  */
-export function publishRelayOf (options: LocalNodeConfig['options']): string | undefined {
+export function publishPlanOf (options: LocalNodeConfig['options'], routed?: boolean): PublishPlan | undefined {
   if (options?.[KEEP_ANNOUNCED_OPTION] === '0') return undefined
-  const relay = options?.[RELAY_OPTION]
-  if (relay === undefined || relayAddressProblem(relay) !== undefined) return undefined
-  return declares(options, 'publish') && declares(options, 'sealed-keys') ? relay : undefined
+  if (!declares(options, 'publish') || !declares(options, 'sealed-keys')) return undefined
+  const text = options?.[RELAY_OPTION]
+  const relay = text !== undefined && relayAddressProblem(text) === undefined ? text : undefined
+  const port = routed === true ? undefined : publishPortOf(options?.[PUBLISH_PORT_OPTION])
+  return relay === undefined && port === undefined ? undefined : { relay, port }
+}
+
+/** The port the node may listen on for peers, from the option main sets: a whole number from 1024 to 65535, else none. */
+function publishPortOf (text: string | undefined): number | undefined {
+  const port = text !== undefined && /^[1-9][0-9]{3,4}$/u.test(text) ? Number(text) : Number.NaN
+  return port >= 1024 && port <= 65_535 ? port : undefined
+}
+
+/** The one port a node of this config may listen on beyond its API port, or none: what `node-net.ts` allows on the network. */
+export function publishListenPort (config: Pick<LocalNodeConfig, 'options' | 'routed'>): number | undefined {
+  return publishPlanOf(config.options, config.routed)?.port
 }
 
 /**
@@ -68,11 +89,11 @@ function keyArguments (secret: LocalNodeConfig['secret']): string[] {
   return secret?.kept === true && KEY_SECRET.test(secret.value) ? ['--key-secret', secret.value] : ['--keys-in-memory']
 }
 
-/** `argv[0]` is the program name. The node listens on loopback only, which `node-net.ts` enforces whatever the address says; the lookup services are named only when the person allows them. The secret is an argument of this start alone: it is in no option and no file. */
-export function nodeArguments (config: Pick<LocalNodeConfig, 'apiPort' | 'options' | 'secret'>): string[] {
+/** `argv[0]` is the program name. The node listens on loopback only, and on the one port `publishListenPort` names while it publishes, which `node-net.ts` enforces whatever the address says; the lookup services are named only when the person allows them. The secret is an argument of this start alone: it is in no option and no file. */
+export function nodeArguments (config: Pick<LocalNodeConfig, 'apiPort' | 'options' | 'routed' | 'secret'>): string[] {
   if (!Number.isInteger(config.apiPort) || config.apiPort < 1 || config.apiPort > 65_535) throw new RangeError('the API port is not a port')
   const routing = routingModeOf(config.options)
-  const relay = publishRelayOf(config.options)
+  const plan = publishPlanOf(config.options, config.routed)
   return [
     PROGRAM_NAME,
     '--addr', `127.0.0.1:${String(config.apiPort)}`,
@@ -80,7 +101,7 @@ export function nodeArguments (config: Pick<LocalNodeConfig, 'apiPort' | 'option
     '--routing-mode', routing,
     ...(routing === 'auto' ? ['--delegated-router', DELEGATED_ROUTERS.join(',')] : []),
     ...(pinsOf(config.options) ? ['--store-cap-bytes', String(STORE_CAP_BYTES), '--pin-cap-bytes', String(PIN_CAP_BYTES)] : []),
-    ...(relay === undefined ? [] : ['--publish', '--relay', relay, ...keyArguments(config.secret)]),
+    ...(plan === undefined ? [] : ['--publish', ...(plan.port === undefined ? [] : ['--p2p-port', String(plan.port)]), ...(plan.relay === undefined ? [] : ['--relay', plan.relay]), ...keyArguments(config.secret)]),
     '--db', `${GUEST_DATA_DIR}/${DATABASE_FILE}`,
     '--trace-filter', 'warn'
   ]

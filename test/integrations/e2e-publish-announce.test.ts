@@ -53,7 +53,10 @@ const envFor = (nodeUrl: string): Record<string, string> => ({
   ORIVON_TEST_IPFS_GATEWAYS: publicGateway.url,
   ORIVON_TEST_DOH: `${publicGateway.url}/dns-query`,
   ORIVON_TEST_IPFS_NODE: nodeUrl,
-  ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500'
+  ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
+  // A router that opens no port, and a node whose answer about being reached counts at once.
+  ORIVON_TEST_IPFS_MAPPING: 'none',
+  ORIVON_TEST_IPFS_SETTLE_MS: '0'
 })
 
 beforeAll(async () => {
@@ -173,7 +176,8 @@ it('[app:ipfs-code-publish-after-the-persons-yes] announces a folder the page ke
   expect(said.buttons).toEqual(['Not now', 'Publish'])
   expect(said.facts.join('\n')).toContain(`${cid.slice(0, 8)}...${cid.slice(-6)}`)
   expect(said.facts.join('\n')).not.toContain(cid)
-  expect(said.facts.join('\n')).toMatch(/Reachable: from this computer, through the relay you set/)
+  expect(said.facts.join('\n')).toMatch(/Reachable: from this computer, directly once your router opens a port for it, or through the relay you set/)
+  expect(said.detail).toContain("Visitors and the network will see this computer's public internet address.")
   expect(`${said.message} ${said.facts.join(' ')}`).toMatch(/cannot be taken back/)
   expect(said.link).toMatch(/preview/i)
   expect(await peerHas(cid)).toBe(false)
@@ -322,28 +326,104 @@ it('[app:ipfs-code-address-names-own-folder] makes a key for the page, names a f
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:ipfs-code-publish-after-the-persons-yes] answers unavailable and announces nothing while no relay is set, and the page can learn why', async () => {
+it('[app:ipfs-code-publish-after-the-persons-yes] answers unavailable and announces nothing while neither a relay nor the router\'s port is a way to be reached, and the page can learn why', async () => {
   const start = await reading()
-  const { site, view } = await newSite('announce-no-relay')
-  const cid = await keeps(site, view, { 'index.html': '<!doctype html><title>no relay</title>' })
+  const { site, view } = await newSite('announce-no-way')
+  const cid = await keeps(site, view, { 'index.html': '<!doctype html><title>no way</title>' })
   await setSetting('web3.ipfsPublishRelay', '')
+  await setSetting('web3.ipfsOpenPort', false)
   try {
     expect(await callOnce(site, view, 'provide', [cid])).toEqual({ ok: false, code: 'unavailable' })
-    expect(await callOnce(site, view, 'keyCreate', ['no-relay'])).toEqual({ ok: false, code: 'unavailable' })
-    expect(await callOnce(site, view, 'namePublish', ['no-relay', cid])).toEqual({ ok: false, code: 'unavailable' })
+    expect(await callOnce(site, view, 'keyCreate', ['no-way'])).toEqual({ ok: false, code: 'unavailable' })
+    expect(await callOnce(site, view, 'namePublish', ['no-way', cid])).toEqual({ ok: false, code: 'unavailable' })
     expect(await questionGone(app)).toBe(true)
     expect(await peerHas(cid)).toBe(false)
-    expect(await callOnce(site, view, 'published')).toMatchObject({ ok: true, value: { relay: 'none', reachable: false, sites: [{ cid, held: 'this-computer', announced: 'no' }] } })
+    expect(await callOnce(site, view, 'published')).toMatchObject({ ok: true, value: { relay: 'none', reachable: false, reach: 'unreachable', reason: 'no-port-mapping', sites: [{ cid, held: 'this-computer', announced: 'no' }] } })
     const counts = await reading()
     expect(counts.relaySet).toBe(false)
-    expect(gained(start, counts, 'announces')).toEqual({ 'no-relay': 1 })
-    expect(gained(start, counts, 'keys')).toEqual({ 'no-relay': 1 })
-    expect(gained(start, counts, 'names')).toEqual({ 'no-relay': 1 })
+    expect(counts.reach).toMatchObject({ portOpening: false, reach: 'unreachable', reason: 'no-port-mapping' })
+    expect(gained(start, counts, 'announces')).toEqual({ 'no-way': 1 })
+    expect(gained(start, counts, 'keys')).toEqual({ 'no-way': 1 })
+    expect(gained(start, counts, 'names')).toEqual({ 'no-way': 1 })
     expect(JSON.stringify(counts)).not.toMatch(/93\.184|12D3Koo/)
   } finally {
     await setSetting('web3.ipfsPublishRelay', RELAY)
+    await setSetting('web3.ipfsOpenPort', true)
   }
   expect((await reading()).relaySet).toBe(true)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:ipfs-code-publish-reach] publishes with no relay at all, once the router\'s port is the way: the sheet says whose address visitors see, the announce goes through after the yes, and the page is told direct', async () => {
+  const start = await reading()
+  const { site, view } = await newSite('announce-port-only')
+  const cid = await keeps(site, view, { 'index.html': '<!doctype html><title>port only</title>' })
+  await setSetting('web3.ipfsPublishRelay', '')
+  try {
+    const asked = await callAnswering(site, view, 'provide', [cid], 'Publish')
+    expect(asked.said.title).toBe('Publish this site?')
+    expect(asked.said.detail).toBe("Visitors and the network will see this computer's public internet address. A relay you name in Settings hides it from visitors, and sees it itself.")
+    expect(asked.said.facts.join('\n')).toContain('Reachable: from this computer, directly once your router opens a port for it, while Orivon is running')
+    expect(asked.said.facts.join('\n')).not.toMatch(/relay you set/)
+    expect(asked.outcome).toMatchObject({ ok: true, value: { verdict: 'ok' } })
+    expect(await peerHas(cid)).toBe(true)
+    expect(await callOnce(site, view, 'published')).toMatchObject({ ok: true, value: { relay: 'none', reachable: true, reach: 'direct', sites: [{ cid, held: 'this-computer' }] } })
+    expect(gained(start, await reading(), 'announces')).toEqual({ ok: 1 })
+    expect((await reading()).reach).toMatchObject({ portOpening: true, reach: 'direct', reason: 'none' })
+    await callOnce(site, view, 'unprovide', [cid])
+  } finally {
+    await setSetting('web3.ipfsPublishRelay', RELAY)
+  }
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:ipfs-code-publish-reach] says relay when only the relay the person named reaches the computer, and tells the page the node can not be reached when nothing does', async () => {
+  const { site, view } = await newSite('announce-reach-words')
+  const cid = await keeps(site, view, { 'index.html': '<!doctype html><title>reach words</title>' })
+  expect(await callOnce(site, view, 'published')).toMatchObject({ ok: true, value: { relay: 'set', reachable: true, reach: 'relay' } })
+  node.setReachable(false)
+  try {
+    const down = await callOnce(site, view, 'published')
+    expect(down).toMatchObject({ ok: true, value: { relay: 'set', reachable: false, reach: 'unreachable', reason: 'no-port-mapping' } })
+    await setSetting('web3.ipfsKeepAnnounced', false)
+    const off = await callOnce(site, view, 'published')
+    expect(off).toMatchObject({ ok: true, value: { relay: 'none', reachable: false, reach: 'off' } })
+    expect(JSON.stringify(off)).not.toContain('"reason"')
+  } finally {
+    await setSetting('web3.ipfsKeepAnnounced', true)
+    node.setReachable(true)
+  }
+  expect(cid.length).toBeGreaterThan(10)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:ipfs-code-publish-reach] tells the person once, on a sheet, that visitors cannot open the site and what they can do, in order, when the router opened no port and the node has run long enough', async () => {
+  const { site, view } = await newSite('announce-unreachable')
+  const cid = await keeps(site, view, { 'index.html': '<!doctype html><title>unreachable</title>' })
+  node.setReachable(false)
+  await setSetting('web3.ipfsPublishRelay', '')
+  try {
+    const asked = await callAnswering(site, view, 'provide', [cid], 'Publish')
+    // The call itself is answered ok: the node holds the announce until it can be reached.
+    expect(asked.outcome).toMatchObject({ ok: true, value: { verdict: 'ok' } })
+    const told = await questionTitled('Visitors cannot open this site now')
+    expect(told.message).toBe('Your router does not offer automatic port opening, so nobody outside your network can dial this computer.')
+    expect(told.warning).toBe(true)
+    expect(told.buttons).toEqual(['OK'])
+    const steps = told.detail.split('\n').filter((line) => /^\d\. /.test(line))
+    expect(steps).toHaveLength(5)
+    expect(steps[0]).toMatch(/UPnP or NAT-PMP/)
+    expect(steps[1]).toMatch(/^2\. Forward TCP port \d{4,5} to this computer, by hand, in your router$/)
+    expect(steps[2]).toMatch(/IPv6/)
+    expect(steps[3]).toMatch(/relay/)
+    expect(steps[4]).toMatch(/pinning service/)
+    await answerQuestion(app, 'OK')
+    expect(await questionGone(app)).toBe(true)
+    expect((await reading()).reach).toMatchObject({ portOpening: true, mapping: 'none', reach: 'unreachable', reason: 'no-port-mapping' })
+    await callOnce(site, view, 'unprovide', [cid])
+  } finally {
+    await setSetting('web3.ipfsPublishRelay', RELAY)
+    node.setReachable(true)
+  }
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 

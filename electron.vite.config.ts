@@ -314,7 +314,7 @@ export default defineConfig({
       // build's `new Pbf(...)` throws "Pbf is not a constructor" at runtime,
       // never caught by typecheck or a plain-vitest unit test, only a real
       // Electron launch.
-      externalizeDeps: { exclude: ['multiformats', '@ipld/dag-pb', 'ipfs-unixfs', 'ipfs-unixfs-exporter', 'ipns', 'pbf', '@earendil-works/pi-ai', '@earendil-works/pi-schema', '@earendil-works/pi-telemetry', '@secretlint/core', '@secretlint/secretlint-rule-preset-recommend', '@secretlint/profiler', 'structured-source', 'boundary'] }
+      externalizeDeps: { exclude: ['@achingbrain/nat-port-mapper', 'multiformats', '@ipld/dag-pb', 'ipfs-unixfs', 'ipfs-unixfs-exporter', 'ipns', 'pbf', '@earendil-works/pi-ai', '@earendil-works/pi-schema', '@earendil-works/pi-telemetry', '@secretlint/core', '@secretlint/secretlint-rule-preset-recommend', '@secretlint/profiler', 'structured-source', 'boundary'] }
     }
   },
   preload: {
