@@ -45,7 +45,7 @@ const TOOLS_LEFT = [
   'IPFS_0_2__provide', 'IPFS_0_2__unprovide', 'IPFS_0_2__published', 'IPFS_0_2__keyCreate', 'IPFS_0_2__namePublish', 'plan'
 ].join()
 
-it('[app:builtin-ai-agent-tools-are-the-functions-of-the-groups-the-person-allowed] [app:builtin-ai-agent-first-question-ticks-only-what-reads] the model is offered one tool for each function of a group left on in the first question, and none for a group or a code switched off', async () => {
+it('[app:builtin-ai-agent-tools-are-the-functions-of-the-groups-the-person-allowed] [app:builtin-ai-agent-first-question-ticks-only-what-reads] [app:builtin-ai-agent-instructions-name-the-groups-that-are-off] the model is offered one tool for each function of a group left on in the first question, and none for a group or a code switched off, and is told which groups are off', async () => {
   await runPhase('builtin-ai-agent-code-tools', async (record) => {
     const check = printing(record)
     let launched: CodesRun | undefined
@@ -66,6 +66,12 @@ it('[app:builtin-ai-agent-tools-are-the-functions-of-the-groups-the-person-allow
       const asked = (await modelWhen(run, 'a', (state) => state.requests.length >= 1)).requests[0]
       check(`the tools are the workspace's, one for each function of the groups left on, and the plan tool (${JSON.stringify(asked?.tools)})`, asked?.tools.join() === TOOLS_LEFT)
       check('and none for the Swarm code, nor for keeping files on IPFS, nor for changing where a name points', asked !== undefined && !asked.tools.some((name) => name.startsWith('SWARM_0_2') || name === 'IPFS_0_2__add' || name === 'IPFS_0_2__pin' || name === 'NAMES_0_2__setRecord'))
+      const told = asked?.instructionsFull ?? ''
+      check(`the instructions name each group switched off, in the browser's words and with its code, and where the person sees what they allowed (${told.slice(told.indexOf('These groups are off'))})`, [
+        'Change where your names point (NAMES_0_2)', 'Keep files on this computer through IPFS (IPFS_0_2)',
+        'Read files from Swarm (SWARM_0_2)', 'Publish files to Swarm (SWARM_0_2)', `the entry of ${AGENT_NAME} under Integrations in Settings`
+      ].every((words) => told.includes(words)))
+      check('and none of a group left on, and the whole code switched off is named as one the agent may not use', ['Read web pages as text', 'Look up names such as bisq.eth', 'Read files from IPFS (', 'Show you a preview', 'Publish files from this computer to the IPFS network', 'Keep a lasting IPFS address'].every((words) => !told.includes(words)) && told.includes('You are not allowed to use SWARM_0_2'))
       check('no native message box was opened', (await noNativeDialogs(run.app)).length === 0)
     } finally {
       await launched?.close()

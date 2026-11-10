@@ -6,7 +6,7 @@
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 import { afterAll, expect, it } from 'vitest'
-import type { ElectronApplication } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import { AGENT_NAME } from '../../src/builtin-agent/declaration.js'
 import { waitOverlay } from '../support/auth-support.js'
 import { runPhase } from '../support/e2e-helpers.js'
@@ -16,7 +16,7 @@ import { answerQuestion, noNativeDialogs, panelFits, readQuestion, stubNativeDia
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { framedOverlay, panelPage, toggleAgent } from '../integrations/ai-agent-panel-support.js'
+import { framedOverlay, panelPage, toggleAgent, viewAt } from '../integrations/ai-agent-panel-support.js'
 import { AGENT_PANEL_URL, AGENT_ROW, connected, lastAnswer, pressAgentSwitch, say } from '../integrations/builtin-agent-support.js'
 import { rowsOf } from '../integrations/builtin-agent-codes-support.js'
 import { launchModels } from '../integrations/model-support.js'
@@ -32,8 +32,18 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 /** The address text, which a question hangs over: it is not what the state is about. */
 const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
-/** The date and time a conversation was last changed, which differs on every run. */
-const WHEN: Rect = { x: 942, y: 228, width: 246, height: 24 }
+/** The line of a kept conversation that holds the date and time it was last changed, which differ on every run. */
+const WHEN = '#conversations .when'
+
+/** An element of the agent's page as a box in window coordinates: the page is a view of the window, so its own coordinates are moved by the view's. */
+async function rectOf (app: ElectronApplication, panel: Page, selector: string): Promise<Rect> {
+  const box = await panel.locator(selector).first().boundingBox() as Rect
+  const view = await viewAt(app, AGENT_PANEL_URL)
+  if (view === null) throw new Error(`the view of ${AGENT_PANEL_URL} is not attached`)
+  const x = Math.floor(view.x + box.x)
+  const y = Math.floor(view.y + box.y)
+  return { x, y, width: Math.ceil(view.x + box.x + box.width) - x, height: Math.ceil(view.y + box.y + box.height) - y }
+}
 
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
   await prepareWindow(app)
@@ -81,7 +91,7 @@ for (const scheme of SCHEMES) {
         const frame = await framedOverlay(app)
         check(`the browser's frame names the agent and says it is built in (${(await frame.locator('.sp-frame-site').textContent()) ?? ''})`, (await frame.locator('.sp-frame-name').textContent()) === AGENT_NAME && (await frame.locator('.sp-frame-site').textContent()) === 'Built in')
         await state(check, app, `builtin-agent-panel-empty-codes-${scheme}`, {
-          expected: `The side panel is open at the right of the window with "AI agent" in its header. Directly under the header a strip drawn by the browser holds "${AGENT_NAME}" in bold with "Built in" dimmer beside it and, at its right, "Full view" and a red-outlined "Stop". Under the strip the agent's page fills the panel: the heading "Ask the agent" with three buttons, "Files", "Conversations" and "New", under it; a dim line that says to write a message, that the agent asks the AI model you connected and answers here, that it uses only what you allowed it and that it asks you before it writes, spends or acts as you; and at the bottom a text box with the hint "Write a message" above a filled "Send" button. No "Stop" button of the page is shown and no error line. The strip and the page do not overlap and nothing is cut.`,
+          expected: `The side panel is open at the right of the window with "AI agent" in its header. Directly under the header a strip drawn by the browser holds "${AGENT_NAME}" in bold with "Built in" dimmer beside it and, at its right, "Full view" and a red-outlined "Stop". Under the strip the agent's page fills the panel: the heading "Ask the agent" with four buttons, "Record", "Files", "Conversations" and "New", under it; a dim line that says to write a message, that the agent asks the AI model you connected and answers here, that it uses only what you allowed it and that it asks you before it writes, spends or acts as you; and at the bottom a text box with the hint "Write a message" above a filled "Send" button. No "Stop" button of the page is shown and no error line. The strip and the page do not overlap and nothing is cut.`,
           action: 'Answered Allow on the first question; the panel opened with no conversation.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
@@ -101,10 +111,10 @@ for (const scheme of SCHEMES) {
         check('the list names the conversation by its first words', await waitFor(async () => await panel.locator('#conversations li').count() === 1 && ((await panel.locator('#conversations .title').first().textContent()) ?? '') === 'script:plain', 20_000))
         check('and says how much is kept against what may be kept', await waitFor(async () => ((await panel.locator('#usage').textContent()) ?? '').includes('conversations'), 20_000))
         await state(check, app, `builtin-agent-panel-history-${scheme}`, {
-          expected: `The agent's page under the browser's strip shows the list of kept conversations: one outlined row whose title reads "script:plain" and, under it, a dimmer line with when it was last changed and "2 messages", and a "Delete" button at its right; under the list, at the bottom, a dim line that reads "1 of 40 conversations, 208 B of 4 MiB". The chat box is not shown. Beside the heading the buttons are "Back" and "New". Nothing overlaps and nothing is cut.`,
+          expected: `The agent's page under the browser's strip shows the list of kept conversations: one outlined row whose title reads "script:plain" and, under it, a dimmer line with when it was last changed and "2 messages", and a "Delete" button at its right; under the list, at the bottom, a dim line that reads "1 of 40 conversations, 208 B of 4 MiB". The chat box is not shown. Beside the heading the buttons are "Record", "Files", "Back" and "New". Nothing overlaps and nothing is cut.`,
           action: 'Pressed Conversations in the agent\'s page.',
           pointer: 'keep',
-          ignore: [FIXTURE_ADDRESS, WHEN]
+          ignore: [FIXTURE_ADDRESS, await rectOf(app, panel, WHEN)]
         })
 
         const detail = await openIntegrations(app, chrome, entryPath(AGENT_ROW))
