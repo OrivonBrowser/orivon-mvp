@@ -199,3 +199,57 @@ describe('createCodeGrantPrompt: connection levels', () => {
     expect(askQuestion).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('createCodeGrantPrompt: an ordinary website asking for the model', () => {
+  const model = plan([['respond', 5]], 'LLM_0_1')
+  const registered = (...origins: string[]) => (origin: string): boolean => origins.includes(origin)
+
+  it('warns, and asks for a second press on both granting buttons, when the asker is not a registered site', async () => {
+    askQuestion.mockResolvedValueOnce(pressed(0))
+    await createCodeGrantPrompt({ factsOf, isWeb3site: registered() })(ORIGIN, model, caller(), signal())
+    expect(specOf()).toMatchObject({ warning: true, buttons: ['Not now', 'Only this time', 'Allow on this site'], doublePress: [1, 2] })
+    expect(specOf().detail).toContain('ordinary website, not a Web3site')
+    expect(specOf().doublePressNote).toBeDefined()
+  })
+
+  it('asks the question a Web3site always got when the asker is registered', async () => {
+    askQuestion.mockResolvedValueOnce(pressed(0))
+    await createCodeGrantPrompt({ factsOf, isWeb3site: registered(ORIGIN) })(ORIGIN, model, caller(), signal())
+    expect(specOf()).not.toHaveProperty('warning')
+    expect(specOf()).not.toHaveProperty('doublePress')
+    expect(specOf()).not.toHaveProperty('detail')
+  })
+
+  it('treats an asker it cannot classify as a website, so the warning is never missing for want of a wiring', async () => {
+    askQuestion.mockResolvedValueOnce(pressed(0))
+    await createCodeGrantPrompt({ factsOf })(ORIGIN, model, caller(), signal())
+    expect(specOf()).toMatchObject({ warning: true, doublePress: [1, 2] })
+  })
+
+  it('asks the classification of the origin the question names', async () => {
+    askQuestion.mockResolvedValueOnce(pressed(0))
+    const classify = vi.fn((_origin: string) => false)
+    await createCodeGrantPrompt({ factsOf, isWeb3site: classify })(ORIGIN, model, caller(), signal())
+    expect(classify).toHaveBeenCalledWith(ORIGIN)
+  })
+
+  it('leaves the question of any other code alone, for a website too', async () => {
+    askQuestion.mockResolvedValueOnce(pressed(0))
+    await createCodeGrantPrompt({ factsOf, isWeb3site: registered() })(ORIGIN, plan([['read', 2]]), caller(), signal())
+    expect(specOf()).not.toHaveProperty('warning')
+    expect(specOf()).not.toHaveProperty('doublePress')
+  })
+
+  it('answers Only this time and Allow on this site as for any other question', async () => {
+    const prompt = createCodeGrantPrompt({ factsOf, isWeb3site: registered() })
+    askQuestion.mockResolvedValueOnce(pressed(1, ['r0']))
+    expect(await prompt(ORIGIN, model, caller(), signal())).toEqual({ decision: 'this-time', groups: [{ code: 'LLM_0_1', groups: ['respond'] }] })
+    askQuestion.mockResolvedValueOnce(pressed(2, ['r0']))
+    expect(await prompt(ORIGIN, model, caller(), signal())).toEqual({ decision: 'remembered', groups: [{ code: 'LLM_0_1', groups: ['respond'] }] })
+  })
+
+  it('answers not-now for Not now', async () => {
+    askQuestion.mockResolvedValueOnce(pressed(0, ['r0']))
+    expect(await createCodeGrantPrompt({ factsOf, isWeb3site: registered() })(ORIGIN, model, caller(), signal())).toEqual({ decision: 'not-now', groups: [] })
+  })
+})
