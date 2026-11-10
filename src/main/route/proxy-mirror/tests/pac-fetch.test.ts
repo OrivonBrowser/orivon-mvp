@@ -223,6 +223,9 @@ describe('the fetch of the system\'s proxy script', () => {
     })
   })
 
+  /** The stack of `error` without the checkout's own folder, whose name can hold any word, `secret` among them. */
+  const stackOf = (error: unknown): string => ((error as Error).stack ?? '').replaceAll(process.cwd(), '')
+
   it('carries neither the address nor the text in any failure', async () => {
     const address = 'https://secret-host.test/secret-path.pac'
     const cases: Array<() => Fake> = [
@@ -236,7 +239,7 @@ describe('the fetch of the system\'s proxy script', () => {
         await fetcher(make())(address)
         throw new Error('the fetch did not fail')
       } catch (error) {
-        const text = `${String(error)} ${JSON.stringify(error)} ${(error as Error).stack ?? ''}`
+        const text = `${String(error)} ${JSON.stringify(error)} ${stackOf(error)}`
         expect(text).not.toContain('secret')
         expect(text).not.toContain('example')
       }
@@ -246,7 +249,7 @@ describe('the fetch of the system\'s proxy script', () => {
         await fetcher(fake(() => reply(SCRIPT)))(bad)
         throw new Error('the fetch did not fail')
       } catch (error) {
-        expect(`${String(error)} ${(error as Error).stack ?? ''}`).not.toContain('secret')
+        expect(`${String(error)} ${stackOf(error)}`).not.toContain('secret')
       }
     }
   })
