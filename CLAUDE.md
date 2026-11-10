@@ -1,14 +1,11 @@
 # Orivon Browser: agent operating instructions
 
-The human documentation is the map; this file holds only what an agent needs on every turn.
-**Load the `orivon-workflow` skill at the start of a build step and before opening a PR**: it
-holds the tooling table, the review shape, the build-step-end checklist and the `gh` workarounds.
-**Load the `orivon-qa` skill before changing the shell UI, a user flow, or anything at a security
-boundary, and again before calling such a change done**: it says which QA to run, how to read a
-failure and a screenshot, and why a check is never weakened to pass. Compiling is not done.
+The human documentation is the map; this file holds only what an agent needs on every turn.  
+**Load the `orivon-workflow` skill at the start of a build step and before opening a PR**: it holds the tooling table, the review shape, the build-step-end checklist and the `gh` workarounds.
 
-Status: `README.md`. What is next: `docs/roadmap.md`. What ships: `docs/features.md`. What works
-today: `docs/planning/compatibility-matrix.md`.
+**Load the `orivon-qa` skill before changing the shell UI, a user flow, or anything at a security boundary, and again before calling such a change done**: it says which QA to run, how to read a failure and a screenshot, and why a check is never weakened to pass. Compiling is not done.
+
+Status: `README.md`. What is next: `docs/roadmap.md`. What ships: `docs/features.md`. What works today: `docs/planning/compatibility-matrix.md`.
 
 ## Read before
 
@@ -31,9 +28,9 @@ today: `docs/planning/compatibility-matrix.md`.
 
 ## The load-bearing idea
 
-The durable asset is the capability API (`orivon.*`), written as types in `src/contracts/`. A
-shortcut in `src/main/` costs a refactor of code tied to Electron; a shortcut in
-`src/contracts/` costs every app ever written for Orivon.
+The durable asset is the capability API (`orivon.*`), written as types in `src/contracts/`.  
+A shortcut in `src/main/` costs a refactor of code tied to Electron;
+A shortcut in `src/contracts/` costs every app ever written for Orivon.
 
 ## Rules
 
