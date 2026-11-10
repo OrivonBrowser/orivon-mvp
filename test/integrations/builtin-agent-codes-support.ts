@@ -37,7 +37,7 @@ export interface CodesRun {
 }
 
 /** The shell with a fixture node that adds and keeps content, holding a folder with the note, and the scripted models. */
-export async function launchWithNode (options: Pick<LaunchOptions, 'scheme' | 'env'> = {}): Promise<CodesRun> {
+export async function launchWithNode (options: Pick<LaunchOptions, 'scheme' | 'env' | 'args'> = {}): Promise<CodesRun> {
   const tree = await withDeclaredTree(scriptedModelBundle())
   const node = await startFixtureGateway({ docs: { 'index.html': '<!doctype html><title>docs</title>', 'note.txt': NOTE }, v1: tree }, { features: 'add,pin' })
   let run: ModelRun | undefined
@@ -121,6 +121,12 @@ export async function newCard (panel: Page, before: number, state: string, timeo
   await waitFor(async () => { const cards = await cardsOf(panel); return cards.length > before && cards.at(-1)?.state === state }, timeoutMs)
   const cards = await cardsOf(panel)
   return cards.length > before ? cards.at(-1) : undefined
+}
+
+/** Answers the question for a read of an address the person did not write with Allow once, and waits until the card shows the read done, so the next question a spec waits for is not this one closing. */
+export async function allowComposedRead (run: ModelRun, panel: Page, done = 'IPFS_0_2 get: done'): Promise<void> {
+  await answerQuestion(run.app, 'Allow once')
+  if (!(await waitFor(async () => (await cardsOf(panel)).at(-1)?.steps.some((step) => step.calls.includes(done)) === true, 30_000))) throw new Error(`the read did not finish after its question was answered (${done})`)
 }
 
 /** The reason the agent gave, as the confirmation sheet shows it apart from the browser's facts, and the caption over it. */

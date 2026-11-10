@@ -381,7 +381,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       if (!granted.stillGranted()) throw fail('denied', 'this code is not granted to this caller')
       if (!doors.checkResult(message.code, message.fn, value)) throw fail('unavailable', `${message.fn}: the answer did not have the shape the standard defines`)
       if (answerRuleBroken(message.code, message.fn, value)) throw fail('invalid', `${message.fn}: the answer must set exactly one of its fields`)
-      answer(message.id, { ok: true, value })
+      answer(message.id, { ok: true, value: agentSteps.heard(message, value) })
     } catch (error) {
       answer(message.id, { ok: false, code: codeOf(error) })
     } finally {

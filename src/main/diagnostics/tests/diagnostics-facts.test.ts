@@ -109,6 +109,16 @@ describe('buildDiagnostics', () => {
     expect(buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...reading, asks: { plan: none, confirm: none } } } }).browser.aiAgent.asks).toEqual({ plan: none, confirm: none })
   })
 
+  it('states how the questions about an address the agent composed ended as counts by kind of read, and nothing else', () => {
+    const none = { accepted: {}, declined: {}, closed: {} }
+    const read = { accepted: { page: 2, ipfs: 1, 'https://evil.example/?d=secret': 5 }, declined: { swarm: 1, page: 0 }, closed: { page: Number.NaN } }
+    const reading = { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: null, asks: { plan: none, confirm: none, read } }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
+    expect(report.browser.aiAgent.asks).toEqual({ plan: none, confirm: none, read: { accepted: { page: 2, ipfs: 1 }, declined: { swarm: 1 }, closed: {} } })
+    expect(JSON.stringify(report.browser.aiAgent)).not.toContain('evil.example')
+    expect('read' in (buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...reading, asks: { plan: none, confirm: none } } } }).browser.aiAgent.asks ?? {})).toBe(false)
+  })
+
   it('states how the built-in agent\'s tasks ended as counts, field by field, and nothing a reader knows beyond them', () => {
     const counts = { done: 3, stopped: 1, paused: 0, stepLimit: 1, tokenLimit: 0, failed: 1, running: 0, steps: 14, tokens: 5200 }
     const builtIn = { bundle: 'matched' as const, bundleHash: 'sha256:abc', conversations: 2, storageBytes: 900, tasks: { ...counts, lastQuestion: 'what is my balance?' }, workspace: null, builds: null, codes: null, exports: { saved: 0, cancelled: 0, refused: 0, failed: 0 } }
@@ -251,11 +261,11 @@ describe('buildDiagnostics', () => {
   it('states what announcing and naming did as counts and fixed words, and copies only the fields of a reading', () => {
     const keeping = { announcing: 'on' as const, keyStorage: 'kept' as const, nodeKeys: 'sealed' as const, plainLeft: false, held: true, roots: 2, names: 1, republishes: { ok: 4, 'no-peer': 1, failed: 0, skipped: 2 }, record: 'ok' as const }
     const deleted = { unprovided: 2, 'unprovide-failed': 0, dropped: 1, 'kept-by-choice': 1, 'not-reachable': 0, failed: 0, keyed: 3, owed: 0, 'record-blocked': 0 }
-    const reading = { relaySet: true, announces: { ok: 2, unscanned: 1 }, withdrawals: { withdrawn: 1 }, keys: { made: 1 }, names: { ok: 1 }, lists: { listed: 3 }, verdicts: { ok: 3, exclude: 1 }, sheet: { asked: 2, publish: 1, 'not-now': 1 }, keeping, delete: deleted, pinning: { serviceSet: true, keeps: { asked: 1 }, releases: {}, checks: { pinned: 1 }, setups: { kept: 1 } } }
+    const reading = { relaySet: true, reach: { portOpening: true, mapping: 'mapped' as const, reach: 'unreachable' as const, reason: 'blocked' as const }, announces: { ok: 2, unscanned: 1 }, withdrawals: { withdrawn: 1 }, keys: { made: 1 }, names: { ok: 1 }, lists: { listed: 3 }, verdicts: { ok: 3, exclude: 1 }, sheet: { asked: 2, publish: 1, 'not-now': 1 }, keeping, delete: deleted, pinning: { serviceSet: true, keeps: { asked: 1 }, releases: {}, checks: { pinned: 1 }, setups: { kept: 1 } } }
     const wider = { ...reading, lastCid: 'bafy', relayAddress: '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooW', announces: { ...reading.announces, broken: Number.NaN }, keeping: { ...keeping, keyName: 'k51qzi5uqu5dl', republishes: { ...keeping.republishes, cid: 'bafy' } }, delete: { ...deleted, 'my-private-blog': 4 } }
     const stated = buildDiagnostics({ ...FACTS, publishing: wider }).publishing
     expect(stated).toEqual(reading)
-    expect(Object.keys(stated)).toEqual(['relaySet', 'announces', 'withdrawals', 'keys', 'names', 'lists', 'verdicts', 'sheet', 'keeping', 'delete', 'pinning'])
+    expect(Object.keys(stated)).toEqual(['relaySet', 'reach', 'announces', 'withdrawals', 'keys', 'names', 'lists', 'verdicts', 'sheet', 'keeping', 'delete', 'pinning'])
     expect(Object.keys(stated.keeping)).toEqual(['announcing', 'keyStorage', 'nodeKeys', 'plainLeft', 'held', 'roots', 'names', 'republishes', 'record'])
     expect(JSON.stringify(stated)).not.toMatch(/bafy|93\.184|12D3Koo|k51/)
   })

@@ -4,15 +4,23 @@
 // fails with the node's reason and offers a load through gateways, and Settings
 // shows the same reason.
 
-import { DATABASE_FILE, KEY_SECRET, publishRelayOf } from '../../protocols/ipfs-node/config.js'
+import { DATABASE_FILE, KEY_SECRET, publishPlanOf } from '../../protocols/ipfs-node/config.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import { IPFS_NODE_IDENTITY, featureOptions, routingOptions } from '../../protocols/ipfs-node/protocol.js'
 import { keepAnnouncedOptions, relayOptions } from '../../protocols/ipfs-node/relay.js'
 import type { IpfsNodeState } from '../../protocols/ipfs-node/protocol.js'
+import { SETTLE_MS } from '../../protocols/ipfs-node/reach.js'
+import type { MappingState } from '../../protocols/ipfs-node/reach.js'
 import type { NodeSecret } from '../../protocols/local-node/protocol.js'
 import manifest from '../../../resources/ipfs-node/ipfs-node.json'
 import { createLocalNodeSubsystem } from './local-node-subsystem.js'
 import type { LocalNodeManifest } from './local-node-artifact.js'
+import { createPortMapper } from '../network/port-mapper.js'
+import type { PortMapper } from '../network/port-mapper.js'
+import { nodesRunThroughTunnel } from './node-route.js'
+import { createPublishPort } from './publish-port.js'
+import { portStoreIn } from './publish-port-store.js'
+import type { PortStore } from './publish-port.js'
 import { createNodeKeySeal } from './swarm-node-key.js'
 import type { KeyStorage, NodeKeySeal, NodeKeySealDeps } from './swarm-node-key.js'
 import { ethTestSeam } from './test-seam.js'
@@ -28,14 +36,18 @@ let publishRelay: () => string = () => ''
 /** Whether the person keeps published sites announced. Set once the settings are read; until then it is on, the setting's default. */
 let keepAnnounced: () => boolean = () => true
 
+/** Whether the person lets the router be asked to forward a port for a published site. Set once the settings are read; until then it is on, the setting's default. */
+let openPort: () => boolean = () => true
+
 /** Whether the person's IPFS node row is not Off, and whether the gateways row is On. Set once the settings are read; until then they are, the defaults. */
 let readFromNode: () => boolean = () => true
 let gatewaysOn: () => boolean = () => false
 
-export function configureIpfsNode (options: { lookupService: () => boolean, readFromNode: () => boolean, gatewaysOn: () => boolean, publishRelay?: () => string, keepAnnounced?: () => boolean }): void {
+export function configureIpfsNode (options: { lookupService: () => boolean, readFromNode: () => boolean, gatewaysOn: () => boolean, publishRelay?: () => string, keepAnnounced?: () => boolean, openPort?: () => boolean }): void {
   lookupServiceAllowed = options.lookupService
   if (options.publishRelay !== undefined) publishRelay = options.publishRelay
   if (options.keepAnnounced !== undefined) keepAnnounced = options.keepAnnounced
+  if (options.openPort !== undefined) openPort = options.openPort
   readFromNode = options.readFromNode
   gatewaysOn = options.gatewaysOn
 }
@@ -72,16 +84,57 @@ export function ipfsNodeKeyStorage (): KeyStorage {
  * the node's `--publish`, so the two cannot disagree.
  */
 export async function ipfsNodeSecret (options: Readonly<Record<string, string>>): Promise<NodeSecret | undefined> {
-  return publishRelayOf(options) === undefined ? undefined : await keySeal?.secret()
+  return publishPlanOf(options) === undefined ? undefined : await keySeal?.secret()
 }
 
-const startOptions = (): Readonly<Record<string, string>> => ({ ...routingOptions(lookupServiceAllowed()), ...featureOptions(MANIFEST.features), ...relayOptions(publishRelay()), ...keepAnnouncedOptions(keepAnnounced()) })
+const startOptions = (): Readonly<Record<string, string>> => ({ ...routingOptions(lookupServiceAllowed()), ...featureOptions(MANIFEST.features), ...relayOptions(publishRelay()), ...keepAnnouncedOptions(keepAnnounced()), ...publishPort.options() })
 
 /**
  * The cache: SQLite's journal and write-ahead log sit beside the database. The keys file (`keys.db` with its journal and lock) is not here on
  * purpose: a site's lasting address is not cache, and clearing cached data must leave it.
  */
 export const IPFS_NODE_KEPT = [DATABASE_FILE, `${DATABASE_FILE}-journal`, `${DATABASE_FILE}-wal`, `${DATABASE_FILE}-shm`] as const
+
+/** Where the port chosen for this profile is kept; none in a private session. Set once the profile is known. */
+let portStore: PortStore | undefined
+
+/** Takes the profile folder the chosen port is kept in, unless the session is private. */
+export function configureIpfsPublishPort (options: { folder: string | undefined }): void {
+  portStore = options.folder === undefined ? undefined : portStoreIn(options.folder)
+}
+
+/** A test build asks no router: the mapping is what the suite says, and the port it is for is the one asked. */
+function standInMapper (): PortMapper {
+  let current: MappingState = { state: 'off' }
+  return {
+    open: async (port) => {
+      const said = ethTestSeam()?.ipfsNode?.mapping ?? 'none'
+      current = said === 'mapped' ? { state: 'mapped', port } : { state: said }
+      return current
+    },
+    close: async () => { current = { state: 'off' } },
+    state: () => current,
+    onChange: () => () => {}
+  }
+}
+
+let routerMapper: PortMapper | undefined
+const mapper = (): PortMapper => (routerMapper ??= ethTestSeam() !== undefined ? standInMapper() : createPortMapper({ tunnel: nodesRunThroughTunnel }))
+
+/**
+ * Opens the port the node publishes through, once the person has said yes (`publish-port.ts`). The node is assigned below, so this reads it when
+ * asked and not before.
+ */
+export const publishPort = createPublishPort({
+  openPort: () => openPort(),
+  announcing: () => keepAnnounced(),
+  held: () => ipfsNode.held(),
+  mapper: { open: async (port) => await mapper().open(port), close: async () => { await mapper().close() }, state: () => mapper().state(), onChange: (listener) => mapper().onChange(listener) },
+  node: { restart: async () => await ipfsNode.restart(), ensure: async () => await ipfsNode.ensure(), recycle: () => { ipfsNode.recycle() }, state: () => ipfsNode.state() },
+  store: { read: () => portStore?.read(), write: (port) => { portStore?.write(port) } },
+  settleMs: () => ethTestSeam()?.ipfsNode?.settleMs ?? SETTLE_MS,
+  log: (line) => { console.log(line) }
+})
 
 export const ipfsNode = createLocalNodeSubsystem({
   kind: IPFS_NODE_IDENTITY,
@@ -95,6 +148,11 @@ export const ipfsNode = createLocalNodeSubsystem({
 
 export function ipfsNodeState (): IpfsNodeState {
   return ipfsNode.state()
+}
+
+/** Whether the router may be asked for a port, as the person's switch says. */
+export function ipfsOpenPort (): boolean {
+  return openPort()
 }
 
 /** Whether the person has set a relay the node can publish through: what a page that asks to announce a site is told is missing when not. */
