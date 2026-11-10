@@ -89,9 +89,12 @@ stay.
   the browser restarts. An internal principal is never stored: `grant`
   does nothing for one.
 - **A daily budget.** A grant of a metered group (a group whose standard declares a `meter`) carries `dailyBudget`, a whole
-  number of the meter's unit in `1..MAX_DAILY_BUDGET`. `grant` stores the one it is given, else keeps the one the row already holds,
-  else leaves none, and `setDailyBudget` changes it alone. A stored budget that is not such a number is dropped on reading and the
-  row kept, so a grant never turns into a refusal for a malformed file; a row with none is held to `DEFAULT_DAILY_BUDGET`. The
+  number of the meter's unit in `1..MAX_DAILY_BUDGET`, or `NO_DAILY_LIMIT` (the words `no limit`): a value of its own, so a holder with
+  no limit is never a missing budget, zero or a large number, and the code reads it only through `reachedBudget` and `largerBudget`
+  (no limit is never reached and is larger than any number). `grant` stores the one it is given, else keeps the one the row already holds,
+  else leaves none, and `setDailyBudget` changes it alone. A stored budget that is neither such a number nor exactly those words is dropped
+  on reading and the row kept, so a grant never turns into a refusal for a malformed file; a row with none is held to
+  `DEFAULT_DAILY_BUDGET`. A call under no limit is not refused for the day's use or for a site's share of it, and is counted all the same. The
   broker's `use` gives every grant of a metered group a budget, whoever holds it (a site, an installed integration or an
   extension), so the budget is counted against whoever holds the grant; a budget only sites carried would be bypassed through
   the site's own integration. `use.budgets` is the door of the browser's own pages onto it, never of a page's: `holdings` lists the
