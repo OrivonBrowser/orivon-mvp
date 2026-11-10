@@ -115,7 +115,7 @@ describe('nodeArguments', () => {
       expect(publishListenPort({ options: { ...can, ...publishPortOptions(51_234), ...keepAnnouncedOptions(false) } })).toBeUndefined()
     })
 
-    it.each(['', '0', '80', '1023', '65536', '99999', '051234', '5123x', '-51234', '51234.5', ' 51234', '5'.repeat(30)])('refuses a port option that is not a port from 1024 to 65535: %j', (port) => {
+    it.each(['', '0', '80', '1023', '65536', '99999', '051234', '01234', '5123x', '-51234', '51234.5', ' 51234', '5'.repeat(30)])('refuses a port option that is not a port from 1024 to 65535: %j', (port) => {
       const options = { ...can, publishPort: port }
       expect(publishListenPort({ options })).toBeUndefined()
       expect(nodeArguments({ apiPort: 24_242, options })).not.toContain('--p2p-port')

@@ -251,6 +251,10 @@ describe('listen', () => {
       expect(listens.map((entry) => entry.scope)).toEqual(['local', 'local'])
     })
 
+    it('refuses a network listen that names no port, whether or not the start has a port to give', async () => {
+      for (const net of [publishing().net, harness().net]) await expect(net.listen({ scope: 'network' } as never)).rejects.toMatchObject({ code: 'denied' })
+    })
+
     it('listens on no network port at all when the start has no port to give, whichever port is asked', async () => {
       const { net, listens } = harness()
       for (const port of [PEERS, 0, API_PORT]) await expect(net.listen({ port, scope: 'network' })).rejects.toMatchObject({ code: 'denied' })

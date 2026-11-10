@@ -787,6 +787,12 @@ describe('the router\'s port as the way visitors reach this computer', () => {
     expect(events).toEqual([])
   })
 
+  it('counts no port as a way when the browser was given no switch for it', async () => {
+    const made = setup({ relay: false })
+    const bare = createAnnouncer({ verifier: { verifierIpfsPins: async () => { throw new Error('unused') }, verifierIpfsPublish: async () => { throw new Error('unused') } }, check: async () => CLEAN, ask: async () => ({ response: NOT_NOW, checkboxChecked: false }), relaySet: () => false, stats: made.stats })
+    expect(await rejection(bare.provide(callOf(), CID))).toMatchObject({ code: 'unavailable', message: NO_WAY_WORDS })
+  })
+
   it('opens no port for a person who said Not now, for a folder the check holds back, or for one the site does not keep', async () => {
     const declined = setup({ port: true })
     declined.state.answer = { response: NOT_NOW, clicked: true }
