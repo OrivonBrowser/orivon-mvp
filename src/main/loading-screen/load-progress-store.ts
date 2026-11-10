@@ -57,6 +57,8 @@ export class LoadProgressStore {
   private readonly kept = new Map<string, Kept>()
   private readonly listeners = new Map<string, Set<Listener>>()
   private ended: LoadReading[] = []
+  /** The start of the last load seen to end under each key, past the load's own time in `kept`, so a message of it that comes late is not taken for a new load. */
+  private readonly finished = new Map<string, number>()
 
   constructor (private readonly now: () => number = Date.now) {}
 
@@ -65,6 +67,7 @@ export class LoadProgressStore {
     const key = keyOf(host, partition, route)
     this.forgetExpired()
     const before = this.kept.get(key)
+    if (before === undefined && steps.ended !== undefined && this.finished.get(key) === steps.startedAt) return
     // A message of an earlier load, or one that follows the end of this one, is late: the screen never goes back. What the page asked for after the end is the one thing it may add.
     if (before !== undefined && steps.startedAt === before.steps.startedAt && before.endedAt !== undefined) {
       this.recordFiles(key, before, steps)
@@ -79,7 +82,17 @@ export class LoadProgressStore {
       this.kept.delete(oldest)
     }
     if (reading !== undefined) this.ended = [reading, ...this.ended].slice(0, REPORTED_LOADS)
+    if (steps.ended !== undefined) this.finish(key, steps.startedAt)
     for (const listener of [...this.listeners.get(key) ?? []]) tell(listener, steps)
+  }
+
+  private finish (key: string, startedAt: number): void {
+    this.finished.delete(key)
+    this.finished.set(key, startedAt)
+    for (const oldest of this.finished.keys()) {
+      if (this.finished.size <= MAX_KEPT_LOADS) break
+      this.finished.delete(oldest)
+    }
   }
 
   /** A message of a load that ended well, told again with the files its page has asked for since: the kept steps and end stay, the files and the report's reading are the new ones. Counts that went down, and a message without any, are dropped. */

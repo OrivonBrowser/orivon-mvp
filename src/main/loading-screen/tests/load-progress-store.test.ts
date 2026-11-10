@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { KEPT_AFTER_END_MS, LoadProgressStore, MAX_KEPT_LOADS, REPORTED_LOADS } from '../load-progress-store.js'
 import { FILES_COUNTED_FOR_MS } from '../../../protocols/resolution/progress.js'
+import { LOAD_PROGRESS_INTERVAL_MS } from '../../../protocols/verifier-host/load-notices-protocol.js'
 import type { LoadStep, LoadSteps, PageFiles } from '../../../protocols/resolution/progress.js'
 
 const NAME: LoadStep = { stage: 'name', by: 'ENS', label: 'Finding where vitalik.eth points', state: 'done', detail: 'Found 2 records: IPFS, Swarm', startedMs: 0, endedMs: 800 }
@@ -305,8 +306,44 @@ describe('LoadProgressStore: the files a page asks for after its load ended', ()
   const files = (over: Partial<PageFiles> = {}): PageFiles => ({ asked: 4, served: 1, failed: 0, bytes: 2048, waiting: '/assets/index.js', lastEndedMs: 2600, ...over })
   const withFiles = (startedAt: number, counted: PageFiles | undefined, how: 'loaded' | 'failed' = 'loaded'): LoadSteps => ({ ...ended(startedAt, how), ...(counted !== undefined && { files: counted }) })
 
-  it('is held for as long as the host counts files', () => {
-    expect(KEPT_AFTER_END_MS).toBeGreaterThanOrEqual(FILES_COUNTED_FOR_MS)
+  it('is held longer than the host counts files, by more than the interval its last message can wait', () => {
+    expect(FILES_COUNTED_FOR_MS + LOAD_PROGRESS_INTERVAL_MS).toBeLessThan(KEPT_AFTER_END_MS)
+  })
+
+  it('does not record a load again when a late message of it arrives after it was forgotten', () => {
+    const clock = clockOf()
+    const store = new LoadProgressStore(clock.read)
+    store.record('a.eth', 'https://a.eth', 'direct', ended(10))
+    clock.now += KEPT_AFTER_END_MS
+    expect(store.latest('a.eth', 'https://a.eth', 'direct')).toBeUndefined()
+    store.record('a.eth', 'https://a.eth', 'direct', withFiles(10, files()))
+    expect(store.latest('a.eth', 'https://a.eth', 'direct')).toBeUndefined()
+    expect(store.readings()).toHaveLength(1)
+    expect(store.readings()[0]).not.toHaveProperty('files')
+  })
+
+  it('records the next load of a name that was forgotten, and a load of another name or route that began at the same time', () => {
+    const clock = clockOf()
+    const store = new LoadProgressStore(clock.read)
+    store.record('a.eth', 'https://a.eth', 'direct', ended(10))
+    clock.now += KEPT_AFTER_END_MS
+    store.record('a.eth', 'https://a.eth', 'direct', ended(11))
+    store.record('b.eth', 'https://b.eth', 'direct', ended(10))
+    store.record('a.eth', 'https://a.eth', 'nym', ended(10))
+    expect(store.readings()).toHaveLength(4)
+  })
+
+  it('remembers the loads it saw end for no more than it keeps loads', () => {
+    const clock = clockOf()
+    const store = new LoadProgressStore(clock.read)
+    for (let index = 0; index < MAX_KEPT_LOADS + 5; index++) store.record(`n${String(index)}.eth`, 'https://p.example', 'direct', ended(index))
+    clock.now += KEPT_AFTER_END_MS
+    store.record('n0.eth', 'https://p.example', 'direct', ended(0))
+    store.record(`n${String(MAX_KEPT_LOADS + 4)}.eth`, 'https://p.example', 'direct', ended(MAX_KEPT_LOADS + 4))
+    expect(store.readings()[0]?.outcome).toBe('loaded')
+    expect(store.readings()).toHaveLength(REPORTED_LOADS)
+    expect(store.latest('n0.eth', 'https://p.example', 'direct')).toBeDefined()
+    expect(store.latest(`n${String(MAX_KEPT_LOADS + 4)}.eth`, 'https://p.example', 'direct')).toBeUndefined()
   })
 
   it('takes only the files of a message that follows the end of the same load: the steps and the end stay, and the watchers are told', () => {
