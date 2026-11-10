@@ -422,3 +422,94 @@ describe('LoadProgressStore: the files a page asks for after its load ended', ()
     expect(store.readings()[0]?.files).toEqual({ asked: 2, served: 2, failed: 0, bytes: 50, lastMs: 12 })
   })
 })
+
+describe('LoadProgressStore: when the page of a load was shown', () => {
+  const loaded = (startedAt: number): LoadSteps => ended(startedAt)
+
+  it('adds the time from the load\'s start to the reading of the load that ended well, once', () => {
+    const clock = clockOf()
+    const store = new LoadProgressStore(clock.read)
+    store.record('a.eth', 'https://a.eth', 'direct', loaded(400))
+    clock.now = 3_400
+    store.pageShown('a.eth', 'https://a.eth', 'direct', 400)
+    expect(store.readings()[0]).toMatchObject({ outcome: 'loaded', ms: 2500, shownMs: 3000 })
+    clock.now = 9_000
+    store.pageShown('a.eth', 'https://a.eth', 'direct', 400)
+    expect(store.readings()[0]?.shownMs).toBe(3000)
+    expect(store.readings()).toHaveLength(1)
+  })
+
+  it('leaves a reading with no time as it was, and every other reading alone', () => {
+    const clock = clockOf()
+    const store = new LoadProgressStore(clock.read)
+    store.record('a.eth', 'https://a.eth', 'direct', loaded(10))
+    store.record('b.eth', 'https://b.eth', 'direct', loaded(20))
+    expect(store.readings()[0]).not.toHaveProperty('shownMs')
+    clock.now = 2_000
+    store.pageShown('a.eth', 'https://a.eth', 'direct', 10)
+    expect(store.readings().map((reading) => reading.shownMs)).toEqual([undefined, 1990])
+  })
+
+  it('takes it only for the load that began at that time, over that route and in that partition', () => {
+    const store = new LoadProgressStore(clockOf().read)
+    store.record('a.eth', 'https://a.eth', 'direct', loaded(10))
+    store.pageShown('a.eth', 'https://a.eth', 'direct', 9)
+    store.pageShown('a.eth', 'https://a.eth', 'direct', 11)
+    store.pageShown('a.eth', 'https://a.eth', 'nym', 10)
+    store.pageShown('a.eth', 'https://b.example', 'direct', 10)
+    store.pageShown('b.eth', 'https://a.eth', 'direct', 10)
+    expect(store.readings()[0]).not.toHaveProperty('shownMs')
+  })
+
+  it('takes it for no load that failed or is still going', () => {
+    const store = new LoadProgressStore(clockOf().read)
+    store.record('failed.eth', 'https://failed.eth', 'direct', ended(10, 'failed'))
+    store.record('going.eth', 'https://going.eth', 'direct', loadAt(10))
+    store.pageShown('failed.eth', 'https://failed.eth', 'direct', 10)
+    store.pageShown('going.eth', 'https://going.eth', 'direct', 10)
+    store.record('going.eth', 'https://going.eth', 'direct', ended(10))
+    expect(store.readings().map((reading) => reading.shownMs)).toEqual([undefined, undefined])
+  })
+
+  it('takes it for no load it has forgotten, and for none it never heard of', () => {
+    const clock = clockOf()
+    const store = new LoadProgressStore(clock.read)
+    store.record('a.eth', 'https://a.eth', 'direct', loaded(10))
+    clock.now += KEPT_AFTER_END_MS
+    store.pageShown('a.eth', 'https://a.eth', 'direct', 10)
+    store.pageShown('never.eth', 'https://never.eth', 'direct', 10)
+    expect(store.readings()[0]).not.toHaveProperty('shownMs')
+  })
+
+  it('keeps it when the page asks for more files afterwards', () => {
+    const clock = clockOf()
+    const store = new LoadProgressStore(clock.read)
+    store.record('a.eth', 'https://a.eth', 'direct', loaded(10))
+    store.record('b.eth', 'https://b.eth', 'direct', loaded(20))
+    clock.now = 1_500
+    store.pageShown('a.eth', 'https://a.eth', 'direct', 10)
+    store.record('a.eth', 'https://a.eth', 'direct', { ...loaded(10), files: { asked: 2, served: 2, failed: 0, bytes: 9, lastEndedMs: 40 } })
+    expect(store.readings()).toHaveLength(2)
+    expect(store.readings().find((reading) => reading.files !== undefined)).toMatchObject({ shownMs: 1490, files: { asked: 2 } })
+  })
+
+  it('never takes a negative time, and rounds to a whole millisecond', () => {
+    const clock = clockOf()
+    const store = new LoadProgressStore(clock.read)
+    store.record('a.eth', 'https://a.eth', 'direct', loaded(5_000))
+    store.pageShown('a.eth', 'https://a.eth', 'direct', 5_000)
+    expect(store.readings()[0]?.shownMs).toBe(0)
+    store.record('b.eth', 'https://b.eth', 'direct', loaded(100.4))
+    clock.now = 1_000.2
+    store.pageShown('b.eth', 'https://b.eth', 'direct', 100.4)
+    expect(store.readings()[0]?.shownMs).toBe(900)
+  })
+
+  it('tells a report nothing that names the load', () => {
+    const store = new LoadProgressStore(clockOf().read)
+    store.record('vitalik.eth', 'https://vitalik.eth', 'direct', loaded(10))
+    store.pageShown('vitalik.eth', 'https://vitalik.eth', 'direct', 10)
+    expect(Object.keys(store.readings()[0] ?? {})).toEqual(['namespace', 'outcome', 'ms', 'steps', 'shownMs'])
+    expect(JSON.stringify(store.readings())).not.toMatch(/vitalik|https:/)
+  })
+})
