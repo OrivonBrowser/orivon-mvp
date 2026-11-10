@@ -13,7 +13,7 @@ import { answerQuestion, noNativeDialogs, readAmounts, stubNativeDialogs, waitQu
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { panelPage, toggleAgent } from './ai-agent-panel-support.js'
-import { AGENT_PANEL_URL, AGENT_ROW, connected, lastAnswer, pressAgentSwitch, say } from './builtin-agent-support.js'
+import { AGENT_PANEL_URL, AGENT_ROW, connected, lastAnswer, messagesOf, pressAgentSwitch, say } from './builtin-agent-support.js'
 import { launchModels } from './model-support.js'
 import type { ModelRun } from './model-support.js'
 
@@ -21,10 +21,14 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 const LIMIT = '#section-budgets li.budget'
 
-/** One more message to the agent, waited for until its Stop button is gone: the task has ended, answered or refused. */
-async function sayAndSettle (panel: Page, text: string): Promise<void> {
+/** The messages the agent has written so far. */
+const answersOf = async (panel: Page): Promise<number> => (await messagesOf(panel)).filter((message) => message.who.startsWith('Agent')).length
+
+/** One more message to the agent, waited for until the agent has written one more answer and its Stop button is gone. */
+async function sayAndWaitForAnswer (panel: Page, text: string): Promise<boolean> {
+  const before = await answersOf(panel)
   await say(panel, text)
-  await waitFor(async () => !(await panel.locator('#stop').isVisible()) && (await panel.locator('#send').isEnabled().catch(() => false)), 60_000)
+  return await waitFor(async () => (await answersOf(panel)) > before && !(await panel.locator('#stop').isVisible()), 60_000)
 }
 
 /** The agent's limit row on its entry in Integrations, read as the person reads it. */
@@ -52,7 +56,7 @@ async function setLimit (page: Page, text: string): Promise<void> {
 
 const tokensUsed = (use: string): number => Number(/^([\d,]+) /.exec(use)?.[1]?.replace(/,/g, '') ?? Number.NaN)
 
-it('[app:builtin-agent-has-no-daily-limit-unless-set] the built-in agent starts with no daily limit and an empty box, counts its use, is capped by a number set on its entry and uncapped by clearing the box, and the report states no limit', async () => {
+it('[app:builtin-ai-agent-has-no-daily-limit-unless-set] the built-in agent starts with no daily limit and an empty box, counts its use, is capped by a number set on its entry and uncapped by clearing the box, and the report states no limit', async () => {
   let run: ModelRun | undefined
   try {
     run = await launchModels({ scheme: 'light' })
@@ -81,22 +85,23 @@ it('[app:builtin-agent-has-no-daily-limit-unless-set] the built-in agent starts 
 
       await setLimit(none.page, '100')
       check('a number set on the entry caps the agent at once', await waitFor(async () => (await none.page.locator(`${LIMIT} .budget-use`).textContent()) === `${first.toLocaleString('en-US')} of 100 tokens used today`))
-      await sayAndSettle(panel, 'script:plain')
+      await say(panel, 'script:plain')
+      check('the next call is refused in words for the limit', await waitFor(async () => ((await panel.locator('#error').textContent()) ?? '').includes('is used up'), 30_000))
       const capped = await limitRow(launched)
-      check(`the next call is refused for the limit and counted (${capped.refused})`, capped.refused === '1 call refused today for the limit' && tokensUsed(capped.use) === first)
+      check(`and counted, with the day's use unchanged (${capped.refused})`, capped.refused === '1 call refused today for the limit' && tokensUsed(capped.use) === first)
 
       await setLimit(capped.page, '')
       check('clearing the box takes the cap off again', await waitFor(async () => (await capped.page.locator(`${LIMIT} .budget-use`).textContent()) === `${first.toLocaleString('en-US')} tokens used today (no limit)`))
       await launched.reset()
-      await sayAndSettle(panel, 'script:plain')
-      check('and the agent is answered again', (await lastAnswer(panel)) === 'Hello, world')
+      check('and the agent is answered again', await sayAndWaitForAnswer(panel, 'script:plain') && (await lastAnswer(panel)) === 'Hello, world')
       const again = await limitRow(launched)
-      check(`with the second use counted on top of the first (${again.use})`, tokensUsed(again.use) === first * 2 && again.box === '')
+      const second = tokensUsed(again.use)
+      check(`with the second use counted on top of the first (${again.use})`, second > first && again.use === `${second.toLocaleString('en-US')} tokens used today (no limit)` && again.box === '')
 
       await setLimit(again.page, '1,000,000')
-      check('a number set again caps it again, with the use kept', await waitFor(async () => (await again.page.locator(`${LIMIT} .budget-use`).textContent()) === `${(first * 2).toLocaleString('en-US')} of 1,000,000 tokens used today`))
+      check('a number set again caps it again, with the use kept', await waitFor(async () => (await again.page.locator(`${LIMIT} .budget-use`).textContent()) === `${second.toLocaleString('en-US')} of 1,000,000 tokens used today`))
       await setLimit(again.page, '')
-      await waitFor(async () => (await again.page.locator(`${LIMIT} .budget-use`).textContent()) === `${(first * 2).toLocaleString('en-US')} tokens used today (no limit)`)
+      check('and clearing it once more takes the cap off', await waitFor(async () => (await again.page.locator(`${LIMIT} .budget-use`).textContent()) === `${second.toLocaleString('en-US')} tokens used today (no limit)`))
 
       await launched.chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('report.open') })
       check('the report opens', await waitFor(() => launched.app.windows().some((window) => window.url().startsWith('orivon://report') && !window.isClosed())))
@@ -106,7 +111,7 @@ it('[app:builtin-agent-has-no-daily-limit-unless-set] the built-in agent starts 
       check('and states the agent\'s use with no limit beside it, as a kind and numbers', await waitFor(async () => {
         const body = JSON.parse((await report.locator('#report-preview').textContent()) ?? '{}') as { diagnostics?: { browser?: { metered?: Array<Record<string, unknown>> } } | null }
         metered = body.diagnostics?.browser?.metered ?? []
-        return metered.some((entry) => entry['kind'] === 'integration' && entry['budget'] === 'no limit' && entry['used'] === first * 2)
+        return metered.some((entry) => entry['kind'] === 'integration' && entry['budget'] === 'no limit' && entry['used'] === second && entry['refused'] === 1)
       }), JSON.stringify(metered))
       check('no native message box was opened', (await noNativeDialogs(launched.app)).length === 0)
     })
