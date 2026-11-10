@@ -13,8 +13,8 @@ import type { LightClientNetwork } from './chain-params.js'
 import type { GnosisHostConfig, LightClientConfig, LightClientState } from './light-client-protocol.js'
 import type { CheckpointFound, CheckpointGiven, CheckpointWanted } from './checkpoint-protocol.js'
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
-import type { DnslinkValuesAnswer, NameOwnerAnswer, PublisherRequest } from './name-owner-protocol.js'
-import type { CodeCallMessage, CodeCancelMessage, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage } from './eth-node-protocol.js'
+import type { DnslinkValuesAnswer, NameOwnerAnswer, NameRecordsAnswer, PublisherRequest } from './name-owner-protocol.js'
+import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage, EthRpcReply, EthTestNetwork } from './eth-node-protocol.js'
 import type { NameResolverConfig, NameResolversMessage } from './name-resolver-protocol.js'
 import type { IpfsImport, IpfsPin, IpfsPublishOp, IpfsPublished } from './keep-protocol.js'
 import type { ServedFile } from './served-file.js'
@@ -65,18 +65,6 @@ export const MAX_NAME_RECORDS = 16
 export const MAX_NAME_RECORD_VALUE = 2048
 export const MAX_NAME_PROTOCOL = 32
 export const MAX_ANSWERED_BY = 80
-
-/**
- * The Ethereum networks a page's read may name. Mainnet is the default; a test network answers only while the person has them on
- * (`HostConfig.ethTestnets`), and each has a light client of its own that starts at the first read of that network.
- */
-export const ETH_NETWORKS = ['mainnet', 'sepolia', 'hoodi'] as const
-export type EthNetwork = typeof ETH_NETWORKS[number]
-export type EthTestNetwork = Exclude<EthNetwork, 'mainnet'>
-export const ETH_TEST_NETWORKS: readonly EthTestNetwork[] = ['sepolia', 'hoodi']
-
-/** What a read of a test network is answered while the person has them off. */
-export const TESTNETS_OFF_REASON = 'test networks are off'
 
 /** The tunnels a website can have: Nym, the person's own SOCKS5 proxy, or the active third-party tunnel integration. */
 export type TunnelRoute = 'nym' | 'socks5' | 'integration'
@@ -341,48 +329,6 @@ export interface SiteProvenance {
   readonly servedFrom?: ServedFrom
   /** Present while the person has the cross-check on for the site. */
   readonly crossCheck?: CrossCheckReport
-}
-
-/**
- * Why an Ethereum request got no answer: `refused` for a method or parameters the host never serves, `unavailable` for a client that is off, unsynced or unreachable (a send has then reached no server),
- * `unverifiable` for an answer that failed its proof, `reverted` for a call the chain refused, `failed` for the rest. Of a send alone: `rejected` for a server that answered it will not take the transaction,
- * and `undetermined` for one that was sent and gave no usable answer, so the network may hold it.
- */
-export type EthRpcFailure = 'refused' | 'unavailable' | 'unverifiable' | 'reverted' | 'failed' | 'rejected' | 'undetermined'
-
-/** Who answered an Ethereum read. `proven`: the answer was checked against the consensus the light client follows, which not every method can be; `block` is the block it was read at, when that is known. */
-export interface EthAnsweredBy {
-  readonly provider: 'helios' | 'fixture'
-  readonly proven: boolean
-  readonly block?: number
-  /** The network the answer is of (a test network, or Gnosis Chain); left out for mainnet. */
-  readonly network?: EthTestNetwork | 'gnosis'
-  /** How many pieces a log query was checked in, when it was more than one (`log-reads.ts`). */
-  readonly pieces?: number
-}
-
-export type EthRpcReply =
-  /** `offchainLookup`: the revert data of an EIP-3668 lookup that a call was told not to follow (`ccipRead` false); `result` is then null. */
-  | { readonly ok: true, readonly result: unknown, readonly answeredBy: EthAnsweredBy, readonly offchainLookup?: string }
-  /** `data`: the revert data of a `reverted` call. */
-  | { readonly ok: false, readonly failure: EthRpcFailure, readonly reason: string, readonly data?: string }
-
-/** Why a read or a keep for a principal's code got no answer: `refused` for what the host never does, `unavailable` for no source that could serve, `unverifiable` for a source that lied, `not-found` for a path or content that is not there, `limit` for past a size. */
-export type CodeFailure = 'refused' | 'unavailable' | 'unverifiable' | 'not-found' | 'limit'
-
-export type CodeReply<T extends object = Record<never, never>> = (T & { readonly ok: true }) | { readonly ok: false, readonly failure: CodeFailure, readonly reason: string }
-
-/** The record types a name lists beside its owner's default: the text records that name content. `link` is only shown, and the contenthash is the default. */
-export const LISTED_RECORD_TYPES = ['ipfs', 'bzz', 'arw', 'magnet', 'ethfs', 'https', 'http', 'ddoc'] as const
-export type ListedRecordType = typeof LISTED_RECORD_TYPES[number]
-
-/** A name's records as `NAMES_0_1` answers them: values are written as an address is (`ipfs://<cid>`), and a record this build cannot read is left out. */
-export interface NameRecordsAnswer {
-  /** The contenthash, with the protocol it names (`ipfs`, `ipns`, `bzz`, `arw`); null when the name has none this build can read. */
-  readonly ownerDefault: { readonly type: string, readonly value: string } | null
-  readonly records: readonly { readonly type: ListedRecordType, readonly value: string }[]
-  /** Who answered and whether it checked its answer; the weakest of the records', and unproven for a name with none. */
-  readonly provenance: { readonly by: string, readonly proven: boolean, readonly block?: number }
 }
 
 /**
