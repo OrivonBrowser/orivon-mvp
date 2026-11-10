@@ -1,7 +1,8 @@
 // `setRecord` of NAMES_0_2 for a `.eth` name: the browser reads the name's resolver and whether the person's account may change it, builds the
-// resolver's setContenthash (the shape that resolver takes, tried as the account), has the wallet sign it for the person to confirm, broadcasts what was signed, and reads the name again once a
-// verified block holds the transaction. It reaches the chain through the proven read of the light client for what it needs to judge, and the
-// person's Ethereum codes for the signature and the broadcast: it holds no key and asks no server of its own.
+// resolver's setContenthash in the form that resolver takes (the very call it tried as the account), has the wallet sign it for the person to
+// confirm, broadcasts what was signed, and reads the name again once a verified block holds the transaction. It reaches the chain through the
+// proven read of the light client for what it needs to judge, and the person's Ethereum codes for the signature and the broadcast: it holds no
+// key and asks no server of its own.
 import { fail } from '../../broker/errors.js'
 import { NAMES_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { CallContext } from '../../standards/call-context.js'
