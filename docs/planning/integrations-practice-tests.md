@@ -10658,3 +10658,42 @@ PT-S11-49-2  An update that adds a use to an AI agent asks about the new rows on
   Evidence:  The update question and the entry's groups before and after, on one system
   Status:    open
 ````
+### LP-14 A report tells when the page of a load was shown
+
+````
+PT-LP-14-1  A report tells how long after a slow load began its page was shown, and tells none for a load that failed or that the person left, on Windows and macOS
+  Added:     2026-11-10, LP-14, branch wip/int-LP-14
+  Check:     That orivon://report lists, for a slow load of a Web3site that the loading screen covered until the page showed, the time from the load's start to the page being shown, and that this time is at least the time of the load's own steps; and that a load that failed, one the person left by switching tabs while it was covered, and one that took less than the screen's delay list no such time
+  Why here:  The end-to-end spec runs one fixture page on one machine. Only a real slow site on each system shows whether the time agrees with what the person saw (the screen going away) and whether leaving the tab, which hides the screen and brings it back, leaves a wrong time behind
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable. A Web3site on IPFS or Swarm with a page of at least thirty files, not kept on the computer before, and a connection slow enough that the load takes twenty seconds or more. A second, unreachable name for the failed load
+  Steps:     1. Open the site and time, by a clock, how long passes from pressing Enter until the loading screen goes away and the page shows. 2. Open orivon://report and read the last load in the technical details. 3. Open the site again in a new tab, switch to another tab while the loading screen is up, wait until the page has loaded in the background, switch back, and read the report again. 4. Open the unreachable name and read the report again. 5. Open a site already kept on the computer so that it shows at once and read the report again
+  Expected:  Step 2: the load lists a time about equal to the time read from the clock, and not less than the total time of its steps. Step 3: the load lists no such time. Step 4: the failed load lists none. Step 5: the load lists none. No step lists an address or a path
+  Failure:   A time that is much larger or smaller than the clock, a time on a failed load or on one that was left, a time for a load that never showed the screen, an address or a path in the report
+  Evidence:  The clock reading of step 1 and the text of the last load in the report after each step
+  Status:    open
+````
+### FX-123 A name on ENSv2 has a publisher: the owner lookup follows the ENSv2 registries when ENSv1 has no entry
+
+````
+PT-FX-123-1  An integration added from a site served at a .eth subname that exists only in ENSv2 has its publisher recorded and is not stopped as "publisher not recorded", on Windows and macOS
+  Added:     2026-11-10, FX-123, branch wip/int-FX-123
+  Check:     That an integration added from a site at a subname with no entry of its own (its parent is registered in ENSv2, and ENSv1 holds nothing for the subname) is not stopped as "publisher not recorded" at its first check, and that the check a later release of the site draws reads the same publisher again
+  Why here:  The unit tests give the owner read a hand-made chain; only the light client on a real system, reading mainnet's ENSv2 registries through proofs, shows that the walk from the root answers at a verified block within the time a read is given
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the light client on. A name the tester controls that is registered in ENSv2 (migrated or new), and a subname of it with no entry of its own in the registry of the name, whose resolver gives the address of a site that offers an integration
+  Steps:     1. Open the subname, accept the question and add the integration the site offers. 2. Open Settings, Web3sites, the site's row, read the health card of the integration and ask for a check. 3. Publish a new release of the site that asks for nothing more, and ask for a check again
+  Expected:  Steps 2 and 3: the card does not read "Needs your OK: publisher not recorded", and the second check finds the new release without a "new publisher" stop
+  Failure:   "Needs your OK: publisher not recorded" at step 2: the walk gave no owner for a name with no entry of its own, or the answer was not proven. "Needs your OK: new publisher" at step 3, with "Now" naming another account than "Was": the two reads found different owners for the same name, or the owner of the parent changed hands. A check that ends unavailable on one system only: the walk makes more calls there than the light client answers in the time a read is given
+  Evidence:  A screenshot of the health card at each step, and the account the tester reads as the owner of the parent in the ENS app
+  Status:    open
+
+PT-FX-123-2  The report says which registry and which entry named a site's publisher, without naming the site or the account, on Windows and macOS
+  Added:     2026-11-10, FX-123, branch wip/int-FX-123
+  Check:     That after an integration is added from a site at a .eth subname, orivon://report carries one line saying the publisher was read from ENSv2 and from an entry of an ancestor of the name, and that the line holds no name, no account and no key
+  Why here:  The unit tests give the line to a hand-made log; only a real session shows that it reaches the report from the shell's console log and that nothing identifying is in it
+  Setup:     The setup of PT-FX-123-1
+  Steps:     1. Do the steps of PT-FX-123-1 up to the first check. 2. Open orivon://report and read the log lines that start "[integrations]"
+  Expected:  A line "[integrations] publisher of a .eth name: read from ENSv2, the entry of an ancestor 1 label up" (for a subname one label below the name registered in ENSv2); nothing in it that names the site, the account of the publisher or an IPNS key
+  Failure:   No such line: the read of the publisher did not run or its log did not reach the report. "read from ENSv1" for a name registered in ENSv2: the owner lookup consulted ENSv1 where ENSv2 governs. A name, an account or a key in the line
+  Evidence:  A screenshot of the report's log section
+  Status:    open
+````

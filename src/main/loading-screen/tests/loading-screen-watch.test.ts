@@ -5,23 +5,29 @@ import type { SlotAsk } from '../../overlays/tab-slots.js'
 import type { ShellWindow } from '../../shell/window-registry.js'
 import { SHOW_AFTER_MS, watchLoadingScreen } from '../loading-screen-watch.js'
 import type { LoadingScreenDeps } from '../loading-screen-watch.js'
+import { closingForReadyPage } from '../page-ready.js'
 
 const WINDOW = {} as unknown as ShellWindow
 const IPFS = 'https://bafy.ipfs.orivon/'
 const OTHER = 'https://example.com/'
 
-function setup (): { contents: EventEmitter, asks: SlotAsk[], cancels: Array<ReturnType<typeof vi.fn>>, prewarmed: ShellWindow[], deps: LoadingScreenDeps } {
+/** `readiness`: for each cancel, whether the close it ran was told the page's document was ready, to the cover's tab, to another tab and to another window. */
+function setup (): { contents: EventEmitter, asks: SlotAsk[], cancels: Array<ReturnType<typeof vi.fn>>, readiness: boolean[][], prewarmed: ShellWindow[], deps: LoadingScreenDeps } {
   const contents = new EventEmitter()
   const asks: SlotAsk[] = []
   const cancels: Array<ReturnType<typeof vi.fn>> = []
+  const readiness: boolean[][] = []
   const prewarmed: ShellWindow[] = []
   return {
-    contents, asks, cancels, prewarmed,
+    contents, asks, cancels, readiness, prewarmed,
     deps: {
       findTab: (candidate) => candidate === (contents as unknown as WebContents) ? { window: WINDOW, tabId: 't1' } : null,
       ask: (ask) => {
         asks.push(ask)
-        const cancel = vi.fn(() => { ask.closed('request') })
+        const cancel = vi.fn(() => {
+          readiness.push([closingForReadyPage(WINDOW, 't1'), closingForReadyPage(WINDOW, 't2'), closingForReadyPage({} as unknown as ShellWindow, 't1')])
+          ask.closed('request')
+        })
         cancels.push(cancel)
         return { cancel }
       },
@@ -309,5 +315,65 @@ describe('the loading-screen watcher: a first visit owns the cover', () => {
     claimed = true
     start(s, IPFS)
     expect(s.asks).toHaveLength(1)
+  })
+})
+
+describe('the loading-screen watcher: why the cover went away', () => {
+  function shown (): ReturnType<typeof setup> {
+    const s = watched()
+    start(s, IPFS)
+    vi.advanceTimersByTime(SHOW_AFTER_MS)
+    return s
+  }
+
+  it('tells the close of the cover, and only the close of its own tab, that the page\'s document was ready at the dom-ready of the committed page', () => {
+    const s = shown()
+    s.contents.emit('did-navigate', {}, IPFS)
+    s.contents.emit('dom-ready')
+    expect(s.readiness).toEqual([[true, false, false]])
+  })
+
+  it('tells it nothing of the kind for a dom-ready that comes before the commit: that one takes nothing away', () => {
+    const s = shown()
+    s.contents.emit('dom-ready')
+    expect(s.readiness).toEqual([])
+    s.contents.emit('did-navigate', {}, IPFS)
+    s.contents.emit('dom-ready')
+    expect(s.readiness).toEqual([[true, false, false]])
+  })
+
+  it.each([
+    ['a failure of the main frame', (s: ReturnType<typeof setup>) => s.contents.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', IPFS, true)],
+    ['loading stopping', (s: ReturnType<typeof setup>) => s.contents.emit('did-stop-loading', {})],
+    ['loading stopping after a commit', (s: ReturnType<typeof setup>) => { s.contents.emit('did-navigate', {}, IPFS); s.contents.emit('did-stop-loading', {}) }],
+    ['a redirect to an address with no screen', (s: ReturnType<typeof setup>) => s.contents.emit('did-redirect-navigation', { url: OTHER, isMainFrame: true })],
+    ['the next navigation having no screen', (s: ReturnType<typeof setup>) => start(s, OTHER)],
+    ['the renderer dying', (s: ReturnType<typeof setup>) => s.contents.emit('render-process-gone')],
+    ['the contents being destroyed', (s: ReturnType<typeof setup>) => s.contents.emit('destroyed')]
+  ])('tells the close of the cover it was not ready for %s', (_name, happen) => {
+    const s = shown()
+    happen(s)
+    expect(s.readiness).toEqual([[false, false, false]])
+  })
+
+  it('does not carry what it told one close to the next, nor past a cancel that throws', () => {
+    const s = setup()
+    watchLoadingScreen(s.contents as unknown as WebContents, { ...s.deps, ask: () => ({ cancel: () => { throw new Error('the slot broke') } }) })
+    start(s, IPFS)
+    vi.advanceTimersByTime(SHOW_AFTER_MS)
+    s.contents.emit('did-navigate', {}, IPFS)
+    expect(() => s.contents.emit('dom-ready')).toThrow('the slot broke')
+    expect(closingForReadyPage(WINDOW, 't1')).toBe(false)
+  })
+
+  it('tells nothing for a dom-ready when no cover is up: the delay was not over', () => {
+    const s = watched()
+    start(s, IPFS)
+    s.contents.emit('did-navigate', {}, IPFS)
+    s.contents.emit('dom-ready')
+    vi.advanceTimersByTime(1000)
+    expect(s.asks).toHaveLength(0)
+    expect(s.readiness).toEqual([])
+    expect(closingForReadyPage(WINDOW, 't1')).toBe(false)
   })
 })

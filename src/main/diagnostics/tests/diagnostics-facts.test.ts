@@ -47,6 +47,15 @@ describe('buildDiagnostics', () => {
     expect(buildDiagnostics({ ...FACTS, loads: [wider] }).loads).toEqual([{ namespace: '.eth', outcome: 'loaded', ms: 10, steps: [{ stage: 'name', by: 'ENS', state: 'done', ms: 10 }] }])
   })
 
+  it('keeps the time a load\'s page was shown, a whole number of milliseconds and nothing else, and none for a load that has none', () => {
+    const shown = { namespace: 'ipfs:', outcome: 'loaded' as const, ms: 10, steps: [], shownMs: 3400 }
+    expect(buildDiagnostics({ ...FACTS, loads: [shown] }).loads).toEqual([shown])
+    expect(buildDiagnostics({ ...FACTS, loads: [{ ...shown, files: { asked: 1, served: 1, failed: 0, bytes: 5 } }] }).loads[0]).toMatchObject({ shownMs: 3400, files: { asked: 1 } })
+    const wider = { ...shown, host: 'vitalik.eth', shownAt: '/private/page.html' }
+    expect(buildDiagnostics({ ...FACTS, loads: [wider] }).loads[0]).toEqual(shown)
+    expect(buildDiagnostics({ ...FACTS, loads: [{ namespace: 'ipfs:', outcome: 'loaded', ms: 10, steps: [] }] }).loads[0]).not.toHaveProperty('shownMs')
+  })
+
   it('keeps the counts of the files a load\'s page asked for, and only the counts: never a path, a name or a field it was not told to copy', () => {
     const counted = { namespace: '.eth', outcome: 'loaded' as const, ms: 10, steps: [], files: { asked: 7, served: 5, failed: 1, bytes: 120_000, lastMs: 3200 } }
     expect(buildDiagnostics({ ...FACTS, loads: [counted] }).loads).toEqual([counted])
