@@ -1,7 +1,8 @@
 // What the question for a code says that only the running browser knows: the module's title and icon, what each group
-// teaches the answering side, and which provider would answer it now. Read from the standards at each ask, so a provider
-// the person added a moment ago is the one named. The page never sees any of it: it is drawn to the person, and the answer
-// the page gets is the same whatever this says.
+// teaches the answering side, what a group can send out of the page it is given to, and which provider would answer it now.
+// Read from the standards at each ask, so a provider the person added a moment ago is the one named. The page never sees
+// any of it: it is drawn to the person, and the answer the page gets is the same whatever this says.
+import { CHANNEL_WORDS, SITE_CHANNEL_GROUPS } from '../integrations/reach-tables.js'
 import { answersGroup } from '../standards/standard-router.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import type { CodeFacts, CodeIcon, FactsOf, ProviderLine } from './code-grant-words.js'
@@ -21,17 +22,20 @@ export function codeFactsOf (standards: Pick<StandardsService, 'view' | 'provide
     const module = standards.view.lookup(code)
     if (described === null || module === null) return undefined
     const learns: Record<string, string | undefined> = {}
+    const sends: Record<string, string | undefined> = {}
     const answeredBy: Record<string, ProviderLine | undefined> = {}
     const meters: Record<string, string | undefined> = {}
     for (const group of described.groups) {
       learns[group.id] = group.learns
+      const channel = `${module.code}.${group.id}`
+      sends[group.id] = SITE_CHANNEL_GROUPS.has(channel) ? CHANNEL_WORDS[channel] : undefined
       meters[group.id] = standards.view.meterOf(code, group.id)?.unit
       // A group the browser answers itself is never answered by an added provider, as the router decides it.
       const table = group.coreAnswered ? standards.providers.coreFor(described.definedBy) : standards.providers.providersFor(described.definedBy)
       const first = table.find((provider) => answersGroup(provider, described.definedBy, group.id))
       if (first !== undefined) answeredBy[group.id] = { name: first.name, where: first.where, connection: standards.connectionLevels.levelOf(first.id) }
     }
-    const facts: CodeFacts = { title: described.title, icon: iconOf(module.kind, module.code), learns, answeredBy, meters }
+    const facts: CodeFacts = { title: described.title, icon: iconOf(module.kind, module.code), learns, sends, answeredBy, meters }
     return facts
   }
 }

@@ -35,6 +35,8 @@ export interface CodeFacts {
   readonly learns: Readonly<Record<string, string | undefined>>
   /** Who answers each group now, in the person's order; a group nothing answers has no entry. */
   readonly answeredBy: Readonly<Record<string, ProviderLine | undefined>>
+  /** What a group can carry out of the page it is given to, in the install prompt's words, for the groups a site is told of; a group with no entry says nothing. */
+  readonly sends?: Readonly<Record<string, string | undefined>>
   /** The unit a group is metered in, for a group that is; a group with no entry, or facts without this, carries no daily budget. */
   readonly meters?: Readonly<Record<string, string | undefined>>
 }
@@ -76,6 +78,7 @@ export const providerDetail = (line: ProviderLine | undefined): string => {
 const TAG_FITS = 40
 
 const learnsLine = (learns: string | undefined): string => learns === undefined ? '' : `\nWhat it learns: ${learns}`
+const sendsLine = (sends: string | undefined): string => sends === undefined ? '' : `${sends}\n`
 const codeLine = (code: string): string => [...code].length > TAG_FITS ? `${code}\n` : ''
 
 /** The rows of one code still to be asked: its groups neither granted nor switched off this visit, or the one generic row when no module describes it. */
@@ -95,7 +98,7 @@ function rowsOf (entry: PlanCode, facts: CodeFacts | undefined, softening: Softe
     const unit = holder === undefined ? undefined : facts.meters?.[group.id]
     return {
       row: { code: entry.code, group: group.id, ...(unit === undefined ? {} : { budgeted: true as const }) },
-      choice: { icon: facts.icon, message: group.words, detail: `${codeLine(entry.code)}${providerDetail(facts.answeredBy[group.id])}${learnsLine(facts.learns[group.id])}`, risk, tag: entry.code, ...(unit === undefined || holder === undefined ? {} : { amount: budgetAmount(unit, holder) }) },
+      choice: { icon: facts.icon, message: group.words, detail: `${codeLine(entry.code)}${sendsLine(facts.sends?.[group.id])}${providerDetail(facts.answeredBy[group.id])}${learnsLine(facts.learns[group.id])}`, risk, tag: entry.code, ...(unit === undefined || holder === undefined ? {} : { amount: budgetAmount(unit, holder) }) },
       softened: risk !== base,
       base
     }
