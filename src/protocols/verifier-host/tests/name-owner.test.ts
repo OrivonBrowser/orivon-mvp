@@ -4,6 +4,7 @@ import type { Hex } from 'viem'
 import { ENS_REGISTRY } from '../../ens/owner.js'
 import type { Eip1193Provider } from '../../ens/eth-net-selection.js'
 import { heliosOnly } from '../../ens/eth-net-selection.js'
+import { GRAVEYARD, ORIVONSTACK_OWNER, mainnetRegistries, ownerNode } from '../../ens/tests/owner-chain.js'
 import { BUILTIN_ADDRESSES } from '../../builtin.js'
 import { HELIOS, ResolutionError } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
@@ -52,6 +53,19 @@ describe('a name\'s owner for the shell', () => {
   it('fails closed when the records cannot be read or fail their proof', async () => {
     expect(await nameOwner(request('bisq.eth'), sources(new ResolutionError('unavailable', 'down')))).toMatchObject({ ok: false, failure: 'unavailable' })
     expect(await nameOwner(request('bisq.eth'), sources(new ResolutionError('unverifiable', 'lied')))).toMatchObject({ ok: false, failure: 'unverifiable' })
+  })
+
+  it('answers the owner of a name that is on ENSv2 only, and of a subname that has no entry of its own, with the key its contenthash names', async () => {
+    const ethNet = heliosOnly(ownerNode({ v1: { 'orivonstack.eth': GRAVEYARD }, registries: mainnetRegistries() }))
+    const records = [{ type: 'contenthash', pointer: { kind: 'ipns-key', key: 'k51abc' }, provenance: chain }] as const
+    const direct = await nameOwner(request('orivonstack.eth'), sources(records, { ethNet }))
+    expect(direct).toEqual({ ok: true, owner: ORIVONSTACK_OWNER, wrapped: false, ipnsKey: 'k51abc', provenance: { by: 'Helios', proven: true, block: 19_999_999 } })
+    expect(await nameOwner(request('app.orivonstack.eth'), sources(records, { ethNet }))).toEqual(direct)
+  })
+
+  it('has no owner to answer for a name that is on neither registry', async () => {
+    const ethNet = heliosOnly(ownerNode({ registries: mainnetRegistries() }))
+    expect(await nameOwner(request('nobody.eth'), sources(new ResolutionError('not-found', 'no record'), { ethNet }))).toMatchObject({ ok: false, failure: 'not-found' })
   })
 
   it('refuses a name that is not a .eth name and one that is far too long', async () => {

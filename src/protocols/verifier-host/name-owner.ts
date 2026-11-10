@@ -1,6 +1,7 @@
-// Who controls a name, for the shell's record of a site's publisher (`name-owner`): the account the registry names (the owner the
-// NameWrapper holds for a wrapped name) and the IPNS key the contenthash names, both read through the light client at blocks it has
-// verified. The answer is the account and the key, never an Ethereum call a caller chooses.
+// Who controls a name, for the shell's record of a site's publisher (`name-owner`): the account ENSv1's registry names (the owner the
+// NameWrapper holds for a wrapped name) or, for a name ENSv1 holds no owner of, the one the ENSv2 registries name, and the IPNS key the
+// contenthash names, both read through the light client at blocks it has verified. The answer is the account and the key, never an
+// Ethereum call a caller chooses.
 
 import { MAX_ADDRESS_NAME } from '../address.js'
 import { readNameOwner } from '../ens/owner.js'

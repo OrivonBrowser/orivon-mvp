@@ -10472,3 +10472,18 @@ PT-XOS-02-1  A host stores in Cache Storage, IndexedDB and its private file syst
   Evidence:  The text the fill and the reads return at each step, and a listing of the Partitions folder
   Status:    open
 ````
+
+### FX-123 A name on ENSv2 has a publisher: the owner lookup follows the ENSv2 registries when ENSv1 has no entry
+
+````
+PT-FX-123-1  An integration added from a site served at a .eth subname that exists only in ENSv2 has its publisher recorded and is not stopped as "publisher not recorded", on Windows and macOS
+  Added:     2026-11-10, FX-123, branch wip/int-FX-123
+  Check:     That an integration added from a site at a subname with no entry of its own (its parent is registered in ENSv2, and ENSv1 holds nothing for the subname) is not stopped as "publisher not recorded" at its first check, and that the check a later release of the site draws reads the same publisher again
+  Why here:  The unit tests give the owner read a hand-made chain; only the light client on a real system, reading mainnet's ENSv2 registries through proofs, shows that the walk from the root answers at a verified block within the time a read is given
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the light client on. A name the tester controls that is registered in ENSv2 (migrated or new), and a subname of it with no entry of its own in the registry of the name, whose resolver gives the address of a site that offers an integration
+  Steps:     1. Open the subname, accept the question and add the integration the site offers. 2. Open Settings, Web3sites, the site's row, read the health card of the integration and ask for a check. 3. Publish a new release of the site that asks for nothing more, and ask for a check again
+  Expected:  Steps 2 and 3: the card does not read "Needs your OK: publisher not recorded", and the second check finds the new release without a "new publisher" stop
+  Failure:   "Needs your OK: publisher not recorded" at step 2: the walk gave no owner for a name with no entry of its own, or the answer was not proven. "Needs your OK: new publisher" at step 3, with "Now" naming another account than "Was": the two reads found different owners for the same name, or the owner of the parent changed hands. A check that ends unavailable on one system only: the walk makes more calls there than the light client answers in the time a read is given
+  Evidence:  A screenshot of the health card at each step, and the account the tester reads as the owner of the parent in the ENS app
+  Status:    open
+````
