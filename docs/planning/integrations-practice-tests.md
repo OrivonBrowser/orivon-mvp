@@ -10486,3 +10486,17 @@ PT-LP-13-1  A real Web3site with many scripts says which file it waits for, how 
   Evidence:  Screenshots of the screen at three moments of the load on each system and the text of the last load in the report
   Status:    open
 ````
+### LP-14 A report tells when the page of a load was shown
+
+````
+PT-LP-14-1  A report tells how long after a slow load began its page was shown, and tells none for a load that failed or that the person left, on Windows and macOS
+  Added:     2026-11-10, LP-14, branch wip/int-LP-14
+  Check:     That orivon://report lists, for a slow load of a Web3site that the loading screen covered until the page showed, the time from the load's start to the page being shown, and that this time is at least the time of the load's own steps; and that a load that failed, one the person left by switching tabs while it was covered, and one that took less than the screen's delay list no such time
+  Why here:  The end-to-end spec runs one fixture page on one machine. Only a real slow site on each system shows whether the time agrees with what the person saw (the screen going away) and whether leaving the tab, which hides the screen and brings it back, leaves a wrong time behind
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable. A Web3site on IPFS or Swarm with a page of at least thirty files, not kept on the computer before, and a connection slow enough that the load takes twenty seconds or more. A second, unreachable name for the failed load
+  Steps:     1. Open the site and time, by a clock, how long passes from pressing Enter until the loading screen goes away and the page shows. 2. Open orivon://report and read the last load in the technical details. 3. Open the site again in a new tab, switch to another tab while the loading screen is up, wait until the page has loaded in the background, switch back, and read the report again. 4. Open the unreachable name and read the report again. 5. Open a site already kept on the computer so that it shows at once and read the report again
+  Expected:  Step 2: the load lists a time about equal to the time read from the clock, and not less than the total time of its steps. Step 3: the load lists no such time. Step 4: the failed load lists none. Step 5: the load lists none. No step lists an address or a path
+  Failure:   A time that is much larger or smaller than the clock, a time on a failed load or on one that was left, a time for a load that never showed the screen, an address or a path in the report
+  Evidence:  The clock reading of step 1 and the text of the last load in the report after each step
+  Status:    open
+````

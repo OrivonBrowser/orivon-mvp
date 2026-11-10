@@ -50,10 +50,10 @@ describe('LoadProgress: the page\'s own files', () => {
     progress.end('failed')
     before.done()
     progress.file('/after.js').done()
-    expect(progress.snapshot().files).toEqual({ asked: 1, served: 0, failed: 0, bytes: 0, waiting: '/before.js' })
+    expect(progress.snapshot().files).toEqual({ asked: 1, served: 0, failed: 0, bytes: 0 })
   })
 
-  it('counts files for 60 s after the end and not past it', () => {
+  it('counts files for FILES_COUNTED_FOR_MS after the end and not past it', () => {
     const time = clock()
     const progress = new LoadProgress(time.now)
     progress.end('loaded')
@@ -62,8 +62,21 @@ describe('LoadProgress: the page\'s own files', () => {
     time.tick(1)
     inside.done()
     progress.file('/outside.js')
-    expect(progress.snapshot().files).toEqual({ asked: 1, served: 0, failed: 0, bytes: 0, waiting: '/inside.js' })
+    expect(progress.snapshot().files).toEqual({ asked: 1, served: 0, failed: 0, bytes: 0 })
     expect(progress.countsFiles()).toBe(false)
+  })
+
+  it('stops naming a file that ends after the counting window, though it counts nothing more', () => {
+    const time = clock()
+    const progress = new LoadProgress(time.now)
+    progress.end('loaded')
+    const open = progress.file('/open.js')
+    const served = progress.file('/served.js')
+    time.tick(FILES_COUNTED_FOR_MS)
+    open.done()
+    expect(progress.snapshot().files).toEqual({ asked: 2, served: 0, failed: 0, bytes: 0, waiting: '/served.js' })
+    served.failed()
+    expect(progress.snapshot().files).toEqual({ asked: 2, served: 0, failed: 0, bytes: 0 })
   })
 
   it('counts nothing on a load nobody watches', () => {

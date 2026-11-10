@@ -10,8 +10,9 @@ import { onNameSchemeChange } from '../verifier/name-scheme-events.js'
 import type { OverlayDef, OverlayHandler, OverlayWindow } from '../overlays/overlay-types.js'
 import { slotClosed } from '../overlays/tab-slots.js'
 import { ADDRESS_LIMIT } from '../sad-tab/sad-tab-text.js'
-import { onLoadProgress } from './load-progress-store.js'
+import { onLoadProgress, recordPageShown } from './load-progress-store.js'
 import { LOADING_SCREEN_OVERLAY } from './loading-screen-watch.js'
+import { closingForReadyPage } from './page-ready.js'
 import { stepsForScreen } from './screen-steps.js'
 
 export interface LoadingScreenView {
@@ -118,8 +119,8 @@ export const loadingScreenOverlay: OverlayDef = {
     /** What is on screen, so a scheme learned while it shows can word it again. */
     let shown: Ask | undefined
     let stopListening: (() => void) | undefined
-    /** The load whose steps the screen follows: `cutoff`, when the navigation it covers began; `from`, when the load the last steps came from began. */
-    let following: { key: string, cutoff: number | undefined, from: number | undefined, stop: () => void } | undefined
+    /** The load whose steps the screen follows: `cutoff`, when the navigation it covers began; `from`, when the load the last steps came from began; `loaded`, whether they say it ended well. */
+    let following: { key: string, load: { host: string, partition: string, route: FetchRoute }, cutoff: number | undefined, from: number | undefined, loaded: boolean, stop: () => void } | undefined
     /** The last steps of that load as the screen words them, and the last the page was given. */
     let latest: LoadSteps | undefined
     let given: LoadSteps | undefined
@@ -156,10 +157,11 @@ export const loadingScreenOverlay: OverlayDef = {
       if (load === undefined || key === undefined) return
       let current = true
       let afterShow = false
-      const mine = { key, cutoff: ask.startedAt, from: kept?.from, stop: (): void => {} }
+      const mine = { key, load: { host: load.host, partition: load.partition, route: ask.route }, cutoff: ask.startedAt, from: kept?.from, loaded: kept?.steps?.ended === 'loaded', stop: (): void => {} }
       const unsubscribe = onLoadProgress(load.host, load.partition, ask.route, (steps) => {
         if (!current || !followsLoad(steps, mine)) return
         mine.from = steps.startedAt
+        mine.loaded = steps.ended === 'loaded'
         latest = stepsForScreen(steps)
         if (!afterShow) return
         given = latest
@@ -220,6 +222,11 @@ export const loadingScreenOverlay: OverlayDef = {
       for (const entry of closedCovers.values()) clearTimeout(entry.forget)
       closedCovers.clear()
     }
+    /** The cover closed because the page's document was ready: a report is told when, for the load the cover followed if it ended well. */
+    const tellPageShown = (): void => {
+      if (following?.loaded !== true || following.from === undefined || !closingForReadyPage(window, covering)) return
+      recordPageShown(following.load.host, following.load.partition, following.load.route, following.from)
+    }
     const stop = (): void => {
       shown = undefined
       covering = undefined
@@ -250,6 +257,7 @@ export const loadingScreenOverlay: OverlayDef = {
       closed: (reason) => {
         // The view is kept, hidden, for the next cover: its page must not go on counting for nobody.
         send({ type: 'stop' })
+        tellPageShown()
         keepForReopening()
         stop()
         slotClosed(window, LOADING_SCREEN_OVERLAY, reason)
