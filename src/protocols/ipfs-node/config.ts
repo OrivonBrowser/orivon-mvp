@@ -5,7 +5,7 @@ import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { GUEST_DATA_DIR } from '../local-node/kind.js'
 import type { LocalNodeConfig } from '../local-node/protocol.js'
-import { FEATURES_OPTION, PUBLISH_PORT_OPTION, PUNCH_PORT_OPTION, ROUTING_OPTION } from './protocol.js'
+import { FEATURES_OPTION, PUBLISH_PORT_OPTION, PUBLISH_PUNCH_OPTION, PUNCH_PORT_OPTION, ROUTING_OPTION } from './protocol.js'
 import type { RoutingMode } from './protocol.js'
 import { KEEP_ANNOUNCED_OPTION, RELAY_OPTION, relayAddressProblem } from './relay.js'
 
@@ -48,26 +48,35 @@ function pinsOf (options: LocalNodeConfig['options']): boolean {
   return declares(options, 'pin')
 }
 
-/** What a start that publishes is given: the relay the person named, if any, and the port the node listens on, if there is one. At least one of the two, because the node needs a way to be reached. */
+/**
+ * What a start that publishes is given: the relay the person named, if any, and how the node is reached otherwise. `port` is the port it listens on
+ * and `punch` the port it dials from to punch a hole; at most one of the two, because the node refuses both. At least one of the three, because the
+ * node needs a way to be reached.
+ */
 export interface PublishPlan {
   readonly relay: string | undefined
   readonly port: number | undefined
+  readonly punch: number | undefined
 }
 
 /**
  * Whether this start publishes, and how it is reached. It publishes only when the manifest declares the build can (an older node would refuse
  * `--publish`) and keeps its keys sealed (a build that does not would keep them in plain), the person has not switched announcing off, and
- * there is a way to be reached: a valid relay the person named, which opens no listener, or the port main handed over once publishing is on,
- * which the node listens on and the router is asked to forward. A node that follows a tunnel listens nowhere, so it has only the relay.
- * Without either, a page that asks to announce is told `unavailable` by the host.
+ * there is a way to be reached: a valid relay the person named, which opens no listener, the port main handed over once publishing is on, which the
+ * node listens on and the router was asked to forward, or, when the router mapped none and the build declares `punch`, the port the node dials from to
+ * punch a hole, with the node listening on nothing. A node that follows a tunnel listens nowhere and cannot choose the port it dials from, so it has
+ * only the relay. Without a way, a page that asks to announce is told `unavailable` by the host.
  */
 export function publishPlanOf (options: LocalNodeConfig['options'], routed?: boolean): PublishPlan | undefined {
   if (options?.[KEEP_ANNOUNCED_OPTION] === '0') return undefined
   if (!declares(options, 'publish') || !declares(options, 'sealed-keys')) return undefined
   const text = options?.[RELAY_OPTION]
   const relay = text !== undefined && relayAddressProblem(text) === undefined ? text : undefined
-  const port = routed === true ? undefined : portOf(options?.[PUBLISH_PORT_OPTION])
-  return relay === undefined && port === undefined ? undefined : { relay, port }
+  const listen = routed === true ? undefined : portOf(options?.[PUBLISH_PORT_OPTION])
+  const dial = routed === true || options?.[PUBLISH_PUNCH_OPTION] !== '1' || !declares(options, 'punch') ? undefined : portOf(options?.[PUNCH_PORT_OPTION])
+  const punch = dial !== undefined && dial !== listen ? dial : undefined
+  const port = punch === undefined ? listen : undefined
+  return relay === undefined && port === undefined && punch === undefined ? undefined : { relay, port, punch }
 }
 
 /** A port from an option main sets: a whole number from 1024 to 65535, else none. */
@@ -82,14 +91,12 @@ export function publishListenPort (config: Pick<LocalNodeConfig, 'options' | 'ro
 }
 
 /**
- * The one port a node of this config may dial from, or none: what `node-net.ts` honours as a source port. It is the same switch as the port above, so a start that
- * listens nowhere (the person has not said yes, announcing is off, the node follows a tunnel) dials from no chosen port either, and it is never the port the node
- * listens on. Nothing in `nodeArguments` names it: the node is not told it.
+ * The one port a node of this config may dial from, or none: what `node-net.ts` honours as a source port. Only a node that is started to punch a hole has
+ * one, and it is the port the node is given as `--punch-port`; a node that listens, or follows a tunnel, or has no way to be reached dials from the ports
+ * the system picks.
  */
 export function punchSourcePort (config: Pick<LocalNodeConfig, 'options' | 'routed'>): number | undefined {
-  const listening = publishListenPort(config)
-  const port = listening === undefined ? undefined : portOf(config.options?.[PUNCH_PORT_OPTION])
-  return port === listening ? undefined : port
+  return publishPlanOf(config.options, config.routed)?.punch
 }
 
 /**
@@ -100,7 +107,7 @@ function keyArguments (secret: LocalNodeConfig['secret']): string[] {
   return secret?.kept === true && KEY_SECRET.test(secret.value) ? ['--key-secret', secret.value] : ['--keys-in-memory']
 }
 
-/** `argv[0]` is the program name. The node listens on loopback only, and on the one port `publishListenPort` names while it publishes, which `node-net.ts` enforces whatever the address says; the lookup services are named only when the person allows them. The secret is an argument of this start alone: it is in no option and no file. */
+/** `argv[0]` is the program name. The node listens on loopback only, and on the one port `publishListenPort` names while it publishes (none while it punches), which `node-net.ts` enforces whatever the address says; the lookup services are named only when the person allows them. The secret is an argument of this start alone: it is in no option and no file. */
 export function nodeArguments (config: Pick<LocalNodeConfig, 'apiPort' | 'options' | 'routed' | 'secret'>): string[] {
   if (!Number.isInteger(config.apiPort) || config.apiPort < 1 || config.apiPort > 65_535) throw new RangeError('the API port is not a port')
   const routing = routingModeOf(config.options)
@@ -112,7 +119,7 @@ export function nodeArguments (config: Pick<LocalNodeConfig, 'apiPort' | 'option
     '--routing-mode', routing,
     ...(routing === 'auto' ? ['--delegated-router', DELEGATED_ROUTERS.join(',')] : []),
     ...(pinsOf(config.options) ? ['--store-cap-bytes', String(STORE_CAP_BYTES), '--pin-cap-bytes', String(PIN_CAP_BYTES)] : []),
-    ...(plan === undefined ? [] : ['--publish', ...(plan.port === undefined ? [] : ['--p2p-port', String(plan.port)]), ...(plan.relay === undefined ? [] : ['--relay', plan.relay]), ...keyArguments(config.secret)]),
+    ...(plan === undefined ? [] : ['--publish', ...(plan.port === undefined ? [] : ['--p2p-port', String(plan.port)]), ...(plan.punch === undefined ? [] : ['--punch-port', String(plan.punch)]), ...(plan.relay === undefined ? [] : ['--relay', plan.relay]), ...keyArguments(config.secret)]),
     '--db', `${GUEST_DATA_DIR}/${DATABASE_FILE}`,
     '--trace-filter', 'warn'
   ]
