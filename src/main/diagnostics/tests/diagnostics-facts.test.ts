@@ -109,6 +109,16 @@ describe('buildDiagnostics', () => {
     expect(buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...reading, asks: { plan: none, confirm: none } } } }).browser.aiAgent.asks).toEqual({ plan: none, confirm: none })
   })
 
+  it('states how the questions about an address the agent composed ended as counts by kind of read, and nothing else', () => {
+    const none = { accepted: {}, declined: {}, closed: {} }
+    const read = { accepted: { page: 2, ipfs: 1, 'https://evil.example/?d=secret': 5 }, declined: { swarm: 1, page: 0 }, closed: { page: Number.NaN } }
+    const reading = { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: null, asks: { plan: none, confirm: none, read } }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
+    expect(report.browser.aiAgent.asks).toEqual({ plan: none, confirm: none, read: { accepted: { page: 2, ipfs: 1 }, declined: { swarm: 1 }, closed: {} } })
+    expect(JSON.stringify(report.browser.aiAgent)).not.toContain('evil.example')
+    expect('read' in (buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...reading, asks: { plan: none, confirm: none } } } }).browser.aiAgent.asks ?? {})).toBe(false)
+  })
+
   it('states how the built-in agent\'s tasks ended as counts, field by field, and nothing a reader knows beyond them', () => {
     const counts = { done: 3, stopped: 1, paused: 0, stepLimit: 1, tokenLimit: 0, failed: 1, running: 0, steps: 14, tokens: 5200 }
     const builtIn = { bundle: 'matched' as const, bundleHash: 'sha256:abc', conversations: 2, storageBytes: 900, tasks: { ...counts, lastQuestion: 'what is my balance?' }, workspace: null, builds: null, codes: null, exports: { saved: 0, cancelled: 0, refused: 0, failed: 0 } }

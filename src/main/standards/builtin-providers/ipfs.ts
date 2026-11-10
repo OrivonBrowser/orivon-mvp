@@ -7,6 +7,7 @@ import { fail } from '../../../broker/errors.js'
 import { carRoot } from '../../../protocols/ipfs/car-root.js'
 import { canonicalCid } from '../../../protocols/ipfs/names.js'
 import type { CodeProvider } from '../standard-router.js'
+import { admitReference } from './composed-reads.js'
 import { ImportBook, IMPORT_CHUNK_BYTES } from './ipfs-imports.js'
 import { MAX_READ_BYTES, codeFailureCode, failedWith, msLeft, routeOriginOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 
@@ -57,10 +58,13 @@ export function createIpfsProvider (verifier: BuiltinVerifier, env: BuiltinEnvir
       const ms = msLeft(env, context)
       const origin = routeOriginOf(parties)
       switch (fn) {
-        case 'get': return await read(args, caller, ms, origin, context.signal, sender)
+        case 'get':
+          await admitReference(env, parties, context, 'ipfs', args[0], args[1])
+          return await read(args, caller, ms, origin, context.signal, sender)
         // The host has no stat of its own: a file is measured by reading it. A folder, or a file past the read limit, this provider cannot measure, and the next provider in the person's order may.
         case 'stat': {
           if (typeof args[0] !== 'string' || canonicalCid(args[0]) === undefined) throw fail('invalid', 'the request was refused')
+          await admitReference(env, parties, context, 'ipfs', args[0], args[1])
           const reply = await verifier.verifierIpfsGet(caller, args[0], args[1] as string | undefined, MAX_READ_BYTES, ms, origin, context.signal, sender)
           if (reply.ok) return { size: reply.bytes.byteLength, kind: 'file' }
           return failedWith(reply.failure === 'refused' || reply.failure === 'limit' ? 'unavailable' : codeFailureCode(reply.failure))

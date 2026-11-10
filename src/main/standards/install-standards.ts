@@ -50,6 +50,7 @@ import { createSwarmPublishProvider } from './builtin-providers/swarm-publish.js
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
 import { isConnectionLevel, type ConnectionSource } from './connection-levels.js'
 import { createHostedProviders, servedByRoutes } from './hosted-providers.js'
+import { installAgentReads } from './install-agent-reads.js'
 import { installModels } from './install-models.js'
 import { installWebFetch } from './install-web-fetch.js'
 import type { ModelInputs } from './install-models.js'
@@ -106,6 +107,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   setLogReadReader(logReads.read)
   const nameLookups = createNameLookupCounts()
   setNameLookupReader(nameLookups.read)
+  // What an AI agent was shown, and the question asked when it composes an address of its own.
+  const agentReads = installAgentReads(ctx, now)
   // Read at each call: the routes may be published after the standards.
   const env: BuiltinEnvironment = {
     now,
@@ -115,6 +118,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
     noteNameLookup: nameLookups.note,
     // Read at each call, as the registry is: what a principal is, is what the person's rows say and never what a call says of itself.
     isAgent: (principal) => (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'ai-agent'),
+    agentReads,
     ...(previews !== undefined && { previews }),
     noteServed: (caller, code, group, name) => {
       const origin = originOf(caller)

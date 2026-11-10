@@ -11,6 +11,10 @@ import { untilEnded } from '../../broker/transport/dispatch/use.js'
 export interface ChannelAgentDoor {
   readonly declare: (steps: unknown, declaresUse: (code: string) => boolean, signal: AbortSignal) => Promise<void>
   readonly admit: (call: { readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly signal: AbortSignal }) => Promise<void>
+  /** A call the floors let through, before it goes on: what the agent asked, for the record of what it was shown (`../agent-floor/reads.ts`). */
+  readonly asked?: (call: { readonly code: string, readonly fn: string, readonly args: readonly unknown[] }) => void
+  /** The answer the browser gave a call, which the agent is shown. Returns `value` as it was. */
+  readonly heard?: <T>(call: { readonly code: string, readonly fn: string }, value: T) => T
 }
 
 /** A call the channel checked and took its place for, with the longest it may last from its start (`limitAt`). */
@@ -27,6 +31,8 @@ export interface AgentSteps {
   readonly ask: (call: { readonly code: string, readonly fn: string }, args: readonly unknown[], ends: ReadonlyArray<AbortSignal | undefined>, limitAt: number) => Promise<number>
   /** `ask` for a prepared call: a grant taken back meanwhile is `denied`, a refusal frees the place the call took, and the function's deadline runs from the answer within `limitAt`. */
   readonly after: <P extends AgentPrepared>(call: { readonly code: string, readonly fn: string }, prepared: P, stop?: AbortSignal) => Promise<P>
+  /** The answer to a call of the agent, noted as shown to it; returns `value`. */
+  readonly heard: <T>(call: { readonly code: string, readonly fn: string }, value: T) => T
 }
 
 export function createAgentSteps (door: ChannelAgentDoor | undefined, closing: AbortSignal, now: () => number): AgentSteps {
@@ -38,6 +44,7 @@ export function createAgentSteps (door: ChannelAgentDoor | undefined, closing: A
   }
   return {
     ask,
+    heard: (call, value) => door?.heard?.(call, value) ?? value,
     async after (call, prepared, stop) {
       if (door === undefined) return prepared
       const { authorization } = prepared
@@ -49,6 +56,7 @@ export function createAgentSteps (door: ChannelAgentDoor | undefined, closing: A
         if (!authorization.stillGranted()) throw fail('denied', 'this code is not granted to this caller')
         throw error
       }
+      door.asked?.({ code: call.code, fn: call.fn, args: prepared.routed.args })
       const deadlineAt = Math.min(prepared.limitAt, prepared.deadlineAt + waited)
       return { ...prepared, deadlineAt, routed: { ...prepared.routed, deadlineAt } }
     }

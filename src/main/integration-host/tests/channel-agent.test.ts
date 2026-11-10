@@ -261,3 +261,63 @@ describe('agent.plan through the channel', () => {
     expect(r.strikes).toHaveLength(1)
   })
 })
+
+describe('the host of an AI agent: the record of what it was shown', () => {
+  it('tells the door the call it let through, with the arguments the router is given, before the router is reached', async () => {
+    const d = door()
+    const asked: unknown[] = []
+    const r = rig({ agent: { ...d.door, asked: (call) => { asked.push({ ...call, reached: r.seen.length }) } } })
+    call(r, { fn: 'getUTXOs', args: [new Uint8Array([1, 2])] })
+    await settle()
+    expect(asked).toEqual([{ code: NET, fn: 'getUTXOs', args: [new Uint8Array([1, 2])], reached: 0 }])
+    expect(r.seen).toHaveLength(1)
+  })
+
+  it('does not tell the door of a call it refused', async () => {
+    const d = door()
+    d.decide('no')
+    const asked: unknown[] = []
+    const r = rig({ agent: { ...d.door, asked: (call) => { asked.push(call) } } })
+    call(r)
+    await settle()
+    expect(asked).toEqual([])
+  })
+
+  it('tells the door of the answer the router gave and hands the document the answer the door returned', async () => {
+    const d = door()
+    const heard: unknown[] = []
+    const r = rig({ agent: { ...d.door, heard: (call, value) => { heard.push([call.code, call.fn, value]); return value } } })
+    call(r)
+    await settle()
+    expect(heard).toEqual([[NET, 'getBlockHeight', 7]])
+    expect(answersOf(r.sent)).toEqual([{ type: 'answer', id: 1, ok: true, value: 7 }])
+  })
+
+  it('does not tell the door of an answer the call did not get', async () => {
+    const d = door()
+    d.decide('no')
+    const heard: unknown[] = []
+    const r = rig({ agent: { ...d.door, heard: (call, value) => { heard.push(call); return value } } })
+    call(r)
+    await settle()
+    expect(heard).toEqual([])
+  })
+
+  it('tells the door of a stream it opens, which is how the request of the agent\'s model is read', async () => {
+    const d = door()
+    const asked: unknown[] = []
+    const r = rig({ module: streamModuleJson(), agent: { ...d.door, asked: (call) => { asked.push([call.fn, call.args]) } } })
+    call(r, { fn: 'watchBlocks', args: [1], stream: true })
+    await settle()
+    r.channel.receive({ type: 'pull', id: 1 })
+    await settle()
+    expect(asked).toEqual([['watchBlocks', [1]]])
+  })
+
+  it('works with a door that has neither member', async () => {
+    const r = rig({ agent: door().door })
+    call(r)
+    await settle()
+    expect(answersOf(r.sent)).toEqual([{ type: 'answer', id: 1, ok: true, value: 7 }])
+  })
+})
