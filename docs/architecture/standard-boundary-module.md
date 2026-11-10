@@ -550,7 +550,11 @@ Swarm node 3. The core provider of `CRYPTO_ACCESS_0_1` connects to nothing and i
 integration whose job is the network and a resolver never holds a gateway client. When the call reverts with
 `OffchainLookup`, the node itself follows it and answers the final result in `data`, within these limits:
 https only, a public unicast address, port 443, no credentials, at most 1 MiB and 10 seconds per gateway, at
-most 4 lookups in one call, and only when the sender the revert names is the contract that was called.
+most 4 lookups in one call, and only when the sender the revert names is the contract that was called. A batch
+lookup counts one for each query it names. These limits hold for every caller that reaches a node through the
+code; the one exception is the browser's own name resolver, which asks the light client in the browser's process
+for all of a name's records in one call and may spend the whole resolution's budget there (two queries for each
+record read).
 
 `options` is `{ ccipRead? }`, and `ccipRead` is `true` unless the caller says `false`. With `false` the node
 follows nothing. The error codes are fixed, so what a call does not return as data comes back as a variant of
