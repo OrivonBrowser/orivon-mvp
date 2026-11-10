@@ -10499,6 +10499,19 @@ PT-S11-38-2  A site that reads many websites in a row asks one question for each
   Evidence:  The count of questions at steps 2 and 3, the order of the websites, and a note of how long the run held the tab
   Status:    open
 ````
+````
+PT-S11-38-3  A page of an ordinary website that asks to read web pages is offered nothing, and the same page published as a Web3site is offered it, on a real website and a real publication
+  Added:     2026-11-10, S11-38, branch wip/int-S11-38
+  Check:     That a page on a real https website that calls orivon.use for WEB_FETCH_0_1 draws no row for it and reads nothing, and that the same page published as a Web3site, once its first-visit question is answered, is offered the read and may call it
+  Why here:  The end-to-end spec registers a fixture site by a test hook and serves the website from this computer. Only a real website and a real publication show that the registration the broker reads is the one a real first visit writes, and that a person browsing the ordinary web is never asked about a thing a website cannot have
+  Setup:     A test build on one system with a fresh profile; one page that calls orivon.use for WEB_FETCH_0_1 and then fetchText on an address typed into it, put on an https website the person controls and published as a Web3site with a manifest
+  Steps:     1. Open the page on the https website and press its button. 2. Read the question that appears, if any, and answer Allow on this site. 3. Press the button again. 4. Open the page through its Web3site name and press the button. 5. Answer the first-visit question and read the rows, then press the button again
+  Expected:  Steps 1 to 3: no row about reading web pages, the page gets null for the code and its call fails with no handle, and the website's log holds no request. Step 4 and 5: the row "Read web pages as text" is offered with the line about sending out through addresses, after Allow the page is given its handle and the call asks about the website it reads
+  Failure:   A row about reading web pages on the ordinary website. A handle given to it. A Web3site that is not offered the row after its manifest was accepted, which would mean registration is read before it is written
+  Evidence:  A screenshot of the question at step 2 and at step 5, and the website's request log
+  Status:    open
+````
+
 ### S11-35 An AI agent reads what the browser showed it and asks for an address its model composed, with a real model and a real page
 
 ````
