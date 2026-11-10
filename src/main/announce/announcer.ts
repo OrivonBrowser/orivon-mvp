@@ -9,7 +9,7 @@ import type { OrivonError } from '../../contracts/index.js'
 import { canonicalCid } from '../../protocols/ipfs/names.js'
 import { KEY_LABEL } from '../../protocols/verifier-host/keep-protocol.js'
 import { reachOf } from '../../protocols/ipfs-node/reach.js'
-import type { MappingState, Reach, Unreachable } from '../../protocols/ipfs-node/reach.js'
+import type { MappingState, Reach } from '../../protocols/ipfs-node/reach.js'
 import type { IpfsKey, IpfsProvided, IpfsPageOp, IpfsPublished } from '../../protocols/verifier-host/keep-protocol.js'
 import type { CodeFailure } from '../../protocols/verifier-host/protocol.js'
 import type { PinReading } from '../pinning/pinning-service.js'
@@ -21,7 +21,7 @@ import type { VerifierRequests } from '../verifier/verifier-requests.js'
 import type { AnnounceStats, ThrownOutcome, VerdictKind } from './stats.js'
 import { keepAfterAnnounce, pinsOf, releaseAfterWithdraw } from './pin-after-announce.js'
 import type { PinningSide } from './pin-after-announce.js'
-import { unreachableSheet } from './reach-sheet.js'
+import { createReachWatch } from './reach-watch.js'
 import { ASK_BEFORE_ANNOUNCE, NOT_NOW, PUBLISH, yesSheet } from './yes-sheet.js'
 import { YesBook } from './yes-book.js'
 
@@ -40,9 +40,6 @@ export const MAX_LISTED_SITES = 256
 const PIN_READ_MS = 8000
 /** How long the node may take to say where a folder it announced can be fetched from, once the announce is done. */
 const ORIGINS_MS = 10_000
-/** How often a node that has not run long enough is looked at again, and how many times: the reach is told to the person once it is known. */
-export const WATCH_EVERY_MS = 15_000
-const WATCH_TRIES = 40
 
 /** Whom a call serves and what it has: the caller, the origin whose route the reads follow and the sheet names, the tab the sheet is drawn in, and the time and end of interest the call has. */
 export interface AnnounceCall {
@@ -319,15 +316,19 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     }
   }
 
+  /** Asks the node, outside any call, what it announces and whether it can be reached; undefined when it cannot say. */
+  async function announcedNow (caller: string, origin: string | undefined): Promise<{ readonly provided: readonly IpfsProvided[], readonly reachable: boolean } | undefined> {
+    try {
+      const reply = await deps.verifier.verifierIpfsPublish(caller, { op: 'provided' }, ORIGINS_MS, origin, AbortSignal.timeout(ORIGINS_MS), undefined)
+      return reply.ok && reply.published.op === 'provided' ? reply.published : undefined
+    } catch {
+      return undefined
+    }
+  }
+
   /** Where the node says `cid` can be fetched from, for the service to ask the folder from; none when it does not say or cannot be asked. */
   async function originsOf (call: AnnounceCall, cid: string): Promise<readonly string[]> {
-    try {
-      const reply = await deps.verifier.verifierIpfsPublish(call.caller, { op: 'provided' }, ORIGINS_MS, call.origin, AbortSignal.timeout(ORIGINS_MS), undefined)
-      if (!reply.ok || reply.published.op !== 'provided') return []
-      return reply.published.provided.find((item) => item.cid === cid)?.origins ?? []
-    } catch {
-      return []
-    }
+    return (await announcedNow(call.caller, call.origin))?.provided.find((item) => item.cid === cid)?.origins ?? []
   }
 
   /** Once the node has announced `cid`, asks the service the sheet named to keep it. Nothing waits for this and nothing it does fails the call that announced. */
@@ -349,48 +350,16 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     })
   }
 
-  /** Asks the node, outside any call, whether it can be reached; undefined when it cannot say. */
-  async function reachableNow (caller: string, origin: string | undefined): Promise<boolean | undefined> {
-    try {
-      const reply = await deps.verifier.verifierIpfsPublish(caller, { op: 'provided' }, ORIGINS_MS, origin, AbortSignal.timeout(ORIGINS_MS), undefined)
-      return reply.ok && reply.published.op === 'provided' ? reply.published.reachable : undefined
-    } catch {
-      return undefined
-    }
-  }
-
-  /** The reasons the person was told of in this run: each is told once. */
-  const told = new Set<Unreachable>()
-  let watching = false
-
-  /**
-   * After an announce, looks at who can open the site once the node has run long enough to know, records it for the report and, when visitors
-   * cannot, tells the person once why and what they can do. Nothing waits for this and nothing it does fails the call that announced.
-   */
-  async function watchReach (call: AnnounceCall): Promise<void> {
-    if (watching || deps.reach === undefined || !hasWay()) return
-    watching = true
-    const sleep = deps.sleep ?? (async (ms: number) => { await new Promise<void>((resolve) => { setTimeout(resolve, ms).unref() }) })
-    try {
-      for (let attempt = 0; attempt < WATCH_TRIES; attempt++) {
-        if (!deps.reach.settled()) {
-          await sleep(WATCH_EVERY_MS)
-          continue
-        }
-        const reachable = await reachableNow(call.caller, call.origin)
-        if (reachable === undefined) return
-        const reading = reachFrom(reachable, true)
-        stats.reached(reading)
-        if (reading.reach === 'unreachable' && !told.has(reading.reason)) {
-          told.add(reading.reason)
-          await deps.ask(undefined, unreachableSheet(reading.reason, deps.reach.port(), call.origin), AbortSignal.timeout(10 * 60_000)).catch(() => undefined)
-        }
-        return
-      }
-    } finally {
-      watching = false
-    }
-  }
+  const watchReach = createReachWatch({
+    hasWay: () => deps.reach !== undefined && hasWay(),
+    settled: () => deps.reach?.settled() ?? true,
+    port: () => deps.reach?.port(),
+    reachableNow: async (caller, origin) => (await announcedNow(caller, origin))?.reachable,
+    reading: (reachable) => reachFrom(reachable, true),
+    record: (reading) => { stats.reached(reading) },
+    ask: deps.ask,
+    ...(deps.sleep !== undefined && { sleep: deps.sleep })
+  })
 
   return {
     yes,
@@ -410,7 +379,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         if (answer.op !== 'provide') return failedWith('unavailable')
         stats.announced('ok')
         changed()
-        watchReach(call).catch((error: unknown) => { console.error('[ipfs-announce] looking at who can open the site failed:', error) })
+        watchReach(call.caller, call.origin).catch((error: unknown) => { console.error('[ipfs-announce] looking at who can open the site failed:', error) })
         if (service !== undefined) keepAtService(call, cid, service).catch((error: unknown) => { console.error('[ipfs-announce] asking the pinning service to keep a folder failed:', error) })
         return { verdict: 'ok', blocks: answer.blocks, bytes: answer.bytes }
       } catch (error) {
