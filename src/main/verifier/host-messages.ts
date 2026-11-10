@@ -6,7 +6,7 @@
 // or a 'reply's `value` as the `SiteProvenance`/`LightClientState` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { BLOCK_ROOT_PATTERN, ETH_HANDLE_PATTERN, ETH_READONLY_CODE, ETH_TEST_NETWORKS, FETCH_PARTY, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_CALL_MS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_IPNS_KEY, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, PAGE_SOURCE_RECORD_TYPES, NAMES_CODE, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
+import { BLOCK_ROOT_PATTERN, isHeaderPairs, ETH_HANDLE_PATTERN, ETH_READONLY_CODE, ETH_TEST_NETWORKS, FETCH_PARTY, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_CALL_MS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_IPNS_KEY, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, PAGE_SOURCE_RECORD_TYPES, NAMES_CODE, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { CrossCheckReport, EthRpcReply, EthTestNetwork, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { DNSLINK_VALUE_TEXT, HELIOS, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES, isBuiltinSourceName } from '../../protocols/resolution/records.js'
@@ -209,6 +209,10 @@ function isLightClientState (value: unknown): value is LightClientState {
     default: return false
   }
 }
+
+/** The most the host may hand the shell in one request: its HTTP parser already bounds a request, and main does not rely on that. */
+const MAX_METHOD = 32
+const MAX_RELAYED_URL = 16 * 1024
 
 const ETH_FAILURES: ReadonlySet<unknown> = new Set(['refused', 'unavailable', 'unverifiable', 'reverted', 'failed', 'rejected', 'undetermined'])
 const HEX_DATA = /^0x(?:[0-9a-f]{2})*$/i
@@ -448,6 +452,9 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'gather-call': return isGatherAsk(message)
     case 'gather-cancel': return isCount(message['id'])
     case 'checkpoint-wanted': return isCount(message['id']) && ETH_TEST_NETWORKS.includes(message['network'] as EthTestNetwork)
+    case 'relay-request': return isCount(message['id']) && typeof message['method'] === 'string' && message['method'].length <= MAX_METHOD && typeof message['url'] === 'string' && message['url'].length <= MAX_RELAYED_URL && isHeaderPairs(message['headers'])
+    case 'relay-abort': return isCount(message['id'])
+    case 'relay-wrote': return isCount(message['id']) && isCount(message['bytes'])
     case 'reply':
       if (typeof message['id'] !== 'number') return false
       if (message['ok'] === true) return 'value' in message

@@ -15,6 +15,8 @@ import type { CodeCallMessage, CodeCancelMessage, CodeReplyMessage, ETH_READONLY
 import type { NameResolverConfig, NameResolversMessage } from './name-resolver-protocol.js'
 import type { LoadProgressNotice, SourceHeldNotice } from './load-notices-protocol.js'
 import type { CallProgressMessage } from './call-progress-protocol.js'
+import type { HostLoadChoice } from './load-choice-protocol.js'
+import type { RelayFromHost, RelayToHost, ShellServes } from './shell-relay-protocol.js'
 
 export * from './checkpoint-protocol.js'
 export * from './gather-protocol.js'
@@ -23,6 +25,8 @@ export * from './name-owner-protocol.js'
 export * from './name-resolver-protocol.js'
 export * from './load-notices-protocol.js'
 export * from './call-progress-protocol.js'
+export * from './load-choice-protocol.js'
+export * from './shell-relay-protocol.js'
 
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
@@ -262,6 +266,12 @@ export interface HostConfig extends NameResolverConfig {
     readonly off?: Readonly<Partial<Record<EthTestNetwork, string>>>
     readonly fixtureRpcs?: Readonly<Partial<Record<EthTestNetwork, string>>>
   }
+  /**
+   * The hosts the shell answers for from a copy it keeps, and the secret by which a read of the shell's own is told from a page's
+   * (`loader/fetch/own-read.ts`). `origins` is the set as of this start; `shell-serves` replaces it while the host runs. Absent, no
+   * request is handed to the shell.
+   */
+  readonly shell?: { readonly ownReadToken: string, readonly origins: readonly string[] }
 }
 
 export type LightClientState =
@@ -364,30 +374,6 @@ export interface NameRecordsAnswer {
   readonly provenance: { readonly by: string, readonly proven: boolean, readonly block?: number }
 }
 
-/**
- * How one site is mounted: what the person chose for it about where it loads from (the row to load through before the others, `from`,
- * and whether a second source is compared), `only`, the one record, by its own type, that an update check of an installed
- * app holds the load to, `holdUnchecked`, the transports over which the site holds a broad grant not yet confirmed for a source
- * nothing checks, which the walk then refuses to fetch from, and `holdsSiteData`, that the site keeps data a plain http server's files
- * would read, which the walk offers that row for instead of fetching from it. A mount held to a record or held back from unchecked
- * sources is kept apart from the same site mounted without it.
- */
-export interface LoadChoice {
-  readonly from?: string
-  readonly crossCheck: boolean
-  readonly only?: RecordType
-  readonly holdUnchecked?: readonly HeldTransport[]
-  readonly holdsSiteData?: true
-}
-
-/** A `LoadChoice` as a request to the host carries it, each field present only when set. */
-export interface HostLoadChoice {
-  readonly loadFrom?: string
-  readonly crossCheck?: true
-  readonly holdUnchecked?: readonly HeldTransport[]
-  readonly holdsSiteData?: true
-}
-
 export type HostRequest =
   /** What is mounted for a host in a partition now, or null; never resolves anything. A site's own choice is part of what names a mount. */
   | ({ readonly kind: 'provenance', readonly host: string, readonly partition: string, readonly route?: TunnelRoute } & HostLoadChoice)
@@ -461,6 +447,8 @@ export type ToHost =
   | { readonly type: 'gather-reply', readonly id: number, readonly ok: false, readonly code: GatherFailure }
   | CallProgressMessage
   | CheckpointGiven
+  | ShellServes
+  | RelayToHost
 
 export type FromHost =
   | { readonly type: 'listening', readonly fingerprint: string }
@@ -494,3 +482,4 @@ export type FromHost =
   /** The host no longer waits for the answer to `gather-call` `id`: main stops that call. */
   | { readonly type: 'gather-cancel', readonly id: number }
   | CheckpointWanted
+  | RelayFromHost

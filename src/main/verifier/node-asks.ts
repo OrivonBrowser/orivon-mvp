@@ -3,6 +3,7 @@
 
 import type { NodeNotice } from '../../protocols/verifier-host/protocol.js'
 import type { LocalNodeSubsystem } from './local-node-subsystem.js'
+import { noticeOf } from './node-notices.js'
 
 export interface NodeAsks {
   /** The host wants the node `name` ready: it is started if it is not, and the host is told its state once it is. */
@@ -14,8 +15,7 @@ export interface NodeAsks {
 export function createNodeAsks (nodes: ReadonlyMap<string, LocalNodeSubsystem>, send: (notice: NodeNotice) => void): NodeAsks {
   const asking = new Map<string, Promise<unknown>>()
   function tell (name: string, node: LocalNodeSubsystem): void {
-    const state = node.state()
-    send({ type: 'node', node: name, state: state.state, ...(state.state === 'off' && state.reason !== undefined && { reason: state.reason }), ...(state.state === 'failed' && { reason: state.reason }) })
+    send(noticeOf(name, node))
   }
   return {
     tell,

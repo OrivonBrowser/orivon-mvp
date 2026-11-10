@@ -1,7 +1,7 @@
 # `src/preload/`: the privilege boundary
 
-**What lives here.** Fourteen preload scripts at fourteen privilege levels (`app.ts`, `shell.ts`, `newtab.ts`,
-`permissions.ts`, `site-info.ts`, `overlay.ts`, `split-frame.ts`, `drop-catcher.ts`, `internal.ts`, `embed.ts`,
+**What lives here.** Fifteen preload scripts at fifteen privilege levels (`app.ts`, `shell.ts`, `newtab.ts`,
+`permissions.ts`, `site-info.ts`, `overlay.ts`, `split-frame.ts`, `drop-catcher.ts`, `storage-carry.ts`, `internal.ts`, `embed.ts`,
 `child-host.ts`, `integration-host.ts`, `integration-panel.ts` and `extension-api.ts`), the Account's panel focus move (`panel-focus.ts`), the
 app-tab wiring they share (`manifest-hint.ts`, `expose-shim-globals.ts`, `expose-fetch-route.ts`,
 `page-buffer.ts`, `embed-event-relay.ts`, `page-visibility.ts`, `no-drag-regions.ts`, `display-capture.ts`, `hid-announce.ts`, `permission-query.ts`, `webgpu-ask.ts`, `ordinary-tab.ts`, `navigation-source.ts`), the Web3 mark watcher (`mark-watch.ts`, `mark-face.ts`, `mark-guard.ts`), the sign-in form watcher (`form-watch.ts`, with
@@ -56,6 +56,7 @@ progress line, which is pure and imports nothing.
 | `integration-panel.ts` | only an Account's panel in a confirmation or its setup (`src/main/integration-host/confirm-panel.ts`), in its main frame at the address main opened it at (`--orivon-panel-url=`) | `orivonPanel`: `context()` (the code, the facts and the operation id, or null when the panel was opened with no request, an Account's setup), `reject(reason)`, `setHeight(px)` and `onClose(listener)`; each call waits at most five seconds for the browser's reply, and nothing in it can confirm. `src/main/integration-host/panel-channel.ts` re-verifies the sender by frame identity and address on every call |
 | `split-frame.ts` | only the view behind a split (`src/main/shell/split-frame.ts`) | `orivonSplit`: what to draw, whether the window is a private one, and drag the divider to a place or reset it |
 | `drop-catcher.ts` | only the transparent view over a window's page while a tab is dragged (`src/main/shell/drop-catcher.ts`), and only at its expected URL | nothing: it listens for the drag's events on its own document and reports where they were to main; only a drag carrying the tab type is touched |
+| `storage-carry.ts` | only a hidden page of the storage carry (`src/main/storage-carry/carry-pages.ts`), in the top frame and at the exact URL main built for it | nothing: it hands the page the message port main sends it, in a message that names the carry's nonce, so the carry's script can take it; a page that is anywhere else gets nothing |
 | `internal.ts` | only a tab the shell opened as one of its own pages (`src/main/pages/`: Settings, History, ...) | `orivonInternal`: one `request(domain, command)` and one `onEvent`, after checking the document's scheme and host against the page the shell named; `src/main/pages/internal-ipc.ts` decides on every call what the page may reach |
 | `site-info.ts` | only the per-site popup (`src/main/permissions/site-info-panel.ts`) | `orivonSiteInfo`: this site's info, switches, picked paths and browser data, and where the site loads from (`setLoadFrom`, `setCrossCheck`, `openLoadOrder`) |
 | `embed.ts` | only a page an app shows inside itself (`src/main/embed/embed-host.ts` sets it on every `<webview>` guest; ADR-0039) | Nothing on `window`: runs the script set with `orivon.web.setEmbedScript` before the page's own code, handing it `orivonEmbed`; also installs `./page-dialogs.ts`'s wrapper, so the shown page's `prompt` is asked in the app's tab |

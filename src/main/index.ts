@@ -90,7 +90,7 @@ import { installSchemeRouting } from './scheme-routing/install-scheme-routing.js
 import { netFetchJson } from './browsing/score-provider-client.js'
 import { mainNodeSources } from './network-nodes/main-nodes.js'
 import { isDevEthName } from './dev/eth-resolver.js'
-import { isOriginPinnedSync } from '../loader/electron/serve.js'
+import { needsNoVerifierHost } from './shell/app-session.js'
 import { siteKeepsData } from './site-storage/storage-kept-runner.js'
 import type { Runtime } from './launch/start-launch.js'
 import { decideDefaultProfile } from './default-profile/profile-start.js'
@@ -355,7 +355,7 @@ export function boot (runtime: Runtime): void {
     configureVerifier({
       lightClientEnabled: () => shell.settings.get('web3.lightClient'),
       windows: () => shell.windows.all(),
-      servedFromCache: isOriginPinnedSync,
+      servedFromCache: needsNoVerifierHost,
       siteKeepsData,
       loadOrder: () => ctx.integrations === undefined ? DEFAULT_LOAD_ORDER : loadOrderOf(ctx.integrations.entries()),
       endpointSources: () => ctx.integrations === undefined ? [] : endpointSourcesOf(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf)),

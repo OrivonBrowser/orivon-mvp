@@ -18,6 +18,7 @@ import type { ListeningGate } from './listening-gate.js'
 import { loopbackPort } from './loopback-port.js'
 import { swarmEndpoints } from './node-endpoints.js'
 import { ethereumOutsideTunnel, integrationsMayServeTunnelSites, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
+import { hostShell } from './shell-serves.js'
 import { swarmSwitchedOff } from './swarm-node-subsystem.js'
 import { beaconJson } from './checkpoint-fetch-net.js'
 import { ethTestnetsConfig } from './testnet-config.js'
@@ -118,6 +119,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const }),
     ...(seam?.ethRpc !== undefined && { fixtureEthRpc: seam.ethRpc }),
     ...(ethTestnets !== undefined && { ethTestnets }),
-    ...(ethProviders !== undefined && { ethProviders })
+    ...(ethProviders !== undefined && { ethProviders }),
+    shell: hostShell()
   }
 }

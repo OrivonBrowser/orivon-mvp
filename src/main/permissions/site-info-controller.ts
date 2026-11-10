@@ -170,7 +170,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
   async function extensionsFor (origin: string): Promise<readonly string[]> {
     const extensions: ExtensionLister | undefined = ctx.extensions
     if (extensions === undefined) return []
-    return await extensionNamesForOrigin(extensions, origin, trustSources.isOriginServedFromCacheSync)
+    return await extensionNamesForOrigin(extensions, origin, trustSources.hasOwnPartition ?? trustSources.isOriginServedFromCacheSync)
   }
 
   /** The offer pending for `origin`, in the words the popover shows. */
@@ -215,10 +215,13 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     return ctx.routes === undefined ? undefined : tunnelFor({ routes: ctx.routes, isCachedApp: trustSources.isOriginServedFromCacheSync, proxyAddress: () => proxySetup.address(), proxyTabs }, origin, lit)
   }
 
+  /** An app with a session of its own keeps its own route; one that runs where websites run has a website's. */
+  const ownsItsSession = trustSources.hasOwnPartition ?? trustSources.isOriginServedFromCacheSync
+
   async function setTunnel (origin: string, kind: SiteTunnelKind | null): Promise<boolean> {
     const routes = ctx.routes
     // Only a web origin has an entry: nothing of the shell's own (`orivon://`) ever gets one, whatever the loader says it is.
-    if (routes === undefined || originFromUrl(origin) !== origin || (!trustSources.isOriginServedFromCacheSync(origin) && !canTunnel(origin))) return false
+    if (routes === undefined || originFromUrl(origin) !== origin || (!ownsItsSession(origin) && !canTunnel(origin))) return false
     // A window held to Nym keeps every switch where it is (the store refuses it too).
     if (ctx.privateTunnel === 'nym' && kind !== 'nym') return false
     if (kind !== null && (routes.routeSwitch.blockedFor(origin, kind) !== undefined || (kind === 'nym' && nymSwitchedOff(routes)))) return false
@@ -231,7 +234,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     return true
   }
 
-  const tabs = createTabTunnelController({ ctx, tabTunnels, isApp: trustSources.isOriginServedFromCacheSync, websiteTunnel: tunnelOf, extensionsFor, setWebsiteTunnel: setTunnel, proxy: proxyOf })
+  const tabs = createTabTunnelController({ ctx, tabTunnels, isApp: ownsItsSession, websiteTunnel: tunnelOf, extensionsFor, setWebsiteTunnel: setTunnel, proxy: proxyOf })
   const wide = createBrowserTunnelController({ ctx, browser, proxy: proxyOf })
 
   /**

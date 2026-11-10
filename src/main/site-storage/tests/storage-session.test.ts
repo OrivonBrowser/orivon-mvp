@@ -11,7 +11,7 @@ const { partitionFor } = await import('../../../broker/grants/origin-hash.js')
 const ORIGIN = 'https://abc.ipfs.orivon'
 const DEFAULT = { id: 'default' } as unknown as Session
 
-function source (options: { pinned?: readonly string[], profile?: string, live?: string }): {
+function source (options: { pinned?: readonly string[], profile?: string, live?: string, website?: boolean }): {
   fromPartition: ReturnType<typeof vi.fn>
   ensure: ReturnType<typeof vi.fn>
   value: Parameters<typeof storageSessionFor>[1]
@@ -26,7 +26,8 @@ function source (options: { pinned?: readonly string[], profile?: string, live?:
       fromPartition,
       defaultSession: () => DEFAULT,
       livePartition: () => options.live ?? options.profile,
-      ensure
+      ensure,
+      runsAsWebsite: () => options.website === true
     }
   }
 }
@@ -64,5 +65,18 @@ describe('storageSessionFor', () => {
     const { fromPartition, value } = source({ pinned: [ORIGIN], profile: 'persist:site-profile' })
     await storageSessionFor(ORIGIN, value)
     expect(fromPartition).toHaveBeenCalledExactlyOnceWith(partitionFor(ORIGIN))
+  })
+
+  it('an app that runs where websites run is in the shared session though its pin is on disk', async () => {
+    const { fromPartition, value } = source({ pinned: [ORIGIN], website: true })
+    expect(await storageSessionFor(ORIGIN, value)).toBe(DEFAULT)
+    expect(fromPartition).not.toHaveBeenCalled()
+  })
+
+  it('an app that runs where websites run is in its tunnel profile when its entry names one', async () => {
+    const { fromPartition, ensure, value } = source({ pinned: [ORIGIN], profile: 'persist:site-profile', website: true })
+    expect(await storageSessionFor(ORIGIN, value)).toEqual({ partition: 'persist:site-profile' })
+    expect(fromPartition).toHaveBeenCalledExactlyOnceWith('persist:site-profile')
+    expect(ensure).toHaveBeenCalledExactlyOnceWith('persist:site-profile')
   })
 })

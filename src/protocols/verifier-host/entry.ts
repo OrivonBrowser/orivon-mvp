@@ -130,6 +130,10 @@ function main (): void {
       requests.cancel(message.id)
       return
     }
+    if (message.type === 'shell-serves' || message.type === 'relay-head' || message.type === 'relay-body' || message.type === 'relay-end' || message.type === 'relay-error') {
+      host?.then((running) => { running.shell(message) }, () => {})
+      return
+    }
     const { id, request } = message
     if (host === undefined) {
       post({ type: 'reply', id, ok: false, message: 'the verifier host has not been started' })

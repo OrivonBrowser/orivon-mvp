@@ -14,7 +14,7 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
 import type { InstalledRows, LoadRow } from '../../protocols/resolution/load-order.js'
 import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.js'
-import { installDocumentLoadWatch, installFileFailureWatch, installPartitionStamp } from './partition-stamp.js'
+import { installDocumentLoadWatch, installFileFailureWatch, installPartitionStamp, installShellAnswerWatch } from './partition-stamp.js'
 import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sessions.js'
 import { createVerifierRequests } from './verifier-requests.js'
 import { createKeptInTheNode } from './kept-in-the-node.js'
@@ -68,6 +68,8 @@ import { allowedTabChoice } from '../route/site-routes.js'
 import { tabChoiceOfContents, tabChoiceShowing } from '../route/tab-tunnel.js'
 import { configureNodeRoute } from './node-route.js'
 import { forgetNodeData as forgetNodes } from './forget-node-data.js'
+import { announceServed, serveShell } from './shell-serves.js'
+import { followNodes } from './node-notices.js'
 
 export { configurePinnedRecord } from './pinned-record.js'
 
@@ -381,7 +383,7 @@ export const verifierSubsystem: Subsystem = {
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     certificateCheckWith(session.defaultSession, sessionHooks)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
-    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel, stampedChoiceOf); installFileFailureWatch(target); installDocumentLoadWatch(target); installListeningGate(target, sessionHooks) })
+    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel, stampedChoiceOf); installShellAnswerWatch(target); installFileFailureWatch(target); installDocumentLoadWatch(target); installListeningGate(target, sessionHooks) })
     const host = new HostSupervisor({
       fork: hostForker({ module: join(__dirname, 'verifier-host.js'), serviceName: 'Orivon verifier', prefix: '[verifier]', unlimited: process.env['ORIVON_VERIFIER_LOG'] === '1' }),
       config: async () => await buildHostConfig(hostConfigInputs),
@@ -414,6 +416,7 @@ export const verifierSubsystem: Subsystem = {
           hostDown = undefined
           hostAsleep = false
           noteVerifierListening(true)
+          announceServed(host)
           // The forgets a Delete owed are made before a request goes through, so none races the first keep of a site; a request waits for them at most as long as it waits for a host.
           kept.afterOwed(() => { if (fingerprint !== undefined) listeningGate.listening() })
           changed()
@@ -455,19 +458,15 @@ export const verifierSubsystem: Subsystem = {
         sourceHeld: (notice) => {
           uncheckedSource?.held(notice).catch((error: unknown) => { console.error('[verifier] could not ask about a held source:', error) })
         },
+        relay: (message) => { responder.receive(message) },
+        abandoned: () => { responder.abortAll() },
         nodeWanted: (name) => { asks.wanted(name) }
       })
     })
     supervisor = host
     const asks = createNodeAsks(NODES, (notice) => { host.send(notice) })
-    for (const [name, node] of NODES) {
-      node.onChange(() => {
-        asks.tell(name, node)
-        changed()
-      })
-      // The host holds the node's endpoint from its start: with the port renewed, it starts afresh (its next request forks it with the new one).
-      node.onEndpointChange(() => { host.idle() })
-    }
+    const responder = serveShell(host)
+    followNodes(NODES, host, changed)
     const lifecycle = new HostLifecycle({
       start: () => { host.start() },
       idle: () => { host.idle() },

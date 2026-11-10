@@ -291,3 +291,9 @@ export const INTEGRATION_PANEL_URL_ARGUMENT = '--orivon-panel-url='
 export const MARK_WATCH_CHANNEL = 'orivon-marks:watch'
 /** Main tells that watcher what to draw in each element, and when to pulse them. */
 export const MARK_FEED_CHANNEL = 'orivon-marks:feed'
+
+/** Main -> a hidden storage-carry page: one end of the message channel to the other page, sent with the carry's nonce (src/main/storage-carry/). */
+export const STORAGE_CARRY_PORT_CHANNEL = 'orivon-storage-carry:port'
+
+/** What the storage-carry preload posts to its page with the port, before the carry's nonce: the page takes the port only when the message names its own nonce. */
+export const STORAGE_CARRY_PORT_MESSAGE = 'orivon-storage-carry-port:'
