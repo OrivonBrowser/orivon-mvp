@@ -4,7 +4,8 @@ import { lookup } from 'node:dns/promises'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
 import { createEnsResolver } from '../../../ens/resolver.js'
-import { heliosOnly } from '../../../ens/eth-net-selection.js'
+import type { CcipRequest } from '../../../ens/resolver.js'
+import { lightClientOnly } from '../../lookup-following.js'
 import { DEFAULT_ENDPOINTS } from '../../../../main/verifier/endpoints.js'
 import { allowlisted, guardedCcipRequest } from '../../egress.js'
 import { createDirectFetch } from '../../direct-fetch.js'
@@ -17,6 +18,7 @@ async function resolveHost (host: string): Promise<string[]> {
 }
 
 const ccipFetch = createDirectFetch({ allowPost: true, allowRedirect: true })
+const ccipRequest: CcipRequest = async (p) => await guardedCcipRequest(p, { directFetch: ccipFetch, fetch: async (url, init) => await nodeFetch(url, init), resolveHost, direct: true })
 
 // Opt-in, live: ORIVON_LIVE_ETH=1 npx vitest run src/protocols/verifier-host/light-client/tests/live-ens.test.ts
 // It contacts mainnet RPC and beacon endpoints, so no ordinary run does.
@@ -67,7 +69,7 @@ describe.skipIf(!LIVE)('ENS through the light client, live', () => {
     const client = startHeliosLightClient({ executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: root }, fetch, () => {})
     await until(client, 120_000)
     const fallbacks: string[] = []
-    const resolver = createEnsResolver({ ethNet: heliosOnly(client.provider), log: (m) => { fallbacks.push(m) }, ccipRequest: async (p) => await guardedCcipRequest(p, { directFetch: ccipFetch, fetch: async (url, init) => await nodeFetch(url, init), resolveHost, direct: true }) })
+    const resolver = createEnsResolver({ ethNet: lightClientOnly(client.provider, ccipRequest), log: (m) => { fallbacks.push(m) } })
     const kinds: Record<string, string | undefined> = {}
     for (const name of ['vitalik.eth', 'ens.eth', 'tornadocash.eth', 'app.ens.eth', 'uniswap.eth']) {
       const records = await resolver.resolve(name)
@@ -86,7 +88,7 @@ describe.skipIf(!LIVE)('ENS through the light client, live', () => {
     const fetch = allowlisted([...DEFAULT_ENDPOINTS.executionRpcs, DEFAULT_ENDPOINTS.consensusRpc], async (url, init) => await nodeFetch(url, init), 'the light client')
     const client = startHeliosLightClient({ executionRpcs: DEFAULT_ENDPOINTS.executionRpcs, consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: root }, fetch, () => {})
     await until(client, 120_000)
-    const resolver = createEnsResolver({ ethNet: heliosOnly(client.provider), ccipRequest: async (p) => await guardedCcipRequest(p, { directFetch: ccipFetch, fetch: async (url, init) => await nodeFetch(url, init), resolveHost, direct: true }) })
+    const resolver = createEnsResolver({ ethNet: lightClientOnly(client.provider, ccipRequest) })
     await expect(resolver.resolve('test.offchaindemo.eth')).resolves.toEqual([])
     await expect(resolver.resolve('orivon-unregistered.vitalik.eth')).rejects.toMatchObject({ failure: 'not-found' })
   }, 240_000)
@@ -96,7 +98,7 @@ describe.skipIf(!LIVE)('ENS through the light client, live', () => {
     const fetch = allowlisted([proxyUrl, DEFAULT_ENDPOINTS.consensusRpc], async (url, init) => await nodeFetch(url, init), 'the light client')
     const client = startHeliosLightClient({ executionRpcs: [proxyUrl], consensusRpc: DEFAULT_ENDPOINTS.consensusRpc, checkpoint: root }, fetch, () => {})
     await until(client, 120_000)
-    const resolver = createEnsResolver({ ethNet: heliosOnly(client.provider), ccipRequest: async () => { throw new Error('no offchain lookup expected') } })
+    const resolver = createEnsResolver({ ethNet: lightClientOnly(client.provider, async () => { throw new Error('no offchain lookup expected') }) })
     await expect(resolver.resolve('vitalik.eth')).rejects.toMatchObject({ failure: 'unverifiable' })
   }, 240_000)
 })

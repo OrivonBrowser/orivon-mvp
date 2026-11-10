@@ -277,8 +277,7 @@ function startEns (config: HostConfig, deps: HostDeps, tunnel: RoutePace, nodes:
   const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, route.ccip, DEFAULT_CCIP_LIMITS, signal)
   /** The resolver over the person's nodes in their order, the light client among them when it runs. A name is allowed what a mount is, shared out among the nodes. */
   const resolverOver = (lightClient: LightClient | undefined): NameResolver => createEnsResolver({
-    ethNet: nodes.selection(lightClient?.provider),
-    ccipRequest,
+    ethNet: nodes.selection(lightClient?.provider, ccipRequest),
     budgetMs: () => paceOn(tunnel).mountTimeoutMs,
     log: (line) => { console.error(`[verifier] ${line}`) }
   })

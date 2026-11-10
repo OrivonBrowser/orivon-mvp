@@ -6,7 +6,7 @@ import type { Hex } from 'viem'
 import { CID } from 'multiformats/cid'
 import type { ElectronApplication, Page } from 'playwright'
 import { createEnsResolver, UNIVERSAL_RESOLVER } from '../../src/protocols/ens/resolver.js'
-import type { CcipRequest, Eip1193Provider } from '../../src/protocols/ens/resolver.js'
+import type { Eip1193Provider } from '../../src/protocols/ens/resolver.js'
 import type { EthNetEntry } from '../../src/protocols/ens/eth-net-selection.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 
@@ -51,8 +51,6 @@ function followed (inner: Hex, contenthash: Hex): Hex {
     : item(inner, contenthash))
 }
 
-const noCcip: CcipRequest = async () => { throw new Error('a node that follows lookups itself is never asked to fetch one') }
-
 /**
  * The calls a node answers to read `name` whose contenthash is the IPFS site `root`, when the resolver of the name reads its records
  * offchain: the multicall of every record reverts with a lookup that names one fetch per record, and each record on its own does with
@@ -71,8 +69,8 @@ export async function callTableFor (name: string, root: string): Promise<CallTab
       return followed(inner, contenthash)
     }
   }
-  const entry: EthNetEntry = { id: 'n1', name: 'recording', proven: false, followsOffchain: true, provider: recording }
-  await createEnsResolver({ ethNet: () => [entry], ccipRequest: noCcip }).resolve(name)
+  const entry: EthNetEntry = { id: 'n1', name: 'recording', proven: false, followsOffchain: 'each-record', provider: recording }
+  await createEnsResolver({ ethNet: () => [entry] }).resolve(name)
 
   const gateways: string[] = []
   const calls: Record<string, CallEntry> = {}
@@ -141,7 +139,7 @@ export async function onchainCallsFor (name: string, root: string): Promise<Reco
       return data
     }
   }
-  const entry: EthNetEntry = { id: 'n1', name: 'recording', proven: false, followsOffchain: true, provider: recording }
-  await createEnsResolver({ ethNet: () => [entry], ccipRequest: noCcip }).resolve(name, undefined, undefined, { ccipRead: false })
+  const entry: EthNetEntry = { id: 'n1', name: 'recording', proven: false, followsOffchain: 'each-record', provider: recording }
+  await createEnsResolver({ ethNet: () => [entry] }).resolve(name, undefined, undefined, { ccipRead: false })
   return calls
 }

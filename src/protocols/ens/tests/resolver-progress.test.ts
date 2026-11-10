@@ -5,7 +5,7 @@ import { CID } from 'multiformats/cid'
 import { sha256 } from 'multiformats/hashes/sha2'
 import { ResolutionError } from '../../resolution/records.js'
 import { createEnsResolver } from '../resolver.js'
-import type { CcipRequest, Eip1193Provider } from '../resolver.js'
+import type { Eip1193Provider } from '../resolver.js'
 import { heliosEntry } from '../eth-net-selection.js'
 import type { EthNetEntry } from '../eth-net-selection.js'
 
@@ -15,7 +15,6 @@ const RESOLVER_ADDRESS = '0x231b0ee14048e9dccd1d247744d114a4eb5e8e63'
 const BLOCK = 21_234_567n
 const cid = CID.createV1(0x70, await sha256.digest(new TextEncoder().encode('site')))
 const IPFS_CONTENTHASH = toHex(new Uint8Array([0xe3, 0x01, ...cid.bytes]))
-const noCcip: CcipRequest = async () => { throw new Error('no offchain lookup expected') }
 
 /** A node that proves BLOCK and answers every read with a contenthash and nothing else; `onBlock` runs when the block is asked for, with the request's report. */
 function node (onBlock: (report: ((line: string) => void) | undefined) => Promise<void> = async () => {}): Eip1193Provider {
@@ -38,7 +37,7 @@ function node (onBlock: (report: ((line: string) => void) | undefined) => Promis
 
 function resolveWith (entries: readonly EthNetEntry[]) {
   const lines: string[] = []
-  const resolver = createEnsResolver({ ethNet: () => entries, ccipRequest: noCcip })
+  const resolver = createEnsResolver({ ethNet: () => entries })
   return { lines, resolve: async (name = 'vitalik.eth') => await resolver.resolve(name, undefined, (line) => { lines.push(line) }) }
 }
 
@@ -96,7 +95,7 @@ describe('what the ENS resolver reports of a name', () => {
     }
     const slowCall: Eip1193Provider = { request: async (args) => { if (args.method === 'eth_call') await sleep(300); return await node().request(args) } }
     const lines: string[] = []
-    const resolver = createEnsResolver({ ethNet: () => [heliosEntry(late), { id: 'n2', name: 'dRPC', proven: false, provider: slowCall }], ccipRequest: noCcip, budgetMs: () => 400 })
+    const resolver = createEnsResolver({ ethNet: () => [heliosEntry(late), { id: 'n2', name: 'dRPC', proven: false, provider: slowCall }], budgetMs: () => 400 })
     await resolver.resolve('vitalik.eth', undefined, (line) => { lines.push(line) })
     await sleep(150)
     expect(lines).toEqual([
@@ -108,7 +107,7 @@ describe('what the ENS resolver reports of a name', () => {
   })
 
   it('works when nobody watches the load', async () => {
-    const resolver = createEnsResolver({ ethNet: () => [heliosEntry(node())], ccipRequest: noCcip })
+    const resolver = createEnsResolver({ ethNet: () => [heliosEntry(node())] })
     expect(await resolver.resolve('vitalik.eth')).toHaveLength(1)
   })
 })
