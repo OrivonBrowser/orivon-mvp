@@ -9,6 +9,7 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
 |---|---|
 | `announcer.ts` | `createAnnouncer`: the five calls, each as the ordered checks below over the node's requests, the check before publishing and the sheet |
 | `yes-sheet.ts` | The sheet that asks the person for their yes: pure over the content id, the asker's origin and the ways to be reached (the router's port, a relay) |
+| `reach-watch.ts` | `createReachWatch`: after an announce, looks every 15 seconds, up to ten minutes, at who can open the site, records it for the report and shows the notice once per reason in a run; waits on the node and the clock, never on the call |
 | `reach-sheet.ts` | The notice that says visitors cannot open the site, why, and what the person can do, in order: pure over the reason and the port |
 | `yes-book.ts` | The yes answers kept per (caller, content id, network), and the pinning services the sheet of each named; `clear()` forgets them all |
 | `pin-after-announce.ts` | What the announcer asks of the person's pinning service: keep a folder once announced, let it go once withdrawn, and read what it holds of each |
@@ -48,7 +49,7 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
 6. Only after that, and only when the service set now is the one the sheet named, the pinning service is asked once to keep the folder, with the
    addresses the node says it can be fetched from. The page's call has already been answered: the ask is not waited for, and what it ends in (asked,
    already held, no funds, token refused, unreachable) is a state `published()` reads and a count the report keeps, never an error of the announce.
-7. After a successful announce the node is watched for who can open the site (`watchReach`): every 15 seconds, up to ten minutes, the browser reads the router's
+7. After a successful announce the node is watched for who can open the site (`reach-watch.ts`): every 15 seconds, up to ten minutes, the browser reads the router's
    answer and the node's (`reach.ts`), and once the node has run long enough (two minutes) and still no visitor can dial it, a sheet says so, why, and what can be
    done, in order (`reach-sheet.ts`). It is shown once per reason in a run, and it is a notice, never a question: nothing waits on it.
 

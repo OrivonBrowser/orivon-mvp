@@ -10577,3 +10577,17 @@ PT-S11-48-1  A real model asked for what a group that is off does names that gro
   Evidence:  The conversation and the cards and sheets shown, on one system
   Status:    open
 ````
+### S11-41d The IPFS node may dial from one port the browser chose, and from no other
+
+````
+PT-S11-41d-1  Two connections leave one computer from the same port at the same time, on Windows and on macOS, and the open one does not stop a new one
+  Added:     2026-11-10, S11-41d, branch wip/int-S11-41d
+  Check:     That the dial the node makes (a Node `net.connect` with `localPort` on the wildcard address, which is what `dialTcp` does when the node's net passes it the chosen port) can leave from one port to a second peer while a connection from that port to a first peer is still open, and again right after the first is closed, on Windows and on macOS
+  Why here:  The unit tests run on Linux, where a second socket bound to a port that another holds works because Node sets SO_REUSEADDR (measured, 10 of 10 on Linux). Windows documents SO_REUSEADDR as another thing, and the BSD systems macOS descends from need SO_REUSEPORT, which Node offers on listen only. Only those systems show whether a second hole-punching dial can leave from the port while a first connection is open, and whether a router keeps the port
+  Setup:     A Windows computer and a Mac, each at home behind its own router (not a phone hotspot), with the test build of this branch for its Node; a public computer with two TCP echo servers on two ports that prints the address and port each connection comes from. The script `net.connect({host, port, localPort})` to the first server, keeps that socket open, then to the second server from the same port, then closes both, then dials the first again from the same port at once; the port is one chosen from 49152 to 65535 that nothing on the computer holds
+  Steps:     1. Run the script on the Windows computer with the port chosen. 2. Read the script's output: for each of the three dials, whether it connected or the error code, the local port the socket reports, and the address and port the public computer saw. 3. Run it again on the Mac. 4. Run it a third time on each with the port of a program that listens on the computer (any local server), to see the refusal
+  Expected:  Steps 1 to 3: all three dials connect on both systems, each socket reports the chosen port, and the public computer sees the chosen port from each (a router that keeps the port) or says which port it saw instead. Step 4: the dial from the port a program listens on fails with an address-in-use error on both, and nothing was left open
+  Failure:   The second dial fails with EADDRINUSE or EADDRNOTAVAIL while the first is open (Windows or macOS): the system does not allow two sockets on one port. Write down the code and the system's version, since the answer is then a pool of ports and one punch at a time. A third dial that fails right after the first is closed: the closed socket holds the port, and a punch cannot follow a failed one at once. A public computer that sees another port than the chosen one: the router does not keep the port, so a dial from it cannot be punched back on that router
+  Evidence:  The script and its output on each system, the system and router names, and the address and port the public computer saw for each dial
+  Status:    open
+````

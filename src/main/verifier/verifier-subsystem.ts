@@ -122,9 +122,6 @@ const listeners = new Set<() => void>()
 /** The person's load order, and whether the node may ask a lookup service. Read at each host start, so a change reaches the next. Until the settings are read, the defaults. */
 let loadOrderChoice: () => readonly LoadRow[] = () => DEFAULT_LOAD_ORDER
 let ipfsLookupServiceChoice: () => boolean = () => true
-let ipfsPublishRelayChoice: () => string = () => ''
-let ipfsKeepAnnouncedChoice: () => boolean = () => true
-let ipfsOpenPortChoice: () => boolean = () => true
 /** Whether the IPFS node row was Off when the order was last read: a flip is what starts or stops the node. */
 let nodeRowWasOff = false
 /** The Ethereum servers the light client asks: Orivon's, or the person's. Read at each host start and each time a view is drawn. */
@@ -155,10 +152,7 @@ export function configureVerifier (options: { lightClientEnabled: () => boolean,
   if (options.siteKeepsData !== undefined) siteData = createSiteDataHold({ probe: options.siteKeepsData })
   nodeRowWasOff = rowMode('ipfs-node') === 'off'
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService
-  if (options.ipfsPublishRelay !== undefined) ipfsPublishRelayChoice = options.ipfsPublishRelay
-  if (options.ipfsKeepAnnounced !== undefined) ipfsKeepAnnouncedChoice = options.ipfsKeepAnnounced
-  if (options.ipfsOpenPort !== undefined) ipfsOpenPortChoice = options.ipfsOpenPort
-  configureIpfsNode({ lookupService: () => ipfsLookupServiceChoice(), publishRelay: () => ipfsPublishRelayChoice(), keepAnnounced: () => ipfsKeepAnnouncedChoice(), openPort: () => ipfsOpenPortChoice(), readFromNode: () => rowMode('ipfs-node') !== 'off', gatewaysOn: () => rowMode('ipfs-gateways') === 'on' })
+  configureIpfsNode({ lookupService: () => ipfsLookupServiceChoice(), ...(options.ipfsPublishRelay !== undefined && { publishRelay: options.ipfsPublishRelay }), ...(options.ipfsKeepAnnounced !== undefined && { keepAnnounced: options.ipfsKeepAnnounced }), ...(options.ipfsOpenPort !== undefined && { openPort: options.ipfsOpenPort }), readFromNode: () => rowMode('ipfs-node') !== 'off', gatewaysOn: () => rowMode('ipfs-gateways') === 'on' })
   if (options.swarmNodeEnabled !== undefined) configureSwarmNode({ enabled: options.swarmNodeEnabled })
   if (options.ethServers !== undefined) ethServers.configure(options.ethServers)
   if (options.gnosisServers !== undefined) gnosis.servers.configure(options.gnosisServers)
