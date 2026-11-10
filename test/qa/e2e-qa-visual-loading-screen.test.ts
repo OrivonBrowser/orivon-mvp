@@ -61,6 +61,27 @@ async function triedIsWhole (cover: Page): Promise<boolean> {
   })
 }
 
+/** The contrast of the ruler's line before the third stage (grey while the second is not done) against the page, from the colours the screen is drawn with: a graphic that carries meaning asks 3:1 (WCAG 1.4.11). */
+async function rulerLineContrast (cover: Page): Promise<number> {
+  return await cover.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 1
+    canvas.height = 1
+    const context = canvas.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D
+    const luminance = (css: string): number => {
+      context.clearRect(0, 0, 1, 1)
+      context.fillStyle = css
+      context.fillRect(0, 0, 1, 1)
+      const [red = 0, green = 0, blue = 0] = context.getImageData(0, 0, 1, 1).data
+      const linear = (channel: number): number => { const unit = channel / 255; return unit <= 0.03928 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4 }
+      return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+    }
+    const line = luminance(getComputedStyle(document.querySelectorAll('.loading-screen-stage')[2] as Element, '::before').backgroundColor)
+    const page = luminance(getComputedStyle(document.body).backgroundColor)
+    return (Math.max(line, page) + 0.05) / (Math.min(line, page) + 0.05)
+  })
+}
+
 /** Makes the cover page's clock read `seconds` for the step it shows, and stand still. */
 async function holdClock (cover: Page, seconds: number): Promise<void> {
   await cover.evaluate((wanted) => {
@@ -148,8 +169,10 @@ for (const scheme of SCHEMES) {
         check('the node that gave up is told as tried before', await cover.locator('.loading-screen-tried').textContent() === `1 source tried before: ${NODE} (did not answer within 22.6 s)`)
         check('the line of what was tried before is wrapped whole onto two lines, never cut', await triedIsWhole(cover), JSON.stringify(await cover.locator('.loading-screen-tried').boundingBox()))
         await cover.evaluate(async () => { await Promise.all(document.getAnimations().filter((animation) => animation instanceof CSSTransition).map(async (animation) => await animation.finished)) })
+        const lineContrast = await rulerLineContrast(cover)
+        check('the line between Content and Page, which is not behind a done stage, is 3:1 or more against the page', lineContrast >= 3, lineContrast.toFixed(2))
         await state(check, app, `loading-screen-content-${scheme}`, {
-          expected: `${COLUMN}: a green disc with a white check and the word "Name" dim, a filled indigo disc with a soft halo and the word "Content" in bold, an empty ring with a faint "Page"; the line between Name and Content is green, the one between Content and Page is the faint border colour. Under the ruler the current step: the bold words "IPFS Public gateways" and, after a gap, the dim time "3 s" on the same line; under it the dim line "Loading the content"; under that a thin bar of 160px whose indigo fill covers about a seventh of the faint track from its left end; under it, dim and wrapped onto two lines, "1 source tried before: Orivon's IPFS node (did not answer within 22.6 s)", whole, with no ellipsis. ${SAME_FRAME}`,
+          expected: `${COLUMN}: a green disc with a white check and the word "Name" dim, a filled indigo disc with a soft halo and the word "Content" in bold, an empty ring with a faint "Page"; the line between Name and Content is green, the one between Content and Page is a mid grey (3:1 or more against the page in both schemes). Under the ruler the current step: the bold words "IPFS Public gateways" and, after a gap, the dim time "3 s" on the same line; under it the dim line "Loading the content"; under that a thin bar of 160px whose indigo fill covers about a seventh of the faint track from its left end; under it, dim and wrapped onto two lines, "1 source tried before: Orivon's IPFS node (did not answer within 22.6 s)", whole, with no ellipsis. ${SAME_FRAME}`,
           action: 'Told main the steps of a load whose node row gave up after its limit and whose gateways row was then asked for the content; held the cover page clock at 3 s.',
           audit: { pages: [cover], verticalScroll: 'forbid' }
         })
@@ -183,7 +206,7 @@ for (const scheme of SCHEMES) {
           }))
         })
         await state(check, app, `loading-screen-marks-${scheme}`, {
-          expected: `The same column with the ruler changed to five marks of one kind each, left to right: "Done" (a green disc with a white check, the word dim), "Current" (a filled indigo disc with a soft halo, the word bold), "Asking" (an orange disc with a thin gap of the surface colour inside its edge, so it reads as a ring around a dot, soft orange halo, the word bold), "Failed" (a red disc with a white cross, the word red and bold), "Not yet" (an empty ring in a faint grey, the word faint). The lines between them: green behind the Done mark, the faint border colour elsewhere, never drawn over a mark. Everything else is as in the previous state.`,
+          expected: `The same column with the ruler changed to five marks of one kind each, left to right: "Done" (a green disc with a white check, the word dim), "Current" (a filled indigo disc with a soft halo, the word bold), "Asking" (an orange disc with a thin gap of the surface colour inside its edge, so it reads as a ring around a dot, soft orange halo, the word bold), "Failed" (a red disc with a white cross, the word red and bold), "Not yet" (an empty ring in a faint grey, the word faint). The lines between them: green behind the Done mark, a mid grey (3:1 or more against the page in both schemes) elsewhere, never drawn over a mark. Everything else is as in the previous state.`,
           action: 'Gave the five copies of the ruler\'s first stage each one of the states, by the page\'s own data attribute.',
           ignore: sliding,
           audit: { pages: [cover], verticalScroll: 'forbid' }

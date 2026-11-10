@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import cases from './mark-reader-cases.json'
 import { DARK_SURFACE, LIGHT_SURFACE, MAX_ICON_PATH, iconPathOf, isReadable, plainText, plateContrast } from '../mark-values.js'
-import { drawsAs, reservedWordsIn } from '../reserved-words.js'
+import { reservedWordsIn } from '../reserved-words.js'
 
 // The cases are shared with the Web3 Score provider's checker, which copies this file: both must answer alike, so a marks
 // file that passes there is a file this reader uses whole. A change to an answer here is a change to that copy.
@@ -17,11 +17,6 @@ describe('the cases the provider checker also answers', () => {
   it('finds the reserved words each label holds', () => {
     expect(cases.labels.length).toBeGreaterThan(80)
     for (const [label, words] of cases.labels as [string, string[]][]) expect(reservedWordsIn(label), JSON.stringify(label)).toEqual(words)
-  })
-
-  it('reads each label as the whole of a word, or not', () => {
-    expect(cases.drawsAs.length).toBeGreaterThan(20)
-    for (const [label, word, whole] of cases.drawsAs as [string, string, boolean][]) expect(drawsAs(label, word), `${JSON.stringify(label)} as ${word}`).toBe(whole)
   })
 
   it('measures the contrast of each ink on its plate, at the tint each case names', () => {

@@ -16,7 +16,7 @@ const CHECK_EVERY_MS = 15 * 60_000
 
 /** What the browser holds of one provider's marks. */
 export type MarksStatus =
-  /** `undrawn` of the `marks` are never drawn: ink that does not read on its plate, or a restyle whose label is not the word of its grade. */
+  /** `undrawn` of the `marks` are never drawn: their ink does not read on its plate. */
   | { readonly kind: 'held', readonly marks: number, readonly undrawn: number, readonly updated: string }
   /** The provider publishes no marks: its verdicts are drawn with Orivon's own. */
   | { readonly kind: 'none' }

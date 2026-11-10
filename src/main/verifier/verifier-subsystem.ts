@@ -128,8 +128,8 @@ let ipfsKeepAnnouncedChoice: () => boolean = () => true
 let nodeRowWasOff = false
 /** The Ethereum servers the light client asks: Orivon's, or the person's. Read at each host start and each time a view is drawn. */
 const ethServers = new EthServersSource()
-/** Puts the host to sleep so that its next request rebuilds its config. Set once the host exists. */
-let idleHost: () => void = () => {}
+/** Puts the host to sleep so that its next request rebuilds its config; does nothing before the host exists. */
+export function idleHost (): void { supervisor?.idle() }
 /** The routes, published after this subsystem starts: read when the host's config is built. */
 let routesOf: () => RouteService | undefined = () => undefined
 
@@ -281,7 +281,8 @@ function verifierStore (): VerifierStore {
 
 const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, consensus: () => ethServers.consensus() })
 
-const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate }
+// Exported for `network-service-reapply.ts`: a network service that restarts starts without the certificate check, and it goes on again with these.
+export const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate }
 
 const hostConfigInputs: HostConfigInputs = {
   loadOrder: () => loadOrderChoice(),
@@ -458,7 +459,6 @@ export const verifierSubsystem: Subsystem = {
       })
     })
     supervisor = host
-    idleHost = () => { host.idle() }
     const asks = createNodeAsks(NODES, (notice) => { host.send(notice) })
     for (const [name, node] of NODES) {
       node.onChange(() => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_DESCRIPTOR, UHID_CREATE2, UHID_EVENT_SIZE, UHID_INPUT2, UHID_OUTPUT, bytesToHex, hexToBytes,
-  instanceMatches, packCreate2, packDestroy, packInput2, parseEvent, stripReportId
+  inInitialUserNamespace, instanceMatches, packCreate2, packDestroy, packInput2, parseEvent, stripReportId
 } from '../uhid.ts'
 
 const device = { vendorId: 0x1209, productId: 0x0001, name: 'Test Key', serial: 'SN-1' }
@@ -73,6 +73,27 @@ describe('hidraw lookup', () => {
     expect(instanceMatches('0003:1209:0A1F.0007', 0x1209, 0x0a20)).toBe(false)
     expect(instanceMatches('0005:1209:0A1F.0007', 0x1209, 0x0a1f)).toBe(false)
     expect(instanceMatches('0003:1209:0A1F', 0x1209, 0x0a1f)).toBe(false)
+  })
+})
+
+describe('hotplug reach', () => {
+  it('takes the identity map of the initial user namespace for the machine, whatever the column spacing', () => {
+    expect(inInitialUserNamespace('         0          0 4294967295\n')).toBe(true)
+    expect(inInitialUserNamespace('0 0 4294967295')).toBe(true)
+  })
+
+  it('takes any other map for a user namespace, where the kernel sends no hotplug event', () => {
+    // `unshare --user --map-user=1000` (a run in a private network namespace) and `--map-root-user`.
+    expect(inInitialUserNamespace('      1000          0          1\n')).toBe(false)
+    expect(inInitialUserNamespace('         0       1000          1\n')).toBe(false)
+    // A map that covers part of the range, or more than one range, is not the initial one either.
+    expect(inInitialUserNamespace('0 0 65536\n')).toBe(false)
+    expect(inInitialUserNamespace('0 0 4294967295\n1 5 3\n')).toBe(false)
+  })
+
+  it('cannot tell from text that is not a map, and does not call it a namespace', () => {
+    expect(inInitialUserNamespace('')).toBe(true)
+    expect(inInitialUserNamespace('not a map')).toBe(true)
   })
 })
 

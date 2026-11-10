@@ -76,6 +76,9 @@ export function readLook (value: unknown): ProviderLook | undefined {
   return graded === undefined && added === undefined ? undefined : { by, level, graded, added }
 }
 
+/** A restyled graded mark named to a person: the provider's word for it and, when that is not the browser's own word for the grade, the browser's word in brackets ("Legacy (Web2)"). */
+export const gradedWords = (label: string, grade: string): string => label === grade ? label : `${label} (${grade})`
+
 /** The provider to say "judged by" of the level shown: the one that judged it, or the one whose look is drawn only where it gave that very level. */
 export const judgeOf = (judgedBy: string | undefined, look: ProviderLook | undefined, shown: ScoreLevel): string | undefined =>
   judgedBy ?? (look !== undefined && look.level === shown ? look.by : undefined)

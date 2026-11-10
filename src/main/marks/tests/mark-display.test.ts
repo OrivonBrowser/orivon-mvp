@@ -105,8 +105,16 @@ describe('drawOf', () => {
 describe('the words', () => {
   it('name the provider and the level for a judged mark, and the provider\'s own label', () => {
     expect(wordsOf(judged(3))).toBe('Web2.5: judged Level 3 by Test provider. Press for details')
-    expect(wordsOf(judged(4, { look: { by: 'Test provider', level: 4, graded: { ...WEB3, label: 'Web3+' }, added: AUDITED } }))).toBe('Web3+: judged Level 4 by Test provider, marked Audited. Press for details')
+    expect(wordsOf(judged(4, { look: { by: 'Test provider', level: 4, graded: { ...WEB3, label: 'Web3+' }, added: AUDITED } }))).toBe('Web3+ (Web3): judged Level 4 by Test provider, marked Audited. Press for details')
     expect(gradedLabel(judged(4, { look: { by: 'P', level: 4, graded: { ...WEB3, label: 'Web3+' }, added: undefined } }))).toBe('Web3+')
+  })
+
+  it('name the browser\'s word for the grade beside the provider\'s, and only when the two differ', () => {
+    const restyled = (level: 1 | 2 | 3 | 4, label: string): PageMark => judged(level, { look: { by: 'Test provider', level, graded: { ...WEB3, label }, added: undefined } })
+    expect(wordsOf(restyled(1, 'Legacy'))).toBe('Legacy (Web2): judged Level 1 by Test provider. Press for details')
+    expect(wordsOf(restyled(3, 'Half'))).toBe('Half (Web2.5): judged Level 3 by Test provider. Press for details')
+    expect(wordsOf(restyled(1, 'Web2'))).toBe('Web2: judged Level 1 by Test provider. Press for details')
+    expect(drawOf(0, 1, askedOutcome(restyled(1, 'Legacy')), true).words).toBe('Legacy (Web2): judged Level 1 by Test provider. Press for details')
   })
 
   it('say Web? names no judging provider, and add the warning, named', () => {
