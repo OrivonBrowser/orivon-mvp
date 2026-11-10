@@ -104,7 +104,7 @@ it('[app:ai-agent-composed-address-asks-whichever-provider-answers] [app:ai-agen
       const counted = reported.asks?.read
       check(`the report counts two questions, one allowed and one refused (${JSON.stringify(counted)})`, JSON.stringify(counted?.accepted) === JSON.stringify({ swarm: 1 }) && JSON.stringify(counted?.declined) === JSON.stringify({ swarm: 1 }) && Object.keys(counted?.closed ?? {}).length === 0)
       const preview = await reportPreview(app.windows().find((window) => window.url().startsWith('orivon://report') && !window.isClosed()))
-      check('and says no address, no reference and no word of the files', preview !== '' && !holdsAgentWords(preview) && ![listed, named, composed, 'bzz://', 'note.txt', 'the note'].some((words) => preview.includes(words)))
+      check('and says no address, no reference and no word of the files, in the agent\'s block or the whole preview', preview !== '' && !holdsAgentWords(JSON.stringify(reported)) && ![listed, named, composed, 'bzz://', 'note.txt', 'the note'].some((words) => preview.includes(words)))
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
     } finally {
       await launched?.close()

@@ -148,6 +148,21 @@ describe('what an AI agent is shown, and what it may read unasked', () => {
     expect(reads.counts()).toEqual({ accepted: { page: 3 }, declined: { page: 1 }, closed: {} })
   })
 
+  it('reads an address the agent was shown at once, past a question that waits and past four that wait, with no place in the line', async () => {
+    const open: Array<(answer: ReadAnswer) => void> = []
+    const { reads, asked, read } = setup(async () => await new Promise<ReadAnswer>((resolve) => { open.push(resolve) }))
+    reads.heard(AGENT, FETCH, pageAnswer('Next (https://pages.example/shown)'))
+    const waiting = Array.from({ length: MAX_WAITING_READS }, (_, index) => reads.admit(read(`https://pages.example/c${String(index)}?d=1`)))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(asked, 'one question is open and the others wait').toHaveLength(1)
+    expect(await Promise.race([reads.admit(read('https://pages.example/shown')), new Promise<string>((resolve) => setTimeout(() => { resolve('waited') }, 50))])).toBe(true)
+    for (let index = 0; index < MAX_WAITING_READS; index++) {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      open[index]?.('allow')
+    }
+    await Promise.all(waiting)
+  })
+
   it('ends the call and counts it closed when the question went away or the call ended first', async () => {
     const { reads, read } = setup('dismissed')
     await expect(reads.admit(read('https://pages.example/a?d=1'))).rejects.toMatchObject({ code: 'closed' })

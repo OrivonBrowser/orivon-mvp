@@ -29,6 +29,12 @@ describe('who a question about a read names for a caller', () => {
     expect(askerOf(ctx(lookalike), INSTALLED)).toEqual({ name: 'Orivon AI agent', site: 'https://agent.example' })
   })
 
+  it('does not take a row for the built-in one because it holds the built-in row\'s id: the row must be a built-in\'s', () => {
+    const claimed = [{ id: AGENT_ROW_ID, principal: INSTALLED, name: 'Helper' }]
+    expect(isBuiltInAgent(ctx(claimed), INSTALLED)).toBe(false)
+    expect(askerOf(ctx(claimed), INSTALLED)).toEqual({ name: 'Helper', site: 'https://agent.example' })
+  })
+
   it('has a name of none for a caller the registry has no row for, and no one is built in without the registry', () => {
     expect(askerOf(ctx([]), INSTALLED)).toEqual({ name: '', site: 'https://agent.example' })
     expect(isBuiltInAgent({} as SubsystemContext, BUILT_IN)).toBe(false)
