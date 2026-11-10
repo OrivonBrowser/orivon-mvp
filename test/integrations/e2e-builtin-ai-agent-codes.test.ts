@@ -1,6 +1,6 @@
 // The AI agent that comes with the browser reaches the world only through tools made from the codes the person allowed it, in the real shell, over the
 // scripted models of test/apps/integrations/scripted-model/ and a fixture that stands in for the IPFS node. The tools offered are the functions of the
-// groups the person left on in the first question, and none for a code or a group they switched off; a read of the node runs with no question and its
+// groups the person left on in the first question, and none for a code or a group they switched off; a read of the node at an address the person wrote runs with no question and its
 // result reaches the model as data; a write needs the plan card and then the person's press on its own sheet; Not now and Reject reach the model as
 // words saying the person did not allow it, and the task goes on; a call whose arguments do not fit is never sent; and the bug report counts the calls
 // by code and by how they ended and never says what they were.
@@ -98,7 +98,7 @@ it('[app:builtin-ai-agent-code-reads-run-with-no-question-and-reach-the-model-as
       await run.reset()
       await queueScripts(run, [callStep('read-1', 'IPFS_0_2__get', { cid: docs, path: 'note.txt' }, 'Reading the note.'), finalStep('The note is read.')])
       let cards = (await cardsOf(panel)).length
-      await say(panel, 'Read the note')
+      await say(panel, `Read the note at ipfs://${docs}/note.txt`)
       const read = await newCard(panel, cards, 'done')
       check(`the task is done in two steps with the call shown as the code, the function and how it ended (${JSON.stringify(read?.steps.map((step) => step.calls))})`, read?.heading === 'Done in 2 steps' && read.steps[0]?.calls.join() === 'IPFS_0_2 get: done')
       check('with no card and no sheet asked of the person', await questionGone(app) && await confirmGone(app))
