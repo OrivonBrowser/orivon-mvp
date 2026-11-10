@@ -55,6 +55,14 @@ like a site's.
   ended. The full view widens the panel across the page area rather than opening a tab: *provisional*, settled by use.
 - **The built-in agent is packaged like a third-party one.** A third-party agent replaces it only on the person's
   answer, and the built-in one then stays idle.
+- **The built-in agent holds nothing until the person answers, and the answer starts with the reads.** The first time
+  its panel opens, the person is asked in the question an install asks. A row starts on only for a group that only
+  reads, and a read that can send what it saw out still only reads. A group that writes, spends, changes a name, keeps
+  files or publishes starts off, and the person turns on each one they want; so does a group the browser has no verdict
+  on. Allow grants exactly the rows left on, and "Not now" grants nothing. Whether a group only reads is the floor of its
+  section for an AI agent (`free`, as above) and the reach table's verdict that it puts nothing on a network; the reach
+  table alone would leave a change of a name on, because the wallet's own sheet asks for it on every call. The question
+  of a third-party agent starts every optional row on.
 
 ## Context
 

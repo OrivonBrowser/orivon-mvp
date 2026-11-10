@@ -1,5 +1,6 @@
 // What the built-in agent holds at its first run: nothing. The first time its panel opens, the person is asked what it may use, in the
-// question an install asks for any agent, and only what they allow is recorded. A "Not now" records the agent with nothing granted, so it is
+// question an install asks for any agent, and only what they allow is recorded. The question starts with a row switched on only for a group
+// that only reads; what writes, changes a name or publishes starts off. A "Not now" records the agent with nothing granted, so it is
 // not asked again; what it may use is changed later where any integration's grants are (orivon://integrations).
 import { AGENT_DECLARATION, AGENT_NAME, AGENT_ORIGIN, AGENT_ROW_ID } from '../../builtin-agent/declaration.js'
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
@@ -30,14 +31,14 @@ export type FirstRun = 'held' | 'allowed' | 'declined' | 'failed'
 /** The question: the install question's rows for what the agent uses, in words that fit an agent that comes with the browser. */
 export function firstRunQuestion (standards: StandardsRead): { readonly question: QuestionSpec, readonly item: PromptItem, readonly answer: (result: QuestionResult) => ItemAnswer } {
   const uses = plannedUses(AGENT_DECLARATION, standards)
-  const item: PromptItem = { id: AGENT_ROW_ID, name: AGENT_NAME, type: 'ai-agent', grants: grantsOf(AGENT_DECLARATION, standards), uses, titles: titlesOf(standards, uses), conformance: undefined }
+  const item: PromptItem = { id: AGENT_ROW_ID, name: AGENT_NAME, type: 'ai-agent', grants: grantsOf(AGENT_DECLARATION, standards), uses, titles: titlesOf(standards, uses), conformance: undefined, readsStartOn: true }
   const content = describeInstall({ origin: AGENT_ORIGIN, score: { level: undefined, badge: undefined }, items: [item] })
   // The reserved name it is served as means nothing to the person, and nothing here is being added: the title, message and buttons are the agent's own.
   const { origin: _origin, title: _title, message: _message, buttons: _buttons, ...rest } = content.question
   const question: QuestionSpec = {
     ...rest,
     title: `Let ${AGENT_NAME} use what you allow?`,
-    message: `${AGENT_NAME} comes with Orivon. It works like an agent from any site: it has no network of its own and reaches the world only through the standards you allow below. Until you allow something, it can use nothing.`,
+    message: `${AGENT_NAME} comes with Orivon. It works like an agent from any site: it has no network of its own and reaches the world only through the standards you allow below. A row that only reads starts on; each that writes, changes a name or publishes starts off until you turn it on. Until you allow something, it can use nothing.`,
     buttons: ['Not now', 'Allow']
   }
   const none = (): ItemAnswer => ({ id: item.id, grants: item.grants.map((grant) => ({ id: grant.id, risk: grant.risk, optional: grant.optional, on: !grant.optional })), uses: [] })

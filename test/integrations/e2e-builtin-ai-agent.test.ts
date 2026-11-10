@@ -2,7 +2,7 @@
 // agent in use in a fresh profile and runs only once AI agents are on. Its first panel open asks what it may use and starts nothing before
 // the answer; Not now leaves it unable to reach the model and is not asked again. After Allow it runs as an agent a site offers does: its
 // pages are served from the files the browser carries and the bug report says they match their pin, a request from either page to this
-// computer reaches nothing, a message is one LLM_0_1 request (its instructions, the conversation, the tools of its workspace and of the codes it was allowed) whose answer is shown as the
+// computer reaches nothing, a message is one LLM_0_1 request (its instructions, the conversation, the tools of its workspace and of the groups left on in the first question) whose answer is shown as the
 // model writes it, and Stop ends that request at the model. Its conversations are listed in the panel, survive a restart, are counted in the
 // report (never their words) and go with "Delete its data" on its Integrations page, leaving what the person allowed in place.
 //
@@ -21,7 +21,8 @@ import { profileOf } from '../web3/app-update-support.js'
 import { storedSetting } from './ai-agent-support.js'
 import { hostPages, live, panelPage, reportedAgent, sidePanel, toggleAgent } from './ai-agent-panel-support.js'
 import { AGENT_HOST_URL, AGENT_PANEL_URL, AGENT_PRINCIPAL, AGENT_ROW, connected, lastAnswer, messagesOf, pressAgentSwitch, say, startCounter, tryToReach } from './builtin-agent-support.js'
-import { ALL_TOOLS } from './builtin-agent-task-support.js'
+import { CHANGES, READS, rowsOf } from './builtin-agent-codes-support.js'
+import { READ_TOOLS } from './builtin-agent-task-support.js'
 import { launchModels, modelWhen } from './model-support.js'
 import type { ModelRun } from './model-support.js'
 
@@ -37,7 +38,7 @@ const printing = (record: (name: string, pass: boolean, detail?: string) => void
 
 const row = (page: Page) => page.locator('.irow', { hasText: AGENT_NAME })
 
-it('[app:builtin-ai-agent-grants-nothing-until-the-person-answers] the agent that comes with the browser is the one in use, asks what it may use when its panel first opens, starts nothing before the answer, cannot reach the model after Not now, and is not asked again', async () => {
+it('[app:builtin-ai-agent-grants-nothing-until-the-person-answers] [app:builtin-ai-agent-first-question-ticks-only-what-reads] the agent that comes with the browser is the one in use, asks what it may use when its panel first opens with only the rows that read switched on, starts nothing before the answer, cannot reach the model after Not now, and is not asked again', async () => {
   await runPhase('builtin-ai-agent-first-run', async (record) => {
     const check = printing(record)
     let run: ModelRun | undefined
@@ -63,6 +64,11 @@ it('[app:builtin-ai-agent-grants-nothing-until-the-person-answers] the agent tha
       check(`the first panel open asks what the agent may use, in the question an install asks (${JSON.stringify([question.title, question.buttons])})`, question.title.includes(AGENT_NAME) && question.buttons.join() === 'Not now,Allow')
       check('and says it can use nothing until something is allowed, and that it has no network of its own', question.message.includes('no network of its own') && question.message.includes('Until you allow something, it can use nothing'))
       check(`with a row for the AI model it asks to use (${JSON.stringify(question.choices)})`, question.choices.some((row) => row.includes('your AI model')))
+      const started = await rowsOf(asked)
+      check(`a group that only reads starts on, and each that changes a name, keeps files or publishes starts off (${JSON.stringify(started.map((row) => [row.id, row.on]))})`,
+        READS.every((words) => started.filter((row) => row.text.includes(words)).length > 0 && started.filter((row) => row.text.includes(words)).every((row) => row.on)) &&
+        CHANGES.every((words) => started.filter((row) => row.text.includes(words)).length > 0 && started.filter((row) => row.text.includes(words)).every((row) => !row.on)))
+      check('and the question says that a row which changes something starts off', question.message.includes('starts off until you turn it on'))
       check('nothing of the agent runs while the question is open', !(await live(app)).includes(AGENT_PRINCIPAL) && !(await hostPages(app)).some((host) => host.url === AGENT_HOST_URL || host.url === AGENT_PANEL_URL))
 
       // ---- 3. Not now: the agent opens, and the model is refused ----
@@ -87,7 +93,7 @@ it('[app:builtin-ai-agent-grants-nothing-until-the-person-answers] the agent tha
   })
 }, TEST_TIMEOUT_MS)
 
-it('[app:builtin-ai-agent-runs-sealed-from-files-pinned-in-the-browser] [app:builtin-ai-agent-answers-through-the-model-code-and-stop-ends-it] [app:builtin-ai-agent-keeps-bounded-conversations-and-deletes-with-its-data] after Allow the agent reaches nothing but the model code, streams an answer that Stop ends at the model, keeps its conversations across a restart, reports counts and never words, and loses them with Delete its data', async () => {
+it('[app:builtin-ai-agent-runs-sealed-from-files-pinned-in-the-browser] [app:builtin-ai-agent-first-question-ticks-only-what-reads] [app:builtin-ai-agent-answers-through-the-model-code-and-stop-ends-it] [app:builtin-ai-agent-keeps-bounded-conversations-and-deletes-with-its-data] after Allow on the question as it starts the agent is offered the tools of the groups that read and reaches nothing but the model code, streams an answer that Stop ends at the model, keeps its conversations across a restart, reports counts and never words, and loses them with Delete its data', async () => {
   await runPhase('builtin-ai-agent-runs', async (record) => {
     const check = printing(record)
     let run: ModelRun | undefined
@@ -101,7 +107,7 @@ it('[app:builtin-ai-agent-runs-sealed-from-files-pinned-in-the-browser] [app:bui
       await pressAgentSwitch(run.app, chrome)
       expect(await waitFor(() => storedSetting(userData, 'ai.agent') === true, 20_000)).toBe(true)
 
-      // ---- 1. Allow: the panel opens, and the host runs from the files the browser carries ----
+      // ---- 1. Allow with the question as it starts: the panel opens, and the host runs from the files the browser carries ----
       await toggleAgent(run.app)
       await waitQuestion(run.app)
       await answerQuestion(run.app, 'Allow')
@@ -127,8 +133,8 @@ it('[app:builtin-ai-agent-runs-sealed-from-files-pinned-in-the-browser] [app:bui
       await say(panel, 'script:plain')
       check('the answer is the scripted line', await waitFor(async () => (await lastAnswer(panel)) === 'Hello, world', 30_000))
       const asked = (await modelWhen(run, 'a', (state) => state.requests.length >= 1)).requests[0]
-      check(`the model got one request: the person's words, the agent's instructions, the conversation, and the tools of its workspace and of the codes it was allowed (${JSON.stringify(asked)})`,
-        asked?.last === 'script:plain' && asked.messages === 1 && asked.tools.join() === ALL_TOOLS && asked.images === 0 && asked.instructions > 0 && typeof asked.conversationId === 'string' && asked.conversationId.length > 0)
+      check(`the model got one request: the person's words, the agent's instructions, the conversation, and the tools of its workspace and of the groups that read, which are the ones the question started with on (${JSON.stringify(asked)})`,
+        asked?.last === 'script:plain' && asked.messages === 1 && asked.tools.join() === READ_TOOLS && asked.images === 0 && asked.instructions > 0 && typeof asked.conversationId === 'string' && asked.conversationId.length > 0)
       await say(panel, 'script:slow')
       check('the next answer is shown while it is still being written', await waitFor(async () => (await lastAnswer(panel)) === 'First' && await panel.locator('#stop').isVisible(), 20_000))
       check('and is whole when the model has finished', await waitFor(async () => (await lastAnswer(panel)) === 'First second' && !(await panel.locator('#stop').isVisible()), 30_000))

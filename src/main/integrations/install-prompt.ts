@@ -18,6 +18,7 @@ import { MAX_CHOICES } from '../shell/question/question-spec.js'
 import type { QuestionChoice, QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import { typeWords } from './install-refusals.js'
 import type { PlannedGrant } from './install-plan.js'
+import { onlyReads } from './planned-uses.js'
 import type { PlannedGroup, PlannedUse } from './planned-uses.js'
 import { CHANNEL_WORDS } from './reach-tables.js'
 
@@ -40,6 +41,8 @@ export interface PromptItem {
   readonly connection?: ConnectionRating | 'not rated'
   /** The vetted icon the integration names, as a `data:` URL: drawn beside the name when the question is about this one integration alone. */
   readonly icon?: string
+  /** An optional group starts switched on only when it only reads (`onlyReads`); each that writes, spends or publishes starts off and the person turns it on. Absent: every optional row starts on. */
+  readonly readsStartOn?: true
 }
 
 export interface PromptModel {
@@ -150,14 +153,18 @@ function moduleCodeOf (code: string): string {
 
 function useRows (item: PromptItem, index: number, use: PlannedUse, softening: Softening): Built[] {
   const required = !use.optional
-  const mark = required ? { fixed: true as const, tag: REQUIRED } : { on: true as const, ...(use.code.length <= TAG_FITS ? { tag: use.code } : {}) }
+  const markOf = (group: PlannedGroup | undefined): Pick<QuestionChoice, 'fixed' | 'on' | 'tag'> => {
+    if (required) return { fixed: true, tag: REQUIRED }
+    const on = item.readsStartOn !== true || (group !== undefined && onlyReads(group))
+    return { ...(on ? { on: true as const } : {}), ...(use.code.length <= TAG_FITS ? { tag: use.code } : {}) }
+  }
   const codeLine = required || use.code.length > TAG_FITS ? `${use.code}\n` : ''
   if (!use.defined || use.groups.length === 0) {
     return [{
       row: { kind: 'use', item: index, use, group: undefined },
       base: 'medium',
       shown: 'medium',
-      choice: { icon: 'code-network', message: `Uses ${use.code}, a standard this browser does not describe`, detail: `${codeLine}${NOT_DESCRIBED}`, risk: 'medium', ...mark }
+      choice: { icon: 'code-network', message: `Uses ${use.code}, a standard this browser does not describe`, detail: `${codeLine}${NOT_DESCRIBED}`, risk: 'medium', ...markOf(undefined) }
     }]
   }
   const title = item.titles[use.code] ?? use.code
@@ -173,7 +180,7 @@ function useRows (item: PromptItem, index: number, use: PlannedUse, softening: S
       row: { kind: 'use', item: index, use, group },
       base,
       shown,
-      choice: { icon: 'code-network', message, detail: `${codeLine}${group.words}\n${answeredLine(use)}`, risk: shown, ...mark, ...(group.meterUnit === undefined ? {} : { amount: budgetAmount(group.meterUnit, item.type === 'ai-agent' ? 'ai-agent' : 'integration') }) }
+      choice: { icon: 'code-network', message, detail: `${codeLine}${group.words}\n${answeredLine(use)}`, risk: shown, ...markOf(group), ...(group.meterUnit === undefined ? {} : { amount: budgetAmount(group.meterUnit, item.type === 'ai-agent' ? 'ai-agent' : 'integration') }) }
     }
   })
 }
