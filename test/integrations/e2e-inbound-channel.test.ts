@@ -8,7 +8,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { NODE_ADDRESSES } from '../apps/integrations/eth-node-page/site.mjs'
-import { CONSUMER, ETH, HOP_MS, SCORE, launchNode, seam, until } from './channel-support.js'
+import { CONSUMER, ETH, HOP_MS, SCORE, launchNode, seam, toldBy, until } from './channel-support.js'
 import type { NodeRun } from './channel-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS * 3 + 600_000
@@ -44,7 +44,9 @@ it('a call is answered by the page over the channel, carries its depth and deadl
       check(`an integer answer keeps its type (${JSON.stringify(count)})`, count.ok && count.value === 7)
 
       const handed = await run.routed({ ...balance(NODE_ADDRESSES.context), parentDepth: 0 })
-      check(`the page is handed a depth, a deadline, a signal, a use and a progress, and nothing else (${JSON.stringify(handed)})`, handed.ok && handed.value === 'depth=1;keys=deadlineAt,depth,progress,signal,use')
+      const handedKeys = (await run.pageState()).handed
+      check(`the page is handed a depth, a deadline, a signal, a use and a progress, and nothing else (${JSON.stringify([handed, handedKeys])})`,
+        handed.ok && toldBy(handed.value) === 'depth=1' && handedKeys.length === 1 && handedKeys[0]?.join() === 'deadlineAt,depth,progress,signal,use')
 
       const refused = await run.viaChannel(balance(NODE_ADDRESSES.refuse))
       const notAnAddress = await run.viaChannel(balance('not an address'))
@@ -79,7 +81,7 @@ it('a call is answered by the page over the channel, carries its depth and deadl
       const nested = await run.routed({ ...balance(NODE_ADDRESSES.nested), onBehalfOf: CONSUMER, parentDepth: 0, timeoutMs: 8_000 })
       const [score] = (await run.scoreCalls()).slice(before)
       const page = await run.pageState()
-      check(`a request made inside the call is answered (${JSON.stringify(nested)})`, nested.ok && nested.value === 'nested:ok:3')
+      check(`a request made inside the call is answered (${JSON.stringify(nested)})`, nested.ok && toldBy(nested.value) === 'nested:ok:3')
       check(`it reaches WEB3_SCORE_0_1 as the integration, for whom the chain serves, one level deeper (${JSON.stringify(score)})`,
         score?.fn === 'websiteScore' && score.address === 'example.test' && score.caller === run.node && score.onBehalfOf === CONSUMER && score.depth === 2)
       const handedDeadline = page.nested.at(-1)?.deadlineAt
@@ -89,14 +91,14 @@ it('a call is answered by the page over the channel, carries its depth and deadl
       const own = await run.routed(balance(NODE_ADDRESSES.own))
       const [ownScore] = (await run.scoreCalls()).slice(-1)
       check(`a request the page makes on its own behalf is a fresh call: depth 1, no one to serve (${JSON.stringify([own, ownScore])})`,
-        own.ok && own.value === 'own:ok:3' && ownScore?.caller === run.node && ownScore.onBehalfOf === undefined && ownScore.depth === 1)
+        own.ok && toldBy(own.value) === 'own:ok:3' && ownScore?.caller === run.node && ownScore.onBehalfOf === undefined && ownScore.depth === 1)
 
       const deeper = (await run.scoreCalls()).length
       const third = await run.routed({ ...balance(NODE_ADDRESSES.nested), onBehalfOf: CONSUMER, parentDepth: 2 })
       const fourth = await run.routed({ ...balance(NODE_ADDRESSES.nested), onBehalfOf: CONSUMER, parentDepth: 3 })
       const reached = (await run.scoreCalls()).slice(deeper)
       check(`the fourth level is allowed and the fifth is refused as limit, and never reaches the provider (${JSON.stringify([third, fourth, reached.map((call) => call.depth)])})`,
-        third.ok && third.value === 'nested:ok:3' && fourth.ok && fourth.value === 'nested:limit' && reached.length === 1 && reached[0]?.depth === 4)
+        third.ok && toldBy(third.value) === 'nested:ok:3' && fourth.ok && toldBy(fourth.value) === 'nested:limit' && reached.length === 1 && reached[0]?.depth === 4)
 
       const waiting = run.routed({ ...balance(NODE_ADDRESSES.nestedSlow), onBehalfOf: CONSUMER, timeoutMs: 20_000, leaveAfterMs: 2_500 })
       const tracked = await until(async () => {
@@ -115,7 +117,7 @@ it('a call is answered by the page over the channel, carries its depth and deadl
       const idle = await until(async () => (await run.tracked()).length === 0 ? true : undefined, PAGE_HEARS_MS)
       check('and the browser is waiting for no one', idle === true)
       const again = await run.routed({ ...balance(NODE_ADDRESSES.nested), onBehalfOf: CONSUMER })
-      check(`so the next request of that chain is not held back by the one withdrawn (${JSON.stringify(again)})`, again.ok && again.value === 'nested:ok:3')
+      check(`so the next request of that chain is not held back by the one withdrawn (${JSON.stringify(again)})`, again.ok && toldBy(again.value) === 'nested:ok:3')
 
       void run.routed({ ...balance(NODE_ADDRESSES.nestedSlow), onBehalfOf: CONSUMER, timeoutMs: 20_000 })
       const open = await until(async () => (await run.scoreCalls()).filter((call) => call.address === 'slow.example' && !call.aborted).length > 0 ? true : undefined, PAGE_HEARS_MS)
