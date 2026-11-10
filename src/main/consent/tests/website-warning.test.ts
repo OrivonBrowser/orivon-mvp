@@ -5,7 +5,7 @@ import type { CodeFacts, FactsOf } from '../code-grant-words.js'
 import type { SofteningAnswer } from '../score-softening.js'
 import { normaliseSpec } from '../../shell/question/question-spec.js'
 import { liveDoublePress } from '../../shell/question/question-rows.js'
-import { WEBSITE_WARNING_DETAIL, WEBSITE_WARNING_NOTE, warnsWebsite } from '../website-warning.js'
+import { WEBSITE_WARNING_DETAIL, WEBSITE_WARNING_LEAD, WEBSITE_WARNING_NOTE, warnsWebsite } from '../website-warning.js'
 
 const group = (id: string, risk: number, extra: Partial<PlanGroup> = {}): PlanGroup => ({ id, words: `words of ${id}`, risk, section: 'read', alreadyGranted: false, ...extra })
 const code = (name: string, groups: PlanGroup[]): PlanCode => ({ code: name, known: true, groups, declined: false })
@@ -42,6 +42,7 @@ describe('the question a website\'s model call raises', () => {
   it('is drawn in the warning style, with the words about a website and a second press on both granting buttons', () => {
     const spec = question(ASKS_MODEL, true)
     expect(spec.warning).toBe(true)
+    expect(spec.message.startsWith(WEBSITE_WARNING_LEAD)).toBe(true)
     expect(spec.detail).toContain(WEBSITE_WARNING_DETAIL)
     expect(spec.buttons).toEqual(['Not now', 'Only this time', 'Allow on this site'])
     expect(spec.doublePress).toEqual([ONLY_THIS_TIME, ALLOW_ON_THIS_SITE])
@@ -51,7 +52,7 @@ describe('the question a website\'s model call raises', () => {
   })
 
   it('says it is an ordinary website, what a Web3site is held to, and what the page can do with the model', () => {
-    expect(WEBSITE_WARNING_DETAIL).toContain('ordinary website, not a Web3site')
+    expect(WEBSITE_WARNING_LEAD).toContain('ordinary website, not a Web3site')
     expect(WEBSITE_WARNING_DETAIL).toContain('A Web3site\'s code is fixed by its address and checked against it when it loads')
     expect(WEBSITE_WARNING_DETAIL).toContain('whatever its server sends')
     expect(WEBSITE_WARNING_DETAIL).toContain('anything it likes')
@@ -59,7 +60,7 @@ describe('the question a website\'s model call raises', () => {
   })
 
   it('says nothing that vouches for what a Web3site does', () => {
-    expect(WEBSITE_WARNING_DETAIL).not.toMatch(/\b(safe|trusted|trustworthy|audited|reviewed|vetted|secure)\b/i)
+    for (const words of [WEBSITE_WARNING_LEAD, WEBSITE_WARNING_DETAIL, WEBSITE_WARNING_NOTE]) expect(words).not.toMatch(/\b(safe|trusted|trustworthy|audited|reviewed|vetted|secure)\b/i)
     expect(WEBSITE_WARNING_DETAIL).not.toContain('A Web3site\'s code is checked.')
   })
 
@@ -71,7 +72,7 @@ describe('the question a website\'s model call raises', () => {
     expect(website.badge).toEqual(web3site.badge)
     expect(website.choices).toEqual(web3site.choices)
     expect(website.title).toBe(web3site.title)
-    expect(website.message).toBe(web3site.message)
+    expect(website.message).toBe(`${WEBSITE_WARNING_LEAD} ${web3site.message}`)
   })
 
   it('is exactly the question a Web3site gets when the asker is not a website, with no warning and no fixed second press', () => {

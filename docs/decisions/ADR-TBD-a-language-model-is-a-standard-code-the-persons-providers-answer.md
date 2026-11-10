@@ -119,7 +119,7 @@ A model is therefore one more code.
 - **One vendor's wire format (chat completions) as the code.** It ties the code to that vendor's changes. The code
   stays neutral, and each provider translates.
 
-- **A website offered Only this time and Not now alone.** Rejected by the owner: a website is asked as a Web3site is.
+- **A website offered Only this time and Not now alone.** Rejected: a website is asked as a Web3site is, with the same three answers.
   The risk it answered (a held grant lets a page whose code the server chooses open sessions on later visits with no
   click) is met by the stronger warning, the second press and the daily budget.
 - **The warning on every code a website asks.** Rejected: only this code sends the person's conversation out, and a

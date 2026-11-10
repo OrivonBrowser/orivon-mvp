@@ -14,7 +14,7 @@ import type { BudgetHolder } from './daily-budget.js'
 import { riskLevelOf, shownRisk } from './risk-scale.js'
 import type { RiskLevel, SofteningFacts } from './risk-scale.js'
 import type { SofteningAnswer } from './score-softening.js'
-import { WEBSITE_WARNING_DETAIL, WEBSITE_WARNING_NOTE, warnsWebsite } from './website-warning.js'
+import { WEBSITE_WARNING_DETAIL, WEBSITE_WARNING_LEAD, WEBSITE_WARNING_NOTE, warnsWebsite } from './website-warning.js'
 
 /** The icon a row wears: the network a code reads, the score it asks, or the storage it reaches. */
 export type CodeIcon = 'code-network' | 'code-score' | 'code-storage'
@@ -197,8 +197,8 @@ const THIS_TIME_ONLY_NOTE = 'Orivon cannot tell which connections you switched o
  * buttons. `display` is the origin as `./grant-prompt-origin.ts` formats it, and `extensions` the enabled extensions that reach the site.
  * A wallet code adds its address line, the switch for an address of its own and, when more than one list is on, the list to take it from.
  * With `thisTimeOnly`, which the prompt sets while what the person switched off for the asker is not known, no answer is remembered: the question has no
- * Allow on this site, and says why. With `website`, a question that asks for the person's AI model is drawn in the warning style, says what an ordinary
- * website's code is (`./website-warning.ts`), and needs a second press on every button that grants.
+ * Allow on this site, and says why. With `website`, a question that asks for the person's AI model is drawn in the warning style, leads its message with the
+ * words that say the page is an ordinary website, says what its code is (`./website-warning.ts`), and needs a second press on every button that grants.
  */
 export function codeGrantQuestion (display: string, content: CodeGrantContent, softening: SofteningAnswer, extensions: readonly string[], wallet?: WalletAdditions, thisTimeOnly = false, website = false): QuestionSpec {
   const picked = wallet?.accounts
@@ -211,7 +211,7 @@ export function codeGrantQuestion (display: string, content: CodeGrantContent, s
     origin: display,
     ...(warnsSite ? { warning: true } : {}),
     title: content.title,
-    message: content.message,
+    message: warnsSite ? `${WEBSITE_WARNING_LEAD} ${content.message}` : content.message,
     ...(detail === undefined ? {} : { detail }),
     choices: content.choices,
     ...(facts.length === 0 ? {} : { facts }),

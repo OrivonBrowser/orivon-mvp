@@ -8,9 +8,12 @@ import type { CodeGrantRow } from './code-grant-words.js'
 const LANGUAGE_MODEL_CODE = 'LLM_0_1'
 const LANGUAGE_MODEL_GROUP = 'respond'
 
+/** The sentence the question's message starts with, which the warning style draws as its headline. */
+export const WEBSITE_WARNING_LEAD = 'This is an ordinary website, not a Web3site.'
+
 /** The lines above the buttons of a website's question, shown as written. */
 export const WEBSITE_WARNING_DETAIL = [
-  'This is an ordinary website, not a Web3site. A Web3site\'s code is fixed by its address and checked against it when it loads. This page\'s code is whatever its server sends, and the server can change it at any time.',
+  'A Web3site\'s code is fixed by its address and checked against it when it loads. This page\'s code is whatever its server sends, and the server can change it at any time.',
   'If you allow this, the page can send your AI model anything it likes, read every answer, and send the answers anywhere on the web. It spends your model\'s usage up to the limit below.'
 ].join('\n')
 

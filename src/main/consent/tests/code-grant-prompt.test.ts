@@ -208,7 +208,8 @@ describe('createCodeGrantPrompt: an ordinary website asking for the model', () =
     askQuestion.mockResolvedValueOnce(pressed(0))
     await createCodeGrantPrompt({ factsOf, isWeb3site: registered() })(ORIGIN, model, caller(), signal())
     expect(specOf()).toMatchObject({ warning: true, buttons: ['Not now', 'Only this time', 'Allow on this site'], doublePress: [1, 2] })
-    expect(specOf().detail).toContain('ordinary website, not a Web3site')
+    expect(specOf().message).toContain('ordinary website, not a Web3site')
+    expect(specOf().detail).toContain('whatever its server sends')
     expect(specOf().doublePressNote).toBeDefined()
   })
 
