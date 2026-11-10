@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { NO_DAILY_LIMIT } from '../../../broker/grants/code-grant-storage.js'
 import type { Principal } from '../../../broker/policy/principal.js'
+import type { CodeGrantAnswer } from '../../../broker/use-contracts.js'
 import { TOOL_CODES } from '../../../builtin-agent/codes/uses.js'
 import { AGENT_DECLARATION, AGENT_NAME, AGENT_ORIGIN } from '../../../builtin-agent/declaration.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
@@ -15,16 +17,17 @@ const standards = standardsWith()
 function setup () {
   const held = new Map<string, IntegrationGrant>()
   const granted: Array<{ principal: Principal, context: unknown }> = []
+  const answers: CodeGrantAnswer[] = []
   const forgotten: Principal[] = []
   const logged: string[] = []
   const deps: FirstRunDeps = {
     integrations: { grants: { get: (principal: string) => held.get(principal), put: (record: IntegrationGrant) => { held.set(record.principal, record) } } } as unknown as FirstRunDeps['integrations'],
-    use: { grantPrincipal: (principal, _plan, _answer, context) => { granted.push({ principal, context }) }, forgetPrincipal: (principal) => { forgotten.push(principal) } },
+    use: { grantPrincipal: (principal, _plan, answer, context) => { granted.push({ principal, context }); answers.push(answer) }, forgetPrincipal: (principal) => { forgotten.push(principal) } },
     standards,
     now: () => 99,
     log: (message) => { logged.push(message) }
   }
-  return { held, granted, forgotten, logged, first: createFirstRunGrants(deps), deps }
+  return { held, granted, answers, forgotten, logged, first: createFirstRunGrants(deps), deps }
 }
 
 const allow = (spec: QuestionSpec): QuestionResult => ({ response: 1, checkboxChecked: false, clicked: true, chosen: (spec.choices ?? []).filter((choice) => choice.on === true || choice.fixed === true).map((choice) => choice.id) })
@@ -94,5 +97,37 @@ describe('the first run of the built-in agent', () => {
     expect(granted).toHaveLength(1)
     expect(forgotten).toEqual([AGENT_PRINCIPAL])
     expect(logged[0]).toContain('disk full')
+  })
+})
+
+describe('the daily limit of the built-in agent', () => {
+  const rowOf = (spec: QuestionSpec): string => (spec.choices ?? []).find((choice) => choice.amount !== undefined)?.id ?? ''
+  const budgetOf = (answer: CodeGrantAnswer | undefined): unknown => answer?.groups.find((group) => group.code === 'LLM_0_1')?.budgets
+
+  it('is asked with a box that starts empty and says an empty box is no limit', () => {
+    const { question } = firstRunQuestion(standards)
+    const amounts = (question.choices ?? []).flatMap((choice) => choice.amount === undefined ? [] : [choice.amount])
+    expect(amounts).toEqual([{ value: null, min: 1, max: 1_000_000_000, before: 'Up to', after: 'tokens a day (empty means no limit)', emptyWords: 'No limit' }])
+  })
+
+  it('records no limit when the box was left empty, however the panel says it', async () => {
+    const named = setup()
+    await named.first.ensure(async (spec) => ({ ...allow(spec), amounts: { [rowOf(spec)]: null } }))
+    expect(budgetOf(named.answers[0])).toEqual({ respond: NO_DAILY_LIMIT })
+    const unnamed = setup()
+    await unnamed.first.ensure(async (spec) => allow(spec))
+    expect(budgetOf(unnamed.answers[0])).toEqual({ respond: NO_DAILY_LIMIT })
+  })
+
+  it('records the number the person typed as the limit', async () => {
+    const { first, answers } = setup()
+    await first.ensure(async (spec) => ({ ...allow(spec), amounts: { [rowOf(spec)]: 40_000 } }))
+    expect(budgetOf(answers[0])).toEqual({ respond: 40_000 })
+  })
+
+  it('grants nothing for a number that is no budget, as for any answer the panel never sends', async () => {
+    const { first, held } = setup()
+    expect(await first.ensure(async (spec) => ({ ...allow(spec), amounts: { [rowOf(spec)]: 0 } }))).toBe('declined')
+    expect(held.get(AGENT_PRINCIPAL)?.uses).toEqual([])
   })
 })
