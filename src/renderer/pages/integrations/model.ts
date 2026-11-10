@@ -62,7 +62,8 @@ export function loadSources (snapshot: Snapshot): LoadSource[] {
     isDefault: false,
     health: { status: 'off' },
     privateWindows: true,
-    placeholder: true
+    placeholder: true,
+    ...(gap.icon === undefined ? {} : { icon: gap.icon })
   }))
   return [...snapshot.rows, ...places]
 }

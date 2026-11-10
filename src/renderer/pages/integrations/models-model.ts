@@ -9,6 +9,8 @@ export type RowAction = 'check' | 'resume' | 'signIn' | 'remove'
 
 export interface RowModel {
   readonly id: string
+  /** The id of the bundled mark of the service the connection is, when it names one. */
+  readonly icon: string | undefined
   readonly title: string
   readonly kindLine: string
   readonly billing: string
@@ -44,6 +46,7 @@ export function rowModel (row: ModelRowView, index: number, total: number, now: 
   const health = healthWords(row, now)
   const parts = {
     id: row.id,
+    icon: row.icon,
     title: row.name,
     kindLine: kindWords(row),
     billing: BILLING_WORDS[row.billing].label,

@@ -4,12 +4,16 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { describeBuiltins } from '../../../../main/integrations/builtins/index.js'
 import { builtinEnv } from '../../../../main/integrations/seed-builtins.js'
+import { MODEL_KIND_MARKS } from '../../../../main/standards/models-view.js'
 import { SERVICE_MARKS, serviceMark, vettedIcon } from '../service-icon.js'
 
 const FOLDER = new URL('../../../assets/integrations/', import.meta.url)
 const fileOf = (id: string): string => fileURLToPath(SERVICE_MARKS[id] as string)
 const files = readdirSync(FOLDER).filter((name) => name !== 'README.md')
-const named = new Set(describeBuiltins(builtinEnv()).flatMap((row) => row.icon === undefined ? [] : [row.icon]))
+const named = new Set([
+  ...describeBuiltins(builtinEnv()).flatMap((row) => row.icon === undefined ? [] : [row.icon]),
+  ...Object.values(MODEL_KIND_MARKS)
+])
 
 describe('serviceMark', () => {
   it('is nothing for a row that names no mark, so the letter tile is drawn', () => {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { MARK_ID } from '../../../integrations/registry-identity.js'
 import { describeBuiltins } from '../builtins/index.js'
-import { MARKED_ROW_IDS, markOf, withMarks } from '../builtins/marks.js'
+import { MARKED_ROW_IDS, MARK_IDS, markOf, withMarks } from '../builtins/marks.js'
+import { SEARCH_ENGINES } from '../../browsing/search-engines.js'
 import { builtinEnv } from '../seed-builtins.js'
 
 const rows = describeBuiltins({ ...builtinEnv(), linkSchemes: () => ['mailto', 'sms'] })
@@ -41,9 +42,21 @@ describe('the marks of the built-in rows', () => {
     for (const [id, mark] of Object.entries(expected)) expect(rows.find((row) => row.id === id)?.icon, id).toBe(mark)
   })
 
-  it('leave only the stand-ins of the load order, which hold a place and draw nothing, without a mark', () => {
-    expect(rows.filter((row) => row.icon === undefined).map((row) => row.id)).toEqual(['builtin:no-source-arw', 'builtin:no-source-magnet'])
-    expect(rows.filter((row) => row.icon === undefined).every((row) => row.placeholder === true)).toBe(true)
+  it('leave no row without a mark, a stand-in of the load order wearing the one of its record type', () => {
+    expect(rows.filter((row) => row.icon === undefined).map((row) => row.id)).toEqual([])
+    const mark = (id: string): string | undefined => rows.find((row) => row.id === id)?.icon
+    expect(mark('builtin:no-source-arw')).toBe('arweave')
+    expect(mark('builtin:no-source-magnet')).toBe('bittorrent')
+    expect(rows.filter((row) => row.placeholder === true).map((row) => row.id).sort()).toEqual(['builtin:no-source-arw', 'builtin:no-source-magnet'])
+  })
+
+  it('keep the marks of the stand-ins out of the names an installed integration may not hold beside an icon of its own', () => {
+    expect(MARK_IDS).not.toContain('arweave')
+    expect(MARK_IDS).not.toContain('bittorrent')
+  })
+
+  it('name each web engine\'s mark by the engine\'s id, which is how Settings draws the list of engines', () => {
+    for (const engine of SEARCH_ENGINES) expect(rows.find((row) => row.id === `builtin:search-${engine.id}`)?.icon, engine.id).toBe(engine.id)
   })
 
   it('never put a third party service on a standard, which is Orivon\'s own', () => {
