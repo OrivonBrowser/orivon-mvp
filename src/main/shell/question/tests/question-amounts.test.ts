@@ -121,3 +121,74 @@ describe('the number of a row, in the panel handler', () => {
     expect(r.results[0]?.amounts, 'none of them moved the number').toEqual({ r0: 200_000 })
   })
 })
+
+describe('the number of a row that may be left empty', () => {
+  const EMPTY = { value: null, min: 1, max: 1_000_000_000, before: 'Up to', after: 'tokens a day (empty means no limit)', emptyWords: 'No limit' }
+  const empty = (): QuestionSpec => spec([{ ...rows[0] as QuestionChoice, amount: EMPTY }, rows[1] as QuestionChoice])
+  const answer = (r: ReturnType<typeof rig>, amounts?: unknown): unknown => r.handler.request({ id: r.id, button: 0, chosen: ['r0', 'r1'], ...(amounts === undefined ? {} : { amounts }) })
+
+  it('is kept in the spec with its words, and reaches the panel empty', () => {
+    expect(spec([{ ...rows[0] as QuestionChoice, amount: { ...EMPTY, emptyWords: '  No limit\u0007 ' } }]).choices?.[0]?.amount).toEqual({ ...EMPTY, emptyWords: 'No limit\\u{7}' })
+    expect(viewOf('q', empty()).choices?.map((choice) => choice.amount)).toEqual([EMPTY, undefined])
+  })
+
+  it('is left off the row when it starts empty and says what empty means in no words, or in the wrong kind of value', () => {
+    for (const amount of [{ ...EMPTY, emptyWords: undefined }, { ...EMPTY, emptyWords: '' }, { ...EMPTY, emptyWords: 5 }]) {
+      expect(spec([{ ...rows[0] as QuestionChoice, amount: amount as never }]).choices?.[0], JSON.stringify(amount)).not.toHaveProperty('amount')
+    }
+  })
+
+  it('settles empty when the page names nothing, and what the page names otherwise, a number or empty', () => {
+    const unnamed = rig(empty())
+    answer(unnamed)
+    expect(unnamed.results[0]?.amounts).toEqual({ r0: null })
+    const named = rig(empty())
+    answer(named, { r0: 50_000 })
+    expect(named.results[0]?.amounts).toEqual({ r0: 50_000 })
+    const cleared = rig(empty())
+    answer(cleared, { r0: null })
+    expect(cleared.results[0]?.amounts).toEqual({ r0: null })
+  })
+
+  it('keeps a box the person typed in and then emptied empty when the question is shown again, not at the number it was typed to', () => {
+    const r = rig(spec([{ ...rows[0] as QuestionChoice, amount: { ...EMPTY, value: 40_000 } }]))
+    expect(r.handler.request({ type: 'amount', id: r.id, choice: 'r0', value: null })).toBe(true)
+    const again = r.handler.show?.({ id: r.id }) as { choices: Array<{ amount?: { value: number | null } }> }
+    expect(again.choices.map((choice) => choice.amount?.value)).toEqual([null])
+    r.handler.request({ type: 'drawn', id: r.id })
+    r.clock.now += GUARD_MS
+    r.handler.request({ id: r.id, button: 0, chosen: ['r0'] })
+    expect(r.results[0]?.amounts).toEqual({ r0: null })
+  })
+
+  it('still refuses a number outside its bounds, and a report of one', () => {
+    const r = rig(empty())
+    answer(r, { r0: 0 })
+    expect(r.results).toEqual([])
+    expect(r.handler.request({ type: 'amount', id: r.id, choice: 'r0', value: 1_000_000_001 })).toBeUndefined()
+    expect(r.handler.request({ type: 'amount', id: r.id, choice: 'r0', value: '' })).toBeUndefined()
+    expect(r.handler.request({ type: 'amount', id: r.id, choice: 'r0', value: undefined })).toBeUndefined()
+  })
+})
+
+describe('a row whose number may not be left empty', () => {
+  const answer = (r: ReturnType<typeof rig>, amounts?: unknown): unknown => r.handler.request({ id: r.id, button: 0, chosen: ['r0', 'r1'], ...(amounts === undefined ? {} : { amounts }) })
+
+  it('refuses an empty answer, so a holder that starts from a number is never given no limit by a page that sends none', () => {
+    const r = rig()
+    answer(r, { r0: null })
+    expect(r.results).toEqual([])
+  })
+
+  it('refuses a report of an empty box', () => {
+    const r = rig()
+    expect(r.handler.request({ type: 'amount', id: r.id, choice: 'r0', value: null })).toBeUndefined()
+    answer(r)
+    expect(r.results[0]?.amounts).toEqual({ r0: 200_000 })
+  })
+
+  it('leaves a value of null off a row that says nothing of what empty means', () => {
+    const [first] = spec([{ ...rows[0] as QuestionChoice, amount: { ...AMOUNT, value: null as never } }]).choices ?? []
+    expect(first).not.toHaveProperty('amount')
+  })
+})

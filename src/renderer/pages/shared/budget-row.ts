@@ -3,11 +3,11 @@
 // from main (`BudgetRow`); the page decides nothing, and a number that is not a whole one inside the bounds is never sent.
 import type { BudgetRow } from '../../../main/standards/budget-rows.js'
 import { h } from './dom.js'
-import { groupedNumber, typedWholeNumber, wholeNumberWords } from './whole-number.js'
+import { EMPTY_BOX, groupedNumber, typedOrEmpty, wholeNumberWords } from './whole-number.js'
 
 export interface BudgetControlOptions {
-  /** Sends the number. The page asks main, then reads the rows again, so the row shows the budget main holds. */
-  readonly set: (value: number) => void
+  /** Sends the number, or null for a box cleared (no limit, only on a row that says what an empty box means). The page asks main, then reads the rows again, so the row shows the budget main holds. */
+  readonly set: (value: number | null) => void
   /** Marks a control so the keyboard comes back to it when the page is drawn again. */
   readonly mark: (control: HTMLElement, part: 'input' | 'set') => void
   /** A request is under way: Set waits for main's answer. */
@@ -16,9 +16,13 @@ export interface BudgetControlOptions {
   readonly problem?: string
 }
 
-/** The whole number typed (`typedWholeNumber`, the reading the question's box shares); null for text that is no whole number or lies outside the row's bounds. */
-export function typedBudget (row: Pick<BudgetRow, 'min' | 'max'>, text: string): number | null {
-  const value = typedWholeNumber(text)
+/**
+ * The whole number typed (`typedOrEmpty`, the reading the question's box shares); null for text that is no whole number or lies outside the
+ * row's bounds. An empty box is `EMPTY_BOX` on a row that says what an empty box means, and no number on any other.
+ */
+export function typedBudget (row: Pick<BudgetRow, 'min' | 'max' | 'emptyWords'>, text: string): number | typeof EMPTY_BOX | null {
+  const value = typedOrEmpty(text, row.emptyWords !== undefined)
+  if (value === EMPTY_BOX) return value
   return value !== null && value >= row.min && value <= row.max ? value : null
 }
 
@@ -26,7 +30,8 @@ export function typedBudget (row: Pick<BudgetRow, 'min' | 'max'>, text: string):
 export const budgetBoundsWords = (row: Pick<BudgetRow, 'min' | 'max'>): string => wholeNumberWords(row.min, row.max)
 
 export function budgetItem (row: BudgetRow, options: BudgetControlOptions): HTMLElement {
-  const input = h('input', { type: 'text', className: 'budget-input', value: groupedNumber(row.budget), maxLength: 18, disabled: options.busy === true })
+  const input = h('input', { type: 'text', className: 'budget-input', value: row.budget === null ? '' : groupedNumber(row.budget), maxLength: 18, disabled: options.busy === true })
+  if (row.emptyWords !== undefined) input.setAttribute('placeholder', row.emptyWords)
   input.setAttribute('inputmode', 'numeric')
   input.setAttribute('autocomplete', 'off')
   input.setAttribute('aria-label', `Daily limit of ${row.words}, in ${row.unit}`)
@@ -35,17 +40,21 @@ export function budgetItem (row: BudgetRow, options: BudgetControlOptions): HTML
   set.setAttribute('aria-label', `Set the daily limit of ${row.words}`)
   options.mark(input, 'input')
   options.mark(set, 'set')
-  const typed = (): number | null => typedBudget(row, input.value)
+  /** What the box holds as a budget: a number, null for an empty box that means no limit, undefined for anything else. */
+  const typed = (): number | null | undefined => {
+    const value = typedBudget(row, input.value)
+    return value === EMPTY_BOX ? null : value ?? undefined
+  }
   const refresh = (): void => {
     const value = typed()
-    const wrong = input.value.trim() !== '' && value === null
+    const wrong = input.value.trim() !== '' && value === undefined
     input.setAttribute('aria-invalid', String(wrong))
     hint.hidden = !wrong
-    set.disabled = options.busy === true || value === null || value === row.budget
+    set.disabled = options.busy === true || value === undefined || value === row.budget
   }
   const commit = (): void => {
     const value = typed()
-    if (value === null || value === row.budget || options.busy === true) return
+    if (value === undefined || value === row.budget || options.busy === true) return
     // A control that has taken its value and needs the page drawn again says so; a half-typed one holds the redraw.
     input.dataset['settled'] = 'true'
     options.set(value)

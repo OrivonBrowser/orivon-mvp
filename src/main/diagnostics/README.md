@@ -106,6 +106,8 @@ the moment the page asks, through `network-hook.ts`, so this folder does not imp
 popup's source is built, or in a unit test, lists none. When the block is over its size the group goes after the screens
 and before the problems of the run.
 
+**A report states a holder's budget as a number, or as `no limit`.** `browser.metered` holds, for each metered group used or refused today, the kind of holder, the group, the use, the calls refused and the budget: the largest the holder's grants give, `no limit` for the AI agent that comes with the browser while the person has set none, and null once the grant is gone.
+
 **A report counts the daily budgets the person set, not whose.** `browser.budgetChanges` holds, for each kind of holder (site,
 integration, extension), how many budgets were set this run: read from the broker at the moment the page asks, a kind nobody set one
 for says nothing, and neither a holder nor a number is in it.

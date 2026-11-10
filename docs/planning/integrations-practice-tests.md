@@ -10499,3 +10499,30 @@ PT-S11-37-2  A site granted before the box existed is held to half of the integr
   Evidence:  The words the old site was told and the integration's page at step 2; a screenshot of the question at step 3 on each system
   Status:    open
 ````
+### S11-39 The built-in agent has no daily limit unless the person sets one
+
+````
+PT-S11-39-1  The agent that comes with the browser works for a whole day of real use without a limit, and the person finds the empty box, sets a number, and clears it again without reading anything but the page
+  Added:     2026-11-10, S11-39, branch wip/int-S11-39
+  Check:     That a person who turns the built-in AI agent on and uses it for a day is never stopped by a daily limit they did not set, can tell from the first question and from the agent's entry that there is none, and can cap it and uncap it with the box alone
+  Why here:  The end-to-end spec uses a scripted model that costs 277 tokens a message. Only a day of real tasks on a real provider shows the figures the old default of 200,000 stopped (a long build of a site costs several times that), and only a person reading the question and the entry for the first time shows whether "empty means no limit" is understood or mistaken for a box left unfilled by accident
+  Setup:     A test build on any system, with a fresh profile and the person's AI model connected through a hosted provider (a real, small account; this spends a little real model usage); AI agents switched on
+  Steps:     1. Open the agent's panel for the first time, read its question, leave the box beside the AI model row as it is and press Allow. 2. Give the agent three tasks that each take several steps (build a small site from a description, summarise a long page, refactor its own files) and read the token count the entry shows after each. 3. On the agent's entry in Integrations read "Daily limits". 4. Type 50,000 in the box and press Set, then give the agent another task. 5. Clear the box and press Set, and give it the task again. 6. Read orivon://report's metered lines
+  Expected:  Step 1: the box is empty and the words beside it say that an empty box means no limit; nothing asks for a number. Step 2: every task is answered, whatever the count reaches. Step 3: the line reads "N tokens used today (no limit)" with an empty box. Step 4: the entry reads "N of 50,000 tokens used today"; a task started past 50,000 is refused with the words of a spent day and the entry counts the refusal. Step 5: the entry reads "N tokens used today (no limit)" again and the task is answered. Step 6: the agent's line states the use and "no limit", with no name and no words of any task
+  Failure:   A person who takes the empty box for a field they forgot and types a number to be safe: note what they read, since the words beside the box have to say it. A task refused at 200,000 tokens with no number set: the old default is still applied somewhere. A count that falls to zero or to the default after the box is cleared. A report line with a number where the agent has none
+  Evidence:  A screenshot of the first question and of the entry after steps 3, 4 and 5, the count after each task, and the metered lines of the report
+  Status:    open
+````
+
+````
+PT-S11-39-2  An agent a site offers is still held to the default daily limit, and its box is never empty
+  Added:     2026-11-10, S11-39, branch wip/int-S11-39
+  Check:     That an AI agent installed from a site starts at 200,000 tokens a day in its install question and on its entry, like any other integration, and that clearing its box is refused
+  Why here:  The unit tests build the install question for an agent by hand. Only a real installed agent shows that the built-in agent's empty box did not reach the agents of sites, which the person did not choose with the same care
+  Setup:     A test build on any system with the person's AI model connected; a site that offers an AI agent which uses the AI model (the fixture agent of the end-to-end specs)
+  Steps:     1. Install the agent from its site and read the row for the AI model in the install question. 2. Press Add to browser and open the agent's entry in Integrations. 3. Clear the box and try to press Set
+  Expected:  Step 1: "Up to 200,000 tokens a day" with the number in the box. Step 2: the entry reads "0 of 200,000 tokens used today". Step 3: the box is marked as needing a whole number and Set stays dimmed
+  Failure:   An empty box, or the words "empty means no limit", on the installed agent. A Set that accepts an empty box
+  Evidence:  A screenshot of the install question and of the entry
+  Status:    open
+````
