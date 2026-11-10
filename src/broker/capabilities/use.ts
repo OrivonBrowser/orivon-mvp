@@ -7,7 +7,8 @@ import { topLevel } from '../../standards/call-context.js'
 import { streamingFunctions } from '../../standards/module-format.js'
 import { fail } from '../errors.js'
 import type { CodeGrantLedger } from '../grants/code-grant-ledger.js'
-import { DEFAULT_DAILY_BUDGET, isDailyBudget, rootShareOf } from '../grants/code-grant-storage.js'
+import { DEFAULT_DAILY_BUDGET, NO_DAILY_LIMIT, isBudgetSetting, isDailyBudget, largerBudget, reachedBudget, rootShareOf } from '../grants/code-grant-storage.js'
+import type { DailyBudget } from '../grants/code-grant-storage.js'
 import { MeterLedger } from '../grants/meter-ledger.js'
 import { parseStandardCode } from '../policy/standard-code.js'
 import { parsePrincipal } from '../policy/principal.js'
@@ -87,16 +88,16 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
   }
 
   /**
-   * The daily budget of each metered group among `groups`: the one the person set, else the one the holder already has, else the default.
-   * Every holder gets one, a site's integration as the site itself, since a budget that only sites carry would be reached through the
-   * integration the site brings.
+   * The daily budget of each metered group among `groups`: the one the person set (a number, or no limit), else the one the holder already has,
+   * else the default. Every holder gets one, a site's integration as the site itself, since a budget that only sites carry would be reached
+   * through the integration the site brings. A setting that is neither is the same as none given.
    */
-  function budgetsFor (principal: Principal, code: string, groups: readonly string[], set: Readonly<Record<string, number>> | undefined): Record<string, number> {
-    const budgets: Record<string, number> = {}
+  function budgetsFor (principal: Principal, code: string, groups: readonly string[], set: Readonly<Record<string, DailyBudget>> | undefined): Record<string, DailyBudget> {
+    const budgets: Record<string, DailyBudget> = {}
     for (const group of groups) {
       if (standards?.meterOf(code, group) == null) continue
       const given = set !== undefined && Object.hasOwn(set, group) ? set[group] : undefined
-      if (isDailyBudget(given)) budgets[group] = given
+      if (isBudgetSetting(given)) budgets[group] = given
       else if (ledger.get(principal, code, group)?.dailyBudget === undefined) budgets[group] = DEFAULT_DAILY_BUDGET
     }
     return budgets
@@ -114,7 +115,8 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
       if (offered === undefined) continue
       const allowed = pageGroups(principal, code).filter((group) => left.includes(group) && offered.groups.some((candidate) => candidate.id === group))
       if (allowed.length === 0) continue
-      // A budget the person set away from the default is a change they made; the default is the browser's choice and counts for nothing.
+      // A number the person set away from the default is a change they made; the default is the browser's choice and counts for nothing, and
+      // so does no limit in an answer, which is only what a question starts from for a holder the browser leaves uncapped.
       for (const group of allowed) if (set !== undefined && Object.hasOwn(set, group) && isDailyBudget(set[group]) && set[group] !== DEFAULT_DAILY_BUDGET) countChange(principal)
       ledger.grant(principal, code, allowed, {
         duration: answer.decision === 'remembered' ? 'remembered' : 'this-time',
@@ -159,7 +161,8 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
       const budget = row.dailyBudget ?? DEFAULT_DAILY_BUDGET
       // A call that serves another origin's chain is held to that origin's share as well, or one site could spend the day every other site and the person share.
       const served = root === caller ? undefined : root
-      if (meter.used(caller, counted, group) >= budget || (served !== undefined && meter.usedForRoot(caller, counted, group, served) >= rootShareOf(budget))) {
+      // A holder with no limit has no share to keep either; its calls are counted all the same, so the report and the day's use show them.
+      if (reachedBudget(meter.used(caller, counted, group), budget) || (served !== undefined && budget !== NO_DAILY_LIMIT && meter.usedForRoot(caller, counted, group, served) >= rootShareOf(budget))) {
         meter.refuse(caller, counted, group)
         throw fail('limit', 'the daily budget for this is spent', undefined, BUDGET_REASON)
       }
@@ -177,7 +180,7 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
         const kind = parsePrincipal(reading.principal)?.kind
         if (kind !== 'site' && kind !== 'integration' && kind !== 'extension') return []
         const held = ledger.granted(reading.principal).filter((row) => row.group === reading.group && moduleOf(row.code) === reading.code)
-        const budget = held.length === 0 ? null : Math.max(...held.map((row) => row.dailyBudget ?? DEFAULT_DAILY_BUDGET))
+        const budget = held.length === 0 ? null : held.map((row): DailyBudget => row.dailyBudget ?? DEFAULT_DAILY_BUDGET).reduce(largerBudget)
         return [{ kind, code: reading.code, group: reading.group, used: reading.used, budget, refused: reading.refused }]
       })
     },
@@ -189,13 +192,15 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
         const counted = moduleOf(row.code)
         if (unit === undefined || counted === undefined) continue
         const key = `${counted}\n${row.group}`
-        const budget = Math.max(row.dailyBudget ?? DEFAULT_DAILY_BUDGET, held.get(key)?.budget ?? 0)
+        const own = row.dailyBudget ?? DEFAULT_DAILY_BUDGET
+        const before = held.get(key)?.budget
+        const budget = before === undefined ? own : largerBudget(own, before)
         held.set(key, { code: counted, group: row.group, unit, budget, used: meter.used(principal, counted, row.group), refused: meter.refused(principal, counted, row.group) })
       }
       return [...held.values()].sort((a, b) => a.code < b.code ? -1 : a.code > b.code ? 1 : a.group < b.group ? -1 : a.group > b.group ? 1 : 0)
     },
     change (holder, code, group, dailyBudget) {
-      if (!isDailyBudget(dailyBudget)) throw fail('invalid', 'not a daily budget')
+      if (!isBudgetSetting(dailyBudget)) throw fail('invalid', 'not a daily budget')
       const principal = holderOf(holder)
       const counted = moduleOf(code)
       if (counted === undefined || counted !== code) return false
