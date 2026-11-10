@@ -10617,3 +10617,17 @@ PT-S11-41b-5  The router is found on Windows and macOS as on Linux, through the 
   Evidence:  The router's table at each reading, the report's router line, and the system and language
   Status:    open
 ````
+### LP-13 The loading screen says which of the page's own files it waits for after the document
+
+````
+PT-LP-13-1  A real Web3site with many scripts says which file it waits for, how many, and that all are fetched, on the loading screen, on Windows and macOS
+  Added:     2026-11-10, LP-13, branch wip/int-LP-13
+  Check:     That once a page's document is sent, the loading screen's step "Showing the page" says "Waiting for N of M files:" and the path of the latest file it asks for that is still coming, under the name of the row that serves it; that N goes down and M goes up as the page finds more files; that when every file has come it says "All M files fetched (size); the page is starting up" under Orivon; and that a file that failed is counted as failed, not as fetched
+  Why here:  The end-to-end spec holds one script back from a fixture gateway on one machine. Only a real site with dozens of scripts, styles and fonts on a slow connection shows whether the counts follow the real order the browser asks for them, whether the line moves at a readable rate and whether the path fits beside the count in each system's fonts
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable. A Web3site on IPFS or Swarm with a page of at least thirty files (a bundled single-page app with lazy chunks) not kept on the computer before, and a connection slow enough that its load takes twenty seconds or more
+  Steps:     1. Open the site and wait until the stage marks read Name done, Content done, Page done. 2. Read the step "Showing the page" every few seconds until the page shows. 3. Open orivon://report and read the last load in the technical details
+  Expected:  Step 2: a line "Waiting for N of M files:" and a path, with M growing and N changing with the files that come, and the row name beside the time; then "All M files fetched" with a size and Orivon beside the time; then the page shows and the screen goes. Step 3: the load lists the files asked, served, failed and the bytes as numbers, and no path
+  Failure:   A line that stays on one file for the whole load, a count that goes down, a path cut so that the count is lost, "All" said while a file is still coming, a path or a host in the report
+  Evidence:  Screenshots of the screen at three moments of the load on each system and the text of the last load in the report
+  Status:    open
+````

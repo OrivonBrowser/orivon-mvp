@@ -47,6 +47,17 @@ describe('buildDiagnostics', () => {
     expect(buildDiagnostics({ ...FACTS, loads: [wider] }).loads).toEqual([{ namespace: '.eth', outcome: 'loaded', ms: 10, steps: [{ stage: 'name', by: 'ENS', state: 'done', ms: 10 }] }])
   })
 
+  it('keeps the counts of the files a load\'s page asked for, and only the counts: never a path, a name or a field it was not told to copy', () => {
+    const counted = { namespace: '.eth', outcome: 'loaded' as const, ms: 10, steps: [], files: { asked: 7, served: 5, failed: 1, bytes: 120_000, lastMs: 3200 } }
+    expect(buildDiagnostics({ ...FACTS, loads: [counted] }).loads).toEqual([counted])
+    expect(buildDiagnostics({ ...FACTS, loads: [{ ...counted, files: { asked: 1, served: 1, failed: 0, bytes: 5 } }] }).loads[0]?.files).toEqual({ asked: 1, served: 1, failed: 0, bytes: 5 })
+    const wider = { ...counted, files: { ...counted.files, waiting: '/private/page.js', path: '/private/page.js' } }
+    const files = buildDiagnostics({ ...FACTS, loads: [wider] }).loads[0]?.files
+    expect(Object.keys(files ?? {})).toEqual(['asked', 'served', 'failed', 'bytes', 'lastMs'])
+    expect(JSON.stringify(buildDiagnostics({ ...FACTS, loads: [wider] }))).not.toContain('/private/page.js')
+    expect(buildDiagnostics({ ...FACTS, loads: [{ namespace: '.eth', outcome: 'loaded', ms: 10, steps: [] }] }).loads[0]).not.toHaveProperty('files')
+  })
+
   it('copies only those four fields of a reading, so a reader that knows more cannot put it in a report', () => {
     const wider = { id: 'ipfs', status: 'Not running', tone: 'bad', on: true, note: 'it stopped at http://127.0.0.1:5001', reason: 'exit 1' }
     expect(buildDiagnostics({ ...FACTS, networks: [wider] }).networks).toEqual([{ id: 'ipfs', status: 'Not running', tone: 'bad', on: true }])

@@ -13,6 +13,10 @@ export const MAX_LOAD_STEPS = 24
 export const MAX_STEP_BY = 48
 export const MAX_STEP_LABEL = 80
 export const MAX_STEP_DETAIL = 100
+/** How long after a load ended well the files its page asks for are still counted on it. */
+export const FILES_COUNTED_FOR_MS = 60_000
+/** The most files named as still being sent at once: past it a file is counted, never named. */
+export const MAX_OPEN_FILES = 256
 
 /** What a step is opened with: its stage, who does it, what it does, and the most the core gives it. */
 export interface StepSpec {
@@ -41,6 +45,20 @@ export interface LoadStep {
   readonly limitMs?: number
 }
 
+/** What the page asked for after its document, counted on the load that served the document. Counts of files, never a list of them. */
+export interface PageFiles {
+  /** Files asked for. Each is served or failed once; `served + failed <= asked`. */
+  readonly asked: number
+  readonly served: number
+  readonly failed: number
+  /** Bytes sent of them, those of a file that failed included. */
+  readonly bytes: number
+  /** The path of the latest file asked for that is still being sent. 1-80 characters; absent when none is, or when more than `MAX_OPEN_FILES` are. */
+  readonly waiting?: string
+  /** Milliseconds from the load's start when the last file ended. */
+  readonly lastEndedMs?: number
+}
+
 export interface LoadSteps {
   /** Epoch milliseconds the load started, on the clock the load was made with. */
   readonly startedAt: number
@@ -48,6 +66,8 @@ export interface LoadSteps {
   readonly steps: readonly LoadStep[]
   /** How many ended steps were folded away to keep the list at `MAX_LOAD_STEPS`. */
   readonly folded?: number
+  /** The files the page asked for after its document, once one was asked. They are counted after `ended` as well, which changes nothing above. */
+  readonly files?: PageFiles
   /** Set once the load is over: `loaded` (a site was mounted and its document served) or `failed`. A step still running then is settled: skipped after `loaded`, failed ("stopped") after `failed`. */
   readonly ended?: 'loaded' | 'failed'
 }
@@ -65,6 +85,14 @@ export interface StepHandle {
   /** The walk stopped here to ask the person: the step is not over. */
   asking: (detail?: string) => void
   setLimit: (ms: number) => void
+}
+
+/** The core's side of one file the page asked for. Each call after the file ended, or after the counting stopped, changes nothing. */
+export interface FileHandle {
+  /** The bytes sent of the file so far, in all. */
+  received: (totalBytes: number) => void
+  done: () => void
+  failed: () => void
 }
 
 interface Slot {
@@ -108,6 +136,7 @@ const isEnded = (slot: Slot): boolean => slot.state === 'done' || slot.state ===
 const UNNAMED = { by: 'Orivon', label: 'Working' }
 
 const NO_HANDLE: StepHandle = { report: () => {}, done: () => {}, failed: () => {}, skipped: () => {}, asking: () => {}, setLimit: () => {} }
+const NO_FILE: FileHandle = { received: () => {}, done: () => {}, failed: () => {} }
 
 /** One load's steps. The clock is injected; a listener is told after each change (the caller coalesces), and one that throws is ignored. */
 export class LoadProgress {
@@ -115,7 +144,12 @@ export class LoadProgress {
   private readonly slots: Slot[] = []
   private folded = 0
   private result: 'loaded' | 'failed' | undefined
+  private endedAt = 0
   private readonly listeners = new Set<() => void>()
+  private readonly counts = { asked: 0, served: 0, failed: 0, bytes: 0 }
+  /** The files named as still being sent, the latest asked last. */
+  private readonly waiting = new Map<object, string>()
+  private lastFileEndedMs: number | undefined
 
   constructor (private readonly now: () => number = Date.now) {
     this.startedAt = now()
@@ -155,7 +189,47 @@ export class LoadProgress {
       this.settle(slot)
     }
     this.result = how
+    this.endedAt = this.now()
     this.changed()
+  }
+
+  /**
+   * A file the page asked for after its document, counted on this load while it goes and for `FILES_COUNTED_FOR_MS` after it ended well; the steps
+   * themselves never change after the end. A handle that counts nothing when the load is not counting (it failed, the time passed, nobody watches it).
+   */
+  file (path: string): FileHandle {
+    if (!this.countsFiles()) return NO_FILE
+    const token = {}
+    const named = this.waiting.size < MAX_OPEN_FILES ? lineOf(path, MAX_STEP_LABEL) : undefined
+    if (named !== undefined) this.waiting.set(token, named)
+    this.counts.asked++
+    this.changed()
+    let sent = 0
+    let over = false
+    const end = (how: 'served' | 'failed'): void => {
+      if (over) return
+      over = true
+      if (!this.countsFiles()) return
+      this.waiting.delete(token)
+      this.counts[how]++
+      this.lastFileEndedMs = this.elapsed()
+      this.changed()
+    }
+    return {
+      received: (total) => {
+        if (over || !this.countsFiles() || !Number.isSafeInteger(total) || total <= sent) return
+        this.counts.bytes = Math.min(Number.MAX_SAFE_INTEGER, this.counts.bytes + total - sent)
+        sent = total
+        this.changed()
+      },
+      done: () => { end('served') },
+      failed: () => { end('failed') }
+    }
+  }
+
+  /** Whether a file asked for now is counted: not once the load failed, nor `FILES_COUNTED_FOR_MS` after it ended well. */
+  countsFiles (): boolean {
+    return this.result !== 'failed' && (this.result === undefined || this.now() - this.endedAt < FILES_COUNTED_FOR_MS)
   }
 
   snapshot (): LoadSteps {
@@ -173,7 +247,17 @@ export class LoadProgress {
         ...(slot.limitMs !== undefined && { limitMs: slot.limitMs })
       })),
       ...(this.folded > 0 && { folded: this.folded }),
-      ...(this.result !== undefined && { ended: this.result })
+      ...(this.result !== undefined && { ended: this.result }),
+      ...(this.counts.asked > 0 && { files: this.filesSnapshot() })
+    }
+  }
+
+  private filesSnapshot (): PageFiles {
+    const waiting = [...this.waiting.values()].at(-1)
+    return {
+      ...this.counts,
+      ...(waiting !== undefined && { waiting }),
+      ...(this.lastFileEndedMs !== undefined && { lastEndedMs: this.lastFileEndedMs })
     }
   }
 
@@ -253,6 +337,8 @@ export class LoadProgress {
 
 class Unwatched extends LoadProgress {
   override open (): StepHandle { return NO_HANDLE }
+  override file (): FileHandle { return NO_FILE }
+  override countsFiles (): boolean { return false }
   override end (): void {}
   override snapshot (): LoadSteps { return { startedAt: 0, steps: [] } }
   override onChange (): () => void { return () => {} }
@@ -287,6 +373,28 @@ export function openStep (progress: LoadProgress | undefined, step: StepSpec): S
     asking: (detail) => { quietly(() => { handle.asking(detail) }) },
     setLimit: (ms) => { quietly(() => { handle.setLimit(ms) }) }
   }
+}
+
+/**
+ * Opens a file of the page on `progress` for the code that serves it, as a handle none of whose calls can throw. Undefined when nobody watches the load
+ * or it counts no file now.
+ */
+export function openFile (progress: LoadProgress | undefined, path: string): FileHandle | undefined {
+  if (progress === undefined || progress === NO_PROGRESS) return undefined
+  let handle: FileHandle
+  try {
+    handle = progress.file(path)
+  } catch {
+    return NO_FILE
+  }
+  const quietly = (tell: () => void): void => {
+    try {
+      tell()
+    } catch {
+      // The count of files is not the page's load.
+    }
+  }
+  return { received: (total) => { quietly(() => { handle.received(total) }) }, done: () => { quietly(() => { handle.done() }) }, failed: () => { quietly(() => { handle.failed() }) } }
 }
 
 /** A `LoadProgress` for a mount nobody watches (an update check, a cross-check, a page's own fetch of a record): it takes every call and keeps nothing. */
