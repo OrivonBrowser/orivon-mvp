@@ -9,7 +9,7 @@ that calls it; the resolving half of the module is the verifier host's.
 |---|---|
 | `name-records.ts` | `createNameRecords`: the steps below over injected calls; one function, `setRecord` |
 | `chain-reader.ts` | The `eth_call` of the light client as the `ChainRead` that `../../protocols/ens/manager.ts` judges with: data, a revert or an offchain lookup, and whether the client checked it, at which block |
-| `name-change-stats.ts` | What the report and the log say: a count for each way a change ended |
+| `name-change-stats.ts` | What the report and the log say: a count for each way a change ended, and for each fixed word of what the judgement found |
 | `install-name-records.ts` | Builds the process's `setRecord` over the router, the light client's reads, the announcer and the wallet's book; the one place that names them |
 
 ## The order
@@ -18,16 +18,17 @@ that calls it; the resolving half of the module is the verifier host's.
    contenthash standard says (`../../protocols/ens/contenthash-encode.ts`). Anything else is `invalid`, before anyone is asked anything.
 2. The wallet gives the account (`getAddresses` of `ETH_0_1`, as the names caller): the main address. Names the person's other addresses
    hold are `not-manager` here, since a site is given no choice of address for a name change.
-3. `readManagement` judges, at the newest verified block: the owner (the registry's, or the wrapper's for a wrapped name), the resolver, the
-   contenthash it holds, and whether the resolver accepts the change from the account (the call is run without being sent, which tells an
-   approved manager from a stranger on every resolver). `not-manager` and `no-resolver` are answers, with nothing signed. A name or resolver
-   that cannot be judged is `unavailable`, in one of three fixed sentences (`../../protocols/ens/manager-words.ts`), which the router passes
-   on to the page (`../standards/page-words.ts`).
+3. `readManagement` judges, at the newest verified block: the owner (the ENSv2 registry's, or ENSv1's and the wrapper's for a name still held
+   there), the resolver resolution reads for the name, the contenthash it holds, and whether the resolver accepts the change from the account
+   (the call, in the form that resolver takes, is run without being sent, which tells an approved manager from a stranger on every resolver).
+   `not-manager` and `no-resolver` are answers, with nothing signed. A name or resolver that cannot be judged is `unavailable`, in one of five
+   fixed sentences (`../../protocols/ens/manager-words.ts`), which the router passes on to the page (`../standards/page-words.ts`).
 4. The addresses this browser published for the caller (`Announcer.addresses`: an IPNS key it made, a folder it announced; and the manifests of the Swarm feeds it made, `FeedKeys.manifests`) are listed, so the
    sheet can say whether the new value is one of them.
 5. The wallet is asked to sign the transaction (`signTransaction` of `ETH_0_1`, as the names caller, on the site's behalf, in the site's tab).
-   The book (`../wallet/name-change-book.ts`) holds what the sheet shows, for that one transaction, while the wallet asks; the wallet's decoder
-   checks it against the bytes. Not now is `declined`. The signed bytes are read back: the contract, the call, the chain and a value of zero
+   The call is the one the judgement tried as the account. The book (`../wallet/name-change-book.ts`) holds what the sheet shows, for that one
+   transaction, while the wallet asks (including whether the change would end the name's other records, which the sheet says in a warning); the
+   wallet's decoder checks it against the bytes. Not now is `declined`. The signed bytes are read back: the contract, the call, the chain and a value of zero
    must be what was asked, or the call is `unavailable` and nothing is sent.
 6. The signed bytes are broadcast with `sendRawTransaction` of `ETH_NET_0_1`. A send known not to have gone is `unavailable`; one that may
    have (a timeout, an answer that cannot be read) goes on as `sent`, since its hash is known from the bytes.
@@ -46,8 +47,11 @@ registering and renewing, and the resolvers of other namespaces are not here.
 ## The report
 
 `orivon://report` states how the changes ended as counts (`sent`, `seen`, `declined`, `not-manager`, `no-resolver`, `failed`, and the stages
-that did not get as far: `invalid`, `unjudged`, `unreachable`, `wallet`, `stopped`). A name, an address, a value, a transaction and a block
-are in neither it nor the log line each ending writes (`[names] record change: <outcome>`).
+that did not get as far: `invalid`, `unjudged`, `unreachable`, `wallet`, `stopped`), and what the judgement of the names found, as counts of
+fixed words in groups: the registry that named the owner (`v1`, `v2`), whether the owner's entry is the name's own or an ancestor's, the shape
+of the resolver's setter (`name`, `node`), whether a composite resolver handed the name over (`direct`, `mirrored`), whether the change would
+end the name's other records (`inherited`, `unknown`), and why a name was not judged. A name, an address, a value, a transaction and a block
+are in neither it nor the log lines each ending writes (`[names] record change: <outcome>`, `[names] record judged: ...`).
 [`../diagnostics/name-change-hook.ts`](../diagnostics/name-change-hook.ts) is how the report reads it.
 
 **Tied to Electron?** No. It takes the router's call, the reads, the book, the announcer's list and the clock as arguments, so a test hands

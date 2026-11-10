@@ -1,13 +1,16 @@
 // A name change with everything outside it faked: the router's calls, the light client's reads, the wallet's book and the clock. The chain
-// holds one name with a registry owner, a resolver, a contenthash and the accounts the resolver lets change it.
-import { decodeFunctionData, encodeFunctionResult, hexToBytes, parseAbi } from 'viem'
+// holds one name with a registry owner, a resolver, a contenthash and the accounts the resolver lets change it, and answers as the contracts of
+// the shared model of ENS do (`../../../protocols/ens/tests/ens-chain-model.test-helpers.ts`): the name is held in ENSv1, so ENSv2 reaches it through
+// the mirror resolver.
+import { hexToBytes } from 'viem'
 import type { Address, Hex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { namehash } from 'viem/ens'
 import { NAMES_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { fail } from '../../../broker/errors.js'
 import { setContenthashCall } from '../../../protocols/ens/manager.js'
-import { ENS_REGISTRY } from '../../../protocols/ens/owner.js'
+import { answer, ethEntries, MIRROR } from '../../../protocols/ens/tests/ens-chain-model.test-helpers.js'
+import type { World } from '../../../protocols/ens/tests/ens-chain-model.test-helpers.js'
 import type { ProvenRead, ProvenReadOptions } from '../../standards/builtin-providers/eth-net.js'
 import { createNameChangeBook } from '../../wallet/name-change-book.js'
 import type { NameChangeContext } from '../../../wallet/eth/decoders/ens-resolver.js'
@@ -26,14 +29,16 @@ export const OLD_HASH: Hex = '0xe3010170122029f2d17be6139079dc48696d1f582a8530eb
 export const NEW_ADDRESS = `ipns://${KEY}`
 export const TX_BLOCK = 120
 
-const registryAbi = parseAbi(['function owner(bytes32 node) view returns (address)', 'function resolver(bytes32 node) view returns (address)'])
-const resolverAbi = parseAbi(['function contenthash(bytes32 node) view returns (bytes)', 'function setContenthash(bytes32 node, bytes hash)'])
+const SET_CONTENTHASH_BY_NODE = '0x304e6ade'
 
 export interface Chain {
   owner: Address
   resolver: Address
   contenthash: Hex | 'reverts'
+  /** The accounts the resolver accepts a change from beside the owner. */
   allowed: Address[]
+  /** The resolver refuses every change, the owner's too. */
+  refuses: boolean
   proven: boolean
   /** Whether the light client checked the receipt; the reads of the chain follow `proven`. */
   receiptProven: boolean
@@ -81,8 +86,9 @@ export interface Rig {
   call: SetRecordCall
 }
 
-export function rig (over: Partial<Chain> = {}, parts: { deadlineMs?: number } = {}): Rig {
-  const chain: Chain = { owner: ME, resolver: RESOLVER, contenthash: OLD_HASH, allowed: [ME], proven: true, receiptProven: true, block: 100, receipt: 'success', minedAfterWaits: 1, contenthashAfter: undefined, blockAfter: TX_BLOCK + 1, readsFail: false, receiptFails: false, ...over }
+/** `world` answers in place of the default ENSv1 name, for a case the flat `Chain` cannot say: it is asked at each read, and is told whether the transaction is mined. */
+export function rig (over: Partial<Chain> = {}, parts: { deadlineMs?: number, world?: (mined: boolean) => World } = {}): Rig {
+  const chain: Chain = { owner: ME, resolver: RESOLVER, contenthash: OLD_HASH, allowed: [], refuses: false, proven: true, receiptProven: true, block: 100, receipt: 'success', minedAfterWaits: 1, contenthashAfter: undefined, blockAfter: TX_BLOCK + 1, readsFail: false, receiptFails: false, ...over }
   const clock = { now: 1_000_000 }
   const lines: string[] = []
   const routed: Rig['routed'] = []
@@ -100,6 +106,17 @@ export function rig (over: Partial<Chain> = {}, parts: { deadlineMs?: number } =
     sign: async (transaction) => await signedChange(`0x${Buffer.from(transaction['data'] as Uint8Array).toString('hex')}`),
     send: async () => `0x${'ab'.repeat(32)}`
   }
+  const world = (): World => {
+    if (parts.world !== undefined) return parts.world(mined())
+    const hash = mined() && chain.contenthashAfter !== undefined ? chain.contenthashAfter : chain.contenthash === 'reverts' ? '0x' : chain.contenthash
+    const zero = /^0x0+$/.test(chain.resolver)
+    return {
+      v1: { [NAME]: { owner: chain.owner, resolver: chain.resolver } },
+      registries: ethEntries({ [NAME.split('.')[0] as string]: { resolver: MIRROR } }),
+      resolvers: { [MIRROR]: { kind: 'mirror' }, ...(zero ? {} : { [chain.resolver]: { kind: 'legacy', hashes: { [NAME]: hash }, approved: chain.allowed } }) },
+      interfere: ({ to, fn }) => (chain.refuses && fn === SET_CONTENTHASH_BY_NODE) || (chain.contenthash === 'reverts' && fn === 'contenthash' && to === chain.resolver) ? 'revert' : undefined
+    }
+  }
   const provenRead: NameRecordsDeps['provenRead'] = async (fn, args, options): Promise<ProvenRead> => {
     reads.push({ fn, options })
     if (chain.readsFail) throw fail('unavailable', 'no provider can answer this call now')
@@ -108,21 +125,10 @@ export function rig (over: Partial<Chain> = {}, parts: { deadlineMs?: number } =
       return { value: !mined() ? null : { transactionHash: args[0], blockNumber: TX_BLOCK, status: chain.receipt === 'success' ? 1 : 0, logs: [] }, proven: chain.receiptProven, block: chain.blockAfter }
     }
     const [{ to, data, from }] = args as [{ to: string, data: Uint8Array, from?: string }]
-    const hex = `0x${Buffer.from(data).toString('hex')}` as Hex
     const block = mined() ? chain.blockAfter : chain.block
-    const answered = (result: Hex): ProvenRead => ({ value: { data: hexToBytes(result), revert: null, offchainLookup: null }, proven: chain.proven, block })
-    const reverted: ProvenRead = { value: { data: null, revert: new Uint8Array(0), offchainLookup: null }, proven: chain.proven, block }
-    if (to.toLowerCase() === ENS_REGISTRY) {
-      const { functionName } = decodeFunctionData({ abi: registryAbi, data: hex })
-      return answered(encodeFunctionResult({ abi: registryAbi, functionName, result: functionName === 'owner' ? chain.owner : chain.resolver }))
-    }
-    if (to.toLowerCase() === chain.resolver) {
-      const { functionName } = decodeFunctionData({ abi: resolverAbi, data: hex })
-      if (functionName === 'contenthash' && chain.contenthash === 'reverts') return reverted
-      if (functionName === 'contenthash') return answered(encodeFunctionResult({ abi: resolverAbi, functionName: 'contenthash', result: mined() && chain.contenthashAfter !== undefined ? chain.contenthashAfter : chain.contenthash as Hex }))
-      return from !== undefined && chain.allowed.some((account) => account.toLowerCase() === from.toLowerCase()) ? answered('0x') : reverted
-    }
-    throw new Error(`a read of ${to}`)
+    const reply = answer(world(), { to: to as Address, data: `0x${Buffer.from(data).toString('hex')}` as Hex, ...(from === undefined ? {} : { from: from as Address }) })
+    const value = reply.kind === 'data' ? { data: hexToBytes(reply.data), revert: null, offchainLookup: null } : reply.kind === 'revert' ? { data: null, revert: new Uint8Array(0), offchainLookup: null } : { data: null, revert: null, offchainLookup: new Uint8Array(1) }
+    return { value, proven: chain.proven, block }
   }
   const deps: NameRecordsDeps = {
     async callInternal (principal, code, fn, args, options) {
