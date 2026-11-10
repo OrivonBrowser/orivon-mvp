@@ -10500,15 +10500,15 @@ PT-S11-38-2  A site that reads many websites in a row asks one question for each
   Status:    open
 ````
 ````
-PT-S11-38-3  A page of an ordinary website that asks to read web pages is offered nothing, and the same page published as a Web3site is offered it, on a real website and a real publication
+PT-S11-38-3  The warning an ordinary website is asked for the right to read web pages reads as a warning a person heeds, and a person who has never seen a Web3site understands what is different about this page, on Windows and macOS
   Added:     2026-11-10, S11-38, branch wip/int-S11-38
-  Check:     That a page on a real https website that calls orivon.use for WEB_FETCH_0_1 draws no row for it and reads nothing, and that the same page published as a Web3site, once its first-visit question is answered, is offered the read and may call it
-  Why here:  The end-to-end spec registers a fixture site by a test hook and serves the website from this computer. Only a real website and a real publication show that the registration the broker reads is the one a real first visit writes, and that a person browsing the ordinary web is never asked about a thing a website cannot have
-  Setup:     A test build on one system with a fresh profile; one page that calls orivon.use for WEB_FETCH_0_1 and then fetchText on an address typed into it, put on an https website the person controls and published as a Web3site with a manifest
-  Steps:     1. Open the page on the https website and press its button. 2. Read the question that appears, if any, and answer Allow on this site. 3. Press the button again. 4. Open the page through its Web3site name and press the button. 5. Answer the first-visit question and read the rows, then press the button again
-  Expected:  Steps 1 to 3: no row about reading web pages, the page gets null for the code and its call fails with no handle, and the website's log holds no request. Step 4 and 5: the row "Read web pages as text" is offered with the line about sending out through addresses, after Allow the page is given its handle and the call asks about the website it reads
-  Failure:   A row about reading web pages on the ordinary website. A handle given to it. A Web3site that is not offered the row after its manifest was accepted, which would mean registration is read before it is written
-  Evidence:  A screenshot of the question at step 2 and at step 5, and the website's request log
+  Check:     That a person who opens a real website, not a Web3site, that asks to read web pages can tell from the question alone that this page's code is not checked, that it can read other websites' pages through their computer and send what it knows out, and that two presses are needed to accept; and that the same person, on a Web3site that asks for the same, is not shown any of it
+  Why here:  The end-to-end spec reads the words and the buttons; only a person at the screen on each system sees whether the warning colour and the longer text read as a warning and not as noise, whether two presses feel like a protection and not a fault, and whether "not a Web3site" means anything to someone who does not know the word
+  Setup:     A test build on a Windows and a macOS computer, each with a fresh profile; a page on a real https website the person controls and a copy published as a Web3site, each with a button that asks for WEB_FETCH_0_1 through orivon.use and a second that calls fetchText on an address typed into it
+  Steps:     1. Open the page on the website and press its first button. 2. Read the question without pressing anything. 3. Press Only this time once, then read what the window says. 4. Press it again. 5. Press the second button for a website and read the question that follows. 6. Open the Web3site copy and press its first button
+  Expected:  Step 2: the card is in the warning colours, leads with "This is an ordinary website, not a Web3site.", says its code is whatever its server sends, says it can read other websites' pages through this computer and send what it knows out, and has the line that two presses are needed. Step 3: nothing is answered and the window says what the second press is for. Step 4: the page gets its handle. Step 5: a question names the website the page asks about, with the address in full. Step 6: no warning colours, no website words, one press
+  Failure:   A person who does not notice the colour or the two presses. Words that are cut at the edge of the card on either system. A person who takes a Web3site to be the safer page for no reason the question gave
+  Evidence:  A screenshot of the question at step 2 and at step 6 on each system, and a note of what the person said it meant
   Status:    open
 ````
 

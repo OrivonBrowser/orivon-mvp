@@ -1,6 +1,6 @@
 # `src/main/standards/web-fetch/`: reading a web page for a site or an integration, as the provider of `WEB_FETCH_0_1`
 
-**What lives here.** The one provider of `WEB_FETCH_0_1`, the code through which a Web3site or an integration reads a public web page as text. An ordinary website and an extension are not offered the code
+**What lives here.** The one provider of `WEB_FETCH_0_1`, the code through which a site (a Web3site, or an ordinary website, whose grant question carries a stronger warning) or an integration reads a public web page as text. An extension is not offered the code
 (`../../../broker/capabilities/use.ts`). A call is judged as
 an address, the person is asked about its website, the name is judged by where it leads, one GET is sent by the person's route, the page is cut and
 reduced to text, and the read is written in a record that holds no content. The module is `src/standards/official/web-fetch-0-1.json`; the

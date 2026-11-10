@@ -139,7 +139,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // under a distinct derivation path (./policy/secret-seal.ts).
   const secrets = createSecretsCapability({ deps, ledger, canonical })
   const trust = createTrustCapability({ ledger, canonical })
-  const use = createUseCapability({ ledger: codeGrants, standards: deps.standards, now: deps.now, canonical, meter, isWeb3site: isRegisteredSync })
+  const use = createUseCapability({ ledger: codeGrants, standards: deps.standards, now: deps.now, canonical, meter })
 
   // orivon.fs's eight entry points -- readFile, writeFile, confineSync
   // (ADR-0016) plus queue item 2.1's mkdir/readdir/stat/rm/rename. Lifted to

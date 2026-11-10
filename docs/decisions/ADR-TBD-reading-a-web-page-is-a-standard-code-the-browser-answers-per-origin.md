@@ -119,16 +119,23 @@ group, `read` ("Read web pages as text", risk 5), and one function, `fetchText(u
 - **By the person's route.** The request is made by `ownFetch` over a `net.request` in the default session, through the
   tunnel while the whole browser is on one, or for a website with a tunnel of its own through that tunnel, and never by
   `net.fetch` or from a renderer.
-- **A registered Web3site and an integration may call it; an ordinary website and an extension may not.** The broker offers the
-  `read` group in the plan of a site whose manifest it holds and grants it by the site's answer like any group, with a handle of
-  its own; the same group is the integration's through its install question. A website with no manifest is a site to the
-  broker too, keyed by its origin, and so is told apart by that registration alone: its plan, like an extension's, reads the code
-  as one this browser does not support, since the reader names a caller in its question, keeps its answers and its record under
-  the site, and takes the route of the site, and knows no other kind of holder. Two questions are therefore put to the person, in this order: the grant of the group (the site's question, or the
+- **A site and an integration may call it; an extension may not.** The broker offers the `read` group in a site's plan and
+  grants it by the site's answer like any group, with a handle of its own; the same group is the integration's through its
+  install question. An extension's plan reads the code as one this browser does not support, since the reader names a caller
+  in its question, keeps its answers and its record under the site, and takes the route of the site, and knows no other kind of
+  holder. Two questions are therefore put to the person, in this order: the grant of the group (the site's question, or the
   integration's install question), then the first read of each website. A site's grant question says what the group can do in the
   reach tables' words, beside the group's own: it can send what it sees out through the addresses of web pages it reads. The
   reach tables class `fetchText` as a function that sends, since the address names the party that receives it: a type that holds
   keys or addresses is refused the code, and another logic type's install prompt names the channel.
+- **An ordinary website is a site to the broker too and is offered the group, with a stronger warning.** A website has the locked
+  `window.orivon` and asks by its origin as a Web3site does, with no registration test in the broker. The grant question is the
+  one place that tells them apart: when the broker holds no manifest for the asker, the question is drawn in the warning style,
+  leads with "This is an ordinary website, not a Web3site.", says that a Web3site's code is fixed by its address and this page's is
+  whatever its server sends, says that the page can read other websites' pages through this computer and send what it knows out in
+  the addresses it asks for, and needs a second press on both buttons that accept (`src/main/consent/website-warning.ts`, whose
+  table is shared by every code that warns a website). An asker that cannot be classified reads as a website, so the warning is
+  never missing for want of a wiring. The question of each website that follows is the same for every caller.
 - **The browser records every read**: caller, website, outcome (a fixed word), status and bytes, in memory and bounded. It
   never records content or an address past the website, and `orivon://report` carries it as counts by integration and website,
   and for a site as `site` and website, with no origin of the site in it.
@@ -168,7 +175,7 @@ it is.
   A task that guesses an address, or builds a query from what it read, asks once for each; the person who answers every one
   by habit has given the agent the old rule, one address at a time.
 - The report names the websites an integration or a site read. That is the person's own report, shown in full before it is sent.
-- A Web3site turns the browser into its own reader of whatever it names, from the person's address, and can send what it holds in
+- A site, a Web3site or an ordinary website, turns the browser into its own reader of whatever it names, from the person's address, and can send what it holds in
   the address it names. The grant question says so, the first read of each website is the person's call, and the address is
   shown in full. A site is held to the bounds of every call and to the sixteen calls in flight a code allows it.
 - Search is not part of this code, and a caller that wants one reads the page of a search website the person allowed.
@@ -178,12 +185,12 @@ it is.
 
 ## Open questions
 
-- **May an ordinary website call it?** Not in this build: a website with no manifest is offered nothing, so a page anyone can
-  open cannot ask the person to let it read other websites' pages. *Provisional:* the same question and the same fence, with a
-  stronger warning than a Web3site's would open it; the registration test in
-  `src/broker/capabilities/use.ts` is the one clause that holds it back. What would settle it: a website that needs the read,
-  and how a person answers that warning.
-- **May a site draw the question of a website without limit?** Each website a site names is asked once, a Not now is kept for
+- **May an ordinary website's yes to the group be kept?** Its question offers Only this time and Allow on this site, as every
+  code's does, and a kept yes lets the page read with no question about the group at its next visit, though not without the
+  question of each website. *Provisional:* kept, as for a Web3site. Recommendation: the same as the language model code settles
+  for a website, whichever way that goes, so a website is not offered a longer grant for the read than for the model. What would
+  settle it: that decision.
+- **May a site draw the question of a website without limit?** A page anyone can open is a site too. Each website a site names is asked once, a Not now is kept for
   the run for that website alone, and a site may name another; up to sixteen calls may wait on a question at once. *Provisional:*
   no daily budget and no cap on websites asked, as the language model code has a budget. Recommendation: a cap of questions
   a site may draw in a visit, and a per-site view of what it read, once a real site shows the need. What would settle it: a

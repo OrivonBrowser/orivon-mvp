@@ -14,6 +14,7 @@ import type { BudgetHolder } from './daily-budget.js'
 import { riskLevelOf, shownRisk } from './risk-scale.js'
 import type { RiskLevel, SofteningFacts } from './risk-scale.js'
 import type { SofteningAnswer } from './score-softening.js'
+import { WEBSITE_WARNING_LEAD, WEBSITE_WARNING_NOTE, warnsWebsite, websiteWarningDetail } from './website-warning.js'
 
 /** The icon a row wears: the network a code reads, the score it asks, or the storage it reaches. */
 export type CodeIcon = 'code-network' | 'code-score' | 'code-storage'
@@ -199,18 +200,22 @@ const THIS_TIME_ONLY_NOTE = 'Orivon cannot tell which connections you switched o
  * buttons. `display` is the origin as `./grant-prompt-origin.ts` formats it, and `extensions` the enabled extensions that reach the site.
  * A wallet code adds its address line, the switch for an address of its own and, when more than one list is on, the list to take it from.
  * With `thisTimeOnly`, which the prompt sets while what the person switched off for the asker is not known, no answer is remembered: the question has no
- * Allow on this site, and says why.
+ * Allow on this site, and says why. With `website`, a question that asks for a group a website is warned about (`./website-warning.ts`) is drawn in the warning
+ * style, leads its message with the words that say the page is an ordinary website, says what its code is and what the group lets it do, and needs a second press
+ * on every button that grants.
  */
-export function codeGrantQuestion (display: string, content: CodeGrantContent, softening: SofteningAnswer, extensions: readonly string[], wallet?: WalletAdditions, thisTimeOnly = false): QuestionSpec {
+export function codeGrantQuestion (display: string, content: CodeGrantContent, softening: SofteningAnswer, extensions: readonly string[], wallet?: WalletAdditions, thisTimeOnly = false, website = false): QuestionSpec {
   const picked = wallet?.accounts
-  const note = [extensionsOnSiteLine(extensions), picked !== undefined ? ACCOUNTS_NOTE : wallet?.lists === undefined ? undefined : LISTS_NOTE, thisTimeOnly ? THIS_TIME_ONLY_NOTE : undefined].filter((line): line is string => line !== undefined)
+  const warnsSite = website && warnsWebsite(content.rows)
+  const note = [warnsSite ? websiteWarningDetail(content.rows) : undefined, extensionsOnSiteLine(extensions), picked !== undefined ? ACCOUNTS_NOTE : wallet?.lists === undefined ? undefined : LISTS_NOTE, thisTimeOnly ? THIS_TIME_ONLY_NOTE : undefined].filter((line): line is string => line !== undefined)
   const detail = note.length === 0 ? undefined : note.join('\n')
   const facts = [...warningFacts(softening.warnings ?? []), ...(wallet?.lines ?? []), ...(content.softened ? [softenedLine(display, softening.badge)] : [])]
   return {
     kind: 'consent',
     origin: display,
+    ...(warnsSite ? { warning: true } : {}),
     title: content.title,
-    message: content.message,
+    message: warnsSite ? `${WEBSITE_WARNING_LEAD} ${content.message}` : content.message,
     ...(detail === undefined ? {} : { detail }),
     choices: content.choices,
     ...(facts.length === 0 ? {} : { facts }),
@@ -224,6 +229,8 @@ export function codeGrantQuestion (display: string, content: CodeGrantContent, s
     guarded: thisTimeOnly ? [ONLY_THIS_TIME] : [ONLY_THIS_TIME, ALLOW_ON_THIS_SITE],
     // Every granting button needs a second press while a High or Severe row is on.
     doublePressWhenRisky: thisTimeOnly ? [ONLY_THIS_TIME] : [ONLY_THIS_TIME, ALLOW_ON_THIS_SITE],
+    // Every granting button needs one for a website that asks for a warned group, whatever the row's level.
+    ...(warnsSite ? { doublePress: thisTimeOnly ? [ONLY_THIS_TIME] : [ONLY_THIS_TIME, ALLOW_ON_THIS_SITE], doublePressNote: WEBSITE_WARNING_NOTE } : {}),
     focus: 'dialog'
   }
 }

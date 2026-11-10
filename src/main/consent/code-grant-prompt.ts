@@ -30,6 +30,8 @@ export interface CodeGrantPromptDeps {
   /** Asks the score providers to rate the connection of the first provider of each code, never awaited: the facts are read as they stand, and a rating that settles later is drawn by the next question (`./code-grant-facts.ts`). */
   readonly refreshConnections?: (codes: readonly string[]) => Promise<void>
   readonly factsOf: FactsOf
+  /** True when the origin is a registered Web3site. Absent, every asker is an ordinary website, and a question for a group a website is warned about carries the warning (`./website-warning.ts`). */
+  readonly isWeb3site?: (origin: string) => boolean
   /** The wallet's part of a question about a wallet code. Absent, the question is the plain one and nothing is answered unasked. */
   readonly wallet?: WalletConnect | undefined
 }
@@ -51,7 +53,7 @@ function groupsOf (rows: readonly CodeGrantRow[], on: (index: number) => boolean
   return [...groups].map(([code, { left, budgets }]) => ({ code, groups: left, ...(Object.keys(budgets).length === 0 ? {} : { budgets }) }))
 }
 
-export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensionsOnSite = async () => [], refreshConnections = async () => {}, factsOf, wallet }: CodeGrantPromptDeps): CodeGrantShow {
+export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensionsOnSite = async () => [], refreshConnections = async () => {}, factsOf, isWeb3site = () => false, wallet }: CodeGrantPromptDeps): CodeGrantShow {
   return async (origin, plan, caller, signal) => {
     // Not awaited: a question that waited on the providers would open later for a code an installed integration provides, and the page could read that from its own blur time before any answer.
     const codes = plan.codes.map((entry) => entry.code)
@@ -76,7 +78,7 @@ export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensions
     }
     const release = holdCaller(caller)
     try {
-      const result = await askCaller(caller, codeGrantQuestion(display, content, softening, names, offer, thisTimeOnly), signal)
+      const result = await askCaller(caller, codeGrantQuestion(display, content, softening, names, offer, thisTimeOnly, !isWeb3site(origin)), signal)
       if (result.clicked !== true) throw fail('closed', 'the question was closed without an answer')
       if (result.response === NOT_NOW) return { decision: 'not-now', groups: [] }
       if (result.response !== ONLY_THIS_TIME && result.response !== ALLOW_ON_THIS_SITE) throw fail('closed', 'the question was closed without an answer')
