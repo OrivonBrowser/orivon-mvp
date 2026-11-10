@@ -4,7 +4,7 @@
 
 import type { CallContext } from '../standards/call-context.js'
 import type { Section } from '../standards/floors.js'
-import type { CodeGrant, DailyBudget, GivenUnder } from './grants/code-grant-storage.js'
+import type { CodeGrant, DailyBudget, GivenUnder, ThroughBudget } from './grants/code-grant-storage.js'
 import type { Principal } from './policy/principal.js'
 
 export type { StandardRegistryView } from '../standards/registry.js'
@@ -51,7 +51,17 @@ export type CodeGrantDecision = 'not-now' | 'this-time' | 'remembered'
 export interface CodeGrantAnswer {
   readonly decision: CodeGrantDecision
   /** `budgets` holds the daily budget the person set for a metered group among `groups`, a number or no limit; a metered group left out of it gets the browser's default. */
-  readonly groups: ReadonlyArray<{ readonly code: string, readonly groups: readonly string[], readonly budgets?: Readonly<Record<string, DailyBudget>> }>
+  readonly groups: ReadonlyArray<{
+    readonly code: string
+    readonly groups: readonly string[]
+    readonly budgets?: Readonly<Record<string, DailyBudget>>
+    /**
+     * For a group among `groups` that is not metered but is answered by an integration that spends a metered group: the most the site may use of
+     * that group in a day through such integrations, as the person settled it in the question. Only a site's grant keeps it; a group not among
+     * `groups`, a number that is no budget (no limit included) and a group that is itself metered keep nothing. Set by main's question, never by a page.
+     */
+    readonly through?: Readonly<Record<string, ThroughBudget>>
+  }>
   /** Whether the page that showed the question had been loaded from a source Orivon checked. Set by main's asker, never read from a page; recorded with each group allowed. */
   readonly givenUnder?: GivenUnder
 }

@@ -7,8 +7,8 @@ import { topLevel } from '../../standards/call-context.js'
 import { streamingFunctions } from '../../standards/module-format.js'
 import { fail } from '../errors.js'
 import type { CodeGrantLedger } from '../grants/code-grant-ledger.js'
-import { DEFAULT_DAILY_BUDGET, NO_DAILY_LIMIT, isBudgetSetting, isDailyBudget, largerBudget, reachedBudget, rootShareOf } from '../grants/code-grant-storage.js'
-import type { DailyBudget } from '../grants/code-grant-storage.js'
+import { DEFAULT_DAILY_BUDGET, isBudgetSetting, isDailyBudget, isThroughBudget, largerBudget, reachedBudget, unaskedShareOf } from '../grants/code-grant-storage.js'
+import type { DailyBudget, ThroughBudget } from '../grants/code-grant-storage.js'
 import { MeterLedger } from '../grants/meter-ledger.js'
 import { parseStandardCode } from '../policy/standard-code.js'
 import { parsePrincipal } from '../policy/principal.js'
@@ -103,6 +103,26 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
     return budgets
   }
 
+  /** The code of the module that defines `code`, which is what a count is kept under: every way of asking for the module shares one count. */
+  const moduleOf = (code: string): string | undefined => standards?.lookup(code)?.code
+
+  /**
+   * The figure of each group among `groups` that the person settled for what a site may use of a metered group through the integrations answering
+   * it. Only a site keeps one, only for a group that is not itself metered, and only for a metered group of a code that parses and a module defines:
+   * anything else is no figure, so a malformed answer cannot make a row that reads as one the person limited.
+   */
+  function throughFor (principal: Principal, code: string, groups: readonly string[], given: Readonly<Record<string, ThroughBudget>> | undefined): Record<string, ThroughBudget> {
+    const figures: Record<string, ThroughBudget> = {}
+    if (given === undefined || parsePrincipal(principal)?.kind !== 'site') return figures
+    for (const group of groups) {
+      const figure = Object.hasOwn(given, group) ? given[group] : undefined
+      if (!isThroughBudget(figure) || standards?.meterOf(code, group) != null || standards?.meterOf(figure.code, figure.group) == null) continue
+      const counted = moduleOf(figure.code)
+      if (counted !== undefined) figures[group] = { code: counted, group: figure.group, dailyBudget: figure.dailyBudget }
+    }
+    return figures
+  }
+
   /** Records `answer` for `principal`, the groups of `plan` that are still groups a page may use. Not now ends all asking for the visit. */
   function record (principal: Principal, plan: CodeGrantPlan, answer: CodeGrantAnswer, context: GrantContext): void {
     if (answer.decision === 'not-now') {
@@ -110,7 +130,7 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
       ledger.declineVisit(principal)
       return
     }
-    for (const { code, groups: left, budgets: set } of answer.groups) {
+    for (const { code, groups: left, budgets: set, through } of answer.groups) {
       const offered = plan.codes.find((row) => row.code === code)
       if (offered === undefined) continue
       const allowed = pageGroups(principal, code).filter((group) => left.includes(group) && offered.groups.some((candidate) => candidate.id === group))
@@ -122,7 +142,8 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
         duration: answer.decision === 'remembered' ? 'remembered' : 'this-time',
         ...(context.askedAtInstall === undefined ? {} : { askedAtInstall: context.askedAtInstall }),
         ...(context.givenUnder === undefined ? {} : { givenUnder: context.givenUnder }),
-        budgets: budgetsFor(principal, code, allowed, set)
+        budgets: budgetsFor(principal, code, allowed, set),
+        through: throughFor(principal, code, allowed, through)
       })
     }
     // An unknown or browser-only code is stored as nothing, so it is declined instead: an Allow on it is asked once per visit, not once per request.
@@ -148,8 +169,11 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
     return principal
   }
 
-  /** The code of the module that defines `code`, which is what a count is kept under: every way of asking for the module shares one count. */
-  const moduleOf = (code: string): string | undefined => standards?.lookup(code)?.code
+  /** What a site may spend of a holder's metered group: the largest figure its grants give for it, else what a site not asked gets of the holder's budget. A root that is not a site has no grants to give one. */
+  function siteCapOf (root: string, counted: string, group: string, budget: DailyBudget): number {
+    const figure = parsePrincipal(root)?.kind === 'site' ? ledger.throughBudgetOf(root, counted, group) : undefined
+    return figure ?? unaskedShareOf(budget)
+  }
 
   const budgets: UseBudgets = {
     open (caller, code, group, root): BudgetTicket {
@@ -159,10 +183,10 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
       const counted = moduleOf(code)
       if (row === undefined || counted === undefined) throw denied()
       const budget = row.dailyBudget ?? DEFAULT_DAILY_BUDGET
-      // A call that serves another origin's chain is held to that origin's share as well, or one site could spend the day every other site and the person share.
+      // A call that serves another origin's chain is held to that origin's figure as well, or one site could spend the day every other site and the person share.
       const served = root === caller ? undefined : root
-      // A holder with no limit has no share to keep either; its calls are counted all the same, so the report and the day's use show them.
-      if (reachedBudget(meter.used(caller, counted, group), budget) || (served !== undefined && budget !== NO_DAILY_LIMIT && meter.usedForRoot(caller, counted, group, served) >= rootShareOf(budget))) {
+      // A holder with no limit is never refused for its total, and its calls are counted all the same; a site that reaches it is still held to its figure.
+      if (reachedBudget(meter.used(caller, counted, group), budget) || (served !== undefined && meter.usedForRoot(caller, counted, group, served) >= siteCapOf(served, counted, group, budget))) {
         meter.refuse(caller, counted, group)
         throw fail('limit', 'the daily budget for this is spent', undefined, BUDGET_REASON)
       }
