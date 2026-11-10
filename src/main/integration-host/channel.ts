@@ -16,7 +16,7 @@ import type { LineSink } from '../../integrations/progress-line.js'
 import { nested, topLevel } from '../../standards/call-context.js'
 import type { CallContext } from '../../standards/call-context.js'
 import { createAgentSteps } from './channel-agent.js'
-import type { ChannelAgentDoor } from './channel-agent.js'
+import type { ChannelAgentDeps } from './channel-agent.js'
 import { linesOf, passLine } from './channel-progress.js'
 import type { CallLines } from './channel-progress.js'
 import { createInboundStream, createOutboundStreams } from './channel-streams.js'
@@ -46,7 +46,7 @@ export interface ChannelAccountDoor {
   readonly call: (call: { readonly fn: string, readonly args: readonly unknown[], readonly serves: CallContext | undefined, readonly signal: AbortSignal }) => Promise<unknown>
 }
 
-export interface ChannelDeps {
+export interface ChannelDeps extends ChannelAgentDeps {
   readonly principal: Principal
   /** Posts a message to the document: a plain structured clone, no transfer list. */
   readonly send: (message: ToIntegration) => void
@@ -69,8 +69,6 @@ export interface ChannelDeps {
   /** Settles when the port is connected to the document: the provide-wait window starts then, not when the channel is made. */
   readonly connected?: Promise<unknown>
   readonly account?: ChannelAccountDoor
-  /** Set only for the host of an AI agent. */
-  readonly agent?: ChannelAgentDoor
 }
 
 /** A call the browser asks the integration to answer. */
@@ -134,7 +132,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   const pending = new Map<number, Pending>()
   const outbound = new Set<number>()
   const closing = new AbortController()
-  const agentSteps = createAgentSteps(deps.agent, closing.signal, now)
+  const agentSteps = createAgentSteps(principal, deps.agent, deps.agentOf, closing.signal, now)
   const waiters = new Set<() => void>()
   // Without a connection to wait on the host is young from the start; with one, calls wait until it settles and then for the window.
   let youngUntil = deps.connected === undefined ? opened + provideWaitMs : Infinity

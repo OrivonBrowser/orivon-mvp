@@ -1,6 +1,8 @@
 // What the channel of an AI agent's host does between the broker's yes and the router: the floors of `../agent-floor/`, which put a plan
-// and a question to the person before a call goes on. Another host has no door, and none of this runs for it. No Electron.
+// and a question to the person before a call goes on, and the question about an address the agent composed. Another host has no door, and none of
+// this runs for it, except that a call it makes inside an agent's call meets the second. No Electron.
 import { fail } from '../../broker/errors.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import type { UseAuthorization, UseCall } from '../../broker/use-contracts.js'
 import { untilEnded } from '../../broker/transport/dispatch/use.js'
 
@@ -11,6 +13,11 @@ import { untilEnded } from '../../broker/transport/dispatch/use.js'
 export interface ChannelAgentDoor {
   readonly declare: (steps: unknown, declaresUse: (code: string) => boolean, signal: AbortSignal) => Promise<void>
   readonly admit: (call: { readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly signal: AbortSignal }) => Promise<void>
+  /**
+   * A call made for this agent, by its own host or by one that works for it, after the floors: resolves when the call may go on (at once unless it sends out an
+   * address the agent was never shown, `../agent-floor/reads.ts`), rejects with the person's refusal. It runs for whichever provider will answer.
+   */
+  readonly reads?: (call: { readonly caller: Principal, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly signal: AbortSignal }) => Promise<void>
   /** A call the floors let through, before it goes on: what the agent asked, for the record of what it was shown (`../agent-floor/reads.ts`). */
   readonly asked?: (call: { readonly code: string, readonly fn: string, readonly args: readonly unknown[] }) => void
   /** The answer the browser gave a call, which the agent is shown. Returns `value` as it was. */
@@ -26,6 +33,17 @@ export interface AgentPrepared {
   readonly routed: UseCall
 }
 
+/** The door of the AI agent a principal is, or undefined when it is none: read at each call, as the registry says. */
+export type AgentDoorOf = (principal: string) => ChannelAgentDoor | undefined
+
+/** What a channel is given of the AI agents: its own door when its host is an agent's, and how to find the door of the agent a call is made for. */
+export interface ChannelAgentDeps {
+  /** Set only for the host of an AI agent. */
+  readonly agent?: ChannelAgentDoor
+  /** The door of the AI agent a principal is, for a call this host makes inside one of that agent's calls. */
+  readonly agentOf?: AgentDoorOf
+}
+
 export interface AgentSteps {
   /** Puts the call to the floors and returns the time the person took, which the function's own deadline does not count. Throws the refusal. */
   readonly ask: (call: { readonly code: string, readonly fn: string }, args: readonly unknown[], ends: ReadonlyArray<AbortSignal | undefined>, limitAt: number) => Promise<number>
@@ -35,28 +53,35 @@ export interface AgentSteps {
   readonly heard: <T>(call: { readonly code: string, readonly fn: string }, value: T) => T
 }
 
-export function createAgentSteps (door: ChannelAgentDoor | undefined, closing: AbortSignal, now: () => number): AgentSteps {
-  async function ask (call: { readonly code: string, readonly fn: string }, args: readonly unknown[], ends: ReadonlyArray<AbortSignal | undefined>, limitAt: number): Promise<number> {
-    if (door === undefined) return 0
+export function createAgentSteps (caller: Principal, door: ChannelAgentDoor | undefined, agentOf: AgentDoorOf | undefined, closing: AbortSignal, now: () => number): AgentSteps {
+  async function ask (call: { readonly code: string, readonly fn: string }, args: readonly unknown[], ends: ReadonlyArray<AbortSignal | undefined>, limitAt: number, reads?: ChannelAgentDoor['reads']): Promise<number> {
+    if (door === undefined && reads === undefined) return 0
     const started = now()
-    await untilEnded(limitAt - started, [closing, ...ends], async (signal) => { await door.admit({ code: call.code, fn: call.fn, args, signal }) })
+    await untilEnded(limitAt - started, [closing, ...ends], async (signal) => {
+      await door?.admit({ code: call.code, fn: call.fn, args, signal })
+      await reads?.({ caller, code: call.code, fn: call.fn, args, signal })
+    })
     return now() - started
   }
+  /** The question about an address is the agent's whether it makes the call itself or a host works for it inside one of its calls (the chain's root). */
+  const readsFor = (routed: UseCall): ChannelAgentDoor['reads'] =>
+    door?.reads ?? (routed.onBehalfOf === undefined ? undefined : agentOf?.(routed.onBehalfOf)?.reads)
   return {
     ask,
     heard: (call, value) => door?.heard?.(call, value) ?? value,
     async after (call, prepared, stop) {
-      if (door === undefined) return prepared
+      const reads = readsFor(prepared.routed)
+      if (door === undefined && reads === undefined) return prepared
       const { authorization } = prepared
       let waited: number
       try {
-        waited = await ask(call, prepared.routed.args, [authorization.signal, prepared.parentEnded, stop], prepared.limitAt)
+        waited = await ask(call, prepared.routed.args, [authorization.signal, prepared.parentEnded, stop], prepared.limitAt, reads)
       } catch (error) {
         authorization.release()
         if (!authorization.stillGranted()) throw fail('denied', 'this code is not granted to this caller')
         throw error
       }
-      door.asked?.({ code: call.code, fn: call.fn, args: prepared.routed.args })
+      door?.asked?.({ code: call.code, fn: call.fn, args: prepared.routed.args })
       const deadlineAt = Math.min(prepared.limitAt, prepared.deadlineAt + waited)
       return { ...prepared, deadlineAt, routed: { ...prepared.routed, deadlineAt } }
     }

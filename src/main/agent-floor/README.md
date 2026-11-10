@@ -14,8 +14,9 @@ calls the same group keeps the rules it has, so nothing here touches a call whos
 | `counts.ts` | Pure: how the questions ended, by section, for `orivon://report`. Counts only |
 | `address-keys.ts` | Pure: an address or a content id as the record compares it (`normalAddress`, `readKey`), and the ones a text names (`keysIn`), to a bound |
 | `seen-record.ts` | Pure: what the browser showed each agent, and what the person wrote to it, kept in memory and bounded, and ended with the run |
-| `reads.ts` | Pure over its dependencies: `heard` (an answer the agent was given), `asked` (a request to the model), `admit` (a read of an address or a reference) and `end`. Asks one question at a time per agent, refuses past four waiting, and counts how each ended |
-| `reads-question.ts` | Pure: the question for an address or a reference the model composed, with it in full and who receives it |
+| `read-calls.ts` | Pure: the address a call sends out, read by the shape of the code that defines it (`addressReadOf`: the field the module names, for `WEB_FETCH_0_1` `fetchText`, `IPFS_0_1`/`IPFS_0_2` `get` and `stat`, `SWARM_0_1`/`SWARM_0_2` `get`), and who receives it. A code or function not listed is no read |
+| `reads.ts` | Pure over its dependencies: `heard` (an answer the agent was given), `asked` (a request to the model), `admit` (a read of an address or a reference), `admitCall` (the same for a call, read by `read-calls.ts`) and `end`. Asks one question at a time per agent, refuses past four waiting, closes an open or a waiting question when the agent stops, and counts how each ended |
+| `reads-question.ts`, `asker-words.ts` | Pure: the question for an address or a reference the model composed, with it in full and who receives it, and the words that name who asks: an integration by its declared name and its site, the agent that comes with the browser by its own name and the fact that it comes with Orivon, never by the origin it is served from |
 | `seat.ts` | Where the gate, the record of what an agent was shown and the person's two questions are kept for the subsystems that start apart |
 | `shell-asks.ts`, `install-agent-asks.ts` | The two questions over the shell's windows; the installer seats them |
 
@@ -30,10 +31,12 @@ confirmation of its own and is not the place: a call reaches it only after the p
 plan from any other host is refused and counts against that host.
 
 **What an agent reads.** Reading an address is not a write and has no floor, but an address is also what an agent can send out: one its
-model wrote can carry what it has read. A read of a web page, a content id or a Swarm reference by an agent therefore waits at the
-providers' consent step (`../standards/web-fetch/`, `../standards/builtin-providers/composed-reads.ts`) for `reads.ts`, which lets it go on
-when the browser itself showed the agent that address in the run and asks the person otherwise. The record is made at the same door as the
-floors, since the channel hands it each request and each answer; the installer is [`../standards/install-agent-reads.ts`](../standards/install-agent-reads.ts).
+model wrote can carry what it has read. A read of a web page, a content id or a Swarm reference by an agent therefore waits at the same door as the
+floors, before any provider answers it, built in or the person's own: `read-calls.ts` reads the address from the call, and `reads.ts` lets the call
+go on when the browser itself showed the agent that address in the run and asks the person otherwise. Whatever answers, the addresses in its answer
+count as shown. A call another integration makes inside one of the agent's calls meets the same rule, through the agent's door. The providers keep only what is
+theirs; none of them knows whether a caller is an agent. The record is made at the same door, since the channel hands it each request and each answer; the installer is
+[`../standards/install-agent-reads.ts`](../standards/install-agent-reads.ts).
 
 **Tied to Electron, in `shell-asks.ts` and `install-agent-asks.ts` only.** The rest imports nothing from `electron` and runs
 under plain vitest.

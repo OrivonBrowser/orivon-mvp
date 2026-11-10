@@ -46,7 +46,7 @@ group, `read` ("Read web pages as text", risk 5), and one function, `fetchText(u
   caller, and an address is only text: one that the model wrote can carry what the agent has read to the website in its path or
   query. A read by a caller that is an AI agent, called directly or at the head of a chain, goes on without a further question
   only when the browser itself showed the agent that address in the run; any other asks the person, with the address in full
-  (path and query, never cut), the website that receives it, and the buttons Allow once and Refuse. The question comes after the
+  (path and query, never cut), the website that receives it, and the buttons Allow once and Refuse. The question comes before the
   website's own and is asked for each read.
   - **What the browser showed** is the address each answer ended at, every web address in the text of a page it read for the
     agent, and, for the agent that comes with the browser alone, every web address in the person's own messages to it, a name
@@ -64,13 +64,20 @@ group, `read` ("Read web pages as text", risk 5), and one function, `fetchText(u
     conversation, or an hour with no call. **Provisional:** it keeps the newest 4,096 addresses shown and 512 written by the
     person for an agent, and asks one question at a time for an agent, refusing a fifth that waits as a no; what would settle the
     numbers is a run of real tasks.
-  - **The rule is in the provider's consent step**, not in one agent's tools, so an installed agent has it as the one that comes
-    with the browser does, and every other caller kind keeps the rule above. The same record and question guard the
-    reads of a content id or a Swarm reference (`get` and `stat` of `IPFS_0_1` and `IPFS_0_2`, `get` of `SWARM_0_1` and
-    `SWARM_0_2`): one the browser returned to the agent or the person wrote is read, one the model composed asks, written as
-    `ipfs://<id>/<path>` or `bzz://<reference>/<path>`.
-  - **The report counts the questions** by how they ended and the kind of read, and an outcome word `address-refused` in the
-    record of reads, and never an address.
+  - **The rule is in the agent's channel, before any provider answers**, not in a provider and not in one agent's tools, so it holds
+    whichever provider answers (the browser's own or one the person put ahead of it), and an installed agent has it as the one that
+    comes with the browser does; every other caller kind keeps the rule above. The channel reads the address from the call by the
+    module's own field, never from the text of the arguments: `fetchText` of `WEB_FETCH_0_1`, `get` and `stat` of `IPFS_0_1` and
+    `IPFS_0_2`, `get` of `SWARM_0_1` and `SWARM_0_2`. A code it does not know is left to the rule it has. One the browser returned
+    to the agent or the person wrote is read, one the model composed asks, written as `ipfs://<id>/<path>` or `bzz://<reference>/<path>`;
+    a content id or a reference is asked about whatever it is, since only the provider that answers can say what it would refuse.
+    Whatever answers, the addresses in its answer count as shown. The question comes before the website's own, so a no leaves the
+    website unasked, and the time the person takes is not counted against the function's deadline. `WEB_FETCH_0_1` has no provider but
+    the browser's, so the stand-in provider of the tests answers an IPFS read.
+  - **The question names the agent that comes with the browser by its name and that it comes with Orivon**, in this question and in
+    every other the agent draws, and never by the reserved origin it is served from, which names no website; an installed agent keeps
+    the name its declaration gave and its site.
+  - **The report counts the questions** by how they ended and the kind of read, and never an address.
 - **Nothing reaches this computer or a network behind it, by any road.** The address is refused as written when it is a
   literal that is not a public unicast address, in any spelling (`localhost` and its labels, decimal, octal, hexadecimal,
   mapped, zoned), or a name that routes to the verifier or is an onion name. The name is then resolved by the resolver

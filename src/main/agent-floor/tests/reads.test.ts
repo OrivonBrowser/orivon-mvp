@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import { createStandardRegistry } from '../../../standards/registry.js'
 import { normalAddress, readKey } from '../address-keys.js'
 import { MAX_WAITING_READS, createAgentReads } from '../reads.js'
 import type { ComposedQuestion, ComposedRead, ReadAnswer, ReadKind } from '../reads.js'
 
+const view = createStandardRegistry(OFFICIAL_MODULES).asView()
 const AGENT = 'integration:https://agent.example#helper'
 const INSTALLED = 'integration:https://installed.example#helper'
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -15,6 +18,7 @@ function setup (answer: ReadAnswer | ((question: ComposedQuestion) => Promise<Re
   const asked: ComposedQuestion[] = []
   const reads = createAgentReads({
     now: () => 1_000,
+    view,
     builtIn: (principal) => principal === AGENT,
     ask: async (question) => {
       asked.push(question)
@@ -37,8 +41,8 @@ describe('what an AI agent is shown, and what it may read unasked', () => {
     const { reads, asked, read } = setup()
     reads.heard(AGENT, FETCH, pageAnswer('Next (https://pages.example/next)'))
     const composed = 'https://pages.example/next?d=the-text-the-model-had-read-before'
-    expect(await reads.admit(read(composed, { sender: 7 }))).toBe(true)
-    expect(asked).toEqual([{ caller: AGENT, kind: 'page', shown: composed, target: 'https://pages.example', sender: 7 }])
+    expect(await reads.admit(read(composed))).toBe(true)
+    expect(asked).toEqual([{ caller: AGENT, kind: 'page', shown: composed, target: 'https://pages.example' }])
   })
 
   it('does not take an address as shown because it only starts like one that was: the query and the path count', async () => {
@@ -154,8 +158,61 @@ describe('what an AI agent is shown, and what it may read unasked', () => {
   })
 
   it('takes a question that could not be asked as a no', async () => {
-    const reads = createAgentReads({ now: () => 1, builtIn: () => false, ask: async () => { throw new Error('no window') } })
+    const reads = createAgentReads({ now: () => 1, view, builtIn: () => false, ask: async () => { throw new Error('no window') } })
     expect(await reads.admit({ agent: AGENT, caller: AGENT, kind: 'ipfs', key: readKey(CID), shown: `ipfs://${CID}`, target: 'the IPFS network', signal: new AbortController().signal })).toBe(false)
     expect(reads.counts().declined).toEqual({ ipfs: 1 })
+  })
+
+  it('ends the question that is open at a Stop, and the ones waiting behind it, as closed, and sends nothing on', async () => {
+    const reads = createAgentReads({ now: () => 1, view, builtIn: () => false, ask: async (_question, signal) => await new Promise<ReadAnswer>((resolve) => { signal.addEventListener('abort', () => { resolve('dismissed') }, { once: true }) }) })
+    const call = (path: string): Promise<boolean> => reads.admit({ agent: AGENT, caller: AGENT, kind: 'page', key: `k${path}`, shown: `https://pages.example/${path}`, target: 'https://pages.example', signal: new AbortController().signal })
+    const open = call('a')
+    const waiting = call('b')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    reads.end(AGENT)
+    await expect(open).rejects.toMatchObject({ code: 'closed' })
+    await expect(waiting).rejects.toMatchObject({ code: 'closed' })
+    expect(await Promise.race([call('c').catch(() => 'closed'), new Promise((resolve) => setTimeout(() => { resolve('asked again') }, 20))]), 'a read after the Stop is asked about afresh').toBe('asked again')
+  })
+})
+
+describe('a call of an AI agent that sends an address out', () => {
+  const call = (over: Partial<{ caller: string, code: string, fn: string, args: unknown[], signal: AbortSignal }> = {}) => ({ caller: AGENT, code: 'WEB_FETCH_0_1', fn: 'fetchText', args: ['https://pages.example/log?d=the-secret#x'] as unknown[], signal: new AbortController().signal, ...over })
+
+  it('asks the person about an address nothing showed the agent, with the call\'s own words in the question, and goes on when they allow it', async () => {
+    const { reads, asked } = setup('allow')
+    await reads.admitCall(AGENT, call())
+    expect(asked).toEqual([{ caller: AGENT, kind: 'page', shown: 'https://pages.example/log?d=the-secret', target: 'https://pages.example' }])
+  })
+
+  it('ends the call as denied, in the words every refused call of an agent has, when the person refuses', async () => {
+    const { reads } = setup('refuse')
+    await expect(reads.admitCall(AGENT, call())).rejects.toMatchObject({ code: 'denied', message: 'this call is not allowed' })
+  })
+
+  it('asks about nothing the browser showed the agent, in any spelling', async () => {
+    const { reads, asked } = setup('refuse')
+    reads.heard(AGENT, FETCH, pageAnswer('(https://pages.example/log?d=the-secret)'))
+    await reads.admitCall(AGENT, call({ args: ['https://PAGES.example:443/log?d=the-secret#other'] }))
+    reads.heard(AGENT, { code: 'IPFS_0_2', fn: 'add' }, { cid: CID })
+    await reads.admitCall(AGENT, call({ code: 'IPFS_0_2', fn: 'get', args: [CID] }))
+    expect(asked).toEqual([])
+  })
+
+  it.each([
+    ['a call that is no read', { code: 'IPFS_0_2', fn: 'pins', args: [] }],
+    ['a code this rule does not know', { code: 'NAMES_0_2', fn: 'resolve', args: ['https://pages.example/a?d=1'] }],
+    ['an address that is no address', { args: ['not an address'] }]
+  ])('asks nothing of %s', async (_name, over) => {
+    const { reads, asked } = setup('refuse')
+    await reads.admitCall(AGENT, call(over))
+    expect(asked).toEqual([])
+  })
+
+  it('names the host that made the call as who asked, when it made it for an agent', async () => {
+    const { reads, asked } = setup('allow')
+    const host = 'integration:https://resolver.example#resolver'
+    await reads.admitCall(AGENT, call({ caller: host, code: 'SWARM_0_2', fn: 'get', args: ['cd'.repeat(32)] }))
+    expect(asked[0]).toMatchObject({ caller: host, kind: 'swarm' })
   })
 })
