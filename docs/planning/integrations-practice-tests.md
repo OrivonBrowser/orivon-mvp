@@ -10472,3 +10472,30 @@ PT-XOS-02-1  A host stores in Cache Storage, IndexedDB and its private file syst
   Evidence:  The text the fill and the reads return at each step, and a listing of the Partitions folder
   Status:    open
 ````
+### S11-38 A Web3site may read web pages as text, and the person sees what that lets it do before and after
+
+````
+PT-S11-38-1  The question that offers a site the reading of web pages reads as a warning a person understands, and the question that follows names the site and the address, on Windows and macOS
+  Added:     2026-11-10, S11-38, branch wip/int-S11-38
+  Check:     That a person who opens a Web3site that reads web pages can tell, from the two questions alone, that the site can send what it sees out through the addresses it reads, which site is asking, and which website it will contact
+  Why here:  The end-to-end spec reads the words of the rows; only a person at the screen on each system sees whether the line fits the row beside its risk chip, whether the risk reads as the broad one it is, and whether a site named by its origin is recognised as the page they have open
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; a Web3site page written for the test, served from this computer, that asks for WEB_FETCH_0_1 through orivon.use and calls fetchText on an address typed into it, and a fixture website with a page of text on a name the browser maps to this computer
+  Steps:     1. Open the fixture site and press its button for the address. 2. Read the first question without answering, then press Allow on this site. 3. Read the second question, the one about the website, without answering, then press Not now. 4. Press the button again for the same address and for another website. 5. Allow the website and read what the site shows
+  Expected:  Step 2: one row, "Read web pages as text", whose detail begins "Can send what it sees out through the addresses of web pages it reads", with the risk chip the table gives it and the line not cut off. Step 3: the title is "Read a web page?", the message names the site by its origin and the website, the detail is the address in full, and the buttons are Not now and Allow. Step 4: the same website is refused with no question and the other website is asked on its own. Step 5: the site shows the page as text
+  Failure:   The detail cut at the first line, or the risk chip hidden by it. The message naming an integration, or not naming the site. A question shown over a different tab than the site's
+  Evidence:  A screenshot of both questions on each system, and the site's result at step 5
+  Status:    open
+````
+
+````
+PT-S11-38-2  A site that reads many websites in a row asks one question for each, one after the other, and the person can end the run
+  Added:     2026-11-10, S11-38, branch wip/int-S11-38
+  Check:     That a real Web3site that reads ten or more websites in one visit puts a question to the person for each, in turn and in its own tab, and that Not now on each, or leaving the page, ends the run without the person's attention being held for long
+  Why here:  The unit tests ask once. How many questions a site can draw, and whether a person can still tell what is happening and stop it, can only be seen with a page that really reads a list of websites at its own pace; the answer decides whether a cap on a site's questions is needed
+  Setup:     A test build on any system; a Web3site page written for the test, served from this computer, that asks for WEB_FETCH_0_1 and reads twelve different websites of a fixture server one after the other as soon as it is allowed, without waiting between them
+  Steps:     1. Open the site and Allow on this site. 2. Answer the first question with Allow and count the questions that follow, answering Not now to each. 3. Start the run again and, on the third question, close the tab. 4. Open the site again and read what it was asked
+  Expected:  Step 2: twelve questions in turn, none stacked over another, each naming a different website, and no website asked twice; the run ends after the last. Step 3: closing the tab ends the questions and the calls behind them. Step 4: the websites answered Not now are refused with no question for the rest of the run, and the others are asked again
+  Failure:   Two questions open at once, or questions drawn over a tab the person is not looking at. A question that remains after its tab is closed. A website asked twice in one run. A person who cannot stop the run without closing the browser: then a cap on the questions a site draws in a visit is owed
+  Evidence:  The count of questions at steps 2 and 3, the order of the websites, and a note of how long the run held the tab
+  Status:    open
+````
