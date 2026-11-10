@@ -5,7 +5,7 @@
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import type { SofteningAnswer } from '../consent/score-softening.js'
 import { titlesOf } from './code-grant-plan.js'
-import { ADD_TO_BROWSER, CANCEL, describeInstall, fits, readInstallAnswer, scoreFact } from './install-prompt.js'
+import { ADD_TO_BROWSER, CANCEL, describeInstall, fits, readInstallAnswer, readsStartOnOf, scoreFact } from './install-prompt.js'
 import type { PromptAnswer, PromptContent, PromptItem } from './install-prompt.js'
 import type { StandardsRead } from './planned-uses.js'
 import type { UpdatePlan } from './update-plan.js'
@@ -41,6 +41,7 @@ export function promptItemsOf (standards: StandardsRead, update: UpdatePlan): re
       uses: item.uses,
       titles: titlesOf(standards, item.uses),
       conformance: undefined,
+      ...readsStartOnOf(item.next.declaration.type),
       facts: item.facts
     }]
   })
