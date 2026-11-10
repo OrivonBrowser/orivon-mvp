@@ -5,6 +5,7 @@ import { setState } from '../../../integrations/registry-edit.js'
 import type { NewBuiltIn, RegistryEdit } from '../../../integrations/registry-edit.js'
 import { findEntry } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { markOf } from './marks.js'
 
 export const UBLOCK_ID = 'builtin:ublock'
 /** The extension id the pinned release of uBlock Origin has on every profile. */
@@ -31,13 +32,15 @@ export interface AbsentBuiltIn {
   readonly id: string
   readonly key: string
   readonly name: string
+  /** The id of the bundled mark the row shows, as the rows of the Integrations page carry it. */
+  readonly icon: string | undefined
 }
 
 /** The built-in extensions that are not among `installed`, each as the row that turns it on. */
 export function absentBuiltIns (installed: readonly { readonly id: string }[]): readonly AbsentBuiltIn[] {
   return extensionsSource()
     .filter((row) => !installed.some((extension) => extension.id === EXTENSION_OF_ROW.get(row.id)))
-    .map(({ id, key, name }) => ({ id, key, name }))
+    .map(({ id, key, name }) => ({ id, key, name, icon: markOf(id) }))
 }
 
 /** The extensions of this profile, read and never installed or changed. */

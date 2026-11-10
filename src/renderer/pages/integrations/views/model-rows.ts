@@ -3,7 +3,7 @@
 // carries a `data-focus` key, so the keyboard comes back to it when the row is drawn again.
 import { h } from '../../shared/dom.js'
 import { chevronDownIcon } from '../../shared/icons.js'
-import { letterTile } from '../../shared/letter-tile.js'
+import { serviceIcon } from '../../shared/service-icon.js'
 import { ROW_BUTTONS } from '../model-words.js'
 import type { RowAction, RowModel } from '../models-model.js'
 
@@ -60,7 +60,7 @@ export function modelRow (model: RowModel, handlers: RowHandlers): HTMLElement {
     h('div', { className: 'model-lead' },
       h('span', { className: 'row-pos', textContent: String(model.position) }),
       h('div', { className: 'model-moves' }, moveButton(model, 'up', handlers), moveButton(model, 'down', handlers))),
-    letterTile(model.title, 'row-tile', 'div'),
+    serviceIcon(model.icon, model.title, 'row-tile', 'div'),
     h('div', { className: 'row-main model-main' },
       h('span', { className: 'row-name model-name', textContent: model.title }),
       h('span', { className: 'row-origin model-kind', textContent: model.kindLine, title: model.billingDetail }),

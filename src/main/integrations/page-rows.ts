@@ -152,6 +152,8 @@ export interface PageGap {
   readonly key: string
   /** Its place in the list of every data-gathering row, as the rows' `order` counts. */
   readonly order: number
+  /** The id of the bundled mark of its record type, when the build bundles one. */
+  readonly icon?: string
 }
 
 export interface PageList {
@@ -325,6 +327,6 @@ export function pageList (
       ...(uses.length === 0 ? {} : { uses })
     }
   })
-  const gaps = all.filter((entry) => entry.placeholder === true).map((entry): PageGap => ({ id: entry.id, key: entry.key, order: entry.order }))
+  const gaps = all.filter((entry) => entry.placeholder === true).map((entry): PageGap => ({ id: entry.id, key: entry.key, order: entry.order, ...(entry.icon === undefined ? {} : { icon: entry.icon }) }))
   return { rows, groups, gaps }
 }

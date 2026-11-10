@@ -4,6 +4,7 @@
 import { armEnded } from '../shared/armed.js'
 import { h } from '../shared/dom.js'
 import { closeIcon, pencilIcon, plusIcon } from '../shared/icons.js'
+import { serviceMark } from '../shared/service-icon.js'
 import type { EngineView } from '../../../main/browsing/search-resolve.js'
 import { draftOf, emptyDraft, markColor, markLetter, problemFor } from './engines-form.js'
 import type { Draft, Field } from './engines-form.js'
@@ -104,8 +105,7 @@ function createView (): EnginesView {
   function row (engine: EngineView, current: SettingsState): HTMLElement {
     const isDefault = current.engines.defaultId === engine.id
     const own = (engine.kind === 'site' || engine.kind === 'custom') && !current.engines.isPrivate
-    const mark = h('span', { className: 'mark engine-mark', textContent: markLetter(engine.name), ariaHidden: 'true' })
-    mark.dataset['color'] = markColor(engine.name)
+    const mark = engineMark(engine)
     const actions = h('span', { className: 'engine-actions' },
       isDefault
         ? h('span', { className: 'badge ok', textContent: 'Default' })
@@ -145,6 +145,19 @@ function createView (): EnginesView {
 }
 
 /** Remove asks twice: the first press turns the button into the confirming one for a few seconds. */
+/** The mark an engine is listed with: the service's own for an engine Orivon ships (its mark is named by the engine's id), else its first letter on a colour. */
+function engineMark (engine: EngineView): HTMLElement {
+  const src = engine.kind === 'builtin' ? serviceMark(engine.id) : undefined
+  if (src !== undefined) {
+    const img = h('img', { className: 'engine-mark service-mark', src, alt: '', draggable: false })
+    img.setAttribute('aria-hidden', 'true')
+    return img
+  }
+  const mark = h('span', { className: 'mark engine-mark', textContent: markLetter(engine.name), ariaHidden: 'true' })
+  mark.dataset['color'] = markColor(engine.name)
+  return mark
+}
+
 function removeButton (engine: EngineView, state: SettingsState): HTMLElement {
   const button = h('button', { className: 'btn icon engine-remove', type: 'button', title: 'Remove', ariaLabel: `Remove ${engine.name}` }, closeIcon())
   button.addEventListener('click', () => {
