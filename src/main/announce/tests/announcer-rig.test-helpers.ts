@@ -43,6 +43,8 @@ export interface Setup {
     tunnel: boolean
     settled: boolean
     reachable: boolean
+    /** The node cannot say what it announces when asked outside a call, as a node that is starting or gone cannot. */
+    providedFails: boolean
     /** Fails the opening of the port that follows a yes. */
     yesFails: boolean
     /** Whether the person keeps published sites announced. */
@@ -78,6 +80,7 @@ export function setup (options: { relay?: boolean, announcing?: boolean, preview
     tunnel: false,
     settled: true,
     reachable: true,
+    providedFails: false,
     yesFails: false,
     announcing: options.announcing ?? true,
     verdict: CLEAN,
@@ -110,7 +113,7 @@ export function setup (options: { relay?: boolean, announcing?: boolean, preview
         own.splice(index, 1)
         return published({ op: 'unprovide', cid: op.cid })
       }
-      case 'provided': return published({ op: 'provided', provided: [...own], reachable: state.reachable })
+      case 'provided': return state.providedFails ? failed('unavailable') : published({ op: 'provided', provided: [...own], reachable: state.reachable })
       case 'key-create':
         keys.push({ label: op.label, name: NAME, cid: null, sequence: null, published: null })
         return published({ op: 'key-create', label: op.label, name: NAME })

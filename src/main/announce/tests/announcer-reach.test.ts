@@ -180,6 +180,16 @@ describe('telling the person that visitors cannot open the site', () => {
     expect(asked.map((spec) => spec.title)).toEqual(['Publish this site?', 'Visitors cannot open this site now'])
   })
 
+  it('says nothing and records nothing while the node cannot say what it announces', async () => {
+    const { announcer, asked, state, stats } = setup({ relay: false, port: true, mapping: { state: 'none' } })
+    state.reachable = false
+    state.providedFails = true
+    await announcer.provide(callOf(), CID)
+    await settle()
+    expect(asked.map((spec) => spec.title)).toEqual(['Publish this site?'])
+    expect(stats.reading().reach).toMatchObject({ reach: 'unknown' })
+  })
+
   it('answers the announce itself before the sheet about visitors, which is shown afterwards', async () => {
     const made = setup({ relay: false, port: true, mapping: { state: 'none' } })
     made.state.reachable = false
