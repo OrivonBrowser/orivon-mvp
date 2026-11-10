@@ -88,7 +88,7 @@ async function readCar (bytes) {
 
 /**
  * @param {Record<string, Record<string, string | Uint8Array> | string>} sites site name -> path -> content (text, or bytes for a binary file); a string is a site whose root is that one file
- * @param {{ network?: ReturnType<typeof createFixtureNetwork>, importCapBytes?: number, dnslinks?: Record<string, string>, ipnsKeys?: string[], blockDelayMs?: number, linkBytesPerSecond?: number, hang?: boolean, features?: string, keysLocked?: boolean, tls?: { cert: string, key: string } }} [options] `features`: what `GET /health` advertises in `x-orivon-node-features` (`add,pin` for a node that can add and keep content; unset, for a node without those features, none), and with `add`, `pin` or `car` the node's `/orivon/*` requests are answered (`car` imports a CAR whole, over `importCapBytes` bytes of blocks it answers 507); `provide`/`ipns` in `features` answer the node's announce and name routes (with both, `/health` also says `sealed-keys`, as a node that publishes does; the key routes need `x-orivon-keys`, the scope the keys are kept under, which is not the cache partition; `GET /orivon/publishing` counts what it holds), and `network` is where an announce and a name go (see `createFixtureNetwork`); `keysLocked`: every key route answers `503 {"error":"keys-locked"}` and `/orivon/publishing` says `locked`, as a node whose key file was sealed by another secret does; `dnslinks`: DNS name -> the site whose root its DNSLink names; `ipnsKeys`: sites to publish under a fresh signed IPNS key each (`keys` names them); `blockDelayMs`: how long each block answer waits, as a slow gateway's do; `linkBytesPerSecond`: a link of that speed shared by every block answer, so each is sent only after the ones before it, as one slow connection would; `hang`: answer nothing at all, as a dead gateway behind a proxy does; `tls`: serve over HTTPS with this certificate and key (`url` then starts with `https://`), as a gateway an installed integration names must be
+ * @param {{ network?: ReturnType<typeof createFixtureNetwork>, importCapBytes?: number, dnslinks?: Record<string, string>, ipnsKeys?: string[], blockDelayMs?: number, linkBytesPerSecond?: number, hang?: boolean, features?: string, keysLocked?: boolean, reachable?: boolean, tls?: { cert: string, key: string } }} [options] `features`: what `GET /health` advertises in `x-orivon-node-features` (`add,pin` for a node that can add and keep content; unset, for a node without those features, none), and with `add`, `pin` or `car` the node's `/orivon/*` requests are answered (`car` imports a CAR whole, over `importCapBytes` bytes of blocks it answers 507); `provide`/`ipns` in `features` answer the node's announce and name routes (with both, `/health` also says `sealed-keys`, as a node that publishes does; the key routes need `x-orivon-keys`, the scope the keys are kept under, which is not the cache partition; `GET /orivon/publishing` counts what it holds), and `network` is where an announce and a name go (see `createFixtureNetwork`); `keysLocked`: every key route answers `503 {"error":"keys-locked"}` and `/orivon/publishing` says `locked`, as a node whose key file was sealed by another secret does; `dnslinks`: DNS name -> the site whose root its DNSLink names; `ipnsKeys`: sites to publish under a fresh signed IPNS key each (`keys` names them); `blockDelayMs`: how long each block answer waits, as a slow gateway's do; `linkBytesPerSecond`: a link of that speed shared by every block answer, so each is sent only after the ones before it, as one slow connection would; `hang`: answer nothing at all, as a dead gateway behind a proxy does; `tls`: serve over HTTPS with this certificate and key (`url` then starts with `https://`), as a gateway an installed integration names must be
  */
 export async function startFixtureGateway (sites, options = {}) {
   /** @type {Map<string, Uint8Array>} */
@@ -137,6 +137,8 @@ export async function startFixtureGateway (sites, options = {}) {
   /** The head of every request, in order: what a test reads to see which headers a kind of request carries. */
   const calls = []
   const { network } = options
+  /** What `GET /orivon/provided` says of being dialled: a node on a shared network is reached, unless a suite says otherwise. */
+  let reachable = options.reachable ?? network !== undefined
   /** The root and every block the root reaches, in the order a walk finds them. */
   const dagOf = (root) => {
     const order = [root]
@@ -270,7 +272,7 @@ export async function startFixtureGateway (sites, options = {}) {
       }
     }
     if (url.pathname === '/orivon/provided' && req.method === 'GET' && features.includes('provide')) {
-      json(200, { provided: [...(provided.get(partition) ?? new Map())].map(([cid, announced]) => ({ cid, announced, origins: [FIXTURE_ORIGIN] })), reachable: network !== undefined, capRoots: 1024 })
+      json(200, { provided: [...(provided.get(partition) ?? new Map())].map(([cid, announced]) => ({ cid, announced, origins: [FIXTURE_ORIGIN] })), reachable, capRoots: 1024 })
       return
     }
     if (url.pathname === '/orivon/ipns/keys' && features.includes('ipns')) {
@@ -399,6 +401,8 @@ export async function startFixtureGateway (sites, options = {}) {
     },
     /** The next `/orivon/add` answers `cid` whatever bytes it was given. */
     lieOnNextAdd: (cid) => { nextAddLie = cid },
+    /** From now on `GET /orivon/provided` says whether peers can reach the node, as one behind a router with no open port says not. */
+    setReachable: (value) => { reachable = value },
     /** What `GET /health` advertises from now on, as a node of an older build would advertise less. */
     setFeatures: (value) => { features = value },
     /** From now on every key route answers that the key file is locked, or answers as usual again. */

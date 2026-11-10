@@ -1,5 +1,5 @@
-// Visual QA of the calls of codes in the panel of the AI agent that comes with the browser: a task waiting on the plan card of the browser with a read
-// done and the plan running on its card, and the same task ended with a read that was done, a plan the person allowed and a write the person refused,
+// Visual QA of the calls of codes in the panel of the AI agent that comes with the browser: the question for a content id its model composed, a task
+// waiting on the plan card of the browser with a read done and the plan running on its card, and the same task ended with a read that was done, a plan the person allowed and a write the person refused,
 // each in light and in dark, audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader
 // (npm run qa:report lists them).
 //
@@ -16,7 +16,7 @@ import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { say } from '../integrations/builtin-agent-support.js'
-import { NOTE, PLAN_MESSAGE, WHY, callStep, launchWithNode, newCard } from '../integrations/builtin-agent-codes-support.js'
+import { NOTE, PLAN_MESSAGE, WHY, allowComposedRead, callStep, launchWithNode, newCard } from '../integrations/builtin-agent-codes-support.js'
 import type { CodesRun } from '../integrations/builtin-agent-codes-support.js'
 import { cardsOf, finalStep, lastCard, queueScripts, startAgent } from '../integrations/builtin-agent-task-support.js'
 
@@ -39,7 +39,7 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
 }
 
 for (const scheme of SCHEMES) {
-  it(`the panel of the agent that comes with the browser shows the calls of codes on a task's card: a plan waiting, then a read done, a plan allowed and a write refused (${scheme})`, async () => {
+  it(`the panel of the agent that comes with the browser shows the calls of codes on a task's card: a composed content id asked about, a plan waiting, then a read done, a plan allowed and a write refused (${scheme})`, async () => {
     let launched: CodesRun | undefined
     try {
       launched = await launchWithNode({ scheme })
@@ -57,6 +57,22 @@ for (const scheme of SCHEMES) {
         ])
         const before = (await cardsOf(panel)).length
         await say(panel, 'Read the note and keep it')
+
+        // ---- the question for the content id the agent composed, before anything is read ----
+        const composed = await waitQuestion(app)
+        await composed.waitForSelector('.q:not(.arming)')
+        const composedSaid = await readQuestion(composed)
+        check(`the question asks for the content id and the path in full, with Refuse on the left and Allow once on the right (${JSON.stringify([composedSaid.title, composedSaid.detail, composedSaid.buttons])})`,
+          composedSaid.title === 'Fetch this from IPFS?' && composedSaid.detail === `ipfs://${docs}/note.txt` && composedSaid.buttons.join() === 'Refuse,Allow once')
+        const composedFit = await panelFits(composed)
+        check('and the card sits inside its view, uncut and unscrolled', composedFit.fits, composedFit.detail)
+        await state(check, app, `builtin-agent-codes-composed-read-${scheme}`, {
+          expected: `The side panel at the right holds the agent's page: a bar reading "Orivon AI agent" and "Built in" with the buttons "Full view" and "Stop", the heading "Ask the agent" over the buttons "Record", "Files", "Conversations" and "New", the message "Read the note and keep it" in an outlined bubble, and under it a card with a blue bar at its left edge reading "Working: 1 step so far" with a token count dimmer, then "Step 1" with the words "Reading the note." and the line "IPFS_0_2 get: running" with no other word; under the card a shaded line "Waiting for your AI model...", and at the bottom a text box with the hint "Add words for the next step" above the buttons "Add to the task", "Pause" and "Stop". Hanging under the address pill at the left is a question card titled "Fetch this from IPFS?" with a bold sentence reading "${AGENT_NAME} from https://agent.orivon.invalid wrote this address itself: it is not in your words, in a page it read or in an answer the browser gave it. Reading it sends all of it, in full below, to the IPFS network. Allow once reads this address only.", a red "High" chip at its right, and under the sentence the address in smaller type, from "ipfs://bafy" to "/note.txt", wrapped over two lines with no part of it cut, then the buttons "Refuse" (outlined) and "Allow once" (filled). The card and the dim text are readable in this colour scheme.`,
+          action: 'Sent a message to a scripted task whose model reads a content id the message does not hold, and waited for the question about it.',
+          pointer: 'keep',
+          ignore: [FIXTURE_ADDRESS, SETTINGS_SCROLL]
+        })
+        await allowComposedRead(run, panel)
 
         // ---- the plan card is put to the person, with the read done and the plan running on the card ----
         const asked = await waitQuestion(app)

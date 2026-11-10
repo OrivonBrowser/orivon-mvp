@@ -32,6 +32,14 @@ export function routingOptions (lookupService: boolean): Readonly<Record<string,
   return { [ROUTING_OPTION]: lookupService ? 'auto' : 'light-dht' }
 }
 
+/** The option that carries the port a publishing node listens on and the router forwards: main sets it only while publishing is on and the node follows no tunnel. */
+export const PUBLISH_PORT_OPTION = 'publishPort'
+
+/** The node's option for the port it listens on, or none when there is no port. */
+export function publishPortOptions (port: number | undefined): Readonly<Record<string, string>> {
+  return port === undefined ? {} : { [PUBLISH_PORT_OPTION]: String(port) }
+}
+
 export const FEATURES_OPTION = 'features'
 
 /** What the pinned node can do beyond reading, as the manifest declares it (`add`, `pin`); the arguments only name what a node has. None when the manifest names none. */

@@ -30,7 +30,7 @@ export interface ModelState {
   readonly started: string[]
   readonly cancelled: string[]
   readonly left: string[]
-  readonly requests: ReadonlyArray<{ readonly model: string, readonly messages: number, readonly last: string, readonly lastFull: string, readonly tools: string[], readonly images: number, readonly instructions: number, readonly conversationId: string | null }>
+  readonly requests: ReadonlyArray<{ readonly model: string, readonly messages: number, readonly last: string, readonly lastFull: string, readonly tools: string[], readonly images: number, readonly instructions: number, readonly instructionsFull: string, readonly conversationId: string | null }>
 }
 
 /** What the asker saw of one answer: the items it read in order, the final value, and the code of the error that ended the stream. */

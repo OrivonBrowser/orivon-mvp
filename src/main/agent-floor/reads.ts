@@ -1,0 +1,173 @@
+// The rule for what an AI agent reads: an address or reference the browser itself showed the agent in this run is read without a question, and
+// one the model composed asks the person, once, with the address in full. What the browser showed is every answer it gave the agent (the address a
+// page ended at, the links and references in its text, a name's records, a content id it returned) and, for the agent that comes with the browser,
+// the addresses in the person's own words. It lives in memory and ends with the run. No Electron: the question is handed in.
+import { fail } from '../../broker/errors.js'
+import type { Principal } from '../../broker/policy/principal.js'
+import { keysIn, MAX_ANSWER_CHARS, type Named } from './address-keys.js'
+import { createSeenRecord } from './seen-record.js'
+
+export type ReadKind = 'page' | 'ipfs' | 'swarm'
+
+/** What the person is asked: this agent composed this address, and reading it sends it to `target`. */
+export interface ComposedQuestion {
+  /** The integration whose call this is. */
+  readonly caller: Principal
+  readonly kind: ReadKind
+  /** The address in full, as it will be sent. */
+  readonly shown: string
+  /** Who receives it, in words: the website, or the network. */
+  readonly target: string
+  /** The tab the chain began in, where the question is drawn. */
+  readonly sender?: number
+}
+
+export type ReadAnswer = 'allow' | 'refuse' | 'dismissed'
+export type ReadOutcome = 'accepted' | 'declined' | 'closed'
+
+/** One read of an address the agent may have composed. `key` is the address as the record compares it. */
+export interface ComposedRead extends ComposedQuestion {
+  /** The agent the read serves. */
+  readonly agent: Principal
+  readonly key: string
+  readonly signal: AbortSignal
+}
+
+export interface AgentReadsDeps {
+  readonly now: () => number
+  /** Whether `principal` is the agent that comes with the browser, whose conversation holds the person's own words. */
+  readonly builtIn: (principal: Principal) => boolean
+  readonly ask: (question: ComposedQuestion, signal: AbortSignal) => Promise<ReadAnswer>
+}
+
+/** How the questions ended, by kind of read, for the report: counts above zero only, never an address. */
+export type ReadCounts = Readonly<Record<ReadOutcome, Readonly<Record<string, number>>>>
+
+export interface AgentReads {
+  /** A call the agent sent: the request to its model carries the person's words, which the agent that comes with the browser keeps in its conversation. */
+  asked (agent: Principal, call: { readonly code: string, readonly fn: string, readonly args: readonly unknown[] }): void
+  /** An answer the browser gave the agent: what it names is shown to it from now on. Returns `value` as it was. */
+  heard<T> (agent: Principal, call: { readonly code: string, readonly fn: string }, value: T): T
+  /** Resolves `true` when the read may go on, asking the person when the agent was never shown the address; `false` when they refused. Throws `closed` when the call ended. */
+  admit (read: ComposedRead): Promise<boolean>
+  /** The run of `agent` is over: Stop, the switch, the browser quitting. */
+  end (agent: Principal): void
+  counts (): ReadCounts
+}
+
+/** The model's own words are the one answer that is not the browser's to show: whatever it holds, the model wrote. */
+const MODEL_CODE = 'LLM_0_1'
+
+/** The most questions of one agent waiting for the person at once; the rest are refused as a no. */
+export const MAX_WAITING_READS = 4
+
+const WALK_NODES = 2000
+const WALK_DEPTH = 6
+
+/** The strings an answer holds, to a bound: text, and the start of what bytes spell. */
+function textsOf (value: unknown): string[] {
+  const out: string[] = []
+  let nodes = 0
+  let chars = 0
+  const decoder = new TextDecoder('utf-8')
+  const walk = (item: unknown, depth: number): void => {
+    if (nodes++ > WALK_NODES || chars >= MAX_ANSWER_CHARS || depth > WALK_DEPTH) return
+    if (typeof item === 'string') {
+      out.push(item)
+      chars += item.length
+    } else if (item instanceof Uint8Array) {
+      const text = decoder.decode(item.subarray(0, 60_000))
+      out.push(text)
+      chars += text.length
+    } else if (Array.isArray(item)) {
+      for (const member of item as unknown[]) walk(member, depth + 1)
+    } else if (typeof item === 'object' && item !== null) {
+      for (const member of Object.values(item)) walk(member, depth + 1)
+    }
+  }
+  walk(value, 0)
+  return out
+}
+
+/** The conversation and the person's words in a request to the model: the messages it labels `user`. Any other shape holds none. */
+function personsWords (request: unknown): { readonly conversation: string, readonly texts: string[] } | undefined {
+  if (typeof request !== 'object' || request === null) return undefined
+  const { conversationId, input } = request as { conversationId?: unknown, input?: unknown }
+  if (!Array.isArray(input)) return undefined
+  const texts = (input as unknown[]).flatMap((message): string[] => {
+    if (typeof message !== 'object' || message === null || (message as { role?: unknown }).role !== 'user') return []
+    const { parts } = message as { parts?: unknown }
+    return Array.isArray(parts) ? (parts as unknown[]).flatMap((part) => typeof part === 'object' && part !== null && (part as { type?: unknown }).type === 'text' && typeof (part as { text?: unknown }).text === 'string' ? [(part as { text: string }).text] : []) : []
+  })
+  return { conversation: typeof conversationId === 'string' ? conversationId : '', texts }
+}
+
+const everyKey = (named: Named): string[] => [...named.addresses, ...named.references]
+
+export function createAgentReads (deps: AgentReadsDeps): AgentReads {
+  const record = createSeenRecord(deps.now)
+  /** One agent is asked one thing at a time, and no more than `MAX_WAITING_READS` wait. */
+  const lanes = new Map<Principal, { tail: Promise<unknown>, waiting: number }>()
+
+  async function inTurn (agent: Principal, work: () => Promise<boolean>): Promise<boolean> {
+    const lane = lanes.get(agent) ?? { tail: Promise.resolve(), waiting: 0 }
+    lanes.set(agent, lane)
+    if (lane.waiting >= MAX_WAITING_READS) return false
+    lane.waiting += 1
+    const run = lane.tail.then(work, work)
+    lane.tail = run.catch(() => undefined)
+    try {
+      return await run
+    } finally {
+      lane.waiting -= 1
+      if (lane.waiting === 0) lanes.delete(agent)
+    }
+  }
+
+  const closed = (): Error => fail('closed', 'the call is no longer wanted')
+  const held = new Map<string, number>()
+  const note = (outcome: ReadOutcome, kind: ReadKind): void => { held.set(`${outcome}\n${kind}`, (held.get(`${outcome}\n${kind}`) ?? 0) + 1) }
+
+  return {
+    asked (agent, call) {
+      if (call.code !== MODEL_CODE || call.fn !== 'respond' || !deps.builtIn(agent)) return
+      const words = personsWords(call.args[0])
+      if (words === undefined) return
+      record.say(agent, words.conversation, words.texts.flatMap((text) => everyKey(keysIn(text, { bare: true }))))
+    },
+    heard (agent, call, value) {
+      if (call.code === MODEL_CODE) return value
+      const keys = textsOf(value).flatMap((text) => everyKey(keysIn(text)))
+      if (keys.length > 0) record.show(agent, keys)
+      return value
+    },
+    async admit (read) {
+      if (record.has(read.agent, read.key)) return true
+      return await inTurn(read.agent, async () => {
+        if (read.signal.aborted) throw closed()
+        if (record.has(read.agent, read.key)) return true
+        const { agent: _agent, key: _key, signal, ...question } = read
+        let answer: ReadAnswer
+        try {
+          answer = await deps.ask(question, signal)
+        } catch {
+          answer = signal.aborted ? 'dismissed' : 'refuse'
+        }
+        if (signal.aborted || answer === 'dismissed') {
+          note('closed', read.kind)
+          throw closed()
+        }
+        note(answer === 'allow' ? 'accepted' : 'declined', read.kind)
+        return answer === 'allow'
+      })
+    },
+    end: (agent) => { record.end(agent) },
+    counts () {
+      const of = (outcome: ReadOutcome): Record<string, number> => Object.fromEntries((['page', 'ipfs', 'swarm'] as const).flatMap((kind) => {
+        const count = held.get(`${outcome}\n${kind}`) ?? 0
+        return count > 0 ? [[kind, count]] : []
+      }))
+      return { accepted: of('accepted'), declined: of('declined'), closed: of('closed') }
+    }
+  }
+}
