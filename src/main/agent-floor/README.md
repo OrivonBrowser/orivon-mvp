@@ -62,8 +62,8 @@ cannot read the request and rates it severe. It is never shown as if it were har
 **An address the browser showed is the agent's to read; every other asks, once.** What the browser showed is the address each of its answers
 ended at, the addresses and references in the text of what it answered, and, for the agent that comes with the browser alone, the addresses in the
 person's own messages, which only that agent's request to its model carries. An answer of the model is never counted, whatever it holds, and the
-registry's row, never a call, says which agent is the built-in one. Allow once is not kept, so the same address asks again, and a question that goes
-away with its call is counted `closed` and answers nothing. An installed agent has no record of the person's words: its address asks the first time.
+registry's row, never a call, says which agent is the built-in one. Allow once lets that read go on and is not an allowance: what the read answered names the address it ended at, so the same address read again
+goes on, and any other asks. A refusal is not kept, and a question that goes away with its call is counted `closed` and answers nothing. An installed agent has no record of the person's words: its address asks the first time.
 A third-party provider the person placed ahead of a built-in one answers a read before this step is reached, which this rule cannot see.
 
 **The floor table and the plan limits are provisional.** Practice tests with real tasks settle which sections tire the person and

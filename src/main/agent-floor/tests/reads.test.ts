@@ -48,7 +48,7 @@ describe('what an AI agent is shown, and what it may read unasked', () => {
     expect(asked).toHaveLength(6)
   })
 
-  it('takes a refusal as the call\'s no, and allows an address once: the same address is asked about again, and nothing else is allowed', async () => {
+  it('takes a refusal as the call\'s no, and an Allow once as that read alone: with nothing heard of it, the same address is asked about again, and nothing else is allowed', async () => {
     const answers: ReadAnswer[] = ['allow', 'allow', 'refuse']
     const { reads, asked, read } = setup(async () => answers.shift() ?? 'refuse')
     const composed = 'https://pages.example/composed?d=1'
