@@ -9,7 +9,7 @@ import type { OrivonError } from '../../contracts/index.js'
 import { canonicalCid } from '../../protocols/ipfs/names.js'
 import { KEY_LABEL } from '../../protocols/verifier-host/keep-protocol.js'
 import { reachOf } from '../../protocols/ipfs-node/reach.js'
-import type { MappingState, NodeReach, Reach } from '../../protocols/ipfs-node/reach.js'
+import type { NodeReach, Reach } from '../../protocols/ipfs-node/reach.js'
 import type { IpfsKey, IpfsProvided, IpfsPageOp, IpfsPublished } from '../../protocols/verifier-host/keep-protocol.js'
 import type { CodeFailure } from '../../protocols/verifier-host/protocol.js'
 import type { PinReading } from '../pinning/pinning-service.js'
@@ -21,6 +21,7 @@ import type { VerifierRequests } from '../verifier/verifier-requests.js'
 import type { AnnounceStats, ThrownOutcome, VerdictKind } from './stats.js'
 import { keepAfterAnnounce, pinsOf, releaseAfterWithdraw } from './pin-after-announce.js'
 import type { PinningSide } from './pin-after-announce.js'
+import type { ReachSource } from './reach-source.js'
 import { createReachWatch } from './reach-watch.js'
 import { ASK_BEFORE_ANNOUNCE, NOT_NOW, PUBLISH, yesSheet } from './yes-sheet.js'
 import { YesBook } from './yes-book.js'
@@ -85,22 +86,6 @@ export type PublishedList = {
   readonly reachable: boolean
   readonly sites: readonly PublishedSite[]
 } & Reach
-
-/** What the announcer needs of the router and the node to tell who can open the sites. */
-export interface ReachSource {
-  /** Where the router stands. */
-  readonly mapping: () => MappingState
-  /** Whether the node follows a tunnel. */
-  readonly tunnel: () => boolean
-  /** Whether the node has run long enough for its peers' answers to count. */
-  readonly settled: () => boolean
-  /** The TCP port the node listens on, when it has one: what the sheet tells the person to forward by hand. */
-  readonly port: () => number | undefined
-  /** How the node was last started to be reached: on the router's port, by punching a hole, or neither. For the report. */
-  readonly via?: () => 'port' | 'punch' | 'none'
-  /** Whether a hole is punched when the router maps no port. False when absent. */
-  readonly punchable?: () => boolean
-}
 
 export interface AnnouncerDeps {
   readonly verifier: Pick<VerifierRequests, 'verifierIpfsPins' | 'verifierIpfsPublish'>

@@ -10,6 +10,7 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
 | `announcer.ts` | `createAnnouncer`: the five calls, each as the ordered checks below over the node's requests, the check before publishing and the sheet |
 | `yes-sheet.ts` | The sheet that asks the person for their yes: pure over the content id, the asker's origin and the ways to be reached (the router's port, a relay) |
 | `reach-watch.ts` | `createReachWatch`: after an announce, looks every 15 seconds, up to ten minutes, at who can open the site, records it for the report and shows the notice once per reason in a run; waits on the node and the clock, never on the call |
+| `reach-source.ts` | `ReachSource`: what the announcer reads of the router and of how the node was started (where the router stands, a tunnel, the settle, the port, whether a hole is punched or a port mapped), filled by `index.ts` from the publish port |
 | `reach-sheet.ts` | The notice that says visitors cannot open the site, why, and what the person can do, in order: pure over the reason and the port |
 | `yes-book.ts` | The yes answers kept per (caller, content id, network), and the pinning services the sheet of each named; `clear()` forgets them all |
 | `pin-after-announce.ts` | What the announcer asks of the person's pinning service: keep a folder once announced, let it go once withdrawn, and read what it holds of each |
