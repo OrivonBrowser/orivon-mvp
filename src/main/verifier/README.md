@@ -255,6 +255,10 @@ sealed one back. Where no real keyring is behind the vault, in a private session
 holds, the password lives for the run and so does the node's key
 ([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)). [`swarm-node-key-launch.ts`](swarm-node-key-launch.ts) is the part
 that imports `electron`, and `node-chain-answerer.ts` counts its answers by function and outcome for `orivon://report`.
+While a site is published the IPFS node is also handed a port to dial from, beside the port it listens on: [`punch-port.ts`](punch-port.ts) chooses it (random from 49152 to 65535, free by a trial
+bind of every interface that is let go at once, never the listen port), `publish-port.ts` holds it from the first start of a publishing session and lets it go when the switch, announcing or what is held ends the session, and it
+travels in the start's options as `punchPort` under the same conditions as `publishPort`. Only the node's net reads it ([`../../protocols/local-node/README.md`](../../protocols/local-node/README.md)); nothing listens on it, and the
+node's arguments do not name it in this build.
 The IPFS node's keys are sealed the same way by a secret of their own: `createNodeKeySeal` takes the vault name (`ipfs-node-keys`), no plain file and the shape the node takes,
 `ipfs-node-subsystem.ts` asks it only for a start that publishes and says where the keys stand (`ipfsNodeKeyStorage`), and [`ipfs-node-key-launch.ts`](ipfs-node-key-launch.ts)
 is the part that imports `electron` (the vault file is `ipfs-node-key.json` in the profile). The scope those keys are kept under comes from `VerifierStore.keyScopeSalt`

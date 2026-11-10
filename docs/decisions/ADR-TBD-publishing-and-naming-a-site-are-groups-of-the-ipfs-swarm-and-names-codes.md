@@ -52,6 +52,20 @@ both codes. The agent, the Site Launcher and any Web3site call the same function
   who can open the sites now (`reach`, below); with announcing switched off it answers `reach: off` and a relay of `none`, and the
   settings and the publish sheet say what a visitor needs: a computer that is running Orivon. A person who needs a site
   reachable while this computer is off names a pinning service (below), and `published()` says, for each folder, what that service holds.
+- **A hole-punch dial leaves from one port the browser chose, and the node's net honours that port alone.** A computer behind a router that maps no port is
+  reached by a visitor who dials it at the same moment it dials the visitor, and the router keeps the port the dial leaves from. The node's network is Orivon's
+  host, so the port is the host's to give. For each publishing session the browser chooses one TCP port (random from 49152 to 65535, free by a trial bind, held until
+  publishing stops) and hands it to the node's start beside the port it listens on. The WASI host already receives the port a program binds before it connects; the host asks the
+  node's net about that bind and passes the port to the net on the connect, as a field of the shim's own `SocketNet` (the contracts' `ConnectOptions` is not edited), so an
+  app's net has no such rule, never reads it, and an app's bind-then-connect still gets a port the system picks. The node's net accepts the chosen port at the bind on the IPv4
+  wildcard address, and refuses it there on IPv6 or to a single address, because a transport that tries a port first goes on without it when the bind fails and a refusal at the
+  connect would end the dial; it honours the port at the connect only while the start publishes through a port it listens on, for destinations that pass the public-address check,
+  within the same socket budget, to IPv4 addresses, from the wildcard address and with no source address named, and anything else there is refused, never ignored. **Nothing is opened inbound:** the port is never listened on and a listen on it is refused
+  in every scope, the system answers a stranger's first packet to it with a reset, and a packet reaches the node only after the node itself sent to that peer from it, which leaves an
+  ordinary outbound connection. What leaks is what hole punching is: the visitor learns this computer's address and that port. A node that follows a tunnel cannot
+  choose a source port and gets none. A listener on the port was rejected: it would open an inbound port for nothing. *Provisional:* whether a second socket may be
+  bound to the port while one is open is a property of the system; it holds on Linux and is not measured on Windows or macOS. If a practice test refuses it there, the
+  answer is a pool of ports and one punch at a time.
 - **One transaction for a lasting address.** The name points at an IPNS key or a Swarm feed, so updates need no new
   transaction.
 - **Swarm from Orivon's own node.** The built-in node answers `SWARM_0_2`.
