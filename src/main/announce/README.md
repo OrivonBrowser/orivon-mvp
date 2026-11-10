@@ -34,7 +34,7 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
    `ok` goes on. A check that throws has not scanned the folder and reads as `unscanned`.
 4. The person's yes, on a sheet the browser draws (`yes-sheet.ts`): the site in the panel's header, the folder in its short form, where it will
    be reachable, whose address visitors and the network will see (this computer's, when the router's port is a way, and the relay's, to the visitors who come through
-   it), that it cannot be taken back, a link to the sealed preview of exactly that folder, and the buttons Not now (in focus) and
+   it; when the build can punch, the sheet adds that a hole is punched in a router that opens no port), that it cannot be taken back, a link to the sealed preview of exactly that folder, and the buttons Not now (in focus) and
    Publish. Not now is the verdict `declined`. The answer is kept for that caller and that content id, so the same bytes are not asked about
    twice; `unprovide` forgets it, so announcing again is a new question. The yes is also what opens the router's port: after it, and before the node announces, the router is asked for the port and the node is
    started with it (`onYes`; `../verifier/publish-port.ts`). A Not now, a folder the check holds back and a folder the site does not keep open nothing; a name of a folder
@@ -58,8 +58,9 @@ A call that ends while a step waits (the page closed, the deadline passed) is `u
 not yet announced, the same check and yes, because naming a folder is the first word of it on the network. `keyCreate(label)` makes a key in the
 node under the caller's key scope, the same key every time for a label. `published()` lists what the caller keeps, where it is held, whether it
 is announced or named, whether a relay is set, whether the node can be reached by peers, and who can open the sites (`reach`: `direct`, `punch`, `relay`, `checking`,
-`unreachable` or `off`, with a `reason` for `unreachable`; the browser produces everything but `punch`, and the reasons `no-public-relay` and `symmetric-nat`, which
-belong to hole punching), and for each folder it announced what the pinning service holds of it
+`unreachable` or `off`, with a `reason` for `unreachable`; `punch` is the node's word that a hole is punched in a router that maps no port, and `no-public-relay` and
+`symmetric-nat` are its words for a hole that cannot be, read from `GET /orivon/provided` by [`reach.ts`](../../protocols/ipfs-node/reach.ts) each time and so following it with no
+restart; [`reach-watch.ts`](reach-watch.ts) keeps looking while the node says `checking`), and for each folder it announced what the pinning service holds of it
 (`pin`: none, queued, pinning, pinned, failed or unknown, with a reason in words), read at most once every few seconds per folder and never naming the
 service. A folder the caller keeps without announcing reads `none` and the service is asked nothing about it, so a page cannot ask the person's service,
 one content id at a time, what it holds; with announcing off or no way to be reached no folder is announced and every one reads `none`. `namePublish` does not ask the service and its sheet promises no copy. `unprovide` asks the service to let go of a folder only when the node

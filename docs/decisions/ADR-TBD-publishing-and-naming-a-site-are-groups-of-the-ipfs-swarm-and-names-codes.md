@@ -214,7 +214,8 @@ and the browser starts it at launch, without a page asking, when it held somethi
 - **The words the person reads.** The setting's help says what it does, what it costs, what off does, and that a site is reachable only while Orivon runs. It says that
   with no secret store on the computer a name lasts only until Orivon quits.
 - **What a report says.** Whether announcing is on, where the secret that seals the keys stands, how the node says it keeps its keys, whether a plain key is left,
-  whether the node is held, the counts of roots and names, and the renewals by outcome: counts and fixed words only.
+  whether the node is held, the counts of roots and names, and the renewals by outcome; whether the node was started on a mapped port or to punch a hole, what it
+  says of punching (the state and the counts of relays known, held, punched and failed): counts and fixed words only, never an address or a relay's identity.
 
 ## Being reached
 
@@ -236,11 +237,19 @@ agrees to by saying yes to publishing, never before.
   direct connection), `relay` (visitors come through a relay the person named) or `unreachable`, and `unreachable` carries a `reason`: `no-port-mapping` (the
   router offers none), `router-not-public` (another router or the provider sits in front of it), `blocked` (a port was opened and visitors still cannot dial it),
   `tunnel` (all traffic goes through a tunnel), `no-public-relay` or `symmetric-nat`. The reading is a state while the node has not yet run long enough for its
-  peers' answers to count (`checking`) and while announcing is off (`off`). The browser produces `direct`, `relay` and the first four reasons; `punch`,
-  `no-public-relay` and `symmetric-nat` belong to hole punching, which this browser does not do yet,, and a caller does not rely on seeing them yet.
+  peers' answers to count (`checking`) and while announcing is off (`off`). The reading follows the node's word for hole punching with no restart:
+  `no-public-relay` can become `punch` again as relays turn up.
+- **When the router maps no port, a hole is punched.** The router is asked first. A port it maps is the way, the node listens on it, and it never punches.
+  Only when the router maps none is the node started to dial from the one port the host chose and to listen nowhere (`--punch-port`, never together with
+  `--p2p-port`), and only when the pinned build declares `punch`, so an older build is started as it always was. A node that follows a tunnel does neither.
+  The node finds the introducers it needs among the public relays it meets on the network: the browser names none, nobody is chosen or paid for it, and a
+  relay the person names is one of the places the node holds, counted with the rest. It keeps the agent string it has always sent. It says `ready` once a
+  hole is punched, `symmetric-nat` when the router gives each peer a different port so no hole can be, and `no-public-relay` when no relay answered.
 - **What the person is told.** Once the node has run long enough and visitors still cannot open the site, a sheet says so in words and lists what can be done, in
   the order that costs least: switch on UPnP or NAT-PMP in the router, forward the port by hand, use IPv6, name a relay, keep a copy at a pinning service. It
-  appears once per reason in a run.
+  appears once per reason in a run. For the two reasons of a hole that could not be punched the sheet says what each means in fixed words and offers the
+  router, a relay the person names and a pinning service, and leaves out the steps that need a port the computer listens on. The sheet that asks for the yes
+  says that, when the router opens no port, a hole is punched in it; the line about whose address visitors see is the same.
 - **Provisional.** How long a node runs before "not reachable" counts (two minutes) and the reading of `direct` against `relay` come from what the node reports,
   one answer that does not say which path was used. Both are settled by measuring routers that map and routers that do not.
 
