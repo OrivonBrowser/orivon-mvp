@@ -116,7 +116,25 @@ function closeId (command: unknown): string | undefined {
 /** The window events after which the person's pointer may be somewhere the sheet was not: the guard starts over. */
 const WINDOW_EVENTS = ['focus', 'restore', 'show', 'leave-full-screen'] as const
 
-export function createConfirmSheet (now: () => number = Date.now): (win: OverlayWindow) => OverlayHandler {
+/** Where the guard clock stands while a test holds it, or null while it runs. */
+let heldAt: number | null = null
+
+/**
+ * The end-to-end build's hook holds the clock of every guard still and moves it on by hand, so that a press is inside the guard,
+ * or a given gap after another, however slowly the machine gets to it. Nothing else calls these.
+ */
+export function holdGuardClock (held: boolean): void {
+  heldAt = held ? Date.now() : null
+}
+
+/** Moves a held guard clock on by `ms`; a clock that runs is left alone. */
+export function advanceGuardClock (ms: number): void {
+  if (heldAt !== null) heldAt += ms
+}
+
+const guardClock = (): number => heldAt ?? Date.now()
+
+export function createConfirmSheet (now: () => number = guardClock): (win: OverlayWindow) => OverlayHandler {
   return ({ window, close, send, viewBounds, focusView, returnFocusToChrome }) => {
     let shownId: string | null = null
     let gate: ConfirmGate | null = null

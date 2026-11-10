@@ -11,8 +11,8 @@ Orivon reads the proxy settings of the computer itself (the Windows registry, `s
 KDE's `kioslaverc`, and the environment's `auto_proxy`), in the same order and with the same desktop detection as
 Chromium's `system` mode, and applies the result with `session.setProxy` to every session that would otherwise follow the
 system. A manual proxy becomes `fixed_servers` with the system's own rules and exceptions plus every routed suffix
-(`BUILTIN_ADDRESSES.routedSuffixes()`). A proxy script the system names by URL is fetched by Orivon, direct, and embedded in
-a `data:` PAC of Orivon's own that answers `DIRECT` for the routed suffixes before the system's script runs. The applied
+(`BUILTIN_ADDRESSES.routedSuffixes()`) as `*.suffix`, the spelling the resolver rules map to the verifier. A proxy script
+the system names by URL is fetched by Orivon, direct, and embedded in a `data:` PAC of Orivon's own that answers `DIRECT` for the routed suffixes before the system's script runs. The applied
 config is accepted only while Chromium's own answer, asked of a session that stays on `{ mode: 'system' }`, agrees with it
 for a set of ordinary canary URLs; when it does not, and for whatever cannot be copied (automatic detection on its own, KDE
 reversed exceptions, a setting that cannot be read, a script that cannot be fetched), the sessions stay on
@@ -22,6 +22,8 @@ script every 30 minutes or when its URL changes (provisional numbers). The guard
 a name is sent.
 
 ## Context
+
+Names Orivon serves are resolved inside the browser, never by the operating system or by a proxy.
 
 A name the verifier serves (`.eth`, any other top-level domain a protocol serves, `.orivon`) is answered on this computer
 through Chromium's `--host-resolver-rules`. A session in `{ mode: 'system' }` asks the system's proxy first, and that mode
@@ -87,14 +89,18 @@ commands, so each system's output is a unit fixture.
   never overwritten. `app.setProxy` stays on `{ mode: 'system' }`.
 - Orivon's direct requests and lookups move from the T20 session to a mirrored session of their own
   (`orivon-system-mirror`).
-- What still refuses a name: automatic detection that finds a script, KDE reversed exceptions, Windows per-machine
-  policy, an active dial-up or VPN connection with settings of its own, a script that answers at random, a script that
+- What still refuses a name: the root-dot spelling of a name (`name.eth.`), which the resolver rules do not map to the
+  verifier and so is given no exception (a rule that sent it direct would have Chromium resolve the name itself);
+  automatic detection that finds a script, KDE reversed exceptions, Windows per-machine policy, an active dial-up or VPN connection with settings of its own, a script that answers at random, a script that
   cannot be fetched. `docs/known-limitations.md`, T90, T84, T20 and the egress section on these names change with the
   behaviour.
 - Provisional until measured: that Chromium's PAC context runs `Function(...)` and reads an accessor `FindProxyForURL`
-  (else the script is checked to parse on its own and concatenated); which registry form Windows' call reads when a tool
-  writes only one; the macOS and KDE paths; the poll intervals' cost on Windows. Each is settled by the run the design
-  names before the pull request that relies on it.
+  (else the script is checked to parse on its own and concatenated); the macOS path. Each is settled by the run the
+  design names before the pull request that relies on it.
+- Measured on a Windows runner for the Windows reader: Chromium takes the registry values when `ProxyEnable` is on, or off
+  beside a `ProxyServer`, and the `DefaultConnectionSettings` blob otherwise, so a tool that writes only one form is followed;
+  a `reg.exe` query takes about 26 ms and 14 ms of CPU, three are started per read, and the 30-second reads with the two-second
+  question cost 0.6% of one core in all processes together (`src/main/route/proxy-mirror/README.md`, Design notes).
 - Built in four pull requests, the order *provisional* until each lands. The first is the seam and changes no behaviour:
   the controller's `systemConfig` and `systemChanged`, the `orivon-system-mirror` session for Orivon's direct requests, and
   a CI rule that runs the system-proxy spec for the route files. The second reads GNOME and polls (GNOME manual proxies

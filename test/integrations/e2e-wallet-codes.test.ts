@@ -13,6 +13,8 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PHRASE, BIP84, buildPsbt, MASTER_FINGERPRINT, ownScript } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { hex } from '@scure/base'
+import { KEYSTORE_FILE } from '../../src/main/wallet/keystore-aside.js'
+import { EMPTY_KEYSTORE, composeKeystore } from '../../src/main/wallet/keystore-file.js'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
@@ -233,16 +235,37 @@ it('[app:nostr-0-1-encrypts-with-nip44] encrypts and decrypts only after Confirm
   expect(JSON.stringify(opened.sheets[0])).not.toContain(secret)
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:wallet-code-null-without-an-account] a browser with no Account answers null for the wallet codes after Allow, and asks nothing to sign', async () => {
+/**
+ * A profile whose keystore is there and holds no account: the person has none. A profile with no keystore at all gets one made at
+ * the first start wherever the OS has a keyring, which Windows and macOS always do, so the state is written out here and a spec
+ * does not lean on a machine that has no keyring (Linux with `--password-store=basic`).
+ */
+async function seedNoAccount (userDataDir: string): Promise<void> {
+  await mkdir(join(userDataDir, 'wallet'), { recursive: true })
+  await writeFile(join(userDataDir, 'wallet', KEYSTORE_FILE), composeKeystore([], EMPTY_KEYSTORE.layout).text)
+}
+
+const walletOutcome = async (): Promise<{ kind: string } | undefined> =>
+  await app.evaluate(() => (globalThis as unknown as { __orivonDevWallet?: { outcome: () => { kind: string } | undefined } }).__orivonDevWallet?.outcome())
+const accountsHeld = async (): Promise<unknown[]> =>
+  await app.evaluate(() => (globalThis as unknown as { __orivonDevWallet: { accounts: () => unknown[] } }).__orivonDevWallet.accounts())
+
+/**
+ * Launches a browser that holds no Account, as `launch` says, checks that the wallet decided `outcome` and holds nothing, and asks for
+ * the three wallet codes: each is answered `null` once the person allows them, and nothing is drawn to sign.
+ */
+async function askWalletCodesWithNoAccount (launch: Parameters<typeof launchShell>[0], outcome: string, id: string): Promise<void> {
   await closeElectron(app).catch(() => {})
-  const bare = await launchShell({ env: { ORIVON_TEST_WALLET_MNEMONIC: '' } })
+  const bare = await launchShell(launch)
   app = bare.app
   chrome = bare.chrome
   try {
+    expect(await waitFor(async () => (await walletOutcome())?.kind === outcome)).toBe(true)
+    expect(await accountsHeld(), 'the browser holds no account').toEqual([])
     await stubNativeDialogs(app)
     const server = await startAppServer()
     servers.push(server)
-    await registerBareSite(app, server.origin, 'wallet-null')
+    await registerBareSite(app, server.origin, id)
     const view = await visit(app, chrome, `${server.origin}/`)
     const asked = askUseTracked(server, view, ['ETH_0_1', 'BTC_0_1', 'NOSTR_0_1'])
     await waitQuestion(app)
@@ -253,4 +276,13 @@ it('[app:wallet-code-null-without-an-account] a browser with no Account answers 
   } finally {
     await closeElectron(app).catch(() => {})
   }
+}
+
+it('[app:wallet-code-null-without-an-account] a browser with no Account answers null for the wallet codes after Allow, and asks nothing to sign', async () => {
+  await askWalletCodesWithNoAccount({ env: { ORIVON_TEST_WALLET_MNEMONIC: '', ORIVON_TEST_PASSWORD_KEYRING: '1' }, seedProfile: seedNoAccount }, 'existing', 'wallet-null')
+}, QA_TEST_TIMEOUT_MS * 2)
+
+// The launch passes --password-store=basic, which only Linux has, so only there does a profile with no keystore meet no keyring and make no account.
+it.skipIf(process.platform !== 'linux')('a computer with no OS keyring (Linux only: --password-store=basic) answers null for the wallet codes after Allow, and asks nothing to sign', async () => {
+  await askWalletCodesWithNoAccount({ env: { ORIVON_TEST_WALLET_MNEMONIC: '' } }, 'needs-setup', 'wallet-null-no-keyring')
 }, QA_TEST_TIMEOUT_MS * 2)
