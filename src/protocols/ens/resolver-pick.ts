@@ -44,7 +44,6 @@ export async function pickResolver (read: ChainRead, name: string): Promise<Pick
     return { kind: 'cannot', replies }
   }
   if (resolver === ZERO) return { kind: 'none', replies }
-  const seen = new Set<string>([resolver])
   let mirrored = false
   for (let hop = 0; hop <= MAX_HOPS; hop += 1) {
     const claims = await read({ to: resolver, data: encodeFunctionData({ abi, functionName: 'supportsInterface', args: [COMPOSITE_ID] }) })
@@ -65,8 +64,6 @@ export async function pickResolver (read: ChainRead, name: string): Promise<Pick
     delegate = delegate.toLowerCase() as Address
     if (offchain) return { kind: 'cannot', replies }
     if (delegate === ZERO) return { kind: 'none', replies }
-    if (seen.has(delegate)) return { kind: 'cannot', replies }
-    seen.add(delegate)
     resolver = delegate
     mirrored = true
   }

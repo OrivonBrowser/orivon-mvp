@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decodeFunctionData, encodeAbiParameters, parseAbi } from 'viem'
+import { decodeFunctionData, encodeAbiParameters, encodeFunctionResult, parseAbi, toFunctionSelector } from 'viem'
 import type { Address, Hex } from 'viem'
 import { namehash } from 'viem/ens'
 import { ResolutionError } from '../../resolution/records.js'
@@ -14,6 +14,7 @@ const NEW_HASH: Hex = '0xe501017200'
 const OLD_HASH: Hex = '0xe3010170122000000000000000000000000000000000000000000000000000000000000000'
 const nodeAbi = parseAbi(['function setContenthash(bytes32 node, bytes hash)'])
 const nameAbi = parseAbi(['function setContenthash(bytes name, bytes hash)'])
+const requireAbi = parseAbi(['function requireResolver(bytes name) view returns ((bytes name, uint256 offset, bytes32 node, address resolver, bool extended) info)'])
 // DNS form of garden.eth: 6 garden 3 eth 0
 const GARDEN_DNS: Hex = '0x0667617264656e0365746800'
 
@@ -125,6 +126,24 @@ describe('whether an account may change where a name held in ENSv1 points', () =
     expect(await readManagement(chainRead(lookup), NAME, ME, NEW_HASH)).toEqual({ kind: 'unjudged', words: CANNOT_FIND_RESOLVER })
     const loop = heldInV1({ resolver: MIRROR })
     expect(await readManagement(chainRead(loop), NAME, ME, NEW_HASH)).toEqual({ kind: 'unjudged', words: CANNOT_FIND_RESOLVER })
+  })
+
+  it('is not judged when a composite resolver does not say whether it can be asked, or sends the name offchain', async () => {
+    const claims = { ...heldInV1(), interfere: ({ fn }: { fn: string }) => (fn === 'supportsInterface' ? 'lookup' as const : undefined) }
+    expect(await readManagement(chainRead(claims), NAME, ME, NEW_HASH)).toEqual({ kind: 'unjudged', words: CANNOT_FIND_RESOLVER })
+    const inner = chainRead(heldInV1())
+    const offchain: ChainRead = async (call) => call.data.startsWith(toFunctionSelector('getResolver(bytes)'))
+      ? { kind: 'data', data: encodeAbiParameters([{ type: 'address' }, { type: 'bool' }], [LEGACY, true]), proven: true, block: 100 }
+      : await inner(call)
+    expect(await readManagement(offchain, NAME, ME, NEW_HASH)).toEqual({ kind: 'unjudged', words: CANNOT_FIND_RESOLVER })
+  })
+
+  it('has no resolver to change when the Universal Resolver reports the zero address for the name', async () => {
+    const inner = chainRead(heldInV1())
+    const zero: ChainRead = async (call) => call.data.startsWith(toFunctionSelector('requireResolver(bytes)'))
+      ? { kind: 'data', data: encodeFunctionResult({ abi: requireAbi, functionName: 'requireResolver', result: { name: GARDEN_DNS, offset: 0n, node: namehash(NAME), resolver: ZERO, extended: false } }), proven: true, block: 100 }
+      : await inner(call)
+    expect(await readManagement(zero, NAME, ME, NEW_HASH)).toEqual({ kind: 'no-resolver' })
   })
 
   it('says it was proven only when every read was, at the oldest block among them', async () => {
