@@ -64,7 +64,7 @@ describe('which rows of an item that starts with only its reads on start on', ()
     })
   })
 
-  it('starts every optional row on when the item does not ask for it, as an install from a site does', () => {
+  it('starts every optional row on when the item does not ask for it, as the install of any type but an AI agent does', () => {
     expect(starts(agent())).toEqual({
       'MODEL_0_1.respond': 'fixed',
       'FILES_0_1.read': true,
