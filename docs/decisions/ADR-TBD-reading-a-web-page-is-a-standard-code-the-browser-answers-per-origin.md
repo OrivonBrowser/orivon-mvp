@@ -73,7 +73,7 @@ group, `read` ("Read web pages as text", risk 5), and one function, `fetchText(u
     a content id or a reference is asked about whatever it is, since only the provider that answers can say what it would refuse.
     Whatever answers, the addresses in its answer count as shown. The question comes before the website's own, so a no leaves the
     website unasked, and the time the person takes is not counted against the function's deadline. `WEB_FETCH_0_1` has no provider but
-    the browser's, so the stand-in provider of the tests answers an IPFS read.
+    the browser's, so the stand-in provider of the tests answers a Swarm read.
   - **The question names the agent that comes with the browser by its name and that it comes with Orivon**, in this question and in
     every other the agent draws, and never by the reserved origin it is served from, which names no website; an installed agent keeps
     the name its declaration gave and its site.

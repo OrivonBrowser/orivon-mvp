@@ -10617,3 +10617,31 @@ PT-S11-41b-5  The router is found on Windows and macOS as on Linux, through the 
   Evidence:  The router's table at each reading, the report's router line, and the system and language
   Status:    open
 ````
+
+### S11-52 An AI agent's composed address asks whichever provider answers, and every question names the agent that comes with the browser by its name
+
+````
+PT-S11-52-1  A node the person installed and put first is sent nothing for an address the agent composed until the person says yes, on a real node
+  Added:     2026-11-10, S11-52, branch wip/int-S11-52
+  Check:     That with a real node of someone else's (for IPFS or for Swarm) installed as the provider of those reads and placed ahead of the browser's own, a content id the agent composed asks the person with the address in full before that node sees any request, that Refuse leaves the node's log without it, and that Allow once is the only way it is sent
+  Why here:  The end-to-end spec uses a Swarm node that is a page the test serves. Only a real node, with a real log, shows whether anything reaches it on the way to the question (a status probe, a request made to warm the connection), and whether an installed node of a kind the fixture does not imitate is covered by the same rule
+  Setup:     A test build on any system with AI agents on and the agent that comes with the browser in use; an IPFS node integration the person has installed (the one the person uses most), placed first for the reads of files from IPFS; a copy of that node's request log; a content id of a file the node holds that was never named to the agent
+  Steps:     1. Ask the agent to read that file, naming only a description of it. 2. If the agent composes the content id, read the question and press Refuse. 3. Read the node's log. 4. Ask again and press Allow once. 5. Read the node's log again
+  Expected:  Step 2: a question that names the agent and says it comes with Orivon, with the content id and the path in full. Step 3: no request for the content id. Step 5: one request for it, after the press
+  Failure:   A request for the content id in the log at step 3: the address was sent before the answer, or the provider was asked first. No question when this node is first, though the browser's own node asks: the rule still sits in the provider
+  Evidence:  A screenshot of the question, and the node's log at both steps
+  Status:    open
+````
+
+````
+PT-S11-52-2  Every question and sheet about the agent that comes with the browser names it "Orivon AI agent" and never the origin it is served from, on Windows and macOS
+  Added:     2026-11-10, S11-52, branch wip/int-S11-52
+  Check:     That none of the questions, cards and sheets the agent draws shows `agent.orivon.invalid`: the first question, the plan card, the question for an address it composed, the sheet for a write it asks, the check before publishing and the question the website's own read asks
+  Why here:  The end-to-end specs and the visual states are read on one system; the header of a question and the line of a sheet are drawn by the system's own fonts and window, and only a person reading each one on each system finds a place the origin still reaches
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; AI agents on; the agent that comes with the browser in use; the agent's real or scripted model; a page server as in PT-S11-35-2; a folder with a file that holds a token-like text, for the check before publishing
+  Steps:     1. Open the panel and read the first question. 2. Ask the agent to keep a note (a plan card, then the sheet of the write). 3. Ask it to read an address it must compose, and a website the person has not allowed. 4. Ask it to publish the folder with the token-like file. 5. Read the header and the first sentence of each question and sheet
+  Expected:  Each names "Orivon AI agent", with the words that it comes with Orivon where the line names who is asking, and no word of any of them is `agent.orivon.invalid` or a bare web address. An installed agent, if used in place, keeps its own name and its own site
+  Failure:   The reserved origin in a header or a sheet line: a place the shown name does not reach (note which question and which system). "Orivon AI agent" cut or wrapped badly in the header on one system
+  Evidence:  A screenshot of each question and sheet on each system
+  Status:    open
+````
