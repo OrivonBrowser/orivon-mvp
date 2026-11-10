@@ -217,6 +217,20 @@ describe('the port a publishing node listens on', () => {
     expect(port.options()).toEqual({})
   })
 
+  it('names the port the node listens on or is about to, for a person who forwards it by hand, and none when it has none', async () => {
+    const w = world()
+    const port = createPublishPort(w.deps)
+    port.options()
+    expect(port.port()).toBeUndefined()
+    await port.yes()
+    expect(port.port()).toBe(PORT)
+    port.options()
+    expect(port.port()).toBe(PORT)
+    w.settings.open = false
+    port.options()
+    expect(port.port()).toBeUndefined()
+  })
+
   it('counts a build whose settle time is zero as settled at once', () => {
     expect(createPublishPort(world({ settleMs: () => 0 }).deps).settled()).toBe(true)
   })

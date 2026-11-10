@@ -64,7 +64,7 @@ import { provideVerifierAccess } from './verifier-access.js'
 import { configureSwarmNode, configureSwarmNodeChain, swarmNode } from './swarm-node-subsystem.js'
 import { installIpfsNodeKey } from './ipfs-node-key-launch.js'
 import { installSwarmNodeKey } from './swarm-node-key-launch.js'
-import { configureIpfsNode, ipfsKeepAnnounced, ipfsNode, ipfsOpenPort, ipfsPublishRelaySet, ipfsPublishingNode, publishPort } from './ipfs-node-subsystem.js'
+import { configureIpfsNode, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNode, ipfsOpenPort, ipfsPublishRelaySet, ipfsPublishingNode, publishPort } from './ipfs-node-subsystem.js'
 import { forgetEvents } from './forget-events.js'
 import { forgetStats } from './forgotten-stats.js'
 export { configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishRelaySet, ipfsPublishingNode, publishPort as ipfsPublishPort } from './ipfs-node-subsystem.js'
@@ -374,6 +374,7 @@ export const verifierSubsystem: Subsystem = {
     configureSwarmNodeChain({ router: () => ctx.standards?.router })
     installSwarmNodeKey(ctx.privateSession)
     installIpfsNodeKey(ctx.privateSession)
+    configureIpfsPublishPort({ folder: ctx.privateSession ? undefined : app.getPath('userData') })
     hostAsks.integrationsFrom(() => ctx.integrations?.entries() ?? [])
     hostAsks.nodeStateFrom((id) => ethNodeStateFrom(ctx.integrations?.entries().find((entry) => entry.id === id), ctx.integrationHealth))
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))

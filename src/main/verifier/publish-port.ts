@@ -65,6 +65,8 @@ export interface PublishPort {
   readonly changed: () => void
   /** Where the router stands. */
   readonly mapping: () => MappingState
+  /** The port the node listens on, or will once it is started again, or none: what a person forwards by hand. */
+  readonly port: () => number | undefined
   /** Whether the node has run long enough for its peers' answers to count. */
   readonly settled: () => boolean
   /** Removes the mapping and stops asking. Never rejects. */
@@ -172,6 +174,7 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
     },
 
     mapping: () => deps.mapper.state(),
+    port: () => applied ?? wanted(),
     settled: () => {
       const settle = deps.settleMs?.() ?? SETTLE_MS
       return settle === 0 || (startedAt !== undefined && now() - startedAt >= settle)
