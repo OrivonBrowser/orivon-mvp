@@ -6,18 +6,19 @@
 // nothing, and an address that is this computer, a local network, not https or carries a credential is refused with no request made, whether it is
 // the address asked for, the place a name leads to or the place a redirect leads to. A page built to multiply its text with nested quotes is cut and
 // says so without holding the browser's main process. A Web3site that asks for the code is shown the read with the line that it can send what it sees
-// out through the addresses it reads, and is asked about each website for itself: another site, or the integration, is asked again.
+// out through the addresses it reads, and is asked about each website for itself: another site, or the integration, is asked again. An ordinary website, which no manifest
+// was registered for, is offered nothing, and no request is made for it.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web-fetch.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
-import { askUseTracked, openSite, readRows } from './code-support.js'
+import { askUseTracked, grantCode, openSite, readRows } from './code-support.js'
 import type { AppServer } from './code-support.js'
-import { callCode } from './use-support.js'
+import { callCode, startAppServer } from './use-support.js'
 import type { UseOutcome } from './use-support.js'
 import { ARTICLE_WORDS, BIG_BYTES, FETCH_CODE, HOST_A, HOST_B, HOST_C, HOST_INSIDE, HOST_REBIND, LEAKED_WORDS, NESTED_END, NESTED_START, READER, READER_NAME, launchReader, openProxyRoad, pointSessionAt, startProxy } from './web-fetch-support.js'
 import type { Read, ReaderRun } from './web-fetch-support.js'
@@ -317,6 +318,26 @@ it('[app:web-fetch-0-1-asks-a-site-for-itself] a second site that asks for the c
     const mine = (kept.allowed ?? []).filter(({ caller }) => caller === site.origin).map(({ origin }) => origin)
     expect(mine, 'the yes is this site\'s and the no was not kept in the file').toEqual([`https://${HOST_B}:${String(run.pages.port)}`])
     expect((kept.allowed ?? []).some(({ caller }) => caller === READER), 'the integration\'s yes is still the integration\'s').toBe(true)
+  } finally {
+    await site.close()
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:web-fetch-0-1-is-not-offered-to-an-ordinary-website] an ordinary website, one no manifest was registered for, that asks for WEB_FETCH_0_1 is shown no read in the question, is answered null after Allow and holds no grant of it, and a call it makes is refused with nothing requested', async () => {
+  const site = await startAppServer()
+  const view = await visit(run.app, run.chrome, `${site.origin}/`)
+  try {
+    const before = run.pages.hits.length
+    const asked = askUseTracked(site, view, [FETCH_CODE])
+    const panel = await waitQuestion(run.app)
+    expect((await readRows(panel)).map((row) => row.words)).not.toContain('Read web pages as text')
+    await answerQuestion(run.app, 'Allow on this site')
+    expect(await asked.outcome).toEqual({ handles: [null] })
+    expect(await grantCode(run.app, site.origin, FETCH_CODE, ['read'])).toEqual([])
+    expect(await callCode(site, view, FETCH_CODE, 'fetchText', [urlA('/plain')])).toEqual({ error: 'no-handle' })
+    await delay(ABSENCE_SETTLE_MS)
+    expect(run.pages.hits.length, 'and nothing was requested for it, and no question about a website was asked').toBe(before)
+    expect(await run.record(), 'the page reader keeps no record of a read that never started').not.toContainEqual(expect.objectContaining({ caller: site.origin }))
   } finally {
     await site.close()
   }

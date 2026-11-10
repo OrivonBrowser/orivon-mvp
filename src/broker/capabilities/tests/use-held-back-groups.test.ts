@@ -8,6 +8,8 @@ import { createUseCapability } from '../use.js'
 
 const SITE = 'https://bisq.eth'
 const OTHER_SITE = 'https://other.eth'
+/** An ordinary website: the broker keys `orivon.use` by its origin as it does a Web3site's, and nothing registers it. */
+const WEBSITE = 'https://plain.example'
 const INTEGRATION = integrationPrincipal(SITE, 'agent') ?? ''
 const EXTENSION = extensionPrincipal('abcdefghijklmnopabcdefghijklmnop') ?? ''
 
@@ -17,18 +19,19 @@ function canonical (origin: string): string {
   return origin
 }
 
-function build () {
+/** The origins registered as Web3sites; a test adds to it and takes from it as the loader does. */
+function build (registered: Set<string> = new Set([SITE, OTHER_SITE])) {
   const ledger = new CodeGrantLedger({ now: () => 1000 })
-  const use = createUseCapability({ ledger, standards: createOfficialRegistry(), now: () => 1000, canonical })
-  return { ledger, use }
+  const use = createUseCapability({ ledger, standards: createOfficialRegistry(), now: () => 1000, canonical, isWeb3site: (origin) => registered.has(origin) })
+  return { ledger, use, registered }
 }
 
-describe('WEB_FETCH_0_1 read: held from an extension, held by a site and by an integration alike', () => {
+describe('WEB_FETCH_0_1 read: held by a registered Web3site and by an integration, from an ordinary website and an extension', () => {
   const FETCH = 'WEB_FETCH_0_1'
   const allowRead: CodeGrantAnswer = { decision: 'remembered', groups: [{ code: FETCH, groups: ['read'] }] }
   const ARGS = ['https://example.com/']
 
-  it('is offered to a site as the one group it has, as to any other code', () => {
+  it('is offered to a registered Web3site as the one group it has, as to any other code', () => {
     const { use } = build()
     const row = use.plan(SITE, [FETCH]).codes[0]
     expect(row).toMatchObject({ code: FETCH, known: true, declined: false })
@@ -73,6 +76,48 @@ describe('WEB_FETCH_0_1 read: held from an extension, held by a site and by an i
     expect(call.signal.aborted).toBe(true)
     expect(() => use.authorize(SITE, FETCH, 'fetchText', ARGS)).toThrowError(/not granted/)
     call.release()
+  })
+
+  it('is not offered to an ordinary website, whose plan reads the code as one this browser does not support, whatever else it may ask for', () => {
+    const { use } = build()
+    expect(use.plan(WEBSITE, [FETCH]).codes[0]).toEqual({ code: FETCH, known: false, groups: [], declined: false })
+    expect(use.plan(WEBSITE, ['WEB3_SCORE_0_1']).codes[0]).toMatchObject({ known: true })
+  })
+
+  it('grants an ordinary website nothing when its answer names the group, and refuses its call even when the ledger holds the group', () => {
+    const { use, ledger } = build()
+    use.grant(WEBSITE, use.plan(WEBSITE, [FETCH]), allowRead)
+    expect(ledger.has(WEBSITE, FETCH, 'read')).toBe(false)
+    ledger.grant(WEBSITE, FETCH, ['read'], { duration: 'remembered' })
+    expect(() => use.authorize(WEBSITE, FETCH, 'fetchText', ARGS)).toThrowError(/not granted/)
+    expect(use.handleFor(WEBSITE, FETCH, { provided: true })).toBeNull()
+  })
+
+  it('reads the registration when it is asked, so a site that is registered later is offered the group and one that is unregistered is refused at once', () => {
+    const { use, registered } = build(new Set())
+    expect(use.plan(SITE, [FETCH]).codes[0]?.known).toBe(false)
+    registered.add(SITE)
+    expect(use.plan(SITE, [FETCH]).codes[0]?.known).toBe(true)
+    use.grant(SITE, use.plan(SITE, [FETCH]), allowRead)
+    use.authorize(SITE, FETCH, 'fetchText', ARGS).release()
+    registered.delete(SITE)
+    expect(() => use.authorize(SITE, FETCH, 'fetchText', ARGS)).toThrowError(/not granted/)
+    expect(use.handleFor(SITE, FETCH, { provided: true })).toBeNull()
+  })
+
+  it('offers no site the group when the broker is given no way to tell a Web3site', () => {
+    const ledger = new CodeGrantLedger({ now: () => 1000 })
+    const use = createUseCapability({ ledger, standards: createOfficialRegistry(), now: () => 1000, canonical })
+    expect(use.plan(SITE, [FETCH]).codes[0]).toEqual({ code: FETCH, known: false, groups: [], declined: false })
+  })
+
+  it('leaves the other codes of an ordinary website as they are, and an integration of its site does not need the site to be registered', () => {
+    const { use, ledger } = build(new Set())
+    expect(use.plan(WEBSITE, ['ETH_NET_0_1']).codes[0]).toMatchObject({ known: true })
+    const group = { id: 'read', words: 'Read web pages as text', risk: 5, section: 'read' as const, alreadyGranted: false }
+    use.grantPrincipal(INTEGRATION, { ...use.plan(SITE, [FETCH]), codes: [{ code: FETCH, known: true, declined: false, groups: [group] }] }, allowRead, { askedAtInstall: true })
+    expect(ledger.has(INTEGRATION, FETCH, 'read')).toBe(true)
+    use.authorizePrincipal(INTEGRATION, FETCH, 'fetchText', ARGS).release()
   })
 
   it('is not offered to an extension, whose plan reads the code as one this browser does not support', () => {

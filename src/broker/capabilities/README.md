@@ -4,7 +4,7 @@
 file per capability (`net`, `fs`, `user-selected`, `id`, `secrets`, `web`, `embed` for
 `web.embed`'s broker half, `ADR-0039`, and `trust`, which is only `trust.score`'s grant check, `ADR-0058`), plus the helpers they share.
 [`use.ts`](use.ts) is `orivon.use`'s broker half: the plan, the grants and the call checks of standard codes, over
-`CodeGrantLedger` and the standards registry's read view ([`../use-contracts.ts`](../use-contracts.ts)). It offers the `read` group of `WEB_FETCH_0_1` to a site or an integration and holds it back from every other holder (`SITE_OR_INTEGRATION_GROUPS`): an extension's plan reads the code as unknown and its answer grants nothing, because the page reader names, keeps and routes only those two.
+`CodeGrantLedger` and the standards registry's read view ([`../use-contracts.ts`](../use-contracts.ts)). It offers the `read` group of `WEB_FETCH_0_1` to a registered Web3site or an integration and holds it back from every other holder (`WEB3SITE_OR_INTEGRATION_GROUPS`, with `isWeb3site` telling a registered Web3site from an ordinary website, which the broker keys by origin as it does a Web3site): an ordinary website's or an extension's plan reads the code as unknown and its answer grants nothing, because the page reader names, keeps and routes only a Web3site and an integration. The registration test is the one clause of `mayHoldWeb3siteGroups` that tells them apart.
 [`listener-registry.ts`](listener-registry.ts) is one of them: which ports each origin holds a
 listener on, written by `net-listen.ts`'s `listen` and read by `embed.ts`, because `web.embed`'s local
 pattern (`ADR-0047`) loads only while the embedding app holds its port. `createBroker` builds it
