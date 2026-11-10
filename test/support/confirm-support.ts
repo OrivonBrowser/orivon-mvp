@@ -85,6 +85,8 @@ type Hook = {
   askAnchored: (spec: ConfirmSpec, caller: AnchorCaller) => void
   fail: (n: number, reason: string) => void
   finish: (n: number) => void
+  holdGuard: (held: boolean) => void
+  advanceGuard: (ms: number) => void
   results: ConfirmAnswer[]
   anchoredResults: AnchoredAnswer[]
 }
@@ -116,6 +118,20 @@ export async function failConfirm (app: App, n: number, reason: string): Promise
 
 export async function finishConfirm (app: App, n: number): Promise<void> {
   await app.evaluate((_electron, number) => { (globalThis as unknown as { __orivonDevAskConfirmation: Hook }).__orivonDevAskConfirmation.finish(number) }, n)
+}
+
+/**
+ * Holds the clock of the sheets' guard still, or lets it run. While it is held a press is inside the guard however slowly the machine
+ * gets to it: the half second of a press "soon after the sheet drew" is gone before the click on a loaded machine. Hold before asking,
+ * so the guard counts from the hold, and move the clock with `advanceGuard`.
+ */
+export async function holdGuard (app: App, held: boolean): Promise<void> {
+  await app.evaluate((_electron, on) => { (globalThis as unknown as { __orivonDevAskConfirmation: Hook }).__orivonDevAskConfirmation.holdGuard(on) }, held)
+}
+
+/** Moves a held guard clock on by `ms`: past the guard, past the time a first press is remembered for, or to the gap between two presses. */
+export async function advanceGuard (app: App, ms: number): Promise<void> {
+  await app.evaluate((_electron, by) => { (globalThis as unknown as { __orivonDevAskConfirmation: Hook }).__orivonDevAskConfirmation.advanceGuard(by) }, ms)
 }
 
 /** The answers given so far, in the order they came. */
@@ -210,14 +226,18 @@ export async function pressConfirmOnce (page: Page): Promise<void> {
   await page.locator('.cs-confirm').click({ timeout: 10_000 })
 }
 
-/** Presses Confirm the way a person does on a sheet past its guard: twice, a pause apart, when the sheet asks for two. */
-export async function pressConfirm (page: Page): Promise<void> {
+/**
+ * Presses Confirm the way a person does on a sheet past its guard: twice, a pause apart, when the sheet asks for two. `between` is the
+ * pause: by default a wait of the clock, which a loaded machine can stretch past the time the sheet remembers a first press for; a
+ * spec that holds the guard clock moves it by hand there instead.
+ */
+export async function pressConfirm (page: Page, between: () => Promise<void> = async () => { await delay(BETWEEN_PRESSES_MS) }): Promise<void> {
   try {
     const twice = await page.locator('.cs-confirm').evaluate((button) => /twice/.test(button.textContent ?? ''))
     await pressConfirmOnce(page)
     if (twice) {
       await page.waitForSelector('.cs-confirm.pressed', { timeout: 5_000 })
-      await delay(BETWEEN_PRESSES_MS)
+      await between()
       await pressConfirmOnce(page)
     }
   } catch (error) {

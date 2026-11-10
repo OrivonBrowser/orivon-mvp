@@ -7,6 +7,7 @@ import { LOADING_SCREEN_OVERLAY } from '../../loading-screen/loading-screen-watc
 import type { ShellWindow, WindowRegistry } from '../window-registry.js'
 import { openConfirmation, type Confirmation } from './ask-confirmation.js'
 import { CONFIRM_COVER_OVERLAY } from './confirm-cover-overlay.js'
+import { advanceGuardClock, holdGuardClock } from './confirm-sheet-overlay.js'
 import { askConfirmationAnchored, type AnchorCaller, type AnchoredAnswer } from './confirm-anchor.js'
 import type { ConfirmAnswer, ConfirmSpec } from './confirm-spec.js'
 
@@ -26,6 +27,10 @@ export interface DevConfirmations {
   readonly fail: (n: number, reason: string) => void
   /** Ends confirmation `n`, closing its sheet. */
   readonly finish: (n: number) => void
+  /** Holds the clock of every sheet's guard still, or lets it run: a press made while it is held is inside the guard, however long the machine took to make it. Hold before asking, so the guard counts from the hold. */
+  readonly holdGuard: (held: boolean) => void
+  /** Moves a held guard clock on by `ms`: the guard runs out, or the gap between two presses is as long, by this and nothing else. */
+  readonly advanceGuard: (ms: number) => void
   readonly results: ConfirmAnswer[]
   readonly anchoredResults: AnchoredAnswer[]
 }
@@ -77,6 +82,8 @@ export function installConfirmTestHook (windows: Pick<WindowRegistry, 'focused'>
       void confirmation.answer.then((answer) => { anchoredResults.push(answer); confirmation.finish() }).catch((error: unknown) => { console.error('[confirm-sheet] the test hook\'s anchored confirmation failed:', error) })
     },
     fail: (n, reason) => { open[n]?.failed(reason).catch((error: unknown) => { console.error('[confirm-sheet] the test hook\'s failure report failed:', error) }) },
-    finish: (n) => { open[n]?.finish() }
+    finish: (n) => { open[n]?.finish() },
+    holdGuard: holdGuardClock,
+    advanceGuard: advanceGuardClock
   }
 }
