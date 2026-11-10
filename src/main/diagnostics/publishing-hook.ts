@@ -8,6 +8,7 @@ type Announced = Omit<PublishingReading, 'pinning'>
 
 const NOTHING: Announced = {
   relaySet: false,
+  reach: { portOpening: false, mapping: 'off', reach: 'unknown', reason: 'none' },
   announces: {},
   withdrawals: {},
   keys: {},

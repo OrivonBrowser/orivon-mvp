@@ -23,7 +23,7 @@ import type { ProblemNote } from './problem-notes.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
 import type { AppSocketReading, BudgetChangeReading, MeteredReading } from './metered-readings.js'
 import { publishingStated, publishScanStated, swarmPublishingStated } from './publishing-stated.js'
-import type { KeepingReading, PinningReading, SwarmPublishingReading } from './publishing-stated.js'
+import type { KeepingReading, PinningReading, ReachReading, SwarmPublishingReading } from './publishing-stated.js'
 import type { PromptApiReading } from './prompt-api-hook.js'
 import { webGpuState, x11VulkanReadingOf } from './webgpu-state.js'
 import type { AdapterReading, WebGpuReason, WebGpuStateName } from './webgpu-state.js'
@@ -130,6 +130,8 @@ export interface PublishScanReading {
 export interface PublishingReading {
   /** Whether the person has set a relay the node publishes through. */
   readonly relaySet: boolean
+  /** Whether visitors can open the sites and, when not, why: the port switch, what the router did, and the last reading. */
+  readonly reach: ReachReading
   /** Announces by how each ended: the verdict of the check, the person's Not now, or the way it failed. */
   readonly announces: Readonly<Record<string, number>>
   readonly withdrawals: Readonly<Record<string, number>>

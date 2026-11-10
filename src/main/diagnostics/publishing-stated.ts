@@ -70,6 +70,14 @@ export interface OwnNodeReading {
   readonly cancelled: Readonly<Record<string, number>>
 }
 
+/** Who can open the sites, as a report states it: fixed words only. */
+export interface ReachReading {
+  readonly portOpening: boolean
+  readonly mapping: 'off' | 'searching' | 'mapped' | 'none' | 'not-public'
+  readonly reach: 'direct' | 'relay' | 'checking' | 'unreachable' | 'off' | 'unknown'
+  readonly reason: 'no-port-mapping' | 'router-not-public' | 'blocked' | 'tunnel' | 'none'
+}
+
 const counted = (record: Readonly<Record<string, number>>): Record<string, number> => Object.fromEntries(Object.entries(record).filter(([, count]) => Number.isFinite(count)))
 
 /** The scan reading, restated field by field: a reader that knows more cannot put it in a report. */
@@ -106,9 +114,19 @@ function keepingStated (keeping: KeepingReading): KeepingReading {
   }
 }
 
+/** The reach reading restated word by word: a word the type does not name is not carried into a report. */
+function reachStated (reach: ReachReading): ReachReading {
+  return {
+    portOpening: reach.portOpening === true,
+    mapping: oneOf(reach.mapping, ['off', 'searching', 'mapped', 'none', 'not-public'], 'off'),
+    reach: oneOf(reach.reach, ['direct', 'relay', 'checking', 'unreachable', 'off', 'unknown'], 'unknown'),
+    reason: oneOf(reach.reason, ['no-port-mapping', 'router-not-public', 'blocked', 'tunnel', 'none'], 'none')
+  }
+}
+
 /** The publishing reading, restated field by field: a reader that knows more cannot put it in a report. */
-export function publishingStated ({ relaySet, announces, withdrawals, keys, names, lists, verdicts, sheet, keeping, delete: deleted, pinning }: PublishingReading): PublishingReading {
-  return { relaySet, announces: counted(announces), withdrawals: counted(withdrawals), keys: counted(keys), names: counted(names), lists: counted(lists), verdicts: counted(verdicts), sheet: counted(sheet), keeping: keepingStated(keeping), delete: deleteStated(deleted), pinning: pinningStated(pinning) }
+export function publishingStated ({ relaySet, reach, announces, withdrawals, keys, names, lists, verdicts, sheet, keeping, delete: deleted, pinning }: PublishingReading): PublishingReading {
+  return { relaySet, reach: reachStated(reach), announces: counted(announces), withdrawals: counted(withdrawals), keys: counted(keys), names: counted(names), lists: counted(lists), verdicts: counted(verdicts), sheet: counted(sheet), keeping: keepingStated(keeping), delete: deleteStated(deleted), pinning: pinningStated(pinning) }
 }
 
 /** The Swarm publishing reading, restated field by field: a reader that knows more cannot put it in a report. */

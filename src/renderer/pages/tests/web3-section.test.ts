@@ -9,7 +9,6 @@ import type { SummaryRow } from '../shared/load-order-view.js'
 import type { Row } from '../settings/model.js'
 
 const LINKABLE = 'Every site published from this browser is announced under one node identity, so they can be linked to each other.'
-const RELAY_SEES = "The relay sees every visitor's traffic and which peers reach this computer."
 const SUMMARY = 'Switched off. No .eth name can be verified, so none loads.'
 
 function stateWith (status: { forcedOff: boolean } | null, chosen = true): SettingsState {
@@ -213,28 +212,45 @@ describe('the IPFS rows', () => {
     expect(candidate.visible?.(withSource('gateways'))).toBe(false)
   })
 
-  it('says that nothing is announced without one, and what a relay can see', () => {
+  it('says a relay is optional, that visitors reach the site at this computer\'s own address by default, and what a relay can see', () => {
     const help = row('web3-ipfs-relay').help ?? ''
-    expect(help).toMatch(/With none set, nothing is announced/)
-    expect(help).toMatch(/A relay can see that this computer publishes/)
+    expect(help).toMatch(/A relay is optional/)
+    expect(help).toMatch(/Visitors reach a site published here at this computer's own address/)
+    expect(help).toMatch(/the relay sees this computer's address and every visitor's traffic/)
+    expect(help).not.toMatch(/nothing is announced/)
   })
 
-  it('says what publishing reveals in the same two sentences as the switch for keeping sites announced', () => {
-    for (const id of ['web3-ipfs-relay', 'web3-ipfs-keep-announced']) {
-      const help = row(id).help ?? ''
-      expect(help).toContain(LINKABLE)
-      expect(help).toContain(RELAY_SEES)
-    }
+  it('says every site published from this browser can be linked, in the rows that publish', () => {
+    for (const id of ['web3-ipfs-keep-announced']) expect(row(id).help ?? '').toContain(LINKABLE)
   })
 
-  it('is a switch for keeping published sites announced, right after the relay and shown as it is', () => {
+  it('is a switch for opening a port for published sites, on by default and shown while the node is in use', () => {
+    const candidate = row('web3-ipfs-open-port')
+    expect(candidate.label).toBe('Open a port for published sites')
+    expect(candidate.control.type === 'toggle' && candidate.control.key).toBe('web3.ipfsOpenPort')
+    expect(candidate.visible?.(withSource('node'))).toBe(true)
+    expect(candidate.visible?.(withSource('gateways'))).toBe(false)
+    const ids = web3.rows.map((each) => each.id)
+    expect(ids.indexOf('web3-ipfs-open-port')).toBe(ids.indexOf('web3-ipfs-relay') + 1)
+  })
+
+  it('says in the port switch\'s help that publishing was already the person\'s yes, what is asked of the router, and whose address is seen', () => {
+    const help = row('web3-ipfs-open-port').help ?? ''
+    expect(help).toMatch(/You already said yes to that when you published/)
+    expect(help).toMatch(/UPnP or NAT-PMP/)
+    expect(help).toMatch(/removed from the router when publishing stops and when Orivon quits/)
+    expect(help).toMatch(/public internet address/)
+    expect(help).toMatch(/Nothing is asked while all of Orivon's traffic goes through the tunnel/)
+  })
+
+  it('is a switch for keeping published sites announced, right after the port switch and shown as it is', () => {
     const candidate = row('web3-ipfs-keep-announced')
     expect(candidate.label).toBe('Keep published sites announced')
     expect(candidate.control.type === 'toggle' && candidate.control.key).toBe('web3.ipfsKeepAnnounced')
     expect(candidate.visible?.(withSource('node'))).toBe(true)
     expect(candidate.visible?.(withSource('gateways'))).toBe(false)
     const ids = web3.rows.map((each) => each.id)
-    expect(ids.indexOf('web3-ipfs-keep-announced')).toBe(ids.indexOf('web3-ipfs-relay') + 1)
+    expect(ids.indexOf('web3-ipfs-keep-announced')).toBe(ids.indexOf('web3-ipfs-open-port') + 1)
   })
 
   it('says what keeping sites announced does, what it costs, what turning it off does and when a site is reachable', () => {

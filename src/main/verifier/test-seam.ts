@@ -34,7 +34,7 @@ export interface EthTestSeam {
   readonly swarmEndpoints: readonly string[] | undefined
   readonly dnsOverHttps: readonly string[] | undefined
   /** A fixture standing in for the IPFS node Orivon runs: IPFS is read from it, as from the real one, and `retryWaitMs` replaces the wait before a block it could not give is asked for again. */
-  readonly ipfsNode?: { readonly endpoint: string, readonly retryWaitMs?: number }
+  readonly ipfsNode?: { readonly endpoint: string, readonly retryWaitMs?: number, readonly mapping?: 'mapped' | 'none' | 'not-public', readonly settleMs?: number }
   /** Records that name a web server may name one on this computer, so a suite can serve it from a fixture. */
   readonly recordUrlsOnLoopback?: true
   /** A loopback JSON-RPC endpoint that answers a page's read of Ethereum in place of the light client, proving nothing. */
@@ -106,7 +106,10 @@ export function parseEthTestSeam (env: Readonly<Record<string, string | undefine
   }
   const nodeEndpoint = env['ORIVON_TEST_IPFS_NODE']?.trim()
   const retryWait = Number(env['ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS'])
-  const ipfsNode = nodeEndpoint === undefined || nodeEndpoint === '' ? undefined : { endpoint: nodeEndpoint, ...(Number.isFinite(retryWait) && retryWait > 0 && { retryWaitMs: retryWait }) }
+  const mappingWord = env['ORIVON_TEST_IPFS_MAPPING']
+  const mapping: 'mapped' | 'none' | 'not-public' | undefined = mappingWord === 'mapped' || mappingWord === 'none' || mappingWord === 'not-public' ? mappingWord : undefined
+  const settle = Number(env['ORIVON_TEST_IPFS_SETTLE_MS'])
+  const ipfsNode = nodeEndpoint === undefined || nodeEndpoint === '' ? undefined : { endpoint: nodeEndpoint, ...(Number.isFinite(retryWait) && retryWait > 0 && { retryWaitMs: retryWait }), ...(mapping !== undefined && { mapping: mapping }), ...(Number.isFinite(settle) && settle >= 0 && env['ORIVON_TEST_IPFS_SETTLE_MS'] !== undefined && { settleMs: settle }) }
   const rpcs = parseEthRpc(env['ORIVON_TEST_ETH_RPC'])
   const gnosisClock = Number(env['ORIVON_TEST_GNOSIS_CLOCK_MS'])
   const swarmStorage = parseSwarmStorage(env['ORIVON_TEST_SWARM_STORAGE'])

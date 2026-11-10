@@ -22,7 +22,7 @@ const env: BuiltinEnvironment = { now: () => NOW, partiesOf: (context) => contex
 const sent: Announced = { verdict: 'ok', blocks: 1, bytes: 5 }
 const NAME = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
 const named: Named = { verdict: 'ok', name: NAME, sequence: 1, peers: 2 }
-const listed: PublishedList = { relay: 'set', reachable: true, sites: [] }
+const listed: PublishedList = { relay: 'set', reachable: true, reach: 'relay', sites: [] }
 
 function announcerOf (): { [K in keyof Announcer]: ReturnType<typeof vi.fn> } {
   return {

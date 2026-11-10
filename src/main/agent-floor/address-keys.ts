@@ -1,0 +1,107 @@
+// The addresses and references a text names, each in the one spelling that two spellings of the same address share. A key is what the record of
+// what an AI agent was shown is compared by: a web address is its normalised form (scheme, host in lower case, default port left out, no fragment;
+// the query stays, since it is where data hides), and a content reference is the canonical content id or Swarm reference with the path after it.
+import { CID } from 'multiformats/cid'
+import { canonicalCid } from '../../protocols/ipfs/names.js'
+import { parseReference, referenceCid, referenceOfCid } from '../../protocols/swarm/reference.js'
+
+/** The longest address a key is made of: one a read can name (`web-fetch/limits.ts`), so a longer one can never be compared with. */
+export const MAX_ADDRESS_CHARS = 2048
+
+/** The most characters of one text scanned for addresses, and of all the text of one answer: past them nothing more is noted. */
+export const MAX_SCAN_CHARS = 200_000
+export const MAX_ANSWER_CHARS = 400_000
+
+const ADDRESS = /\bhttps?:\/\/[^\s<>"'`\\]+/giu
+/** An address written without its scheme, as a person types one in a sentence: a name with a top-level label, a port and a path. Read as https. */
+const BARE = /(?<![\w@/.:-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}(?::\d{1,5})?(?:[/?#][^\s<>"'`]*)?/giu
+const TRAILING = /[.,;:!?)\]}>]$/u
+/** A content id as written, then an optional path; the namespaces a page writes before one are read and left out of the key. */
+const REFERENCE = /(?<![A-Za-z0-9])(?:ipfs:\/\/|\/ipfs\/|bzz:\/\/|bzz:\/|\/bzz\/|swarm:\/\/)?(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{50,128}|[0-9a-fA-F]{64})(?![A-Za-z0-9])((?:\/[^\s"'<>()[\]{}]*)?)/gu
+
+/** `text` as the one spelling of a web address, or undefined for anything that is not an http or https address. */
+export function normalAddress (text: string): string | undefined {
+  if (text.length > MAX_ADDRESS_CHARS * 3) return undefined
+  let url: URL
+  try {
+    url = new URL(text)
+  } catch {
+    return undefined
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined
+  url.hash = ''
+  return url.href.length > MAX_ADDRESS_CHARS ? undefined : url.href
+}
+
+/** The path after a reference as the key keeps it: no slash at either end, and nothing at all when it names the root. */
+function pathSuffix (path: string | undefined): string {
+  const trimmed = (path ?? '').replace(/^\/+/u, '').replace(/\/+$/u, '')
+  return trimmed === '' ? '' : `/${trimmed}`
+}
+
+/**
+ * The keys of a content id or Swarm reference, with `path` after it. A reference has up to three spellings (the canonical CIDv1, the 64 hex
+ * characters of a Swarm reference, and the CID a Swarm reference is also written as), and they are one reference, so a text that spelled it one way
+ * and a read that names it another match.
+ */
+export function referenceKeys (token: string, path?: string): string[] {
+  const suffix = pathSuffix(path)
+  const keys: string[] = []
+  const cid = canonicalCid(token)
+  if (cid !== undefined) {
+    keys.push(`ref:${cid}${suffix}`)
+    const swarm = referenceOfCid(CID.parse(cid))
+    if (swarm !== undefined) keys.push(`ref:${swarm}${suffix}`)
+  }
+  const hex = parseReference(token)
+  if (hex !== undefined) keys.push(`ref:${hex}${suffix}`, `ref:${referenceCid(hex)}${suffix}`)
+  return [...new Set(keys)]
+}
+
+/** The one key a read of `reference` and `path` is compared by: a spelling that is no reference at all is its own key, which nothing a text names equals. */
+export function readKey (reference: string, path?: string): string {
+  return referenceKeys(reference.trim(), path)[0] ?? `raw:${reference}${pathSuffix(path)}`
+}
+
+/** The address with the punctuation that closes a sentence or a bracket taken off the end, one mark at a time: each stop is a key of its own. */
+function trimmed (token: string): string[] {
+  const forms = [token]
+  let current = token
+  while (forms.length < 4 && TRAILING.test(current)) {
+    current = current.slice(0, -1)
+    forms.push(current)
+  }
+  return forms
+}
+
+export interface Named {
+  readonly addresses: Set<string>
+  readonly references: Set<string>
+}
+
+/** Every web address and content reference `text` writes, as keys. Only the start of a long text is read. With `bare`, a name written without its scheme counts as an https address: for words a person typed. */
+export function keysIn (text: string, options: { readonly bare?: boolean } = {}): Named {
+  const named: Named = { addresses: new Set(), references: new Set() }
+  const read = text.length > MAX_SCAN_CHARS ? text.slice(0, MAX_SCAN_CHARS) : text
+  for (const match of read.matchAll(ADDRESS)) {
+    for (const form of trimmed(match[0])) {
+      const key = normalAddress(form)
+      if (key !== undefined) named.addresses.add(key)
+    }
+  }
+  if (options.bare === true) {
+    for (const match of read.matchAll(BARE)) {
+      for (const form of trimmed(match[0])) {
+        const key = normalAddress(`https://${form}`)
+        if (key !== undefined) named.addresses.add(key)
+      }
+    }
+  }
+  for (const match of read.matchAll(REFERENCE)) {
+    const token = match[1]
+    if (token === undefined) continue
+    const path = (match[2] ?? '').replace(/[.,;:!?]+$/u, '')
+    for (const key of [...referenceKeys(token), ...(path === '' ? [] : referenceKeys(token, path))]) named.references.add(key)
+  }
+  return named
+}
