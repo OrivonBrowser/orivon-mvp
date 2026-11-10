@@ -248,6 +248,8 @@ export interface LoadReading {
   readonly steps: readonly LoadStepReading[]
   /** What the page asked for after its document, as counts and never a path: files asked, served and failed, the bytes sent, and the milliseconds from the load's start when the last file ended. Absent when it asked for none. */
   readonly files?: { readonly asked: number, readonly served: number, readonly failed: number, readonly bytes: number, readonly lastMs?: number }
+  /** Milliseconds from the load's start to when the loading screen over it went away because the page's document was ready. Absent when the screen went for any other reason, or never showed. */
+  readonly shownMs?: number
 }
 
 export interface ExtensionReading {
@@ -454,7 +456,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     publishing: publishingStated(facts.publishing),
     swarmPublishing: swarmPublishingStated(facts.swarmPublishing),
     swarmNode: { chainConfigured: facts.swarmNode.chainConfigured, key: facts.swarmNode.key, plainLeft: facts.swarmNode.plainLeft, chainCalls: Object.fromEntries(Object.entries(facts.swarmNode.chainCalls).map(([fn, outcomes]) => [fn, { ...outcomes }])), broadcasts: { allowed: facts.swarmNode.broadcasts.allowed, refused: seen(facts.swarmNode.broadcasts.refused) }, storage: { purchases: seen(facts.swarmNode.storage.purchases), batch: facts.swarmNode.storage.batch } },
-    loads: facts.loads.map(({ namespace, outcome, ms, steps, files }) => ({ namespace, outcome, ms, steps: steps.map(({ stage, by, state, ms: took }) => ({ stage, by, state, ms: took })), ...(files === undefined ? {} : { files: { asked: files.asked, served: files.served, failed: files.failed, bytes: files.bytes, ...(files.lastMs === undefined ? {} : { lastMs: files.lastMs }) } }) })),
+    loads: facts.loads.map(({ namespace, outcome, ms, steps, files, shownMs }) => ({ namespace, outcome, ms, steps: steps.map(({ stage, by, state, ms: took }) => ({ stage, by, state, ms: took })), ...(files === undefined ? {} : { files: { asked: files.asked, served: files.served, failed: files.failed, bytes: files.bytes, ...(files.lastMs === undefined ? {} : { lastMs: files.lastMs }) } }), ...(shownMs === undefined ? {} : { shownMs }) })),
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),
     problems: facts.problems
   }

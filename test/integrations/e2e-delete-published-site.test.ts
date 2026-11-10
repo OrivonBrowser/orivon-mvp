@@ -102,6 +102,20 @@ async function publishedSite (id: string, name: string): Promise<{ site: AppServ
   return { site, cid }
 }
 
+/**
+ * The line at the top of the list once Delete has answered. The page writes it only when the reply says every step ran, so what it reports
+ * as deleted is deleted: the row leaves the list earlier, when the grants go, and says nothing of the steps after them.
+ */
+async function deletedLine (settings: Page): Promise<string> {
+  let line = ''
+  const answered = await waitFor(async () => {
+    line = (await settings.locator('li.w3s-status').allTextContents()).find((text) => text.startsWith('Deleted ')) ?? ''
+    return line !== ''
+  }, 60_000)
+  expect(answered, 'Delete answered').toBe(true)
+  return line
+}
+
 /** The row of `name`, armed: the page is told what goes, and the entry for the lasting addresses is in the question. */
 async function armed (settings: Page, name: string) {
   const row = await openWeb3site(settings, name)
@@ -127,9 +141,11 @@ it('deletes the keys a site made and stops the peer finding what it announced, w
 
   await remove.click()
   expect(await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Garden site' }).count() === 0, 60_000)).toBe(true)
+  const told = await deletedLine(settings)
+  expect(told).toMatch(/Removed from your browser too: its lasting IPFS addresses\.$/)
+  expect(told).not.toMatch(/my-site|k51|bafy/)
   expect(await waitFor(async () => !(await peerHas(cid)), 30_000)).toBe(true)
   expect(keyCount()).toBe(0)
-  expect(await settings.locator('li.w3s-status').first().textContent() ?? '').not.toMatch(/my-site|k51|bafy/)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
@@ -144,6 +160,7 @@ it('stops the announce but leaves the keys when the lasting addresses are untick
   expect(await row.locator('#w3s-armed-addresses').textContent()).toMatch(/^They stay in Orivon's IPFS node, and .+ can use them again if you add it again\.$/)
   await remove.click()
   expect(await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Orchard site' }).count() === 0, 60_000)).toBe(true)
+  expect(await deletedLine(settings)).not.toMatch(/Removed from your browser too/)
   expect(await waitFor(async () => !(await peerHas(cid)), 30_000)).toBe(true)
   expect(keyCount()).toBe(before)
   expect(await noNativeDialogs(app)).toEqual([])
