@@ -7,6 +7,7 @@ import { DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, setMode, withIpfsSource } from '.
 import shippedCheckpoint from '../mainnet-checkpoint.json'
 import { MAINNET_GENESIS_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
 import type { EndpointSource } from '../../../protocols/verifier-host/protocol.js'
+import { loadSubsystemGraphOnce } from './subsystem-graph.test-helpers.js'
 
 const FRESH_AT_MS = (MAINNET_GENESIS_SECONDS + shippedCheckpoint.slot * SECONDS_PER_SLOT) * 1000 + 24 * 60 * 60 * 1000
 
@@ -47,6 +48,8 @@ vi.mock('../../sessions/web-request-owner.js', () => ({
     }
   }
 }))
+
+await loadSubsystemGraphOnce()
 
 const forks = (): FakeProcess[] => electron.forks as FakeProcess[]
 const started = (index: number): { config?: object } | undefined => (forks()[index]?.sent as Array<{ type: string, config?: object }>).find((message) => message.type === 'start')
