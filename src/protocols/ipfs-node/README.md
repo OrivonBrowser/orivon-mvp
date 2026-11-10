@@ -28,9 +28,9 @@ found and keeps the blocks it fetched in one SQLite database in its data directo
 site's partition only. It does not serve other peers or provide content to the network, and an added or pinned block is
 announced to no one, until a site's announce has passed the checks of [`src/main/announce/`](../../main/announce/README.md) (see Publishing below): it opens connections out and listens only on loopback ([`../local-node/node-net.ts`](../local-node/node-net.ts)).
 
-**Add and pin are a feature of the build, not of the source.** The pinned build is the public `orivon-ipfs-node` repository
-at `f05db0f` (its fetching side is a circuit relay client that keeps the relay address of a provider's record) with the add and pin routes on top (commit `d443478` on the branch `integrations-add-pin-f05db0f`, not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
-(`features`: `add`, `pin` and `car`), and `featureOptions` hands that to the kind, which passes `--store-cap-bytes`
+**Add and pin are a feature of the build, not of the source.** The pinned build is the public `orivon-ipfs-node` repository's
+branch `integrations-punch` at `7ec82f0` (its fetching side is a circuit relay client that keeps the relay address of a provider's record; it adds, pins, imports a CAR, publishes with sealed keys and punches holes; the branch is not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
+(`features`: `add`, `pin`, `car`, `publish`, `sealed-keys` and `punch`), and `featureOptions` hands that to the kind, which passes `--store-cap-bytes`
 (`STORE_CAP_BYTES`, 1 GiB) and `--pin-cap-bytes` (`PIN_CAP_BYTES`, 32 MiB) only when `pin` is named: a node built without pinning refuses
 flags it does not know. The pins of all sites together may hold half the store, so one site's cap is a sixteenth of that
 budget and no one site can take it from the rest. The verifier
@@ -46,7 +46,7 @@ a way in only if the person chose it. With neither, nothing is announced and a s
 arguments does not start and so does not read either. `nodeArguments` passes `--publish`, `--p2p-port <port>` when there is a port and `--relay <address>`
 when there is a relay only when the node advertises `publish` and `sealed-keys` among its features and there is at least one of the two
 (`publishPlanOf` in [`config.ts`](config.ts)); a node that follows a tunnel is given no port, because it listens nowhere. A build without both features
-is started as before, because a build that does not seal would keep the keys in plain. The pinned build does not declare them yet, so in this build a site's announce is answered `unavailable` until a node that does is pinned (provisional: the manifest line is the change that turns it on). The verifier host reads `x-orivon-node-features` for `provide` (a root), and for `ipns` and `sealed-keys` (a key) before each announce or name and answers
+is started as before, because a build that does not seal would keep the keys in plain. The pinned build declares both. The verifier host reads `x-orivon-node-features` for `provide` (a root), and for `ipns` and `sealed-keys` (a key) before each announce or name and answers
 `unavailable` when the running node lacks it ([`../verifier-host/ipfs-publish.ts`](../verifier-host/ipfs-publish.ts)). The node announces
 a root and the blocks under it (`/orivon/provide/<cid>`), stops announcing one, lists what a partition announces (`/orivon/provided`; each root may carry `origins`, the addresses it can be fetched from, which a pinning service is handed as a hint; the node of this build does not send them yet), makes
 and lists a site's IPNS keys (`/orivon/ipns/keys`) and signs and publishes a record (`/orivon/ipns/publish`): a root is checked in one site's
