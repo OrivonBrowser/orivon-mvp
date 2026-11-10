@@ -79,9 +79,10 @@ export function routeInternalRequest (requestUrl: string, dev = false, devFsRoot
   if (segments === null) return { kind: 'not-found' }
   const last = segments.at(-1) ?? ''
   if (isAsset) {
-    return ASSET_EXTENSIONS.some((extension) => last.endsWith(extension))
-      ? { kind: 'asset', path: segments.join('/') }
-      : { kind: 'not-found' }
+    if (!ASSET_EXTENSIONS.some((extension) => last.endsWith(extension))) return { kind: 'not-found' }
+    // Vite writes an image a page names with `new URL(..., import.meta.url)` as `/assets/<file>` under
+    // the renderer root, which a build renames and an unbuilt `out/` does not have.
+    return dev ? { kind: 'dev', path: `/${segments.join('/')}${url.search}` } : { kind: 'asset', path: segments.join('/') }
   }
   // Held to the roots in any casing, not only the one spelling the dev server reads today.
   if (segments[0]?.toLowerCase() === '@fs' && !fsPathAllowed(segments, devFsRoots)) return { kind: 'not-found' }
