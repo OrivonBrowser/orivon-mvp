@@ -159,6 +159,11 @@ function fromResolversOnly (source: ReadableStream<Datagram>, dropped: { count: 
 export interface NodeNetHooks {
   /** The listen on the API port itself failed: the node cannot serve, and the next start needs another port. */
   readonly apiPortTaken?: () => void
+  /**
+   * The one port the node may accept peers on, on every interface: present only for a start that publishes, with the port the router was asked to
+   * forward. Every other listen stays as it was, on loopback and on the API port or a port the system picks. Absent, the node listens nowhere else.
+   */
+  readonly publishPort?: number | undefined
 }
 
 export function createNodeNet (apiPort: number, deps: NodeNetDeps = REAL, hooks: NodeNetHooks = {}): SocketNet {
@@ -216,10 +221,11 @@ export function createNodeNet (apiPort: number, deps: NodeNetDeps = REAL, hooks:
 
     listen: async (options) => {
       const scope: BindScope = options.scope ?? 'local'
-      if (scope !== 'local' || (options.port !== apiPort && options.port !== 0)) throw fail('denied', 'the node listens on loopback only: on its API port, or on a port the system picks')
+      const forPeers = scope === 'network' && hooks.publishPort !== undefined && options.port === hooks.publishPort
+      if (!forPeers && (scope !== 'local' || (options.port !== apiPort && options.port !== 0))) throw fail('denied', 'the node listens on loopback only: on its API port, or on a port the system picks')
       const release = listeners.take()
       try {
-        return serverHandle(await deps.listen([{ lo: options.port, hi: options.port }], new AbortController().signal, 'local'), release)
+        return serverHandle(await deps.listen([{ lo: options.port, hi: options.port }], new AbortController().signal, forPeers ? 'network' : 'local'), release)
       } catch (error) {
         release()
         if (options.port === apiPort) hooks.apiPortTaken?.()
