@@ -12,7 +12,7 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'loads', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'systemProxy', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges', 'nameLookups', 'promptApi'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'systemProxy', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges', 'nameJudgements', 'nameLookups', 'promptApi'])
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -167,6 +167,16 @@ describe('buildDiagnostics', () => {
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, nameChanges: wider } })
     expect(Object.keys(report.browser.nameChanges)).toEqual(['sent', 'seen', 'declined', 'not-manager', 'no-resolver', 'failed', 'invalid', 'unjudged', 'unreachable', 'wallet', 'stopped'])
     expect(JSON.stringify(report.browser.nameChanges)).not.toContain('site.eth')
+  })
+
+  it('states what the judgement of a name found as a count for each fixed word of each group, and nothing else', () => {
+    expect(diagnostics.browser.nameJudgements).toEqual({ registry: { v1: 3, v2: 2 }, entry: { own: 4, ancestor: 1 }, setter: { name: 2, node: 3 }, resolver: { direct: 4, mirrored: 1 }, records: { inherited: 1, unknown: 0 }, unjudged: { owner: 0, 'resolver-not-found': 1, 'resolver-not-judged': 0, 'resolver-not-read': 0, 'v2-refuses': 1 } })
+    const wider = { ...FACTS.browser.nameJudgements, name: 'site.eth', registry: { ...FACTS.browser.nameJudgements.registry, '0x2553c09b': 7 }, resolver: { direct: 1, mirrored: 'site.eth' } }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, nameJudgements: wider as never } })
+    expect(Object.keys(report.browser.nameJudgements)).toEqual(['registry', 'entry', 'setter', 'resolver', 'records', 'unjudged'])
+    expect(Object.keys(report.browser.nameJudgements.registry)).toEqual(['v1', 'v2'])
+    expect(report.browser.nameJudgements.resolver).toEqual({ direct: 1, mirrored: 0 })
+    expect(JSON.stringify(report.browser.nameJudgements)).not.toMatch(/site\.eth|0x2553/)
   })
 
   it('states how the name lookups ended as one count for each ending, and nothing else', () => {
