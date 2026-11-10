@@ -62,8 +62,7 @@ like a site's.
   on. Allow grants exactly the rows left on, and "Not now" grants nothing. Whether a group only reads is the floor of its
   section for an AI agent (`free`, as above) and the reach table's verdict that it puts nothing on a network; the reach
   table alone would leave a change of a name on, because the wallet's own sheet asks for it on every call. The question
-  of a third-party agent starts every optional row on. *Provisional*: settled by practice tests of the question on real
-  systems.
+  of a third-party agent starts every optional row on.
 
 ## Context
 
