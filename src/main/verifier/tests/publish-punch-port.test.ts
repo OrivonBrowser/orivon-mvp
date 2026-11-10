@@ -91,6 +91,16 @@ describe('the port a publishing node dials from, with the port it listens on', (
     expect(second).not.toBe(first)
   })
 
+  it('is let go by a start that finds nothing wanted any more, though nobody told the port that publishing stopped', () => {
+    const w = world()
+    w.settings.held = true
+    const port = createPublishPort(w.deps)
+    expect(port.options().punchPort).toBe(String(PUNCH))
+    w.settings.held = false
+    expect(port.options()).toEqual({})
+    expect(port.punchPort()).toBeUndefined()
+  })
+
   it('is let go when the switch goes off, when announcing does, when the yes ends unused, and on stop', async () => {
     for (const end of [
       (w: ReturnType<typeof world>, port: ReturnType<typeof createPublishPort>) => { w.settings.open = false; port.changed() },
