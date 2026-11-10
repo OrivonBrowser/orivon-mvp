@@ -1,0 +1,19 @@
+// What Orivon's host gives the Swarm node beyond WASI 0.2: one function, to reach the chain.
+//
+// A node has no HTTP client under wasm32-wasip2, and the host serves no `wasi:http`: a request for
+// the chain goes through this function, which the host answers from its own source. The host may
+// answer later (the function is imported asynchronously), and the node waits on its one thread.
+
+package orivon:node@0.1.0;
+
+interface chain {
+  /// One JSON-RPC 2.0 request object, as text, in; the response object, as text, out. `err` is the
+  /// host's reason in words when it could not answer at all (no chain source, a call that took too
+  /// long): the request was then not answered, and a transaction in it must be treated as unsent
+  /// only when the reason says so.
+  request: func(body: string) -> result<string, string>;
+}
+
+world chain-host {
+  import chain;
+}

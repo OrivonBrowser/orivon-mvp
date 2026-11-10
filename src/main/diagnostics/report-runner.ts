@@ -15,13 +15,26 @@ import { tabChoiceCounts } from '../shell/tab-tunnel-facts.js'
 import { IS_TEST_BUILD, ingestBaseUrl, modeInputsFromEnv, testOverrides } from '../../telemetry/mode.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { BUILD_COMMIT } from './build-commit.js'
-import { appSocketReadings, buildDiagnostics, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
+import { agentReading, agentTaskReading, refreshAgentReading } from './agent-hook.js'
+import { promptApiReading } from './prompt-api-hook.js'
+import { buildDiagnostics, reportedOwnServers, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
+import { appSocketReadings, budgetChangeReadings, meteredReadings } from './metered-readings.js'
 import type { DiagnosticsFacts } from './diagnostics-facts.js'
 import { currentChannel, diagnostics } from './diagnostics-runner.js'
 import { readDumpBase64 } from './dump-files.js'
 import { integrationScoreReadings } from './integration-score-hook.js'
+import { logReadReading } from './log-read-hook.js'
 import { loadReadings } from './load-hook.js'
+import { nameChangeReading } from './name-change-hook.js'
+import { nameLookupReading } from './name-lookup-hook.js'
 import { networkReadings } from './network-hook.js'
+import { modelReadings } from './model-hook.js'
+import { webFetchReading } from './web-fetch-hook.js'
+import { hostedRoadsReading } from './hosted-road-hook.js'
+import { publishScanReading } from './publish-scan-hook.js'
+import { publishingReading } from './publishing-hook.js'
+import { swarmPublishingReading } from './swarm-publish-hook.js'
+import { swarmNodeReading } from './swarm-node-hook.js'
 import type { Post } from './report-channel.js'
 import { reportDomain } from './report-domain.js'
 import type { TestKind } from './report-domain.js'
@@ -54,7 +67,26 @@ function readAppSockets (broker: SubsystemContext['broker']): ReturnType<typeof 
   }
 }
 
+function readMetered (broker: SubsystemContext['broker']): ReturnType<typeof meteredReadings> {
+  if (broker === undefined) return []
+  try {
+    return meteredReadings(broker.use.budgets.readings())
+  } catch {
+    return []
+  }
+}
+
+function readBudgetChanges (broker: SubsystemContext['broker']): ReturnType<typeof budgetChangeReadings> {
+  if (broker === undefined) return []
+  try {
+    return budgetChangeReadings(broker.use.budgets.changes())
+  } catch {
+    return []
+  }
+}
+
 async function readFacts (services: ShellServices, ctx: SubsystemContext): Promise<DiagnosticsFacts> {
+  await refreshAgentReading()
   const gpuInfo = await app.getGPUInfo('basic').catch(() => undefined)
   const windows = services.windows.all().filter((window) => !window.window.isDestroyed())
   const processors = cpus()
@@ -93,10 +125,25 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       systemProxy: mirrorStatus(),
       extensions: (ctx.extensions?.list() ?? []).map(({ id, name, version, enabled }) => ({ id, name, version, enabled })),
       appSockets: readAppSockets(broker),
-      settings: reportedSettings((key) => services.settings.get(key))
+      metered: readMetered(broker),
+      budgetChanges: readBudgetChanges(broker),
+      aiAgent: agentReading(),
+      settings: reportedSettings((key) => services.settings.get(key)),
+      ownServers: reportedOwnServers((key) => services.settings.get(key)),
+      logReads: logReadReading(),
+      nameChanges: nameChangeReading(),
+      nameLookups: nameLookupReading(),
+      promptApi: promptApiReading()
     },
     networks: networkReadings(),
     integrationScores: integrationScoreReadings(),
+    models: modelReadings(),
+    webFetch: webFetchReading(),
+    hostedRoads: hostedRoadsReading(),
+    publishScan: publishScanReading(),
+    publishing: publishingReading(),
+    swarmPublishing: swarmPublishingReading(),
+    swarmNode: swarmNodeReading(),
     loads: loadReadings(),
     crashes: diagnostics()?.crashes() ?? [],
     problems: diagnostics()?.problems() ?? []
@@ -145,6 +192,7 @@ export function reportDomainFor (services: ShellServices, ctx: SubsystemContext)
     logSource: (crash) => service?.logSourceOf(crash) ?? 'current',
     logLines: (source) => service?.logLinesFrom(source) ?? [],
     readDump: readDumpBase64,
+    agentTask: agentTaskReading,
     newReportId: id32,
     post,
     base,

@@ -155,6 +155,8 @@ export interface IntegrationsService {
   onChange: (listener: () => void) => () => void
   /** Describes the built-ins this build ships. Safe to call again: a row that is there keeps the person's choices. */
   seedBuiltIns: (builtIns: readonly NewBuiltIn[]) => void
+  /** Takes away the rows of built-ins the build no longer describes, with the choices the person kept for them: the rows of a connection the person removed. A row of the registry's other built-ins is never named here. */
+  retireBuiltIns: (ids: readonly string[]) => void
   /** Any change that moves, switches or defaults rows. It never removes a built-in, and in a private session it adds and removes no row. */
   change: (edit: RegistryChange) => ChangeResult
   /** Refused in a private session. */
@@ -343,6 +345,21 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
       const seeded = withBuiltIns(rows, builtIns, remembered, log)
       const next = privateSession ? privateView(seeded, stored.handBack) : seeded
       if (JSON.stringify(next) === JSON.stringify(rows)) return
+      rows = next
+      announce()
+    },
+    retireBuiltIns: (ids) => {
+      const gone = new Set(ids)
+      remembered = asMap([...remembered.values()].filter((choice) => !gone.has(choice.id)))
+      const next = repaired(rows.filter((entry) => !(entry.builtIn && gone.has(entry.id))))
+      if (next.length === rows.length) return
+      if (!privateSession) {
+        try {
+          store.save(choicesToKeep(next, remembered), next)
+        } catch (error) {
+          log(`[integrations] a retired row was not removed from the file: ${String(error)}`)
+        }
+      }
       rows = next
       announce()
     },

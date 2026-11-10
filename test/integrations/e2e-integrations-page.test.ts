@@ -62,7 +62,7 @@ it('lists the types with their counts in the index, and the built-ins of one und
   const { app, chrome } = await launch()
   try {
     const page = await openIntegrations(app, chrome)
-    expect(await indexLabels(page)).toEqual(['Network nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'Payments', 'Standards', 'Accounts', 'Crypto', 'Address lists', 'Extensions', 'Libraries', 'Health'])
+    expect(await indexLabels(page)).toEqual(['Network nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'AI agent', 'Models', 'Payments', 'Standards', 'Accounts', 'Crypto', 'Address lists', 'Extensions', 'Libraries', 'Health'])
     expect(await page.locator('.type-title').count()).toBe(0)
     expect(await indexRow(page, 'Network nodes').locator('.index-count').textContent()).toBe(String(await countHeld(app, 'network-node')))
     expect(await indexRow(page, 'Dashboard').locator('.index-count').textContent()).toBe(String(await countHeld(app, 'dashboard')))
@@ -523,9 +523,9 @@ it('draws the mark a built-in names beside its name, on its row and on its own p
 it('draws the uses line on the name resolver and on the Crypto rows as it does under Network nodes', async () => {
   const { app, chrome } = await launch()
   try {
-    // The e2e build keeps the light client off, so Helios is on and answers nothing, and the line says so as the status of the row does.
+    // The e2e build keeps the light client off, so Helios is on and answers nothing, and the line says so as the status of the row does. The resolver also uses the person's Ethereum Crypto and network code to change where a name points, when there are such.
     const names = await openIntegrations(app, chrome, '/type/name-resolution')
-    expect(await row(names, "Orivon's ENS resolver").locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY: nothing answers it'])
+    expect(await row(names, "Orivon's ENS resolver").locator('.row-uses').allTextContents()).toEqual(['Uses ETH_NET_0_1_READONLY: nothing answers it, ETH_0_1 when there is one, ETH_NET_0_1 when there is one'])
     expect(await row(names, "Orivon's ENS resolver").locator('.row-uses .uses-warn').count()).toBe(1)
     await names.close()
     const crypto = await openIntegrations(app, chrome, '/type/crypto')
@@ -598,7 +598,7 @@ it('shows the index for the bare address and for an address that names no place 
   const { app, chrome } = await launch()
   try {
     const page = await openIntegrations(app, chrome)
-    expect(await page.locator('a.index-row').count()).toBe(17)
+    expect(await page.locator('a.index-row').count()).toBe(19)
     expect(await page.locator('.integrations-body .view .group').count()).toBe(0)
     await page.close()
     const hidden = await openIntegrations(app, chrome, '/type/data-gathering')

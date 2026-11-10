@@ -87,6 +87,7 @@ export type {
   DashboardIntegration,
   SearchIntegration,
   LinkSchemeIntegration,
+  AiAgentIntegration,
   Integration,
   IntegrationWidget
 } from './integrations.js'
@@ -138,12 +139,16 @@ export type {
   StandardCode,
   UseOptions,
   CodeHandle,
+  CodeStream,
   UseResult,
   OrivonUse
 } from './standards.js'
-export { USE_LIMITS } from './standards.js'
+export { BUDGET_REASON, USE_LIMITS } from './standards.js'
 
+export { AGENT_PLAN_LIMITS } from './integration-host.js'
 export type {
+  AgentPlanStep,
+  OrivonAgentHost,
   OrivonIntegrationHost,
   IntegrationCallContext,
   IntegrationFunction,

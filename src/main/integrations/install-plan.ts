@@ -9,12 +9,14 @@ import { gluePathOf } from '../../integrations/component-files.js'
 import { describeDeclaredLeg, readDeclaredLegs } from '../../payments/declared-legs.js'
 import { keysOf } from '../../integrations/registry-model.js'
 import { isReservedNamespace } from '../../integrations/reserved.js'
+import { isReservedOrigin } from '../../integrations/reserved-origin.js'
 import { subjectOfDeclaration } from '../../integrations/revocations.js'
 import type { RevocationSubject } from '../../integrations/revocations.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { NewInstalled } from '../../integrations/registry-edit.js'
 import { isWalletDeclaration } from '../../integrations/dependency-graph.js'
 import type { FirstManifestApp, Loader } from '../../loader/index.js'
+import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integrations.js'
 import { PAGE_SOURCE_RECORD_TYPES } from '../../protocols/verifier-host/protocol.js'
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
@@ -26,7 +28,7 @@ import { blockedWords } from './blocked-lists.js'
 import { onTheFlyWalletRefusals, walletCodeRefusals } from './wallet-code-checks.js'
 import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
-import { libraryNeedsKeptSite, listUnreadable, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows } from './install-refusals.js'
+import { agentPanelOutside, libraryNeedsKeptSite, listUnreadable, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { paymentRefusals } from './payment-checks.js'
@@ -56,7 +58,8 @@ const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHo
   account: ['page'],
   crypto: ['page'],
   'address-list': ['page'],
-  payment: ['page']
+  payment: ['page'],
+  'ai-agent': ['page']
 }
 
 /** What the site's declarations are checked against. */
@@ -99,8 +102,16 @@ function namespaceRefusals (declaration: Integration): readonly Refusal[] {
 /** A declaration that runs as a page and names none has nothing to start, whatever this build can run. A data source that asks a server runs none. */
 function pageRefusal (declaration: Integration): Refusal | null {
   if (effectiveHosting(declaration) !== 'page' || declaration.entry !== undefined) return null
-  const runs = declaration.type === 'network-node' || declaration.type === 'crypto' || declaration.type === 'address-list' || (declaration.type === 'data-gathering' && declaration.endpoint === undefined)
+  const runs = declaration.type === 'network-node' || declaration.type === 'crypto' || declaration.type === 'address-list' || declaration.type === 'ai-agent' || (declaration.type === 'data-gathering' && declaration.endpoint === undefined)
   return runs ? noPage(declaration.name) : null
+}
+
+/** An AI agent is asked through a page of its own bundle: one that names none, or names one outside the bundle, could never be opened. */
+function agentPanelRefusal (declaration: Integration, origin: string): Refusal | null {
+  if (declaration.type !== 'ai-agent') return null
+  const panel = (declaration as { readonly panel?: unknown }).panel
+  if (typeof panel !== 'string' || panel === '') return noAgentPanel(declaration.name)
+  return entryCanonicalPath(origin, panel) === null ? agentPanelOutside(declaration.name, panel) : null
 }
 
 /** A page cannot gather IPFS or Swarm content: its bytes would reach the site unchecked, so only a source that asks a server (whose blocks the host checks) may. */
@@ -111,12 +122,12 @@ function pageContentRefusal (declaration: Integration): Refusal | null {
 
 function checksOf (declaration: Integration, context: DeclarationContext, uses: readonly PlannedUse[]): readonly Refusal[] {
   const { origin, entries, standards, alongside = [] } = context
-  if (integrationPrincipal(origin, declaration.id) === null) return [unsafeOrigin(origin)]
+  if (integrationPrincipal(origin, declaration.id) === null || isReservedOrigin(origin)) return [unsafeOrigin(origin)]
   const turnedOff = context.revocationFor(subjectOfDeclaration(declaration, origin, declarationHashOf(declaration)))
   if (turnedOff !== undefined) return [revoked(turnedOff)]
   const gate = context.skipRunnableGate === true ? null : runnableRefusal(declaration)
   const cycle = cycleRefusal(declaration, origin, entries, alongside)
-  const page = pageRefusal(declaration) ?? pageContentRefusal(declaration)
+  const page = pageRefusal(declaration) ?? agentPanelRefusal(declaration, origin) ?? pageContentRefusal(declaration)
   return [
     ...(gate === null ? [] : [gate]),
     ...(page === null ? [] : [page]),
@@ -255,7 +266,7 @@ function routeWords (legs: readonly string[]): readonly string[] {
   return read.ok ? read.legs.map(describeDeclaredLeg) : []
 }
 
-function grantsOf (declaration: Integration, standards: StandardsRead): readonly PlannedGrant[] {
+export function grantsOf (declaration: Integration, standards: StandardsRead): readonly PlannedGrant[] {
   // A library has no grants of its own: it runs with its caller's.
   if (declaration.type === 'library') return []
   const own = declaration.type === 'payment' ? paymentRoutesRow(routeWords(declaration.legs)) : integrationGrantRow(declaration.type)

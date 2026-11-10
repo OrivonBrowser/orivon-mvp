@@ -115,7 +115,7 @@ export function everywhereBeforeReady (filePath: string): boolean {
 
 /**
  * What a private window held to Nym is held to: the whole browser through the tunnel, the tunnel Nym, Nym allowed to
- * run, and no proxy address (the person's own proxy is not for this window to edit, show or test). The Ethereum servers are
+ * run, and no proxy address (the person's own proxy is not for this window to edit, show or test). The Ethereum and Gnosis servers are
  * Orivon's too, and the person's own are left out of the copy: an address with a key in it would tie this window's lookups to
  * the person's account. The settings copy it starts from is written with these (`forceSettingsFile`), so the first thing the process reads
  * already says so, and its settings store reads them whatever the file holds and refuses a change to any of them.
@@ -127,7 +127,10 @@ export const NYM_HELD_SETTINGS: ReadonlyMap<SettingKey, SettingValue> = new Map<
   ['network.route.proxy', ''],
   ['web3.ethServers', 'orivon'],
   ['web3.ethRpcs', ''],
-  ['web3.ethBeacon', '']
+  ['web3.ethBeacon', ''],
+  ['web3.gnosisServers', 'orivon'],
+  ['web3.gnosisRpcs', ''],
+  ['web3.gnosisBeacon', '']
 ])
 
 /**

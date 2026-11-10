@@ -1,0 +1,75 @@
+# `src/main/standards/web-fetch/`: reading a web page for an integration, as the provider of `WEB_FETCH_0_1`
+
+**What lives here.** The one provider of `WEB_FETCH_0_1`, the code through which an integration reads a public web page as text. A call is judged as
+an address, the person is asked about its website, the name is judged by where it leads, one GET is sent by the person's route, the page is cut and
+reduced to text, and the read is written in a record that holds no content. The module is `src/standards/official/web-fetch-0-1.json`; the
+decision is the ADR on reading a web page.
+
+| File | What it is |
+|---|---|
+| `limits.ts` | the named bounds: bytes read, characters answered, length of an address, redirects, reads and answers kept, and the one port an address may name |
+| `target.ts` | `parseTarget`: an address as written (https, no credential, port 443, no fragment, no name or literal that is this computer, a local network or the verifier), and `checkReach`: the same address by what its name resolves to, through the verifier host's `url-fence.ts` |
+| `page-text.ts` | the one file that imports `html-to-text`: markup read as the text a person sees, hidden markup left out, links written with their addresses, control and direction characters taken out, the markup cut where it nests deeper than any page does or where its nested quotes and lists would make the library write more than any page needs (`MAX_QUOTING_WORK`), and the cut at the character bound; a page cut for either says `truncated` |
+| `read-page.ts` | one read: the loop over an address and its redirects, each judged and asked about, one `GET` with nothing of the caller's on it, the body read to the byte bound, its character set, and the text; every failure is a `PageFailure` with the code the caller sees and the word the record keeps |
+| `connection-watch.ts` | what a response connected to: the browser's report of the address each response came from, kept by request, judged with the rule of `target.ts`, and `connectionChecked`, which cancels a response that came from anywhere but a public address before any of it is read, and, when it is given a lookup (`reach`), refuses a name that leads inside before the request is made. The page reader, the Swarm node's road and the hosted roads of [`../../route/hosted-road.ts`](../../route/hosted-road.ts) are its three users |
+| `proxy-road.ts` | the road a read leaves by: a proxy answer (`resolveProxy`, a script's list) read entry by entry, the host of each proxy judged by the fence an address of a page passes, a read refused before any request when one is inside, and the named constant that opens that road |
+| `read-question.ts` | the question the person is asked: who asks, the website, and the address in full |
+| `origin-answers.ts`, `answers-file.ts` | the websites the person allowed for each integration: kept in the profile for Allow, for the run for Not now, carrying what a build cannot read, and forgotten with a site's data |
+| `fetch-record.ts` | the reads of the run by caller, website, outcome and bytes, bounded, never a word of a page, and what `orivon://report` states of them |
+| `web-fetch-provider.ts` | `createWebFetch`: the `CodeProvider`, the question asked once for concurrent reads of a website, the record, and what forgets a site, the answers and a span of history |
+
+**Tied to Electron?** No file here. `read-page.ts` takes the `fetch` it is given and the resolver it is given, the provider takes the way to ask the
+person, and `answers-file.ts` takes a path, so a test hands them fakes. `../install-web-fetch.ts` is the tied part: `net.request` through `ownFetch`,
+Chromium's resolver, the question panel and the profile folder.
+
+**What it depends on.** [`../standard-router.ts`](../standard-router.ts) (the provider type), [`../builtin-providers/environment.ts`](../builtin-providers/environment.ts)
+(whom a call serves and the time it has left), [`../../route/own-requests.ts`](../../route/own-requests.ts) (the type of the person's route),
+[`../../../protocols/verifier-host/url-fence.ts`](../../../protocols/verifier-host/url-fence.ts), [`../../../broker/policy/address.ts`](../../../broker/policy/address.ts),
+[`../../../broker/policy/origin.ts`](../../../broker/policy/origin.ts), [`../../../broker/route/onion.ts`](../../../broker/route/onion.ts) and
+[`../../../protocols/builtin.ts`](../../../protocols/builtin.ts) (which addresses and names are refused: the one list), [`../../../broker/policy/principal.ts`](../../../broker/policy/principal.ts),
+[`../../../broker/errors.ts`](../../../broker/errors.ts), [`../../../broker/adapters/atomic-write.ts`](../../../broker/adapters/atomic-write.ts), the question type of
+[`../../shell/question/question-spec.ts`](../../shell/question/question-spec.ts), and `html-to-text` and `htmlparser2`, in `page-text.ts` alone.
+
+**What it must never import.** `electron`; `html-to-text` or `htmlparser2` anywhere but `page-text.ts`; a file that opens a connection of its own. Nothing here makes a request
+except through the `send` the provider is given, and nothing here keeps a second list of the addresses that are refused.
+
+**Owner stream.** `broker`.
+
+**A read sends nothing of the person's or the caller's.** The request has no cookie (the default session's are neither sent nor stored), no credential, no
+referrer, no body and no header but `Accept`. The only thing a website learns is the address it was asked for, in full, and the network address the request
+leaves from, which is the tunnel's exit while the browser is on one.
+
+**The person is asked before the name is looked up.** A refusal therefore tells the resolver nothing, and a read the person did not allow sends nothing. The
+cost is that a name that leads inside is asked about first and refused after: the question names a website that can never be read, and an Allow for it is kept
+until it is cleared.
+
+**A refusal of the address and a name that leads nowhere public are told apart only where the caller's own text is at fault.** An address wrong as written
+(not https, a credential, a port, a literal that is this computer or a local network) is `invalid`; a name that does not resolve and one that resolves inside
+are both `unavailable`, so what a caller learns is never where a name leads.
+
+**A response is judged by the address it came from, as well as by the name that led to it.** `checkReach` resolves the name and judges the answers, and the network stack then
+resolves it again for the request, so a name whose answer changes between the two (a record with no lifetime) could pass the first and connect to this computer or a local network.
+The session reports the `ip` of each response it received (`onResponseStarted`, and `onBeforeRedirect` for a redirect); `connection-watch.ts` keeps it by request address and judges it
+with `isPublicUnicast`, and a response from any other address is cancelled before its body is read and the read is `unavailable` (the record's word is `connected-inside`). A response
+that reports no address is refused alike (`unobserved`), since it cannot be told from one that came from inside. The listener is on only while a read is in flight. It does not judge a request that left for a tunnel's front, whose far end resolves the name: the address connected to is the front's. Through a tunnel that leaves only what the tunnel's
+exit can reach unjudged. The request itself, one `GET` with nothing of the person's, still reaches whatever listens at the address in that window; what is closed is that nothing of the answer is read or handed on.
+
+**A proxy is judged in place of the connection.** A proxy resolves the name itself, so the address a response reports is the proxy's and what a read reaches is what the proxy can reach. `proxy-road.ts` reads the session's answer for
+the address (`resolveProxy`: `DIRECT`, or the list a script gives, `PROXY host:port; DIRECT`), once, before the request and after the person's answer, and judges the host of every proxy entry with the fence an address of a page
+passes. A read is `unavailable`, with the record's word `proxy`, before any request when one is inside (a literal that is not public, a name that resolves to such an address, to none or not at all, or an entry that cannot be read); every
+entry is judged because the session moves to the next when one does not answer. A list that starts with `DIRECT` is the server's road. A proxy on a public host is let through, and a response of it that still reports an inside address is
+refused as any. The refusal is worded as the proxy's (`PROXY_WORDS`), the same for every address, and says nothing of the proxy; `orivon://report` counts it as `proxy` with no address. `READ_THROUGH_INSIDE_PROXY` is provisional, off, and
+lets the open road through judged by nothing; the ADR for this code says what would settle it.
+
+**A redirect is a new read.** `redirect: 'manual'` hands the response back, so the next address is judged, asked about and resolved like the first before a request is
+made to it, and at most five are followed. A redirect inside the website, to an address that passes, is followed without a question.
+
+**A body is read to a bound and cancelled.** At most 2 MiB comes off the network whatever the page says it is, and the stream is cancelled after, so a server that never stops
+sends nothing more. The character set is the header's, then a `meta` tag in the first kilobyte, then UTF-8.
+
+**The record is of the run and bounded.** The latest 200 reads are kept in memory. A report states them as counts by integration and website; the website of a read that never had
+a valid address is written `-`.
+
+**What forgets what.** The history service tells `forgetReads` the span it cleared. A site's data (the Web3sites delete plan, the site popup's "Delete all data", Settings' site data list), and a
+reset of a site's settings, forget the answers and the reads that name the site, as the integration's site or as the website read; Clear browsing data forgets every answer with the site settings.
+A private session keeps the answers in memory alone.

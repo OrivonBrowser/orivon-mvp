@@ -3,21 +3,18 @@
 // are mixed and whether each one's block list is used, and the rules a person sets for each payment type. Every request is data from a
 // document, so each field is checked here; the registry's own refusals come back as a reason the page puts in words.
 // A private window changes order and state for itself only, and adds or removes nothing.
-import { INTEGRATION_TYPES } from '../../contracts/index.js'
-import type { IntegrationType } from '../../contracts/index.js'
 import { SHA256_PATTERN } from '../../libraries/library-ref.js'
 import { NO_LIBRARIES_STATUS } from '../libraries/library-rows.js'
 import type { LibrariesFacts } from '../libraries/library-rows.js'
 import { NoRoomToProtect } from '../libraries/library-store.js'
 import { backToBuiltIn, makeDefault, move, moveInList, replaceActive, setState } from '../../integrations/registry-edit.js'
 import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
-import { DEFAULTED_TYPES, ENTRY_STATES, findEntry, groupOf, isWidgetKey } from '../../integrations/registry-model.js'
+import { DEFAULTED_TYPES, findEntry, groupOf, isWidgetKey } from '../../integrations/registry-model.js'
 import { loadTableOf } from '../../protocols/resolution/load-order.js'
 import type { PaymentRulesSettings } from '../payments/payment-rules-settings.js'
 import { paymentRulesReply, setAsidePaymentRules, setPaymentRule } from './payment-rules-reply.js'
 import { recordTypeDefinition } from '../../standards/record-types/index.js'
-import type { LoadMode, LoadRow } from '../../protocols/resolution/load-order.js'
-import type { EntryRef, EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
+import type { EntryRef, IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
@@ -25,7 +22,6 @@ import { problemReportPath } from '../diagnostics/problem-hook.js'
 import { blockedWords, isBlockedFile } from './blocked-lists.js'
 import { builtInExtensionIdOf } from './builtins/extensions.js'
 import { applyLoadOrder } from './builtins/loading.js'
-import { MAX_ROWS } from './entry-codec.js'
 import { entryCommands } from './entry-commands.js'
 import type { DetailFacts } from './entry-detail.js'
 import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
@@ -40,12 +36,9 @@ import { withMarks } from './integration-marks.js'
 import type { MarkFacts } from './integration-marks.js'
 import { defaultHealth, pageList, withBlockLists, withVerified } from './page-rows.js'
 import type { BlockListFacts, ModuleFacts } from './page-rows.js'
+import { extensionIdOf, isPosition, isState, isText, isType, loadRowsOf, MAX_ADDRESS_LENGTH, MAX_ID_LENGTH, MAX_KEY_LENGTH } from './request-fields.js'
+import type { Request } from './request-fields.js'
 import type { UsesBrowser, UsesSource } from './uses-facts.js'
-
-/** The longest id and key the registry takes (`registry-edit.ts` and `entry-codec.ts` bound them the same). */
-const MAX_ID_LENGTH = 1024
-const MAX_KEY_LENGTH = 128
-const MAX_ADDRESS_LENGTH = 2048
 
 /**
  * Why a request did not change anything. `unavailable` is a control whose feature this build does not have, and
@@ -83,6 +76,8 @@ export interface IntegrationsDomainDeps extends KeptCommandDeps {
   readonly useDashboard?: (ref: EntryRef, caller: InternalCaller) => Promise<DomainReply>
   /** Makes the row the Crypto that answers its coin, after the question an installed Crypto needs. Without it a Crypto is chosen like any exclusive row. */
   readonly useCrypto?: (ref: EntryRef, caller: InternalCaller) => Promise<DomainReply>
+  /** Makes the row the AI agent in use, after the question an installed agent needs when it takes the place of another. Without it an agent is chosen like any exclusive row. */
+  readonly useAgent?: (ref: EntryRef, caller: InternalCaller) => Promise<DomainReply>
   /** Opens the sheet that finds a provider for a code. Without it an unserved code is only said. */
   readonly findOne?: (code: string, caller: InternalCaller) => void
   /** Opens the sheet that finds a source for a record type nobody gathers. Without it a 'no source yet' row only says so. */
@@ -107,6 +102,8 @@ export interface IntegrationsDomainDeps extends KeptCommandDeps {
   }
   /** The switch of `web3.scoreMix`, which makes every Web3 Score provider that is on be asked. `set` answers whether the setting took it. Without it the page has no switch. */
   readonly scoreMix?: { readonly get: () => boolean, readonly set: (on: boolean) => boolean }
+  /** The switch of `ai.agent`, which lets an AI agent run: off until the person turns it on. `set` answers whether the setting took it. Without it the AI agent list has no switch. */
+  readonly agentSwitch?: { readonly get: () => boolean, readonly set: (on: boolean) => boolean }
   /** The shared copies of libraries, for the Libraries list. Without it the list is empty and nothing is removed. */
   readonly libraries?: LibrariesFacts
   /** The rules a person sets for each payment type. Without it the Payments list has none. */
@@ -119,35 +116,6 @@ export interface IntegrationsDomainDeps extends KeptCommandDeps {
   readonly scoreFilters?: BlockListFacts & { readonly set: (id: string, on: boolean) => boolean }
   /** What the Web3 Score providers say of each integration, as the mark its row wears. Without it the rows wear none. */
   readonly marks?: MarkFacts
-}
-
-interface Request {
-  readonly [field: string]: unknown
-  readonly type?: unknown
-}
-
-const isText = (value: unknown, max: number): value is string => typeof value === 'string' && value.length > 0 && value.length <= max
-const isType = (value: unknown): value is IntegrationType => typeof value === 'string' && (INTEGRATION_TYPES as readonly string[]).includes(value)
-const isState = (value: unknown): value is EntryState => typeof value === 'string' && (ENTRY_STATES as readonly string[]).includes(value)
-const isPosition = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < MAX_ROWS
-
-const EXTENSION_PREFIX = 'chrome-extension://'
-/** The extension an installed (not built-in) extension row stands for: its id, or undefined for any other row. */
-const extensionIdOf = (row: IntegrationEntry | undefined): string | undefined =>
-  row !== undefined && row.type === 'extension' && !row.builtIn && row.id.startsWith(EXTENSION_PREFIX) ? row.id.slice(EXTENSION_PREFIX.length) : undefined
-
-const isMode = (value: unknown): value is LoadMode => value === 'on' || value === 'ask' || value === 'off'
-
-/** The rows of a request to arrange the load order: a list of `{ id, mode }`, each id once. */
-function loadRowsOf (value: unknown): LoadRow[] | undefined {
-  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_ROWS) return undefined
-  const rows: LoadRow[] = []
-  for (const item of value as unknown[]) {
-    const { id, mode } = (typeof item === 'object' && item !== null ? item : {}) as { id?: unknown, mode?: unknown }
-    if (!isText(id, MAX_ID_LENGTH) || !isMode(mode) || rows.some((row) => row.id === id)) return undefined
-    rows.push({ id, mode })
-  }
-  return rows
 }
 
 const INVALID: DomainReply = { ok: false, reason: 'invalid-request' }
@@ -237,6 +205,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           return {
             ...(deps.scoreFilters === undefined ? marked : withBlockLists(marked, deps.scoreFilters)),
             ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }),
+            ...(deps.agentSwitch === undefined ? {} : { agentsOn: deps.agentSwitch.get() }),
             ...(icons.size === 0 ? {} : { icons: Object.fromEntries(icons) }),
             ...kept.fields(),
             ...(blocked.length === 0 ? {} : { blocked: blockedWords(blocked), blockedFiles: service.blockedItems().map((item) => ({ ...item, canShow: deps.showFile !== undefined })) }),
@@ -247,6 +216,11 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (typeof request.on !== 'boolean') return INVALID
           if (deps.scoreMix === undefined) return { ok: false, reason: 'unavailable' }
           return deps.scoreMix.set(request.on) ? { ok: true } : { ok: false, reason: 'failed' }
+        }
+        case 'setAgentsOn': {
+          if (typeof request.on !== 'boolean') return INVALID
+          if (deps.agentSwitch === undefined) return { ok: false, reason: 'unavailable' }
+          return deps.agentSwitch.set(request.on) ? { ok: true } : { ok: false, reason: 'failed' }
         }
         case 'setScoreFilter': {
           if (!isText(request.id, MAX_ID_LENGTH) || typeof request.on !== 'boolean') return INVALID
@@ -295,6 +269,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const row = findEntry(service.entries(), ref)
           if (state === 'on' && row?.type === 'dashboard' && !isWidgetKey(row.key) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
           if (state === 'on' && row?.type === 'crypto' && deps.useCrypto !== undefined) return await deps.useCrypto(ref, caller)
+          if (state === 'on' && row?.type === 'ai-agent' && deps.useAgent !== undefined) return await deps.useAgent(ref, caller)
           if (state !== 'off' && row !== undefined && turnedOff(row)) return TURNED_OFF
           // A row of the load order is a source of content: the owner's own record is loaded or not, never asked about.
           const bundledId = builtInExtensionIdOf(row)
@@ -329,6 +304,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (ref !== undefined && row?.type === 'dashboard' && !isWidgetKey(row.key) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
           // An installed Crypto decides what is signed for every site, so making one the default asks first.
           if (ref !== undefined && row?.type === 'crypto' && deps.useCrypto !== undefined) return await deps.useCrypto(ref, caller)
+          // An installed agent reads what the person asks and decides what is called for them, so making one the default asks first.
+          if (ref !== undefined && row?.type === 'ai-agent' && deps.useAgent !== undefined) return await deps.useAgent(ref, caller)
           return makeDefaultOf(request)
         }
         case 'useDashboard': {
@@ -379,6 +356,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         }
         case 'setGrant':
           return isText(request.id, MAX_ID_LENGTH) && isText(request.grant, MAX_KEY_LENGTH) && typeof request.on === 'boolean' ? entry.setGrant(request.id, request.grant, request.on) : INVALID
+        case 'setBudget':
+          return isText(request.id, MAX_ID_LENGTH) ? entry.setBudget(request.id, { code: request['code'], group: request['group'], dailyBudget: request['dailyBudget'] }) : INVALID
         case 'setPrivateWindows': {
           if (!isText(request.id, MAX_ID_LENGTH) || typeof request.allowed !== 'boolean') return INVALID
           // An extension runs in a private window by the browser's own switch for it, not by this row.
@@ -389,6 +368,9 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         }
         case 'restart':
           return isText(request.id, MAX_ID_LENGTH) ? entry.restart(request.id) : INVALID
+        case 'clearData':
+          if (service.privateSession) return reply('private-session')
+          return isText(request.id, MAX_ID_LENGTH) ? await entry.clearData(request.id) : INVALID
         case 'libraries':
           return { ok: true, libraries: deps.libraries?.list() ?? [], status: deps.libraries?.status() ?? NO_LIBRARIES_STATUS }
         case 'removeLibrary': {

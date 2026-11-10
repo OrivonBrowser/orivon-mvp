@@ -1,6 +1,6 @@
 import { runInThisContext } from 'node:vm'
 import { afterEach, describe, expect, it } from 'vitest'
-import { MAX_LEAD_MS, clockJump, clockLead, heliosClockLead, installHeliosClock, measureClockLead, resetHeliosClock, setHeliosClockLead } from '../clock.js'
+import { MAX_LEAD_MS, clockJump, clockLead, heliosClockLead, installHeliosClock, measureClockLead, pinGnosisClock, resetHeliosClock, setHeliosClockLead } from '../clock.js'
 import type { ClockReading } from '../clock.js'
 
 afterEach(() => { resetHeliosClock() })
@@ -95,6 +95,7 @@ describe('measureClockLead', () => {
 describe('the clock lent to Helios', () => {
   /** A function that reads the time from a file path inside the Helios package, as its WebAssembly glue does. */
   const fromHelios = runInThisContext('(function __wbg_now () { return Date.now() })', { filename: '/app/node_modules/@a16z/helios/dist/lib.mjs' }) as () => number
+  const fromGnosis = runInThisContext('(function __wbg_now () { return Date.now() })', { filename: 'data:text/javascript;name=orivon-helios-gnosis;base64,AAAA' }) as () => number
   const fromElsewhere = runInThisContext('(function certificateValidFrom () { return Date.now() })', { filename: '/app/out/main/verifier-host.js' }) as () => number
 
   it('is read by Helios and by nothing else in the process', () => {
@@ -154,6 +155,66 @@ describe('the clock lent to Helios', () => {
     expect(before - fromHelios()).toBeLessThan(91_000)
     expect(Math.abs(fromElsewhere() - before)).toBeLessThan(1_000)
     expect(Math.abs(Date.now() - before)).toBeLessThan(1_000)
+  })
+
+  it('stands still at the instant it is pinned to, for the Gnosis build alone, whatever lead is set', () => {
+    installHeliosClock()
+    setHeliosClockLead(120_000)
+    pinGnosisClock(1_700_000_000_000)
+    expect(fromGnosis()).toBe(1_700_000_000_000)
+    expect(fromGnosis()).toBe(1_700_000_000_000)
+    expect(fromHelios() - Date.now()).toBeGreaterThan(119_000)
+    const before = Date.now()
+    expect(Math.abs(fromElsewhere() - before)).toBeLessThan(1_000)
+    expect(Math.abs(Date.now() - before)).toBeLessThan(1_000)
+  })
+
+  it('is read by Helios as the true time again once the pin is taken back, and by the reset', () => {
+    installHeliosClock()
+    pinGnosisClock(1_700_000_000_000)
+    pinGnosisClock(undefined)
+    expect(Math.abs(fromGnosis() - Date.now())).toBeLessThan(1_000)
+    pinGnosisClock(1_700_000_000_000)
+    resetHeliosClock()
+    installHeliosClock()
+    expect(Math.abs(fromGnosis() - Date.now())).toBeLessThan(1_000)
+  })
+
+  it('keeps one lead for each chain: a Gnosis measurement leaves what Ethereum\'s Helios reads at the true time, and the reverse', () => {
+    installHeliosClock()
+    setHeliosClockLead(-7_200_000, 'gnosis')
+    expect(heliosClockLead('gnosis')).toBe(-7_200_000)
+    expect(heliosClockLead()).toBe(0)
+    const before = Date.now()
+    expect(Math.abs(fromHelios() - before)).toBeLessThan(1_000)
+    expect(before - fromGnosis()).toBeGreaterThan(7_199_000)
+    expect(before - fromGnosis()).toBeLessThan(7_201_000)
+    setHeliosClockLead(90_000)
+    expect(fromHelios() - before).toBeGreaterThan(89_000)
+    expect(fromHelios() - before).toBeLessThan(91_000)
+    expect(before - fromGnosis()).toBeGreaterThan(7_199_000)
+    setHeliosClockLead(0, 'gnosis')
+    expect(Math.abs(fromGnosis() - before)).toBeLessThan(1_000)
+    expect(fromHelios() - before).toBeGreaterThan(89_000)
+  })
+
+  it('lends one lead to Ethereum and its test networks, whose clients are the same build and carry the same frames', () => {
+    installHeliosClock()
+    setHeliosClockLead(60_000, 'sepolia')
+    expect(heliosClockLead('mainnet')).toBe(60_000)
+    expect(heliosClockLead('hoodi')).toBe(60_000)
+    expect(heliosClockLead('gnosis')).toBe(0)
+    expect(fromHelios() - Date.now()).toBeGreaterThan(59_000)
+    expect(Math.abs(fromGnosis() - Date.now())).toBeLessThan(1_000)
+  })
+
+  it('takes both chains\' leads back with the reset', () => {
+    installHeliosClock()
+    setHeliosClockLead(60_000)
+    setHeliosClockLead(-60_000, 'gnosis')
+    resetHeliosClock()
+    expect(heliosClockLead()).toBe(0)
+    expect(heliosClockLead('gnosis')).toBe(0)
   })
 
   it('keeps a lead of either sign, refuses one that is not a number, and caps one that is too large', () => {

@@ -5,8 +5,13 @@ import { effectiveEthServers, sameEthServers } from './eth-servers.js'
 import type { EthServers } from './eth-servers.js'
 
 export class EthServersSource {
-  private read: () => EthServers = () => effectiveEthServers({ choice: 'orivon', rpcs: '', beacon: '' })
+  private read: () => EthServers
   private applied: EthServers | undefined
+
+  /** `orivons`: the servers asked until `configure` is called; Ethereum's by default, Gnosis Chain's for its own source. */
+  constructor (orivons: () => EthServers = () => effectiveEthServers({ choice: 'orivon', rpcs: '', beacon: '' })) {
+    this.read = orivons
+  }
 
   /** Until this is called, Orivon's servers. */
   configure (read: () => EthServers): void {
@@ -28,6 +33,11 @@ export class EthServersSource {
   forHost (): EthServers {
     this.applied = this.read()
     return this.applied
+  }
+
+  /** The servers the host was last built with (or, before there is a host, the ones asked now): the servers a client the host starts is given. */
+  hosted (): EthServers {
+    return this.applied ?? this.read()
   }
 
   /** Whether the servers asked now are not those the host was built with (remembering them). An address typed while Orivon's servers are chosen changes nothing. */

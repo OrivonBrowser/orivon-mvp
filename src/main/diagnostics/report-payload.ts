@@ -1,7 +1,8 @@
 // The body of a bug report, built in main and never by the page: what the preview shows is this object, and
 // what is sent is the same object. Every field is cut to the length the server accepts (a report never goes
 // over a limit and is refused for it), the person's home directory is replaced by `~` everywhere, and so is a key
-// in an Ethereum server's address the person typed in Settings (secret-scrub.ts), before a field is cut.
+// in an Ethereum server's address the person typed in Settings (secret-scrub.ts), before a field is cut. The task the person includes is redacted
+// before `agentTaskText` cuts it, and again here once it is text.
 import type { CrashRecord } from './crash-records.js'
 import { redactDeep, redactHome } from './redact.js'
 import type { Diagnostics } from './diagnostics-facts.js'
@@ -61,6 +62,8 @@ export interface ReportChoices {
   readonly log: boolean
   readonly page: boolean
   readonly dump: boolean
+  /** Put the AI agent's last task in the description, marked as included by the person. Off until they tick it. */
+  readonly agentTask: boolean
 }
 
 export interface ReportSources {
@@ -78,6 +81,8 @@ export interface ReportSources {
   readonly log: readonly string[]
   /** The dump that belongs to the crash, if one does and it fits: its size, and a way to read it that is called only when the dump is to go. */
   readonly dump: { readonly bytes: number, readonly base64: () => string } | undefined
+  /** The text of the AI agent's last task (`agent-task-text.ts`), put in the report only when `choices.agentTask` is on. */
+  readonly agentTask?: string
 }
 
 export function cut (text: string, limit: number): string {
@@ -102,9 +107,13 @@ const DROP_ORDER: ReadonlyArray<(d: Diagnostics) => Diagnostics> = [
   (d) => ({ ...d, browser: { ...d.browser, extensions: [] } }),
   (d) => ({ ...d, gpu: { ...d.gpu, features: {} } }),
   (d) => ({ ...d, displays: [] }),
+  (d) => ({ ...d, webFetch: { ...d.webFetch, reads: [] } }),
   (d) => ({ ...d, loads: [] }),
   (d) => ({ ...d, integrationScores: [] }),
+  (d) => ({ ...d, models: [] }),
   (d) => ({ ...d, networks: [] }),
+  (d) => ({ ...d, publishScan: { ...d.publishScan, files: 0, bytes: 0, notScanned: {}, findings: {}, answers: {} } }),
+  (d) => ({ ...d, publishing: { ...d.publishing, withdrawals: {}, keys: {}, names: {}, lists: {}, sheet: {}, delete: {}, pinning: { ...d.publishing.pinning, releases: {}, checks: {}, setups: {} } } }),
   (d) => ({ ...d, problems: [] })
 ]
 
@@ -119,7 +128,23 @@ export function fitDiagnostics (diagnostics: Diagnostics): Diagnostics {
 }
 
 /** What a report may say of `value`: the home directory is `~`, and no noted key is left. */
-const redacted = (value: string, home: string, ignoreCase: boolean): string => scrub(redactHome(value, home, ignoreCase))
+export const redacted = (value: string, home: string, ignoreCase: boolean): string => scrub(redactHome(value, home, ignoreCase))
+
+/** The task the person chose to include, through the same redaction as every other field; null when they did not choose it or there is none. */
+export function taskBlock (sources: Pick<ReportSources, 'choices' | 'agentTask' | 'home' | 'ignoreCase'>): string | null {
+  if (!sources.choices.agentTask || sources.agentTask === undefined) return null
+  return cut(redacted(sources.agentTask, sources.home, sources.ignoreCase), LIMITS.description / 2)
+}
+
+const TASK_GAP = '\n\n'
+
+/** The person's words, then the task they included under its own marks: the words are cut before the task is. */
+function descriptionOf (sources: ReportSources): string {
+  const words = redacted(sources.choices.description.trim(), sources.home, sources.ignoreCase)
+  const block = taskBlock(sources)
+  if (block === null) return cut(words, LIMITS.description)
+  return words === '' ? block : `${cut(words, LIMITS.description - block.length - TASK_GAP.length)}${TASK_GAP}${block}`
+}
 
 function crashOf (record: CrashRecord, home: string, ignoreCase: boolean): ReportCrash {
   const text = (value: string, limit: number): string => cut(redacted(value, home, ignoreCase), limit)
@@ -150,7 +175,7 @@ export function buildPayload (sources: ReportSources): ReportPayload {
   return {
     schema: REPORT_SCHEMA,
     reportId: sources.reportId,
-    description: cut(redacted(choices.description.trim(), home, ignoreCase), LIMITS.description),
+    description: descriptionOf(sources),
     contact: cut(choices.contact.trim(), LIMITS.contact),
     version: wireVersion(sources.version),
     crash: crash ?? null,
@@ -161,9 +186,9 @@ export function buildPayload (sources: ReportSources): ReportPayload {
   }
 }
 
-/** Whether the server would take this report: every field is already cut to its limit, so only the description can be missing. */
-export function isSendable (payload: ReportPayload): boolean {
-  return payload.description.length >= 1
+/** Whether the server would take this report: every field is already cut to its limit, so only the description can be missing. With `choices`, the person's own words must be there too: a task they included is not what happened. */
+export function isSendable (payload: ReportPayload, choices?: Pick<ReportChoices, 'description'>): boolean {
+  return payload.description.length >= 1 && (choices === undefined || choices.description.trim() !== '')
 }
 
 /** The literal text of the report for the preview, with the dump shown as its size: its bytes are not text. */

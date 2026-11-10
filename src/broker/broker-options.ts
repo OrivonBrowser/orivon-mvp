@@ -2,6 +2,7 @@
 // ./broker-contracts.ts, which keeps the broker's own surface and re-exports this name.
 
 import type { CodeGrantStorage } from './grants/code-grant-storage.js'
+import type { MeterStorage } from './grants/meter-storage.js'
 import type { LedgerStorage } from './grants/ledger-storage.js'
 import type { StandardRegistryView } from './use-contracts.js'
 import type { Resolver } from './policy/connect.js'
@@ -54,6 +55,8 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly ledgerStorage?: LedgerStorage
   /** Where remembered standard-code grants survive a restart. Omitted, they live in memory only, as in a private window. */
   readonly codeGrantStorage?: CodeGrantStorage
+  /** Where each holder's use of a metered group today survives a restart. Omitted, it lives in memory only, as in a private window. */
+  readonly meterStorage?: MeterStorage
   /** The standards a page may ask for with `orivon.use`. Omitted, every code is unknown and a call is `unavailable`. */
   readonly standards?: StandardRegistryView
   readonly webContextHost?: WebContextHost

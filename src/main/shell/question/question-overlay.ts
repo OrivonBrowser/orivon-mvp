@@ -8,7 +8,7 @@ import type { OverlayDef, OverlayHandler, OverlayWindow } from '../../overlays/o
 import { createKeyQuiet } from '../../overlays/key-quiet.js'
 import { slotClosed } from '../../overlays/tab-slots.js'
 import type { ShellWindow } from '../window-registry.js'
-import { doublePressNote, liveDoublePress, onIds } from './question-rows.js'
+import { amountAllows, doublePressNote, liveDoublePress, onIds } from './question-rows.js'
 import { DOUBLE_PRESS_MS, GUARD_MS, MAX_CHOICES, MAX_INPUT, viewOf, type QuestionResult, type QuestionSpec, type QuestionView } from './question-spec.js'
 
 /** Anchored by `crossingAnchor`, so its top edge lies inside the toolbar. */
@@ -25,19 +25,23 @@ interface Held {
   readonly settle: (result: QuestionResult) => void
   /** Called each time the page reports the question drawn, which is when it is on screen: the show alone comes while the page may still be loading. */
   readonly shown: (() => void) | undefined
+  /** What the spec's link does when the person presses it. */
+  readonly linked: (() => void) | undefined
   /** The ids of the rows the person has switched on so far, when they have moved one: the panel is built afresh at every show, and a tab switch away and back must not lose them. */
   switched?: ReadonlySet<string>
   /** The id of the option the person has picked so far, for the same reason. */
   picked?: string
+  /** The number the person has typed into each row that has one, by the row's id, for the same reason. */
+  amounts?: ReadonlyMap<string, number>
 }
 
 /** Held in main by a random id: the page is told an id and never a spec it could be made to restate. */
 const held = new Map<string, Held>()
 
 /** Holds a spec until it is answered or ends; returns its id. */
-export function holdQuestion (window: ShellWindow, spec: QuestionSpec, settle: (result: QuestionResult) => void, shown?: () => void): string {
+export function holdQuestion (window: ShellWindow, spec: QuestionSpec, settle: (result: QuestionResult) => void, shown?: () => void, linked?: () => void): string {
   const id = randomBytes(12).toString('hex')
-  held.set(id, { id, window, spec, settle, shown })
+  held.set(id, { id, window, spec, settle, shown, linked })
   return id
 }
 
@@ -49,23 +53,31 @@ export function heldQuestion (id: unknown): Held | undefined {
   return typeof id === 'string' ? held.get(id) : undefined
 }
 
-interface Answer { id: string, button: number, text: string | undefined, checkbox: boolean | undefined, chosen: readonly string[] | undefined, option: string | undefined }
+interface Answer { id: string, button: number, text: string | undefined, checkbox: boolean | undefined, chosen: readonly string[] | undefined, option: string | undefined, amounts: ReadonlyMap<string, unknown> | undefined }
 
-const KEYS = new Set(['id', 'button', 'text', 'checkbox', 'chosen', 'option'])
+const KEYS = new Set(['id', 'button', 'text', 'checkbox', 'chosen', 'option', 'amounts'])
 const MAX_OPTION_ID = 120
 
-/** Only `{ id, button }` with an optional `text`, `checkbox`, `chosen` and `option`, and no other key. */
+/** The numbers a page named by row id: a plain record of at most MAX_CHOICES entries, whose values are checked against the rows' bounds where they are used. */
+function asAmounts (value: unknown): ReadonlyMap<string, unknown> | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const entries = Object.entries(value)
+  return entries.length <= MAX_CHOICES ? new Map(entries) : undefined
+}
+
+/** Only `{ id, button }` with an optional `text`, `checkbox`, `chosen`, `option` and `amounts`, and no other key. */
 function asAnswer (command: unknown): Answer | undefined {
   if (typeof command !== 'object' || command === null) return undefined
   const record = command as Record<string, unknown>
   if (Object.keys(record).some((key) => !KEYS.has(key))) return undefined
-  const { id, button, text, checkbox, chosen, option } = record
+  const { id, button, text, checkbox, chosen, option, amounts } = record
   if (typeof id !== 'string' || typeof button !== 'number' || !Number.isInteger(button)) return undefined
+  if (amounts !== undefined && asAmounts(amounts) === undefined) return undefined
   if (text !== undefined && (typeof text !== 'string' || text.length > MAX_INPUT)) return undefined
   if (checkbox !== undefined && typeof checkbox !== 'boolean') return undefined
   if (chosen !== undefined && (!Array.isArray(chosen) || chosen.length > MAX_CHOICES || !chosen.every((entry) => typeof entry === 'string'))) return undefined
   if (option !== undefined && (typeof option !== 'string' || option.length > MAX_OPTION_ID)) return undefined
-  return { id, button, text, checkbox, chosen: chosen as readonly string[] | undefined, option }
+  return { id, button, text, checkbox, chosen: chosen as readonly string[] | undefined, option, amounts: amounts === undefined ? undefined : asAmounts(amounts) }
 }
 
 /** The page's report that the question is in its document: `{ type: 'drawn', id }` and nothing else. */
@@ -73,6 +85,14 @@ function drawnId (command: unknown): string | undefined {
   if (typeof command !== 'object' || command === null) return undefined
   const record = command as Record<string, unknown>
   if (record['type'] !== 'drawn' || Object.keys(record).length !== 2) return undefined
+  return typeof record['id'] === 'string' ? record['id'] : undefined
+}
+
+/** The page's report that the link was pressed: `{ type: 'link', id }` and nothing else. */
+function linkedId (command: unknown): string | undefined {
+  if (typeof command !== 'object' || command === null) return undefined
+  const record = command as Record<string, unknown>
+  if (record['type'] !== 'link' || Object.keys(record).length !== 2) return undefined
   return typeof record['id'] === 'string' ? record['id'] : undefined
 }
 
@@ -93,6 +113,33 @@ function asPicked (command: unknown): { id: string, option: string } | undefined
   const { type, id, option } = record
   if (type !== 'picked' || Object.keys(record).length !== 3 || typeof id !== 'string') return undefined
   return typeof option === 'string' && option.length <= MAX_OPTION_ID ? { id, option } : undefined
+}
+
+/** The page's report of a number typed into a row: `{ type: 'amount', id, choice, value }` and nothing else. */
+function asAmount (command: unknown): { id: string, choice: string, value: unknown } | undefined {
+  if (typeof command !== 'object' || command === null) return undefined
+  const record = command as Record<string, unknown>
+  const { type, id, choice, value } = record
+  if (type !== 'amount' || Object.keys(record).length !== 4 || typeof id !== 'string' || typeof choice !== 'string') return undefined
+  return { id, choice, value }
+}
+
+/**
+ * The numbers of the rows that have one, as the question settles them: the answer's where it names the row, else the one reported while the
+ * question was open, else the one main offered. Undefined when the answer names a row that has none, or a value its bounds do not allow, so
+ * the press answers nothing; no row with a number gives undefined as well, and nothing is added to the result.
+ */
+function settledAmounts (spec: QuestionSpec, held: ReadonlyMap<string, number> | undefined, named: ReadonlyMap<string, unknown> | undefined): Record<string, number> | null | undefined {
+  const rows = (spec.choices ?? []).flatMap((choice) => choice.amount === undefined ? [] : [{ id: choice.id, amount: choice.amount }])
+  if (named !== undefined && [...named.keys()].some((key) => !rows.some((row) => row.id === key))) return undefined
+  if (rows.length === 0) return null
+  const settled: Record<string, number> = {}
+  for (const row of rows) {
+    const value = named?.has(row.id) === true ? named.get(row.id) : held?.get(row.id) ?? row.amount.value
+    if (!amountAllows(row.amount, value)) return undefined
+    settled[row.id] = value
+  }
+  return settled
 }
 
 interface Arrival { type: 'enter' | 'leave', id: string, button: number }
@@ -142,13 +189,13 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
         keys.reset()
         disarm()
         const view = viewOf(entry.id, entry.spec)
-        const { switched, picked } = entry
+        const { switched, picked, amounts } = entry
         const live = liveDoublePress(entry.spec, switched)
         return {
           ...view,
           doublePress: live,
           doubleNote: doublePressNote(entry.spec, live),
-          ...(switched === undefined || view.choices === undefined ? {} : { choices: view.choices.map((choice) => ({ ...choice, on: choice.fixed === true || switched.has(choice.id) })) }),
+          ...(view.choices === undefined || (switched === undefined && amounts === undefined) ? {} : { choices: view.choices.map((choice) => ({ ...choice, ...(switched === undefined ? {} : { on: choice.fixed === true || switched.has(choice.id) }), ...(choice.amount === undefined || !amounts?.has(choice.id) ? {} : { amount: { ...choice.amount, value: amounts.get(choice.id) ?? choice.amount.value } }) })) }),
           ...(picked === undefined || view.options === undefined ? {} : { options: view.options.map((option) => ({ ...option, selected: option.id === picked })) })
         }
       },
@@ -160,6 +207,14 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
             shownAt = now()
             heldQuestion(drawn)?.shown?.()
           }
+          return true
+        }
+        const linked = linkedId(command)
+        if (linked !== undefined) {
+          // Like a guarded button, the link ignores a press made before the question had been on screen for the guard, and while the keyboard is not quiet.
+          const entry = linked === shownId ? heldQuestion(linked) : undefined
+          if (entry?.spec.link === undefined || shownAt === null || now() - shownAt < GUARD_MS || keys.quietFor() < GUARD_MS) return undefined
+          entry.linked?.()
           return true
         }
         const moved = asSwitched(command)
@@ -178,6 +233,14 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
           const entry = pick.id === shownId ? heldQuestion(pick.id) : undefined
           if (entry?.spec.options?.some((option) => option.id === pick.option) !== true) return undefined
           entry.picked = pick.option
+          return true
+        }
+        const typed = asAmount(command)
+        if (typed !== undefined) {
+          const entry = typed.id === shownId ? heldQuestion(typed.id) : undefined
+          const bounds = entry?.spec.choices?.find((choice) => choice.id === typed.choice)?.amount
+          if (entry === undefined || bounds === undefined || !amountAllows(bounds, typed.value)) return undefined
+          entry.amounts = new Map([...entry.amounts ?? [], [typed.choice, typed.value]])
           return true
         }
         const arrival = asArrival(command)
@@ -218,13 +281,16 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
         if (answer.chosen !== undefined && spec.choices === undefined) return undefined
         if (answer.option !== undefined && spec.options?.some((option) => option.id === answer.option) !== true) return undefined
         const option = spec.options === undefined ? undefined : answer.option ?? entry.picked ?? spec.options.find((entry) => entry.selected === true)?.id
+        const amounts = settledAmounts(spec, entry.amounts, answer.amounts)
+        if (amounts === undefined) return undefined
         entry.settle({
           response: answer.button,
           clicked: true,
           checkboxChecked: answer.checkbox === true,
           ...(spec.input === undefined ? {} : { text: answer.text ?? spec.input.initial }),
           ...(spec.choices === undefined ? {} : { chosen: onIds(spec.choices, answer.chosen) }),
-          ...(option === undefined ? {} : { option })
+          ...(option === undefined ? {} : { option }),
+          ...(amounts === null ? {} : { amounts })
         })
         close()
         return undefined

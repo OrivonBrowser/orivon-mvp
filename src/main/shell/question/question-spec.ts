@@ -7,9 +7,9 @@ import { readIntegrationMark } from '../../../trust/integration-mark.js'
 import { readLook } from '../../../trust/provider-look.js'
 import { providerLine } from '../../../trust/provider-name.js'
 import type { RiskLevel } from '../../consent/risk-scale.js'
-import { doublePressNote, type QuestionBadge, type QuestionChoice, type QuestionOption } from './question-rows.js'
+import { amountAllows, doublePressNote, type QuestionAmount, type QuestionBadge, type QuestionChoice, type QuestionOption } from './question-rows.js'
 
-export type { QuestionBadge, QuestionChoice, QuestionOption } from './question-rows.js'
+export type { QuestionAmount, QuestionBadge, QuestionChoice, QuestionOption } from './question-rows.js'
 
 /** `consent` and `confirm` change what a page or app may do or hold; `notice` only informs; the `page-*` kinds are a page's own alert, confirm and prompt, drawn in a style a page cannot dress up as a grant. */
 export type QuestionKind = 'consent' | 'confirm' | 'notice' | 'page-alert' | 'page-confirm' | 'page-prompt'
@@ -64,6 +64,8 @@ export interface QuestionSpec {
   readonly options?: readonly QuestionOption[]
   /** A short heading over `options`. */
   readonly optionsLabel?: string
+  /** A link under the message that does something for the person without answering: its text. What it does is the asker's `onLink`; the question stays open. */
+  readonly link?: string
 }
 
 /** The same shape as Electron's `MessageBoxReturnValue`, so a call site swaps one call for the other. */
@@ -77,6 +79,8 @@ export interface QuestionResult {
   readonly chosen?: readonly string[]
   /** The id of the entry picked in `options`, when the spec has them; absent otherwise. */
   readonly option?: string
+  /** The number each row with an `amount` ended on, by the row's id, switched on or off; absent when no row has one. Main's own list: a value is in it only if the row's bounds allowed it. */
+  readonly amounts?: Readonly<Record<string, number>>
 }
 
 /** What the panel's page is told on each show; main alone decides every field. */
@@ -109,6 +113,7 @@ export interface QuestionView {
   readonly facts: readonly string[]
   readonly options: readonly QuestionOption[] | undefined
   readonly optionsLabel?: string
+  readonly link?: string
   readonly guardMs: number
 }
 
@@ -127,9 +132,11 @@ export const MAX_OPTIONS = 8
 export const MAX_INPUT = 100_000
 
 const MAX_LABEL = 60
+const MAX_LINK = 80
 const MAX_CHOICE_ID = 60
 const MAX_CHOICE_MESSAGE = 4000
 const MAX_TAG = 40
+const MAX_AMOUNT_WORDS = 40
 const MAX_FACT = 300
 const MAX_PROVIDER = 60
 const MAX_NOTE = 200
@@ -205,6 +212,12 @@ const LEVELS: readonly unknown[] = [1, 2, 3, 4]
 
 const cleanRisk = (risk: unknown): RiskLevel | undefined => typeof risk === 'string' && RISKS.includes(risk) ? risk as RiskLevel : undefined
 
+/** The amount with its words cleaned, or none when its bounds are not whole numbers with the value between them. */
+function cleanAmount (amount: QuestionAmount | undefined): QuestionAmount | undefined {
+  if (amount === undefined || !amountAllows({ min: 0, max: Number.MAX_SAFE_INTEGER }, amount.min) || !amountAllows({ min: 0, max: Number.MAX_SAFE_INTEGER }, amount.max) || amount.min > amount.max || !amountAllows(amount, amount.value)) return undefined
+  return { value: amount.value, min: amount.min, max: amount.max, before: cleanText(amount.before, MAX_AMOUNT_WORDS).trim(), after: cleanText(amount.after, MAX_AMOUNT_WORDS).trim() }
+}
+
 /** Rows with a clean, unique id and text, at most MAX_CHOICES of them. */
 function cleanChoices (choices: readonly QuestionChoice[]): readonly QuestionChoice[] {
   const seen = new Set<string>()
@@ -215,6 +228,7 @@ function cleanChoices (choices: readonly QuestionChoice[]): readonly QuestionCho
     seen.add(id)
     const risk = cleanRisk(choice.risk)
     const tag = choice.tag === undefined ? '' : cleanText(choice.tag, MAX_TAG).trim()
+    const amount = cleanAmount(choice.amount)
     kept.push({
       id,
       icon: cleanText(choice.icon, MAX_CHOICE_ID),
@@ -224,7 +238,8 @@ function cleanChoices (choices: readonly QuestionChoice[]): readonly QuestionCho
       ...(choice.on === true ? { on: true } : {}),
       ...(risk === undefined ? {} : { risk }),
       ...(tag === '' ? {} : { tag }),
-      ...(choice.fixed === true ? { fixed: true } : {})
+      ...(choice.fixed === true ? { fixed: true } : {}),
+      ...(amount === undefined ? {} : { amount })
     })
   }
   return kept
@@ -328,7 +343,8 @@ export function normaliseSpec (spec: QuestionSpec): QuestionSpec {
     ...(spec.icon !== undefined && !page && spec.icon.length <= MAX_ICON && ICON_URL.test(spec.icon) ? { icon: spec.icon } : {}),
     ...(facts.length === 0 ? {} : { facts }),
     ...(options === undefined ? {} : { options }),
-    ...(options === undefined || spec.optionsLabel === undefined ? {} : { optionsLabel: cleanText(spec.optionsLabel, MAX_LABEL) })
+    ...(options === undefined || spec.optionsLabel === undefined ? {} : { optionsLabel: cleanText(spec.optionsLabel, MAX_LABEL) }),
+    ...(spec.link === undefined || page || cleanText(spec.link, MAX_LINK).trim() === '' ? {} : { link: cleanText(spec.link, MAX_LINK).trim() })
   }
 }
 
@@ -377,6 +393,7 @@ export function viewOf (id: string, spec: QuestionSpec): QuestionView {
     facts: spec.facts ?? [],
     options: spec.options,
     ...(spec.optionsLabel === undefined ? {} : { optionsLabel: spec.optionsLabel }),
+    ...(spec.link === undefined ? {} : { link: spec.link }),
     guardMs: GUARD_MS
   }
 }

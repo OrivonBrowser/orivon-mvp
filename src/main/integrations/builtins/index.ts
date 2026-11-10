@@ -5,6 +5,7 @@ import type { StandardModule } from '../../../standards/module-format.js'
 import { networkNodeRows } from '../../network-nodes/builtins.js'
 import { sqliteLibrarySource } from '../../libraries/builtin-sqlite.js'
 import { accountSource, addressListSource, cryptoSource } from '../../wallet/builtins.js'
+import { aiAgentSource } from './ai-agent.js'
 import { catalogueSource } from './catalogue.js'
 import { dashboardSource } from './dashboard.js'
 import { extensionsSource } from './extensions.js'
@@ -52,7 +53,8 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   addressListSource,
   passwordsSource,
   paymentsSource,
-  uniswapSource
+  uniswapSource,
+  aiAgentSource
 ]
 
 /** Every row this build ships, in the order the sources are listed, each with the mark it shows (`marks.ts`). */

@@ -115,6 +115,19 @@ describe('HostLifecycle', () => {
       expect(idle).toHaveBeenCalledTimes(1)
     })
 
+    it('does not put it to sleep while the caller says something holds it, and waits ten minutes after the hold ends', () => {
+      const held = { value: true }
+      const { lifecycle, idle } = setup({ held: () => held.value })
+      lifecycle.request()
+      vi.advanceTimersByTime(3 * 60 * MIN)
+      expect(idle).not.toHaveBeenCalled()
+      held.value = false
+      vi.advanceTimersByTime(IDLE_STOP_MS - 2 * MIN)
+      expect(idle).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(3 * MIN)
+      expect(idle).toHaveBeenCalledTimes(1)
+    })
+
     it('a request restarts the ten minutes', () => {
       const { lifecycle, idle } = setup()
       lifecycle.request()

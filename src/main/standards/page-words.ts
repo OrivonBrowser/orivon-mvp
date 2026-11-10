@@ -1,0 +1,39 @@
+// What a page is told when a log query is over what the browser can answer, when a name cannot be judged, or when a lookup that follows no offchain gateway
+// meets a name one answers, in a closed set of words. The router gives every failure one wording per code so that a page never reads which provider failed
+// or why; these are the few it passes on, because a page can act on them: by asking for fewer blocks, by telling the person why a name cannot be changed
+// from here, or by looking for the name another way.
+
+import { CANNOT_JUDGE_RESOLVER, CANNOT_READ_OWNER, CANNOT_READ_RESOLVER } from '../../protocols/ens/manager-words.js'
+import { OFFCHAIN_NOT_FOLLOWED } from '../../protocols/ens/offchain-words.js'
+import { ASK_SMALLER_RANGE, LOG_RANGE_TOO_LARGE, LOG_RANGE_TOO_SLOW, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS } from '../../protocols/verifier-host/eth-rpc-params.js'
+
+/** A range of more blocks than a query may span. */
+export const LOG_RANGE_WORDS = `a log query may span at most ${MAX_LOG_BLOCKS} blocks: ${ASK_SMALLER_RANGE}`
+/** A range inside that span whose logs cannot all be checked in the time of the call. */
+export const LOG_RANGE_SLOW_WORDS = `the logs of this range cannot be checked in time: ${ASK_SMALLER_RANGE}`
+/** A range whose logs are more than one answer holds. */
+export const LOG_RANGE_LARGE_WORDS = `the logs of this range are more than one answer can hold: ${ASK_SMALLER_RANGE}`
+
+const LIMIT_WORDS: ReadonlySet<string> = new Set([LOG_RANGE_WORDS, LOG_RANGE_SLOW_WORDS, LOG_RANGE_LARGE_WORDS])
+
+/** The words a page reads for a log query the host refused for its range, or undefined for any other reason. */
+export function logRefusalWords (reason: string): string | undefined {
+  if (reason.includes(LOG_RANGE_TOO_WIDE)) return LOG_RANGE_WORDS
+  if (reason.includes(LOG_RANGE_TOO_SLOW)) return LOG_RANGE_SLOW_WORDS
+  if (reason.includes(LOG_RANGE_TOO_LARGE)) return LOG_RANGE_LARGE_WORDS
+  return undefined
+}
+
+/** The words of a `limit` a provider raised, when they are exactly one of the closed set; any other message is the router's own wording of the code. */
+export function pageLimitWords (error: unknown): string | undefined {
+  const message = typeof error === 'object' && error !== null ? (error as { message?: unknown }).message : undefined
+  return typeof message === 'string' && LIMIT_WORDS.has(message) ? message : undefined
+}
+
+const UNAVAILABLE_WORDS: ReadonlySet<string> = new Set([CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER, OFFCHAIN_NOT_FOLLOWED])
+
+/** The words of an `unavailable` a provider raised, when they are exactly one of the closed set; any other message is the router's own wording of the code. */
+export function pageUnavailableWords (error: unknown): string | undefined {
+  const message = typeof error === 'object' && error !== null ? (error as { message?: unknown }).message : undefined
+  return typeof message === 'string' && UNAVAILABLE_WORDS.has(message) ? message : undefined
+}

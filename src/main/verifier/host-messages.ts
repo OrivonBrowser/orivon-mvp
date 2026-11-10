@@ -11,39 +11,20 @@ import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { CrossCheckReport, EthRpcReply, EthTestNetwork, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { DNSLINK_VALUE_TEXT, HELIOS, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES, isBuiltinSourceName } from '../../protocols/resolution/records.js'
 import { MAX_DNSLINK_VALUES } from '../../protocols/ipfs/dnslink.js'
+import { MAX_FOLDER_ENTRIES, MAX_FOLDER_NAME } from '../../protocols/resolution/folder.js'
 import type { AnsweredBy, ContentIdentity, ContentPointer, ContentRoot, NameRecord, PointerStep, Provenance, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
 import type { DdocReport, Refusal, ServedFrom } from '../../protocols/resolution/providers.js'
 import { MAX_FAILURE_MESSAGE } from '../../protocols/local-node/protocol.js'
 import type { FromNode } from '../../protocols/local-node/protocol.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { BUILTIN_ROW_IDS, isRowId } from '../../protocols/resolution/load-order.js'
-import { DECIMAL } from './verifier-store.js'
+import { isCount, isDecimal, isReadonlyArray, isRecord, isShortString } from './host-message-guards.js'
+import { isPublished } from './publish-reply.js'
 import { isLoadProgress } from './load-steps-check.js'
-
-function isRecord (value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
-/** A count that cannot be negative or fractional; a hostile host cannot make main hold a huge or odd number. */
-function isCount (value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-}
-
-function isDecimal (value: unknown): value is string {
-  return typeof value === 'string' && DECIMAL.test(value)
-}
-
-function isReadonlyArray<T> (value: unknown, item: (v: unknown) => v is T): value is readonly T[] {
-  return Array.isArray(value) && value.every(item)
-}
 
 const RECORD_TYPE_SET: ReadonlySet<unknown> = new Set<RecordType>(RECORD_TYPES)
 const SOURCE_CHECKS: ReadonlySet<unknown> = new Set<SourceChecks>(['verified', 'ddoc', 'unchecked', 'unprotected'])
 const FAILURES: ReadonlySet<unknown> = new Set<ResolutionFailure>(['invalid-name', 'not-found', 'unsupported', 'not-synced', 'unverifiable', 'unavailable'])
-
-function isShortString (value: unknown, max: number): value is string {
-  return typeof value === 'string' && value.length > 0 && value.length <= max
-}
 
 function isRecordType (value: unknown): value is RecordType {
   return RECORD_TYPE_SET.has(value)
@@ -233,7 +214,8 @@ function isEthRpcReply (value: unknown): value is EthRpcReply {
   if (value['ok'] !== true || !isRecord(value['answeredBy'])) return false
   const by = value['answeredBy']
   if ((by['provider'] !== 'helios' && by['provider'] !== 'fixture') || typeof by['proven'] !== 'boolean' || (by['block'] !== undefined && !isCount(by['block']))) return false
-  if (by['network'] !== undefined && !ETH_TEST_NETWORKS.includes(by['network'] as never)) return false
+  if (by['network'] !== undefined && by['network'] !== 'gnosis' && !ETH_TEST_NETWORKS.includes(by['network'] as never)) return false
+  if (by['pieces'] !== undefined && !isCount(by['pieces'])) return false
   const lookup = value['offchainLookup']
   if (lookup !== undefined && (typeof lookup !== 'string' || lookup.length > MAX_REVERT_HEX || !HEX_DATA.test(lookup))) return false
   return isBoundedJson(value['result'], { nodes: 0 })
@@ -248,6 +230,18 @@ function isCodeReply (value: unknown, shaped: (reply: Record<string, unknown>) =
   if (!isRecord(value)) return false
   if (value['ok'] === false) return CODE_FAILURES.has(value['failure']) && typeof value['reason'] === 'string' && value['reason'].length <= MAX_SOURCE_MESSAGE
   return value['ok'] === true && shaped(value)
+}
+
+function isFolderEntry (value: unknown): boolean {
+  return isRecord(value) && typeof value['name'] === 'string' && value['name'].length <= MAX_FOLDER_NAME && (value['kind'] === 'file' || value['kind'] === 'folder' || value['kind'] === 'other') && isCount(value['size'])
+}
+
+function isFolder (reply: Record<string, unknown>): boolean {
+  return (reply['kind'] === 'file' || reply['kind'] === 'folder') && typeof reply['more'] === 'boolean' && Array.isArray(reply['entries']) && reply['entries'].length <= MAX_FOLDER_ENTRIES && reply['entries'].every(isFolderEntry)
+}
+
+function isImported (value: unknown): boolean {
+  return isRecord(value) && typeof value['cid'] === 'string' && CID_TEXT.test(value['cid']) && isCount(value['blocks']) && isCount(value['bytes'])
 }
 
 function isPin (value: unknown): boolean {
@@ -290,6 +284,11 @@ function isDnslinkValuesAnswer (reply: Record<string, unknown>): boolean {
 }
 
 const isFileBytes = (reply: Record<string, unknown>): boolean => reply['bytes'] instanceof Uint8Array && reply['bytes'].length <= MAX_CODE_READ_BYTES
+
+/** A file of an IPFS read: its bytes, the path they were found at and the type the source gave, which a page of the browser's own serves it with. */
+const isServedFile = (reply: Record<string, unknown>): boolean => isFileBytes(reply) &&
+  (reply['servedPath'] === undefined || (isShortString(reply['servedPath'], MAX_GATHER_PATH) && reply['servedPath'].startsWith('/'))) &&
+  (reply['contentType'] === undefined || (isShortString(reply['contentType'], MAX_CONTENT_TYPE) && /^[\x20-\x7e]+$/.test(reply['contentType'])))
 
 /** A file of the content a page's fetch named: its bytes, the content type when the source gave one a page may be told, the identity the page supplied, and the name of the row that served (for the person's Uses page, never the page's). */
 const isFetched = (reply: Record<string, unknown>): boolean => isFileBytes(reply) &&
@@ -408,12 +407,17 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'mount': return isSiteProvenance(value)
     case 'status': return isLightClientState(value)
     case 'eth-rpc': return isEthRpcReply(value)
-    case 'ipfs-get': case 'swarm-get': return isCodeReply(value, isFileBytes)
+    case 'ipfs-get': return isCodeReply(value, isServedFile)
+    case 'swarm-get': return isCodeReply(value, isFileBytes)
     case 'record-fetch': return isCodeReply(value, isFetched)
+    case 'ipfs-folder': return isCodeReply(value, isFolder)
     case 'ipfs-add': return isCodeReply(value, (reply) => typeof reply['cid'] === 'string' && CID_TEXT.test(reply['cid']))
+    case 'ipfs-import': return isCodeReply(value, (reply) => isImported(reply['imported']))
     case 'ipfs-pin': return isCodeReply(value, (reply) => isPin(reply['pin']))
+    case 'ipfs-publish': return isCodeReply(value, (reply) => isPublished(reply['published']))
     case 'ipfs-pins': return isCodeReply(value, (reply) => Array.isArray(reply['pins']) && reply['pins'].length <= MAX_PINS && reply['pins'].every(isPin))
     case 'swarm-forget': return isRecord(value) && isCount(value['removed'])
+    case 'name-forget': return isRecord(value) && isCount(value['forgotten'])
     case 'name-records': return isCodeReply(value, isNameRecordsAnswer)
     case 'name-owner': return isCodeReply(value, isNameOwnerAnswer)
     case 'dnslink-values': return isCodeReply(value, isDnslinkValuesAnswer)
@@ -433,7 +437,7 @@ export function isFromHost (message: unknown): message is FromHost {
   switch (message.type) {
     case 'listening': return typeof message['fingerprint'] === 'string'
     case 'failed': return (message['stage'] === 'start' || message['stage'] === 'listen') && typeof message['message'] === 'string'
-    case 'status': return isLightClientState(message['status'])
+    case 'status': case 'gnosis-status': return isLightClientState(message['status'])
     case 'checkpoint': return typeof message['root'] === 'string' && BLOCK_ROOT_PATTERN.test(message['root']) && typeof message['timestamp'] === 'number'
     case 'ipns-sequence': return typeof message['key'] === 'string' && isDecimal(message['sequence'])
     case 'node-wanted': return typeof message['node'] === 'string'
@@ -447,7 +451,7 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'code-cancel': return isCount(message['id'])
     case 'gather-call': return isGatherAsk(message)
     case 'gather-cancel': return isCount(message['id'])
-    case 'checkpoint-wanted': return isCount(message['id']) && ETH_TEST_NETWORKS.includes(message['network'] as EthTestNetwork)
+    case 'checkpoint-wanted': return isCount(message['id']) && (message['network'] === 'gnosis' || ETH_TEST_NETWORKS.includes(message['network'] as EthTestNetwork))
     case 'reply':
       if (typeof message['id'] !== 'number') return false
       if (message['ok'] === true) return 'value' in message
@@ -458,6 +462,9 @@ export function isFromHost (message: unknown): message is FromHost {
 }
 
 const FAILURE_STAGES: ReadonlySet<unknown> = new Set(['artifact', 'compile', 'start', 'run', 'port'])
+/** The longest function name, and the most arguments, a node may ask the chain for: the standard's own functions are shorter and take fewer. */
+const MAX_CHAIN_FUNCTION_LENGTH = 40
+const MAX_CHAIN_ARGS = 4
 
 /** Whether `message` is one the Swarm node's process may ever post. */
 export function isFromNode (message: unknown): message is FromNode {
@@ -468,6 +475,7 @@ export function isFromNode (message: unknown): message is FromNode {
     case 'ready': return Number.isInteger(message['peers']) && (message['peers'] as number) >= 0
     case 'failed': return FAILURE_STAGES.has(message['stage']) && typeof message['message'] === 'string' && message['message'].length <= MAX_FAILURE_MESSAGE
     case 'route-ask': return isCount(message['id'])
+    case 'chain-call': return isCount(message['id']) && typeof message['fn'] === 'string' && message['fn'].length <= MAX_CHAIN_FUNCTION_LENGTH && Array.isArray(message['args']) && message['args'].length <= MAX_CHAIN_ARGS
     default: return false
   }
 }

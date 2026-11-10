@@ -55,7 +55,8 @@ const MARK_OF_ROW: Readonly<Record<string, string>> = {
   'builtin:orivon-mnemonic': ORIVON,
   'builtin:saved-passwords': ORIVON,
   'builtin:passwords': ORIVON,
-  'builtin:direct-transfer': ORIVON
+  'builtin:direct-transfer': ORIVON,
+  'builtin:orivon-agent': ORIVON
 }
 
 /** The row ids this table names, so a test can tell one that no longer exists. */

@@ -5,11 +5,14 @@ import { fail } from '../../../broker/errors.js'
 import { parsePrincipal, type Principal } from '../../../broker/policy/principal.js'
 import { MAX_CODE_READ_BYTES, type CodeFailure } from '../../../protocols/verifier-host/protocol.js'
 import type { OrivonErrorCode } from '../../../contracts/index.js'
+import type { PreviewOpener } from '../../preview/preview-ports.js'
 import type { VerifierRequests } from '../../verifier/verifier-requests.js'
 import type { ProviderContext, ServedParties } from '../standard-router.js'
+import type { NoteLogRead } from './log-reads.js'
+import type { NoteNameLookup } from './name-lookups.js'
 
 /** The host requests the built-in providers make: reads of Ethereum, the records of a name, IPFS and Swarm, the content a record names, and the keeping of files. */
-export type BuiltinVerifier = Pick<VerifierRequests, 'verifierEthRpc' | 'verifierNameRecords' | 'verifierIpfsGet' | 'verifierIpfsAdd' | 'verifierIpfsPin' | 'verifierIpfsPins' | 'verifierSwarmGet' | 'verifierRecordFetch'>
+export type BuiltinVerifier = Pick<VerifierRequests, 'verifierEthRpc' | 'verifierNameRecords' | 'verifierNameForget' | 'verifierIpfsGet' | 'verifierIpfsFolder' | 'verifierIpfsAdd' | 'verifierIpfsImport' | 'verifierIpfsPin' | 'verifierIpfsPins' | 'verifierIpfsPublish' | 'verifierSwarmGet' | 'verifierRecordFetch'>
 
 /** What the modules say a read of IPFS or Swarm may return. */
 export const MAX_READ_BYTES = MAX_CODE_READ_BYTES
@@ -22,6 +25,14 @@ export interface BuiltinEnvironment {
   readonly routedApp: (origin: string) => boolean
   /** Remembers, for the person's Uses page, which source answered `caller`'s call of a group of `code`. */
   readonly noteServed?: (caller: Principal, code: string, group: string, name: string) => void
+  /** Notes how a read of logs over a range of blocks ended, for the report: a count by chain and outcome, nothing a caller asked. */
+  readonly noteLogRead?: NoteLogRead
+  /** Whether `principal` is the principal of an AI agent, as the person's registry says. A lookup it makes follows no offchain gateway; without it no caller is one. */
+  readonly isAgent?: (principal: Principal) => boolean
+  /** Notes how a lookup of a name ended, for the report: a count by ending, nothing a caller asked. */
+  readonly noteNameLookup?: NoteNameLookup
+  /** Shows a folder the caller keeps in a preview tab (`../../preview/`); without it `previewOpen` is unavailable. */
+  readonly previews?: PreviewOpener
 }
 
 /** Whom the call serves; a context the router did not hand out serves no one, and the call is `unavailable`. */
@@ -73,7 +84,10 @@ export function codeFailureCode (failure: CodeFailure): OrivonErrorCode {
   }
 }
 
-/** Throws what a failed reply of the host means to a page; the reason the host gave stays out of it. */
-export function failedWith (code: OrivonErrorCode): never {
-  throw fail(code, code === 'invalid' ? 'the request was refused' : code === 'limit' ? 'the answer is over the limit' : 'no provider can answer this call now')
+/**
+ * Throws what a failed reply of the host means to a page; the reason the host gave stays out of it. `words` is one of the closed set of
+ * `../page-words.ts`, which the router passes on for a `limit`.
+ */
+export function failedWith (code: OrivonErrorCode, words?: string): never {
+  throw fail(code, words ?? (code === 'invalid' ? 'the request was refused' : code === 'limit' ? 'the answer is over the limit' : 'no provider can answer this call now'))
 }

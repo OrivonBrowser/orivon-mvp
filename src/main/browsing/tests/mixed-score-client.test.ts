@@ -434,7 +434,7 @@ describe('one integration, mixed', () => {
     })
 
     it('gives the warnings of the first provider alone when mixing is off', async () => {
-      const files = { ...judge(FIRST.address, 'Attila', { trustlessity: { level: 3 } }), ...judge(SECOND.address, 'Kann', { trustlessity: { level: 4 }, warnings: [{ kind: 'malware' }] }) }
+      const files = { ...judge(OWN_BASE, 'Attila', { trustlessity: { level: 3 } }), ...judge(SECOND.address, 'Kann', { trustlessity: { level: 4 }, warnings: [{ kind: 'malware' }] }) }
       const { client } = slowFirst(files, { sources: [FIRST, SECOND], mix: false })
       await client.integrationFor(SWAP)
       expect(client.integrationWarnings(SWAP)).toEqual([])

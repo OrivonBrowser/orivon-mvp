@@ -396,3 +396,71 @@ describe('the question about replacing a Crypto', () => {
     expect(await runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#test-crypto`] })
   })
 })
+
+describe('the question about replacing the AI agent', () => {
+  const agent = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html', panel: 'panel.html' } as const
+  const files = { 'agent.html': '<!doctype html>', 'panel.html': '<!doctype html>' }
+
+  it('is asked once for an added AI agent, after the write, and for the installed row it adds', async () => {
+    const made = rig({ site: { integrations: [agent], files } })
+    const replaceOffer = vi.fn(async (_rows: readonly { id: string, key: string }[]) => { expect(made.integrations.entries().some((entry) => entry.id === `${ORIGIN}#helper`)).toBe(true) })
+    const runner = createInstallRunner({ ...made.deps, replaceOffer })
+    expect(await runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#helper`] })
+    expect(replaceOffer).toHaveBeenCalledOnce()
+    expect(replaceOffer.mock.calls[0]?.[0]).toEqual([{ id: `${ORIGIN}#helper`, key: 'ai-agent' }])
+  })
+
+  it('adds the first AI agent as the one in use and any other beside it idle', async () => {
+    const made = rig({ site: { integrations: [agent, { ...agent, id: 'second', name: 'Second' }], files } })
+    await made.runner.install({ hintedUrl: ORIGIN })
+    expect(made.integrations.entries().filter((entry) => entry.type === 'ai-agent').map((entry) => [entry.name, entry.state])).toEqual([['Helper', 'on'], ['Second', 'idle']])
+  })
+
+  it('refuses an AI agent whose panel is not among the files of its site', async () => {
+    const made = rig({ site: { integrations: [agent], files: { 'agent.html': '<!doctype html>' } } })
+    const result = await made.runner.install({ hintedUrl: ORIGIN })
+    expect(result.outcome).toBe('refused')
+    expect(made.integrations.entries().some((entry) => entry.type === 'ai-agent')).toBe(false)
+  })
+
+  it('turns AI agents on when one is added, and says so in the question while they are off', async () => {
+    const made = rig({ site: { integrations: [agent], files } })
+    let on = false
+    const asked: string[] = []
+    const runner = createInstallRunner({
+      ...made.deps,
+      agentSwitch: { isOn: () => on, turnOn: () => { on = true } },
+      ask: async (caller, spec, signal) => { asked.push(spec.message ?? ''); return await made.deps.ask(caller, spec, signal) }
+    })
+    expect(await runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(asked[0]).toContain('AI agents are off in your browser, and adding Helper turns them on.')
+    expect(on).toBe(true)
+  })
+
+  it('does not mention the switch when AI agents are already on, and leaves it off when the install is cancelled', async () => {
+    const made = rig({ site: { integrations: [agent], files } })
+    const asked: string[] = []
+    const withSwitch = (isOn: boolean, answer: 'add' | 'cancel') => {
+      const state = { on: isOn }
+      const runner = createInstallRunner({
+        ...made.deps,
+        agentSwitch: { isOn: () => state.on, turnOn: () => { state.on = true } },
+        ask: async (_caller, spec) => { asked.push(spec.message ?? ''); return { clicked: true, response: answer === 'add' ? 1 : 0, chosen: (spec.choices ?? []).map((choice) => choice.id), checkboxChecked: false } }
+      })
+      return { runner, state }
+    }
+    const cancelled = withSwitch(false, 'cancel')
+    expect(await cancelled.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'cancelled' })
+    expect(cancelled.state.on).toBe(false)
+    const already = withSwitch(true, 'add')
+    expect(await already.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(asked[1]).not.toContain('AI agents are off')
+  })
+
+  it('is not asked when the install is refused', async () => {
+    const none = vi.fn(async () => undefined)
+    const refused = rig({ site: { integrations: [{ ...agent, hosting: 'data' }], files } })
+    await createInstallRunner({ ...refused.deps, replaceOffer: none }).install({ hintedUrl: ORIGIN })
+    expect(none).not.toHaveBeenCalled()
+  })
+})

@@ -1,15 +1,16 @@
 // use.request / use.call / use.cancel, split out of ../ipc.ts's dispatch() switch -- see ./id.ts's header for the seam this
 // and its siblings share. The rules these three enforce are in ../README.md section Design notes.
 
-import type { CodeGrantAnswer, CodeGrantCaller, CodeGrantPlan, HeldUseAnswer, UseCall, UseCtx } from '../../use-contracts.js'
+import type { CodeGrantAnswer, CodeGrantCaller, CodeGrantPlan, HeldUseAnswer, UseAuthorization, UseCall, UseCtx } from '../../use-contracts.js'
 import { fail, isOrivonErrorLike } from '../../errors.js'
 import type { Broker } from '../../broker-contracts.js'
-import { isUseCallParams, isUseCancelParams, isUseRequestParams, answerRuleBroken } from '../use-validation.js'
+import { isUseCallParams, isUseCancelParams, isUseNextParams, isUseRequestParams, answerRuleBroken } from '../use-validation.js'
 import type { UseCallParams, UseRequestParams } from '../use-validation.js'
 import type { ControlMethod } from '../ipc-validation.js'
 import type { ControlEvent, PortTransport } from '../relay/port-transport.js'
 import { principalKind } from '../../policy/principal.js'
 import { senderCaller } from '../sender-caller.js'
+import { cancelOpenStream, nextOfStream, openStream } from './use-stream.js'
 
 /** The `use.*` slice of `ControlMethod` -- see ./app.ts's own `AppControlMethod` for why this is derived rather than retyped. */
 export type UseControlMethod = Extract<ControlMethod, `use.${string}`>
@@ -18,6 +19,7 @@ export async function dispatchUse (
   broker: Broker,
   origin: string,
   method: UseControlMethod,
+  requestId: string,
   payload: unknown,
   ctx: UseCtx | undefined,
   event: ControlEvent,
@@ -37,9 +39,18 @@ export async function dispatchUse (
       if (!isUseCallParams(payload)) throw fail('invalid', 'use.call requires { code: string, fn: string, args: unknown[] }')
       return await call(broker, origin, payload, ctx, abandoned, cancelled, caller, event.sender.id)
     }
+    case 'use.stream': {
+      if (!isUseCallParams(payload)) throw fail('invalid', 'use.stream requires { code: string, fn: string, args: unknown[] }')
+      return await openStream(broker, origin, requestId, payload, ctx, abandoned, cancelled, caller, event.senderFrame, event.sender.id)
+    }
+    case 'use.next': {
+      if (!isUseNextParams(payload)) throw fail('invalid', 'use.next requires { requestId: string }')
+      return await nextOfStream(origin, payload, event.senderFrame)
+    }
     case 'use.cancel': {
       if (!isUseCancelParams(payload)) throw fail('invalid', 'use.cancel requires { requestId: string }')
       if (event.senderFrame !== null) transport?.uses.cancel(event.senderFrame, origin, payload.requestId)
+      cancelOpenStream(origin, payload.requestId, event.senderFrame)
       return undefined
     }
     default: {
@@ -126,12 +137,33 @@ export async function askHeldAgain (broker: Broker, principal: string, origin: s
  * provides it, or the person already declined it) is `null`, the same for all three, so a repeat tells a page nothing a first answer did not.
  */
 export async function request (broker: Broker, origin: string, params: UseRequestParams, ctx: UseCtx | undefined, frame: object | null, caller: CodeGrantCaller, abandoned: AbortSignal): Promise<unknown> {
+  if (params.ask === false && !heldAsIs(broker, origin, params, ctx, caller)) return params.codes.map(() => null)
   const plan = await askForCodes(broker, origin, params, ctx, frame, caller, abandoned)
   const router = ctx?.standards?.useRouter
   return params.codes.map((code) => broker.use.handleFor(origin, code, {
     provided: router?.hasProvider(code, plan.origin) === true,
     ...(params.groups === undefined ? {} : { groups: params.groups })
   }))
+}
+
+/**
+ * Whether a request that asks nothing may be answered from the ledger: no code of it is waiting for the person's first answer, and no grant
+ * it would hand out is one the person is asked about again. Reads the ledger and never writes it, so a request that is refused here leaves the
+ * site exactly as it was and a loud request after it asks as it would have.
+ */
+function heldAsIs (broker: Broker, origin: string, params: UseRequestParams, ctx: UseCtx | undefined, caller: CodeGrantCaller): boolean {
+  const plan = broker.use.plan(origin, params.codes, params.groups)
+  if (plan.unasked && principalKind(origin) !== 'extension') return false
+  return ctx?.heldUse?.needed(origin, caller, params.codes, params.groups, []) !== true
+}
+
+/** The call a page's `use.call` or `use.stream` makes: the principal, depth and deadline are the broker's, and the page that asked goes along for the browser's own providers. */
+export function pageCall (authorization: UseAuthorization, params: UseCallParams, caller: CodeGrantCaller, sender: number | undefined): UseCall {
+  return {
+    caller: authorization.caller, depth: 1, deadlineAt: authorization.deadlineAt, code: params.code, fn: params.fn, args: [...params.args],
+    page: { contents: () => caller.contents?.(), stillOn: caller.stillOn },
+    ...(sender === undefined ? {} : { sender })
+  }
 }
 
 /**
@@ -154,11 +186,7 @@ export async function call (
   try {
     const router = ctx?.standards?.useRouter
     if (router === undefined) throw fail('unavailable', 'this browser holds no standards')
-    const routed: UseCall = {
-      caller: authorization.caller, depth: 1, deadlineAt: authorization.deadlineAt, code: params.code, fn: params.fn, args: [...params.args],
-      page: { contents: () => caller.contents?.(), stillOn: caller.stillOn },
-      ...(sender === undefined ? {} : { sender })
-    }
+    const routed = pageCall(authorization, params, caller, sender)
     let value: unknown
     try {
       value = await untilEnded(authorization.deadlineAt - Date.now(), [abandoned, cancelled, authorization.signal], async (stop) => await router.call(routed, stop))

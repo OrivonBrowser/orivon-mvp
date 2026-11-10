@@ -47,7 +47,7 @@ for the step the core opened for it and says one line through it.
     browser's own words;
   - lines are paced to 4 a second per call at the bridge (`PROGRESS_LINES_PER_SECOND` in `src/integrations/progress-line.ts`; a line
     held back is replaced by the next), and main drops past 8 a second per call
-    (`LINES_PER_SECOND` in `src/main/integration-host/channel.ts`), so a flood costs the integration its own lines and no one else
+    (`LINES_PER_SECOND` in `src/main/integration-host/channel-progress.ts`), so a flood costs the integration its own lines and no one else
     anything;
   - where several installed resolvers answer one namespace, the core writes "Asking <name>" before each ask and heads every line
     with "<name>: " (`headedBy` in `src/protocols/verifier-host/integration-resolver.ts`), so one resolver cannot word a line as

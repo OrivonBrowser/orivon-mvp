@@ -25,3 +25,14 @@ describe('the reply to a read of a domain\'s DNSLink values', () => {
     expect(isHostReplyValue('name-owner', { ok: true, values: [] })).toBe(false)
   })
 })
+
+describe('the reply to a request to forget a name', () => {
+  it('is a count of the mounts dropped, and nothing else', () => {
+    expect(isHostReplyValue('name-forget', { forgotten: 0 })).toBe(true)
+    expect(isHostReplyValue('name-forget', { forgotten: 3 })).toBe(true)
+    expect(isHostReplyValue('name-forget', { forgotten: -1 })).toBe(false)
+    expect(isHostReplyValue('name-forget', { forgotten: '3' })).toBe(false)
+    expect(isHostReplyValue('name-forget', { removed: 3 })).toBe(false)
+    expect(isHostReplyValue('name-forget', null)).toBe(false)
+  })
+})

@@ -24,8 +24,8 @@ export type SourceOf = (row: string) => GatherSourceFacts | undefined
 export interface HostAsksOptions {
   /** Reaches the running host with what main tells it unasked (the answer to a call to an Ethereum node, a change of the nodes it reads names through); says nothing when none runs. */
   readonly send?: (message: ToHost) => void
-  /** Finds a fresh checkpoint for a test network's light client that is starting; none when it may ask no server. */
-  readonly checkpoints?: { readonly fresh: (network: EthTestNetwork) => Promise<string | undefined> }
+  /** Finds a fresh checkpoint for the light client of a test network, or of Gnosis Chain, that is starting; none when it may ask no server. */
+  readonly checkpoints?: { readonly fresh: (network: EthTestNetwork | 'gnosis') => Promise<string | undefined> }
 }
 
 export interface HostAsks {

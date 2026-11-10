@@ -165,7 +165,12 @@ export function hidAccessRow (filters: ReadonlyArray<{ readonly vendorId: number
   return { risk: BROAD_RISK, words: named.length === 0 ? 'Use USB devices' : `Use USB devices that match: ${named.join(', ')}${more}` }
 }
 
-/** Provisional until the first integration of each type is installed from a real site; the account, crypto, address-list and payment rows are refined here. */
+/**
+ * Provisional until the first integration of each type is installed from a real site; the account, crypto, address-list and payment rows are refined here.
+ * The AI agent is high and not broad: its own grant is the ability to ask, and everything it does outside its storage is a call to a code, under that
+ * code's group rows at their own risk, with no network of its own. It sits above the types the browser carries out for (a payment, a resolver) because
+ * it reads what the person says and decides which calls to make, and below the types that hold keys, carry every request or decide what is signed.
+ */
 const TYPE_ROWS: Readonly<Record<IntegrationType, IntegrationGrantRow>> = {
   account: { risk: 10, words: 'Holds your keys and signs for you' },
   crypto: { risk: BROAD_RISK, words: 'Runs the rules of a coin for every site' },
@@ -182,7 +187,8 @@ const TYPE_ROWS: Readonly<Record<IntegrationType, IntegrationGrantRow>> = {
   catalogue: { risk: 2, words: 'Suggests integrations to your browser' },
   dashboard: { risk: 10, words: 'Replaces your new tab page' },
   search: { risk: 4, words: 'Receives what you type in the address bar' },
-  'link-scheme': { risk: 4, words: 'Opens the links of the schemes it lists' }
+  'link-scheme': { risk: 4, words: 'Opens the links of the schemes it lists' },
+  'ai-agent': { risk: 7, words: 'Acts for you through the standards you let it use' }
 }
 
 const LISTED_EXTENSION_ROW: IntegrationGrantRow = { risk: 5, words: 'Reads and changes the sites it lists' }

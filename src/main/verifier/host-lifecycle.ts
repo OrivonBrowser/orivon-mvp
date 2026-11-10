@@ -23,6 +23,8 @@ export interface LifecycleDeps {
   checkpointAgeSeconds: () => number | undefined
   /** Holds a start back this long (test builds only); zero otherwise. */
   startDelayMs: () => number
+  /** Whether something other than a request holds the host: while it does, the host does not sleep, and the ten minutes begin when it stops. Absent: nothing does. */
+  held?: () => boolean
   /** A private session renews no checkpoint at launch: it would reach the network for a file thrown away at its end. */
   privateSession?: boolean
   now?: () => number
@@ -81,7 +83,7 @@ export class HostLifecycle {
   }
 
   private check (): void {
-    if (this.deps.tabShowsVerifiedOrigin()) {
+    if (this.deps.tabShowsVerifiedOrigin() || this.deps.held?.() === true) {
       this.lastUse = this.now()
       return
     }

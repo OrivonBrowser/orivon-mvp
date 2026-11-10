@@ -118,6 +118,7 @@ export function createSidePanelHandler (win: OverlayWindow): OverlayHandler {
           return undefined
         }
         case 'resize': host.resize(asked.width); return undefined
+        case 'guest': host.guestAction(asked.action); return undefined
         case 'focus-page': host.focusPage(); return undefined
         case 'close': host.close(); return undefined
       }

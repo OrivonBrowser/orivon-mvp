@@ -57,6 +57,8 @@ type Running = Awaited<ReturnType<typeof launchElectron>>
  * The page of a first visit runs as an ordinary website while the question is open, with `orivon` already on it, and the answer
  * replaces it by the app's own document, so a call started before that ends with the page and no question comes for it: the
  * Node globals only the app's document has are what say it is the one.
+ * `pageValue` answers null when a page is momentarily not there or slow to answer, so the start is retried; a nonce on the
+ * page makes a retry that finds the message already posted a no-op, so the call is never made twice on one page.
  */
 async function startUse (app: Running, url: string, codes: readonly string[]): Promise<void> {
   const isApp = await waitFor(async () => {
@@ -64,7 +66,9 @@ async function startUse (app: Running, url: string, codes: readonly string[]): P
     return facts?.ran === 'ran' && facts.hasProcess && await pageValue(app, url, 'typeof window.orivon === "object"') === true
   }, 30_000)
   expect(isApp).toBe(true)
-  expect(await pageValue(app, url, `window.__use = undefined; window.postMessage({ useCodes: ${JSON.stringify(codes)} }, '*'); 1`)).toBe(1)
+  const nonce = JSON.stringify(`${String(Date.now())}-${String(Math.random())}`)
+  const post = `window.__useStarted === ${nonce} ? 1 : (window.__useStarted = ${nonce}, window.__use = undefined, window.postMessage({ useCodes: ${JSON.stringify(codes)} }, '*'), 1)`
+  expect(await waitFor(async () => await pageValue(app, url, post) === 1, 30_000)).toBe(true)
 }
 
 /** What the started call came to, or undefined while it is still waiting for the person. */

@@ -2,9 +2,10 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { DATABASE_FILE, LOCK_DIRECTORY, PIN_CAP_BYTES, STORE_CAP_BYTES, nodeArguments, prepareDataDir, routingModeOf } from '../config.js'
+import { DATABASE_FILE, KEYS_FILE, KEYS_LOCK_DIRECTORY, KEY_SECRET, LOCK_DIRECTORY, PIN_CAP_BYTES, STORE_CAP_BYTES, nodeArguments, prepareDataDir, publishRelayOf, routingModeOf } from '../config.js'
 import { IPFS_NODE } from '../kind.js'
 import { featureOptions, routingOptions } from '../protocol.js'
+import { keepAnnouncedOptions, relayOptions } from '../relay.js'
 
 let directory: string
 
@@ -57,6 +58,104 @@ describe('nodeArguments', () => {
     expect(PIN_CAP_BYTES).toBeLessThan(STORE_CAP_BYTES / 2)
   })
 
+  it('starts the node with --publish and the person\'s relay only when the build can publish and the relay is an address, and otherwise as it always started', () => {
+    const relay = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
+    const can = { ...routingOptions(true), ...featureOptions(['add', 'pin', 'car', 'publish', 'sealed-keys']) }
+    const args = nodeArguments({ apiPort: 24_242, options: { ...can, ...relayOptions(relay) } })
+    expect(args.slice(args.indexOf('--publish'), args.indexOf('--publish') + 3)).toEqual(['--publish', '--relay', relay])
+    // The relay is the node's own flag: it comes before the database and the log level, and never twice.
+    expect(args.filter((argument) => argument === '--relay')).toHaveLength(1)
+    expect(args.indexOf('--publish')).toBeLessThan(args.indexOf('--db'))
+    // No relay set: the node starts without the flag, so it has no publishing routes and a page that asks is told so.
+    expect(nodeArguments({ apiPort: 24_242, options: can })).toEqual(nodeArguments({ apiPort: 24_242, options: { ...routingOptions(true), ...featureOptions(['add', 'pin', 'car']) } }))
+    expect(nodeArguments({ apiPort: 24_242, options: can })).not.toContain('--publish')
+    // A build that cannot publish would refuse the flag and not start at all.
+    expect(nodeArguments({ apiPort: 24_242, options: { ...routingOptions(true), ...featureOptions(['add', 'pin', 'car']), ...relayOptions(relay) } })).not.toContain('--publish')
+    // A value that is no address, put into the options by hand, never reaches the node, which would refuse to start on it.
+    expect(nodeArguments({ apiPort: 24_242, options: { ...can, publishRelay: 'not an address' } })).not.toContain('--publish')
+    expect(publishRelayOf({ ...can, ...relayOptions(relay) })).toBe(relay)
+    expect(publishRelayOf(undefined)).toBeUndefined()
+  })
+
+  describe('the person\'s switch for keeping published sites announced', () => {
+    const relay = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
+    const can = { ...routingOptions(true), ...featureOptions(['add', 'pin', 'car', 'publish', 'sealed-keys']) }
+    const kept = { value: 'ab'.repeat(24), kept: true }
+
+    it('adds nothing to the options while it is on, so a node with a relay publishes as before', () => {
+      expect(keepAnnouncedOptions(true)).toEqual({})
+      const args = nodeArguments({ apiPort: 24_242, options: { ...can, ...relayOptions(relay), ...keepAnnouncedOptions(true) }, secret: kept })
+      expect(args).toContain('--publish')
+      expect(publishRelayOf({ ...can, ...relayOptions(relay), ...keepAnnouncedOptions(true) })).toBe(relay)
+    })
+
+    it('starts the node without --publish, the relay and any key argument while it is off, however the relay and the secret stand', () => {
+      expect(keepAnnouncedOptions(false)).toEqual({ keepAnnounced: '0' })
+      const options = { ...can, ...relayOptions(relay), ...keepAnnouncedOptions(false) }
+      expect(publishRelayOf(options)).toBeUndefined()
+      const args = nodeArguments({ apiPort: 24_242, options, secret: kept })
+      for (const flag of ['--publish', '--relay', '--key-secret', '--keys-in-memory']) expect(args).not.toContain(flag)
+      expect(args.join(' ')).not.toContain(kept.value)
+      expect(args).toEqual(nodeArguments({ apiPort: 24_242, options: can }))
+    })
+  })
+
+  describe('a node that publishes keeps its keys sealed', () => {
+    const relay = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
+    const options = { ...routingOptions(false), ...featureOptions(['add', 'pin', 'car', 'publish', 'sealed-keys']), ...relayOptions(relay) }
+    const kept = { value: 'ab'.repeat(24), kept: true } as const
+    const keyArgumentsOf = (args: string[]): string[] => args.slice(args.indexOf('--publish') + 3, args.indexOf('--db'))
+
+    it('seals under the secret when the secret store holds it for later starts', () => {
+      const args = nodeArguments({ apiPort: 24_242, options, secret: kept })
+      expect(keyArgumentsOf(args)).toEqual(['--key-secret', kept.value])
+      expect(args).not.toContain('--keys-in-memory')
+    })
+
+    it('keeps the keys in memory when the secret would live for this run only, because a file sealed under it could never be opened again', () => {
+      const args = nodeArguments({ apiPort: 24_242, options, secret: { value: 'cd'.repeat(24), kept: false } })
+      expect(keyArgumentsOf(args)).toEqual(['--keys-in-memory'])
+      expect(args).not.toContain('--key-secret')
+      expect(args.join(' ')).not.toContain('cd'.repeat(24))
+    })
+
+    it('keeps the keys in memory when no secret was handed over', () => {
+      expect(keyArgumentsOf(nodeArguments({ apiPort: 24_242, options }))).toEqual(['--keys-in-memory'])
+    })
+
+    it.each(['', 'ab'.repeat(15), 'ab'.repeat(65), `${'ab'.repeat(24)}a`, 'AB'.repeat(24), 'zz'.repeat(24), `${'ab'.repeat(24)} --publish`])('keeps the keys in memory for a kept secret of a shape the node would refuse: %s', (value) => {
+      expect(KEY_SECRET.test(value)).toBe(false)
+      const args = nodeArguments({ apiPort: 24_242, options, secret: { value, kept: true } })
+      expect(keyArgumentsOf(args)).toEqual(['--keys-in-memory'])
+    })
+
+    it.each(['ab'.repeat(16), 'ab'.repeat(24), 'ab'.repeat(64)])('takes the secret at the lengths the node accepts: %s', (value) => {
+      expect(KEY_SECRET.test(value)).toBe(true)
+      expect(keyArgumentsOf(nodeArguments({ apiPort: 24_242, options, secret: { value, kept: true } }))).toEqual(['--key-secret', value])
+    })
+
+    it('puts the secret in the arguments of this start and nowhere else: not in the options, and no argument when the node does not publish', () => {
+      expect(JSON.stringify(options)).not.toContain(kept.value)
+      const plain = { ...routingOptions(false), ...featureOptions(['add', 'pin', 'car', 'publish', 'sealed-keys']) }
+      const args = nodeArguments({ apiPort: 24_242, options: plain, secret: kept })
+      expect(args).not.toContain('--key-secret')
+      expect(args).not.toContain('--keys-in-memory')
+      expect(args.join(' ')).not.toContain(kept.value)
+    })
+
+    it('never publishes with a build that does not say it keeps its keys sealed, whatever the relay and the secret', () => {
+      for (const features of [['add', 'pin', 'car', 'publish'], ['add', 'pin', 'car', 'sealed-keys'], ['add', 'pin', 'car']]) {
+        const unsealed = { ...routingOptions(false), ...featureOptions(features), ...relayOptions(relay) }
+        expect(publishRelayOf(unsealed)).toBeUndefined()
+        const args = nodeArguments({ apiPort: 24_242, options: unsealed, secret: kept })
+        expect(args).not.toContain('--publish')
+        expect(args).not.toContain('--key-secret')
+        expect(args).not.toContain('--keys-in-memory')
+      }
+      expect(publishRelayOf(options)).toBe(relay)
+    })
+  })
+
   it('hands the features the manifest names on as one option, and none when it names none', () => {
     expect(featureOptions(['add', 'pin'])).toEqual({ features: 'add,pin' })
     expect(featureOptions([])).toEqual({})
@@ -83,6 +182,19 @@ describe('prepareDataDir', () => {
     await prepareDataDir(data)
     await expect(stat(join(data, LOCK_DIRECTORY))).rejects.toMatchObject({ code: 'ENOENT' })
     expect(await readFile(join(data, DATABASE_FILE), 'utf8')).toBe('blocks')
+  })
+
+  it('takes away the lock a killed node left beside its keys too, and keeps the keys and their journal', async () => {
+    const data = join(directory, 'profile', 'ipfs-node')
+    await mkdir(join(data, KEYS_LOCK_DIRECTORY), { recursive: true })
+    await mkdir(join(data, LOCK_DIRECTORY), { recursive: true })
+    await writeFile(join(data, KEYS_FILE), 'sealed')
+    await writeFile(join(data, `${KEYS_FILE}-journal`), 'journal')
+    await prepareDataDir(data)
+    await expect(stat(join(data, KEYS_LOCK_DIRECTORY))).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(stat(join(data, LOCK_DIRECTORY))).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await readFile(join(data, KEYS_FILE), 'utf8')).toBe('sealed')
+    expect(await readFile(join(data, `${KEYS_FILE}-journal`), 'utf8')).toBe('journal')
   })
 })
 

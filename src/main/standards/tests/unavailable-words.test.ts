@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest'
+import { fail } from '../../../broker/errors.js'
+import { topLevel } from '../../../standards/call-context.js'
+import type { StandardModule } from '../../../standards/module-format.js'
+import { createStandardRegistry } from '../../../standards/registry.js'
+import { moduleJson } from '../../../standards/tests/module-fixture.js'
+import { CANNOT_JUDGE_RESOLVER, CANNOT_READ_OWNER, CANNOT_READ_RESOLVER } from '../../../protocols/ens/manager-words.js'
+import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/ens/offchain-words.js'
+import { pageUnavailableWords } from '../page-words.js'
+import { createStandardRouter } from '../standard-router.js'
+import type { CodeProvider } from '../standard-router.js'
+
+const SITE = 'https://bisq.eth'
+const NET = 'BTC_NET_0_1'
+const never = new AbortController().signal
+
+const failing = (id: string, error: Error): CodeProvider => ({ id, name: id, where: 'here', codes: [NET], call: async () => { throw error } })
+
+async function told (...providers: CodeProvider[]): Promise<{ code: string, message: string }> {
+  const router = createStandardRouter({
+    registry: createStandardRegistry([moduleJson() as StandardModule]).asView(),
+    providers: { providersFor: () => providers, coreFor: () => [] },
+    now: Date.now
+  })
+  try {
+    await router.forBroker.call({ ...topLevel(SITE, Date.now(), 10_000), code: NET, fn: 'getBlockHeight', args: [] as unknown[] }, never)
+  } catch (error) {
+    const { code, message } = error as { code: string, message: string }
+    return { code, message }
+  }
+  throw new Error('the call was answered')
+}
+
+const ROUTER_WORDS = { code: 'unavailable', message: 'no provider can answer this call now' }
+
+describe('the words a page reads for a name that cannot be judged', () => {
+  it('are the four of the closed set, and nothing else', () => {
+    for (const words of [CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER, OFFCHAIN_NOT_FOLLOWED]) expect(pageUnavailableWords(fail('unavailable', words))).toBe(words)
+    expect(pageUnavailableWords(fail('unavailable', `${CANNOT_JUDGE_RESOLVER} at 0xabc`))).toBeUndefined()
+    expect(pageUnavailableWords(fail('unavailable', 'the server at https://rpc.example said no'))).toBeUndefined()
+    expect(pageUnavailableWords('not an error')).toBeUndefined()
+    expect(pageUnavailableWords(undefined)).toBeUndefined()
+  })
+})
+
+describe('what the router tells a page of an unavailable call', () => {
+  it.each([CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER, OFFCHAIN_NOT_FOLLOWED])('passes on the words %#, under the code unavailable', async (words) => {
+    expect(await told(failing('p', fail('unavailable', words)))).toEqual({ code: 'unavailable', message: words })
+  })
+
+  it('gives any other unavailable the one wording every unavailable has, and never lets a provider\'s own words through', async () => {
+    expect(await told(failing('p', fail('unavailable', 'https://rpc.example/key-1234 refused')))).toEqual(ROUTER_WORDS)
+    expect(await told(failing('p', fail('unavailable', `${CANNOT_JUDGE_RESOLVER} (0xabc)`)))).toEqual(ROUTER_WORDS)
+  })
+
+  it('does not pass the words on under another code', async () => {
+    expect(await told(failing('p', fail('invalid', CANNOT_JUDGE_RESOLVER)))).toEqual({ code: 'invalid', message: 'the answer does not have the declared shape' })
+    expect(await told(failing('p', fail('limit', CANNOT_JUDGE_RESOLVER)))).toEqual({ code: 'limit', message: 'too many calls' })
+  })
+
+  it('says the words of the last provider asked: they are not kept from one that answered before it', async () => {
+    const words = failing('words', fail('unavailable', CANNOT_READ_OWNER))
+    const plain = failing('plain', fail('unavailable', 'x'))
+    expect(await told(words, plain)).toEqual(ROUTER_WORDS)
+    expect(await told(plain, words)).toEqual({ code: 'unavailable', message: CANNOT_READ_OWNER })
+  })
+})

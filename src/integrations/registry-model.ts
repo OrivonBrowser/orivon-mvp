@@ -27,7 +27,8 @@ export const GROUP_BY_TYPE: Readonly<Record<IntegrationType, GroupKind>> = {
   catalogue: 'additive',
   dashboard: 'exclusive',
   search: 'additive',
-  'link-scheme': 'exclusive'
+  'link-scheme': 'exclusive',
+  'ai-agent': 'exclusive'
 }
 
 /** The key of a `dashboard` row that is a widget a site offers, not a dashboard: `widget:<id>`. Its group is additive, so adding one never changes which dashboard a new tab opens. */
@@ -68,7 +69,8 @@ export const KEY_KIND_BY_TYPE: Readonly<Record<IntegrationType, EntryKeyKind>> =
   catalogue: 'type',
   dashboard: 'type',
   search: 'type',
-  'link-scheme': 'scheme'
+  'link-scheme': 'scheme',
+  'ai-agent': 'type'
 }
 
 /**
@@ -101,7 +103,7 @@ export interface EntryUse {
 export interface IntegrationEntry {
   /** `builtin:<name>`, `<origin>#<declarationId>`, or `chrome-extension://<id>` for an installed extension. */
   readonly id: string
-  /** `integration:<origin>#<declarationId>`, or `chrome-extension://<id>` for an extension; an installed row only. A built-in is called by the browser's own principals. */
+  /** `integration:<origin>#<declarationId>`, or `chrome-extension://<id>` for an extension; an installed row, or a built-in that runs a bundle the browser ships. Any other built-in is called by the browser's own principals. */
   readonly principal?: Principal
   readonly type: IntegrationType
   /** The code, namespace, record type, scheme or tunnel scope the row answers, or the type's own name (`KEY_KIND_BY_TYPE`). */
@@ -207,7 +209,22 @@ export function defaultFor (entries: readonly IntegrationEntry[], type: Integrat
 /** Whether a private window runs the row: the person's answer, else the default (a built-in does, apart from an Account, and an installed row does not; a payment never does). */
 export function allowedInPrivateWindows (entry: IntegrationEntry): boolean {
   if (entry.type === 'payment') return false
-  return entry.privateWindows ?? (entry.builtIn && entry.type !== 'account')
+  return entry.privateWindows ?? (entry.builtIn && entry.type !== 'account' && entry.type !== 'ai-agent')
+}
+
+/**
+ * Whether a row lets its integration's host run: any row that is not off does, except that an AI agent runs only while it is the
+ * one in use and the person has AI agents switched on (Settings), since only the chosen agent is ever asked for anything and an idle
+ * one would hold the person's data for nothing. The one rule every place that starts, keeps or answers for a host asks.
+ */
+export function runsHost (row: Pick<IntegrationEntry, 'type' | 'state'>, agentsOn: boolean): boolean {
+  if (row.state === 'off') return false
+  return row.type !== 'ai-agent' || (row.state === 'on' && agentsOn)
+}
+
+/** The AI agent in use: the one whose row is on and runs a host (an installed agent, or the built-in one), while AI agents are switched on. A row is never the agent in use merely because it exists. */
+export function agentInUse<T extends Pick<IntegrationEntry, 'type' | 'state' | 'principal'>> (rows: readonly T[], agentsOn: boolean): T | undefined {
+  return rows.find((row) => row.type === 'ai-agent' && row.principal !== undefined && runsHost(row, agentsOn))
 }
 
 /** The keys a declaration is installed under: one row for each code, namespace, record type or scheme it lists. */

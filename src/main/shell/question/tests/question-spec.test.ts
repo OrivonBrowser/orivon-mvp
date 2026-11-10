@@ -384,6 +384,16 @@ describe('the rows a question may carry', () => {
     expect(normaliseSpec(spec({ doublePress: [0], doublePressNote: 'Press Allow twice' })).doublePressNote).toBe('Press Allow twice')
   })
 
+  it('keeps a link cleaned and cut to its length, and drops one that is empty or on a page question', () => {
+    expect(normaliseSpec(spec({ link: '  Open a preview‮  ' })).link).toBe('Open a preview\\u{202e}')
+    expect(normaliseSpec(spec({ link: 'x'.repeat(200) })).link).toHaveLength(80)
+    expect(normaliseSpec(spec({ link: '   ' })).link).toBeUndefined()
+    expect(normaliseSpec(spec()).link).toBeUndefined()
+    expect(normaliseSpec(spec({ kind: 'page-prompt', link: 'Open it' })).link).toBeUndefined()
+    expect(viewOf('q', normaliseSpec(spec({ link: 'Open a preview' })))).toMatchObject({ link: 'Open a preview' })
+    expect(viewOf('q', normaliseSpec(spec()))).not.toHaveProperty('link')
+  })
+
   it('hands the view every row field, with nothing for a question that has none', () => {
     const plain = viewOf('q', normaliseSpec(spec()))
     expect(plain).toMatchObject({ risk: undefined, badge: undefined, facts: [], options: undefined, doublePressWhenRisky: [], doubleNote: '' })

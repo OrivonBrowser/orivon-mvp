@@ -8,6 +8,8 @@ import type { OrivonInternal } from '../shared/bridge.js'
 import type { SummaryRow } from '../shared/load-order-view.js'
 import type { Row } from '../settings/model.js'
 
+const LINKABLE = 'Every site published from this browser is announced under one node identity, so they can be linked to each other.'
+const RELAY_SEES = "The relay sees every visitor's traffic and which peers reach this computer."
 const SUMMARY = 'Switched off. No .eth name can be verified, so none loads.'
 
 function stateWith (status: { forcedOff: boolean } | null, chosen = true): SettingsState {
@@ -203,6 +205,58 @@ describe('the IPFS rows', () => {
     expect(candidate.visible?.(state)).toBe(true)
     expect(candidate.control.type === 'info' && candidate.control.text(state)).toBe('Not in use: a proxy is configured.')
   })
+
+  it('is a text box for the relay setting, shown while the node is in use and hidden otherwise', () => {
+    const candidate = row('web3-ipfs-relay')
+    expect(candidate.control.type === 'text' && candidate.control.key).toBe('web3.ipfsPublishRelay')
+    expect(candidate.visible?.(withSource('node'))).toBe(true)
+    expect(candidate.visible?.(withSource('gateways'))).toBe(false)
+  })
+
+  it('says that nothing is announced without one, and what a relay can see', () => {
+    const help = row('web3-ipfs-relay').help ?? ''
+    expect(help).toMatch(/With none set, nothing is announced/)
+    expect(help).toMatch(/A relay can see that this computer publishes/)
+  })
+
+  it('says what publishing reveals in the same two sentences as the switch for keeping sites announced', () => {
+    for (const id of ['web3-ipfs-relay', 'web3-ipfs-keep-announced']) {
+      const help = row(id).help ?? ''
+      expect(help).toContain(LINKABLE)
+      expect(help).toContain(RELAY_SEES)
+    }
+  })
+
+  it('is a switch for keeping published sites announced, right after the relay and shown as it is', () => {
+    const candidate = row('web3-ipfs-keep-announced')
+    expect(candidate.label).toBe('Keep published sites announced')
+    expect(candidate.control.type === 'toggle' && candidate.control.key).toBe('web3.ipfsKeepAnnounced')
+    expect(candidate.visible?.(withSource('node'))).toBe(true)
+    expect(candidate.visible?.(withSource('gateways'))).toBe(false)
+    const ids = web3.rows.map((each) => each.id)
+    expect(ids.indexOf('web3-ipfs-keep-announced')).toBe(ids.indexOf('web3-ipfs-relay') + 1)
+  })
+
+  it('says what keeping sites announced does, what it costs, what turning it off does and when a site is reachable', () => {
+    const help = row('web3-ipfs-keep-announced').help ?? ''
+    expect(help).toMatch(/keeps its IPFS node running while Orivon runs/)
+    expect(help).toMatch(/announces and renews/)
+    expect(help).toMatch(/about 180 MiB received a day for one published site/)
+    expect(help).toMatch(/hourly refresh of the node's list of peers/)
+    expect(help).toMatch(/a few MiB/)
+    expect(help).toMatch(/Off, nothing is announced or renewed/)
+    expect(help).toMatch(/unreachable and their names lapse within about two days/)
+    expect(help).toMatch(/Nothing is deleted, and turning it on again resumes/)
+    expect(help).toMatch(/reachable only while Orivon is running/)
+    expect(help).toMatch(/no secret store on this computer, a name lasts only until Orivon quits/)
+    expect(help).toMatch(/A change applies at once/)
+  })
+
+  it('comes after the node\'s state and before the Swarm rows', () => {
+    const ids = web3.rows.map((each) => each.id)
+    expect(ids.indexOf('web3-ipfs-relay')).toBe(ids.indexOf('web3-ipfs-node') + 1)
+    expect(ids.indexOf('web3-ipfs-relay')).toBeLessThan(ids.indexOf('web3-swarm-enabled'))
+  })
 })
 
 describe('the Ethereum server rows', () => {
@@ -255,5 +309,62 @@ describe('the Ethereum server rows', () => {
     const ids = web3.rows.map((candidate) => candidate.id)
     expect(ids.indexOf('web3-eth-servers')).toBe(ids.indexOf('web3-eth-gateway') + 1)
     expect(ids.indexOf('web3-eth-beacon')).toBeLessThan(ids.indexOf('web3-state'))
+  })
+})
+
+describe('the Gnosis Chain server rows', () => {
+  function chosen (choice: string, held = false): SettingsState {
+    const state = stateWith({ forcedOff: false })
+    vi.spyOn(state, 'value').mockImplementation((key: string) => (key === 'web3.gnosisServers' ? choice : key === 'web3.ethServers' ? 'orivon' : undefined))
+    vi.spyOn(state, 'isHeld').mockImplementation((key: string) => held && key === 'web3.gnosisServers')
+    return state
+  }
+
+  it('offers the choice on its own setting, always shown, and not on the Ethereum one', () => {
+    const candidate = row('web3-gnosis-servers')
+    expect(candidate.label).toBe('Gnosis Chain servers')
+    expect(candidate.control.type === 'choice' && candidate.control.key).toBe('web3.gnosisServers')
+    expect(candidate.visible?.(chosen('orivon')) ?? true).toBe(true)
+  })
+
+  it('shows the address lists only once the person\'s own servers are chosen for Gnosis Chain, whatever Ethereum\'s choice is', () => {
+    for (const id of ['web3-gnosis-rpcs', 'web3-gnosis-beacon']) {
+      expect(row(id).visible?.(chosen('orivon')), id).toBe(false)
+      expect(row(id).visible?.(chosen('custom')), id).toBe(true)
+    }
+    for (const id of ['web3-eth-rpcs', 'web3-eth-beacon']) expect(row(id).visible?.(chosen('custom')), id).toBe(false)
+  })
+
+  it('draws each list with the full-width control of a list, the first for up to four addresses', () => {
+    for (const id of ['web3-gnosis-rpcs', 'web3-gnosis-beacon']) {
+      const { control } = row(id)
+      expect(control.type, id).toBe('custom')
+      expect(control.type === 'custom' && control.wide, id).toBe(true)
+    }
+    expect(row('web3-gnosis-rpcs').help).toMatch(/Up to four addresses/)
+  })
+
+  it('locks the choice in a private window held to Nym, which uses Orivon\'s servers', () => {
+    const control = row('web3-gnosis-servers').control
+    expect(control.type === 'choice' && control.locked?.(chosen('orivon', true))).toBe(true)
+    expect(control.type === 'choice' && control.locked?.(chosen('orivon', false))).toBe(false)
+  })
+
+  it('says in plain words what a server learns, that every answer is checked, that a local server is reached directly, and that a change applies at once', () => {
+    const help = row('web3-gnosis-servers').help ?? ''
+    expect(help).toMatch(/still checked on this computer/)
+    expect(help).toMatch(/which accounts and contracts a page reads on Gnosis Chain/)
+    expect(help).toMatch(/Swarm node makes/)
+    expect(help).toMatch(/reached directly, never through a tunnel/)
+    expect(help).toMatch(/Nym, Orivon's servers are always used/)
+    expect(help).toMatch(/A change applies at once\.$/)
+    expect(help).toMatch(/not tried when yours fail/)
+  })
+
+  it('sits under the Gnosis Chain light client\'s state, before the checkpoint', () => {
+    const ids = web3.rows.map((candidate) => candidate.id)
+    expect(ids.indexOf('web3-gnosis-servers')).toBe(ids.indexOf('web3-gnosis-state') + 1)
+    expect(ids.indexOf('web3-gnosis-beacon')).toBe(ids.indexOf('web3-gnosis-servers') + 2)
+    expect(ids.indexOf('web3-gnosis-beacon')).toBeLessThan(ids.indexOf('web3-checkpoint'))
   })
 })

@@ -23,6 +23,7 @@ import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
 import { createWalletProviders } from '../code-providers.js'
 import { createMnemonicAccount } from '../mnemonic-account.js'
 import { createNeedsSetupNotice } from '../needs-setup-notice.js'
+import type { NameChangeBook } from '../name-change-book.js'
 import { createNetReads } from '../net-reads.js'
 import type { SiteNonces } from '../site-nonces.js'
 import type { SignFlowDeps } from '../sign-flow.js'
@@ -77,6 +78,8 @@ export interface CallOptions {
 export interface FixtureOptions {
   /** The door a site's transaction takes its nonce through; the build's own when left out. */
   readonly nonces?: SiteNonces
+  /** The name changes the browser is making, for the names caller's one transaction each; left out, the names caller signs nothing. */
+  readonly nameChanges?: NameChangeBook
 }
 
 export async function walletFixture (options: FixtureOptions = {}) {
@@ -181,7 +184,8 @@ export async function walletFixture (options: FixtureOptions = {}) {
     reads: createNetReads({ callInternal: (...call) => router.callInternal(...call), now: Date.now, routedApp: () => false }),
     flow,
     log: (message) => { logs.push(message) },
-    ...(options.nonces === undefined ? {} : { nonces: options.nonces })
+    ...(options.nonces === undefined ? {} : { nonces: options.nonces }),
+    ...(options.nameChanges === undefined ? {} : { nameChanges: options.nameChanges })
   })
   const byCode = (code: string): CodeProvider[] => [...wallet, ethNet, btcNet].filter((provider) => provider.codes.includes(code))
   holder.table = { providersFor: byCode, coreFor: () => [] }

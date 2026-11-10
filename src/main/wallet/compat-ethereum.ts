@@ -8,6 +8,7 @@ import {
   ProviderRpcError, errorOfOrivon, hexOfBytes, internalError, isAddress, permissionsOf, planRequest, readResult, sameAddress, unauthorized, userRejected
 } from '../../wallet/compat/eip1193.js'
 import type { EthereumPlan } from '../../wallet/compat/eip1193.js'
+import { pageLimitWords } from '../standards/page-words.js'
 import type { CompatEvents } from './compat-events.js'
 import { sendOutcomeOf, siteNonces } from './site-nonces.js'
 import type { SiteNonces } from './site-nonces.js'
@@ -94,11 +95,15 @@ function spansTooMany (args: readonly unknown[]): boolean {
   return from !== undefined && to !== undefined && to - from + 1 > MAX_LOG_SPAN
 }
 
-/** A refusal of a read: the connection was taken back under it (4100), or the log range is over the module's limit. */
+/** A refusal of a read: the connection was taken back under it (4100), or a log query is over what can be answered, which the page narrows (-32005, with the words that say so). */
 function readFailure (error: unknown, plan: Extract<EthereumPlan, { kind: 'read' }>): unknown {
   if (!isOrivonErrorLike(error)) return error
   if (error.code === 'denied' || error.code === 'revoked') return unauthorized()
-  if (error.code === 'limit' && plan.fn === 'getLogs' && spansTooMany(plan.args)) return new ProviderRpcError(-32005, 'Limit exceeded: a log query may span at most 1024 blocks.')
+  if (error.code === 'limit' && plan.fn === 'getLogs') {
+    const words = pageLimitWords(error)
+    if (words !== undefined) return new ProviderRpcError(-32005, `Limit exceeded: ${words}`)
+    if (spansTooMany(plan.args)) return new ProviderRpcError(-32005, 'Limit exceeded: a log query may span at most 1024 blocks.')
+  }
   if (error.code === 'limit') return errorOfOrivon('limit')
   return error
 }

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import shippedCheckpoint from '../mainnet-checkpoint.json'
 import { MAINNET_GENESIS_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
+import { loadSubsystemGraphOnce } from './subsystem-graph.test-helpers.js'
 
 const SHIPPED_AT_MS = (MAINNET_GENESIS_SECONDS + shippedCheckpoint.slot * SECONDS_PER_SLOT) * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -21,6 +22,9 @@ class FakeProcess extends EventEmitter {
 const electron = vi.hoisted(() => ({ forks: [] as unknown[], userData: '' }))
 const remove = vi.hoisted(() => vi.fn())
 const registered = vi.hoisted(() => ({ beforeRequest: [] as Array<(details: unknown, current: unknown) => Promise<unknown>> }))
+
+/** The files of Gnosis Chain's light client are read from the disk, which a test on fake time cannot wait for. */
+vi.mock('../gnosis-client.js', () => ({ gnosisClientFiles: [], locateGnosisClient: async () => ({ ok: false, reason: 'the files are not in a test' }) }))
 
 vi.mock('electron', () => ({
   app: {
@@ -64,6 +68,8 @@ vi.mock('../../dev/eth-resolver.js', () => ({
   devEthNames: () => ({ names: [], rules: '', secureOrigins: '' }),
   isDevEthName: () => false
 }))
+
+await loadSubsystemGraphOnce()
 
 const forks = (): FakeProcess[] => electron.forks as FakeProcess[]
 

@@ -1,77 +1,12 @@
-import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FromNode, LocalNodeConfig, RouteEndpoint } from '../../../protocols/local-node/protocol.js'
 import { SWARM_NODE_IDENTITY } from '../../../protocols/swarm-node/protocol.js'
-import type { HostProcess } from '../process-supervisor.js'
-import type { ArtifactStatus } from '../local-node-artifact.js'
-import { READY_WAIT_MS, REFUSAL_MEMORY_MS, LocalNodeController, proxyReason } from '../local-node-controller.js'
+import { READY_WAIT_MS, REFUSAL_MEMORY_MS, proxyReason } from '../local-node-controller.js'
 import type { ControllerDeps, NodeRoute } from '../local-node-controller.js'
+import { harness, settle, tick } from './local-node-controller.test-helpers.js'
+import type { Harness } from './local-node-controller.test-helpers.js'
 
 const PROXY_REASON = proxyReason(SWARM_NODE_IDENTITY)
-
-class FakeNode extends EventEmitter implements HostProcess {
-  readonly sent: unknown[] = []
-  killed = false
-  postMessage (message: unknown): void { this.sent.push(message) }
-  kill (): boolean { this.killed = true; return true }
-  say (message: unknown): void { this.emit('message', message) }
-  exit (code = 0): void { this.emit('exit', code) }
-}
-
-interface Harness {
-  readonly controller: LocalNodeController
-  readonly nodes: FakeNode[]
-  readonly sleeps: Array<{ ms: number, wake: () => void }>
-  readonly timers: Array<{ ms: number, run: () => void }>
-  artifact: ArtifactStatus
-  proxy: boolean | 'throws'
-  disabled: string | undefined
-  readonly calls: { artifact: number, proxy: number }
-  readonly portsTaken: number[]
-  readonly clock: { now: number }
-}
-
-function harness (options?: () => Readonly<Record<string, string>>, removed?: string[], extra: Partial<ControllerDeps> = {}): Harness {
-  const nodes: FakeNode[] = []
-  const sleeps: Harness['sleeps'] = []
-  const timers: Harness['timers'] = []
-  const state = { artifact: { ok: true, directory: '/artifact' } as ArtifactStatus, proxy: false as boolean | 'throws', disabled: undefined as string | undefined }
-  const calls = { artifact: 0, proxy: 0 }
-  const portsTaken: number[] = []
-  const clock = { now: 1_000_000 }
-  const deps: ControllerDeps = {
-    kind: SWARM_NODE_IDENTITY,
-    fork: () => { const node = new FakeNode(); nodes.push(node); return node },
-    artifact: async () => { calls.artifact += 1; return state.artifact },
-    files: [],
-    apiPortTaken: () => { portsTaken.push(24_242) },
-    now: () => clock.now,
-    proxyConfigured: async () => { calls.proxy += 1; if (state.proxy === 'throws') throw new Error('no answer'); return state.proxy },
-    disabled: () => state.disabled,
-    apiPort: () => 24_242,
-    dataDir: () => '/profile/swarm-node',
-    componentName: 'swarm-node',
-    sleep: async (ms) => await new Promise<void>((wake) => { sleeps.push({ ms, wake }) }),
-    setTimer: (run, ms) => { timers.push({ ms, run }) },
-    ...(options === undefined ? {} : { options }),
-    ...(removed === undefined ? {} : { remove: async (path: string) => { removed.push(path) } }),
-    ...extra
-  }
-  const controller = new LocalNodeController(deps)
-  return Object.defineProperties({ controller, nodes, sleeps, timers, calls, portsTaken, clock } as unknown as Harness, {
-    artifact: { get: () => state.artifact, set: (value: ArtifactStatus) => { state.artifact = value } },
-    proxy: { get: () => state.proxy, set: (value: boolean | 'throws') => { state.proxy = value } },
-    disabled: { get: () => state.disabled, set: (value: string | undefined) => { state.disabled = value } }
-  })
-}
-
-const settle = async (): Promise<void> => { await new Promise((resolve) => setImmediate(resolve)) }
-
-/** Time passes for the fake timers and for the clock the controller reads. */
-async function tick (h: Harness, ms: number): Promise<void> {
-  h.clock.now += ms
-  await vi.advanceTimersByTimeAsync(ms)
-}
 
 afterEach(() => { vi.useRealTimers() })
 
@@ -156,6 +91,36 @@ describe('what the person chose', () => {
     void h.controller.ensure()
     await settle()
     expect(h.nodes[1]?.sent).toEqual([expect.objectContaining({ config: expect.objectContaining({ options: { routingMode: 'light-dht' } }) as unknown })])
+  })
+})
+
+describe('the secret a kind needs', () => {
+  it('reaches the node in the start message, asked again at each start, and is in no other message', async () => {
+    let value = 'a'.repeat(48)
+    const h = harness(undefined, undefined, { secret: async () => ({ value, kept: true }) })
+    void h.controller.ensure()
+    await settle()
+    expect(h.nodes[0]?.sent).toEqual([expect.objectContaining({ type: 'start', config: expect.objectContaining({ secret: { value: 'a'.repeat(48), kept: true } }) as unknown })])
+    h.controller.verifierIdle()
+    h.nodes[0]?.exit(0)
+    value = 'b'.repeat(48)
+    void h.controller.ensure()
+    await settle()
+    expect(h.nodes[1]?.sent).toEqual([expect.objectContaining({ config: expect.objectContaining({ secret: { value: 'b'.repeat(48), kept: true } }) as unknown })])
+  })
+
+  it('is left out of the start message when the kind has none', async () => {
+    const h = harness(undefined, undefined, { secret: async () => undefined })
+    void h.controller.ensure()
+    await settle()
+    expect(h.nodes[0]?.sent).toEqual([expect.objectContaining({ type: 'start', config: expect.not.objectContaining({ secret: expect.anything() as unknown }) as unknown })])
+  })
+
+  it('is not part of the state the node card shows', async () => {
+    const h = harness(undefined, undefined, { secret: async () => ({ value: 'a'.repeat(48), kept: true }) })
+    void h.controller.ensure()
+    await settle()
+    expect(JSON.stringify(h.controller.state())).not.toContain('a'.repeat(48))
   })
 })
 

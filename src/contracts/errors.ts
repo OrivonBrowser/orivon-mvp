@@ -32,7 +32,11 @@ export type OrivonErrorCode =
   | 'reset'
   /** Operation attempted on a handle that is already closed. */
   | 'closed'
-  /** A resource limit was hit: quota, socket count, in-flight cap. See ./limits.js. */
+  /**
+   * A resource limit was hit: quota, socket count, in-flight cap. See ./limits.js.
+   * A call of a metered group (./standards.js) whose daily budget is spent also
+   * rejects `'limit'`, with `platformCode` `BUDGET_REASON`.
+   */
   | 'limit'
   /** Malformed argument: bad path, bad address, bad option. */
   | 'invalid'
@@ -70,6 +74,8 @@ export interface OrivonError extends Error {
    * reason for a failure, because withholding it breaks the large body of
    * existing Node code that branches on specific errnos to drive retry and
    * fallback logic.
+   *
+   * The one value a page may rely on is `BUDGET_REASON` on `'limit'` (./standards.js).
    *
    * NEVER present when `code` is 'denied'. If denials varied by reason, an app
    * could iterate through them and map exactly which pattern, port or address

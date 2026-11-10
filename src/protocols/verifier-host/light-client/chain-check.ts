@@ -1,7 +1,9 @@
-// Which of the execution servers the person named are Ethereum mainnet. A server on another chain (a testnet's address pasted
-// by mistake) would answer every proof request with a block the light client refuses, which reads as a server that lies;
-// asking its chain id first turns that into a plain sentence. Pure apart from the fetch it is given.
+// Which of the execution servers the person named are the chain the light client follows (Ethereum mainnet, or Gnosis Chain). A server on
+// another chain (a testnet's address pasted by mistake) would answer every proof request with a block the light client refuses, which reads
+// as a server that lies; asking its chain id first turns that into a plain sentence. Pure apart from the fetch it is given.
 
+import { CHAIN_PARAMS } from '../chain-params.js'
+import type { ChainParams } from '../chain-params.js'
 import type { WebFetch } from '../egress.js'
 import { withTimeout } from '../../resolution/timing.js'
 import { maskEndpoint } from './endpoint-mask.js'
@@ -11,7 +13,7 @@ const DEFAULT_TIMEOUT_MS = 10_000
 const HEX = /^0x[0-9a-f]+$/i
 
 export interface ChainCheck {
-  /** The servers that said mainnet, or that could not be asked or gave no chain: their own trouble shows when they are used. In the order given. */
+  /** The servers that said the chain, or that could not be asked or gave no chain: their own trouble shows when they are used. In the order given. */
   readonly usable: readonly string[]
   readonly wrong: ReadonlyArray<{ readonly endpoint: string, readonly chainId: bigint }>
 }
@@ -31,19 +33,24 @@ async function chainOf (endpoint: string, fetch: WebFetch, timeoutMs: number): P
   }
 }
 
-export async function checkMainnet (endpoints: readonly string[], fetch: WebFetch, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<ChainCheck> {
+export async function checkChain (endpoints: readonly string[], fetch: WebFetch, chain: ChainParams, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<ChainCheck> {
+  const expected = BigInt(chain.chainId)
   const chains = await Promise.all(endpoints.map(async (endpoint) => await chainOf(endpoint, fetch, timeoutMs)))
   const usable: string[] = []
   const wrong: Array<{ endpoint: string, chainId: bigint }> = []
   endpoints.forEach((endpoint, at) => {
     const chainId = chains[at]
-    if (chainId === undefined || chainId === 1n) usable.push(endpoint)
+    if (chainId === undefined || chainId === expected) usable.push(endpoint)
     else wrong.push({ endpoint, chainId })
   })
   return { usable, wrong }
 }
 
-/** What the person is told of a server on another chain: masked, so the key in its address stays out of sight. */
-export function wrongChainText (endpoint: string, chainId: bigint): string {
-  return `${maskEndpoint(endpoint)} is not Ethereum mainnet (chain ${chainId.toString()})`
+export async function checkMainnet (endpoints: readonly string[], fetch: WebFetch, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<ChainCheck> {
+  return await checkChain(endpoints, fetch, CHAIN_PARAMS.mainnet, timeoutMs)
+}
+
+/** What the person is told of a server on another chain: masked, so the key in its address stays out of sight. `chain` is the one the server should be of. */
+export function wrongChainText (endpoint: string, chainId: bigint, chain: ChainParams = CHAIN_PARAMS.mainnet): string {
+  return `${maskEndpoint(endpoint)} is not ${chain.name} (chain ${chainId.toString()})`
 }

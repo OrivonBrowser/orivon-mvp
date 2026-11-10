@@ -104,6 +104,8 @@ on `use.cancel`, when the outer bound passes, and when the call's group stops be
 `closed` or `denied` then even if the router ignores
 its signal, so an in-flight slot (16 per code) is never held by a router that never answers.
 
+**`ask: false` answers from what the site holds.** A `use.request` that carries `ask: false` (the only value the validator takes) opens no question and records nothing: it is answered with the handles of the codes when the site already holds the groups it names and no held-again question is due, and with `null` for every code otherwise, whether the code was never asked, was declined or has no provider. `LanguageModel.availability()` uses it to learn whether the grant is held without ever asking.
+
 **No provider is consulted before the person answers.** `use.request` plans without a provider, asks once for every code
 that needs it (one `askCodeGrant` call for the whole request), records the answer, and only then asks the router whether a
 code has a provider. A code with no handle for any reason (nobody defines it, nobody provides it, or it was declined earlier
@@ -138,6 +140,39 @@ exactly one of `data`, `revert` and `offchainLookup`, and none or two is `invali
 **`use.cancel` rides the handle budget, like `net.cancel`**, so a page whose control bucket is spent can still free its
 in-flight calls. [`pending-uses.ts`](pending-uses.ts) is a second instance of the pending-dials table: a frame cancels only a
 call it began, and the two kinds never reach each other.
+
+**A `use.call` or `use.stream` cannot take an id its frame still has open.** A cancel and a read name a request by its id, so two
+requests under one id would leave the first without its answer, its items or its cancel. `reusedIdKind`
+([`dispatch/use-stream.ts`](dispatch/use-stream.ts)) is asked in `handleControlRequest` before the request is registered, in the same turn as
+the registration, and finds an id in the table of pending uses (a call, or a stream still being opened) or in the table of open streams, so a
+call and a stream share one set of ids. The second request is `invalid` and never reaches the router or takes a place among the calls in flight;
+the first is left as it was and settles by its own end, and an id is free again once it has. Ids are the frame's and the origin's, so another frame
+may use the same one. The refusal draws nothing from the origin's budget and is counted for `orivon://report` by the method alone
+(`PortTransport.onReusedId`; the production wiring notes it in [`request-id-notes.ts`](../../main/diagnostics/request-id-notes.ts)). The table of
+open streams also never replaces a stream it holds, whoever called it. The page's own preload never sends an id twice (one counter, and an id it
+names was reserved and is spent as it is sent), so a refusal here means a renderer that does not run the preload. Dials have the same table and
+are not held to this.
+
+### `use.stream`, `use.next` and `use.cancel` of a stream ([`dispatch/use-stream.ts`](dispatch/use-stream.ts))
+
+**A function that streams its result is read one item at a time, when the page asks.** `use.stream` carries `{ code, fn, args }` and answers
+once the router's provider has sent a first item (or ended); the stream is then kept for the frame that opened it, under the id of the request,
+and each `use.next` (`{ requestId }`) is one read of it, so the provider is read only as fast as the page reads and no item is buffered ahead of
+it. A read answers `{ done: false, value }` for an item and `{ done: true, value }` once for the final value, after which the stream is gone. A
+stream that is not there (it ended, was cancelled, was cut off, or another frame or origin opened it) is `closed`, the same for all of them, so a page learns
+nothing about a stream it did not open and never takes the end of one for a final value. A read that throws drops the stream.
+
+**The stream is one call in flight, the same caller, depth and page as `use.call`, and ends in four ways.** The place among the 16 per code is
+held from `use.stream` to the end. It ends when the page reads its final value or a failure, when the page sends `use.cancel` for the request id
+(also while the first item is still awaited, which is `closed`), when the sending frame has left the origin (a timer checks every five seconds,
+so a closed tab frees the provider within seconds), and at `USE_LIMITS.maxStreamMs` from the start. The broker owns no timer for an item that
+does not come: the router ends the stream `timeout` after `streamIdleMs` or the function's deadline, whichever is shorter, and the read throws it.
+
+**A grant taken back ends it `denied`.** The signal the broker gives the router aborts with a `denied` error when `UseAuthorization.signal`
+fires, which is how the router ends the stream `denied` rather than `closed`; a read that finds the grant gone throws `denied` and delivers
+nothing, even for an item the provider had already sent. `use.next` rides the handle-I/O budget with `use.cancel` and not the control bucket (the
+pacing limiter in [`control-limiter.ts`](control-limiter.ts)), because a page that reads one item per request would spend, in a second, the bucket
+every other call of the page shares; `use.stream` is a control call like `use.call`.
 
 ### `pay.request` and `pay.status` ([`dispatch/pay.ts`](dispatch/pay.ts), [`pay-validation.ts`](pay-validation.ts), [`pay-host.ts`](pay-host.ts))
 

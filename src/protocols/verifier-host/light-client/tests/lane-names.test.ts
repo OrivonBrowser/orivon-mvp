@@ -18,6 +18,13 @@ describe('laneNames', () => {
     const names = (['direct', 'nym', 'socks5', 'integration', 'front'] as const).flatMap((route) => (['mainnet', 'sepolia', 'hoodi'] as const).flatMap((network) => Object.values(laneNames(route, network))))
     expect(new Set(names).size).toBe(names.length)
   })
+
+  it('gives Gnosis Chain\'s client a pair of its own on every route, apart from every Ethereum network\'s', () => {
+    expect(laneNames('direct', 'gnosis')).toEqual({ execution: 'https://direct-gnosis-execution.orivon.invalid', consensus: 'https://direct-gnosis-consensus.orivon.invalid' })
+    expect(laneNames('front', 'gnosis').consensus).toBe('https://front-gnosis-consensus.orivon.invalid')
+    const names = (['direct', 'nym', 'socks5', 'integration', 'front'] as const).flatMap((route) => (['mainnet', 'sepolia', 'hoodi', 'gnosis'] as const).flatMap((network) => Object.values(laneNames(route, network))))
+    expect(new Set(names).size).toBe(names.length)
+  })
 })
 
 describe('publicText', () => {
@@ -48,6 +55,14 @@ describe('publicText', () => {
 
   it('still leaves no part of a dropped server\'s address in the text', () => {
     const text = publicText(`GET https://mainnet.infura.io/v3/${KEY} failed`, names, CONFIG, ['https://b.rpc'])
+    expect(text).not.toContain(KEY)
+  })
+
+  it('reads a Gnosis lane name as the Gnosis server it stands for, masked as an Ethereum one is', () => {
+    const gnosis = laneNames('direct', 'gnosis')
+    const config = { executionRpcs: [`https://gnosis.example/v1/${KEY}`], consensusRpc: 'https://rpc-gbc.gnosischain.com' }
+    const text = publicText(`GET ${gnosis.consensus}/eth/v1/beacon/headers failed; ${gnosis.execution}/ answered 502; https://gnosis.example/v1/${KEY}`, gnosis, config)
+    expect(text).toBe('GET https://rpc-gbc.gnosischain.com/eth/v1/beacon/headers failed; https://gnosis.example/••••/ answered 502; https://gnosis.example/••••')
     expect(text).not.toContain(KEY)
   })
 

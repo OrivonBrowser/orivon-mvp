@@ -4,6 +4,7 @@
 
 import { CID } from 'multiformats/cid'
 import { MAX_ADDRESS_NAME } from '../address.js'
+import { OFFCHAIN_NOT_FOLLOWED } from '../ens/offchain-words.js'
 import type { ProtocolRegistry } from '../registry.js'
 import { ResolutionError } from '../resolution/records.js'
 import type { ContentPointer, NameRecord, Provenance } from '../resolution/records.js'
@@ -85,20 +86,24 @@ export function answerOfRecords (records: readonly NameRecord[]): NameRecordsAns
 
 /** What an error of the resolution means to the asker: a name that cannot be one is refused, a lie is `unverifiable`, anything else is no answer. */
 function failed (error: unknown): CodeReply<never> {
-  const reason = clipMessage(error instanceof Error ? error.message : String(error))
+  const message = error instanceof Error ? error.message : String(error)
   const failure = error instanceof ResolutionError && error.failure === 'invalid-name' ? 'refused' : error instanceof ResolutionError && error.failure === 'unverifiable' ? 'unverifiable' : 'unavailable'
-  return { ok: false, failure, reason }
+  // The refusal to follow an offchain lookup is told in its own words alone: the resolution's message around them names the name asked for.
+  return { ok: false, failure, reason: failure === 'unavailable' && message.includes(OFFCHAIN_NOT_FOLLOWED) ? OFFCHAIN_NOT_FOLLOWED : clipMessage(message) }
 }
 
 /**
  * Resolves `request.name` through `registry` (the direct route's, or the tunnel's the page's site travels) and answers its records. A
  * name nobody has records for answers none: that is an answer, not a failure. `cancelled` ends the resolution as far as it can be.
+ * `ccipRead` false follows no offchain lookup; a request that carries it as anything else is refused, never read as the default.
  */
 export async function nameRecords (request: NameRecordsRequest, registry: Pick<ProtocolRegistry, 'addresses' | 'resolve'>, cancelled?: AbortSignal): Promise<CodeReply<NameRecordsAnswer>> {
+  const ccipRead: unknown = request.ccipRead
+  if (ccipRead !== undefined && ccipRead !== false) return refuse('a lookup of a name may only be told to follow no offchain lookup')
   const served = request.name.length > MAX_ADDRESS_NAME ? undefined : registry.addresses.servedName(request.name)
   if (served === undefined || !served.namespace.startsWith('.')) return refuse('that is not a name this build resolves')
   try {
-    const resolved = await registry.resolve(request.name, cancelled)
+    const resolved = await registry.resolve(request.name, cancelled, undefined, ccipRead === false ? { ccipRead } : undefined)
     return { ok: true, ...answerOfRecords(resolved.records) }
   } catch (error) {
     if (error instanceof ResolutionError && error.failure === 'not-found') return { ok: true, ...answerOfRecords([]) }

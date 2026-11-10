@@ -54,7 +54,7 @@ widget `name` has the same 60-character bound as an integration's.
 
 | Field | Meaning |
 |---|---|
-| `type` | One of the sixteen below. A browser that does not know a type skips that entry and loads the rest |
+| `type` | One of the seventeen below. A browser that does not know a type skips that entry and loads the rest |
 | `id` | Lower-case letters, digits and hyphens, starting with a letter, 40 characters at most, unique in the manifest. It names the entry in the grants it holds and in the person's order of preference. A library's shared id is its own `library` member |
 | `name` | What the person reads, 60 characters at most. Self-asserted, like `Manifest.name` |
 | `hosting` | `page`, `component` or `data` (section Hosting shapes). Omitted, the type's default |
@@ -69,7 +69,7 @@ widget `name` has the same 60-character bound as an integration's.
 Every path is inside the site's own bundle; a path that leaves it is refused. A `hash` is 64
 lower-case hexadecimal digits.
 
-### The sixteen types
+### The seventeen types
 
 | Type | Supplies | Members beyond the common ones | Default hosting |
 |---|---|---|---|
@@ -89,6 +89,7 @@ lower-case hexadecimal digits.
 | `dashboard` | The new-tab page | none | `page` |
 | `search` | An address-bar engine | `url` (with `%s` for the query), `suggest?` | `data` |
 | `link-scheme` | Opens links of schemes such as `magnet` | `schemes` | `page` |
+| `ai-agent` | The assistant: turns what the person says into calls to standard codes, and has no network of its own | none | `page` |
 
 The defaults are provisional until the install step reads them; what would settle them is the first
 integration of each type installed from a real site.
@@ -99,6 +100,29 @@ the key is held elsewhere) and `context` (`chain?`, `network?`, `maxPayloadSize`
 the USB devices it may be offered, each a filter written as for `Capabilities.devices.hid`
 (`vendorId`, and `productId`, `usagePage` and `usage` to narrow it), which is a grant of its own;
 each device is still asked.
+
+An `ai-agent` entry has no members of its own. It is a logic type (section Reach in
+[`integration-hosting.md`](integration-hosting.md)), so it has no network: everything it does outside its own
+storage is a call to a code in its `uses`, as its own principal and under the grants the person gave it at
+install, and each function of a group it holds is one of its tools. A site's agent runs as a hidden `page`, and only
+the agent in use runs: one added beside it is idle, its host does not start, and choosing it (its row's Make default, or the
+question after its install) asks 'Replace your AI agent?' first, then makes the old one idle and ends its host. The browser,
+not the agent, decides which of its calls the person confirms.
+
+The agent that comes with the browser is such a row too (`builtin:orivon-agent`, a built-in that carries a principal, an origin and a
+declaration, `NewBuiltIn.hosted`). Its bundle is embedded in the browser when it is built and pinned there; its host is started
+from a `HostSpec` like an installed agent's, with the files served through the loader's own path (the pin is read back and the
+whole tree re-verified before a byte is served). Its principal is an integration principal at an origin no site can be
+published at (`agent.orivon.invalid`), and nothing is granted to it until the person answers the question an install asks.
+Going back to it from an installed agent asks nothing; it is the one already trusted. Where its path differs from an installed
+agent's is listed in [`src/main/builtin-agent/README.md`](../../src/main/builtin-agent/README.md).
+
+An `ai-agent` also declares a `panel`, a page of its own bundle that the side panel shows beside the page of the tab
+in front, in a view of the host's session (see [`integration-hosting.md`](integration-hosting.md)), under a frame the
+browser draws with the agent's name, its site, a full view and Stop. AI agents are off until the person turns them on in
+Settings, or adds one, whose question says so; one function decides whether a row runs, so the switch off ends the
+agent in every place that starts it. Stop and the switch each answer the agent's calls in flight `closed` and end its host
+and panels.
 
 A standard's kind in [`standard-boundary-module.md`](standard-boundary-module.md) is the type that
 implements its code: every kind except `core` is one of the types above.
@@ -113,7 +137,7 @@ the person accepted it, never from the site's current manifest.
 
 | Group | Rows | Types, by what they are keyed on |
 |---|---|---|
-| Exclusive | One row is active; a row added beside an active one is idle, and an installed `dashboard` is idle whatever else is active, since only choosing it, after its question, makes it the dashboard | `crypto` per code, `tunnel` per scope, `dashboard` (not its `widget:<id>` keys), `link-scheme` per scheme |
+| Exclusive | One row is active; a row added beside an active one is idle, and an installed `dashboard` is idle whatever else is active, since only choosing it, after its question, makes it the dashboard; an `ai-agent` that is not the one in use is idle and does not run | `crypto` per code, `tunnel` per scope, `dashboard` (not its `widget:<id>` keys), `link-scheme` per scheme, `ai-agent` (one for the browser) |
 | Ordered | Tried in the person's order; a new row lands below the last | `network-node` per code, `name-resolution` per namespace, `data-gathering` per record type, `web3-score` |
 | Additive | Every row that is on is available | `account`, `address-list` per code, `payment`, `extension`, `library`, `standard`, `catalogue`, `search`, and a `dashboard` widget (`widget:<id>`) |
 
@@ -245,7 +269,7 @@ person gave it, and a row can be switched off but never removed.
 
 | Row | Type (group), key | Provides, uses | Where its state comes from |
 |---|---|---|---|
-| `builtin:ipfs-node` | Network node (ordered), `IPFS_0_1` | provides `IPFS_0_1` | its row in the registry |
+| `builtin:ipfs-node` | Network node (ordered), `IPFS_0_1` | provides `IPFS_0_1` and `IPFS_0_2` | its row in the registry |
 | `builtin:swarm-node` | Network node (ordered), `SWARM_0_1` | provides `SWARM_0_1` | its row in the registry |
 | `builtin:helios` (Helios, the Ethereum light client) | Network node (ordered), `ETH_NET_0_1_READONLY` | provides `ETH_NET_0_1_READONLY` and `ETH_NET_0_1` | its row in the registry |
 | `builtin:ethfs` | Network node (ordered), `ETHFS_0_1` | provides `ETHFS_0_1`, uses `ETH_NET_0_1` and `ETH_0_1` | its row in the registry |
@@ -363,9 +387,11 @@ A node is held to the vectors of the groups it declares, not to those of the who
 (`ETH_NET_0_1_READONLY`) covers the groups of that profile only, so a node declared for it is not asked to broadcast, and the
 router never hands it a call for a group it did not declare. The vectors that run offline (the refusals of an address that
 is none, of a range too wide, of a transaction that is no transaction) go through the channel of the node's own host, below
-the adapter that tells an asker only 'unavailable', so a node passes by refusing with the code the standard names. A node
+the adapter that tells an asker only 'unavailable', so a node passes by refusing with the code the standard names. A vector
+whose arguments break the shape of the function (an amount in the wrong form) is refused by the browser before the node is
+asked, so the node passes it by being there. A node
 that fails is refused before the question, with the code and the count ('Chain node did not pass the tests for
-ETH_NET_0_1_READONLY: 2 of 2 failed.'), and nothing it needed is kept: the host is stopped and its storage cleared, and the
+ETH_NET_0_1_READONLY: 2 of 5 failed.'), and nothing it needed is kept: the host is stopped and its storage cleared, and the
 files pinned for the tests are released unless another integration of the site runs from them. A build that cannot start the
 host refuses the node rather than add it unchecked. A node that runs as a component is held to the same tests, through the same channel of its host, and a component that answers other than the standard says is refused the same way.
 
@@ -412,7 +438,8 @@ shown stays. A site whose only install is a library has it named on the armed li
 runs as the site, so the site's permissions, storage and offline copy it used go with the site. A removal that is refused is named *integrations* or
 *extensions* among what the delete could not do, and the others are still removed; so is a node that did not let go of what a removed
 integration kept, which a second Delete cannot retry: the person is told, without a Try again, that clearing Cached files under Privacy
-reaches them and clears the whole IPFS store. When what a site's last integration left behind (libraries, files) could not be removed, Orivon
+reaches them and clears the whole IPFS store. The lasting IPFS addresses a site made are one more row, ticked unless the person unticks it: ticked, Delete withdraws what the site
+announced and deletes its keys, and a node that cannot be asked keeps the keys, reports the entry as not done and deletes them the next time the node runs. When what a site's last integration left behind (libraries, files) could not be removed, Orivon
 tries again at its next start. An integration the site ran for itself alone, never
 added to the browser, ends with the site. A site that added integrations but holds no permission and is not kept offline is not listed
 in Settings > Web3sites: its integrations are removed in the Integrations section of Settings.
@@ -513,11 +540,11 @@ unless another resolver is on for it. The namespace stays mapped to the verifier
 
 The Integrations section of Settings, `orivon://settings/integrations`, is where the registry is read and changed. Settings' own
 sidebar has one line for it, lit on every page of the section, with the amber dot when something needs the person. The section opens on an
-index: a row for each type, each with an icon of its own, how many integrations it holds and a chevron, then Loading and Libraries among them in
+index: a row for each type, each with an icon of its own, how many integrations it holds and a chevron, then Loading, Models and Libraries among them in
 the registry's order, and Health last in a group of its own, with the dot when something needs the person. A row opens that place, which shows the
 chosen type with its rows under a heading for each key, in the person's order, across the full width, under a link "< Integrations" that returns to the
 index (the Back button does too). Every place is below the
-section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`), the bare address is the index, and `orivon://integrations/...` and
+section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`, `/models`), the bare address is the index, and `orivon://integrations/...` and
 `orivon://extensions/...` open the matching place there. The `integrations` and `extensions` domains answer the Settings page, so
 the Settings document can call them; main checks every field of each call again. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, the Web3 mark the providers gave it, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
 switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down (a group that keeps one row first, as `.eth` keeps Orivon's own ENS resolver, draws a pin

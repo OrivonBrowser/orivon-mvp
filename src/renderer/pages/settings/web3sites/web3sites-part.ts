@@ -5,7 +5,9 @@
 import type { OrivonInternal } from '../../shared/bridge.js'
 import { coalesce } from '../../shared/coalesce.js'
 import type { SettingsPart } from '../settings-parts.js'
-import { dataBusyWords, deletedWithFailuresWords, deletedWords, deleteFailureWords, exportedWords, exportFailureWords, domainOf, firstTicked, importedWords, hasDeleteQuestion, importFailureWords, listOf, openFolderFailureWords, refusedWords, removalOf } from './web3sites-model.js'
+import { budgetKey, dataBusyWords, deletedWithFailuresWords, deletedWords, deleteFailureWords, domainOf, firstTicked, hasDeleteQuestion, listOf, openFolderFailureWords, refusedWords, removalOf } from './web3sites-model.js'
+import { exportedWords, exportFailureWords, importedWords, importFailureWords } from './data-transfer-words.js'
+import type { BudgetRow } from '../../../../main/standards/budget-rows.js'
 import type { CapabilityRow, ExportReply, IdentityStorage, ImportOutcome, ImportReply, SiteDataStatus, SiteList, SiteRow, SiteTunnel } from './web3sites-model.js'
 
 /** What a kind of link that stayed is told when main gave no words. */
@@ -34,6 +36,10 @@ export class Web3sitesPart implements SettingsPart {
   readonly linkRefused = new Map<string, string>()
   /** Capabilities whose switch has a request under way: the row holds its switch until main has answered, so a quick second press cannot cross the first. */
   readonly capabilityBusy = new Set<string>()
+  /** Metered groups whose daily limit has a change under way, by `budgetKey`: the row holds its box until main has answered. */
+  readonly budgetBusy = new Set<string>()
+  /** Metered groups whose last change of the limit was refused, until the next try. */
+  readonly budgetRefused = new Set<string>()
   /** Sites whose last switch of the tunnel was refused (the proxy was cleared, or the site's files are gone), so the row can say so until the next press. */
   readonly routeRefused = new Set<string>()
   /** What main said of each open site's data when its panel opened: in use, and whether it has a files folder. */
@@ -42,6 +48,8 @@ export class Web3sitesPart implements SettingsPart {
   armedDelete: string | null = null
   /** The items of an armed Delete the person ticked to remove with the site, by site: ids of integrations and of extensions. Empty until a box is ticked; nothing is removed unticked. */
   readonly ticked = new Map<string, Set<string>>()
+  /** The sites whose armed Delete has its lasting IPFS addresses unticked. They are ticked unless a site is here, since they belong to the person and the question only lists them for a site that made some. */
+  readonly addressesKept = new Set<string>()
   /** Sites whose delete is under way. */
   readonly deleting = new Set<string>()
   /** What a site's last data action could not do, in words, until the next action. */
@@ -133,6 +141,8 @@ export class Web3sitesPart implements SettingsPart {
     this.open.add(origin)
     this.notify()
     void this.loadStatus(origin)
+    // The use of the day is not pushed: opening the panel reads it as it stands.
+    this.reload()
   }
 
   /** Asks main whether the site is in use and has a files folder; a panel opened before the answer shows both actions as they are. */
@@ -242,7 +252,7 @@ export class Web3sitesPart implements SettingsPart {
 
   private arm (origin: string): void {
     clearTimeout(this.armTimer)
-    this.armTimer = setTimeout(() => { this.armedDelete = null; this.ticked.delete(origin); this.notify() }, this.armWait(origin))
+    this.armTimer = setTimeout(() => { this.armedDelete = null; this.ticked.delete(origin); this.addressesKept.delete(origin); this.notify() }, this.armWait(origin))
   }
 
   /** Ticks or unticks an item of the armed Delete; each change keeps the Delete armed a while longer. */
@@ -256,12 +266,22 @@ export class Web3sitesPart implements SettingsPart {
     this.notify()
   }
 
+  /** Ticks or unticks the lasting IPFS addresses of the armed Delete: they go unless left. */
+  tickAddresses (origin: string, on: boolean): void {
+    if (this.armedDelete !== origin) return
+    if (on) this.addressesKept.delete(origin)
+    else this.addressesKept.add(origin)
+    this.arm(origin)
+    this.notify()
+  }
+
   /** The first press arms Delete, the second deletes the site's files, browser storage, permissions and offline copy, and what the person ticked of what the site added to the browser. */
   async pressDelete (origin: string): Promise<void> {
     if (this.deleting.has(origin)) return
     if (this.armedDelete !== origin) {
       this.armedDelete = origin
       this.ticked.set(origin, new Set(firstTicked(this.dataStatus.get(origin))))
+      this.addressesKept.delete(origin)
       this.unfinished.delete(origin)
       this.dataProblem.delete(origin)
       this.exported.delete(origin)
@@ -273,12 +293,13 @@ export class Web3sitesPart implements SettingsPart {
     clearTimeout(this.armTimer)
     this.armedDelete = null
     const site = this.sites?.find((row) => row.origin === origin)
-    const { integrations, extensions, libraries, keptRecords, names } = removalOf(this.dataStatus.get(origin), this.ticked.get(origin))
+    const { integrations, extensions, libraries, keptRecords, addresses, feedKeys, names } = removalOf(this.dataStatus.get(origin), this.ticked.get(origin), this.addressesKept.has(origin))
     this.ticked.delete(origin)
+    this.addressesKept.delete(origin)
     this.deleting.add(origin)
     this.notify()
     try {
-      const remove = integrations.length + extensions.length + libraries.length === 0 && !keptRecords ? {} : { remove: { integrations, extensions, libraries, keptRecords } }
+      const remove = integrations.length + extensions.length + libraries.length === 0 && !keptRecords && !addresses && !feedKeys ? {} : { remove: { integrations, extensions, libraries, keptRecords, ...(addresses && { addresses }), ...(feedKeys ? { feedKeys } : {}) } }
       const reply = await this.bridge.request('web3siteData', { type: 'delete', origin, ...remove }) as { ok?: unknown, failed?: unknown, later?: unknown, refused?: unknown } | undefined
       this.unfinished.delete(origin)
       if (reply?.ok === true) {
@@ -348,6 +369,24 @@ export class Web3sitesPart implements SettingsPart {
   }
 
   /** Sends the site through a tunnel, or through none (null). */
+  /** Changes the daily limit of a metered group the site holds; the list is read again after, so the row shows the budget main holds. */
+  async setBudget (origin: string, row: Pick<BudgetRow, 'code' | 'group'>, dailyBudget: number): Promise<void> {
+    const key = budgetKey(origin, row)
+    if (this.budgetBusy.has(key)) return
+    this.budgetBusy.add(key)
+    this.budgetRefused.delete(key)
+    this.notify()
+    try {
+      const reply = await this.bridge.request('apps', { type: 'setBudget', origin, code: row.code, group: row.group, dailyBudget }) as { ok?: unknown } | undefined
+      if (reply?.ok !== true) this.budgetRefused.add(key)
+    } catch {
+      this.budgetRefused.add(key)
+    } finally {
+      this.budgetBusy.delete(key)
+    }
+    await this.fetch()
+  }
+
   async setRoute (origin: string, kind: SiteTunnel | null): Promise<void> {
     this.routeRefused.delete(origin)
     try {

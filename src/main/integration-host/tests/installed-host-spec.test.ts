@@ -19,9 +19,9 @@ const principal = integrationPrincipal(ORIGIN, 'node')!
 
 const grantOf = (extra: Partial<IntegrationGrant> = {}): IntegrationGrant => grantFor(node, ORIGIN, { bundleHash: HASH, ...extra })
 
-function specOf (entries: readonly IntegrationEntry[], grant: IntegrationGrant | undefined = grantOf(), who = principal): ReturnType<typeof installedHostSpec> {
+function specOf (entries: readonly IntegrationEntry[], grant: IntegrationGrant | undefined = grantOf(), who = principal, agentsOn = true): ReturnType<typeof installedHostSpec> {
   const grants = { get: (asked: string) => (asked === grant?.principal ? grant : undefined) }
-  return installedHostSpec({ entries: () => entries, grants } as unknown as Parameters<typeof installedHostSpec>[0], BUNDLES, who)
+  return installedHostSpec({ entries: () => entries, grants } as unknown as Parameters<typeof installedHostSpec>[0], BUNDLES, who, () => [], agentsOn)
 }
 
 const rows = (declaration: Integration = node): readonly IntegrationEntry[] => seeded(installed(declaration, 'BTC_NET_0_1'))
@@ -107,6 +107,51 @@ describe('installedHostSpec', () => {
   })
 })
 
+describe('installedHostSpec for an AI agent', () => {
+  const agent: Integration = { type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html', panel: 'panel.html', uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'Reads the chain.' }] }
+  const agentPrincipal = integrationPrincipal(ORIGIN, 'helper')!
+  const agentRows = seeded(installed(agent, 'ai-agent'))
+  /** The grants an agent's record holds when the person left everything on, the grant of its own type and a network-shaped one among them. */
+  const everythingOn = (): IntegrationGrant => grantFor(agent, ORIGIN, { bundleHash: HASH, grants: [{ id: 'ai-agent', risk: 7, optional: false, on: true }, { id: 'network-node', risk: 8, optional: false, on: true }, { id: 'tunnel', risk: 9, optional: false, on: true }] })
+  const agentSpec = (entries: readonly IntegrationEntry[], agentsOn = true): ReturnType<typeof installedHostSpec> => specOf(entries, everythingOn(), agentPrincipal, agentsOn)
+
+  it('is a hidden page with no network, no tunnel and nothing it answers, whatever grant its record holds', () => {
+    expect(agentSpec(agentRows)).toEqual({
+      principal: agentPrincipal,
+      origin: ORIGIN,
+      declarationId: 'helper',
+      kind: 'installed',
+      allowedInPrivate: false,
+      background: false,
+      egress: false,
+      provides: {},
+      tunnel: false,
+      agent: true,
+      entryUrl: `${ORIGIN}/agent.html`,
+      source: { storage: BUNDLES, bundleHash: HASH }
+    })
+  })
+
+  it('has no host while it is not the agent in use, and none while it is off', () => {
+    const [row] = agentRows
+    expect(agentSpec([{ ...row!, state: 'on' }])).not.toBeNull()
+    expect(agentSpec([{ ...row!, state: 'idle' }])).toBeNull()
+    expect(agentSpec([{ ...row!, state: 'off' }])).toBeNull()
+  })
+
+  it('has no host while the switch for AI agents is off, whatever its row says', () => {
+    const [row] = agentRows
+    expect(agentSpec([{ ...row!, state: 'on' }], false)).toBeNull()
+    expect(agentSpec([{ ...row!, state: 'on' }], true)).not.toBeNull()
+  })
+
+  it('runs in a private window only when the person allowed it there', () => {
+    const [row] = agentRows
+    expect(agentSpec([{ ...row!, privateWindows: true }])?.allowedInPrivate).toBe(true)
+    expect(agentSpec([{ ...row!, privateWindows: false }])?.allowedInPrivate).toBe(false)
+  })
+})
+
 describe('checkedHostSpec', () => {
   it('is the host of a page node an install tests: the declared entry over the bundle just pinned, with no network and no reach', () => {
     expect(checkedHostSpec(ORIGIN, node, BUNDLES, HASH)).toEqual({
@@ -187,7 +232,7 @@ describe('hostProvides', () => {
 
   it('is what an installed page host is given', () => {
     const grants = { get: (asked: string) => (asked === principal ? grantOf() : undefined) }
-    const spec = installedHostSpec({ entries: () => rows(), grants } as unknown as Parameters<typeof installedHostSpec>[0], BUNDLES, principal, functionsAnsweredBy(registry))
+    const spec = installedHostSpec({ entries: () => rows(), grants } as unknown as Parameters<typeof installedHostSpec>[0], BUNDLES, principal, functionsAnsweredBy(registry), true)
     expect(spec?.provides).toEqual({ BTC_NET_0_1: ['getBalance', 'sendRawTransaction'] })
   })
 })
@@ -200,7 +245,7 @@ describe('installedHostSpec for a component', () => {
   const calcSpec = (declaration: Integration = calc, functionsOf = functions): ReturnType<typeof installedHostSpec> => {
     const grant = grantFor(declaration, ORIGIN, { bundleHash: HASH })
     const grants = { get: (asked: string) => (asked === grant.principal ? grant : undefined) }
-    return installedHostSpec({ entries: () => seeded(installed(declaration, CODE)), grants } as unknown as Parameters<typeof installedHostSpec>[0], BUNDLES, calcPrincipal, functionsOf)
+    return installedHostSpec({ entries: () => seeded(installed(declaration, CODE)), grants } as unknown as Parameters<typeof installedHostSpec>[0], BUNDLES, calcPrincipal, functionsOf, true)
   }
 
   it('starts a document of the host\'s own, with the module to check and the functions of each code it answers', () => {
@@ -233,7 +278,7 @@ describe('installedHostSpec for a component', () => {
     const withSwitch = (declaration: Integration, on: boolean): ReturnType<typeof installedHostSpec> => {
       const grant = grantFor(declaration, ORIGIN, { bundleHash: HASH, grants: [{ id: BACKGROUND_GRANT_ID, risk: 3, optional: true, on }] })
       const grants = { get: (asked: string) => (asked === grant.principal ? grant : undefined) }
-      return installedHostSpec({ entries: () => seeded(installed(declaration, CODE)), grants } as unknown as Parameters<typeof installedHostSpec>[0], BUNDLES, calcPrincipal, functions)
+      return installedHostSpec({ entries: () => seeded(installed(declaration, CODE)), grants } as unknown as Parameters<typeof installedHostSpec>[0], BUNDLES, calcPrincipal, functions, true)
     }
     expect(withSwitch(asking, true)?.component?.background).toBe(true)
     expect(withSwitch(asking, true)?.background).toBe(true)
@@ -286,7 +331,7 @@ describe('checkedHostSpec for a component', () => {
     expect(checkedHostSpec(ORIGIN, wasm, BUNDLES, HASH, functions)?.component).toMatchObject({ egress: false, offline: true })
     const grant = grantFor(wasm, ORIGIN, { bundleHash: HASH })
     const grants = { get: (asked: string) => (asked === grant.principal ? grant : undefined) }
-    const installedSpec = installedHostSpec({ entries: () => seeded(installed(wasm, CODE)), grants } as unknown as Parameters<typeof installedHostSpec>[0], BUNDLES, integrationPrincipal(ORIGIN, 'wasm')!, functions)
+    const installedSpec = installedHostSpec({ entries: () => seeded(installed(wasm, CODE)), grants } as unknown as Parameters<typeof installedHostSpec>[0], BUNDLES, integrationPrincipal(ORIGIN, 'wasm')!, functions, true)
     expect(installedSpec?.component?.egress).toBe(true)
     expect(installedSpec?.component).not.toHaveProperty('offline')
   })

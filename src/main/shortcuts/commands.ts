@@ -107,6 +107,7 @@ export const COMMANDS = [
   { id: 'window.fullscreen', label: 'Full screen', category: 'window', default: 'F11', macDefault: 'Ctrl+Meta+F' },
   { id: 'window.alwaysOnTop', label: 'Keep window on top', category: 'window' },
   { id: 'sidePanel.toggle', label: 'Side panel', category: 'window', default: 'Mod+Alt+B' },
+  { id: 'aiAgent.toggle', label: 'AI agent', category: 'window', default: 'Mod+Alt+A' },
   { id: 'settings.open', label: 'Open Settings', category: 'window', default: 'Mod+,' },
   { id: 'passwords.open', label: 'Passwords', category: 'window' },
   { id: 'siteSettings.open', label: 'Site settings', category: 'window' },

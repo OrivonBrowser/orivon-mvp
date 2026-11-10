@@ -6,6 +6,7 @@ definition), `control-call.ts` (the call and timeout machinery: `call` on `CONTR
 `web.ts`, `use.ts` and `pay.ts` (bridge closures), and `main-world-socket.ts`, the one function serialised into the
 main world, with its types in `main-world-bridges.ts`. `main-world-streams.ts` is the second function
 serialised into the main world: it builds the socket, server and datagram streams `main-world-socket.ts` hands the page, and the `IdentityHandle` of `id.requestIdentity`.
+`main-world-code-stream.ts` is the fourth: it builds the `CodeStream` a handle gives for a function that streams its result, over the closures `use.ts`'s `useStreamBridge` bridged.
 `webauthn-probe.ts` is the third: a dev-only shim, compiled out of an ordinary build, that answers the page's `navigator.credentials` WebAuthn calls from a software authenticator in main (`../../main/dev/webauthn-probe-authenticator.ts`).
 
 **What it depends on.** `electron` (via `require`), [`../../contracts/`](../../contracts/) for
@@ -57,6 +58,20 @@ function or throws leaves the install standing and makes `net.connect`, `connect
 The alternative, keeping the three builders inline and moving `buildFile`, `buildWebContext` and `buildDirectory` out
 instead, frees about 65 lines; it is the plan only if that spec ever finds the slot readable.
 
+**A `CodeStream` is built in the main world, over bridged closures, and the page's `for await` is the proof.** `contextBridge` drops
+symbol-keyed properties and prototypes, so an object the isolated world builds with `Symbol.asyncIterator` reaches the page with no way to be
+iterated. `use.ts`'s `useStreamBridge` therefore bridges only a `{ next, cancel }` pair (the request that opens the stream starts at once; each
+`next` is one `use.next` read, so nothing is read ahead of the loop), and [`main-world-code-stream.ts`](main-world-code-stream.ts)'s `makeCodeStream`,
+run in the page, makes the frozen, null-prototype object with `result`, `cancel` and `Symbol.asyncIterator` over them. The builder reaches
+`installOrivon` through a second one-shot slot, `Symbol.for('orivon.code-stream')`, on the same terms as the stream builders' (left by
+`installCodeStreamBuilder`, read once by `installOrivon`, deleted in the same synchronous preload turn; `../child-host.ts` and the host document of
+an integration, `../integration-host-world.ts`, do the same on their own targets). Without the slot a function that streams throws `denied` at the
+call, as a socket does without its builders. `test/integrations/e2e-use-stream.test.ts` iterates a real one with `for await` in a real page, which a
+unit test cannot: the unit tests see the object before `contextBridge` has copied it. Reads are taken one at a time in the order made, as an async
+iterator's are; leaving the loop is `cancel()`; `result` carries a no-op handler so a page that only iterates raises no unhandled rejection, and a page
+that reads it still sees the failure. `result` settles from the reads the page makes, so a page that awaits `result` and never reads the items leaves it
+pending: the browser ends the stream at its longest time, and a read after that is `closed`.
+
 **What is wired, and what is left off.** The broker side is
 `../../broker/transport/ipc.ts`'s `handleControlRequest`; `fs.readFileSync`, and the page's synchronous
 path-based `fs` twin (`Symbol.for('orivon.synchronous')`, no `open`), go over
@@ -80,7 +95,9 @@ files (a main-world content script, `chrome.scripting`, a web-accessible script)
 functions. The filter cannot tell an inline script an extension writes into the page from the page's own: it is stopped
 by the page's Content-Security-Policy, which forbids inline scripts only on an origin that holds a grant (T52). A page-side call that is abandoned sends `use.cancel` for its pending
 request (`control-call.ts` picks the cancel by the method's namespace); the contract gives a handle function no
-signal, so nothing abandons one from the page.
+signal, so nothing abandons one from the page. The broker refuses a `use.call` or `use.stream` under an id the frame still has open
+(`../../broker/transport/README.md`), and this side never sends one: every id comes from one counter in `control-call.ts`, and an id a stream
+reserves with `reserveRequestId` is spent by the one request that names it, a second naming it failing `invalid` before anything is sent.
 
 **`orivon.id.requestIdentity` is `orivon.use('NOSTR_0_1')` with a handle of its own.** `main-world-socket.ts` asks and reads the answer; the handle is built by `main-world-streams.ts` from the helpers it is passed (the caller guard, the safe reads, the saved `Object.freeze` and `Array.isArray`, and the one call of the code), so it reads no global the page can replace. The kind `'nostr'` is the only one; any other
 resolves null before anything is asked. It makes one `use.request` for `public-key` and `sign` of `NOSTR_0_1`, so the rows it
@@ -219,3 +236,12 @@ synchronous window that slot already relies on -- `../expose-fetch-route.ts`'s o
 `exposeFetchRoute()` deletes it (via `../routed/core.ts`'s `releaseRoutedSlot`) before this
 tab's own page script gets a turn, on every ordinary tab, whether or not it turns out to be an
 app tab.
+
+**`LanguageModel` is two halves with plain data between them.** `language-model.ts` is serialised whole into the main world (so it imports nothing and
+runs under `'use strict'`) and builds the class a page sees; `language-model-core.ts` runs in the isolated world and holds each session's
+conversation and the round trips to the browser. A session's state sits in a closure `WeakMap` read through natives the installer saved first, so
+no property, prototype or getter a page can reach holds the core, a handed-out closure or the slot that carries the caller check; the core answers
+`{ ok, value }` or `{ ok: false, error }` because an error thrown across `contextBridge` loses its words. The quota a session reports is the context
+of the model it chose, never the site's daily budget, which the page is never told: a spent budget reaches it as `NotAllowedError` in fixed words with
+no number (`language-model-errors.ts`). `tests/language-model-reach.test.ts` walks every object reachable from `LanguageModel`, a session, a stream,
+an error and an event, and patches the natives a page could patch, to show none of them receives an object of the preload.

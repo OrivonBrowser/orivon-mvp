@@ -162,7 +162,8 @@ describe('integrationGrantRow', () => {
     catalogue: 2,
     dashboard: 10,
     search: 4,
-    'link-scheme': 4
+    'link-scheme': 4,
+    'ai-agent': 7
   }
 
   it('has a row for every integration type, a whole number from 0 to 10 with words a person can read', () => {
@@ -184,6 +185,17 @@ describe('integrationGrantRow', () => {
     expect(integrationGrantRisk('crypto')).toBe(BROAD_RISK)
     expect(integrationGrantRisk('address-list')).toBe(5)
     expect(integrationGrantRisk('payment')).toBe(6)
+  })
+
+  it('settles the AI agent at high and not broad: its grant is the ability to ask, and each thing it does is a code under a grant row of its own', () => {
+    const risk = integrationGrantRisk('ai-agent')
+
+    // The scale shows 7 to 9 as high, which takes a second press at install; broad starts at 8 and is for what reaches what a person keeps.
+    expect(risk).toBeGreaterThanOrEqual(7)
+    expect(isBroadRisk(risk)).toBe(false)
+    expect(risk).toBeGreaterThan(integrationGrantRisk('payment'))
+    expect(risk).toBeLessThan(integrationGrantRisk('crypto'))
+    expect(integrationGrantRow('ai-agent').words).toBe('Acts for you through the standards you let it use')
   })
 
   it('names the routes a payment integration offers, at the payment type\'s risk, and shortens a long list', () => {
