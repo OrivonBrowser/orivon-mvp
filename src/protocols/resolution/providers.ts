@@ -4,12 +4,19 @@
 
 import type { StepReport } from './progress.js'
 import type { ContentIdentity, ContentRoot, NameRecord, PointerStep, RecordType, ResolutionError, SourceChecks, SourceFailure } from './records.js'
+import type { FolderEntries } from './folder.js'
 
 /**
  * Where a name lives: a top-level domain, `.eth`, whose names are hosts; or
  * an address scheme, `ipfs:`, whose names are whatever follows `ipfs://`.
  */
 export type Namespace = `.${string}` | `${string}:`
+
+/** What a caller may ask of one resolution besides the name. */
+export interface ResolveOptions {
+  /** `false`: follow no offchain (EIP-3668) lookup, so a name whose records are answered by a server its resolver names is `unavailable`. Only this value is meaningful; absent follows them. */
+  readonly ccipRead?: false
+}
 
 /** Resolves names in the namespaces it declares, to every record a gatherer can use. */
 export interface NameResolver {
@@ -26,9 +33,9 @@ export interface NameResolver {
   canonicalName?: (name: string) => string
   /**
    * Throws a ResolutionError; an empty list means the name has no usable record. `report` says what the resolver is doing now, for the step the registry opened
-   * for it: absent when nobody watches the load, and a call to it never throws.
+   * for it: absent when nobody watches the load, and a call to it never throws. `options` narrows what the resolution may do (`ResolveOptions`).
    */
-  resolve: (name: string, signal?: AbortSignal, report?: StepReport) => Promise<NameRecord[]>
+  resolve: (name: string, signal?: AbortSignal, report?: StepReport, options?: ResolveOptions) => Promise<NameRecord[]>
   /** False while the resolver has nothing to ask (no installed resolver is on for its namespace): the registry then does not count it among the resolvers that failed. Absent: always available. */
   available?: () => boolean
   /** The id to report for the list `resolve` returned, for a resolver made of several (the built-in ones, then an installed one): the one that answered. Absent: `id`. */
@@ -114,6 +121,8 @@ export interface MountedSite {
    * the server's bytes-sent line. Absent for every other file, and for a load nobody watches.
    */
   open: (path: string, range?: GatherRange, signal?: AbortSignal, report?: StepReport) => Promise<GatheredFile>
+  /** The entries of the folder at `path`, each typed, which a scan of the whole content needs: `open` of a folder answers a page made for people. Offered by a protocol whose content is folders and files (IPFS). Throws a ResolutionError. */
+  folder?: (path: string, signal?: AbortSignal) => Promise<FolderEntries>
   ddoc: () => DdocReport
 }
 

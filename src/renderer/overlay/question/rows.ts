@@ -2,12 +2,13 @@
 // score badge, the fact lines and the pick-one list. Everything here is drawn from what main sent; none of it can be
 // set by the page being asked about.
 import { h } from '../../pages/shared/dom.js'
+import { groupedNumber, typedWholeNumber, wholeNumberWords } from '../../pages/shared/whole-number.js'
 import { stopIcon } from '../../pages/shared/icons.js'
 import { markChips } from '../../pages/shared/integration-mark-view.js'
 import { withQualifier } from '../../pages/shared/provider-name-view.js'
 import { isWarningLine } from '../../../trust/warning-words.js'
 import { badgeName, paintAddedMark, paintMark, paintShield, web3Shield } from '../../web3-shield.js'
-import type { QuestionBadge, QuestionOption, RiskLevel } from '../../../main/shell/question/question-rows.js'
+import type { QuestionAmount, QuestionBadge, QuestionOption, RiskLevel } from '../../../main/shell/question/question-rows.js'
 
 const RISK_WORD: Readonly<Record<RiskLevel, string>> = { low: 'Low', medium: 'Medium', high: 'High', severe: 'Severe' }
 
@@ -69,6 +70,11 @@ export function factLines (facts: readonly string[]): HTMLElement | undefined {
   }))
 }
 
+/** A link under the facts that does something for the person without answering the question; the press goes to main, which decides what it does. */
+export function linkRow (text: string, pressed: () => void): HTMLElement {
+  return h('p', { className: 'q-link-row' }, h('button', { type: 'button', className: 'q-link', onclick: pressed }, text))
+}
+
 export interface OptionList {
   readonly element: HTMLElement
   /** The id of the entry now selected. */
@@ -119,4 +125,86 @@ export function optionList (options: readonly QuestionOption[], picked: (id: str
   })
   paint()
   return { element, selected: () => current }
+}
+
+export interface AmountControl {
+  readonly element: HTMLElement
+  /** The number in the box, kept inside the bounds: a number outside them is put back to the nearest value the row allows. Text that is no whole number leaves the last number and `problem` says so. */
+  readonly value: () => number
+  /** Why the box cannot be answered with now, in words: it is on and holds text that is no whole number. Undefined when it holds a number, or is switched off. */
+  readonly problem: () => string | undefined
+  /** Puts the keyboard in the box. */
+  readonly focus: () => void
+  readonly setEnabled: (on: boolean) => void
+}
+
+/** The whole number typed, as `typedWholeNumber` reads it (the reading the Settings row shares); null when it is not one. */
+export const typedAmount = typedWholeNumber
+
+/** A number in the bounds the row allows: the nearest end for one outside them; null for text that is no whole number, which is refused and never swapped for another. */
+export function boundedAmount (amount: QuestionAmount, text: string): number | null {
+  const typed = typedAmount(text)
+  return typed === null ? null : Math.min(amount.max, Math.max(amount.min, typed))
+}
+
+/** Why a button waits, when it does: any answer but the way out is held while a box that is on holds text that is no whole number. The way out is never held. */
+export function heldBy (button: number, cancelId: number, problems: ReadonlyArray<string | undefined>): string | undefined {
+  return button === cancelId ? undefined : problems.find((problem) => problem !== undefined)
+}
+
+/**
+ * `before [number] after` for a row: a box for a whole number that is read back inside the row's bounds when the person leaves it or
+ * presses Enter, and reported then. Text that is no whole number stays as typed and is marked, with the bounds in words under it, and the
+ * panel answers nothing but the way out until it is fixed: the box is never put back to the number it had without the person seeing it. The
+ * page never sees the box; main takes the number from the panel and checks it again.
+ */
+export function amountControl (amount: QuestionAmount, label: string, committed: (value: number) => void, changed: () => void): AmountControl {
+  let current = amount.value
+  let on = true
+  const input = h('input', { type: 'text', className: 'q-amount-input', value: groupedNumber(amount.value), maxLength: 18 })
+  input.setAttribute('inputmode', 'numeric')
+  input.setAttribute('aria-label', label)
+  input.setAttribute('autocomplete', 'off')
+  const words = wholeNumberWords(amount.min, amount.max)
+  const hint = h('span', { className: 'q-amount-problem', role: 'alert', hidden: true }, words)
+  const problem = (): string | undefined => on && typedAmount(input.value) === null ? words : undefined
+  const mark = (): void => {
+    const wrong = typedAmount(input.value) === null
+    input.setAttribute('aria-invalid', String(wrong))
+    hint.hidden = !wrong
+    changed()
+  }
+  const commit = (): void => {
+    const next = boundedAmount(amount, input.value)
+    if (next === null) {
+      mark()
+      return
+    }
+    input.value = groupedNumber(next)
+    mark()
+    if (next === current) return
+    current = next
+    committed(next)
+  }
+  input.addEventListener('input', mark)
+  input.addEventListener('change', commit)
+  input.addEventListener('blur', commit)
+  input.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return
+    event.preventDefault()
+    commit()
+  })
+  const element = h('label', { className: 'q-amount' }, amount.before === '' ? null : h('span', { className: 'q-amount-before' }, amount.before), input, amount.after === '' ? null : h('span', { className: 'q-amount-after' }, amount.after), hint)
+  return {
+    element,
+    value: () => { commit(); return current },
+    problem,
+    focus: () => { input.focus() },
+    setEnabled: (state) => {
+      on = state
+      input.disabled = !state
+      element.classList.toggle('off', !state)
+      changed()
+    }
+  }
 }

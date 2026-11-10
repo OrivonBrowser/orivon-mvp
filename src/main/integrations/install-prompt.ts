@@ -8,6 +8,7 @@ import type { GrantedUse, IntegrationGrantItem } from '../../integrations/grant-
 import type { ConformanceReport } from '../../standards/conformance.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
 import { HID_GRANT_ID, SHARE_GRANT_ID } from '../../standards/risk-table.js'
+import { budgetAmount, budgetOf } from '../consent/daily-budget.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { softenedLine } from '../consent/grant-level.js'
 import { riskLevelOf, shownRisk } from '../consent/risk-scale.js'
@@ -46,6 +47,8 @@ export interface PromptModel {
   readonly origin: string
   readonly score: SofteningAnswer
   readonly items: readonly PromptItem[]
+  /** An AI agent is among the items and the person has AI agents switched off: adding it turns them on, and the question says so. */
+  readonly turnsAgentsOn?: boolean
 }
 
 /** What one row stands for, by position: `choices[n]` is `rows[n]` and the choice id is `r<n>`. */
@@ -59,11 +62,20 @@ export interface PromptContent {
   readonly items: readonly PromptItem[]
 }
 
+/** The daily budget the person set for one metered group of a code an integration uses. */
+export interface GroupBudget {
+  readonly code: string
+  readonly group: string
+  readonly dailyBudget: number
+}
+
 /** What the person agreed to for one integration. */
 export interface ItemAnswer {
   readonly id: string
   readonly grants: readonly IntegrationGrantItem[]
   readonly uses: readonly GrantedUse[]
+  /** The daily budget of each metered group among `uses`, as the question settled it; absent for an integration with none. It is the browser's, kept with the grant, and not part of the integration's record. */
+  readonly budgets?: readonly GroupBudget[]
 }
 
 export type PromptAnswer =
@@ -161,7 +173,7 @@ function useRows (item: PromptItem, index: number, use: PlannedUse, softening: S
       row: { kind: 'use', item: index, use, group },
       base,
       shown,
-      choice: { icon: 'code-network', message, detail: `${codeLine}${group.words}\n${answeredLine(use)}`, risk: shown, ...mark }
+      choice: { icon: 'code-network', message, detail: `${codeLine}${group.words}\n${answeredLine(use)}`, risk: shown, ...mark, ...(group.meterUnit === undefined ? {} : { amount: budgetAmount(group.meterUnit, item.type === 'ai-agent' ? 'ai-agent' : 'integration') }) }
     }
   })
 }
@@ -227,7 +239,7 @@ export function describeInstall (model: PromptModel, list: readonly PromptItem[]
       kind: 'consent',
       origin: display,
       title: single === undefined ? `Add ${String(list.length)} integrations from ${display} to your browser?` : `Add ${single.name} to your browser?`,
-      message: single === undefined ? 'These will be used by your browser for every site.' : `${single.name} from ${display} will be used by your browser for every site.`,
+      message: `${single === undefined ? 'These will be used by your browser for every site.' : `${single.name} from ${display} will be used by your browser for every site.`}${model.turnsAgentsOn === true ? ` AI agents are off in your browser, and adding ${single === undefined ? 'an AI agent' : single.name} turns them on.` : ''}`,
       choices,
       facts,
       ...(single?.icon === undefined ? {} : { icon: single.icon }),
@@ -247,6 +259,15 @@ export function describeInstall (model: PromptModel, list: readonly PromptItem[]
  * nothing at all unless 'Add to browser' was pressed: a way out of the panel answers nothing.
  */
 export function readInstallAnswer (content: PromptContent, result: QuestionResult): PromptAnswer {
+  try {
+    return readAnswer(content, result)
+  } catch {
+    // A number that is no daily budget, which the panel never sends: nothing is added.
+    return { accepted: false }
+  }
+}
+
+function readAnswer (content: PromptContent, result: QuestionResult): PromptAnswer {
   if (result.clicked !== true || result.response !== ADD_TO_BROWSER) return { accepted: false }
   const chosen = new Set(result.chosen ?? [])
   const on = (index: number): boolean => chosen.has(`r${String(index)}`)
@@ -258,11 +279,16 @@ export function readInstallAnswer (content: PromptContent, result: QuestionResul
         const found = rows.find(({ row }) => row.kind === 'grant' && row.grant.id === grant.id)
         return { id: grant.id, risk: grant.risk, optional: grant.optional, on: !grant.optional || (found !== undefined && on(found.index)) }
       })
+      const budgets: GroupBudget[] = []
       const uses = item.uses.flatMap((use): GrantedUse[] => {
-        const groups = rows.flatMap(({ row, index }) => row.kind === 'use' && row.use.code === use.code && row.group !== undefined && (!use.optional || on(index)) ? [row.group.id] : [])
-        return groups.length === 0 ? [] : [{ code: use.code, groups }]
+        const allowed = rows.flatMap(({ row, index }) => row.kind === 'use' && row.use.code === use.code && row.group !== undefined && (!use.optional || on(index)) ? [{ id: row.group.id, metered: row.group.meterUnit !== undefined, index }] : [])
+        for (const group of allowed) {
+          const dailyBudget = group.metered ? budgetOf(result.amounts, `r${String(group.index)}`) : undefined
+          if (dailyBudget !== undefined) budgets.push({ code: use.code, group: group.id, dailyBudget })
+        }
+        return allowed.length === 0 ? [] : [{ code: use.code, groups: allowed.map((group) => group.id) }]
       })
-      return { id: item.id, grants, uses }
+      return { id: item.id, grants, uses, ...(budgets.length === 0 ? {} : { budgets }) }
     })
   }
 }

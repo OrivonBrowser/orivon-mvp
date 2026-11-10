@@ -13,6 +13,7 @@ import { dialTcp, listenTcp, nodeFs } from '../adapters/node-adapters.js'
 import { dialTls } from '../adapters/tls-adapter.js'
 import { bindUdp } from '../adapters/udp-adapter.js'
 import { codeGrantStorageFor } from '../grants/node-code-grant-storage.js'
+import { meterStorageFor } from '../grants/node-meter-storage.js'
 import { nodeLedgerStorage } from '../grants/node-ledger-storage.js'
 import { cachingProxyProbe } from './proxy-probe.js'
 import { systemProxyFor } from '../../main/route/system-proxy.js'
@@ -23,6 +24,7 @@ import { integrationLoopbackAllowed } from '../../main/route/integration-test-se
 import { liveRegistry } from '../../main/standards/live-registry.js'
 import { createWebContextHost } from '../../main/sessions/web-context-host.js'
 import { createElectronKeychain } from '../../main/keyring/electron-keychain.js'
+import { noteReusedRequestId } from '../../main/diagnostics/request-id-notes.js'
 import { SESSION_ONLY_STORAGE } from '../../main/keyring/seed-store.js'
 import { createPortRegistry } from './relay/port-registry.js'
 import { createPendingDials } from './pending-dials.js'
@@ -124,6 +126,8 @@ export const brokerIpcSubsystem: Subsystem = {
       ledgerStorage: nodeLedgerStorage(ctx.app.getPath('userData')),
       // A private window keeps what it was given in memory only, bar the integrations the person allowed there, whose code grants it reads.
       codeGrantStorage: codeGrantStorageFor(ctx.app.getPath('userData'), ctx.privateSession),
+      // What each holder has used of a metered group today: kept beside the grants, and in a private window only in memory over a read-only copy.
+      meterStorage: meterStorageFor(ctx.app.getPath('userData'), ctx.privateSession),
       // The standards a page may ask for with orivon.use: the read side of the process's one registry, never the registry itself.
       standards: liveRegistry().view,
       // orivon.fs.userSelected's real OS picker (L5-userselected), worded and
@@ -149,7 +153,7 @@ export const brokerIpcSubsystem: Subsystem = {
       privateSessionGuard,
       notifyPickRefused: (info) => { notifyPickRefused(info, ctx.showNotice) }
     }
-    const transport: PortTransport = { createPortPair: realPortPair, registry: createPortRegistry(), dials: createPendingDials(), uses: createPendingUses() }
+    const transport: PortTransport = { createPortPair: realPortPair, registry: createPortRegistry(), dials: createPendingDials(), uses: createPendingUses(), onReusedId: noteReusedRequestId }
     // fs.open's own per-origin lookup (A184) -- the same generic
     // createPortRegistry `transport.registry` above uses, over
     // FailableFileHandle instead of RegisteredSocket. One instance for the

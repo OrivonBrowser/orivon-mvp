@@ -5,7 +5,7 @@ domain), and the `NameResolver` ([`../resolution/`](../resolution/)) for it: a h
 against ENSIP-15 normalisation, the name's contenthash read through ENS's Universal Resolver with
 CCIP-Read on, and the contenthash decoded (ENSIP-7) into an IPFS CID, a Swarm reference, an IPNS key, a DNSLink
 domain, an Arweave id, an EthFS file (a contenthash that starts with the bytes of `eth://`, followed by the text of the
-address; any other `eth://` prefix is refused as malformed), or a kind this build does not load. The name's text records are read with it: the
+address; any other `eth://` prefix is refused as malformed), or a kind this build does not load. [`contenthash-encode.ts`](contenthash-encode.ts) writes the other way: an `ipfs://`, `ipns://` (a key, never a DNS name) or `bzz://` address, with no path, as the bytes a resolver stores, and spells a stored value as one of the three. The name's text records are read with it: the
 `content.*` keys and ENSIP-5's `url`, spelled in one place ([`record-keys.ts`](record-keys.ts)) and parsed by
 [`text-records.ts`](text-records.ts).
 
@@ -32,6 +32,8 @@ are final, and a cancelled load stops the walk. The resolver says which of its e
 specific one. Every record then carries `answeredBy` (the node's id and name, and whether it proves its answers; [the decision](../../../docs/decisions/ADR-TBD-integrations-use-each-other-through-codes.md)), and only a
 proven answer counts toward the proof of the name (`pointer-chain.ts`). The selection holds Helios, in this process, which is the speed shortcut of two built-ins sharing one, and any node the person ordered, which the verifier host reaches through main; an entry that `followsOffchain` is a node that follows EIP-3668 lookups itself. All nodes share the one offchain budget of a resolution, and each but the last is given a share of the time (`subDeadlineMs`), so a node that never answers leaves the next some.
 
+**A resolution can be told to follow no offchain lookup.** `NameResolver.resolve` takes `{ ccipRead: false }` (`ResolveOptions`): the resolver then builds its client without CCIP-Read, and a call that reverts with `OffchainLookup` ends the resolution as `unavailable` in the words of `OFFCHAIN_NOT_FOLLOWED`, on the first node asked, since every node would read the name the same way. Nothing is fetched and no node is told to follow one, so a name the caller chose reaches no server the name's resolver names; a name whose records are onchain is answered as always. The wrappers of a resolver (`reportingEthWait`, the installed-resolver chain of `integration-names.ts`, the resolver that stands in while no node is set) pass the option on.
+
 **A node that follows offchain lookups itself is asked in two steps.** The resolver turns its own CCIP-Read off for such an entry and sends every request with `ccipRead` (`Eip1193Request`): the multicall of all the records with `false`, and, only when that reverted with `OffchainLookup` (selector `0x556f1830`, read by `isOffchainLookup`), each record in a call of its own with `true`. A node follows at most four lookups in one call, and a record can need two, so the call for nine records could need more than it follows. An onchain name still takes one call. The records say `offchain` when a lookup took part, and name the node that answered with `proven: false` unless it is Helios.
 
 **A `.eth` name is shown under the scheme of where its content lives, not ENS's.** The descriptor
@@ -49,6 +51,8 @@ record"; [`resolver.ts`](resolver.ts) tells a proven absence (`not-found`) from 
 gateway or resolver (`unavailable`).
 
 **[`owner.ts`](owner.ts) reads who controls a name at the one block the light client has verified.** The registry's `owner(namehash)`, and, when that is the NameWrapper, the wrapper's `ownerOf(uint256)`, since a wrapped name keeps the wrapper as its registry owner when it is sold; the nodes are tried in the person's order as the name's records are, and a node that does not answer passes the name on while an answer about the name, or a failed proof, ends it. A name nobody owns is `not-found`, never an empty owner.
+
+**[`manager.ts`](manager.ts) judges whether an account may change where a name points, and builds the change.** It owns no connection: the caller hands it a `ChainRead`, one call at the newest verified block, and it reads the registry's owner (the wrapper's for a wrapped name), the registry's resolver and the resolver's contenthash, then runs `setContenthash` against the resolver as the account without sending it. Approvals differ between resolvers, so the resolver's own answer to that call is what tells an approved manager from a stranger; a resolver that refuses the owner's change is `unjudged`, with words (`manager-words.ts`: three fixed sentences, which the router passes on to the page), and never a guess. A name nobody owns, or an account that is neither the owner nor accepted, is `not-manager`; the owner of a name with no resolver gets `no-resolver`; a resolver that does not give the contenthash it holds is `unjudged`, because the old value is what the person reads before signing.
 
 **The contenthash and the text records are one call, at one block.** [`resolver.ts`](resolver.ts) asks the Universal
 Resolver for a `multicall` of the contenthash and every key of `RECORD_KEYS`, on the client pinned to the proven block, so

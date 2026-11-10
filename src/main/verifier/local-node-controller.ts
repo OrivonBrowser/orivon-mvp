@@ -1,7 +1,7 @@
 // When a local node runs, and what it is doing: it starts when something that
 // reads from it asks for it (`ensure`), sleeps when the verifier host sleeps or after ten
-// minutes with no ask, and restarts with the supervisor's backoff when it
-// crashes. A start that cannot succeed (a proxy, files that are missing or are
+// minutes with no ask (unless something holds it, `hold`), and restarts with the
+// supervisor's backoff when it crashes. A start that cannot succeed (a proxy, files that are missing or are
 // not the pinned ones, an API port that is taken) is refused once and stays
 // down until it is asked for again. No `electron` import: the process, the
 // artifact, the proxy check and the clock come in (local-node-launch.ts).
@@ -9,12 +9,13 @@
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { NodeIdentity } from '../../protocols/local-node/kind.js'
-import type { LocalNodeConfig, LocalNodeState, PinnedFile, RouteEndpoint } from '../../protocols/local-node/protocol.js'
+import type { ChainResult, LocalNodeConfig, LocalNodeState, NodeSecret, PinnedFile, RouteEndpoint } from '../../protocols/local-node/protocol.js'
 import { HostLifecycle } from './host-lifecycle.js'
 import { RefusedToStart } from './process-supervisor.js'
 import type { HostProcess, ProcessInfo } from './process-supervisor.js'
 import type { ArtifactStatus } from './local-node-artifact.js'
 import { LocalNodeSupervisor } from './local-node-supervisor.js'
+import type { NodeChainAnswerer, NodeChainCall } from './node-chain-answerer.js'
 
 /** Within the 30 s a mount may take, how long `ensure` waits for the node to find its peers. */
 export const READY_WAIT_MS = 20_000
@@ -62,7 +63,11 @@ export interface ControllerDeps {
   readonly dohEndpoints?: readonly string[]
   /** What the person chose that the kind turns into arguments, read at each start so a change reaches the next one. */
   readonly options?: () => Readonly<Record<string, string>>
+  /** The secret a kind needs for this start (the Swarm node's key password), made or unsealed here in main and handed over the parent port. Absent: the kind makes none. */
+  readonly secret?: () => Promise<NodeSecret | undefined>
   readonly componentName: string
+  /** The chain, for a node whose component imports it: made through the standards, answered to the process. Absent: every ask of the chain is `unavailable`. */
+  readonly chain?: NodeChainAnswerer
   /** Removes a file, none being no error: for `forget`, which a test replaces. */
   readonly remove?: (path: string) => Promise<void>
   readonly readyWaitMs?: number
@@ -94,6 +99,8 @@ export class LocalNodeController {
   /** A refusal made by `configure`, which `down` then need not turn into a failure. */
   private refusal: string | undefined
   private portWasTaken = false
+  /** Whether something the node keeps alive is held on this computer: the node then outlives the ten minutes and the verifier host's sleep. */
+  private holding = false
   private readonly stopWatchingRoute: (() => void) | undefined
   /** Counts the starts of the process, so an answer to a route ask goes only to the process that asked. */
   private starts = 0
@@ -106,8 +113,8 @@ export class LocalNodeController {
       fork: deps.fork,
       config: async () => await this.configure(),
       events: {
-        starting: () => { this.starts += 1; this.set({ state: 'starting' }) },
-        idle: () => { this.set({ state: 'off' }) },
+        starting: () => { this.starts += 1; deps.chain?.stop(); this.set({ state: 'starting' }) },
+        idle: () => { deps.chain?.stop(); this.set({ state: 'off' }) },
         failed: (stage) => {
           this.portWasTaken = stage === 'port'
           if (stage === 'port') deps.apiPortTaken?.()
@@ -115,8 +122,11 @@ export class LocalNodeController {
         listening: () => {},
         peers: (count) => { this.set(this.current.state === 'ready' ? { state: 'ready', peers: count } : { state: 'starting', peers: count }) },
         ready: (peers) => { this.set({ state: 'ready', peers }) },
+        chainCall: (call) => { this.answerChain(call) },
+        chainDropped: (fn) => { deps.chain?.dropped(fn) },
         routeAsk: (id) => { this.answerRoute(id).catch((error: unknown) => { console.error(`[${deps.kind.name}] answering the node's ask for its route failed:`, error) }) },
         down: (reason, restarting) => {
+          deps.chain?.stop()
           if (this.refusal !== undefined) { this.refusal = undefined; return }
           console.error(`[${deps.kind.name}] ${reason}`)
           // A node that will not be forked again, other than because its port was taken (its next start is then fresh), is not tried again until the memory of it fades.
@@ -137,6 +147,7 @@ export class LocalNodeController {
       start: () => { this.supervisor.start() },
       idle: () => { this.supervisor.idle() },
       tabShowsVerifiedOrigin: () => false,
+      held: () => this.holding,
       checkpointAgeSeconds: () => undefined,
       startDelayMs: () => 0,
       ...(deps.now === undefined ? {} : { now: deps.now })
@@ -210,9 +221,35 @@ export class LocalNodeController {
     }
   }
 
-  /** The verifier host went to sleep, and with it the only thing that reads from the node. */
+  /**
+   * Holds the node while something is published from it, so that it runs although nothing reads from it: it neither sleeps after the
+   * ten minutes nor with the verifier host. Holding starts nothing (`ensure` does), and releasing gives it the ten minutes again.
+   * `forget`, `stop`, `reconsider`, `restart` and `recycle` stop it whether it is held or not, and a crash is restarted as ever.
+   */
+  hold (on: boolean): void {
+    this.holding = on
+  }
+
+  held (): boolean {
+    return this.holding
+  }
+
+  /** The verifier host went to sleep, and with it the only thing that reads from the node; a held node has more to do than be read from. */
   verifierIdle (): void {
+    if (this.holding) return
     this.supervisor.idle()
+  }
+
+  /**
+   * What decides the node's arguments changed: the node stops even when it is held, and a held node is asked for again once its process is
+   * gone, so that it runs with the new ones. One that is not held stays off until the next ask.
+   */
+  recycle (): void {
+    if (!this.holding) {
+      this.supervisor.idle()
+      return
+    }
+    this.restart().catch((error: unknown) => { console.error(`[${this.deps.kind.name}] starting the held ${this.deps.kind.noun} again failed:`, error) })
   }
 
   /**
@@ -227,6 +264,7 @@ export class LocalNodeController {
   }
 
   stop (): void {
+    this.deps.chain?.stop()
     this.stopWatchingRoute?.()
     this.lifecycle.dispose()
     this.supervisor.stop()
@@ -284,11 +322,12 @@ export class LocalNodeController {
       throw new RefusedToStart(verdict.reason)
     }
     const options = this.deps.options?.()
+    const secret = await this.deps.secret?.()
     // Read again after every wait above: the setting can have moved, and a node started direct while the tunnel should carry it is the one thing this must not do.
     const routed = this.deps.route?.required() === true
     // The setting moved during the waits above: what was approved is for the other path, so the check is made again.
     if (routed !== verdict.routed) return await this.configure()
-    return { ...(routed ? { routed: true as const } : {}), kind: this.deps.kind.name, apiPort: this.deps.apiPort(), dataDir: this.deps.dataDir(), componentDir: verdict.directory, componentName: this.deps.componentName, files: this.deps.files, ...(this.deps.dohEndpoints === undefined ? {} : { dohEndpoints: this.deps.dohEndpoints }), ...(options === undefined ? {} : { options }) }
+    return { ...(routed ? { routed: true as const } : {}), kind: this.deps.kind.name, apiPort: this.deps.apiPort(), dataDir: this.deps.dataDir(), componentDir: verdict.directory, componentName: this.deps.componentName, files: this.deps.files, ...(this.deps.dohEndpoints === undefined ? {} : { dohEndpoints: this.deps.dohEndpoints }), ...(options === undefined ? {} : { options }), ...(secret === undefined ? {} : { secret }) }
   }
 
   /** A node that runs while its tunnel cannot carry it is stopped and says why, so its card never reads as running with nothing to run on. */
@@ -324,6 +363,16 @@ export class LocalNodeController {
     } catch (error) {
       answer({ refusal: error instanceof Error ? error.message : 'the tunnel is not available' })
     }
+  }
+
+  /** The node asks for one function of the chain; the outcome goes back to the process that asked, and to no successor that reuses its ids. */
+  private answerChain (call: NodeChainCall): void {
+    const asker = this.starts
+    const reply = (result: ChainResult): void => {
+      if (asker === this.starts) this.supervisor.send({ type: 'chain-reply', id: call.id, ...result })
+    }
+    if (this.deps.chain === undefined) reply({ ok: false, failure: 'unavailable' })
+    else this.deps.chain.answer(call, reply)
   }
 
   private async settled (): Promise<LocalNodeState> {

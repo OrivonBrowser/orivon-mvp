@@ -72,6 +72,11 @@ export interface ConfirmSpec {
    */
   readonly setup?: true
   /**
+   * The words an AI agent gave for the call, possibly none (an empty string): the sheet draws them apart from the facts, under a line that says the
+   * agent wrote them. Set by main from the plan the person accepted, never from a field of the call itself.
+   */
+  readonly agentWords?: string
+  /**
    * The asking page's files came from a server over plain HTTP with nothing checking them: the facts strip carries the red Unprotected mark and a
    * line saying so. Set by main from the browser's own record of the document, never from a field a request filled.
    */
@@ -117,6 +122,8 @@ export interface ConfirmView {
   readonly setup?: true
   /** The asking page's files came from a server nothing could check: the facts strip says so under the red Unprotected mark. */
   readonly unprotected?: true
+  /** What an AI agent said of the call; an empty string when it said nothing. Absent when no agent asks. */
+  readonly agentWords?: string
 }
 
 /**
@@ -129,7 +136,7 @@ export const MAX_ROW_VALUE = 327_685
 export const MAX_CHIPS = 4
 const MAX_HEADLINE = 160
 const MAX_LABEL = 40
-const MAX_CHIP = 60
+export const MAX_CHIP = 60
 const MAX_VERB = 80
 const MAX_ORIGIN = 300
 const MAX_CODE = 64
@@ -143,6 +150,7 @@ const MAX_STEP = 80
 const MAX_ROW_TEXT = 160
 const MAX_ADDRESS = 128
 const MAX_NOTICE = 200
+const MAX_AGENT_WORDS = 160
 const MAX_ROUTE_ID = 32
 
 /** The labels the shell's own rows may wear. A row of any other label is the payload's, whatever its flag says. */
@@ -298,6 +306,7 @@ function cleanFields (spec: ConfirmSpec): ConfirmSpec {
     ...(confirmLabel === '' ? {} : { confirmLabel }),
     ...(operationId === '' ? {} : { operationId }),
     ...(step === '' ? {} : { step }),
+    ...(spec.agentWords === undefined ? {} : { agentWords: cleanLine(spec.agentWords, MAX_AGENT_WORDS) }),
     ...(spec.setup === true ? { setup: true as const } : {}),
     ...(spec.unprotected === true ? { unprotected: true as const } : {})
   }
@@ -338,6 +347,7 @@ export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, fail
     ...(panel === undefined ? {} : { panel }),
     ...(room === undefined ? {} : { room }),
     ...(noRoom === true ? { noRoom: true as const } : {}),
+    ...(spec.agentWords === undefined ? {} : { agentWords: spec.agentWords }),
     ...(spec.setup === true ? { setup: true as const } : {}),
     ...(spec.unprotected === true ? { unprotected: true as const } : {})
   }

@@ -1,13 +1,13 @@
 // What main remembers about the partitions it names for a principal's code (`codePartition`, below): a generation
 // per principal and profile, which Delete raises so that what the IPFS node cached under the old name can no longer be asked for, the
-// principals that asked the node to keep something, the only ones whose pins Delete has to let go of, and the keys of the Swarm chunk rows
-// the verifier host still has to delete for a partition that was given up. All are cleared with the partition salt, because clearing
-// cached data deletes the node's database and replaces the host's chunk file. What the file holds that this build does not hold (a record it
+// principals that asked the node to keep something, the only ones whose pins Delete has to let go of, the ones that asked it to announce a root,
+// the only ones whose announces Delete withdraws, and the keys of the Swarm chunk rows the verifier host still has to delete for a partition that was
+// given up. All are cleared with the partition salt, because clearing cached data deletes the node's database and replaces the host's chunk file. What the file holds that this build does not hold (a record it
 // cannot read, one past its room, a key of the file it does not know) is kept as the file has it through every save, until the clear. A
 // generation this build cannot read for a principal's key leaves that partition unnamed: naming it from 0 would reuse the name a Delete retired, so
 // code storage for that principal fails, and a Delete never writes a lower generation over it. A file that cannot be used as a whole, or is of another
 // version, stops code storage for every principal until the clear, for the same reason, whatever the copy beside it and whatever it holds: no zero is made of
-// a generation. While it is stopped, what the principals kept cannot be told, so `hasKept`, `hasRead` and `principalsOf` answer from doubt and a Delete
+// a generation. While it is stopped, what the principals kept cannot be told, so `hasKept`, `hasAnnounced`, `hasRead` and `principalsOf` answer from doubt and a Delete
 // or the removal of a profile's storage reports that it could not finish; the Delete's debt is written down in a file of its own (`code-forgets-owed.json`), which is paid at the host's next start. Only a stopped store owes: a
 // generation this build cannot read for one principal's key fails that principal's Delete with `PartitionUnnamed` and writes no debt, since a later start cannot name that partition either.
 
@@ -27,6 +27,7 @@ import { unknownMembers } from '../integrations/unread-rows.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { swarmChunkFile } from '../../protocols/verifier-host/swarm-chunk-files.js'
 import { chunkStoreKeys } from '../../protocols/verifier-host/swarm-chunk-sites.js'
+import { PROFILES } from '../route/site-partition.js'
 import type { Profile } from '../route/site-partition.js'
 
 /** Generations kept at once, the oldest raised dropped first: what a dropped one gives back is blocks the node cached, never a pin, which Delete lets go of first. */
@@ -41,11 +42,13 @@ const KEY = /^[0-9a-f]{64}$/
 /** A partition key as `partitionStoreKey` makes it. */
 const CHUNK_KEY = /^[A-Za-z0-9_-]{43}$/
 const MAX_GENERATION = 1_000_000_000
-const CONTAINERS = ['generations', 'kept', 'read', 'chunks'] as const
+const CONTAINERS = ['generations', 'kept', 'announced', 'read', 'chunks'] as const
 type Container = typeof CONTAINERS[number]
 const FILE_VERSION = 1
 const FILE_KEYS: ReadonlySet<string> = new Set(['version', ...CONTAINERS])
 const STORE = 'code-partitions'
+/** The shared partition and each profile's, for a count over all of a principal's partitions. */
+export const EVERY_PARTITION: readonly (Profile | undefined)[] = [undefined, ...PROFILES]
 const CODE_PARTITIONS_FILE = 'code-partitions.json'
 const CODE_FORGETS_OWED_FILE = 'code-forgets-owed.json'
 const WORDS = { area: STORE, what: 'The code partitions' } as const
@@ -53,6 +56,8 @@ const WORDS = { area: STORE, what: 'The code partitions' } as const
 interface State {
   readonly generations: Map<string, number>
   readonly kept: Set<string>
+  /** Principals that asked the node to announce a root: the only ones whose announces a Delete withdraws. */
+  readonly announced: Set<string>
   /** Principals whose code read Swarm content: its chunks sit under their partitions, and Delete queues those too. */
   readonly read: Set<string>
   readonly chunks: Set<string>
@@ -64,8 +69,8 @@ interface Unread {
   readonly top: string
 }
 
-const EMPTY_UNREAD: Unread = { layouts: { generations: NO_KEPT, kept: NO_KEPT, read: NO_KEPT, chunks: NO_KEPT }, top: '' }
-const emptyState = (): State => ({ generations: new Map(), kept: new Set(), read: new Set(), chunks: new Set() })
+const EMPTY_UNREAD: Unread = { layouts: { generations: NO_KEPT, kept: NO_KEPT, announced: NO_KEPT, read: NO_KEPT, chunks: NO_KEPT }, top: '' }
+const emptyState = (): State => ({ generations: new Map(), kept: new Set(), announced: new Set(), read: new Set(), chunks: new Set() })
 
 /** A principal's generation: a member of `generations` whose key is a hash this build makes and whose value is a number it counts to. */
 type Generation = readonly [key: string, generation: number]
@@ -89,6 +94,7 @@ const textsShape = (fits: (value: string) => boolean, max: number): KeptShape<st
 
 const SHAPES = {
   kept: textsShape(isKeeper, MAX_KEEPING_PRINCIPALS),
+  announced: textsShape(isKeeper, MAX_KEEPING_PRINCIPALS),
   read: textsShape(isKeeper, MAX_KEEPING_PRINCIPALS),
   chunks: textsShape((key) => CHUNK_KEY.test(key), MAX_CHUNKS_TO_FORGET)
 } as const
@@ -107,14 +113,14 @@ export function codePartition (principal: string, generation: number, profile?: 
 }
 
 /** Whether a principal is one whose code Delete can forget: a site, or an integration a site offers. */
-function isKeeper (principal: string): boolean {
+export function isKeeper (principal: string): boolean {
   if (principal.length > MAX_PRINCIPAL) return false
   const parsed = parsePrincipal(principal)
   return parsed !== null && parsed.kind !== 'internal'
 }
 
 /** The origin a principal runs for, or undefined for one that is neither a site nor an integration (an extension runs for no site). */
-function originOfKeeper (principal: string): string | undefined {
+export function originOfKeeper (principal: string): string | undefined {
   const parsed = parsePrincipal(principal)
   return parsed === null || parsed.kind === 'internal' || parsed.kind === 'extension' ? undefined : parsed.origin
 }
@@ -153,6 +159,11 @@ export class CodePartitions {
     return generations.get(key) ?? 0
   }
 
+  /** How many times any partition of the principal, the shared one and each profile's, has been retired: it rises with every Delete and every removal of a profile's storage, and never falls. */
+  retirementsOf (principal: string): number {
+    return EVERY_PARTITION.reduce((sum, profile) => sum + this.generationOf(principal, profile), 0)
+  }
+
   /**
    * Records that the principal asked the node to keep something, before the ask is sent: an ask that times out can still land
    * in the node. Throws when the record cannot be written, so a keep that Delete could not find again is never started.
@@ -174,6 +185,39 @@ export class CodePartitions {
     read.add(principal)
     this.trimTo('read', read, MAX_KEEPING_PRINCIPALS)
     this.save()
+  }
+
+  /** Records that the principal is about to ask the node to announce a root, before the ask is sent: one that times out can still land in the node. Throws when it cannot be recorded. */
+  noteAnnounced (principal: string): void {
+    if (!isKeeper(principal)) return
+    const { announced } = this.loaded()
+    if (announced.has(principal)) return
+    announced.add(principal)
+    this.trimTo('announced', announced, MAX_KEEPING_PRINCIPALS)
+    this.save()
+  }
+
+  /** Whether the principal has asked the node to announce a root since the record was last emptied or the principal retired; true when that cannot be told, as `hasKept` is. */
+  hasAnnounced (principal: string): boolean {
+    return this.loaded().announced.has(principal) || this.inDoubt('announced', principal)
+  }
+
+  /**
+   * Every principal that asked the node to keep something or to announce a root: the only ones that can hold a folder a Delete lets go of. Undefined when that
+   * cannot be told: the file is not usable, or holds an item this build cannot read that names no principal.
+   */
+  keepers (): string[] | undefined {
+    const { kept, announced } = this.loaded()
+    if (this.blocked) return undefined
+    const unread: string[] = []
+    for (const container of ['kept', 'announced'] as const) {
+      for (const each of this.unread.layouts[container].kept) {
+        if (each.record !== undefined) continue
+        if (each.name === undefined) return undefined
+        unread.push(each.name)
+      }
+    }
+    return [...new Set([...kept, ...announced, ...unread])]
   }
 
   /** Whether the principal has asked the node to keep something since the record was last emptied or the principal retired; true when that cannot be told: the file is not usable, or holds an item this build cannot read that names the principal or none. */
@@ -209,7 +253,7 @@ export class CodePartitions {
   }
 
   /** Whether the file may hold more of `container` for `principal` than the state shows. */
-  private inDoubt (container: 'kept' | 'read', principal: string): boolean {
+  private inDoubt (container: 'kept' | 'announced' | 'read', principal: string): boolean {
     return this.blocked || this.unread.layouts[container].kept.some((each) => each.record === undefined && (each.name === undefined || each.name === principal))
   }
 
@@ -220,7 +264,7 @@ export class CodePartitions {
    */
   retire (principal: string, profile?: Profile): void {
     const key = this.keyOf(principal, profile)
-    const { generations, kept, read } = this.loaded()
+    const { generations, kept, announced, read } = this.loaded()
     this.assertNamed(key)
     this.queueChunks(codePartition(principal, generations.get(key) ?? 0, profile))
     const next = Math.min((generations.get(key) ?? 0) + 1, MAX_GENERATION)
@@ -229,9 +273,10 @@ export class CodePartitions {
     this.trimTo('generations', generations, MAX_RETIRED_PARTITIONS)
     if (profile === undefined) {
       kept.delete(principal)
+      announced.delete(principal)
       read.delete(principal)
       const { layouts } = this.unread
-      this.unread = { ...this.unread, layouts: { ...layouts, kept: withoutNamed(layouts.kept, (name) => name === principal), read: withoutNamed(layouts.read, (name) => name === principal) } }
+      this.unread = { ...this.unread, layouts: { ...layouts, kept: withoutNamed(layouts.kept, (name) => name === principal), announced: withoutNamed(layouts.announced, (name) => name === principal), read: withoutNamed(layouts.read, (name) => name === principal) } }
     }
     this.save()
   }
@@ -343,28 +388,30 @@ export class CodePartitions {
     const listed = (name: keyof typeof SHAPES) => scanKept(SHAPES[name], withoutRepeats(SHAPES[name], writtenList(read.file[name] as unknown[] | undefined ?? [], read.text, name)), '')
     const generations = scanKept(generationShape, writtenMembers(read.text, 'generations') ?? [], '')
     const kept = listed('kept')
+    const announcing = listed('announced')
     const reading = listed('read')
     const chunks = listed('chunks')
-    this.unread = { layouts: { generations: generations.layout, kept: kept.layout, read: reading.layout, chunks: chunks.layout }, top: unknownMembers(undefined, read.text, FILE_KEYS) }
-    const counts = addCounts(...[generations, kept, reading, chunks].map((each) => countKept(each.layout)))
+    this.unread = { layouts: { generations: generations.layout, kept: kept.layout, announced: announcing.layout, read: reading.layout, chunks: chunks.layout }, top: unknownMembers(undefined, read.text, FILE_KEYS) }
+    const counts = addCounts(...[generations, kept, announcing, reading, chunks].map((each) => countKept(each.layout)))
     if (counts.unread + counts.over > 0) this.log(`${String(counts.unread + counts.over)} records cannot be read by this build, or are past the room it has, and are kept as the file has them`)
     noteStore(WORDS, undefined, counts, CODE_PARTITIONS_FILE)
-    return { generations: new Map(generations.records), kept: new Set(kept.records), read: new Set(reading.records), chunks: new Set(chunks.records) }
+    return { generations: new Map(generations.records), kept: new Set(kept.records), announced: new Set(announcing.records), read: new Set(reading.records), chunks: new Set(chunks.records) }
   }
 
   private save (): void {
-    const { generations, kept, read, chunks } = this.loaded()
+    const { generations, kept, announced, read, chunks } = this.loaded()
     if (this.blocked) throw new CodeStorageStopped('code storage is stopped: code-partitions.json cannot be used and is not written over')
     mkdirSync(this.dir, { recursive: true })
     const { layouts } = this.unread
     const composed = {
       generations: composeReplacing(generationShape, [...generations], layouts.generations),
       kept: composeReplacing(SHAPES.kept, [...kept], layouts.kept),
+      announced: composeReplacing(SHAPES.announced, [...announced], layouts.announced),
       read: composeReplacing(SHAPES.read, [...read], layouts.read),
       chunks: composeReplacing(SHAPES.chunks, [...chunks], layouts.chunks)
     }
-    const members = [`"version":${String(FILE_VERSION)}`, `"generations":{${composed.generations.parts.join(',')}}`, ...(['kept', 'read', 'chunks'] as const).map((name) => `"${name}":[${composed[name].parts.join(',')}]`)]
+    const members = [`"version":${String(FILE_VERSION)}`, `"generations":{${composed.generations.parts.join(',')}}`, ...(['kept', 'announced', 'read', 'chunks'] as const).map((name) => `"${name}":[${composed[name].parts.join(',')}]`)]
     writeFileAtomic(this.path, fileText(members, this.unread.top))
-    this.unread = { ...this.unread, layouts: { generations: composed.generations.layout, kept: composed.kept.layout, read: composed.read.layout, chunks: composed.chunks.layout } }
+    this.unread = { ...this.unread, layouts: { generations: composed.generations.layout, kept: composed.kept.layout, announced: composed.announced.layout, read: composed.read.layout, chunks: composed.chunks.layout } }
   }
 }

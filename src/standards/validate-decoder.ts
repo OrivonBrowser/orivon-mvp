@@ -3,7 +3,7 @@
 // which functions.
 
 import { hasHidden } from './decoders/hidden-characters.js'
-import { VECTOR_ERROR_CODES } from './module-format.js'
+import { MAX_VECTOR_ITEMS, VECTOR_ERROR_CODES } from './module-format.js'
 import { checkFlag, checkList, checkText, strictObject, type Json } from './validate-support.js'
 
 const SHA256 = /^[0-9a-f]{64}$/
@@ -14,6 +14,8 @@ const MAX_DECODER_VECTORS = 64
 const MAX_FACT_LINES = 8
 const MAX_FACT_LINE_CHARS = 200
 const MAX_BEHAVIOUR_VECTORS = 200
+/** The longest behaviour text: room for a module whose groups run to several paragraphs of what each function answers. */
+const MAX_BEHAVIOUR_TEXT = 4000
 
 /** Whether `value` is a bundle-relative path that stays inside the bundle. */
 function isBundlePath (value: unknown): boolean {
@@ -98,17 +100,18 @@ export function checkDecoder (decoder: unknown, coreAnswered: boolean, errors: s
   })
 }
 
-/** The fewest and most arguments a call to a function may carry. */
+/** The fewest and most arguments a call to a function may carry, and whether the function streams its result. */
 export interface ArgCount {
   readonly min: number
   readonly max: number
+  readonly stream: boolean
 }
 
 /** Validates `behaviour` against the argument count of each function it can name. */
 export function checkBehaviour (behaviour: unknown, argCounts: ReadonlyMap<string, ArgCount>, errors: string[]): void {
   const spec = strictObject(behaviour, 'behaviour', ['text', 'vectors'], [], errors)
   if (spec === null) return
-  if (Object.hasOwn(spec, 'text')) checkText(spec.text, 'behaviour.text', 2000, errors)
+  if (Object.hasOwn(spec, 'text')) checkText(spec.text, 'behaviour.text', MAX_BEHAVIOUR_TEXT, errors)
   if (!Array.isArray(spec.vectors) || spec.vectors.length > MAX_BEHAVIOUR_VECTORS) {
     errors.push(`behaviour.vectors: must be a list of at most ${MAX_BEHAVIOUR_VECTORS} entries`)
     return
@@ -118,8 +121,8 @@ export function checkBehaviour (behaviour: unknown, argCounts: ReadonlyMap<strin
     const vector = strictObject(entry, path, ['fn', 'args', 'expect'], ['live'], errors)
     if (vector === null) return
     checkFlag(vector.live, `${path}.live`, errors)
-    checkExpectation(vector.expect, `${path}.expect`, errors)
     const count = typeof vector.fn === 'string' ? argCounts.get(vector.fn) : undefined
+    checkExpectation(vector.expect, `${path}.expect`, count?.stream === true, errors)
     if (count === undefined) {
       errors.push(`${path}.fn: ${JSON.stringify(vector.fn)} is not a function of this module`)
     } else if (!Array.isArray(vector.args) || vector.args.length < count.min || vector.args.length > count.max) {
@@ -129,7 +132,8 @@ export function checkBehaviour (behaviour: unknown, argCounts: ReadonlyMap<strin
   })
 }
 
-function checkExpectation (value: unknown, path: string, errors: string[]): void {
+/** `streams` says the vector names a function that streams its result: it states the items and the final value, never one value to equal. */
+function checkExpectation (value: unknown, path: string, streams: boolean, errors: string[]): void {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     errors.push(`${path}: must be an object`)
     return
@@ -137,7 +141,16 @@ function checkExpectation (value: unknown, path: string, errors: string[]): void
   switch ((value as Json).kind) {
     case 'equals':
       strictObject(value, path, ['kind', 'value'], [], errors)
+      if (streams) errors.push(`${path}.kind: a function that streams has no one value to equal; state its items and final value, or its shape`)
       return
+    case 'stream': {
+      const expectation = strictObject(value, path, ['kind', 'items', 'final'], [], errors)
+      if (!streams) errors.push(`${path}.kind: only a function that streams its result has items and a final value`)
+      if (expectation !== null && Object.hasOwn(expectation, 'items') && !(Array.isArray(expectation.items) && expectation.items.length <= MAX_VECTOR_ITEMS)) {
+        errors.push(`${path}.items: must be a list of at most ${MAX_VECTOR_ITEMS} items`)
+      }
+      return
+    }
     case 'shape':
       strictObject(value, path, ['kind'], [], errors)
       return
@@ -150,7 +163,7 @@ function checkExpectation (value: unknown, path: string, errors: string[]): void
       return
     }
     default:
-      errors.push(`${path}.kind: must be "equals", "shape" or "error"`)
+      errors.push(`${path}.kind: must be "equals", "shape", "error" or "stream"`)
   }
 }
 

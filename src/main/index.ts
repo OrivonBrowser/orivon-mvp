@@ -5,6 +5,7 @@ import { createShellWindow, resolveDashboardUrl } from './shell/window.js'
 import { fileProtocolFuse } from './local-files/file-fuse.js'
 import { answerLaunch } from './shell/opener.js'
 import { openBeside } from './shell/open-beside.js'
+import { openedInFront } from './shell/redirect-capture.js'
 import { createShellServices } from './shell/shell-services.js'
 import { createShellSoftening, strictestTabOn } from './shell/shell-softening.js'
 import { runShellInstallers } from './shell/shell-installers.js'
@@ -57,9 +58,9 @@ import { documentLoads, uncheckedHttpsIn } from './verifier/document-loads-store
 import { heldCodeGrants } from './verifier/held-code-grants.js'
 import { heldAccountSpecific } from './wallet/held-account-specific.js'
 import { onAccountSpecificChanged } from './wallet/account-specific-hook.js'
-import { configureUncheckedSource, configureVerifier, ethereumNodesChanged, ethServersChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
+import { configureUncheckedSource, configureVerifier, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, verifierNameForget, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
 import { claimNamespacesFrom } from './verifier/namespace-claims.js'
-import { effectiveEthServers, noteEthSecrets } from './verifier/eth-servers.js'
+import { effectiveEthServers, effectiveGnosisServers, noteEthSecrets } from './verifier/eth-servers.js'
 import { failureDetail, noteProblem } from './diagnostics/problem-hook.js'
 import { noteSecret } from './diagnostics/secret-scrub.js'
 import { dialogCallerFor } from './install/dialog-caller.js'
@@ -67,7 +68,11 @@ import { DEFAULT_LOAD_ORDER } from '../protocols/resolution/load-order.js'
 import { createPageScoreLookup } from './browsing/page-score-lookup.js'
 import { resultOf } from './marks/mark-display.js'
 import { publishPageMark, publishWebsiteMark } from './registry-marks.js'
+import { forgetEvents } from './verifier/forget-events.js'
+import { forgetStats } from './verifier/forgotten-stats.js'
+import { payKeyDebtsWhenReady } from './verifier/key-forget.js'
 import { installStandards } from './standards/install-standards.js'
+import { createPreviews } from './preview/install-previews.js'
 import { installPasswordsCode } from './passwords/install-passwords-code.js'
 import { walletSite } from './wallet/connect-hook.js'
 import { installWalletCodes } from './wallet/install-wallet-codes.js'
@@ -288,7 +293,7 @@ export function boot (runtime: Runtime): void {
     // `orivon.trust.mark` and the `<orivon-mark>` element read this same lookup, so one origin spends one allowance on both.
     publishWebsiteMark(ctx, async (origin, of) => resultOf(await websiteScore.markFor(origin, of)))
     publishPageMark(ctx, websiteScore.markFor)
-    installStandards(ctx, { websiteScore, connectionScores: shell.scoreProvider, verifier: { verifierEthRpc, verifierIpfsAdd, verifierIpfsGet, verifierIpfsPin, verifierIpfsPins, verifierNameRecords, verifierRecordFetch, verifierSwarmGet }, nodes: mainNodeSources() })
+    const publishing = installStandards(ctx, { websiteScore, connectionScores: shell.scoreProvider, verifier: { verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierNameForget, verifierNameRecords, verifierRecordFetch, verifierSwarmGet }, nodes: mainNodeSources(), models: { fallbackToPerRequest: () => shell.settings.get('models.fallbackToPerRequest'), openSignInTab: (url) => openedInFront(shell.windows, url), historyRetention: { days: () => shell.settings.get('history.retentionDays'), onChange: (listener) => { shell.settings.onChange(({ key }) => { if (key === 'history.retentionDays') listener() }) } } }, profileFolder: ctx.app.getPath('userData'), previews: createPreviews(shell.windows, { verifierIpfsGet, verifierIpfsPins }), publishRelaySet: ipfsPublishRelaySet, announcing: ipfsKeepAnnounced, publishing: { node: ipfsPublishingNode, ask: async (deadlineMs) => await verifierIpfsPublishing(deadlineMs), awaken: verifierHostAwake, switchOn: ipfsKeepAnnounced, keyStorage: ipfsNodeKeyStorage }, retirementsOf: codeRetirementsOf, keptByOthersOf, forgets: forgetEvents, deletes: () => forgetStats.reading() })
     // The saved logins answer `PASSWORD_0_1` for the browser's own chooser; no page can ask.
     installPasswordsCode(ctx, shell.passwords)
     // The built-in Cryptos answer ETH_0_1, BTC_0_1 and NOSTR_0_1 over the wallet's Account, a signature only after the person confirms it on the asking tab.
@@ -350,7 +355,11 @@ export function boot (runtime: Runtime): void {
     // The Ethereum servers the person chose. Their addresses may hold a key: whatever the choice is now, each is noted for the log and report scrub before anything is printed.
     const ethServers = (choice = shell.settings.get('web3.ethServers')): ReturnType<typeof effectiveEthServers> => effectiveEthServers({ choice, rpcs: shell.settings.get('web3.ethRpcs'), beacon: shell.settings.get('web3.ethBeacon') })
     const noteEthServers = (): void => { noteEthSecrets(ethServers('custom'), noteSecret) }
+    // Gnosis Chain's servers, noted the same way.
+    const gnosisServers = (choice = shell.settings.get('web3.gnosisServers')): ReturnType<typeof effectiveGnosisServers> => effectiveGnosisServers({ choice, rpcs: shell.settings.get('web3.gnosisRpcs'), beacon: shell.settings.get('web3.gnosisBeacon') })
+    const noteGnosisServers = (): void => { noteEthSecrets(gnosisServers('custom'), noteSecret) }
     noteEthServers()
+    noteGnosisServers()
     // The host starts only when a .eth address is needed, by which time the settings have been read: the person's choice reaches it.
     configureVerifier({
       lightClientEnabled: () => shell.settings.get('web3.lightClient'),
@@ -363,11 +372,18 @@ export function boot (runtime: Runtime): void {
       gatherSourceOf: (row) => ctx.integrations === undefined ? undefined : gatherSourceFacts(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf), row),
       installedRows: () => ctx.integrations === undefined ? {} : installedRowsOf(ctx.integrations.entries()),
       ipfsLookupService: () => shell.settings.get('web3.ipfsLookupService'),
+      ipfsPublishRelay: () => shell.settings.get('web3.ipfsPublishRelay'),
+      ipfsKeepAnnounced: () => shell.settings.get('web3.ipfsKeepAnnounced'),
       swarmNodeEnabled: () => shell.settings.get('web3.swarmNode'),
       nodesFollowTunnel: () => shell.settings.get('network.tunnel.nodes'),
       ethServers: () => ethServers(),
+      gnosisServers: () => gnosisServers(),
       ethTestnets: () => shell.settings.get('developer.ethTestnets')
     })
+    // The IPFS node is started at launch, without a page asking, when it held something published the last time: the settings it starts by are read now.
+    publishing?.resume().catch(() => {})
+    // The lasting addresses a Delete could not reach the node to remove are removed the next time the node runs, which is started for them once when it must.
+    if (!ctx.privateSession) payKeyDebtsWhenReady(ipfsPublishingNode, lastingAddresses)
     // A site holding a broad grant it was not asked about for a server's files is held back from one, and asked about when it is opened: the broker exists now.
     if (ctx.broker !== undefined) {
       const standards = ctx.standards
@@ -384,9 +400,12 @@ export function boot (runtime: Runtime): void {
     if (ctx.integrations !== undefined) watchLoadOrder(ctx.integrations, loadOrderChanged)
     shell.settings.onChange(({ key }) => {
       if (key === 'web3.ipfsLookupService') ipfsSettingsChanged('lookupService')
+      else if (key === 'web3.ipfsPublishRelay') { publishing?.settingsChanged(); ipfsSettingsChanged('relay') }
+      else if (key === 'web3.ipfsKeepAnnounced') { publishing?.settingsChanged(); ipfsSettingsChanged('announce') }
       else if (key === 'web3.lightClient' || key === 'developer.ethTestnets') lightClientSettingChanged()
       // The exact keys: `web3.ethGatewayRedirect` starts with the same letters and has nothing to do with the servers.
       else if (key === 'web3.ethServers' || key === 'web3.ethRpcs' || key === 'web3.ethBeacon') { noteEthServers(); ethServersChanged() }
+      else if (key === 'web3.gnosisServers' || key === 'web3.gnosisRpcs' || key === 'web3.gnosisBeacon') { noteGnosisServers(); gnosisServersChanged() }
       else if (key === 'web3.swarmNode') swarmSettingChanged()
       else if (key === 'network.tunnel.nodes') tunnelDefaultChanged()
     })

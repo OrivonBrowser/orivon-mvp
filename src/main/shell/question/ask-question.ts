@@ -29,6 +29,8 @@ export interface AskOptions {
   readonly endOnNavigation?: boolean | undefined
   /** Called each time the page reports the question drawn, so it is on screen. A question that ends first (no toolbar in time, tab or window gone, queue full, closed while the panel still loads) never calls it, and its cancel looks like an Escape. */
   readonly onShown?: (() => void) | undefined
+  /** What the question's link does when the person presses it; the question stays open. Without it the link is not drawn. */
+  readonly onLink?: (() => void) | undefined
 }
 
 export type AskQuestion = (target: QuestionTarget, spec: QuestionSpec, options?: AskOptions) => Promise<QuestionResult>
@@ -107,7 +109,9 @@ export function createAskQuestion (deps: AskQuestionDeps): AskQuestion {
   }
 
   return async (target, rawSpec, options = {}) => {
-    const spec = normaliseSpec(rawSpec)
+    // A link nothing answers is not drawn.
+    const { link: _unanswered, ...withoutLink } = rawSpec
+    const spec = normaliseSpec(options.onLink === undefined ? withoutLink : rawSpec)
     const cancel: QuestionResult = { response: spec.cancelId, checkboxChecked: false }
     const place = resolveTab(target)
     if (place === 'gone' || options.signal?.aborted === true) return cancel
@@ -145,7 +149,7 @@ export function createAskQuestion (deps: AskQuestionDeps): AskQuestion {
       const show = (): void => {
         if (settled) return
         if (placeGone(place)) { settle(cancel); return }
-        id = holdQuestion(place.window, spec, settle, options.onShown)
+        id = holdQuestion(place.window, spec, settle, options.onShown, options.onLink)
         handle = requestSlot({
           window: place.window,
           tabId: place.tabId,

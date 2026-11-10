@@ -5,7 +5,7 @@ import { canonicalJson } from '../../../standards/canonical-json.js'
 import type { ConformanceInvoke } from '../../../standards/conformance.js'
 import type { DecoderSpec } from '../../../standards/module-format.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
-import { moduleJson } from '../../../standards/tests/module-fixture.js'
+import { moduleJson, streamModuleJson } from '../../../standards/tests/module-fixture.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createDecoderRunner } from '../../standards/decoder-runner.js'
@@ -178,7 +178,8 @@ describe('checkProvides', () => {
       const invokeFor = (_integration: Integration, code: string): ConformanceInvoke => async (fn, args) => { reached.push(`${code}.${fn}`); return await refusals(`0x${'11'.repeat(32)}`)(fn, args) }
       const result = await checkProvides(node(['ETH_NET_0_1_READONLY']), 'Node', depsOver({}, { registry: official, invokeFor }))
       expect(reached).toEqual(['ETH_NET_0_1_READONLY.getBalance', 'ETH_NET_0_1_READONLY.getLogs'])
-      expect(result).toEqual({ report: { passed: 2, answered: 0, ran: 2, skipped: 4, failed: [] } })
+      // The three vectors of the form of an amount are refused by the shape check before the node is asked, so the node is reached by two of the five.
+      expect(result).toEqual({ report: { passed: 5, answered: 0, ran: 5, skipped: 4, failed: [] } })
     })
 
     it('runs the send vector too for a node declared for the whole code', async () => {
@@ -186,13 +187,13 @@ describe('checkProvides', () => {
       const invokeFor = (): ConformanceInvoke => async (fn, args) => { reached.push(fn); return await refusals(undefined)(fn, args) }
       const result = await checkProvides(node(['ETH_NET_0_1']), 'Node', depsOver({}, { registry: official, invokeFor }))
       expect(reached).toEqual(['getBalance', 'getLogs', 'sendRawTransaction'])
-      expect(result).toMatchObject({ report: { passed: 3, ran: 3 } })
+      expect(result).toMatchObject({ report: { passed: 6, ran: 6 } })
     })
 
     it('refuses in the words of the code and the tests of its groups that failed', async () => {
       const invokeFor = (): ConformanceInvoke => async () => ({ made: 'up' })
       const result = await checkProvides(node(['ETH_NET_0_1_READONLY']), 'Node', depsOver({}, { registry: official, invokeFor }))
-      expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Node did not pass the tests for ETH_NET_0_1_READONLY: 2 of 2 failed.' } })
+      expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Node did not pass the tests for ETH_NET_0_1_READONLY: 2 of 5 failed.' } })
     })
 
     it('stops at the first code that fails and says which', async () => {
@@ -200,7 +201,42 @@ describe('checkProvides', () => {
       const invokeFor = (_integration: Integration, code: string): ConformanceInvoke => async (fn) => { reached.push(code); throw Object.assign(new Error(fn), { code: 'unavailable' }) }
       const result = await checkProvides(node(['ETH_NET_0_1_READONLY', 'BTC_NET_0_1_READONLY']), 'Node', depsOver({}, { registry: official, invokeFor }))
       expect(new Set(reached)).toEqual(new Set(['ETH_NET_0_1_READONLY']))
-      expect(result).toMatchObject({ refusal: { words: 'Node did not pass the tests for ETH_NET_0_1_READONLY: 2 of 2 failed.' } })
+      expect(result).toMatchObject({ refusal: { words: 'Node did not pass the tests for ETH_NET_0_1_READONLY: 2 of 5 failed.' } })
     })
+  })
+})
+
+describe('checkProvides for a code with a function that streams', () => {
+  const node = (hosting: 'component' | 'page', codes: string[]): Integration => hosting === 'component'
+    ? { type: 'network-node', id: 'node', name: 'Node', hosting: 'component', module: 'node.wasm', hash: 'a'.repeat(64), export: 'orivon:integration/provider', codes }
+    : { type: 'network-node', id: 'node', name: 'Node', codes, entry: 'node.html' }
+  const watching = (): StandardModule => {
+    const module = streamModuleJson()
+    module.groups.watch = { words: 'Watch new blocks', risk: 2, section: 'read', learns: 'that you watch', privacy: 'the heights you see' }
+    module.functions.watchBlocks.group = 'watch'
+    module.profiles = { READONLY: ['read'], WATCH: ['read', 'watch'] }
+    return module as StandardModule
+  }
+  const reached: string[] = []
+  const invokeFor = (): ConformanceInvoke => async (fn) => { reached.push(fn); throw Object.assign(new Error(fn), { code: 'invalid' }) }
+
+  it('refuses a component that would provide the function, before any test is run, and names the function', async () => {
+    reached.length = 0
+    const result = await checkProvides(node('component', ['BTC_NET_0_1']), 'Node', depsOver({}, { registry: createStandardRegistry([watching()]), invokeFor }))
+    expect(result).toEqual({ refusal: { code: 'component-stream', words: 'Node runs as a WebAssembly component, which cannot stream, and BTC_NET_0_1 has a function that streams (watchBlocks), so it is not added.' } })
+    expect(reached).toEqual([])
+  })
+
+  it('refuses the profile that covers the group of the function, and takes the one that leaves it out', async () => {
+    const registry = createStandardRegistry([watching()])
+    expect(await checkProvides(node('component', ['BTC_NET_0_1_WATCH']), 'Node', depsOver({}, { registry, invokeFor }))).toMatchObject({ refusal: { code: 'component-stream' } })
+    const readOnly = await checkProvides(node('component', ['BTC_NET_0_1_READONLY']), 'Node', depsOver({}, { registry, invokeFor }))
+    expect(readOnly).toMatchObject({ report: { failed: [] } })
+  })
+
+  it('does not refuse an integration that runs as a page, which can answer a stream', async () => {
+    const registry = createStandardRegistry([watching()])
+    const result = await checkProvides(node('page', ['BTC_NET_0_1']), 'Node', depsOver({}, { registry, invokeFor }))
+    expect(result).toMatchObject({ report: expect.anything() })
   })
 })

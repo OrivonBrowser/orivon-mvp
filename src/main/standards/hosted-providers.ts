@@ -11,10 +11,15 @@ import { tabChoiceOfContents, tunnelForTab } from '../route/tab-tunnel.js'
 import { createChannelHub } from '../integration-host/channel-hub.js'
 import type { ChannelHub } from '../integration-host/channel-hub.js'
 import { integrationNotOff } from '../integration-host/integration-off.js'
+import { agentsOn } from '../integrations/agent-switch.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { REACH_CLASS_BY_TYPE } from '../integrations/reach-tables.js'
 import type { SubsystemContext } from '../registry.js'
 import { accountDoor } from '../wallet/account-door-seat.js'
+import { createAgentCounts } from '../agent-floor/counts.js'
+import { createAgentGate } from '../agent-floor/gate.js'
+import { agentAsks, seatAgentFloors } from '../agent-floor/seat.js'
+import { decodeFacts } from './builtin-decoders.js'
 import { checkServed } from '../network-nodes/serve-check.js'
 import type { ServeCheckDeps } from '../network-nodes/serve-check.js'
 import { createIntegrationProvider } from './integration-provider.js'
@@ -79,13 +84,24 @@ function checkFor (ctx: Pick<SubsystemContext, 'routes'>, entry: IntegrationEntr
 
 /** What the provider of an integration that runs in a host of its own is wired from: everything is read when used, so the order the subsystems start in does not matter. */
 export function createHostedProviders (ctx: SubsystemContext, standards: StandardsService, log: (message: string) => void = (message) => { console.warn(message) }): HostedProviders {
-  const rows = (principal: string): readonly IntegrationEntry[] => (ctx.integrations?.entries() ?? []).filter((entry) => !entry.builtIn && entry.principal === principal)
+  const rows = (principal: string): readonly IntegrationEntry[] => (ctx.integrations?.entries() ?? []).filter((entry) => entry.principal === principal)
   // What an integration did that the standard does not allow counts against it; the hosts' lifetime is published after the standards, so it is read here.
   const strike = (principal: string, reason: string): void => {
     const lifetime = ctx.integrationHost?.lifetime
     if (lifetime === undefined) log(`[integration-host] ${principal}: ${reason}`)
     else lifetime.strike(principal, 'malformed', reason)
   }
+  // The floors of an AI agent: what the registry says a principal is decides whether its calls ask the person, never anything the host says of itself.
+  const counts = createAgentCounts()
+  const gate = createAgentGate({
+    view: standards.view,
+    agentNamed: (principal) => rows(principal).find((entry) => entry.type === 'ai-agent')?.name,
+    asks: agentAsks,
+    now: Date.now,
+    decode: (decoder, payload) => decodeFacts(decoder, payload),
+    counts
+  })
+  seatAgentFloors({ gate, counts })
   const hub = createChannelHub({
     start: async (principal) => ctx.integrationHost === undefined ? { ok: false, reason: 'unknown' } : await ctx.integrationHost.start(principal),
     principalOfPort: (port) => ctx.integrationHost?.principalOfPort(port),
@@ -97,11 +113,17 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
       return declaration === undefined ? ctx.onTheFly?.declaredOf(principal) : { provides: hostCodesOf(declaration), uses: usesOf(declaration).map((use) => use.code) }
     },
     registry: standards.view,
-    mayRun: (principal) => integrationNotOff(ctx.integrations?.entries() ?? [], principal),
+    mayRun: (principal) => integrationNotOff(ctx.integrations?.entries() ?? [], principal, agentsOn()),
     strike: (principal, reason) => { strike(principal, reason) },
     backgroundEnded: (principal, failure) => { ctx.integrationHost?.lifetime.backgroundEnded(principal, failure) },
     lacks: (principal, code, missing) => { ctx.integrationHost?.lifetime.noteLack(principal, code, missing) },
     accountDoor,
+    agent: (principal) => gate.isAgent(principal)
+      ? {
+          declare: async (steps, declaresUse, signal) => { await gate.declare(principal, steps, declaresUse, signal) },
+          admit: async (call) => { await gate.admit({ principal, ...call }) }
+        }
+      : undefined,
     log
   })
   hubs.set(standards, hub)

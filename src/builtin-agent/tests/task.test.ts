@@ -1,0 +1,416 @@
+import { describe, expect, it } from 'vitest'
+import type { StoredMessage, StoredTask } from '../bounds.js'
+import { MAX_TASK_STEPS, MAX_TASK_TOKENS, endWords } from '../budget.js'
+import { startTask } from '../task.js'
+import type { RunningTask, TaskDeps, TaskResult } from '../task.js'
+import { deferred, fakeTool, scripted } from './fake-stream.js'
+import type { Script } from './fake-stream.js'
+import { settled } from './fake-model.js'
+
+interface Run {
+  readonly task: RunningTask
+  readonly records: StoredTask[]
+  readonly pieces: string[]
+  readonly stream: ReturnType<typeof scripted>
+}
+
+function begin (scripts: readonly Script[] | ((index: number) => Script), options: { tools?: TaskDeps['tools'], history?: readonly StoredMessage[], prompt?: string } = {}): Run {
+  const stream = scripted(scripts)
+  const records: StoredTask[] = []
+  const pieces: string[] = []
+  let clock = 1000
+  const task = startTask({
+    id: 't1', after: 0, history: options.history ?? [], streamFn: stream.fn, tools: options.tools ?? [], now: () => ++clock,
+    delta: (piece) => { pieces.push(piece) }, changed: (record) => { records.push(record) }
+  }, options.prompt ?? 'do it')
+  return { task, records, pieces, stream }
+}
+const roles = (run: Run, call: number): string[] => (run.stream.seen[call] ?? []).map((message) => message.role)
+const modelSteps = (task: StoredTask) => task.steps.filter((step) => step.kind === 'model')
+
+describe('a task that answers in one step', () => {
+  it('answers, is done, and counts the tokens the step reported', async () => {
+    const run = begin([{ text: ['The ', 'answer.'], usage: { input: 30, output: 7 } }])
+    const result = await run.task.done
+    expect(result).toMatchObject({ stopReason: 'end', answer: { text: 'The answer.', cut: false }, unread: [] })
+    expect(result.task).toMatchObject({ id: 't1', after: 0, state: 'done', tokens: 37 })
+    expect(modelSteps(result.task)).toEqual([{ kind: 'model', text: 'The answer.', calls: [], tokens: 37 }])
+    expect(run.pieces).toEqual(['The ', 'answer.'])
+    expect(run.stream.calls()).toBe(1)
+  })
+
+  it('hands the loop the instructions, the earlier messages of the conversation and the prompt, in that order', async () => {
+    const history: StoredMessage[] = [{ role: 'user', text: 'one' }, { role: 'assistant', text: 'two' }]
+    const run = begin([{ text: ['ok'] }], { history, prompt: 'three' })
+    await run.task.done
+    expect(roles(run, 0)).toEqual(['system', 'user', 'assistant', 'user'])
+    const last = run.stream.seen[0]?.at(-1)
+    expect(last).toMatchObject({ role: 'user', content: [{ type: 'text', text: 'three' }] })
+  })
+
+  it('carries only the newest of a long conversation', async () => {
+    const history: StoredMessage[] = Array.from({ length: 300 }, (_, index) => ({ role: 'user', text: String(index) }))
+    const run = begin([{ text: ['ok'] }], { history })
+    await run.task.done
+    expect(roles(run, 0)).toHaveLength(1 + 199 + 1)
+  })
+
+  it('keeps the answer as the model wrote it', async () => {
+    const result = await begin([{ text: ['Half'] }]).task.done
+    expect(result.answer).toEqual({ text: 'Half', cut: false })
+  })
+})
+
+describe('a task of several steps', () => {
+  it('runs a tool the model asked for, reads its result at the next step, and shows each step', async () => {
+    const reader = fakeTool('read_page', 'The page says hello.')
+    const run = begin([
+      { text: ['I will read it.'], calls: [{ id: 'c1', name: 'read_page' }], usage: { input: 10, output: 5 } },
+      { calls: [{ id: 'c2', name: 'read_page' }], usage: { input: 20, output: 5 } },
+      { text: ['Done: hello.'], usage: { input: 30, output: 6 } }
+    ], { tools: [reader.tool] })
+    const result = await run.task.done
+    expect(result.task.state).toBe('done')
+    expect(result.task.tokens).toBe(15 + 25 + 36)
+    expect(reader.made.map((call) => call.id)).toEqual(['c1', 'c2'])
+    expect(modelSteps(result.task).map((step) => step.kind === 'model' ? step.calls.map((call) => [call.name, call.outcome, call.summary]) : [])).toEqual([
+      [['read_page', 'ok', 'The page says hello.']], [['read_page', 'ok', 'The page says hello.']], []
+    ])
+    expect(roles(run, 1)).toEqual(['system', 'user', 'assistant', 'toolResult'])
+    expect(roles(run, 2)).toEqual(['system', 'user', 'assistant', 'toolResult', 'assistant', 'toolResult'])
+    expect(result.answer).toEqual({ text: 'Done: hello.', cut: false })
+  })
+
+  it('tells the person, through the record, after each step, and never before the step is known', async () => {
+    const reader = fakeTool('read_page', 'text')
+    const run = begin([{ calls: [{ id: 'c1', name: 'read_page' }] }, { text: ['fin'] }], { tools: [reader.tool] })
+    await run.task.done
+    expect(run.records.map((record) => `${record.state}:${String(record.steps.length)}`)).toEqual(['running:1', 'running:1', 'running:2', 'done:2'])
+  })
+
+  it('answers a call to a tool it was not given with an error the model reads, and goes on', async () => {
+    const run = begin([{ calls: [{ id: 'c1', name: 'delete_everything' }] }, { text: ['I cannot.'] }])
+    const result = await run.task.done
+    const step = modelSteps(result.task)[0]
+    expect(step?.kind === 'model' ? step.calls[0] : null).toMatchObject({ name: 'delete_everything', outcome: 'error', summary: expect.stringContaining('not found') })
+    expect(result.task.state).toBe('done')
+    expect(roles(run, 1).at(-1)).toBe('toolResult')
+  })
+
+  it('reports a tool that threw as a failed call, and lets the model decide what next', async () => {
+    const broken = fakeTool('read_page', 'it broke', { fails: true })
+    const run = begin([{ calls: [{ id: 'c1', name: 'read_page' }] }, { text: ['Sorry.'] }], { tools: [broken.tool] })
+    const result = await run.task.done
+    const step = modelSteps(result.task)[0]
+    expect(step?.kind === 'model' ? step.calls[0] : null).toMatchObject({ outcome: 'error', summary: 'it broke' })
+  })
+
+  it('keeps the calls a plan declared, a code and a function each, with the call that declared them', async () => {
+    const planner = fakeTool('plan', 'The person allowed the plan.', { details: { card: 'the person allowed it', plan: [{ code: 'IPFS_0_2', fn: 'add', why: 'a reason of the model' }, { nothing: true }] } })
+    const run = begin([{ calls: [{ id: 'p1', name: 'plan' }] }, { text: ['ok'] }], { tools: [planner.tool] })
+    const step = modelSteps((await run.task.done).task)[0]
+    const call = step?.kind === 'model' ? step.calls[0] : null
+    expect(call).toMatchObject({ name: 'plan', outcome: 'ok', summary: 'the person allowed it', plan: [{ code: 'IPFS_0_2', fn: 'add' }] })
+    expect(JSON.stringify(call)).not.toContain('reason of the model')
+  })
+
+  it('keeps a call whose result says the person said no as declined, with the card\'s words, and reads nothing but a true mark as that', async () => {
+    const answered = fakeTool('provide', '{"verdict":"declined"}', { details: { card: 'refused: the person did not allow it', declined: true } })
+    const odd = fakeTool('later', 'ok', { details: { card: 'x', declined: 'true' } })
+    const plain = fakeTool('read_page', 'text')
+    const run = begin([{ calls: [{ id: 'c1', name: 'provide' }, { id: 'c2', name: 'later' }, { id: 'c3', name: 'read_page' }] }, { text: ['ok'] }], { tools: [answered.tool, odd.tool, plain.tool] })
+    const step = modelSteps((await run.task.done).task)[0]
+    const calls = step?.kind === 'model' ? step.calls : []
+    expect(calls.map((call) => [call.name, call.outcome, call.summary])).toEqual([['provide', 'declined', 'refused: the person did not allow it'], ['later', 'ok', 'x'], ['read_page', 'ok', 'text']])
+  })
+
+  it('keeps no plan for a call whose details declare none', async () => {
+    const reader = fakeTool('read_page', 'text', { details: { card: 'x' } })
+    const run = begin([{ calls: [{ id: 'c1', name: 'read_page' }] }, { text: ['ok'] }], { tools: [reader.tool] })
+    const step = modelSteps((await run.task.done).task)[0]
+    expect(step?.kind === 'model' ? step.calls[0] : null).not.toHaveProperty('plan')
+  })
+
+  it('keeps of a tool\'s answer only what the person is shown', async () => {
+    const wide = fakeTool('read_page', 'x'.repeat(5000))
+    const run = begin([{ calls: [{ id: 'c1', name: 'read_page' }] }, { text: ['ok'] }], { tools: [wide.tool] })
+    const step = modelSteps((await run.task.done).task)[0]
+    expect(step?.kind === 'model' ? step.calls[0]?.summary : '').toHaveLength(300)
+  })
+})
+
+describe('the budget of a task', () => {
+  it('ends a task that would run on at the step limit, says which, and asks the model no more', async () => {
+    const reader = fakeTool('read_page', 'more')
+    const run = begin((index) => ({ calls: [{ id: `c${String(index)}`, name: 'read_page' }], usage: { input: 10, output: 1 } }), { tools: [reader.tool] })
+    const result = await run.task.done
+    expect(result.task.state).toBe('step-limit')
+    expect(run.stream.calls()).toBe(MAX_TASK_STEPS)
+    expect(modelSteps(result.task)).toHaveLength(MAX_TASK_STEPS)
+    expect(result.stopReason).toBe('step-limit')
+    expect(result.answer?.text).toBe(endWords('step-limit', result.task.steps, result.task.tokens))
+    expect(result.answer?.cut).toBe(true)
+    expect(reader.made).toHaveLength(MAX_TASK_STEPS)
+  })
+
+  it('ends a task at the token limit, counted from what the steps reported, and says which', async () => {
+    const reader = fakeTool('read_page', 'more')
+    const each = Math.ceil(MAX_TASK_TOKENS / 3)
+    const run = begin((index) => ({ calls: [{ id: `c${String(index)}`, name: 'read_page' }], usage: { input: each - 10, output: 10 } }), { tools: [reader.tool] })
+    const result = await run.task.done
+    expect(result.task).toMatchObject({ state: 'token-limit', tokens: each * 3 })
+    expect(run.stream.calls()).toBe(3)
+    expect(result.stopReason).toBe('token-limit')
+    expect(result.answer?.text).toContain('token limit')
+  })
+
+  it('ends at the token limit also when the steps would otherwise have been enough', async () => {
+    const reader = fakeTool('read_page', 'more')
+    const run = begin((index) => ({ calls: [{ id: `c${String(index)}`, name: 'read_page' }], usage: { input: MAX_TASK_TOKENS, output: 0 } }), { tools: [reader.tool] })
+    const result = await run.task.done
+    expect(result.task.state).toBe('token-limit')
+    expect(run.stream.calls()).toBe(1)
+  })
+
+  it('does not call a task that answered in its last step limited', async () => {
+    const reader = fakeTool('read_page', 'more')
+    const run = begin((index) => index < MAX_TASK_STEPS - 1 ? { calls: [{ id: `c${String(index)}`, name: 'read_page' }] } : { text: ['Finished.'] }, { tools: [reader.tool] })
+    const result = await run.task.done
+    expect(result.task.state).toBe('done')
+    expect(result.answer?.text).toBe('Finished.')
+  })
+
+  it('begins no step past the limit when the person\'s words would start one after the last answer', async () => {
+    const reader = fakeTool('read_page', 'more')
+    const gate = deferred()
+    const run = begin((index) => index < MAX_TASK_STEPS - 1 ? { calls: [{ id: `c${String(index)}`, name: 'read_page' }] } : { text: ['Finished.'], until: gate.promise }, { tools: [reader.tool] })
+    await settled()
+    expect(run.stream.calls()).toBe(MAX_TASK_STEPS)
+    expect(run.task.steer('and one more thing')).toBe(true)
+    gate.open()
+    const result = await run.task.done
+    expect(run.stream.calls()).toBe(MAX_TASK_STEPS)
+    expect(result.task.state).toBe('step-limit')
+    expect(result.unread).toEqual(['and one more thing'])
+  })
+})
+
+describe('Stop', () => {
+  it('withdraws the step under way, ends the task as stopped and keeps the words so far, marked cut', async () => {
+    const run = begin([{ text: ['Once upon'], until: new Promise<void>(() => {}) }])
+    await settled()
+    run.task.stop()
+    const result = await run.task.done
+    expect(result).toMatchObject({ stopReason: 'cancelled', answer: { text: 'Once upon', cut: true } })
+    expect(result.task.state).toBe('stopped')
+    expect(run.stream.signals[0]?.aborted).toBe(true)
+  })
+
+  it('ends a task whose tool is still running, and asks the model nothing more', async () => {
+    const gate = deferred()
+    const slow = fakeTool('read_page', 'late', { until: gate.promise })
+    const run = begin([{ calls: [{ id: 'c1', name: 'read_page' }] }, { text: ['never'] }], { tools: [slow.tool] })
+    await settled()
+    run.task.stop()
+    const result = await run.task.done
+    expect(result.task.state).toBe('stopped')
+    expect(run.stream.calls()).toBe(1)
+    expect(result.answer).toBeNull()
+  })
+
+  it('ends a paused task', async () => {
+    const reader = fakeTool('read_page', 'x')
+    const gate = deferred()
+    const run = begin([{ calls: [{ id: 'c1', name: 'read_page' }], until: gate.promise }, { text: ['never'] }], { tools: [reader.tool] })
+    await settled()
+    expect(run.task.pause()).toBe(true)
+    gate.open()
+    await settled()
+    expect(run.stream.calls()).toBe(1)
+    run.task.stop()
+    const result = await run.task.done
+    expect(result.task.state).toBe('stopped')
+    expect(run.stream.calls()).toBe(1)
+  })
+
+  it('leaves the controls refused once the task has ended', async () => {
+    const run = begin([{ text: ['ok'] }])
+    await run.task.done
+    expect([run.task.pause(), run.task.resume(), run.task.steer('late')]).toEqual([false, false, false])
+    run.task.stop()
+  })
+})
+
+describe('Pause', () => {
+  it('lets the step under way finish and starts no next one until the person resumes', async () => {
+    const reader = fakeTool('read_page', 'page')
+    const gate = deferred()
+    const run = begin([{ text: ['Looking.'], calls: [{ id: 'c1', name: 'read_page' }], until: gate.promise }, { text: ['Finished.'] }], { tools: [reader.tool] })
+    await settled()
+    expect(run.task.pause()).toBe(true)
+    expect(run.records.at(-1)?.state).toBe('paused')
+    gate.open()
+    await settled()
+    expect(run.stream.calls()).toBe(1)
+    expect(reader.made).toHaveLength(1)
+    expect(run.records.at(-1)?.steps).toHaveLength(1)
+    expect(run.task.resume()).toBe(true)
+    expect(run.records.at(-1)?.state).toBe('running')
+    const result = await run.task.done
+    expect(run.stream.calls()).toBe(2)
+    expect(result.task.state).toBe('done')
+  })
+
+  it('does not hold a step that was going to be the last', async () => {
+    const gate = deferred()
+    const run = begin([{ text: ['Only step.'], until: gate.promise }])
+    await settled()
+    run.task.pause()
+    gate.open()
+    const result = await run.task.done
+    expect(result.task.state).toBe('done')
+  })
+
+  it('refuses to pause what is paused, or to resume what is not', async () => {
+    const gate = deferred()
+    const run = begin([{ text: ['x'], until: gate.promise }])
+    await settled()
+    expect(run.task.resume()).toBe(false)
+    expect(run.task.pause()).toBe(true)
+    expect(run.task.pause()).toBe(false)
+    gate.open()
+    await run.task.done
+  })
+})
+
+describe('Steer', () => {
+  it('adds the person\'s words to the conversation as theirs, read at the next step', async () => {
+    const reader = fakeTool('read_page', 'page')
+    const gate = deferred()
+    const run = begin([{ calls: [{ id: 'c1', name: 'read_page' }], until: gate.promise }, { text: ['Used your words.'] }], { tools: [reader.tool] })
+    await settled()
+    expect(run.task.steer('use the second page')).toBe(true)
+    expect(run.stream.calls()).toBe(1)
+    gate.open()
+    const result = await run.task.done
+    expect(roles(run, 1)).toEqual(['system', 'user', 'assistant', 'toolResult', 'user'])
+    expect(run.stream.seen[1]?.at(-1)).toMatchObject({ role: 'user', content: 'use the second page' })
+    expect(result.task.steps.map((step) => step.kind)).toEqual(['model', 'steer', 'model'])
+    expect(result.task.steps[1]).toEqual({ kind: 'steer', text: 'use the second page' })
+    expect(result.unread).toEqual([])
+  })
+
+  it('is read after a pause, when the person resumes', async () => {
+    const reader = fakeTool('read_page', 'page')
+    const gate = deferred()
+    const run = begin([{ calls: [{ id: 'c1', name: 'read_page' }], until: gate.promise }, { text: ['ok'] }], { tools: [reader.tool] })
+    await settled()
+    run.task.pause()
+    run.task.steer('change course')
+    gate.open()
+    await settled()
+    expect(run.stream.calls()).toBe(1)
+    run.task.resume()
+    await run.task.done
+    expect(run.stream.seen[1]?.at(-1)).toMatchObject({ role: 'user', content: 'change course' })
+  })
+
+  it('starts another step when the words arrive while the last answer is written', async () => {
+    const gate = deferred()
+    const run = begin([{ text: ['First answer.'], until: gate.promise }, { text: ['Second, with your words.'] }])
+    await settled()
+    run.task.steer('also this')
+    gate.open()
+    const result = await run.task.done
+    expect(run.stream.calls()).toBe(2)
+    expect(result.answer?.text).toBe('Second, with your words.')
+  })
+
+  it('is dropped when the person stops the task', async () => {
+    const gate = deferred()
+    const run = begin([{ text: ['x'], until: gate.promise }])
+    await settled()
+    run.task.steer('later')
+    run.task.stop()
+    gate.open()
+    const result = await run.task.done
+    expect(result.task.state).toBe('stopped')
+    expect(run.stream.calls()).toBe(1)
+  })
+})
+
+describe('a task that fails', () => {
+  it('ends as failed with the code the browser gave, and keeps the words that came before', async () => {
+    const result = await begin([{ text: ['Half'], fail: 'timeout' }]).task.done
+    expect(result).toMatchObject({ stopReason: 'failed', error: 'timeout', answer: { text: 'Half', cut: true } })
+    expect(result.task).toMatchObject({ state: 'failed', error: 'timeout' })
+  })
+
+  it('does not count a request that failed before it began as a step', async () => {
+    const result = await begin([{ fail: 'denied' }]).task.done
+    expect(result.task).toMatchObject({ state: 'failed', error: 'denied', steps: [], tokens: 0 })
+    expect(result.answer).toBeNull()
+  })
+
+  it('ends as stopped, not failed, when the browser closed the call', async () => {
+    const result = await begin([{ text: ['Part'], fail: 'closed' }]).task.done
+    expect(result.task.state).toBe('stopped')
+    expect(result.task.error).toBeUndefined()
+    expect(result.answer).toEqual({ text: 'Part', cut: true })
+  })
+
+  it('does not throw into the caller when the stream function throws', async () => {
+    const run = begin(() => { throw new Error('boom') })
+    const result: TaskResult = await run.task.done
+    expect(result.task.state).toBe('failed')
+  })
+})
+
+describe('the workspace\'s hooks into a task', () => {
+  it('tells which step is under way before the tools of that step run', async () => {
+    const seen: string[] = []
+    const reader = fakeTool('read_page', () => { seen.push('tool'); return 'page' })
+    const stream = scripted([{ calls: [{ id: 'c1', name: 'read_page' }] }, { calls: [{ id: 'c2', name: 'read_page' }] }, { text: ['done'] }])
+    const task = startTask({
+      id: 't1', after: 0, history: [], streamFn: stream.fn, tools: [reader.tool], now: () => 1, delta: () => {}, changed: () => {},
+      stepped: (step) => { seen.push(`step ${String(step)}`) }
+    }, 'go')
+    await task.done
+    expect(seen).toEqual(['step 1', 'tool', 'step 2', 'tool', 'step 3'])
+  })
+
+  it('records a restore at once, tells the model at its next step, and never shows it as words the person added', async () => {
+    const reader = fakeTool('read_page', 'page')
+    const gate = deferred()
+    const run = begin([{ calls: [{ id: 'c1', name: 'read_page' }], until: gate.promise }, { text: ['Looked again.'] }], { tools: [reader.tool] })
+    await settled()
+    expect(run.task.restored('Put the workspace back.', 'The person restored your files.')).toBe(true)
+    expect(run.records.at(-1)?.steps.at(-1)).toEqual({ kind: 'restore', text: 'Put the workspace back.' })
+    gate.open()
+    const result = await run.task.done
+    expect(run.stream.seen[1]?.at(-1)).toMatchObject({ role: 'user', content: 'The person restored your files.' })
+    expect(result.task.steps.map((step) => step.kind)).toEqual(['restore', 'model', 'model'])
+    expect(result.unread).toEqual([])
+  })
+
+  it('records a restore in a paused task and holds the model\'s note until the person resumes', async () => {
+    const reader = fakeTool('read_page', 'page')
+    const gate = deferred()
+    const run = begin([{ calls: [{ id: 'c1', name: 'read_page' }], until: gate.promise }, { text: ['ok'] }], { tools: [reader.tool] })
+    await settled()
+    run.task.pause()
+    run.task.restored('Put the workspace back.', 'note for the model')
+    gate.open()
+    await settled()
+    expect(run.stream.calls()).toBe(1)
+    run.task.resume()
+    await run.task.done
+    expect(run.stream.seen[1]?.at(-1)).toMatchObject({ content: 'note for the model' })
+  })
+
+  it('refuses a restore once the task has ended', async () => {
+    const run = begin([{ text: ['done'] }])
+    await run.task.done
+    expect(run.task.restored('x', 'y')).toBe(false)
+  })
+})

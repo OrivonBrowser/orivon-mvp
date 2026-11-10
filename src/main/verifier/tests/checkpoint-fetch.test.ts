@@ -156,6 +156,49 @@ describe('fetchAgreedCheckpoint', () => {
     expect(asked).toBe(0)
   })
 
+  describe('with one server standing alone (minServers 1)', () => {
+    const alone = { minServers: 1 } as const
+
+    it('takes the head, the block root and the bootstrap of that server alone, and names no other', async () => {
+      const seen: string[] = []
+      const outcome = await fetchAgreedCheckpoint(servers({ [A]: header() }, { ...SERVED, seen }), [A], A, NOW, alone)
+      expect(outcome).toEqual({ ok: true, checkpoint: { root: ROOT, slot: SLOT, timestamp: slotTimestamp(SLOT), servers: [A] } })
+      expect(seen.every((url) => url.startsWith(A))).toBe(true)
+      expect(seen.some((url) => url.includes('/bootstrap/'))).toBe(true)
+    })
+
+    it('still asks for a server and refuses none, a repeated one counted once, and does not let a second server in by default', async () => {
+      const get = servers({ [A]: header() })
+      expect(await fetchAgreedCheckpoint(get, [], A, NOW, alone)).toEqual({ ok: false, problem: 'too-few-servers' })
+      expect(await fetchAgreedCheckpoint(get, [A, A], A, NOW, alone)).toMatchObject({ ok: true })
+      expect(await fetchAgreedCheckpoint(get, [A, A], A, NOW)).toEqual({ ok: false, problem: 'too-few-servers' })
+    })
+
+    it('holds that server to every check a pair is held to but its own finalized flag: reachable, not optimistic or off the canonical chain, young, and a block it will bootstrap', async () => {
+      expect(await fetchAgreedCheckpoint(servers({ [A]: new Error('down') }), [A], A, NOW, alone)).toEqual({ ok: false, problem: 'unreachable' })
+      expect(await fetchAgreedCheckpoint(servers({ [A]: header(ROOT, SLOT, { execution_optimistic: true }) }), [A], A, NOW, alone)).toEqual({ ok: false, problem: 'not-finalized' })
+      expect(await fetchAgreedCheckpoint(servers({ [A]: header() }), [A], A, slotTimestamp(SLOT) + MAX_CHECKPOINT_AGE_SECONDS + 1, alone)).toEqual({ ok: false, problem: 'too-old' })
+      expect(await fetchAgreedCheckpoint(servers({ [A]: header() }, { ...SERVED, bootstraps: () => 'missing' }), [A], A, NOW, alone)).toEqual({ ok: false, problem: 'no-bootstrap' })
+    })
+  })
+
+  describe('the finalized flag of the one server that stands alone', () => {
+    const alone = { minServers: 1 } as const
+    const lodestar = header(ROOT, SLOT, { finalized: false })
+
+    it('is not judged: a node that sets it false on the block it names as finalized gives the checkpoint', async () => {
+      expect(await fetchAgreedCheckpoint(servers({ [A]: lodestar }), [A], A, NOW, alone)).toEqual({ ok: true, checkpoint: { root: ROOT, slot: SLOT, timestamp: slotTimestamp(SLOT), servers: [A] } })
+    })
+
+    it('still has the age bound apply to the block it names', async () => {
+      expect(await fetchAgreedCheckpoint(servers({ [A]: lodestar }), [A], A, slotTimestamp(SLOT) + MAX_CHECKPOINT_AGE_SECONDS + 1, alone)).toEqual({ ok: false, problem: 'too-old' })
+    })
+
+    it('is still weighed when a second server votes beside it: two servers that both say false refuse, as without the option', async () => {
+      expect(await fetchAgreedCheckpoint(servers({ [A]: lodestar, [B]: lodestar }), [A, B], A, NOW, alone)).toEqual({ ok: false, problem: 'not-finalized' })
+    })
+  })
+
   it('with three servers, wants all three to agree', async () => {
     const C = 'https://c.example'
     expect(await fetchAgreedCheckpoint(servers({ [A]: header(), [B]: header(), [C]: header(OTHER) }), [A, B, C], A, NOW)).toEqual({ ok: false, problem: 'disagree' })

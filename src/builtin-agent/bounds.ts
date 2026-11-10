@@ -1,0 +1,185 @@
+// What the built-in agent keeps, and how much. Pure: the store and the pages both read these, and the tests drive them without a browser.
+
+/** Conversations kept; the oldest go first when a new one would pass it. */
+export const MAX_CONVERSATIONS = 40
+/** Bytes kept in all, counted by `conversationBytes` (the texts and titles, not the engine's own overhead). */
+export const MAX_STORED_BYTES = 4 * 1024 * 1024
+/** A conversation that reaches this stops taking messages; the person starts another. */
+export const MAX_CONVERSATION_BYTES = 256 * 1024
+/** One message the person types. */
+export const MAX_MESSAGE_CHARS = 8000
+/** One answer kept; the model is asked for fewer tokens than this, and a longer stream is cut. */
+export const MAX_ANSWER_CHARS = 32_000
+export const MAX_TITLE_CHARS = 60
+/** Tokens the model may spend on one answer. */
+export const MAX_OUTPUT_TOKENS = 2048
+
+const MESSAGE_OVERHEAD_BYTES = 32
+const TASK_OVERHEAD_BYTES = 64
+const STEP_OVERHEAD_BYTES = 32
+
+/** How a task stands: `running` and `paused` are open; every other state is how it ended. */
+export type TaskState = 'running' | 'paused' | 'done' | 'stopped' | 'step-limit' | 'token-limit' | 'failed'
+
+export const isOpen = (state: TaskState): boolean => state === 'running' || state === 'paused'
+
+/** Tasks a conversation keeps, newest; the oldest go first. */
+export const MAX_TASKS_KEPT = 12
+/** What a step keeps of the words the model or the person wrote in it. */
+export const MAX_STEP_TEXT_CHARS = 1000
+/** What a step keeps of what a tool answered, to show the person; the model reads more (untrusted.ts). */
+export const MAX_CALL_SUMMARY_CHARS = 300
+
+/** One call of a plan: the code and the function, and no word of the reason the model gave. */
+export interface StoredPlanStep {
+  readonly code: string
+  readonly fn: string
+}
+
+/** How a call stands in a task's record: `pending` until the tool has answered, `error` when it failed, `declined` when the person said no to it. */
+export const CALL_ENDS = ['pending', 'ok', 'error', 'declined'] as const
+export type CallEnd = typeof CALL_ENDS[number]
+
+export interface StoredCall {
+  readonly id: string
+  readonly name: string
+  readonly outcome: CallEnd
+  readonly summary: string
+  /** The calls a plan tool call declared, for the record of the task. */
+  readonly plan?: readonly StoredPlanStep[]
+}
+
+/** One entry of a task: a request to the model and the tool calls it asked for, words the person added while the task ran, or a restore of the workspace. */
+export type StoredStep =
+  | { readonly kind: 'model', readonly text: string, readonly calls: readonly StoredCall[], readonly tokens: number }
+  | { readonly kind: 'steer', readonly text: string }
+  /** The person put the agent's workspace back to an earlier checkpoint, and `text` says to which. */
+  | { readonly kind: 'restore', readonly text: string }
+
+export interface StoredTask {
+  readonly id: string
+  /** The index, among the conversation's messages, of the one that started the task. */
+  readonly after: number
+  readonly state: TaskState
+  readonly startedAt: number
+  /** Tokens its requests used, from the usage the model reported. */
+  readonly tokens: number
+  readonly steps: readonly StoredStep[]
+  /** The agent was closed, or the browser ended, while the task was open: it was never resumed. */
+  readonly interrupted?: true
+  /** The code of the error that ended a failed task. */
+  readonly error?: string
+}
+
+export interface TaskCounts {
+  readonly done: number
+  readonly stopped: number
+  readonly paused: number
+  readonly stepLimit: number
+  readonly tokenLimit: number
+  readonly failed: number
+  readonly running: number
+  /** Model steps and tokens, over every task kept. */
+  readonly steps: number
+  readonly tokens: number
+}
+
+export const NO_TASKS: TaskCounts = { done: 0, stopped: 0, paused: 0, stepLimit: 0, tokenLimit: 0, failed: 0, running: 0, steps: 0, tokens: 0 }
+
+export interface StoredMessage {
+  readonly role: 'user' | 'assistant'
+  readonly text: string
+  /** The answer ended before the model finished: the person pressed Stop, or the stream failed. */
+  readonly cut?: true
+}
+
+export interface StoredConversation {
+  readonly id: string
+  readonly title: string
+  readonly createdAt: number
+  readonly updatedAt: number
+  readonly messages: readonly StoredMessage[]
+  readonly tasks?: readonly StoredTask[]
+}
+
+export interface ConversationSummary {
+  readonly id: string
+  readonly title: string
+  readonly updatedAt: number
+  readonly messages: number
+}
+
+const encoder = new TextEncoder()
+const bytesOf = (text: string): number => encoder.encode(text).length
+
+const stepBytes = (step: StoredStep): number => STEP_OVERHEAD_BYTES + bytesOf(step.text) + (step.kind !== 'model' ? 0 : step.calls.reduce((sum, call) => sum + bytesOf(call.id) + bytesOf(call.name) + bytesOf(call.summary) + STEP_OVERHEAD_BYTES + (call.plan ?? []).reduce((each, planned) => each + bytesOf(planned.code) + bytesOf(planned.fn), 0), 0))
+const taskBytes = (task: StoredTask): number => TASK_OVERHEAD_BYTES + bytesOf(task.error ?? '') + task.steps.reduce((sum, step) => sum + stepBytes(step), 0)
+
+export function conversationBytes (conversation: StoredConversation): number {
+  return bytesOf(conversation.title) +
+    conversation.messages.reduce((sum, message) => sum + bytesOf(message.text) + MESSAGE_OVERHEAD_BYTES, 0) +
+    (conversation.tasks ?? []).reduce((sum, task) => sum + taskBytes(task), 0)
+}
+
+/** How the tasks of `all` stand and how much they did. Counts only: what a task was asked or answered is never in it. */
+export function countTasks (all: readonly StoredConversation[]): TaskCounts {
+  const counts = { ...NO_TASKS }
+  for (const task of all.flatMap((conversation) => conversation.tasks ?? [])) {
+    switch (task.state) {
+      case 'done': counts.done += 1; break
+      case 'stopped': counts.stopped += 1; break
+      case 'paused': counts.paused += 1; break
+      case 'step-limit': counts.stepLimit += 1; break
+      case 'token-limit': counts.tokenLimit += 1; break
+      case 'failed': counts.failed += 1; break
+      case 'running': counts.running += 1; break
+    }
+    counts.steps += task.steps.filter((step) => step.kind === 'model').length
+    counts.tokens += task.tokens
+  }
+  return counts
+}
+
+/** The tasks a conversation keeps after `task` is added or replaces its own record: the newest `MAX_TASKS_KEPT`. */
+export function withTask (conversation: StoredConversation, task: StoredTask): StoredConversation {
+  const kept = conversation.tasks ?? []
+  const tasks = kept.some((each) => each.id === task.id) ? kept.map((each) => each.id === task.id ? task : each) : [...kept, task].slice(-MAX_TASKS_KEPT)
+  return { ...conversation, tasks }
+}
+
+export function summaryOf (conversation: StoredConversation): ConversationSummary {
+  return { id: conversation.id, title: conversation.title, updatedAt: conversation.updatedAt, messages: conversation.messages.length }
+}
+
+/** The title of a conversation that starts with `text`: its first line, cut. */
+export function titleOf (text: string): string {
+  const line = (text.split('\n').find((each) => each.trim() !== '') ?? '').trim().replace(/\s+/g, ' ')
+  return line.length <= MAX_TITLE_CHARS ? line : `${line.slice(0, MAX_TITLE_CHARS - 3)}...`
+}
+
+/** Whether another message fits the conversation. */
+export const hasRoom = (conversation: StoredConversation): boolean => conversationBytes(conversation) < MAX_CONVERSATION_BYTES
+
+export interface Pruned {
+  /** The ids to delete, oldest first. */
+  readonly drop: readonly string[]
+}
+
+/**
+ * Which conversations to delete so that the rest fit the caps. The oldest by last change go first; `keep` (the one just written) is
+ * never among them, so the person's latest words are never what is lost.
+ */
+export function pruneToCaps (all: readonly StoredConversation[], keep: string): Pruned {
+  const order = [...all].sort((a, b) => a.updatedAt - b.updatedAt || (a.id < b.id ? -1 : 1))
+  let count = order.length
+  let bytes = order.reduce((sum, conversation) => sum + conversationBytes(conversation), 0)
+  const drop: string[] = []
+  for (const conversation of order) {
+    if (count <= MAX_CONVERSATIONS && bytes <= MAX_STORED_BYTES) break
+    if (conversation.id === keep) continue
+    drop.push(conversation.id)
+    count -= 1
+    bytes -= conversationBytes(conversation)
+  }
+  return { drop }
+}

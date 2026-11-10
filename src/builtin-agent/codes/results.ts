@@ -1,0 +1,109 @@
+// What comes back from a call of a code, as the words the model is handed and the words the person's task card shows. Both are built here from the
+// call's value or from the code it ended with, and neither holds a word the browser wrote in a message: a message may carry what a page said.
+import { AGENT_PLAN_LIMITS } from '../../contracts/index.js'
+import type { StoredPlanStep } from '../bounds.js'
+import { MAX_TOOL_NAME_CHARS } from './names.js'
+
+/**
+ * How a call of a code ended, as the report counts it: `invalid` is a call the agent did not send; `denied` is a rejection that says the person refused (a Reject on a
+ * sheet, a withdrawn grant, a Stop); `declined` is a call that resolved with the person's no as its answer (declines.ts).
+ */
+export type CallOutcome = 'ok' | 'invalid' | 'denied' | 'declined' | 'failed'
+
+/** The most bytes of a result of bytes that are looked at; the model is shown less than that (untrusted.ts). */
+const MAX_BYTES_READ = 16 * 1024
+
+/** A tool result carries this as its details when its words on the card are not the words the model reads. */
+export interface CallCard {
+  readonly card: string
+  /** Set when the call ended in the person's no, whether it resolved with one or was rejected `denied`: the task keeps it as `declined`, not as `ok` or `error`. */
+  readonly declined?: true
+  /** The calls of a plan, as the plan tool declared them. */
+  readonly plan?: readonly StoredPlanStep[]
+}
+
+/** The longest a code or function is kept in the record of a plan: a tool name is never longer. */
+export const MAX_PLAN_NAME_CHARS = MAX_TOOL_NAME_CHARS
+
+/** The words for the card out of a result's details, or null when the result has none of its own. */
+export function cardOf (details: unknown): string | null {
+  if (typeof details !== 'object' || details === null) return null
+  const { card } = details as { card?: unknown }
+  return typeof card === 'string' ? card : null
+}
+
+/** Whether a result's details say the call ended in the person's no. Only the one member of the form `CallCard` gives counts, and only as `true`. */
+export function declinedOf (details: unknown): boolean {
+  return typeof details === 'object' && details !== null && (details as { declined?: unknown }).declined === true
+}
+
+/** The code and function of each call a result's details declare as a plan, or null when it declares none. Anything else the details hold is left out. */
+export function planOf (details: unknown): readonly StoredPlanStep[] | null {
+  if (typeof details !== 'object' || details === null) return null
+  const { plan } = details as { plan?: unknown }
+  if (!Array.isArray(plan)) return null
+  return (plan as unknown[]).slice(0, AGENT_PLAN_LIMITS.steps).flatMap((step): StoredPlanStep[] => {
+    if (typeof step !== 'object' || step === null) return []
+    const { code, fn } = step as { code?: unknown, fn?: unknown }
+    return typeof code === 'string' && typeof fn === 'string' ? [{ code: code.slice(0, MAX_PLAN_NAME_CHARS), fn: fn.slice(0, MAX_PLAN_NAME_CHARS) }] : []
+  })
+}
+
+function bytesText (bytes: Uint8Array): string {
+  const head = bytes.subarray(0, MAX_BYTES_READ)
+  let text: string
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(head, { stream: bytes.byteLength > head.byteLength })
+  } catch {
+    return `[${String(bytes.byteLength)} bytes of binary data]`
+  }
+  return bytes.byteLength > head.byteLength ? `${text}... [${String(bytes.byteLength)} bytes in all]` : text
+}
+
+/** The text of what a call answered. */
+export function resultText (value: unknown): string {
+  if (value === undefined || value === null) return 'The call succeeded and returned nothing.'
+  if (typeof value === 'string') return value
+  if (value instanceof Uint8Array) return bytesText(value)
+  const seen = new WeakSet<object>()
+  const text = JSON.stringify(value, (_key, each: unknown) => {
+    if (each instanceof Uint8Array) return bytesText(each)
+    if (typeof each === 'object' && each !== null) {
+      if (seen.has(each)) return '[repeated]'
+      seen.add(each)
+    }
+    return each
+  })
+  return text ?? 'The call succeeded and returned nothing.'
+}
+
+export interface Refusal {
+  readonly outcome: 'denied' | 'failed'
+  /** What the model reads. */
+  readonly words: string
+  /** What the card shows. */
+  readonly card: string
+  /** The call ended because the person said no, which the card, the record and the report read as `declined` and not as a failure. */
+  readonly declined?: true
+}
+
+/** What the card shows for a call the person refused, whether the browser rejected it or its answer was the refusal. */
+export const REFUSED_CARD = 'refused: the person did not allow it'
+
+const DENIED = 'The call was refused: the person did not allow it. Do not make it again; go on without it, or tell the person what you could not do.'
+
+/** What a call that rejected with `error` tells the model: the code it ended with in words, and never more than the person said. */
+export function refusalOf (error: unknown): Refusal {
+  const code = typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'string' ? (error as { code: string }).code : ''
+  switch (code) {
+    case 'denied': return { outcome: 'denied', words: DENIED, card: REFUSED_CARD, declined: true }
+    case 'revoked': return { outcome: 'denied', words: 'The call was refused: the person has withdrawn what this tool needs. Go on without it.', card: 'refused: no longer allowed' }
+    case 'closed': return { outcome: 'denied', words: 'The call ended because the agent was stopped.', card: 'ended: the agent was stopped' }
+    case 'invalid': return { outcome: 'failed', words: 'The call failed: the browser found it not valid for this code. Check the arguments against the tool\'s description.', card: 'failed: not valid for this code' }
+    case 'unavailable': return { outcome: 'failed', words: 'The call failed: nothing could answer it just now. It may work later.', card: 'failed: nothing could answer' }
+    case 'unreachable': return { outcome: 'failed', words: 'The call failed: what it needed could not be reached.', card: 'failed: could not be reached' }
+    case 'timeout': return { outcome: 'failed', words: 'The call failed: it took too long and was ended.', card: 'failed: took too long' }
+    case 'limit': return { outcome: 'failed', words: 'The call failed: a limit was reached, such as too many calls at once or a budget that is used up. Try again later.', card: 'failed: a limit was reached' }
+    default: return { outcome: 'failed', words: 'The call failed.', card: 'failed' }
+  }
+}

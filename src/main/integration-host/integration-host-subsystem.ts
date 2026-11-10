@@ -31,11 +31,13 @@ import { openedHostOf, openHostView } from './host-view.js'
 import { installedHostSpec } from './installed-host-spec.js'
 import { panelOpen } from './panel-open.js'
 import { closePanelsOf } from './panel-view.js'
+import { agentsOn, onAgentSwitch } from '../integrations/agent-switch.js'
 import { createOffSwitch, integrationNotOff } from './integration-off.js'
 import { createLifetimeManager } from './lifetime-manager.js'
 import type { IntegrationLifetime, LifetimeManager } from './lifetime-manager.js'
 import { testIdleMs } from '../dev/dev-integration-lifetime.js'
 import type { FunctionsOf } from './installed-host-spec.js'
+import { builtinAgentSpec, builtinHostSource } from '../builtin-agent/host-spec.js'
 import { answerEgressAsks } from './component-egress.js'
 import { createHostNet } from './net-bridge.js'
 import type { HostNetDeps } from './net-bridge.js'
@@ -139,6 +141,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                 tunnelOf: (target) => routes.controller.tunnelOf(target),
                 egress: spec.egress,
                 tunnel: spec.tunnel,
+                ...(spec.agent === true ? { agent: true } : {}),
                 ...(spec.component === undefined ? {} : { component: spec.component }),
                 beforeLoad: (contents) => {
                   hostContents = contents
@@ -207,10 +210,10 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const { specOf, lifetimeSpecOf } = heldSpecs({
         hold: removal,
         testing,
-        installed: (principal) => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code)),
+        installed: (principal) => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code), agentsOn()) ?? builtinAgentSpec(integrations, principal, agentsOn(), builtinHostSource, (message) => { console.warn(message) }),
         onTheFly: (principal) => onTheFlySpec(principal)
       })
-      const installedPrincipals = (): Principal[] => [...new Set(integrations.entries().flatMap((entry) => entry.builtIn || entry.principal === undefined ? [] : [entry.principal]))]
+      const installedPrincipals = (): Principal[] => [...new Set(integrations.entries().flatMap((entry) => entry.principal === undefined ? [] : [entry.principal]))]
       manager = createLifetimeManager({
         pool: made,
         specOf: lifetimeSpecOf,
@@ -255,12 +258,14 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const offSwitch = createOffSwitch({
         pool: made,
         installed: installedPrincipals,
-        isOn: (principal) => testing.has(principal) || integrationNotOff(integrations.entries(), principal),
+        isOn: (principal) => testing.has(principal) || integrationNotOff(integrations.entries(), principal, agentsOn()),
         resumed: (principal) => { kept.applyBackground(principal).catch((error: unknown) => { console.warn(`[integration-host] starting the background host of an integration switched on failed: ${String(error)}`) }) },
         log: (message) => { console.warn(message) }
       })
       integrations.onChange(offSwitch.settle)
       integrations.grants.onChange(offSwitch.settle)
+      // The person's switch for AI agents decides whether an agent's host may run, as its row does.
+      onAgentSwitch(offSwitch.settle)
       const tunnels = createIntegrationTunnels({
         profileSecret: profileIsolationSecret(userData),
         canRun: (principal) => specOf(principal)?.tunnel === true,

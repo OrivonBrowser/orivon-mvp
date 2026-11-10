@@ -34,7 +34,8 @@ export const INTEGRATION_TYPES = [
   'catalogue',
   'dashboard',
   'search',
-  'link-scheme'
+  'link-scheme',
+  'ai-agent'
 ] as const
 
 export type IntegrationType = typeof INTEGRATION_TYPES[number]
@@ -135,7 +136,8 @@ export interface IntegrationBase {
   /**
    * A page of an Account, as a path in the site's bundle, that the browser
    * draws inside the confirmation of an operation that Account signs.
-   * Other integrations are not given a body. The browser draws the frame and
+   * Other integrations are not given a body, except an AI agent, whose
+   * `panel` is the page it is asked through. The browser draws the frame and
    * the facts around it and the Reject and Confirm buttons; the page can
    * show device steps and options, but cannot answer.
    */
@@ -312,6 +314,25 @@ export interface LinkSchemeIntegration extends IntegrationBase {
   readonly schemes: readonly string[]
 }
 
+/**
+ * The assistant that turns what the person says into calls to standard codes.
+ * One is active. It runs as a hidden page with no network of its own, so
+ * everything it does outside its own storage is a call to a code in `uses`,
+ * under the grants the person gave it at install: the functions of the groups
+ * granted are its tools. The browser, not the agent, decides which of its
+ * calls the person confirms.
+ */
+export interface AiAgentIntegration extends IntegrationBase {
+  readonly type: 'ai-agent'
+  /**
+   * The page the person talks to the agent through, as a path in the site's bundle. Required: an agent the person cannot open
+   * has nothing to be asked through. The browser draws the frame around it (the agent's name and site, a close and Stop) and
+   * keeps the page where it can never pass for the browser's own UI. It runs in the agent's host session under the same seal,
+   * so it has no network either, and it reaches the agent's `entry` with a `BroadcastChannel` and nothing else.
+   */
+  readonly panel: string
+}
+
 /** One integration a Web3site carries, told apart by `type`. */
 export type Integration =
   | AccountIntegration
@@ -330,6 +351,7 @@ export type Integration =
   | DashboardIntegration
   | SearchIntegration
   | LinkSchemeIntegration
+  | AiAgentIntegration
 
 /**
  * A small view any Web3site may offer for a dashboard to place. It is part

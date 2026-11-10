@@ -3,18 +3,21 @@
 // asks and how the reply becomes what the module declares.
 
 import { fail } from '../../../broker/errors.js'
-import { LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE } from '../../../protocols/verifier-host/eth-rpc-params.js'
+import { LIGHT_CLIENT_CANNOT_ANSWER } from '../../../protocols/verifier-host/eth-rpc-params.js'
 import type { EthNetwork, EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
 import { HELIOS_NAME } from '../../integrations/builtins/network-nodes.js'
+import { logRefusalWords } from '../page-words.js'
 import type { CodeProvider } from '../standard-router.js'
 import { failedWith, msLeft, routeOriginOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 import { array, bytes, hexOf, integer, log, orNull, quantity, record, text, transactionHash, transactionParam } from './eth-values.js'
+import { countedLogRead } from './log-reads.js'
 
 export const ETH_NET_PROVIDER_ID = 'builtin-ethereum'
 
 type Args = readonly unknown[]
 
-interface EthFunction {
+/** How a function of the module is asked of the host and how its reply becomes what the module declares; Gnosis Chain's module (`gnosis-net.ts`) declares a subset of the same functions. */
+export interface EthFunction {
   readonly request: (args: Args) => { readonly method: string, readonly params: readonly unknown[], readonly ccipRead?: false }
   readonly answer: (result: unknown) => unknown
 }
@@ -23,7 +26,7 @@ const latest = (block: unknown): unknown => block ?? 'latest'
 const asIs = (result: unknown): unknown => text(result)
 const BLOCK_HASH = /^0x[0-9a-f]{64}$/i
 
-const functions: Readonly<Record<string, EthFunction>> = {
+export const NET_FUNCTIONS: Readonly<Record<string, EthFunction>> = {
   chainId: { request: () => ({ method: 'eth_chainId', params: [] }), answer: integer },
   blockNumber: { request: () => ({ method: 'eth_blockNumber', params: [] }), answer: integer },
   getBalance: { request: ([address, block]) => ({ method: 'eth_getBalance', params: [address, latest(block)] }), answer: asIs },
@@ -132,17 +135,20 @@ const functions: Readonly<Record<string, EthFunction>> = {
   }
 }
 
-/** What a refusal of the host means to a page. The host names its reason in words, and the two it states by their wording are the ones a page may act on. */
-function refusedAs (fn: string, reason: string): 'invalid' | 'limit' | 'unavailable' {
-  // A light client with no case for the method may be succeeded by a provider that has a node; a log query over a wide range is the page's to narrow.
-  if (fn === 'feeHistory') return reason.includes(LIGHT_CLIENT_CANNOT_ANSWER) ? 'unavailable' : 'invalid'
-  return fn === 'getLogs' && reason.includes(LOG_RANGE_TOO_WIDE) ? 'limit' : 'invalid'
+/**
+ * What a refusal of the host means to a page. The host names its reason in words; `invalid` is the default, a light client with no case for the method
+ * may be succeeded by a provider that has a node, and a log query over a range that cannot be answered is a `limit` the page narrows, with the words that say so.
+ */
+function failedRefusal (fn: string, reason: string): never {
+  if (fn === 'feeHistory') return failedWith(reason.includes(LIGHT_CLIENT_CANNOT_ANSWER) ? 'unavailable' : 'invalid')
+  const words = fn === 'getLogs' ? logRefusalWords(reason) : undefined
+  return words === undefined ? failedWith('invalid') : failedWith('limit', words)
 }
 
-function failedAs (fn: string, reply: Extract<EthRpcReply, { ok: false }>): never {
+export function failedAs (fn: string, reply: Extract<EthRpcReply, { ok: false }>): never {
   // A gas estimate that reverts is how a page learns the transaction would fail: the page's own transaction, not a provider's absence.
   if (fn === 'estimateGas' && reply.failure === 'reverted') return failedWith('invalid')
-  return failedWith(reply.failure === 'refused' ? refusedAs(fn, reply.reason) : 'unavailable')
+  return reply.failure === 'refused' ? failedRefusal(fn, reply.reason) : failedWith('unavailable')
 }
 
 /** `call`'s three-way answer: a revert is an answer, and an offchain lookup the node was told not to follow is one too. */
@@ -151,7 +157,7 @@ function callAnswer (reply: EthRpcReply): unknown {
     if (reply.failure === 'reverted') return { data: null, revert: bytes(reply.data ?? '0x'), offchainLookup: null }
     return failedAs('call', reply)
   }
-  return reply.offchainLookup === undefined ? functions['call']?.answer(reply.result) : { data: null, revert: null, offchainLookup: bytes(reply.offchainLookup) }
+  return reply.offchainLookup === undefined ? NET_FUNCTIONS['call']?.answer(reply.result) : { data: null, revert: null, offchainLookup: bytes(reply.offchainLookup) }
 }
 
 /**
@@ -159,14 +165,14 @@ function callAnswer (reply: EthRpcReply): unknown {
  * transaction twice, so that code is for a reply that says nothing was sent. A send whose outcome is not known, and a host
  * that stays silent, are a `timeout`: the page reads the transaction by its hash.
  */
-async function sent (ask: () => Promise<EthRpcReply>): Promise<unknown> {
+export async function sent (ask: () => Promise<EthRpcReply>): Promise<unknown> {
   let reply: EthRpcReply
   try {
     reply = await ask()
   } catch {
     throw fail('timeout', 'the call took too long')
   }
-  if (reply.ok) return functions['sendRawTransaction']?.answer(reply.result)
+  if (reply.ok) return NET_FUNCTIONS['sendRawTransaction']?.answer(reply.result)
   if (reply.failure === 'unavailable') return failedWith('unavailable')
   if (reply.failure === 'refused' || reply.failure === 'rejected') return failedWith('invalid')
   throw fail('timeout', 'the call took too long')
@@ -179,7 +185,7 @@ export function createEthNetProvider (verifier: BuiltinVerifier, env: BuiltinEnv
     where: 'this computer',
     codes: ['ETH_NET_0_1'],
     async call (_code, fn, args, context) {
-      const read = Object.hasOwn(functions, fn) ? functions[fn] : undefined
+      const read = Object.hasOwn(NET_FUNCTIONS, fn) ? NET_FUNCTIONS[fn] : undefined
       if (read === undefined) throw fail('unavailable', 'no provider can answer this call now')
       // A nested read (a price) is made as the browser for a party: the route is that party's, never the browser's direct one.
       const parties = servedForHost(env, context)
@@ -188,7 +194,7 @@ export function createEthNetProvider (verifier: BuiltinVerifier, env: BuiltinEnv
       const { method, params, ccipRead } = read.request(args)
       const ask = async (): Promise<EthRpcReply> => await verifier.verifierEthRpc(origin, method, params, msLeft(env, context), ccipRead, context.signal, undefined, sender)
       if (fn === 'sendRawTransaction') return await sent(ask)
-      const reply = await ask()
+      const reply = fn === 'getLogs' ? await countedLogRead(env.noteLogRead, 'ethereum', ask) : await ask()
       if (fn === 'call') return callAnswer(reply)
       return reply.ok ? read.answer(reply.result) : failedAs(fn, reply)
     }
@@ -219,9 +225,9 @@ export interface ProvenReadOptions {
  * It sends the same request through the same host call as the provider, and is main-only: no module result carries the flag, so
  * no other provider can claim it. A write is not offered here.
  */
-export function createEthProvenRead (verifier: BuiltinVerifier): (fn: string, args: Args, options: ProvenReadOptions) => Promise<ProvenRead> {
+export function createEthProvenRead (verifier: Pick<BuiltinVerifier, 'verifierEthRpc'>): (fn: string, args: Args, options: ProvenReadOptions) => Promise<ProvenRead> {
   return async (fn, args, options) => {
-    const read = Object.hasOwn(functions, fn) && fn !== 'sendRawTransaction' ? functions[fn] : undefined
+    const read = Object.hasOwn(NET_FUNCTIONS, fn) && fn !== 'sendRawTransaction' ? NET_FUNCTIONS[fn] : undefined
     if (read === undefined) throw fail('unavailable', 'no provider can answer this call now')
     const { method, params, ccipRead } = read.request(args)
     const origin = routeOriginOf({ caller: options.caller, ...(options.onBehalfOf === undefined ? {} : { onBehalfOf: options.onBehalfOf }) }) ?? options.caller

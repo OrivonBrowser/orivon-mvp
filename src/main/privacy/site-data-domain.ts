@@ -21,7 +21,11 @@ export interface HostCookies {
 
 const KEY = /^[0-9a-f]{16}$/
 
-export function siteDataDomain (session: () => SiteDataSession, budgetMs = 2000): InternalDomain {
+/**
+ * `removed` is told the origins of a site whose data the person removed, so what keeps a record naming those origins (the calls made to the person's AI
+ * models) forgets them too.
+ */
+export function siteDataDomain (session: () => SiteDataSession, budgetMs = 2000, removed: (origins: readonly string[]) => void = () => {}): InternalDomain {
   let listed = new Map<string, SiteSummary>()
 
   const refresh = async (): Promise<SiteSummary[]> => {
@@ -68,6 +72,7 @@ export function siteDataDomain (session: () => SiteDataSession, budgetMs = 2000)
             failed += 1
           }
           failed += await removeCookies(current.cookies, cookiesOfDomain(await allCookies(current.cookies), known.domain))
+          removed(originsToClear(now))
           return { ok: failed === 0 }
         }
         case 'total': {

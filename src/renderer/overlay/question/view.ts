@@ -21,7 +21,7 @@ export function isQuestionView (value: unknown): value is QuestionView {
     (focus === 'dialog' || typeof focus === 'number') && typeof guardMs === 'number' && typeof value['warning'] === 'boolean' &&
     optionalString(value['title']) && optionalString(value['detail']) && optionalString(value['origin']) && optionalString(value['checkboxLabel']) &&
     (input === undefined || (isRecord(input) && typeof input['initial'] === 'string' && typeof input['max'] === 'number')) &&
-    optionalString(value['choicesNote']) && optionalString(value['optionsLabel']) && optionalString(value['icon']) && isChoiceList(value['choices']) &&
+    optionalString(value['choicesNote']) && optionalString(value['optionsLabel']) && optionalString(value['link']) && optionalString(value['icon']) && isChoiceList(value['choices']) &&
     (value['risk'] === undefined || RISKS.includes(value['risk'])) && isBadge(value['badge']) &&
     Array.isArray(value['facts']) && value['facts'].every((fact) => typeof fact === 'string') && isOptionList(value['options'])
 }
@@ -35,9 +35,14 @@ function isOptionList (value: unknown): boolean {
     optionalString(entry['detail']) && optionalString(entry['tag']) && (entry['score'] === undefined || entry['score'] === null || LEVELS.includes(entry['score'])) && optionalBoolean(entry['selected'])))
 }
 
+function isAmount (value: unknown): boolean {
+  return value === undefined || (isRecord(value) && [value['value'], value['min'], value['max']].every((number) => Number.isSafeInteger(number)) && typeof value['before'] === 'string' && typeof value['after'] === 'string' &&
+    (value['min'] as number) <= (value['value'] as number) && (value['value'] as number) <= (value['max'] as number))
+}
+
 function isChoiceList (value: unknown): boolean {
   return value === undefined || (Array.isArray(value) && value.every((entry) => isRecord(entry) && typeof entry['id'] === 'string' && typeof entry['icon'] === 'string' && typeof entry['message'] === 'string' && optionalString(entry['detail']) &&
-    optionalBoolean(entry['warning']) && optionalBoolean(entry['on']) && optionalBoolean(entry['fixed']) && optionalString(entry['tag']) && (entry['risk'] === undefined || RISKS.includes(entry['risk']))))
+    optionalBoolean(entry['warning']) && optionalBoolean(entry['on']) && optionalBoolean(entry['fixed']) && optionalString(entry['tag']) && (entry['risk'] === undefined || RISKS.includes(entry['risk'])) && isAmount(entry['amount'])))
 }
 
 /** The kinds a page can raise: drawn as the page's own words, never as the browser's. */

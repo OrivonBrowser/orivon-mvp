@@ -11,7 +11,13 @@ unwell does; `blockDelayMs` holds every block
 answer that long, as a slow public gateway does, `delayNext` holds one file's block back for its next requests only, and `hold` answers none of a file's requests until the test releases it, so a page that waits on the file waits for as long as the test needs; `linkBytesPerSecond` makes every block answer share one link of that speed, so an app of many blocks takes as long to arrive as it would over one slow connection; and `hang` answers nothing at all, as a dead one
 behind a proxy does. Started with `features: 'add,pin'` it also answers as a node that adds and keeps
 content for the partition key every request carries: `pinsOf` reads one partition's pins and `holdPins`
-seeds them, so a test can start the browser with pins an earlier run left. Given a `tls` certificate and key it serves
+seeds them, so a test can start the browser with pins an earlier run left. With `car` among the features it
+also takes a CAR whole (`/orivon/import`: every block checked against its content id and the blocks the DAG under the
+root, answered `400` otherwise, and `507` past `importCapBytes`), `lieOnNextImport` makes the next import name another
+root, and `setFeatures` changes what `/health` advertises while the node runs. With `provide` and `ipns` among them it answers as a node that publishes: `/health` also names
+`sealed-keys`, the key routes (`/orivon/ipns/keys`, `/orivon/ipns/keys/<label>` to delete one, `/orivon/ipns/publish`) need the scope in `x-orivon-keys` and keep each scope's keys apart from the partition's pins,
+`GET /orivon/publishing` counts what it holds, and `keysLocked` makes every key route answer `503 {"error":"keys-locked"}` as a node whose key file the secret does not open does;
+`calls` lists the method, path and the two headers of every request, for a test of what a kind of request sends. Given a `tls` certificate and key it serves
 HTTPS instead (`url` starts with `https://`), for a gateway an installed integration names, which must be an `https:` address;
 the test tells Chromium to trust the certificate's key (`test/support/self-signed.ts`).
 

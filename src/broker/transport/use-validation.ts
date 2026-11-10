@@ -5,12 +5,17 @@ import { USE_LIMITS } from '../../contracts/index.js'
 import { isUsableName } from '../../standards/type-spec.js'
 import { isGroupId, parseStandardCode } from '../policy/standard-code.js'
 
-/** `use.request`: the codes asked for, and the groups the page narrowed the request to. */
-export interface UseRequestParams { readonly codes: readonly string[], readonly groups?: readonly string[] }
+/**
+ * `use.request`: the codes asked for, and the groups the page narrowed the request to. `ask: false` answers from what the site already
+ * holds and opens no question; it is the one value the field takes, because asking is what its absence does.
+ */
+export interface UseRequestParams { readonly codes: readonly string[], readonly groups?: readonly string[], readonly ask?: false }
 /** `use.call`: one function of one code, with its arguments. No deadline, caller or origin: the browser sets those. */
 export interface UseCallParams { readonly code: string, readonly fn: string, readonly args: readonly unknown[] }
-/** `use.cancel`: the id of the page's own pending `use.call` request, as `net.cancel` names a dial. */
+/** `use.cancel`: the id of the page's own pending `use.call` or `use.stream` request, or of a stream it has open, as `net.cancel` names a dial. */
 export interface UseCancelParams { readonly requestId: string }
+/** `use.next`: the id of the `use.stream` request that opened the stream to read from. */
+export type UseNextParams = UseCancelParams
 
 const MAX_GROUPS = 16
 const MAX_ARGS = 16
@@ -28,8 +33,9 @@ function isRecord (payload: unknown): payload is Record<string, unknown> {
 }
 
 export function isUseRequestParams (payload: unknown): payload is UseRequestParams {
-  if (!isRecord(payload) || !hasOnly(payload, ['codes', 'groups'])) return false
-  const { codes, groups } = payload
+  if (!isRecord(payload) || !hasOnly(payload, ['codes', 'groups', 'ask'])) return false
+  const { codes, groups, ask } = payload
+  if (Object.hasOwn(payload, 'ask') && ask !== false) return false
   if (!Array.isArray(codes) || codes.length === 0 || codes.length > USE_LIMITS.codesPerCall) return false
   if (!codes.every((code) => typeof code === 'string' && parseStandardCode(code) !== null)) return false
   if (groups === undefined) return true
@@ -47,6 +53,8 @@ export function isUseCallParams (payload: unknown): payload is UseCallParams {
 export function isUseCancelParams (payload: unknown): payload is UseCancelParams {
   return isRecord(payload) && hasOnly(payload, ['requestId']) && typeof payload.requestId === 'string'
 }
+
+export const isUseNextParams: (payload: unknown) => payload is UseNextParams = isUseCancelParams
 
 interface Pending { readonly value: unknown, readonly depth: number }
 
@@ -116,16 +124,22 @@ export function measureClonedBytes (value: unknown, budget: number): number | nu
   return bytes
 }
 
-/** Fields of an `ETH_NET_0_1` `call` answer, exactly one of which is set. */
-const CALL_ANSWER_FIELDS: readonly string[] = ['data', 'revert', 'offchainLookup']
+/** The fields of a `call` answer, exactly one of which is set, by the name of the code that defines it. */
+const CALL_ANSWER_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  ETH_NET: ['data', 'revert', 'offchainLookup'],
+  GNOSIS_NET: ['data', 'revert']
+}
 
 /**
  * True when a result that passed its declared shape still breaks a rule the type language cannot state: the answer of
- * `ETH_NET_0_1`'s `call` (any profile, defined by Orivon) sets exactly one of `data`, `revert` and `offchainLookup`.
+ * `call` of `ETH_NET_0_1` or `GNOSIS_NET_0_1` (any profile, defined by Orivon) sets exactly one of its answer fields:
+ * `data`, `revert` and, for Ethereum, `offchainLookup`.
  */
 export function answerRuleBroken (code: string, fn: string, value: unknown): boolean {
   const parsed = parseStandardCode(code)
-  if (parsed?.name !== 'ETH_NET' || parsed.major !== 0 || parsed.minor !== 1 || parsed.definer !== undefined || fn !== 'call') return false
+  if (parsed === null || parsed.major !== 0 || parsed.minor !== 1 || parsed.definer !== undefined || fn !== 'call') return false
+  const fields = Object.hasOwn(CALL_ANSWER_FIELDS, parsed.name) ? CALL_ANSWER_FIELDS[parsed.name] : undefined
+  if (fields === undefined) return false
   if (!isRecord(value)) return true
-  return CALL_ANSWER_FIELDS.filter((field) => value[field] !== null && value[field] !== undefined).length !== 1
+  return fields.filter((field) => value[field] !== null && value[field] !== undefined).length !== 1
 }

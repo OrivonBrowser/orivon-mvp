@@ -145,16 +145,28 @@ export interface DeleteChoice {
   readonly libraries: readonly string[]
   /** Whether the records of the site this version of Orivon cannot read are set aside with it, which the question ticks unless the person unticks it. */
   readonly keptRecords: boolean
+  /** Whether the lasting IPFS addresses the site made are deleted. They belong to the person's node, not to the site, so only a tick takes them. */
+  readonly addresses: boolean
+  /** Whether the keys of the Swarm feeds the site publishes under go with it. Absent is no: without the key the address cannot be updated again. */
+  readonly feedKeys?: boolean
 }
 
 /** Nothing ticked: the Delete of a site takes none of what it added to the browser, and leaves the records this version cannot read. */
-export const KEEP_ALL: DeleteChoice = { integrations: [], extensions: [], libraries: [], keptRecords: false }
+export const KEEP_ALL: DeleteChoice = { integrations: [], extensions: [], libraries: [], keptRecords: false, addresses: false }
 
 /** What the removal of one integration answers: it went, with a note when the IPFS node did not let go of what it kept; or it stayed, and why. */
 export type IntegrationRemoval = { readonly ok: true, readonly keptFilesRemain?: boolean } | { readonly ok: false, readonly reason: string, readonly words?: string }
 
 /** The reason of a removal that a file of the registry that cannot be used refused: a second Delete refuses it again until Orivon starts with a usable file. */
 const LIST_UNREADABLE = 'list-unreadable'
+
+/**
+ * The step that forgets the calls the site, and the integrations it offers, made to the person's AI models: the record names the site that asked. `forget` is the
+ * models' own and takes the site's origin. Runs after the site's integrations are removed, since the record names them too.
+ */
+export function modelCallsStep (forget: (origin: string) => void): DeleteStep {
+  return { name: 'record of calls to your AI models', run: forget }
+}
 
 export interface ProvidedIntegrationsDeps {
   /** The integrations the origin added to the browser, each by the id the removal takes and the principal it runs as (a widget has none). */
@@ -338,6 +350,38 @@ export function keptFilesStep (deps: KeptFilesDeps): DeleteStep {
       for (const principal of deps.principalsOf(origin)) {
         try {
           await deps.forget(principal)
+        } catch (error) {
+          failures.push(error)
+        }
+      }
+      if (failures.length > 0) throw failures[0]
+    }
+  }
+}
+
+export interface FeedKeysDeps {
+  /** The principals of the origin that may hold a feed key: the site's own, and each integration of it. */
+  readonly principalsOf: (origin: string) => readonly string[]
+  /** Removes every feed key of one principal; throws when one could not be removed. */
+  readonly drop: (principal: string) => Promise<unknown>
+  /** Whether the person ticked the keys on the Delete question, which says that the addresses stop being updated. */
+  readonly chosen: boolean
+}
+
+/**
+ * The step that removes the keys of the Swarm feeds a site publishes under, only when the question that said the addresses stop being updated was ticked.
+ * A key is the only way to update a feed: once it is gone nobody can, the site or anyone else, so a Delete that was not told to keeps every one. Every principal is
+ * tried even when one fails, and the first failure is the step's.
+ */
+export function feedKeysStep (deps: FeedKeysDeps): DeleteStep {
+  return {
+    name: 'Swarm feed keys',
+    run: async (origin) => {
+      if (!deps.chosen) return
+      const failures: unknown[] = []
+      for (const principal of deps.principalsOf(origin)) {
+        try {
+          await deps.drop(principal)
         } catch (error) {
           failures.push(error)
         }

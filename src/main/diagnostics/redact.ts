@@ -18,11 +18,14 @@ function escapeForRegExp (text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-/** `home` becomes `~`, wherever it starts a path. A longer directory name that merely begins with it (`/home/ann` and `/home/anna`) is left alone. */
+/**
+ * `home` becomes `~`, wherever it starts a path. A longer directory name that merely begins with it (`/home/ann`, `/home/anna` and `/home/ann.old`) is left
+ * alone; the three dots a cut leaves (`/home/ann...`) are not a longer name.
+ */
 export function redactHome (text: string, home: string, ignoreCase = false): string {
   const found = variants(home).map(escapeForRegExp)
   if (found.length === 0) return text
-  const pattern = new RegExp(`(?:${found.join('|')})(?![A-Za-z0-9_.-])`, ignoreCase ? 'gi' : 'g')
+  const pattern = new RegExp(`(?:${found.join('|')})(?![A-Za-z0-9_-]|\\.(?!\\.\\.))`, ignoreCase ? 'gi' : 'g')
   return text.replace(pattern, '~')
 }
 

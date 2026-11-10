@@ -52,6 +52,11 @@ const REACTOR_ASYNC_EXPORTS: readonly string[] = [`${REACTOR_EXPORT}#call`]
 export const BACKGROUND_EXPORT = 'orivon:integration/background'
 const REACTOR_GLUE_NAMES = new Set([...ASYNC_GLUE_NAMES, ...REACTOR_ASYNC_IMPORTS.map(glueName)])
 
+/** What a Swarm node imports of the browser beyond WASI 0.2 (resources/wit/orivon-node.wit): one function, answered later. */
+export const NODE_CHAIN_IMPORT = 'orivon:node/chain'
+const NODE_ASYNC_IMPORTS: readonly string[] = [`${NODE_CHAIN_IMPORT}#request`]
+const NODE_GLUE_NAMES = new Set([...ASYNC_GLUE_NAMES, ...NODE_ASYNC_IMPORTS.map(glueName)])
+
 /** A library a component's glue links: the interface it imports and the id a site declares the library under. */
 export interface LibraryImport {
   /** `orivon:lib/hash`, the name the glue reads the import by. */
@@ -77,18 +82,27 @@ export function isJcoOutput (text: string): boolean {
   return /export\s*(?:async\s+)?function\s+instantiate\b|export\s*\{[^}]*\binstantiate\b/.test(text) && new RegExp(TRAMPOLINE.source).test(text)
 }
 
-/**
- * The imports the host answers asynchronously that `glue` lowers synchronously: each would receive a promise. A reactor's glue
- * is also checked for the one import its world has beyond the command's.
- */
-export function unmarkedAsyncImports (glue: string, reactor = false): string[] {
-  const names = reactor ? REACTOR_GLUE_NAMES : ASYNC_GLUE_NAMES
+/** The imports of `names` that `glue` lowers synchronously. */
+function unmarkedIn (glue: string, names: ReadonlySet<string>): string[] {
   const unmarked: string[] = []
   for (const [, , , iface, fn, marked] of glue.matchAll(TRAMPOLINE)) {
     const name = `${iface}#${fn}`
     if (names.has(name) && marked === undefined) unmarked.push(name)
   }
   return unmarked
+}
+
+/**
+ * The imports the host answers asynchronously that `glue` lowers synchronously: each would receive a promise. A reactor's glue
+ * is also checked for the one import its world has beyond the command's.
+ */
+export function unmarkedAsyncImports (glue: string, reactor = false): string[] {
+  return unmarkedIn(glue, reactor ? REACTOR_GLUE_NAMES : ASYNC_GLUE_NAMES)
+}
+
+/** `unmarkedAsyncImports` for a local node's glue, which is also checked for the import its world has beyond the command's. */
+export function unmarkedNodeAsyncImports (glue: string): string[] {
+  return unmarkedIn(glue, NODE_GLUE_NAMES)
 }
 
 /** The command a port transpiles a component with, for the message that refuses output made otherwise. */
@@ -108,3 +122,7 @@ export function reactorTranspileCommand (component: string, background = false):
     [...[...REACTOR_ASYNC_EXPORTS, ...(background ? [`${BACKGROUND_EXPORT}#run`] : [])].map((selector) => `--async-exports '${selector}'`), ...[...ASYNC_IMPORTS, ...REACTOR_ASYNC_IMPORTS].map((selector) => `--async-imports '${selector}'`)].join(' ')
 }
 
+/** The command `transpileCommand` names, for a local node: its one import beyond the command's is asynchronous as well. */
+export function nodeTranspileCommand (component: string): string {
+  return `${transpileCommand(component)} ${NODE_ASYNC_IMPORTS.map((selector) => `--async-imports '${selector}'`).join(' ')}`
+}

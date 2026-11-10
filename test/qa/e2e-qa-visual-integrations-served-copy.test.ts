@@ -40,7 +40,7 @@ for (const scheme of SCHEMES) {
         check('the copy reads Off in the group it serves', await waitFor(async () => ((await copy.locator('.row-health').textContent()) ?? '').startsWith('Off')))
         check('it is still the one copy the group lists, after the four rows the person places', (await servedNamesUnder(page, FEEDS)).join() === 'Chainlink prices' && (await namesUnder(page, FEEDS)).join() === 'Alpha feed,Beta feed,Gamma feed,My feed')
         check('the keyboard is still on its switch', await copy.locator('.switch input').evaluate((each) => each === document.activeElement))
-        check('the group does not read that nobody provides it', await page.locator('section.group .empty-key').count() === 0)
+        check('the group does not read that nobody provides it', await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: FEEDS }) }).locator('.empty-key').count() === 0)
         await page.locator('h3.group-head', { hasText: FEEDS }).evaluate((heading) => { heading.scrollIntoView({ block: 'start' }); document.querySelector('.content')?.scrollBy(0, -96) })
         await scrollSidebarTo(page)
         await page.mouse.move(1230, 420)

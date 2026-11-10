@@ -1,0 +1,59 @@
+# `src/main/builtin-agent/`: how the browser carries and starts its own AI agent
+
+**What lives here.** Everything the browser does so that the agent in [`../../builtin-agent/`](../../builtin-agent/) runs the way an
+installed agent does. The files are embedded in the browser when it is built, pinned by their hash; the host session serves them
+through the loader's own path (the pin is read back and the whole tree re-verified before a byte is served); the agent's principal
+is an integration principal at an origin no site can hold; and nothing is granted until the person answers the question an install
+asks. Where this folder differs from an installed agent's path, it is in the three places the agent could cheat: where the files
+come from, who it is, and what it was granted.
+
+| File | Job |
+|---|---|
+| `assemble.ts` | Puts the files (the pages, the host script, the panel script and the build worker's script), the manifest, the bundle hash and the pin together; the build runs it once |
+| `embedded.ts` | The one place the build leaves the bundle, and the throw when it left none |
+| `bundle-storage.ts` | The bundle as a read-only `LoaderStorage`: every write rejects, and no origin but the agent's has anything in it |
+| `host-spec.ts` | `AGENT_PRINCIPAL`, and `builtinAgentSpec`: the `HostSpec` of the agent's host, read from its registry row like an installed agent's |
+| `first-run.ts` | The question the person is asked the first time the panel opens, and the record of the answer |
+| `grant-seam.ts` | Draws that question in the window whose panel is opening |
+| `delete-data.ts` | "Delete its data": closes the panels and ends the host with its session cleared |
+| `facts.ts`, `facts-seam.ts` | What a bug report says of the agent: whether its files match their pin, how many conversations and bytes, how its tasks ended with their steps and tokens, what its workspace holds and how its tools were called, how its builds ended and which templates sites started from, how its calls of codes and its plans ended, and how its saves as a folder ended |
+
+**Tied to Electron?** `grant-seam.ts`, `delete-data.ts`, `facts-seam.ts` and `host-spec.ts` (through the host service types) are tied to
+Electron; `assemble.ts`, `embedded.ts`, `bundle-storage.ts`, `first-run.ts` and `facts.ts` import nothing from `electron` and run
+under plain vitest.
+
+**What it depends on.** [`../integration-host/`](../integration-host/) (the host spec, the handler, the panel view),
+[`../integrations/`](../integrations/) (the registry rows, the install question's pieces), [`../../loader/`](../../loader/)
+(`LoaderStorage`, `resolveVerifiedBundle`), [`../../broker/policy/`](../../broker/policy/) (the bundle hash, the pin, principals).
+
+**What it must never import.** The renderer; a way to write into the bundle's storage; a grant API that skips the person's answer.
+
+**Owner stream.** `integrations`.
+
+## Design notes
+
+**The files are embedded in the main chunk, not shipped beside it.** A file beside the browser's code can be replaced after the
+build by anything that can write to the install folder, and the pin that checks it would travel with it. Embedded in the code,
+the bundle shares the code's own integrity (a package's signature, the fuses): changing the agent means changing the browser.
+`embedded.ts` names a placeholder that `electron.vite.config.ts` replaces once and fails the build when it cannot.
+
+**The pin is checked on every start, by the code that checks every pin.** `embeddedStorage` hands the loader a pin and the files, and
+`createHostHandler` refuses the whole bundle when any file's digest, the tree's root, or the hash the host was told to run differs.
+No second verifier exists to drift from the first. A test changes one byte of each file and expects a refusal.
+
+**The principal is reserved by a name that never resolves.** `https://agent.orivon.invalid` is under `.invalid`, which no DNS
+answers, and `isReservedOrigin` refuses an install, a row and a plan at that name or any under `orivon.invalid`, so no site can
+publish a bundle that arrives with the agent's principal and its grants.
+
+**Nothing is granted before the person answers.** The first panel open asks the install question, with `Not now` first. "Not now" is
+recorded as an answer (no further asking; the person changes it on orivon://integrations), and a question closed without an
+answer records nothing and is asked again. The record carries no bundle hash: the files are not the person's to accept, the build
+pinned them, and `agentStateOf` does not require one of the built-in agent for that reason.
+
+**Facts reach main through a cookie because main cannot run code in a sealed host.** The hidden page writes its counts (conversations
+and bytes, then tasks by how they ended with their steps and tokens, then the workspace's files, bytes, checkpoints, restores and each tool's calls by outcome, then the builds by how each ended and the sites by template, then the calls of each code by outcome and the plans by outcome; never content, an argument, a result or a path) into a cookie of its own session after each change; `readUsageCookie` reads it only when the session already exists, so
+asking never creates a partition on disk.
+
+**The last task is read from cookies too, and only for a person who asked.** `readLastTask` in `facts-seam.ts` reads the two cookies in which the hidden page leaves
+its most recent task (`../../builtin-agent/last-task.ts`) and parses them as untrusted text. It runs when the person ticks the AI agent's task on the report form, never
+when the form opens or a report is built without the box; the counts of `facts.ts` need no word of a task.

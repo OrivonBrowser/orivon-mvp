@@ -32,6 +32,12 @@ describe('isConfirmView and the Unprotected mark', () => {
     for (const bad of ['468', -1, Number.NaN, Infinity, 100_000, null, {}]) expect(isConfirmView({ ...VIEW, room: bad })).toBe(false)
   })
 
+  it('takes the words of an AI agent as text, empty or not, and nothing else', () => {
+    expect(isConfirmView({ ...VIEW, agentWords: 'Keep the note' })).toBe(true)
+    expect(isConfirmView({ ...VIEW, agentWords: '' })).toBe(true)
+    for (const bad of [7, null, true, ['x']]) expect(isConfirmView({ ...VIEW, agentWords: bad })).toBe(false)
+  })
+
   it('says what the mark means without naming a cause the sheet cannot know', () => {
     expect(UNPROTECTED_LINE).toContain('plain HTTP')
     expect(UNPROTECTED_LINE).toContain('nothing could check')

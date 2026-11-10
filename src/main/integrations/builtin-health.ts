@@ -20,7 +20,9 @@ import type { LightClientView } from '../verifier/status-view.js'
 import { MNEMONIC_ACCOUNT_ID } from '../wallet/builtins.js'
 import type { AccountHealth } from '../wallet/wallet-health.js'
 import { isNetworkNodeRow } from '../network-nodes/builtins.js'
-import { HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from './builtins/network-nodes.js'
+import { isModelRowId } from '../standards/model-providers/connection.js'
+import type { RowCondition } from '../standards/model-providers/model-service.js'
+import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from './builtins/network-nodes.js'
 import { loadOrderOf } from './builtins/loading.js'
 import { NYM_ID, SOCKS5_ID } from './builtins/tunnels.js'
 
@@ -29,7 +31,7 @@ export type HealthSettingKey = 'web3.lightClient' | 'web3.swarmNode' | 'network.
 /** Where the built-ins read what is true now. Each is read when a row's health is asked, so nothing here goes stale. */
 export interface HealthSources {
   readonly settings: { readonly get: (key: HealthSettingKey) => unknown }
-  readonly lightClient: { readonly view: () => Pick<LightClientView, 'state' | 'summary'>, readonly forcedOff: () => boolean }
+  readonly lightClient: { readonly view: () => Pick<LightClientView, 'state' | 'summary' | 'gnosis'>, readonly forcedOff: () => boolean }
   readonly ipfs: { readonly state: () => LocalNodeState }
   readonly swarm: { readonly state: () => LocalNodeState }
   readonly nym: { readonly state: () => NymState }
@@ -50,6 +52,8 @@ export interface HealthSources {
   readonly keysHeldBack?: (principal: Principal) => string | undefined
   /** Why a node of the main process is failing, when it is (`nodeConditions.failingOf`). */
   readonly nodeCondition?: (rowId: string) => { readonly reason: string, readonly since: number, readonly strikes: number } | undefined
+  /** Why a model connection's row is not working, when it is not (`ModelService.conditionOf`). */
+  readonly modelCondition?: (rowId: string) => RowCondition | undefined
   /** A payment that cannot go on, told by the facilitator whose leg it is stuck at (`paymentsFeed.stuckOf`). */
   readonly paymentCondition?: (rowId: string) => { readonly reason: string, readonly since: number } | undefined
   /** Called whenever any of the above may have changed. Returns the removal. */
@@ -98,6 +102,7 @@ const NOUNS: Readonly<Record<string, string>> = {
   SWARM: 'Swarm node',
   NAMES: 'name resolver',
   WEB3_SCORE: 'Web3 Score provider',
+  LLM: 'language model',
   ETH_PRICE: 'Ether price source',
   BTC_PRICE: 'Bitcoin price source',
   CRYPTO_ACCESS: 'cryptocurrency support'
@@ -132,6 +137,18 @@ function lightClientHealth (sources: HealthSources): Own {
   }
 }
 
+/** Gnosis Chain's client runs only while something reads the chain, so a client that is off works: it starts at the next read. */
+function gnosisHealth (sources: HealthSources): Own {
+  if (sources.settings.get('web3.lightClient') !== true) return needsSetup(TURNED_OFF)
+  if (sources.lightClient.forcedOff()) return needsSetup('Turned off for this run')
+  const client = sources.lightClient.view().gnosis
+  switch (client?.state) {
+    case 'starting': case 'syncing': return STARTING
+    case 'failed': return failing(client.summary)
+    case 'off': case 'synced': case undefined: return WORKING
+  }
+}
+
 function nymHealth (sources: HealthSources): Own {
   if (sources.settings.get('network.nym.enabled') !== true) return needsSetup(TURNED_OFF)
   const state = sources.nym.state()
@@ -161,10 +178,11 @@ function ownHealth (entry: IntegrationEntry, sources: HealthSources): Own {
     case IPFS_NODE_ID: return nodeHealth(ipfsEnabled(sources), sources.ipfs.state(), IPFS_TURNED_OFF)
     case SWARM_NODE_ID: return nodeHealth(sources.settings.get('web3.swarmNode') === true, sources.swarm.state())
     case HELIOS_ID: return lightClientHealth(sources)
+    case GNOSIS_LIGHT_CLIENT_ID: return gnosisHealth(sources)
     case NYM_ID: return nymHealth(sources)
     case SOCKS5_ID: return sources.settings.get('network.route.kind') === 'socks5' ? socks5Health(sources) : WORKING
     case MNEMONIC_ACCOUNT_ID: return sources.wallet?.account() ?? WORKING
-    default: return isNetworkNodeRow(entry.id) ? nodeFailing(entry, sources) : hostedHealth(entry, sources)
+    default: return isModelRowId(entry.id) ? modelHealth(entry, sources) : isNetworkNodeRow(entry.id) ? nodeFailing(entry, sources) : hostedHealth(entry, sources)
   }
 }
 
@@ -207,6 +225,14 @@ function lackingHealth (entry: IntegrationEntry, sources: HealthSources): Own | 
   const functions = lack.missing.length === 1 ? `the function ${lack.missing[0] as string}` : `the functions ${lack.missing.join(', ')}`
   const answer = instead === undefined ? 'nothing else answers them' : `${instead.name} answers them instead`
   return needsSetup(`it lacks ${functions} of ${lack.code}, which Orivon added after it was built, so Orivon skips it for ${nounFor(lack.code)} calls and ${answer}`)
+}
+
+/** A model connection works until its key is refused or missing (it then waits for the person) or the service fails it (the plan or balance spent, too many requests, the service down), and works again once it answers. */
+function modelHealth (entry: IntegrationEntry, sources: HealthSources): Own {
+  const condition = sources.modelCondition?.(entry.id)
+  if (condition === undefined) return WORKING
+  if (condition.state === 'needs-sign-in') return needsSetup(condition.words)
+  return { status: 'failing', reason: condition.words, since: condition.since, strikes: condition.strikes }
 }
 
 /** An installed integration's host: failing after strikes, being made, or waiting for the person; otherwise it works, unless it lacks a function of a code it declares. */

@@ -1,0 +1,570 @@
+{
+  "format": "orivon-standard/1",
+  "code": "LLM_0_1",
+  "kind": "network-node",
+  "title": "AI model",
+  "waitWords": "your AI model",
+  "description": "Ask a language model the person has connected to answer a conversation, and read the answer as it is written.",
+  "groups": {
+    "respond": {
+      "words": "Use your AI model",
+      "risk": 5,
+      "section": "read",
+      "learns": "everything sent in the request: your messages, what the site or app adds to them, the tools it offers and any images attached",
+      "privacy": "the answers it asks for and the models on offer, never which provider answered or how the model is paid for",
+      "meter": {
+        "unit": "tokens",
+        "used": [
+          "usage.inputTokens",
+          "usage.outputTokens"
+        ],
+        "bound": "request.maxOutputTokens",
+        "boundDefault": 8192,
+        "input": {
+          "arg": "request",
+          "perBlob": 50000
+        }
+      }
+    }
+  },
+  "functions": {
+    "models": {
+      "group": "respond",
+      "unmetered": true,
+      "args": [],
+      "result": {
+        "kind": "array",
+        "items": {
+          "kind": "object",
+          "fields": {
+            "id": {
+              "kind": "string",
+              "maxLength": 128
+            },
+            "name": {
+              "kind": "string",
+              "maxLength": 128
+            },
+            "contextTokens": {
+              "kind": "integer",
+              "min": 1,
+              "max": 100000000
+            },
+            "outputTokens": {
+              "kind": "integer",
+              "min": 1,
+              "max": 10000000
+            },
+            "tools": {
+              "kind": "boolean"
+            },
+            "images": {
+              "kind": "boolean"
+            }
+          }
+        },
+        "maxItems": 64
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "respond": {
+      "group": "respond",
+      "args": [
+        {
+          "name": "request",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "model": {
+                "kind": "string",
+                "maxLength": 128
+              },
+              "instructions": {
+                "kind": "string",
+                "maxLength": 65536
+              },
+              "input": {
+                "kind": "array",
+                "items": {
+                  "kind": "object",
+                  "fields": {
+                    "role": {
+                      "kind": "enum",
+                      "values": [
+                        "user",
+                        "assistant",
+                        "tool"
+                      ]
+                    },
+                    "parts": {
+                      "kind": "array",
+                      "items": {
+                        "kind": "object",
+                        "fields": {
+                          "type": {
+                            "kind": "enum",
+                            "values": [
+                              "text",
+                              "image",
+                              "toolCall"
+                            ]
+                          },
+                          "text": {
+                            "kind": "string",
+                            "maxLength": 1048576
+                          },
+                          "mediaType": {
+                            "kind": "enum",
+                            "values": [
+                              "image/png",
+                              "image/jpeg",
+                              "image/webp",
+                              "image/gif"
+                            ]
+                          },
+                          "data": {
+                            "kind": "bytes",
+                            "maxBytes": 1048576
+                          },
+                          "id": {
+                            "kind": "string",
+                            "maxLength": 64
+                          },
+                          "name": {
+                            "kind": "string",
+                            "maxLength": 64
+                          },
+                          "arguments": {
+                            "kind": "string",
+                            "maxLength": 65000
+                          }
+                        },
+                        "optional": [
+                          "text",
+                          "mediaType",
+                          "data",
+                          "id",
+                          "name",
+                          "arguments"
+                        ]
+                      },
+                      "maxItems": 64
+                    },
+                    "toolCallId": {
+                      "kind": "string",
+                      "maxLength": 64
+                    }
+                  },
+                  "optional": [
+                    "toolCallId"
+                  ]
+                },
+                "maxItems": 1024
+              },
+              "tools": {
+                "kind": "array",
+                "items": {
+                  "kind": "object",
+                  "fields": {
+                    "name": {
+                      "kind": "string",
+                      "maxLength": 64
+                    },
+                    "description": {
+                      "kind": "string",
+                      "maxLength": 2048
+                    },
+                    "parameters": {
+                      "kind": "string",
+                      "maxLength": 16384
+                    }
+                  }
+                },
+                "maxItems": 128
+              },
+              "maxOutputTokens": {
+                "kind": "integer",
+                "min": 1,
+                "max": 1000000
+              },
+              "conversationId": {
+                "kind": "string",
+                "maxLength": 128
+              }
+            },
+            "optional": [
+              "model",
+              "instructions",
+              "tools",
+              "maxOutputTokens",
+              "conversationId"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "kind": "stream",
+        "item": {
+          "kind": "object",
+          "fields": {
+            "type": {
+              "kind": "enum",
+              "values": [
+                "text",
+                "reasoning",
+                "toolCall",
+                "usage"
+              ]
+            },
+            "text": {
+              "kind": "string",
+              "maxLength": 16384
+            },
+            "id": {
+              "kind": "string",
+              "maxLength": 64
+            },
+            "name": {
+              "kind": "string",
+              "maxLength": 64
+            },
+            "arguments": {
+              "kind": "string",
+              "maxLength": 65000
+            },
+            "usage": {
+              "kind": "object",
+              "fields": {
+                "inputTokens": {
+                  "kind": "integer",
+                  "min": 0,
+                  "max": 1000000000
+                },
+                "outputTokens": {
+                  "kind": "integer",
+                  "min": 0,
+                  "max": 1000000000
+                },
+                "cachedInputTokens": {
+                  "kind": "integer",
+                  "min": 0,
+                  "max": 1000000000
+                },
+                "reasoningTokens": {
+                  "kind": "integer",
+                  "min": 0,
+                  "max": 1000000000
+                }
+              },
+              "optional": [
+                "cachedInputTokens",
+                "reasoningTokens"
+              ]
+            }
+          },
+          "optional": [
+            "text",
+            "id",
+            "name",
+            "arguments",
+            "usage"
+          ]
+        },
+        "final": {
+          "kind": "object",
+          "fields": {
+            "stopReason": {
+              "kind": "enum",
+              "values": [
+                "end",
+                "tool",
+                "length",
+                "refused",
+                "cancelled"
+              ]
+            },
+            "usage": {
+              "kind": "object",
+              "fields": {
+                "inputTokens": {
+                  "kind": "integer",
+                  "min": 0,
+                  "max": 1000000000
+                },
+                "outputTokens": {
+                  "kind": "integer",
+                  "min": 0,
+                  "max": 1000000000
+                },
+                "cachedInputTokens": {
+                  "kind": "integer",
+                  "min": 0,
+                  "max": 1000000000
+                },
+                "reasoningTokens": {
+                  "kind": "integer",
+                  "min": 0,
+                  "max": 1000000000
+                }
+              },
+              "optional": [
+                "cachedInputTokens",
+                "reasoningTokens"
+              ]
+            }
+          }
+        }
+      },
+      "deadlineMs": 60000,
+      "effect": "network"
+    }
+  },
+  "behaviour": {
+    "text": "models answers the models this provider can use now, at most 64. respond takes one request and streams the answer. The request holds the whole conversation, since the provider keeps nothing the caller relies on; conversationId only lets it reuse a cache. input ends with a user or tool message. A user message holds text and image parts, an assistant message text and toolCall parts, and a tool message the text or image parts of one result with the toolCallId it answers. A tool is a name of letters, digits, _ and -, a description, and its parameters as a JSON Schema written as text. The whole request is at most 1 MiB, images included, so a caller that holds more keeps the latest pictures. A request that breaks these rules is invalid, and a provider says so before it connects anywhere; so is one that asks a model for what it cannot do (tools, images). A provider that cannot answer now, because it is not connected, is out of plan usage, or does not serve the model asked for, answers unavailable before its first item, so the next provider is asked; a stream that fails after an item is not continued elsewhere. Items: text and reasoning carry text; toolCall carries a whole call (id, name, arguments as JSON text); usage carries the tokens used so far. The stream ends with a stopReason and the total usage: end, tool (the model wants the calls it made answered), length (the output limit or the context ran out), refused, or cancelled (stopped on the provider's side, not by the caller). A text item carries text, a toolCall item an id, a name and arguments, and a usage item its usage; the shape language cannot say it, so a consumer treats any other item as a fault of the provider. A call counts the tokens its final value reports; one ending without a report counts what it could have used: maxOutputTokens (8192 if left out, the most then allowed), a token per byte of the request as JSON, 50000 per image, what the provider adds to each call, and at least the last usage item.",
+    "vectors": [
+      {
+        "fn": "respond",
+        "args": [
+          {
+            "input": []
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "respond",
+        "args": [
+          {
+            "input": [
+              {
+                "role": "assistant",
+                "parts": [
+                  {
+                    "type": "text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "respond",
+        "args": [
+          {
+            "input": [
+              {
+                "role": "user",
+                "parts": [
+                  {
+                    "type": "text"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "respond",
+        "args": [
+          {
+            "input": [
+              {
+                "role": "tool",
+                "parts": [
+                  {
+                    "type": "text",
+                    "text": "ok"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "respond",
+        "args": [
+          {
+            "input": [
+              {
+                "role": "user",
+                "parts": [
+                  {
+                    "type": "text",
+                    "text": "What time is it?"
+                  }
+                ]
+              }
+            ],
+            "tools": [
+              {
+                "name": "not a name",
+                "description": "Tells the time.",
+                "parameters": "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}"
+              }
+            ]
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "respond",
+        "args": [
+          {
+            "input": [
+              {
+                "role": "user",
+                "parts": [
+                  {
+                    "type": "text",
+                    "text": "What time is it?"
+                  }
+                ]
+              }
+            ],
+            "tools": [
+              {
+                "name": "get_time",
+                "description": "Tells the time.",
+                "parameters": "not json"
+              }
+            ]
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "respond",
+        "args": [
+          {
+            "model": "no-such-model-0",
+            "input": [
+              {
+                "role": "user",
+                "parts": [
+                  {
+                    "type": "text",
+                    "text": "Hello"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "unavailable"
+        }
+      },
+      {
+        "fn": "models",
+        "args": [],
+        "expect": {
+          "kind": "shape"
+        },
+        "live": true
+      },
+      {
+        "fn": "respond",
+        "args": [
+          {
+            "maxOutputTokens": 64,
+            "input": [
+              {
+                "role": "user",
+                "parts": [
+                  {
+                    "type": "text",
+                    "text": "Reply with one short sentence."
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "expect": {
+          "kind": "shape"
+        },
+        "live": true
+      },
+      {
+        "fn": "respond",
+        "args": [
+          {
+            "maxOutputTokens": 256,
+            "input": [
+              {
+                "role": "user",
+                "parts": [
+                  {
+                    "type": "text",
+                    "text": "What time is it? Use the tool."
+                  }
+                ]
+              }
+            ],
+            "tools": [
+              {
+                "name": "get_time",
+                "description": "Tells the time.",
+                "parameters": "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}"
+              }
+            ]
+          }
+        ],
+        "expect": {
+          "kind": "shape"
+        },
+        "live": true
+      },
+      {
+        "fn": "respond",
+        "args": [
+          {
+            "maxOutputTokens": 1,
+            "input": [
+              {
+                "role": "user",
+                "parts": [
+                  {
+                    "type": "text",
+                    "text": "Count from one to a hundred."
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "expect": {
+          "kind": "shape"
+        },
+        "live": true
+      }
+    ]
+  }
+}

@@ -6,6 +6,7 @@ import { entryDetail, verificationOf } from '../entry-detail.js'
 import { KEPT_REMOVE_WARNING } from '../kept-words.js'
 import type { DetailFacts, EntryDetail, ResolvedFacts, SiteCodeGrant } from '../entry-detail.js'
 import { widgetRow } from '../../dashboard/tests/widget-fixtures.js'
+import { aiAgentSource } from '../builtins/ai-agent.js'
 import { pageList } from '../page-rows.js'
 import type { ModuleFacts } from '../page-rows.js'
 import { optionsFor } from '../uses-facts.js'
@@ -78,6 +79,12 @@ describe('who an integration is and how it connects', () => {
     const detail = detailOf(all, `${ORIGIN}#mine`, grantFor(NODE), {}, { connection: 'not rated', score: { level: 3, by: 'Attila' } })
     expect(detail).toMatchObject({ origin: ORIGIN, site: 'site.example', score: { level: 3, by: 'Attila' }, removable: true })
     expect(detail.update.hash).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('gives a built-in that runs a bundle of its own no version of its own, as any built-in has none', () => {
+    const detail = detailOf(seeded(...aiAgentSource()), 'builtin:orivon-agent')
+    expect(detail.update).toEqual({ installedAt: 0 })
+    expect(detail.builtIn).toBe(true)
   })
 
   it('says why a newer version of its site is not applied, for the site of an installed integration only', () => {

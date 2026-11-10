@@ -23,6 +23,7 @@ import { createPromptAnchor } from './prompt-anchor.js'
 import { createReaderButton } from './reader-button.js'
 import { createSearchMode } from './search-mode.js'
 import { createSharingChip } from './sharing-chip.js'
+import { createAiAgentButton } from './ai-agent-button.js'
 import { createSidePanelButton } from './side-panel-button.js'
 import { createSiteAccessChip } from './site-access-chip.js'
 import { createSiteBadges } from './site-badges.js'
@@ -73,6 +74,7 @@ export const CHROME_MODULES: readonly ChromeModule[] = [
   createExtensionsButton(),
   createDownloadsButton(),
   createWalletButton(),
+  createAiAgentButton(),
   createSidePanelButton(),
   createBookmarkStar(),
   createBookmarksBar(),

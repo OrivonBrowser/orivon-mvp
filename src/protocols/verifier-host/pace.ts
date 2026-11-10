@@ -29,6 +29,8 @@ export interface LightClientPace {
   readonly rpcAttemptTimeoutMs: number
   /** The longest wait between two tries after a failed start; `MAX_RETRY_MS` when absent. */
   readonly maxRetryMs?: number
+  /** Whether a request waiting for the first sync is answered with a failed start's reason at once, instead of after its whole wait; the tries go on behind it. */
+  readonly releaseOnFailure?: boolean
 }
 
 /** The waits below, written for a direct connection. */

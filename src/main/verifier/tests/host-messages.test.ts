@@ -450,6 +450,19 @@ describe('isHostReplyValue, for a read or a keep for a principal\'s code', () =>
     for (const failure of ['refused', 'unavailable', 'unverifiable', 'not-found', 'limit']) expect(isHostReplyValue('ipfs-get', { ok: false, failure, reason: 'why' })).toBe(true)
   })
 
+  it('accepts the typed entries of a folder and a file with none, and refuses entries past the limits or shaped wrong', () => {
+    const entry = { name: 'a.txt', kind: 'file', size: 3 }
+    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'folder', entries: [entry, { name: 'docs', kind: 'folder', size: 0 }, { name: 'x', kind: 'other', size: 0 }], more: false })).toBe(true)
+    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'file', entries: [], more: false })).toBe(true)
+    expect(isHostReplyValue('ipfs-folder', failed)).toBe(true)
+    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'folder', entries: Array.from({ length: 1001 }, () => entry), more: true })).toBe(false)
+    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'folder', entries: [{ ...entry, name: 'n'.repeat(1025) }], more: false })).toBe(false)
+    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'folder', entries: [{ ...entry, kind: 'link' }], more: false })).toBe(false)
+    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'folder', entries: [{ ...entry, size: -1 }], more: false })).toBe(false)
+    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'folder', entries: 'all', more: false })).toBe(false)
+    expect(isHostReplyValue('ipfs-folder', { ok: true, kind: 'folder', entries: [] })).toBe(false)
+  })
+
   it('accepts what a fetch of a record answers: the bytes, a content type a page may be told, and the identity', () => {
     const fetched = { ok: true, bytes: new Uint8Array(4), identity: `arw:${'A'.repeat(43)}` }
     expect(isHostReplyValue('record-fetch', fetched)).toBe(true)
@@ -492,6 +505,39 @@ describe('isHostReplyValue, for a read or a keep for a principal\'s code', () =>
     expect(isHostReplyValue('ipfs-pins', { ok: true, pins: [{ cid }, { cid, bytes: 5 }] })).toBe(true)
     expect(isHostReplyValue('ipfs-pins', { ok: true, pins: Array.from({ length: 1001 }, () => ({ cid })) })).toBe(false)
     expect(isHostReplyValue('ipfs-pins', { ok: true, pins: 'all' })).toBe(false)
+  })
+
+  it('accepts what the node answers to an announce and a name, each shape within its bounds, and refuses a malformed one', () => {
+    const name = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
+    const published = (answer: unknown): unknown => ({ ok: true, published: answer })
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'provide', cid, blocks: 3, bytes: 900 }))).toBe(true)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'provide', cid, blocks: 3 }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'provide', cid: 'x', blocks: 3, bytes: 9 }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'unprovide', cid }))).toBe(true)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'provided', reachable: true, provided: [{ cid, announced: null }, { cid, announced: 5 }] }))).toBe(true)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'provided', reachable: 'yes', provided: [] }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'provided', reachable: true, provided: Array.from({ length: 1025 }, () => ({ cid, announced: null })) }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'key-create', label: 'site', name }))).toBe(true)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'key-create', label: 'a label', name }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'key-create', label: 'site', name: 'not a name' }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'keys', keys: [{ label: 'site', name, cid: null, sequence: null, published: null }, { label: 'b', name, cid, sequence: 2, published: 9 }] }))).toBe(true)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'keys', keys: [{ label: 'site', name }] }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'name-publish', name, cid, sequence: 1, peers: 2 }))).toBe(true)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'name-publish', name, cid, sequence: -1, peers: 2 }))).toBe(false)
+    const publishing = { op: 'publishing', keys: 'sealed', plainLeft: false, roots: 2, names: 1, republishes: { ok: 4, 'no-peer': 1, failed: 0, skipped: 2 } }
+    for (const keys of ['sealed', 'memory', 'locked']) expect(isHostReplyValue('ipfs-publish', published({ ...publishing, keys }))).toBe(true)
+    expect(isHostReplyValue('ipfs-publish', published({ ...publishing, keys: 'plain' }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ ...publishing, keys: undefined }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ ...publishing, plainLeft: 'false' }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ ...publishing, roots: -1 }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ ...publishing, names: 0.5 }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ ...publishing, roots: Number.MAX_SAFE_INTEGER + 1 }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ ...publishing, republishes: undefined }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ ...publishing, republishes: { ok: 1, 'no-peer': 0, failed: 0 } }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ ...publishing, republishes: { ok: 1, 'no-peer': -1, failed: 0, skipped: 0 } }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published({ op: 'something-else' }))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', published('done'))).toBe(false)
+    expect(isHostReplyValue('ipfs-publish', failed)).toBe(true)
   })
 })
 
@@ -593,10 +639,32 @@ describe('isHostReplyValue, for a forget of kept Swarm chunks', () => {
   })
 })
 
+describe('isFromHost gnosis-status', () => {
+  it.each([
+    [{ state: 'off' }],
+    [{ state: 'starting' }],
+    [{ state: 'syncing', since: 5 }],
+    [{ state: 'synced', block: 1, at: 2, clockLeadMs: -90_000 }],
+    [{ state: 'failed', reason: 'no recent Gnosis Chain checkpoint could be fetched', retryAt: 9 }]
+  ])('accepts the state %j', (status) => {
+    expect(isFromHost({ type: 'gnosis-status', status })).toBe(true)
+  })
+
+  it.each([
+    ['a state that is not one', { state: 'running' }],
+    ['a synced state with no block', { state: 'synced', at: 2 }],
+    ['a failure with no reason', { state: 'failed', retryAt: 9 }],
+    ['a clock lead that is not a number', { state: 'synced', block: 1, at: 2, clockLeadMs: 'x' }],
+    ['no state at all', null]
+  ])('refuses %s', (_what, status) => {
+    expect(isFromHost({ type: 'gnosis-status', status })).toBe(false)
+  })
+})
+
 describe('isFromHost checkpoint-wanted', () => {
   const wanted = { type: 'checkpoint-wanted', id: 3, network: 'sepolia' }
 
-  it.each(['sepolia', 'hoodi'])('accepts a question for %s', (network) => {
+  it.each(['sepolia', 'hoodi', 'gnosis'])('accepts a question for %s', (network) => {
     expect(isFromHost({ ...wanted, network })).toBe(true)
   })
 

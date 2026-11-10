@@ -9,6 +9,24 @@ import { needsDoublePress, type RiskLevel } from '../../consent/risk-scale.js'
 
 export type { RiskLevel } from '../../consent/risk-scale.js'
 
+/**
+ * A whole number the person may change on a row before answering, such as the most a group may use in a day. It is drawn as
+ * `before [number] after` and answered by number, never by the page being asked about: the question's panel reports it to main,
+ * which checks it against `min` and `max` it holds itself.
+ */
+export interface QuestionAmount {
+  readonly value: number
+  readonly min: number
+  readonly max: number
+  /** The words before the box ("Up to"). */
+  readonly before: string
+  /** The words after it ("tokens a day"). */
+  readonly after: string
+}
+
+/** Whether `value` is a whole number `amount` allows. */
+export const amountAllows = (amount: Pick<QuestionAmount, 'min' | 'max'>, value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= amount.min && (value as number) <= amount.max
+
 /** One row of a question that asks for several things at once. `icon` names the grant icon the row wears. */
 export interface QuestionChoice {
   readonly id: string
@@ -25,6 +43,8 @@ export interface QuestionChoice {
   readonly tag?: string
   /** The row has no switch: it states something rather than asks, always counts as on and is always in the answer. */
   readonly fixed?: boolean
+  /** A number under the row that the person may change; the answer names it by the row's id (`QuestionResult.amounts`). */
+  readonly amount?: QuestionAmount
 }
 
 /** One entry of a list the person picks exactly one of. */

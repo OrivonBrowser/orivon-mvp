@@ -22,14 +22,20 @@ interface NodeIdentity {
 
 interface NodeKind extends NodeIdentity {
   arguments: (config: LocalNodeConfig) => string[] // argv of the component, the program name first
-  prepare: (dataDir: string, apiPort: number) => Promise<void> // the config files it reads from its data directory, for this run's port
+  prepare: (dataDir: string, apiPort: number, secret?: NodeSecret) => Promise<void> // the files it reads from its data directory, for this run's port, and the key main's secret opens
   watchReadiness: (deps: ReadinessDeps) => Readiness // posts `listening` and `ready`; sees every log line
+  imports?: (asks: BrowserAsks) => Record<string, Record<string, unknown>> // what the component imports beyond WASI 0.2; absent, it gets WASI alone
 }
 ```
 
 The kinds are `swarm-node` ([`../swarm-node/`](../swarm-node/)) and `ipfs-node` ([`../ipfs-node/`](../ipfs-node/)). What
 the person chose that a kind turns into arguments (the IPFS node's routing mode) travels in the start config's
-`options`, plain strings that main reads at each start, so a changed choice reaches the next start.
+`options`, plain strings that main reads at each start, so a changed choice reaches the next start. A secret a kind needs (the
+Swarm node's key password, and the secret that seals the IPFS node's keys when it publishes) travels in the same message as `secret`, which main makes or unseals at each start from the system's
+secret store: it reaches `prepare` and `arguments` and goes nowhere else, so it is never in the data directory in plain text, in
+an environment or in a log line, and `kept: false` says it lives for this run only and what it protects dies with the run. The Swarm node
+turns it into a file for the key; the IPFS node turns it into the argument `--key-secret`, or, when `kept` is false, into none and keeps its keys in memory
+([`../ipfs-node/config.ts`](../ipfs-node/config.ts)). Each has a vault entry of its own.
 
 The environment variables `ORIVON_<NAME>_DIR` (a directory of files to run, still hash-checked) and
 `ORIVON_<NAME>_LOG` (`1` prints the node's log, and writes all of the host's output to the browser's log, uncapped and uncollapsed:
@@ -119,6 +125,33 @@ the real directory, so a symlink cannot lead out. A dangling symlink is refused 
 for writing would create what it points at. A check followed by an open leaves a window for a link
 swapped in between; nothing the component can do makes a link, and a local process able to is
 already inside the profile.
+
+**A kind may give its component one import of the browser, and only that kind gets it.** `imports` hands the glue what the world imports
+beyond WASI 0.2, by interface name, from what the host can ask of the browser (`BrowserAsks`: today the chain, as one function of a standard
+code at a time). The Swarm node's is `orivon:node/chain` ([`../swarm-node/`](../swarm-node/), [`../../../resources/wit/orivon-node.wit`](../../../resources/wit/orivon-node.wit));
+the IPFS node's kind has none, so its glue is given WASI alone. An import the browser answers later is lowered asynchronously, so
+[`component.ts`](component.ts) refuses to start a node whose output has the Swarm import marked as anything else, as it refuses a missing
+JSPI marker on a WASI import (`unmarkedNodeAsyncImports` in [`../../shim/wasi-p2/jco-output.ts`](../../shim/wasi-p2/jco-output.ts)). The
+process posts `chain-call` on its parent port and main answers with a `chain-reply` carrying the same `id` ([`chain-source.ts`](chain-source.ts));
+main's side, which names the functions it will serve, caps the calls open at once, times each one and stops them all when the process goes, is
+[`../../main/verifier/node-chain-answerer.ts`](../../main/verifier/node-chain-answerer.ts). A node's thread waits on an import that has not
+answered (see the Swarm node's design notes), so each call is bounded.
+
+**A node's call for the chain has a size.** What the node's process posts reaches main as a structured clone, copied whole into main's memory before any
+check can read it, and Electron puts no cap on one message that would stop that: in Electron 44.9.3 (Chromium 152) a utility process posted to main a string of
+320 MB, and byte arrays of 384, 512, 640 and 768 MB, and every one arrived whole (main's resident memory reached 2.4 GB at the last), and the typings of
+`postMessage` for both ends (`electron.d.ts`) name the structured clone algorithm and no limit. So the bound is applied where the message is made, and main's own
+check is a second line that keeps an oversized call from being used, not one that saves the memory. [`chain-limits.ts`](chain-limits.ts) holds the figures, all
+*provisional*: the standard's own largest values and a little room, to be tightened when a node is found to need less (an `oversized` count in the report beside calls
+the node needed would settle it). An argument is at most 135,168 bytes (the 131,072 that a call's data or a raw transaction may hold, and 4,096 for the other fields of its
+object), all the arguments of one call at most 139,264, and the request text the node's import takes at most 266,240 characters (the largest datum written in hexadecimal,
+and the same room). A value is counted as `chainCallFits` counts it, a string by its characters and bytes by their length, and it stops at the first value that does not
+fit; a nest deeper than six, a list or an object of more than 64 entries, and a value no call carries (a cycle, a function, a big integer, a class instance) do not fit.
+In the process, [`../swarm-node/chain-mapper.ts`](../swarm-node/chain-mapper.ts) refuses a request text over its bound, data over 131,072 bytes and a filter of more than 32
+addresses or 4 topics (the standard's bounds) before building the call, and [`chain-source.ts`](chain-source.ts) answers `invalid` to a call over the bound and posts nothing.
+In main, [`local-node-supervisor.ts`](../../main/verifier/local-node-supervisor.ts) checks a `chain-call` before anything else is done with it: one over the bound is
+dropped, no answer goes back, the supervisor logs a message it drops by its type alone, and
+[`node-chain-answerer.ts`](../../main/verifier/node-chain-answerer.ts) counts it as `oversized` under its function in the counts `orivon://report` carries.
 
 **The component runs where JSPI is on.** jco's output suspends through `WebAssembly.Suspending`, which
 Electron 44's utility processes have without a flag. No other route is needed. The core modules

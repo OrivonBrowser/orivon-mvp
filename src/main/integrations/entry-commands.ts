@@ -5,6 +5,8 @@ import { formatStandardCode, parseStandardCode } from '../../broker/policy/stand
 import { entryUses } from '../../integrations/dependency-graph.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { budgetChangeOf } from '../standards/budget-rows.js'
+import type { BudgetChange } from '../standards/budget-rows.js'
 import { entryDetail } from './entry-detail.js'
 import type { DetailFacts, EntryDetail, LevelFact } from './entry-detail.js'
 import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
@@ -32,7 +34,11 @@ export interface EntryCommands {
   /** `chosen` is the id of the row to answer `code` for the integration `id` alone; null puts the browser's choice back. */
   override: (id: string, code: string, chosen: string | null) => EntryReply
   setGrant: (id: string, grant: string, on: boolean) => EntryReply
+  /** Changes the daily budget of a metered group the installed integration `id` holds; `request` is checked here, and the integration is the page's, never named by the request. */
+  setBudget: (id: string, request: { readonly code?: unknown, readonly group?: unknown, readonly dailyBudget?: unknown }) => EntryReply
   restart: (id: string) => EntryReply
+  /** Deletes the data of a built-in that keeps data of its own; the reply comes once it is gone. */
+  clearData: (id: string) => Promise<EntryReply>
 }
 
 export function entryCommands (service: IntegrationsService, facts: DetailFacts | undefined, log: (message: string) => void = console.warn): EntryCommands {
@@ -99,12 +105,38 @@ export function entryCommands (service: IntegrationsService, facts: DetailFacts 
       return keep({ ...held.grant, grants: held.grant.grants.map((each) => each === item ? { ...item, on } : each) })
     },
 
+    setBudget (id, request) {
+      const row = service.entries().find((each) => each.id === id)
+      const change: BudgetChange | null = budgetChangeOf(request)
+      if (row === undefined) return refused('unknown-entry')
+      if (facts?.budgets === undefined) return { ok: false, reason: 'unavailable' }
+      if (row.principal === undefined || change === null) return INVALID
+      try {
+        return facts.budgets.set(row.principal, change) ? OK : INVALID
+      } catch (error) {
+        log(`[integrations] the daily budget of ${row.principal} was not changed: ${String(error)}`)
+        return { ok: false, reason: 'failed' }
+      }
+    },
+
     restart (id) {
       const restart = facts?.restarts.get(id)
       if (restart === undefined) return { ok: false, reason: 'unavailable' }
       // The node reports how it is doing as it starts, which the page reads from its health; the press does not wait for it.
       restart().catch((error: unknown) => { log(`[integrations] restarting ${id} failed: ${String(error)}`) })
       return OK
+    },
+
+    async clearData (id) {
+      const clear = facts?.clears?.get(id)
+      if (clear === undefined) return { ok: false, reason: 'unavailable' }
+      try {
+        await clear()
+        return OK
+      } catch (error) {
+        log(`[integrations] deleting the data of ${id} failed: ${String(error)}`)
+        return { ok: false, reason: 'failed' }
+      }
     }
   }
 }

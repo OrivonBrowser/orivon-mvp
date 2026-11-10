@@ -1,7 +1,7 @@
 # `src/main/privacy/`: what the browser keeps, and what it lets out
 
 **What lives here.** Two jobs. Forgetting: `clear-data.ts` does "Clear browsing data": history back as far as
-chosen, the cookies and storage of ordinary websites (the shared session, each profile session a website with a tunnel entry runs in, and a profile's in-memory session when this run has made one), the cache, the saved zoom levels, the answers given per site together with the websites' approved devices, the standard-code grants of every site (an integration's stay), the choices of the integrations sites run for themselves (with site settings; their hosts end with the cookies and site data), the versions of a site's integrations the person turned down (with site settings and with all history), and (only when asked for
+chosen (and, for the same range, the record of calls to the person's AI models, which the history service tells), the cookies and storage of ordinary websites (the shared session, each profile session a website with a tunnel entry runs in, and a profile's in-memory session when this run has made one), the cache, the saved zoom levels, the answers given per site together with the websites' approved devices, the standard-code grants of every site (an integration's stay), the choices of the integrations sites run for themselves (with site settings; their hosts end with the cookies and site data), the versions of a site's integrations the person turned down (with site settings and with all history), and (only when asked for
 by name) the browser storage of every cache-served app that holds permissions; a step whose forget was written down to be made at a later start (it throws an error with `owed` true) is listed under `owed` in the result and not under `failed`; `privacy-domain.ts` is what the
 Settings page may ask: how much is kept, and to clear. `local-files-domain.ts` is what Settings may ask about local files: the recorded files, deleting one's data, and clearing what the others share. Letting out: the network privacy controls, all on the
 default session's one web-request owner. `net-handlers.ts` holds the three handlers (the `DNT` header,
@@ -52,7 +52,7 @@ website sessions when it does. On a network that blocks Quad9 a trial costs at m
 every five minutes. The other values keep their meaning, and a forced-off run never starts the check.
 
 **A time range applies to history only.** Electron clears a session's data by type and origin, with no time range,
-so site data and the cache are all or nothing, and the page says so.
+so site data and the cache are all or nothing, and the page says so. The record of calls to the person's AI models is not site data: it names the sites that asked, so it goes with history, by the same range.
 
 **An app's storage is a separate choice, only for a cache-served app.** Such an app keeps working data (a
 signed-in session, a local database) in its own session, so clearing "cookies and site data" never reaches it;

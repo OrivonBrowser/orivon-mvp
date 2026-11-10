@@ -23,9 +23,54 @@ export interface UseOptions {
 }
 
 /**
+ * What a call of a function that streams its result gives the page, at once
+ * and not as a promise. A model's reply, an upload's progress and a long
+ * sync arrive in pieces over minutes, which one promise cannot carry.
+ *
+ * `[Symbol.asyncIterator]` yields each item as the provider sends it, in
+ * order and once, and ends when the stream does. `result` settles with the
+ * final value after the last item. Leaving a `for await` loop early is the
+ * same as `cancel()`.
+ *
+ * The browser checks every item against the shape the function declares for
+ * `item`, and the final value against `final`. A stream takes no input once
+ * started: a caller with more to say makes a new call. It counts as one call
+ * in flight for `USE_LIMITS.inFlightPerCode` until it ends.
+ *
+ * A failure ends the stream: the read in progress rejects with it, so does
+ * `result`, and the iteration is over. A page that only iterates need not read
+ * `result`, and an unread rejection of it raises no unhandled rejection. Items
+ * delivered before the failure stay delivered. The failures are those of a
+ * call, with these meanings: `'invalid'` for an item or the final value that
+ * breaks its shape; `'timeout'` after `USE_LIMITS.streamIdleMs` with no item or
+ * `USE_LIMITS.maxStreamMs` in all; `'limit'` for an item past
+ * `USE_LIMITS.streamItemBytes` or a stream past `USE_LIMITS.streamTotalBytes`;
+ * `'denied'` once the grant is revoked; `'unavailable'` when the integration
+ * that answered cannot go on.
+ *
+ * `cancel()` ends the stream from the page's side and reaches the provider,
+ * and one that keeps sending is cut off. It does nothing on a stream that has
+ * ended. After it the iteration finishes with no error and `result` rejects
+ * `'closed'`, as a call whose caller left does.
+ *
+ * A stream of a metered group (see `CodeHandle`) is counted against the day's
+ * budget when it ends: by what its final value reports, or in full when it is
+ * cancelled, cut off, fails, or is left without reading its final value.
+ */
+export interface CodeStream<Item = unknown, Final = unknown> extends AsyncIterable<Item> {
+  /** The final value, once the last item has been delivered; the error that ended the stream otherwise. */
+  readonly result: Promise<Final>
+  /** Ends the stream. Never throws. */
+  cancel(): void
+}
+
+/**
  * What one granted code gives a page: `code`, and one function per name in the
  * groups the person granted. Frozen, with a null prototype; a function of a
  * group that was not granted is absent.
+ *
+ * A function the standard declares as streaming returns its `CodeStream` at
+ * once; every other returns a promise of its one result.
  *
  * Every call rejects `'invalid'` for arguments or a result that break the
  * shape the standard defines, or that pass `USE_LIMITS.callPayloadBytes` /
@@ -35,9 +80,20 @@ export interface UseOptions {
  * `'limit'` while `USE_LIMITS.inFlightPerCode` calls on that code are already
  * in flight. A call the page cancels, or one that times out, keeps its place
  * among them until the integration has finished its work.
+ *
+ * Some groups are metered, a language model's tokens for one: the person's
+ * grant of such a group carries a daily budget, and the browser counts what each
+ * call used against it. A call, or a stream, started once the day's total has
+ * reached the budget rejects `'limit'` with `platformCode` `BUDGET_REASON`, before
+ * any provider is asked, until local midnight or until the person raises the
+ * budget. A call under way when the budget is crossed finishes. What a call used
+ * is what the provider reports; a provider that reports nothing, and a call that
+ * is cancelled, times out, fails or is cut off, count in full at the most the
+ * request allows the call to use. The page is told neither the budget nor the
+ * total, only that a call was refused.
  */
 export type CodeHandle = { readonly code: StandardCode } &
-Readonly<Record<string, (...args: unknown[]) => Promise<unknown>>>
+Readonly<Record<string, (...args: unknown[]) => Promise<unknown> | CodeStream>>
 
 /** The handles of a list of codes, in the order asked. The list is frozen, as each handle in it is. */
 export type UseResult<Codes extends readonly StandardCode[]> = {
@@ -74,8 +130,15 @@ export interface OrivonUse {
 }
 
 /**
- * Bounds on `orivon.use` and on the calls of the handles it returns. The
- * deadlines are the browser's, never the page's.
+ * The `platformCode` of the `'limit'` a call rejects with once the daily budget of a metered group is spent. It is
+ * part of the contract, unlike every other `platformCode`: a page may switch on it to tell a spent budget from too
+ * many calls in flight.
+ */
+export const BUDGET_REASON = 'budget'
+
+/**
+ * Bounds on `orivon.use`, on the calls of the handles it returns and on the
+ * streams a call may return. The deadlines are the browser's, never the page's.
  */
 export const USE_LIMITS = {
   /** Codes in one `use` call. */
@@ -84,8 +147,16 @@ export const USE_LIMITS = {
   callPayloadBytes: 1_048_576,
   /** Bytes of result of one handle call. */
   resultBytes: 4_194_304,
-  /** Milliseconds one handle call may take, whatever its function allows. */
+  /** Milliseconds one handle call may take, whatever its function allows. A stream is bound by `maxStreamMs` instead. */
   maxCallMs: 60_000,
-  /** Handle calls in flight at once, per code. */
-  inFlightPerCode: 16
+  /** Handle calls in flight at once, per code. A stream counts as one until it ends. */
+  inFlightPerCode: 16,
+  /** Milliseconds a stream may wait for its next item, or for its first. */
+  streamIdleMs: 60_000,
+  /** Milliseconds a stream may run, from the call to its final value. */
+  maxStreamMs: 900_000,
+  /** Bytes of one item of a stream. */
+  streamItemBytes: 65_536,
+  /** Bytes a stream may carry in all, its items and its final value together. */
+  streamTotalBytes: 16_777_216
 } as const

@@ -1,0 +1,34 @@
+// IPFS_0_2's publish and address groups answered by the browser itself, for the site that asked: a folder it keeps, announced from this computer
+// after the check before publishing and the person's yes, and an IPNS name that points at it. It is registered as a core provider, so the router
+// asks it and no installed integration, whichever integrations declare IPFS_0_2: the order of those checks is the browser's own business
+// (`../../announce/`), and a provider that skipped them would announce what the person never saw.
+
+import { fail } from '../../../broker/errors.js'
+import type { Announcer } from '../../announce/announcer.js'
+import type { CodeProvider } from '../standard-router.js'
+import { msLeft, routeOriginOf, servedForHost, type BuiltinEnvironment } from './environment.js'
+
+export const IPFS_ANNOUNCE_PROVIDER_ID = 'builtin-ipfs-announce'
+
+export function createIpfsAnnounceProvider (announcer: Announcer, env: BuiltinEnvironment): CodeProvider {
+  return {
+    id: IPFS_ANNOUNCE_PROVIDER_ID,
+    name: "Orivon's IPFS publishing",
+    where: 'this computer',
+    codes: ['IPFS_0_2'],
+    groups: { IPFS_0_2: ['publish', 'address'] },
+    async call (code, fn, args, context) {
+      if (code !== 'IPFS_0_2') throw fail('unavailable', 'no provider can answer this call now')
+      const parties = servedForHost(env, context)
+      const call = { caller: parties.caller, origin: routeOriginOf(parties), sender: parties.sender, ms: msLeft(env, context), signal: context.signal }
+      switch (fn) {
+        case 'provide': return await announcer.provide(call, args[0] as string)
+        case 'unprovide': return await announcer.unprovide(call, args[0] as string)
+        case 'published': return await announcer.published(call)
+        case 'keyCreate': return await announcer.keyCreate(call, args[0] as string)
+        case 'namePublish': return await announcer.namePublish(call, args[0] as string, args[1] as string)
+        default: throw fail('unavailable', 'no provider can answer this call now')
+      }
+    }
+  }
+}

@@ -15,6 +15,7 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { MAX_ADDRESS_NAME } from '../../protocols/address.js'
 import { CodePartitions } from './code-partitions.js'
 import { FloorFile } from './floor-file.js'
+import { KeyedPrincipals } from './keyed-principals.js'
 import { FUTURE_TOLERANCE_SECONDS, parseCheckpoint, parseStoredCheckpoint } from './checkpoint.js'
 import type { Checkpoint, StoredCheckpoint } from './checkpoint.js'
 
@@ -74,12 +75,15 @@ function readJson (path: string): unknown {
 export class VerifierStore {
   private readonly checkpointPath: string
   private readonly saltPath: string
+  private readonly keyScopeSaltPath: string
   private readonly dir: string
   private readonly sequences: FloorFile
   private readonly feeds: FloorFile
   private readonly nameSchemes: FloorFile
   /** What main remembers about the partitions it names for sites' code: their generations, and who asked the node to keep something. Emptied with the salt. */
   readonly codePartitions: CodePartitions
+  /** Who made an IPNS key in the node: a site's lasting address is not cache, so neither is this, and clearing cached data leaves it. */
+  readonly keyedPrincipals: KeyedPrincipals
 
   /** The directory in the profile everything this keeps, and the verifier host's Swarm chunk files, are in. */
   get directory (): string {
@@ -89,11 +93,13 @@ export class VerifierStore {
   constructor (dir: string) {
     this.checkpointPath = join(dir, 'checkpoint.json')
     this.saltPath = join(dir, 'ipfs-node-partition-salt.json')
+    this.keyScopeSaltPath = join(dir, 'key-scope-salt')
     this.dir = dir
     this.sequences = new FloorFile(dir, join(dir, 'ipns-sequences.json'), isIpnsKey, MAX_IPNS_KEYS, 'IPNS sequences')
     this.feeds = new FloorFile(dir, join(dir, 'swarm-feed-indexes.json'), isFeedKey, MAX_FEEDS, 'Swarm feed indexes')
     this.nameSchemes = new FloorFile(dir, join(dir, 'name-schemes.json'), isTopLevelDomainName, MAX_NAME_SCHEMES, 'name schemes', SERVED_SCHEME)
     this.codePartitions = new CodePartitions(dir, () => this.partitionSalt())
+    this.keyedPrincipals = new KeyedPrincipals(dir)
   }
 
   checkpoint (): StoredCheckpoint | undefined {
@@ -178,6 +184,29 @@ export class VerifierStore {
     const kept = readJson(this.saltPath)
     if (typeof kept === 'object' && kept !== null && typeof (kept as { salt?: unknown }).salt === 'string' && /^[0-9a-f]{64}$/.test((kept as { salt: string }).salt)) return (kept as { salt: string }).salt
     return this.writeNewSalt()
+  }
+
+  /**
+   * The random bytes, in hex, that the scope of a site's IPNS keys in the IPFS node is made with (`verifier-host/partition-key.ts`
+   * `keyScopeOf`): made once per profile in a file of its own and handed to the verifier host alone. Nothing replaces or deletes it:
+   * clearing cached data replaces `partitionSalt` and deletes the node's cache, and the keys a site's lasting address is made of are not cache.
+   */
+  keyScopeSalt (): string {
+    let kept: string | undefined
+    try {
+      kept = readFileSync(this.keyScopeSaltPath, 'utf8').trim()
+    } catch (error) {
+      if ((error as { code?: unknown }).code !== 'ENOENT') throw error
+    }
+    if (kept !== undefined) {
+      // A file that is there and makes no sense is not replaced: a new salt would name every key the old one reached as another site's.
+      if (/^[0-9a-f]{64}$/.test(kept)) return kept
+      throw new Error('the key scope salt file is not a salt; it is left as it is')
+    }
+    const salt = randomBytes(32).toString('hex')
+    mkdirSync(this.dir, { recursive: true })
+    writeFileAtomic(this.keyScopeSaltPath, salt)
+    return salt
   }
 
   /**

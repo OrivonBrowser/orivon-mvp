@@ -126,10 +126,14 @@ export async function verifySoc (address: string, chunk: Uint8Array): Promise<Ve
   return { owner: signer, wrapped, chunk }
 }
 
-/** The address of update `index` of a feed, as lowercase hex: keccak256(id, owner) for id = keccak256(topic, index as eight big-endian bytes). */
-export function feedUpdateAddress (owner: string, topic: string, index: bigint): string {
+/** The id of update `index` of a feed: keccak256(topic, index as eight big-endian bytes). */
+export function feedUpdateId (topic: string, index: bigint): Uint8Array {
   const at = new Uint8Array(8)
   new DataView(at.buffer).setBigUint64(0, index, false)
-  const id = keccak(concatBytes([hexToBytes(`0x${topic}`), at]))
-  return bytesToHex(keccak(concatBytes([id, hexToBytes(`0x${owner}`)]))).slice(2)
+  return keccak(concatBytes([hexToBytes(`0x${topic}`), at]))
+}
+
+/** The address of update `index` of a feed, as lowercase hex: keccak256(id, owner) for the id `feedUpdateId` makes. */
+export function feedUpdateAddress (owner: string, topic: string, index: bigint): string {
+  return bytesToHex(keccak(concatBytes([feedUpdateId(topic, index), hexToBytes(`0x${owner}`)]))).slice(2)
 }

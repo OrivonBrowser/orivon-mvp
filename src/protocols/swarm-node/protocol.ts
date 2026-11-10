@@ -11,3 +11,10 @@ export type SwarmNodeState = LocalNodeState
 
 /** What the verifier host tells the person when a Swarm mount cannot have its node. */
 export const SWARM_NODE_WORDS = { content: 'Swarm content', starting: "Orivon's Swarm node is still finding peers. Try again in a moment." } as const
+
+/** The words that say why the node cannot take a request now, or undefined when it can. */
+export function nodeUnreadyWords (state: SwarmNodeState): string | undefined {
+  if (state.state === 'ready') return undefined
+  if (state.state === 'starting') return 'The Swarm node is still finding peers. Try again in a moment.'
+  return state.state === 'failed' ? `The Swarm node could not start: ${state.reason}` : state.reason ?? 'The Swarm node is off.'
+}

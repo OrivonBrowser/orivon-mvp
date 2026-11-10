@@ -38,6 +38,7 @@ import { dispatchWeb } from './dispatch/web.js'
 import { dispatchSecrets } from './dispatch/secrets.js'
 import { dispatchTrust } from './dispatch/trust.js'
 import { dispatchUse } from './dispatch/use.js'
+import { reusedIdKind, reusedIdRefusal } from './dispatch/use-stream.js'
 import { dispatchCompat } from './dispatch/compat.js'
 import { senderCaller } from './sender-caller.js'
 import { envelopeId, isControlMethod, isRequestEnvelope, type ControlCtx } from './ipc-validation.js'
@@ -71,6 +72,7 @@ async function dispatch (
   broker: Broker,
   origin: string,
   method: string,
+  requestId: string,
   payload: unknown,
   event: ControlEvent,
   transport: PortTransport | undefined,
@@ -143,8 +145,10 @@ async function dispatch (
       return await dispatchTrust(broker, origin, method, payload, requestGrantCtx)
     case 'use.request':
     case 'use.call':
+    case 'use.stream':
+    case 'use.next':
     case 'use.cancel':
-      return await dispatchUse(broker, origin, method, payload, requestGrantCtx, event, transport, abandoned, cancelled, windowForSender)
+      return await dispatchUse(broker, origin, method, requestId, payload, requestGrantCtx, event, transport, abandoned, cancelled, windowForSender)
     case 'pay.request':
     case 'pay.status':
       return await dispatchPay(broker, origin, method, payload, requestGrantCtx, event, abandoned, windowForSender)
@@ -176,7 +180,7 @@ function extensionCaller (event: ControlEvent, method: string, running: ((id: st
 /** The cancel handle of a request a page may withdraw later: a dial (`net.cancel`) or a use call (`use.cancel`). */
 function beginPending (transport: PortTransport | undefined, frame: object, origin: string, envelope: RequestEnvelope<unknown>): PendingDial | undefined {
   if (envelope.method === 'net.connect' || envelope.method === 'net.connectSecure') return transport?.dials.begin(frame, origin, envelope.id)
-  if (envelope.method === 'use.call') return transport?.uses.begin(frame, origin, envelope.id)
+  if (envelope.method === 'use.call' || envelope.method === 'use.stream') return transport?.uses.begin(frame, origin, envelope.id)
   return undefined
 }
 
@@ -256,6 +260,14 @@ export async function handleControlRequest (
     return { id: envelope.id, ok: false, code: 'denied', message: 'this document is not in the session its origin belongs to' }
   }
 
+  // A use call or stream may not take the id of one the frame still has open: the open one keeps its place, and the refusal draws nothing from
+  // the origin's budget. Checked in the same turn as the `begin` below, so two requests with one id cannot both pass.
+  const reused = event.senderFrame === null ? undefined : reusedIdKind(transport, event.senderFrame, origin, envelope.method, envelope.id)
+  if (reused !== undefined) {
+    transport?.onReusedId?.(reused)
+    return toFailureResponse(envelope.id, reusedIdRefusal())
+  }
+
   // A dial or a use call is findable by its request id from here on, even while the limiter below holds it, so a cancel
   // sent right behind it always finds it (ADR-0071).
   const pending = event.senderFrame === null ? undefined : beginPending(transport, event.senderFrame, origin, envelope)
@@ -269,7 +281,7 @@ export async function handleControlRequest (
 
     try {
       const result = await withTimeout(
-        async (abandoned) => await dispatch(broker, origin, envelope.method, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, pending?.signal, windowForSender),
+        async (abandoned) => await dispatch(broker, origin, envelope.method, envelope.id, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, pending?.signal, windowForSender),
         envelope.timeoutMs
       )
       return { id: envelope.id, ok: true, result }

@@ -8,6 +8,7 @@ import { IDLE_STOP_MS, REFRESH_DELAY_MS, REFRESH_WHEN_OLDER_THAN_SECONDS } from 
 import shippedCheckpoint from '../mainnet-checkpoint.json'
 import { swarmChunkFile } from '../../../protocols/verifier-host/swarm-chunk-files.js'
 import { MAINNET_GENESIS_SECONDS, MAX_CHECKPOINT_AGE_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
+import { loadSubsystemGraphOnce } from './subsystem-graph.test-helpers.js'
 
 const SHIPPED_AT_MS = (MAINNET_GENESIS_SECONDS + shippedCheckpoint.slot * SECONDS_PER_SLOT) * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -25,6 +26,9 @@ const electron = vi.hoisted(() => ({ forks: [] as unknown[], userData: '' }))
 const remove = vi.hoisted(() => vi.fn())
 const devNames = vi.hoisted(() => ({ names: [] as string[] }))
 const registered = vi.hoisted(() => ({ headersReceived: [] as Array<{ order: number, filter: { urls: string[], types?: string[] } }>, beforeRequest: [] as Array<(details: unknown, current: unknown) => Promise<unknown>>, beforeSendHeaders: 0, stamps: [] as Array<(details: unknown, current: { requestHeaders: Record<string, string> }) => Promise<{ requestHeaders: Record<string, string> }>> }))
+
+/** The files of Gnosis Chain's light client are read from the disk, which a test on fake time cannot wait for. */
+vi.mock('../gnosis-client.js', () => ({ gnosisClientFiles: [], locateGnosisClient: async () => ({ ok: false, reason: 'the files are not in a test' }) }))
 
 vi.mock('electron', () => ({
   app: {
@@ -68,6 +72,8 @@ vi.mock('../../dev/eth-resolver.js', () => ({
   devEthNames: () => ({ names: devNames.names, rules: '', secureOrigins: '' }),
   isDevEthName: (host: string) => devNames.names.includes(host)
 }))
+
+await loadSubsystemGraphOnce()
 
 const forks = (): FakeProcess[] => electron.forks as FakeProcess[]
 
@@ -208,6 +214,29 @@ describe('the verifier subsystem', () => {
       await vi.advanceTimersByTimeAsync(0)
       expect(forks()).toHaveLength(2)
       expect(started(1)?.config).not.toHaveProperty('ipfsNode')
+    })
+
+    it('starts the IPFS node with the switch for keeping published sites announced as the person has it now, on until it is read', async () => {
+      let keep = true
+      const launched = await launchWith(() => 'node')
+      expect(launched.ipfsKeepAnnounced()).toBe(true)
+      launched.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, ipfsKeepAnnounced: () => keep })
+      keep = false
+      expect(launched.ipfsKeepAnnounced()).toBe(false)
+      keep = true
+      expect(launched.ipfsKeepAnnounced()).toBe(true)
+    })
+
+    it('stops the IPFS node whether it is held or not when a setting that decides its arguments changes, and when the tunnel setting does', async () => {
+      const launched = await launchWith(() => 'node')
+      const { ipfsNode } = await import('../ipfs-node-subsystem.js')
+      const recycled = vi.spyOn(ipfsNode, 'recycle')
+      const slept = vi.spyOn(ipfsNode, 'verifierIdle')
+      launched.ipfsSettingsChanged('relay')
+      expect(recycled).toHaveBeenCalledTimes(1)
+      launched.tunnelDefaultChanged()
+      expect(recycled).toHaveBeenCalledTimes(2)
+      expect(slept).not.toHaveBeenCalled()
     })
 
     it('stops only the IPFS node when the lookup service changes, tells the running host, and leaves it and the light client running', async () => {

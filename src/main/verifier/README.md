@@ -12,11 +12,11 @@ Sepolia and Hoodi are added to the host's config only while Settings > Developer
 The sources that integrations the person installed brought, and that load a name by asking a server, are held by [`installed-sources.ts`](installed-sources.ts): it reads them from the registry when a host is built, and remembers which set that host was built with, so that only a source added, taken away or pointed elsewhere restarts it.
 The person can switch the light client off in Settings or from the Available networks popup (`web3.lightClient`, read at each
 start of the host through `configureVerifier` and applied at once: see below); the environment switch still forces it off
-(`lightClientForcedOff`, the one place that reads it), and
+(`lightClientForcedOff`, the one place that reads it, made by [`light-client-switches.ts`](light-client-switches.ts) with the rules for which change of the person's puts the host to sleep), and
 [`web3-domain.ts`](web3-domain.ts) is what the Settings page reads.
 
 **Tied to Electron.** [`verifier-subsystem.ts`](verifier-subsystem.ts),
-[`local-node-launch.ts`](local-node-launch.ts), [`checkpoint-fetch-net.ts`](checkpoint-fetch-net.ts), [`partition-stamp.ts`](partition-stamp.ts),
+[`local-node-launch.ts`](local-node-launch.ts), [`gnosis-client.ts`](gnosis-client.ts), [`checkpoint-fetch-net.ts`](checkpoint-fetch-net.ts), [`partition-stamp.ts`](partition-stamp.ts),
 [`session-hooks.ts`](session-hooks.ts), [`host-proxy.ts`](host-proxy.ts),
 [`first-contact-sessions.ts`](first-contact-sessions.ts), [`failed-files-store.ts`](failed-files-store.ts), [`document-loads-store.ts`](document-loads-store.ts) and [`loaded-under-origin.ts`](loaded-under-origin.ts) are the files that
 import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../README.md)), and
@@ -36,20 +36,32 @@ import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../READM
 (this directory's own boundary, below).
 
 **What it must never import.** The verifier host's code, as opposed to its protocol types: it
-runs in another process, and only [`host-supervisor.ts`](host-supervisor.ts) talks to it. Four files of the host are
-the exception, because main and the host must apply one rule: `light-client/endpoint-mask.ts` (the mask every shown address goes
+runs in another process, and only [`host-supervisor.ts`](host-supervisor.ts) talks to it. Some files of the host are
+the exception, because main and the host must apply one rule: `chain-params.ts` (the numbers of each chain a light client follows, which
+the checkpoint here and the chain check there both read; it imports only the types of `protocol.ts`), `light-client/endpoint-mask.ts` (the mask every shown address goes
 through), `light-client/server-address.ts` (what a server address may be), `local-rpc-fetch.ts` (how a server on this
 computer is reached, which `checkpoint-fetch-net.ts` uses for a beacon server of the person's that is local) and
 `swarm-chunk-files.ts` (which files in the verifier's directory hold kept Swarm chunks, so that main deletes, when data is
 cleared, exactly the files the host names and sweeps; it imports only `node:crypto`) and `swarm-chunk-sites.ts` (the keys a partition's
 chunk rows are stored under, one for each route, so that main can queue a deletion without naming a site; it imports `partition-key.ts`, which imports
-only `node:crypto`, and the types of `protocol.ts`). The first three import
+only `node:crypto`, and the types of `protocol.ts`). The three after `chain-params.ts` import
 nothing else of the host but each other, `direct-fetch.ts` (the Node sockets and pinned lookup that `local-rpc-fetch.ts` is built
 on, which imports only Node and the broker's address policy) and the types of `egress.ts`.
 
 **Owner stream.** `ens-ipfs`.
 
 ## Design notes
+
+**A slot's time, an epoch's length and how old a checkpoint may be are a chain's, and Gnosis Chain's differ from Ethereum's.** [`../../protocols/verifier-host/chain-params.ts`](../../protocols/verifier-host/chain-params.ts) holds them for each chain
+a light client follows: Ethereum mainnet, Sepolia and Hoodi (12 s slots, 32 to an epoch, fourteen days, the values the constants in `checkpoint.ts` and `checkpoint-fetch.ts` still name for mainnet) and Gnosis Chain (5 s slots, 16 to an epoch, ten hours).
+`slotTimestamp` and `fetchAgreedCheckpoint`'s `chain` option read them, so an epoch's first slot and the age bound follow the chain. Ten hours is *provisional*: it is the weak-subjectivity period the specification's formula gives for Gnosis's
+validators and churn, not a figure a client publishes, and a measured one settles it.  A computer that slept overnight therefore needs a fresh one.
+Gnosis ships no checkpoint, because any would be past that age at install: [`gnosis-checkpoint.ts`](gnosis-checkpoint.ts) fetches one at each ask by the rule below, and which servers it asks depends on whether the person named a consensus server. None named: Orivon's two beacon servers
+(`GNOSIS_ENDPOINTS` in `endpoints.ts`) must give the same finalized head, and the first serves the bootstrap. One named: that server alone is asked, for the finalized head, the block's root and the bootstrap, by the same walk with `minServers: 1`, and no request goes to Orivon's servers, so
+one that cannot be reached or fails a check gives no checkpoint, never Orivon's in its place (the light client then fails and says the consensus server named for Gnosis Chain could not give one). Either way a checkpoint is taken only within ten hours (`chooseRunTimeCheckpoint`, which has no release's
+checkpoint to fall back on), the same root is given to asks within moments, a failure is waited out as a test network's is, and naming another server, or none, asks again at once. The person's own Gnosis servers
+are three settings of the Ethereum ones' shape (`web3.gnosisServers`, `web3.gnosisRpcs`, `web3.gnosisBeacon`, read by `effectiveGnosisServers` in [`eth-servers.ts`](eth-servers.ts)), checked by the same `server-address.ts`, held to Orivon's in a private window held to Nym, and noted for the log scrub at launch and on a change. Settings > Web3 shows them as three rows under the light client's state (the choice, up to four execution addresses and one beacon address, the lists only for Your own servers); `gnosisServersLine` is the one masked line the log gets when the client starts with the person's servers, and the state's sentence names whose servers the client asks and, when the client says theirs are why it failed, that Orivon's are not asked instead.
+Gnosis Chain's light client is Orivon's own build of Helios ([`gnosis-client.ts`](gnosis-client.ts) says where its files are and checks them against the manifest in `resources/gnosis-light-client/`, which the host hashes again as it loads each), run in the verifier host only while something reads the chain: the first read of a page or of the Swarm node starts it, it waits for the sync within that read's deadline, and it stops after `GNOSIS_IDLE_MS` without a read. [`gnosis-config.ts`](gnosis-config.ts) builds its part of the host's config (the servers, the files, and no checkpoint, or the reason there is no client), and the client asks for a checkpoint each time it starts, which `host-asks.ts` answers from `gnosis-checkpoint.ts` ([`gnosis-wiring.ts`](gnosis-wiring.ts) holds its servers, its checkpoints and what the host last said of it, for the subsystem) (none in a test build, which asks no beacon server). Its state reaches the host's own line in the Settings page and the log through [`gnosis-view.ts`](gnosis-view.ts), and a bug report's networks list as one more reading with no card; a reason names no address. When the build's files cannot be found no client runs to report it, so `gnosis-wiring.ts` logs the reason once itself (and again when it changes, or after the files were found in between). A website in a tunnel's profile cannot read Gnosis Chain: the client could not fetch its checkpoint through the tunnel.
 
 **The steps of a load arrive as `load-progress` and are checked whole.** [`load-steps-check.ts`](load-steps-check.ts) (called by `isFromHost`) takes the message only when it holds the keys it names and no other (and its lists hold their items and nothing parked beside them, which structured cloning would carry), a host the verifier serves in its lowercase spelling (any character the server reads in a host, as long as an address's name), a partition that is an origin, a route the host knows (`direct`, `nym`, `socks5` or `integration`: how the load's fetches leave), and `LoadSteps` within every limit `LoadProgress` keeps (at most `MAX_LOAD_STEPS` steps, `by`, `label` and `detail` within their lengths and free of control and bidi characters, the stages in their fixed order, a fraction from 0 to 1, an end time only on a step that ended); it checks them against the constants of `progress.ts` itself, and a snapshot the core made always passes (an empty name or label is filled, text is cleaned and cut). A message that fails is dropped and the log says so once, without the host or what a step said (`HostSupervisor.dropped`): the host sends one at every change of a load, so a host that got it wrong would otherwise fill the log. The accepted steps go to the store [`../loading-screen/load-progress-store.ts`](../loading-screen/load-progress-store.ts) through `loadProgressEvents`, which also fills the reader a bug report tells the loads that ended by: as a copy rebuilt from the checked fields (`copyOfLoadSteps`), never the object the message was cloned into. `stoppingLoads` wraps the supervisor's events so that a host that goes down or to sleep ends the loads it was running as failed.
 
@@ -218,7 +230,11 @@ asking, state and endpoint, and [`swarm-node-subsystem.ts`](swarm-node-subsystem
 otherwise; [`local-node-launch.ts`](local-node-launch.ts) holds what every node needs of Electron, and is the file there that
 imports `electron`), waits at most twenty seconds for the node to be ready (the Swarm node: eight peers; the IPFS node: its health answers), and answers `ready`, `starting`,
 `failed` or `off` with the reason in words. It sleeps when the verifier host does and after ten
-minutes with no call, so a call must be made for every mount, not only one that finds no node ready. It does
+minutes with no call, so a call must be made for every mount, not only one that finds no node ready, unless something holds it:
+`hold(true)` (the IPFS node, while it keeps a published root or name; [`../announce/`](../announce/README.md)) keeps it running through both, starts nothing,
+and gives it the ten minutes again when released. A held node is still stopped by `forget`, by quitting, by `reconsider` when it must not run and by
+`restart`, and by `recycle`, which `ipfsSettingsChanged` and `tunnelDefaultChanged` call so that a node whose arguments or route changed never keeps the old ones:
+it stops, and while held it is started again. It does
 not start when a proxy the system itself sets is configured (the node's sockets would go around it, T20); with the whole
 browser on the tunnel AND "Use tunnel to run network nodes" (`network.tunnel.nodes`, default off) on it
 starts through the tunnel instead (`NodeRoute`: the controller asks the tunnel for the node's address before it forks, hands it
@@ -227,6 +243,30 @@ over on the node's `route-ask`, and tells the node when the address stops being 
 tunnel cannot carry it
 ([`ADR-0086`](../../../docs/decisions/ADR-0086-the-local-nodes-run-through-the-tunnel-while-the-whole-browser-does.md),
 [`ADR-0087`](../../../docs/decisions/ADR-0087-the-nodes-follow-the-tunnel-only-when-the-person-asks-and-no-gateway-is-read-without-the-persons-yes.md)).
+The Swarm node asks for the chain through `chain-call` messages, which [`node-chain-answerer.ts`](node-chain-answerer.ts)
+answers: nine named functions of `GNOSIS_NET_0_1`, at most eight at a time, each stopped after twenty seconds or when the
+process goes, none with arguments over the size bound (`local-node-supervisor.ts` drops one that is, unread, and the answerer counts it as `oversized`;
+[`../../protocols/local-node/README.md`](../../protocols/local-node/README.md) says why the bound is applied in the node's process first), made through the standards' router as the browser itself, and `unavailable` while the built-in provider of the code has no light client to answer it
+([`ADR-TBD`](../../../docs/decisions/ADR-TBD-the-swarm-node-reaches-the-chain-through-one-import-of-the-browser.md)).
+The Swarm node's key password is [`swarm-node-key.ts`](swarm-node-key.ts)'s: it generates the password, seals it with the
+credential vault (so with Electron's `safeStorage` and the system's keyring), hands it to each start in the start message
+(`secret`), notes it for the log scrub, and moves a plain password file (`swarm-node.password`) into the vault once, deleting the file after reading the
+sealed one back. Where no real keyring is behind the vault, in a private session and when the vault cannot read what it
+holds, the password lives for the run and so does the node's key
+([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)). [`swarm-node-key-launch.ts`](swarm-node-key-launch.ts) is the part
+that imports `electron`, and `node-chain-answerer.ts` counts its answers by function and outcome for `orivon://report`.
+The IPFS node's keys are sealed the same way by a secret of their own: `createNodeKeySeal` takes the vault name (`ipfs-node-keys`), no plain file and the shape the node takes,
+`ipfs-node-subsystem.ts` asks it only for a start that publishes and says where the keys stand (`ipfsNodeKeyStorage`), and [`ipfs-node-key-launch.ts`](ipfs-node-key-launch.ts)
+is the part that imports `electron` (the vault file is `ipfs-node-key.json` in the profile). The scope those keys are kept under comes from `VerifierStore.keyScopeSalt`
+(`key-scope-salt` in the verifier folder), a salt that nothing replaces, so it survives `rotatePartitionSalt` and every clear; `buildHostConfig` hands it to the host beside the partition salt, and a profile
+whose file cannot be read starts the host without it (no key is then made or used).
+
+Every `sendRawTransaction` the node makes passes [`node-broadcast-gate.ts`](node-broadcast-gate.ts) first, which lets through
+only the approval and the creation of a purchase the person confirmed, signed by the node's own wallet, while that purchase's window is open
+([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)); [`swarm-storage.ts`](swarm-storage.ts) is the purchase
+(the wallet read by [`swarm-storage-chain.ts`](swarm-storage-chain.ts), the node's quote, the question, the gate's window, the node's
+purchase and the batch it follows), and [`swarm-storage-domain.ts`](swarm-storage-domain.ts) is what Settings asks of it, with the
+question drawn by the browser.
 With the setting off a node runs direct beside the whole-browser tunnel, and the proxy question goes to the session that follows the system
 alone (`systemProxyFor`), because the default session answers with the tunnel's own front. [`node-route.ts`](node-route.ts) holds the
 three answers the rest asks (`nodesRunThroughTunnel`, `nodesMayServeTunnelSites`, `nodesFollowTunnel`); `buildHostConfig` hands the host
@@ -254,7 +294,8 @@ host: the running host is sent `ipfs-lookup` and asks a name service for an IPNS
 `forgetNodeData` (clearing cached data or all history) stops the node, deletes its database once the process has
 exited, replaces the partition salt (`verifier-store.ts`), puts the verifier host to sleep and, once its process has exited (ten
 seconds at most), deletes the Swarm chunk files the host keeps (`forget-node-data.ts`) except those of the salt in force then, which a host
-started meanwhile may hold open. Every step is tried even when an earlier one failed, and the first failure is reported at the end.
+started meanwhile may hold open. Every step is tried even when an earlier one failed, and the first failure is reported at the end. It then tells `forgetEvents` that cached
+data was cleared, which the announcer side answers by forgetting the answers it kept.
 
 **A principal's code reads and keeps in a partition named with its profile and a generation.** `codePartition(principal,
 generation, profile)` (`verifier-requests.ts`) names it for every request of `verifierIpfsGet`, `verifierSwarmGet`, `verifierRecordFetch`,
@@ -291,6 +332,29 @@ other partitions keep their pins; the principal stays recorded, and a removal th
 listed. Both records are emptied with the salt. The name is built in main, so the host
 needs no restart. The partition of the website itself (its mounts, `<origin>`) is named in five places, one of them in the host,
 and is not retired.
+
+**A Delete withdraws what a principal announced, and may delete its lasting addresses.** `createCodeFilesForgetter` takes a `withdraw` step
+([`withdraw-announces.ts`](withdraw-announces.ts)) that runs before it lets go of any pin: for a principal that asked the node to announce a root
+(`CodePartitions.noteAnnounced`, written before the ask, like the record of who kept something), while announcing is on, it lists the roots the node
+announces in each partition of the principal and `unprovide`s each, so a site that is deleted is not left announcing files it no longer keeps. A root the
+node does not announce counts as withdrawn; a node that cannot be asked ends the walk and the Delete says the node may still hold the files. The lasting
+addresses (IPNS keys) are a person's, not a partition's, so they live under the scope at generation 0 and a Delete or a clear does not take them. The
+principals that made one are kept in `keyed-principals.json` ([`keyed-principals.ts`](keyed-principals.ts), which a clear leaves, unlike
+`code-partitions.json`): written atomically before the node is asked for the key, at most 4096 principals with the newest kept, a principal leaving only
+when its keys were deleted, and a file that cannot be read set aside as a copy and then blocking the making of a key until it is mended. [`key-forget.ts`](key-forget.ts)
+is what the Delete question uses: `count` (the keys over the shared scope and each profile's, never starting the node), `forget` (a `key-delete` in every
+scope, an operation only main can send and a page's call is refused) and the debt. A node that cannot be asked keeps the principal recorded as owed, and
+`payKeyDebtsWhenReady` deletes the keys the next time the node is ready, or starts it once after a delay at launch when something is owed.
+**A copy at the pinning service is let go of only when no other site relies on it.** One content id is one copy at the person's service, however many sites published the
+folder, so the Delete of a site (and the withdrawal of one that stopped announcing) asks [`copy-holders.ts`](copy-holders.ts) which of the folders it is about to
+release some other caller still keeps or announces, and the service is asked to let go of the rest. The walk lists the pins of each partition of each principal
+that asked the node to keep something (`CodePartitions.keepers`), and the roots it announces while the node announces; the asking principal's own partitions are
+not another caller when they are going together (a site deleted whole), and are when only one profile's storage goes. It stops as soon as every folder is found held,
+asks nothing when no other principal ever kept anything, and answers that it cannot tell, which leaves every copy where it is, when a partition would not answer
+or a minute ran out. [`forgotten-stats.ts`](forgotten-stats.ts) counts the outcomes in fixed words for `orivon://report` and the log; [`forget-events.ts`](forget-events.ts) tells the
+announcer side that something changed or that cached data was cleared, so the hold asks the node again and the answers kept for a caller are forgotten, without
+the announcer importing this directory. [`published-folders.ts`](published-folders.ts) lists, for the Web3sites panel, the folders a site keeps and announces in each
+profile, asking the node only while it already runs; the pinning service is read for those folders in `web3site-data/published-status.ts`.
 
 **The Swarm chunks the host kept for a partition go with the partition.** The host keeps verified chunks on disk under the partition they were
 fetched for (`protocols/verifier-host/README.md`), so giving a partition up leaves its rows. `CodePartitions.retire` queues the keys of the

@@ -4,6 +4,8 @@
 // taken once when the page asks for its state and kept for that page, because they change from one second to the
 // next and a preview that differed from the send would not be the report.
 import type { WebContents } from 'electron'
+import { agentTaskText } from './agent-task-text.js'
+import type { LastTask } from '../../builtin-agent/last-task.js'
 import { dumpFits } from './dumps.js'
 import type { DumpFile } from './dumps.js'
 import { newest } from './crash-records.js'
@@ -15,7 +17,7 @@ import type { LogSource } from './diagnostics-service.js'
 import type { ProblemNote } from './problem-notes.js'
 import { eraseReport, FAILURE_TEXT, sendReport } from './report-channel.js'
 import type { Post } from './report-channel.js'
-import { buildPayload, cut, isSendable, LIMITS, previewText, wireBody } from './report-payload.js'
+import { buildPayload, cut, isSendable, LIMITS, previewText, redacted, taskBlock, wireBody } from './report-payload.js'
 import type { ReportChoices, ReportPayload } from './report-payload.js'
 import { reportMarkdown } from './report-text.js'
 import { summaryOf } from './sent-reports.js'
@@ -54,6 +56,8 @@ export interface ReportDeps {
   readonly logSource: (crash: CrashRecord | undefined) => LogSource
   readonly logLines: (source: LogSource) => string[]
   readonly readDump: (dump: DumpFile) => string
+  /** The AI agent that comes with the browser: its last task, read from its own session. Asked only for a report whose person ticked the box. */
+  readonly agentTask: () => Promise<LastTask | null>
   /** 32 lowercase hex characters, random. */
   readonly newReportId: () => string
   readonly post: Post
@@ -71,6 +75,8 @@ interface Snapshot {
   readonly problemLines: ReadonlyMap<string, string>
   /** The log lines of each source asked for so far, each read once: several crashes of one run share one. */
   readonly logs: Map<LogSource, string[]>
+  /** The text of the agent's last task, read the first time a report asks for it and kept for this page: undefined when there is none. */
+  agentTask?: Promise<string | undefined>
 }
 
 /** The report ID a page will use: one per report, kept across a failed send of the same text so the server counts the retry once, and replaced when the text changed. */
@@ -101,7 +107,8 @@ function asChoices (value: unknown, crashes: CrashSource, problems: readonly Pro
     diagnostics: raw['diagnostics'] === true,
     log: raw['log'] === true,
     page: raw['page'] === true,
-    dump: raw['dump'] === true
+    dump: raw['dump'] === true,
+    agentTask: raw['agentTask'] === true
   }
 }
 
@@ -120,6 +127,14 @@ function crashRow (record: CrashRecord, dump: DumpFile | undefined): Record<stri
 
 function problemRow (note: ProblemNote): Record<string, unknown> {
   return { id: note.id, area: note.area, summary: note.summary, at: note.at, lastAt: note.lastAt, count: note.count }
+}
+
+/** What the form needs to know to offer the AI agent's task: whether the built-in agent kept one, and whether the agent in use is an installed one, whose conversation the browser never reads. */
+function agentRow (diagnostics: Diagnostics): { readonly installed: boolean, readonly task: boolean } {
+  const { type, builtIn } = diagnostics.browser.aiAgent
+  const tasks = builtIn?.tasks
+  const kept = tasks === null || tasks === undefined ? 0 : tasks.done + tasks.stopped + tasks.paused + tasks.stepLimit + tasks.tokenLimit + tasks.failed + tasks.running
+  return { installed: type === 'installed', task: kept > 0 }
 }
 
 export function reportDomain (deps: ReportDeps): InternalDomain {
@@ -150,9 +165,16 @@ export function reportDomain (deps: ReportDeps): InternalDomain {
     return asChoices(value, deps.crashes, (await snapshotOf(entry)).diagnostics.problems)
   }
 
+  /** The agent's last task as text, read once for this page and only when a report asks for it; a read that fails or finds nothing is no task. */
+  function taskTextOf (snapshot: Snapshot): Promise<string | undefined> {
+    snapshot.agentTask ??= deps.agentTask().then((task) => task === null ? undefined : agentTaskText(task, (text) => redacted(text, deps.home, deps.ignoreCase)), () => undefined)
+    return snapshot.agentTask
+  }
+
   /** The report for these choices, with the ID it would go under. Only a send reads the dump's bytes; `bytes` is what the body will measure either way. */
-  async function build (entry: Pending, choices: ReportChoices, readingDump: boolean): Promise<{ payload: ReportPayload, fingerprint: string, bytes: number }> {
+  async function build (entry: Pending, choices: ReportChoices, readingDump: boolean): Promise<{ payload: ReportPayload, fingerprint: string, bytes: number, agentTask: string | null }> {
     const snapshot = await snapshotOf(entry)
+    const agentTask = choices.agentTask ? await taskTextOf(snapshot) : undefined
     const crash = choices.crashId === null ? undefined : deps.crashes.crash(choices.crashId)
     const problem = choices.problemId === null ? undefined : snapshot.diagnostics.problems.find((note) => note.id === choices.problemId)
     const dump = crash === undefined ? undefined : deps.crashes.dumpOf(crash)
@@ -169,7 +191,8 @@ export function reportDomain (deps: ReportDeps): InternalDomain {
       problemLine: problem === undefined ? undefined : snapshot.problemLines.get(problem.id),
       diagnostics: snapshot.diagnostics,
       log: snapshot.logs.get(source) ?? [],
-      dump: dump !== undefined && dumpFits(dump) ? { bytes: dump.bytes, base64: () => readDump(dump) } : undefined
+      dump: dump !== undefined && dumpFits(dump) ? { bytes: dump.bytes, base64: () => readDump(dump) } : undefined,
+      ...(agentTask === undefined ? {} : { agentTask })
     })
     // The fingerprint leaves out the dump's bytes: reading a few megabytes to compare two attempts is not needed, since the crash chosen and the box ticked say the same.
     const empty = make('', () => '')
@@ -179,7 +202,7 @@ export function reportDomain (deps: ReportDeps): InternalDomain {
     const payload = readingDump ? make(reportId, deps.readDump) : make(reportId, () => '')
     // Base64 is four characters for every three bytes, and needs no escaping in JSON, so the body's size is known from the file's.
     const bytes = Buffer.byteLength(wireBody(payload)) + (readingDump || payload.dump === null ? 0 : 4 * Math.ceil(payload.dump.bytes / 3))
-    return { payload, fingerprint, bytes }
+    return { payload, fingerprint, bytes, agentTask: taskBlock({ choices, home: deps.home, ignoreCase: deps.ignoreCase, ...(agentTask === undefined ? {} : { agentTask }) }) }
   }
 
   return {
@@ -198,17 +221,19 @@ export function reportDomain (deps: ReportDeps): InternalDomain {
             limits: { description: LIMITS.description, contact: LIMITS.contact },
             crashes: newest(deps.crashes.crashes(), 20).map((record) => crashRow(record, deps.crashes.dumpOf(record))),
             problems: snapshot.diagnostics.problems.map(problemRow),
+            agent: agentRow(snapshot.diagnostics),
             sent: deps.sent.all()
           }
         }
         case 'preview': {
-          const { payload, bytes } = await build(entry, await choicesOf(entry, request['choices']), false)
-          return { text: previewText(payload), sendable: isSendable(payload), bytes }
+          const choices = await choicesOf(entry, request['choices'])
+          const { payload, bytes, agentTask } = await build(entry, choices, false)
+          return { text: previewText(payload), sendable: isSendable(payload, choices), bytes, agentTask }
         }
         case 'send': {
           const choices = await choicesOf(entry, request['choices'])
           const { payload, fingerprint } = await build(entry, choices, true)
-          if (!isSendable(payload)) return { ok: false, why: 'empty', text: 'Say what happened before you send.' }
+          if (!isSendable(payload, choices)) return { ok: false, why: 'empty', text: 'Say what happened before you send.' }
           const outcome = await sendReport(deps.post, deps.base(), payload)
           if (!outcome.ok) {
             entry.failed = { fingerprint, reportId: payload.reportId }
@@ -232,8 +257,9 @@ export function reportDomain (deps: ReportDeps): InternalDomain {
           return { ok: true, sent: deps.sent.all() }
         }
         case 'copy': {
-          const { payload } = await build(entry, await choicesOf(entry, request['choices']), false)
-          if (!isSendable(payload)) return { ok: false }
+          const choices = await choicesOf(entry, request['choices'])
+          const { payload } = await build(entry, choices, false)
+          if (!isSendable(payload, choices)) return { ok: false }
           deps.copy(reportMarkdown(payload))
           return { ok: true }
         }

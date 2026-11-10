@@ -224,18 +224,20 @@ describe('fetchLocalNodes', () => {
   const GLUE_B = Buffer.from('the second node glue')
   beforeEach(async () => {
     resources = await mkdtemp(join(tmpdir(), 'fetch-local-nodes-'))
-    for (const folder of ['swarm-node', 'other-node', 'lookup-relay-node', 'nym-tunnel', 'not-a-node-folder', 'tunnel-not', 'default-profile']) await mkdir(join(resources, folder))
+    for (const folder of ['swarm-node', 'other-node', 'lookup-relay-node', 'nym-tunnel', 'gnosis-light-client', 'not-a-node-folder', 'tunnel-not', 'client-not', 'default-profile']) await mkdir(join(resources, folder))
     await writeFile(join(resources, 'swarm-node', 'swarm-node.json'), MANIFEST('bafyexample'))
     await writeFile(join(resources, 'other-node', 'other-node.json'), JSON.stringify({ cid: 'bafyother', name: 'other-node', files: [{ name: 'other-node.js', bytes: GLUE_B.length, sha256: digest(GLUE_B) }] }))
     await writeFile(join(resources, 'lookup-relay-node', 'lookup-relay-node.json'), JSON.stringify({ cid: 'bafylookup', name: 'lookup-relay-node', files: [] }))
     await writeFile(join(resources, 'nym-tunnel', 'nym-tunnel.json'), JSON.stringify({ cid: 'bafynym', name: 'nym-tunnel', files: [] }))
+    await writeFile(join(resources, 'gnosis-light-client', 'gnosis-light-client.json'), JSON.stringify({ cid: 'bafygnosis', name: 'gnosis-light-client', files: [] }))
     await writeFile(join(resources, 'not-a-node-folder', 'not-a-node-folder.json'), '{}')
     await writeFile(join(resources, 'tunnel-not', 'tunnel-not.json'), '{}')
+    await writeFile(join(resources, 'client-not', 'client-not.json'), '{}')
   })
   afterEach(async () => { await rm(resources, { recursive: true, force: true }) })
 
-  it('finds every folder named <name>-node or <name>-tunnel that holds its manifest, a name of several words included', () => {
-    expect(localNodeNames(resources)).toEqual(['lookup-relay-node', 'nym-tunnel', 'other-node', 'swarm-node'])
+  it('finds every folder named <name>-node, <name>-tunnel or <name>-client that holds its manifest, a name of several words included', () => {
+    expect(localNodeNames(resources)).toEqual(['gnosis-light-client', 'lookup-relay-node', 'nym-tunnel', 'other-node', 'swarm-node'])
   })
 
   it('fetches the files of each node into its own folder', async () => {
@@ -257,6 +259,7 @@ describe('fetchLocalNodes', () => {
     expect(dirVariable('swarm-node')).toBe('ORIVON_SWARM_NODE_DIR')
     expect(dirVariable('other-node')).toBe('ORIVON_OTHER_NODE_DIR')
     expect(dirVariable('nym-tunnel')).toBe('ORIVON_NYM_TUNNEL_DIR')
+    expect(dirVariable('gnosis-light-client')).toBe('ORIVON_GNOSIS_LIGHT_CLIENT_DIR')
   })
 })
 
@@ -274,6 +277,26 @@ describe('the Nym tunnel\'s manifest', () => {
     expect(manifest.name).toBe('nym-tunnel')
     expect(manifest.cid).toMatch(/^bafy[a-z2-7]{50,}$/)
     expect(manifest.files.map((file) => file.name)).toEqual(['smolmix_wasm.js', 'smolmix_wasm_bg.wasm', 'smolmix_wasm.d.ts', 'LICENSE', 'THIRD_PARTY_LICENSES', 'README.md'])
+    for (const file of manifest.files) {
+      expect(Number.isInteger(file.bytes) && file.bytes > 0).toBe(true)
+      expect(file.sha256).toMatch(/^[0-9a-f]{64}$/)
+    }
+  })
+})
+
+describe('the Gnosis Chain light client\'s manifest', () => {
+  const resources = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'resources')
+  const manifest = JSON.parse(readFileSync(join(resources, 'gnosis-light-client', 'gnosis-light-client.json'), 'utf8')) as { cid: string, name: string, files: Array<{ name: string, bytes: number, sha256: string }> }
+
+  it('is found by the fetch script, in a folder the rule accepts', () => {
+    expect(NODE_FOLDER.test('gnosis-light-client')).toBe(true)
+    expect(NODE_FOLDER.test('gnosis-light-clients')).toBe(false)
+    expect(localNodeNames(resources)).toContain('gnosis-light-client')
+  })
+
+  it('names itself like its folder and pins each file the build runs by size and sha256', () => {
+    expect(manifest.name).toBe('gnosis-light-client')
+    expect(manifest.files.map((file) => file.name)).toEqual(['index.js', 'index_bg.wasm', 'LICENSE'])
     for (const file of manifest.files) {
       expect(Number.isInteger(file.bytes) && file.bytes > 0).toBe(true)
       expect(file.sha256).toMatch(/^[0-9a-f]{64}$/)

@@ -6,6 +6,7 @@ import { contain } from './contain.js'
 import { bookmarkedStatePart } from './bookmarks-bar/bar-state.js'
 import { contentBlockedStatePart } from './state/content-blocked.js'
 import { addressBarStatePart } from './state/address-bar.js'
+import { aiAgentStatePart } from './state/ai-agent.js'
 import { groupsStatePart } from './state/groups.js'
 import { downloadsStatePart } from './state/downloads.js'
 import { entryChangesStatePart } from './state/entry-changes.js'
@@ -38,6 +39,7 @@ export interface ShellStatePart {
 /** One line per feature, alphabetical by name. */
 export const SHELL_STATE_PARTS: readonly ShellStatePart[] = [
   addressBarStatePart,
+  aiAgentStatePart,
   bookmarkedStatePart,
   contentBlockedStatePart,
   downloadsStatePart,

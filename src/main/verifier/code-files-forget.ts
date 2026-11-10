@@ -5,9 +5,10 @@
 
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { HostReplies } from '../../protocols/verifier-host/protocol.js'
-import { PROFILES } from '../route/site-partition.js'
 import type { Profile } from '../route/site-partition.js'
+import { EVERY_PARTITION } from './code-partitions.js'
 import type { CodePartitions } from './code-partitions.js'
+import type { HeldByOthers, OthersHolding } from './copy-holders.js'
 
 /** The most a round of the node's list is waited for, and each let-go of a pin. Both stay on this computer. */
 const CALL_DEADLINE_MS = 30_000
@@ -21,36 +22,60 @@ export interface CodeFilesDeps {
   readonly unpin: (principal: string, profile: Profile | undefined, cid: string, deadlineMs: number, beforeSettled?: boolean) => Promise<HostReplies['ipfs-pin']>
   /** Has the verifier host delete the Swarm chunk rows a retirement queued: now when it listens, at its next start otherwise. Never rejects, since the queue keeps what could not be sent. */
   readonly deliverChunks?: () => Promise<void>
+  /**
+   * Asks the person's pinning service to let go of the folders just listed, except those `others` says another caller still keeps or announces: undefined when it has,
+   * or when there is none; else why it may still hold a copy. Never rejects.
+   */
+  readonly release?: (cids: readonly string[], others: HeldByOthers) => Promise<string | undefined>
+  /** Which folders a caller other than the one letting go still keeps or announces; without it nothing can be told, and no copy at the service is let go of. */
+  readonly othersHolding?: OthersHolding
+  /** Stops the node announcing what the principal announces in the partition of `profile`, before its pins are let go of: undefined when nothing needed withdrawing or all was, else why something may remain. */
+  readonly withdraw?: (principal: string, profile: Profile | undefined) => Promise<Remains | undefined>
 }
-
-/** Every partition a principal can keep in: undefined for the shared one, then each profile the browser knows. Whatever profile the site runs in now, it may have kept in another before. */
-const EVERY_PARTITION: readonly (Profile | undefined)[] = [undefined, ...PROFILES]
 
 export interface CodeFilesForgetDeps extends CodeFilesDeps {
   /** The partitions to forget in, every one the browser names when left out. */
   readonly profiles?: readonly (Profile | undefined)[]
 }
 
-/** Why some pins may remain in a partition, and whether the node answered that it is unavailable, which ends a walk of the partitions. */
-interface Remains { readonly reason: string, readonly unavailable: boolean }
+/** Why some pins or announces may remain in a partition, and whether the node answered that it is unavailable, which ends a walk of the partitions. */
+export interface Remains { readonly reason: string, readonly unavailable: boolean }
 
-/** Lets go of every pin of the principal in the partition of `profile`, listing again until the node lists none; undefined when it holds none, else why some may remain. */
-async function letGoOfPins (principal: string, profile: Profile | undefined, deps: CodeFilesDeps): Promise<Remains | undefined> {
+/**
+ * Withdraws what the principal announces in the partition of `profile`, then lets go of every pin of the principal there: an announce left under a pin
+ * that is gone would be dropped by the node's own sweep, but a Delete that can ask makes the site stop being announced at once. Undefined when nothing
+ * remains, else why something may. A node that cannot be asked ends the walk without trying the pins, which it could not answer either.
+ */
+async function letGoOfPins (principal: string, profile: Profile | undefined, leaving: readonly (Profile | undefined)[], deps: CodeFilesDeps): Promise<Remains | undefined> {
+  const withdrawn = await deps.withdraw?.(principal, profile)
+  if (withdrawn?.unavailable === true) return withdrawn
+  return await letGoOfListedPins(principal, profile, leaving, deps) ?? withdrawn
+}
+
+/**
+ * Lets go of every pin of the principal in the partition of `profile`, listing again until the node lists none, and of the copy the pinning service holds of each
+ * folder listed that no other caller keeps or announces (`leaving` are the principal's partitions going together: they are not other callers); undefined when
+ * nothing may remain, else why some may.
+ */
+async function letGoOfListedPins (principal: string, profile: Profile | undefined, leaving: readonly (Profile | undefined)[], deps: CodeFilesDeps): Promise<Remains | undefined> {
+  let service: string | undefined
+  const remaining = (node: Remains | undefined): Remains | undefined => service === undefined ? node : { reason: node === undefined ? service : `${node.reason}; ${service}`, unavailable: node?.unavailable ?? false }
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const listed = await deps.pins(principal, profile, CALL_DEADLINE_MS)
     // The host refuses only a partition name it would never keep in (a principal near the longest it admits, at a high generation): nothing is held there.
-    if (!listed.ok) return listed.failure === 'refused' ? undefined : { reason: listed.reason, unavailable: listed.failure === 'unavailable' }
-    if (listed.pins.length === 0) return undefined
+    if (!listed.ok) return remaining(listed.failure === 'refused' ? undefined : { reason: listed.reason, unavailable: listed.failure === 'unavailable' })
+    if (listed.pins.length === 0) return remaining(undefined)
+    service ??= await deps.release?.(listed.pins.map((pin) => pin.cid), async (cids) => await deps.othersHolding?.({ principal, partitions: leaving }, cids))
     let letGo = 0
     for (const { cid } of listed.pins) {
       const reply = await deps.unpin(principal, profile, cid, CALL_DEADLINE_MS)
       if (reply.ok) letGo++
-      else if (reply.failure !== 'not-found') return { reason: reply.reason, unavailable: reply.failure === 'unavailable' }
+      else if (reply.failure !== 'not-found') return remaining({ reason: reply.reason, unavailable: reply.failure === 'unavailable' })
     }
     // A list that names pins the node says it does not hold cannot be emptied by asking again.
-    if (letGo === 0) return undefined
+    if (letGo === 0) return remaining(undefined)
   }
-  return { reason: 'the node still listed pins after every round', unavailable: false }
+  return remaining({ reason: 'the node still listed pins after every round', unavailable: false })
 }
 
 /**
@@ -73,7 +98,7 @@ export function createCodeFilesForgetter (deps: CodeFilesForgetDeps): (principal
         for (const profile of profiles) {
           let left: Remains | undefined
           try {
-            left = await letGoOfPins(principal, profile, deps)
+            left = await letGoOfPins(principal, profile, profiles, deps)
           } catch (error) {
             remains ??= error instanceof Error ? error.message : String(error)
             break
@@ -122,7 +147,7 @@ export function createProfileFilesForgetter (deps: CodeFilesDeps): (principal: s
     if (!kept && !partitions.hasRead(principal)) return
     let remains: Remains | undefined
     try {
-      if (kept) remains = await letGoOfPins(principal, profile, deps)
+      if (kept) remains = await letGoOfPins(principal, profile, [profile], deps)
     } finally {
       partitions.retire(principal, profile)
     }

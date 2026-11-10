@@ -23,7 +23,8 @@ export const REACH_CLASS_BY_TYPE: Readonly<Record<IntegrationType, ReachClass>> 
   catalogue: 'open',
   dashboard: 'open',
   search: 'open',
-  'link-scheme': 'open'
+  'link-scheme': 'open',
+  'ai-agent': 'logic'
 }
 
 /** The logic types that hold the person's keys or addresses: they may consume nothing that carries data out. */
@@ -101,6 +102,15 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'ETH_NET_0_1.getProof': 'free',
   'ETH_NET_0_1.sendRawTransaction': 'writes',
   'ETH_PRICE_0_1.price': 'free',
+  'GNOSIS_NET_0_1.chainId': 'free',
+  'GNOSIS_NET_0_1.blockNumber': 'free',
+  'GNOSIS_NET_0_1.getBalance': 'free',
+  'GNOSIS_NET_0_1.getTransactionCount': 'free',
+  'GNOSIS_NET_0_1.getCode': 'free',
+  'GNOSIS_NET_0_1.call': 'free',
+  'GNOSIS_NET_0_1.getLogs': 'free',
+  'GNOSIS_NET_0_1.getTransactionReceipt': 'free',
+  'GNOSIS_NET_0_1.sendRawTransaction': 'writes',
   // The reads go to the Ethereum node the person ordered, as ETH_NET_0_1's do; a status and a cancel are in the write group with the uploads they follow.
   'ETHFS_0_1.fileExists': 'free',
   'ETHFS_0_1.pointerOf': 'free',
@@ -116,7 +126,27 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'IPFS_0_1.pin': 'writes',
   'IPFS_0_1.unpin': 'writes',
   'IPFS_0_1.pins': 'writes',
+  'IPFS_0_2.get': 'sends',
+  'IPFS_0_2.stat': 'sends',
+  'IPFS_0_2.add': 'writes',
+  'IPFS_0_2.pin': 'writes',
+  'IPFS_0_2.unpin': 'writes',
+  'IPFS_0_2.pins': 'writes',
+  'IPFS_0_2.importBegin': 'writes',
+  'IPFS_0_2.importChunk': 'writes',
+  'IPFS_0_2.importEnd': 'writes',
+  // The preview group is the browser's alone: it shows a folder a site keeps and sends nothing, so this only keeps the table whole.
+  'IPFS_0_2.previewOpen': 'free',
+  // The publish and address groups are the browser's alone too, and they put a folder and a name on the network from this computer.
+  'IPFS_0_2.provide': 'writes',
+  'IPFS_0_2.unprovide': 'writes',
+  'IPFS_0_2.published': 'writes',
+  'IPFS_0_2.keyCreate': 'writes',
+  'IPFS_0_2.namePublish': 'writes',
   'NAMES_0_1.resolve': 'sends',
+  'NAMES_0_2.resolve': 'sends',
+  // Like an Account's signatures, a change of a name waits for the person's own yes in the wallet's sheet, on every call.
+  'NAMES_0_2.setRecord': 'free',
   'NOSTR_0_1.getPublicKey': 'free',
   'NOSTR_0_1.signEvent': 'free',
   'NOSTR_0_1.nip44Encrypt': 'free',
@@ -128,11 +158,23 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'PASSWORD_0_1.remove': 'writes',
   // The browser answers it itself, through orivon.pay: no integration can provide it.
   'PAY_0_1.request': 'free',
+  // The conversation reaches the model of the provider the person ordered, not a party the argument names, but it is everything the caller holds
+  // and a provider is a third party: a type that holds keys is refused it and the prompt names the channel.
+  'LLM_0_1.models': 'free',
+  'LLM_0_1.respond': 'sends',
   'SWARM_0_1.get': 'sends',
+  'SWARM_0_2.get': 'sends',
+  // The publish group is the browser's alone: it uploads a kept folder and signs feed updates from this computer, and reads the person's batches.
+  'SWARM_0_2.upload': 'writes',
+  'SWARM_0_2.feedCreate': 'writes',
+  'SWARM_0_2.feedUpdate': 'writes',
+  'SWARM_0_2.batches': 'writes',
   'THORNODE_NET_0_1.quote': 'free',
   'THORNODE_NET_0_1.inboundAddresses': 'free',
   'THORNODE_NET_0_1.depositStatus': 'free',
   'WEB3_SCORE_0_1.websiteScore': 'free',
+  // The address carries whatever the caller put in it to the page's own server, and the browser answers it itself, so no provider of the person's choosing sees it.
+  'WEB_FETCH_0_1.fetchText': 'sends',
   'WIDGETS_0_1.list': 'free',
   'WIDGETS_0_1.place': 'free',
   'WIDGETS_0_1.move': 'free',
@@ -146,11 +188,21 @@ export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   'ETH_NET_0_1.broadcast': 'Can send data out through Ethereum (broadcast)',
   'ETHFS_0_1.write': 'Can send data out through Ethereum (store files with EthFS)',
   'FACILITATOR_0_1.prepare': 'Can send data out through a payment facilitator (prepare a payment)',
+  'GNOSIS_NET_0_1.broadcast': 'Can send data out through Gnosis (broadcast)',
   'IPFS_0_1.read': 'Can send what it sees out through IPFS reads',
   'IPFS_0_1.store': 'Can send data out through IPFS (add)',
+  'IPFS_0_2.read': 'Can send what it sees out through IPFS reads',
+  'IPFS_0_2.store': 'Can send data out through IPFS (add, import)',
+  'IPFS_0_2.publish': 'Can send data out through IPFS (announce a folder)',
+  'IPFS_0_2.address': 'Can send data out through IPFS (name a folder)',
+  'LLM_0_1.respond': 'Can send what it sees out through your AI model',
   'NAMES_0_1.resolve': 'Can send what it sees out through name lookups',
+  'NAMES_0_2.resolve': 'Can send what it sees out through name lookups',
   'PASSWORD_0_1.keep': 'Can send data out through saved passwords (save and forget)',
-  'SWARM_0_1.read': 'Can send what it sees out through Swarm reads'
+  'SWARM_0_1.read': 'Can send what it sees out through Swarm reads',
+  'SWARM_0_2.read': 'Can send what it sees out through Swarm reads',
+  'SWARM_0_2.publish': 'Can send data out through Swarm (upload a folder, update a feed)',
+  'WEB_FETCH_0_1.read': 'Can send what it sees out through the addresses of web pages it reads'
 }
 
 /** Whether Orivon ships the module: a code with no definer that the browser pins. A third party never defines one. */

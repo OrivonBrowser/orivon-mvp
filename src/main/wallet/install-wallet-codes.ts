@@ -16,6 +16,8 @@ import { createBitcoinLinks } from './bitcoin-link.js'
 import type { LinkPayer } from './bitcoin-link-plan.js'
 import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import { createWalletProviders } from './code-providers.js'
+import { createNameChangeBook } from './name-change-book.js'
+import { seatNameChanges } from './name-change-seat.js'
 import { installCompat, whyUnavailable } from './compat-slot.js'
 import { createNeedsSetupNotice } from './needs-setup-notice.js'
 import { createWalletNotice } from './wallet-notice.js'
@@ -105,7 +107,9 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   }
   const reads = createNetReads({ callInternal: (...call) => standards.router.callInternal(...call), now, routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin) })
   const walletNotice = createWalletNotice({ ask: askCaller, openTab: (url, caller) => { ctx.openTabs?.open(url, caller?.contents?.()) } })
-  const providers = createWalletProviders({ service, partiesOf: (context) => standards.router.partiesOf(context), needsSetup: createNeedsSetupNotice({ places: deps.places, notice: walletNotice }), reads, flow, cryptos })
+  const nameChanges = createNameChangeBook()
+  seatNameChanges(nameChanges)
+  const providers = createWalletProviders({ service, partiesOf: (context) => standards.router.partiesOf(context), needsSetup: createNeedsSetupNotice({ places: deps.places, notice: walletNotice }), reads, flow, cryptos, nameChanges })
   const bitcoinLinks = createBitcoinLinks({ tell: deps.tell, pay: deps.payLink, stillOn: deps.places.stillOnContents, privateSession: ctx.privateSession, now })
 
   publishWalletReaders({ service, balances: balancesOverStandards(standards, deps.verifier, now) })

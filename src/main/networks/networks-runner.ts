@@ -7,7 +7,7 @@ import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
 import { loadOrderOf, useIpfsSource } from '../integrations/builtins/loading.js'
 import { setNetworkReader } from '../diagnostics/network-hook.js'
 import { ipfsNode } from '../verifier/ipfs-node-subsystem.js'
-import { swarmNode } from '../verifier/swarm-node-subsystem.js'
+import { swarmNode, swarmPlainKeyLeft } from '../verifier/swarm-node-subsystem.js'
 import { lightClientForcedOff, nodeTraffic, onVerifierChange, verifierProcessInfo, verifierView } from '../verifier/verifier-subsystem.js'
 import type { SettingsStore } from '../settings/settings-store.js'
 import type { SubsystemContext } from '../registry.js'
@@ -45,6 +45,7 @@ export function createNetworks (settings: SettingsStore, ctx: SubsystemContext):
     lightClient: { view: verifierView, forcedOff: lightClientForcedOff, process: verifierProcessInfo, onChange: onVerifierChange },
     ipfs: ipfsNode,
     swarm: swarmNode,
+    swarmPlainKeyLeft,
     traffic: nodeTraffic,
     nym: nymSourceFor(ctx),
     tunnel: tunnelSourceFor(ctx),

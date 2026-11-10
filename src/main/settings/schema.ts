@@ -7,6 +7,7 @@ import { isHostList, isIdList, MAX_LISTED_HOSTS, MAX_LISTED_ID_LENGTH, MAX_LISTE
 import { isEmptyOrBeaconUrl, isRpcList, MAX_RPCS } from './rpc-checks.js'
 import { MAX_ADDRESS_LENGTH } from '../../protocols/verifier-host/light-client/server-address.js'
 import { isEmptyOrProxyAddress } from './proxy-checks.js'
+import { MAX_RELAY_ADDRESS, isEmptyOrRelayAddress } from '../../protocols/ipfs-node/relay.js'
 import { isEmptyOrAbsolutePath } from './path-checks.js'
 import { DEFAULT_SEARCH_ENGINE, DEFAULT_SEARCH_MODE, DEFAULT_WEB3_SEARCH_ENGINE, MAX_ENGINE_ID_LENGTH, SEARCH_MODES, isEngineChoice, isValidSearchTemplate } from '../browsing/search-engines.js'
 
@@ -93,6 +94,8 @@ const SPECS = {
   'sites.javascript': { kind: 'enum', options: ['allow', 'block'], default: 'allow' },
   'sites.images': { kind: 'enum', options: ['allow', 'block'], default: 'allow' },
   'sites.sound': { kind: 'enum', options: ['allow', 'block'], default: 'allow' },
+  // Whether an AI agent may run at all. Off until the person turns it on, or adds an agent from a site and answers that this turns agents on; turning it off ends what the agent is doing. Applied at once.
+  'ai.agent': { kind: 'bool', default: false },
   // Whether Orivon offers to keep a login a person types, and to fill one they saved.
   'passwords.offerToSave': { kind: 'bool', default: true },
   'passwords.autofill': { kind: 'bool', default: true },
@@ -106,8 +109,16 @@ const SPECS = {
   'web3.ethRpcs': { kind: 'text', default: '', maxLength: MAX_RPCS * (MAX_ADDRESS_LENGTH + 1), check: isRpcList },
   // The person's beacon server, read only while the choice above is 'custom'; empty keeps Orivon's. Same care as above.
   'web3.ethBeacon': { kind: 'text', default: '', maxLength: MAX_ADDRESS_LENGTH, check: isEmptyOrBeaconUrl },
+  // The same three for Gnosis Chain's light client, which asks Orivon's servers or these, by the same rules and with the same care. The addresses are checked as an Ethereum server's are.
+  'web3.gnosisServers': { kind: 'enum', options: ['orivon', 'custom'], default: 'orivon', labels: { orivon: "Orivon's servers", custom: 'Your own servers' } },
+  'web3.gnosisRpcs': { kind: 'text', default: '', maxLength: MAX_RPCS * (MAX_ADDRESS_LENGTH + 1), check: isRpcList },
+  'web3.gnosisBeacon': { kind: 'text', default: '', maxLength: MAX_ADDRESS_LENGTH, check: isEmptyOrBeaconUrl },
   // Whether the node may ask a lookup service, as well as the IPFS network, who holds a site. Applied at once; read only while the IPFS node row is not Off.
   'web3.ipfsLookupService': { kind: 'bool', default: true },
+  // The circuit relay the IPFS node holds a place on to publish a site kept on this computer, so a computer nobody can dial directly is reached through it. Empty is none, and then nothing is announced. Applied at once.
+  'web3.ipfsPublishRelay': { kind: 'text', default: '', maxLength: MAX_RELAY_ADDRESS, check: isEmptyOrRelayAddress },
+  // Whether the IPFS node stays running while a site is published and announces and renews it, which costs a few hundred megabytes of traffic a day. Off stops the announcing and the renewing and forgets nothing: the keys, the pins and the records stay, and on again resumes. Applied at once.
+  'web3.ipfsKeepAnnounced': { kind: 'bool', default: true },
   // Whether the Swarm node Orivon runs on this computer may start. Off stops it and a bzz:// address says Swarm is off. Applied at once.
   'web3.swarmNode': { kind: 'bool', default: true },
   // Whether the Web3 Score providers that are on are all asked, and a level is shown from the first that judged the page. Off asks only the first (docs/architecture/web3-score-provider.md section Several providers). Applied at once.
@@ -120,6 +131,8 @@ const SPECS = {
   'consent.softenForLevel4': { kind: 'bool', default: true },
   // Whether a site its first Web3 Score provider rates Level 4, with no provider warning about it, is connected to the wallet's Ethereum, Bitcoin and Nostr codes without a question. Off asks every site. A value-moving request is asked either way. Applied at once.
   'wallet.connectAtLevel4': { kind: 'bool', default: true },
+  // Whether a call whose plan-paid language model could not answer may go on to one the person pays for request by request. Off: an answer is never paid for in a way the person did not choose (src/main/standards/who-pays.ts). Applied at once.
+  'models.fallbackToPerRequest': { kind: 'bool', default: false },
   // Every tab's page can be inspected unless the person turns it off; where the tools open is theirs too.
   'developer.tools': { kind: 'bool', default: true },
   'developer.dock': { kind: 'enum', options: ['right', 'bottom', 'undocked'], default: 'right' },

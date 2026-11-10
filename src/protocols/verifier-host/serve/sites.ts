@@ -19,6 +19,8 @@ import { NO_PROGRESS } from '../../resolution/progress.js'
 import type { LoadProgress } from '../../resolution/progress.js'
 import { PageLoadSteps } from './page-load-steps.js'
 import type { ProgressPost, TunnelOfTable } from './page-load-steps.js'
+import { forgetHost } from './site-entry.js'
+import type { Entry } from './site-entry.js'
 
 export type { ProgressPost, TunnelOfTable }
 
@@ -69,41 +71,6 @@ export interface SiteRecord {
 export interface FixedLoad {
   readonly names: ResolvedName
   readonly party: string
-}
-
-interface Entry {
-  /** The mount this entry is currently waiting on: the very first one for this key, once there is no `good` yet. Once `good`
-   * exists, a request within `SITE_TTL_MS` still reads this directly (it is the already-resolved record), so only the stale
-   * case has to look at `good`. */
-  settled: Promise<SiteRecord>
-  /** Past this, `settled` is no longer served with no check at all. */
-  expires: number
-  /** True once `settled` has rejected. `expires` then marks when a fresh
-   * attempt may start, not "still good". */
-  failed: boolean
-  /** The last successful mount for this key. Never cleared by a failed
-   * re-prove: the whole point of keeping it is to answer with something
-   * proven while a retry is pending. Explicit `| undefined`, not an
-   * optional property: this codebase's `exactOptionalPropertyTypes`
-   * distinguishes "absent" from "present and undefined", and this entry
-   * always assigns one or the other rather than omitting the key. */
-  good: SiteRecord | undefined
-  /**
-   * A background re-prove that landed on other bytes than `good` was served from (another root, row or check), kept
-   * apart: `good` goes on describing what the open document runs until the person loads the page again.
-   */
-  moved: SiteRecord | undefined
-  /** A re-prove already running -- kept apart from `expires`, so a stale request is served the same fast way whether or not one is in
-   * flight (`expires` alone would make the second stale caller wait on a re-prove the first only started as a side effect). It
-   * answers the record it found, for a caller that joins it (`proveNow`). */
-  revalidating: Promise<SiteRecord> | undefined
-  /** Paces a FAILED revalidation's retry; checked only once nothing is
-   * currently revalidating. */
-  retryAt: number | undefined
-  /** Present on a mount held to one record (`LoadChoice.only`), which is what `held` looks for. */
-  readonly held?: { readonly host: string, readonly partition: string }
-  /** The steps of the mount `settled` first waited on, for a page load that joins it before it ends. Gone once a re-prove replaced the record. */
-  progress?: LoadProgress | undefined
 }
 
 export class Sites {
@@ -209,7 +176,7 @@ export class Sites {
       this.entries.set(key, open)
       throw moved()
     })
-    const entry: Entry = { settled, expires: now + SITE_TTL_MS, failed: false, good: current?.good, moved: undefined, revalidating: undefined, retryAt: undefined, ...(progress !== NO_PROGRESS && { progress }), ...(choice.only !== undefined && { held: { host, partition } }) }
+    const entry: Entry = { host, settled, expires: now + SITE_TTL_MS, failed: false, good: current?.good, moved: undefined, revalidating: undefined, retryAt: undefined, ...(progress !== NO_PROGRESS && { progress }), ...(choice.only !== undefined && { held: { host, partition } }) }
     this.use(key, entry)
     entry.settled.then(
       (record) => { entry.good = record },
@@ -373,6 +340,11 @@ export class Sites {
   /** Forget every mount, so the next request proves its name again. */
   clear (): void {
     this.entries.clear()
+  }
+
+  /** Forget the mounts of `host` in every partition, so its next request proves the name again; how many were kept. */
+  forgetHost (host: string): number {
+    return forgetHost(this.entries, host)
   }
 
   /** The cross-check of a mounted site: its second source is mounted by itself when the first file is compared, under the partition the site was mounted in. */

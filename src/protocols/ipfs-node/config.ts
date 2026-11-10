@@ -1,6 +1,5 @@
-// The node's arguments, from the API port, the data directory and the
-// person's routing choice. It keeps one SQLite database (with its journal)
-// in the data directory, which is all it writes.
+// The node's arguments, from the API port, the data directory, the person's routing choice, the relay it publishes through and the secret that
+// seals its keys. It writes two SQLite databases (with their journals) in the data directory: the cache, and the keys of a node that publishes.
 
 import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -8,11 +7,18 @@ import { GUEST_DATA_DIR } from '../local-node/kind.js'
 import type { LocalNodeConfig } from '../local-node/protocol.js'
 import { FEATURES_OPTION, ROUTING_OPTION } from './protocol.js'
 import type { RoutingMode } from './protocol.js'
+import { KEEP_ANNOUNCED_OPTION, RELAY_OPTION, relayAddressProblem } from './relay.js'
 
 export const PROGRAM_NAME = 'ipfs-node'
 export const DATABASE_FILE = 'blocks.db'
 /** The directory SQLite takes beside the database as its lock. */
 export const LOCK_DIRECTORY = `${DATABASE_FILE}.lock`
+/** The sealed IPNS keys and node identity of a node that publishes, beside the cache and not part of it: clearing cached data leaves this file. */
+export const KEYS_FILE = 'keys.db'
+/** The lock directory the keys file takes while the node holds it open. */
+export const KEYS_LOCK_DIRECTORY = `${KEYS_FILE}.lock`
+/** What the node takes as `--key-secret`: 32 to 128 hexadecimal characters, an even number of them. */
+export const KEY_SECRET = /^(?:[0-9a-f]{2}){16,64}$/
 
 /**
  * The lookup services the node asks in `auto` mode, as the one comma list its `--delegated-router` takes, which it
@@ -32,15 +38,41 @@ export function routingModeOf (options: LocalNodeConfig['options']): RoutingMode
   return options?.[ROUTING_OPTION] === 'auto' ? 'auto' : 'light-dht'
 }
 
-/** Whether the node being started can pin, as its manifest declares: a node built before pinning would refuse the flag that sets its cap. */
-function pinsOf (options: LocalNodeConfig['options']): boolean {
-  return (options?.[FEATURES_OPTION] ?? '').split(',').includes('pin')
+/** Whether the manifest names `feature` among what the node being started can do. */
+function declares (options: LocalNodeConfig['options'], feature: string): boolean {
+  return (options?.[FEATURES_OPTION] ?? '').split(',').includes(feature)
 }
 
-/** `argv[0]` is the program name. The node listens on loopback only, which `node-net.ts` enforces whatever the address says; the lookup services are named only when the person allows them. */
-export function nodeArguments (config: Pick<LocalNodeConfig, 'apiPort' | 'options'>): string[] {
+/** Whether the node being started can pin, as its manifest declares: a node built before pinning would refuse the flag that sets its cap. */
+function pinsOf (options: LocalNodeConfig['options']): boolean {
+  return declares(options, 'pin')
+}
+
+/**
+ * The relay the node publishes through: only when the manifest declares the build can publish (an older node would refuse `--publish`) and keeps
+ * its keys sealed (a build that does not would keep them in plain), the person's relay is an address the node accepts, and the person has not
+ * switched announcing off. A node started without it has no way to announce a site, and its host says so to a page that asks.
+ */
+export function publishRelayOf (options: LocalNodeConfig['options']): string | undefined {
+  if (options?.[KEEP_ANNOUNCED_OPTION] === '0') return undefined
+  const relay = options?.[RELAY_OPTION]
+  if (relay === undefined || relayAddressProblem(relay) !== undefined) return undefined
+  return declares(options, 'publish') && declares(options, 'sealed-keys') ? relay : undefined
+}
+
+/**
+ * How a publishing node keeps its keys for this start: sealed under the secret main handed over when the secret store holds it for later
+ * starts, and in memory otherwise. A secret that lives for this run only would seal a file no later start could open.
+ */
+function keyArguments (secret: LocalNodeConfig['secret']): string[] {
+  return secret?.kept === true && KEY_SECRET.test(secret.value) ? ['--key-secret', secret.value] : ['--keys-in-memory']
+}
+
+/** `argv[0]` is the program name. The node listens on loopback only, which `node-net.ts` enforces whatever the address says; the lookup services are named only when the person allows them. The secret is an argument of this start alone: it is in no option and no file. */
+export function nodeArguments (config: Pick<LocalNodeConfig, 'apiPort' | 'options' | 'secret'>): string[] {
   if (!Number.isInteger(config.apiPort) || config.apiPort < 1 || config.apiPort > 65_535) throw new RangeError('the API port is not a port')
   const routing = routingModeOf(config.options)
+  const relay = publishRelayOf(config.options)
   return [
     PROGRAM_NAME,
     '--addr', `127.0.0.1:${String(config.apiPort)}`,
@@ -48,6 +80,7 @@ export function nodeArguments (config: Pick<LocalNodeConfig, 'apiPort' | 'option
     '--routing-mode', routing,
     ...(routing === 'auto' ? ['--delegated-router', DELEGATED_ROUTERS.join(',')] : []),
     ...(pinsOf(config.options) ? ['--store-cap-bytes', String(STORE_CAP_BYTES), '--pin-cap-bytes', String(PIN_CAP_BYTES)] : []),
+    ...(relay === undefined ? [] : ['--publish', '--relay', relay, ...keyArguments(config.secret)]),
     '--db', `${GUEST_DATA_DIR}/${DATABASE_FILE}`,
     '--trace-filter', 'warn'
   ]
@@ -57,9 +90,9 @@ export function nodeArguments (config: Pick<LocalNodeConfig, 'apiPort' | 'option
  * Makes the data directory, and takes away a lock a process left behind. SQLite locks the database with a directory beside it,
  * and a node killed in the middle of a write (the tunnel setting changing under it, a quit) leaves that directory, after which
  * every start fails with "database is locked". One process at a time uses this directory (the supervisor starts the next only
- * after the last has exited), so a lock found here is stale.
+ * after the last has exited), so a lock found here is stale. The keys file takes its own lock the same way.
  */
 export async function prepareDataDir (dataDir: string): Promise<void> {
   await mkdir(dataDir, { recursive: true })
-  await rm(join(dataDir, LOCK_DIRECTORY), { recursive: true, force: true })
+  for (const lock of [LOCK_DIRECTORY, KEYS_LOCK_DIRECTORY]) await rm(join(dataDir, lock), { recursive: true, force: true })
 }
