@@ -261,6 +261,11 @@ is the part that imports `electron` (the vault file is `ipfs-node-key.json` in t
 (`key-scope-salt` in the verifier folder), a salt that nothing replaces, so it survives `rotatePartitionSalt` and every clear; `buildHostConfig` hands it to the host beside the partition salt, and a profile
 whose file cannot be read starts the host without it (no key is then made or used).
 
+The port the IPFS node publishes through is [`publish-port.ts`](publish-port.ts)'s: it decides when the node listens for peers and the router is asked to forward that one
+port (never before the person's yes, and not while the node follows a tunnel), over the mapper in [`../network/`](../network/README.md), the node and the clock, and hands
+`ipfs-node-subsystem.ts` the option each start reads. [`publish-port-store.ts`](publish-port-store.ts) keeps the port chosen for the profile in `ipfs-publish-port.json`, so a
+router the person forwards by hand keeps pointing at it; a private session keeps none.
+
 Every `sendRawTransaction` the node makes passes [`node-broadcast-gate.ts`](node-broadcast-gate.ts) first, which lets through
 only the approval and the creation of a purchase the person confirmed, signed by the node's own wallet, while that purchase's window is open
 ([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)); [`swarm-storage.ts`](swarm-storage.ts) is the purchase

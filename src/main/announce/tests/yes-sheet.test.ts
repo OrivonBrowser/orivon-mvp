@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_FACTS, normaliseSpec } from '../../shell/question/question-spec.js'
-import { ASK_BEFORE_ANNOUNCE, NOT_NOW, PREVIEW_LINK, PUBLISH, TITLE, yesSheet } from '../yes-sheet.js'
+import { ASK_BEFORE_ANNOUNCE, NOT_NOW, PREVIEW_LINK, PUBLISH, TITLE, addressLine, yesSheet } from '../yes-sheet.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const LINKABLE = 'Linkable: every site you publish from this browser is announced under one identity, and the relay sees every visitor'
@@ -71,5 +71,38 @@ describe('the sheet that asks for the person\'s yes', () => {
 
   it('is on', () => {
     expect(ASK_BEFORE_ANNOUNCE).toBe(true)
+  })
+
+  describe('whose address visitors and the network see', () => {
+    it('says before publishing, for a site reached through the router\'s port, that visitors and the network see this computer\'s public internet address, and what a relay does', () => {
+      const spec = yesSheet(CID, 'garden.example', undefined, { relay: false, port: true })
+      expect(spec.detail).toBe("Visitors and the network will see this computer's public internet address. A relay you name in Settings hides it from visitors, and sees it itself.")
+      expect(spec.facts?.join('\n')).toContain('Reachable: from this computer, directly once your router opens a port for it, while Orivon is running')
+      expect(spec.facts).toContain('Linkable: every site you publish from this browser is announced under one identity')
+    })
+
+    it('says the relay the person named hides the address from the visitors who come through it, and sees it itself', () => {
+      const spec = yesSheet(CID, 'garden.example', undefined, { relay: true, port: true })
+      expect(spec.detail).toContain("this computer's public internet address")
+      expect(spec.detail).toContain('The relay you set hides it from the visitors who come through it, and sees it itself.')
+      expect(spec.facts?.join('\n')).toContain('directly once your router opens a port for it, or through the relay you set')
+      expect(spec.facts).toContain('Linkable: every site you publish from this browser is announced under one identity, and the relay sees every visitor')
+    })
+
+    it('says a relay alone shows visitors no address of this computer, but shows it to the relay', () => {
+      const spec = yesSheet(CID, 'garden.example', undefined, { relay: true, port: false })
+      expect(spec.detail).toBe("Visitors do not see this computer's internet address, but the relay you set does, and every visit.")
+      expect(addressLine({ relay: true, port: false })).toBe(spec.detail)
+    })
+
+    it('keeps every line the panel draws for each way of being reached, and the address line within the room a detail has', () => {
+      for (const ways of [{ relay: true, port: false }, { relay: false, port: true }, { relay: true, port: true }]) {
+        const spec = yesSheet(CID, 'garden.example', 'pins.example', ways)
+        expect(spec.facts?.length).toBeLessThanOrEqual(MAX_FACTS)
+        const cleaned = normaliseSpec(spec)
+        expect(cleaned.facts).toEqual(spec.facts)
+        expect(cleaned.detail).toBe(spec.detail)
+      }
+    })
   })
 })

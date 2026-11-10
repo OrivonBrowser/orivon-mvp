@@ -18,6 +18,8 @@ export interface PageHost {
   readonly ports?: readonly string[]
   /** Whether the caller may read the website of `url`: asks the person when nothing is known. */
   readonly allowed: (url: URL) => Promise<boolean>
+  /** Whether the address the caller named may be read, once its website may: asked of the first address only, never of a redirect, which the server chose. */
+  readonly first?: (url: URL) => Promise<boolean>
 }
 
 export interface PageAnswer {
@@ -132,6 +134,15 @@ export async function readPage (first: unknown, host: PageHost, signal: AbortSig
       throw lost(signal, origin)
     }
     if (!allowed) throw new PageFailure('denied', 'denied', origin)
+    if (hops === 0 && host.first !== undefined) {
+      let named: boolean
+      try {
+        named = await host.first(url)
+      } catch {
+        throw lost(signal, origin)
+      }
+      if (!named) throw new PageFailure('denied', 'address-refused', origin)
+    }
     const reach = await checkReach(url, host.fence, ports)
     if (!reach.ok) throw new PageFailure(CODE_OF_REFUSAL[reach.refusal] ?? 'unavailable', reach.refusal, origin)
     let response: Response

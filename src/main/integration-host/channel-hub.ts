@@ -80,7 +80,9 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
     }
     // An agent that was turned off is not asked about: its plan is refused as its calls are.
     const door = deps.agent?.(principal)
-    const agent: ChannelAgentDoor | undefined = door === undefined ? undefined : { admit: door.admit, declare: async (steps, declaresUse, signal) => { mustBeOn(); await door.declare(steps, declaresUse, signal) } }
+    const agent: ChannelAgentDoor | undefined = door === undefined
+      ? undefined
+      : { ...door, declare: async (steps, declaresUse, signal) => { mustBeOn(); await door.declare(steps, declaresUse, signal) } }
     const channel = createChannel({
       principal,
       send: (message) => { adapter.postMessage(message) },

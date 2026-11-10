@@ -104,6 +104,7 @@
       tools: (request.tools ?? []).map((tool) => tool.name),
       images: request.input.reduce((count, message) => count + message.parts.filter((part) => part.type === 'image').length, 0),
       instructions: request.instructions === undefined ? 0 : request.instructions.length,
+      instructionsFull: request.instructions === undefined ? '' : request.instructions.slice(0, 8000),
       conversationId: request.conversationId ?? null
     })
   }

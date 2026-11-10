@@ -128,11 +128,11 @@ window.askHost = (text) => { channel.postMessage({ type: 'ask', text }) }
 `
 
 /**
- * @param {{ version?: string, appId?: string, agentId?: string, agentName?: string, panel?: string | null, acting?: boolean }} [options] `panel: null` leaves the declaration without one; `acting` adds `window.act` to the hidden page and the code `IPFS_0_1` to what the agent uses
+ * @param {{ version?: string, appId?: string, agentId?: string, agentName?: string, panel?: string | null, acting?: boolean, optionalKeep?: boolean }} [options] `panel: null` leaves the declaration without one; `acting` adds `window.act` to the hidden page and the code `IPFS_0_1` to what the agent uses; `optionalKeep` adds `IPFS_0_1` as a use the person may switch off, so the install question has a group that reads and one that writes to start on or off
  * @returns {Record<string, string>} path -> content
  */
 export function agentSiteFiles (options = {}) {
-  const { version = '1.0.0', appId = 'agent.site.example', agentId = 'helper', agentName = 'Helper agent', panel = 'panel.html', acting = false } = options
+  const { version = '1.0.0', appId = 'agent.site.example', agentId = 'helper', agentName = 'Helper agent', panel = 'panel.html', acting = false, optionalKeep = false } = options
   const { '.well-known/orivon.json': _probeManifest, ...probe } = sealProbeFiles()
   const files = { ...probe, 'index.html': HOST_PAGE, 'host.js': acting ? `${HOST_JS}${ACT_JS}` : HOST_JS, 'panel.html': PANEL_PAGE, 'panel.js': PANEL_JS, 'panel.css': PANEL_CSS }
   return {
@@ -151,7 +151,7 @@ export function agentSiteFiles (options = {}) {
         name: agentName,
         entry: 'index.html',
         ...(panel === null ? {} : { panel }),
-        uses: [{ code: 'WEB3_SCORE_0_1', why: 'Reads how a site is rated.' }, ...(acting ? [{ code: 'IPFS_0_1', why: 'Keeps the notes it writes.' }] : [])]
+        uses: [{ code: 'WEB3_SCORE_0_1', why: 'Reads how a site is rated.' }, ...(acting ? [{ code: 'IPFS_0_1', why: 'Keeps the notes it writes.' }] : optionalKeep ? [{ code: 'IPFS_0_1', why: 'Keeps the notes it writes.', optional: true }] : [])]
       }]
     })
   }

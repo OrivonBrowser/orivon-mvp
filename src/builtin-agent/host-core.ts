@@ -144,7 +144,7 @@ export function createAgentHost (deps: HostDeps): AgentHost {
       after: started.after,
       history: conversation.messages.slice(0, -1),
       streamFn: respondStreamFn({ model, conversationId: conversation.id, outputLimit: () => outputLimit(turn.task?.tokens() ?? 0) }),
-      instructions: instructionsFor({ planned: ofCodes.some((tool) => tool.name === PLAN_TOOL), notAllowed: made?.notAllowed ?? [] }),
+      instructions: instructionsFor({ planned: ofCodes.some((tool) => tool.name === PLAN_TOOL), notAllowed: made?.notAllowed ?? [], off: made?.off ?? [] }),
       tools: [...own, ...ofCodes, ...deps.tools?.() ?? []],
       stepped: (number) => { step = number },
       now: deps.now,
