@@ -31,9 +31,11 @@ async function sayAndWaitForAnswer (panel: Page, text: string): Promise<boolean>
   return await waitFor(async () => (await answersOf(panel)) > before && !(await panel.locator('#stop').isVisible()), 60_000)
 }
 
-/** The agent's limit row on its entry in Integrations, read as the person reads it. */
+/** The agent's limit row on its entry in Integrations, read as the person reads it: the page is loaded again, as it draws the day's use when it loads. */
 async function limitRow (run: ModelRun): Promise<{ page: Page, use: string, refused: string, box: string, placeholder: string | null, after: string }> {
   const page = await openIntegrations(run.app, run.chrome, entryPath(AGENT_ROW))
+  await page.reload()
+  await page.waitForLoadState('load')
   const row = page.locator(LIMIT)
   await row.waitFor()
   return {
