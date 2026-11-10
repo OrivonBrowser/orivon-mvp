@@ -10,7 +10,7 @@ export type MappingState =
   | { readonly state: 'none' }
   | { readonly state: 'not-public' }
 
-/** Why visitors cannot open the sites: the closed set `published()` states. */
+/** Why visitors cannot open the sites, as far as the router's port can tell: the contract also names `no-public-relay` and `symmetric-nat`, which only hole punching can know. */
 export type Unreachable = 'no-port-mapping' | 'router-not-public' | 'blocked' | 'tunnel'
 
 export type Reach =

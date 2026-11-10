@@ -65,4 +65,15 @@ describe('who can open a published site', () => {
       expect('reason' in reading, JSON.stringify(reading)).toBe(reading.reach === 'unreachable')
     }
   })
+
+  it('never says punch, no-public-relay or symmetric-nat: the contract names them for the hole punching that comes after the router\'s port, and nothing here can know them', () => {
+    const said = new Set<string>()
+    for (const announcing of [true, false]) for (const tunnel of [true, false]) for (const relay of [true, false]) for (const mapping of MAPPINGS) for (const reachable of [true, false]) for (const settled of [true, false]) {
+      const reading = reachOf({ announcing, tunnel, relay, mapping, reachable, settled })
+      said.add(reading.reach)
+      if (reading.reach === 'unreachable') said.add(reading.reason)
+    }
+    expect([...said].sort()).toEqual(['blocked', 'checking', 'direct', 'no-port-mapping', 'off', 'relay', 'router-not-public', 'tunnel', 'unreachable'])
+    for (const word of ['punch', 'no-public-relay', 'symmetric-nat']) expect(said.has(word), word).toBe(false)
+  })
 })
