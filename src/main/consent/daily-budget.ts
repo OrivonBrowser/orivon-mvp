@@ -2,7 +2,8 @@
 // (`../../broker/grants/code-grant-storage.ts` holds the default a grant gets unasked and the bounds a number must be inside); this file
 // says what the question starts from for each kind of holder, and which number an answer may carry. Pure.
 import { fail } from '../../broker/errors.js'
-import { DEFAULT_DAILY_BUDGET, MAX_DAILY_BUDGET, MIN_DAILY_BUDGET, isDailyBudget } from '../../broker/grants/code-grant-storage.js'
+import { DEFAULT_DAILY_BUDGET, MAX_DAILY_BUDGET, MIN_DAILY_BUDGET, isDailyBudget, unaskedShareOf } from '../../broker/grants/code-grant-storage.js'
+import type { DailyBudget } from '../../broker/grants/code-grant-storage.js'
 import type { QuestionAmount } from '../shell/question/question-rows.js'
 
 /** Who a budget is asked for: a Web3site, an integration it brings or one the person adds, an extension, or the AI agent. */
@@ -19,6 +20,9 @@ export const DEFAULT_BUDGET_BY_HOLDER: Readonly<Record<BudgetHolder, number>> = 
   extension: DEFAULT_DAILY_BUDGET,
   'ai-agent': DEFAULT_DAILY_BUDGET
 }
+
+/** The most a box may say after the number: `question-spec.ts` cuts what is longer. */
+const AMOUNT_WORDS = 40
 
 /** The number grouped in threes, the way the row writes it: `200,000`. */
 export const groupedNumber = (value: number): string => value.toLocaleString('en-US')
@@ -37,6 +41,23 @@ export const refusedWords = (refused: number): string | undefined =>
 /** The row's number: the starting budget of the holder, the bounds every budget has, and the words around the box. */
 export function budgetAmount (unit: string, holder: BudgetHolder): QuestionAmount {
   return { value: DEFAULT_BUDGET_BY_HOLDER[holder], min: MIN_DAILY_BUDGET, max: MAX_DAILY_BUDGET, before: 'Up to', after: `${unit} a day` }
+}
+
+/** The words after the box of a figure: the unit and the integration by its name, the name cut (with an ellipsis) to fit what a box may say. */
+export function throughWords (unit: string, name: string): string {
+  const lead = `${unit} a day through `
+  const room = AMOUNT_WORDS - [...lead].length
+  const letters = [...name]
+  const fitted = letters.length <= room ? name : `${letters.slice(0, Math.max(0, room - 1)).join('').trimEnd()}\u2026`
+  return `${lead}${fitted}`
+}
+
+/**
+ * The row's number for what a site may use of a metered group through the integration that answers it: it starts from what a site not asked is
+ * held to, so allowing without touching the box changes nothing, and has the bounds every budget has.
+ */
+export function throughAmount (unit: string, holderBudget: DailyBudget, name: string): QuestionAmount {
+  return { value: unaskedShareOf(holderBudget), min: MIN_DAILY_BUDGET, max: MAX_DAILY_BUDGET, before: 'Up to', after: throughWords(unit, name) }
 }
 
 /**
