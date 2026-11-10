@@ -2,8 +2,11 @@
 // the check before publishing by kind, what the person answered to the yes sheet, and whether a relay is set. Counts and fixed words only: a content
 // id, a key label, a name or the relay's address has no place here, in the log line each outcome writes or in the report.
 
-/** How a call that threw ended: refused, over a bound, no provider able, no relay set, announcing switched off, or the call ended first. */
-export type ThrownOutcome = 'invalid' | 'limit' | 'unavailable' | 'no-relay' | 'paused' | 'stopped'
+import type { Reach } from '../../protocols/ipfs-node/reach.js'
+import type { ReachReading } from '../diagnostics/publishing-stated.js'
+
+/** How a call that threw ended: refused, over a bound, no provider able, no way for visitors to reach this computer, announcing switched off, or the call ended first. */
+export type ThrownOutcome = 'invalid' | 'limit' | 'unavailable' | 'no-way' | 'paused' | 'stopped'
 export type VerdictKind = 'ok' | 'exclude' | 'ask-agent' | 'dismissed' | 'unscanned'
 /** What an announce or a name publish ended with: the verdict of the check, `declined` for a person who said Not now, or how it threw. */
 export type AnnounceOutcome = VerdictKind | 'declined' | ThrownOutcome
@@ -15,6 +18,7 @@ export type SheetAnswer = 'asked' | 'publish' | 'not-now' | 'remembered' | 'swit
 export interface AnnouncingReading {
   /** Whether the person has set a relay the node can publish through, as of the report. */
   readonly relaySet: boolean
+  readonly reach: ReachReading
   readonly announces: Readonly<Record<string, number>>
   readonly withdrawals: Readonly<Record<string, number>>
   readonly keys: Readonly<Record<string, number>>
@@ -26,7 +30,7 @@ export interface AnnouncingReading {
 
 const zero = <K extends string>(keys: readonly K[]): Record<K, number> => Object.fromEntries(keys.map((key) => [key, 0])) as Record<K, number>
 
-const THROWN: readonly ThrownOutcome[] = ['invalid', 'limit', 'unavailable', 'no-relay', 'paused', 'stopped']
+const THROWN: readonly ThrownOutcome[] = ['invalid', 'limit', 'unavailable', 'no-way', 'paused', 'stopped']
 const VERDICT: readonly VerdictKind[] = ['ok', 'exclude', 'ask-agent', 'dismissed', 'unscanned']
 const ANNOUNCE: readonly AnnounceOutcome[] = [...VERDICT, 'declined', ...THROWN]
 const WITHDRAW: readonly WithdrawOutcome[] = ['withdrawn', 'not-announced', ...THROWN]
@@ -43,7 +47,17 @@ export class AnnounceStats {
   readonly #verdicts = zero(VERDICT)
   readonly #sheet = zero(SHEET)
 
-  constructor (private readonly log: (line: string) => void, private readonly relaySet: () => boolean) {}
+  #reach: Pick<ReachReading, 'reach' | 'reason'> = { reach: 'unknown', reason: 'none' }
+
+  constructor (private readonly log: (line: string) => void, private readonly relaySet: () => boolean, private readonly facts: () => Pick<ReachReading, 'portOpening' | 'mapping'> = () => ({ portOpening: false, mapping: 'off' })) {}
+
+  /** Records the reach the last reading found. */
+  reached (reach: Reach): void {
+    const next = { reach: reach.reach, reason: reach.reach === 'unreachable' ? reach.reason : 'none' } as const
+    // Only a change is a line: a page that lists its sites every few seconds would fill the log.
+    if (next.reach !== this.#reach.reach || next.reason !== this.#reach.reason) this.log(`[ipfs-announce] reach: ${next.reach}${next.reason === 'none' ? '' : ` (${next.reason})`}`)
+    this.#reach = next
+  }
 
   announced (outcome: AnnounceOutcome): void {
     this.#announces[outcome] += 1
@@ -82,6 +96,7 @@ export class AnnounceStats {
   reading (): AnnouncingReading {
     return {
       relaySet: this.relaySet(),
+      reach: { ...this.facts(), ...this.#reach },
       announces: { ...this.#announces },
       withdrawals: { ...this.#withdrawals },
       keys: { ...this.#keys },

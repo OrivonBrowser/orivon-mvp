@@ -1,6 +1,6 @@
 // The sheet that asks the person for their yes before a folder a site keeps is announced to the network: it names the site (the panel's header),
-// the folder by the short form it has on its preview, where it will be reachable, that the sites published from this browser can be linked to each
-// other, and that the announce cannot be taken back, and carries a link that opens the sealed preview of exactly that folder. Pure over what it is
+// the folder by the short form it has on its preview, where it will be reachable, whose address visitors and the network will see, that the sites
+// published from this browser can be linked to each other, and that the announce cannot be taken back, and carries a link that opens the sealed preview of exactly that folder. Pure over what it is
 // given, so it is unit tested with no window.
 
 import type { QuestionSpec } from '../shell/question/question-spec.js'
@@ -22,18 +22,32 @@ export const PREVIEW_LINK = 'Open a preview of what will be published'
 /** What the sheet adds when the person has connected a pinning service: it is asked to keep a copy, and the person pays it. */
 export const SERVICE_MESSAGE = ' Your pinning service will also be asked to keep a copy, so the site stays reachable while this computer is off.'
 
+/** How a site announced from this computer is reached: through a router port this browser opens, through a relay the person named, or both. */
+export interface Ways {
+  readonly relay: boolean
+  readonly port: boolean
+}
+
+/** What the sheet says of the address visitors and the network see, in plain words: the line the person reads before they publish. */
+export function addressLine (ways: Ways): string {
+  if (!ways.port) return "Visitors do not see this computer's internet address, but the relay you set does, and every visit."
+  return `Visitors and the network will see this computer's public internet address. ${ways.relay ? 'The relay you set hides it from the visitors who come through it, and sees it itself.' : 'A relay you name in Settings hides it from visitors, and sees it itself.'}`
+}
+
 /** The sheet for the folder `cid`, asked on behalf of the page at `origin` (the panel names it in its header); `service` is the host of the pinning service a copy is kept at. */
-export function yesSheet (cid: string, origin: string | undefined, service?: string): QuestionSpec {
+export function yesSheet (cid: string, origin: string | undefined, service?: string, ways: Ways = { relay: true, port: false }): QuestionSpec {
+  const through = ways.port ? `directly once your router opens a port for it${ways.relay ? ', or through the relay you set' : ''}` : 'through the relay you set'
   return {
     kind: 'consent',
     warning: true,
     title: TITLE,
     ...(origin === undefined ? {} : { origin }),
     message: `This site wants to announce a folder it keeps on this computer to the IPFS network, so anyone with its address can fetch it.${service === undefined ? '' : SERVICE_MESSAGE}`,
+    detail: addressLine(ways),
     facts: [
       `Folder: ${shortCid(cid)}`,
-      `Reachable: from this computer, through the relay you set, while Orivon is running${service === undefined ? '' : `. A copy is kept at ${service}, your pinning service: it holds everything in this folder, and you pay it`}`,
-      'Linkable: every site you publish from this browser is announced under one identity, and the relay sees every visitor',
+      `Reachable: from this computer, ${through}, while Orivon is running${service === undefined ? '' : `. A copy is kept at ${service}, your pinning service: it holds everything in this folder, and you pay it`}`,
+      `Linkable: every site you publish from this browser is announced under one identity${ways.relay ? ', and the relay sees every visitor' : ''}`,
       'It cannot be taken back: copies other people fetch stay with them'
     ],
     link: PREVIEW_LINK,

@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import type { MappingState } from '../../../protocols/ipfs-node/reach.js'
 import type { IpfsKey, IpfsProvided, IpfsPageOp, IpfsPublished } from '../../../protocols/verifier-host/keep-protocol.js'
 import type { CodeFailure, HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import type { PreviewAsk } from '../../preview/preview-ports.js'
 import type { GateContext, PublishVerdict } from '../../publish-scan/gate.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
-import { NO_RELAY_WORDS, PAUSED_WORDS, createAnnouncer } from '../announcer.js'
+import { NO_WAY_WORDS, PAUSED_WORDS, createAnnouncer } from '../announcer.js'
 import type { AnnounceCall, Announcer } from '../announcer.js'
 import { AnnounceStats } from '../stats.js'
 import { NOT_NOW, PUBLISH } from '../yes-sheet.js'
@@ -33,6 +34,15 @@ interface Setup {
   readonly changes: { count: number }
   readonly state: {
     relay: boolean
+    /** Whether the router may be asked for a port. */
+    portOpens: boolean
+    /** What the router did, whether the node follows a tunnel, whether it ran long enough to be believed, and whether peers can reach it. */
+    mapping: MappingState
+    tunnel: boolean
+    settled: boolean
+    reachable: boolean
+    /** Fails the opening of the port that follows a yes. */
+    yesFails: boolean
     /** Whether the person keeps published sites announced. */
     announcing: boolean
     verdict: PublishVerdict | Error
@@ -52,7 +62,7 @@ interface Setup {
   }
 }
 
-function setup (options: { relay?: boolean, announcing?: boolean, previews?: boolean } = {}): Setup {
+function setup (options: { relay?: boolean, announcing?: boolean, previews?: boolean, port?: boolean, mapping?: MappingState } = {}): Setup {
   const events: string[] = []
   const sent: Setup['sent'] = []
   const asked: QuestionSpec[] = []
@@ -61,6 +71,12 @@ function setup (options: { relay?: boolean, announcing?: boolean, previews?: boo
   const changes = { count: 0 }
   const state: Setup['state'] = {
     relay: options.relay ?? true,
+    portOpens: options.port ?? false,
+    mapping: options.mapping ?? { state: 'off' },
+    tunnel: false,
+    settled: true,
+    reachable: true,
+    yesFails: false,
     announcing: options.announcing ?? true,
     verdict: CLEAN,
     answer: { response: PUBLISH, clicked: true },
@@ -92,7 +108,7 @@ function setup (options: { relay?: boolean, announcing?: boolean, previews?: boo
         own.splice(index, 1)
         return published({ op: 'unprovide', cid: op.cid })
       }
-      case 'provided': return published({ op: 'provided', provided: [...own], reachable: true })
+      case 'provided': return published({ op: 'provided', provided: [...own], reachable: state.reachable })
       case 'key-create':
         keys.push({ label: op.label, name: NAME, cid: null, sequence: null, published: null })
         return published({ op: 'key-create', label: op.label, name: NAME })
@@ -137,6 +153,13 @@ function setup (options: { relay?: boolean, announcing?: boolean, previews?: boo
       }
       : undefined,
     relaySet: () => state.relay,
+    portOpens: () => state.portOpens,
+    onYes: async () => {
+      events.push('open-port')
+      if (state.yesFails) throw new Error('no node')
+    },
+    ...(options.port !== undefined || options.mapping !== undefined ? { reach: { mapping: () => state.mapping, tunnel: () => state.tunnel, settled: () => state.settled, port: () => 51_234 } } : {}),
+    sleep: async () => { state.settled = true },
     announcing: () => state.announcing,
     onChange: () => { changes.count += 1 },
     stats,
@@ -162,7 +185,7 @@ describe('provide: the order of the checks', () => {
   it('checks the folder is the caller\'s, then scans, then asks the person, and only then announces', async () => {
     const { announcer, events } = setup()
     expect(await announcer.provide(callOf(), CID)).toEqual({ verdict: 'ok', blocks: 3, bytes: 1200 })
-    expect(events).toEqual(['pins', 'check', 'ask', 'node:provide'])
+    expect(events).toEqual(['pins', 'check', 'ask', 'open-port', 'node:provide'])
   })
 
   it('refuses text that is no content id as invalid, before anything is asked of anyone, with or without a relay', async () => {
@@ -177,10 +200,10 @@ describe('provide: the order of the checks', () => {
     const { announcer, events, stats } = setup({ relay: false })
     const error = await rejection(announcer.provide(callOf(), CID))
     expect(error.code).toBe('unavailable')
-    expect(error.message).toBe(NO_RELAY_WORDS)
+    expect(error.message).toBe(NO_WAY_WORDS)
     expect(error.message).toMatch(/relay/)
     expect(events).toEqual([])
-    expect(stats.reading().announces).toMatchObject({ 'no-relay': 1, ok: 0 })
+    expect(stats.reading().announces).toMatchObject({ 'no-way': 1, ok: 0 })
   })
 
   it('answers unavailable in words of its own when the person switched announcing off, and reads, scans, asks and announces nothing', async () => {
@@ -188,16 +211,16 @@ describe('provide: the order of the checks', () => {
     const error = await rejection(announcer.provide(callOf(), CID))
     expect(error.code).toBe('unavailable')
     expect(error.message).toBe(PAUSED_WORDS)
-    expect(PAUSED_WORDS).not.toBe(NO_RELAY_WORDS)
+    expect(PAUSED_WORDS).not.toBe(NO_WAY_WORDS)
     expect(events).toEqual([])
     expect(sent).toEqual([])
-    expect(stats.reading().announces).toMatchObject({ paused: 1, 'no-relay': 0, ok: 0 })
+    expect(stats.reading().announces).toMatchObject({ paused: 1, 'no-way': 0, ok: 0 })
   })
 
   it('says a relay is missing before it says announcing is switched off, since a relay is what the person must set first', async () => {
     const { announcer, stats } = setup({ relay: false, announcing: false })
-    expect((await rejection(announcer.provide(callOf(), CID))).message).toBe(NO_RELAY_WORDS)
-    expect(stats.reading().announces).toMatchObject({ 'no-relay': 1, paused: 0 })
+    expect((await rejection(announcer.provide(callOf(), CID))).message).toBe(NO_WAY_WORDS)
+    expect(stats.reading().announces).toMatchObject({ 'no-way': 1, paused: 0 })
   })
 
   it('refuses a folder the caller does not keep as invalid, and scans, asks and announces nothing; another site\'s folder is the same', async () => {
@@ -336,7 +359,7 @@ describe('provide: the person\'s yes', () => {
     const { announcer, state, asked, events, stats } = setup()
     state.verdict = PUBLISH_ANYWAY
     expect(await announcer.provide(callOf(), CID)).toMatchObject({ verdict: 'ok' })
-    expect(events).toEqual(['pins', 'check', 'ask', 'node:provide'])
+    expect(events).toEqual(['pins', 'check', 'ask', 'open-port', 'node:provide'])
     expect(asked).toHaveLength(1)
     expect(asked[0]?.title).toBe('Publish this site?')
     expect(announcer.yes.has(SITE, CID)).toBe(true)
@@ -383,7 +406,7 @@ describe('provide: the person\'s yes', () => {
     state.askBefore = false
     expect(await announcer.provide(callOf(), CID)).toMatchObject({ verdict: 'ok' })
     expect(asked).toEqual([])
-    expect(events).toEqual(['pins', 'check', 'node:provide'])
+    expect(events).toEqual(['pins', 'check', 'open-port', 'node:provide'])
   })
 
   it('shows one sheet when the same caller asks twice at once', async () => {
@@ -486,6 +509,7 @@ describe('published', () => {
     expect(await announcer.published(callOf())).toEqual({
       relay: 'set',
       reachable: true,
+      reach: 'relay',
       sites: [
         { cid: CID, held: 'this-computer', announced: 'yes', names: [NAME], pin: { state: 'none' } },
         { cid: OTHER, held: 'this-computer', announced: 'pending', names: [], pin: { state: 'none' } }
@@ -501,7 +525,7 @@ describe('published', () => {
 
   it('says every folder is held here and announced nowhere while no relay is set, without asking the node about announcing', async () => {
     const { announcer, sent } = setup({ relay: false })
-    expect(await announcer.published(callOf())).toEqual({ relay: 'none', reachable: false, sites: [{ cid: CID, held: 'this-computer', announced: 'no', names: [], pin: { state: 'none' } }] })
+    expect(await announcer.published(callOf())).toEqual({ relay: 'none', reachable: false, reach: 'unreachable', reason: 'no-port-mapping', sites: [{ cid: CID, held: 'this-computer', announced: 'no', names: [], pin: { state: 'none' } }] })
     expect(sent).toEqual([])
   })
 
@@ -509,7 +533,7 @@ describe('published', () => {
     const { announcer, sent, state } = setup({ announcing: false })
     state.provided[SITE] = [{ cid: CID, announced: 1_700_000_000_000 }]
     state.keys[SITE] = [{ label: 'site', name: NAME, cid: CID, sequence: 2, published: 1 }]
-    expect(await announcer.published(callOf())).toEqual({ relay: 'none', reachable: false, sites: [{ cid: CID, held: 'this-computer', announced: 'no', names: [], pin: { state: 'none' } }] })
+    expect(await announcer.published(callOf())).toEqual({ relay: 'none', reachable: false, reach: 'off', sites: [{ cid: CID, held: 'this-computer', announced: 'no', names: [], pin: { state: 'none' } }] })
     expect(sent).toEqual([])
   })
 
@@ -566,7 +590,7 @@ describe('keyCreate', () => {
     expect(sent).toEqual([])
     const without = setup({ relay: false })
     const error = await rejection(without.announcer.keyCreate(callOf(), 'site'))
-    expect(error).toMatchObject({ code: 'unavailable', message: NO_RELAY_WORDS })
+    expect(error).toMatchObject({ code: 'unavailable', message: NO_WAY_WORDS })
     expect(without.sent).toEqual([])
   })
 })
@@ -598,7 +622,7 @@ describe('namePublish: the same order of checks, and only for the caller\'s own 
 
   it('answers unavailable in words that name the relay when none is set, and names nothing', async () => {
     const { announcer, sent } = setup({ relay: false })
-    expect(await rejection(announcer.namePublish(callOf(), 'site', CID))).toMatchObject({ code: 'unavailable', message: NO_RELAY_WORDS })
+    expect(await rejection(announcer.namePublish(callOf(), 'site', CID))).toMatchObject({ code: 'unavailable', message: NO_WAY_WORDS })
     expect(sent).toEqual([])
   })
 
@@ -612,14 +636,14 @@ describe('namePublish: the same order of checks, and only for the caller\'s own 
   it('scans and asks first when the folder is not announced yet, then names it', async () => {
     const { announcer, events } = setup()
     expect(await announcer.namePublish(callOf(), 'site', CID)).toEqual({ verdict: 'ok', name: NAME, sequence: 1, peers: 2 })
-    expect(events).toEqual(['node:keys', 'pins', 'node:provided', 'check', 'ask', 'node:name-publish'])
+    expect(events).toEqual(['node:keys', 'pins', 'node:provided', 'check', 'ask', 'open-port', 'node:name-publish'])
   })
 
   it('asks the announce sheet before naming a folder after Publish anyway on the scan sheet, and names nothing on Not now', async () => {
     const named = setup()
     named.state.verdict = PUBLISH_ANYWAY
     expect(await named.announcer.namePublish(callOf(), 'site', CID)).toMatchObject({ verdict: 'ok' })
-    expect(named.events).toEqual(['node:keys', 'pins', 'node:provided', 'check', 'ask', 'node:name-publish'])
+    expect(named.events).toEqual(['node:keys', 'pins', 'node:provided', 'check', 'ask', 'open-port', 'node:name-publish'])
     const declined = setup()
     declined.state.verdict = PUBLISH_ANYWAY
     declined.state.answer = { response: NOT_NOW, clicked: true }
@@ -744,5 +768,181 @@ describe('saying that what the node keeps may have changed', () => {
       stats: new AnnounceStats(() => {}, () => true)
     })
     expect(await failing.provide(callOf(), CID)).toMatchObject({ verdict: 'ok' })
+  })
+})
+
+describe('the router\'s port as the way visitors reach this computer', () => {
+  it('announces with only the port switch on and no relay named, and opens the port after the yes and before the node announces', async () => {
+    const { announcer, events } = setup({ relay: false, port: true, mapping: { state: 'mapped', port: 51_234 } })
+    expect(await announcer.provide(callOf(), CID)).toEqual({ verdict: 'ok', blocks: 3, bytes: 1200 })
+    expect(events.slice(0, 5)).toEqual(['pins', 'check', 'ask', 'open-port', 'node:provide'])
+  })
+
+  it('is unavailable, in words that name both ways, with neither a relay nor the port switch', async () => {
+    const { announcer, events } = setup({ relay: false, port: false })
+    const error = await rejection(announcer.provide(callOf(), CID))
+    expect(error).toMatchObject({ code: 'unavailable', message: NO_WAY_WORDS })
+    expect(NO_WAY_WORDS).toMatch(/Open a port/)
+    expect(NO_WAY_WORDS).toMatch(/relay/)
+    expect(events).toEqual([])
+  })
+
+  it('opens no port for a person who said Not now, for a folder the check holds back, or for one the site does not keep', async () => {
+    const declined = setup({ port: true })
+    declined.state.answer = { response: NOT_NOW, clicked: true }
+    expect(await declined.announcer.provide(callOf(), CID)).toEqual({ verdict: 'declined' })
+    expect(declined.events).not.toContain('open-port')
+    const held = setup({ port: true })
+    held.state.verdict = { ok: false, answer: 'exclude', findings: [finding('secret')], exclude: ['a.txt'] }
+    await held.announcer.provide(callOf(), CID)
+    expect(held.events).not.toContain('open-port')
+    const strange = setup({ port: true })
+    await rejection(strange.announcer.provide(callOf(), OTHER))
+    expect(strange.events).not.toContain('open-port')
+  })
+
+  it('opens no port when the call ends while the sheet is up', async () => {
+    const { announcer, events, state } = setup({ port: true })
+    const controller = new AbortController()
+    state.holdSheet = Promise.resolve().then(() => { controller.abort() })
+    await rejection(announcer.provide(callOf(SITE, controller.signal), CID))
+    expect(events).not.toContain('open-port')
+  })
+
+  it('goes on to announce when opening the port fails: the node is asked and the call is not failed by it', async () => {
+    const { announcer, state, events } = setup({ port: true })
+    state.yesFails = true
+    expect(await announcer.provide(callOf(), CID)).toMatchObject({ verdict: 'ok' })
+    expect(events).toContain('node:provide')
+  })
+
+  it('opens the port for a name published for a folder not announced yet, and for no name of a folder already announced', async () => {
+    const first = setup({ port: true })
+    expect(await first.announcer.namePublish(callOf(), 'site', CID)).toMatchObject({ verdict: 'ok' })
+    expect(first.events).toContain('open-port')
+    const announced = setup({ port: true })
+    announced.state.provided[SITE] = [{ cid: CID, announced: 1 }]
+    await announced.announcer.namePublish(callOf(), 'site', CID)
+    expect(announced.events).not.toContain('open-port')
+  })
+
+  it('tells the person on the sheet that visitors and the network see this computer\'s address, and how the folder is reached', async () => {
+    const { announcer, asked } = setup({ relay: false, port: true })
+    await announcer.provide(callOf(), CID)
+    expect(asked[0]?.detail).toContain("this computer's public internet address")
+    expect(asked[0]?.detail).toMatch(/relay you name/)
+    expect(asked[0]?.facts?.join('\n')).toContain('directly once your router opens a port for it')
+  })
+
+  it('tells the sheet the relay alone when no port is opened', async () => {
+    const { announcer, asked } = setup({ port: false })
+    await announcer.provide(callOf(), CID)
+    expect(asked[0]?.facts?.join('\n')).toContain('through the relay you set')
+    expect(asked[0]?.facts?.join('\n')).not.toContain('router opens a port')
+  })
+})
+
+describe('published: who can open the sites', () => {
+  const reachOf = async (options: Parameters<typeof setup>[0], change: (state: Setup['state']) => void = () => {}): Promise<Record<string, unknown>> => {
+    const made = setup(options)
+    change(made.state)
+    return await made.announcer.published(callOf()) as unknown as Record<string, unknown>
+  }
+
+  it('says direct when peers reach the computer and no relay is named', async () => {
+    expect(await reachOf({ relay: false, port: true, mapping: { state: 'mapped', port: 51_234 } })).toMatchObject({ relay: 'none', reachable: true, reach: 'direct' })
+  })
+
+  it('says relay when peers reach it only through the relay the person named', async () => {
+    expect(await reachOf({ relay: true, port: true, mapping: { state: 'none' } })).toMatchObject({ relay: 'set', reachable: true, reach: 'relay' })
+  })
+
+  it('says direct when a port is mapped, whichever path the check took, because the address is exposed', async () => {
+    expect(await reachOf({ relay: true, port: true, mapping: { state: 'mapped', port: 51_234 } })).toMatchObject({ reach: 'direct' })
+  })
+
+  it.each([
+    [{ state: 'none' } as MappingState, 'no-port-mapping'],
+    [{ state: 'not-public' } as MappingState, 'router-not-public'],
+    [{ state: 'mapped', port: 51_234 } as MappingState, 'blocked']
+  ])('says unreachable, with the reason, when peers cannot reach it and the router said %j', async (mapping, reason) => {
+    expect(await reachOf({ relay: false, port: true, mapping }, (state) => { state.reachable = false })).toEqual({ relay: 'none', reachable: false, reach: 'unreachable', reason, sites: expect.any(Array) as unknown })
+  })
+
+  it('says checking until the node has run long enough, and never a reason before', async () => {
+    const answer = await reachOf({ relay: false, port: true, mapping: { state: 'searching' } }, (state) => { state.reachable = false; state.settled = false })
+    expect(answer).toMatchObject({ reach: 'checking' })
+    expect(answer).not.toHaveProperty('reason')
+  })
+
+  it('says tunnel for a node that follows the tunnel with no relay, without waiting', async () => {
+    expect(await reachOf({ relay: false, port: true, mapping: { state: 'off' } }, (state) => { state.reachable = false; state.settled = false; state.tunnel = true })).toMatchObject({ reach: 'unreachable', reason: 'tunnel' })
+  })
+
+  it('says off, with no reason, while announcing is switched off', async () => {
+    const answer = await reachOf({ announcing: false, port: true })
+    expect(answer).toMatchObject({ reach: 'off', relay: 'none' })
+    expect(answer).not.toHaveProperty('reason')
+  })
+
+  it('says unreachable at once, never checking, when there is no way at all and nothing was asked of the router', async () => {
+    expect(await reachOf({ relay: false, port: false }, (state) => { state.settled = false })).toMatchObject({ reach: 'unreachable', reason: 'no-port-mapping' })
+  })
+
+  it('writes the reach it found for the report, by fixed words', async () => {
+    const made = setup({ relay: false, port: true, mapping: { state: 'none' } })
+    made.state.reachable = false
+    await made.announcer.published(callOf())
+    expect(made.stats.reading().reach).toMatchObject({ reach: 'unreachable', reason: 'no-port-mapping' })
+    expect(made.lines).toContain('[ipfs-announce] reach: unreachable (no-port-mapping)')
+  })
+})
+
+describe('telling the person that visitors cannot open the site', () => {
+  const settle = async (): Promise<void> => { await vi.waitFor(() => { /* the watch runs outside the call */ }, { timeout: 50 }); await new Promise((resolve) => setTimeout(resolve, 20)) }
+
+  it('shows one sheet with the reason and the options once the node has settled and visitors still cannot reach it', async () => {
+    const { announcer, asked, state } = setup({ relay: false, port: true, mapping: { state: 'none' } })
+    state.reachable = false
+    await announcer.provide(callOf(), CID)
+    await settle()
+    expect(asked.map((spec) => spec.title)).toEqual(['Publish this site?', 'Visitors cannot open this site now'])
+    expect(asked[1]?.kind).toBe('notice')
+    expect(asked[1]?.message).toContain('Your router does not offer automatic port opening')
+    expect(asked[1]?.detail).toContain('Forward TCP port 51234 to this computer')
+  })
+
+  it('tells each reason once in a run, however many sites are announced', async () => {
+    const { announcer, asked, state } = setup({ relay: false, port: true, mapping: { state: 'none' } })
+    state.reachable = false
+    state.pins[SITE] = [CID, OTHER]
+    await announcer.provide(callOf(), CID)
+    await settle()
+    await announcer.provide(callOf(), OTHER)
+    await settle()
+    expect(asked.filter((spec) => spec.title === 'Visitors cannot open this site now')).toHaveLength(1)
+  })
+
+  it('shows nothing when peers can reach the computer', async () => {
+    const { announcer, asked } = setup({ relay: false, port: true, mapping: { state: 'mapped', port: 51_234 } })
+    await announcer.provide(callOf(), CID)
+    await settle()
+    expect(asked.map((spec) => spec.title)).toEqual(['Publish this site?'])
+  })
+
+  it('waits for the node to settle before it says anything', async () => {
+    const { announcer, asked, state } = setup({ relay: false, port: true, mapping: { state: 'none' } })
+    state.reachable = false
+    state.settled = false
+    await announcer.provide(callOf(), CID)
+    await settle()
+    // The stand-in sleep settles the node: the sheet is shown after a wait, not before it.
+    expect(asked.map((spec) => spec.title)).toEqual(['Publish this site?', 'Visitors cannot open this site now'])
+  })
+
+  it('answers the announce itself before the sheet about visitors, which is shown afterwards', async () => {
+    const made = setup({ relay: false, port: true, mapping: { state: 'none' } })
+    made.state.reachable = false
+    expect(await made.announcer.provide(callOf(), CID)).toMatchObject({ verdict: 'ok' })
   })
 })

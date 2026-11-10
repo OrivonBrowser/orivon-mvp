@@ -1,0 +1,187 @@
+// Decides when the IPFS node listens for peers and the router is asked to forward that port. A published site is dialled at this computer's own
+// address, so the node needs a port open to the internet, and that is something the person agrees to by saying yes to publishing, never before:
+//
+//   - The port is handed to a node start (`options`) only while the person has Open a port on, announcing is on, and either something is held (the
+//     node reports folders or names it keeps) or a yes was given a moment ago, before the node knows it keeps anything.
+//   - The router is asked for exactly that port while it is handed over (`reconcile`), and told to remove it the moment it is not, and on quit.
+//   - A node that follows a tunnel listens nowhere: `PortMapper` answers `off` and the node's arguments drop the port (`publishPlanOf`).
+//
+// The port is chosen once per profile and kept, so a router the person forwards by hand keeps pointing at it. Durable: the mapper, the node, the
+// store and the clock come in.
+
+import { publishPortOptions } from '../../protocols/ipfs-node/protocol.js'
+import { SETTLE_MS } from '../../protocols/ipfs-node/reach.js'
+import type { MappingState } from '../../protocols/ipfs-node/reach.js'
+import type { PortMapper } from '../network/port-mapper.js'
+
+/** How long a yes keeps the port open while the node does not yet report anything it keeps: the time to finish the announce it was said for. */
+export const YES_GRACE_MS = 10 * 60_000
+/** The range a port is chosen from: the private range, which no service is assigned. */
+const FIRST_PORT = 49_152
+const PORTS = 16_000
+
+/** The node, as far as this needs it: `LocalNodeSubsystem`. */
+export interface PublishedNode {
+  /** Stops the node and starts it again with the options of the moment. */
+  readonly restart: () => Promise<unknown>
+  /** Starts the node when it is not running. */
+  readonly ensure: () => Promise<unknown>
+  /** What decides its arguments changed: a held node starts again, one that is not stops. */
+  readonly recycle: () => void
+  readonly state: () => { readonly state: string }
+}
+
+/** Where the port chosen for this profile is kept. Absent in a private session, which chooses a new one each run. */
+export interface PortStore {
+  readonly read: () => number | undefined
+  readonly write: (port: number) => void
+}
+
+export interface PublishPortDeps {
+  /** The person's switch for opening a port. */
+  readonly openPort: () => boolean
+  /** Whether the person keeps published sites announced. */
+  readonly announcing: () => boolean
+  /** Whether the node reports something it keeps: the hold of `publishing-hold.ts`. */
+  readonly held: () => boolean
+  readonly mapper: PortMapper
+  readonly node: PublishedNode
+  readonly store?: PortStore | undefined
+  /** How long after a node starts its reach is counted as settled; `SETTLE_MS`. */
+  readonly settleMs?: () => number
+  readonly random?: () => number
+  readonly now?: () => number
+  readonly setTimer?: (callback: () => void, ms: number) => unknown
+  readonly clearTimer?: (timer: unknown) => void
+  readonly log?: (line: string) => void
+}
+
+export interface PublishPort {
+  /** What a node start is given for the port: the option when the port is wanted now, else nothing. Read at each start. */
+  readonly options: () => Readonly<Record<string, string>>
+  /** The person said yes to publishing: the router is asked for the port and the node is started with it, when it is wanted. Resolves once the node has been asked to start. Never rejects. */
+  readonly yes: () => Promise<void>
+  /** The switch, the announcing setting or what is held changed: the router is asked for the port, or told to let go, as it is now wanted. The node is not started again: whoever changed the setting does that. Never rejects. */
+  readonly changed: () => void
+  /** Where the router stands. */
+  readonly mapping: () => MappingState
+  /** Whether the node has run long enough for its peers' answers to count. */
+  readonly settled: () => boolean
+  /** Removes the mapping and stops asking. Never rejects. */
+  readonly stop: () => Promise<void>
+}
+
+const validPort = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 1024 && value <= 65_535
+
+export function createPublishPort (deps: PublishPortDeps): PublishPort {
+  const now = deps.now ?? Date.now
+  const log = deps.log ?? (() => {})
+  const setTimer = deps.setTimer ?? ((callback: () => void, ms: number) => { const timer = setTimeout(callback, ms); timer.unref(); return timer })
+  const clearTimer = deps.clearTimer ?? ((timer: unknown) => { clearTimeout(timer as ReturnType<typeof setTimeout>) })
+  let yesUntil = 0
+  let timer: unknown
+  /** The port the node was last started with, or none; what `options` handed over. */
+  let applied: number | undefined
+  let chosen: number | undefined
+  /** The port the router was last asked for and has not been told to let go of. */
+  let asked: number | undefined
+  /** When the node was last given its options, which is when it starts. */
+  let startedAt: number | undefined
+
+  function port (): number {
+    if (chosen !== undefined) return chosen
+    const kept = deps.store?.read()
+    chosen = validPort(kept) ? kept : FIRST_PORT + Math.floor((deps.random ?? Math.random)() * PORTS)
+    if (chosen !== kept) {
+      try {
+        deps.store?.write(chosen)
+      } catch {
+        log('[ipfs-publish-port] the port chosen is not kept')
+      }
+    }
+    return chosen
+  }
+
+  /** The port wanted now, or none: a person who did not say yes opens nothing. */
+  function wanted (): number | undefined {
+    if (!deps.openPort() || !deps.announcing()) return undefined
+    return deps.held() || now() < yesUntil ? port() : undefined
+  }
+
+  /** Asks the router for `open` unless that is already under way or done: a search is not cut short by a second ask for the same port. */
+  function ask (open: number): void {
+    const state = deps.mapper.state()
+    if (asked === open && (state.state === 'searching' || (state.state === 'mapped' && state.port === open))) return
+    asked = open
+    deps.mapper.open(open).catch(() => {})
+  }
+
+  function release (): void {
+    asked = undefined
+    deps.mapper.close().catch(() => {})
+  }
+
+  /** Asks the router for the port as it is wanted now, or tells it to let go. `recycle`: the node is also started again when it runs with another port than the one wanted. */
+  function reconcile (recycle: boolean): void {
+    if (timer !== undefined) { clearTimer(timer); timer = undefined }
+    const open = wanted()
+    if (open === undefined) {
+      release()
+      // The node was started with a port: it is started again without one, or left to sleep when nothing holds it.
+      if (recycle && applied !== undefined && deps.node.state().state !== 'off') deps.node.recycle()
+      return
+    }
+    ask(open)
+    if (recycle && applied !== open && deps.node.state().state !== 'off') deps.node.recycle()
+    // A yes that nothing came of ends by itself, and with it the port.
+    if (!deps.held() && yesUntil > now()) timer = setTimer(() => { reconcile(true) }, yesUntil - now() + 1)
+  }
+
+  return {
+    options: () => {
+      applied = wanted()
+      startedAt = now()
+      // A node that starts with the port is one the router must be forwarding it to.
+      if (applied !== undefined) ask(applied)
+      return publishPortOptions(applied)
+    },
+
+    yes: async () => {
+      try {
+        if (!deps.openPort() || !deps.announcing()) return
+        yesUntil = now() + YES_GRACE_MS
+        const open = wanted()
+        if (open === undefined) return
+        // The router is asked while the node starts: its first answer about being reached comes about ten seconds in, and asks again every minute.
+        ask(open)
+        if (timer !== undefined) clearTimer(timer)
+        timer = setTimer(() => { reconcile(true) }, YES_GRACE_MS + 1)
+        if (applied === open && deps.node.state().state !== 'off') await deps.node.ensure()
+        else await deps.node.restart()
+      } catch (error) {
+        log(`[ipfs-publish-port] opening the port failed: ${error instanceof Error ? error.message : 'unknown'}`)
+      }
+    },
+
+    changed: () => {
+      try {
+        reconcile(false)
+      } catch (error) {
+        log(`[ipfs-publish-port] changing the port failed: ${error instanceof Error ? error.message : 'unknown'}`)
+      }
+    },
+
+    mapping: () => deps.mapper.state(),
+    settled: () => {
+      const settle = deps.settleMs?.() ?? SETTLE_MS
+      return settle === 0 || (startedAt !== undefined && now() - startedAt >= settle)
+    },
+
+    stop: async () => {
+      if (timer !== undefined) { clearTimer(timer); timer = undefined }
+      yesUntil = 0
+      asked = undefined
+      await deps.mapper.close().catch(() => {})
+    }
+  }
+}
