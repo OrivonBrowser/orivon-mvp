@@ -89,7 +89,7 @@ describe('what a row model holds', () => {
     const model = rowModel(wide, 0, 1, NOW)
     const text = JSON.stringify(model)
     for (const secret of ['sk-secret', 'tok-secret', 'private prompt', 'private answer', '192.168']) expect(text).not.toContain(secret)
-    expect(Object.keys(model).sort()).toEqual(['actions', 'billing', 'billingDetail', 'canDown', 'canUp', 'health', 'id', 'kindLine', 'models', 'position', 'removeLabel', 'removeWords', 'signature', 'title', 'usage'])
+    expect(Object.keys(model).sort()).toEqual(['actions', 'billing', 'billingDetail', 'canDown', 'canUp', 'health', 'icon', 'id', 'kindLine', 'models', 'position', 'removeLabel', 'removeWords', 'signature', 'title', 'usage'])
   })
 
   it('says the billing in words', () => {

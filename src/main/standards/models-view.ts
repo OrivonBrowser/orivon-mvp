@@ -19,10 +19,32 @@ import type { ConnectionView } from './model-providers/model-service.js'
 /** The Claude connection is one row with its own kind: it holds no key, no address and no list a service gives. */
 export type ModelKind = ConnectionKind | 'claude-code'
 
+/**
+ * The bundled mark each kind of connection shows beside its name (`src/renderer/assets/integrations/`): the service's own. A server
+ * the person runs names no service, so its kind has none and its row draws the letter tile.
+ */
+export const MODEL_KIND_MARKS: Readonly<Partial<Record<ModelKind, string>>> = {
+  openai: 'openai',
+  'chatgpt-plan': 'openai',
+  anthropic: 'anthropic',
+  gemini: 'gemini',
+  xai: 'xai',
+  openrouter: 'openrouter',
+  ollama: 'ollama',
+  'claude-code': 'claude'
+}
+
+const markOfKind = (kind: ModelKind): { readonly icon?: string } => {
+  const icon = MODEL_KIND_MARKS[kind]
+  return icon === undefined ? {} : { icon }
+}
+
 export interface ModelRowView {
   /** The connection's id, `CLAUDE_CODE_ID` for the person's Claude Code. */
   readonly id: string
   readonly kind: ModelKind
+  /** The id of the bundled mark of the service the kind names; absent for a server the person runs. */
+  readonly icon?: string
   /** The words for the kind. */
   readonly kindLabel: string
   readonly name: string
@@ -115,6 +137,7 @@ export function modelsList (input: ModelsInput): ModelsList {
     byRow.set(rowIdOf(connection.id), () => ({
       id: connection.id,
       kind: connection.kind,
+      ...markOfKind(connection.kind),
       kindLabel: KINDS[connection.kind].label,
       name: connection.name,
       billing: connection.billing,
@@ -136,6 +159,7 @@ export function modelsList (input: ModelsInput): ModelsList {
     byRow.set(claude.rowId, () => ({
       id: CLAUDE_CODE_ID,
       kind: 'claude-code',
+      ...markOfKind('claude-code'),
       kindLabel: 'Your Claude Code',
       name: 'Claude Code',
       billing: 'subscription',

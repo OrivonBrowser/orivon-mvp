@@ -100,6 +100,8 @@ export interface IntegrationGap {
   readonly key: string
   /** Its place among the data-gathering rows, counted as their `order` is. */
   readonly order: number
+  /** The id of the bundled mark of its record type. */
+  readonly icon?: string
 }
 
 /** A site that rows of installed.json or records of grants.json this version of Orivon cannot read are kept for: what they hold and the way out, in words main wrote. */
