@@ -31,10 +31,19 @@ describe('the marks of the built-in rows', () => {
     expect(mark('builtin:ask-mailto')).toBe('orivon')
   })
 
-  it('leave a search engine whose mark may not be bundled, and a placeholder, with the letter tile', () => {
-    for (const id of ['builtin:search-google', 'builtin:search-bing', 'builtin:search-ecosia', 'builtin:no-source-arw', 'builtin:no-source-magnet']) {
-      expect(rows.find((row) => row.id === id)?.icon, id).toBeUndefined()
+  it('show every search engine and the Gnosis light client with their own service\'s mark', () => {
+    const expected: Record<string, string> = {
+      'builtin:search-google': 'google',
+      'builtin:search-bing': 'bing',
+      'builtin:search-ecosia': 'ecosia',
+      'builtin:gnosis-light-client': 'gnosis'
     }
+    for (const [id, mark] of Object.entries(expected)) expect(rows.find((row) => row.id === id)?.icon, id).toBe(mark)
+  })
+
+  it('leave only the stand-ins of the load order, which hold a place and draw nothing, without a mark', () => {
+    expect(rows.filter((row) => row.icon === undefined).map((row) => row.id)).toEqual(['builtin:no-source-arw', 'builtin:no-source-magnet'])
+    expect(rows.filter((row) => row.icon === undefined).every((row) => row.placeholder === true)).toBe(true)
   })
 
   it('never put a third party service on a standard, which is Orivon\'s own', () => {

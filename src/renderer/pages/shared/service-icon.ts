@@ -6,14 +6,18 @@ import { letterTile } from './letter-tile.js'
 
 /** The bundled marks by id. A file of the folder that no id names fails the unit test of this table. */
 export const SERVICE_MARKS: Readonly<Record<string, string>> = {
+  bing: new URL('../../assets/integrations/bing.svg', import.meta.url).href,
   bitcoin: new URL('../../assets/integrations/bitcoin.png', import.meta.url).href,
   boltz: new URL('../../assets/integrations/boltz.svg', import.meta.url).href,
   brave: new URL('../../assets/integrations/brave.svg', import.meta.url).href,
   chainlink: new URL('../../assets/integrations/chainlink.svg', import.meta.url).href,
   duckduckgo: new URL('../../assets/integrations/duckduckgo.svg', import.meta.url).href,
+  ecosia: new URL('../../assets/integrations/ecosia.png', import.meta.url).href,
   ens: new URL('../../assets/integrations/ens.svg', import.meta.url).href,
   ethereum: new URL('../../assets/integrations/ethereum.svg', import.meta.url).href,
   explore: new URL('../../assets/integrations/explore.svg', import.meta.url).href,
+  gnosis: new URL('../../assets/integrations/gnosis.png', import.meta.url).href,
+  google: new URL('../../assets/integrations/google.png', import.meta.url).href,
   helios: new URL('../../assets/integrations/helios.png', import.meta.url).href,
   ipfs: new URL('../../assets/integrations/ipfs.svg', import.meta.url).href,
   ledger: new URL('../../assets/integrations/ledger.png', import.meta.url).href,

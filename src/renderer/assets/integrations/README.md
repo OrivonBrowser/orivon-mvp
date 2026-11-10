@@ -18,14 +18,18 @@ A mark that vanishes on one theme is drawn on a plate in its own file: `swarm.pn
 
 | File | What it is and where it came from | Licence or terms |
 |---|---|---|
+| `bing.svg` | The Bing "b" in blue: `Bing_Fluent_Logo.svg` on `https://commons.wikimedia.org/wiki/File:Bing_Fluent_Logo.svg`, which Commons tags as a public-domain text logo, with the trademark notice | The logo is Microsoft's trademark; shown only to name Bing Search |
 | `bitcoin.png` | The Bitcoin logo: `img/icons/logo_ios.png` in `https://github.com/bitcoin-dot-org/bitcoin.org`, read at `1adece70c56e5e9f793ccff699b260bbe5c7090a`, scaled to 64 px | The repository is MIT (`LICENSE`); the file states no further terms |
 | `boltz.svg` | Boltz's icon: `public/boltz-icon.svg` in `https://github.com/BoltzExchange/boltz-web-app`, read at `9cc7b2ab368148f9a74f4a90db97bdd426c39751` | The code is AGPL-3.0 (`LICENSE`); the mark belongs to Boltz |
 | `brave.svg` | The Brave lion, without the word mark: `https://brave.com/static-assets/images/brave-logo-sans-text.svg`, the file `https://brave.com/brave-branding-assets/` draws, where Brave publishes its logos and brand guidelines for download | Brave's branding assets page; shown only to name Brave Search |
 | `chainlink.svg` | The Chainlink symbol in blue: `Chainlink-Symbol-Blue.svg` from `https://chain.link/brand-assets` | The page asks that the logo not be placed on top of other objects, with a margin round it, and that Chainlink's trademark guidelines be followed; shown alone, with its own margin |
 | `duckduckgo.svg` | The DuckDuckGo duck: `DuckDuckGo Logo- Dax Solo.svg` in `DuckDuckGo-Brand-Logo.zip` (`https://staticcdn.duckduckgo.com/press/DuckDuckGo-Brand-Logo.zip`), which `https://duckduckgo.com/press` offers as its press materials | The zip holds DuckDuckGo's brand guidelines; shown only to name DuckDuckGo |
+| `ecosia.png` | The Ecosia tree: `https://www.ecosia.org/apple-touch-icon.png`, the app icon of the search engine's own site, scaled to 64 px | The site states no terms; shown only to name Ecosia |
 | `ens.svg` | The ENS symbol in blue: `https://ens.domains/assets/brand/mark/ens-mark-Blue.svg`, from `https://ens.domains/brand` | ENS's trademark guidelines (`https://ens.domains/legal/trademark-guidelines`) let anyone use the name and logos without asking in an app that works with ENS, to refer to the real ENS, and forbid implying that ENS endorses it |
 | `ethereum.svg` | The Ethereum diamond in purple: `public/images/assets/svgs/eth-diamond-purple.svg` in `https://github.com/ethereum/ethereum-org-website`, read at `c362ca84b53659a924d360ac02ca5a99987cacb3`, listed as "ETH diamond (purple)" on `https://ethereum.org/en/assets/` | The repository is MIT (`LICENSE`) |
 | `explore.svg` | Orivon Explore's own icon (`apps/explore/site/icon.svg` in orivon-ports), the same file as [`../../newtab/featured/explore.svg`](../../newtab/featured/README.md) | Orivon's own |
+| `gnosis.png` | The Gnosis owl: `https://framerusercontent.com/images/FZ8vRzehBcEomECpCflFZNcIe0.png`, the `rel=icon` (light scheme) of `https://www.gnosis.io`, scaled to 64 px; `https://www.gnosis.io/media` is where Gnosis publishes its logos and brand guidelines | The page states no terms for the icon; shown only to name Gnosis Chain |
+| `google.png` | The Google "G": `https://www.google.com/images/branding/googleg/1x/googleg_standard_color_128dp.png`, the icon Google serves for its own search, scaled to 64 px | Google's brand guidelines (`https://about.google/brand-resource-center/`) govern the mark; shown only to name Google Search |
 | `helios.png` | Helios's icon: `https://helios.a16zcrypto.com/favicon-32x32.png`, the icon of the project's own site, unscaled at 32 px. The project's repository `https://github.com/a16z/helios` holds no logo file | The repository is MIT; the site states no terms for the icon, which belongs to a16z |
 | `ipfs.svg` | The IPFS cube: `vector/ipfs-logo-vector-ice.svg` in `https://github.com/ipfs/logo`, read at `26a8332e2b1dc7e711561bc03f2e39e0c99e76f6` | CC-BY-SA 3.0 (the repository's README, `https://creativecommons.org/licenses/by-sa/3.0/legalcode`); the cube is IPFS's, credited to the IPFS project |
 | `ledger.png` | The Ledger Live icon: `apps/ledger-live-desktop/build/icons/icon@256x256.png` in `https://github.com/LedgerHQ/ledger-live`, read at `abed962b08ca4b746f20192b28ce5b6c06a6c6a4`, drawn as a 96 px opaque tile; the same file as [`../../newtab/featured/ledgerwallet.png`](../../newtab/featured/README.md) | The code is MIT (`LICENSE.txt`); the mark belongs to Ledger |
@@ -41,7 +45,11 @@ A mark that vanishes on one theme is drawn on a plate in its own file: `swarm.pn
 | `ublock.png` | The uBlock Origin shield: `src/img/icon_128.png` in `https://github.com/gorhill/uBlock`, read at `16901a94f871817348282e55ca48dc0c66c5dd7c`, scaled to 64 px | The code is GPL-3.0 (`LICENSE.txt`); the mark belongs to the project |
 | `uniswap.svg` | The Uniswap unicorn in pink: `Uniswap Brand Assets/Uniswap_icon_pink.svg` in `https://github.com/Uniswap/brand-assets`, read at `1d829912a8b1c154b700984f88baa83142ee1a1b`, "the official home for Uniswap's brand assets" | The README asks that the Brand Guide and the Trademark Policy (`https://uniswap.org/trademark`) be read before use; shown only to name Uniswap |
 
-**Rows that keep the letter tile.** Google, Bing and Ecosia are provisional: the terms for showing their logo in another product
-are not confirmed here (Ecosia's press page did not serve its download), so their search rows draw the first letter. A published
-permission for this use settles each. A feature of Orivon's own shows `orivon.png`, never a third party's mark; a placeholder
-row holds a place and draws nothing.
+**Provisional terms.** The terms for showing the Google, Bing and Ecosia marks beside their search rows are not confirmed here
+(Ecosia's press page does not serve its download). A published permission for this use settles each.
+
+**Rows with no file.** A feature of Orivon's own shows `orivon.png`, never a third party's mark. A built-in that names no mark
+draws the first letter of its name, and every built-in a person sees has its file here. The stand-in rows of the load order
+(Arweave, Torrent) hold a place and draw nothing, and name no mark on purpose: a service named here is a name an installed
+integration may not hold beside an icon of its own (`src/main/integrations/icon-vetting.ts`), and a source of those two types is the very one that
+takes the place of its stand-in.
