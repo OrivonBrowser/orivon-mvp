@@ -1,0 +1,353 @@
+// A namespace the browser routes besides `.eth` (the release's own `.orv`, and here `.fixturens`, which a test build is asked to
+// map as the launch maps an installed resolver's) is served and refused exactly as `.eth` is: the name written with the DNS root
+// dot (`name.fixturens.`) is no clause's `MAP *.fixturens` and no bypass rule's `*.fixturens`, so it would be looked up by
+// Chromium's own resolver, or handed to a proxy or a tunnel's far end, unless the resolver rules, every bypass list and the front
+// were made from the namespaces the launch mapped. The proof is Chromium's own record, the net log, as in
+// `e2e-eth-root-dot-names`: no host-resolution event for the name and no proxy asked to tunnel to it, with a dotless control
+// in each run to show the log sees the requests and the mapped namespace answers.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-live-namespace-root-dot-names.test.ts
+import { createServer as createHttpServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
+import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
+import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { closeElectronApp } from '../support/e2e-helpers.js'
+import { gnomeProxy, launchShellOn, loadFailures, proxyEnvironment, startLoggingProxy, visitReporting } from './system-proxy-support.js'
+import type { LoggingProxy, Running, Visit } from './system-proxy-support.js'
+import { ALL_BUT_ROOT_DOT_RESOLVER, readNetLog, startNetLog, stopNetLog } from './root-dot-support.js'
+import type { NetLogFacts } from './root-dot-support.js'
+
+const LINUX = process.platform === 'linux'
+const SETUP_TIMEOUT_MS = 300_000
+/** The namespace a test build maps at launch, and the one every release maps. */
+const LIVE = 'fixturens'
+const KNOWN = 'orv'
+const SUFFIXES = [LIVE, KNOWN]
+/** Every root-dot name this run asks for holds one of these, so the net log is searched for a word: one dot, two dots, and two dots with a label and a dot after them (the launch's resolver hides a name that ends in a letter, so the last dot is what lets a leak show). */
+const ONE = 'liveroot-'
+const TWO = 'livedots-'
+const TAIL = 'livetail-'
+const named = (text: string): boolean => text.includes(ONE) || text.includes(TWO) || text.includes(TAIL)
+const ORDINARY_ORIGIN = 'http://ordinary.test:8080'
+const ORDINARY = `${ORDINARY_ORIGIN}/`
+const ORDINARY_TITLE = 'ordinary via the tunnel'
+/** What the verifier shows for a name of a namespace it serves when no resolver names it. */
+const NOTHING_HERE = 'Nothing here'
+const NOT_FOUND = 'ERR_NAME_NOT_RESOLVED'
+const CANCELLED = 'ERR_BLOCKED_BY_CLIENT'
+const MAIN_FRAME_NAMES = SUFFIXES.map((suffix) => `https://${ONE}main.${suffix}./`)
+/** The same in a tab for the spellings with two dots, and with two dots and a label after them. */
+const MORE_FRAME_NAMES = SUFFIXES.flatMap((suffix) => [`https://${TWO}main.${suffix}../`, `https://${TAIL}main.${suffix}..x./`])
+
+/** A page that asks for each name in every way a page can: a picture, a script's `fetch` and WebSocket, and a hint to connect ahead; it retitles itself once its requests have ended. */
+const PAGE = `<!doctype html><meta charset="utf-8"><title>asking</title>
+<link rel="preconnect" href="https://${ONE}preconnect.${LIVE}."><link rel="dns-prefetch" href="//${ONE}prefetch.${LIVE}.">
+${SUFFIXES.map((suffix) => `<img src="https://${ONE}image.${suffix}./a.png"><img src="https://${TWO}image.${suffix}../a.png"><img src="https://${TAIL}image.${suffix}..x./a.png">`).join('\n')}
+<script>
+const socketEnds = (address) => new Promise((done) => { const socket = new WebSocket(address); socket.onclose = socket.onerror = () => { done() } })
+Promise.allSettled([
+${SUFFIXES.map((suffix) => `  fetch('https://${ONE}fetch.${suffix}./a'), socketEnds('wss://${ONE}socket.${suffix}./'), fetch('https://${TWO}fetch.${suffix}../a'), socketEnds('wss://${TWO}socket.${suffix}../'), socketEnds('ws://${TWO}plain.${suffix}../'), fetch('https://${TAIL}fetch.${suffix}..x./a')`).join(',\n')}
+]).then(() => { document.title = 'rootdot settled' })
+</script>`
+
+let scratch = ''
+let gateway: Awaited<ReturnType<typeof startFixtureGateway>>
+let pageServer: Server
+let pageUrl = ''
+
+beforeAll(async () => {
+  scratch = mkdtempSync(join(tmpdir(), 'orivon-live-root-dot-'))
+  gateway = await startFixtureGateway({ site: { 'index.html': '<!doctype html><meta charset="utf-8"><title>verified fixture</title><body>verified</body>' } })
+  pageServer = createHttpServer((request, response) => {
+    if (request.url === '/favicon.ico') { response.writeHead(404).end(); return }
+    response.writeHead(200, { 'content-type': 'text/html' }).end(PAGE)
+  })
+  await new Promise<void>((resolve) => { pageServer.listen(0, '127.0.0.1', resolve) })
+  pageUrl = `http://127.0.0.1:${String((pageServer.address() as AddressInfo).port)}/`
+})
+
+afterAll(async () => {
+  await new Promise<void>((resolve) => { pageServer.close(() => { resolve() }); pageServer.closeAllConnections() })
+  await gateway.close()
+  rmSync(scratch, { recursive: true, force: true })
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+/** A shell with the verifier host up and `.fixturens` mapped at launch, under the resolver that hides everything a leak of the root-dot spelling would not use. */
+async function launchShell (env: Record<string, string>, seedProfile?: (dir: string) => void): Promise<Running> {
+  return await launchShellOn(gateway, { ORIVON_TEST_KNOWN_NAMESPACES: `.${LIVE}`, ...env }, seedProfile, ALL_BUT_ROOT_DOT_RESOLVER)
+}
+
+interface Probe {
+  /** What each live session reports as the proxy for the root-dot name, and for an ordinary one. */
+  readonly sessions: Record<string, string>
+  readonly ordinarySessions: Record<string, string>
+  /** What the shell's own requests for the root-dot name come to: the error's text, or `answered`. */
+  readonly own: Record<string, string>
+}
+
+/** Asks, from main, what every session that exists makes of a root-dot name, and what the shell's own requests for it come to. */
+async function probe (running: Running, rootDot: string, ordinary: string): Promise<Probe> {
+  return await running.app.evaluate(async ({ net, session, webContents }, { target, plain }) => {
+    const live = new Map<string, Electron.Session>([['default', session.defaultSession]])
+    for (const contents of webContents.getAllWebContents()) if (!contents.getURL().startsWith('orivon-shell:') && ![...live.values()].includes(contents.session)) live.set(`session of a page at ${contents.getURL()}`, contents.session)
+    const sessions: Record<string, string> = {}
+    const ordinarySessions: Record<string, string> = {}
+    for (const [name, one] of live) {
+      sessions[name] = await one.resolveProxy(target)
+      ordinarySessions[name] = await one.resolveProxy(plain)
+    }
+    const asked: Array<[string, () => Promise<unknown>]> = [['net.fetch', async () => await net.fetch(target)], ['resolveHost', async () => await session.defaultSession.resolveHost(new URL(target).hostname)]]
+    for (const [name, one] of live) asked.push([name, async () => await one.fetch(target)])
+    const own: Record<string, string> = {}
+    for (const [name, ask] of asked) {
+      try { await ask(); own[name] = 'answered' } catch (error) { own[name] = String(error) }
+    }
+    return { sessions, ordinarySessions, own }
+  }, { target: rootDot, plain: ordinary })
+}
+
+interface Facts extends Probe {
+  /** The dotless names of the mapped namespace and of `.eth`, which the verifier answers. */
+  readonly control: Visit
+  readonly ethControl: Visit
+  readonly main: Visit[]
+  readonly more: Visit[]
+  readonly page: Visit
+  /** The net log for the names with one root dot, with two, and with two and a label after them. */
+  readonly one: NetLogFacts
+  readonly two: NetLogFacts
+  readonly tail: NetLogFacts
+  readonly controlLog: NetLogFacts
+}
+
+/** Asks for the root-dot spelling every way the shell and a page can, with the net log recording, and reads the log. */
+async function ask (running: Running, name: string): Promise<Facts> {
+  const { app, chrome } = running
+  const path = join(scratch, `${name}-net.json`)
+  await startNetLog(app, path)
+  const control = await visitReporting(app, chrome, `https://control.${LIVE}/`, NOTHING_HERE)
+  const ethControl = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
+  const main: Visit[] = []
+  for (const url of MAIN_FRAME_NAMES) main.push(await visitReporting(app, chrome, url, 'never shown'))
+  const more: Visit[] = []
+  for (const url of MORE_FRAME_NAMES) more.push(await visitReporting(app, chrome, url, 'never shown'))
+  const page = await visitReporting(app, chrome, pageUrl, 'rootdot settled')
+  await new Promise((resolve) => { setTimeout(resolve, 1_500) })
+  const probed = await probe(running, `https://${ONE}own.${LIVE}./`, ORDINARY)
+  await new Promise((resolve) => { setTimeout(resolve, 500) })
+  await stopNetLog(app)
+  const facts: Facts = { control, ethControl, main, more, page, ...probed, one: await readNetLog(path, ONE), two: await readNetLog(path, TWO), tail: await readNetLog(path, TAIL), controlLog: await readNetLog(path, `control.${LIVE}`) }
+  console.log(`[live-root-dot] ${name}: ${JSON.stringify({ ...facts, failures: await loadFailures(app) })}`)
+  return facts
+}
+
+/**
+ * What every launch must show whatever carries the traffic: the dotless names load, no root-dot name is looked up or sent to a
+ * proxy, and nothing the shell asks for one is answered. Behind a front (`front`) a name with two dots is sent to the front,
+ * which refuses it, so the caller reads the tunnel's own record for it. Under a system proxy that would carry such a name
+ * (`guarded`) the request is cancelled before Chromium logs it as started, so the log holds none of them and the tab shows the
+ * cancellation.
+ */
+function expectNothingLeft (facts: Facts, mode: 'direct' | 'front' | 'guarded' = 'direct'): void {
+  expect(facts.control.result, JSON.stringify(facts.control)).toBe('page')
+  expect(facts.ethControl.result, JSON.stringify(facts.ethControl)).toBe('page')
+  expect(facts.controlLog.requests, 'the net log covers the run').toBeGreaterThan(0)
+  expect(facts.one.requests, 'the net log saw the requests for the names with one root dot').toBeGreaterThan(0)
+  expect(facts.one.lookups, 'host-resolution events for a root-dot name').toEqual([])
+  expect(facts.one.tunnelled, 'a proxy asked to tunnel to a root-dot name').toEqual([])
+  if (mode !== 'guarded') {
+    expect(facts.two.requests, 'the net log saw the requests for the names with two dots').toBeGreaterThan(0)
+    expect(facts.tail.requests, 'the net log saw the requests for the names with two dots and a label').toBeGreaterThan(0)
+  }
+  expect(facts.two.lookups, 'host-resolution events for a name with two dots').toEqual([])
+  expect(facts.tail.lookups, 'host-resolution events for a name with two dots and a label').toEqual([])
+  for (const visit of facts.more) expect(visit, JSON.stringify(visit)).toMatchObject(mode === 'guarded' ? { result: 'error', error: CANCELLED } : { result: 'error' })
+  if (mode !== 'front') {
+    expect(facts.two.tunnelled, 'a proxy asked to tunnel to a name with two dots').toEqual([])
+    expect(facts.tail.tunnelled, 'a proxy asked to tunnel to a name with two dots and a label').toEqual([])
+  }
+  expect(facts.page.result, JSON.stringify(facts.page)).toBe('page')
+  for (const [asked, outcome] of Object.entries(facts.own)) expect(outcome, `the shell's own request: ${asked}`).not.toBe('answered')
+}
+
+/** A root-dot name in a tab is not found, never served, and every session sends it direct, where the resolver refuses it. */
+function expectNotFoundDirect (facts: Facts): void {
+  for (const visit of facts.main) expect(visit, JSON.stringify(visit)).toMatchObject({ result: 'error', error: NOT_FOUND })
+  for (const [kind, answer] of Object.entries(facts.sessions)) expect(answer, kind).toBe('DIRECT')
+}
+
+async function startOrdinary (): Promise<Server> {
+  const server = createHttpServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><title>${ORDINARY_TITLE}</title><body>tunnel</body>`) })
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+  return server
+}
+
+async function stopOrdinary (server: Server): Promise<void> {
+  await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() })
+}
+
+async function startTunnel (ordinaryServer: Server): Promise<Socks5Fixture> {
+  return await startSocks5Fixture({ preferAuth: true, refuseUnmapped: true, names: { 'ordinary.test:8080': { host: '127.0.0.1', port: (ordinaryServer.address() as AddressInfo).port } } })
+}
+
+describe('no proxy at all', () => {
+  let running: Running
+  let facts: Facts
+
+  beforeAll(async () => {
+    running = await launchShell({})
+    facts = await ask(running, 'no proxy')
+  }, SETUP_TIMEOUT_MS)
+
+  afterAll(async () => { await closeElectronApp(running.app) })
+
+  it('no root-dot name of the mapped namespace is looked up, in a tab, a page, or the shell\'s own request; the dotless names still load', () => {
+    expectNothingLeft(facts)
+  })
+
+  it('a root-dot name in a tab is not found, never served, and every session sends it direct', () => {
+    expectNotFoundDirect(facts)
+  })
+})
+
+describe('the whole browser on a SOCKS5 tunnel', () => {
+  let running: Running
+  let socks: Socks5Fixture
+  let ordinaryServer: Server
+  let facts: Facts
+  let ordinary: Visit
+
+  beforeAll(async () => {
+    ordinaryServer = await startOrdinary()
+    socks = await startTunnel(ordinaryServer)
+    running = await launchShell({}, (dir) => {
+      writeFileSync(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.route.proxy': `127.0.0.1:${String(socks.port)}`, 'network.tunnel.everywhere': true } }))
+    })
+    ordinary = await visitReporting(running.app, running.chrome, ORDINARY, ORDINARY_TITLE)
+    facts = await ask(running, 'socks5 tunnel')
+  }, SETUP_TIMEOUT_MS)
+
+  afterAll(async () => {
+    await closeElectronApp(running.app)
+    await socks.close()
+    await stopOrdinary(ordinaryServer)
+  })
+
+  it('an ordinary site goes through the tunnel, so what follows is asked of a browser that is on it', () => {
+    expect(ordinary.result).toBe('page')
+    expect(socks.requests.some((request) => request.destination === 'ordinary.test')).toBe(true)
+    expect(facts.ordinarySessions['default']).toMatch(/^PROXY /)
+  })
+
+  it('no root-dot name of the mapped namespace reaches the tunnel, in the net log or the tunnel\'s own record', () => {
+    expectNothingLeft(facts, 'front')
+    expect(socks.requests.filter((request) => named(request.destination))).toEqual([])
+    expect(socks.datagrams.filter(named)).toEqual([])
+  })
+
+  it('a root-dot name in a tab is not found, and every session sends it direct, not to the tunnel\'s front', () => {
+    expectNotFoundDirect(facts)
+  })
+})
+
+describe('a website routed through a SOCKS5 tunnel of its own', () => {
+  let running: Running
+  let socks: Socks5Fixture
+  let ordinaryServer: Server
+  let facts: Facts
+  let ordinary: Visit
+
+  beforeAll(async () => {
+    ordinaryServer = await startOrdinary()
+    socks = await startTunnel(ordinaryServer)
+    running = await launchShell({}, (dir) => {
+      writeFileSync(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.route.proxy': `127.0.0.1:${String(socks.port)}` } }))
+      writeFileSync(join(dir, 'routes.json'), JSON.stringify({ version: 1, profiles: 1, kinds: 1, origins: [ORDINARY_ORIGIN], via: { [ORDINARY_ORIGIN]: 'socks5' }, off: [], apart: [], apartProxy: [], apartDirect: [] }))
+    })
+    ordinary = await visitReporting(running.app, running.chrome, ORDINARY, ORDINARY_TITLE)
+    facts = await ask(running, 'website tunnel')
+  }, SETUP_TIMEOUT_MS)
+
+  afterAll(async () => {
+    await closeElectronApp(running.app)
+    await socks.close()
+    await stopOrdinary(ordinaryServer)
+  })
+
+  it('the website goes through its own tunnel, so what follows is asked of a session that is on it', () => {
+    expect(ordinary.result).toBe('page')
+    expect(socks.requests.some((request) => request.destination === 'ordinary.test')).toBe(true)
+    expect(Object.values(facts.ordinarySessions).some((answer) => /^PROXY /.test(answer)), JSON.stringify(facts.ordinarySessions)).toBe(true)
+  })
+
+  it('no root-dot name of the mapped namespace reaches the tunnel, from the session of any profile', () => {
+    expectNothingLeft(facts, 'front')
+    expect(socks.requests.filter((request) => named(request.destination))).toEqual([])
+    expect(socks.datagrams.filter(named)).toEqual([])
+  })
+
+  it('a root-dot name in a tab is not found, and every session sends it direct, not to the tunnel\'s front', () => {
+    expectNotFoundDirect(facts)
+  })
+})
+
+describe.skipIf(!LINUX)('a computer whose desktop carries a proxy that excepts the names', () => {
+  let proxy: LoggingProxy
+  let running: Running
+  let facts: Facts
+
+  beforeAll(async () => {
+    proxy = await startLoggingProxy()
+    proxy.serve('ordinary.test:8080', 'ordinary via the proxy')
+    running = await launchShell(gnomeProxy(mkdtempSync(join(scratch, 'desktop-')), proxy.port, ['localhost', '127.0.0.0/8', '::1', '*.eth', '*.orivon', `*.${KNOWN}`, `*.${LIVE}`]).env)
+    facts = await ask(running, 'desktop proxy')
+  }, SETUP_TIMEOUT_MS)
+
+  afterAll(async () => {
+    await closeElectronApp(running.app)
+    await proxy.close()
+  })
+
+  it('a root-dot name is excepted like the dotless one, goes direct, is refused by the resolver and never reaches the proxy; the spellings that proxy would carry are cancelled', () => {
+    expectNothingLeft(facts, 'guarded')
+    expect(proxy.seen.filter(named)).toEqual([])
+    expectNotFoundDirect(facts)
+  })
+})
+
+describe.skipIf(!LINUX)('a computer whose environment carries a proxy', () => {
+  let proxy: LoggingProxy
+  let running: Running
+  let facts: Facts
+
+  beforeAll(async () => {
+    proxy = await startLoggingProxy()
+    proxy.serve('ordinary.test:8080', 'ordinary via the proxy')
+    running = await launchShell(proxyEnvironment(proxy.url))
+    facts = await ask(running, 'environment proxy')
+  }, SETUP_TIMEOUT_MS)
+
+  afterAll(async () => {
+    await closeElectronApp(running.app)
+    await proxy.close()
+  })
+
+  it('a root-dot name is not covered by the exception Orivon adds, and is refused before the proxy is asked about it', () => {
+    expect(facts.control.result, JSON.stringify(facts.control)).toBe('page')
+    expect(facts.controlLog.requests, 'the net log covers the run').toBeGreaterThan(0)
+    for (const log of [facts.one, facts.two, facts.tail]) {
+      expect(log.lookups).toEqual([])
+      expect(log.tunnelled).toEqual([])
+    }
+    expect(proxy.seen.filter(named)).toEqual([])
+    for (const visit of [...facts.main, ...facts.more]) expect(visit, JSON.stringify(visit)).toMatchObject({ result: 'error', error: CANCELLED })
+    for (const [asked, outcome] of Object.entries(facts.own)) expect(outcome, `the shell's own request: ${asked}`).not.toBe('answered')
+  })
+})

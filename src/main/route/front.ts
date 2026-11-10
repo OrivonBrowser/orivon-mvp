@@ -1,7 +1,7 @@
 // The loopback HTTP proxy Chromium is pointed at for a routed app. Chromium cannot authenticate to a SOCKS proxy, and
 // Node already has an HTTP server, so this one turns Chromium's CONNECT and absolute-form requests into
 // `provider.connect(host, port)` on the app's route and does nothing else: no local name resolution, no direct dial,
-// and no answer for a caller that lacks the secret. Electron-free; README.md says why it exists.
+// no root-dot spelling of a name a protocol serves, and no answer for a caller that lacks the secret. Electron-free; README.md says why it exists.
 
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, request as httpRequest } from 'node:http'
@@ -28,7 +28,7 @@ export interface RouteFrontOptions {
   readonly provider: () => RouteProvider | undefined
   /** Called once when the front stops listening, whoever closed it. */
   readonly onClosed?: () => void
-  /** Whether a host is one the verifier serves or is to serve, which no route carries (the address table's claimed set). Testing only: absent, the browser's own table decides. */
+  /** Whether a host is one the verifier serves or is to serve, in any spelling, which no route carries (the address table's routed and claimed sets). Testing only: absent, the browser's own table decides. */
   readonly held?: (host: string) => boolean
   /** Testing only. */
   readonly secret?: string
@@ -96,8 +96,9 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
 
   /**
    * The stream to `host:port` through the app's route, or the status line that says why there is none. A host the verifier
-   * serves or is to serve (a name under a namespace that opens only after a restart is one) is refused before the route is
-   * asked: the route's far end would look the name up.
+   * serves or is to serve, in any spelling, is refused before the route is asked: the route's far end would look the name up.
+   * A name under a namespace that opens only after a restart is one, and so is the root-dot spelling of a name a protocol
+   * serves, which no bypass rule lists for every count of dots.
    */
   async function open (host: string, port: number, signal: AbortSignal): Promise<{ socket: Socket } | { status: string }> {
     if (held(host)) return { status: '403 Forbidden' }

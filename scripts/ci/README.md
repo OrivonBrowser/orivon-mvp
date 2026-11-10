@@ -71,6 +71,10 @@ under `TEMP`, and under the hosted runner's default (`C:\Users\RUNNER~1\AppData\
 binary declares no long-path support: the worker's install fails without a word, and a page it should answer is not answered.
 A spec that fills such a cache on Windows says how long its path is (`test/web3/reask-support.ts`).
 
+The macOS runner's screen is 1024x768 and AppKit keeps a window's height inside the screen less the menu bar and the
+Dock, so the workflow hides the Dock before `smoke`: a window gets the height a Mac without a Dock gives it, not 677 px.
+The screen's visible frame is in `cross-os/screen.txt` of the evidence.
+
 ### Live sessions
 
 When one run's screenshots do not settle a question, [`live-session.yml`](../../.github/workflows/live-session.yml)
