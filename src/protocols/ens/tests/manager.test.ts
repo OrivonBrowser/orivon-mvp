@@ -165,7 +165,14 @@ describe('whether an account may change where a name held in ENSv1 points', () =
   })
 
   it('lets a read that could not be made through, so the caller can say the chain was out of reach', async () => {
-    await expect(readManagement((async () => { throw new Error('no node') }) as ChainRead, NAME, ME, NEW_HASH)).rejects.toThrow('no node')
+    const gone = new Error('no node')
+    await expect(readManagement((async () => { throw gone }) as ChainRead, NAME, ME, NEW_HASH)).rejects.toBe(gone)
+    const inner = chainRead(heldInV1())
+    const later: ChainRead = async (call) => {
+      if (call.from !== undefined) throw gone
+      return await inner(call)
+    }
+    await expect(readManagement(later, NAME, ME, NEW_HASH)).rejects.toBe(gone)
   })
 })
 
