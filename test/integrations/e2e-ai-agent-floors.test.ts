@@ -1,8 +1,8 @@
 // What the browser asks the person before an AI agent writes: a fixture agent (not the built-in one) granted the read and store groups of
 // IPFS_0_1 declares its plan and makes calls through its host, against a fixture that stands in for the IPFS node. The plan is a card the browser
 // draws (Go ahead, Not now); each write is then a confirmation sheet with the decoder's facts and, apart under a caption that says so, the reason
-// the agent gave. Not now and Reject reach the agent as `denied`, a call outside the accepted plan draws a new card first, a read is not asked
-// about, and a site that calls the same group keeps the rule it has. The bug report counts the questions by outcome and section.
+// the agent gave. Not now and Reject reach the agent as `denied`, a call outside the accepted plan draws a new card first, a read of a content id the browser gave the agent is not asked
+// about and one it composed is, and a site that calls the same group keeps the rule it has. The bug report counts the questions by outcome and section.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ai-agent-floors.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -80,7 +80,7 @@ async function unasked<T> (app: ElectronApplication, work: Promise<T>): Promise<
   return { done: settled.done, value: settled.value as T | undefined }
 }
 
-it('[app:ai-agent-write-needs-a-plan-card-then-the-persons-press] [app:ai-agent-call-outside-its-plan-draws-a-new-card] [app:ai-agent-read-calls-are-not-asked-about] [app:ai-agent-plan-member-is-the-agents-alone] [app:ai-agent-floors-leave-a-sites-calls-alone] [app:ai-agent-asks-reach-the-report-as-counts] a fixture agent declares its plan on a card, each write it makes is a sheet with the facts and its own words apart, a no reaches it as denied, a call outside the plan draws a new card, a read asks nothing, a site keeps its rule, and the report counts the questions', async () => {
+it('[app:ai-agent-write-needs-a-plan-card-then-the-persons-press] [app:ai-agent-call-outside-its-plan-draws-a-new-card] [app:ai-agent-read-calls-are-not-asked-about] [app:ai-agent-plan-member-is-the-agents-alone] [app:ai-agent-floors-leave-a-sites-calls-alone] [app:ai-agent-asks-reach-the-report-as-counts] a fixture agent declares its plan on a card, each write it makes is a sheet with the facts and its own words apart, a no reaches it as denied, a call outside the plan draws a new card, a read of an address it was shown asks nothing and one it composed asks, a site keeps its rule, and the report counts the questions', async () => {
   await runPhase('ai-agent-floors', async (check) => {
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
@@ -175,18 +175,31 @@ it('[app:ai-agent-write-needs-a-plan-card-then-the-persons-press] [app:ai-agent-
       const pinned = await pinning
       check(`and the call is made once the person pressed (${JSON.stringify(pinned.calls)})`, pinned.calls[0]?.ok === true && pinRequests() >= 1)
 
-      // ---- 7. a read is not asked about ----
-      const reading = await unasked(app, act(app, { calls: [{ code: CODE, fn: 'get', args: [docs, 'note.txt'] }] }))
-      check('a read of the same code is answered with no card and no sheet', reading.done && await questionGone(app) && await confirmGone(app))
+      // ---- 7. a read of a content id the browser gave the agent is not asked about; one the agent composed is, and Refuse reaches it as denied ----
+      const reading = await unasked(app, act(app, { calls: [{ code: CODE, fn: 'get', args: [noteCid] }] }))
+      check('a read of the content id the add of step 5 answered is made with no card and no sheet', reading.done && await questionGone(app) && await confirmGone(app))
       const readCall = reading.value?.calls[0]
       check(`and gives the agent the file (${JSON.stringify(readCall)})`, readCall?.ok === true && textOf((readCall as { value: unknown }).value) === NOTE)
+      const requestsBefore = node.requests.length
+      const composing = act(app, { calls: [{ code: CODE, fn: 'get', args: [docs, 'note.txt'] }] })
+      const composedAsk = await waitQuestion(app)
+      await composedAsk.waitForSelector('.q:not(.arming)')
+      const composedSaid = await readQuestion(composedAsk)
+      check(`a read of a content id the agent was never shown asks, with the address in full and the asker named (${JSON.stringify([composedSaid.title, composedSaid.detail])})`,
+        composedSaid.title === 'Fetch this from IPFS?' && composedSaid.detail === `ipfs://${docs}/note.txt` && composedSaid.message.startsWith(NAME) && composedSaid.buttons.join() === 'Refuse,Allow once')
+      await delay(NO_QUESTION_MS / 10)
+      check('and the node is asked nothing while the question is open', node.requests.length === requestsBefore)
+      await answerQuestion(app, 'Refuse')
+      const composedRefused = await composing
+      check(`Refuse reaches the agent as denied (${JSON.stringify(composedRefused.calls)})`, composedRefused.calls[0]?.ok === false && (composedRefused.calls[0] as { code: string }).code === 'denied' && node.requests.length === requestsBefore)
 
       // ---- 8. the report counts the questions by outcome and section and says nothing of the calls ----
       const reported = await reportedAgent(app, chrome)
-      const asks = (reported as { asks?: { plan: Record<string, Record<string, number>>, confirm: Record<string, Record<string, number>> } }).asks
+      const asks = (reported as { asks?: { plan: Record<string, Record<string, number>>, confirm: Record<string, Record<string, number>>, read: Record<string, Record<string, number>> } }).asks
       check(`the plan cards ended two declined and two accepted, all for a write (${JSON.stringify(asks?.plan)})`, asks?.plan.declined?.['write'] === 2 && asks.plan.accepted?.['write'] === 2 && Object.keys(asks.plan.closed ?? {}).length === 0)
       check(`the sheets ended one rejected and two allowed (${JSON.stringify(asks?.confirm)})`, asks?.confirm.declined?.['write'] === 1 && asks.confirm.accepted?.['write'] === 2)
-      check('the report holds no word of the calls', !JSON.stringify(reported).match(/note\.txt|Keep the note|ipfs/i))
+      check(`the questions about an address the agent composed are counted by kind, one refused (${JSON.stringify(asks?.read)})`, JSON.stringify(asks?.read.declined) === JSON.stringify({ ipfs: 1 }) && Object.keys(asks?.read.accepted ?? {}).length === 0)
+      check('the report holds no word of the calls and no address', !JSON.stringify(reported).match(/note\.txt|Keep the note|ipfs:\/\/|bafy|bafk/i))
       const report = app.windows().find((window) => window.url().startsWith('orivon://report') && !window.isClosed()) as Page
       check(`the report names the agent in use as an installed one (${String(reported.type)})`, reported.type === 'installed')
       check('and says its conversation is never read, offering no task of it to include', await waitFor(async () => await report.locator('#report-agent-installed').isVisible(), 20_000) && !(await report.locator('#report-agent-task').isVisible()))

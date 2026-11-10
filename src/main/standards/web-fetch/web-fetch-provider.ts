@@ -6,7 +6,8 @@ import type { Principal } from '../../../broker/policy/principal.js'
 import type { OrivonErrorCode } from '../../../contracts/index.js'
 import type { FenceHost } from '../../../protocols/verifier-host/url-fence.js'
 import type { OwnFetch } from '../../route/own-requests.js'
-import { msLeft, routeOriginOf, servedBy, type BuiltinEnvironment } from '../builtin-providers/environment.js'
+import { normalAddress } from '../../agent-floor/address-keys.js'
+import { agentServed, msLeft, routeOriginOf, servedBy, type BuiltinEnvironment } from '../builtin-providers/environment.js'
 import type { CodeProvider } from '../standard-router.js'
 import { createFetchRecord, type FetchRecord, type ReadSummary } from './fetch-record.js'
 import { createOriginAnswers, type AnswerCounts, type AnswerStorage, type OriginAnswers } from './origin-answers.js'
@@ -107,8 +108,14 @@ export function createWebFetch ({ env, host, storage }: WebFetchOptions): WebFet
       const signal = AbortSignal.any([context.signal, AbortSignal.timeout(msLeft(env, context))])
       const at = env.now()
       const where = parties.sender === undefined ? {} : { sender: parties.sender }
+      const agent = agentServed(env, parties)
+      // An AI agent reads without a question only the addresses it was shown; the one it composed is the person's to allow.
+      const reads = env.agentReads
+      const first = agent === undefined || reads === undefined
+        ? undefined
+        : async (url: URL): Promise<boolean> => await reads.admit({ agent, caller, kind: 'page', key: normalAddress(url.href) ?? url.href, shown: url.href, target: url.origin, ...where, signal })
       try {
-        const page = await readPage(args[0], { ...route, ports: ['443', ...(host.extraPorts?.() ?? [])], allowed: async (url) => await allowed({ caller, url, ...where }, signal) }, signal)
+        const page = await readPage(args[0], { ...route, ports: ['443', ...(host.extraPorts?.() ?? [])], allowed: async (url) => await allowed({ caller, url, ...where }, signal), ...(first === undefined ? {} : { first }) }, signal)
         record.add({ at, caller, origin: page.origin, outcome: 'read', status: page.answer.status, bytes: page.bytes })
         return page.answer
       } catch (error) {

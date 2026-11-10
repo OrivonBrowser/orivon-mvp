@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import type { ChannelAgentDoor } from '../channel-agent.js'
 import { createChannelHub } from '../channel-hub.js'
 import type { ChannelHub } from '../channel-hub.js'
 import { createHostPool } from '../host-pool.js'
@@ -300,3 +301,37 @@ async function readyWorld (): Promise<World> {
   w.forks.ports[0]?.arrive({ type: 'ready', provides: [NET] })
   return w
 }
+
+describe('the door of an AI agent\'s host', () => {
+  it('reaches the channel whole: a call is noted once it goes on, and its answer is noted as given', async () => {
+    const r = rig()
+    const forks = forkRig()
+    const seen = { admitted: vi.fn(), asked: vi.fn(), heard: vi.fn() }
+    const door: ChannelAgentDoor = {
+      declare: async () => {},
+      admit: async (call) => { seen.admitted(call) },
+      asked: (call) => { seen.asked(call) },
+      heard: (call, value) => { seen.heard(call); return value }
+    }
+    const hub = createChannelHub({
+      start: async () => ({ ok: false, reason: 'unknown' }),
+      principalOfPort: () => undefined,
+      broker: () => r.use,
+      router: () => r.router.forBroker,
+      declared: () => ({ provides: [NET], uses: [NET] }),
+      registry: { functionsFor: () => [] },
+      strike: () => {},
+      mayRun: () => true,
+      agent: () => door
+    })
+    const adapter = hub.attach(NODE, forks.fork(specOf(NODE)))
+    await adapter.opened
+    forks.ports[0]?.arrive({ type: 'call-code', id: 1, code: NET, fn: 'getBlockHeight', args: [] })
+    await later()
+    await later()
+    expect(answerTo(forks, 1)).toMatchObject({ id: 1, ok: true })
+    expect(seen.admitted).toHaveBeenCalledTimes(1)
+    expect(seen.asked).toHaveBeenCalledWith({ code: NET, fn: 'getBlockHeight', args: [] })
+    expect(seen.heard).toHaveBeenCalledWith(expect.objectContaining({ code: NET, fn: 'getBlockHeight' }))
+  })
+})
