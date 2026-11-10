@@ -1,6 +1,7 @@
 // Visual QA of the daily budget of a metered group where the person sees and sets it, each state in light and in dark, audited,
 // compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists
-// them): the question a site's first ask of the AI model draws, with the budget in tokens and a box to change it; a site's row
+// them): the question a site's first ask of the AI model draws, with the budget in tokens and a box to change it, and the one a site's ask
+// of a code an integration answers draws, with what the site may spend through it; a site's row
 // in Settings > Web3sites with its daily limit; and the page of an integration that holds the same group, with the day's use
 // against its budget.
 //
@@ -77,6 +78,25 @@ function modelQuestion (): ReturnType<typeof codeGrantQuestion> {
   return codeGrantQuestion('chat.eth', describeCodeGrant('chat.eth', plan, () => facts, softening, 'site'), { level: undefined, badge: { level: 4, by: 'Attila' } }, [])
 }
 
+/** The question a site's ask of a code that an installed integration answers by spending the AI model draws: one row, on, and the box for what the site may spend through that integration. */
+function throughQuestion (): ReturnType<typeof codeGrantQuestion> {
+  const plan: CodeGrantPlan = {
+    origin: 'https://chat.eth',
+    unasked: true,
+    codes: [{ code: 'SUMMARY_0_1', known: true, declined: false, groups: [{ id: 'summarise', words: 'Summarise what you read', risk: 3, section: 'read', alreadyGranted: false }] }]
+  }
+  const facts: CodeFacts = {
+    title: 'Summaries',
+    icon: 'code-network',
+    learns: { summarise: 'the text you ask it to summarise' },
+    answeredBy: { summarise: { name: 'Summary desk', where: 'a hidden page of an app', connection: { level: 2, by: 'Orivon' } } },
+    meters: {},
+    through: { summarise: { code: LLM, group: 'respond', unit: 'tokens', holderBudget: 200_000, name: 'Summary desk' } }
+  }
+  const softening = { enabled: true, firstPriorityLevel4: false, anyWarning: false }
+  return codeGrantQuestion('chat.eth', describeCodeGrant('chat.eth', plan, () => facts, softening, 'site'), { level: undefined, badge: { level: 4, by: 'Attila' } }, [])
+}
+
 /** An installed integration that uses the AI model, with the group granted under a budget and a part of the day's budget already used. */
 const DESK: Integration = { type: 'network-node', id: 'desk', name: 'Summary desk', codes: [CODE], background: true, uses: [{ code: LLM, why: 'Summarises the prices it reads' }] }
 
@@ -112,6 +132,22 @@ for (const scheme of SCHEMES) {
         expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
         check('the answer names the number the person left in the box', JSON.stringify((await devQuestionResults(app))[0]?.amounts) === JSON.stringify({ r0: 50_000 }), JSON.stringify((await devQuestionResults(app))[0]))
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+
+        await askDevQuestion(app, throughQuestion())
+        const through = await waitQuestion(app)
+        await through.waitForSelector('.q:not(.arming)')
+        check('the row starts from 100,000 tokens a day through the integration, named as it is installed', JSON.stringify((await readAmounts(through)).map((amount) => [amount.before, amount.value, amount.after])) === JSON.stringify([['Up to', '100,000', 'tokens a day through Summary desk']]), JSON.stringify(await readAmounts(through)))
+        const throughFit = await panelFits(through)
+        check('the card sits inside its view, uncut and unscrolled', throughFit.fits, throughFit.detail)
+        await state(check, app, `budget-question-through-${scheme}`, {
+          expected: 'A question panel floats under the address pill. Its header names "chat.eth" with a small green shield "L4 · Attila" at the right end. The title reads "chat.eth wants to use your Summaries" and one row is switched on: "Summarise what you read" with a risk chip, the tag "SUMMARY_0_1", the lines "Answered by Summary desk (a hidden page of an app) · Connection L2 · Orivon" and "What it learns: the text you ask it to summarise", and under them one line of small text "Up to [100,000] tokens a day through Summary desk" where the number sits in a bordered box the width of its digits and the words before and after it are muted. The whole line fits on one line inside the card. Under the row the three buttons "Not now", "Only this time" and "Allow on this site". Nothing is cut or overlapped.',
+          action: 'Asked the panel the question orivon.use draws for a site that asks for a code an installed integration answers by spending the AI model, with the figure its row starts from, through the test hook.',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await typeAmount(through, 'r0', '25,000')
+        await answerQuestion(app, 'Allow on this site')
+        expect(await waitFor(async () => (await devQuestionResults(app)).length === 2)).toBe(true)
+        check('the answer names the figure the person left in the box', JSON.stringify((await devQuestionResults(app))[1]?.amounts) === JSON.stringify({ r0: 25_000 }), JSON.stringify((await devQuestionResults(app))[1]))
 
         await devGrant(app, grantRequest(BUDGET_SITE, manifestOf('app.orivon.budgets-visual.site', 'Chat site')))
         await grantCode(app, BUDGET_SITE, LLM, ['respond'], { respond: 50_000 })

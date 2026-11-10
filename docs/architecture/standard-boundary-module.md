@@ -77,8 +77,9 @@ counts. Each counting function must declare the `used` fields in its final value
 the `bound` field in its arguments and the `input` argument, and the browser checks all three when it reads the module. The browser, not the provider,
 counts: a grant of a metered group carries a daily budget in the unit (below), and a call that finds the day's budget spent
 fails `limit` with the reason `budget` before any provider is asked. A call an installed integration makes inside the chain of a
-site is counted against the integration's budget and is also refused, in the same words, once that site has spent half of it through the
-integration, so one site cannot spend the day the integration's other sites share.
+site is counted against the integration's budget and is also refused, in the same words, once that site has spent the figure its own grant
+carries for it (the person sets it in the site's question), or half of the integration's budget when the grant carries none, so one site
+cannot spend the day the integration's other sites share.
 
 **Text.** Every line a person reads (`title`, `waitWords`, `description`, a group's `words`, `learns`
 and `privacy`, a decoder fact) is refused when it holds a control character, a format character (the
