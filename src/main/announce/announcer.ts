@@ -1,6 +1,6 @@
-// Announcing a folder a site keeps, and naming it. The order of the checks is the point, because an announce cannot be taken back: a relay must
-// be set, the folder and the key must be the caller's own, the check before publishing must pass, the person must have said yes, and only then is
-// the node asked to announce. A step that says no ends the call with nothing announced, and so does a failure anywhere before the last. A verdict
+// Announcing a folder a site keeps, and naming it. The order of the checks is the point, because an announce cannot be taken back: there must be a
+// way for visitors to reach this computer (the router's port, or a relay), the folder and the key must be the caller's own, the check before
+// publishing must pass, the person must have said yes, the port is opened only then, and only then is the node asked to announce. A step that says no ends the call with nothing announced, and so does a failure anywhere before the last. A verdict
 // reaches the caller as the function's value, never as an error that varies by reason (the errors contract); what the caller may not ask is
 // `invalid`, as for a folder it never imported.
 
@@ -8,6 +8,8 @@ import { fail } from '../../broker/errors.js'
 import type { OrivonError } from '../../contracts/index.js'
 import { canonicalCid } from '../../protocols/ipfs/names.js'
 import { KEY_LABEL } from '../../protocols/verifier-host/keep-protocol.js'
+import { reachOf } from '../../protocols/ipfs-node/reach.js'
+import type { MappingState, Reach } from '../../protocols/ipfs-node/reach.js'
 import type { IpfsKey, IpfsProvided, IpfsPageOp, IpfsPublished } from '../../protocols/verifier-host/keep-protocol.js'
 import type { CodeFailure } from '../../protocols/verifier-host/protocol.js'
 import type { PinReading } from '../pinning/pinning-service.js'
@@ -19,11 +21,12 @@ import type { VerifierRequests } from '../verifier/verifier-requests.js'
 import type { AnnounceStats, ThrownOutcome, VerdictKind } from './stats.js'
 import { keepAfterAnnounce, pinsOf, releaseAfterWithdraw } from './pin-after-announce.js'
 import type { PinningSide } from './pin-after-announce.js'
+import { createReachWatch } from './reach-watch.js'
 import { ASK_BEFORE_ANNOUNCE, NOT_NOW, PUBLISH, yesSheet } from './yes-sheet.js'
 import { YesBook } from './yes-book.js'
 
-/** What a page is told when nothing can be announced because the person has set no relay. */
-export const NO_RELAY_WORDS = 'publishing needs a relay: set one in Settings, under Web3'
+/** What the announcer says of a call it stopped because visitors have no way to reach this computer. A page is told only `unavailable`: the router fixes an error's words by its code. */
+export const NO_WAY_WORDS = 'publishing needs a way to be reached: turn on Open a port for published sites in Settings, under Web3, or set a relay there'
 /** What the announcer says of a call it stopped because the person switched announcing off. A page is told only `unavailable`: the router fixes an error's words by its code. */
 export const PAUSED_WORDS = 'announcing is switched off: turn on Keep published sites announced in Settings, under Web3'
 /** How long the preview a sheet's link opens may take to open. */
@@ -75,12 +78,24 @@ export interface PublishedSite {
   readonly pin: PinReading
 }
 
-export interface PublishedList {
-  /** Whether the person has set a relay. With none nothing can be announced, and this is how a page that was told `unavailable` finds out why. */
+export type PublishedList = {
+  /** `set`: the person named a relay and announcing is on. */
   readonly relay: 'none' | 'set'
   /** Whether the node can be reached by peers now. */
   readonly reachable: boolean
   readonly sites: readonly PublishedSite[]
+} & Reach
+
+/** What the announcer needs of the router and the node to tell who can open the sites. */
+export interface ReachSource {
+  /** Where the router stands. */
+  readonly mapping: () => MappingState
+  /** Whether the node follows a tunnel. */
+  readonly tunnel: () => boolean
+  /** Whether the node has run long enough for its peers' answers to count. */
+  readonly settled: () => boolean
+  /** The TCP port the node listens on, when it has one: what the sheet tells the person to forward by hand. */
+  readonly port: () => number | undefined
 }
 
 export interface AnnouncerDeps {
@@ -91,8 +106,16 @@ export interface AnnouncerDeps {
   readonly ask: (sender: number | undefined, spec: QuestionSpec, signal: AbortSignal, onLink?: () => void) => Promise<QuestionResult>
   /** Opens the sealed preview of a folder; without it the sheet has no link. */
   readonly previews?: PreviewOpener | undefined
-  /** Whether the person has set a relay the node publishes through. */
+  /** Whether the person has named a relay the node publishes through. */
   readonly relaySet: () => boolean
+  /** Whether the router may be asked for a port: the other way for visitors to reach this computer. Off when absent. */
+  readonly portOpens?: () => boolean
+  /** Called once the person's yes is in and before the node is asked to announce: opens the port, and resolves once the node has been asked to start with it. A failure never fails the call. */
+  readonly onYes?: () => Promise<void>
+  /** Where the router stands and whether the node settled; without it `published` reads as a computer no router was asked about. */
+  readonly reach?: ReachSource
+  /** Waits `ms`; the default is a timer that never keeps the process alive. */
+  readonly sleep?: (ms: number) => Promise<void>
   /** Whether the person keeps published sites announced. Off, nothing is announced, named or listed as announced, and nothing the node keeps is forgotten. On when absent. */
   readonly announcing?: () => boolean
   /** Called after a call that changed what the node announces or names (an announce, a withdrawal, a key made, a name published), so the one that holds the node can ask it what it keeps. Never fails a call. */
@@ -177,9 +200,12 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     }
   }
 
-  /** Throws `unavailable`, in words that name the missing relay or the switch, once the request is known to be well formed and before anything else is asked of anyone. */
-  function needRelay (): void {
-    if (!deps.relaySet()) stop('no-relay', 'unavailable', NO_RELAY_WORDS)
+  /** Whether visitors have a way to reach this computer: a relay the person named, or the router's port. */
+  const hasWay = (): boolean => deps.relaySet() || deps.portOpens?.() === true
+
+  /** Throws `unavailable`, in words that name the missing way or the switch, once the request is known to be well formed and before anything else is asked of anyone. */
+  function needWay (): void {
+    if (!hasWay()) stop('no-way', 'unavailable', NO_WAY_WORDS)
     if (!announcing()) stop('paused', 'unavailable', PAUSED_WORDS)
   }
 
@@ -226,7 +252,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
             void deps.previews?.({ caller: call.caller, cid, origin: call.origin, sender: call.sender, ms: PREVIEW_MS, signal: call.signal })
               .then((outcome) => { if (outcome.ok) stats.sheetAnswer('previewed') }, () => {})
           }
-      const reply = await deps.ask(call.sender, yesSheet(cid, call.origin, service), call.signal, onLink).catch((): QuestionResult => ({ response: NOT_NOW, checkboxChecked: false }))
+      const reply = await deps.ask(call.sender, yesSheet(cid, call.origin, service, { relay: deps.relaySet(), port: deps.portOpens?.() === true }), call.signal, onLink).catch((): QuestionResult => ({ response: NOT_NOW, checkboxChecked: false }))
       // A call that ended while the sheet was up is not an answer.
       if (call.signal.aborted) return stopped()
       if (reply.clicked === true && reply.response === PUBLISH) {
@@ -276,18 +302,33 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     if (call.signal.aborted) return stopped()
     if (!await said(call, cid, service)) return { verdict: 'declined' }
     if (call.signal.aborted) return stopped()
+    await opened()
+    if (call.signal.aborted) return stopped()
     return undefined
+  }
+
+  /** The person said yes: the port is opened and the node started with it, so the announce that follows is made by a node that can be reached. */
+  async function opened (): Promise<void> {
+    try {
+      await deps.onYes?.()
+    } catch (error) {
+      console.error('[ipfs-announce] opening the port after a yes failed:', error)
+    }
+  }
+
+  /** Asks the node, outside any call, what it announces and whether it can be reached; undefined when it cannot say. */
+  async function announcedNow (caller: string, origin: string | undefined): Promise<{ readonly provided: readonly IpfsProvided[], readonly reachable: boolean } | undefined> {
+    try {
+      const reply = await deps.verifier.verifierIpfsPublish(caller, { op: 'provided' }, ORIGINS_MS, origin, AbortSignal.timeout(ORIGINS_MS), undefined)
+      return reply.ok && reply.published.op === 'provided' ? reply.published : undefined
+    } catch {
+      return undefined
+    }
   }
 
   /** Where the node says `cid` can be fetched from, for the service to ask the folder from; none when it does not say or cannot be asked. */
   async function originsOf (call: AnnounceCall, cid: string): Promise<readonly string[]> {
-    try {
-      const reply = await deps.verifier.verifierIpfsPublish(call.caller, { op: 'provided' }, ORIGINS_MS, call.origin, AbortSignal.timeout(ORIGINS_MS), undefined)
-      if (!reply.ok || reply.published.op !== 'provided') return []
-      return reply.published.provided.find((item) => item.cid === cid)?.origins ?? []
-    } catch {
-      return []
-    }
+    return (await announcedNow(call.caller, call.origin))?.provided.find((item) => item.cid === cid)?.origins ?? []
   }
 
   /** Once the node has announced `cid`, asks the service the sheet named to keep it. Nothing waits for this and nothing it does fails the call that announced. */
@@ -295,13 +336,38 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     await keepAfterAnnounce(deps.pinning, service, cid, await originsOf(call, cid), undefined)
   }
 
+  /** Who can open the sites, from the router, the node's answer and the person's settings. */
+  function reachFrom (reachable: boolean, asked: boolean): Reach {
+    const source = deps.reach
+    return reachOf({
+      announcing: announcing(),
+      tunnel: source?.tunnel() ?? false,
+      relay: deps.relaySet(),
+      mapping: source?.mapping() ?? { state: 'off' },
+      reachable,
+      // A computer nothing was asked of has nothing to wait for.
+      settled: !asked || (source?.settled() ?? true)
+    })
+  }
+
+  const watchReach = createReachWatch({
+    hasWay: () => deps.reach !== undefined && hasWay(),
+    settled: () => deps.reach?.settled() ?? true,
+    port: () => deps.reach?.port(),
+    reachableNow: async (caller, origin) => (await announcedNow(caller, origin))?.reachable,
+    reading: (reachable) => reachFrom(reachable, true),
+    record: (reading) => { stats.reached(reading) },
+    ask: deps.ask,
+    ...(deps.sleep !== undefined && { sleep: deps.sleep })
+  })
+
   return {
     yes,
 
     async provide (call, raw) {
       try {
         const cid = canonicalCid(raw) ?? refused()
-        needRelay()
+        needWay()
         if (!await keeps(call, cid)) return refused()
         const service = await serviceOf()
         const held = await permitted(call, cid, service)
@@ -313,6 +379,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         if (answer.op !== 'provide') return failedWith('unavailable')
         stats.announced('ok')
         changed()
+        watchReach(call.caller, call.origin).catch((error: unknown) => { console.error('[ipfs-announce] looking at who can open the site failed:', error) })
         if (service !== undefined) keepAtService(call, cid, service).catch((error: unknown) => { console.error('[ipfs-announce] asking the pinning service to keep a folder failed:', error) })
         return { verdict: 'ok', blocks: answer.blocks, bytes: answer.bytes }
       } catch (error) {
@@ -350,8 +417,8 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         const pins = await deps.verifier.verifierIpfsPins(call.caller, call.ms, call.origin, call.signal, call.sender)
         if (!pins.ok) return failedWith(pins.failure)
         const roots = pins.pins.map((pin) => pin.cid).slice(0, MAX_LISTED_SITES)
-        // With no relay, or with announcing switched off, the node announces nothing and has no routes to ask: every root is held here and that is all.
-        const asked = deps.relaySet() && announcing()
+        // With no way to be reached, or with announcing switched off, the node announces nothing and has no routes to ask: every root is held here and that is all.
+        const asked = hasWay() && announcing()
         const announced = asked ? await providedBy(call) : { provided: [], reachable: false }
         const keys = asked ? await keysOf(call) : []
         // The service is asked only about folders this caller announced: a root it merely keeps would let it ask, one content id at a time, what the person's service holds.
@@ -368,7 +435,9 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
           }
         })
         stats.listed('listed')
-        return { relay: asked ? 'set' : 'none', reachable: announced.reachable, sites }
+        const reach = reachFrom(announced.reachable, asked)
+        stats.reached(reach)
+        return { relay: deps.relaySet() && announcing() ? 'set' : 'none', reachable: announced.reachable, ...reach, sites }
       } catch (error) {
         stats.listed(outcomeOf(error))
         throw error
@@ -379,14 +448,14 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
       const keys = await keysOf(call)
       const pins = await deps.verifier.verifierIpfsPins(call.caller, call.ms, call.origin, call.signal, call.sender)
       const roots = pins.ok ? pins.pins.map((pin) => pin.cid).slice(0, MAX_LISTED_SITES) : []
-      const announced = deps.relaySet() && roots.length > 0 ? (await providedBy(call)).provided.filter((item) => roots.includes(item.cid)) : []
+      const announced = hasWay() && roots.length > 0 ? (await providedBy(call)).provided.filter((item) => roots.includes(item.cid)) : []
       return [...keys.map((key) => `ipns://${key.name}`), ...announced.map((item) => `ipfs://${item.cid}`)]
     },
 
     async keyCreate (call, label) {
       try {
         if (!KEY_LABEL.test(label)) return refused()
-        needRelay()
+        needWay()
         const answer = await ofNode(call, { op: 'key-create', label })
         if (answer.op !== 'key-create') return failedWith('unavailable')
         stats.keyed('made')
@@ -402,7 +471,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
       try {
         if (!KEY_LABEL.test(label)) return refused()
         const cid = canonicalCid(raw) ?? refused()
-        needRelay()
+        needWay()
         // Only the caller's own key, and only a folder in its own space: anything else is as unknown as one never made or imported.
         if (!(await keysOf(call)).some((key) => key.label === label)) return refused()
         if (!await keeps(call, cid)) return refused()

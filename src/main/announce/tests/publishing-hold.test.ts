@@ -16,7 +16,7 @@ interface Rig {
   readonly hold: PublishingHold
   readonly node: { readonly holds: boolean[], ensured: number, ready: boolean, readonly listeners: Set<() => void>, becomeReady: () => void }
   readonly record: { held: boolean, blocked: boolean, readonly writes: boolean[], refuse: boolean }
-  readonly state: { switchOn: boolean, relaySet: boolean, answer: IpfsPublishing | undefined | 'throws', keyStorage: 'unused' | 'kept' | 'session', asked: number, delay: Promise<void> | undefined, ensureFails: boolean, awakened: number, awakenFails: boolean }
+  readonly state: { switchOn: boolean, relaySet: boolean, portOpens: boolean, answer: IpfsPublishing | undefined | 'throws', keyStorage: 'unused' | 'kept' | 'session', asked: number, delay: Promise<void> | undefined, ensureFails: boolean, awakened: number, awakenFails: boolean }
   /** What was done, in order: the node started, what answers for it woken, the node asked. */
   readonly order: string[]
   readonly lines: string[]
@@ -31,7 +31,7 @@ function rig (over: { held?: boolean, blocked?: boolean, ready?: boolean, privat
     becomeReady () { this.ready = true; for (const listener of [...this.listeners]) listener() }
   }
   const record: Rig['record'] = { held: over.held ?? false, blocked: over.blocked ?? false, writes: [], refuse: false }
-  const state: Rig['state'] = { switchOn: true, relaySet: true, answer: 'answer' in over ? over.answer : answer(), keyStorage: 'kept', asked: 0, delay: undefined, ensureFails: false, awakened: 0, awakenFails: false }
+  const state: Rig['state'] = { switchOn: true, relaySet: true, portOpens: false, answer: 'answer' in over ? over.answer : answer(), keyStorage: 'kept', asked: 0, delay: undefined, ensureFails: false, awakened: 0, awakenFails: false }
   const order: string[] = []
   const lines: string[] = []
   const heldNode: HeldNode = {
@@ -61,6 +61,7 @@ function rig (over: { held?: boolean, blocked?: boolean, ready?: boolean, privat
     awaken: async () => { state.awakened += 1; order.push('awaken'); if (state.awakenFails) throw new Error('the host could not start') },
     switchOn: () => state.switchOn,
     relaySet: () => state.relaySet,
+    portOpens: () => state.portOpens,
     keyStorage: () => state.keyStorage,
     log: (line) => { lines.push(line) },
     sleep: async () => { await state.delay }
@@ -96,12 +97,31 @@ describe('resuming at the start of the browser', () => {
     expect(record.writes).toEqual([])
   })
 
-  it('starts nothing with no relay set: there is nothing the node could announce', async () => {
+  it('starts nothing with no relay set and no port to open: there is nothing the node could announce', async () => {
     const { hold, node, state } = rig({ held: true })
     state.relaySet = false
     await hold.resume()
     expect(node.ensured).toBe(0)
     expect(node.holds).not.toContain(true)
+  })
+
+  it('starts the node for what it held with no relay, when the router\'s port may be opened', async () => {
+    const { hold, node, state } = rig({ held: true })
+    state.relaySet = false
+    state.portOpens = true
+    await hold.resume()
+    expect(node.ensured).toBe(1)
+    expect(node.holds).toContain(true)
+  })
+
+  it('lets the node sleep when the last way to be reached is switched off', async () => {
+    const { hold, node, state } = rig({ held: true })
+    state.relaySet = false
+    state.portOpens = true
+    await hold.resume()
+    state.portOpens = false
+    hold.settingsChanged()
+    expect(node.holds.at(-1)).toBe(false)
   })
 
   it('starts nothing in a private session, which keeps no record and holds nothing', async () => {

@@ -42,6 +42,35 @@ group, `read` ("Read web pages as text", risk 5), and one function, `fetchText(u
   - The answers are cleared with the site settings of a site, with all of them when the person clears the site settings, and
     with the data of the site that offered the integration or of the website read. A private window keeps them in memory.
   - A file this build cannot read whole is set aside and never written over; its entries it cannot read are carried as they are.
+- **An AI agent is asked again for an address its model composed.** A website's yes covers every address of it for any other
+  caller, and an address is only text: one that the model wrote can carry what the agent has read to the website in its path or
+  query. A read by a caller that is an AI agent, called directly or at the head of a chain, goes on without a further question
+  only when the browser itself showed the agent that address in the run; any other asks the person, with the address in full
+  (path and query, never cut), the website that receives it, and the buttons Allow once and Refuse. The question comes after the
+  website's own and is asked for each read.
+  - **What the browser showed** is the address each answer ended at, every web address in the text of a page it read for the
+    agent, and, for the agent that comes with the browser alone, every web address in the person's own messages to it, a name
+    written without its scheme included. The registry's row says which agent that is, never a call. An answer of the model is
+    never what the browser showed, whatever it holds.
+  - **Addresses are compared whole and normalised:** the scheme and the host in lower case, the default port dropped, the
+    fragment dropped, dots in the path resolved; the path and the query count, so an address the model extended is not the
+    address the page wrote. Only the address asked for is judged: a redirect is the server's choice and keeps the rule above.
+  - **Allow once reads that address and nothing else.** It lets that read go on and is not an allowance: the answer names the
+    address the page ended at, which the browser then shows the agent, so the same address read again goes on and any other
+    asks. **Refuse**, and Escape, which means the same, is the call's ordinary refusal, `denied` with the words every refused
+    call has, so the agent learns nothing of the reason and the address is asked about again if it is tried again. A question
+    that goes away because the call ended answers nothing.
+  - **The record is in memory and ends with the run:** a Stop, the switch, the browser closing, the person turning to another
+    conversation, or an hour with no call. **Provisional:** it keeps the newest 4,096 addresses shown and 512 written by the
+    person for an agent, and asks one question at a time for an agent, refusing a fifth that waits as a no; what would settle the
+    numbers is a run of real tasks.
+  - **The rule is in the provider's consent step**, not in one agent's tools, so an installed agent has it as the one that comes
+    with the browser does, and every other caller kind keeps the rule above. The same record and question guard the
+    reads of a content id or a Swarm reference (`get` and `stat` of `IPFS_0_1` and `IPFS_0_2`, `get` of `SWARM_0_1` and
+    `SWARM_0_2`): one the browser returned to the agent or the person wrote is read, one the model composed asks, written as
+    `ipfs://<id>/<path>` or `bzz://<reference>/<path>`.
+  - **The report counts the questions** by how they ended and the kind of read, and an outcome word `address-refused` in the
+    record of reads, and never an address.
 - **Nothing reaches this computer or a network behind it, by any road.** The address is refused as written when it is a
   literal that is not a public unicast address, in any spelling (`localhost` and its labels, decimal, octal, hexadecimal,
   mapped, zoned), or a name that routes to the verifier or is an onion name. The name is then resolved by the resolver
@@ -123,11 +152,20 @@ it is.
   is meant to protect against.
 - **Asking once for the integration, for every website.** Then one yes opens the whole web, and a page the model reads could
   name the next address.
+- **Asking for every address an AI agent reads.** A task that follows the links of a page would ask at each step, and a
+  question answered by habit protects nothing. The addresses the browser itself showed are the agent's to follow.
+- **Asking for no address past the website.** One yes would then let the model send whatever it has read to that website, in
+  the path or the query of an address it wrote.
 
 ## Consequences
 
 - A person who allows a website for an integration or a site lets that caller read any address of it, with any query, until they
-  clear it. The question shows the first address in full so that the person sees what kind of address is asked.
+  clear it. The question shows the first address in full so that the person sees what kind of address is asked. For an AI agent
+  the yes covers the addresses it was shown, and any other address of the website asks, so what a model has read cannot be sent
+  to an allowed website in an address of its own making without the person seeing the address.
+- A task that browses by following the links of the pages it reads asks nothing more than the first question of each website.
+  A task that guesses an address, or builds a query from what it read, asks once for each; the person who answers every one
+  by habit has given the agent the old rule, one address at a time.
 - The report names the websites an integration or a site read. That is the person's own report, shown in full before it is sent.
 - A site turns the browser into its own reader of whatever it names, from the person's address, and can send what it holds in
   the address it names. The grant question says so, the first read of each website is the person's call, and the address is
@@ -149,3 +187,7 @@ it is.
   set. Opening it needs a way to say that the proxy is trusted with what the page reader asks, for one proxy and not for the
   browser.
 - **Is 60 seconds enough for the first read?** It counts the time the person takes to answer.
+- **Should an installed AI agent be able to give the browser the person's own words?** Recommendation: not yet. The browser
+  keeps the person's messages only of the agent that comes with the browser, so an installed agent asks for an address the
+  person wrote as it does for one the model wrote. Settling it needs a way for an agent to hand the browser the person's
+  message as such, which is a contract change for every agent.

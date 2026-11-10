@@ -115,6 +115,7 @@
     { "prefix": "src/main/pages", "run": ["shell-pages"] },
     { "prefix": "src/main/passwords", "run": ["sites"] },
     { "prefix": "src/main/networks", "run": ["toolbar", "web3"] },
+    { "prefix": "src/main/network", "run": ["integrations", "web3"] },
     { "prefix": "src/main/standards", "run": ["@core", "web3", "integrations"] },
     { "prefix": "src/main/wallet", "run": ["integrations", "toolbar", "shell-pages"] },
     { "prefix": "src/main/payments", "run": ["integrations", "toolbar"] },
