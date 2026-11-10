@@ -2,6 +2,7 @@
 // whether a group can carry data out, and who answers the code now. Read from the standards the browser holds today.
 import type { Integration, StandardCode } from '../../contracts/index.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
+import { AGENT_FLOORS } from '../../standards/floors.js'
 import type { Section } from '../../standards/floors.js'
 import { answersGroup } from '../standards/standard-router.js'
 import type { ProviderTable } from '../standards/standard-router.js'
@@ -49,6 +50,15 @@ export interface PlannedUse {
   readonly flags: readonly string[]
   /** Who answers the code now, in the person's order. */
   readonly answeredBy: readonly Answerer[]
+}
+
+/**
+ * Whether a group only reads. The core asks nothing of an AI agent that calls a group of such a section (`AGENT_FLOORS` is `free`: it does not
+ * write, share, spend or reach an Account), and the functions of the group are known to put nothing on a network. A read that can send what it
+ * read out (`sends`) still only reads; a group the browser has no verdict on is not known to.
+ */
+export function onlyReads (group: Pick<PlannedGroup, 'section' | 'reach'>): boolean {
+  return AGENT_FLOORS[group.section] === 'free' && (group.reach === 'free' || group.reach === 'sends')
 }
 
 const KEY_SECTIONS: ReadonlySet<Section> = new Set<Section>(['addresses', 'account', 'payments'])

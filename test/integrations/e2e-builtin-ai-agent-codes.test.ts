@@ -15,7 +15,7 @@ import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs } from
 import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
 import { reportedAgent } from './ai-agent-panel-support.js'
 import { lastAnswer, say } from './builtin-agent-support.js'
-import { NOTE, PLAN_MESSAGE, WHY, agentBox, callStep, cidOf, launchWithNode, newCard, planCard, requestsTo, startAgentWithout } from './builtin-agent-codes-support.js'
+import { CHANGES, NOTE, PLAN_MESSAGE, READS, WHY, agentBox, callStep, cidOf, launchWithNode, newCard, planCard, requestsTo, startAgentWithout } from './builtin-agent-codes-support.js'
 import type { CodesRun } from './builtin-agent-codes-support.js'
 import { WORKSPACE_TOOLS, cardsOf, finalStep, queueScripts, startAgent } from './builtin-agent-task-support.js'
 import { modelWhen } from './model-support.js'
@@ -36,12 +36,7 @@ const previewOf = async (launched: CodesRun): Promise<string> => {
   return report === undefined ? '' : ((await report.locator('#report-preview').textContent()) ?? '')
 }
 
-/** The words of the groups the first question offers for the four codes. */
-const GROUPS = [
-  'Read web pages as text', 'Look up names such as bisq.eth and what they point to', 'Change where your names point',
-  'Read files from IPFS', 'Keep files on this computer through IPFS', 'Show you a preview of a site it keeps on this computer', 'Publish files from this computer to the IPFS network', 'Keep a lasting IPFS address for your site',
-  'Read files from Swarm', 'Publish files to Swarm'
-]
+const GROUPS = [...READS, ...CHANGES]
 /** Those the person switches off in the first spec. */
 const SWITCHED_OFF = ['Change where your names point', 'Keep files on this computer through IPFS', 'Read files from Swarm', 'Publish files to Swarm']
 /** The tools the model is offered with the others on, in the order of the codes and of the functions of each. */
@@ -59,10 +54,10 @@ it('[app:builtin-ai-agent-tools-are-the-functions-of-the-groups-the-person-allow
       const { run } = launched
       await stubNativeDialogs(run.app)
 
-      // ---- 1. the first question has a row for each group of the four codes; four are switched off ----
+      // ---- 1. the first question has a row for each group of the four codes; all are switched on, then four are switched off ----
       const { panel, rows } = await startAgentWithout(run, SWITCHED_OFF)
       check(`the question has a row for each group of the four codes (${JSON.stringify(rows.map((row) => row.text))})`, GROUPS.every((words) => rows.some((row) => row.text.includes(words))))
-      check('and each is switched on until the person says otherwise', GROUPS.every((words) => rows.filter((row) => row.text.includes(words)).every((row) => row.on)))
+      check('and a group that only reads starts on, while each that changes a name, keeps files or publishes starts off', READS.every((words) => rows.filter((row) => row.text.includes(words)).every((row) => row.on)) && CHANGES.every((words) => rows.filter((row) => row.text.includes(words)).every((row) => !row.on)))
 
       // ---- 2. the model is offered the functions of the groups left on, and the plan tool ----
       await run.reset()
