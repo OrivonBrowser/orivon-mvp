@@ -22,6 +22,8 @@ export interface AbsentBuiltIn {
   readonly id: string
   readonly key: string
   readonly name: string
+  /** The id of the bundled mark it shows. */
+  readonly icon: string | undefined
 }
 
 export interface DetailsPayload {

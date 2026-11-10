@@ -6,6 +6,7 @@ import { h, replaceChildren } from '../../../../shared/dom.js'
 import { puzzleIcon } from '../../../../shared/icons.js'
 import { redrawKeepingFocus } from '../../../../shared/keep-focus.js'
 import { letterTile } from '../../../../shared/letter-tile.js'
+import { serviceIcon } from '../../../../shared/service-icon.js'
 import type { AbsentBuiltIn, ExtensionRow, InstallReply } from '../state.js'
 import type { CardBadge, ExtensionView, PageContext } from '../types.js'
 import { pathFor } from '../router.js'
@@ -56,7 +57,7 @@ function absentCard (item: AbsentBuiltIn, ctx: PageContext): HTMLElement {
   if (turnOn !== null) turnOn.dataset['focus'] = `${item.id}:turn-on`
   return h('section', { className: 'ext-card off' },
     h('div', { className: 'ext-row' },
-      letterTile(item.name, 'ext-icon', 'div'),
+      serviceIcon(item.icon, item.name, 'ext-icon', 'div'),
       h('div', { className: 'ext-main' },
         h('div', { className: 'ext-name-line' },
           h('strong', { className: 'ext-name', textContent: item.name }),
