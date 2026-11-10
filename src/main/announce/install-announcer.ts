@@ -2,6 +2,7 @@
 // reader of what it did. The one file here that imports `electron`, through the sheet's tab (`../publish-scan/ask-in-tab.ts`).
 
 import { setPublishingReader } from '../diagnostics/publishing-hook.js'
+import { NO_PUNCH } from '../diagnostics/publishing-stated.js'
 import { exposeAnnouncerForTests } from '../dev/dev-announcer.js'
 import type { PreviewOpener } from '../preview/preview-ports.js'
 import { askInTab } from '../publish-scan/ask-in-tab.js'
@@ -47,7 +48,7 @@ export interface AnnouncerInputs {
 }
 
 /** What a report says of keeping published sites reachable while nothing watches the node. */
-const NOT_KEEPING: KeepingReading = { announcing: 'on', keyStorage: 'unused', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok' }
+const NOT_KEEPING: KeepingReading = { announcing: 'on', keyStorage: 'unused', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok', punch: NO_PUNCH }
 
 /** What the announcer needs of the port a node publishes through. */
 export interface PortWay {
@@ -72,7 +73,7 @@ export function installPublishingHold ({ folder, privateSession = false, log = (
 
 /** Builds the process's announcer, in place of any built before. The check before publishing must be installed first. */
 export function installAnnouncer ({ verifier, previews, relaySet, port, announcing, retirementsOf, publishing, forgets, deletes, pinning, log = (line) => { console.log(line) } }: AnnouncerInputs): Announcer {
-  const stats = new AnnounceStats(log, relaySet, port === undefined ? undefined : () => ({ portOpening: port.opens(), mapping: port.reach.mapping().state }))
+  const stats = new AnnounceStats(log, relaySet, port === undefined ? undefined : () => ({ portOpening: port.opens(), mapping: port.reach.mapping().state, via: port.reach.via?.() ?? 'none' }))
   const announcer = createAnnouncer({ verifier, check: checkBeforePublish, ask: askInTab, previews, relaySet, ...(port !== undefined && { portOpens: port.opens, onYes: port.yes, reach: port.reach }), ...(announcing !== undefined && { announcing }), ...(retirementsOf !== undefined && { retirementsOf }), ...(pinning !== undefined && { pinning }), ...(publishing !== undefined && { onChange: () => { publishing.refresh().catch(() => {}) } }), stats })
   setPublishingReader(() => ({ ...stats.reading(), keeping: publishing?.reading() ?? NOT_KEEPING, delete: deletes?.() ?? {} }))
   forgets?.onChanged(() => { publishing?.refresh().catch(() => {}) })

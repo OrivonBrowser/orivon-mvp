@@ -1,7 +1,7 @@
 // What the announcer's tests share: the folders and sites they name, the verdicts the check can give, and a rig that stands in for the node, the check, the sheet and the
 // pinning service, and records everything that happened to them in order.
 
-import type { MappingState } from '../../../protocols/ipfs-node/reach.js'
+import type { MappingState, PunchState } from '../../../protocols/ipfs-node/reach.js'
 import type { IpfsKey, IpfsProvided, IpfsPageOp, IpfsPublished } from '../../../protocols/verifier-host/keep-protocol.js'
 import type { CodeFailure, HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import type { PreviewAsk } from '../../preview/preview-ports.js'
@@ -43,6 +43,14 @@ export interface Setup {
     tunnel: boolean
     settled: boolean
     reachable: boolean
+    /** What the node says of punching a hole, or nothing for a node that does not. */
+    punch: PunchState | undefined
+    /** How the node was last started to be reached. */
+    via: 'port' | 'punch' | 'none'
+    /** Whether this browser punches a hole when the router maps no port. */
+    punchable: boolean
+    /** Called each time the watch waits, so a test can change what the node says while it does. */
+    onSleep: (() => void) | undefined
     /** The node cannot say what it announces when asked outside a call, as a node that is starting or gone cannot. */
     providedFails: boolean
     /** Fails the opening of the port that follows a yes. */
@@ -80,6 +88,10 @@ export function setup (options: { relay?: boolean, announcing?: boolean, preview
     tunnel: false,
     settled: true,
     reachable: true,
+    punch: undefined,
+    via: 'port',
+    punchable: false,
+    onSleep: undefined,
     providedFails: false,
     yesFails: false,
     announcing: options.announcing ?? true,
@@ -95,7 +107,7 @@ export function setup (options: { relay?: boolean, announcing?: boolean, preview
     onLink: undefined,
     holdSheet: undefined
   }
-  const stats = new AnnounceStats((line) => { lines.push(line) }, () => state.relay)
+  const stats = new AnnounceStats((line) => { lines.push(line) }, () => state.relay, () => ({ portOpening: state.portOpens, mapping: state.mapping.state, via: state.via }))
   const nodeReply = (caller: string, op: IpfsPageOp): HostReplies['ipfs-publish'] => {
     const failed = (failure: CodeFailure): HostReplies['ipfs-publish'] => ({ ok: false, failure, reason: 'x' }) as HostReplies['ipfs-publish']
     if (state.nodeFailure !== undefined) return failed(state.nodeFailure)
@@ -113,7 +125,7 @@ export function setup (options: { relay?: boolean, announcing?: boolean, preview
         own.splice(index, 1)
         return published({ op: 'unprovide', cid: op.cid })
       }
-      case 'provided': return state.providedFails ? failed('unavailable') : published({ op: 'provided', provided: [...own], reachable: state.reachable })
+      case 'provided': return state.providedFails ? failed('unavailable') : published({ op: 'provided', provided: [...own], reachable: state.reachable, ...(state.punch === undefined ? {} : { punch: state.punch }) })
       case 'key-create':
         keys.push({ label: op.label, name: NAME, cid: null, sequence: null, published: null })
         return published({ op: 'key-create', label: op.label, name: NAME })
@@ -163,8 +175,8 @@ export function setup (options: { relay?: boolean, announcing?: boolean, preview
       events.push('open-port')
       if (state.yesFails) throw new Error('no node')
     },
-    ...(options.port !== undefined || options.mapping !== undefined ? { reach: { mapping: () => state.mapping, tunnel: () => state.tunnel, settled: () => state.settled, port: () => 51_234 } } : {}),
-    sleep: async () => { state.settled = true },
+    ...(options.port !== undefined || options.mapping !== undefined ? { reach: { mapping: () => state.mapping, tunnel: () => state.tunnel, settled: () => state.settled, port: () => 51_234, via: () => state.via, punchable: () => state.punchable } } : {}),
+    sleep: async () => { state.settled = true; state.onSleep?.() },
     announcing: () => state.announcing,
     onChange: () => { changes.count += 1 },
     stats,

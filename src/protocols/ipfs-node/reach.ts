@@ -27,6 +27,12 @@ export type Reach =
   | { readonly reach: 'direct' | 'punch' | 'relay' | 'checking' | 'off' }
   | { readonly reach: 'unreachable', readonly reason: Unreachable }
 
+/** What the node says of being reached: that peers can dial it now, and what it says of punching a hole. */
+export interface NodeReach {
+  readonly reachable: boolean
+  readonly punch?: PunchState | undefined
+}
+
 export interface ReachInput {
   /** The person keeps published sites announced. */
   readonly announcing: boolean

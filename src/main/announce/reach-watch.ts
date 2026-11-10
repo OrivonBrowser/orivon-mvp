@@ -1,7 +1,8 @@
 // After an announce, looks at who can open the site once the node has run long enough to know, and tells the person once per reason when visitors cannot.
+// A node that is still looking for relays to punch through says `checking`, and the watch keeps looking until it has a verdict or its tries are used.
 // It waits on the node and the clock, never on the call that announced, and nothing it does fails that call.
 
-import type { Reach, Unreachable } from '../../protocols/ipfs-node/reach.js'
+import type { NodeReach, Reach, Unreachable } from '../../protocols/ipfs-node/reach.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import { unreachableSheet } from './reach-sheet.js'
 
@@ -17,10 +18,10 @@ export interface ReachWatchDeps {
   /** Whether the node has run long enough for its peers' answers to count, and the port it listens on, for the notice. */
   readonly settled: () => boolean
   readonly port: () => number | undefined
-  /** Asks the node whether it can be reached; undefined when it cannot say. */
-  readonly reachableNow: (caller: string, origin: string | undefined) => Promise<boolean | undefined>
+  /** Asks the node whether it can be reached and what it says of punching a hole; undefined when it cannot say. */
+  readonly reachNow: (caller: string, origin: string | undefined) => Promise<NodeReach | undefined>
   /** Who can open the sites, given the node's answer. */
-  readonly reading: (reachable: boolean) => Reach
+  readonly reading: (answer: NodeReach) => Reach
   /** Records the reading for the report. */
   readonly record: (reading: Reach) => void
   readonly ask: (sender: number | undefined, spec: QuestionSpec, signal: AbortSignal) => Promise<QuestionResult>
@@ -43,10 +44,14 @@ export function createReachWatch (deps: ReachWatchDeps): (caller: string, origin
           await sleep(WATCH_EVERY_MS)
           continue
         }
-        const reachable = await deps.reachableNow(caller, origin)
-        if (reachable === undefined) return
-        const reading = deps.reading(reachable)
+        const answer = await deps.reachNow(caller, origin)
+        if (answer === undefined) return
+        const reading = deps.reading(answer)
         deps.record(reading)
+        if (reading.reach === 'checking') {
+          await sleep(WATCH_EVERY_MS)
+          continue
+        }
         if (reading.reach === 'unreachable' && !told.has(reading.reason)) {
           told.add(reading.reason)
           await deps.ask(undefined, unreachableSheet(reading.reason, deps.port(), origin), AbortSignal.timeout(NOTICE_MS)).catch(() => undefined)
