@@ -8,7 +8,8 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
 | File | What it is |
 |---|---|
 | `announcer.ts` | `createAnnouncer`: the five calls, each as the ordered checks below over the node's requests, the check before publishing and the sheet |
-| `yes-sheet.ts` | The sheet that asks the person for their yes: pure over the content id and the asker's origin |
+| `yes-sheet.ts` | The sheet that asks the person for their yes: pure over the content id, the asker's origin and the ways to be reached (the router's port, a relay) |
+| `reach-sheet.ts` | The notice that says visitors cannot open the site, why, and what the person can do, in order: pure over the reason and the port |
 | `yes-book.ts` | The yes answers kept per (caller, content id, network), and the pinning services the sheet of each named; `clear()` forgets them all |
 | `pin-after-announce.ts` | What the announcer asks of the person's pinning service: keep a folder once announced, let it go once withdrawn, and read what it holds of each |
 | `stats.ts` | What the report and the log say of announcing |
@@ -20,9 +21,10 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
 
 `provide(cid)` does these, in this order, and the call ends at the first that says no:
 
-1. The text is a base32 CIDv1, a relay is set (`web3.ipfsPublishRelay`) and the person keeps published sites announced
-   (`web3.ipfsKeepAnnounced`). With no relay the call is `unavailable` and nothing is asked; with announcing switched off it is `unavailable`
-   too, counted as `paused` in the report instead of `no-relay`, and the relay is checked first.
+1. The text is a base32 CIDv1, there is a way to be reached and the person keeps published sites announced (`web3.ipfsKeepAnnounced`). A way is the
+   router's port (`web3.ipfsOpenPort`, on by default) or a relay the person named (`web3.ipfsPublishRelay`, no default). With neither the call is
+   `unavailable` and nothing is asked, counted as `no-way` in the report; with announcing switched off it is `unavailable` too, counted as `paused`
+   instead, and announcing is checked first.
 2. The content id is a root the caller keeps in its own space. One it never imported, one another site keeps and text that is no content id
    are all `invalid`, the answer for a folder never imported, so a site cannot probe another's space. A node that cannot say what the caller
    keeps is `unavailable`, never "not kept".
@@ -30,9 +32,12 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
    `exclude` with the paths to leave out; `ask-agent` with the kinds of what was found; `dismissed`; `unscanned` with a fixed reason. Only
    `ok` goes on. A check that throws has not scanned the folder and reads as `unscanned`.
 4. The person's yes, on a sheet the browser draws (`yes-sheet.ts`): the site in the panel's header, the folder in its short form, where it will
-   be reachable, that it cannot be taken back, a link to the sealed preview of exactly that folder, and the buttons Not now (in focus) and
+   be reachable, whose address visitors and the network will see (this computer's, when the router's port is a way, and the relay's, to the visitors who come through
+   it), that it cannot be taken back, a link to the sealed preview of exactly that folder, and the buttons Not now (in focus) and
    Publish. Not now is the verdict `declined`. The answer is kept for that caller and that content id, so the same bytes are not asked about
-   twice; `unprovide` forgets it, so announcing again is a new question. Publish anyway on the check's own sheet is not that yes: the check's sheet
+   twice; `unprovide` forgets it, so announcing again is a new question. The yes is also what opens the router's port: after it, and before the node announces, the router is asked for the port and the node is
+   started with it (`onYes`; `../verifier/publish-port.ts`). A Not now, a folder the check holds back and a folder the site does not keep open nothing; a name of a folder
+   not yet announced is asked the same way, so it opens the port too. Publish anyway on the check's own sheet is not that yes: the check's sheet
    serves every network and does not say what an announce does (the relay, the pinning service, that it cannot be taken back), so the announce sheet
    follows it, always, unless the person already said yes for that caller and folder; Publish anyway only settles the check, and Not now on the announce
    sheet announces nothing. With a service set the
@@ -43,15 +48,20 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
 6. Only after that, and only when the service set now is the one the sheet named, the pinning service is asked once to keep the folder, with the
    addresses the node says it can be fetched from. The page's call has already been answered: the ask is not waited for, and what it ends in (asked,
    already held, no funds, token refused, unreachable) is a state `published()` reads and a count the report keeps, never an error of the announce.
+7. After a successful announce the node is watched for who can open the site (`watchReach`): every 15 seconds, up to ten minutes, the browser reads the router's
+   answer and the node's (`reach.ts`), and once the node has run long enough (two minutes) and still no visitor can dial it, a sheet says so, why, and what can be
+   done, in order (`reach-sheet.ts`). It is shown once per reason in a run, and it is a notice, never a question: nothing waits on it.
 
 A call that ends while a step waits (the page closed, the deadline passed) is `unavailable`, and a step that ended after it does not go on.
 `namePublish(label, cid)` runs the same refusal rules (the label is a key the caller made, the content id one it keeps), and, when the folder is
 not yet announced, the same check and yes, because naming a folder is the first word of it on the network. `keyCreate(label)` makes a key in the
 node under the caller's key scope, the same key every time for a label. `published()` lists what the caller keeps, where it is held, whether it
-is announced or named, whether a relay is set and whether the node can be reached by peers, and for each folder it announced what the pinning service holds of it
+is announced or named, whether a relay is set, whether the node can be reached by peers, and who can open the sites (`reach`: `direct`, `punch`, `relay`, `checking`,
+`unreachable` or `off`, with a `reason` for `unreachable`; the browser produces everything but `punch`, and the reasons `no-public-relay` and `symmetric-nat`, which
+belong to hole punching), and for each folder it announced what the pinning service holds of it
 (`pin`: none, queued, pinning, pinned, failed or unknown, with a reason in words), read at most once every few seconds per folder and never naming the
 service. A folder the caller keeps without announcing reads `none` and the service is asked nothing about it, so a page cannot ask the person's service,
-one content id at a time, what it holds; with announcing off or no relay set no folder is announced and every one reads `none`. `namePublish` does not ask the service and its sheet promises no copy. `unprovide` asks the service to let go of a folder only when the node
+one content id at a time, what it holds; with announcing off or no way to be reached no folder is announced and every one reads `none`. `namePublish` does not ask the service and its sheet promises no copy. `unprovide` asks the service to let go of a folder only when the node
 confirmed this caller announced it, so a page cannot make the service drop a content id it never announced. `addresses()` is for the browser's own
 use, never a page's: the `ipns://` of each key the caller made and the `ipfs://` of each folder it announced, so a change of where a name
 points can say whether the new value was published here (`../names/`); it is not counted in the report.
@@ -109,13 +119,13 @@ not put it to sleep, and releasing it gives it the ten minutes again. Holding st
 
 ## What a page can learn
 
-The page is told `unavailable` when no relay is set or announcing is switched off; the router fixes the words of an error by its code, so
-`published().relay` is how a page finds out why. A verdict carries paths and kinds, never a match, and the content id in the sheet is the short form.
+The page is told `unavailable` when there is no way to be reached (the port switched off and no relay named) or announcing is switched off; the router fixes the words of an error by its code, so
+`published().relay` and `published().reach` are how a page finds out why. A verdict carries paths and kinds, never a match, and the content id in the sheet is the short form.
 
 ## The report
 
 `orivon://report` states the announces, withdrawals, key makings and name publishes by outcome (`paused` is announcing switched off), the verdicts by
-kind, the sheet's answers and whether a relay is set: counts and fixed words. A `keeping` block says whether announcing is on, where the secret that
+kind, the sheet's answers, whether a relay is set and who can open the sites (whether the port switch is on, where the router stands, `reach`, and its reason): counts and fixed words. A `keeping` block says whether announcing is on, where the secret that
 seals the node's keys stands, how the node said it keeps them, whether a plain key is left, whether the node is held, the counts of roots and names
 and the renewals by outcome, as of the node's last answer, without starting it. Only the fixed words and whole counts of an answer are carried
 into it, so a content id, a key name or a label in any field of an answer reaches neither the report nor the log. A `delete` block counts what the last Deletes did

@@ -10472,3 +10472,66 @@ PT-XOS-02-1  A host stores in Cache Storage, IndexedDB and its private file syst
   Evidence:  The text the fill and the reads return at each step, and a listing of the Partitions folder
   Status:    open
 ````
+
+### S11-41b A published site opens its own router port after the person's yes, says plainly when visitors cannot reach it, and takes the port back
+
+````
+PT-S11-41b-1  A real router that offers UPnP or NAT-PMP forwards the port after the yes, a computer outside the network fetches the site from this one, and the mapping is removed when publishing stops and when Orivon quits
+  Added:     2026-11-10, S11-41b, branch wip/int-S11-41b
+  Check:     That publishing a folder with no relay opens one port in a real router after the person says Publish, that `published` then reads `direct`, that a machine outside the network can fetch the folder from this computer, and that the router's mapping list no longer holds the port after `unprovide` and after quitting Orivon
+  Why here:  The end-to-end specs use a stand-in for the router and a fixture node. Only a real router shows whether its UPnP or NAT-PMP answer is read as the library reads it, whether the external address is public, and whether the removal reaches the router's table
+  Setup:     A build of this branch on Linux, Windows and macOS; a computer on a home network whose router the tester can configure; a second machine outside that network (a server with a public address, for example) that can run `curl`; a folder with an `index.html`; a site that holds the `publish` group of `IPFS_0_2` (the Site Launcher or a Web3site that asks for it); Settings, Web3, Open a port for published sites on and Keep published sites announced on, and no relay set; the router's port-mapping table open in its admin page or read with `upnpc -l`
+  Steps:     1. Open Settings, Web3, and note that no relay is set. 2. From the site, call `provide` for the folder and read the sheet: it names the site and the folder, says that visitors and the network will see this computer's public internet address, and says a relay you name hides it from visitors. 3. Before pressing Publish, read the router's table: no mapping for this computer. 4. Press Publish. 5. Read the router's table: one TCP mapping to this computer for a port between 49152 and 65151, with a lease of an hour. 6. Wait three minutes and call `published` from the site: write down `reach`, `reachable` and any `reason`. 7. On the outside machine, with the content id and this computer's public address and the port from step 5, run a fetch of the folder with an IPFS client (for example `ipfs get` after `ipfs swarm connect /ip4/<public address>/tcp/<port>/p2p/<this node's id>`, the id read from Settings, Web3, IPFS node) and compare the files. 8. Call `unprovide` and read the router's table. 9. Publish again, then quit Orivon and read the router's table. 10. Start Orivon again with nothing published and read the router's table
+  Expected:  Step 2: the sheet's lines as named. Step 3: no mapping. Step 5: the one mapping. Step 6: `reach` is `direct`, `reachable` true, no `reason`. Step 7: the outside machine receives the files and they match. Step 8: the mapping is gone within a minute. Step 9: the mapping is gone once Orivon has quit. Step 10: still none, and the same port is chosen again on the next publish (the file `ipfs-publish-port.json` in the profile folder holds it)
+  Failure:   A mapping before step 4 (the port opened without the yes). A mapping after step 8 or 9 that is still there after an hour (the removal did not reach the router; note the router's make and model). `reach` of `unreachable` with `blocked` while step 7 fails (a firewall on this computer or the router: note which). A different port at step 10 than at step 5 (the port was not kept)
+  Evidence:  The sheet's text, the router's table at steps 3, 5, 8, 9 and 10, the `published` answer at step 6, the outside machine's output at step 7, and the profile's `ipfs-publish-port.json`
+  Status:    open
+````
+````
+PT-S11-41b-2  A router with no automatic port opening gives the notice with its reason and the options in order, with the port number to forward by hand
+  Added:     2026-11-10, S11-41b, branch wip/int-S11-41b
+  Check:     That when the router answers no port-mapping request, a notice appears once the node has run for two minutes, its title is `Visitors cannot open this site now`, its first line says the router does not offer automatic port opening, and its list runs: UPnP or NAT-PMP in the router, forward the TCP port by hand (naming the port), IPv6, a relay, a pinning service
+  Why here:  The wording and its order are read by a person, and the answer to a search for a router on the local network depends on the router
+  Setup:     A build of this branch on Linux, Windows and macOS; a computer on a home network whose router the tester can configure; a second machine outside that network (a server with a public address, for example) that can run `curl`; a folder with an `index.html`; a site that holds the `publish` group of `IPFS_0_2` (the Site Launcher or a Web3site that asks for it); Settings, Web3, Open a port for published sites on and Keep published sites announced on, and no relay set, with UPnP and NAT-PMP switched off in the router's admin page
+  Steps:     1. Publish the folder as in PT-S11-41b-1 steps 1 to 4. 2. Wait three minutes. 3. Read the notice. 4. Forward the TCP port the notice names to this computer by hand in the router, press OK, and call `unprovide` and `provide` again for the folder. 5. Wait three minutes and call `published`. 6. Switch Open a port for published sites off in Settings, Web3, call `unprovide` and `provide`, and read what the call answers
+  Expected:  Step 3: one notice, with the reason line and five numbered options in the order named, the second naming the same port as the router's table will hold in step 4. Step 5: `reach` is `direct` (the person's own forward works, though the browser's request found nothing). Step 6: `provide` is `unavailable` and no sheet appears, because with the port off and no relay there is no way to be reached
+  Failure:   No notice, or a second notice for the same reason in one run. The options in another order. A port number in the notice that is not the one the node listens on. Step 5 `unreachable` with the port forwarded correctly (note the router)
+  Evidence:  The notice's text, the router's forwarding table, and the `published` answers at steps 5 and 6
+  Status:    open
+````
+````
+PT-S11-41b-3  A computer behind two routers or behind a carrier's shared address is told the router's address is private, and the browser asks for no mapping that could reach nobody
+  Added:     2026-11-10, S11-41b, branch wip/int-S11-41b
+  Check:     That when the first router's own address is private (a second router in front of it, or a carrier-grade address such as a phone's hotspot), the notice's reason is that the router's own address is private and `published` reads `unreachable` with `router-not-public`
+  Why here:  Only a real second router or a real mobile hotspot gives the router address a private value; the end-to-end specs set it with a switch
+  Setup:     The setup of PT-S11-41b-1 on Linux, Windows and macOS, with this computer joined to a phone's hotspot (or behind a second router that NATs the first)
+  Steps:     1. Publish the folder as in PT-S11-41b-1 steps 1 to 4. 2. Wait three minutes. 3. Read the notice and call `published`. 4. Read the first router's table
+  Expected:  Step 3: the notice's first line says the router's own address is private and that a port opened on it reaches nobody; `published` reads `unreachable` with `router-not-public`. Step 4: no mapping was made
+  Failure:   A mapping in the router's table (the browser opened a port that reaches nobody). A reason of `no-port-mapping` while the router's address is a private one (the search found no router, or the external address was not read; note which)
+  Evidence:  The notice's text, the `published` answer and the router's table
+  Status:    open
+````
+````
+PT-S11-41b-4  A port that is mapped and still blocked reads as blocked, and Windows and macOS ask once to let Orivon listen
+  Added:     2026-11-10, S11-41b, branch wip/int-S11-41b
+  Check:     That when the router opens the port but this computer's firewall refuses the first listen, or a firewall in front refuses the dial, `published` reads `unreachable` with `blocked`, the notice says a firewall or the provider is blocking the port, and the system's own prompt for a program that wants to accept connections appears once, at the first publish, on Windows and macOS
+  Why here:  The system's prompt and what happens when the person refuses it exist only on a real Windows and a real macOS, and a blocked path needs a real firewall
+  Setup:     The setup of PT-S11-41b-1 on Windows and macOS (with the system firewall on), and on Linux with a firewall rule that drops the port
+  Steps:     1. Publish the folder as in PT-S11-41b-1 steps 1 to 4 and write down whether the system asks to let Orivon accept connections. 2. Refuse it (or add the drop rule on Linux). 3. Wait three minutes and call `published`. 4. Read the notice. 5. Allow Orivon in the firewall (or remove the rule), call `unprovide` and `provide` again, wait three minutes and call `published`
+  Expected:  Step 1: one system prompt on the first publish on Windows and macOS, none after. Step 3: `unreachable` with `blocked`. Step 4: the notice names a firewall on this computer or on the network, or the provider. Step 5: `reach` is `direct`
+  Failure:   A prompt at every publish, or at launch with nothing published (the listen opens without the yes). `published` reading `direct` while the dial from outside fails
+  Evidence:  A screenshot of the system prompt, the notice's text and the `published` answers at steps 3 and 5
+  Status:    open
+````
+````
+PT-S11-41b-5  The router is found on Windows and macOS as on Linux, through the system's own routing table, and a mapping the library cannot remove is gone within an hour
+  Added:     2026-11-10, S11-41b, branch wip/int-S11-41b
+  Check:     That the default gateway is read on Windows (`route print`) and macOS (`route -n get default`) as it is read on Linux, so NAT-PMP is asked at the right address, and that a lease the browser could not remove (Orivon killed) disappears from the router by itself within an hour
+  Why here:  The gateway is read from a program of the system, and its output differs between versions and languages of the system, which no unit test on Linux shows; the lease only expires in the router's own clock
+  Setup:     The setup of PT-S11-41b-1 on Windows and macOS, with NAT-PMP only (UPnP switched off in the router, if it allows it), and for the lease a way to kill the Orivon process (the task manager, `kill -9`)
+  Steps:     1. Publish the folder as in PT-S11-41b-1 steps 1 to 4. 2. Read the router's table. 3. Kill the Orivon process without quitting it. 4. Read the router's table at once and again after 65 minutes. 5. On a system whose language is not English, repeat steps 1 and 2
+  Expected:  Step 2: one mapping to this computer on the port named. Step 4: still there at once, gone after 65 minutes. Step 5: the same as step 2
+  Failure:   No mapping at step 2 with NAT-PMP only (the gateway was not found: read `orivon://report` for the router's answer, `none`, and note the system's language and version). A mapping still there after 65 minutes (the lease was not an hour)
+  Evidence:  The router's table at each reading, the report's router line, and the system and language
+  Status:    open
+````
