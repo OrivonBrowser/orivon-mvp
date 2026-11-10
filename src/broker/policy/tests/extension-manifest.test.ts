@@ -430,7 +430,7 @@ describe('describeExtensionInstall', () => {
     const facts = factsOf({ manifest_version: 3, name: 'AllSites', version: '1.0.0', host_permissions: ['<all_urls>'] })
     const description = describeExtensionInstall(facts, 'unpacked')
     expect(description.rows).toMatchObject({ reach: 'all-sites', host: 'Read and change all your data on all websites' })
-    expect(description.detail).toContain('It also runs on sites opened from a Web3 name or network, and on Web3sites you have given permissions to, except those kept offline. Orivon keeps its code from using the permissions you have given those sites.')
+    expect(description.detail).toContain('It also runs on sites opened from a Web3 name or network, and on Web3sites you have given permissions to, except those that run in a session of their own. Orivon keeps its code from using the permissions you have given those sites.')
     expect(description.warning).toBe(true)
   })
 

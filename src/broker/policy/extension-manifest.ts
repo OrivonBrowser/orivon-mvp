@@ -296,7 +296,7 @@ const MAX_LISTED_HOSTS = 5
  * there: shared by the install prompt's Web3 line and the extensions page's
  * "where it runs" line so the two never drift apart.
  */
-export const GRANTED_APPS_CLAUSE = 'Web3sites you have given permissions to, except those kept offline'
+export const GRANTED_APPS_CLAUSE = 'Web3sites you have given permissions to, except those that run in a session of their own'
 export const GRANTS_STAY_WITH_APPS = 'Orivon keeps its code from using the permissions you have given those sites.'
 
 /**

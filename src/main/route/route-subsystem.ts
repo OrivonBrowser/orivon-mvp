@@ -5,13 +5,14 @@
 import { join } from 'node:path'
 import { app, net, session, webContents } from 'electron'
 import type { Session, WebRequestFilter } from 'electron'
-import { beforeAppSessionServes } from '../../loader/electron/app-partitions.js'
+import { AppNotReady, beforeAppSessionServes } from '../../loader/electron/app-partitions.js'
 import { setReachHold, setReachRoute } from '../../loader/electron/reach-route.js'
 import { embedPartitionFor } from '../embed/embed-guard.js'
 import { publishRoutes } from '../registry.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
 import { everywhereBeforeReady, readSettingBeforeReady, settingsFileProblem } from '../settings/settings-file.js'
-import { isOriginPinnedSync, isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
+import { isOriginPinnedSync } from '../../loader/electron/serve.js'
+import { hasOwnPartition } from '../shell/app-session.js'
 import { partitionFor } from '../../broker/grants/origin-hash.js'
 import { isPersistableOrigin } from '../../broker/policy/origin.js'
 import { setLeavingRoutes } from './leaving-routes.js'
@@ -31,8 +32,10 @@ import { loadRefusals } from './load-refusals.js'
 import { trackProxySet } from './proxy-answers.js'
 import { createDirectFetch } from './direct-fetch.js'
 import { setMirrorStatusSource } from './proxy-mirror/mirror-status.js'
+import { createPacFetch } from './proxy-mirror/pac-fetch.js'
 import { createProxyMirror } from './proxy-mirror/proxy-mirror.js'
 import type { ProxyMirror } from './proxy-mirror/proxy-mirror.js'
+import { environmentReader } from './proxy-mirror/read-environment.js'
 import { readKdeSettings } from './proxy-mirror/read-kde-files.js'
 import { readGnomeSettings, readMacosSettings, readWindowsSettings } from './proxy-mirror/run-readers.js'
 import { sourceOf } from './proxy-mirror/settings-source.js'
@@ -111,7 +114,8 @@ export const routeSubsystem: Subsystem = {
       },
       integrationBroker: () => ctx.broker,
       electron: {
-        isApp: isOriginServedFromCacheSync,
+        // An allowed Web3 site that runs where websites run is a website here: its tunnel, its session and its identity are a website's.
+        isApp: hasOwnPartition,
         broker: () => ctx.broker,
         sessionFor: (partition) => session.fromPartition(partition),
         defaultSession: () => session.defaultSession,
@@ -140,7 +144,7 @@ export const routeSubsystem: Subsystem = {
       if (guarded.has(target)) return
       guarded.add(target)
       webRequestOwnerFor(target).onBeforeRequest(-2, { urls: ['http://*/*', 'https://*/*'], types: ['mainFrame'] }, () => true, (details, current) =>
-        details.resourceType === 'mainFrame' && mustLeaveSession(details.url, { shared: target === session.defaultSession, via: routes.controller.tunnelOf(target), temporary: isTemporary(target) }, isOriginServedFromCacheSync, routes.hub.kindOf, details.webContentsId === undefined ? undefined : tabChoiceOfContents(details.webContentsId)) ? { cancel: true } : current)
+        details.resourceType === 'mainFrame' && mustLeaveSession(details.url, { shared: target === session.defaultSession, via: routes.controller.tunnelOf(target), temporary: isTemporary(target) }, hasOwnPartition, routes.hub.kindOf, details.webContentsId === undefined ? undefined : tabChoiceOfContents(details.webContentsId)) ? { cancel: true } : current)
       // After the hold on a profile session that is not yet pointed (order -1), so that a session coming up through the person's tunnel is judged by the tunnel it ends up on.
       webRequestOwnerFor(target).onBeforeRequest(ONION_GUARD_ORDER, ONION_FILTER, isOnionUrl, (details, current) => {
         if (!onionRefused(details.url, routes.controller.tunnelOf(target))) return current
@@ -202,8 +206,11 @@ export const routeSubsystem: Subsystem = {
     const source = sourceOf(process.platform, process.env)
     proxyMirror = createProxyMirror({
       source,
-      read: source === 'gnome' ? readGnomeSettings : source === 'kde' ? readKdeSettings : source === 'windows' ? readWindowsSettings : source === 'macos' ? readMacosSettings : undefined,
+      read: source === 'gnome' ? readGnomeSettings : source === 'kde' ? readKdeSettings : source === 'windows' ? readWindowsSettings : source === 'macos' ? readMacosSettings : environmentReader(process.env),
       held: heldToNym,
+      // The text of the script the system names is fetched direct by a session of its own; the system's session is made to read it again when the text changed.
+      fetchScript: createPacFetch(() => session.fromPartition('orivon-pac-fetch')),
+      reloadSystem: async () => { await systemProxySession().forceReloadProxyConfig() },
       systemAnswer: async (url) => await systemProxySession().resolveProxy(url),
       check: { set: async (config) => { await systemCheckSession().setProxy(config) }, answer: async (url) => await systemCheckSession().resolveProxy(url) },
       apply: async () => await routes.controller.systemChanged()
@@ -297,14 +304,20 @@ export const routeSubsystem: Subsystem = {
     // Node's lookup in main knows nothing of Chromium's resolver rules: a reach to a pending name would go to DNS or a tunnel's exit.
     setReachHold((host) => pendingNamespaceOfHost(host, BUILTIN_ADDRESSES) !== undefined)
     setRouteChallengeSource(routes.controller.challengeCredentials)
-    beforeAppSessionServes(async (appSession, origin) => { await routes.controller.appSessionRegistered(origin, appSession) })
+    beforeAppSessionServes(async (appSession, origin) => {
+      try {
+        await routes.controller.appSessionRegistered(origin, appSession)
+      } catch (error) {
+        throw new AppNotReady('its tunnel could not start', 'Check the tunnel under Tunnels, then open it again.', { cause: error })
+      }
+    })
     const temporary = createTemporaryRoutes({
       isolationSecret,
       controller: routes.controller,
       targetOf: routes.presentTargetOf,
       providerFor: routes.providerFor,
       sessionFor: (partition) => session.fromPartition(partition),
-      announce: (target) => { announceWebsiteSession(target as unknown as Session) },
+      announce: (target, tunnel) => { announceWebsiteSession(target as unknown as Session, tunnel) },
       liveContentsIn: (inside) => webContents.getAllWebContents().filter((contents) => !contents.isDestroyed() && contents.session === inside).length,
       onContentsGone: (listener) => {
         app.on('web-contents-created', (_event, contents) => {
@@ -330,7 +343,7 @@ export const routeSubsystem: Subsystem = {
     setLeavingRoutes({
       world: {
         isRouted: routes.hub.isRouted,
-        isInstalledApp: isOriginServedFromCacheSync,
+        isInstalledApp: hasOwnPartition,
         routedOriginOf: (partition) => {
           // A profile holds many websites, so a page with no web address in one cannot be said to be any of them.
           if (partition === undefined || siteProfileOf(partition) !== undefined) return undefined
