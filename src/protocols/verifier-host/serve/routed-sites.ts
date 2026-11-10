@@ -1,6 +1,7 @@
 // The mounts of every route: a direct set of sites and one for each tunnel, each name proved and read through its own route.
 
 import type { FetchRoute, LoadChoice, TunnelRoute } from '../protocol.js'
+import type { LoadProgress } from '../../resolution/progress.js'
 import { NO_CHOICE } from './load-choice-of.js'
 import type { FixedLoad, FixedSites, ServedSites, SiteRecord, Sites } from './sites.js'
 
@@ -42,6 +43,10 @@ export class RoutedSites implements ServedSites, FixedSites {
 
   async current (host: string, partition: string, route?: FetchRoute, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord | undefined> {
     return await this.for(route).current(host, partition, choice)
+  }
+
+  documentLoad (host: string, partition: string, route?: FetchRoute): LoadProgress | undefined {
+    return this.for(route).documentLoad(host, partition)
   }
 
   async held (host: string, partition: string, route: FetchRoute | undefined, root: string): Promise<SiteRecord | undefined> {
