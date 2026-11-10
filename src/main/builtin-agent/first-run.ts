@@ -1,7 +1,7 @@
 // What the built-in agent holds at its first run: nothing. The first time its panel opens, the person is asked what it may use, in the
 // question an install asks for any agent, and only what they allow is recorded. The question starts with a row switched on only for a group
 // that only reads; what writes, changes a name or publishes starts off. A "Not now" records the agent with nothing granted, so it is
-// not asked again; what it may use is changed later where any integration's grants are (orivon://integrations).
+// not asked again; what it may use is changed later, a group at a time, with the switches the agent's entry draws under Integrations in Settings.
 import { AGENT_DECLARATION, AGENT_NAME, AGENT_ORIGIN, AGENT_ROW_ID } from '../../builtin-agent/declaration.js'
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'

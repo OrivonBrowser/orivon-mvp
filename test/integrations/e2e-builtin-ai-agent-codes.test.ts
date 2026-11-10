@@ -67,9 +67,9 @@ it('[app:builtin-ai-agent-tools-are-the-functions-of-the-groups-the-person-allow
       check(`the tools are the workspace's, one for each function of the groups left on, and the plan tool (${JSON.stringify(asked?.tools)})`, asked?.tools.join() === TOOLS_LEFT)
       check('and none for the Swarm code, nor for keeping files on IPFS, nor for changing where a name points', asked !== undefined && !asked.tools.some((name) => name.startsWith('SWARM_0_2') || name === 'IPFS_0_2__add' || name === 'IPFS_0_2__pin' || name === 'NAMES_0_2__setRecord'))
       const told = asked?.instructionsFull ?? ''
-      check(`the instructions name each group switched off, in the browser's words and with its code, and where the person sees what they allowed (${told.slice(told.indexOf('These groups are off'))})`, [
+      check(`the instructions name each group switched off, in the browser's words and with its code, and where the person turns one on (${told.slice(told.indexOf('These groups are off'))})`, [
         'Change where your names point (NAMES_0_2)', 'Keep files on this computer through IPFS (IPFS_0_2)',
-        'Read files from Swarm (SWARM_0_2)', 'Publish files to Swarm (SWARM_0_2)', `the entry of ${AGENT_NAME} under Integrations in Settings`
+        'Read files from Swarm (SWARM_0_2)', 'Publish files to Swarm (SWARM_0_2)', `the person turns it on in the entry of ${AGENT_NAME} under Integrations in Settings`
       ].every((words) => told.includes(words)))
       check('and none of a group left on, and the whole code switched off is named as one the agent may not use', ['Read web pages as text', 'Look up names such as bisq.eth', 'Read files from IPFS (', 'Show you a preview', 'Publish files from this computer to the IPFS network', 'Keep a lasting IPFS address'].every((words) => !told.includes(words)) && told.includes('You are not allowed to use SWARM_0_2'))
       check('no native message box was opened', (await noNativeDialogs(run.app)).length === 0)

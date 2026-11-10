@@ -18,6 +18,12 @@ or installed.
   for those codes for this integration alone, the conformance run made at install, and when it was given. The
   principal is built with `integrationPrincipal` and never by joining strings, and a record whose principal is not the
   one its origin and id make is refused when read.
+- **Changing a group afterwards.** Orivon asks only at install and update, but the person may later turn one group of a
+  code the integration uses on or off in its entry on the Integrations page, and only there. The record and the broker
+  change together for that group alone: a budget the person set on another group, what was used today, a provider
+  chosen for a code and the integration's other rows stay as they were, and a change that cannot be kept in both leaves
+  both as they were. A group the integration cannot do without is not a switch, and neither is a group that an install
+  of its type would not offer.
 - **Pinned.** The record holds the SHA-256 of the declaration the person accepted and, once the offering site's bundle
   is pinned for it, that bundle's hash. Every consumer reads the pinned declaration snapshot, never the site's current
   manifest. A change to either is ignored until the person accepts it again at an update.

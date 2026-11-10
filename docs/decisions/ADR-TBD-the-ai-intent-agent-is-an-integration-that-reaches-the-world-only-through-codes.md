@@ -62,7 +62,9 @@ like a site's.
   on. Allow grants exactly the rows left on, and "Not now" grants nothing. Whether a group only reads is the floor of its
   section for an AI agent (`free`, as above) and the reach table's verdict that it puts nothing on a network; the reach
   table alone would leave a change of a name on, because the wallet's own sheet asks for it on every call. The question
-  of a third-party agent starts every optional row on.
+  of a third-party agent starts every optional row on. A group is turned on or off later in the agent's entry on the
+  Integrations page, with a switch for each group of each code it uses that is not required; the model is told, in
+  fixed words, that a group that is off is turned on there.
 
 ## Context
 
