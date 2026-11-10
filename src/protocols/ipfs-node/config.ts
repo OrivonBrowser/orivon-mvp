@@ -5,7 +5,7 @@ import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { GUEST_DATA_DIR } from '../local-node/kind.js'
 import type { LocalNodeConfig } from '../local-node/protocol.js'
-import { FEATURES_OPTION, PUBLISH_PORT_OPTION, ROUTING_OPTION } from './protocol.js'
+import { FEATURES_OPTION, PUBLISH_PORT_OPTION, PUNCH_PORT_OPTION, ROUTING_OPTION } from './protocol.js'
 import type { RoutingMode } from './protocol.js'
 import { KEEP_ANNOUNCED_OPTION, RELAY_OPTION, relayAddressProblem } from './relay.js'
 
@@ -66,12 +66,12 @@ export function publishPlanOf (options: LocalNodeConfig['options'], routed?: boo
   if (!declares(options, 'publish') || !declares(options, 'sealed-keys')) return undefined
   const text = options?.[RELAY_OPTION]
   const relay = text !== undefined && relayAddressProblem(text) === undefined ? text : undefined
-  const port = routed === true ? undefined : publishPortOf(options?.[PUBLISH_PORT_OPTION])
+  const port = routed === true ? undefined : portOf(options?.[PUBLISH_PORT_OPTION])
   return relay === undefined && port === undefined ? undefined : { relay, port }
 }
 
-/** The port the node may listen on for peers, from the option main sets: a whole number from 1024 to 65535, else none. */
-function publishPortOf (text: string | undefined): number | undefined {
+/** A port from an option main sets: a whole number from 1024 to 65535, else none. */
+function portOf (text: string | undefined): number | undefined {
   const port = text !== undefined && /^[1-9][0-9]{3,4}$/u.test(text) ? Number(text) : Number.NaN
   return port >= 1024 && port <= 65_535 ? port : undefined
 }
@@ -79,6 +79,17 @@ function publishPortOf (text: string | undefined): number | undefined {
 /** The one port a node of this config may listen on beyond its API port, or none: what `node-net.ts` allows on the network. */
 export function publishListenPort (config: Pick<LocalNodeConfig, 'options' | 'routed'>): number | undefined {
   return publishPlanOf(config.options, config.routed)?.port
+}
+
+/**
+ * The one port a node of this config may dial from, or none: what `node-net.ts` honours as a source port. It is the same switch as the port above, so a start that
+ * listens nowhere (the person has not said yes, announcing is off, the node follows a tunnel) dials from no chosen port either, and it is never the port the node
+ * listens on. Nothing in `nodeArguments` names it: the node is not told it.
+ */
+export function punchSourcePort (config: Pick<LocalNodeConfig, 'options' | 'routed'>): number | undefined {
+  const listening = publishListenPort(config)
+  const port = listening === undefined ? undefined : portOf(config.options?.[PUNCH_PORT_OPTION])
+  return port === listening ? undefined : port
 }
 
 /**

@@ -40,6 +40,17 @@ export function publishPortOptions (port: number | undefined): Readonly<Record<s
   return port === undefined ? {} : { [PUBLISH_PORT_OPTION]: String(port) }
 }
 
+/**
+ * The option that carries the port a publishing node may dial from, to meet a peer that dials it back (hole punching): main chooses it for a publishing
+ * session and sets it only while the port above is set. It reaches `node-net.ts`, which honours it for that one port. The node is not told it yet.
+ */
+export const PUNCH_PORT_OPTION = 'punchPort'
+
+/** The node's option for the port it may dial from, or none when there is no port. */
+export function punchPortOptions (port: number | undefined): Readonly<Record<string, string>> {
+  return port === undefined ? {} : { [PUNCH_PORT_OPTION]: String(port) }
+}
+
 export const FEATURES_OPTION = 'features'
 
 /** What the pinned node can do beyond reading, as the manifest declares it (`add`, `pin`); the arguments only name what a node has. None when the manifest names none. */

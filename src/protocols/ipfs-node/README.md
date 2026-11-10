@@ -74,6 +74,11 @@ published site, nearly all of it the hourly refresh of the routing table. `web3.
 argument, and main does not ask the secret store. Nothing is deleted by it: `keys.db`, the pins and the announce records stay, and the next start with the option absent
 announces and renews them again.
 
+**A publishing node may dial from one port the browser chose.** The option `punchPort` (`punchPortOptions` in [`protocol.ts`](protocol.ts)) carries it, set by main for a
+publishing session beside `publishPort` and read through `punchSourcePort` in [`config.ts`](config.ts) only while the node listens on its port: a start with no listen port, with
+announcing off, or that follows a tunnel has none, and a port equal to the listen port is none. It reaches [`../local-node/node-net.ts`](../local-node/node-net.ts), which honours
+it as the source port of a dial and as nothing else; `nodeArguments` does not name it, so the node dials from the system's ports as before.
+
 **A folder comes in as one CAR, and the node keeps it only if it is the whole DAG.** When a site imports a folder (`IPFS_0_2`
 `importBegin`, `importChunk` and `importEnd`), main keeps the chunks until every declared byte is here, checks that the header names one root
 and hands the CAR to the verifier host, which posts it whole to the node's `/orivon/import`. The node reads the CAR, checks every block against its content id,
