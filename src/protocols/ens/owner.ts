@@ -1,6 +1,6 @@
-// Who controls a .eth name, read at the newest block the light client has verified: from ENSv1's registry, and from the ENSv2 registries
-// for a name ENSv1 holds no owner of. Every call runs at the one block, through the same nodes and in the same order as the name's
-// records. README.md's Design notes say how each registry names the owner and what the ENSv2 rule for a name with no entry assumes.
+// Who controls a .eth name, read at the newest block the light client has verified, from the registry that governs it: ENSv2's, or ENSv1's
+// where ENSv2 is absent or hands the name to ENSv1. Every call runs at the one block, through the same nodes and in the same order as the
+// name's records. README.md's Design notes say how each registry names the owner and what the ENSv2 rule for a name with no entry assumes.
 
 import { BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError, createPublicClient, custom, parseAbi } from 'viem'
 import type { Address, Hex, PublicClient } from 'viem'
@@ -24,11 +24,17 @@ const ZERO = '0x0000000000000000000000000000000000000000'
 
 const registryAbi = parseAbi(['function owner(bytes32 node) view returns (address)'])
 const wrapperAbi = parseAbi(['function ownerOf(uint256 id) view returns (address)'])
-/** The two calls of an ENSv2 registry (`IOwnedRegistry` and `IRegistry`) the walk makes: the token owner of a label, and the registry below it. */
-const registryV2Abi = parseAbi(['function findOwner(string label) view returns (address)', 'function getSubregistry(string label) view returns (address)'])
+/** The calls of an ENSv2 registry (`IOwnedRegistry` and `IRegistry`) the walk makes: the token owner of a label, the registry below it and the resolver it sets. */
+const registryV2Abi = parseAbi([
+  'function findOwner(string label) view returns (address)',
+  'function getSubregistry(string label) view returns (address)',
+  'function getResolver(string label) view returns (address)'
+])
+/** What ENS's `ENSV1Resolver`, the resolver that answers a name from ENSv1's registry, tells of itself. */
+const mirrorAbi = parseAbi(['function REGISTRY_V1() view returns (address)'])
 
-/** The account that controls a name, where it was read and who said so. `owner` is lower case. */
-export interface NameOwner {
+/** The account that controls a name and which registry entry says so. `owner` is lower case. */
+export interface OwnerAt {
   readonly owner: string
   /** The registry named the NameWrapper, and `owner` is the owner the wrapper holds for the name. Never so for a name read from ENSv2. */
   readonly wrapped: boolean
@@ -36,6 +42,10 @@ export interface NameOwner {
   readonly registry: 'v1' | 'v2'
   /** The name whose registry entry names the owner: the name itself, or, on ENSv2, the deepest ancestor that has an entry. */
   readonly entry: string
+}
+
+/** The account that controls a name, where it was read and who said so. */
+export interface NameOwner extends OwnerAt {
   readonly block: number
   readonly answeredBy: AnsweredBy
 }
@@ -62,7 +72,7 @@ function answeredNothing (error: unknown): boolean {
 }
 
 /** What a registry says of a label, lower case; undefined when the contract answered nothing (it is no registry, or reverted) or named the zero address. */
-async function readRegistry (client: Client, registry: Address, functionName: 'findOwner' | 'getSubregistry', label: string): Promise<string | undefined> {
+async function readRegistry (client: Client, registry: Address, functionName: 'findOwner' | 'getSubregistry' | 'getResolver', label: string): Promise<string | undefined> {
   try {
     const answer = (await client.readContract({ address: registry, abi: registryV2Abi, functionName, args: [label] })).toLowerCase()
     return answer === ZERO ? undefined : answer
@@ -72,38 +82,76 @@ async function readRegistry (client: Client, registry: Address, functionName: 'f
   }
 }
 
+/** Whether `resolver` answers from ENSv1's registry: ENS's own mirror resolver, which names that registry. Anything else (no code, a revert, another registry) is not. */
+async function isV1Mirror (client: Client, resolver: string): Promise<boolean> {
+  try {
+    return (await client.readContract({ address: resolver as Address, abi: mirrorAbi, functionName: 'REGISTRY_V1' })).toLowerCase() === ENS_REGISTRY
+  } catch (error) {
+    if (answeredNothing(error)) return false
+    throw error
+  }
+}
+
+export interface V2Owner { readonly owner: string, readonly entry: string }
+
 /**
- * The owner of the name in the ENSv2 registries, walked from the root: the token owner of the deepest entry on the way. PROVISIONAL: a
- * name with no entry of its own is controlled by the deepest ancestor that has one, as ENS's `findNearestOwner` finds it, because that
- * owner sets the resolver that answers for it; the `.eth` entry of the root is nobody's to publish under, so a floor of two labels
- * holds. A registry that reverts or holds no code ends the walk where it stands. README.md's Design notes say what would settle the rule.
+ * What the ENSv2 registries say of the name, walked from the root as the Universal Resolver walks them: `present`, whether the root names
+ * a registry for `eth`; `found`, the token owner of the deepest entry on the way; `viaV1`, whether the deepest resolver set on the way is
+ * the ENSv1 mirror, which hands the name (and what is below it) to ENSv1's registry. `viaV1` costs a read of the resolvers and is left false unless `withResolver`.
  */
-async function ownerInV2 (client: Client, name: string): Promise<{ readonly owner: string, readonly entry: string } | undefined> {
+async function walkV2 (client: Client, name: string, withResolver: boolean): Promise<{ readonly present: boolean, readonly found: V2Owner | undefined, readonly viaV1: boolean }> {
   const labels = name.split('.').reverse()
   let registry: Address = ENSV2_ROOT_REGISTRY
-  let found: { readonly owner: string, readonly entry: string } | undefined
+  let found: V2Owner | undefined
+  let resolver: string | undefined
+  let present = false
   for (const [depth, label] of labels.entries()) {
+    if (withResolver) resolver = (await readRegistry(client, registry, 'getResolver', label)) ?? resolver
     if (depth > 0) {
       const owner = await readRegistry(client, registry, 'findOwner', label)
       if (owner !== undefined) found = { owner, entry: labels.slice(0, depth + 1).reverse().join('.') }
     }
     if (depth === labels.length - 1) break
     const below = await readRegistry(client, registry, 'getSubregistry', label)
+    if (depth === 0) present = below !== undefined
     if (below === undefined) break
     registry = below as Address
   }
-  return found
+  return { present, found, viaV1: present && resolver !== undefined && await isV1Mirror(client, resolver) }
+}
+
+/**
+ * The owner of the name in the ENSv2 registries, walked from the root: the token owner of the deepest entry on the way. PROVISIONAL: a
+ * name with no entry of its own is controlled by the deepest ancestor that has one, as ENS's `findNearestOwner` finds it, because that
+ * owner sets the resolver that answers for it; the `.eth` entry of the root is nobody's to publish under, so a floor of two labels
+ * holds. A registry that reverts or holds no code ends the walk where it stands. An entry that has expired names no owner (`findOwner`
+ * answers zero), whatever owner it held. It does not ask ENSv1; `ownerVia` says when ENSv1 governs. README.md's Design notes say what would settle the rule.
+ */
+export async function ownerInV2 (client: Client, name: string): Promise<V2Owner | undefined> {
+  return (await walkV2(client, name, false)).found
+}
+
+/**
+ * The owner of the name through `client`, which is pinned to one verified block; undefined when nobody controls it. Where ENSv2 is not
+ * there, or hands the name to ENSv1 (a name reserved for its ENSv1 owner, an emancipated child not yet migrated), ENSv1 governs and no
+ * ENSv2 owner stands in for its answer. Everywhere else ENSv2 does, and no ENSv1 entry below an ENSv2 name counts.
+ */
+export async function ownerAt (client: Client, name: string): Promise<OwnerAt | undefined> {
+  const v2 = await walkV2(client, name, true)
+  if (!v2.present || v2.viaV1) {
+    const v1 = await ownerInV1(client, namehash(name))
+    return v1 === undefined ? undefined : { ...v1, registry: 'v1', entry: name }
+  }
+  return v2.found === undefined ? undefined : { owner: v2.found.owner, wrapped: false, registry: 'v2', entry: v2.found.entry }
 }
 
 async function ownerVia (entry: EthNetEntry, name: string, signal: AbortSignal): Promise<NameOwner> {
   signal.throwIfAborted()
   const block = await provenBlock(entry.provider, { signal })
   const client = createPublicClient({ transport: custom(pinnedTo(entry.provider, block, signal), { retryCount: 0 }) })
-  const v1 = await ownerInV1(client, namehash(name))
-  if (v1 !== undefined) return { ...v1, registry: 'v1', entry: name, block: Number(block), answeredBy: answeredBy(entry) }
-  const v2 = await ownerInV2(client, name)
-  if (v2 === undefined) throw new ResolutionError('not-found', `${name} has no owner`)
-  return { owner: v2.owner, wrapped: false, registry: 'v2', entry: v2.entry, block: Number(block), answeredBy: answeredBy(entry) }
+  const at = await ownerAt(client, name)
+  if (at === undefined) throw new ResolutionError('not-found', `${name} has no owner`)
+  return { ...at, block: Number(block), answeredBy: answeredBy(entry) }
 }
 
 /**

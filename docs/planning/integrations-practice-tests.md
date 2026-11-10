@@ -10486,4 +10486,15 @@ PT-FX-123-1  An integration added from a site served at a .eth subname that exis
   Failure:   "Needs your OK: publisher not recorded" at step 2: the walk gave no owner for a name with no entry of its own, or the answer was not proven. "Needs your OK: new publisher" at step 3, with "Now" naming another account than "Was": the two reads found different owners for the same name, or the owner of the parent changed hands. A check that ends unavailable on one system only: the walk makes more calls there than the light client answers in the time a read is given
   Evidence:  A screenshot of the health card at each step, and the account the tester reads as the owner of the parent in the ENS app
   Status:    open
+
+PT-FX-123-2  The report says which registry and which entry named a site's publisher, without naming the site or the account, on Windows and macOS
+  Added:     2026-11-10, FX-123, branch wip/int-FX-123
+  Check:     That after an integration is added from a site at a .eth subname, orivon://report carries one line saying the publisher was read from ENSv2 and from an entry of an ancestor of the name, and that the line holds no name, no account and no key
+  Why here:  The unit tests give the line to a hand-made log; only a real session shows that it reaches the report from the shell's console log and that nothing identifying is in it
+  Setup:     The setup of PT-FX-123-1
+  Steps:     1. Do the steps of PT-FX-123-1 up to the first check. 2. Open orivon://report and read the log lines that start "[integrations]"
+  Expected:  A line "[integrations] publisher of a .eth name: read from ENSv2, the entry of an ancestor 1 label up" (for a subname one label below the name registered in ENSv2); nothing in it that names the site, the account of the publisher or an IPNS key
+  Failure:   No such line: the read of the publisher did not run or its log did not reach the report. "read from ENSv1" for a name registered in ENSv2: the owner lookup consulted ENSv1 where ENSv2 governs. A name, an account or a key in the line
+  Evidence:  A screenshot of the report's log section
+  Status:    open
 ````
