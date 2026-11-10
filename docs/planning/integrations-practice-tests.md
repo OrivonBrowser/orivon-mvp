@@ -10514,3 +10514,57 @@ PT-S11-48-1  A real model asked for what a group that is off does names that gro
   Evidence:  The conversation and the cards and sheets shown, on one system
   Status:    open
 ````
+
+### S11-51 A name on ENSv2 is judged by the resolver resolution reads, changed in the form that resolver takes, and the sheet says when its other records would stop applying
+
+````
+PT-S11-51-1  A name the tester owns on ENSv2 is judged, signed in the form its resolver takes and read again, on the real chain
+  Added:     2026-11-10, S11-51, branch wip/int-S11-51
+  Check:     That setRecord for a name the tester's main address owns on ENSv2 (a name that moved from ENSv1 and one registered on ENSv2) finds the owner in ENSv2, finds the resolver resolution reads, draws a sheet whose name comes from the signed bytes, and, after Confirm, answers seen with the contenthash the name resolves to
+  Why here:  The unit tests and the fixture chain are built from the contracts' source at one tag. Only the live registries show that the owner and the resolver the browser finds are the ones resolution uses, that the permissioned resolver takes the call with the name written out, and that the light client's block holds the change
+  Setup:     A test build with the wallet account added, a website granted the manage group of NAMES_0_2, a .eth name that moved to ENSv2 and one registered there, both owned by the main address, and a little ETH on mainnet
+  Steps:     1. Call setRecord for the moved name with a new ipfs:// address and read the sheet. 2. Press Reject. 3. Call it again and press Confirm. 4. Open the name in the browser. 5. Repeat steps 1 to 4 for the other name
+  Expected:  Step 1: a sheet naming the name, the address it points at now and the new one, the fee and the resolver. Step 2: declined, nothing sent. Step 3: seen, with a transaction and a block. Step 4: the new address loads. Step 5: the same
+  Failure:   not-manager for a name the account owns; no-resolver for a name that resolves; a sheet that names another name or no name; unavailable in the sentence about a resolver that does not accept the owner; the name loading the old address after seen
+  Evidence:  The sheet, the answers, the transaction on a block explorer and the page loaded from the name, on each system
+  Status:    open
+````
+
+````
+PT-S11-51-2  The sheet's warning that a name's other records would stop applying is true on the real resolver
+  Added:     2026-11-10, S11-51, branch wip/int-S11-51
+  Check:     That for a name on ENSv2 with no record of its own on the permissioned resolver, the sheet warns that its inherited address and records stop applying once the change is sent, that this is what happens when it is sent, and that a name with a record of its own shows no such warning
+  Why here:  The warning is drawn from a view of the resolver (whether the name has a record of its own and a default exists). Only the real resolver shows that the view says what the contract does, and that the address a name read from the default record is gone after the first write
+  Setup:     The setup of PT-S11-51-1; a name owned by the main address that reads its address from the resolver's default record and has no record of its own; a name with a record of its own that holds an address; a second wallet or an ENS reader to read the address records
+  Steps:     1. Read the address record of both names. 2. Call setRecord for the first and read the sheet. 3. Press Confirm and read the address record of the first again. 4. Call setRecord for the second and read the sheet. 5. Press Reject
+  Expected:  Step 2: a chip that says its inherited address and records stop applying once sent. Step 3: the address record that was inherited is gone and the contenthash is the new one. Step 4: no such chip
+  Failure:   No chip at step 2; the inherited address still resolving at step 3 while the chip said it would stop; the chip at step 4; a chip cut in the middle of a word
+  Evidence:  The two sheets and the address records before and after, on each system
+  Status:    open
+````
+
+````
+PT-S11-51-3  A name still held in ENSv1, and a name whose resolver does not accept its owner, are told apart on the real chain
+  Added:     2026-11-10, S11-51, branch wip/int-S11-51
+  Check:     That a name still held in ENSv1 is judged by ENSv1's owner and the resolver ENSv1 names, and changed in the node form; that a name on ENSv2 whose resolver does not accept its owner ends unavailable in the sentence that says so, with no sheet; and that a name the account does not own is not-manager
+  Why here:  The fixture chain has the resolvers' behaviour written by us. Only the real contracts show which names are on a resolver that refuses the owner (a public resolver that never saw the name), and that a name held in ENSv1 is reached through the mirror
+  Setup:     The setup of PT-S11-51-1; a name still held in ENSv1 that the main address owns; a name on ENSv2 with ENSv2's public resolver set and never wrapped; a well-known name someone else owns
+  Steps:     1. Call setRecord for each of the three names. 2. For the ENSv1 name, press Reject on the sheet. 3. Read the error of the second name
+  Expected:  Step 1: the ENSv1 name draws a sheet, the ENSv2 name on the public resolver is unavailable, the name someone else owns is not-manager. Step 3: the message says the name is on ENSv2 and its resolver does not accept a change from this account, and that a resolver that lists this account is to be set in the ENS app
+  Failure:   A sheet for the name on the public resolver; the generic sentence about a resolver that cannot be tried; not-manager for the ENSv1 name; a message that holds the name or an address
+  Evidence:  The three answers and the error's message, on each system
+  Status:    open
+````
+
+````
+PT-S11-51-4  The report counts what the judgement found and names no name
+  Added:     2026-11-10, S11-51, branch wip/int-S11-51
+  Check:     That after the changes of PT-S11-51-1 to PT-S11-51-3 the bug report states, as counts, how many names were judged on each registry, with which setter, through a mirror or not, and for what reason a name was not judged, and holds no name, address or resolver
+  Why here:  The unit tests fix the words; only a real run shows the report a person sends has them and has nothing else about the names
+  Setup:     The same session as PT-S11-51-3, then orivon://report with the detail view
+  Steps:     1. Open orivon://report. 2. Read the name changes and the name judgements. 3. Search the report for the names and the resolver's address used in the earlier tests
+  Expected:  The counts match the changes made, the unjudged reason for the public resolver is counted once, and the search finds nothing
+  Failure:   A name, an address or a hash in the report; a count that does not match
+  Evidence:  The two blocks of the report and the empty search, on one system
+  Status:    open
+````
