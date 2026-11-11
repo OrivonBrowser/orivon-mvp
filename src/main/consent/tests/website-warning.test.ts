@@ -78,6 +78,8 @@ describe('the question a website\'s model call raises', () => {
     expect(WARNING_DETAIL).toContain('whatever its server sends')
     expect(WARNING_DETAIL).toContain('anything it likes')
     expect(WARNING_DETAIL).toContain('your model\'s usage')
+    expect(WARNING_DETAIL).toContain('up to the daily limit set above')
+    expect(WARNING_DETAIL).not.toMatch(/limit below/)
   })
 
   it('says nothing that vouches for what a Web3site does', () => {
