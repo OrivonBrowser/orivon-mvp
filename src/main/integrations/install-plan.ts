@@ -23,7 +23,7 @@ import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import { SHARE_GROUP } from '../../standards/floors.js'
 import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, codeGroupRisk, hidAccessRow, integrationGrantRow, paymentRoutesRow } from '../../standards/risk-table.js'
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
-import { accountRefusals, transportOf } from './account-checks.js'
+import { accountRefusals } from './account-checks.js'
 import { blockedWords } from './blocked-lists.js'
 import { onTheFlyWalletRefusals, walletCodeRefusals } from './wallet-code-checks.js'
 import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
@@ -34,7 +34,7 @@ import type { IntegrationsService } from './integrations-service.js'
 import { paymentRefusals } from './payment-checks.js'
 import { plannedUses } from './planned-uses.js'
 import type { PlannedUse, StandardsRead } from './planned-uses.js'
-import { reachRefusals } from './reach-checks.js'
+import { installReachRefusals } from './reach-checks.js'
 
 export type { Refusal, RefusalCode } from './install-refusals.js'
 export type { PlannedGroup, PlannedUse, StandardsRead } from './planned-uses.js'
@@ -137,7 +137,7 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
     ...accountRefusals(declaration, standards.view, alongside),
     ...paymentRefusals(declaration, uses, standards.view, alongside),
     ...(context.onTheFly === true ? onTheFlyWalletRefusals(declaration, origin) : context.skipRunnableGate === true ? [] : walletCodeRefusals(declaration)),
-    ...reachRefusals(declaration, declaration.type === 'account' ? uses.filter((use) => use.code !== transportOf(declaration)) : uses),
+    ...installReachRefusals(declaration, uses),
     ...(cycle === null ? [] : [cycle])
   ]
 }
