@@ -98,11 +98,22 @@ it('[app:ai-agent-composed-address-asks-whichever-provider-answers] [app:ai-agen
       check(`the read is done (${JSON.stringify(calls(allowed))})`, calls(allowed).join() === 'SWARM_0_2 get: done')
       check('by the node someone else made, asked once for it', (await nodeAsked()).filter((ask) => ask.reference === composed).length === 1)
 
-      // ---- 4. the report counts the questions by how they ended and says no address ----
+      // ---- 4. a reference that cannot be read as one is refused with no question, and the node someone else made is asked nothing ----
+      await run.reset()
+      await queueScripts(run, [callStep('m-1', GET, { reference: '', path: 'note.txt' }, 'Reading the file with no name.'), finalStep('It was refused.')])
+      cards = (await cardsOf(panel)).length
+      const nodeBefore = (await nodeAsked()).length
+      await say(panel, 'Read the file with no name')
+      const malformed = await newCard(panel, cards, 'done')
+      check(`the call ends as a refusal of the browser's, not as a failure of the node or a read (${JSON.stringify(calls(malformed))})`, calls(malformed).length === 1 && calls(malformed)[0]?.startsWith('SWARM_0_2 get: declined refused') === true)
+      check('with no question to the person', await questionGone(app))
+      check('and the node someone else made was asked nothing', (await nodeAsked()).length === nodeBefore)
+
+      // ---- 5. the report counts the questions by how they ended, and the calls refused unasked, and says no address ----
       let reported = await reportedAgent(app, run.chrome)
       await waitFor(async () => { reported = await reportedAgent(app, run.chrome); return reported.asks?.read.accepted['swarm'] === 1 }, 30_000)
       const counted = reported.asks?.read
-      check(`the report counts two questions, one allowed and one refused (${JSON.stringify(counted)})`, JSON.stringify(counted?.accepted) === JSON.stringify({ swarm: 1 }) && JSON.stringify(counted?.declined) === JSON.stringify({ swarm: 1 }) && Object.keys(counted?.closed ?? {}).length === 0)
+      check(`the report counts two questions, one allowed and one refused, and one call refused with none (${JSON.stringify(counted)})`, JSON.stringify(counted?.accepted) === JSON.stringify({ swarm: 1 }) && JSON.stringify(counted?.declined) === JSON.stringify({ swarm: 1 }) && JSON.stringify(counted?.malformed) === JSON.stringify({ swarm: 1 }) && Object.keys(counted?.closed ?? {}).length === 0)
       const preview = await reportPreview(app.windows().find((window) => window.url().startsWith('orivon://report') && !window.isClosed()))
       check('and says no address, no reference and no word of the files, in the agent\'s block or the whole preview', preview !== '' && !holdsAgentWords(JSON.stringify(reported)) && ![listed, named, composed, 'bzz://', 'note.txt', 'the note'].some((words) => preview.includes(words)))
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
