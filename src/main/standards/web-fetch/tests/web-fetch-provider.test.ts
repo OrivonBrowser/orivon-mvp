@@ -243,3 +243,91 @@ describe('WEB_FETCH_0_1 answered by the browser', () => {
     })
   })
 })
+
+describe('WEB_FETCH_0_1 answered for a site that asks for itself', () => {
+  const OTHER_SITE = 'https://second.example'
+  const OWN_AGENT = 'integration:https://app.example#helper'
+
+  it('asks as the site, keeps its yes by the site and the website, and asks again for another website, another site, and the integration the site offers', async () => {
+    let caller = SITE
+    const { web, questions, call, fetcher } = setup(() => ({ caller }))
+    web.serve('https://pages.example/a', { body: 'x', headers: { 'content-type': 'text/plain' } })
+    web.serve('https://other.example/a', { body: 'x', headers: { 'content-type': 'text/plain' } })
+    await call('https://pages.example/a')
+    await call('https://pages.example/a')
+    expect(questions.map((question) => `${question.caller} ${question.url.origin}`)).toEqual([`${SITE} https://pages.example`])
+    await call('https://other.example/a')
+    caller = OTHER_SITE
+    await call('https://pages.example/a')
+    caller = OWN_AGENT
+    await call('https://pages.example/a')
+    expect(questions.map((question) => `${question.caller} ${question.url.origin}`)).toEqual([
+      `${SITE} https://pages.example`, `${SITE} https://other.example`, `${OTHER_SITE} https://pages.example`, `${OWN_AGENT} https://pages.example`
+    ])
+    expect(fetcher.answers.get(SITE, 'https://pages.example')).toBe('allow')
+    expect(fetcher.answers.get(OWN_AGENT, 'https://other.example')).toBeUndefined()
+  })
+
+  it('answers denied and sends nothing when the person says no to a site, and does not ask that site about that website again', async () => {
+    const { web, questions, call, fetcher } = setup(() => ({ caller: SITE }), 'refuse')
+    web.serve('https://pages.example/a', { body: 'x' })
+    expect(await codeOf(call('https://pages.example/a'))).toBe('denied')
+    expect(await codeOf(call('https://pages.example/b'))).toBe('denied')
+    expect(questions).toHaveLength(1)
+    expect(web.sent).toEqual([])
+    expect(fetcher.answers.get(SITE, 'https://pages.example')).toBe('deny')
+  })
+
+  it('answers a question that went away as denied, and asks the site again the next time', async () => {
+    let answer: PersonsAnswer = 'dismissed'
+    const { web, questions, call } = setup(() => ({ caller: SITE }), async () => await Promise.resolve(answer))
+    web.serve('https://pages.example/a', { body: 'x' })
+    expect(await codeOf(call('https://pages.example/a'))).toBe('denied')
+    answer = 'allow'
+    expect(await codeOf(call('https://pages.example/a'))).toBe('resolved')
+    expect(questions).toHaveLength(2)
+  })
+
+  it('reads by the route of the site itself', async () => {
+    const { web, routes, call } = setup(() => ({ caller: SITE }))
+    web.serve('https://pages.example/a', { body: 'x' })
+    await call('https://pages.example/a')
+    expect(routes).toEqual([SITE])
+  })
+
+  it('records the read as a site\'s, without the site\'s origin, and forgets it with the site\'s data', async () => {
+    const { web, call, fetcher } = setup(() => ({ caller: SITE }))
+    web.serve('https://pages.example/a', { body: 'x' })
+    await call('https://pages.example/a')
+    expect(fetcher.report().reads).toEqual([{ caller: 'site', origin: 'https://pages.example', reads: 1, outcomes: { read: 1 }, bytes: expect.any(Number) }])
+    expect(JSON.stringify(fetcher.report())).not.toContain('app.example')
+    fetcher.forgetSite(SITE)
+    expect(fetcher.answers.get(SITE, 'https://pages.example')).toBeUndefined()
+    expect(fetcher.record.entries()).toEqual([])
+  })
+
+  it('forgets a site\'s answer when the website it read is cleared, and not the answer of another site for another website', async () => {
+    let caller = SITE
+    const { web, call, fetcher } = setup(() => ({ caller }))
+    web.serve('https://pages.example/a', { body: 'x' })
+    web.serve('https://other.example/a', { body: 'x' })
+    await call('https://pages.example/a')
+    await call('https://other.example/a')
+    caller = OTHER_SITE
+    await call('https://other.example/a')
+    fetcher.forgetSite('https://pages.example')
+    expect(fetcher.answers.get(SITE, 'https://pages.example')).toBeUndefined()
+    expect(fetcher.answers.get(SITE, 'https://other.example')).toBe('allow')
+    expect(fetcher.answers.get(OTHER_SITE, 'https://other.example')).toBe('allow')
+  })
+
+  it('judges the address of a site\'s read as any caller\'s: nothing reaches this computer or a local network, and nothing is asked first for an address refused as written', async () => {
+    const { questions, call, fetcher } = setup(() => ({ caller: SITE }))
+    for (const address of ['https://127.0.0.1/', 'https://localhost/', 'https://[::1]/', 'http://pages.example/', 'https://user:pw@pages.example/', 'https://pages.example:8443/']) {
+      expect(await codeOf(call(address)), address).toBe('invalid')
+    }
+    expect(questions).toEqual([])
+    expect(fetcher.record.entries().map((entry) => entry.caller)).toEqual(Array(6).fill(SITE))
+  })
+})
+

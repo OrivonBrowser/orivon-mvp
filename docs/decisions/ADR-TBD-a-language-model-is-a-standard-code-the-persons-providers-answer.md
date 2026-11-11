@@ -4,7 +4,8 @@
 - **Date:** 2026-11-04
 - **Type:** architecture / product
 - **Decided by:** owner (the code's name; Web3sites use the person's model from the first release, through any provider
-  the person connected, subscriptions included); AI recommendation for the rest. Its groups, its risk and every bound
+  the person connected, subscriptions included; an ordinary website is asked for it as a Web3site is, with a stronger
+  warning on the code that sends the conversation out); AI recommendation for the rest. Its groups, its risk and every bound
   below are *provisional*
 - **Builds on:** [ADR-TBD](ADR-TBD-standard-codes-and-the-standard-boundary-module.md) (codes and their modules),
   [ADR-TBD](ADR-TBD-integration-hosting-and-reach-classes.md) (reach classes),
@@ -70,7 +71,8 @@ or learns which provider answered.
     default), so it is offered to every holder alike: a site, an installed integration and an extension each hold a grant
     with a budget. `models` is listed in the group and is not counted.
 - **Pages also reach it through the Prompt API.** `LanguageModel` is a compatibility layer over `LLM_0_1`, injected
-  in the top frame of a registered Web3site's tab (where `orivon` is, and not on an ordinary website):
+  in the top frame of a page in a secure context, a registered Web3site's or an ordinary website's, and nowhere else (not
+  in a subframe, not on a page that is not a secure context, not on an extension's own page):
   - `availability()` answers `downloadable` before a grant whatever is connected and whatever options are given, so a
     page never learns whether the person connected a model, and a page that then calls `create()` gets the question
     the specification expects of a model that must first be fetched; a kind of input no model here takes (audio) is
@@ -82,6 +84,20 @@ or learns which provider answered.
     site's daily limit for the AI model is spent, with no number;
   - the conversation is held by the session in the page and sent whole with each prompt; a refusal reaches the page
     as `orivon.use` would give it, and names no provider or plan.
+  - **An ordinary website asking for the model is asked more strongly.** A website is any origin no manifest is
+    registered for (the registration is the person's own install decision). The question for `respond` of `LLM_0_1`,
+    whether `create()` or `orivon.use` raises it, is drawn in the warning style, says that the page is an ordinary
+    website and what a Web3site's code is held to (fixed by its address and checked against it when it loads) while
+    this page's is whatever its server sends, and offers Not now, Only this time and Allow on this site with a second
+    press on the two that accept. The words claim no more than the loader guarantees and say nothing about what a
+    Web3site does with its code. A registered Web3site's question, and a website's question for any other code, are
+    asked as before. Registration needs no change to the broker: `use.request` never required it.
+  - **Why the warning is on the question and not on the interface.** A website can already call `orivon.use` for the
+    code and receive the same question, so a warning only on `LanguageModel` would leave that door bare. The code is
+    the one that sends the person's conversation out, which is why no other code gets it.
+  - **What the person is told is bounded by what can be said.** A Claude Code connection runs with no tools and no
+    settings, so a hostile page's prompt reaches a model that has no file or network reach of its own; what the page
+    does gain is the person's usage, bounded by the daily budget, and the words the model produces, which it reads.
 
 ## Context
 
@@ -103,6 +119,14 @@ A model is therefore one more code.
 - **One vendor's wire format (chat completions) as the code.** It ties the code to that vendor's changes. The code
   stays neutral, and each provider translates.
 
+- **A website offered Only this time and Not now alone.** Rejected: a website is asked as a Web3site is, with the same three answers.
+  The risk it answered (a held grant lets a page whose code the server chooses open sessions on later visits with no
+  click) is met by the stronger warning, the second press and the daily budget.
+- **The warning on every code a website asks.** Rejected: only this code sends the person's conversation out, and a
+  warning on a read of a public address would teach the person to press through it.
+- **A lower default budget for a website.** Rejected: one default for every holder, and the amount box is in every
+  question.
+
 ## Consequences
 
 - Streamed results become part of the code machinery.
@@ -115,6 +139,8 @@ A model is therefore one more code.
   subscription spends the person's plan.
 - What a vendor's terms say about a subscription used by other software is shown to the person when they connect that
   provider, so the choice is theirs and made knowingly.
+- The day's use against a website's daily budget is shown nowhere yet: Settings lists registered Web3sites only, so the
+  budget a website's question sets is enforced and its use is not drawn until a listing for websites exists.
 - Model providers are integrations the Web3 Score can judge, so privacy claims about a provider come from a score,
   not from its own description.
 

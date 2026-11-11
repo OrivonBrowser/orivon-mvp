@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALLOW, NOT_NOW, readQuestion } from '../read-question.js'
+import { ALLOW, NOT_NOW, readCallerOf, readQuestion } from '../read-question.js'
 
 describe('the question before a website is read', () => {
   const url = new URL('https://pages.example/a/b?q=1#frag')
@@ -23,5 +23,30 @@ describe('the question before a website is read', () => {
     expect(readQuestion({ name: '' }, url).message).toContain('An integration')
     expect(readQuestion({ name: '   ' }, url).message).toContain('An integration')
     expect(readQuestion({ name: 'x'.repeat(5000), site: 'https://agent.example' }, url).message.length).toBeLessThan(400)
+  })
+})
+
+describe('the question when a site asks for itself', () => {
+  const url = new URL('https://pages.example/a/b?q=1')
+
+  it('names the site by its origin in full, with no integration in it, and shows the address as for any caller', () => {
+    const question = readQuestion({ site: 'https://app.example' }, url)
+    expect(question.message).toBe('https://app.example wants to read https://pages.example. It will see the page as text, and the website will see the address below.')
+    expect(question.message).not.toContain('integration')
+    expect(question.detail).toBe('https://pages.example/a/b?q=1')
+    expect(question.buttons).toEqual(['Allow', 'Not now'])
+    expect(question.guarded).toEqual([ALLOW])
+  })
+
+  it('does not cut the origin of a site as it cuts the name an integration chose', () => {
+    const origin = `https://${'a'.repeat(120)}.example`
+    expect(readQuestion({ site: origin }, url).message.startsWith(`${origin} wants to read`)).toBe(true)
+  })
+
+  it('reads the caller from the principal: a site by its origin, an integration by its name and the site that offered it', () => {
+    expect(readCallerOf('https://app.example', () => 'ignored')).toEqual({ site: 'https://app.example' })
+    expect(readCallerOf('integration:https://agent.example#helper', () => 'Page helper')).toEqual({ name: 'Page helper', site: 'https://agent.example' })
+    expect(readCallerOf('integration:https://agent.example#helper', () => undefined)).toEqual({ name: '', site: 'https://agent.example' })
+    expect(readCallerOf('internal:agent', () => undefined)).toEqual({ name: '' })
   })
 })

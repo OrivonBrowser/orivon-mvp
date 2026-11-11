@@ -15,8 +15,8 @@ const CODE = 'LLM_0_1'
 const MAX_SYSTEM_CHARS = 65_536
 const MAX_MESSAGES = 1_000
 
-/** What the report counts: sessions made, and prompts by how they ended. */
-export type PromptCount = 'session' | 'answered' | 'quota' | 'budget' | 'failed' | 'aborted'
+/** What the report counts: sessions made, prompts by how they ended, and a session refused because the person said no or no click had come. */
+export type PromptCount = 'session' | 'answered' | 'quota' | 'budget' | 'failed' | 'aborted' | 'declined' | 'needs-click'
 
 /** What the core reaches the browser through. */
 export interface CoreEnv {
@@ -149,17 +149,23 @@ export function createLanguageModelCore (env: CoreEnv): LanguageModelCore {
     return ok(listed.ok && chooseModel(listed.value, options.inputs.includes('image')) !== undefined ? 'available' : 'unavailable')
   }
 
+  /** The refusal of a request, counted as declined when it is the browser saying the person said no, now or before. */
+  function refusedAsDeclined<T> (refusal: Reply<T> & { readonly ok: false }): Reply<T> {
+    if (refusal.error.name === 'NotAllowedError') env.count('declined')
+    return refusal
+  }
+
   async function create (options: WireOptions, initial: readonly WireMessage[]): Promise<Reply<SessionView>> {
     const activated = env.activated()
     const refusal = unmeetable(options)
     if (refusal !== null) return failure('NotSupportedError', refusal)
     const held = await granted(false)
-    if (!held.ok) return held
+    if (!held.ok) return refusedAsDeclined(held)
     if (!held.value) {
-      if (!activated) return failure('NotAllowedError', NEEDS_CLICK)
+      if (!activated) { env.count('needs-click'); return failure('NotAllowedError', NEEDS_CLICK) }
       const asked = await granted(true)
-      if (!asked.ok) return asked
-      if (!asked.value) return failure('NotAllowedError', NOT_ALLOWED)
+      if (!asked.ok) return refusedAsDeclined(asked)
+      if (!asked.value) { env.count('declined'); return failure('NotAllowedError', NOT_ALLOWED) }
     }
     const listed = await listModels()
     if (!listed.ok) return listed

@@ -7,6 +7,7 @@
 import { join } from 'node:path'
 import { net, session, webContents } from 'electron'
 import type { Session } from 'electron'
+import type { Principal } from '../../broker/policy/principal.js'
 import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
 import { exposeWebFetchForTests, fixtureAddress, fixtureConnects, fixtureOpensProxyRoad, fixturePorts } from '../dev/dev-web-fetch.js'
@@ -19,25 +20,18 @@ import { askQuestion } from '../shell/question/ask-question.js'
 import type { BuiltinEnvironment } from './builtin-providers/environment.js'
 import { answersFile } from './web-fetch/answers-file.js'
 import { connectionChecked, createConnectLedger } from './web-fetch/connection-watch.js'
-import { siteOfCaller } from './web-fetch/fetch-record.js'
 import { roadOf, READ_THROUGH_INSIDE_PROXY, type ReadRoad } from './web-fetch/proxy-road.js'
-import { ALLOW, readQuestion } from './web-fetch/read-question.js'
+import { ALLOW, readCallerOf, readQuestion } from './web-fetch/read-question.js'
 import { createWebFetch, type PersonsAnswer, type ReadQuestion, type WebFetch } from './web-fetch/web-fetch-provider.js'
 import type { StandardsService } from './standards-service.js'
 
 const ANSWERS_FILE = 'web-fetch-answers.json'
 
-/** Who the question names: the integration's name as its site declared it, and that site. */
-function callerOf (ctx: SubsystemContext, { caller }: ReadQuestion): { readonly name: string, readonly site?: string } {
-  const name = ctx.integrations?.entries().find((entry) => entry.principal === caller)?.name ?? ''
-  const site = siteOfCaller(caller)
-  return { name, ...(site === undefined ? {} : { site }) }
-}
-
 /** Asks in the tab the call began in, or in the tab in front. Going away unanswered (the call ended) is not a no. */
 async function ask (ctx: SubsystemContext, question: ReadQuestion, signal: AbortSignal): Promise<PersonsAnswer> {
   const contents = question.sender === undefined ? undefined : webContents.fromId(question.sender) ?? undefined
-  const result = await askQuestion({ contents }, readQuestion(callerOf(ctx, question), question.url), { signal })
+  const nameOf = (caller: Principal): string | undefined => ctx.integrations?.entries().find((entry) => entry.principal === caller)?.name
+  const result = await askQuestion({ contents }, readQuestion(readCallerOf(question.caller, nameOf), question.url), { signal })
   if (signal.aborted) return 'dismissed'
   return result.response === ALLOW ? 'allow' : 'refuse'
 }
