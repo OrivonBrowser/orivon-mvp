@@ -202,6 +202,10 @@ function dialOne (address: string, port: number, signal: AbortSignal, localPort?
  * bounded by one DIAL_TIMEOUT_MS. See README.md's Design notes for why.
  * `localPort`, when given, binds every attempt to that port on the wildcard
  * address first; the adapter takes it as it is, the caller owns the rule.
+ * Attempts from one port run one at a time, the next address after the
+ * previous failed: Windows refuses a second socket bound to a port another
+ * holds, so a second address tried beside the first would fail at the bind
+ * instead of connecting.
  */
 export const dialTcp: Dial = async (addresses, port, signal, localPort) => await raceAddresses(
   addresses,
@@ -210,6 +214,7 @@ export const dialTcp: Dial = async (addresses, port, signal, localPort) => await
     signal,
     deadlineMs: DIAL_TIMEOUT_MS,
     staggerMs: DIAL_STAGGER_MS,
+    oneAtATime: localPort !== undefined,
     timeoutError: () => fail('timeout', `connecting to port ${String(port)} exceeded ${String(DIAL_TIMEOUT_MS)}ms`),
     discard: async (dialed) => { await dialed.destroy('aborted') }
   }

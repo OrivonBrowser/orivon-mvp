@@ -315,6 +315,18 @@ export interface LevelFact {
   readonly by: string
 }
 
+/** One group of a code an integration uses, with the words and risk the install question drew it with. */
+export interface DetailUseGroup {
+  readonly id: string
+  readonly words: string
+  readonly risk: 'low' | 'medium' | 'high' | 'severe'
+  /** The integration cannot do without it. */
+  readonly required: boolean
+  readonly on: boolean
+  /** Whether the row is a switch. */
+  readonly switchable: boolean
+}
+
 export interface DetailUse {
   readonly code: string
   readonly words: string
@@ -329,6 +341,8 @@ export interface DetailUse {
   readonly byBrowser?: true
   /** The name of a row chosen for this integration alone that the router passes over now. */
   readonly notAnswering?: string
+  /** The groups of the code the entry lists, in the module's order; none for a code with no group to switch. */
+  readonly groups?: readonly DetailUseGroup[]
 }
 
 export interface DetailGrant {

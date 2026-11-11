@@ -2,9 +2,9 @@
 // teaches the answering side, what a group can send out of the page it is given to, and which provider would answer it now.
 // Read from the standards at each ask, so a provider the person added a moment ago is the one named. The page never sees
 // any of it: it is drawn to the person, and the answer the page gets is the same whatever this says.
+import { CHANNEL_WORDS, SITE_CHANNEL_GROUPS } from '../integrations/reach-tables.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { BudgetHolding } from '../../broker/use-contracts.js'
-import { CHANNEL_WORDS, SITE_CHANNEL_GROUPS } from '../integrations/reach-tables.js'
 import { answersGroup } from '../standards/standard-router.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import type { CodeFacts, CodeIcon, FactsOf, ProviderLine, ThroughFact } from './code-grant-words.js'

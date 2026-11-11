@@ -1,5 +1,5 @@
 // What the page of one integration may ask: its detail, the row that answers a code for this integration alone, one of its
-// optional grants switched, and a restart of a built-in node. The record of what the person accepted is the shell's own, so
+// optional grants switched, one group of a code it uses switched, and a restart of a built-in node. The record of what the person accepted is the shell's own, so
 // a change here is the person's, made on a page main served; nothing the integration or a site says reaches it.
 import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
 import { entryUses } from '../../integrations/dependency-graph.js'
@@ -11,6 +11,7 @@ import { entryDetail } from './entry-detail.js'
 import type { DetailFacts, EntryDetail, LevelFact } from './entry-detail.js'
 import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
 import { optionsOfUse } from './uses-facts.js'
+import { groupRowsOf, withUseGroups } from './use-groups.js'
 
 export type EntryReply =
   | { readonly ok: true }
@@ -34,6 +35,8 @@ export interface EntryCommands {
   /** `chosen` is the id of the row to answer `code` for the integration `id` alone; null puts the browser's choice back. */
   override: (id: string, code: string, chosen: string | null) => EntryReply
   setGrant: (id: string, grant: string, on: boolean) => EntryReply
+  /** Turns one group of a code the installed integration `id` uses on or off, in the record of what the person accepted and in what the broker holds, as one change. */
+  setUseGroup: (id: string, code: string, group: string, on: boolean) => EntryReply
   /** Changes the daily budget of a metered group the installed integration `id` holds; `request` is checked here, and the integration is the page's, never named by the request. */
   setBudget: (id: string, request: { readonly code?: unknown, readonly group?: unknown, readonly dailyBudget?: unknown }) => EntryReply
   restart: (id: string) => EntryReply
@@ -62,6 +65,15 @@ export function entryCommands (service: IntegrationsService, facts: DetailFacts 
     } catch (error) {
       log(`[integrations] a change to the record of ${grant.principal} was not kept: ${String(error)}`)
       return refused('not-saved')
+    }
+  }
+
+  /** The record as it was, after a change to it could not be followed by the broker's. */
+  const putBack = (grant: IntegrationGrant): void => {
+    try {
+      service.grants.put(grant)
+    } catch (error) {
+      log(`[integrations] the record of ${grant.principal} was not put back: ${String(error)}`)
     }
   }
 
@@ -103,6 +115,43 @@ export function entryCommands (service: IntegrationsService, facts: DetailFacts 
       if (item === undefined || !item.optional) return INVALID
       if (item.on === on) return OK
       return keep({ ...held.grant, grants: held.grant.grants.map((each) => each === item ? { ...item, on } : each) })
+    },
+
+    setUseGroup (id, code, group, on) {
+      // The record is the profile's and the broker is shared: a private window writes neither.
+      if (service.privateSession) return refused('private-session')
+      if (service.grants.blocked) return listUnreadable()
+      const held = recordOf(id)
+      if (held === undefined) return refused('unknown-entry')
+      const settings = facts?.useGroups
+      if (settings === undefined) return { ok: false, reason: 'unavailable' }
+      const { declaration } = held.row
+      if (declaration === undefined) return INVALID
+      // Orivon turned it off for what it did: it gets nothing more. Taking a group away is always the person's.
+      if (on && facts?.revocationOf?.(held.row) !== undefined) return INVALID
+      const planned = settings.plan(declaration)
+      const row = groupRowsOf(declaration, planned, held.grant.uses).get(code)?.find((each) => each.id === group)
+      const use = planned.find((each) => each.code === code)
+      // A group the integration cannot do without is a label; one the install would not offer now is not a switch to turn on.
+      if (row === undefined || use === undefined || row.required || (on && !row.switchable)) return INVALID
+      if (row.on === on) return OK
+      const groups = held.grant.uses.find((each) => each.code === code)?.groups ?? []
+      const saved = keep({ ...held.grant, uses: withUseGroups(held.grant.uses, use, on ? [...groups, group] : groups.filter((each) => each !== group)) })
+      if (!saved.ok) return saved
+      const change = { principal: held.grant.principal, origin: held.grant.origin, code, group, on, uses: planned }
+      try {
+        settings.apply(change)
+        return OK
+      } catch (error) {
+        log(`[integrations] the group ${group} of ${code} was not turned ${on ? 'on' : 'off'} for ${held.grant.principal}: ${String(error)}`)
+        putBack(held.grant)
+        try {
+          settings.apply({ ...change, on: !on })
+        } catch (again) {
+          log(`[integrations] what the browser holds for ${held.grant.principal} was not put back: ${String(again)}`)
+        }
+        return { ok: false, reason: 'failed' }
+      }
     },
 
     setBudget (id, request) {
