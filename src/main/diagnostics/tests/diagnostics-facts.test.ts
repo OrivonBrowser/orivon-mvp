@@ -120,6 +120,15 @@ describe('buildDiagnostics', () => {
     expect('read' in (buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...reading, asks: { plan: none, confirm: none } } } }).browser.aiAgent.asks ?? {})).toBe(false)
   })
 
+  it('states the calls refused for an address that cannot be read as one as counts by kind of read when the reading holds them, and nothing else', () => {
+    const none = { accepted: {}, declined: {}, closed: {} }
+    const read = { ...none, malformed: { page: 2, swarm: 1, 'https://evil.example/?d=secret': 5, ipfs: 0 } }
+    const reading = { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: null, asks: { plan: none, confirm: none, read } }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
+    expect(report.browser.aiAgent.asks?.read).toEqual({ accepted: {}, declined: {}, closed: {}, malformed: { page: 2, swarm: 1 } })
+    expect(JSON.stringify(report.browser.aiAgent)).not.toContain('evil.example')
+  })
+
   it('states how the built-in agent\'s tasks ended as counts, field by field, and nothing a reader knows beyond them', () => {
     const counts = { done: 3, stopped: 1, paused: 0, stepLimit: 1, tokenLimit: 0, failed: 1, running: 0, steps: 14, tokens: 5200 }
     const builtIn = { bundle: 'matched' as const, bundleHash: 'sha256:abc', conversations: 2, storageBytes: 900, tasks: { ...counts, lastQuestion: 'what is my balance?' }, workspace: null, builds: null, codes: null, exports: { saved: 0, cancelled: 0, refused: 0, failed: 0 } }

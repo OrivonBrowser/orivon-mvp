@@ -49,4 +49,15 @@ describe('the question when a site asks for itself', () => {
     expect(readCallerOf('integration:https://agent.example#helper', () => undefined)).toEqual({ name: '', site: 'https://agent.example' })
     expect(readCallerOf('internal:agent', () => undefined)).toEqual({ name: '' })
   })
+
+  it('names the agent that comes with the browser by its own name, only where the registry\'s row says so, and never a site by that name', () => {
+    const builtIn = (caller: string): boolean => caller === 'integration:https://builtin.example#agent'
+    const agent = readCallerOf('integration:https://builtin.example#agent', () => 'Orivon AI agent', builtIn)
+    expect(agent).toEqual({ name: 'Orivon AI agent', site: 'https://builtin.example', builtIn: true })
+    expect(readQuestion(agent, url).message).toBe(
+      'Orivon AI agent, which comes with Orivon, wants to read https://pages.example. It will see the page as text, and the website will see the address below.'
+    )
+    expect(readCallerOf('integration:https://agent.example#helper', () => 'Orivon AI agent', builtIn)).toEqual({ name: 'Orivon AI agent', site: 'https://agent.example' })
+    expect(readCallerOf('https://app.example', () => 'Orivon AI agent', () => true)).toEqual({ site: 'https://app.example' })
+  })
 })

@@ -129,7 +129,7 @@ export interface AgentReport {
   readonly type?: string
   readonly modelCalls?: readonly ReportedModelCall[]
   /** The questions the browser asked the person about the agent's plans and single calls, and about addresses it composed, by how each ended and the section or kind of the call. */
-  readonly asks?: Readonly<Record<'plan' | 'confirm' | 'read', Readonly<Record<'accepted' | 'declined' | 'closed', Readonly<Record<string, number>>>>>>
+  readonly asks?: Readonly<Record<'plan' | 'confirm' | 'read', Readonly<Record<'accepted' | 'declined' | 'closed', Readonly<Record<string, number>>>>>> & { readonly read: { readonly malformed?: Readonly<Record<string, number>> } }
   readonly panelOpen: boolean
   readonly lastEnd: { readonly by: string, readonly calls: number, readonly secondsAgo: number } | null
   /** What the report says of the agent that comes with the browser. */
