@@ -2,6 +2,7 @@
 // how risky it is at the level the person sees it, and what the answering side learns. Pure: what the registry and
 // the providers know of a code is handed in, so the same plan reads the same whatever is installed, and the page
 // that asked never sees any of it.
+import type { DailyBudget } from '../../broker/grants/code-grant-storage.js'
 import type { CodeGrantPlan, PlanCode } from '../../broker/use-contracts.js'
 import { warningFacts } from '../../trust/warning-words.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
@@ -9,7 +10,7 @@ import type { QuestionChoice, QuestionSpec } from '../shell/question/question-sp
 import { softenedLine } from './grant-level.js'
 import { extensionsOnSiteLine } from './grant-prompt-extensions.js'
 import { UNDESCRIBED_CODE_RISK } from '../../standards/risk-table.js'
-import { budgetAmount } from './daily-budget.js'
+import { budgetAmount, throughAmount } from './daily-budget.js'
 import type { BudgetHolder } from './daily-budget.js'
 import { riskLevelOf, shownRisk } from './risk-scale.js'
 import type { RiskLevel, SofteningFacts } from './risk-scale.js'
@@ -37,6 +38,20 @@ export interface CodeFacts {
   readonly answeredBy: Readonly<Record<string, ProviderLine | undefined>>
   /** The unit a group is metered in, for a group that is; a group with no entry, or facts without this, carries no daily budget. */
   readonly meters?: Readonly<Record<string, string | undefined>>
+  /** For a group that is not metered itself but is answered by an integration that spends a metered group: the first such group, for a site's question to put a box on. */
+  readonly through?: Readonly<Record<string, ThroughFact | undefined>>
+}
+
+/** The metered group an integration that answers a group spends for the site, and what the question needs to say about it. */
+export interface ThroughFact {
+  /** The code of the module that defines the metered group, and the group. */
+  readonly code: string
+  readonly group: string
+  readonly unit: string
+  /** The integration's budget of that group, which the box starts from. */
+  readonly holderBudget: DailyBudget
+  /** The name the integration is installed under, as the person reads it in its row. */
+  readonly name: string
 }
 
 /** Facts of a code a page may use, or undefined for one no module defines. */
@@ -48,6 +63,8 @@ export interface CodeGrantRow {
   readonly group: string | undefined
   /** Set when the row carries a daily budget the person can change, which its choice's `amount` offers: the answer names it by the choice's id. */
   readonly budgeted?: true
+  /** Set when the row's `amount` is what the site may use of this metered group through the integration that answers the row: a figure of its own, never the row's budget. */
+  readonly through?: { readonly code: string, readonly group: string }
 }
 
 export interface CodeGrantContent {
@@ -93,9 +110,12 @@ function rowsOf (entry: PlanCode, facts: CodeFacts | undefined, softening: Softe
     const base = riskLevelOf(group.risk)
     const risk = shownRisk(base, softening)
     const unit = holder === undefined ? undefined : facts.meters?.[group.id]
+    // Only a site is asked what it may spend through an integration, and a group with a budget of its own has that box and no other.
+    const via = holder === 'site' && unit === undefined ? facts.through?.[group.id] : undefined
+    const amount = unit !== undefined && holder !== undefined ? budgetAmount(unit, holder) : via === undefined ? undefined : throughAmount(via.unit, via.holderBudget, via.name)
     return {
-      row: { code: entry.code, group: group.id, ...(unit === undefined ? {} : { budgeted: true as const }) },
-      choice: { icon: facts.icon, message: group.words, detail: `${codeLine(entry.code)}${providerDetail(facts.answeredBy[group.id])}${learnsLine(facts.learns[group.id])}`, risk, tag: entry.code, ...(unit === undefined || holder === undefined ? {} : { amount: budgetAmount(unit, holder) }) },
+      row: { code: entry.code, group: group.id, ...(unit === undefined ? {} : { budgeted: true as const }), ...(via === undefined ? {} : { through: { code: via.code, group: via.group } }) },
+      choice: { icon: facts.icon, message: group.words, detail: `${codeLine(entry.code)}${providerDetail(facts.answeredBy[group.id])}${learnsLine(facts.learns[group.id])}`, risk, tag: entry.code, ...(amount === undefined ? {} : { amount }) },
       softened: risk !== base,
       base
     }
@@ -151,6 +171,8 @@ export interface DeclaredCodeRow {
   readonly choice: QuestionChoice
   readonly risk: RiskLevel
   readonly softened: boolean
+  /** Set when the row's number is a figure for a metered group the integration that answers it spends (`CodeGrantRow.through`). */
+  readonly through?: { readonly code: string, readonly group: string }
 }
 
 /**
@@ -167,7 +189,8 @@ export function describeDeclaredCodes (plan: CodeGrantPlan, factsOf: FactsOf, so
     group,
     choice: { id: `use${String(index)}`, ...item.choice },
     risk: item.choice.risk ?? UNKNOWN_RISK,
-    softened: item.softened
+    softened: item.softened,
+    ...(item.row.through === undefined ? {} : { through: item.row.through })
   }))
 }
 

@@ -79,3 +79,32 @@ export function nodeOf (name: string): Uint8Array {
   for (const label of name.split('.').reverse()) node = keccak_256(concatBytes(node, keccak_256(utf8ToBytes(label))))
   return node
 }
+
+/** The longest label and name of the DNS wire format, which ENS resolvers read a name in. */
+const MAX_LABEL = 63
+const MAX_NAME = 255
+
+/**
+ * The name in the DNS wire format, each label as its length and its bytes and a zero to end it: null for a name that format cannot hold (a label of
+ * none or more than 63 bytes, a name of more than 255) or that has a byte outside the ASCII a `.eth` name is made of. The bytes a resolver that
+ * takes the name is called with are compared with these, never read back into a name.
+ */
+export function dnsNameOf (name: string): Uint8Array | null {
+  if (!/^[a-z0-9_.-]+$/.test(name)) return null
+  const labels = name.split('.')
+  if (labels.some((label) => label.length === 0 || label.length > MAX_LABEL)) return null
+  const out = concatBytes(...labels.map((label) => concatBytes(new Uint8Array([label.length]), utf8ToBytes(label))), new Uint8Array(1))
+  return out.length > MAX_NAME ? null : out
+}
+
+/** Whether `bytes` is a whole name in the DNS wire format and nothing else: labels of 1 to 63 bytes, a zero that ends the name, and no byte after it. */
+export function isDnsName (bytes: Uint8Array): boolean {
+  if (bytes.length > MAX_NAME) return false
+  let at = 0
+  for (;;) {
+    const length = bytes[at]
+    if (length === undefined || length > MAX_LABEL) return false
+    if (length === 0) return at === bytes.length - 1 && at > 0
+    at += length + 1
+  }
+}

@@ -128,7 +128,7 @@ it('[app:builtin-ai-agent-publishes-a-described-site-as-one-content-id] [app:bui
       const announced = questionOf(announceAsk)
       check(`then the browser's own question for the site, which names the folder in its short form, where it will be reachable and that it cannot be taken back (${JSON.stringify(announced.title)})`,
         announced.title === 'Publish this site?' && announced.warning && announced.buttons.join() === 'Not now,Publish' && announced.facts.join('\n').includes(`Folder: ${shortOf(kept.cid)}`) && !announced.facts.join('\n').includes(kept.cid) &&
-        announced.facts.join('\n').includes('Reachable: from this computer, through the relay you set') && `${announced.message} ${announced.facts.join(' ')}`.includes('cannot be taken back'))
+        announced.facts.join('\n').includes('Reachable: from this computer, directly, through a port your router opens or, when it opens none, a hole punched in it, or through the relay you set') && `${announced.message} ${announced.facts.join(' ')}`.includes('cannot be taken back'))
       check('and no sheet of the scan came between them: the files were read and nothing in them was to be put to the person', [announce, announceAsk, upload, uploadAsk, rename].every((sheet) => !describeTitle(sheet).includes('Check before publishing')))
       check(`the upload is a sheet for upload with the same content id and the agent's reason apart (${confirmOf(upload).headline})`,
         confirmOf(upload).headline === 'Call upload of Swarm' && confirmOf(upload).payloadRows.join(' ').includes(kept.cid) && reasonOf(upload) === SWARM_WHY)

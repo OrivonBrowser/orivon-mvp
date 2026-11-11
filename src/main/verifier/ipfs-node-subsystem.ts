@@ -135,6 +135,8 @@ export const publishPort = createPublishPort({
   node: { restart: async () => await ipfsNode.restart(), ensure: async () => await ipfsNode.ensure(), recycle: () => { ipfsNode.recycle() }, state: () => ipfsNode.state() },
   store: { read: () => portStore?.read(), write: (port) => { portStore?.write(port) } },
   punch: createPunchPort({ binds: bindsNow }),
+  canPunch: () => MANIFEST.features?.includes('punch') === true,
+  tunnel: nodesRunThroughTunnel,
   settleMs: () => ethTestSeam()?.ipfsNode?.settleMs ?? SETTLE_MS,
   log: (line) => { console.log(line) }
 })

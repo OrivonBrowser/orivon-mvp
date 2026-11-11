@@ -1,6 +1,7 @@
 // The part of the first-visit question that is about codes (`Manifest.standards`): which declared codes are still to be
 // asked, and what an answer to them becomes. Kept apart from ./install-consent-ask.ts so that file stays about capabilities.
 import type { Broker } from '../../broker/broker-contracts.js'
+import type { ThroughBudget } from '../../broker/grants/code-grant-storage.js'
 import type { CodeGrantAnswer, CodeGrantPlan } from '../../broker/use-contracts.js'
 import type { Manifest } from '../../contracts/index.js'
 
@@ -33,7 +34,12 @@ export function codesAllowed (plan: CodeGrantPlan, answered: CodeGrantAnswer['gr
       const given = answered.find((candidate) => candidate.code === entry.code)?.budgets
       return given !== undefined && Object.hasOwn(given, group) ? [[group, given[group]]] : []
     })) as Record<string, number>
-    return groups.length === 0 ? [] : [{ code: entry.code, groups, ...(Object.keys(budgets).length === 0 ? {} : { budgets }) }]
+    // So does the figure for what a site may use through an integration; the broker bounds it again, and keeps it for a site only.
+    const figures = Object.fromEntries(groups.flatMap((group) => {
+      const given = answered.find((candidate) => candidate.code === entry.code)?.through
+      return given !== undefined && Object.hasOwn(given, group) ? [[group, given[group]]] : []
+    })) as Record<string, ThroughBudget>
+    return groups.length === 0 ? [] : [{ code: entry.code, groups, ...(Object.keys(budgets).length === 0 ? {} : { budgets }), ...(Object.keys(figures).length === 0 ? {} : { through: figures }) }]
   })
 }
 

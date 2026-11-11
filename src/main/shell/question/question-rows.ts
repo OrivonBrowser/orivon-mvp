@@ -13,19 +13,26 @@ export type { RiskLevel } from '../../consent/risk-scale.js'
  * A whole number the person may change on a row before answering, such as the most a group may use in a day. It is drawn as
  * `before [number] after` and answered by number, never by the page being asked about: the question's panel reports it to main,
  * which checks it against `min` and `max` it holds itself.
+ *
+ * A row may also let the box be empty, and an empty box is then an answer of its own (the daily limit of a holder the browser leaves
+ * uncapped: empty is no limit). `emptyWords` says so, with the words the empty box shows; only a row that has them starts at `null` or
+ * takes `null` as an answer.
  */
 export interface QuestionAmount {
-  readonly value: number
+  readonly value: number | null
   readonly min: number
   readonly max: number
+  /** What an empty box means, in the words it shows ("No limit"). Present only on a row whose box may be left empty. */
+  readonly emptyWords?: string
   /** The words before the box ("Up to"). */
   readonly before: string
   /** The words after it ("tokens a day"). */
   readonly after: string
 }
 
-/** Whether `value` is a whole number `amount` allows. */
-export const amountAllows = (amount: Pick<QuestionAmount, 'min' | 'max'>, value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= amount.min && (value as number) <= amount.max
+/** Whether `value` is an answer `amount` allows: a whole number between its bounds, or empty (`null`) where the row says what an empty box means. */
+export const amountAllows = (amount: Pick<QuestionAmount, 'min' | 'max' | 'emptyWords'>, value: unknown): value is number | null =>
+  value === null ? amount.emptyWords !== undefined : Number.isSafeInteger(value) && (value as number) >= amount.min && (value as number) <= amount.max
 
 /** One row of a question that asks for several things at once. `icon` names the grant icon the row wears. */
 export interface QuestionChoice {
