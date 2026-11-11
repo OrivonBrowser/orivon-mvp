@@ -1,7 +1,7 @@
 // The sheet that says plainly that visitors cannot open a site announced from this computer, why, and what the person can do, in the order that
 // costs them least: the router's own port opening first, a relay they name and a pinning service last. A computer that punches a hole listens
-// nowhere, so the by-hand steps that need a listening port are left out for the two reasons the hole can fail. Pure over the reason and the port, so it
-// is unit tested with no window.
+// nowhere, so the by-hand steps that need a listening port are left out for the two reasons the hole can fail, until the node listens on its port
+// again: then the same two reasons offer them, after the relay. Pure over the reason and the port, so it is unit tested with no window.
 
 import type { Unreachable } from '../../protocols/ipfs-node/reach.js'
 import type { QuestionSpec } from '../shell/question/question-spec.js'
@@ -19,26 +19,26 @@ export const WHY: Readonly<Record<Unreachable, string>> = {
   'no-public-relay': 'No public relay answered, so no hole could be punched in your router for visitors to come through.'
 }
 
-/** What the person can do, one line each. `port` is the TCP port the node listens on, when it has one. */
-export function optionsFor (reason: Unreachable, port: number | undefined): readonly string[] {
-  const way = reason === 'tunnel'
-    ? ['Stop sending the nodes\' traffic through the tunnel, in Settings under Network']
-    : reason === 'symmetric-nat' || reason === 'no-public-relay'
-      ? ['Switch on UPnP or NAT-PMP in your router, then publish again']
-      : [
-          'Switch on UPnP or NAT-PMP in your router, then publish again',
-          port === undefined ? 'Forward the TCP port this computer listens on to it, by hand, in your router' : `Forward TCP port ${String(port)} to this computer, by hand, in your router`,
-          'Use IPv6, when your provider and router give this computer a public IPv6 address'
-        ]
-  return [
-    ...way,
-    'Name a relay in Settings under Web3: it sees this computer\'s address and every visit, so it must not limit the connections it carries',
-    'Keep a copy at a pinning service, in Settings under Web3, so the site stays reachable without this computer'
-  ]
+const UPNP = 'Switch on UPnP or NAT-PMP in your router, then publish again'
+const IPV6 = 'Use IPv6, when your provider and router give this computer a public IPv6 address'
+const RELAY = 'Name a relay in Settings under Web3: it sees this computer\'s address and every visit, so it must not limit the connections it carries'
+const PINNING = 'Keep a copy at a pinning service, in Settings under Web3, so the site stays reachable without this computer'
+
+/** The step that forwards the port by hand: it needs a port the node listens on. */
+const forward = (port: number | undefined): string => port === undefined ? 'Forward the TCP port this computer listens on to it, by hand, in your router' : `Forward TCP port ${String(port)} to this computer, by hand, in your router`
+
+/**
+ * What the person can do, one line each. `port` is the TCP port the node listens on, when it has one. `listening`: the node listens on it, as one does that
+ * was sent back from punching a hole; only then do the two reasons of a hole that could not be punched offer the steps that need a listening port.
+ */
+export function optionsFor (reason: Unreachable, port: number | undefined, listening = false): readonly string[] {
+  if (reason === 'tunnel') return ['Stop sending the nodes\' traffic through the tunnel, in Settings under Network', RELAY, PINNING]
+  if (reason === 'symmetric-nat' || reason === 'no-public-relay') return listening ? [UPNP, RELAY, forward(port), IPV6, PINNING] : [UPNP, RELAY, PINNING]
+  return [UPNP, forward(port), IPV6, RELAY, PINNING]
 }
 
-export function unreachableSheet (reason: Unreachable, port: number | undefined, origin?: string): QuestionSpec {
-  const options = optionsFor(reason, port)
+export function unreachableSheet (reason: Unreachable, port: number | undefined, origin?: string, listening = false): QuestionSpec {
+  const options = optionsFor(reason, port, listening)
   return {
     kind: 'notice',
     warning: true,

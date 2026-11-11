@@ -26,8 +26,8 @@ export interface LocalNodeSubsystemSpec {
   readonly secret?: () => Promise<NodeSecret | undefined>
   /** The chain the node's component imports, when it does. */
   readonly chain?: NodeChainAnswerer
-  /** A test build's stand-in for the node: ready at this endpoint, with nothing started. */
-  readonly standIn?: () => { readonly endpoint: string } | undefined
+  /** A test build's stand-in for the node: ready at this endpoint, with nothing started; given `starts`, a start only reads the options, as the real node's does. */
+  readonly standIn?: () => { readonly endpoint: string, readonly starts?: true } | undefined
   /** The files in its data directory that hold what it kept about the sites it served, removed by `forget`. */
   readonly kept?: readonly string[]
 }
@@ -83,9 +83,24 @@ export function createLocalNodeSubsystem (spec: LocalNodeSubsystemSpec): LocalNo
     return controller
   }
   const READY: LocalNodeState = { state: 'ready', peers: 0 }
+  /** A stand-in that is given `starts` reads the options as a start of the real node does, the first time and again at each restart, so the decisions made in them can be proved. */
+  let standInStarted = false
+  const standInStarts = (again = false): void => {
+    if (spec.standIn?.()?.starts !== true || (standInStarted && !again)) return
+    standInStarted = true
+    spec.options?.()
+  }
   return {
-    ensure: async () => spec.standIn?.() !== undefined ? READY : await created().ensure(),
-    restart: async () => spec.standIn?.() !== undefined ? READY : await created().restart(),
+    ensure: async () => {
+      if (spec.standIn?.() === undefined) return await created().ensure()
+      standInStarts()
+      return READY
+    },
+    restart: async () => {
+      if (spec.standIn?.() === undefined) return await created().restart()
+      standInStarts(true)
+      return READY
+    },
     state: () => spec.standIn?.() !== undefined ? READY : controller?.state() ?? { state: 'off' },
     processInfo: () => controller?.processInfo(),
     endpoint: () => spec.standIn?.()?.endpoint ?? `http://127.0.0.1:${String(nodePort(spec.kind.name))}`,
@@ -98,7 +113,10 @@ export function createLocalNodeSubsystem (spec: LocalNodeSubsystemSpec): LocalNo
       else controller?.hold(false)
     },
     held: () => spec.standIn?.() === undefined && controller?.held() === true,
-    recycle: () => { controller?.recycle() },
+    recycle: () => {
+      if (spec.standIn?.()?.starts === true) standInStarts(true)
+      else controller?.recycle()
+    },
     forget: async () => { await created().forget(spec.kept ?? []) },
     onChange: (listener) => created().onChange(listener),
     onEndpointChange: (listener) => {

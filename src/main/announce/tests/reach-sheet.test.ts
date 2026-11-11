@@ -74,6 +74,40 @@ describe('the sheet that says visitors cannot open the site', () => {
       }
     })
 
+    it('offers, once the node listens on its port again, the router, a relay, the port by hand, IPv6 and a pinning service, in that order', () => {
+      for (const reason of ['symmetric-nat', 'no-public-relay'] as const) {
+        const options = optionsFor(reason, 51_234, true)
+        expect(options).toHaveLength(5)
+        expect(options[0]).toMatch(/UPnP or NAT-PMP/)
+        expect(options[1]).toMatch(/^Name a relay in Settings under Web3/)
+        expect(options[2]).toBe('Forward TCP port 51234 to this computer, by hand, in your router')
+        expect(options[3]).toBe('Use IPv6, when your provider and router give this computer a public IPv6 address')
+        expect(options[4]).toMatch(/pinning service/)
+      }
+    })
+
+    it('names the port by hand in the same words as the notice for a router that opens none', () => {
+      const router = optionsFor('no-port-mapping', 51_234)
+      const fallback = optionsFor('symmetric-nat', 51_234, true)
+      expect(fallback).toContain(router[1])
+      expect(fallback).toContain(router[2])
+      expect(optionsFor('symmetric-nat', undefined, true)).toContain(optionsFor('no-port-mapping', undefined)[1])
+    })
+
+    it('keeps the words of the reason when the node listens, and numbers five options', () => {
+      const spec = unreachableSheet('symmetric-nat', 51_234, 'garden.example', true)
+      expect(spec.message).toBe(WHY['symmetric-nat'])
+      expect(spec.detail).toContain('What you can do, in this order:\n1. Switch on UPnP')
+      expect(spec.detail).toContain('\n3. Forward TCP port 51234 to this computer')
+      expect(spec.detail).toContain('\n5. Keep a copy at a pinning service')
+    })
+
+    it('says nothing different for the reasons that never came from a node that punches, whether or not the node listens', () => {
+      for (const reason of ['no-port-mapping', 'router-not-public', 'blocked', 'tunnel'] as const) {
+        expect(optionsFor(reason, 51_234, true), reason).toEqual(optionsFor(reason, 51_234))
+      }
+    })
+
     it('carries nothing from the network: the sheet is the same for any port and any origin but the origin it was asked for', () => {
       for (const reason of ['symmetric-nat', 'no-public-relay'] as const) {
         const { origin: _a, ...first } = unreachableSheet(reason, 51_234, 'garden.example')

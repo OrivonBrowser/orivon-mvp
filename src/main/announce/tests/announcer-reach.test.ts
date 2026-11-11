@@ -174,12 +174,66 @@ describe('published: who can open the sites', () => {
       expect(await reachOf(punched, (state) => { state.reachable = false })).toMatchObject({ reach: 'unreachable', reason: 'no-port-mapping' })
     })
 
+    it.each(['symmetric-nat', 'no-public-relay'] as const)('tells the browser the node said %s, whoever asked and whatever the answer reads, and still answers what the node said', async (punch) => {
+      const made = setup({ ...punched })
+      made.state.punch = punch
+      made.state.reachable = false
+      expect(await made.announcer.published(callOf())).toMatchObject({ reach: 'unreachable', reason: punch })
+      expect(made.state.fallBacks).toEqual([punch])
+      const named = setup({ ...punched, relay: true })
+      named.state.punch = punch
+      expect(await named.announcer.published(callOf())).toMatchObject({ reach: 'relay' })
+      expect(named.state.fallBacks).toEqual([punch])
+    })
+
+    it('tells the browser nothing for any other word of the node, or for none, or when it reads nothing of the node', async () => {
+      for (const punch of ['ready', 'checking', 'off', undefined] as const) {
+        const made = setup({ ...punched })
+        made.state.punch = punch
+        await made.announcer.published(callOf())
+        expect(made.state.fallBacks, String(punch)).toEqual([])
+      }
+      const off = setup({ ...punched, announcing: false })
+      off.state.punch = 'symmetric-nat'
+      await off.announcer.published(callOf())
+      expect(off.state.fallBacks).toEqual([])
+    })
+
+    it('answers as ever when the browser cannot send the node back, or throws', async () => {
+      const made = setup({ ...punched })
+      made.state.punch = 'symmetric-nat'
+      made.state.reachable = false
+      expect(await made.announcer.published(callOf())).toMatchObject({ reach: 'unreachable', reason: 'symmetric-nat' })
+      const throwing = setup({ ...punched })
+      throwing.state.punch = 'symmetric-nat'
+      throwing.state.reachable = false
+      throwing.state.fallThrows = true
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        expect(await throwing.announcer.published(callOf())).toMatchObject({ reach: 'unreachable', reason: 'symmetric-nat' })
+        expect(logged).toHaveBeenCalledOnce()
+      } finally {
+        logged.mockRestore()
+      }
+      expect(throwing.state.fallBacks).toEqual(['symmetric-nat'])
+    })
+
+    it('writes for the report how the node was started and why it fell back from punching', async () => {
+      const made = setup({ ...punched })
+      made.state.punch = 'symmetric-nat'
+      made.state.fallsBack = true
+      made.state.fellBack = 'symmetric-nat'
+      made.state.via = 'port'
+      await made.announcer.published(callOf())
+      expect(made.stats.reading().reach).toEqual({ portOpening: true, mapping: 'none', via: 'port', fellBack: 'symmetric-nat', reach: 'unreachable', reason: 'symmetric-nat' })
+    })
+
     it('writes what it found for the report, with how the node was started to be reached', async () => {
       const made = setup({ ...punched })
       made.state.punch = 'ready'
       made.state.via = 'punch'
       await made.announcer.published(callOf())
-      expect(made.stats.reading().reach).toEqual({ portOpening: true, mapping: 'none', via: 'punch', reach: 'punch', reason: 'none' })
+      expect(made.stats.reading().reach).toEqual({ portOpening: true, mapping: 'none', via: 'punch', fellBack: 'none', reach: 'punch', reason: 'none' })
       expect(made.lines).toContain('[ipfs-announce] reach: punch')
     })
   })
@@ -261,6 +315,51 @@ describe('telling the person that visitors cannot open the site', () => {
       expect(asked[1]?.message).toContain(words)
       expect(asked[1]?.detail).toMatch(/Name a relay in Settings under Web3/)
       expect(asked[1]?.detail).not.toContain('Forward TCP port')
+    })
+
+    it.each([
+      ['symmetric-nat', 'Your router gives each computer it talks to a different port'],
+      ['no-public-relay', 'No public relay answered']
+    ] as const)('sends the node back to listening for %s and shows the sheet once it listens and is still not reached, with the port to forward by hand', async (punch, words) => {
+      const { announcer, asked, state } = setup(punched)
+      state.reachable = false
+      state.punch = punch
+      state.via = 'punch'
+      state.fallsBack = true
+      state.onSleep = () => { state.punch = undefined; state.via = 'port' }
+      await announcer.provide(callOf(), CID)
+      await settle()
+      expect(state.fallBacks).toEqual([punch])
+      expect(asked.map((spec) => spec.title)).toEqual(['Publish this site?', 'Visitors cannot open this site now'])
+      expect(asked[1]?.message).toContain(words)
+      const steps = (asked[1]?.detail ?? '').split('\n').filter((line) => /^\d\. /.test(line))
+      expect(steps).toHaveLength(5)
+      expect(steps[1]).toMatch(/^2\. Name a relay/)
+      expect(steps[2]).toBe('3. Forward TCP port 51234 to this computer, by hand, in your router')
+      expect(steps[3]).toMatch(/^4\. Use IPv6/)
+    })
+
+    it('shows nothing when the node, listening again, is reached through a port the person forwarded by hand', async () => {
+      const { announcer, asked, state } = setup(punched)
+      state.reachable = false
+      state.punch = 'symmetric-nat'
+      state.fallsBack = true
+      state.onSleep = () => { state.punch = undefined; state.reachable = true }
+      await announcer.provide(callOf(), CID)
+      await settle()
+      expect(state.fallBacks).toEqual(['symmetric-nat'])
+      expect(asked.map((spec) => spec.title)).toEqual(['Publish this site?'])
+    })
+
+    it('shows the sheet of a hole that could not be punched, without the steps that need a port, when the browser does not send the node back', async () => {
+      const { announcer, asked, state } = setup(punched)
+      state.reachable = false
+      state.punch = 'symmetric-nat'
+      state.via = 'punch'
+      await announcer.provide(callOf(), CID)
+      await settle()
+      expect(state.fallBacks).toEqual(['symmetric-nat'])
+      expect((asked[1]?.detail ?? '').split('\n').filter((line) => /^\d\. /.test(line))).toHaveLength(3)
     })
 
     it('keeps looking while the node is still checking, and tells the person when its verdict comes', async () => {

@@ -1,7 +1,7 @@
 // What the announcer's tests share: the folders and sites they name, the verdicts the check can give, and a rig that stands in for the node, the check, the sheet and the
 // pinning service, and records everything that happened to them in order.
 
-import type { MappingState, PunchState } from '../../../protocols/ipfs-node/reach.js'
+import type { MappingState, PunchFailure, PunchState } from '../../../protocols/ipfs-node/reach.js'
 import type { IpfsKey, IpfsProvided, IpfsPageOp, IpfsPublished } from '../../../protocols/verifier-host/keep-protocol.js'
 import type { CodeFailure, HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import type { PreviewAsk } from '../../preview/preview-ports.js'
@@ -49,6 +49,13 @@ export interface Setup {
     via: 'port' | 'punch' | 'none'
     /** Whether this browser punches a hole when the router maps no port. */
     punchable: boolean
+    /** What the browser answers when told punching cannot work: whether the node is on its way back to listening. */
+    fallsBack: boolean
+    /** Makes the browser fail when told, as one whose node cannot be restarted would. */
+    fallThrows: boolean
+    /** The causes the browser was told of, in order, and why it says it fell back. */
+    fallBacks: PunchFailure[]
+    fellBack: PunchFailure | 'none'
     /** Called each time the watch waits, so a test can change what the node says while it does. */
     onSleep: (() => void) | undefined
     /** The node cannot say what it announces when asked outside a call, as a node that is starting or gone cannot. */
@@ -91,6 +98,10 @@ export function setup (options: { relay?: boolean, announcing?: boolean, preview
     punch: undefined,
     via: 'port',
     punchable: false,
+    fallsBack: false,
+    fallThrows: false,
+    fallBacks: [],
+    fellBack: 'none',
     onSleep: undefined,
     providedFails: false,
     yesFails: false,
@@ -107,7 +118,7 @@ export function setup (options: { relay?: boolean, announcing?: boolean, preview
     onLink: undefined,
     holdSheet: undefined
   }
-  const stats = new AnnounceStats((line) => { lines.push(line) }, () => state.relay, () => ({ portOpening: state.portOpens, mapping: state.mapping.state, via: state.via }))
+  const stats = new AnnounceStats((line) => { lines.push(line) }, () => state.relay, () => ({ portOpening: state.portOpens, mapping: state.mapping.state, via: state.via, fellBack: state.fellBack }))
   const nodeReply = (caller: string, op: IpfsPageOp): HostReplies['ipfs-publish'] => {
     const failed = (failure: CodeFailure): HostReplies['ipfs-publish'] => ({ ok: false, failure, reason: 'x' }) as HostReplies['ipfs-publish']
     if (state.nodeFailure !== undefined) return failed(state.nodeFailure)
@@ -175,7 +186,7 @@ export function setup (options: { relay?: boolean, announcing?: boolean, preview
       events.push('open-port')
       if (state.yesFails) throw new Error('no node')
     },
-    ...(options.port !== undefined || options.mapping !== undefined ? { reach: { mapping: () => state.mapping, tunnel: () => state.tunnel, settled: () => state.settled, port: () => 51_234, via: () => state.via, punchable: () => state.punchable } } : {}),
+    ...(options.port !== undefined || options.mapping !== undefined ? { reach: { mapping: () => state.mapping, tunnel: () => state.tunnel, settled: () => state.settled, port: () => 51_234, via: () => state.via, punchable: () => state.punchable, punchFailed: (cause: PunchFailure) => { state.fallBacks.push(cause); if (state.fallThrows) throw new Error('no node'); if (state.fallsBack) state.settled = false; return state.fallsBack }, fellBack: () => state.fellBack } } : {}),
     sleep: async () => { state.settled = true; state.onSleep?.() },
     announcing: () => state.announcing,
     onChange: () => { changes.count += 1 },
