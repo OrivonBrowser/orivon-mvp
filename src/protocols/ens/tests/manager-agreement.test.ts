@@ -66,7 +66,9 @@ const CASES: readonly Case[] = [
     world: { ...v2Name(), v1: { [NAME]: { owner: GRAVEYARD }, 'app.garden.eth': { owner: OTHER, resolver: LEGACY } }, resolvers: { ...v2Name().resolvers, [LEGACY]: { kind: 'legacy', hashes: { 'app.garden.eth': STALE_HASH } } } }
   },
   { label: 'a label nobody registered', name: 'nobody.eth', world: v2Name() },
-  { label: 'a name below a parent held in ENSv1 whose resolver is not extended', name: 'app.garden.eth', world: v1Name() }
+  { label: 'a name below a parent held in ENSv1 whose resolver is not extended', name: 'app.garden.eth', world: v1Name() },
+  { label: 'a name ENSv1 holds, when ENSv2 has no resolver for it and the mirror is not set', name: NAME, world: { ...v1Name(LEGACY), registries: ethEntries({}) } },
+  { label: 'a name ENSv1 holds, when the ENSv2 root names no registry for .eth', name: NAME, world: { v1: { [NAME]: { owner: ME, resolver: LEGACY } }, resolvers: { [LEGACY]: { kind: 'legacy', hashes: { [NAME]: IPFS_HASH } } } } }
 ]
 
 describe('the resolver and the contenthash the manager reads agree with resolution', () => {

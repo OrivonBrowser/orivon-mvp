@@ -8,7 +8,7 @@ that calls it; the resolving half of the module is the verifier host's.
 | File | What it is |
 |---|---|
 | `name-records.ts` | `createNameRecords`: the steps below over injected calls; one function, `setRecord` |
-| `chain-reader.ts` | The `eth_call` of the light client as the `ChainRead` that `../../protocols/ens/manager.ts` judges with: data, a revert or an offchain lookup, and whether the client checked it, at which block |
+| `chain-reader.ts` | The `eth_call` of the light client as the `ChainRead` that `../../protocols/ens/manager.ts` judges with: data, a revert or an offchain lookup, and whether the client checked it, at which block. The first read of a judgement asks for the newest verified block and every other asks for the block that answer named, so the owner, the resolver and the contenthash are one state of the chain; a later read of the name is a new reader |
 | `name-change-stats.ts` | What the report and the log say: a count for each way a change ended, and for each fixed word of what the judgement found |
 | `install-name-records.ts` | Builds the process's `setRecord` over the router, the light client's reads, the announcer and the wallet's book; the one place that names them |
 
@@ -18,7 +18,7 @@ that calls it; the resolving half of the module is the verifier host's.
    contenthash standard says (`../../protocols/ens/contenthash-encode.ts`). Anything else is `invalid`, before anyone is asked anything.
 2. The wallet gives the account (`getAddresses` of `ETH_0_1`, as the names caller): the main address. Names the person's other addresses
    hold are `not-manager` here, since a site is given no choice of address for a name change.
-3. `readManagement` judges, at the newest verified block: the owner (the ENSv2 registry's, or ENSv1's and the wrapper's for a name still held
+3. `readManagement` judges, at one verified block (the newest the light client had when its first read was answered): the owner (the ENSv2 registry's, or ENSv1's and the wrapper's for a name still held
    there), the resolver resolution reads for the name, the contenthash it holds, and whether the resolver accepts the change from the account
    (the call, in the form that resolver takes, is run without being sent, which tells an approved manager from a stranger on every resolver).
    `not-manager` and `no-resolver` are answers, with nothing signed. A name or resolver that cannot be judged is `unavailable`, in one of five
