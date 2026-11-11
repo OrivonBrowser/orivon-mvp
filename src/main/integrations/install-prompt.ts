@@ -45,6 +45,9 @@ export interface PromptItem {
   readonly readsStartOn?: true
 }
 
+/** How an integration of `type` starts its optional rows: an AI agent with only the groups that read on, any other type with every one on. */
+export const readsStartOnOf = (type: IntegrationType): Pick<PromptItem, 'readsStartOn'> => type === 'ai-agent' ? { readsStartOn: true } : {}
+
 export interface PromptModel {
   /** The offering site's canonical origin. */
   readonly origin: string

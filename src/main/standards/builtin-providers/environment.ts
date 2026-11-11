@@ -5,6 +5,7 @@ import { fail } from '../../../broker/errors.js'
 import { parsePrincipal, type Principal } from '../../../broker/policy/principal.js'
 import { MAX_CODE_READ_BYTES, type CodeFailure } from '../../../protocols/verifier-host/protocol.js'
 import type { OrivonErrorCode } from '../../../contracts/index.js'
+import type { AgentReads } from '../../agent-floor/reads.js'
 import type { PreviewOpener } from '../../preview/preview-ports.js'
 import type { VerifierRequests } from '../../verifier/verifier-requests.js'
 import type { ProviderContext, ServedParties } from '../standard-router.js'
@@ -29,6 +30,8 @@ export interface BuiltinEnvironment {
   readonly noteLogRead?: NoteLogRead
   /** Whether `principal` is the principal of an AI agent, as the person's registry says. A lookup it makes follows no offchain gateway; without it no caller is one. */
   readonly isAgent?: (principal: Principal) => boolean
+  /** What an AI agent has been shown and what it composed: a read of an address the agent was never shown asks the person first. Without it no read is asked about. */
+  readonly agentReads?: AgentReads
   /** Notes how a lookup of a name ended, for the report: a count by ending, nothing a caller asked. */
   readonly noteNameLookup?: NoteNameLookup
   /** Shows a folder the caller keeps in a preview tab (`../../preview/`); without it `previewOpen` is unavailable. */
@@ -54,6 +57,12 @@ export function servedForHost (env: BuiltinEnvironment, context: ProviderContext
     if (origin !== undefined && env.routedApp(origin)) throw fail('unavailable', 'no provider can answer this call now')
   }
   return parties
+}
+
+/** The AI agent the call serves: the caller when it is one, else the party the chain serves; none when neither is. A call that serves none is asked of no one. */
+export function agentServed (env: BuiltinEnvironment, parties: ServedParties): Principal | undefined {
+  if (env.isAgent === undefined) return undefined
+  return [parties.caller, parties.onBehalfOf].find((party): party is Principal => party !== undefined && env.isAgent?.(party) === true)
 }
 
 /** Milliseconds the call has left, at least 1: the host is given the context's own deadline, never a longer one. */
