@@ -10829,3 +10829,31 @@ PT-S11-41f-3  A network that gives each destination its own port, and a network 
   Evidence:  Both notices' text, the `published` answers at each step, the process id of the node before and after step 3, and the network setups
   Status:    open
 ````
+
+### S11-45 A site's panel shows what it used through each integration against its figure, and lets the person change it
+
+````
+PT-S11-45-1  A site's panel in Settings shows what the site used through a real integration that uses the person's AI model, and a figure changed there holds the site from the next call, on Windows and macOS
+  Added:     2026-11-11, S11-45, branch wip/int-S11-45
+  Check:     That the line under "Daily limits" in a site's row names the person's AI model through the integration by its installed name, states the day's use against the figure in tokens a real session spends, that a number set there applies from the next call and leaves the day's use as it was, and that the line is whole inside the panel in each system's fonts
+  Why here:  The end-to-end spec reports a fixture's numbers and reads the DOM. Only a real integration on a real provider shows whether the figure a person types after seeing the use is a sensible number for an ordinary session, whether the integration's installed name reads well beside the model's title, and whether the line, its note and the box fit the panel with each system's fonts and scaling
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the person's AI model connected through a hosted provider; an installed integration that summarises a page with that model (any that uses LLM_0_1 respond); two Web3sites that each use it, the first allowed with its figure lowered in the question, the second allowed with the box left as it starts. This uses a little real model usage
+  Steps:     1. Ask the integration for a summary from each site until the first site is refused. 2. Open Settings, Web3sites, and open the first site's row; read its line under "Daily limits". 3. Open the second site's row and read its line and the words under it. 4. In the first site's line type a number twice the use and press Set; ask for a summary again. 5. In the second site's line type a number below its use and press Set; ask for a summary again. 6. Clear the box on a line and read the button
+  Expected:  Step 2: "AI model (respond) through <the integration's name>", the use against the figure the person left in the question, and no words about a limit nobody set. Step 3: the use against half of the integration's daily limit, and a line under it saying the person set none. Step 4: the line reads the new figure at once with the same use, and the call is answered. Step 5: the line reads the new figure, the note is gone, and the call is refused with the words of a spent day and no number. Step 6: Set is dimmed and nothing offers no limit
+  Failure:   A line that names an id or is cut at the edge of the panel. A figure that needs a restart or a second press to take hold. A use that falls back to zero after a change. A line that says the person set a limit they did not
+  Evidence:  A screenshot of the panel at steps 2 and 3 on each system, the words each site was told at steps 4 and 5, and the provider's own usage for the same time
+  Status:    open
+````
+
+````
+PT-S11-45-2  The report of a computer that used an integration from two sites states the use against each figure and names neither the site nor the integration, on Windows and macOS
+  Added:     2026-11-11, S11-45, branch wip/int-S11-45
+  Check:     That orivon://report, after two sites used one integration that spends the person's AI model, lists each site's use as a reading of its own kind with the figure it is held to and whether the person set it, and that no origin, address, integration name or id is in the readings
+  Why here:  The unit tests hold the shape of the reading. Only a real session shows whether the report a person is asked to send is enough to tell why one site was refused while another was answered, and only a reader of the real report can tell whether it names anything it should not
+  Setup:     The setup of PT-S11-45-1, continued in the same session
+  Steps:     1. Open orivon://report and read the part of the preview that lists metered groups. 2. Read the readings of the two sites and the integration's own reading
+  Expected:  The integration's reading with its total and its budget, and one reading of the kind "site-through-integration" for each site with the use, the figure, and "set" for the site whose figure was changed or lowered and "unasked" for the one never touched. No reading carries a name or an address
+  Failure:   A name, an address or an id anywhere in the readings. A figure that does not match the line of the site's panel. A reading missing for a site that used the integration
+  Evidence:  The readings as listed in the preview, and a screenshot of the panel of each site to compare them with
+  Status:    open
+````
