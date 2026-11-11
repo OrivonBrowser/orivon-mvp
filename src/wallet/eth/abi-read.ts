@@ -12,7 +12,6 @@ export const MAX_TOP_LEVEL_TYPES = 16
 export const MAX_NESTING = 4
 /** Items in one array, whether its length is written in the signature or read from the data. */
 export const MAX_ARRAY_ITEMS = 64
-const MAX_FIXED_LENGTH = 1024
 const SELECTOR_BYTES = 4
 const WORD = 32
 /** Past any calldata this decoder takes, so a type's size can be summed without a float losing digits. */
@@ -63,7 +62,7 @@ const TOKEN = /[A-Za-z0-9_$]*/y
 const INTEGER = /^(uint|int)([1-9][0-9]{0,2})$/
 const FIXED_BYTES = /^bytes([1-9][0-9]?)$/
 const ARRAY_SUFFIX = /\[([0-9]*)\]/y
-const ARRAY_LENGTH = /^[1-9][0-9]{0,3}$/
+const ARRAY_LENGTH = /^[1-9][0-9]*$/
 
 function elementary (token: string): AbiType {
   if (token === 'address' || token === 'bool' || token === 'string' || token === 'bytes') return { kind: token }
@@ -125,7 +124,7 @@ class SignatureReader {
     this.pos += match[0].length
     const digits = match[1] ?? ''
     if (digits === '') return { kind: 'array', element }
-    if (!ARRAY_LENGTH.test(digits) || Number(digits) > MAX_FIXED_LENGTH) throw new SignatureRefused('array-length')
+    if (!ARRAY_LENGTH.test(digits) || Number(digits) > MAX_ARRAY_ITEMS) throw new SignatureRefused('array-length')
     return { kind: 'fixed-array', element, length: Number(digits) }
   }
 }

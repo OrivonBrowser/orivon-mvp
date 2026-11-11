@@ -16,10 +16,13 @@ function types (text: string): readonly AbiType[] {
 const word = (value: bigint | number): string => BigInt(value).toString(16).padStart(64, '0')
 const bytesOf = (...parts: string[]): Uint8Array => Uint8Array.from(Buffer.from(parts.join(''), 'hex'))
 const pad = (hex: string): string => hex + '0'.repeat((64 - (hex.length % 64)) % 64)
-const refusal = (list: string, data: Uint8Array): string => {
-  const result = decodeArguments(types(list), data)
+const refusal = (list: string | readonly AbiType[], data: Uint8Array): string => {
+  const result = decodeArguments(typeof list === 'string' ? types(list) : list, data)
   return result.ok ? 'accepted' : result.reason
 }
+
+const UINT: AbiType = { kind: 'uint', bits: 256 }
+const fixed = (element: AbiType, length: number): AbiType => ({ kind: 'fixed-array', element, length })
 
 /** The viem input a value stands for, so a decoding can be compared with what the encoder was given. */
 function plain (value: AbiValue): unknown {
@@ -52,7 +55,7 @@ describe('the signature grammar', () => {
 
   it.each([
     'f()', '$f_1(uint256)', `${'a'.repeat(64)}()`, 'f(uint8,uint256,int8,int256,bytes1,bytes32,bytes,string,bool,address)',
-    'f(uint256[],address[3])', 'f((address,uint256)[])', 'f(((uint8,bool),bytes)[2])', 'f(uint256[1],uint256[1024])',
+    'f(uint256[],address[3])', 'f((address,uint256)[])', 'f(((uint8,bool),bytes)[2])', 'f(uint256[1],uint256[64])',
     'f(uint256[][][][])', 'f(((((uint8)))))', 'f((uint8[2][])[])', `f(${'bool,'.repeat(15)}bool)`
   ])('accepts %s and writes it back as it was read', (signature) => {
     const parsed = parseSignature(signature)
@@ -69,7 +72,7 @@ describe('the signature grammar', () => {
     ['unknown-type', 'f(uint)'], ['unknown-type', 'f(int)'], ['unknown-type', 'f(byte)'], ['unknown-type', 'f(uint7)'], ['unknown-type', 'f(uint264)'], ['unknown-type', 'f(uint0)'],
     ['unknown-type', 'f(uint08)'], ['unknown-type', 'f(bytes0)'], ['unknown-type', 'f(bytes08)'], ['unknown-type', 'f(bytes33)'], ['unknown-type', 'f(fixed128x18)'], ['unknown-type', 'f(function)'],
     ['unknown-type', 'f(tuple)'], ['unknown-type', 'f(Address)'], ['unknown-type', 'f(addressx)'],
-    ['array-length', 'f(uint256[0])'], ['array-length', 'f(uint256[1025])'], ['array-length', 'f(uint256[01])'], ['array-length', 'f(uint256[99999999999999999999])'],
+    ['array-length', 'f(uint256[0])'], ['array-length', 'f(uint256[65])'], ['array-length', 'f(uint256[100])'], ['array-length', 'f(uint256[1024])'], ['array-length', 'f(uint256[01])'], ['array-length', 'f(uint256[99999999999999999999])'],
     ['too-nested', 'f(uint256[][][][][])'], ['too-nested', 'f((((((uint8))))))'], ['too-nested', 'f((uint8[][])[][])'], ['too-nested', 'f((uint8[2][][])[])'], ['too-nested', 'f((uint8[2][])[][])'],
     ['too-many-types', `f(${'bool,'.repeat(16)}bool)`]
   ])('refuses as %s: %s', (reason, signature) => {
@@ -141,7 +144,7 @@ describe('what the decoder refuses', () => {
     expect(refusal('uint256', new Uint8Array(31))).toBe('short-data')
     expect(refusal('uint256', new Uint8Array(0))).toBe('short-data')
     expect(refusal('uint256,uint256', bytesOf(word(1)))).toBe('short-data')
-    expect(refusal('uint256[1024][1024][1024]', new Uint8Array(64))).toBe('short-data')
+    expect(refusal([fixed(fixed(fixed(UINT, 1024), 1024), 1024)], new Uint8Array(64))).toBe('short-data')
   })
 
   it('refuses a string whose padding the data does not hold', () => {
@@ -186,15 +189,15 @@ describe('what the decoder refuses', () => {
     expect(refusal('uint256[][]', bytesOf(word(32), word(2), word(64)))).toBe('length-exceeds-data')
   })
 
-  it('refuses an array of more than 64 items, fixed or dynamic, and takes 64', () => {
+  it('refuses an array of more than 64 items, fixed or dynamic, whatever type it was built from, and takes 64', () => {
     const items = (count: number): string[] => Array.from({ length: count }, (_, index) => word(index))
     expect(refusal('uint256[]', bytesOf(word(32), word(64), ...items(64)))).toBe('accepted')
     expect(refusal('uint256[]', bytesOf(word(32), word(65), ...items(65)))).toBe('too-many-items')
     expect(refusal('uint256[64]', bytesOf(...items(64)))).toBe('accepted')
-    expect(refusal('uint256[65]', bytesOf(...items(65)))).toBe('too-many-items')
-    expect(refusal('uint8[2][65]', bytesOf(...items(130)))).toBe('too-many-items')
-    expect(refusal('uint8[65][2]', bytesOf(...items(130)))).toBe('too-many-items')
-    expect(refusal('string[65]', bytesOf(word(32), word(0)))).toBe('too-many-items')
+    expect(refusal([fixed(UINT, 65)], bytesOf(...items(65)))).toBe('too-many-items')
+    expect(refusal([fixed(fixed({ kind: 'uint', bits: 8 }, 2), 65)], bytesOf(...items(130)))).toBe('too-many-items')
+    expect(refusal([fixed(fixed({ kind: 'uint', bits: 8 }, 65), 2)], bytesOf(...items(130)))).toBe('too-many-items')
+    expect(refusal([fixed({ kind: 'string' }, 65)], bytesOf(word(32), word(0)))).toBe('too-many-items')
   })
 
   it('refuses a string or byte string whose padding is not zero', () => {
