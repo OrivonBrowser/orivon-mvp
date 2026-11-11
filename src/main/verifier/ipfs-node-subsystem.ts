@@ -112,6 +112,9 @@ function standInMapper (): PortMapper {
   const set = (state: MappingState): void => { current = state; for (const listener of [...listeners]) listener() }
   return {
     open: async (port) => {
+      // The answer comes after the ask has returned, as a router's does: a listener that acts on it must find the start that asked already recorded.
+      set({ state: 'searching' })
+      await Promise.resolve()
       const said = ethTestSeam()?.ipfsNode?.mapping ?? 'none'
       set(said === 'mapped' ? { state: 'mapped', port } : { state: said })
       return current
