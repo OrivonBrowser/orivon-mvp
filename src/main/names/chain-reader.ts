@@ -22,11 +22,21 @@ interface CallAnswer {
   readonly offchainLookup: Uint8Array | null
 }
 
-/** One `eth_call` at the newest block the light client has verified, with an offchain lookup left unfollowed so it is told of rather than made. */
+/**
+ * The reads of one judgement, every one at the block the first of them was answered at (the newest the light client had verified), so the
+ * owner, the resolver and the contenthash are all one state of the chain. A read of the same name made later is a new reader, which asks for the
+ * newest block again. An offchain lookup is left unfollowed, so it is told of rather than made.
+ */
 export function chainReader (deps: ChainReaderDeps): ChainRead {
+  let block = 'latest'
+  let first: Promise<unknown> | undefined
   return async ({ to, data, from }) => {
+    if (first !== undefined) await first.catch(() => undefined)
     const deadlineMs = Math.max(1, Math.min(READ_MS, deps.deadlineAt - deps.now()))
-    const answer = await deps.provenRead('call', [{ to, data: bytes(data), ...(from === undefined ? {} : { from }) }, 'latest', { ccipRead: false }], { caller: NAMES_PRINCIPAL, onBehalfOf: deps.root, signal: deps.signal, deadlineMs })
+    const asked = deps.provenRead('call', [{ to, data: bytes(data), ...(from === undefined ? {} : { from }) }, block, { ccipRead: false }], { caller: NAMES_PRINCIPAL, onBehalfOf: deps.root, signal: deps.signal, deadlineMs })
+    if (block === 'latest') first ??= asked
+    const answer = await asked
+    if (block === 'latest' && answer.block !== undefined) block = `0x${answer.block.toString(16)}`
     const reply = answer.value as CallAnswer
     const seen = { proven: answer.proven, ...(answer.block === undefined ? {} : { block: answer.block }) }
     if (reply.offchainLookup !== null) return { kind: 'lookup', ...seen }

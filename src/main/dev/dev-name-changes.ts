@@ -1,8 +1,8 @@
 // Lets an end-to-end spec read how the changes of where a name points ended, as `orivon://report` reads it, from Node code already in the process
 // (Playwright's `evaluate()`). Never wired to a page, an IPC channel or a preload, and compiled out of an ordinary build: the same flag and
 // reasoning as ./dev-grant.ts. scripts/check-dev-grant-absent.mjs looks for `__orivonDevNameChanges`.
-import { nameChangeReading } from '../diagnostics/name-change-hook.js'
-import type { NameChanges } from '../diagnostics/name-change-hook.js'
+import { nameChangeReading, nameJudgementReading } from '../diagnostics/name-change-hook.js'
+import type { NameChanges, NameJudgements } from '../diagnostics/name-change-hook.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
@@ -10,6 +10,8 @@ const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __OR
 export interface DevNameChanges {
   /** What the report states of the changes now. */
   readonly reading: () => NameChanges
+  /** What the report states the judgement of the names found. */
+  readonly judgements: () => NameJudgements
 }
 
 declare global {
@@ -19,5 +21,5 @@ declare global {
 /** Puts the report's reading of the changes on `globalThis` in a build that carries the seam. */
 export function exposeNameChangesForTests (): void {
   if (!SEAM_ENABLED) return
-  globalThis.__orivonDevNameChanges = { reading: nameChangeReading }
+  globalThis.__orivonDevNameChanges = { reading: nameChangeReading, judgements: nameJudgementReading }
 }

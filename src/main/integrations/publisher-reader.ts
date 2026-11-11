@@ -18,6 +18,8 @@ export interface PublisherReaderDeps {
   /** The DNSLink values of a domain, on the route `origin` travels. Absent, a DNS name is not observable. */
   readonly dnslinkValues?: (origin: string, domain: string, deadlineMs: number, signal?: AbortSignal) => Promise<HostReplies['dnslink-values']>
   readonly deadlineMs?: number
+  /** Where a line about a read goes: the log, a report's neighbour. Fixed words only, never a name, an account or a key. */
+  readonly note?: (line: string) => void
 }
 
 export type PublisherReader = (origin: string, signal?: AbortSignal) => Promise<PublisherRead>
@@ -61,7 +63,15 @@ function ipnsKeyOf (values: readonly string[]): string | undefined {
   return undefined
 }
 
+/** Which registry named the owner of a `.eth` name and how far up the name its entry was, in words a report can carry: none of the name, the account or the key. */
+function ownerNote (name: string, answer: { readonly registry: 'v1' | 'v2', readonly entry: string }): string {
+  const up = name.split('.').length - answer.entry.split('.').length
+  const where = up <= 0 ? 'the name itself' : `an ancestor ${String(up)} ${up === 1 ? 'label' : 'labels'} up`
+  return `[integrations] publisher of a .eth name: read from ENS${answer.registry}, the entry of ${where}`
+}
+
 export function createPublisherReader (deps: PublisherReaderDeps): PublisherReader {
+  const note = deps.note ?? ((line: string) => { console.info(line) })
   /** The key a DNS name's DNSLink names, as DNS says it. A name that publishes no DNSLink, or whose lookup fails, is no answer. */
   async function dnslinkPublisher (origin: string, domain: string, signal: AbortSignal | undefined): Promise<PublisherRead> {
     if (deps.dnslinkValues === undefined) return read({ kind: 'unobservable' })
@@ -93,6 +103,7 @@ export function createPublisherReader (deps: PublisherReaderDeps): PublisherRead
       const reply = await deps.nameOwner(origin, name, deps.deadlineMs ?? PUBLISHER_READ_MS, signal)
       if (!reply.ok) return { ok: false, reason: reply.reason }
       if (!reply.provenance.proven) return { ok: false, reason: `the owner of ${name} was not proven by ${reply.provenance.by}` }
+      note(ownerNote(name, reply))
       return read({ kind: 'ens', owner: reply.owner, ...(reply.ipnsKey === null ? {} : { key: reply.ipnsKey }) }, reply.provenance.block)
     } catch (error) {
       return { ok: false, reason: error instanceof Error ? error.message : String(error) }
