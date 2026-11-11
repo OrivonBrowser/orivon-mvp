@@ -15,6 +15,9 @@ vi.mock('electron', () => ({
   webContents: { getAllWebContents: () => contents }
 }))
 
+const hosts = vi.hoisted(() => new Set<number>())
+vi.mock('../../integration-host/host-view.js', () => ({ isIntegrationHost: (found: { id: number }) => hosts.has(found.id) }))
+
 const { pagesOfOrigin } = await import('../pages-of-origin.js')
 const { partitionFor } = await import('../../../broker/grants/origin-hash.js')
 const { setSiteRoutes } = await import('../../route/site-routes.js')
@@ -29,7 +32,7 @@ function page (id: number, home: unknown, url: string, destroyed = false): numbe
 }
 const ids = (origin: string): number[] => pagesOfOrigin(origin).map((found) => (found as unknown as { id: number }).id)
 
-afterEach(() => { contents.length = 0; served.clear(); sessions.clear(); setSiteRoutes(undefined) })
+afterEach(() => { contents.length = 0; served.clear(); sessions.clear(); hosts.clear(); setSiteRoutes(undefined) })
 
 describe('the pages of an allowed app a block must stop', () => {
   it('are, for an app that runs where websites run, every page at the origin in any session', () => {
@@ -55,5 +58,12 @@ describe('the pages of an allowed app a block must stop', () => {
     page(1, DEFAULT_SESSION, `${PLAIN}/x`)
     expect(ids(PLAIN)).toEqual([1])
     expect(sessions.has(partitionFor(PLAIN))).toBe(false)
+  })
+
+  it('leave out the hidden documents an integration\'s host runs in, which show the origin\'s address and are not pages a person has open', () => {
+    served.add(KEPT)
+    page(1, DEFAULT_SESSION, `${KEPT}/a`)
+    hosts.add(page(2, session.fromPartition('persist:integration-0123'), `${KEPT}/.orivon-integration/component.html`))
+    expect(ids(KEPT)).toEqual([1])
   })
 })
