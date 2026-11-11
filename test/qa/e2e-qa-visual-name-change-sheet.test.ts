@@ -1,14 +1,15 @@
 // Visual QA of the confirmation sheet for a change of where a person's name points: the facts the wallet's decoder writes for the transaction,
-// with the new address one this browser published for the site, and with one it did not (a warning line, never a block). Each over the page the
+// with the new address one this browser published for the site, with one it did not (a warning line, never a block), and for a name on ENSv2 whose
+// other records would stop applying (the change made with the name written out, and the warning that says so). Each over the page the
 // wash dims, in light and in dark, audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader
 // (npm run qa:report lists them).
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 import { hexToBytes } from '@noble/hashes/utils.js'
-import { encodeFunctionData, parseAbi, serializeTransaction } from 'viem'
+import { encodeFunctionData, parseAbi, serializeTransaction, toHex } from 'viem'
 import type { Hex, TransactionSerializable } from 'viem'
-import { namehash } from 'viem/ens'
+import { namehash, packetToBytes } from 'viem/ens'
 import { afterAll, expect, it } from 'vitest'
 import { encodeContenthash } from '../../src/protocols/ens/contenthash-encode.js'
 import type { ConfirmSpec } from '../../src/main/shell/confirm-sheet/confirm-spec.js'
@@ -47,6 +48,7 @@ const NAME = 'garden.eth'
 const KEY = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
 const OLD = 'ipfs://QmRAQB6YaCyidP37UdDnjFY5vQuiBrcqdyoW1CuDgwxkD4'
 const abi = parseAbi(['function setContenthash(bytes32 node, bytes hash)'])
+const nameAbi = parseAbi(['function setContenthash(bytes dnsName, bytes hash)'])
 
 const hashOf = (address: string): Hex => {
   const encoded = encodeContenthash(address)
@@ -55,11 +57,14 @@ const hashOf = (address: string): Hex => {
 }
 
 /** The facts the wallet's decoder writes for the transaction that makes `garden.eth` point at the IPNS name `KEY`, as the sheet draws them. */
-function sheetFor (published: boolean): ConfirmSpec {
-  const data = encodeFunctionData({ abi, functionName: 'setContenthash', args: [namehash(NAME), hashOf(`ipns://${KEY}`)] })
+function sheetFor (published: boolean, otherRecords?: 'inherited'): ConfirmSpec {
+  const hash = hashOf(`ipns://${KEY}`)
+  const data = otherRecords === undefined
+    ? encodeFunctionData({ abi, functionName: 'setContenthash', args: [namehash(NAME), hash] })
+    : encodeFunctionData({ abi: nameAbi, functionName: 'setContenthash', args: [toHex(packetToBytes(NAME)), hash] })
   const tx = { type: 'eip1559', chainId: 1, nonce: 3, gas: 80_000n, maxFeePerGas: 20_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n, to: RESOLVER as Hex, data, value: 0n } as TransactionSerializable
   const payload = ethPayload('eth-transaction', hexToBytes(serializeTransaction(tx).slice(2)))
-  const change = { name: NAME, resolver: RESOLVER.toLowerCase(), previous: hexToBytes(hashOf(OLD).slice(2)), previousProven: true, published: published ? [`ipns://${KEY}`] : [] }
+  const change = { name: NAME, resolver: RESOLVER.toLowerCase(), previous: hexToBytes(hashOf(OLD).slice(2)), previousProven: true, published: published ? [`ipns://${KEY}`] : [], ...(otherRecords === undefined ? {} : { otherRecords }) }
   const line = createEthDecoder({ nameChange: change })(payload)
   if (line === null) throw new Error('the decoder read nothing')
   return {
@@ -97,6 +102,12 @@ for (const scheme of SCHEMES) {
             spec: sheetFor(false),
             action: 'Opened a page and put to it the confirmation the wallet raises for a change of where garden.eth points, to an IPNS name this browser did not make for that site, then waited out the sheet\'s guard.',
             expected: `${COMMON}and under the headline one amber chip "Not published here for this site: make sure you control it", whole, with nothing red but the stripe and the pill. ${ROWS}and "Resolver  0xF29100983E058B709F3D539b0c765937B804AC15"; there is no "Published here" row.${FOOT}`
+          },
+          {
+            name: `name-change-sheet-inherited-${scheme}`,
+            spec: sheetFor(true, 'inherited'),
+            action: 'Opened a page and put to it the confirmation the wallet raises for a change of where garden.eth points, made with the name written out, to an IPNS name this browser made for that site, for a name whose resolver serves its other records from a shared record, then waited out the sheet\'s guard.',
+            expected: `${COMMON}and under the headline one amber chip "Its inherited address and records stop applying once sent", whole and not cut, with nothing red but the stripe and the pill. ${ROWS}"Published here  Yes, for this site" and "Resolver  0xF29100983E058B709F3D539b0c765937B804AC15".${FOOT}`
           }
         ]
         for (const shape of shapes) {

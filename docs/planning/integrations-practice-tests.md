@@ -10684,3 +10684,81 @@ PT-S11-49-2  An update that adds a use to an AI agent asks about the new rows on
   Evidence:  The update question and the entry's groups before and after, on one system
   Status:    open
 ````
+### S11-51 A name on ENSv2 is judged by the resolver resolution reads, changed in the form that resolver takes, and the sheet says when its other records would stop applying
+
+````
+PT-S11-51-1  A name the tester owns on ENSv2 is judged, signed in the form its resolver takes and read again, on the real chain
+  Added:     2026-11-10, S11-51, branch wip/int-S11-51
+  Check:     That setRecord for a name the tester's main address owns on ENSv2 (a name that moved from ENSv1 and one registered on ENSv2) finds the owner in ENSv2, finds the resolver resolution reads, draws a sheet whose name comes from the signed bytes, and, after Confirm, answers seen with the contenthash the name resolves to
+  Why here:  The unit tests and the fixture chain are built from the contracts' source at one tag. Only the live registries show that the owner and the resolver the browser finds are the ones resolution uses, that the permissioned resolver takes the call with the name written out, and that the light client's block holds the change
+  Setup:     A test build with the wallet account added, a website granted the manage group of NAMES_0_2, a .eth name that moved to ENSv2 and one registered there, both owned by the main address, and a little ETH on mainnet
+  Steps:     1. Call setRecord for the moved name with a new ipfs:// address and read the sheet. 2. Press Reject. 3. Call it again and press Confirm. 4. Open the name in the browser. 5. Repeat steps 1 to 4 for the other name
+  Expected:  Step 1: a sheet naming the name, the address it points at now and the new one, the fee and the resolver. Step 2: declined, nothing sent. Step 3: seen, with a transaction and a block. Step 4: the new address loads. Step 5: the same
+  Failure:   not-manager for a name the account owns; no-resolver for a name that resolves; a sheet that names another name or no name; unavailable in the sentence about a resolver that does not accept the owner; the name loading the old address after seen
+  Evidence:  The sheet, the answers, the transaction on a block explorer and the page loaded from the name, on each system
+  Status:    open
+````
+
+````
+PT-S11-51-2  The sheet's warning that a name's other records would stop applying is true on the real resolver
+  Added:     2026-11-10, S11-51, branch wip/int-S11-51
+  Check:     That for a name on ENSv2 with no record of its own on the permissioned resolver, the sheet warns that its inherited address and records stop applying once the change is sent, that this is what happens when it is sent, and that a name with a record of its own shows no such warning
+  Why here:  The warning is drawn from a view of the resolver (whether the name has a record of its own and a default exists). Only the real resolver shows that the view says what the contract does, and that the address a name read from the default record is gone after the first write
+  Setup:     The setup of PT-S11-51-1; a name owned by the main address that reads its address from the resolver's default record and has no record of its own; a name with a record of its own that holds an address; a second wallet or an ENS reader to read the address records
+  Steps:     1. Read the address record of both names. 2. Call setRecord for the first and read the sheet. 3. Press Confirm and read the address record of the first again. 4. Call setRecord for the second and read the sheet. 5. Press Reject
+  Expected:  Step 2: a chip that says its inherited address and records stop applying once sent. Step 3: the address record that was inherited is gone and the contenthash is the new one. Step 4: no such chip
+  Failure:   No chip at step 2; the inherited address still resolving at step 3 while the chip said it would stop; the chip at step 4; a chip cut in the middle of a word
+  Evidence:  The two sheets and the address records before and after, on each system
+  Status:    open
+````
+
+````
+PT-S11-51-3  A name still held in ENSv1, and a name whose resolver does not accept its owner, are told apart on the real chain
+  Added:     2026-11-10, S11-51, branch wip/int-S11-51
+  Check:     That a name still held in ENSv1 is judged by ENSv1's owner and the resolver ENSv1 names, and changed in the node form; that a name on ENSv2 whose resolver does not accept its owner ends unavailable in the sentence that says so, with no sheet; and that a name the account does not own is not-manager
+  Why here:  The fixture chain has the resolvers' behaviour written by us. Only the real contracts show which names are on a resolver that refuses the owner (a public resolver that never saw the name), and that a name held in ENSv1 is reached through the mirror
+  Setup:     The setup of PT-S11-51-1; a name still held in ENSv1 that the main address owns; a name on ENSv2 with ENSv2's public resolver set and never wrapped; a well-known name someone else owns
+  Steps:     1. Call setRecord for each of the three names. 2. For the ENSv1 name, press Reject on the sheet. 3. Read the error of the second name
+  Expected:  Step 1: the ENSv1 name draws a sheet, the ENSv2 name on the public resolver is unavailable, the name someone else owns is not-manager. Step 3: the message says the name is on ENSv2 and its resolver does not accept a change from this account, and that a resolver that lists this account is to be set in the ENS app
+  Failure:   A sheet for the name on the public resolver; the generic sentence about a resolver that cannot be tried; not-manager for the ENSv1 name; a message that holds the name or an address
+  Evidence:  The three answers and the error's message, on each system
+  Status:    open
+````
+
+````
+PT-S11-51-4  The report counts what the judgement found and names no name
+  Added:     2026-11-10, S11-51, branch wip/int-S11-51
+  Check:     That after the changes of PT-S11-51-1 to PT-S11-51-3 the bug report states, as counts, how many names were judged on each registry, with which setter, through a mirror or not, and for what reason a name was not judged, and holds no name, address or resolver
+  Why here:  The unit tests fix the words; only a real run shows the report a person sends has them and has nothing else about the names
+  Setup:     The same session as PT-S11-51-3, then orivon://report with the detail view
+  Steps:     1. Open orivon://report. 2. Read the name changes and the name judgements. 3. Search the report for the names and the resolver's address used in the earlier tests
+  Expected:  The counts match the changes made, the unjudged reason for the public resolver is counted once, and the search finds nothing
+  Failure:   A name, an address or a hash in the report; a count that does not match
+  Evidence:  The two blocks of the report and the empty search, on one system
+  Status:    open
+````
+### FX-123 A name on ENSv2 has a publisher: the owner lookup follows the ENSv2 registries when ENSv1 has no entry
+
+````
+PT-FX-123-1  An integration added from a site served at a .eth subname that exists only in ENSv2 has its publisher recorded and is not stopped as "publisher not recorded", on Windows and macOS
+  Added:     2026-11-10, FX-123, branch wip/int-FX-123
+  Check:     That an integration added from a site at a subname with no entry of its own (its parent is registered in ENSv2, and ENSv1 holds nothing for the subname) is not stopped as "publisher not recorded" at its first check, and that the check a later release of the site draws reads the same publisher again
+  Why here:  The unit tests give the owner read a hand-made chain; only the light client on a real system, reading mainnet's ENSv2 registries through proofs, shows that the walk from the root answers at a verified block within the time a read is given
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the light client on. A name the tester controls that is registered in ENSv2 (migrated or new), and a subname of it with no entry of its own in the registry of the name, whose resolver gives the address of a site that offers an integration
+  Steps:     1. Open the subname, accept the question and add the integration the site offers. 2. Open Settings, Web3sites, the site's row, read the health card of the integration and ask for a check. 3. Publish a new release of the site that asks for nothing more, and ask for a check again
+  Expected:  Steps 2 and 3: the card does not read "Needs your OK: publisher not recorded", and the second check finds the new release without a "new publisher" stop
+  Failure:   "Needs your OK: publisher not recorded" at step 2: the walk gave no owner for a name with no entry of its own, or the answer was not proven. "Needs your OK: new publisher" at step 3, with "Now" naming another account than "Was": the two reads found different owners for the same name, or the owner of the parent changed hands. A check that ends unavailable on one system only: the walk makes more calls there than the light client answers in the time a read is given
+  Evidence:  A screenshot of the health card at each step, and the account the tester reads as the owner of the parent in the ENS app
+  Status:    open
+
+PT-FX-123-2  The report says which registry and which entry named a site's publisher, without naming the site or the account, on Windows and macOS
+  Added:     2026-11-10, FX-123, branch wip/int-FX-123
+  Check:     That after an integration is added from a site at a .eth subname, orivon://report carries one line saying the publisher was read from ENSv2 and from an entry of an ancestor of the name, and that the line holds no name, no account and no key
+  Why here:  The unit tests give the line to a hand-made log; only a real session shows that it reaches the report from the shell's console log and that nothing identifying is in it
+  Setup:     The setup of PT-FX-123-1
+  Steps:     1. Do the steps of PT-FX-123-1 up to the first check. 2. Open orivon://report and read the log lines that start "[integrations]"
+  Expected:  A line "[integrations] publisher of a .eth name: read from ENSv2, the entry of an ancestor 1 label up" (for a subname one label below the name registered in ENSv2); nothing in it that names the site, the account of the publisher or an IPNS key
+  Failure:   No such line: the read of the publisher did not run or its log did not reach the report. "read from ENSv1" for a name registered in ENSv2: the owner lookup consulted ENSv1 where ENSv2 governs. A name, an account or a key in the line
+  Evidence:  A screenshot of the report's log section
+  Status:    open
+````
