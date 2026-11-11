@@ -90,6 +90,18 @@ describe('the operation score of a request, with what the providers say of the c
     expect(asked).toEqual([TOKEN.address])
   })
 
+  it('carries what each provider that was asked said of the contract, whether or not it judged it', async () => {
+    const providers = [{ name: 'Attila', first: true, says: { level: 3 } }, { name: 'Kann', first: false, says: 'asking' as const }]
+    const rating = await rateOperationFully({ contract: TOKEN }, scoring({ [TOKEN.address]: rated(3, 'Attila', { providers }) }))
+    expect(rating.providers).toEqual(providers)
+  })
+
+  it('has no provider for a contract no one was asked about, and none for an approval, whose words are Orivon\'s own', async () => {
+    expect((await rateOperationFully({}, scoring({}))).providers).toEqual([])
+    const providers = [{ name: 'Attila', first: true, says: { level: 3 } }]
+    expect((await rateOperationFully({ contract: TOKEN, power: SPENDER }, scoring({ [TOKEN.address]: rated(3, 'Attila', { providers }), [SPENDER.address]: rated(3, 'Attila', { providers }) }))).providers).toEqual([])
+  })
+
   it('names the spender by what the first provider that judged it calls it, from the same lookup', async () => {
     const asked: string[] = []
     const levels = { [TOKEN.address]: rated(4), [SPENDER.address]: rated(3, 'Attila', { named: { name: 'Orivon ID v1 registrar', by: 'Attila' } }) }

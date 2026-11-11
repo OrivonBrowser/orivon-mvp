@@ -21,7 +21,7 @@ import { askingFor, originOf, placeOf } from './asking-place.js'
 import type { Place, PlaceDeps, SiteScore } from './asking-place.js'
 import { factsFromLine, UNREADABLE_FACTS, withNotes, withRows, withSpenderNamed, withWarnings } from './confirm-facts.js'
 import type { FactsStyle } from './confirm-facts.js'
-import { applyWords, sayWords, wordsFor } from './explained-sheet.js'
+import { applyWords, readCall, sayWords } from './explained-sheet.js'
 import { rateOperationFully } from './operation-rating.js'
 import type { ScoreOf } from './operation-rating.js'
 import type { DecodeRequest } from './wallet-decode.js'
@@ -188,13 +188,15 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
   const read = outcome.ok ? withWarnings(factsFromLine(outcome.facts, job.style), screening.warnings) : job.unreadable ?? UNREADABLE_FACTS
   const asRead = withNotes(withRows(read, job.rows ?? []), job.notes ?? [])
   const rating = await rateOperationFully(screening, deps.scoreOf, originOf(session.root))
-  // Only a call no reader of the wallet's own claimed is explained by a provider; the others keep the words the wallet wrote for them.
-  const words = outcome.ok && screening.call !== undefined && screening.contract !== undefined
-    ? wordsFor({ functions: rating.functions, contract: screening.contract.address, data: screening.call.data, signer: session.text })
+  // Only a call no reader of the wallet's own claimed is explained by a provider; the others keep the words and the risk the wallet gave them.
+  const called = outcome.ok && screening.call !== undefined && screening.contract !== undefined
+    ? readCall({ rating, contract: screening.contract.address, call: screening.call, signer: session.text, base: screening.risk })
     : undefined
-  if (words !== undefined) (deps.say ?? ((line) => { console.warn(line) }))(sayWords(words))
+  if (called !== undefined) (deps.say ?? ((line) => { console.warn(line) }))(sayWords(called.words, called.risk))
+  const words = called?.words
   const facts = withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words), rating.spender)
-  const { spec, place } = await frame(deps, job, facts, outcome.ok ? screening.risk : 'severe', rating.score, words?.kind === 'explained' ? words.explained : undefined)
+  const risk = !outcome.ok ? 'severe' : called?.risk.risk ?? screening.risk
+  const { spec, place } = await frame(deps, job, facts, risk, rating.score, words?.kind === 'explained' ? words.explained : undefined)
   const signature = await confirmed(deps, {
     session,
     context,

@@ -224,7 +224,9 @@ describe('the facts of a transaction', () => {
 
   it('marks a call that no reader claimed with its data, and no other reading', () => {
     const open = readEthPayload(call('0x7777777777777777777777777777777777777777', '12345678', word(1n)))
-    expect(open).toMatchObject({ kind: 'contract-call', unclaimed: { data: hexToBytes(`12345678${word(1n)}`) } })
+    expect(open).toMatchObject({ kind: 'contract-call', unclaimed: { data: hexToBytes(`12345678${word(1n)}`), value: 0n } })
+    const paid = readEthPayload(transaction({ to: '0x7777777777777777777777777777777777777777', data: `0x12345678${word(1n)}`, value: 7n }))
+    expect(paid?.unclaimed?.value).toBe(7n)
     expect(readEthPayload(transaction({ to: SPENDER, data: '0x1234' }))?.unclaimed).toBeUndefined()
     expect(readEthPayload(call(USDC, '095ea7b3', addressWord(SPENDER), word(5n)))?.unclaimed).toBeUndefined()
     expect(readEthPayload(transaction({ to: SPENDER, value: 1n }))?.unclaimed).toBeUndefined()

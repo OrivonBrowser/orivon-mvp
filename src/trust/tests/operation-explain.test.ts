@@ -21,13 +21,13 @@ describe('pickWords', () => {
   it('gives the words of the first provider in the order that explains the selector, named', () => {
     const first = fn(TRANSFER, 'transfer(address,uint256)', { does: 'First wording' })
     const second = fn(TRANSFER, 'transfer(address,uint256)', { does: 'Second wording' })
-    expect(pickWords([provider('Attila', first), provider('Kann', second)], TRANSFER)).toEqual({ kind: 'words', by: 'Attila', fn: first })
+    expect(pickWords([provider('Attila', first), provider('Kann', second)], TRANSFER)).toEqual({ kind: 'words', by: 'Attila', fn: first, explainers: 2 })
   })
 
   it('passes over a provider that lists other functions only', () => {
     const later = fn(TRANSFER, 'transfer(address,uint256)')
     const picked = pickWords([provider('Attila', fn(MINT, 'mint(address,uint256)')), provider('Kann', later)], TRANSFER)
-    expect(picked).toEqual({ kind: 'words', by: 'Kann', fn: later })
+    expect(picked).toEqual({ kind: 'words', by: 'Kann', fn: later, explainers: 1 })
   })
 
   it('does not take different wording for disagreement', () => {
@@ -49,6 +49,12 @@ describe('pickWords', () => {
     const same = fn(TRANSFER, 'transfer(address,uint256)')
     const picked = pickWords([provider('A', same), provider('B', same), provider('C', fn(TRANSFER, 'transfer(address,bool)'))], TRANSFER)
     expect(picked).toEqual({ kind: 'disagree' })
+  })
+
+  it('counts the providers that explain the selector, and not the ones that list other functions', () => {
+    const same = fn(TRANSFER, 'transfer(address,uint256)')
+    const picked = pickWords([provider('A', same), provider('B', fn(MINT, 'mint(address,uint256)')), provider('C', same), provider('D')], TRANSFER)
+    expect(picked).toMatchObject({ kind: 'words', by: 'A', explainers: 2 })
   })
 
   it('takes the flags as the union over every provider that explains it', () => {
