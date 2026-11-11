@@ -47,6 +47,15 @@ describe('websiteWarningDetail', () => {
     expect(twice).toBe(WARNING_DETAIL)
     expect(twice.split('\n')).toHaveLength(2)
   })
+
+  it('says the line about the code once when a question asks for the model and the page reader together', () => {
+    const both = websiteWarningDetail([{ code: 'LLM_0_1', group: 'respond' }, { code: 'WEB_FETCH_0_1', group: 'read' }])
+    const lines = both.split('\n')
+    expect(lines).toHaveLength(3)
+    expect(lines[0]).toBe(WEBSITE_CODE_LINE)
+    expect(lines[1]).toContain('your AI model')
+    expect(lines[2]).toContain('through this computer')
+  })
 })
 
 describe('the question a website\'s model call raises', () => {

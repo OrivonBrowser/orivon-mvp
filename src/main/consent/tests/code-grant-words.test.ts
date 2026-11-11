@@ -82,6 +82,27 @@ describe('describeCodeGrant rows', () => {
     expect(content.choices[0]?.detail).toBe('Answered by dRPC (a hosted service) · Connection not rated\nWhat it learns: the transactions you send')
   })
 
+  describe('a group that can send out what the site holds', () => {
+    const SENDS = 'Can send what it sees out through the addresses of web pages it reads'
+    const PAGES: CodeFacts = { title: 'Web page reading', icon: 'code-network', learns: { read: 'the address asked for' }, sends: { read: SENDS }, answeredBy: { read: { name: 'Orivon', where: 'this computer', connection: 'not rated' } } }
+    const withPages: FactsOf = (name) => name === 'WEB_FETCH_0_1' ? PAGES : known[name]
+
+    it('says so first in the detail of its row, before who answers it and what it learns, and keeps the words of the group as the row\'s', () => {
+      const content = describeCodeGrant('bisq.eth', plan(code('WEB_FETCH_0_1', [group('read', 5)])), withPages, plain)
+      expect(content.choices[0]).toMatchObject({ message: 'words of read', detail: `${SENDS}\nAnswered by Orivon (this computer) · Connection not rated\nWhat it learns: the address asked for` })
+    })
+
+    it('says so in the first-visit row of the group too, which is the same row switched off', () => {
+      const [row] = describeDeclaredCodes(plan(code('WEB_FETCH_0_1', [group('read', 5)])), withPages, plain, 5)
+      expect(row?.choice.detail).toBe(`${SENDS}\nAnswered by Orivon (this computer) · Connection not rated\nWhat it learns: the address asked for`)
+    })
+
+    it('says it for the group named and for no other row of the question', () => {
+      const content = describeCodeGrant('bisq.eth', plan(code('WEB_FETCH_0_1', [group('read', 5)]), code('ETH_NET_0_1', [group('read', 2)])), withPages, plain)
+      expect(content.choices.map((choice) => choice.detail?.includes('Can send'))).toEqual([true, false])
+    })
+  })
+
   it('says a provider can be chosen after allowing, when no provider is added yet', () => {
     const content = describe_(plan(code('IPFS_0_1', [group('read', 2)])))
     expect(content.choices[0]?.detail).toBe('No provider yet. You can choose one after allowing.\nWhat it learns: the content you ask for')

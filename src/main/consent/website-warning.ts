@@ -12,7 +12,8 @@ interface WarnedGroup {
 }
 
 const WARNED_GROUPS: readonly WarnedGroup[] = [
-  { code: 'LLM_0_1', group: 'respond', allows: 'If you allow this, the page can send your AI model anything it likes, read every answer, and send the answers anywhere on the web. It spends your model\'s usage up to the limit below.' }
+  { code: 'LLM_0_1', group: 'respond', allows: 'If you allow this, the page can send your AI model anything it likes, read every answer, and send the answers anywhere on the web. It spends your model\'s usage up to the limit below.' },
+  { code: 'WEB_FETCH_0_1', group: 'read', allows: 'If you allow this, the page can read other websites\' pages through this computer, and send what it knows out in the addresses it asks for. You are asked again before each website it reads.' }
 ]
 
 /** The sentence the question's message starts with, which the warning style draws as its headline. */

@@ -3,8 +3,7 @@
 - **Status:** proposed (draft); accepted with the release of integrations
 - **Date:** 2026-11-06
 - **Type:** architecture / security
-- **Decided by:** AI recommendation. Whether a Web3site may call the code is the owner's, and is open (see Open questions).
-  Every bound below is *provisional*
+- **Decided by:** AI recommendation. Every bound below is *provisional*
 - **Builds on:** [ADR-TBD](ADR-TBD-standard-codes-and-the-standard-boundary-module.md) (codes and their modules),
   [ADR-TBD](ADR-TBD-integration-hosting-and-reach-classes.md) (reach classes),
   [ADR-TBD](ADR-TBD-the-ai-intent-agent-is-an-integration-that-reaches-the-world-only-through-codes.md) (the agent reaches the
@@ -32,11 +31,12 @@ group, `read` ("Read web pages as text", risk 5), and one function, `fetchText(u
     breadth, with scripts, styles, hidden elements and `aria-hidden` ones left out, since a page can hide a sentence that only
     a model would read. A link is written with the address it leads to when that is a web address, and with only its words
     otherwise. Plain text, JSON and XML are kept as written.
-- **The person is asked before the first read of each website, for each caller.** The question names the integration and the
-  site that offered it, the website, and the address in full. The order of a read is: the address is judged as written, the
+- **The person is asked before the first read of each website, for each caller.** The caller is an integration or a Web3site. The
+  question names the integration and the site that offered it, or the site, then the website, and the address in full. The order of a read is: the address is judged as written, the
   person is asked, the name is resolved and judged, and only then is a request sent. A refusal therefore reveals nothing to the
   resolver, and a read the person did not allow sends nothing.
-  - **Allow** is kept in the profile by (integration, website) and says nothing of any address past the website.
+  - **Allow** is kept in the profile by (caller, website) and says nothing of any address past the website. A site's Allow is
+    kept under the site's own principal: it reads nothing for another site, nor for an integration the site offers.
   - **Not now**, and Escape, which means the same, is kept for the run, and the call is `denied`.
   - A question that goes away because the call ended answers nothing and is not kept.
   - The answers are cleared with the site settings of a site, with all of them when the person clears the site settings, and
@@ -119,16 +119,31 @@ group, `read` ("Read web pages as text", risk 5), and one function, `fetchText(u
 - **By the person's route.** The request is made by `ownFetch` over a `net.request` in the default session, through the
   tunnel while the whole browser is on one, or for a website with a tunnel of its own through that tunnel, and never by
   `net.fetch` or from a renderer.
-- **A code only integrations may call.** `INTEGRATION_ONLY_GROUPS` withholds the group from every site and extension
-  principal: a site's plan reads the code as one this browser does not support. The reach tables class `fetchText` as a
-  function that sends, since the address names the party that receives it: a type that holds keys or addresses is refused the
-  code, and another logic type's install prompt names the channel.
+- **A site and an integration may call it; an extension may not.** The broker offers the `read` group in a site's plan and
+  grants it by the site's answer like any group, with a handle of its own; the same group is the integration's through its
+  install question. An extension's plan reads the code as one this browser does not support, since the reader names a caller
+  in its question, keeps its answers and its record under the site, and takes the route of the site, and knows no other kind of
+  holder. Two questions are therefore put to the person, in this order: the grant of the group (the site's question, or the
+  integration's install question), then the first read of each website. A site's grant question says what the group can do in the
+  reach tables' words, beside the group's own: it can send what it sees out through the addresses of web pages it reads. The
+  reach tables class `fetchText` as a function that sends, since the address names the party that receives it: a type that holds
+  keys or addresses is refused the code, and another logic type's install prompt names the channel.
+- **An ordinary website is a site to the broker too and is offered the group, with a stronger warning.** A website has the locked
+  `window.orivon` and asks by its origin as a Web3site does, with no registration test in the broker. The grant question is the
+  one place that tells them apart: when the broker holds no manifest for the asker, the question is drawn in the warning style,
+  leads with "This is an ordinary website, not a Web3site.", says that a Web3site's code is fixed by its address and this page's is
+  whatever its server sends, says that the page can read other websites' pages through this computer and send what it knows out in
+  the addresses it asks for, and needs a second press on both buttons that accept (`src/main/consent/website-warning.ts`, whose
+  table is shared by every code that warns a website). An asker that cannot be classified reads as a website, so the warning is
+  never missing for want of a wiring. The question of each website that follows is the same for every caller.
 - **The browser records every read**: caller, website, outcome (a fixed word), status and bytes, in memory and bounded. It
-  never records content or an address past the website, and `orivon://report` carries it as counts by integration and website.
+  never records content or an address past the website, and `orivon://report` carries it as counts by integration and website,
+  and for a site as `site` and website, with no origin of the site in it.
 
 ## Context
 
-The agent has no network of its own and needs the text of a page. A code is how it asks, so that the browser asks the person,
+The agent has no network of its own and needs the text of a page. A Web3site can have the same need, and the code gives it a read
+the person decides, website by website, with the same fence. A code is how it asks, so that the browser asks the person,
 refuses the local network and records what was read. A page is the most direct way for someone who is not the person to put
 words in front of a model: everything above is there so that a read is the person's decision, bounded, and labelled for what
 it is.
@@ -152,14 +167,17 @@ it is.
 
 ## Consequences
 
-- A person who allows a website for an integration lets that integration read any address of it, with any query, until they
+- A person who allows a website for an integration or a site lets that caller read any address of it, with any query, until they
   clear it. The question shows the first address in full so that the person sees what kind of address is asked. For an AI agent
   the yes covers the addresses it was shown, and any other address of the website asks, so what a model has read cannot be sent
   to an allowed website in an address of its own making without the person seeing the address.
 - A task that browses by following the links of the pages it reads asks nothing more than the first question of each website.
   A task that guesses an address, or builds a query from what it read, asks once for each; the person who answers every one
   by habit has given the agent the old rule, one address at a time.
-- The report names the websites an integration read. That is the person's own report, shown in full before it is sent.
+- The report names the websites an integration or a site read. That is the person's own report, shown in full before it is sent.
+- A site, a Web3site or an ordinary website, turns the browser into its own reader of whatever it names, from the person's address, and can send what it holds in
+  the address it names. The grant question says so, the first read of each website is the person's call, and the address is
+  shown in full. A site is held to the bounds of every call and to the sixteen calls in flight a code allows it.
 - Search is not part of this code, and a caller that wants one reads the page of a search website the person allowed.
 - A page that is not text, or that needs its script to show its text, answers little or nothing.
 - No page lists the websites a person allowed or lets them take one back. Clearing a website's data, or a site's settings,
@@ -167,10 +185,16 @@ it is.
 
 ## Open questions
 
-- **May a Web3site call `fetchText`?** Recommendation: not yet. A site that draws the question at will puts the person's
-  attention to work for the site, and a site that reads pages receives their text, which turns the person's browser into the
-  site's own crawler of whatever it names, from the person's address. Allowing it needs a budget per site, as the language
-  model code has, and a per-site view of what it read. Until then the code is the integrations'.
+- **May an ordinary website's yes to the group be kept?** Its question offers Only this time and Allow on this site, as every
+  code's does, and a kept yes lets the page read with no question about the group at its next visit, though not without the
+  question of each website. *Provisional:* kept, as for a Web3site. Recommendation: the same as the language model code settles
+  for a website, whichever way that goes, so a website is not offered a longer grant for the read than for the model. What would
+  settle it: that decision.
+- **May a site draw the question of a website without limit?** A page anyone can open is a site too. Each website a site names is asked once, a Not now is kept for
+  the run for that website alone, and a site may name another; up to sixteen calls may wait on a question at once. *Provisional:*
+  no daily budget and no cap on websites asked, as the language model code has a budget. Recommendation: a cap of questions
+  a site may draw in a visit, and a per-site view of what it read, once a real site shows the need. What would settle it: a
+  Web3site that reads many websites, and how a person answers its questions.
 - **May a read go through a proxy on the person's own network?** Recommendation: not yet, as above. The cost is that a person
   whose proxy is on this computer or a local network (a company's, a filtering one) cannot have a page read at all while it is
   set. Opening it needs a way to say that the proxy is trusted with what the page reader asks, for one proxy and not for the
