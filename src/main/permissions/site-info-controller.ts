@@ -27,6 +27,8 @@ import { integrationPrincipal } from '../../broker/policy/principal.js'
 import { keptPrincipal } from '../integrations/held-principal.js'
 import { onTheFlyHeldWords } from '../integrations/kept-words.js'
 import { bringsRows, carriedIds, chosenRowsFor, codeUseRows, useFactsOf } from './site-uses.js'
+import { siteUseBudgets } from './site-use-budgets.js'
+import type { BudgetRequest } from './site-use-budgets.js'
 import { accountLabelOf, chooseWalletAddress, revokeAccountSpecific, walletRowsFor, walletSwitched } from './site-wallet-access.js'
 import type { AddressPick } from '../wallet/site-choice.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
@@ -138,6 +140,11 @@ export interface SiteInfoController {
    * to answer the question, so no other is asked; refused for a code or group the browser does not describe, or when the grant could not be kept.
    */
   useSwitch: (origin: string, code: string, group: string, on: boolean) => 'ok' | 'refused'
+  /**
+   * The daily budget of a metered group the site holds for good, changed from the Uses page: `request` is checked as Settings checks it (a code, a group and a whole number
+   * inside the bounds), and the budget is never no limit. Refused for a group the page lists without a box, such as one given only this time.
+   */
+  useBudget: (origin: string, request: BudgetRequest) => 'ok' | 'refused'
   /** The switch of an integration the site brings and runs for itself, on the account it was let use: takes the grant back. Whether there was one. */
   revokeAccountSpecific: (origin: string, declarationId: string) => boolean
   /** Moves the origin's address for a wallet code: its own group or the main one, and the list it comes from. Refused for a list that is not on for the code. */
@@ -259,6 +266,8 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     return { ...info, tunnelKind: sessionKind, route: temporary ? 'temporary' : 'idle', tunnel, chosen: chosenRowsFor(tunnel, ctx.privateTunnel === 'nym'), ...(sessionKind === 'nym' ? { nym: routes.nym.state() } : {}) }
   }
 
+  const budgets = siteUseBudgets(ctx)
+
   /** What the site holds of the standards, by its grants; none for an address that is no origin, which the broker refuses. */
   function usesFor (origin: string): readonly CodeUseRow[] {
     const broker = ctx.broker
@@ -266,7 +275,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       // Asked first so that a site holding nothing leaves no state behind, as every page the toolbar looks at is asked.
       if (broker === undefined || !broker.use.hasGrantsSync(origin)) return []
       const standards = ctx.standards
-      return codeUseRows(broker.use.granted(origin), standards === undefined ? () => undefined : useFactsOf(standards), (code, group) => standards?.served.of(origin, code, group))
+      return codeUseRows(broker.use.granted(origin), standards === undefined ? () => undefined : useFactsOf(standards), (code, group) => standards?.served.of(origin, code, group), budgets.of(origin))
     } catch {
       return []
     }
@@ -405,6 +414,8 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
         return 'refused'
       }
     },
+
+    useBudget: (origin, request) => budgets.set(origin, request, usesFor(origin)),
 
     revokeAccountSpecific: (origin, declarationId) => revokeAccountSpecific(origin, declarationId),
 
