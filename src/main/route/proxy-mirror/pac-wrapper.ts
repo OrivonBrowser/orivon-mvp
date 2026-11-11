@@ -25,12 +25,13 @@ function spellings (suffixes: readonly string[]): string {
 }
 
 /**
- * The text of a proxy script that gives `DIRECT` for a host under any of `suffixes` (with any number of root dots, in any case) and
- * the answer of `script` for every other. `script` runs once, as the body of a function made inside the closure, so it cannot reach
- * the closure's names; the global `FindProxyForURL` Chromium reads is an accessor that cannot be redefined or deleted, and a script
- * that assigns the name has what it assigned taken as its own function. A script that throws, does not compile or defines no
- * function answers `DIRECT` for every name, as Chromium does for a script that fails, and an assignment made after it failed is
- * ignored; an answer that is not a string of ASCII is a failure of the call and so is `DIRECT` too.
+ * The text of a proxy script that gives `DIRECT` for a host under any of `suffixes` (with any number of root dots, an empty label
+ * after the suffix, in any case) and the answer of `script` for every other. `script` runs once, as the body of a function made
+ * inside the closure, so it cannot reach the closure's names; the global `FindProxyForURL` Chromium reads is an accessor that
+ * cannot be redefined or deleted, and a script that assigns the name has what it assigned taken as its own function. A script that
+ * throws, does not compile or defines no function answers `DIRECT` for every name, as Chromium does for a script that fails, and
+ * an assignment made after it failed is ignored; an answer that is not a string of ASCII is a failure of the call and so is
+ * `DIRECT` too.
  */
 export function wrapPacScript (script: string, suffixes: readonly string[]): string {
   return `(function (g) {
@@ -48,13 +49,15 @@ function routed (host) {
   for (var s = 0; s < SUFFIXES.length; s += 1) {
     var suffix = SUFFIXES[s];
     var length = suffix.length;
-    if (end < length) continue;
-    var matches = true;
-    for (var i = 0; i < length; i += 1) {
-      var character = host[end - length + i];
-      if (character !== suffix[i][0] && character !== suffix[i][1]) { matches = false; break; }
+    for (var at = 0; at + length <= host.length; at += 1) {
+      if (at + length !== end && !(at + length + 2 <= host.length && host[at + length] === '.' && host[at + length + 1] === '.')) continue;
+      var matches = true;
+      for (var i = 0; i < length; i += 1) {
+        var character = host[at + i];
+        if (character !== suffix[i][0] && character !== suffix[i][1]) { matches = false; break; }
+      }
+      if (matches) return true;
     }
-    if (matches) return true;
   }
   return false;
 }
