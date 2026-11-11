@@ -3,7 +3,7 @@ import type { Unreachable } from '../../../protocols/ipfs-node/reach.js'
 import { normaliseSpec } from '../../shell/question/question-spec.js'
 import { GOT_IT, UNREACHABLE_TITLE, WHY, optionsFor, unreachableSheet } from '../reach-sheet.js'
 
-const REASONS: readonly Unreachable[] = ['no-port-mapping', 'router-not-public', 'blocked', 'tunnel']
+const REASONS: readonly Unreachable[] = ['no-port-mapping', 'router-not-public', 'blocked', 'tunnel', 'symmetric-nat', 'no-public-relay']
 
 describe('the sheet that says visitors cannot open the site', () => {
   it('opens with the plain sentence and the reason, for every reason the contract names', () => {
@@ -25,7 +25,7 @@ describe('the sheet that says visitors cannot open the site', () => {
     expect(options[1]).toBe('Forward TCP port 51234 to this computer, by hand, in your router')
     expect(options[2]).toMatch(/IPv6/)
     expect(options[3]).toMatch(/relay/)
-    expect(options[3]).toMatch(/sees this computer's address and every visit, and must send no limits/)
+    expect(options[3]).toMatch(/sees this computer's address and every visit, so it must not limit the connections it carries/)
     expect(options[4]).toMatch(/pinning service/)
   })
 
@@ -55,6 +55,32 @@ describe('the sheet that says visitors cannot open the site', () => {
       expect(spec.cancelId).toBe(0)
       expect(JSON.stringify(spec)).not.toMatch(/Kubo|Freedom|Brave/)
     }
+  })
+
+  describe('when the hole could not be punched', () => {
+    it('says what each failure means in fixed words', () => {
+      expect(WHY['symmetric-nat']).toBe('Your router gives each computer it talks to a different port, so the hole punched in it for one visitor does not work for the next.')
+      expect(WHY['no-public-relay']).toBe('No public relay answered, so no hole could be punched in your router for visitors to come through.')
+    })
+
+    it('offers the router, a relay the person names and a pinning service, and no step that needs a port this computer listens on', () => {
+      for (const reason of ['symmetric-nat', 'no-public-relay'] as const) {
+        const options = optionsFor(reason, 51_234)
+        expect(options).toHaveLength(3)
+        expect(options[0]).toMatch(/UPnP or NAT-PMP/)
+        expect(options[1]).toMatch(/^Name a relay in Settings under Web3/)
+        expect(options[2]).toMatch(/pinning service/)
+        expect(options.join('\n')).not.toMatch(/Forward|IPv6|51234/)
+      }
+    })
+
+    it('carries nothing from the network: the sheet is the same for any port and any origin but the origin it was asked for', () => {
+      for (const reason of ['symmetric-nat', 'no-public-relay'] as const) {
+        const { origin: _a, ...first } = unreachableSheet(reason, 51_234, 'garden.example')
+        const { origin: _b, ...second } = unreachableSheet(reason, undefined, 'other.example')
+        expect(second).toEqual(first)
+      }
+    })
   })
 
   it('is drawn whole: the panel cuts nothing of it', () => {

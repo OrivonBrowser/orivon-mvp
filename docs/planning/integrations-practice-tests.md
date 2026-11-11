@@ -10697,3 +10697,163 @@ PT-FX-123-2  The report says which registry and which entry named a site's publi
   Evidence:  A screenshot of the report's log section
   Status:    open
 ````
+### S11-51 A name on ENSv2 is judged by the resolver resolution reads, changed in the form that resolver takes, and the sheet says when its other records would stop applying
+
+````
+PT-S11-51-1  A name the tester owns on ENSv2 is judged, signed in the form its resolver takes and read again, on the real chain
+  Added:     2026-11-10, S11-51, branch wip/int-S11-51
+  Check:     That setRecord for a name the tester's main address owns on ENSv2 (a name that moved from ENSv1 and one registered on ENSv2) finds the owner in ENSv2, finds the resolver resolution reads, draws a sheet whose name comes from the signed bytes, and, after Confirm, answers seen with the contenthash the name resolves to
+  Why here:  The unit tests and the fixture chain are built from the contracts' source at one tag. Only the live registries show that the owner and the resolver the browser finds are the ones resolution uses, that the permissioned resolver takes the call with the name written out, and that the light client's block holds the change
+  Setup:     A test build with the wallet account added, a website granted the manage group of NAMES_0_2, a .eth name that moved to ENSv2 and one registered there, both owned by the main address, and a little ETH on mainnet
+  Steps:     1. Call setRecord for the moved name with a new ipfs:// address and read the sheet. 2. Press Reject. 3. Call it again and press Confirm. 4. Open the name in the browser. 5. Repeat steps 1 to 4 for the other name
+  Expected:  Step 1: a sheet naming the name, the address it points at now and the new one, the fee and the resolver. Step 2: declined, nothing sent. Step 3: seen, with a transaction and a block. Step 4: the new address loads. Step 5: the same
+  Failure:   not-manager for a name the account owns; no-resolver for a name that resolves; a sheet that names another name or no name; unavailable in the sentence about a resolver that does not accept the owner; the name loading the old address after seen
+  Evidence:  The sheet, the answers, the transaction on a block explorer and the page loaded from the name, on each system
+  Status:    open
+````
+
+````
+PT-S11-51-2  The sheet's warning that a name's other records would stop applying is true on the real resolver
+  Added:     2026-11-10, S11-51, branch wip/int-S11-51
+  Check:     That for a name on ENSv2 with no record of its own on the permissioned resolver, the sheet warns that its inherited address and records stop applying once the change is sent, that this is what happens when it is sent, and that a name with a record of its own shows no such warning
+  Why here:  The warning is drawn from a view of the resolver (whether the name has a record of its own and a default exists). Only the real resolver shows that the view says what the contract does, and that the address a name read from the default record is gone after the first write
+  Setup:     The setup of PT-S11-51-1; a name owned by the main address that reads its address from the resolver's default record and has no record of its own; a name with a record of its own that holds an address; a second wallet or an ENS reader to read the address records
+  Steps:     1. Read the address record of both names. 2. Call setRecord for the first and read the sheet. 3. Press Confirm and read the address record of the first again. 4. Call setRecord for the second and read the sheet. 5. Press Reject
+  Expected:  Step 2: a chip that says its inherited address and records stop applying once sent. Step 3: the address record that was inherited is gone and the contenthash is the new one. Step 4: no such chip
+  Failure:   No chip at step 2; the inherited address still resolving at step 3 while the chip said it would stop; the chip at step 4; a chip cut in the middle of a word
+  Evidence:  The two sheets and the address records before and after, on each system
+  Status:    open
+````
+
+````
+PT-S11-51-3  A name still held in ENSv1, and a name whose resolver does not accept its owner, are told apart on the real chain
+  Added:     2026-11-10, S11-51, branch wip/int-S11-51
+  Check:     That a name still held in ENSv1 is judged by ENSv1's owner and the resolver ENSv1 names, and changed in the node form; that a name on ENSv2 whose resolver does not accept its owner ends unavailable in the sentence that says so, with no sheet; and that a name the account does not own is not-manager
+  Why here:  The fixture chain has the resolvers' behaviour written by us. Only the real contracts show which names are on a resolver that refuses the owner (a public resolver that never saw the name), and that a name held in ENSv1 is reached through the mirror
+  Setup:     The setup of PT-S11-51-1; a name still held in ENSv1 that the main address owns; a name on ENSv2 with ENSv2's public resolver set and never wrapped; a well-known name someone else owns
+  Steps:     1. Call setRecord for each of the three names. 2. For the ENSv1 name, press Reject on the sheet. 3. Read the error of the second name
+  Expected:  Step 1: the ENSv1 name draws a sheet, the ENSv2 name on the public resolver is unavailable, the name someone else owns is not-manager. Step 3: the message says the name is on ENSv2 and its resolver does not accept a change from this account, and that a resolver that lists this account is to be set in the ENS app
+  Failure:   A sheet for the name on the public resolver; the generic sentence about a resolver that cannot be tried; not-manager for the ENSv1 name; a message that holds the name or an address
+  Evidence:  The three answers and the error's message, on each system
+  Status:    open
+````
+
+````
+PT-S11-51-4  The report counts what the judgement found and names no name
+  Added:     2026-11-10, S11-51, branch wip/int-S11-51
+  Check:     That after the changes of PT-S11-51-1 to PT-S11-51-3 the bug report states, as counts, how many names were judged on each registry, with which setter, through a mirror or not, and for what reason a name was not judged, and holds no name, address or resolver
+  Why here:  The unit tests fix the words; only a real run shows the report a person sends has them and has nothing else about the names
+  Setup:     The same session as PT-S11-51-3, then orivon://report with the detail view
+  Steps:     1. Open orivon://report. 2. Read the name changes and the name judgements. 3. Search the report for the names and the resolver's address used in the earlier tests
+  Expected:  The counts match the changes made, the unjudged reason for the public resolver is counted once, and the search finds nothing
+  Failure:   A name, an address or a hash in the report; a count that does not match
+  Evidence:  The two blocks of the report and the empty search, on one system
+  Status:    open
+````
+### S11-39 The built-in agent has no daily limit unless the person sets one
+
+````
+PT-S11-39-1  The agent that comes with the browser works for a whole day of real use without a limit, and the person finds the empty box, sets a number, and clears it again without reading anything but the page
+  Added:     2026-11-10, S11-39, branch wip/int-S11-39
+  Check:     That a person who turns the built-in AI agent on and uses it for a day is never stopped by a daily limit they did not set, can tell from the first question and from the agent's entry that there is none, and can cap it and uncap it with the box alone
+  Why here:  The end-to-end spec uses a scripted model that costs 277 tokens a message. Only a day of real tasks on a real provider shows the figures the old default of 200,000 stopped (a long build of a site costs several times that), and only a person reading the question and the entry for the first time shows whether "empty means no limit" is understood or mistaken for a box left unfilled by accident
+  Setup:     A test build on any system, with a fresh profile and the person's AI model connected through a hosted provider (a real, small account; this spends a little real model usage); AI agents switched on
+  Steps:     1. Open the agent's panel for the first time, read its question, leave the box beside the AI model row as it is and press Allow. 2. Give the agent three tasks that each take several steps (build a small site from a description, summarise a long page, refactor its own files) and read the token count the entry shows after each. 3. On the agent's entry in Integrations read "Daily limits". 4. Type 50,000 in the box and press Set, then give the agent another task. 5. Clear the box and press Set, and give it the task again. 6. Read orivon://report's metered lines
+  Expected:  Step 1: the box is empty and the words beside it say that an empty box means no limit; nothing asks for a number. Step 2: every task is answered, whatever the count reaches. Step 3: the line reads "N tokens used today (no limit)" with an empty box. Step 4: the entry reads "N of 50,000 tokens used today"; a task started past 50,000 is refused with the words of a spent day and the entry counts the refusal. Step 5: the entry reads "N tokens used today (no limit)" again and the task is answered. Step 6: the agent's line states the use and "no limit", with no name and no words of any task
+  Failure:   A person who takes the empty box for a field they forgot and types a number to be safe: note what they read, since the words beside the box have to say it. A task refused at 200,000 tokens with no number set: the old default is still applied somewhere. A count that falls to zero or to the default after the box is cleared. A report line with a number where the agent has none
+  Evidence:  A screenshot of the first question and of the entry after steps 3, 4 and 5, the count after each task, and the metered lines of the report
+  Status:    open
+````
+
+````
+PT-S11-39-2  An agent a site offers is still held to the default daily limit, and its box is never empty
+  Added:     2026-11-10, S11-39, branch wip/int-S11-39
+  Check:     That an AI agent installed from a site starts at 200,000 tokens a day in its install question and on its entry, like any other integration, and that clearing its box is refused
+  Why here:  The unit tests build the install question for an agent by hand. Only a real installed agent shows that the built-in agent's empty box did not reach the agents of sites, which the person did not choose with the same care
+  Setup:     A test build on any system with the person's AI model connected; a site that offers an AI agent which uses the AI model (the fixture agent of the end-to-end specs)
+  Steps:     1. Install the agent from its site and read the row for the AI model in the install question. 2. Press Add to browser and open the agent's entry in Integrations. 3. Clear the box and try to press Set
+  Expected:  Step 1: "Up to 200,000 tokens a day" with the number in the box. Step 2: the entry reads "0 of 200,000 tokens used today". Step 3: the box is marked as needing a whole number and Set stays dimmed
+  Failure:   An empty box, or the words "empty means no limit", on the installed agent. A Set that accepts an empty box
+  Evidence:  A screenshot of the install question and of the entry
+  Status:    open
+````
+### S11-37 A site's use of an integration has a daily figure of its own, set in the site's question
+
+````
+PT-S11-37-1  A site asked for what it may spend through a real integration that uses the person's AI model sets a figure, is held to it, and a second site is not held to the first one's, on Windows and macOS
+  Added:     2026-11-10, S11-37, branch wip/int-S11-37
+  Check:     That a real integration that asks the person's AI model for the sites that call it draws, in each site's question, a box with the tokens the site may spend through it a day and the integration's name, that the number left there is what the site is held to whatever half of the integration's daily budget comes to, and that the integration's own page shows the total and names no site
+  Why here:  The end-to-end spec reports the tokens a fixture names. Only a real integration on a real provider shows whether the figure the box starts from is a sensible first answer for an ordinary session (a long summary costs far more than a fixture's number), whether the name the integration is installed under reads well in the line, and whether the person can tell from the integration's page that the day is spent
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the person's AI model connected through a hosted provider; an installed integration that summarises a page with that model (any that uses LLM_0_1 respond: the person's own, or the fixture site of the end-to-end spec); two Web3sites that each use it; the integration's daily budget set to 8,000 tokens in its page. This uses a little real model usage
+  Steps:     1. From the first site ask for the integration's code and read the question: the line under the row. 2. Lower the number to 1,000 and press Allow on this site. 3. Ask the integration for a summary of a long text until a call is refused. 4. Read the integration's page. 5. From the second site ask for the code, leave the number as it starts and press Allow on this site, then ask for a summary of a short text until a call is refused. 6. In the first site's Settings row revoke the code and ask again from the site
+  Expected:  Step 1: a line "Up to [4,000] tokens a day through <the integration's name>" in the integration's own name and in no id. Step 3: the first refusal comes once the site has used about 1,000 tokens, with the words of a spent day and no number. Step 4: the page shows the total used and the refusals and names no site. Step 5: the second site is answered until it has used about 4,000 tokens, half of the budget it started from, or the whole day of 8,000 is spent, whichever is first. Step 6: the question draws again and the box starts from 4,000, not from 1,000
+  Failure:   A line that names an id or is cut at the edge of the card. A refusal long before or after the number set. A second site held to the first one's figure. A page that names the site that spent the day. A start that no ordinary session fits inside: note the figures, since they bear on what the box should start from
+  Evidence:  A screenshot of the question at step 1 on each system, the words each site was told, the integration's page after steps 3 and 5, and the provider's own usage for the same time
+  Status:    open
+````
+
+````
+PT-S11-37-2  A site granted before the box existed is held to half of the integration's budget as it was, and an integration whose name is as long as a name may be reads whole in the question on Windows and macOS
+  Added:     2026-11-10, S11-37, branch wip/int-S11-37
+  Check:     That a Web3site whose grant of an integration's code was recorded by an earlier build, with no figure, is refused once it has spent half of the integration's budget and no sooner, and that an integration installed under a name of 80 characters is written in the box's words cut with an ellipsis, inside the card, in the fonts of each system
+  Why here:  The unit tests build the grant row by hand and count characters. Only a profile written by an earlier build shows that a row read back from disk is read as the old half, and only each system's fonts show whether the cut line fits the card
+  Setup:     A Windows and a macOS computer, each with the profile of an earlier build of this branch in which a site holds a remembered grant of an integration's code and the integration holds its model group under a budget of 8,000 tokens (kept from PT-S11-37-1), updated to this build; a fixture integration whose declaration is named with 80 letters, with the AI model group, and a site that asks for its code
+  Steps:     1. Start this build on the profile and, from the old site, ask the integration for summaries until a call is refused. 2. Read the integration's page. 3. From a new site ask for the fixture integration's code and read the line under its row
+  Expected:  Step 1: the first refusal comes once the site has used about 4,000 tokens. Step 2: the total used and the refusals, no site. Step 3: the line ends with an ellipsis, the number box and every word of it are inside the card, and the integration's name is not written in full anywhere in the question but its detail line
+  Failure:   A refusal at a different number: the old grant was read as something else. A line that runs past the card or wraps over the buttons
+  Evidence:  The words the old site was told and the integration's page at step 2; a screenshot of the question at step 3 on each system
+  Status:    open
+````
+### S11-41d The IPFS node may dial from one port the browser chose, and from no other
+
+````
+PT-S11-41d-1  Two connections leave one computer from the same port at the same time, on Windows and on macOS, and the open one does not stop a new one
+  Added:     2026-11-10, S11-41d, branch wip/int-S11-41d
+  Check:     That the dial the node makes (a Node `net.connect` with `localPort` on the wildcard address, which is what `dialTcp` does when the node's net passes it the chosen port) can leave from one port to a second peer while a connection from that port to a first peer is still open, and again right after the first is closed, on Windows and on macOS
+  Why here:  The unit tests run on Linux, where a second socket bound to a port that another holds works because Node sets SO_REUSEADDR (measured, 10 of 10 on Linux). Windows documents SO_REUSEADDR as another thing, and the BSD systems macOS descends from need SO_REUSEPORT, which Node offers on listen only. Only those systems show whether a second hole-punching dial can leave from the port while a first connection is open, and whether a router keeps the port
+  Setup:     A Windows computer and a Mac, each at home behind its own router (not a phone hotspot), with the test build of this branch for its Node; a public computer with two TCP echo servers on two ports that prints the address and port each connection comes from. The script `net.connect({host, port, localPort})` to the first server, keeps that socket open, then to the second server from the same port, then closes both, then dials the first again from the same port at once; the port is one chosen from 49152 to 65535 that nothing on the computer holds
+  Steps:     1. Run the script on the Windows computer with the port chosen. 2. Read the script's output: for each of the three dials, whether it connected or the error code, the local port the socket reports, and the address and port the public computer saw. 3. Run it again on the Mac. 4. Run it a third time on each with the port of a program that listens on the computer (any local server), to see the refusal
+  Expected:  Steps 1 to 3: all three dials connect on both systems, each socket reports the chosen port, and the public computer sees the chosen port from each (a router that keeps the port) or says which port it saw instead. Step 4: the dial from the port a program listens on fails with an address-in-use error on both, and nothing was left open
+  Failure:   The second dial fails with EADDRINUSE or EADDRNOTAVAIL while the first is open (Windows or macOS): the system does not allow two sockets on one port. Write down the code and the system's version, since the answer is then a pool of ports and one punch at a time. A third dial that fails right after the first is closed: the closed socket holds the port, and a punch cannot follow a failed one at once. A public computer that sees another port than the chosen one: the router does not keep the port, so a dial from it cannot be punched back on that router
+  Evidence:  The script and its output on each system, the system and router names, and the address and port the public computer saw for each dial
+  Status:    open
+````
+
+### S11-41f A site published from a computer whose router opens no port is reached through a hole punched in the router, and the person is told in fixed words when none can be
+
+````
+PT-S11-41f-1  A real home router with no automatic port opening: the site is fetched from outside through a punched hole, with no relay named and nothing forwarded by hand
+  Added:     2026-11-10, S11-41f, branch wip/int-S11-41f
+  Check:     That publishing a folder with no relay set, from a computer whose router answers no port-mapping request, starts the IPFS node to punch a hole instead of listening, that `published` reads `reach: punch`, that a machine outside the network can fetch the folder, and that the report states the way, the punch state and the counts of relays without an address or a relay's identity
+  Why here:  The end-to-end specs answer the node's punch word with a stand-in. Only a real router, a real network and real public relays show whether the node finds introducers by itself, whether the hole is made and held, and whether a stranger's node reaches this computer through it
+  Setup:     A build of this branch on Linux, Windows and macOS; a computer on a home network whose router the tester can configure, with UPnP and NAT-PMP switched off in its admin page; a second machine outside that network that can run an IPFS client (`ipfs get`); a folder with an `index.html`; a site that holds the `publish` group of `IPFS_0_2` (the Site Launcher or a Web3site that asks for it); Settings, Web3, Open a port for published sites on and Keep published sites announced on, and no relay set; the router's forwarding table open in its admin page; the node of this build (the pin names a commit that exists only on this machine until the node's branch is published)
+  Steps:     1. Open Settings, Web3 and note that no relay is set. 2. From the site, call `provide` for the folder and read the sheet. 3. Press Publish. 4. Read the router's forwarding table. 5. Wait four minutes and call `published` from the site: write down `reach`, `reachable` and any `reason`. 6. Open `orivon://report` before sending anything and read the publishing section. 7. On the outside machine, with the content id, run `ipfs get <cid>` with a client that is not told this computer's address, and compare the files. 8. Call `unprovide`, wait a minute, and read the router's table and `published` again
+  Expected:  Step 2: the Reachable line says the folder is reached directly, through a port the router opens or, when it opens none, a hole punched in it; the paragraph under the link still says visitors and the network will see this computer's public internet address. Step 4: no mapping and no forward. Step 5: `reach` is `punch`, `reachable` true, no `reason`. Step 6: the way the node was started is a punched hole and not a port, the punch state is ready, and the four counts (relays known, held, punched through, failed) are whole numbers, with no address and no relay's identity anywhere in the section. Step 7: the files arrive and match. Step 8: still no mapping, and `reach` no longer reads `punch` for the folder
+  Failure:   A mapping in the router's table (the browser mapped a port it was told not to need, or it asked the router anyway). `reach` of `checking` after four minutes, or `unreachable` with `no-public-relay` while the machine outside can reach public relays (note the network). `punch` while step 7 fails (the hole is not open to a stranger: note the router and the provider). An address, a port or a relay identity in the report
+  Evidence:  The sheet's text, the router's table at steps 4 and 8, the `published` answers, the report's publishing section, the outside machine's output at step 7, and the router's make and model
+  Status:    open
+````
+````
+PT-S11-41f-2  Windows and macOS: the node dials from the one port the browser chose, and when the system will not let a second socket use it, the answer is said in words and not left as a silent failure
+  Added:     2026-11-10, S11-41f, branch wip/int-S11-41f
+  Check:     That on Windows and on macOS the publishing node, started to punch a hole, makes its connections from the chosen port or, when the system refuses a second socket on it, falls back to a port of the system's choosing; that `reach` reads `punch` in the first case; that in the second `published` reads `unreachable` with `symmetric-nat` (a router that sees a different port for each destination) or `no-public-relay` and the notice says so in fixed words, and that Orivon neither stops nor starts the node again by itself
+  Why here:  PT-S11-41d-1 shows what each system does with two sockets on one port. Only a real publish on each system, behind a real router, shows what the node's punch makes of the answer and what the person reads
+  Setup:     A Windows computer and a Mac, each at home behind its own router with automatic port opening switched off, a build of this branch, a machine outside the network that can run `ipfs get`, the folder and the site of PT-S11-41f-1, and the result of PT-S11-41d-1 for the same two systems
+  Steps:     1. On each system, publish as in PT-S11-41f-1 steps 1 to 3. 2. Wait four minutes and call `published`; write down `reach` and any `reason`. 3. Read the report's publishing section for the way the node was started and for the punch counts. 4. Fetch the folder from the outside machine as in PT-S11-41f-1 step 7. 5. Quit Orivon, start it again, publish again and repeat step 2
+  Expected:  Step 2: `punch` on a system where PT-S11-41d-1 passed, else `unreachable` with one of the two reasons. Step 3: the way is a punched hole, and the failed count is not zero when the reach is unreachable. Step 4: the fetch works exactly when step 2 read `punch`. Step 5: the same answer as step 2, with one notice at most per reason in the run
+  Failure:   `punch` while the fetch fails. `unreachable` where PT-S11-41d-1 shows both sockets allowed (note the system's version). A notice that names an address, a port or a relay. A second notice for the same reason in one run. A node that restarts by itself with no change of the router's answer
+  Evidence:  The `published` answers, the notices' text, the report's publishing section, the outside machine's output and each system's version
+  Status:    open
+````
+````
+PT-S11-41f-3  A network that gives each destination its own port, and a network that reaches no public relay, give the two notices, and a relay that turns up makes the site read punch with nothing restarted
+  Added:     2026-11-10, S11-41f, branch wip/int-S11-41f
+  Check:     That on a network whose router maps each destination apart (a phone's hotspot, or a carrier's shared address) the node says `symmetric-nat` and the notice reads as written; that with the public relays unreachable (a firewall that drops outgoing connections to all but a few addresses) the node says `no-public-relay`; and that when the relays can be reached again the same `published` call reads `punch` with the node left running
+  Why here:  The node's word depends on the real behaviour of a router and on which relays answer, which a stand-in does not decide
+  Setup:     The setup of PT-S11-41f-1 on one system, once on a phone's hotspot and once on a home network with outgoing connections limited at the firewall; the router's own port opening switched off
+  Steps:     1. On the hotspot, publish as in PT-S11-41f-1 steps 1 to 3, wait four minutes, read the notice and call `published`. 2. On the limited network, publish, wait four minutes, read the notice and call `published`. 3. Lift the limit without touching Orivon, wait four minutes and call `published` again, and write down whether the node's process is the same as before. 4. Press OK on each notice and publish the folder a second time in the same run
+  Expected:  Step 1: the notice's first line says the router gives each computer it talks to a different port, with three numbered options (the router's automatic opening, a relay the person names, a pinning service) and none that forwards a port; `unreachable` with `symmetric-nat`. Step 2: the first line says no public relay answered, the same three options; `unreachable` with `no-public-relay`. Step 3: `reach` reads `punch` and the process is the same. Step 4: no second notice for a reason already told in the run
+  Failure:   A notice that offers to forward a port. The wrong reason for the network (note both the notice and the router). `unreachable` still reading after the relays are reachable, or a restart of the node needed to change it. A second notice for one reason in one run
+  Evidence:  Both notices' text, the `published` answers at each step, the process id of the node before and after step 3, and the network setups
+  Status:    open
+````

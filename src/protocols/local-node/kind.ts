@@ -44,6 +44,8 @@ export interface NodeKind extends NodeIdentity {
   arguments: (config: LocalNodeConfig) => string[]
   /** The one port, beyond the API port, the node may accept peers on for this start, or none: a kind that never listens for peers has no such function. */
   listenPort?: (config: LocalNodeConfig) => number | undefined
+  /** The one port, on the IPv4 wildcard address, the node may dial from for this start, or none: a kind that never meets a peer by dialling at the same moment has no such function. */
+  sourcePort?: (config: LocalNodeConfig) => number | undefined
   /** Makes what the node reads from its data directory (a config file, a key) for this run, with the directory made; `secret` is what main handed for this start. */
   prepare: (dataDir: string, apiPort: number, secret?: NodeSecret) => Promise<void>
   /** Posts `listening` once the API answers and `ready` once the node is usable, until stopped. */

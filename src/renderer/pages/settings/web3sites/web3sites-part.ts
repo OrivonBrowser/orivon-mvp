@@ -370,7 +370,7 @@ export class Web3sitesPart implements SettingsPart {
 
   /** Sends the site through a tunnel, or through none (null). */
   /** Changes the daily limit of a metered group the site holds; the list is read again after, so the row shows the budget main holds. */
-  async setBudget (origin: string, row: Pick<BudgetRow, 'code' | 'group'>, dailyBudget: number): Promise<void> {
+  async setBudget (origin: string, row: Pick<BudgetRow, 'code' | 'group'>, dailyBudget: number | null): Promise<void> {
     const key = budgetKey(origin, row)
     if (this.budgetBusy.has(key)) return
     this.budgetBusy.add(key)

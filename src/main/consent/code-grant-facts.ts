@@ -2,9 +2,11 @@
 // teaches the answering side, and which provider would answer it now. Read from the standards at each ask, so a provider
 // the person added a moment ago is the one named. The page never sees any of it: it is drawn to the person, and the answer
 // the page gets is the same whatever this says.
+import { parsePrincipal } from '../../broker/policy/principal.js'
+import type { BudgetHolding } from '../../broker/use-contracts.js'
 import { answersGroup } from '../standards/standard-router.js'
 import type { StandardsService } from '../standards/standards-service.js'
-import type { CodeFacts, CodeIcon, FactsOf, ProviderLine } from './code-grant-words.js'
+import type { CodeFacts, CodeIcon, FactsOf, ProviderLine, ThroughFact } from './code-grant-words.js'
 
 /** The modules that reach a store of files rather than a chain or a score; their kind is the same as a chain's. */
 const STORAGE_MODULES: ReadonlySet<string> = new Set(['IPFS_0_1', 'IPFS_0_2', 'SWARM_0_1', 'SWARM_0_2', 'ETHFS_0_1'])
@@ -14,8 +16,26 @@ const iconOf = (kind: string, moduleCode: string): CodeIcon => {
   return STORAGE_MODULES.has(moduleCode) ? 'code-storage' : 'code-network'
 }
 
-/** The facts of a code a page may use, or undefined for one no module defines. */
-export function codeFactsOf (standards: Pick<StandardsService, 'view' | 'providers' | 'connectionLevels'>): FactsOf {
+/** The metered groups an integration holds, by its principal (`broker.use.budgets.holdings`): what it may spend for the sites that call it. */
+export type SpendsOf = (integration: string) => readonly Pick<BudgetHolding, 'code' | 'group' | 'unit' | 'budget'>[]
+
+/**
+ * The first metered group `provider` spends for a site that calls it, when it is an installed integration and holds one; nothing otherwise, and
+ * nothing when its grants cannot be read, so the question is the plain one. Named by the name the integration is installed under, never its principal.
+ */
+function spentThrough (provider: { readonly id: string, readonly name: string }, spendsOf: SpendsOf | undefined): ThroughFact | undefined {
+  if (spendsOf === undefined || parsePrincipal(provider.id)?.kind !== 'integration') return undefined
+  try {
+    const [first] = spendsOf(provider.id)
+    return first === undefined ? undefined : { code: first.code, group: first.group, unit: first.unit, holderBudget: first.budget, name: provider.name }
+  } catch (error) {
+    console.error('[consent] the metered groups of an integration could not be read for a question:', error)
+    return undefined
+  }
+}
+
+/** The facts of a code a page may use, or undefined for one no module defines. `spendsOf` finds what an integration that answers a group spends. */
+export function codeFactsOf (standards: Pick<StandardsService, 'view' | 'providers' | 'connectionLevels'>, spendsOf?: SpendsOf): FactsOf {
   return (code) => {
     const described = standards.view.describe(code)
     const module = standards.view.lookup(code)
@@ -23,15 +43,24 @@ export function codeFactsOf (standards: Pick<StandardsService, 'view' | 'provide
     const learns: Record<string, string | undefined> = {}
     const answeredBy: Record<string, ProviderLine | undefined> = {}
     const meters: Record<string, string | undefined> = {}
+    const through: Record<string, ThroughFact | undefined> = {}
+    const spentBy = new Map<string, ThroughFact | undefined>()
     for (const group of described.groups) {
       learns[group.id] = group.learns
       meters[group.id] = standards.view.meterOf(code, group.id)?.unit
       // A group the browser answers itself is never answered by an added provider, as the router decides it.
       const table = group.coreAnswered ? standards.providers.coreFor(described.definedBy) : standards.providers.providersFor(described.definedBy)
       const first = table.find((provider) => answersGroup(provider, described.definedBy, group.id))
-      if (first !== undefined) answeredBy[group.id] = { name: first.name, where: first.where, connection: standards.connectionLevels.levelOf(first.id) }
+      if (first === undefined) continue
+      answeredBy[group.id] = { name: first.name, where: first.where, connection: standards.connectionLevels.levelOf(first.id) }
+      // A group with a meter of its own has that box; the box for the other asks what the site may spend through the integration that answers it.
+      if (meters[group.id] === undefined) {
+        if (!spentBy.has(first.id)) spentBy.set(first.id, spentThrough(first, spendsOf))
+        const spent = spentBy.get(first.id)
+        if (spent !== undefined) through[group.id] = spent
+      }
     }
-    const facts: CodeFacts = { title: described.title, icon: iconOf(module.kind, module.code), learns, answeredBy, meters }
+    const facts: CodeFacts = { title: described.title, icon: iconOf(module.kind, module.code), learns, answeredBy, meters, through }
     return facts
   }
 }

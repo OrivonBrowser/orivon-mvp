@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { EMPTY_BOX } from '../../../pages/shared/whole-number.js'
 import { boundedAmount, heldBy, typedAmount } from '../rows.js'
 import { isQuestionView } from '../view.js'
 
@@ -20,6 +21,27 @@ describe('typedAmount', () => {
 
   it.each(['', 'abc', '12k', '1.5', '-5', '1e3', '5e4', '0x10', '9'.repeat(16)])('reads %j as no number', (text) => {
     expect(typedAmount(text)).toBeNull()
+  })
+})
+
+describe('an empty box', () => {
+  const EMPTY_OK = { value: null, min: 1, max: 1_000_000, before: 'Up to', after: 'tokens a day (empty means no limit)', emptyWords: 'No limit' }
+
+  it('is read as nothing typed where the row says what empty means, and as no number everywhere else', () => {
+    expect(typedAmount('', true)).toBe(EMPTY_BOX)
+    expect(typedAmount('   ', true)).toBe(EMPTY_BOX)
+    expect(typedAmount('')).toBeNull()
+    expect(typedAmount('', false)).toBeNull()
+    expect(boundedAmount(EMPTY_OK, '')).toBe(EMPTY_BOX)
+    expect(boundedAmount(EMPTY_OK, '  ')).toBe(EMPTY_BOX)
+    expect(boundedAmount(AMOUNT, '')).toBeNull()
+  })
+
+  it('reads a number in a row that may be empty as in any other, and text that is none as no number', () => {
+    expect(boundedAmount(EMPTY_OK, '50,000')).toBe(50_000)
+    expect(boundedAmount(EMPTY_OK, '5000000')).toBe(1_000_000)
+    for (const text of ['lots', '1.5', '5e4', '-1']) expect(boundedAmount(EMPTY_OK, text), text).toBeNull()
+    expect(typedAmount('lots', true)).toBeNull()
   })
 })
 
@@ -73,5 +95,13 @@ describe('a question view with a number on a row', () => {
 
   it.each([{ ...AMOUNT, value: 0 }, { ...AMOUNT, value: 2_000_000 }, { ...AMOUNT, value: 1.5 }, { ...AMOUNT, before: 5 }, 'lots'])('closes the panel for %j', (amount) => {
     expect(isQuestionView(view(amount))).toBe(false)
+  })
+
+  it('is drawn empty when the row says what empty means, and not otherwise', () => {
+    expect(isQuestionView(view({ ...AMOUNT, value: null, emptyWords: 'No limit' }))).toBe(true)
+    expect(isQuestionView(view({ ...AMOUNT, emptyWords: 'No limit' }))).toBe(true)
+    expect(isQuestionView(view({ ...AMOUNT, value: null }))).toBe(false)
+    expect(isQuestionView(view({ ...AMOUNT, value: null, emptyWords: 5 }))).toBe(false)
+    expect(isQuestionView(view({ ...AMOUNT, emptyWords: 5 }))).toBe(false)
   })
 })

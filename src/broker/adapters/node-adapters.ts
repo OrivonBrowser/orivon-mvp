@@ -159,9 +159,9 @@ export const DIAL_STAGGER_MS = 250
  * relays `readable`'s bytes over a MessageChannelMain port instead; see
  * ../transport/ipc.ts).
  */
-function dialOne (address: string, port: number, signal: AbortSignal): Promise<DialedSocket> {
+function dialOne (address: string, port: number, signal: AbortSignal, localPort?: number): Promise<DialedSocket> {
   return new Promise((resolve, reject) => {
-    const socket = netConnect({ host: address, port })
+    const socket = netConnect({ host: address, port, ...(localPort !== undefined && { localPort }) })
     const onAbort = (): void => {
       socket.destroy()
       reject(fail('revoked', 'the dial was abandoned'))
@@ -200,10 +200,12 @@ function dialOne (address: string, port: number, signal: AbortSignal): Promise<D
  * `Dial` over real TCP. Races `addresses` (families interleaved, a new one
  * every DIAL_STAGGER_MS or as soon as one fails), first success wins, all
  * bounded by one DIAL_TIMEOUT_MS. See README.md's Design notes for why.
+ * `localPort`, when given, binds every attempt to that port on the wildcard
+ * address first; the adapter takes it as it is, the caller owns the rule.
  */
-export const dialTcp: Dial = async (addresses, port, signal) => await raceAddresses(
+export const dialTcp: Dial = async (addresses, port, signal, localPort) => await raceAddresses(
   addresses,
-  (address, attemptSignal) => dialOne(address, port, attemptSignal),
+  (address, attemptSignal) => dialOne(address, port, attemptSignal, localPort),
   {
     signal,
     deadlineMs: DIAL_TIMEOUT_MS,

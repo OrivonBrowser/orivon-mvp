@@ -7,15 +7,17 @@ import { isPersistableOrigin } from '../policy/origin.js'
 import { parsePrincipal } from '../policy/principal.js'
 import type { ParsedPrincipal, Principal } from '../policy/principal.js'
 import { isGroupId, moduleCodeOf, parseStandardCode, satisfiesCode } from '../policy/standard-code.js'
-import { isDailyBudget, MAX_CODE_GRANTS_PER_PRINCIPAL } from './code-grant-storage.js'
-import type { CodeGrant, CodeGrantDuration, CodeGrantStorage, GivenUnder, PersistedCodeGrant } from './code-grant-storage.js'
+import { isBudgetSetting, isThroughBudget, MAX_CODE_GRANTS_PER_PRINCIPAL, withThroughBudget } from './code-grant-storage.js'
+import type { CodeGrant, CodeGrantDuration, CodeGrantStorage, DailyBudget, GivenUnder, PersistedCodeGrant, ThroughBudget } from './code-grant-storage.js'
 
 export interface GrantOptions {
   readonly duration: CodeGrantDuration
   readonly askedAtInstall?: boolean
   readonly givenUnder?: GivenUnder
   /** The daily budget of each metered group among the groups granted; a group left out keeps the budget it holds, or has none. */
-  readonly budgets?: Readonly<Record<string, number>>
+  readonly budgets?: Readonly<Record<string, DailyBudget>>
+  /** For a group among the groups granted that is answered by an integration spending a metered group: the most the holder may use of it in a day; a group left out keeps the figures it holds. */
+  readonly through?: Readonly<Record<string, ThroughBudget>>
 }
 
 export interface CodeGrantLedgerOptions {
@@ -81,7 +83,8 @@ export class CodeGrantLedger {
     if (kind === 'internal') return
     if (parseStandardCode(code) === null) throw fail('invalid', 'not a standard code')
     if (!groups.every(isGroupId)) throw fail('invalid', 'not a group name')
-    if (!Object.values(options.budgets ?? {}).every(isDailyBudget)) throw fail('invalid', 'not a daily budget')
+    if (!Object.values(options.budgets ?? {}).every(isBudgetSetting)) throw fail('invalid', 'not a daily budget')
+    if (!Object.values(options.through ?? {}).every(isThroughBudget)) throw fail('invalid', 'not a daily budget for a metered group')
     const state = this.#state(principal)
     const added = new Set(groups.filter((group) => !state.rows.has(rowKey(code, group))))
     if (state.rows.size + added.size > MAX_CODE_GRANTS_PER_PRINCIPAL) throw fail('limit', 'too many code grants for one principal')
@@ -90,6 +93,8 @@ export class CodeGrantLedger {
       const held = state.rows.get(rowKey(code, group))
       if (held?.duration === 'remembered' && options.duration === 'this-time') continue
       const dailyBudget = Object.hasOwn(options.budgets ?? {}, group) ? options.budgets?.[group] : held?.dailyBudget
+      const given = Object.hasOwn(options.through ?? {}, group) ? options.through?.[group] : undefined
+      const throughBudgets = given === undefined ? held?.throughBudgets : withThroughBudget(held?.throughBudgets, given)
       state.rows.set(rowKey(code, group), Object.freeze({
         principal,
         code,
@@ -98,7 +103,8 @@ export class CodeGrantLedger {
         duration: options.duration,
         askedAtInstall: options.askedAtInstall === true,
         ...(options.givenUnder === undefined ? {} : { givenUnder: options.givenUnder }),
-        ...(dailyBudget === undefined ? {} : { dailyBudget })
+        ...(dailyBudget === undefined ? {} : { dailyBudget }),
+        ...(throughBudgets === undefined ? {} : { throughBudgets })
       }))
     }
     state.declined.delete(code)
@@ -123,9 +129,9 @@ export class CodeGrantLedger {
     return true
   }
 
-  /** Replaces the daily budget of a row that is held. Whether the row was there; throws `invalid` for a number that is no budget. */
-  setDailyBudget (principal: Principal, code: string, group: string, dailyBudget: number): boolean {
-    if (!isDailyBudget(dailyBudget)) throw fail('invalid', 'not a daily budget')
+  /** Replaces the daily budget of a row that is held, by a number or by no limit. Whether the row was there; throws `invalid` for anything else. */
+  setDailyBudget (principal: Principal, code: string, group: string, dailyBudget: DailyBudget): boolean {
+    if (!isBudgetSetting(dailyBudget)) throw fail('invalid', 'not a daily budget')
     const state = this.#existing(principal)
     const held = state?.rows.get(rowKey(code, group))
     if (state === undefined || held === undefined) return false
@@ -196,6 +202,15 @@ export class CodeGrantLedger {
 
   granted (principal: Principal): readonly CodeGrant[] {
     return [...(this.#existing(principal)?.rows.values() ?? [])]
+  }
+
+  /** The largest figure the rows of `principal` give for the metered `group` of the module `code`, or undefined when none gives one. */
+  throughBudgetOf (principal: Principal, code: string, group: string): number | undefined {
+    let largest: number | undefined
+    for (const row of this.#existing(principal)?.rows.values() ?? []) {
+      for (const entry of row.throughBudgets ?? []) if (entry.code === code && entry.group === group && entry.dailyBudget > (largest ?? 0)) largest = entry.dailyBudget
+    }
+    return largest
   }
 
   /**
@@ -396,8 +411,8 @@ export class CodeGrantLedger {
     if (this.#storage === undefined || parsed === null || parsed.kind === 'internal') return
     if (parsed.kind !== 'extension' && !isPersistableOrigin(parsed.origin)) return
     const remembered = [...state.rows.values()].filter((row) => row.duration === 'remembered').map(
-      ({ code, group, grantedAt, askedAtInstall, givenUnder, dailyBudget }): PersistedCodeGrant => ({
-        code, group, grantedAt, askedAtInstall, ...(givenUnder === undefined ? {} : { givenUnder }), ...(dailyBudget === undefined ? {} : { dailyBudget })
+      ({ code, group, grantedAt, askedAtInstall, givenUnder, dailyBudget, throughBudgets }): PersistedCodeGrant => ({
+        code, group, grantedAt, askedAtInstall, ...(givenUnder === undefined ? {} : { givenUnder }), ...(dailyBudget === undefined ? {} : { dailyBudget }), ...(throughBudgets === undefined ? {} : { throughBudgets })
       })
     )
     if (remembered.length === 0) this.#storage.delete(principal)
