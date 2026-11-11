@@ -8,6 +8,9 @@
 //     instead, from a second port it dials from (`punch-port.ts`), and listens on nothing. A yes waits for the router's answer before it starts the node,
 //     and a node that already runs the other way is started again when the answer comes later.
 //   - A node that follows a tunnel listens and punches nowhere: `PortMapper` answers `off` and the node's arguments drop both (`publishPlanOf`).
+//   - A node that punches and says punching cannot work here (`punchFailed`) is started again to listen on the port, as one that cannot punch is, so a
+//     port the person forwards by hand still serves. That is remembered for the run: the node is never sent back to punching, and never started again
+//     more than once for it.
 //
 // The port is chosen once per profile and kept, so a router the person forwards by hand keeps pointing at it. Beside it a second port is chosen for each
 // publishing session, held while it lasts and let go when it stops (`punch-port.ts`): the one port the node may dial from, so a visitor who dials it back
@@ -16,7 +19,7 @@
 
 import { publishPortOptions, punchModeOptions, punchPortOptions } from '../../protocols/ipfs-node/protocol.js'
 import { SETTLE_MS } from '../../protocols/ipfs-node/reach.js'
-import type { MappingState } from '../../protocols/ipfs-node/reach.js'
+import type { MappingState, PunchFailure } from '../../protocols/ipfs-node/reach.js'
 import type { PortMapper } from '../network/port-mapper.js'
 import type { PunchPort } from './punch-port.js'
 
@@ -77,6 +80,14 @@ export interface PublishPort {
   readonly punchPort: () => number | undefined
   /** How the node was last started to be reached, for the report: `port` listens on the port the router was asked for, `punch` punches a hole, `none` has no way (nothing wanted, or a tunnel). */
   readonly via: () => 'port' | 'punch' | 'none'
+  /** Why the node was sent back from punching to listening in this run, or none: the first word of the node that did it. For the report. */
+  readonly fellBack: () => PunchFailure | 'none'
+  /**
+   * The node said punching a hole cannot work here. A node that was started to punch is started again to listen on the port, once, and true says it is
+   * on its way; a word of a node that was not punching, or that was already sent back, changes nothing and is false. A node that is off is not started,
+   * and its next start listens.
+   */
+  readonly punchFailed: (cause: PunchFailure) => boolean
   /** The person said yes to publishing: the router is asked for the port and the node is started with it, when it is wanted. Resolves once the node has been asked to start. Never rejects. */
   readonly yes: () => Promise<void>
   /** The switch, the announcing setting or what is held changed: the router is asked for the port, or told to let go, as it is now wanted. The node is not started again: whoever changed the setting does that. Never rejects. */
@@ -115,6 +126,10 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
   let unmapped: number | undefined
   /** Whether the node was last started to punch. */
   let appliedPunch = false
+  /** The first word of the node that said punching cannot work, in this run: a hole is not punched again after one, whatever the router then says, and no other word starts the node again. */
+  let failed: PunchFailure | undefined
+  /** Whether the node was told to start again to listen and has not read its options yet: what its peers will say of it until then is not about the new start. */
+  let restarting = false
   /** The router's answer to the ask in hand, and what stops listening to it. */
   let pending: Promise<unknown> | undefined
   let unsubscribe: (() => void) | undefined
@@ -139,8 +154,8 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
     return deps.held() || now() < yesUntil ? port() : undefined
   }
 
-  /** Whether a node started for `open` is started to punch: the router said it maps none, and the build can punch. */
-  const punches = (open: number): boolean => unmapped === open && (deps.canPunch?.() ?? true) && deps.tunnel?.() !== true
+  /** Whether a node started for `open` is started to punch: the router said it maps none, the build can punch and no node has said it cannot work here. */
+  const punches = (open: number): boolean => unmapped === open && failed === undefined && (deps.canPunch?.() ?? true) && deps.tunnel?.() !== true
 
   /** The router said what it did: a node that runs the other way than the answer asks is started again, and one that is off is left to start as it will. */
   function answered (): void {
@@ -149,7 +164,7 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
     if (state.state === 'none' || state.state === 'not-public') unmapped = asked
     else if (state.state === 'mapped') unmapped = undefined
     else return
-    if (applied !== undefined && punches(applied) !== appliedPunch && deps.node.state().state !== 'off') deps.node.recycle()
+    if (!restarting && applied !== undefined && punches(applied) !== appliedPunch && deps.node.state().state !== 'off') deps.node.recycle()
   }
 
   /** Asks the router for `open` unless that is already under way or done: a search is not cut short by a second ask for the same port. */
@@ -174,6 +189,7 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
     asked = undefined
     unmapped = undefined
     appliedPunch = false
+    restarting = false
     letGoPunch()
     deps.mapper.close().catch(() => {})
   }
@@ -215,6 +231,7 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
     options: () => {
       applied = wanted()
       startedAt = now()
+      restarting = false
       // A node that starts with the port is one the router must be forwarding it to.
       if (applied === undefined) {
         appliedPunch = false
@@ -227,6 +244,18 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
     },
 
     punchPort: () => deps.punch?.current(),
+
+    fellBack: () => failed ?? 'none',
+
+    punchFailed: (cause) => {
+      if (!appliedPunch || applied === undefined || failed !== undefined) return false
+      failed = cause
+      log(`[ipfs-publish-port] punching cannot work (${cause}): the node listens on its port instead`)
+      if (deps.node.state().state === 'off') return false
+      restarting = true
+      deps.node.recycle()
+      return true
+    },
 
     via: () => applied === undefined || deps.tunnel?.() === true ? 'none' : appliedPunch ? 'punch' : 'port',
 
@@ -258,9 +287,10 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
     },
 
     mapping: () => deps.mapper.state(),
-    punchable: () => (deps.canPunch?.() ?? true) && deps.tunnel?.() !== true,
+    punchable: () => (deps.canPunch?.() ?? true) && deps.tunnel?.() !== true && failed === undefined,
     port: () => applied ?? wanted(),
     settled: () => {
+      if (restarting) return false
       const settle = deps.settleMs?.() ?? SETTLE_MS
       return settle === 0 || (startedAt !== undefined && now() - startedAt >= settle)
     },
@@ -271,6 +301,7 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
       asked = undefined
       unmapped = undefined
       appliedPunch = false
+      restarting = false
       letGoPunch()
       await deps.mapper.close().catch(() => {})
     }
