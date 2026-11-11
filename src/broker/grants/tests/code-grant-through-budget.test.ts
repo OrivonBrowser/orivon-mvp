@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { integrationPrincipal } from '../../policy/principal.js'
 import { CodeGrantLedger } from '../code-grant-ledger.js'
 import { DEFAULT_DAILY_BUDGET, MAX_DAILY_BUDGET, MAX_THROUGH_BUDGETS, NO_DAILY_LIMIT, parsePersistedCodeGrants, unaskedShareOf } from '../code-grant-storage.js'
 import type { CodeGrantStorage, PersistedCodeGrant, ThroughBudget } from '../code-grant-storage.js'
@@ -182,6 +183,14 @@ describe('setThroughBudget, the figure of one row changed after the question', (
     expect(ledger.setThroughBudget(OTHER, ASKED, 'relay', through(40))).toBe(false)
     expect(ledger.granted(SITE)[0]?.throughBudgets).toBeUndefined()
     expect(ledger.granted(OTHER)).toEqual([])
+  })
+
+  it('is false for a principal that is not a site, though it holds the row, and leaves the row as it was', () => {
+    const ledger = ledgerWith()
+    const desk = integrationPrincipal(SITE, 'desk') ?? ''
+    ledger.grant(desk, ASKED, ['relay'], { duration: 'remembered' })
+    expect(ledger.setThroughBudget(desk, ASKED, 'relay', through(40))).toBe(false)
+    expect(ledger.granted(desk)[0]?.throughBudgets).toBeUndefined()
   })
 
   it('refuses a figure that is no whole daily budget of a code and group, and no limit above all', () => {

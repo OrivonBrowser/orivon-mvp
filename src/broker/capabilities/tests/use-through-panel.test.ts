@@ -235,12 +235,28 @@ describe('changing the figure of a site', () => {
 
   it('is false when the code is not the module\'s own or no module defines it, the group is not one the module meters, or the site holds nothing to carry it', () => {
     const { use } = held(1000, [[ROOT_A, figure(300)]])
-    expect(use.budgets.changeThrough(ROOT_A, 'TOKENS_0_1', 'spend', 20), 'a code that is not the module\'s').toBe(false)
+    expect(use.budgets.changeThrough(ROOT_A, 'TOKENS_0_1', 'spend', 20), 'a code no module answers').toBe(false)
     expect(use.budgets.changeThrough(ROOT_A, 'NOPE_0_1@nope.eth', 'spend', 20)).toBe(false)
     expect(use.budgets.changeThrough(ROOT_A, 'not a code', 'spend', 20)).toBe(false)
     expect(use.budgets.changeThrough(ROOT_A, TOKENS, 'other', 20), 'a group the module does not meter').toBe(false)
     expect(use.budgets.changeThrough(ROOT_B, TOKENS, 'spend', 20), 'a site that holds no grant').toBe(false)
     expect(use.budgets.through(ROOT_A, ASSISTANT)[0]?.budget).toBe(300)
+  })
+
+  it('is false for a code that only reaches the module (an earlier minor of a major above 0), and true for the module\'s own', () => {
+    const own = 'TOKENS_1_2@tokens.eth'
+    const module = meteredModuleJson()
+    module['code'] = own
+    const now = (): number => 1000
+    const meter = new MeterLedger({ now })
+    const grants = new CodeGrantLedger({ now })
+    const use = createUseCapability({ ledger: grants, standards: createStandardRegistry([module as StandardModule, moduleJson() as StandardModule]), now, canonical: (origin) => origin, meter })
+    use.grantPrincipal(ASSISTANT, use.plan(SITE, [own]), { decision: 'remembered', groups: [{ code: own, groups: ['spend'], budgets: { spend: 1000 } }] }, { askedAtInstall: true })
+    use.grant(ROOT_A, use.plan(ROOT_A, [ASKED]), answer(['read', 'broadcast']))
+    expect(use.budgets.changeThrough(ROOT_A, 'TOKENS_1_1@tokens.eth', 'spend', 20), 'an earlier minor reaches the module, but is not the code a count is kept under').toBe(false)
+    expect(grants.get(ROOT_A, ASKED, 'read')?.throughBudgets).toBeUndefined()
+    expect(use.budgets.changeThrough(ROOT_A, own, 'spend', 20)).toBe(true)
+    expect(grants.get(ROOT_A, ASKED, 'read')?.throughBudgets).toEqual([figure(20, own)])
   })
 
   it('is false for a site that holds only a metered group, which has its own budget and no figure to carry', () => {

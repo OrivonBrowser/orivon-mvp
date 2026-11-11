@@ -21,7 +21,7 @@ export function answeringIntegrations (standards: Pick<StandardsService, 'view' 
       if (described === null || view === undefined || standards.view.meterOf(code, group) != null) continue
       const table = view.coreAnswered ? standards.providers.coreFor(described.definedBy) : standards.providers.providersFor(described.definedBy, site)
       for (const provider of table) {
-        if (parsePrincipal(provider.id)?.kind !== 'integration' || !answersGroup(provider, described.definedBy, group) || found.has(provider.id)) continue
+        if (parsePrincipal(provider.id)?.kind !== 'integration' || !answersGroup(provider, described.definedBy, group)) continue
         found.set(provider.id, { principal: provider.id, name: provider.name })
       }
     }
