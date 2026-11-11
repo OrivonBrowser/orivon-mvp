@@ -9,7 +9,7 @@ import type { OrivonError } from '../../contracts/index.js'
 import { canonicalCid } from '../../protocols/ipfs/names.js'
 import { KEY_LABEL } from '../../protocols/verifier-host/keep-protocol.js'
 import { reachOf } from '../../protocols/ipfs-node/reach.js'
-import type { MappingState, Reach } from '../../protocols/ipfs-node/reach.js'
+import type { NodeReach, Reach } from '../../protocols/ipfs-node/reach.js'
 import type { IpfsKey, IpfsProvided, IpfsPageOp, IpfsPublished } from '../../protocols/verifier-host/keep-protocol.js'
 import type { CodeFailure } from '../../protocols/verifier-host/protocol.js'
 import type { PinReading } from '../pinning/pinning-service.js'
@@ -21,6 +21,7 @@ import type { VerifierRequests } from '../verifier/verifier-requests.js'
 import type { AnnounceStats, ThrownOutcome, VerdictKind } from './stats.js'
 import { keepAfterAnnounce, pinsOf, releaseAfterWithdraw } from './pin-after-announce.js'
 import type { PinningSide } from './pin-after-announce.js'
+import type { ReachSource } from './reach-source.js'
 import { createReachWatch } from './reach-watch.js'
 import { ASK_BEFORE_ANNOUNCE, NOT_NOW, PUBLISH, yesSheet } from './yes-sheet.js'
 import { YesBook } from './yes-book.js'
@@ -85,18 +86,6 @@ export type PublishedList = {
   readonly reachable: boolean
   readonly sites: readonly PublishedSite[]
 } & Reach
-
-/** What the announcer needs of the router and the node to tell who can open the sites. */
-export interface ReachSource {
-  /** Where the router stands. */
-  readonly mapping: () => MappingState
-  /** Whether the node follows a tunnel. */
-  readonly tunnel: () => boolean
-  /** Whether the node has run long enough for its peers' answers to count. */
-  readonly settled: () => boolean
-  /** The TCP port the node listens on, when it has one: what the sheet tells the person to forward by hand. */
-  readonly port: () => number | undefined
-}
 
 export interface AnnouncerDeps {
   readonly verifier: Pick<VerifierRequests, 'verifierIpfsPins' | 'verifierIpfsPublish'>
@@ -225,7 +214,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     return answer.op === 'keys' ? answer.keys : failedWith('unavailable')
   }
 
-  async function providedBy (call: AnnounceCall): Promise<{ readonly provided: readonly IpfsProvided[], readonly reachable: boolean }> {
+  async function providedBy (call: AnnounceCall): Promise<{ readonly provided: readonly IpfsProvided[] } & NodeReach> {
     const answer = await ofNode(call, { op: 'provided' })
     return answer.op === 'provided' ? answer : failedWith('unavailable')
   }
@@ -252,7 +241,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
             void deps.previews?.({ caller: call.caller, cid, origin: call.origin, sender: call.sender, ms: PREVIEW_MS, signal: call.signal })
               .then((outcome) => { if (outcome.ok) stats.sheetAnswer('previewed') }, () => {})
           }
-      const reply = await deps.ask(call.sender, yesSheet(cid, call.origin, service, { relay: deps.relaySet(), port: deps.portOpens?.() === true }), call.signal, onLink).catch((): QuestionResult => ({ response: NOT_NOW, checkboxChecked: false }))
+      const reply = await deps.ask(call.sender, yesSheet(cid, call.origin, service, { relay: deps.relaySet(), port: deps.portOpens?.() === true, punch: deps.reach?.punchable?.() === true }), call.signal, onLink).catch((): QuestionResult => ({ response: NOT_NOW, checkboxChecked: false }))
       // A call that ended while the sheet was up is not an answer.
       if (call.signal.aborted) return stopped()
       if (reply.clicked === true && reply.response === PUBLISH) {
@@ -317,7 +306,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
   }
 
   /** Asks the node, outside any call, what it announces and whether it can be reached; undefined when it cannot say. */
-  async function announcedNow (caller: string, origin: string | undefined): Promise<{ readonly provided: readonly IpfsProvided[], readonly reachable: boolean } | undefined> {
+  async function announcedNow (caller: string, origin: string | undefined): Promise<({ readonly provided: readonly IpfsProvided[] } & NodeReach) | undefined> {
     try {
       const reply = await deps.verifier.verifierIpfsPublish(caller, { op: 'provided' }, ORIGINS_MS, origin, AbortSignal.timeout(ORIGINS_MS), undefined)
       return reply.ok && reply.published.op === 'provided' ? reply.published : undefined
@@ -337,14 +326,15 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
   }
 
   /** Who can open the sites, from the router, the node's answer and the person's settings. */
-  function reachFrom (reachable: boolean, asked: boolean): Reach {
+  function reachFrom (answer: NodeReach, asked: boolean): Reach {
     const source = deps.reach
     return reachOf({
       announcing: announcing(),
       tunnel: source?.tunnel() ?? false,
       relay: deps.relaySet(),
       mapping: source?.mapping() ?? { state: 'off' },
-      reachable,
+      reachable: answer.reachable,
+      punch: answer.punch,
       // A computer nothing was asked of has nothing to wait for.
       settled: !asked || (source?.settled() ?? true)
     })
@@ -354,8 +344,8 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     hasWay: () => deps.reach !== undefined && hasWay(),
     settled: () => deps.reach?.settled() ?? true,
     port: () => deps.reach?.port(),
-    reachableNow: async (caller, origin) => (await announcedNow(caller, origin))?.reachable,
-    reading: (reachable) => reachFrom(reachable, true),
+    reachNow: async (caller, origin) => await announcedNow(caller, origin),
+    reading: (answer) => reachFrom(answer, true),
     record: (reading) => { stats.reached(reading) },
     ask: deps.ask,
     ...(deps.sleep !== undefined && { sleep: deps.sleep })
@@ -435,7 +425,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
           }
         })
         stats.listed('listed')
-        const reach = reachFrom(announced.reachable, asked)
+        const reach = reachFrom(announced, asked)
         stats.reached(reach)
         return { relay: deps.relaySet() && announcing() ? 'set' : 'none', reachable: announced.reachable, ...reach, sites }
       } catch (error) {

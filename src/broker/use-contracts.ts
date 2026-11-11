@@ -4,7 +4,7 @@
 
 import type { CallContext } from '../standards/call-context.js'
 import type { Section } from '../standards/floors.js'
-import type { CodeGrant, GivenUnder } from './grants/code-grant-storage.js'
+import type { CodeGrant, DailyBudget, GivenUnder, ThroughBudget } from './grants/code-grant-storage.js'
 import type { Principal } from './policy/principal.js'
 
 export type { StandardRegistryView } from '../standards/registry.js'
@@ -50,8 +50,18 @@ export type CodeGrantDecision = 'not-now' | 'this-time' | 'remembered'
 /** What the person answered: how long, and which groups of which asked code they left on. */
 export interface CodeGrantAnswer {
   readonly decision: CodeGrantDecision
-  /** `budgets` holds the daily budget the person set for a metered group among `groups`; a metered group left out of it gets the browser's default. */
-  readonly groups: ReadonlyArray<{ readonly code: string, readonly groups: readonly string[], readonly budgets?: Readonly<Record<string, number>> }>
+  /** `budgets` holds the daily budget the person set for a metered group among `groups`, a number or no limit; a metered group left out of it gets the browser's default. */
+  readonly groups: ReadonlyArray<{
+    readonly code: string
+    readonly groups: readonly string[]
+    readonly budgets?: Readonly<Record<string, DailyBudget>>
+    /**
+     * For a group among `groups` that is not metered but is answered by an integration that spends a metered group: the most the site may use of
+     * that group in a day through such integrations, as the person settled it in the question. Only a site's grant keeps it; a group not among
+     * `groups`, a number that is no budget (no limit included) and a group that is itself metered keep nothing. Set by main's question, never by a page.
+     */
+    readonly through?: Readonly<Record<string, ThroughBudget>>
+  }>
   /** Whether the page that showed the question had been loaded from a source Orivon checked. Set by main's asker, never read from a page; recorded with each group allowed. */
   readonly givenUnder?: GivenUnder
 }
@@ -189,8 +199,8 @@ export interface BudgetReading {
   readonly code: string
   readonly group: string
   readonly used: number
-  /** The largest budget the holder's grants of the group give, or null when it holds none now. */
-  readonly budget: number | null
+  /** The largest budget the holder's grants of the group give (no limit is the largest), or null when it holds none now. */
+  readonly budget: DailyBudget | null
   /** Calls refused today for a spent budget. */
   readonly refused: number
 }
@@ -202,8 +212,8 @@ export interface BudgetHolding {
   readonly group: string
   /** What the budget is counted in ("tokens"). */
   readonly unit: string
-  /** The largest budget the holder's grants of the group give. */
-  readonly budget: number
+  /** The largest budget the holder's grants of the group give: a number, or no limit, which is larger than any. */
+  readonly budget: DailyBudget
   /** Used today, and calls refused today for a spent budget. */
   readonly used: number
   readonly refused: number
@@ -237,10 +247,10 @@ export interface UseBudgets {
   holdings (holder: string): readonly BudgetHolding[]
   /**
    * Changes the budget of a holder's grants of a group, whichever code or profile of the module they were given under, so the count the
-   * group shares has one budget. `code` is the module's. Whether the holder had such a grant; throws `invalid` for a number that is no budget.
-   * Main's alone, for the pages where the person sets it; no transport calls it.
+   * group shares has one budget. `code` is the module's. Whether the holder had such a grant; throws `invalid` for a value that is neither a
+   * budget nor no limit. Main's alone, for the pages where the person sets it; no transport calls it.
    */
-  change (holder: string, code: string, group: string, dailyBudget: number): boolean
+  change (holder: string, code: string, group: string, dailyBudget: DailyBudget): boolean
   /** The budgets the person has set this run, by kind of holder. In memory only: a restart starts the count again. */
   changes (): readonly BudgetChangeCount[]
 }
@@ -272,9 +282,9 @@ export interface BrokerUseMethods {
   holders (code: string): readonly string[]
   /**
    * Changes the daily budget of a metered group a holder has been granted: a site's, given by its origin, or an integration's, given by
-   * its principal. Whether the holder had the grant. Main's alone, no transport calls it; throws `invalid` for a number that is no budget.
+   * its principal. Whether the holder had the grant. Main's alone, no transport calls it; throws `invalid` for a value that is neither a budget nor no limit.
    */
-  setDailyBudget (holder: string, code: string, group: string, dailyBudget: number): boolean
+  setDailyBudget (holder: string, code: string, group: string, dailyBudget: DailyBudget): boolean
   /** The daily budgets the router counts against. */
   readonly budgets: UseBudgets
   /** The principals of the integrations that hold a code grant now, remembered or this-time, whether or not any record names them. Main's alone, for finding what a set-aside of records this version cannot read frees; no transport calls it. Throws `internal` when the stored ones could not be listed. */

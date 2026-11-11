@@ -129,6 +129,61 @@ describe('published: who can open the sites', () => {
     expect(await reachOf({ relay: false, port: false }, (state) => { state.settled = false })).toMatchObject({ reach: 'unreachable', reason: 'no-port-mapping' })
   })
 
+  describe('through a hole punched in the router', () => {
+    const punched = { relay: false, port: true, mapping: { state: 'none' } } as const
+
+    it('says punch when the node says its hole is ready, whatever the router said before', async () => {
+      for (const mapping of [{ state: 'none' }, { state: 'not-public' }, { state: 'searching' }] as const) {
+        expect(await reachOf({ ...punched, mapping }, (state) => { state.punch = 'ready' }), mapping.state).toMatchObject({ relay: 'none', reachable: true, reach: 'punch' })
+      }
+    })
+
+    it('says unreachable with the node\'s own reason when it finds the router maps each peer apart, or no public relay to introduce it', async () => {
+      expect(await reachOf(punched, (state) => { state.punch = 'symmetric-nat'; state.reachable = false })).toMatchObject({ reach: 'unreachable', reason: 'symmetric-nat' })
+      expect(await reachOf(punched, (state) => { state.punch = 'no-public-relay'; state.reachable = false })).toMatchObject({ reach: 'unreachable', reason: 'no-public-relay' })
+    })
+
+    it('says the node\'s verdict at once, and not a reason of the router, before the node has run as long as an answer about being dialled takes', async () => {
+      const answer = await reachOf(punched, (state) => { state.punch = 'symmetric-nat'; state.reachable = false; state.settled = false })
+      expect(answer).toMatchObject({ reach: 'unreachable', reason: 'symmetric-nat' })
+    })
+
+    it('says checking while the node is still looking for relays, with no reason', async () => {
+      const answer = await reachOf(punched, (state) => { state.punch = 'checking'; state.reachable = false })
+      expect(answer).toMatchObject({ reach: 'checking' })
+      expect(answer).not.toHaveProperty('reason')
+    })
+
+    it('says relay when only the relay the person named reaches it, and the punch is not ready', async () => {
+      expect(await reachOf({ ...punched, relay: true }, (state) => { state.punch = 'symmetric-nat' })).toMatchObject({ relay: 'set', reach: 'relay' })
+    })
+
+    it('follows the node from a verdict to ready and back in the same run, with no restart', async () => {
+      const made = setup({ ...punched })
+      made.state.reachable = false
+      const reads: unknown[] = []
+      for (const punch of ['no-public-relay', 'ready', 'no-public-relay', 'ready'] as const) {
+        made.state.punch = punch
+        made.state.reachable = punch === 'ready'
+        reads.push(((await made.announcer.published(callOf())) as unknown as Record<string, unknown>)['reach'])
+      }
+      expect(reads).toEqual(['unreachable', 'punch', 'unreachable', 'punch'])
+    })
+
+    it('reads a node that gives no punch word as before', async () => {
+      expect(await reachOf(punched, (state) => { state.reachable = false })).toMatchObject({ reach: 'unreachable', reason: 'no-port-mapping' })
+    })
+
+    it('writes what it found for the report, with how the node was started to be reached', async () => {
+      const made = setup({ ...punched })
+      made.state.punch = 'ready'
+      made.state.via = 'punch'
+      await made.announcer.published(callOf())
+      expect(made.stats.reading().reach).toEqual({ portOpening: true, mapping: 'none', via: 'punch', reach: 'punch', reason: 'none' })
+      expect(made.lines).toContain('[ipfs-announce] reach: punch')
+    })
+  })
+
   it('writes the reach it found for the report, by fixed words', async () => {
     const made = setup({ relay: false, port: true, mapping: { state: 'none' } })
     made.state.reachable = false
@@ -188,6 +243,58 @@ describe('telling the person that visitors cannot open the site', () => {
     await settle()
     expect(asked.map((spec) => spec.title)).toEqual(['Publish this site?'])
     expect(stats.reading().reach).toMatchObject({ reach: 'unknown' })
+  })
+
+  describe('when the hole is not punched', () => {
+    const punched = { relay: false, port: true, mapping: { state: 'none' } } as const
+
+    it.each([
+      ['symmetric-nat', 'Your router gives each computer it talks to a different port'],
+      ['no-public-relay', 'No public relay answered']
+    ] as const)('shows one sheet with the node\'s verdict %s once the node has settled, and it offers a relay the person can name', async (punch, words) => {
+      const { announcer, asked, state } = setup(punched)
+      state.reachable = false
+      state.punch = punch
+      await announcer.provide(callOf(), CID)
+      await settle()
+      expect(asked.map((spec) => spec.title)).toEqual(['Publish this site?', 'Visitors cannot open this site now'])
+      expect(asked[1]?.message).toContain(words)
+      expect(asked[1]?.detail).toMatch(/Name a relay in Settings under Web3/)
+      expect(asked[1]?.detail).not.toContain('Forward TCP port')
+    })
+
+    it('keeps looking while the node is still checking, and tells the person when its verdict comes', async () => {
+      const { announcer, asked, state } = setup(punched)
+      state.reachable = false
+      state.punch = 'checking'
+      state.onSleep = () => { state.punch = 'symmetric-nat' }
+      await announcer.provide(callOf(), CID)
+      await settle()
+      expect(asked.map((spec) => spec.title)).toEqual(['Publish this site?', 'Visitors cannot open this site now'])
+      expect(asked[1]?.message).toContain('Your router gives each computer it talks to a different port')
+    })
+
+    it('stops looking when the hole is ready, and tells the person nothing', async () => {
+      const { announcer, asked, state } = setup(punched)
+      state.reachable = true
+      state.punch = 'ready'
+      await announcer.provide(callOf(), CID)
+      await settle()
+      expect(asked.map((spec) => spec.title)).toEqual(['Publish this site?'])
+      expect(state.settled).toBe(true)
+    })
+
+    it('tells each verdict once, and tells the other when the node changes its mind', async () => {
+      const { announcer, asked, state } = setup(punched)
+      state.reachable = false
+      for (const punch of ['no-public-relay', 'symmetric-nat', 'no-public-relay'] as const) {
+        state.punch = punch
+        await announcer.provide(callOf(), CID)
+        await settle()
+        await announcer.unprovide(callOf(), CID)
+      }
+      expect(asked.filter((spec) => spec.title === 'Visitors cannot open this site now').map((spec) => spec.message?.slice(0, 20))).toEqual(['No public relay answ', 'Your router gives ea'])
+    })
   })
 
   it('answers the announce itself before the sheet about visitors, which is shown afterwards', async () => {

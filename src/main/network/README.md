@@ -2,7 +2,7 @@
 
 **What lives here.** The one thing Orivon asks of the person's router: to forward a TCP port to this computer, so that visitors of a site published
 from it can dial the IPFS node. It is used by the publish flow only (`../verifier/publish-port.ts`), after the person's yes, and never while the
-node follows a tunnel.
+node follows a tunnel. A router that maps no port is not the end of it: the flow then starts the node to punch a hole instead.
 
 | File | What it is |
 |---|---|

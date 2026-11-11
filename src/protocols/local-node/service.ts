@@ -80,7 +80,7 @@ export async function startNode (kind: NodeKind, config: LocalNodeConfig, deps: 
   try {
     const wasi = componentImports({
       fs: await createConfinedFs(config.dataDir),
-      sockets: createNodeNet(config.apiPort, deps.net ?? netFor(config, deps, deps.onLog), { apiPortTaken: () => { portTaken = true }, publishPort: kind.listenPort?.(config) }),
+      sockets: createNodeNet(config.apiPort, deps.net ?? netFor(config, deps, deps.onLog), { apiPortTaken: () => { portTaken = true }, publishPort: kind.listenPort?.(config), punchPort: kind.sourcePort?.(config) }),
       preopens: { [GUEST_DATA_DIR]: '/orivon/app' },
       args: kind.arguments(config),
       env: {},
