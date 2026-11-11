@@ -1,19 +1,27 @@
 // Decides when the IPFS node listens for peers and the router is asked to forward that port. A published site is dialled at this computer's own
-// address, so the node needs a port open to the internet, and that is something the person agrees to by saying yes to publishing, never before:
+// address, so the node needs a way in from the internet, and that is something the person agrees to by saying yes to publishing, never before:
 //
 //   - The port is handed to a node start (`options`) only while the person has Open a port on, announcing is on, and either something is held (the
 //     node reports folders or names it keeps) or a yes was given a moment ago, before the node knows it keeps anything.
 //   - The router is asked for exactly that port while it is handed over (`reconcile`), and told to remove it the moment it is not, and on quit.
-//   - A node that follows a tunnel listens nowhere: `PortMapper` answers `off` and the node's arguments drop the port (`publishPlanOf`).
+//   - The router is asked first. A node started with the port mapped listens on it; one started after the router said it maps none punches a hole
+//     instead, from a second port it dials from (`punch-port.ts`), and listens on nothing. A yes waits for the router's answer before it starts the node,
+//     and a node that already runs the other way is started again when the answer comes later.
+//   - A node that follows a tunnel listens and punches nowhere: `PortMapper` answers `off` and the node's arguments drop both (`publishPlanOf`).
 //
-// The port is chosen once per profile and kept, so a router the person forwards by hand keeps pointing at it. Durable: the mapper, the node, the
-// store and the clock come in.
+// The port is chosen once per profile and kept, so a router the person forwards by hand keeps pointing at it. Beside it a second port is chosen for each
+// publishing session, held while it lasts and let go when it stops (`punch-port.ts`): the one port the node may dial from, so a visitor who dials it back
+// meets it through the router. It is handed over in the same options and under the same conditions as the first, and nothing listens on it.
+// Durable: the mapper, the node, the store and the clock come in.
 
-import { publishPortOptions } from '../../protocols/ipfs-node/protocol.js'
+import { publishPortOptions, punchModeOptions, punchPortOptions } from '../../protocols/ipfs-node/protocol.js'
 import { SETTLE_MS } from '../../protocols/ipfs-node/reach.js'
 import type { MappingState } from '../../protocols/ipfs-node/reach.js'
 import type { PortMapper } from '../network/port-mapper.js'
+import type { PunchPort } from './punch-port.js'
 
+/** The longest a yes waits for the router's answer before the node is started: a search ends by itself within twelve seconds, so this only guards a router that never reports. */
+export const ANSWER_WAIT_MS = 15_000
 /** How long a yes keeps the port open while the node does not yet report anything it keeps: the time to finish the announce it was said for. */
 export const YES_GRACE_MS = 10 * 60_000
 /** The range a port is chosen from: the private range, which no service is assigned. */
@@ -47,6 +55,12 @@ export interface PublishPortDeps {
   readonly mapper: PortMapper
   readonly node: PublishedNode
   readonly store?: PortStore | undefined
+  /** The port the node dials from while it publishes; absent, none is chosen and the node dials from the system's ports alone. */
+  readonly punch?: PunchPort | undefined
+  /** Whether the pinned build can punch a hole: the manifest names `punch`. Without it the node is always started to listen. True when absent. */
+  readonly canPunch?: () => boolean
+  /** Whether the node follows a tunnel, which neither listens nor punches. False when absent. */
+  readonly tunnel?: () => boolean
   /** How long after a node starts its reach is counted as settled; `SETTLE_MS`. */
   readonly settleMs?: () => number
   readonly random?: () => number
@@ -59,6 +73,10 @@ export interface PublishPortDeps {
 export interface PublishPort {
   /** What a node start is given for the port: the option when the port is wanted now, else nothing. Read at each start. */
   readonly options: () => Readonly<Record<string, string>>
+  /** The port the node was or would be handed to dial from, or none: held from the start of publishing until it stops. */
+  readonly punchPort: () => number | undefined
+  /** How the node was last started to be reached, for the report: `port` listens on the port the router was asked for, `punch` punches a hole, `none` has no way (nothing wanted, or a tunnel). */
+  readonly via: () => 'port' | 'punch' | 'none'
   /** The person said yes to publishing: the router is asked for the port and the node is started with it, when it is wanted. Resolves once the node has been asked to start. Never rejects. */
   readonly yes: () => Promise<void>
   /** The switch, the announcing setting or what is held changed: the router is asked for the port, or told to let go, as it is now wanted. The node is not started again: whoever changed the setting does that. Never rejects. */
@@ -67,6 +85,8 @@ export interface PublishPort {
   readonly mapping: () => MappingState
   /** The port the node listens on, or will once it is started again, or none: what a person forwards by hand. */
   readonly port: () => number | undefined
+  /** Whether this browser punches a hole when the router maps no port: the pinned build can, and no tunnel is followed. */
+  readonly punchable: () => boolean
   /** Whether the node has run long enough for its peers' answers to count. */
   readonly settled: () => boolean
   /** Removes the mapping and stops asking. Never rejects. */
@@ -89,6 +109,15 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
   let asked: number | undefined
   /** When the node was last given its options, which is when it starts. */
   let startedAt: number | undefined
+  /** Whether this session found no port to dial from, and said so. */
+  let punchLost = false
+  /** The port the router said it maps none for, in this publishing session: what the node is started to punch for. Kept while the router is asked again. */
+  let unmapped: number | undefined
+  /** Whether the node was last started to punch. */
+  let appliedPunch = false
+  /** The router's answer to the ask in hand, and what stops listening to it. */
+  let pending: Promise<unknown> | undefined
+  let unsubscribe: (() => void) | undefined
 
   function port (): number {
     if (chosen !== undefined) return chosen
@@ -110,17 +139,60 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
     return deps.held() || now() < yesUntil ? port() : undefined
   }
 
+  /** Whether a node started for `open` is started to punch: the router said it maps none, and the build can punch. */
+  const punches = (open: number): boolean => unmapped === open && (deps.canPunch?.() ?? true) && deps.tunnel?.() !== true
+
+  /** The router said what it did: a node that runs the other way than the answer asks is started again, and one that is off is left to start as it will. */
+  function answered (): void {
+    const state = deps.mapper.state()
+    if (asked === undefined) return
+    if (state.state === 'none' || state.state === 'not-public') unmapped = asked
+    else if (state.state === 'mapped') unmapped = undefined
+    else return
+    if (applied !== undefined && punches(applied) !== appliedPunch && deps.node.state().state !== 'off') deps.node.recycle()
+  }
+
   /** Asks the router for `open` unless that is already under way or done: a search is not cut short by a second ask for the same port. */
   function ask (open: number): void {
+    unsubscribe ??= deps.mapper.onChange(answered)
     const state = deps.mapper.state()
     if (asked === open && (state.state === 'searching' || (state.state === 'mapped' && state.port === open))) return
     asked = open
-    deps.mapper.open(open).catch(() => {})
+    pending = deps.mapper.open(open).catch(() => {})
+  }
+
+  /** Waits for the router's answer to the ask in hand, unless it is in, but not longer than a search takes. */
+  async function waitForAnswer (open: number): Promise<void> {
+    const state = deps.mapper.state()
+    if (unmapped === open || (state.state === 'mapped' && state.port === open) || pending === undefined) return
+    let timer: unknown
+    await Promise.race([pending, new Promise<void>((resolve) => { timer = setTimer(resolve, ANSWER_WAIT_MS) })])
+    clearTimer(timer)
   }
 
   function release (): void {
     asked = undefined
+    unmapped = undefined
+    appliedPunch = false
+    letGoPunch()
     deps.mapper.close().catch(() => {})
+  }
+
+  /** The publishing session is over: the port to dial from goes with it. */
+  function letGoPunch (): void {
+    punchLost = false
+    deps.punch?.release()
+  }
+
+  /** The port to dial from while `open` is the port listened on: held from the first start of a session, none when no port was free (said once per session). */
+  function punchFor (open: number): number | undefined {
+    if (deps.punch === undefined) return undefined
+    const before = deps.punch.current()
+    const port = deps.punch.hold([open])
+    if (port === undefined && !punchLost) log('[ipfs-publish-port] no free port to dial from')
+    else if (port !== undefined && port !== before) log('[ipfs-publish-port] a port to dial from is chosen')
+    punchLost = port === undefined
+    return port
   }
 
   /** Asks the router for the port as it is wanted now, or tells it to let go. `recycle`: the node is also started again when it runs with another port than the one wanted. */
@@ -144,9 +216,19 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
       applied = wanted()
       startedAt = now()
       // A node that starts with the port is one the router must be forwarding it to.
-      if (applied !== undefined) ask(applied)
-      return publishPortOptions(applied)
+      if (applied === undefined) {
+        appliedPunch = false
+        letGoPunch()
+        return publishPortOptions(applied)
+      }
+      ask(applied)
+      appliedPunch = punches(applied)
+      return { ...publishPortOptions(applied), ...punchPortOptions(punchFor(applied)), ...punchModeOptions(appliedPunch) }
     },
+
+    punchPort: () => deps.punch?.current(),
+
+    via: () => applied === undefined || deps.tunnel?.() === true ? 'none' : appliedPunch ? 'punch' : 'port',
 
     yes: async () => {
       try {
@@ -158,7 +240,9 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
         ask(open)
         if (timer !== undefined) clearTimer(timer)
         timer = setTimer(() => { reconcile(true) }, YES_GRACE_MS + 1)
-        if (applied === open && deps.node.state().state !== 'off') await deps.node.ensure()
+        // The node is started once the router has said what it did, so it is started the way that answer asks.
+        await waitForAnswer(open)
+        if (applied === open && appliedPunch === punches(open) && deps.node.state().state !== 'off') await deps.node.ensure()
         else await deps.node.restart()
       } catch (error) {
         log(`[ipfs-publish-port] opening the port failed: ${error instanceof Error ? error.message : 'unknown'}`)
@@ -174,6 +258,7 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
     },
 
     mapping: () => deps.mapper.state(),
+    punchable: () => (deps.canPunch?.() ?? true) && deps.tunnel?.() !== true,
     port: () => applied ?? wanted(),
     settled: () => {
       const settle = deps.settleMs?.() ?? SETTLE_MS
@@ -184,6 +269,9 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
       if (timer !== undefined) { clearTimer(timer); timer = undefined }
       yesUntil = 0
       asked = undefined
+      unmapped = undefined
+      appliedPunch = false
+      letGoPunch()
       await deps.mapper.close().catch(() => {})
     }
   }

@@ -255,6 +255,11 @@ sealed one back. Where no real keyring is behind the vault, in a private session
 holds, the password lives for the run and so does the node's key
 ([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)). [`swarm-node-key-launch.ts`](swarm-node-key-launch.ts) is the part
 that imports `electron`, and `node-chain-answerer.ts` counts its answers by function and outcome for `orivon://report`.
+While a site is published the IPFS node is also handed a port to dial from, beside the port it listens on: [`punch-port.ts`](punch-port.ts) chooses it (random from 49152 to 65535, free by a trial
+bind of every interface that is let go at once, never the listen port), `publish-port.ts` holds it from the first start of a publishing session and lets it go when the switch, announcing or what is held ends the session, and it
+travels in the start's options as `punchPort` under the same conditions as `publishPort`. The node's net reads it ([`../../protocols/local-node/README.md`](../../protocols/local-node/README.md)); nothing listens on it. The node's
+arguments name it (`--punch-port`) only for a start that follows the router's answer that it maps no port: `publish-port.ts` marks that start with the option `publishPunch`, and `config.ts` in
+[`../../protocols/ipfs-node/`](../../protocols/ipfs-node/README.md) turns it into the flag only when the pinned build declares `punch`.
 The IPFS node's keys are sealed the same way by a secret of their own: `createNodeKeySeal` takes the vault name (`ipfs-node-keys`), no plain file and the shape the node takes,
 `ipfs-node-subsystem.ts` asks it only for a start that publishes and says where the keys stand (`ipfsNodeKeyStorage`), and [`ipfs-node-key-launch.ts`](ipfs-node-key-launch.ts)
 is the part that imports `electron` (the vault file is `ipfs-node-key.json` in the profile). The scope those keys are kept under comes from `VerifierStore.keyScopeSalt`
@@ -263,7 +268,9 @@ whose file cannot be read starts the host without it (no key is then made or use
 
 The port the IPFS node publishes through is [`publish-port.ts`](publish-port.ts)'s: it decides when the node listens for peers and the router is asked to forward that one
 port (never before the person's yes, and not while the node follows a tunnel), over the mapper in [`../network/`](../network/README.md), the node and the clock, and hands
-`ipfs-node-subsystem.ts` the option each start reads. [`publish-port-store.ts`](publish-port-store.ts) keeps the port chosen for the profile in `ipfs-publish-port.json`, so a
+`ipfs-node-subsystem.ts` the option each start reads. The router is asked first and the start waits for its answer (`ANSWER_WAIT_MS`): a mapped port is listened on, and an answer of none is
+remembered for the session and starts the node to punch a hole instead (never both, and neither under a tunnel). A later answer that changes which of the two applies restarts the node once;
+`via` says which the last start was, for the report, and `punchable` whether the build can punch and no tunnel is followed, for the sheet. [`publish-port-store.ts`](publish-port-store.ts) keeps the port chosen for the profile in `ipfs-publish-port.json`, so a
 router the person forwards by hand keeps pointing at it; a private session keeps none.
 
 Every `sendRawTransaction` the node makes passes [`node-broadcast-gate.ts`](node-broadcast-gate.ts) first, which lets through

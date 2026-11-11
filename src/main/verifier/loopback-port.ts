@@ -13,7 +13,7 @@ export const QUIET_PORTS = { first: 20_000, last: 32_767 } as const
 const TRIES = 64
 
 /** Binds `port` on every interface and lets it go: true when it was free. A taken port's error comes a tick later and is dropped. */
-function bindsNow (port: number): boolean {
+export function bindsNow (port: number): boolean {
   const probe = createServer()
   probe.on('error', () => {})
   probe.listen(port)
