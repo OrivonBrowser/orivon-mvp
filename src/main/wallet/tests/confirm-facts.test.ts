@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cleanConfirmSpec, type ConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
-import { factsFromLine, UNREADABLE_FACTS, withNotes, withRows, withWarnings } from '../confirm-facts.js'
+import { factsFromLine, UNREADABLE_FACTS, withNotes, withRows, withSpenderNamed, withWarnings } from '../confirm-facts.js'
 
 describe('the facts of a decoder line written as parts', () => {
   it('is a headline, the warnings as chips and the labelled rows', () => {
@@ -157,5 +157,27 @@ describe('the rows the shell adds about a request', () => {
 describe('a request nothing could read', () => {
   it('says so in a danger chip', () => {
     expect(UNREADABLE_FACTS.chips[0]?.kind).toBe('danger')
+  })
+})
+
+describe('the spender of an approval, named by the provider that judged it', () => {
+  const approval = factsFromLine('Let 0x2726...6Cb4 spend up to 5 USDC | Network: Ethereum (1) | Spender: 0x27264C6AE4ec65fD14C0FB55C2Dc71eAa8956Cb4 | Limit: 5 USDC', 'parts')
+
+  it('writes the name the provider gave it, and the provider, after the address', () => {
+    const named = withSpenderNamed(approval, { name: 'Orivon ID v1 registrar', by: 'Attila' })
+    expect(named.rows.find((row) => row.label === 'Spender')?.value).toBe('0x27264C6AE4ec65fD14C0FB55C2Dc71eAa8956Cb4, Orivon ID v1 registrar per Attila')
+    expect(named.rows.filter((row) => row.label !== 'Spender')).toEqual(approval.rows.filter((row) => row.label !== 'Spender'))
+    expect(named.headline).toBe(approval.headline)
+  })
+
+  it('leaves the facts as they are when no provider judged the spender, or the facts hold no spender row', () => {
+    expect(withSpenderNamed(approval, null)).toBe(approval)
+    const transfer = factsFromLine('Send 1 ETH to 0x12...ab | To: 0x1234', 'parts')
+    expect(withSpenderNamed(transfer, { name: 'A name', by: 'Attila' })).toBe(transfer)
+  })
+
+  it('names the first spender row only, and never a row the request wrote under that label', () => {
+    const rows = [{ label: 'Spender', value: '0xaaaa', payload: true }, { label: 'Spender', value: '0xbbbb' }, { label: 'Spender', value: '0xcccc' }]
+    expect(withSpenderNamed({ headline: 'h', rows, chips: [] }, { name: 'N', by: 'P' }).rows.map((row) => row.value)).toEqual(['0xaaaa', '0xbbbb, N per P', '0xcccc'])
   })
 })

@@ -6,7 +6,8 @@ import { SigningLog } from '../signing-log.js'
 import { SignerService } from '../../../protocols/account-signer/service.js'
 import type { SignerJob } from '../../../protocols/account-signer/protocol.js'
 import { NOT_RATED } from '../../../trust/operation-mix.js'
-import type { OperationMix } from '../../../trust/operation-mix.js'
+import type { ProviderFunctions } from '../../../trust/operation-explain.js'
+import type { OperationMix, OperationNamed } from '../../../trust/operation-mix.js'
 import { caip10For } from '../../../trust/operation-subject.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
@@ -133,13 +134,18 @@ export async function walletFixture (options: FixtureOptions = {}) {
 
   const scores = new Map<string, number>()
   const scored: string[] = []
+  /** What the providers explain of a contract, and what the first calls it, by its CAIP-10 identifier; a contract with a level or without one. */
+  const explains = new Map<string, readonly ProviderFunctions[]>()
+  const named = new Map<string, OperationNamed>()
+  const said: string[] = []
   const flow: SignFlowDeps = {
     decode: createWalletDecoder((code) => registry.asView().lookup(code)),
     scoreOf: async (target): Promise<OperationMix> => {
       const id = caip10For(target)
       scored.push(id ?? '')
       const level = id === undefined ? undefined : scores.get(id)
-      return level === undefined ? NOT_RATED : { shown: { level, privacy: false, by: 'Attila' }, disagreeing: [], providers: [] }
+      const words = { functions: id === undefined ? [] : explains.get(id) ?? [], named: id === undefined ? null : named.get(id) ?? null }
+      return level === undefined ? { ...NOT_RATED, ...words } : { ...NOT_RATED, shown: { level, privacy: false, by: 'Attila' }, ...words }
     },
     places: { contentsById: (id) => tabs.get(id), stillOnContents: (contents, key) => { const tab = contents as FakeTab; return tab.alive && tab.origin === key } },
     openForContents: (contents, spec, options) => open(contents, undefined, spec, options?.signal, options?.ofPayment === true),
@@ -147,6 +153,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
     siteScore: async () => ({ level: 3, provider: 'Attila' }),
     entryOf: (entryId) => integrations.entries().find((entry) => entry.id === entryId),
     log: new SigningLog({}),
+    say: (line) => { said.push(line) },
     now: Date.now
   }
   const log = flow.log as SigningLog
@@ -208,7 +215,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
     return router.forBroker.call(routed, abandoned)
   }
 
-  return { ...made, accountId: created.account.id, account, operate, cipher, signerJobs, integrations, triage, service, router, sheets, auto, notices, noticeAuto, newTab, tabs, scores, scored, log, reply, netCalls, call, flow, wallet, logs }
+  return { ...made, accountId: created.account.id, account, operate, cipher, signerJobs, integrations, triage, service, router, sheets, auto, notices, noticeAuto, newTab, tabs, scores, scored, explains, named, said, log, reply, netCalls, call, flow, wallet, logs }
 }
 
 export type WalletFixture = Awaited<ReturnType<typeof walletFixture>>

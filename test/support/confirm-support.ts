@@ -186,13 +186,33 @@ export interface ConfirmText {
   readonly payloadRows: string[]
   readonly chips: string[]
   readonly bodyTitle: string
+  /** The framed block a provider's words go in, or `null` when the sheet draws none. */
+  readonly explain: ConfirmExplainText | null
+  /** The rows of the Details list, as "label: value". */
+  readonly details: string[]
+}
+
+/** The framed block of an explained call, by part; `params` are the block's own list, not the folded copies in the request's box. */
+export interface ConfirmExplainText {
+  readonly caption: string
+  readonly signature: string
+  readonly does: string
+  readonly values: string[]
+  readonly params: string[]
+  readonly tags: string[]
+  readonly more: string
+  readonly shown: boolean
+  readonly folded: string[]
 }
 
 /** The words on the sheet, by part. */
 export async function readConfirm (page: Page): Promise<ConfirmText> {
   return await page.evaluate(() => {
     const text = (selector: string): string => (document.querySelector(selector)?.textContent ?? '').replace(/\s+/g, ' ').trim()
-    const rows = (selector: string): string[] => Array.from(document.querySelectorAll(`${selector} dt`)).map((dt) => `${dt.textContent ?? ''}: ${dt.nextElementSibling?.textContent ?? ''}`)
+    const rows = (selector: string): string[] => Array.from(document.querySelectorAll(`${selector} dt:not(.cs-fold)`)).map((dt) => `${dt.textContent ?? ''}: ${dt.nextElementSibling?.textContent ?? ''}`)
+    const block = document.querySelector('.cs-explain')
+    const within = (selector: string): string => (block?.querySelector(selector)?.textContent ?? '').replace(/\s+/g, ' ').trim()
+    const visible = (element: Element | null): boolean => element !== null && getComputedStyle(element).display !== 'none'
     return {
       asker: text('.cs-asker'),
       asks: text('.cs-asks'),
@@ -205,7 +225,19 @@ export async function readConfirm (page: Page): Promise<ConfirmText> {
       shellRows: rows('.cs-rows:not(.cs-payload-rows)'),
       payloadRows: rows('.cs-payload-rows'),
       chips: Array.from(document.querySelectorAll('.cs-chip')).map((chip) => (chip.textContent ?? '').trim()),
-      bodyTitle: text('.cs-body-title')
+      bodyTitle: text('.cs-body-title'),
+      explain: block === null ? null : {
+        caption: within('.cs-explain-caption'),
+        signature: within('.cs-explain-fn'),
+        does: within('.cs-explain-does'),
+        values: Array.from(block.querySelectorAll('.cs-explain-value'), (value) => value.textContent ?? ''),
+        params: Array.from(block.querySelectorAll('.cs-explain-params dt'), (dt) => `${dt.textContent ?? ''}: ${dt.nextElementSibling?.textContent ?? ''}`),
+        tags: Array.from(block.querySelectorAll('.cs-tag'), (tag) => tag.textContent ?? ''),
+        more: within('.cs-explain-more'),
+        shown: visible(block.querySelector('.cs-explain-params')),
+        folded: Array.from(document.querySelectorAll('.cs-payload-rows dt.cs-fold')).filter(visible).map((dt) => `${dt.textContent ?? ''}: ${dt.nextElementSibling?.textContent ?? ''}`)
+      },
+      details: Array.from(document.querySelectorAll('.cs-details dt'), (dt) => `${dt.textContent ?? ''}: ${dt.nextElementSibling?.textContent ?? ''}`)
     }
   })
 }

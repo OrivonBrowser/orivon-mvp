@@ -73,6 +73,7 @@ describe('an Ethereum transaction', () => {
     const data = encodeDepositWithExpiry(SPENDER, null, 10n ** 18n, '=:BTC.BTC:your wallet:0', 1_893_456_000n)
     const screening = eth(transaction({ to: router, value: 10n ** 18n, data: `0x${hex.encode(data)}` }), 'eth-transaction')
     expect(screening).toMatchObject({ risk: 'high', contract: { chainId: 1, address: router }, power: { chainId: 1, address: SPENDER } })
+    expect(screening.call).toBeUndefined()
     expect(eth(call('0x7777777777777777777777777777777777777777', '12345678', word(1n)), 'eth-transaction').power).toBeUndefined()
   })
 
@@ -81,6 +82,23 @@ describe('an Ethereum transaction', () => {
     expect(unknown).toMatchObject({ risk: 'high', contract: { chainId: 1, address: '0x7777777777777777777777777777777777777777' } })
     expect(unknown.power).toBeUndefined()
     expect(eth(transaction({ to: null, data: `0x${'60'.repeat(40)}` }), 'eth-transaction').risk).toBe('high')
+  })
+
+  it('hands over the data of a call no reader claimed, and of no other kind of request', () => {
+    const open = eth(call('0x7777777777777777777777777777777777777777', '12345678', word(1n)), 'eth-transaction')
+    expect(open.call).toEqual({ data: hexToBytes(`12345678${word(1n)}`) })
+    const claimed = [
+      eth(call(USDC, '095ea7b3', addressWord(SPENDER), word(5n)), 'eth-transaction'),
+      eth(call(USDC, 'a9059cbb', addressWord(SPENDER), word(5n)), 'eth-transaction'),
+      eth(transaction({ to: SPENDER, value: 1n }), 'eth-transaction'),
+      eth(transaction({ to: null, data: `0x${'60'.repeat(40)}` }), 'eth-transaction'),
+      eth(message('hello'), 'eth-personal-message')
+    ]
+    for (const screening of claimed) expect(screening.call).toBeUndefined()
+  })
+
+  it('hands over no data when it is too short to hold a selector', () => {
+    expect(eth(transaction({ to: SPENDER, data: '0x1234' }), 'eth-transaction').call).toBeUndefined()
   })
 
   it('names no contract for a plain transfer', () => {
