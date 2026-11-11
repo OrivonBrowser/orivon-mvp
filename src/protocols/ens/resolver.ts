@@ -1,8 +1,8 @@
 // The ENS resolver for `.eth`: a name's contenthash and text records through the
 // Universal Resolver, over the Ethereum nodes the person chose (eth-net-selection.ts),
 // asked in order; a record says which node answered and whether it proves its answers.
-// The verifier host hands it the selection and a CCIP-Read request function that
-// decides where offchain lookups may go.
+// The verifier host hands it the selection; a node follows an offchain (CCIP-Read)
+// lookup itself, so the resolver fetches no gateway.
 
 import { BaseError, ContractFunctionRevertedError, createPublicClient, custom, decodeErrorResult, decodeFunctionResult, encodeFunctionData, hexToBytes, parseAbi, toFunctionSelector, toHex } from 'viem'
 import type { Address, Hex } from 'viem'
@@ -85,7 +85,7 @@ export interface CcipRequestParameters {
   readonly urls: readonly string[]
 }
 
-/** Fetches one CCIP-Read answer; the resolver contract then checks it inside a proven call. */
+/** Fetches one CCIP-Read answer, which a node follows for its caller; the resolver contract then checks it inside a proven call. */
 export type CcipRequest = (parameters: CcipRequestParameters, signal: AbortSignal) => Promise<Hex>
 
 /**
@@ -98,7 +98,6 @@ export const MAX_CCIP_QUERIES = 2 * (1 + TEXT_RECORD_TYPES.length)
 export interface EnsResolverOptions {
   /** The Ethereum nodes that may answer, in the person's order: the first that can is used. */
   readonly ethNet: EthNetSelection
-  readonly ccipRequest: CcipRequest
   /** How long one resolution may take in all, read at each resolution: each node but the last gets a share of what is left, so one that never answers still leaves the next time. Default: 45 s. */
   readonly budgetMs?: () => number
   readonly universalResolver?: Address
@@ -168,7 +167,7 @@ export function pinnedTo (provider: Eip1193Provider, block: bigint, signal: Abor
 }
 
 /** What every request of one resolution through one node carries: when to stop waiting, and when it ends. */
-type CallOptions = Pick<Eip1193Request, 'signal' | 'deadlineAt' | 'ccipRead'>
+type CallOptions = Pick<Eip1193Request, 'signal' | 'deadlineAt' | 'ccipRead' | 'onLookup'>
 
 /** The selector of `OffchainLookup(address,string[],bytes,bytes4,bytes)`. */
 const OFFCHAIN_LOOKUP = '0x556f1830'
@@ -309,13 +308,14 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
 
   /**
    * One resolution through one node: every read at the block it proves or reports. `budget` counts the offchain queries of the whole
-   * resolution, whichever node asks. A node that follows offchain lookups itself is first asked not to, for all the records in one
-   * call; when that call needs a lookup it is asked for each record in a call of its own and told to follow, so that no call of it
-   * needs more lookups than a node follows for one call. With `follows` false no lookup is followed by anyone: the call that needs one ends the
-   * resolution, and no node is ever told to follow.
+   * resolution, whichever node asks. A node follows an offchain lookup itself, never the resolver. One in this process (`whole-call`)
+   * is asked for all the records in one call told to follow. One main reaches (`each-record`) follows a few lookups for one call: it is
+   * first asked not to, for all the records in one call; when that call needs a lookup it is asked for each record in a call of its own and
+   * told to follow, so that no call of it needs more lookups than a node follows for one call. With `follows` false no lookup is followed by
+   * anyone: the call that needs one ends the resolution, and no node is ever told to follow.
    */
   async function resolveVia (entry: EthNetEntry, name: string, signal: AbortSignal, budget: { queries: number }, deadlineAt: number, report: StepReport | undefined, follows: boolean): Promise<NameRecord[]> {
-    const viaNode = entry.followsOffchain === true
+    const mode = entry.followsOffchain
     let offchain = false
     signal.throwIfAborted()
     // A node that was given up on may still answer, and a line of its is no longer the load's: only this attempt's own signal lets it speak.
@@ -324,28 +324,21 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
     const block = await provenBlock(entry.provider, { signal, deadlineAt, ...(report !== undefined && { report: say }) })
     const reading = `Reading the records at block ${block.toLocaleString('en-US')} (${entry.proven ? `proven by ${entry.name}` : `${entry.name} does not prove it`})`
     say(reading)
+    /** A node in this process asks before each lookup it follows: the whole resolution's budget is spent here, and the gateway is a host the resolver contract named, its address, which may carry a key or the request itself, never shown. */
+    const onLookup = (urls: readonly string[]): (() => void) => {
+      offchain = true
+      signal.throwIfAborted()
+      if (++budget.queries > MAX_CCIP_QUERIES) throw new Error(`more than ${String(MAX_CCIP_QUERIES)} offchain queries for one name`)
+      const gateway = urls[0] === undefined ? undefined : hostOf(urls[0])
+      say(gateway === undefined ? 'Following an offchain lookup' : `Following an offchain lookup at ${gateway}`)
+      return () => { say(reading) }
+    }
     const resolverCall = (follow: boolean) => {
       const client = createPublicClient({
         // The provider is local; it retries its own upstream requests, and a
         // retry here would only delay a revert viem cannot tell from a fault.
-        transport: custom(pinnedTo(entry.provider, block, signal, { deadlineAt, ...(viaNode && { ccipRead: follow }) }), { retryCount: 0 }),
-        ccipRead: viaNode || !follows
-          ? false
-          : {
-              request: async (parameters) => {
-                offchain = true
-                signal.throwIfAborted()
-                if (++budget.queries > MAX_CCIP_QUERIES) throw new Error(`more than ${String(MAX_CCIP_QUERIES)} offchain queries for one name`)
-                // The gateway is a host the resolver contract named; its address, which may carry a key or the request itself, is not shown.
-                const gateway = parameters.urls[0] === undefined ? undefined : hostOf(parameters.urls[0])
-                say(gateway === undefined ? 'Following an offchain lookup' : `Following an offchain lookup at ${gateway}`)
-                try {
-                  return await options.ccipRequest(parameters, signal)
-                } finally {
-                  say(reading)
-                }
-              }
-            }
+        transport: custom(pinnedTo(entry.provider, block, signal, { deadlineAt, ...(mode !== undefined && { ccipRead: follow, ...(mode === 'whole-call' && { onLookup }) }) }), { retryCount: 0 }),
+        ccipRead: false
       })
       return async (data: Hex): Promise<Hex> => {
         const [result] = await client.readContract({
@@ -357,20 +350,21 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
         return result
       }
     }
-    /** A call told to follow nothing that came to a lookup: the resolution ends there when no lookup is followed, and a node's lookup is noted otherwise. */
+    /** A call told to follow nothing that came to a lookup: the resolution ends there when no lookup is followed, passes to the next node when this one follows none, and a node's lookup is noted otherwise. */
     const lookups = (call: (data: Hex) => Promise<Hex>) => async (data: Hex): Promise<Hex> => {
       try {
         return await call(data)
       } catch (error) {
         if (isOffchainLookup(error)) {
           if (!follows) throw new OffchainNotFollowed()
-          if (viaNode) offchain = true
+          if (mode === undefined) throw new ResolutionError('unavailable', `${entry.name} follows no offchain lookup`)
+          if (mode === 'each-record') offchain = true
         }
         throw error
       }
     }
-    const together = lookups(resolverCall(false))
-    const outcomes = viaNode
+    const together = lookups(resolverCall(mode === 'whole-call' && follows))
+    const outcomes = mode === 'each-record'
       ? await readOutcomes(together, name, log, follows ? resolverCall(true) : together, NODE_READS_AT_ONCE)
       : await readOutcomes(together, name, log)
     const provenance = { via: 'chain', block: Number(block), offchain, answeredBy: answeredBy(entry) } as const

@@ -76,6 +76,15 @@ describe('createInternalHandler', () => {
     expect(fetchDev).not.toHaveBeenCalled()
   })
 
+  it('takes an image under assets/ from the dev server, whose files no build has renamed', async () => {
+    const fetchDev = vi.fn(async () => new Response('png', { headers: { 'content-type': 'image/png' } }))
+    const dev = handler('http://localhost:5173', fetchDev)
+    const response = await get(dev, 'orivon://settings/assets/integrations/swarm.png')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toBe('image/png')
+    expect(fetchDev).toHaveBeenLastCalledWith('http://localhost:5173/assets/integrations/swarm.png', undefined)
+  })
+
   it('forwards a stylesheet link\'s Accept header, so the dev server answers with plain CSS, not the HMR-wrapping module it serves a script import', async () => {
     const fetchDev = vi.fn(async () => new Response('body{}', { headers: { 'content-type': 'text/css' } }))
     const dev = handler('http://localhost:5173', fetchDev)

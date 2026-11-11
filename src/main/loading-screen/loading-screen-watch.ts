@@ -6,6 +6,7 @@ import type { LoadingScreen } from '../../protocols/protocol.js'
 import type { FetchRoute } from '../../protocols/verifier-host/protocol.js'
 import type { requestSlot } from '../overlays/tab-slots.js'
 import type { ShellWindow } from '../shell/window-registry.js'
+import { closeCoverForReadyPage } from './page-ready.js'
 
 export const LOADING_SCREEN_OVERLAY = 'loading-screen'
 
@@ -31,6 +32,8 @@ export interface LoadingScreenDeps {
 interface Cover {
   handle: { cancel: () => void } | undefined
   ended: boolean
+  readonly window: ShellWindow
+  readonly tabId: string
 }
 
 const watched = new WeakSet<WebContents>()
@@ -47,18 +50,23 @@ export function watchLoadingScreen (contents: WebContents, deps: LoadingScreenDe
   // When the navigation began, kept through its redirects: the cover follows the load that started with it, never one a kept mount reports from before.
   let began = 0
 
-  const withdraw = (): void => {
+  /** Takes the cover away, and says to its close whether it goes because the page's document is ready. */
+  const takeAway = (pageReady: boolean): void => {
     if (timer !== undefined) clearTimeout(timer)
     timer = undefined
     const old = cover
     cover = undefined
-    old?.handle?.cancel()
+    const handle = old?.handle
+    if (old === undefined || handle === undefined) return
+    if (pageReady) closeCoverForReadyPage(old.window, old.tabId, () => { handle.cancel() })
+    else handle.cancel()
   }
+  const withdraw = (): void => { takeAway(false) }
 
   const show = (url: string): void => {
     const found = deps.findTab(contents)
     if (found === null || deps.claimed?.(contents) === true) return
-    const mine: Cover = { handle: undefined, ended: false }
+    const mine: Cover = { handle: undefined, ended: false, window: found.window, tabId: found.tabId }
     mine.handle = deps.ask({
       window: found.window,
       tabId: found.tabId,
@@ -99,7 +107,7 @@ export function watchLoadingScreen (contents: WebContents, deps: LoadingScreenDe
     if (cover !== undefined) show(target)
   })
   contents.on('did-navigate', () => { committed = true })
-  contents.on('dom-ready', () => { if (committed) withdraw() })
+  contents.on('dom-ready', () => { if (committed) takeAway(true) })
   contents.on('did-fail-load', (_event, code, _name, _url, isMainFrame) => {
     if (isMainFrame && code !== ERR_ABORTED) withdraw()
   })

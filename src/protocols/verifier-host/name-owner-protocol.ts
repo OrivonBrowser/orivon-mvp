@@ -10,6 +10,10 @@ export const MAX_IPNS_KEY = 128
 export interface NameOwnerAnswer {
   readonly owner: string
   readonly wrapped: boolean
+  /** Which registries named the owner: ENSv1's, or the ENSv2 registries walked from the root. */
+  readonly registry: 'v1' | 'v2'
+  /** The name whose registry entry named the owner: the name asked about, or the deepest ancestor of it that has an entry. */
+  readonly entry: string
   readonly ipnsKey: string | null
   /** Who answered and whether it checked its answer; proven only when the owner and the key both are. */
   readonly provenance: { readonly by: string, readonly proven: boolean, readonly block?: number }

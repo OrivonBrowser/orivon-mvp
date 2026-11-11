@@ -13,8 +13,8 @@ export const MAX_LOAD_STEPS = 24
 export const MAX_STEP_BY = 48
 export const MAX_STEP_LABEL = 80
 export const MAX_STEP_DETAIL = 100
-/** How long after a load ended well the files its page asks for are still counted on it. */
-export const FILES_COUNTED_FOR_MS = 60_000
+/** How long after a load ended well the files its page asks for are still counted on it: less than main keeps an ended load, so a count never reaches main after it forgot the load. */
+export const FILES_COUNTED_FOR_MS = 45_000
 /** The most files named as still being sent at once: past it a file is counted, never named. */
 export const MAX_OPEN_FILES = 256
 
@@ -209,8 +209,8 @@ export class LoadProgress {
     const end = (how: 'served' | 'failed'): void => {
       if (over) return
       over = true
-      if (!this.countsFiles()) return
       this.waiting.delete(token)
+      if (!this.countsFiles()) return
       this.counts[how]++
       this.lastFileEndedMs = this.elapsed()
       this.changed()

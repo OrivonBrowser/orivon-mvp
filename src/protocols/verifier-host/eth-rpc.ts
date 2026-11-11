@@ -2,13 +2,13 @@
 // websites. A call that reverts with an EIP-3668 OffchainLookup is followed here, through the same fence as a name's lookup
 // (`egress.ts`), and the page never reaches a gateway itself. A signed transaction is the one write, sent once by the source.
 
-import { createPublicClient, custom } from 'viem'
-import type { CallParameters, Hex } from 'viem'
+import type { Hex } from 'viem'
 import { ResolutionError } from '../resolution/records.js'
-import { causes, pinnedTo } from '../ens/resolver.js'
+import { causes } from '../ens/resolver.js'
 import type { CcipRequest, Eip1193Provider } from '../ens/resolver.js'
 import { EgressRefused, allowlisted } from './egress.js'
 import type { WebFetch } from './egress.js'
+import { CALL_DEADLINE_MS, MAX_CALL_LOOKUPS, OFFCHAIN_LOOKUP, callFollowingLookups, revertData } from './lookup-following.js'
 import { ASK_SMALLER_RANGE, HEX_BLOCK_NUMBER, LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS, ethRpcRefusal, isProvenMethod } from './eth-rpc-params.js'
 import { AnswerTooLarge, FIRST_PIECE_BLOCKS, REPLY_MARGIN_MS, readLogs, rangeTooLarge } from './log-reads.js'
 import { ETH_NETWORKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, clipMessage } from './protocol.js'
@@ -25,12 +25,7 @@ export interface EthSource {
   readonly by: EthAnsweredBy['provider']
 }
 
-/** How many offchain lookups one call may follow, and how long the call may take in all. */
-export const MAX_CALL_LOOKUPS = 4
-export const CALL_DEADLINE_MS = 30_000
-
-/** The selector of `OffchainLookup(address,string[],bytes,bytes4,bytes)`. */
-const OFFCHAIN_LOOKUP = '0x556f1830'
+export { CALL_DEADLINE_MS, MAX_CALL_LOOKUPS }
 
 /** Where each method that names a block carries it; a method not listed names none. */
 const BLOCK_PARAMETER: Readonly<Record<string, number>> = {
@@ -106,15 +101,6 @@ function toJson (value: unknown, budget: { nodes: number }, depth = 0): unknown 
   }
 }
 
-/** The revert data in an error the light client or viem threw, if it is one. */
-function revertData (error: unknown): Hex | undefined {
-  for (const cause of causes(error)) {
-    const data = (cause as { data?: unknown } | null)?.data
-    if (typeof data === 'string' && /^0x(?:[0-9a-f]{2})*$/i.test(data)) return data.toLowerCase() as Hex
-  }
-  return undefined
-}
-
 function failed (error: unknown): EthRpcReply {
   const send = causes(error).find((e): e is SendFailure => e instanceof SendFailure)
   if (send !== undefined) return { ok: false, failure: send.outcome, reason: clipMessage(send.message) }
@@ -166,38 +152,11 @@ function answeredBy (request: EthRpcRequest, source: EthSource): EthAnsweredBy {
   return { provider: 'helios', proven, ...(index !== undefined && (tag === undefined || tag === 'latest') && state.state === 'synced' && { block: state.block }), ...network }
 }
 
-/** `eth_call`, following an offchain lookup the way viem does, every call of it pinned to one block (`pinnedTo`). */
+/** `eth_call`, following an offchain lookup (`lookup-following.ts`), every call of it pinned to one block. */
 async function followedCall (params: readonly unknown[], source: EthSource, cancelled: AbortSignal | undefined): Promise<unknown> {
   const signal = cancelled === undefined ? AbortSignal.timeout(CALL_DEADLINE_MS) : AbortSignal.any([cancelled, AbortSignal.timeout(CALL_DEADLINE_MS)])
   const block = await blockNumber(params[1], source.provider)
-  let lookups = 0
-  const client = createPublicClient({
-    transport: custom(pinnedTo(source.provider, block, signal), { retryCount: 0 }),
-    ccipRead: {
-      request: async (parameters) => {
-        signal.throwIfAborted()
-        if (++lookups > MAX_CALL_LOOKUPS) throw new EgressRefused(`more than ${String(MAX_CALL_LOOKUPS)} offchain lookups for one call`)
-        return await source.ccipRequest(parameters, signal)
-      }
-    }
-  })
-  const tx = params[0] as Record<string, string>
-  const calldata = tx['data'] ?? tx['input']
-  // The transaction is already shape-checked (`eth-rpc-params.ts`); viem's own type would have it choose a fee scheme here.
-  const parameters: Record<string, unknown> = {
-    ...(tx['from'] !== undefined && { account: tx['from'] }),
-    ...(tx['to'] !== undefined && { to: tx['to'] }),
-    ...(calldata !== undefined && { data: calldata }),
-    ...(tx['value'] !== undefined && { value: BigInt(tx['value']) }),
-    ...(tx['gas'] !== undefined && { gas: BigInt(tx['gas']) }),
-    ...(tx['gasPrice'] !== undefined && { gasPrice: BigInt(tx['gasPrice']) }),
-    ...(tx['maxFeePerGas'] !== undefined && { maxFeePerGas: BigInt(tx['maxFeePerGas']) }),
-    ...(tx['maxPriorityFeePerGas'] !== undefined && { maxPriorityFeePerGas: BigInt(tx['maxPriorityFeePerGas']) }),
-    ...(tx['nonce'] !== undefined && { nonce: Number(BigInt(tx['nonce'])) }),
-    blockNumber: block
-  }
-  const { data } = await client.call(parameters as unknown as CallParameters)
-  return data ?? '0x'
+  return await callFollowingLookups(source.provider, source.ccipRequest, { tx: params[0] as Record<string, string>, block, signal })
 }
 
 /** The pieces of a log query are made from timings of this clock; a test stands its own in. */
