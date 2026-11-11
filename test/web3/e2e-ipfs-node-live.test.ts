@@ -288,7 +288,8 @@ describe.skipIf(!LIVE)('the IPFS node, live', () => {
     try {
       expect(await start()).toBeUndefined()
       const health = await fetch(`${base}/health`)
-      expect(health.headers.get('x-orivon-node-features')?.split(',')).toEqual(expect.arrayContaining([...(manifest.features ?? [])]))
+      // This start is given no publishing flag, so the header names the words of the manifest that need none; the words of publishing, sealed keys and punching are advertised by a start given those flags, which no test here makes.
+      expect(health.headers.get('x-orivon-node-features')?.split(',')).toEqual((manifest.features ?? []).filter((word) => ['add', 'pin', 'car'].includes(word)))
 
       // A CAR without the root's links is not the folder it names: nothing is kept and the node says so.
       const rootBlock = dag.blocks.get(root) as Uint8Array

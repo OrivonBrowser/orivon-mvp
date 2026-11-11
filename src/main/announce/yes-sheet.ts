@@ -19,6 +19,9 @@ export const ASK_BEFORE_ANNOUNCE = true
 export const TITLE = 'Publish this site?'
 export const PREVIEW_LINK = 'Open a preview of what will be published'
 
+/** How a site is reached directly: through a port the router opens, or, when it opens none, through a hole punched in it. */
+export const PUNCHED_WAY = 'directly, through a port your router opens or, when it opens none, a hole punched in it'
+
 /** What the sheet adds when the person has connected a pinning service: it is asked to keep a copy, and the person pays it. */
 export const SERVICE_MESSAGE = ' Your pinning service will also be asked to keep a copy, so the site stays reachable while this computer is off.'
 
@@ -26,6 +29,8 @@ export const SERVICE_MESSAGE = ' Your pinning service will also be asked to keep
 export interface Ways {
   readonly relay: boolean
   readonly port: boolean
+  /** When the router opens no port, a hole is punched in it with the help of a public relay. Meaningful only with `port`. */
+  readonly punch?: boolean
 }
 
 /** What the sheet says of the address visitors and the network see, in plain words: the line the person reads before they publish. */
@@ -36,7 +41,8 @@ export function addressLine (ways: Ways): string {
 
 /** The sheet for the folder `cid`, asked on behalf of the page at `origin` (the panel names it in its header); `service` is the host of the pinning service a copy is kept at. */
 export function yesSheet (cid: string, origin: string | undefined, service?: string, ways: Ways = { relay: true, port: false }): QuestionSpec {
-  const through = ways.port ? `directly once your router opens a port for it${ways.relay ? ', or through the relay you set' : ''}` : 'through the relay you set'
+  const direct = ways.port && ways.punch === true ? PUNCHED_WAY : 'directly once your router opens a port for it'
+  const through = ways.port ? `${direct}${ways.relay ? ', or through the relay you set' : ''}` : 'through the relay you set'
   return {
     kind: 'consent',
     warning: true,

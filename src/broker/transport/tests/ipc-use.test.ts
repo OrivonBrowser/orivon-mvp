@@ -152,6 +152,32 @@ describe('use.request', () => {
   })
 })
 
+describe('use.request carrying a budget of its own', () => {
+  it('refuses a page that sends a figure for what it may use through an integration, or a budget, asks nothing and records nothing', async () => {
+    const w = world()
+    let asked = 0
+    const ctx = ctxWith({ askCodeGrant: async () => { asked += 1; return allow(NET, ['read']) } })
+    const figure = { code: 'TOKENS_0_1@tokens.eth', group: 'spend', dailyBudget: 1_000_000_000 }
+    const smuggled: unknown[] = [{ codes: [NET], through: { read: figure } }, { codes: [NET], throughBudgets: [figure] }, { codes: [NET], budgets: { read: 1 } }, { codes: [NET], amounts: { r0: 1 } }]
+    for (const payload of smuggled) {
+      const response = await handleControlRequest(w.broker, frameFor(APP), envelope('use.request', payload), w.transport, undefined, ctx)
+      expect(response, JSON.stringify(payload)).toMatchObject({ ok: false, code: 'invalid' })
+    }
+    expect(asked).toBe(0)
+    expect(w.ledger.granted(APP)).toEqual([])
+  })
+
+  it('records a figure only from the answer of the question main asks, never from the request', async () => {
+    const w = world()
+    const ctx = ctxWith({ askCodeGrant: async () => allow(NET, ['read']), standards: { hasProvider: () => true, call: async () => 1 } })
+    const response = await handleControlRequest(w.broker, frameFor(APP), envelope('use.request', { codes: [NET] }), w.transport, undefined, ctx)
+    expect(response).toMatchObject({ ok: true })
+    const rows = w.ledger.granted(APP)
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.every((row) => row.throughBudgets === undefined)).toBe(true)
+  })
+})
+
 describe('use.request after a Not now, and while a question is open', () => {
   const deferred = <T>(): { promise: Promise<T>, resolve: (value: T) => void, reject: (error: unknown) => void } => {
     let resolve!: (value: T) => void

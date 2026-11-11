@@ -22,6 +22,8 @@ export interface DetailFactsSources {
   readonly broker?: Pick<Broker, 'app' | 'use'> | undefined
   /** The broker as it is now, for what is read at each ask: the broker is published after the pages start. Absent, no integration shows a limit. */
   readonly brokerNow?: () => Pick<Broker, 'use'> | undefined
+  /** Whether the browser leaves this holder's daily limit off until the person sets one (the AI agent that comes with it): its limit row offers an empty box and can be cleared. */
+  readonly noLimitByDefault?: (holder: string) => boolean
   readonly softeningFor?: SofteningLookup | undefined
   readonly restarts: ReadonlyMap<string, () => Promise<void>>
   readonly clears?: ReadonlyMap<string, () => Promise<void>>
@@ -74,7 +76,7 @@ export function detailFactsOf (sources: DetailFactsSources): DetailFacts {
         broker.use.granted(origin).map((held) => ({ origin, code: held.code, grantedAt: held.grantedAt })))
     },
     restarts: sources.restarts,
-    ...(sources.brokerNow === undefined ? {} : { budgets: budgetSettings(sources.brokerNow, (code) => standards.view.describe(code)?.title) }),
+    ...(sources.brokerNow === undefined ? {} : { budgets: budgetSettings(sources.brokerNow, (code) => standards.view.describe(code)?.title, sources.noLimitByDefault) }),
     ...(sources.brokerNow === undefined ? {} : { useGroups: useGroupSettings({ view: standards.view }, sources.brokerNow) }),
     ...(sources.clears === undefined ? {} : { clears: sources.clears }),
     isCoreAnswered: (code, group) => standards.view.isCoreAnswered(code, group),
