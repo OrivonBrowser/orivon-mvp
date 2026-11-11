@@ -63,9 +63,15 @@ where to turn it on.
 
 **Every request is answered in main.** A page asks for a thing by name (`context`, `list`, `move`, `setState`,
 `makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne`, `findSource`, `setScoreMix`, `setAgentsOn`, `setScoreFilter`, and for one integration's page `entry`, `override`,
-`setGrant`, `setBudget`, `setPrivateWindows`, `restart`, `runner`, `openRunner`, `setup`, `openSetup`, and for the Payments list `paymentRules` and `setPaymentRule`) and main validates each field again and answers
+`setGrant`, `setUseGroup`, `setBudget`, `setPrivateWindows`, `restart`, `runner`, `openRunner`, `setup`, `openSetup`, and for the Payments list `paymentRules` and `setPaymentRule`) and main validates each field again and answers
 `{ ok: true }` or a reason; the page decides nothing about what an integration may do. A refusal is put in words by
 `refusalWords`, never shown as a code.
+
+**The groups of a code are switched where the integration is held.** Under each code in 'Uses from your browser' the page of an integration lists
+the groups main sent (`views/sections/use-groups.ts`): the module's words for the group, a chip with the risk the install question drew it with, and
+a switch. A group the integration cannot do without is labelled Required; a group that an integration of its type could not be given is labelled Off,
+not drawn as a switch that main would refuse; an integration Orivon turned off shows what each group is and offers no switch. The switch sends
+`setUseGroup` for that group alone, and the page reads the integration again after main answers, so a switch main refused goes back to what main holds.
 
 **The daily budget of a metered group is set where the integration is held.** The page of an integration lists the metered groups it
 holds in 'Daily limits' (`views/sections/budgets.ts`): the words main made ("12,000 of 200,000 tokens used today", or "12,000 tokens used today
