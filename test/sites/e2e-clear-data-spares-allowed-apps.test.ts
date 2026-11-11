@@ -1,5 +1,5 @@
 // "Cookies and site data" forgets what websites stored and leaves a web3 site the person allowed alone, though both live in
-// the session websites run in; "App data" is what clears the allowed site's. Driven through Settings, as a person does it.
+// the session websites run in; "Data of Web3sites kept offline" is what clears the allowed site's. Driven through Settings, as a person does it.
 //
 // Run with `npm run test:e2e`, or directly:
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/sites/e2e-clear-data-spares-allowed-apps.test.ts
@@ -21,7 +21,7 @@ const files = (name: string, id: string): Record<string, string> => ({
 })
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 20 + APP_CLOSE_RACE_MS + 180_000
-const OPTIONS = ['Browsing history', 'Cookies and site data', 'Cached files', 'Saved zoom levels', 'Site settings and permissions', 'App data'] as const
+const OPTIONS = ['Browsing history', 'Cookies and site data', 'Cached files', 'Saved zoom levels', 'Site settings and permissions', 'Data of Web3sites kept offline'] as const
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -45,7 +45,7 @@ async function clearOnly (block: Locator, chosen: readonly (typeof OPTIONS)[numb
   expect(await waitFor(async () => (await block.locator('[role=status]').textContent()) === 'Cleared.')).toBe(true)
 }
 
-it('clears the websites\' data without the allowed app\'s, and the allowed app\'s with App data', async () => {
+it('clears the websites\' data without the allowed app\'s, and the allowed app\'s with Data of Web3sites kept offline', async () => {
   await runPhase('clear-data-spares-allowed-apps', async (check) => {
     const gateway = await startFixtureGateway({ good: await withDeclaredTree(files('Spared app', 'spared.app')) })
     let app: Running | undefined
@@ -82,9 +82,9 @@ it('clears the websites\' data without the allowed app\'s, and the allowed app\'
       check('the website\'s cookie is gone', await waitFor(async () => !(await cookieNames(running, 'https://news.example/')).includes('site'), 20_000))
       check('the allowed site\'s cookie stays', (await cookieNames(running, `${origin}/`)).includes('kept'))
 
-      // 3. App data: the allowed site's goes.
-      await clearOnly(block, ['App data'])
-      check('the allowed site\'s cookie is gone with App data', await waitFor(async () => !(await cookieNames(running, `${origin}/`)).includes('kept'), 20_000))
+      // 3. Data of Web3sites kept offline: the allowed site's goes.
+      await clearOnly(block, ['Data of Web3sites kept offline'])
+      check('the allowed site\'s cookie is gone with Data of Web3sites kept offline', await waitFor(async () => !(await cookieNames(running, `${origin}/`)).includes('kept'), 20_000))
     } finally {
       if (app !== undefined) await closeElectronApp(app)
       await gateway.close()
