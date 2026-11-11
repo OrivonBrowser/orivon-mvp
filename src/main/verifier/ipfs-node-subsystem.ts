@@ -108,15 +108,17 @@ export function configureIpfsPublishPort (options: { folder: string | undefined 
 /** A test build asks no router: the mapping is what the suite says, and the port it is for is the one asked. */
 function standInMapper (): PortMapper {
   let current: MappingState = { state: 'off' }
+  const listeners = new Set<() => void>()
+  const set = (state: MappingState): void => { current = state; for (const listener of [...listeners]) listener() }
   return {
     open: async (port) => {
       const said = ethTestSeam()?.ipfsNode?.mapping ?? 'none'
-      current = said === 'mapped' ? { state: 'mapped', port } : { state: said }
+      set(said === 'mapped' ? { state: 'mapped', port } : { state: said })
       return current
     },
-    close: async () => { current = { state: 'off' } },
+    close: async () => { set({ state: 'off' }) },
     state: () => current,
-    onChange: () => () => {}
+    onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } }
   }
 }
 

@@ -1,7 +1,7 @@
 // Visual QA of the sheets that tell the person who can open a site published from this computer: the sheet before the announce, with the line
 // that says whose address visitors and the network will see when the router's port is the way in (and the same sheet when a hole is punched in the
 // router that opens no port), and the notice that says visitors cannot open the site, why, and what can be done, in order (and the two notices for a
-// hole that could not be punched). Each is audited in light and in dark, compared with a machine-local pixel baseline and written to
+// hole that could not be punched, as they are while the node punches and as they are once it listens on its port again). Each is audited in light and in dark, compared with a machine-local pixel baseline and written to
 // qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
@@ -140,6 +140,39 @@ for (const scheme of SCHEMES) {
           await state(check, app, `unreachable-notice-${reason}-${scheme}`, {
             expected: `A question panel floats under the address pill with a warning look. Its header names the site, garden.example. The heading reads "Visitors cannot open this site now"; under it the sentence "${WHY[reason]}" Then the lines "What you can do, in this order:" and three numbered options: 1 switch on UPnP or NAT-PMP in your router, 2 name a relay in Settings under Web3 (it sees this computer's address and every visit, so it must not limit the connections it carries), 3 keep a copy at a pinning service. A last sentence says the site shows visitors and the network its public internet address when it is served from this computer directly. No option tells the person to forward a port. One button at the bottom, OK, carrying the focus ring. Nothing is cut and the card does not scroll.`,
             action: `Asked the panel the notice the announcer draws when the node says ${reason}, through the test hook.`,
+            pointer: 'keep'
+          })
+          await answerQuestion(app, GOT_IT)
+          expect(await waitFor(async () => (await devQuestionResults(app)).length === asked + 1)).toBe(true)
+          check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+        })
+      }
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`the notices for a hole that could not be punched, once the node listens on its port again, add the port to forward by hand and IPv6 after the relay (${scheme})`, async () => {
+    const { app } = await launchShell({ scheme })
+    try {
+      await stubNativeDialogs(app)
+      for (const reason of ['no-public-relay', 'symmetric-nat'] as const) {
+        const asked = (await devQuestionResults(app)).length
+        await runPhase(`visual state of the notice when the hole could not be punched and the node listens again (${reason})`, async (check) => {
+          await askDevQuestion(app, unreachableSheet(reason, PORT, ORIGIN, true))
+          const panel = await waitQuestion(app)
+          await panel.waitForSelector('.q:not(.arming)')
+          const said = await readQuestion(panel)
+          check('the title and the one answer are there', said.title === UNREACHABLE_TITLE && said.buttons.join('|') === GOT_IT, JSON.stringify([said.title, said.buttons]))
+          check('it says why in the same plain words as when the node punched', said.message === WHY[reason], said.message)
+          const steps = said.detail.split('\n').filter((line) => /^\d\. /.test(line))
+          check('five options: the router, a relay the person names, the port by hand naming it, IPv6 and a pinning service, in that order', steps.length === 5 && /^1\. Switch on UPnP or NAT-PMP/.test(steps[0] ?? '') && /^2\. Name a relay in Settings under Web3/.test(steps[1] ?? '') && (steps[2] ?? '') === `3. Forward TCP port ${String(PORT)} to this computer, by hand, in your router` && /^4\. Use IPv6/.test(steps[3] ?? '') && /^5\. Keep a copy at a pinning service/.test(steps[4] ?? ''), JSON.stringify(steps))
+          check('it asks in the warning look', said.warning, String(said.warning))
+          const fit = await panelFits(panel)
+          check('the card sits inside its view, uncut, and does not scroll', fit.fits, fit.detail)
+          await state(check, app, `unreachable-notice-${reason}-listening-${scheme}`, {
+            expected: `A question panel floats under the address pill with a warning look. Its header names the site, garden.example. The heading reads "Visitors cannot open this site now"; under it the sentence "${WHY[reason]}" Then the lines "What you can do, in this order:" and five numbered options: 1 switch on UPnP or NAT-PMP in your router, 2 name a relay in Settings under Web3 (it sees this computer's address and every visit, so it must not limit the connections it carries), 3 forward TCP port ${String(PORT)} to this computer by hand, in your router, 4 use IPv6, 5 keep a copy at a pinning service. A last sentence says the site shows visitors and the network its public internet address when it is served from this computer directly. One button at the bottom, OK, carrying the focus ring. Nothing is cut and the card does not scroll.`,
+            action: `Asked the panel the notice the announcer draws when the node said ${reason}, was started again to listen on its port, and visitors still cannot open the site, through the test hook.`,
             pointer: 'keep'
           })
           await answerQuestion(app, GOT_IT)
