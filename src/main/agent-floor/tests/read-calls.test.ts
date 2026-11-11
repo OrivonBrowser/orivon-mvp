@@ -55,14 +55,14 @@ describe('the address a call of an AI agent sends out, read by the shape of the 
   })
 
   it('reads a content id of an old spelling as the same key a text that spelled it so shows, and any other string as its own key that nothing a text names equals', () => {
-    expect(addressReadOf(view, 'IPFS_0_2', 'get', [CID_V0])?.key).toBe(readKey(CID_V0))
+    expect(addressReadOf(view, 'IPFS_0_2', 'get', [CID_V0])).toMatchObject({ key: readKey(CID_V0) })
     const odd = addressReadOf(view, 'IPFS_0_2', 'get', ['anything the model wrote'])
     expect(odd).toMatchObject({ kind: 'ipfs', shown: 'ipfs://anything the model wrote' })
-    expect(odd?.key.startsWith('raw:')).toBe(true)
+    expect(odd).toMatchObject({ key: expect.stringMatching(/^raw:/) })
   })
 
   it('reads a path that is no string as none, an empty content id or reference as an address never read, and a content id that is no string as no address', () => {
-    expect(addressReadOf(view, 'IPFS_0_2', 'get', [CID, 7])?.shown).toBe(`ipfs://${CID}`)
+    expect(addressReadOf(view, 'IPFS_0_2', 'get', [CID, 7])).toMatchObject({ shown: `ipfs://${CID}` })
     for (const [code, fn, kind] of [['IPFS_0_2', 'get', 'ipfs'], ['IPFS_0_2', 'stat', 'ipfs'], ['SWARM_0_2', 'get', 'swarm']] as const) {
       for (const bad of ['', '  ']) expect(addressReadOf(view, code, fn, [bad]), `${code} ${fn} "${bad}"`).toEqual({ kind, malformed: true })
     }
