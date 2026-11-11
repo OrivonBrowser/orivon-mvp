@@ -194,15 +194,18 @@ export interface BudgetTicket {
 
 /** What one holder has used today of one metered group, for `orivon://report`: numbers and a kind, never a name, an address or content. */
 export interface BudgetReading {
-  readonly kind: 'site' | 'integration' | 'extension'
+  /** Who held the grant, or `site-through-integration` for what a site used of an integration's group through it: the use is the site's, the budget the figure it is held to. */
+  readonly kind: 'site' | 'integration' | 'extension' | 'site-through-integration'
   /** The code of the module that defines the group. */
   readonly code: string
   readonly group: string
   readonly used: number
-  /** The largest budget the holder's grants of the group give (no limit is the largest), or null when it holds none now. */
+  /** The largest budget the holder's grants of the group give (no limit is the largest), or null when it holds none now. For a site's use through an integration, the figure the site is held to, or null when the integration's grant has gone. */
   readonly budget: DailyBudget | null
-  /** Calls refused today for a spent budget. */
+  /** Calls refused today for a spent budget. Refusals are the integration's, so a site's use through it counts none. */
   readonly refused: number
+  /** For a site's use through an integration: whether the budget is a figure the person set for the site, or the share it is held to when none was set. */
+  readonly figure?: 'set' | 'unasked'
 }
 
 /** What one holder has of one metered group, for the pages where the person sees and sets its budget. */
@@ -217,6 +220,26 @@ export interface BudgetHolding {
   /** Used today, and calls refused today for a spent budget. */
   readonly used: number
   readonly refused: number
+}
+
+/**
+ * What one site has used today of one metered group an integration holds, through that integration, against what it may use: for the line the
+ * site's panel in Settings draws. It names neither the site nor the integration; main knows both and words the line.
+ */
+export interface BudgetThrough {
+  /** The code of the module that defines the group, which is what a count is kept under. */
+  readonly code: string
+  readonly group: string
+  /** What the budget is counted in ("tokens"). */
+  readonly unit: string
+  /** What the site has used of the group through the integration today. */
+  readonly used: number
+  /** The most the site may use of it through the integration in a day: the figure its grants give, else the share of the integration's budget a site not asked is held to. */
+  readonly budget: number
+  /** Whether `budget` is a figure the person set for the site (in its question or in Settings), and not the share it is held to when none was set. */
+  readonly set: boolean
+  /** The integration's own budget of the group, which the share is taken of; no limit when it has none. */
+  readonly holderBudget: DailyBudget
 }
 
 /** How many budgets the person has set this run, by who holds the grant: counts only, for `orivon://report`. */
@@ -251,6 +274,19 @@ export interface UseBudgets {
    * budget nor no limit. Main's alone, for the pages where the person sets it; no transport calls it.
    */
   change (holder: string, code: string, group: string, dailyBudget: DailyBudget): boolean
+  /**
+   * What `site` has used today through `integration` of each metered group the integration holds, against the most it may use: one entry for each
+   * module code and group, ordered by code and group. The site is given by its origin and the integration by its principal. Main's alone, for the
+   * site's panel in Settings; no transport calls it. Throws `internal` for a holder that is not a site and for a principal that is not an integration's.
+   */
+  through (site: string, integration: string): readonly BudgetThrough[]
+  /**
+   * Sets the figure a site is held to for the metered group `group` of the module `code`, on every row of the site that is not metered itself, so it applies
+   * to every integration that spends the group for the site from the next call on, whatever larger figure another row gave. The day's use is kept. `code` is
+   * the module's own. Whether the site held a row to carry it, and the module meters the group. Throws `invalid` for a value that is not a whole daily budget
+   * (never no limit: a site through an integration is always capped) and `internal` for a holder that is not a site. Main's alone; no transport calls it.
+   */
+  changeThrough (site: string, code: string, group: string, dailyBudget: number): boolean
   /** The budgets the person has set this run, by kind of holder. In memory only: a restart starts the count again. */
   changes (): readonly BudgetChangeCount[]
 }

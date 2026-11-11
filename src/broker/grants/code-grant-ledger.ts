@@ -140,6 +140,21 @@ export class CodeGrantLedger {
     return true
   }
 
+  /**
+   * Puts `figure` on a held row of a site: the entry the row carried for the same metered (code, group) is replaced, else the entry is added and the
+   * newest `MAX_THROUGH_BUDGETS` stay. Only a site keeps one. Whether the row was there; throws `invalid` for a figure that is not a daily budget (never no limit) of a metered code and group.
+   */
+  setThroughBudget (principal: Principal, code: string, group: string, figure: ThroughBudget): boolean {
+    if (!isThroughBudget(figure)) throw fail('invalid', 'not a daily budget for a metered group')
+    if (parsePrincipal(principal)?.kind !== 'site') return false
+    const state = this.#existing(principal)
+    const held = state?.rows.get(rowKey(code, group))
+    if (state === undefined || held === undefined) return false
+    state.rows.set(rowKey(code, group), Object.freeze({ ...held, throughBudgets: withThroughBudget(held.throughBudgets, figure) }))
+    this.#changed(principal, state)
+    return true
+  }
+
   /** Every group of `code`; the number removed. */
   revokeCode (principal: Principal, code: string): number {
     const state = this.#existing(principal)
@@ -183,6 +198,15 @@ export class CodeGrantLedger {
     for (const principal of new Set<Principal>([...this.#principals.keys(), ...this.#listStored()])) {
       if (parsePrincipal(principal)?.kind !== 'site') continue
       if ([...(this.#existing(principal)?.rows.values() ?? [])].some((row) => row.code === code)) found.push(principal)
+    }
+    return found
+  }
+
+  /** The sites that hold a row now, stored or not. A disk that cannot be listed leaves out the stored ones. */
+  sitePrincipals (): readonly Principal[] {
+    const found: Principal[] = []
+    for (const principal of new Set<Principal>([...this.#principals.keys(), ...this.#listStored()])) {
+      if (parsePrincipal(principal)?.kind === 'site' && (this.#existing(principal)?.rows.size ?? 0) > 0) found.push(principal)
     }
     return found
   }
