@@ -1,19 +1,24 @@
 import type { BringsRow, CodeUseRow, ExclusiveRow } from '../../main/permissions/site-uses.js'
 import type { SiteInfo } from '../../main/permissions/site-info.js'
 import { grantIcon } from '../grant-icons.js'
+import { h } from '../pages/shared/dom.js'
+import { budgetItem, budgetText } from '../pages/shared/budget-row.js'
 import { backIcon } from './icons.js'
 import { createSwitch } from './switch.js'
 import { renderWalletSection } from './wallet-view.js'
-import { accountSwitchLabel, accountWords, ADD_LABEL, addLabel, BRINGS_HEADING, CHANGE_LABEL, CHOSEN_HEADING, NOT_IN_PRIVATE, ON_THE_FLY_WORDS, ONLY_THIS_TIME, switchLabel, USES_EMPTY, USES_INTRO, USES_TITLE } from './uses-model.js'
+import { accountSwitchLabel, accountWords, ADD_LABEL, addLabel, BRINGS_HEADING, budgetKeyOf, budgetShown, CHANGE_LABEL, CHOSEN_HEADING, NOT_IN_PRIVATE, ON_THE_FLY_WORDS, ONCE_BUDGET_WORDS, ONLY_THIS_TIME, switchLabel, USES_EMPTY, USES_INTRO, USES_TITLE } from './uses-model.js'
 
-// The Uses page of the site-info popup: a switch for each group of a standard code the site holds, and below them what the
-// browser chose for the site that is not a switch, each with the page that changes it, and the integrations the site brings
-// that the browser does not have, each with a button that starts the install. A switch applies at once; a row switched
-// off stays listed, off, until the popup closes. The words are `uses-model.ts`'s and the rows are main's.
+// The Uses page of the site-info popup: a switch for each group of a standard code the site holds, under a metered group the
+// day's use against its daily limit with a box to change it, and below them what the browser chose for the site that is not a
+// switch, each with the page that changes it, and the integrations the site brings that the browser does not have, each with a
+// button that starts the install. A switch applies at once; a row switched off stays listed, off, until the popup closes. The
+// limit is the row of Settings (`../pages/shared/budget-row.ts`), so its words are main's. The words are `uses-model.ts`'s and the rows are main's.
 
 export interface UsesPageCallbacks {
   readonly onBack: () => void
   readonly onToggle: (row: CodeUseRow, next: boolean) => void
+  /** A new daily limit typed into the box of a metered row: a whole number inside the row's bounds, never a cleared box. */
+  readonly onBudget: (row: CodeUseRow, value: number) => void
   readonly onChange: (page: ExclusiveRow['page']) => void
   /** The Change link of an address row: the wallet code whose address page is to open. */
   readonly onChangeAddress: (code: string) => void
@@ -28,6 +33,13 @@ export interface AddNotice {
   readonly words: string
 }
 
+/** The limit being changed, or the one main did not change: the row it is about (`budgetKeyOf`), and the words when it failed. */
+export interface BudgetState {
+  readonly key: string
+  readonly busy: boolean
+  readonly words?: string
+}
+
 const rowKey = (row: CodeUseRow): string => `use:${row.code}:${row.group}`
 
 function span (className: string, text: string): HTMLElement {
@@ -37,7 +49,25 @@ function span (className: string, text: string): HTMLElement {
   return el
 }
 
-function renderUseRow (row: CodeUseRow, index: number, onToggle: UsesPageCallbacks['onToggle']): HTMLElement {
+/** The day's use of a metered row, with a box to change the limit, or the use alone for a group given only this time. */
+function renderBudget (row: CodeUseRow, onBudget: UsesPageCallbacks['onBudget'], state: BudgetState | undefined): HTMLElement | null {
+  const shown = budgetShown(row)
+  const budget = row.budget
+  if (shown === undefined || budget === undefined) return null
+  const mine = state?.key === budgetKeyOf(row) ? state : undefined
+  const item = shown === 'use'
+    ? h('li', { className: 'budget' }, budgetText(budget, { compact: true, note: ONCE_BUDGET_WORDS }))
+    : budgetItem(budget, {
+      compact: true,
+      busy: mine?.busy === true,
+      ...(mine?.words === undefined ? {} : { problem: mine.words }),
+      set: (value) => { if (value !== null) onBudget(row, value) },
+      mark: (control, part) => { control.dataset['focusKey'] = `budget:${budgetKeyOf(row)}:${part}` }
+    })
+  return h('ul', { className: 'budgets use-budget' }, item)
+}
+
+function renderUseRow (row: CodeUseRow, index: number, callbacks: Pick<UsesPageCallbacks, 'onToggle' | 'onBudget'>, state: BudgetState | undefined): HTMLElement {
   const li = document.createElement('li')
   li.className = row.on ? 'row use-row' : 'row use-row off'
   li.dataset['code'] = row.code
@@ -57,10 +87,12 @@ function renderUseRow (row: CodeUseRow, index: number, onToggle: UsesPageCallbac
   meta.append(span('use-tag', row.tag), ' · ', span('use-provider', row.provider))
   text.append(head, meta)
 
-  const toggle = createSwitch(row.on, false, (next) => { onToggle(row, next) })
+  const toggle = createSwitch(row.on, false, (next) => { callbacks.onToggle(row, next) })
   toggle.dataset['focusKey'] = rowKey(row)
   toggle.setAttribute('aria-label', switchLabel(row))
   li.append(grantIcon(row.icon), text, toggle)
+  const budget = renderBudget(row, callbacks.onBudget, state)
+  if (budget !== null) li.append(budget)
   return li
 }
 
@@ -125,7 +157,7 @@ function renderBringsRow (row: BringsRow, callbacks: Pick<UsesPageCallbacks, 'on
 }
 
 /** Draws the page. The element that held the keyboard is given it again after the redraw. */
-export function renderUsesPage (container: HTMLElement, info: SiteInfo, callbacks: UsesPageCallbacks, notice?: AddNotice): void {
+export function renderUsesPage (container: HTMLElement, info: SiteInfo, callbacks: UsesPageCallbacks, notice?: AddNotice, budget?: BudgetState): void {
   const held = document.activeElement instanceof HTMLElement && container.contains(document.activeElement) ? document.activeElement.dataset['focusKey'] : undefined
   container.replaceChildren()
 
@@ -150,7 +182,7 @@ export function renderUsesPage (container: HTMLElement, info: SiteInfo, callback
     const list = document.createElement('ul')
     list.className = 'row-list'
     list.id = 'uses-list'
-    list.append(...info.uses.map((row, index) => renderUseRow(row, index, callbacks.onToggle)))
+    list.append(...info.uses.map((row, index) => renderUseRow(row, index, callbacks, budget)))
     container.append(intro, list)
   }
 
