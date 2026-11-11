@@ -41,4 +41,10 @@ describe('the order subsystems start in', () => {
     expect(at('walletSubsystem')).toBeGreaterThan(-1)
     expect(at('walletSubsystem')).toBeGreaterThan(at('brokerIpcSubsystem'))
   })
+
+  it('prepares the pinned apps the loader restores at start-up with the website workers cleared and their scripts guarded', () => {
+    expect(at('websiteWorkersSubsystem')).toBeGreaterThan(-1)
+    expect(at('websiteWorkersSubsystem')).toBeLessThan(at('loaderSubsystem'))
+    expect(at('websiteWorkersSubsystem')).toBeGreaterThan(at('routeSubsystem'))
+  })
 })

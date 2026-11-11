@@ -124,6 +124,11 @@ describe('the tunnel switches of a tab showing a website', () => {
     expect(tabSiteTunnel({ origin: ORIGIN, choice: 'integration', entry: undefined, ownProfile: undefined, everywhere: false, site: site({ defaultKind: 'integration' }), removed }, asBuiltIn)).toMatchObject({ via: 'socks5', defaultKind: 'socks5', tabChoice: 'integration', removed })
   })
 
+  it('keeps saying the sign-ins are shared with normal browsing, and says nothing when they are apart', () => {
+    expect(tabSite({ site: site({ signInsShared: true }) }).signInsShared).toBe(true)
+    expect(tabSite({ site: site() })).not.toHaveProperty('signInsShared')
+  })
+
   it('light the tunnel every website takes while the settings cannot be read', () => {
     expect(tabSite({ ownProfile: 'nym', site: site({ unreadable: true }), unreadableKind: 'nym' })).toMatchObject({ via: 'nym', following: true, unreadable: true })
     expect(tabSite({ choice: 'direct', ownProfile: 'socks5', site: site({ unreadable: true }), unreadableKind: 'socks5' })).toMatchObject({ via: 'socks5', tabChoice: 'direct' })

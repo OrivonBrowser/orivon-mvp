@@ -50,6 +50,7 @@ vi.mock('../../sessions/web-request-owner.js', () => ({
     onHeadersReceived: (order: number, filter: { urls: string[], types?: string[] }) => { registered.headersReceived.push({ order, filter }); return { remove } },
     onCompleted: () => ({ remove }),
     onResponseStarted: () => ({ remove }),
+    onHeadersReceived: () => ({ remove }),
     onErrorOccurred: () => ({ remove })
   })
 }))

@@ -113,22 +113,22 @@ it('prepareWindow sets the size the window keeps even when called the moment the
 }, QA_TEST_TIMEOUT_MS)
 
 /** The Settings page draws all its rows again whenever one of its parts reports (the tunnel, the profiles, the sites), and a redraw drops the scroll and detaches the row. So the row is scrolled to once the page has been quiet for half a second, from the page itself, which holds no element across a redraw. */
-async function scrollToTunnelRow (settings: Page, groupLabel?: string): Promise<void> {
-  await settings.evaluate(async (label) => {
+async function scrollToTunnelRow (settings: Page, target: { readonly group?: string, readonly row?: string } = {}): Promise<void> {
+  await settings.evaluate(async ({ group, row }) => {
     await new Promise<void>((resolve) => {
       let timer = setTimeout(done, 500)
       const watching = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(done, 500) })
       function done (): void { watching.disconnect(); resolve() }
       watching.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true })
     })
-    if (label !== undefined) {
-      const heading = Array.from(document.querySelectorAll('h3.group-label')).find((candidate) => candidate.textContent === label)
-      if (heading === undefined) throw new Error(`no group heading ${label}`)
+    if (group !== undefined) {
+      const heading = Array.from(document.querySelectorAll('h3.group-label')).find((candidate) => candidate.textContent === group)
+      if (heading === undefined) throw new Error(`no group heading ${group}`)
       heading.scrollIntoView({ block: 'start' })
       return
     }
-    ;(document.getElementById('row-route-kind') as (HTMLElement & { scrollIntoViewIfNeeded?: () => void }) | null)?.scrollIntoViewIfNeeded?.()
-  }, groupLabel)
+    ;(document.getElementById(row ?? 'row-route-kind') as (HTMLElement & { scrollIntoViewIfNeeded?: () => void }) | null)?.scrollIntoViewIfNeeded?.()
+  }, target)
 }
 
 for (const scheme of SCHEMES) {
@@ -326,7 +326,7 @@ for (const scheme of SCHEMES) {
       await runPhase('visual states of Settings > Tunnels', async (check) => {
         const settings = await openInternal(app, chrome, 'settings', '/tunnels')
         await settings.waitForSelector('#row-route-nym-status:has-text("Starts when")')
-        await scrollToTunnelRow(settings, 'Nym')
+        await scrollToTunnelRow(settings, { group: 'Nym' })
         check('the default tunnel is Nym (built in); the Nym rows, the address row and a Test for each tunnel are all shown', (await settings.locator('#row-route-kind select').inputValue()) === 'nym' && await settings.locator('#row-route-nym-status').isVisible() && await settings.locator('#row-route-nym-privacy select').inputValue() === 'balanced' && await settings.locator('#row-route-proxy').isVisible() && await settings.locator('#row-route-nym-test button').isVisible() && await settings.locator('#row-route-proxy-test button').isVisible())
         await state(check, app, `settings-tunnel-nym-${scheme}`, {
           expected: 'orivon://settings/tunnels is open with the Tunnels section selected, scrolled down so that the heading "Nym" stands at the top of the page area; the "Default tunnel" row, whose choice is "Nym (built in)", is above the window and is checked in the page. Under the heading a "Nym" group with a "Let Nym run" switch, a "Nym" row saying "Starts when a site that uses it connects.", a "Nym privacy" row with a choice showing "Balanced" and one sentence for each of Balanced and Strongest, and a "Test Nym" row with a Test button; then a "Your proxy" group with a "SOCKS5 address" row holding an empty text field whose placeholder is 127.0.0.1:9050 and a "Test your proxy" row whose Test button is greyed out.',
@@ -339,6 +339,12 @@ for (const scheme of SCHEMES) {
         await state(check, app, `settings-tunnel-address-${scheme}`, {
           expected: 'orivon://settings/tunnels is open at its top. The "Default tunnel" row shows "Your own SOCKS5 address" in its drop-down, with a "Changed" chip after its name and a "Reset" link at the right of the drop-down; under it stand the "Send all of Orivon\'s traffic through the default tunnel" row with its switch off and the start of the "Use tunnel to run network nodes" row. The rows of the Nym and Your proxy groups, which a site or app can use whichever tunnel is the default, lie below the window\'s foot and are checked in the page, not in this picture.',
           action: 'Chose "Your own SOCKS5 address" in the default tunnel row.'
+        })
+        await scrollToTunnelRow(settings, { row: 'row-route-separate-sign-ins' })
+        check('the sign-ins row is on by default, so tunneled sites stay separate', await settings.locator('#row-route-separate-sign-ins input[type=checkbox]').isChecked())
+        await state(check, app, `settings-tunnel-sign-ins-${scheme}`, {
+          expected: 'In the "Sites and apps" group of orivon://settings/tunnels, a row "Keep tunneled sites separate" with a switch that is on, and under the label help text that says sites in a tunnel get their own sign-ins, that turning it off keeps the same accounts in tunneled tabs, and that turning it back on clears the cookies it kept the same from the tunnel profiles. The row sits above the "Sites and apps with their own tunnel setting" row; nothing is cut off or overlapping.',
+          action: 'Scrolled Settings > Tunnels to the Keep tunneled sites separate row.'
         })
       })
     } finally {

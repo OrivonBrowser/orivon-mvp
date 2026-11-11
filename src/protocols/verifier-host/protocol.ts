@@ -150,10 +150,27 @@ export type RelayToHost =
   | { readonly type: 'relay-end', readonly id: number }
   | { readonly type: 'relay-error', readonly id: number, readonly message: string }
 
+/** The host asks main for the addresses of `host` as the name relay finds them, to judge a CCIP-Read gateway before it reads it. Main answers with `address-answer`. */
+export interface AddressLookupAsk { readonly type: 'address-lookup', readonly id: number, readonly host: string }
+
+/** What main found for `address-lookup` `id`: the addresses, `none` while no relay runs (the host looks the name up as it always did), or `refused` when the relay could not (the host fails the check, and looks nothing up). */
+export type AddressAnswer =
+  | { readonly type: 'address-answer', readonly id: number, readonly kind: 'addresses', readonly addresses: readonly string[] }
+  | { readonly type: 'address-answer', readonly id: number, readonly kind: 'none' }
+  | { readonly type: 'address-answer', readonly id: number, readonly kind: 'refused' }
+
+/** The most addresses one answer may carry: a name with more is refused, never cut, since the check judges every one. */
+export const MAX_ANSWERED_ADDRESSES = 32
+
 /**
  * The origins the shell serves from a copy it keeps, whole each time: a request for one of their hosts is handed to the shell.
  */
-export interface ShellServes { readonly type: 'shell-serves', readonly origins: readonly string[] }
+export interface ShellServes {
+  readonly type: 'shell-serves'
+  readonly origins: readonly string[]
+  /** Counts the shell's announcements: the host answers each with `shell-serves-applied` naming it, once the set is in force. */
+  readonly seq?: number
+}
 
 export interface HostConfig extends NameResolverConfig {
   readonly port: number
@@ -447,6 +464,7 @@ export type ToHost =
   | CheckpointGiven
   | ShellServes
   | RelayToHost
+  | AddressAnswer
 
 export type FromHost =
   | { readonly type: 'listening', readonly fingerprint: string }
@@ -456,6 +474,8 @@ export type FromHost =
   | { readonly type: 'status', readonly status: LightClientState }
   /** What Gnosis Chain's light client is doing (the shared route's one): `off` when it was never started or has stopped after a while with no read. Sent when it changes. */
   | { readonly type: 'gnosis-status', readonly status: LightClientState }
+  /** The set of origins in `shell-serves` number `seq` is in force: every request for one of them from here on is handed to the shell. */
+  | { readonly type: 'shell-serves-applied', readonly seq: number }
   | CheckpointFound
   | { readonly type: 'ipns-sequence', readonly key: string, readonly sequence: string }
   | { readonly type: 'swarm-feed-index', readonly feed: string, readonly index: string }
@@ -483,3 +503,4 @@ export type FromHost =
   | { readonly type: 'gather-cancel', readonly id: number }
   | CheckpointWanted
   | RelayFromHost
+  | AddressLookupAsk

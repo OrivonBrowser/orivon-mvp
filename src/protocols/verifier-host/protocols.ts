@@ -243,10 +243,10 @@ function startSwarm (config: HostConfig, deps: HostDeps, node: NodeLink | undefi
  * Where the light client and CCIP-Read leave: through the tunnel's front while the whole browser is on it, unless the person asked them to run
  * outside the tunnel and this host has the path for it. `pace` is the route their waits are stretched for.
  */
-function ethereumRoute (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { readonly web: HostDeps['fetch'], readonly ccip: CcipDeps, readonly pace: RoutePace, readonly outside: boolean } {
+export function ethereumRoute (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { readonly web: HostDeps['fetch'], readonly ccip: CcipDeps, readonly pace: RoutePace, readonly outside: boolean } {
   const outside = config.ethereumOutside === true && config.front !== undefined ? deps.outside : undefined
   if (outside !== undefined) return { web: outside.send, ccip: { directFetch: deps.ccipFetch, fetch: outside.send, resolveHost: outside.resolveHost, direct: true }, pace: DIRECT_ROUTE, outside: true }
-  return { web: deps.fetch, ccip: pageCcipDeps(config, deps), pace: tunnel, outside: false }
+  return { web: deps.fetch, ccip: { ...pageCcipDeps(config, deps), resolveHost: deps.resolveForCheck ?? deps.resolveHost }, pace: tunnel, outside: false }
 }
 
 /**

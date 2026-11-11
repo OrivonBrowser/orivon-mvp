@@ -16,12 +16,12 @@ import { hasOwnPartition } from '../shell/app-session.js'
 import { partitionFor } from '../../broker/grants/origin-hash.js'
 import { isPersistableOrigin } from '../../broker/policy/origin.js'
 import { setLeavingRoutes } from './leaving-routes.js'
-import { answerRouteChallenge, lookupSessionFor, setDirectLookupSource, setLookupSessionSource, setRouteChallengeSource } from './lookup-session.js'
+import { answerChallengeOnly, answerRouteChallenge, lookupSessionFor, setDirectLookupSource, setLookupSessionSource, setRouteChallengeSource } from './lookup-session.js'
 import { followsSystem, hasOwnProxy, markFollowsSystem, markOwnProxy } from './own-proxy.js'
 import { migrateRouteKinds, moveNymProfileToProxy } from './kinds-migration.js'
 import { migrateLegacySites } from './legacy-sites.js'
 import { setOwnRequests } from './own-requests.js'
-import { setSystemProxyProbe } from './system-proxy.js'
+import { setSystemProxyProbe, systemProxyFor } from './system-proxy.js'
 import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { prepareProfileSession, wakeProfileSession } from '../extensions/extensions-subsystem.js'
 import { servedOrigin } from './served-origin.js'
@@ -39,9 +39,12 @@ import { environmentReader } from './proxy-mirror/read-environment.js'
 import { readKdeSettings } from './proxy-mirror/read-kde-files.js'
 import { readGnomeSettings, readMacosSettings, readWindowsSettings } from './proxy-mirror/run-readers.js'
 import { sourceOf } from './proxy-mirror/settings-source.js'
+import { askHolderOfCopy } from './system-code.js'
 import { guardOfSession, namesVerifierHost, rootDotBypassRules, routedBypassRules, verifierNameFilter, verifierNameGuard } from './verifier-name-guard.js'
+import { holdResolver } from '../privacy/resolver-hold.js'
 import { isOnionUrl } from '../../broker/route/onion.js'
 import { createSiteSessions } from './site-sessions.js'
+import { mergeOf } from './cookie-mirror/session-ready.js'
 import { kindOfProfile, profilePartition, profilePartitionFor } from './site-partition.js'
 import { tabChoiceOfContents, tabKindShowing } from './tab-tunnel.js'
 import type { SiteSession } from './site-sessions.js'
@@ -57,6 +60,18 @@ import { forgetKeptFilesInProfile, tunnelDefaultChanged } from '../verifier/veri
 import { RouteStore } from './route-store.js'
 import { profileIsolationSecret } from './isolation-secret.js'
 import { startDeadEnd } from './dead-end.js'
+import { createProxiedLookup, providerFor } from './name-relay/proxied-lookup.js'
+import { quietSession } from './name-relay/quiet-session.js'
+import { setNameLookupForgetter } from './name-relay/lookup-forget.js'
+import { createRelayFailures } from './name-relay/relay-failures.js'
+import type { RefusalWord } from './name-relay/relay-failures.js'
+import { installRelayCallers } from './name-relay/pinned-endpoint.js'
+import { createRelayLookup } from './name-relay/relay-lookup.js'
+import { startRelayListener } from './name-relay/relay-listener.js'
+import type { NameRelayLink } from './name-relay/relay-link.js'
+import { createRefusalLog, setNameRelayStatusSource, setRelayReasonSource } from './name-relay/relay-status.js'
+import { createRelaySwitch } from './name-relay/relay-switch.js'
+import type { RelaySwitch } from './name-relay/relay-switch.js'
 import type { DeadEnd } from './dead-end.js'
 
 /** Where an onion guard runs among a session's `onBeforeRequest` handlers: after the main-frame guard (-2) and the hold on a session not yet pointed (-1). */
@@ -95,6 +110,13 @@ export const routeSubsystem: Subsystem = {
     const isolationSecret = profileIsolationSecret(userData)
     // Set below, once the sessions it asks exist; until then, and wherever the system's settings cannot be copied, a session that follows the system is on its own config.
     let proxyMirror: ProxyMirror | undefined
+    // The name relay while one runs; the controller sets the sessions that follow the system to its config and answers its listener's challenge.
+    let nameRelay: NameRelayLink | undefined
+    let relaySwitch: RelaySwitch | undefined
+    // The Secure DNS choice, which names the provider the relay's lookups ask: read now, followed once the settings are.
+    let secureDns = readSettingBeforeReady(join(userData, 'settings.json'), 'privacy.secureDns')
+    const relayLookups = createProxiedLookup({ makeSession: (partition) => session.fromPartition(partition), secureDns: () => secureDns })
+    setNameLookupForgetter(relayLookups.clear)
     const routes = createRouteService({
       store,
       isolationSecret,
@@ -105,6 +127,14 @@ export const routeSubsystem: Subsystem = {
       nym: createNym(readSettingBeforeReady(join(userData, 'settings.json'), 'network.nym.privacy'), heldToNym || readSettingBeforeReady(join(userData, 'settings.json'), 'network.nym.enabled')),
       // Asked only when the list of tunnel settings cannot be read; the broker exists by then.
       installed: () => [...new Set([...(ctx.broker?.app.registeredOriginsSync() ?? []), ...(ctx.broker?.app.persistedAppsSync().map((installed) => installed.origin) ?? [])])],
+      followRelay: (settings) => {
+        secureDns = settings.get('privacy.secureDns')
+        relaySwitch?.setEnabled(settings.get('privacy.resolveBehindProxy'))
+        settings.onChange((change) => {
+          if (change.key === 'privacy.resolveBehindProxy') relaySwitch?.setEnabled(settings.get('privacy.resolveBehindProxy'))
+          else if (change.key === 'privacy.secureDns') { secureDns = settings.get('privacy.secureDns'); relayLookups.clear() }
+        })
+      },
       switchWorld: {
         isPinned: isOriginPinnedSync,
         isPersistable: isPersistableOrigin,
@@ -127,6 +157,7 @@ export const routeSubsystem: Subsystem = {
         followsSystem,
         deadEnd: deadEndRule,
         systemConfig: () => proxyMirror?.config() ?? { mode: 'system' },
+        relay: () => nameRelay,
         embedPartition: embedPartitionFor,
         allContents: () => webContents.getAllWebContents(),
         onContentsCreated: (listener) => { app.on('web-contents-created', (_event, contents) => { listener(contents) }) },
@@ -168,15 +199,16 @@ export const routeSubsystem: Subsystem = {
     let systemSession: Session | undefined
     const systemProxySession = (): Session => {
       if (systemSession === undefined) {
-        const made = session.fromPartition('orivon-system-proxy')
+        const made = quietSession(session.fromPartition('orivon-system-proxy'))
         systemSession = made
         markOwnProxy(made)
         markFollowsSystem(made)
-        trackProxySet(made, async () => { await made.setProxy({ mode: 'system' }) }).catch((error: unknown) => { console.error('[route] could not put the system-proxy session on the system\'s proxy:', error) })
+        trackProxySet(made, async () => { await made.setProxy({ mode: 'system' }) }, undefined, { mode: 'system' }).catch((error: unknown) => { console.error('[route] could not put the system-proxy session on the system\'s proxy:', error) })
       }
       return systemSession
     }
-    setSystemProxyProbe(async (url) => await systemProxySession().resolveProxy(url))
+    // Ordinary hosts only: a name the verifier serves is asked of the session that holds the copy below, which is never this one.
+    setSystemProxyProbe(async (url) => await systemProxySession().resolveProxy(url), async (url) => await askHolderOfCopy(systemMirrorSession(), url))
     // Made now, so that the first question finds its proxy set.
     systemProxySession()
     // Orivon's own direct requests and the lookups about a website set to off go through a session of their own that follows the system as the controller sets it (`systemConfig`), never the one above.
@@ -184,7 +216,7 @@ export const routeSubsystem: Subsystem = {
     let mirrorSet: Promise<void> = Promise.resolve()
     const systemMirrorSession = (): Session => {
       if (mirrorSession === undefined) {
-        const made = session.fromPartition('orivon-system-mirror')
+        const made = quietSession(session.fromPartition('orivon-system-mirror'))
         mirrorSession = made
         markOwnProxy(made)
         markFollowsSystem(made)
@@ -196,7 +228,7 @@ export const routeSubsystem: Subsystem = {
     let checkSession: Session | undefined
     const systemCheckSession = (): Session => {
       if (checkSession === undefined) {
-        const made = session.fromPartition('orivon-system-check')
+        const made = quietSession(session.fromPartition('orivon-system-check'))
         checkSession = made
         markOwnProxy(made)
         markFollowsSystem(made)
@@ -216,9 +248,57 @@ export const routeSubsystem: Subsystem = {
       apply: async () => await routes.controller.systemChanged()
     })
     setMirrorStatusSource(proxyMirror.status)
+    const relayFailures = createRelayFailures()
+    const refusalLog = createRefusalLog()
+    const relayDirect = async (host: string): Promise<string[]> => (await systemMirrorSession().resolveHost(host)).endpoints.map((endpoint) => endpoint.address)
+    // A refusal is logged as a word, at most one line a minute for each; the listener counts its own, a pinned endpoint's are counted here.
+    const logRefusal = (word: RefusalWord): void => {
+      const line = refusalLog(word)
+      if (line !== undefined) console.info(line)
+    }
+    const relay = createRelaySwitch({
+      environment: process.env,
+      heldToNym,
+      listen: async (onClosed) => await startRelayListener({
+        // The system's answer for the URL a connection is for: never put a name the verifier serves to a script of the system's, and failing on the states `settingsMayRunCode` names (`system-proxy.ts`).
+        systemAnswer: systemProxyFor,
+        lookup: relayLookups.lookup,
+        drop: relayLookups.drop,
+        lookupDirect: relayDirect,
+        failures: relayFailures,
+        onRefused: logRefusal
+      }, onClosed),
+      callers: (on) => {
+        installRelayCallers(on
+          ? {
+              lookup: createRelayLookup({ systemAnswer: systemProxyFor, lookup: relayLookups.lookup, lookupDirect: relayDirect }),
+              systemAnswer: systemProxyFor,
+              onRefused: (word) => { relayFailures.tally(word); logRefusal(word) }
+            }
+          : undefined)
+      },
+      holdResolver,
+      sessionsChanged: async () => await routes.controller.systemChanged(),
+      confine: () => { routes.controller.relayChanged() },
+      reloadPages: () => { routes.controller.reloadRelayed() },
+      forgetLookups: async () => { await relayLookups.close() },
+      mirrorConfig: () => proxyMirror?.config() ?? { mode: 'system' },
+      mirrorStatus: () => proxyMirror?.status() ?? { source: 'none', mode: 'unknown', state: 'system', reason: 'starting' },
+      routedBypass: () => routedBypassRules().join(';'),
+      deadEnd: deadEndRule,
+      provider: () => providerFor(secureDns),
+      refused: relayFailures.counts
+    })
+    relaySwitch = relay
+    nameRelay = relay.link
+    setNameRelayStatusSource(relay.status)
+    setRelayReasonSource(relayFailures.reasonFor)
+    // Before the first read, so the first pass already finds the relay waiting for it.
+    relay.setEnabled(readSettingBeforeReady(join(userData, 'settings.json'), 'privacy.resolveBehindProxy'))
+    proxyMirror.onPass((pass) => { relay.onPass(pass) })
     setDirectLookupSource(() => routes.everywhere() ? systemMirrorSession() : undefined)
     const tunnelFetch = createRequestFetch({ net, session: session.defaultSession, answer: answerRouteChallenge })
-    const directFetch = createDirectFetch(net, systemMirrorSession())
+    const directFetch = createDirectFetch(net, systemMirrorSession(), answerChallengeOnly(() => nameRelay?.credentials))
     // A website with a tunnel of its own, or one a tab with a tunnel choice shows or is loading, is asked about (its app manifest, its files by the loader) in that tunnel's profile session, never the default one, which is direct while the whole browser is off the tunnel and may be the other tunnel when it is on.
     const siteTunnelled = (origin: string): boolean => {
       const profile = routes.hub.profileFor(origin)
@@ -278,7 +358,10 @@ export const routeSubsystem: Subsystem = {
         watch()
         return watch
       },
-      fit: (target, profile) => { announceWebsiteSession(target as Session, kindOfProfile(profile)) }
+      fit: (target, profile, partition) => {
+        announceWebsiteSession(target as Session, kindOfProfile(profile), partition)
+        return mergeOf(target)
+      }
     })
     // The verifier host reads whether a proxy applies once, when it starts, and fetches through the shared front when the whole browser is on the tunnel: it stops at once, with the local nodes, and starts again with the new setting when something asks for it, once the sessions follow.
     routes.hub.onChange((origin) => {
@@ -358,10 +441,11 @@ export const routeSubsystem: Subsystem = {
     })
     publishRoutes(ctx, routes)
     // Registered before the first read is awaited: a quit during it must not leave a pass that goes on to set sessions.
-    app.once('will-quit', () => { proxyMirror?.stop() })
+    app.once('will-quit', () => { proxyMirror?.stop(); relay.dispose().catch((error: unknown) => { console.error('[route] the name relay did not stop cleanly:', error instanceof Error ? error.message : 'unexpected error') }) })
     // The first read of the system's settings comes before the sessions are waited for, so the first window finds them copied.
     await proxyMirror.start()
     // Whatever loads next (the person's extensions, the first window) finds the sessions already following the setting.
+    await relay.settled()
     await routes.controller.settled()
     // Its first set waits for the stop its adoption gave it, so it is awaited here as well.
     await mirrorSet
