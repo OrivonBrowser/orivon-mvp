@@ -7,7 +7,8 @@ import { isSettled, verdictToShow } from '../../trust/score-provider.js'
 import { integrationIdOf } from '../../trust/integration-subject.js'
 import type { IntegrationIdentity } from '../../trust/integration-subject.js'
 import { isCaip10 } from '../../trust/operation-subject.js'
-import type { ProviderDescriptor, ProviderVerdict, ScoreSubject } from '../../trust/score-provider.js'
+import type { FunctionSkip } from '../../trust/operation-functions.js'
+import type { Evaluation, ProviderDescriptor, ProviderName, ProviderVerdict, ScoreSubject } from '../../trust/score-provider.js'
 import { DIRECT_ROUTE } from '../../protocols/route-pace.js'
 import type { RoutePace } from '../../protocols/route-pace.js'
 import { StallClock } from '../../protocols/gateways/stall.js'
@@ -38,6 +39,8 @@ export interface ScoreProviderDeps {
   readonly answerKeptMs?: number | undefined
   /** Waits `ms`; a test supplies its own. */
   readonly sleep?: (ms: number) => Promise<void>
+  /** Where a line for the log (and so for `orivon://report`) goes: the console unless a test says otherwise. */
+  readonly log?: (line: string) => void
 }
 
 export interface ScoreProviderClient {
@@ -87,6 +90,8 @@ const MAX_ASKS = 4
 const PATIENCE_MS = 90_000
 /** How soon a shield whose provider could not be reached asks again. */
 const UNREACHABLE_RETRY_MS = 30_000
+/** How many provider-and-reason pairs of skipped functions are remembered, so a provider that sends many kinds of fault cannot grow the map. */
+const SKIPS_KEPT = 64
 /** The folder a web3-score-manager build puts the provider's files in, under the site that publishes them. */
 const PUBLISHED_FOLDER = 'score'
 
@@ -149,6 +154,7 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
   const now = deps.now ?? Date.now
   const answerKeptMs = deps.answerKeptMs ?? ANSWER_KEPT_MS
   const sleep = deps.sleep ?? (async (ms: number): Promise<void> => { await new Promise<void>((resolve) => { setTimeout(resolve, ms) }) })
+  const log = deps.log ?? ((line: string) => { console.warn(line) })
   const kept = new Map<string, { readonly at: number, readonly answer: Promise<FetchedJson>, settledAt?: number }>()
   // The last verdict the provider settled per page, which an ask it cannot answer does not withdraw (verdictToShow).
   // Unlike `kept` it does not expire: it is replaced by the next answer the provider does give.
@@ -160,6 +166,22 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
   const integrationAsked = new Map<string, 'asking' | 'answered'>()
   // A lookup begun before `forget` must not write its verdict back afterwards.
   let generation = 0
+  // When each provider's skipped functions were last said, by reason: every ask parses the file again, and one line per kept answer is enough.
+  const skipsSaid = new Map<string, number>()
+
+  /** One log line for each reason a provider's functions were skipped, naming the provider and the reason and nothing the provider sent. */
+  function sayFunctionSkips (provider: ProviderName, evaluation: Evaluation): void {
+    const counts = new Map<FunctionSkip, number>()
+    for (const reason of evaluation.skippedFunctions ?? []) counts.set(reason, (counts.get(reason) ?? 0) + 1)
+    const time = now()
+    for (const [reason, count] of counts) {
+      const key = `${provider.address} ${reason}`
+      const said = skipsSaid.get(key)
+      if (said !== undefined && time - said < answerKeptMs) continue
+      keepNewest(skipsSaid, key, time, SKIPS_KEPT)
+      log(`[score-functions] ${provider.name}: skipped ${String(count)} (${reason})`)
+    }
+  }
 
   function remember (subject: ScoreSubject, key: string, verdict: ProviderVerdict, askedIn: number): ProviderVerdict {
     if (!isSettled(verdict) || askedIn !== generation) return verdict
@@ -222,6 +244,7 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
     if (file.kind === 'failed') return unreachable(address, file)
     const found = findEvaluation(file.body, subject, bucket, id)
     if (found.kind === 'malformed') return { status: 'unreachable', address, reason: `${bucketUrl}: ${found.reason}.` }
+    if (found.kind === 'found') sayFunctionSkips(provider, found.evaluation)
     return found.kind === 'none' ? { status: 'no-score', provider } : { status: 'judged', provider, evaluation: found.evaluation }
   }
 
