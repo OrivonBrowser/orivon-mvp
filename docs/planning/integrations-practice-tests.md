@@ -10749,3 +10749,30 @@ PT-S11-39-2  An agent a site offers is still held to the default daily limit, an
   Evidence:  A screenshot of the install question and of the entry
   Status:    open
 ````
+### S11-37 A site's use of an integration has a daily figure of its own, set in the site's question
+
+````
+PT-S11-37-1  A site asked for what it may spend through a real integration that uses the person's AI model sets a figure, is held to it, and a second site is not held to the first one's, on Windows and macOS
+  Added:     2026-11-10, S11-37, branch wip/int-S11-37
+  Check:     That a real integration that asks the person's AI model for the sites that call it draws, in each site's question, a box with the tokens the site may spend through it a day and the integration's name, that the number left there is what the site is held to whatever half of the integration's daily budget comes to, and that the integration's own page shows the total and names no site
+  Why here:  The end-to-end spec reports the tokens a fixture names. Only a real integration on a real provider shows whether the figure the box starts from is a sensible first answer for an ordinary session (a long summary costs far more than a fixture's number), whether the name the integration is installed under reads well in the line, and whether the person can tell from the integration's page that the day is spent
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the person's AI model connected through a hosted provider; an installed integration that summarises a page with that model (any that uses LLM_0_1 respond: the person's own, or the fixture site of the end-to-end spec); two Web3sites that each use it; the integration's daily budget set to 8,000 tokens in its page. This uses a little real model usage
+  Steps:     1. From the first site ask for the integration's code and read the question: the line under the row. 2. Lower the number to 1,000 and press Allow on this site. 3. Ask the integration for a summary of a long text until a call is refused. 4. Read the integration's page. 5. From the second site ask for the code, leave the number as it starts and press Allow on this site, then ask for a summary of a short text until a call is refused. 6. In the first site's Settings row revoke the code and ask again from the site
+  Expected:  Step 1: a line "Up to [4,000] tokens a day through <the integration's name>" in the integration's own name and in no id. Step 3: the first refusal comes once the site has used about 1,000 tokens, with the words of a spent day and no number. Step 4: the page shows the total used and the refusals and names no site. Step 5: the second site is answered until it has used about 4,000 tokens, half of the budget it started from, or the whole day of 8,000 is spent, whichever is first. Step 6: the question draws again and the box starts from 4,000, not from 1,000
+  Failure:   A line that names an id or is cut at the edge of the card. A refusal long before or after the number set. A second site held to the first one's figure. A page that names the site that spent the day. A start that no ordinary session fits inside: note the figures, since they bear on what the box should start from
+  Evidence:  A screenshot of the question at step 1 on each system, the words each site was told, the integration's page after steps 3 and 5, and the provider's own usage for the same time
+  Status:    open
+````
+
+````
+PT-S11-37-2  A site granted before the box existed is held to half of the integration's budget as it was, and an integration whose name is as long as a name may be reads whole in the question on Windows and macOS
+  Added:     2026-11-10, S11-37, branch wip/int-S11-37
+  Check:     That a Web3site whose grant of an integration's code was recorded by an earlier build, with no figure, is refused once it has spent half of the integration's budget and no sooner, and that an integration installed under a name of 80 characters is written in the box's words cut with an ellipsis, inside the card, in the fonts of each system
+  Why here:  The unit tests build the grant row by hand and count characters. Only a profile written by an earlier build shows that a row read back from disk is read as the old half, and only each system's fonts show whether the cut line fits the card
+  Setup:     A Windows and a macOS computer, each with the profile of an earlier build of this branch in which a site holds a remembered grant of an integration's code and the integration holds its model group under a budget of 8,000 tokens (kept from PT-S11-37-1), updated to this build; a fixture integration whose declaration is named with 80 letters, with the AI model group, and a site that asks for its code
+  Steps:     1. Start this build on the profile and, from the old site, ask the integration for summaries until a call is refused. 2. Read the integration's page. 3. From a new site ask for the fixture integration's code and read the line under its row
+  Expected:  Step 1: the first refusal comes once the site has used about 4,000 tokens. Step 2: the total used and the refusals, no site. Step 3: the line ends with an ellipsis, the number box and every word of it are inside the card, and the integration's name is not written in full anywhere in the question but its detail line
+  Failure:   A refusal at a different number: the old grant was read as something else. A line that runs past the card or wraps over the buttons
+  Evidence:  The words the old site was told and the integration's page at step 2; a screenshot of the question at step 3 on each system
+  Status:    open
+````

@@ -26,20 +26,36 @@ export interface CodeGrant {
    * person's answer or by the browser's default.
    */
   readonly dailyBudget?: DailyBudget
+  /**
+   * For a group that is not itself metered but is answered by an integration that spends a metered group for the site: the most the site may
+   * use of that metered group in a local day through such integrations, one entry for each metered (code, group), at most `MAX_THROUGH_BUDGETS`.
+   * Set by the person's answer to the site's question; absent on a row asked without one, which reads as `unaskedShareOf` the holder's budget.
+   */
+  readonly throughBudgets?: readonly ThroughBudget[]
 }
+
+/** The most a site may use in a local day of a metered group (`code` is the module's, `group` the metered group) through the integrations that answer one of its groups. */
+export interface ThroughBudget {
+  readonly code: string
+  readonly group: string
+  readonly dailyBudget: number
+}
+
+/** Entries one row may hold: an integration meters few groups, and the newest are kept. */
+export const MAX_THROUGH_BUDGETS = 4
 
 /** The daily budget a grant of a metered group gets when nothing else says (provisional: what a few long conversations come to). */
 export const DEFAULT_DAILY_BUDGET = 200_000
 
-/**
- * The part of an integration's daily budget that one site may spend through it (provisional). Two sites reaching their share still spend the
- * day, so this keeps one site from spending it alone and leaves the total as the bound. What would settle it: practice tests showing that
- * half stops a site that uses an integration the way it is meant to be used, or a budget the person sets for each site in its grant.
- */
-export const ROOT_SHARE = 0.5
+/** The part of a holder's budget that a site starts from, and is held to when no figure was asked of it: half, rounded down. */
+export const UNASKED_SHARE = 0.5
 
-/** What one site may spend through a holder whose daily budget is `budget`: `ROOT_SHARE` of it rounded down, and at least one unit. */
-export const rootShareOf = (budget: number): number => Math.max(1, Math.floor(budget * ROOT_SHARE))
+/**
+ * What one site may spend through a holder whose daily budget is `budget` when its grant carries no figure for it, and what the box in its
+ * question starts from: `UNASKED_SHARE` of the budget rounded down, at least one unit. A holder with no limit has no budget to halve, so a
+ * site is held to half of the default and stays capped.
+ */
+export const unaskedShareOf = (budget: DailyBudget): number => Math.max(1, Math.floor((budget === NO_DAILY_LIMIT ? DEFAULT_DAILY_BUDGET : budget) * UNASKED_SHARE))
 
 /** The least a daily budget may be: above zero, because none at all is what switching the group off says. */
 export const MIN_DAILY_BUDGET = 1
@@ -61,6 +77,19 @@ export type DailyBudget = number | typeof NO_DAILY_LIMIT
 
 /** Whether `value` is what a grant's budget may hold: a daily budget, or exactly `NO_DAILY_LIMIT`. */
 export const isBudgetSetting = (value: unknown): value is DailyBudget => value === NO_DAILY_LIMIT || isDailyBudget(value)
+
+/** Whether `value` is a figure of a row: a whole daily budget (never no limit) for a metered code and group that parse. */
+export const isThroughBudget = (value: unknown): value is ThroughBudget => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const { code, group, dailyBudget } = value as Record<string, unknown>
+  return typeof code === 'string' && parseStandardCode(code) !== null && typeof group === 'string' && isGroupId(group) && isDailyBudget(dailyBudget)
+}
+
+/** `entries` with `added` in place of the entry for the same metered (code, group), else after them; the newest `MAX_THROUGH_BUDGETS` stay. */
+export function withThroughBudget (entries: readonly ThroughBudget[] | undefined, added: ThroughBudget): readonly ThroughBudget[] {
+  const kept = (entries ?? []).filter((entry) => entry.code !== added.code || entry.group !== added.group)
+  return [...kept, { code: added.code, group: added.group, dailyBudget: added.dailyBudget }].slice(-MAX_THROUGH_BUDGETS)
+}
 
 /** The larger of two budgets: no limit is larger than any number. */
 export const largerBudget = (a: DailyBudget, b: DailyBudget): DailyBudget => a === NO_DAILY_LIMIT || b === NO_DAILY_LIMIT ? NO_DAILY_LIMIT : Math.max(a, b)
@@ -87,22 +116,37 @@ export interface CodeGrantStorage {
 /** A stored `unchecked`, from before the transport was recorded, is read as HTTPS: the stricter of the two. */
 const isGivenUnder = (value: unknown): value is GivenUnder | 'unchecked' => value === 'checked' || value === 'unchecked' || value === 'unchecked-https' || value === 'unchecked-http'
 
+/** The usable entries of a stored list: each unusable one is dropped, the first of each (code, group) and at most the cap stay; undefined for none. */
+function throughOf (value: unknown): readonly ThroughBudget[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const kept: ThroughBudget[] = []
+  for (const candidate of value as unknown[]) {
+    if (!isThroughBudget(candidate) || kept.some((entry) => entry.code === candidate.code && entry.group === candidate.group)) continue
+    kept.push({ code: candidate.code, group: candidate.group, dailyBudget: candidate.dailyBudget })
+    if (kept.length === MAX_THROUGH_BUDGETS) break
+  }
+  return kept.length === 0 ? undefined : kept
+}
+
 function rowOf (value: unknown): PersistedCodeGrant | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
-  const { code, group, grantedAt, askedAtInstall, givenUnder, dailyBudget } = value as Record<string, unknown>
+  const { code, group, grantedAt, askedAtInstall, givenUnder, dailyBudget, throughBudgets } = value as Record<string, unknown>
   if (typeof code !== 'string' || parseStandardCode(code) === null) return null
   if (typeof group !== 'string' || !isGroupId(group)) return null
   if (typeof grantedAt !== 'number' || !Number.isFinite(grantedAt)) return null
   if (askedAtInstall !== undefined && typeof askedAtInstall !== 'boolean') return null
   if (givenUnder !== undefined && !isGivenUnder(givenUnder)) return null
-  // A budget that is neither a usable number nor exactly `NO_DAILY_LIMIT` is dropped and the row kept: the group then gets the default, as a row from before it was metered does.
+  const through = throughOf(throughBudgets)
+  // A budget that is neither a usable number nor exactly `NO_DAILY_LIMIT` is dropped and the row kept: the group then gets the default, as a row from before it was metered does. An unusable
+  // figure is dropped the same way and reads as one never asked.
   return {
     code,
     group,
     grantedAt,
     askedAtInstall: askedAtInstall === true,
     ...(givenUnder === undefined ? {} : { givenUnder: givenUnder === 'unchecked' ? 'unchecked-https' : givenUnder }),
-    ...(isBudgetSetting(dailyBudget) ? { dailyBudget } : {})
+    ...(isBudgetSetting(dailyBudget) ? { dailyBudget } : {}),
+    ...(through === undefined ? {} : { throughBudgets: through })
   }
 }
 

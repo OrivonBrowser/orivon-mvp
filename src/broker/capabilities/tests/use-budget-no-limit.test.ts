@@ -71,12 +71,14 @@ describe('a grant that says no limit', () => {
     expect(built.use.budgets.readings()).toEqual([{ kind: 'integration', code: CODE, group: 'spend', used: 1234, budget: NO_DAILY_LIMIT, refused: 0 }])
   })
 
-  it('puts no share on a site that reaches the holder, however much that site spends through it', () => {
+  it('still caps a site that reaches the holder at half of the default when the site has no figure, and counts what it spends', () => {
     const built = build()
     grantAgent(built, { spend: NO_DAILY_LIMIT })
-    spend(built.use, DEFAULT_DAILY_BUDGET, ROOT)
-    expect(() => { spend(built.use, DEFAULT_DAILY_BUDGET, ROOT) }).not.toThrow()
-    expect(built.meter.usedForRoot(AGENT, CODE, 'spend', ROOT)).toBe(2 * DEFAULT_DAILY_BUDGET)
+    spend(built.use, DEFAULT_DAILY_BUDGET / 2 - 1, ROOT)
+    expect(() => { spend(built.use, 1, ROOT) }).not.toThrow()
+    expect(refusal(() => built.use.budgets.open(AGENT, CODE, 'spend', ROOT))).toMatchObject({ code: 'limit', platformCode: BUDGET_REASON })
+    expect(built.meter.usedForRoot(AGENT, CODE, 'spend', ROOT)).toBe(DEFAULT_DAILY_BUDGET / 2)
+    expect(() => built.use.budgets.open(AGENT, CODE, 'spend')).not.toThrow()
   })
 
   it('is not the default of a holder that was given none, which is still refused at the default', () => {

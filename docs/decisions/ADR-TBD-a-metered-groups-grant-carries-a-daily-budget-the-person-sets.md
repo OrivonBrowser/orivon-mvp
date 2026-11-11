@@ -20,15 +20,21 @@ refuses past it, and counts every call of a grant that has none.
   integration or an extension, each counted against the principal that holds the grant. A grant written at install
   gets the default. The browser's own principals are not budgeted. A budget that only sites carry is bypassed through a
   site's own integration, which is granted the codes it uses when it is installed.
-- **One site's share of an integration's budget.** A site that calls an installed integration holds no budget of its own for what the
+- **One site's use of an integration has a budget of its own.** A site that calls an installed integration holds no budget of its own for what the
   integration then asks on its behalf: the call is the integration's, counted against the integration's budget as above. The total of
   the integration is the bound, but alone it lets one site spend the integration's whole day and leave every other site, and the person,
-  refused until midnight. So a call made inside another origin's chain is also held to that origin's share of the integration's budget:
-  what the origin has spent through the integration today must be below half the budget, rounded down and at least one unit
-  (*provisional*). A call past the share fails as one past the budget does, `limit` with the reason `budget` and the same words, and is
-  counted under the integration's total and under the origin's share. The integration's own calls, and those of a site that holds the
-  grant itself, have no share. The total is checked on every call, share or none, so what is spent through an integration never passes
-  its budget however many sites use it; two sites can still spend the day between them, and the share only keeps one from doing it alone.
+  refused until midnight. So a call made inside another origin's chain is also held to a figure for that origin: the most it may use of that
+  metered group through the integration in a day. The person sets the figure in the site's grant question, on the row of a group that is not
+  metered itself but is answered by an integration that spends a metered group ("Up to 100,000 tokens a day through <the integration's name>"),
+  and it is kept on the site's own grant row, so revoking the grant or forgetting the site takes it along. A row asked without one, and a root
+  that is not a site (an integration, an extension), is held to half of the integration's budget rounded down and at least one unit, which is
+  also what the box starts from, so allowing without touching it changes nothing and no row written before figures were asked may spend more. A
+  holder with no limit has no budget to halve, so such a site is held to half of the default, and a figure caps it all the same. A call past the
+  figure fails as one past the budget does, `limit` with the reason `budget` and the same words, and is counted under the integration's total and
+  under the origin's count. The integration's own calls, and those of a site that holds the grant itself, have no figure. The total is checked
+  on every call, figure or none, so what is spent through an integration never passes its budget however many sites use it; two sites can still
+  spend the day between them, and the figure only keeps one from doing it alone. A page can never send a figure: it comes from main's
+  question, is bounded there (a whole daily budget, never no limit) and again by the broker, and only a site's grant keeps it.
 - **Where the count comes from.** The browser reads the provider's reported usage from the final result and adds it to
   the (holder, code, group) total for the day. Two cases are counted in full, at the most the call could have used (the
   call's bound and its input, below):
@@ -44,8 +50,8 @@ refuses past it, and counts every call of a grant that has none.
 - **No limit is a value.** A grant's budget is a whole number or the value `no limit`, written to the file as those words. A grant
   that says it is never read as the default, as zero or as a large number, and a stored value that is neither a budget nor those
   words is dropped with the row kept, which then gets the default. The browser still counts every call of such a grant, so the day's use,
-  the report and the person's page show it; only the refusal at the limit, and the share of one site, are gone. Of a holder's grants of one
-  module, no limit is the largest budget.
+  the report and the person's page show it; only the refusal at the limit is gone, and the sites that reach such a holder are held to their
+  figures all the same. Of a holder's grants of one module, no limit is the largest budget.
 - **Past the budget**, a call fails with `limit` and the reason `budget` before it reaches a provider, until the reset
   or until the person raises the budget. A call under way when the budget is crossed finishes; the next is refused.
 - **The agent's own use** is bounded per task (steps and tokens) and is not a site budget. The AI agent that comes with the browser
@@ -68,15 +74,15 @@ grants table has no notion of quantity.
 - **A budget per provider rather than per site.** It does not stop one site from spending the whole allowance.
 - **Only a count per site through an integration.** The total spent through an integration would then grow with the number of sites
   that use it, and the budget the person set would bound nothing.
-- **A budget the person sets for each site, in the site's grant of the integration's code.** It is the cleaner long-term answer: the
-  person says what a site may spend through the integration, and the share is not a guess. It changes the grant record and the question
-  a site's first ask draws, so it is the owner's to choose, and the share stands until then.
+- **A fixed share of the integration's budget for every site.** A guess the person cannot see or change: half stops a site that uses the
+  integration as intended and lets one that does not spend half of a large budget. It remains only as what a row asked without a figure is held to.
 - **A budget for sites alone.** An integration a site offers is installed with the codes it uses already granted, so
   the site would spend through it without a budget.
 
 ## Consequences
 
 - The module format gains `meter`, and the grant record gains a budget: a contracts change, alone and first.
+- A site's grant row gains the figures of its use of integrations, in the broker's own record; nothing in the contracts changes.
 - The router counts on every metered call, including cancelled ones.
 - A failure reason `budget` joins `limit`.
 - The count is kept in a file of its own beside the grants, so a call's count never rewrites a grant or wakes the
@@ -115,12 +121,14 @@ Where the build proved a bound of the draft wrong or too thin:
   refuses an answer that names a number outside them or no row; a page is never asked and cannot send one. A budget is a
   whole number from 1 (none at all is what switching the group off says) to 1,000,000,000 (a typing slip is not a budget
   no day reaches), checked again by the broker when it records the grant.
-- **The share is a part of a day's count, kept apart from it.** The rows of the origins that spent through an integration are in the
+- **A site's count through an integration is a part of a day's count, kept apart from it.** The rows of the origins that spent through an integration are in the
   integration's own count file, after its totals, each under the hash of the origin and never the origin itself; they hold at most 256
   (the newest), so a site that comes and goes cannot grow the file or push a total out of it. They are in memory only in a private
   window, and go with the integration's counts when it is forgotten. The integration's page and `orivon://report` read the totals and
-  never a row of an origin. What would settle the share: practice tests showing that half stops a site that uses an integration the way it
-  is meant to be used, or the per-site budget above.
+  never a row of an origin.
+- **The figure is read where it is kept.** The largest figure among the site's rows for that metered group applies. The row keeps at most four
+  entries, one for each metered (code, group), the newest; a stored entry that cannot be read is dropped and the row kept, so the site then reads
+  as one never asked. Changing a figure after the question is not offered yet: the person revokes the grant and allows it again.
 - **The default is a constant for each kind of holder** (`DEFAULT_BUDGET_BY_HOLDER`), built on the broker's one default
   (`DEFAULT_DAILY_BUDGET`, 200,000 tokens) for a site, an integration, an extension and an agent a site offers. The AI agent that
   comes with the browser is the one kind with no limit: its box in the first question starts empty and says an empty box is no

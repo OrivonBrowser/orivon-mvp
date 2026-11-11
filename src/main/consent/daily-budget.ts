@@ -2,7 +2,7 @@
 // (`../../broker/grants/code-grant-storage.ts` holds the default a grant gets unasked and the bounds a number must be inside); this file
 // says what the question starts from for each kind of holder, and which number an answer may carry. Pure.
 import { fail } from '../../broker/errors.js'
-import { DEFAULT_DAILY_BUDGET, MAX_DAILY_BUDGET, MIN_DAILY_BUDGET, NO_DAILY_LIMIT, isDailyBudget } from '../../broker/grants/code-grant-storage.js'
+import { DEFAULT_DAILY_BUDGET, MAX_DAILY_BUDGET, MIN_DAILY_BUDGET, NO_DAILY_LIMIT, isDailyBudget, unaskedShareOf } from '../../broker/grants/code-grant-storage.js'
 import type { DailyBudget } from '../../broker/grants/code-grant-storage.js'
 import type { QuestionAmount } from '../shell/question/question-rows.js'
 
@@ -36,6 +36,9 @@ export function unaskedBudget (holder: BudgetHolder): DailyBudget | undefined {
   return DEFAULT_BUDGET_BY_HOLDER[holder] === NO_DAILY_LIMIT ? NO_DAILY_LIMIT : undefined
 }
 
+/** The most a box may say after the number: `question-spec.ts` cuts what is longer. */
+const AMOUNT_WORDS = 40
+
 /** The number grouped in threes, the way the row writes it: `200,000`. */
 export const groupedNumber = (value: number): string => value.toLocaleString('en-US')
 
@@ -65,6 +68,23 @@ export function budgetAmount (unit: string, holder: BudgetHolder): QuestionAmoun
   return { value: start, min: MIN_DAILY_BUDGET, max: MAX_DAILY_BUDGET, before: 'Up to', after: `${unit} a day` }
 }
 
+/** The words after the box of a figure: the unit and the integration by its name, the name cut (with an ellipsis) to fit what a box may say. */
+export function throughWords (unit: string, name: string): string {
+  const lead = `${unit} a day through `
+  const room = AMOUNT_WORDS - [...lead].length
+  const letters = [...name]
+  const fitted = letters.length <= room ? name : `${letters.slice(0, Math.max(0, room - 1)).join('').trimEnd()}\u2026`
+  return `${lead}${fitted}`
+}
+
+/**
+ * The row's number for what a site may use of a metered group through the integration that answers it: it starts from what a site not asked is
+ * held to, so allowing without touching the box changes nothing, and has the bounds every budget has.
+ */
+export function throughAmount (unit: string, holderBudget: DailyBudget, name: string): QuestionAmount {
+  return { value: unaskedShareOf(holderBudget), min: MIN_DAILY_BUDGET, max: MAX_DAILY_BUDGET, before: 'Up to', after: throughWords(unit, name) }
+}
+
 /**
  * The budget a question's answer gives a metered row: the number the panel settled for it, which has to be a daily budget, or no limit for
  * an empty box in a row that was asked with one (`mayBeEmpty`; anywhere else an empty box is refused). Undefined for a row that was not
@@ -76,4 +96,14 @@ export function budgetOf (amounts: Readonly<Record<string, number | null>> | und
   if (value === null && mayBeEmpty) return NO_DAILY_LIMIT
   if (!isDailyBudget(value)) throw fail('closed', 'the question was closed without an answer')
   return value
+}
+
+/**
+ * The figure a question's answer gives a row that stands for what a site may use of a metered group through an integration: a daily budget, and
+ * never no limit, so an empty box is refused here as it is everywhere but the row that says what empty means. Undefined for a row that was not
+ * asked one; throws as `budgetOf` does.
+ */
+export function throughFigureOf (amounts: Readonly<Record<string, number | null>> | undefined, choiceId: string): number | undefined {
+  const value = budgetOf(amounts, choiceId)
+  return typeof value === 'number' ? value : undefined
 }

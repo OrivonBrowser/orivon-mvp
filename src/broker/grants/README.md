@@ -94,7 +94,7 @@ stay.
   (no limit is never reached and is larger than any number). `grant` stores the one it is given, else keeps the one the row already holds,
   else leaves none, and `setDailyBudget` changes it alone. A stored budget that is neither such a number nor exactly those words is dropped
   on reading and the row kept, so a grant never turns into a refusal for a malformed file; a row with none is held to
-  `DEFAULT_DAILY_BUDGET`. A call under no limit is not refused for the day's use or for a site's share of it, and is counted all the same. The
+  `DEFAULT_DAILY_BUDGET`. A call under no limit is not refused for the day's use and is counted all the same; a site that reaches such a holder is held to its own figure, as it is for any holder. The
   broker's `use` gives every grant of a metered group a budget, whoever holds it (a site, an installed integration or an
   extension), so the budget is counted against whoever holds the grant; a budget only sites carried would be bypassed through
   the site's own integration. `use.budgets` is the door of the browser's own pages onto it, never of a page's: `holdings` lists the
@@ -136,16 +136,27 @@ asking under another profile of the same module cannot multiply the budget. Refu
 **One site cannot spend an integration's whole day.** A call an integration makes inside another origin's chain (a site called the integration, and
 the integration asked the metered group) is counted against the integration, which holds the grant, and the integration's total alone would let that
 one site spend the day every other site and the person share. So `use.budgets.open` takes the chain's root origin and holds the call to the root's
-share as well: what the root has spent through the holder today must be below `rootShareOf(budget)`, half the budget rounded down and at least one
-unit (`ROOT_SHARE`, *provisional*: practice tests showing that half stops a real use, or a budget the person sets for each site, would settle it). A
-refusal is the one of a spent day, `limit` with the reason `budget` and the same words, and a call is counted under both, in one write
-(`MeterLedger.add`'s `root`). The holder's total check is never replaced by the share: total spend through an integration would then grow with the
-number of sites. Two sites can still spend the day between them. A holder's own calls, and a root that is the holder, have no share.
+figure as well: what the root has spent through the holder today must be below `siteCapOf`, the largest figure the root's own grants give for that
+metered group (`CodeGrant.throughBudgets`, `CodeGrantLedger.throughBudgetOf`), else `unaskedShareOf(budget)`. A refusal is the one of a spent day,
+`limit` with the reason `budget` and the same words, and a call is counted under both, in one write (`MeterLedger.add`'s `root`). The holder's total
+check is never replaced by the figure: total spend through an integration would then grow with the number of sites. Two sites can still spend the day
+between them. A holder's own calls, and a root that is the holder, have no figure; a holder with no limit is never refused for its total and its
+sites are held to their figures all the same.
 
+- **The figure is on the site's own row.** The person sets it in the site's question for a group that is not metered itself but is answered by an
+  integration that spends a metered group (the box says "Up to 100,000 tokens a day through <the integration's name>"), and `CodeGrantAnswer`'s
+  `through` carries it to `record`. The row of a group keeps one entry for each metered (code, group), at most `MAX_THROUGH_BUDGETS`, so a revoke, a
+  forget of the site and an Only this time row's end take the figure with the row, and the integration's file names no figure. `record` keeps it only
+  for a site, for an allowed group that is not metered itself, and as a whole daily budget (never no limit) of a metered group a module defines;
+  a page's request cannot carry one. `rowOf` drops an entry it cannot use and keeps the row.
+- **A row without a figure reads as `unaskedShareOf`**: half of the holder's budget rounded down and at least one unit, or half of the default for a
+  holder with no limit. That is the figure the box starts from, so allowing without touching it changes nothing, and the number a site was held to
+  before figures were asked, so no row written earlier may spend more. A root that is not a site (an integration, an extension, a name's load) has no
+  grants to carry a figure and reads the same.
 - **A row of a root is the holder's file's, by hash.** `MeterRow.root` is `originHash` of the root, never the origin, so the file names no site that
   used an integration. The rows follow the totals and are capped apart from them (`MAX_ROOT_ROWS_PER_PRINCIPAL`, the newest kept, at read, at write
   and in memory), so a crowd of sites never costs the holder a total. A row whose `root` is not such a hash is dropped, never read as a total.
 - **Never listed.** `today()` (the report) and the integration's page read totals only; a row of a root is read by `usedForRoot` for the browser's
   own check and nowhere else. A private window keeps them in memory with the rest, and forgetting the holder removes them with its file.
-- **A refusal for a share is the holder's refusal.** It counts in the holder's refused calls like a spent day, so the integration's page can show
+- **A refusal for a site's figure is the holder's refusal.** It counts in the holder's refused calls like a spent day, so the integration's page can show
   refused calls while its total is under its budget; the page does not say which site was refused.
