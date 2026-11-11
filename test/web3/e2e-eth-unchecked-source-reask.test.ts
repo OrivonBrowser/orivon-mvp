@@ -15,25 +15,13 @@ import { ABSENCE_SETTLE_MS, evaluateRetrying, findViewShowing, waitFor, waitForT
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerAccepting, noNativeDialogs, questionGone, readQuestion, readSwitches, stubNativeDialogs, switchRow } from '../support/question-support.js'
 import { pageValue, savedGrants } from './first-visit-support.js'
-import { chooseLoadFrom, heldQuestion, HOLDING_TITLE, pressHeld, runsWhereWebsitesRun, SERVER_TITLES, startReaskRig, tracing, WINDOWS_PATH_CHARS, workerCachePathChars } from './reask-support.js'
+import { chooseLoadFrom, heldQuestion, HOLDING_TITLE, LOAD_TIMEOUT_MS, offHoldingPage, onHoldingPage, pressHeld, runsWhereWebsitesRun, SERVER_TITLES, startReaskRig, tracing, visitAndGrant, WINDOWS_PATH_CHARS, workerCachePathChars } from './reask-support.js'
 
-const LOAD_TIMEOUT_MS = 60_000
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 24 + APP_CLOSE_RACE_MS * 2 + LOAD_TIMEOUT_MS * 8
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
-
-/** Opens `name`, answers the first visit with Grant all and waits for the site's own page and for the grant to be saved. */
-async function visitAndGrant (app: ElectronApplication, chrome: Page, userData: string, name: string, title: string): Promise<boolean> {
-  await clickAddressBarRetrying(chrome, name)
-  await answerAccepting(app)
-  const loaded = (await waitForTab(chrome, { title }, LOAD_TIMEOUT_MS)).ok
-  return loaded && await waitFor(() => savedGrants(userData, `https://${name}`).includes('tcp.connect'), 20_000)
-}
-
-const onHoldingPage = async (chrome: Page): Promise<boolean> => (await waitForTab(chrome, { title: HOLDING_TITLE }, LOAD_TIMEOUT_MS)).ok
-const offHoldingPage = async (chrome: Page): Promise<boolean> => await waitFor(async () => !(await chrome.evaluate(() => document.title)).includes(HOLDING_TITLE), 20_000)
 
 it('[app:broad-grants-asked-again-on-an-unchecked-source] holds a site that holds a broad grant back from a server, on the https and the http row, and asks', async () => {
   await runPhase('eth-unchecked-source-hold', async (record) => {

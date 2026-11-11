@@ -22,6 +22,13 @@ export const HELD_FAILURE = 'held'
  */
 export const LOADED_UNDER_HEADER = 'x-orivon-loaded-under'
 
+/**
+ * The header a browser puts, as `script`, on its request for a service worker's script. The verifier's server refuses such a request for a mount
+ * nothing checked, since a worker outlives the load that registered it. A host the shell serves is read by the shell's handler and not by the
+ * browser, so the handler names the header itself (`../serve/live-serve.ts`).
+ */
+export const SERVICE_WORKER_HEADER = 'service-worker'
+
 /** Set by the loader on its request for a page the person asked to open (a navigation of a tab's main frame, as the shell saw it start), which the verifier cannot tell from a file the page asked for. */
 export const NAVIGATION_HEADER = 'x-orivon-navigation'
 
