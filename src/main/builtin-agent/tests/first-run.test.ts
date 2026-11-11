@@ -6,6 +6,7 @@ import { TOOL_CODES } from '../../../builtin-agent/codes/uses.js'
 import { AGENT_DECLARATION, AGENT_NAME, AGENT_ORIGIN } from '../../../builtin-agent/declaration.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
+import { READS_START_ON_WORDS, describeInstall } from '../../integrations/install-prompt.js'
 import { standardsWith } from '../../integrations/tests/plan-support.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import { createFirstRunGrants, firstRunQuestion } from '../first-run.js'
@@ -167,6 +168,14 @@ describe('what the question starts with ticked', () => {
     expect(question.message).toContain('no network of its own')
     expect(question.message).toContain('Until you allow something, it can use nothing')
     expect(question.message).toContain('starts off')
+    expect(question.message).toContain(READS_START_ON_WORDS)
+  })
+
+  it('says the same words as the question that adds an AI agent a site offers, from the same constant', () => {
+    const { question, item } = firstRunQuestion(standards)
+    const added = describeInstall({ origin: AGENT_ORIGIN, score: { level: undefined, badge: undefined }, items: [item] }).question.message
+    expect(added).toContain(READS_START_ON_WORDS)
+    expect(question.message).toContain(READS_START_ON_WORDS)
   })
 
   it('records exactly the ticks shown when Allow is pressed', async () => {

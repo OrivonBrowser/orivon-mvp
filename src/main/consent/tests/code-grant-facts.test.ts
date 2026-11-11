@@ -15,6 +15,14 @@ describe('codeFactsOf', () => {
     expect(facts('not a code')).toBeUndefined()
   })
 
+  it('states what a group can send out, in the install prompt\'s words, for the groups a site is told of, and for no other', () => {
+    const facts = codeFactsOf(createStandardsService())
+    expect(facts('WEB_FETCH_0_1')?.sends).toEqual({ read: 'Can send what it sees out through the addresses of web pages it reads' })
+    for (const code of ['ETH_NET_0_1', 'IPFS_0_2', 'NAMES_0_2', 'SWARM_0_2', 'LLM_0_1', 'WEB3_SCORE_0_1']) {
+      expect(Object.values(facts(code)?.sends ?? {}).filter((words) => words !== undefined), code).toEqual([])
+    }
+  })
+
   it('draws the icon of the module: a score, a store of files, or a network, though the three are all network nodes by kind', () => {
     const facts = codeFactsOf(createStandardsService())
     expect(facts('WEB3_SCORE_0_1')?.icon).toBe('code-score')

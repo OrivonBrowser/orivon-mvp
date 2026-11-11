@@ -267,6 +267,12 @@ export interface BrokerUseMethods {
   /** Everything stored and held for an integration's or an extension's principal, its remembered grants and the stored file included. Main's alone; throws `internal` for any other principal, and when the file cannot be removed. */
   forgetPrincipal (principal: Principal): void
   /**
+   * Takes one group of one code from an integration, and nothing else it holds: the person turned it off in the integration's entry. A call
+   * already running on the group is withdrawn and the next is `denied`. Whether the integration held it. Main's alone; throws `internal`
+   * for any other principal, and when the file cannot be written. No transport calls it.
+   */
+  revokePrincipal (principal: Principal, code: string, group: string): boolean
+  /**
    * The end of an integration's run for its site (the site's last page closed): the grants it was given only this time and its Not now
    * answers go, the ones remembered stay. Main's alone; throws `internal` for any other principal. No transport calls it.
    */

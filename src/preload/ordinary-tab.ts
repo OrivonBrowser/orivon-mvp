@@ -72,7 +72,7 @@ export function exposeOrdinaryTabSurface (): void {
   exposeBitcoinProvider()
   // `window.webln`, whose one working method pays an invoice through the payment sheet (surface/webln.ts). Same order rule as the provider above.
   exposeWebln()
-  // `LanguageModel`, the web's Prompt API over the person's models (surface/language-model.ts): a Web3site's tab only, under the same order rule.
+  // `LanguageModel`, the web's Prompt API over the person's models (surface/language-model.ts): a secure page's top frame, a website's or a Web3site's, under the same order rule.
   exposeLanguageModel()
   // ADR-0017: routes this tab's own fetch(), XMLHttpRequest and
   // EventSource through orivon.net for a registered app's granted hosts.

@@ -55,6 +55,22 @@ export const budgetHolderOf = (item: Pick<PromptItem, 'type' | 'builtIn'>): Budg
 /** How an integration of `type` starts its optional rows: an AI agent with only the groups that read on, any other type with every one on. */
 export const readsStartOnOf = (type: IntegrationType): Pick<PromptItem, 'readsStartOn'> => type === 'ai-agent' ? { readsStartOn: true } : {}
 
+/**
+ * What the questions of an AI agent say when its rows start with only the reads on: which rows start off, and where a row left off is
+ * turned on later. The install question, the update question and the built-in agent's first question all say it, from here.
+ */
+export const READS_START_ON_WORDS = 'A row that only reads starts on; each that writes, changes a name or publishes starts off until you turn it on, here or later in the agent\'s entry under Integrations in Settings.'
+
+/**
+ * The line that says `READS_START_ON_WORDS`, led by a space to follow a sentence, when every integration of the question starts with only
+ * its reads on and a row of one starts off; nothing otherwise, so a question with another type in it does not describe that type's rows wrongly.
+ */
+export function startsOffNote (list: readonly PromptItem[], rows: readonly PromptRow[], choices: readonly QuestionChoice[]): string {
+  if (list.length === 0 || !list.every((item) => item.readsStartOn === true)) return ''
+  const off = rows.some((row, at) => row.kind === 'use' && choices[at]?.fixed !== true && choices[at]?.on !== true)
+  return off ? ` ${READS_START_ON_WORDS}` : ''
+}
+
 export interface PromptModel {
   /** The offering site's canonical origin. */
   readonly origin: string
@@ -256,7 +272,7 @@ export function describeInstall (model: PromptModel, list: readonly PromptItem[]
       kind: 'consent',
       origin: display,
       title: single === undefined ? `Add ${String(list.length)} integrations from ${display} to your browser?` : `Add ${single.name} to your browser?`,
-      message: `${single === undefined ? 'These will be used by your browser for every site.' : `${single.name} from ${display} will be used by your browser for every site.`}${model.turnsAgentsOn === true ? ` AI agents are off in your browser, and adding ${single === undefined ? 'an AI agent' : single.name} turns them on.` : ''}`,
+      message: `${single === undefined ? 'These will be used by your browser for every site.' : `${single.name} from ${display} will be used by your browser for every site.`}${model.turnsAgentsOn === true ? ` AI agents are off in your browser, and adding ${single === undefined ? 'an AI agent' : single.name} turns them on.` : ''}${startsOffNote(list, built.map((entry) => entry.row), choices)}`,
       choices,
       facts,
       ...(single?.icon === undefined ? {} : { icon: single.icon }),
