@@ -205,6 +205,13 @@ export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   'WEB_FETCH_0_1.read': 'Can send what it sees out through the addresses of web pages it reads'
 }
 
+/**
+ * The groups of `CHANNEL_WORDS` that a site's grant question states beside the group, by `CODE.group`. A site's code decides what it asks for and what it does with the
+ * answer, so a group whose argument names the party that receives it is a way to send out what the site holds. The other groups of `CHANNEL_WORDS` are stated
+ * to an integration's install prompt alone.
+ */
+export const SITE_CHANNEL_GROUPS: ReadonlySet<string> = new Set(['WEB_FETCH_0_1.read'])
+
 /** Whether Orivon ships the module: a code with no definer that the browser pins. A third party never defines one. */
 export function isOfficialModule (module: StandardModule): boolean {
   return Object.hasOwn(OFFICIAL_MODULE_SHA256, module.code)

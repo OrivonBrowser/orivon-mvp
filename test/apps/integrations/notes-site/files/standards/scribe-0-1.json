@@ -1,0 +1,30 @@
+{
+  "format": "orivon-standard/1",
+  "code": "SCRIBE_0_1@notes.eth",
+  "kind": "network-node",
+  "title": "Scribe",
+  "waitWords": "Asking the notes",
+  "description": "A code for the integration that uses NOTES_0_1@notes.eth, so the integration has a code of its own to answer. A fixture of Orivon's own tests: it answers nothing a person would ask.",
+  "groups": {
+    "ask": {
+      "words": "Ask the notes for you",
+      "risk": 2,
+      "section": "read",
+      "learns": "how many notes there are",
+      "privacy": "nothing leaves this computer"
+    }
+  },
+  "functions": {
+    "ping": {
+      "group": "ask",
+      "args": [],
+      "result": { "kind": "integer", "min": 0, "max": 1 },
+      "deadlineMs": 5000,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "ping answers 1.",
+    "vectors": []
+  }
+}

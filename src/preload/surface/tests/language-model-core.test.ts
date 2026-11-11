@@ -54,7 +54,7 @@ describe('create()', () => {
     const made = await w.core.create(TEXT_ONLY, [])
     expect(made).toMatchObject({ ok: false, error: { name: 'NotAllowedError' } })
     expect(w.requests, 'the request that opens no question, and nothing after it').toEqual([false])
-    expect(w.counts).toEqual([])
+    expect(w.counts, 'counted as a session that needed a click, for the report').toEqual(['needs-click'])
   })
 
   it('with a click asks the question the browser asks for orivon.use, and the person\'s yes opens a session', async () => {
@@ -70,11 +70,13 @@ describe('create()', () => {
     w.requestError = undefined
     w.allow = [null]
     expect(await w.core.create(TEXT_ONLY, [])).toMatchObject({ ok: false, error: { name: 'NotAllowedError' } })
+    expect(w.counts, 'counted as declined, for the report').toEqual(['declined'])
     const declined = world()
     const words = 'the request was declined'
     ;(declined as { allow: unknown }).allow = undefined
     declined.requestError = refusal('denied', words)
     expect(await declined.core.create(TEXT_ONLY, [])).toEqual({ ok: false, error: { name: 'NotAllowedError', message: words } })
+    expect(declined.counts, 'a refusal the browser gives for an earlier Not now is declined too').toEqual(['declined'])
   })
 
   it('with the grant held needs no click and asks no question', async () => {

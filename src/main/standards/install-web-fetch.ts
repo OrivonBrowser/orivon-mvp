@@ -7,6 +7,7 @@
 import { join } from 'node:path'
 import { net, session, webContents } from 'electron'
 import type { Session } from 'electron'
+import type { Principal } from '../../broker/policy/principal.js'
 import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
 import { exposeWebFetchForTests, fixtureAddress, fixtureConnects, fixtureOpensProxyRoad, fixturePorts } from '../dev/dev-web-fetch.js'
@@ -17,11 +18,11 @@ import type { SubsystemContext } from '../registry.js'
 import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { askQuestion } from '../shell/question/ask-question.js'
 import type { BuiltinEnvironment } from './builtin-providers/environment.js'
-import { askerOf } from './asker-of.js'
+import { isBuiltInAgent } from './asker-of.js'
 import { answersFile } from './web-fetch/answers-file.js'
 import { connectionChecked, createConnectLedger } from './web-fetch/connection-watch.js'
 import { roadOf, READ_THROUGH_INSIDE_PROXY, type ReadRoad } from './web-fetch/proxy-road.js'
-import { ALLOW, readQuestion } from './web-fetch/read-question.js'
+import { ALLOW, readCallerOf, readQuestion } from './web-fetch/read-question.js'
 import { createWebFetch, type PersonsAnswer, type ReadQuestion, type WebFetch } from './web-fetch/web-fetch-provider.js'
 import type { StandardsService } from './standards-service.js'
 
@@ -30,7 +31,9 @@ const ANSWERS_FILE = 'web-fetch-answers.json'
 /** Asks in the tab the call began in, or in the tab in front. Going away unanswered (the call ended) is not a no. */
 async function ask (ctx: SubsystemContext, question: ReadQuestion, signal: AbortSignal): Promise<PersonsAnswer> {
   const contents = question.sender === undefined ? undefined : webContents.fromId(question.sender) ?? undefined
-  const result = await askQuestion({ contents }, readQuestion(askerOf(ctx, question.caller), question.url), { signal })
+  const nameOf = (caller: Principal): string | undefined => ctx.integrations?.entries().find((entry) => entry.principal === caller)?.name
+  const caller = readCallerOf(question.caller, nameOf, (principal) => isBuiltInAgent(ctx, principal))
+  const result = await askQuestion({ contents }, readQuestion(caller, question.url), { signal })
   if (signal.aborted) return 'dismissed'
   return result.response === ALLOW ? 'allow' : 'refuse'
 }

@@ -1,5 +1,5 @@
 // What the isolated world hands `LanguageModel`'s core: the same round trips `orivon.use` makes, the click read where the page cannot change it, and
-// words for the report. The install is gated on a registered site's tab.
+// words for the report. The install is gated on a secure context, not on what the site is.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const sent = vi.hoisted(() => ({ requests: [] as unknown[], calls: [] as unknown[], streams: [] as unknown[], counted: [] as unknown[], installs: [] as unknown[] }))
@@ -49,25 +49,39 @@ describe('the browser as the core of LanguageModel reaches it', () => {
   })
 })
 
+/** Runs the install as a page in `secure` (or in a world that does not say) would, with the tab's launch flags as given. */
+function installIn (secure: boolean | undefined, flags: readonly string[]): void {
+  vi.stubGlobal('process', { ...process, argv: [...process.argv.filter((argument) => argument !== '--orivon-app-tab'), ...flags] })
+  if (secure !== undefined) vi.stubGlobal('isSecureContext', secure)
+  try {
+    exposeLanguageModel()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+}
+
 describe('where LanguageModel is installed', () => {
-  it('in a registered site\'s tab, with the core', () => {
-    vi.stubGlobal('process', { ...process, argv: [...process.argv, '--orivon-app-tab'] })
-    try {
-      exposeLanguageModel()
-    } finally {
-      vi.unstubAllGlobals()
-    }
+  it('in a secure page of a registered site\'s tab, with the core', () => {
+    installIn(true, ['--orivon-app-tab'])
     expect(sent.installs).toHaveLength(1)
     expect((sent.installs[0] as { func: { name: string } }).func.name).toBe('installLanguageModel')
   })
 
-  it('nowhere else: an ordinary website has no interface', () => {
-    vi.stubGlobal('process', { ...process, argv: process.argv.filter((argument) => argument !== '--orivon-app-tab') })
-    try {
-      exposeLanguageModel()
-    } finally {
-      vi.unstubAllGlobals()
-    }
+  it('in a secure page of an ordinary website too: the tab flag is not what decides', () => {
+    installIn(true, [])
+    expect(sent.installs).toHaveLength(1)
+    expect((sent.installs[0] as { func: { name: string } }).func.name).toBe('installLanguageModel')
+  })
+
+  it('in no page that is not a secure context, flag or no flag: the Prompt API is a secure-context interface, and such a page\'s script can be written by anyone on the way to it', () => {
+    installIn(false, ['--orivon-app-tab'])
+    installIn(false, [])
+    expect(sent.installs).toEqual([])
+  })
+
+  it('in no world that does not say it is secure', () => {
+    installIn(undefined, [])
+    installIn(undefined, ['--orivon-app-tab'])
     expect(sent.installs).toEqual([])
   })
 })
