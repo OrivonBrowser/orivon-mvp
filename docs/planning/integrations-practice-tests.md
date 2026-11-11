@@ -10761,3 +10761,57 @@ PT-FX-123-2  The report says which registry and which entry named a site's publi
   Evidence:  A screenshot of the report's log section
   Status:    open
 ````
+### S11-39 The built-in agent has no daily limit unless the person sets one
+
+````
+PT-S11-39-1  The agent that comes with the browser works for a whole day of real use without a limit, and the person finds the empty box, sets a number, and clears it again without reading anything but the page
+  Added:     2026-11-10, S11-39, branch wip/int-S11-39
+  Check:     That a person who turns the built-in AI agent on and uses it for a day is never stopped by a daily limit they did not set, can tell from the first question and from the agent's entry that there is none, and can cap it and uncap it with the box alone
+  Why here:  The end-to-end spec uses a scripted model that costs 277 tokens a message. Only a day of real tasks on a real provider shows the figures the old default of 200,000 stopped (a long build of a site costs several times that), and only a person reading the question and the entry for the first time shows whether "empty means no limit" is understood or mistaken for a box left unfilled by accident
+  Setup:     A test build on any system, with a fresh profile and the person's AI model connected through a hosted provider (a real, small account; this spends a little real model usage); AI agents switched on
+  Steps:     1. Open the agent's panel for the first time, read its question, leave the box beside the AI model row as it is and press Allow. 2. Give the agent three tasks that each take several steps (build a small site from a description, summarise a long page, refactor its own files) and read the token count the entry shows after each. 3. On the agent's entry in Integrations read "Daily limits". 4. Type 50,000 in the box and press Set, then give the agent another task. 5. Clear the box and press Set, and give it the task again. 6. Read orivon://report's metered lines
+  Expected:  Step 1: the box is empty and the words beside it say that an empty box means no limit; nothing asks for a number. Step 2: every task is answered, whatever the count reaches. Step 3: the line reads "N tokens used today (no limit)" with an empty box. Step 4: the entry reads "N of 50,000 tokens used today"; a task started past 50,000 is refused with the words of a spent day and the entry counts the refusal. Step 5: the entry reads "N tokens used today (no limit)" again and the task is answered. Step 6: the agent's line states the use and "no limit", with no name and no words of any task
+  Failure:   A person who takes the empty box for a field they forgot and types a number to be safe: note what they read, since the words beside the box have to say it. A task refused at 200,000 tokens with no number set: the old default is still applied somewhere. A count that falls to zero or to the default after the box is cleared. A report line with a number where the agent has none
+  Evidence:  A screenshot of the first question and of the entry after steps 3, 4 and 5, the count after each task, and the metered lines of the report
+  Status:    open
+````
+
+````
+PT-S11-39-2  An agent a site offers is still held to the default daily limit, and its box is never empty
+  Added:     2026-11-10, S11-39, branch wip/int-S11-39
+  Check:     That an AI agent installed from a site starts at 200,000 tokens a day in its install question and on its entry, like any other integration, and that clearing its box is refused
+  Why here:  The unit tests build the install question for an agent by hand. Only a real installed agent shows that the built-in agent's empty box did not reach the agents of sites, which the person did not choose with the same care
+  Setup:     A test build on any system with the person's AI model connected; a site that offers an AI agent which uses the AI model (the fixture agent of the end-to-end specs)
+  Steps:     1. Install the agent from its site and read the row for the AI model in the install question. 2. Press Add to browser and open the agent's entry in Integrations. 3. Clear the box and try to press Set
+  Expected:  Step 1: "Up to 200,000 tokens a day" with the number in the box. Step 2: the entry reads "0 of 200,000 tokens used today". Step 3: the box is marked as needing a whole number and Set stays dimmed
+  Failure:   An empty box, or the words "empty means no limit", on the installed agent. A Set that accepts an empty box
+  Evidence:  A screenshot of the install question and of the entry
+  Status:    open
+````
+### S11-37 A site's use of an integration has a daily figure of its own, set in the site's question
+
+````
+PT-S11-37-1  A site asked for what it may spend through a real integration that uses the person's AI model sets a figure, is held to it, and a second site is not held to the first one's, on Windows and macOS
+  Added:     2026-11-10, S11-37, branch wip/int-S11-37
+  Check:     That a real integration that asks the person's AI model for the sites that call it draws, in each site's question, a box with the tokens the site may spend through it a day and the integration's name, that the number left there is what the site is held to whatever half of the integration's daily budget comes to, and that the integration's own page shows the total and names no site
+  Why here:  The end-to-end spec reports the tokens a fixture names. Only a real integration on a real provider shows whether the figure the box starts from is a sensible first answer for an ordinary session (a long summary costs far more than a fixture's number), whether the name the integration is installed under reads well in the line, and whether the person can tell from the integration's page that the day is spent
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the person's AI model connected through a hosted provider; an installed integration that summarises a page with that model (any that uses LLM_0_1 respond: the person's own, or the fixture site of the end-to-end spec); two Web3sites that each use it; the integration's daily budget set to 8,000 tokens in its page. This uses a little real model usage
+  Steps:     1. From the first site ask for the integration's code and read the question: the line under the row. 2. Lower the number to 1,000 and press Allow on this site. 3. Ask the integration for a summary of a long text until a call is refused. 4. Read the integration's page. 5. From the second site ask for the code, leave the number as it starts and press Allow on this site, then ask for a summary of a short text until a call is refused. 6. In the first site's Settings row revoke the code and ask again from the site
+  Expected:  Step 1: a line "Up to [4,000] tokens a day through <the integration's name>" in the integration's own name and in no id. Step 3: the first refusal comes once the site has used about 1,000 tokens, with the words of a spent day and no number. Step 4: the page shows the total used and the refusals and names no site. Step 5: the second site is answered until it has used about 4,000 tokens, half of the budget it started from, or the whole day of 8,000 is spent, whichever is first. Step 6: the question draws again and the box starts from 4,000, not from 1,000
+  Failure:   A line that names an id or is cut at the edge of the card. A refusal long before or after the number set. A second site held to the first one's figure. A page that names the site that spent the day. A start that no ordinary session fits inside: note the figures, since they bear on what the box should start from
+  Evidence:  A screenshot of the question at step 1 on each system, the words each site was told, the integration's page after steps 3 and 5, and the provider's own usage for the same time
+  Status:    open
+````
+
+````
+PT-S11-37-2  A site granted before the box existed is held to half of the integration's budget as it was, and an integration whose name is as long as a name may be reads whole in the question on Windows and macOS
+  Added:     2026-11-10, S11-37, branch wip/int-S11-37
+  Check:     That a Web3site whose grant of an integration's code was recorded by an earlier build, with no figure, is refused once it has spent half of the integration's budget and no sooner, and that an integration installed under a name of 80 characters is written in the box's words cut with an ellipsis, inside the card, in the fonts of each system
+  Why here:  The unit tests build the grant row by hand and count characters. Only a profile written by an earlier build shows that a row read back from disk is read as the old half, and only each system's fonts show whether the cut line fits the card
+  Setup:     A Windows and a macOS computer, each with the profile of an earlier build of this branch in which a site holds a remembered grant of an integration's code and the integration holds its model group under a budget of 8,000 tokens (kept from PT-S11-37-1), updated to this build; a fixture integration whose declaration is named with 80 letters, with the AI model group, and a site that asks for its code
+  Steps:     1. Start this build on the profile and, from the old site, ask the integration for summaries until a call is refused. 2. Read the integration's page. 3. From a new site ask for the fixture integration's code and read the line under its row
+  Expected:  Step 1: the first refusal comes once the site has used about 4,000 tokens. Step 2: the total used and the refusals, no site. Step 3: the line ends with an ellipsis, the number box and every word of it are inside the card, and the integration's name is not written in full anywhere in the question but its detail line
+  Failure:   A refusal at a different number: the old grant was read as something else. A line that runs past the card or wraps over the buttons
+  Evidence:  The words the old site was told and the integration's page at step 2; a screenshot of the question at step 3 on each system
+  Status:    open
+````
