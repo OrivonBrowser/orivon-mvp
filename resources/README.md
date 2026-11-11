@@ -8,8 +8,8 @@
 - [`wit/`](wit/): the WIT world a component-hosted integration implements (`orivon-integration.wit`), and the one import the
   host gives the Swarm node (`orivon-node.wit`). Nothing reads them at run time; they are the interfaces component authors build against.
 - `<name>-node/`: a local node's files (`swarm-node`, `ipfs-node`). The IPFS node is the build of the public
-  `orivon-ipfs-node` repository at `f05db0f` with the add and pin routes on top (commit `d443478` on the branch
-  `integrations-add-pin-f05db0f`, not yet in that repository's `main`; provisional: the pin is a local build until it is); a new pin names the CID of that build's folder.
+  `orivon-ipfs-node` repository's branch `integrations-punch` at `7ec82f0`: reading, add, pin and CAR import, publishing with sealed keys, and hole punching
+  (not yet in that repository's `main`; provisional: the pin is a local build until it is); a new pin names the CID of that build's folder.
 - [`gnosis-light-client/`](gnosis-light-client/): Gnosis Chain's light client, a WebAssembly build of Helios from Orivon's own fork (the glue and the
   module, `index.js` and `index_bg.wasm`, and the licence), run by the verifier host when something reads Gnosis Chain
   ([`src/main/verifier/gnosis-client.ts`](../src/main/verifier/gnosis-client.ts)).

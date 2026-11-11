@@ -49,7 +49,7 @@ export class AnnounceStats {
 
   #reach: Pick<ReachReading, 'reach' | 'reason'> = { reach: 'unknown', reason: 'none' }
 
-  constructor (private readonly log: (line: string) => void, private readonly relaySet: () => boolean, private readonly facts: () => Pick<ReachReading, 'portOpening' | 'mapping'> = () => ({ portOpening: false, mapping: 'off' })) {}
+  constructor (private readonly log: (line: string) => void, private readonly relaySet: () => boolean, private readonly facts: () => Pick<ReachReading, 'portOpening' | 'mapping' | 'via'> = () => ({ portOpening: false, mapping: 'off', via: 'none' })) {}
 
   /** Records the reach the last reading found. */
   reached (reach: Reach): void {

@@ -21,6 +21,8 @@ import { nodesRunThroughTunnel } from './node-route.js'
 import { createPublishPort } from './publish-port.js'
 import { portStoreIn } from './publish-port-store.js'
 import type { PortStore } from './publish-port.js'
+import { bindsNow } from './loopback-port.js'
+import { createPunchPort } from './punch-port.js'
 import { createNodeKeySeal } from './swarm-node-key.js'
 import type { KeyStorage, NodeKeySeal, NodeKeySealDeps } from './swarm-node-key.js'
 import { ethTestSeam } from './test-seam.js'
@@ -132,6 +134,9 @@ export const publishPort = createPublishPort({
   mapper: { open: async (port) => await mapper().open(port), close: async () => { await mapper().close() }, state: () => mapper().state(), onChange: (listener) => mapper().onChange(listener) },
   node: { restart: async () => await ipfsNode.restart(), ensure: async () => await ipfsNode.ensure(), recycle: () => { ipfsNode.recycle() }, state: () => ipfsNode.state() },
   store: { read: () => portStore?.read(), write: (port) => { portStore?.write(port) } },
+  punch: createPunchPort({ binds: bindsNow }),
+  canPunch: () => MANIFEST.features?.includes('punch') === true,
+  tunnel: nodesRunThroughTunnel,
   settleMs: () => ethTestSeam()?.ipfsNode?.settleMs ?? SETTLE_MS,
   log: (line) => { console.log(line) }
 })

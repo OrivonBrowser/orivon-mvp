@@ -89,6 +89,19 @@ describe('the sheet that asks for the person\'s yes', () => {
       expect(spec.facts).toContain('Linkable: every site you publish from this browser is announced under one identity, and the relay sees every visitor')
     })
 
+    it('says, when the router opens no port, that a hole is punched in it, and the address line is the same', () => {
+      const spec = yesSheet(CID, 'garden.example', undefined, { relay: false, port: true, punch: true })
+      expect(spec.facts?.join('\n')).toContain('Reachable: from this computer, directly, through a port your router opens or, when it opens none, a hole punched in it, while Orivon is running')
+      expect(spec.detail).toBe(yesSheet(CID, 'garden.example', undefined, { relay: false, port: true }).detail)
+      expect(yesSheet(CID, 'garden.example', undefined, { relay: true, port: true, punch: true }).facts?.join('\n')).toContain('a hole punched in it, or through the relay you set')
+    })
+
+    it('says nothing of a hole when no port is wanted, whatever the build can do', () => {
+      const spec = yesSheet(CID, 'garden.example', undefined, { relay: true, port: false, punch: true })
+      expect(spec.facts?.join('\n')).toContain('Reachable: from this computer, through the relay you set')
+      expect(spec.facts?.join('\n')).not.toMatch(/hole/)
+    })
+
     it('says a relay alone shows visitors no address of this computer, but shows it to the relay', () => {
       const spec = yesSheet(CID, 'garden.example', undefined, { relay: true, port: false })
       expect(spec.detail).toBe("Visitors do not see this computer's internet address, but the relay you set does, and every visit.")
@@ -96,7 +109,7 @@ describe('the sheet that asks for the person\'s yes', () => {
     })
 
     it('keeps every line the panel draws for each way of being reached, and the address line within the room a detail has', () => {
-      for (const ways of [{ relay: true, port: false }, { relay: false, port: true }, { relay: true, port: true }]) {
+      for (const ways of [{ relay: true, port: false }, { relay: false, port: true }, { relay: true, port: true }, { relay: false, port: true, punch: true }, { relay: true, port: true, punch: true }]) {
         const spec = yesSheet(CID, 'garden.example', 'pins.example', ways)
         expect(spec.facts?.length).toBeLessThanOrEqual(MAX_FACTS)
         const cleaned = normaliseSpec(spec)

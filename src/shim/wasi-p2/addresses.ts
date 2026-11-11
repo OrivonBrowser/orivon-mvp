@@ -7,6 +7,7 @@
 // the broker decides.
 
 import type { OrivonNet } from '../../contracts/capability-api.js'
+import type { ConnectOptions } from '../../contracts/net-options.js'
 import { WasiTerminated } from '../wasi/termination.js'
 import type { ErrorCode } from './io.js'
 
@@ -20,8 +21,32 @@ export type IpSocketAddress =
 
 export type IpAddressFamily = 'ipv4' | 'ipv6'
 
+/**
+ * What a program's socket asks of a net when it connects. `localPort` is the port the program bound the socket to before it connected, named only
+ * when the net said at the bind that it may be a source port (`SocketNet.bindSource`). `orivon.net.connect` takes no such field and never reads
+ * it, so an app's net hands every socket a port the system picks, as it always did. The contract's `ConnectOptions` does not carry it.
+ */
+export type SocketConnectOptions = ConnectOptions & { readonly localPort?: number }
+
+/** A TCP socket's bind to a port, as a net that has a rule for source ports is asked about it. */
+export interface SourceBind {
+  readonly port: number
+  readonly family: IpAddressFamily
+  /** Whether the bind is to the unspecified address of its family: every interface. */
+  readonly wildcard: boolean
+}
+
 /** The part of orivon.net the socket interfaces reach. */
-export type SocketNet = Pick<OrivonNet, 'connect' | 'listen' | 'udpBind' | 'lookup'>
+export type SocketNet = Pick<OrivonNet, 'listen' | 'udpBind' | 'lookup'> & {
+  readonly connect: (options: SocketConnectOptions) => ReturnType<OrivonNet['connect']>
+  /**
+   * Asked at `start-bind` of a TCP socket that names a port. It answers whether a connect from this socket may leave from that port, which the
+   * socket then names as `localPort`; false leaves the bind as it always was (a listen decides it, a connect leaves from a port the system picks).
+   * It throws to refuse the bind: the program gets an `access-denied` for a `denied` and can bind again, or connect without a port. Absent, as for
+   * every app's net, no bind names a source port.
+   */
+  readonly bindSource?: (local: SourceBind) => boolean
+}
 
 export function formatAddress (address: IpAddress): string {
   if (address.tag === 'ipv4') return address.val.join('.')

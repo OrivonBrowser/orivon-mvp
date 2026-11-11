@@ -390,7 +390,7 @@ describe('the record', () => {
 describe('what the report may hold', () => {
   it('reads unknown, and none, until the node has answered', () => {
     const { hold } = rig()
-    expect(hold.reading()).toEqual({ announcing: 'on', keyStorage: 'kept', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: REPUBLISHES, record: 'ok' })
+    expect(hold.reading()).toEqual({ announcing: 'on', keyStorage: 'kept', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: REPUBLISHES, record: 'ok', punch: { state: 'off', relaysKnown: 0, relaysHeld: 0, punched: 0, failed: 0 } })
   })
 
   it('states the node\'s last answer as counts and fixed words', async () => {
@@ -398,7 +398,25 @@ describe('what the report may hold', () => {
     state.answer = answer({ keys: 'memory', plainLeft: true, roots: 3, names: 2, republishes: { ok: 5, 'no-peer': 1, failed: 2, skipped: 4 } })
     state.keyStorage = 'session'
     await hold.refresh()
-    expect(hold.reading()).toEqual({ announcing: 'on', keyStorage: 'session', nodeKeys: 'memory', plainLeft: true, held: true, roots: 3, names: 2, republishes: { ok: 5, 'no-peer': 1, failed: 2, skipped: 4 }, record: 'ok' })
+    expect(hold.reading()).toEqual({ announcing: 'on', keyStorage: 'session', nodeKeys: 'memory', plainLeft: true, held: true, roots: 3, names: 2, republishes: { ok: 5, 'no-peer': 1, failed: 2, skipped: 4 }, record: 'ok', punch: { state: 'off', relaysKnown: 0, relaysHeld: 0, punched: 0, failed: 0 } })
+  })
+
+  it('states what the node says of punching a hole as its state and four counts, and follows a state that changes with no restart', async () => {
+    const { hold, state } = rig()
+    state.answer = answer({ punch: { state: 'no-public-relay', relaysKnown: 0, relaysHeld: 0, punched: 0, failed: 4 } })
+    await hold.refresh()
+    expect(hold.reading().punch).toEqual({ state: 'no-public-relay', relaysKnown: 0, relaysHeld: 0, punched: 0, failed: 4 })
+    state.answer = answer({ punch: { state: 'ready', relaysKnown: 9, relaysHeld: 2, punched: 1, failed: 4 } })
+    await hold.refresh()
+    expect(hold.reading().punch).toEqual({ state: 'ready', relaysKnown: 9, relaysHeld: 2, punched: 1, failed: 4 })
+  })
+
+  it('puts no address or relay identity from a punch block in the reading, and reads a state or a count it does not know as off and zero', async () => {
+    const { hold, state, lines } = rig()
+    state.answer = answer({ punch: { state: '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWRelay', relaysKnown: -1, relaysHeld: Number.NaN, punched: 1.5, failed: 1e300, relay: '12D3KooWRelay', address: '/ip4/10.0.0.2/udp/4821' } as never })
+    await hold.refresh()
+    expect(hold.reading().punch).toEqual({ state: 'off', relaysKnown: 0, relaysHeld: 0, punched: 0, failed: 0 })
+    expect(JSON.stringify(hold.reading()) + lines.join('\n')).not.toMatch(/93\.184|10\.0\.0|12D3Koo/)
   })
 
   it('keeps the last answer when the node cannot answer, and does not ask a node that is not running', async () => {
