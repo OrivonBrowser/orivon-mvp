@@ -1,6 +1,7 @@
 // What a code's decoder wrote, as the facts strip of the confirmation sheet. A decoder answers one line of text; this
 // splits it and nothing more: it adds no word of its own to the payload's, and never reads a line as the decoder's own
 // structure unless the code writes its lines that way. Pure.
+import type { OperationNamed } from '../../trust/operation-mix.js'
 import type { ConfirmChip, ConfirmFacts, ConfirmRow } from '../shell/confirm-sheet/confirm-spec.js'
 import { TORN_SPELLING } from '../../standards/decoders/hidden-characters.js'
 
@@ -97,4 +98,12 @@ export function withRows (facts: ConfirmFacts, rows: readonly ConfirmRow[]): Con
 export function withNotes (facts: ConfirmFacts, notes: readonly ConfirmRow[]): ConfirmFacts {
   if (notes.length === 0) return facts
   return { ...facts, rows: [...facts.rows, ...notes.map((note): ConfirmRow => ({ ...note, payload: true }))].slice(0, MAX_ROWS) }
+}
+
+/** The first row the decoder wrote for the spender with what the provider that judged that address calls it, and who said so: `0x27...b4, Name per Provider`. The name is the provider's text, which the sheet cleans like any other. */
+export function withSpenderNamed (facts: ConfirmFacts, named: OperationNamed | null): ConfirmFacts {
+  const at = facts.rows.findIndex((row) => row.label === 'Spender' && row.payload !== true)
+  const row = facts.rows[at]
+  if (named === null || row === undefined) return facts
+  return { ...facts, rows: facts.rows.map((each) => each === row ? { ...row, value: `${row.value}, ${named.name} per ${named.by}` } : each) }
 }

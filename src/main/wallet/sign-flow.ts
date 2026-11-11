@@ -13,15 +13,16 @@ import { riskLevelOf } from '../consent/risk-scale.js'
 import type { AnchoredConfirmation, AskAnchored } from '../shell/confirm-sheet/confirm-anchor.js'
 import type { Confirmation } from '../shell/confirm-sheet/ask-confirmation.js'
 import type { OpenForContents } from '../shell/confirm-sheet/confirm-for-contents.js'
-import type { ConfirmBody, ConfirmFacts, ConfirmRow, ConfirmSpec, OperationScore } from '../shell/confirm-sheet/confirm-spec.js'
+import type { ConfirmBody, ConfirmExplained, ConfirmFacts, ConfirmRow, ConfirmSpec, OperationScore } from '../shell/confirm-sheet/confirm-spec.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import type { ProviderContext } from '../standards/standard-router.js'
 import { askingFor, originOf, placeOf } from './asking-place.js'
 import type { Place, PlaceDeps, SiteScore } from './asking-place.js'
-import { factsFromLine, UNREADABLE_FACTS, withNotes, withRows, withWarnings } from './confirm-facts.js'
+import { factsFromLine, UNREADABLE_FACTS, withNotes, withRows, withSpenderNamed, withWarnings } from './confirm-facts.js'
 import type { FactsStyle } from './confirm-facts.js'
-import { rateOperation } from './operation-rating.js'
+import { applyWords, sayWords, wordsFor } from './explained-sheet.js'
+import { rateOperationFully } from './operation-rating.js'
 import type { ScoreOf } from './operation-rating.js'
 import type { DecodeRequest } from './wallet-decode.js'
 import { heldKeyState, mustBeWanted } from './wallet-session.js'
@@ -40,6 +41,8 @@ export interface SignFlowDeps {
   /** The registry row of an Account provider, whose panel the sheet may draw. */
   readonly entryOf: (entryId: string) => IntegrationEntry | undefined
   readonly log: { append: (entry: SigningLogEntry) => boolean }
+  /** Writes a line to the main log, which a report carries; the console's warning when left out. */
+  readonly say?: (line: string) => void
   readonly now: () => number
 }
 
@@ -152,7 +155,7 @@ export async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<
   }
 }
 
-export async function frame (deps: SignFlowDeps, common: Common, facts: ConfirmFacts, risk: ConfirmSpec['risk'], operationScore: OperationScore): Promise<{ spec: ConfirmSpec, place: AskPlace }> {
+export async function frame (deps: SignFlowDeps, common: Common, facts: ConfirmFacts, risk: ConfirmSpec['risk'], operationScore: OperationScore, explained?: ConfirmExplained): Promise<{ spec: ConfirmSpec, place: AskPlace }> {
   const { session, context } = common
   mustBeWanted(context)
   const place = placeOf(session.parties, deps.places)
@@ -169,6 +172,7 @@ export async function frame (deps: SignFlowDeps, common: Common, facts: ConfirmF
       facts,
       operationScore,
       risk,
+      ...(explained === undefined ? {} : { explained }),
       body: bodyOf(deps.entryOf(session.address.accountEntryId)),
       ...(common.confirmLabel === undefined ? {} : { confirmLabel: common.confirmLabel })
     }
@@ -182,9 +186,15 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
   mustBeWanted(context)
   const screening = screenPayload({ payloadType: request.payloadType, payload: request.payload, origin: originOf(session.principal), ...(job.btc === undefined ? {} : { btc: job.btc }) })
   const read = outcome.ok ? withWarnings(factsFromLine(outcome.facts, job.style), screening.warnings) : job.unreadable ?? UNREADABLE_FACTS
-  const facts = withNotes(withRows(read, job.rows ?? []), job.notes ?? [])
-  const operationScore = await rateOperation(screening, deps.scoreOf, originOf(session.root))
-  const { spec, place } = await frame(deps, job, facts, outcome.ok ? screening.risk : 'severe', operationScore)
+  const asRead = withNotes(withRows(read, job.rows ?? []), job.notes ?? [])
+  const rating = await rateOperationFully(screening, deps.scoreOf, originOf(session.root))
+  // Only a call no reader of the wallet's own claimed is explained by a provider; the others keep the words the wallet wrote for them.
+  const words = outcome.ok && screening.call !== undefined && screening.contract !== undefined
+    ? wordsFor({ functions: rating.functions, contract: screening.contract.address, data: screening.call.data, signer: session.text })
+    : undefined
+  if (words !== undefined) (deps.say ?? ((line) => { console.warn(line) }))(sayWords(words))
+  const facts = withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words), rating.spender)
+  const { spec, place } = await frame(deps, job, facts, outcome.ok ? screening.risk : 'severe', rating.score, words?.kind === 'explained' ? words.explained : undefined)
   const signature = await confirmed(deps, {
     session,
     context,

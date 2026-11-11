@@ -40,6 +40,8 @@ export interface Screening {
   readonly contract?: OperationSubject
   /** The address that gains power over the person's assets through the request (a spender, an operator). */
   readonly power?: OperationSubject
+  /** The data of a call to a contract none of Orivon's readers claimed, which a Web3 Score provider's explanation of the function may be applied to; absent for every other request. */
+  readonly call?: { readonly data: Uint8Array }
 }
 
 const DIFFERENT_SITE = 'It is written for a different site than the one asking'
@@ -117,7 +119,7 @@ function screenEth (input: ScreeningInput): Screening {
   const contract = lends || pinnedTokenPower ? undefined : subjectOf(reading, reading.contract)
   // A contract call that names an address (the vault of a THORChain deposit) gives that address the deposit, so it is rated as a spender is.
   const power = POWER_KINDS.has(reading.kind) || reading.kind === 'contract-call' ? subjectOf(reading, reading.spender) : undefined
-  const named = { ...(contract === undefined ? {} : { contract }), ...(power === undefined ? {} : { power }) }
+  const named = { ...(contract === undefined ? {} : { contract }), ...(power === undefined ? {} : { power }), ...(reading.unclaimed === undefined ? {} : { call: reading.unclaimed }) }
   if (reading.kind === 'sign-in') {
     const signIn = signInOf(body ?? new Uint8Array())
     const forSite = signIn !== null && signInIsForOrigin(signIn, input.origin)

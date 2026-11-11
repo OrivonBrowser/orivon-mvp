@@ -12,7 +12,7 @@ import type { ScoreSource } from '../../../trust/score-mix.js'
 const TOKEN = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
 const ID = caip10For({ chainId: 1, address: TOKEN })!
 const SOURCE: ScoreSource = { id: 'builtin:attila', name: 'Attila', address: 'https://first.example/score' }
-const RATED: OperationMix = { shown: { level: 3, privacy: false, by: 'Attila' }, disagreeing: [], providers: [] }
+const RATED: OperationMix = { shown: { level: 3, privacy: false, by: 'Attila' }, disagreeing: [], providers: [], functions: [], named: null }
 
 describe('createOperationScore', () => {
   it('asks the providers for the CAIP-10 account of the contract, waiting 1500 ms, for the app it is for', async () => {

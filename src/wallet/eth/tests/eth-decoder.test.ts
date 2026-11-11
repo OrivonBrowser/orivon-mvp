@@ -222,6 +222,15 @@ describe('the facts of a transaction', () => {
     expect(line(transaction({ to: SPENDER, data: '0x1234' }))).toContain('Contract call (2 bytes of data)')
   })
 
+  it('marks a call that no reader claimed with its data, and no other reading', () => {
+    const open = readEthPayload(call('0x7777777777777777777777777777777777777777', '12345678', word(1n)))
+    expect(open).toMatchObject({ kind: 'contract-call', unclaimed: { data: hexToBytes(`12345678${word(1n)}`) } })
+    expect(readEthPayload(transaction({ to: SPENDER, data: '0x1234' }))?.unclaimed).toBeUndefined()
+    expect(readEthPayload(call(USDC, '095ea7b3', addressWord(SPENDER), word(5n)))?.unclaimed).toBeUndefined()
+    expect(readEthPayload(transaction({ to: SPENDER, value: 1n }))?.unclaimed).toBeUndefined()
+    expect(readEthPayload(message('hello'))?.unclaimed).toBeUndefined()
+  })
+
   it('names the creation of a contract and the size of its code', () => {
     const facts = line(transaction({ to: null, data: `0x${'60'.repeat(300)}` }))
     expect(facts).toContain('Create a new contract')

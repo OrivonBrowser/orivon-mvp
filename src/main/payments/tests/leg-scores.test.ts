@@ -45,7 +45,7 @@ const leg = (over: Partial<Leg> = {}): Leg => ({
 
 const route = (legs: readonly Leg[], id = 'route'): Route => ({ id, paymentType: 'ethereum', legs, score: 'not-rated', expiresAt: 1_800_000_060_000, duration: { expected: 60, worst: 600 } })
 
-const mix = (level: number, by = 'Attila'): OperationMix => ({ shown: { level, privacy: false, by }, disagreeing: [], providers: [] })
+const mix = (level: number, by = 'Attila'): OperationMix => ({ shown: { level, privacy: false, by }, disagreeing: [], providers: [], functions: [], named: null })
 
 /** A lookup that rates each contract by its lowercase address and reads everything else as not rated. */
 function lookup (levels: Readonly<Record<string, OperationMix>>) {
