@@ -1,13 +1,14 @@
 // `setRecord` of NAMES_0_2 for a `.eth` name: the browser reads the name's resolver and whether the person's account may change it, builds the
-// resolver's setContenthash, has the wallet sign it for the person to confirm, broadcasts what was signed, and reads the name again once a
-// verified block holds the transaction. It reaches the chain through the proven read of the light client for what it needs to judge, and the
-// person's Ethereum codes for the signature and the broadcast: it holds no key and asks no server of its own.
+// resolver's setContenthash in the form that resolver takes (the very call it tried as the account), has the wallet sign it for the person to
+// confirm, broadcasts what was signed, and reads the name again once a verified block holds the transaction. It reaches the chain through the
+// proven read of the light client for what it needs to judge, and the person's Ethereum codes for the signature and the broadcast: it holds no
+// key and asks no server of its own.
 import { fail } from '../../broker/errors.js'
 import { NAMES_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { CallContext } from '../../standards/call-context.js'
 import { contenthashAddress, encodeContenthash } from '../../protocols/ens/contenthash-encode.js'
 import { ensNameFromHost } from '../../protocols/ens/name.js'
-import { readContenthash, readManagement, setContenthashCall, type ChainRead } from '../../protocols/ens/manager.js'
+import { CANNOT_FIND_RESOLVER, CANNOT_JUDGE_RESOLVER, CANNOT_READ_OWNER, CANNOT_READ_RESOLVER, V2_RESOLVER_REFUSES_OWNER, readContenthash, readManagement, type ChainRead } from '../../protocols/ens/manager.js'
 import { readSignedTransaction } from '../../wallet/eth/eth-signed.js'
 import type { ProvenRead, ProvenReadOptions } from '../standards/builtin-providers/eth-net.js'
 import { bytes, hexOf } from '../standards/builtin-providers/eth-values.js'
@@ -16,7 +17,7 @@ import type { NameChangeBook } from '../wallet/name-change-book.js'
 import { sendOutcomeOf, siteNonces } from '../wallet/site-nonces.js'
 import type { SendOutcome, SiteNonces } from '../wallet/site-nonces.js'
 import { chainReader } from './chain-reader.js'
-import type { NameChangeOutcome } from '../diagnostics/name-change-hook.js'
+import type { NameChangeOutcome, NameJudgementWord } from '../diagnostics/name-change-hook.js'
 import type { NameChangeStats } from './name-change-stats.js'
 
 const MAINNET = 1
@@ -81,6 +82,12 @@ const codeOf = (error: unknown): string | undefined => {
   return typeof code === 'string' ? code : undefined
 }
 
+/** The fixed reason a name was not judged, for the report: the words the person is told, as a word of the closed set. */
+const UNJUDGED_REASONS: ReadonlyMap<string, NameJudgementWord<'unjudged'>> = new Map([
+  [CANNOT_READ_OWNER, 'owner'], [CANNOT_FIND_RESOLVER, 'resolver-not-found'], [CANNOT_JUDGE_RESOLVER, 'resolver-not-judged'],
+  [CANNOT_READ_RESOLVER, 'resolver-not-read'], [V2_RESOLVER_REFUSES_OWNER, 'v2-refuses']
+])
+
 /** What the end of the call is counted as, set where the flow leaves and read once it has. */
 interface Flow {
   outcome: NameChangeOutcome
@@ -132,7 +139,8 @@ async function change (deps: NameRecordsDeps, call: SetRecordCall, flow: Flow, r
   if (typeof account !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(account)) throw unavailable()
 
   flow.outcome = 'unreachable'
-  const read = chainReader({ provenRead: deps.provenRead, now: deps.now, root: call.root, deadlineAt: call.deadlineAt, signal: call.signal })
+  const reader = (): ChainRead => chainReader({ provenRead: deps.provenRead, now: deps.now, root: call.root, deadlineAt: call.deadlineAt, signal: call.signal })
+  const read = reader()
   const managed = await readManagement(read, name, account as `0x${string}`, hash)
   if (managed.kind === 'no-resolver' || managed.kind === 'not-manager') {
     flow.outcome = managed.kind
@@ -140,18 +148,20 @@ async function change (deps: NameRecordsDeps, call: SetRecordCall, flow: Flow, r
   }
   if (managed.kind === 'unjudged') {
     flow.outcome = 'unjudged'
+    const reason = UNJUDGED_REASONS.get(managed.words)
+    if (reason !== undefined) deps.stats.refused(reason)
     throw fail('unavailable', managed.words)
   }
+  deps.stats.judged({ registry: managed.registry, own: managed.entry === name, setter: managed.setter, mirrored: managed.mirrored, ...(managed.otherRecords === undefined ? {} : { otherRecords: managed.otherRecords }) })
 
-  const transaction = setContenthashCall(name, hash)
-  const data = bytes(transaction.data)
+  const data = bytes(managed.data)
   const previous = bytes(managed.previous)
   const known = await deps.published(call).catch(() => [])
   const published = known.map((address) => encodeContenthash(address)).flatMap((one) => one.ok ? [one.address] : [])
   flow.outcome = 'wallet'
   const book = deps.book()
   if (book === undefined) throw unavailable()
-  const release = book.hold(call.root, managed.resolver, data, { name, resolver: managed.resolver, previous, previousProven: managed.proven, published })
+  const release = book.hold(call.root, managed.resolver, data, { name, resolver: managed.resolver, previous, previousProven: managed.proven, published, ...(managed.otherRecords === undefined ? {} : { otherRecords: managed.otherRecords }) })
   let signed: unknown
   try {
     signed = await internal('ETH_0_1', 'signTransaction', [{ from: account, to: managed.resolver, data, chainId: MAINNET }])
@@ -170,7 +180,7 @@ async function change (deps: NameRecordsDeps, call: SetRecordCall, flow: Flow, r
     if (signed instanceof Uint8Array) (deps.nonces ?? siteNonces).sent(account, signed, outcome)
   }
   const sentTransaction = signed instanceof Uint8Array ? readSignedTransaction(signed) : null
-  if (sentTransaction === null || sentTransaction.chainId !== MAINNET || sentTransaction.to !== managed.resolver || sentTransaction.value !== 0n || hexOf(sentTransaction.data) !== transaction.data) {
+  if (sentTransaction === null || sentTransaction.chainId !== MAINNET || sentTransaction.to !== managed.resolver || sentTransaction.value !== 0n || hexOf(sentTransaction.data) !== managed.data) {
     told('not-sent')
     throw unavailable()
   }
@@ -194,7 +204,7 @@ async function change (deps: NameRecordsDeps, call: SetRecordCall, flow: Flow, r
 
   const previousAddress = contenthashAddress(previous)
   const sentAs = { transaction: sentTransaction.txid, value: encoded.address, previous: previousAddress }
-  const result = await settled(deps, call, read, { name, hash, txid: sentTransaction.txid })
+  const result = await settled(deps, call, reader, { name, hash, txid: sentTransaction.txid })
   if (result.status === 'seen') {
     flow.outcome = 'seen'
     await forgotten(deps, name)
@@ -214,7 +224,7 @@ type Settled = { readonly status: 'sent' | 'failed' } | { readonly status: 'seen
  * Waits for the transaction to be in a block the light client verified, as long as the call has time for, and then reads the name again at a block that
  * holds it. A transaction that cannot be seen in time stays `sent`.
  */
-async function settled (deps: NameRecordsDeps, call: SetRecordCall, read: ChainRead, sent: { readonly name: string, readonly hash: string, readonly txid: string }): Promise<Settled> {
+async function settled (deps: NameRecordsDeps, call: SetRecordCall, reader: () => ChainRead, sent: { readonly name: string, readonly hash: string, readonly txid: string }): Promise<Settled> {
   const stopAt = call.deadlineAt - FINISH_MARGIN_MS
   for (;;) {
     const left = stopAt - deps.now()
@@ -226,7 +236,7 @@ async function settled (deps: NameRecordsDeps, call: SetRecordCall, read: ChainR
     if (receipt === null || found === null || found === undefined) continue
     if (found.status === 0) return { status: 'failed' }
     if (found.status !== 1 || typeof found.blockNumber !== 'number') continue
-    const now = await readContenthash(read, sent.name).catch(() => null)
+    const now = await readContenthash(reader(), sent.name).catch(() => null)
     if (now === null || now.hash === null || now.hash.toLowerCase() !== sent.hash.toLowerCase()) continue
     // A read from before the block that holds the transaction says nothing of it.
     if (now.block !== undefined && now.block < found.blockNumber) continue

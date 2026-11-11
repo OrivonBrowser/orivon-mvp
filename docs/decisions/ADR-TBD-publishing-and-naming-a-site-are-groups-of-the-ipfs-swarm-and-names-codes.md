@@ -128,14 +128,32 @@ The groups were built after this draft. These are the places the build showed th
   a failure of the browser's: `sent`, `seen`, `declined`, `not-manager`, `no-resolver` and `failed`.
 - The browser judges a name before it asks the wallet: the resolver from the registry, and whether the main address may
   change the record by the resolver's own `isAuthorised` (an owner, a wrapped owner or an approved account), told from a
-  stranger by the call simulated from the account. A name it cannot judge is `unavailable` in one of three fixed sentences,
+  stranger by the call simulated from the account. A name it cannot judge is `unavailable` in one of five fixed sentences,
   which the router passes on as a closed set, since it fixes one wording per code. A name owned by an address other than the
   main one is `not-manager`: the change is signed as the main address, with no chooser.
+- A name on ENSv2 is judged by the registry that holds it and by the resolver that resolution reads, not by the ENSv1 registry. The
+  owner is the one the ENSv2 registries name, and a name still held in ENSv1 is judged by ENSv1's owner and by the resolver
+  ENSv1 names, reached through the mirror resolver. The resolver is the one the Universal Resolver finds for the name, followed through a
+  composite resolver to the one it hands the name to, so the judgement and the resolution cannot name different resolvers; an
+  ENSv1 resolver under a name ENSv2 holds never counts. The way a manager is told from a stranger does not change: the resolver is asked
+  by running the very change as the account. The change is signed in the form the resolver takes: `setContenthash(bytes32,bytes)`
+  by the node, or, for a resolver that supports it, `setContenthash(bytes,bytes)` with the name in the DNS wire format, which ENSv2's
+  permissioned resolver takes. The call that was tried is the call that is sent, and the signed bytes are compared with it.
+- The wallet's decoder reads the name form as a signing boundary: it compares the name's bytes with the context's name written in
+  the DNS wire format, byte for byte, and never reads the bytes back into a name. A name that is not a whole DNS name (a label of
+  nothing or over 63 bytes, no terminating zero, bytes after it, more than 255 bytes in all) is not a name change.
+- A write to a name that has no record of its own on a resolver that serves a default record (the permissioned resolver of ENSv2 keeps
+  one for names without their own) gives the name a record of its own that holds the contenthash alone, so its inherited address
+  and other records stop applying. The browser asks the resolver whether the name has a record of its own and the sheet warns, in fixed
+  words, when it has none and a default exists, and in other fixed words when the resolver does not say. A name whose resolver does not
+  accept its owner (an ENSv2 public resolver that has never seen the name, or a permissioned resolver that lists no role for the
+  account) is `unavailable`, in a sentence that says the resolver does not accept the change from this account.
 - The wallet draws its own sheet for the transaction. The browser holds the change it built, keyed by the site, the resolver
   and the exact data, and the decoder reads the name, the value held and the new value from the transaction's own bytes, using
   the held context only when the bytes prove it fits. The caller is an internal one, `internal:names`, which the wallet answers
   for `getAddresses` and for a held change alone. A confirmation chip is cut at 60 characters, so the warning for an address
-  this browser did not publish for the site is short: "Not published here for this site: make sure you control it".
+  this browser did not publish for the site is short: "Not published here for this site: make sure you control it", and so are the two
+  that say a name's inherited records stop applying.
 - After the send the answer waits, for the time the call has, for a receipt in a block the light client verified and for the
   name to read the new value from a block at or after it, drops the cached resolution of the name, and then says `seen` with
   the block and whether it was proven. A fixture chain is never proven, so the end-to-end tests cannot show `proven: true`; a
