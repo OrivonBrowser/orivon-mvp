@@ -8,8 +8,8 @@ import { fail } from '../../broker/errors.js'
 import type { OrivonError } from '../../contracts/index.js'
 import { canonicalCid } from '../../protocols/ipfs/names.js'
 import { KEY_LABEL } from '../../protocols/verifier-host/keep-protocol.js'
-import { reachOf } from '../../protocols/ipfs-node/reach.js'
-import type { NodeReach, Reach } from '../../protocols/ipfs-node/reach.js'
+import { punchFailureOf, reachOf } from '../../protocols/ipfs-node/reach.js'
+import type { NodeReach, PunchFailure, Reach } from '../../protocols/ipfs-node/reach.js'
 import type { IpfsKey, IpfsProvided, IpfsPageOp, IpfsPublished } from '../../protocols/verifier-host/keep-protocol.js'
 import type { CodeFailure } from '../../protocols/verifier-host/protocol.js'
 import type { PinReading } from '../pinning/pinning-service.js'
@@ -340,6 +340,16 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     })
   }
 
+  /** The node said punching cannot work: whoever holds it starts it again to listen. True when it is on its way; the answer that said so is read as it was. */
+  function fallBack (cause: PunchFailure): boolean {
+    try {
+      return deps.reach?.punchFailed?.(cause) === true
+    } catch (error) {
+      console.error('[ipfs-announce] sending the node back to listening failed:', error)
+      return false
+    }
+  }
+
   const watchReach = createReachWatch({
     hasWay: () => deps.reach !== undefined && hasWay(),
     settled: () => deps.reach?.settled() ?? true,
@@ -347,6 +357,8 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     reachNow: async (caller, origin) => await announcedNow(caller, origin),
     reading: (answer) => reachFrom(answer, true),
     record: (reading) => { stats.reached(reading) },
+    fallBack,
+    listens: () => deps.reach?.via?.() === 'port',
     ask: deps.ask,
     ...(deps.sleep !== undefined && { sleep: deps.sleep })
   })
@@ -409,7 +421,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         const roots = pins.pins.map((pin) => pin.cid).slice(0, MAX_LISTED_SITES)
         // With no way to be reached, or with announcing switched off, the node announces nothing and has no routes to ask: every root is held here and that is all.
         const asked = hasWay() && announcing()
-        const announced = asked ? await providedBy(call) : { provided: [], reachable: false }
+        const announced: { readonly provided: readonly IpfsProvided[] } & NodeReach = asked ? await providedBy(call) : { provided: [], reachable: false }
         const keys = asked ? await keysOf(call) : []
         // The service is asked only about folders this caller announced: a root it merely keeps would let it ask, one content id at a time, what the person's service holds.
         const announcedRoots = new Set(announced.provided.map((item) => item.cid))
@@ -427,6 +439,8 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         stats.listed('listed')
         const reach = reachFrom(announced, asked)
         stats.reached(reach)
+        const cause = punchFailureOf(announced.punch)
+        if (cause !== undefined) fallBack(cause)
         return { relay: deps.relaySet() && announcing() ? 'set' : 'none', reachable: announced.reachable, ...reach, sites }
       } catch (error) {
         stats.listed(outcomeOf(error))

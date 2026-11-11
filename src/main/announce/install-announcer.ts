@@ -74,7 +74,7 @@ export function installPublishingHold ({ folder, privateSession = false, log = (
 
 /** Builds the process's announcer, in place of any built before. The check before publishing must be installed first. */
 export function installAnnouncer ({ verifier, previews, relaySet, port, announcing, retirementsOf, publishing, forgets, deletes, pinning, log = (line) => { console.log(line) } }: AnnouncerInputs): Announcer {
-  const stats = new AnnounceStats(log, relaySet, port === undefined ? undefined : () => ({ portOpening: port.opens(), mapping: port.reach.mapping().state, via: port.reach.via?.() ?? 'none' }))
+  const stats = new AnnounceStats(log, relaySet, port === undefined ? undefined : () => ({ portOpening: port.opens(), mapping: port.reach.mapping().state, via: port.reach.via?.() ?? 'none', fellBack: port.reach.fellBack?.() ?? 'none' }))
   const announcer = createAnnouncer({ verifier, check: checkBeforePublish, ask: askInTab, previews, relaySet, ...(port !== undefined && { portOpens: port.opens, onYes: port.yes, reach: port.reach }), ...(announcing !== undefined && { announcing }), ...(retirementsOf !== undefined && { retirementsOf }), ...(pinning !== undefined && { pinning }), ...(publishing !== undefined && { onChange: () => { publishing.refresh().catch(() => {}) } }), stats })
   setPublishingReader(() => ({ ...stats.reading(), keeping: publishing?.reading() ?? NOT_KEEPING, delete: deletes?.() ?? {} }))
   forgets?.onChanged(() => { publishing?.refresh().catch(() => {}) })
