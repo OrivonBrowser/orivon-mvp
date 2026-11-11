@@ -13,7 +13,6 @@ import type { LoadChoice, TunnelRoute } from '../../protocols/verifier-host/prot
 import { documentLoads } from './document-loads-store.js'
 import { noteDocumentAnswer } from './document-loads.js'
 import { settledOrigin } from '../sessions/worker-settle.js'
-import type { TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { failedFiles } from './failed-files-store.js'
 import { noteCompletedFile } from './failed-files.js'
 import { originOf, requestPartition, withLoadChoice, withNavigation, withoutHttpCache, withPartition, withRoute } from './partition.js'

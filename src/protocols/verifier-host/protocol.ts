@@ -20,6 +20,7 @@ import type { IpfsImport, IpfsPin, IpfsPublishOp, IpfsPublished } from './keep-p
 import type { ServedFile } from './served-file.js'
 import type { LoadProgressNotice, SourceHeldNotice } from './load-notices-protocol.js'
 import type { CallProgressMessage } from './call-progress-protocol.js'
+import type { AddressAnswer, AddressLookupAsk } from './address-lookup-protocol.js'
 
 export * from './checkpoint-protocol.js'
 export * from './gather-protocol.js'
@@ -30,6 +31,7 @@ export * from './name-resolver-protocol.js'
 export * from './keep-protocol.js'
 export * from './load-notices-protocol.js'
 export * from './call-progress-protocol.js'
+export * from './address-lookup-protocol.js'
 
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
@@ -149,18 +151,6 @@ export type RelayToHost =
   | { readonly type: 'relay-body', readonly id: number, readonly chunk: Uint8Array }
   | { readonly type: 'relay-end', readonly id: number }
   | { readonly type: 'relay-error', readonly id: number, readonly message: string }
-
-/** The host asks main for the addresses of `host` as the name relay finds them, to judge a CCIP-Read gateway before it reads it. Main answers with `address-answer`. */
-export interface AddressLookupAsk { readonly type: 'address-lookup', readonly id: number, readonly host: string }
-
-/** What main found for `address-lookup` `id`: the addresses, `none` while no relay runs (the host looks the name up as it always did), or `refused` when the relay could not (the host fails the check, and looks nothing up). */
-export type AddressAnswer =
-  | { readonly type: 'address-answer', readonly id: number, readonly kind: 'addresses', readonly addresses: readonly string[] }
-  | { readonly type: 'address-answer', readonly id: number, readonly kind: 'none' }
-  | { readonly type: 'address-answer', readonly id: number, readonly kind: 'refused' }
-
-/** The most addresses one answer may carry: a name with more is refused, never cut, since the check judges every one. */
-export const MAX_ANSWERED_ADDRESSES = 32
 
 /**
  * The origins the shell serves from a copy it keeps, whole each time: a request for one of their hosts is handed to the shell.

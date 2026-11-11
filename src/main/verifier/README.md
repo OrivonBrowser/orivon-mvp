@@ -103,7 +103,7 @@ a name whose records no gatherer loads posts nothing. `VerifierStore` keeps the 
 4096 names, a new answer replacing the old; an empty answer removes the name (`forgetNameScheme`), so a name loaded from a server record is shown as its plain origin, least recently touched dropped first), `verifier-subsystem.ts`
 hands the lookup to `BUILTIN_ADDRESSES.learnSchemes` once at launch, and a changed answer is announced
 (`onNameSchemeChange`, in [`name-scheme-events.ts`](name-scheme-events.ts), apart from the subsystem so a
-screen can listen without importing Electron). Every window pushes its state again, and the loading screen
+screen can listen without importing Electron). The events that save what the host reports (a checkpoint, an IPNS sequence, a Swarm feed index, a name's scheme) are made in [`host-keeps.ts`](host-keeps.ts). Every window pushes its state again, and the loading screen
 words itself again, so an address follows a name learned mid-load or moved to another network. The Settings and
 permissions pages run their own copy of the address module, which learns nothing, so they show a `.eth` name as its plain origin. The verifier host runs its own copy as well: its config carries the kept schemes at start, it adds each scheme it chooses, and a `name-schemes` message replaces them when "Clear browsing data" empties the list, so the pages it serves ("Nothing here") spell a name as the address bar does. The list is a record of the names visited, so "Clear browsing data" empties it (`forgetNameSchemes`) with the cache and with all history.
 

@@ -67,12 +67,12 @@ describe('what the load-error sheet says', () => {
 
   it('says why the name relay did not carry a connection, in the words for that refusal with the provider named, in place of the tunnel\'s', () => {
     for (const word of REFUSAL_WORDS) {
-      const text = loadErrorText(-111, undefined, { word, provider: 'Cloudflare' })
+      const text = loadErrorText(-111, undefined, undefined, { word, provider: 'Cloudflare' })
       expect(text, word).toEqual({ title: 'This site can\'t be reached', body: refusalSentence(word, 'Cloudflare') })
       expect(text.body, word).not.toContain('tunnel did not carry')
     }
-    expect(loadErrorText(-111, undefined, { word: 'not-found', provider: 'Quad9' }).body).toContain('Look up site addresses in Orivon')
-    expect(loadErrorText(-111, undefined, { word: 'no-answer', provider: 'Quad9' }).body).toContain('Quad9')
+    expect(loadErrorText(-111, undefined, undefined, { word: 'not-found', provider: 'Quad9' }).body).toContain('Look up site addresses in Orivon')
+    expect(loadErrorText(-111, undefined, undefined, { word: 'no-answer', provider: 'Quad9' }).body).toContain('Quad9')
   })
 
   it('shows an error name only when it is one of Chromium\'s', () => {
