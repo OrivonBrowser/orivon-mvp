@@ -57,7 +57,7 @@ export interface RouteFrontOptions {
   readonly provider?: () => RouteProvider | undefined
   /**
    * Reaches a target in place of `provider().connect`, with the same contract: the stream comes back paused. A rejection refuses the request, with the reason when it is a `FrontRefusal`.
-   * The front refuses only a wrong secret, a malformed target and a host the verifier serves or is to serve (with `ROUTED_NAME_NOT_CARRIED` as the reason) before calling it, so `open` refuses a routed name and an onion name itself.
+   * The front refuses only a wrong secret, a malformed target and a routed name written with the root dot (with `ROUTED_NAME_NOT_CARRIED` as the reason) before calling it, so `open` refuses every other name the verifier serves or is to serve, and an onion name, itself.
    */
   readonly open?: (target: FrontTarget) => Promise<Socket>
   /** Called once when the front stops listening, whoever closed it. */
@@ -163,10 +163,14 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
    * The stream to the target through the app's route (or `open`), or the status line that says why there is none, and the reason when `open` gave one.
    * A host the verifier serves or is to serve, in any spelling, is refused before the route is asked: the route's far end would look the name up.
    * A name under a namespace that opens only after a restart is one, and so is the root-dot spelling of a name a protocol serves, which no bypass rule
-   * lists for every count of dots.
+   * lists for every count of dots. A front with `open` refuses only the root-dot spelling itself: `open` refuses every other held name.
    */
   async function reach (host: string, port: number, urls: readonly string[] | undefined, signal: AbortSignal): Promise<{ socket: Socket } | { status: string, reason?: string }> {
-    if (held(host)) return options.open === undefined ? { status: '403 Forbidden' } : { status: '403 Forbidden', reason: ROUTED_NAME_NOT_CARRIED }
+    if (options.open === undefined) {
+      if (held(host)) return { status: '403 Forbidden' }
+    } else if (host.endsWith('.') && BUILTIN_ADDRESSES.namesServedHost(host)) {
+      return { status: '403 Forbidden', reason: ROUTED_NAME_NOT_CARRIED }
+    }
     if (options.open !== undefined) {
       const [url, ...also] = urls ?? []
       if (url === undefined) return { status: '400 Bad Request' }

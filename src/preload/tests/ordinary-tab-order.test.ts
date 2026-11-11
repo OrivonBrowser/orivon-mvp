@@ -88,6 +88,11 @@ it('keeps a page from declaring window drag regions in every ordinary tab', asyn
   expect(order).toContain('no-drag-regions')
 })
 
+it('tells main which document a service worker controls, in every ordinary tab, before the page has anything to run', async () => {
+  expect(order).toContain('worker-control')
+  expect(order.indexOf('worker-control')).toBeLessThan(order.indexOf('orivon'))
+})
+
 it('gives an extension\'s own page no provider: nothing is installed there at all', async () => {
   order.length = 0
   vi.stubGlobal('location', { protocol: 'chrome-extension:' })
@@ -98,9 +103,4 @@ it('gives an extension\'s own page no provider: nothing is installed there at al
     vi.unstubAllGlobals()
   }
   expect(order).toEqual([])
-})
-
-it('tells main which document a service worker controls, in every ordinary tab, before the page has anything to run', async () => {
-  expect(order).toContain('worker-control')
-  expect(order.indexOf('worker-control')).toBeLessThan(order.indexOf('orivon'))
 })

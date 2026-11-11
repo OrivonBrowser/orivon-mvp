@@ -3,6 +3,8 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { startSocks5Fixture } from '../../../../broker/route/tests/socks5-fixture.test-helpers.js'
+import { BUILTIN_ADDRESSES } from '../../../../protocols/builtin.js'
+import { installedNamesDescriptor } from '../../../../protocols/installed-names.js'
 import { createRunCertificate } from '../../../../protocols/verifier-host/serve/certificate.js'
 import type { FrontTarget } from '../../front.js'
 import { LookupRefusal } from '../proxied-lookup.js'
@@ -322,6 +324,23 @@ describe('a name the verifier serves, and an onion address', () => {
     expect(error.word).toBe('refused')
     expect(error.status).toBe(403)
     expect({ asked, lookups, directLookups, seen: proxy.seen }).toEqual({ asked: [], lookups: [], directLookups: [], seen: [] })
+  })
+})
+
+describe('a name under a namespace a resolver claims and Chromium was not told about', () => {
+  it('is refused before the system, a lookup or a proxy is asked, as a name the verifier serves is', async () => {
+    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.orv']))
+    try {
+      const proxy = await startConnectProxy({ targets: {} })
+      const { open, asked, lookups, directLookups } = rig({ answer: viaHttp(proxy.port), lookup: () => ({ 4: [PUBLIC_A] }) })
+      for (const host of ['id.orv', 'id.orv.', 'Id.ORV']) {
+        const error = await refusal(open(targetOf(host)))
+        expect([error.word, error.status], host).toEqual(['refused', 403])
+      }
+      expect({ asked, lookups, directLookups, seen: proxy.seen }).toEqual({ asked: [], lookups: [], directLookups: [], seen: [] })
+    } finally {
+      BUILTIN_ADDRESSES.claimNamespaces(undefined)
+    }
   })
 })
 

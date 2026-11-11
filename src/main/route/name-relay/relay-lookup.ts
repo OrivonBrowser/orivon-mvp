@@ -5,6 +5,7 @@
 import { isIP } from 'node:net'
 import { isOnionHost } from '../../../broker/route/onion.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { heldHost } from '../pending-namespace-guard.js'
 import { keepResolverOrder } from './addresses.js'
 import { LookupRefusal } from './proxied-lookup.js'
 import type { NameLookup } from './proxied-lookup.js'
@@ -26,7 +27,7 @@ export interface RelayLookupDeps {
 export function createRelayLookup (deps: RelayLookupDeps): RelayHostLookup {
   return async (host, url) => {
     const name = host.replace(/^\[(.*)\]$/, '$1')
-    if (isOnionHost(name) || BUILTIN_ADDRESSES.namesServedHost(name)) throw new RelayRefusal('refused')
+    if (isOnionHost(name) || heldHost(name, BUILTIN_ADDRESSES)) throw new RelayRefusal('refused')
     if (isIP(name) !== 0) return [name]
     let answer
     try {

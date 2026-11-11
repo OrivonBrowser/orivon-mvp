@@ -2,6 +2,8 @@
 
 import * as dns from '@dnsquery/dns-packet'
 import { describe, expect, it, vi } from 'vitest'
+import { BUILTIN_ADDRESSES } from '../../../../protocols/builtin.js'
+import { installedNamesDescriptor } from '../../../../protocols/installed-names.js'
 import { hasOwnProxy } from '../../own-proxy.js'
 import { LookupRefusal, createProxiedLookup, providerFor } from '../proxied-lookup.js'
 import type { LookupAnswer, LookupSession, LookupWord, ProxiedLookupOptions, ProxyEntry } from '../proxied-lookup.js'
@@ -92,6 +94,17 @@ const refusalWord = async (work: Promise<LookupAnswer>): Promise<LookupWord | un
 const SITE = { 'site.test': { a: ['192.0.2.1', '192.0.2.2'], aaaa: ['2001:db8::1'] } }
 
 describe('what is looked up, and in which order', () => {
+  it('refuses a name under a namespace a resolver claims and Chromium was not told about, as a routed one is', async () => {
+    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.orv']))
+    try {
+      const { lookup, made, sent, calls } = lookupWith(SITE)
+      for (const name of ['id.orv', 'Id.ORV.']) expect(await refusalWord(lookup(name, http))).toBe('refused')
+      expect({ made, sent, resolved: calls.resolved }).toEqual({ made: [], sent: [], resolved: [] })
+    } finally {
+      BUILTIN_ADDRESSES.claimNamespaces(undefined)
+    }
+  })
+
   it('refuses a routed name and an onion name before any session, any resolver or any request', async () => {
     const { lookup, made, sent, calls } = lookupWith(SITE)
     for (const name of ['site.eth', 'Site.ETH.', 'x.ipfs.orivon', 'hidden.onion', 'hidden.onion.']) {

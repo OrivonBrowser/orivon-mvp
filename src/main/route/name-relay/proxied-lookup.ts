@@ -7,6 +7,7 @@ import { isIP } from 'node:net'
 import type { Session } from 'electron'
 import { isOnionHost } from '../../../broker/route/onion.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { heldHost } from '../pending-namespace-guard.js'
 import type { SecureDnsValue } from '../../privacy/secure-dns.js'
 import { markOwnProxy } from '../own-proxy.js'
 import { dohQuery, readDohAnswer } from './doh-message.js'
@@ -280,8 +281,8 @@ export function createProxiedLookup (options: ProxiedLookupOptions): ProxiedLook
   return {
     async lookup (host, via) {
       const name = normalise(host)
-      // A routed or onion name reaches nothing: not a lookup, not the proxy, not a DNS provider.
-      if (name === '' || BUILTIN_ADDRESSES.namesServedHost(name) || isOnionHost(name)) throw new LookupRefusal('refused')
+      // A routed, claimed or onion name reaches nothing: not a lookup, not the proxy, not a DNS provider.
+      if (name === '' || heldHost(name, BUILTIN_ADDRESSES) || isOnionHost(name)) throw new LookupRefusal('refused')
       if (isIP(name) !== 0) return { addresses: [name] }
       const slot = await slotFor(via)
       const own = await ownMappings(slot.session, name)

@@ -1,9 +1,9 @@
-// Which lookup the check of a CCIP-Read gateway judges a name by, for each way the host reaches the network.
+// Which lookup the check of a CCIP-Read gateway, of a source an integration brought and of a server a record names judges a name by, for each way the host reaches the network.
 
 import { describe, expect, it } from 'vitest'
 import { DIRECT_ROUTE } from '../../route-pace.js'
 import type { HostConfig } from '../protocol.js'
-import { ethereumRoute } from '../protocols.js'
+import { endpointTransport, ethereumRoute, recordTransport } from '../protocols.js'
 import type { HostDeps } from '../service.js'
 
 const own = async (): Promise<readonly string[]> => ['10.0.0.1']
@@ -33,5 +33,19 @@ describe('the lookup the check of a CCIP-Read gateway uses', () => {
     const config = { ccipDirect: false, ethereumOutside: true, front: { port: 1, username: 'u', password: 'p' } } as unknown as HostConfig
     const route = ethereumRoute(config, deps({ resolveForCheck: relayed, outside: { send: async () => new Response(), resolveHost: outside } }), DIRECT_ROUTE)
     expect(route.ccip.resolveHost).toBe(outside)
+  })
+})
+
+describe('the lookup the check of a source an integration brought and of a server a record names uses', () => {
+  it('is the one the host was given for the check, as the check of a CCIP-Read gateway is', () => {
+    const config = { ccipDirect: false } as HostConfig
+    expect(endpointTransport(config, deps({ resolveForCheck: relayed })).resolveHost).toBe(relayed)
+    expect(recordTransport(config, deps({ resolveForCheck: relayed })).resolveHost).toBe(relayed)
+  })
+
+  it('is the host\'s own when it was given none', () => {
+    const config = { ccipDirect: false } as HostConfig
+    expect(endpointTransport(config, deps()).resolveHost).toBe(own)
+    expect(recordTransport(config, deps()).resolveHost).toBe(own)
   })
 })

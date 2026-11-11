@@ -2,6 +2,8 @@
 // would, and returns every address so the caller judges all of them.
 
 import { describe, expect, it } from 'vitest'
+import { BUILTIN_ADDRESSES } from '../../../../protocols/builtin.js'
+import { installedNamesDescriptor } from '../../../../protocols/installed-names.js'
 import { LookupRefusal } from '../proxied-lookup.js'
 import type { LookupAnswer, ProxyEntry } from '../proxied-lookup.js'
 import { RelayRefusal } from '../relay-failures.js'
@@ -104,6 +106,17 @@ describe('a name the system sends outside any proxy', () => {
 })
 
 describe('what never reaches a lookup', () => {
+  it('is a name under a namespace a resolver claims and Chromium was not told about, as well', async () => {
+    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.orv']))
+    try {
+      const { lookup, asked, lookups, directLookups } = rig({ answer: 'DIRECT', direct: ['127.0.0.1'] })
+      for (const host of ['id.orv', 'id.orv.']) expect((await refusal(lookup(host, `https://${host}/`))).word, host).toBe('refused')
+      expect({ asked, lookups, directLookups }).toEqual({ asked: [], lookups: [], directLookups: [] })
+    } finally {
+      BUILTIN_ADDRESSES.claimNamespaces(undefined)
+    }
+  })
+
   it('is a name the verifier serves, in either spelling, and an onion name', async () => {
     const { lookup, asked, lookups, directLookups } = rig({ answer: 'DIRECT', direct: ['127.0.0.1'] })
     for (const host of ['vitalik.eth', 'vitalik.eth.', 'abcdefghijklmnop.onion']) expect((await refusal(lookup(host, `https://${host}/`))).word, host).toBe('refused')

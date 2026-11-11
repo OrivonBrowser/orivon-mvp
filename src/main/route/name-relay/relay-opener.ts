@@ -7,6 +7,7 @@ import { isIP } from 'node:net'
 import type { Socket } from 'node:net'
 import { isOnionHost, ONION_NEEDS_TOR } from '../../../broker/route/onion.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { heldHost } from '../pending-namespace-guard.js'
 import { ROUTED_NAME_NOT_CARRIED } from '../front.js'
 import type { FrontTarget } from '../front.js'
 import { keepResolverOrder, MAX_ADDRESSES, orderForProxy } from './addresses.js'
@@ -167,7 +168,7 @@ export function createRelayOpener (deps: RelayOpenerDeps): (target: FrontTarget)
 
   async function connect (target: FrontTarget): Promise<Socket> {
     if (isOnionHost(target.host)) throw new RelayRefusal('refused', 403, ONION_NEEDS_TOR)
-    if (BUILTIN_ADDRESSES.namesServedHost(target.host)) throw new RelayRefusal('refused', 403, ROUTED_NAME_NOT_CARRIED)
+    if (heldHost(target.host, BUILTIN_ADDRESSES)) throw new RelayRefusal('refused', 403, ROUTED_NAME_NOT_CARRIED)
     let answer: ProxyAnswer
     try {
       answer = parseProxyAnswer(await deps.systemAnswer(target.url))
