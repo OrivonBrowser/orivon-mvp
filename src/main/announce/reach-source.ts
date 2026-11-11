@@ -22,3 +22,13 @@ export interface ReachSource {
   /** Why the node was sent back from punching to listening in this run, or none. For the report. */
   readonly fellBack?: () => PunchFailure | 'none'
 }
+
+/** Asks the source to send the node back to listening: true when it is on its way. A source that does not offer it, or throws, changes nothing: the answer that said so is read as it was. */
+export function sendBack (reach: ReachSource | undefined, cause: PunchFailure): boolean {
+  try {
+    return reach?.punchFailed?.(cause) === true
+  } catch (error) {
+    console.error('[ipfs-announce] sending the node back to listening failed:', error)
+    return false
+  }
+}

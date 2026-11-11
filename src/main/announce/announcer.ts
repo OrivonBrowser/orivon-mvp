@@ -9,7 +9,7 @@ import type { OrivonError } from '../../contracts/index.js'
 import { canonicalCid } from '../../protocols/ipfs/names.js'
 import { KEY_LABEL } from '../../protocols/verifier-host/keep-protocol.js'
 import { punchFailureOf, reachOf } from '../../protocols/ipfs-node/reach.js'
-import type { NodeReach, PunchFailure, Reach } from '../../protocols/ipfs-node/reach.js'
+import type { NodeReach, Reach } from '../../protocols/ipfs-node/reach.js'
 import type { IpfsKey, IpfsProvided, IpfsPageOp, IpfsPublished } from '../../protocols/verifier-host/keep-protocol.js'
 import type { CodeFailure } from '../../protocols/verifier-host/protocol.js'
 import type { PinReading } from '../pinning/pinning-service.js'
@@ -21,6 +21,7 @@ import type { VerifierRequests } from '../verifier/verifier-requests.js'
 import type { AnnounceStats, ThrownOutcome, VerdictKind } from './stats.js'
 import { keepAfterAnnounce, pinsOf, releaseAfterWithdraw } from './pin-after-announce.js'
 import type { PinningSide } from './pin-after-announce.js'
+import { sendBack } from './reach-source.js'
 import type { ReachSource } from './reach-source.js'
 import { createReachWatch } from './reach-watch.js'
 import { ASK_BEFORE_ANNOUNCE, NOT_NOW, PUBLISH, yesSheet } from './yes-sheet.js'
@@ -340,16 +341,6 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     })
   }
 
-  /** The node said punching cannot work: whoever holds it starts it again to listen. True when it is on its way; the answer that said so is read as it was. */
-  function fallBack (cause: PunchFailure): boolean {
-    try {
-      return deps.reach?.punchFailed?.(cause) === true
-    } catch (error) {
-      console.error('[ipfs-announce] sending the node back to listening failed:', error)
-      return false
-    }
-  }
-
   const watchReach = createReachWatch({
     hasWay: () => deps.reach !== undefined && hasWay(),
     settled: () => deps.reach?.settled() ?? true,
@@ -357,7 +348,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     reachNow: async (caller, origin) => await announcedNow(caller, origin),
     reading: (answer) => reachFrom(answer, true),
     record: (reading) => { stats.reached(reading) },
-    fallBack,
+    fallBack: (cause) => sendBack(deps.reach, cause),
     listens: () => deps.reach?.via?.() === 'port',
     ask: deps.ask,
     ...(deps.sleep !== undefined && { sleep: deps.sleep })
@@ -440,7 +431,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         const reach = reachFrom(announced, asked)
         stats.reached(reach)
         const cause = punchFailureOf(announced.punch)
-        if (cause !== undefined) fallBack(cause)
+        if (cause !== undefined) sendBack(deps.reach, cause)
         return { relay: deps.relaySet() && announcing() ? 'set' : 'none', reachable: announced.reachable, ...reach, sites }
       } catch (error) {
         stats.listed(outcomeOf(error))
