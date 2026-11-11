@@ -10,6 +10,7 @@
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { AGENT_NAME } from '../../src/builtin-agent/declaration.js'
+import { READS_START_ON_WORDS } from '../../src/main/integrations/install-prompt.js'
 import { MAX_CONVERSATIONS } from '../../src/builtin-agent/bounds.js'
 import { waitOverlay } from '../support/auth-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
@@ -68,7 +69,7 @@ it('[app:builtin-ai-agent-grants-nothing-until-the-person-answers] [app:builtin-
       check(`a group that only reads starts on, and each that changes a name, keeps files or publishes starts off (${JSON.stringify(started.map((row) => [row.id, row.on]))})`,
         READS.every((words) => started.filter((row) => row.text.includes(words)).length > 0 && started.filter((row) => row.text.includes(words)).every((row) => row.on)) &&
         CHANGES.every((words) => started.filter((row) => row.text.includes(words)).length > 0 && started.filter((row) => row.text.includes(words)).every((row) => !row.on)))
-      check('and the question says that a row which changes something starts off', question.message.includes('starts off until you turn it on'))
+      check('and the question says that a row which changes something starts off, and where to turn it on later', question.message.includes(READS_START_ON_WORDS))
       check('nothing of the agent runs while the question is open', !(await live(app)).includes(AGENT_PRINCIPAL) && !(await hostPages(app)).some((host) => host.url === AGENT_HOST_URL || host.url === AGENT_PANEL_URL))
 
       // ---- 3. Not now: the agent opens, and the model is refused ----

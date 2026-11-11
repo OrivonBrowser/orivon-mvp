@@ -134,3 +134,44 @@ describe('raceAddresses', () => {
     await expect(race([])).rejects.toMatchObject({ code: 'unreachable' })
   })
 })
+
+describe('raceAddresses one address at a time', () => {
+  const inUse = (): Error => fail('unreachable', 'could not connect', undefined, 'EADDRINUSE')
+
+  it('starts no address beside one that is running, however long it takes', async () => {
+    const { attempts, race } = harness({ oneAtATime: true })
+    const outcome = race(['1.1.1.1', '1.1.1.2', '1.1.1.3']).catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(attempts.map((attempt) => attempt.address)).toEqual(['1.1.1.1'])
+    attempts[0]?.resolve('first')
+    expect(await outcome).toBe('first')
+    expect(attempts).toHaveLength(1)
+  })
+
+  it('starts the next address as soon as the running one fails, and lets it win after an address-in-use failure', async () => {
+    const { attempts, race } = harness({ oneAtATime: true })
+    const outcome = race(['1.1.1.1', '1.1.1.2'])
+    attempts[0]?.reject(inUse())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(attempts.map((attempt) => attempt.address)).toEqual(['1.1.1.1', '1.1.1.2'])
+    attempts[1]?.resolve('second')
+    expect(await outcome).toBe('second')
+  })
+
+  it('rejects with the last error, its system code kept, when every address fails', async () => {
+    const { attempts, race } = harness({ oneAtATime: true })
+    const outcome = race(['1.1.1.1', '1.1.1.2']).catch((error: unknown) => error)
+    attempts[0]?.reject(fail('unreachable', 'first', undefined, 'ECONNREFUSED'))
+    await vi.advanceTimersByTimeAsync(0)
+    attempts[1]?.reject(inUse())
+    expect(await outcome).toMatchObject({ code: 'unreachable', platformCode: 'EADDRINUSE' })
+  })
+
+  it('is still bound by one deadline for the whole dial', async () => {
+    const { attempts, race } = harness({ oneAtATime: true })
+    const outcome = race(['1.1.1.1', '1.1.1.2']).catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(await outcome).toMatchObject({ code: 'timeout' })
+    expect(attempts.every((attempt) => attempt.signal.aborted)).toBe(true)
+  })
+})
