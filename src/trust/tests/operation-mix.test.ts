@@ -3,7 +3,7 @@ import { mixOperation, NOT_RATED } from '../operation-mix.js'
 import type { Evaluation, ProviderVerdict } from '../score-provider.js'
 
 const evaluation = (level: number, privacy = false): Evaluation => ({
-  id: 'eip155:1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
+  id: 'caip10:eip155:1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
   name: 'USDC',
   version: undefined,
   evaluated: '2026-10-03',
