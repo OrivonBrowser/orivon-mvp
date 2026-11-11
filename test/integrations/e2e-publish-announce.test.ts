@@ -176,7 +176,7 @@ it('[app:ipfs-code-publish-after-the-persons-yes] announces a folder the page ke
   expect(said.buttons).toEqual(['Not now', 'Publish'])
   expect(said.facts.join('\n')).toContain(`${cid.slice(0, 8)}...${cid.slice(-6)}`)
   expect(said.facts.join('\n')).not.toContain(cid)
-  expect(said.facts.join('\n')).toMatch(/Reachable: from this computer, directly once your router opens a port for it, or through the relay you set/)
+  expect(said.facts.join('\n')).toMatch(/Reachable: from this computer, directly, through a port your router opens or, when it opens none, a hole punched in it, or through the relay you set/)
   expect(said.detail).toContain("Visitors and the network will see this computer's public internet address.")
   expect(`${said.message} ${said.facts.join(' ')}`).toMatch(/cannot be taken back/)
   expect(said.link).toMatch(/preview/i)
@@ -363,7 +363,7 @@ it('[app:ipfs-code-publish-reach] publishes with no relay at all, once the route
     const asked = await callAnswering(site, view, 'provide', [cid], 'Publish')
     expect(asked.said.title).toBe('Publish this site?')
     expect(asked.said.detail).toBe("Visitors and the network will see this computer's public internet address. A relay you name in Settings hides it from visitors, and sees it itself.")
-    expect(asked.said.facts.join('\n')).toContain('Reachable: from this computer, directly once your router opens a port for it, while Orivon is running')
+    expect(asked.said.facts.join('\n')).toContain('Reachable: from this computer, directly, through a port your router opens or, when it opens none, a hole punched in it, while Orivon is running')
     expect(asked.said.facts.join('\n')).not.toMatch(/relay you set/)
     expect(asked.outcome).toMatchObject({ ok: true, value: { verdict: 'ok' } })
     expect(await peerHas(cid)).toBe(true)
@@ -423,6 +423,77 @@ it('[app:ipfs-code-publish-reach] tells the person once, on a sheet, that visito
   } finally {
     await setSetting('web3.ipfsPublishRelay', RELAY)
     node.setReachable(true)
+  }
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:publish-punches-when-no-port-is-mapped] says punch once the node has opened a hole, on a sheet that said a hole is punched when the router opens no port, and states the punch state and counts in the report', async () => {
+  const { site, view } = await newSite('announce-punched')
+  const cid = await keeps(site, view, { 'index.html': '<!doctype html><title>punched</title>' })
+  await setSetting('web3.ipfsPublishRelay', '')
+  node.setPunch('ready', { relaysKnown: 9, relaysHeld: 2, punched: 1, failed: 3 })
+  try {
+    const asked = await callAnswering(site, view, 'provide', [cid], 'Publish')
+    expect(asked.said.title).toBe('Publish this site?')
+    expect(asked.said.facts.join('\n')).toContain('Reachable: from this computer, directly, through a port your router opens or, when it opens none, a hole punched in it, while Orivon is running')
+    expect(asked.said.detail).toBe("Visitors and the network will see this computer's public internet address. A relay you name in Settings hides it from visitors, and sees it itself.")
+    expect(asked.outcome).toMatchObject({ ok: true, value: { verdict: 'ok' } })
+    const published = await callOnce(site, view, 'published')
+    expect(published).toMatchObject({ ok: true, value: { relay: 'none', reachable: true, reach: 'punch', sites: [{ cid, held: 'this-computer' }] } })
+    expect(JSON.stringify(published)).not.toContain('"reason"')
+    expect((await reading()).reach).toMatchObject({ portOpening: true, mapping: 'none', reach: 'punch', reason: 'none' })
+    const report = await keepingWhere((keeping) => keeping.punch.state === 'ready')
+    expect(report.keeping.punch).toEqual({ state: 'ready', relaysKnown: 9, relaysHeld: 2, punched: 1, failed: 3 })
+    expect(JSON.stringify(report.keeping)).not.toMatch(/12D3Koo|\d+\.\d+\.\d+\.\d+/)
+    await callOnce(site, view, 'unprovide', [cid])
+  } finally {
+    node.setPunch('off')
+    await setSetting('web3.ipfsPublishRelay', RELAY)
+  }
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:publish-punches-when-no-port-is-mapped] tells the person once per reason, in fixed words, why no hole could be punched, and reads punch again when the node opens one with nothing restarted', async () => {
+  const { site, view } = await newSite('announce-not-punched')
+  const cid = await keeps(site, view, { 'index.html': '<!doctype html><title>not punched</title>' })
+  await setSetting('web3.ipfsPublishRelay', '')
+  node.setReachable(false)
+  try {
+    for (const [punch, message] of [
+      ['no-public-relay', 'No public relay answered, so no hole could be punched in your router for visitors to come through.'],
+      ['symmetric-nat', 'Your router gives each computer it talks to a different port, so the hole punched in it for one visitor does not work for the next.']
+    ] as const) {
+      node.setPunch(punch, { relaysKnown: 0, failed: 5 })
+      const asked = await callAnswering(site, view, 'provide', [cid], 'Publish')
+      expect(asked.outcome).toMatchObject({ ok: true, value: { verdict: 'ok' } })
+      const told = await questionTitled('Visitors cannot open this site now')
+      expect(told.message, punch).toBe(message)
+      expect(told.warning).toBe(true)
+      expect(told.buttons).toEqual(['OK'])
+      const steps = told.detail.split('\n').filter((line) => /^\d\. /.test(line))
+      expect(steps, punch).toHaveLength(3)
+      expect(steps[0]).toMatch(/UPnP or NAT-PMP/)
+      expect(steps[1]).toMatch(/^2\. Name a relay in Settings under Web3/)
+      expect(steps[2]).toMatch(/pinning service/)
+      expect(told.detail).not.toMatch(/Forward|IPv6/)
+      await answerQuestion(app, 'OK')
+      expect(await questionGone(app)).toBe(true)
+      expect(await callOnce(site, view, 'published')).toMatchObject({ ok: true, value: { reachable: false, reach: 'unreachable', reason: punch } })
+      expect((await reading()).reach).toMatchObject({ reach: 'unreachable', reason: punch })
+      await callOnce(site, view, 'unprovide', [cid])
+    }
+    // A relay answers after all: the same call reads punch, and nothing was started again.
+    node.setReachable(true)
+    node.setPunch('ready', { relaysKnown: 4, relaysHeld: 1, punched: 1 })
+    expect(await callOnce(site, view, 'published')).toMatchObject({ ok: true, value: { reachable: true, reach: 'punch' } })
+    node.setPunch('checking')
+    const checking = await callOnce(site, view, 'published')
+    expect(checking).toMatchObject({ ok: true, value: { reach: 'checking' } })
+    expect(JSON.stringify(checking)).not.toContain('"reason"')
+  } finally {
+    node.setPunch('off')
+    node.setReachable(true)
+    await setSetting('web3.ipfsPublishRelay', RELAY)
   }
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
@@ -587,7 +658,7 @@ describe('a browser quit and started again on the same profile folder', () => {
 
     // The report says it is held, with counts and fixed words: no content id, key label or name, and not the relay.
     const report = await keepingWhere((keeping) => keeping.roots === 1)
-    expect(report.keeping).toEqual({ announcing: 'on', keyStorage: expect.any(String), nodeKeys: 'memory', plainLeft: false, held: true, roots: 1, names: 1, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok' })
+    expect(report.keeping).toEqual({ announcing: 'on', keyStorage: expect.any(String), nodeKeys: 'memory', plainLeft: false, held: true, roots: 1, names: 1, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok', punch: { state: 'off', relaysKnown: 0, relaysHeld: 0, punched: 0, failed: 0 } })
     for (const secret of [cid, name, 'night-garden', '93.184.216.34', '12D3Koo']) expect(report.text, secret).not.toContain(secret)
     expect(await recordOf(profile)).toEqual({ version: 1, held: true })
 

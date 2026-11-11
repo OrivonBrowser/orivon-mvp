@@ -3,7 +3,8 @@
 // its own sheet on the asking tab with the name, the value it holds, the new value, the fee and whether this browser published that address for
 // the site, and only Confirm signs. The signed change is sent through the Ethereum code to the fixture node, which mines it, and the browser
 // reads the name again before it answers. A name the account does not manage, one with no resolver and one the resolver will not change draw no
-// sheet and sign nothing; Not now answers declined with nothing sent. The IPNS name is made for the site by the fixture IPFS node, as publishing does, and the manifest of a Swarm feed by a stand-in for the Swarm node.
+// sheet and sign nothing; Not now answers declined with nothing sent. A name on ENSv2 is judged by the resolver resolution reads, takes the change in
+// the form that resolver takes (the name written out), and says on the sheet when the change would end its other records. The IPNS name is made for the site by the fixture IPFS node, as publishing does, and the manifest of a Swarm feed by a stand-in for the Swarm node.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-records.test.ts
 import { writeFile } from 'node:fs/promises'
@@ -12,11 +13,12 @@ import { bytesToHex } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { encodeContenthash } from '../../src/protocols/ens/contenthash-encode.js'
-import { CANNOT_JUDGE_RESOLVER } from '../../src/protocols/ens/manager-words.js'
+import { CANNOT_JUDGE_RESOLVER, V2_RESOLVER_REFUSES_OWNER } from '../../src/protocols/ens/manager-words.js'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
+import { INHERITED_WORDS } from '../../src/wallet/eth/decoders/ens-resolver.js'
 import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
-import { RESOLVER, ZERO, startEnsChain } from '../support/ens-chain-fixture.js'
+import { PUBLIC_V2_RESOLVER, RESOLVER, V2_RESOLVER, ZERO, startEnsChain } from '../support/ens-chain-fixture.js'
 import type { RunningEnsChain } from '../support/ens-chain-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
@@ -72,7 +74,11 @@ beforeAll(async () => {
     'declined.eth': { owner: ME, resolver: RESOLVER, contenthash: held },
     'stranger.eth': { owner: SOMEONE, resolver: RESOLVER, contenthash: held },
     'bare.eth': { owner: ME, resolver: ZERO, contenthash: '0x' },
-    'refused.eth': { owner: ME, resolver: RESOLVER, contenthash: held, refuses: true }
+    'refused.eth': { owner: ME, resolver: RESOLVER, contenthash: held, refuses: true },
+    // On ENSv2: one with no record of its own (its resolver serves a default), one with a record of its own, one on the public resolver that refuses its owner.
+    'garden.eth': { owner: ME, resolver: V2_RESOLVER, contenthash: '0x', v2: { roles: [ME], fallback: held } },
+    'orchard.eth': { owner: ME, resolver: V2_RESOLVER, contenthash: held, v2: { roles: [ME] } },
+    'locked.eth': { owner: ME, resolver: PUBLIC_V2_RESOLVER, contenthash: '0x', v2: { roles: [], resolver: 'public' } }
   })
   const launched = await launchShell({
     seedProfile: async (dir) => { await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.ipfsPublishRelay': RELAY } })) },
@@ -138,6 +144,7 @@ async function answering (site: AppServer, view: Page, args: readonly string[], 
 }
 
 const counts = async (): Promise<Record<string, number>> => await app.evaluate(() => (globalThis as unknown as { __orivonDevNameChanges: { reading: () => Record<string, number> } }).__orivonDevNameChanges.reading())
+const judgements = async (): Promise<Record<string, Record<string, number>>> => await app.evaluate(() => (globalThis as unknown as { __orivonDevNameChanges: { judgements: () => Record<string, Record<string, number>> } }).__orivonDevNameChanges.judgements())
 
 it('[app:names-code-set-record-confirmed-in-the-wallet] shows the facts of the change on the asking tab, signs and sends only after Confirm, and answers seen once the name reads the new address', async () => {
   const before = await counts()
@@ -239,4 +246,52 @@ it('[app:names-code-set-record-refuses-what-the-person-does-not-manage] gives a 
   expect(run.steps).toEqual([{ ok: false, code: 'absent' }])
   expect(await confirmGone(app)).toBe(true)
   expect(chain.mined).toHaveLength(mined)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:publish-judges-an-ensv2-name-by-its-resolver] changes a name on ENSv2 in the form its resolver takes, and the sheet says its other records stop applying when it has none of its own', async () => {
+  const before = await judgements()
+  const { site, view, key } = await siteWithKey('names-ensv2')
+  const address = `ipns://${key}`
+  const { sheet, told } = await answering(site, view, ['garden.eth', 'contenthash', address], 'confirm')
+
+  expect(sheet.headline).toBe('Change where garden.eth points')
+  const rows = sheet.payloadRows.join('\n')
+  expect(rows).toContain('Name: garden.eth')
+  expect(rows).toContain(`Now: ${OLD_ADDRESS}`)
+  expect(rows).toContain(`New: ${address}`)
+  expect(sheet.chips.join(' ')).toContain(INHERITED_WORDS)
+  expect(told).toMatchObject({ ok: true, value: { status: 'seen', value: address, previous: OLD_ADDRESS } })
+  expect(chain.settersTaken.at(-1)).toBe('0xc5d7badd')
+  expect(chain.contenthashOf('garden.eth')).toBe(hashOf(address))
+  expect(chain.simulatedFrom.every((from) => from.toLowerCase() === ME.toLowerCase())).toBe(true)
+
+  const after = await judgements()
+  expect(after['registry']?.['v2']).toBe((before['registry']?.['v2'] ?? 0) + 1)
+  expect(after['setter']?.['name']).toBe((before['setter']?.['name'] ?? 0) + 1)
+  expect(after['records']?.['inherited']).toBe((before['records']?.['inherited'] ?? 0) + 1)
+  expect(JSON.stringify(after)).not.toMatch(/garden|k51|0x[0-9a-f]{20}/)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:publish-judges-an-ensv2-name-by-its-resolver] shows no warning of other records for a name on ENSv2 that has a record of its own, and still changes it by the name', async () => {
+  const before = await judgements()
+  const { site, view, key } = await siteWithKey('names-ensv2-own')
+  const address = `ipns://${key}`
+  const { sheet, told } = await answering(site, view, ['orchard.eth', 'contenthash', address], 'confirm')
+
+  expect(sheet.payloadRows.join('\n')).toContain('Name: orchard.eth')
+  expect(sheet.chips.join(' ')).not.toContain(INHERITED_WORDS)
+  expect(told).toMatchObject({ ok: true, value: { status: 'seen', value: address } })
+  expect(chain.settersTaken.at(-1)).toBe('0xc5d7badd')
+  expect(chain.contenthashOf('orchard.eth')).toBe(hashOf(address))
+  expect((await judgements())['records']).toEqual(before['records'])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:publish-judges-an-ensv2-name-by-its-resolver] answers unavailable, in words that say the resolver does not accept the owner, for a name on ENSv2 whose resolver refuses its owner, with no sheet and nothing signed', async () => {
+  const before = await judgements()
+  const mined = chain.mined.length
+  const { site, view, key } = await siteWithKey('names-ensv2-locked')
+  expect(await setRecord(site, view, ['locked.eth', 'contenthash', `ipns://${key}`])).toEqual({ ok: false, code: 'unavailable', message: V2_RESOLVER_REFUSES_OWNER })
+  expect(await confirmGone(app)).toBe(true)
+  expect(chain.mined).toHaveLength(mined)
+  expect((await judgements())['unjudged']?.['v2-refuses']).toBe((before['unjudged']?.['v2-refuses'] ?? 0) + 1)
 }, QA_TEST_TIMEOUT_MS)

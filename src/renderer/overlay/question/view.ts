@@ -35,9 +35,13 @@ function isOptionList (value: unknown): boolean {
     optionalString(entry['detail']) && optionalString(entry['tag']) && (entry['score'] === undefined || entry['score'] === null || LEVELS.includes(entry['score'])) && optionalBoolean(entry['selected'])))
 }
 
+/** A number on a row: whole and between its bounds, or empty (`null`) where the row says in words what an empty box means. */
 function isAmount (value: unknown): boolean {
-  return value === undefined || (isRecord(value) && [value['value'], value['min'], value['max']].every((number) => Number.isSafeInteger(number)) && typeof value['before'] === 'string' && typeof value['after'] === 'string' &&
-    (value['min'] as number) <= (value['value'] as number) && (value['value'] as number) <= (value['max'] as number))
+  if (value === undefined) return true
+  if (!isRecord(value) || ![value['min'], value['max']].every((number) => Number.isSafeInteger(number)) || typeof value['before'] !== 'string' || typeof value['after'] !== 'string') return false
+  if (value['emptyWords'] !== undefined && (typeof value['emptyWords'] !== 'string' || value['emptyWords'] === '')) return false
+  if (value['value'] === null) return value['emptyWords'] !== undefined
+  return Number.isSafeInteger(value['value']) && (value['min'] as number) <= (value['value'] as number) && (value['value'] as number) <= (value['max'] as number)
 }
 
 function isChoiceList (value: unknown): boolean {

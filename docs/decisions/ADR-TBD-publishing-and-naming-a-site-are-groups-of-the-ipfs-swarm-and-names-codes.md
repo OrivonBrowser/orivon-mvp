@@ -52,6 +52,20 @@ both codes. The agent, the Site Launcher and any Web3site call the same function
   who can open the sites now (`reach`, below); with announcing switched off it answers `reach: off` and a relay of `none`, and the
   settings and the publish sheet say what a visitor needs: a computer that is running Orivon. A person who needs a site
   reachable while this computer is off names a pinning service (below), and `published()` says, for each folder, what that service holds.
+- **A hole-punch dial leaves from one port the browser chose, and the node's net honours that port alone.** A computer behind a router that maps no port is
+  reached by a visitor who dials it at the same moment it dials the visitor, and the router keeps the port the dial leaves from. The node's network is Orivon's
+  host, so the port is the host's to give. For each publishing session the browser chooses one TCP port (random from 49152 to 65535, free by a trial bind, held until
+  publishing stops) and hands it to the node's start beside the port it listens on. The WASI host already receives the port a program binds before it connects; the host asks the
+  node's net about that bind and passes the port to the net on the connect, as a field of the shim's own `SocketNet` (the contracts' `ConnectOptions` is not edited), so an
+  app's net has no such rule, never reads it, and an app's bind-then-connect still gets a port the system picks. The node's net accepts the chosen port at the bind on the IPv4
+  wildcard address, and refuses it there on IPv6 or to a single address, because a transport that tries a port first goes on without it when the bind fails and a refusal at the
+  connect would end the dial; it honours the port at the connect only while the start publishes through a port it listens on, for destinations that pass the public-address check,
+  within the same socket budget, to IPv4 addresses, from the wildcard address and with no source address named, and anything else there is refused, never ignored. **Nothing is opened inbound:** the port is never listened on and a listen on it is refused
+  in every scope, the system answers a stranger's first packet to it with a reset, and a packet reaches the node only after the node itself sent to that peer from it, which leaves an
+  ordinary outbound connection. What leaks is what hole punching is: the visitor learns this computer's address and that port. A node that follows a tunnel cannot
+  choose a source port and gets none. A listener on the port was rejected: it would open an inbound port for nothing. *Provisional:* whether a second socket may be
+  bound to the port while one is open is a property of the system; it holds on Linux and is not measured on Windows or macOS. If a practice test refuses it there, the
+  answer is a pool of ports and one punch at a time.
 - **One transaction for a lasting address.** The name points at an IPNS key or a Swarm feed, so updates need no new
   transaction.
 - **Swarm from Orivon's own node.** The built-in node answers `SWARM_0_2`.
@@ -128,14 +142,32 @@ The groups were built after this draft. These are the places the build showed th
   a failure of the browser's: `sent`, `seen`, `declined`, `not-manager`, `no-resolver` and `failed`.
 - The browser judges a name before it asks the wallet: the resolver from the registry, and whether the main address may
   change the record by the resolver's own `isAuthorised` (an owner, a wrapped owner or an approved account), told from a
-  stranger by the call simulated from the account. A name it cannot judge is `unavailable` in one of three fixed sentences,
+  stranger by the call simulated from the account. A name it cannot judge is `unavailable` in one of five fixed sentences,
   which the router passes on as a closed set, since it fixes one wording per code. A name owned by an address other than the
   main one is `not-manager`: the change is signed as the main address, with no chooser.
+- A name on ENSv2 is judged by the registry that holds it and by the resolver that resolution reads, not by the ENSv1 registry. The
+  owner is the one the ENSv2 registries name, and a name still held in ENSv1 is judged by ENSv1's owner and by the resolver
+  ENSv1 names, reached through the mirror resolver. The resolver is the one the Universal Resolver finds for the name, followed through a
+  composite resolver to the one it hands the name to, so the judgement and the resolution cannot name different resolvers; an
+  ENSv1 resolver under a name ENSv2 holds never counts. The way a manager is told from a stranger does not change: the resolver is asked
+  by running the very change as the account. The change is signed in the form the resolver takes: `setContenthash(bytes32,bytes)`
+  by the node, or, for a resolver that supports it, `setContenthash(bytes,bytes)` with the name in the DNS wire format, which ENSv2's
+  permissioned resolver takes. The call that was tried is the call that is sent, and the signed bytes are compared with it.
+- The wallet's decoder reads the name form as a signing boundary: it compares the name's bytes with the context's name written in
+  the DNS wire format, byte for byte, and never reads the bytes back into a name. A name that is not a whole DNS name (a label of
+  nothing or over 63 bytes, no terminating zero, bytes after it, more than 255 bytes in all) is not a name change.
+- A write to a name that has no record of its own on a resolver that serves a default record (the permissioned resolver of ENSv2 keeps
+  one for names without their own) gives the name a record of its own that holds the contenthash alone, so its inherited address
+  and other records stop applying. The browser asks the resolver whether the name has a record of its own and the sheet warns, in fixed
+  words, when it has none and a default exists, and in other fixed words when the resolver does not say. A name whose resolver does not
+  accept its owner (an ENSv2 public resolver that has never seen the name, or a permissioned resolver that lists no role for the
+  account) is `unavailable`, in a sentence that says the resolver does not accept the change from this account.
 - The wallet draws its own sheet for the transaction. The browser holds the change it built, keyed by the site, the resolver
   and the exact data, and the decoder reads the name, the value held and the new value from the transaction's own bytes, using
   the held context only when the bytes prove it fits. The caller is an internal one, `internal:names`, which the wallet answers
   for `getAddresses` and for a held change alone. A confirmation chip is cut at 60 characters, so the warning for an address
-  this browser did not publish for the site is short: "Not published here for this site: make sure you control it".
+  this browser did not publish for the site is short: "Not published here for this site: make sure you control it", and so are the two
+  that say a name's inherited records stop applying.
 - After the send the answer waits, for the time the call has, for a receipt in a block the light client verified and for the
   name to read the new value from a block at or after it, drops the cached resolution of the name, and then says `seen` with
   the block and whether it was proven. A fixture chain is never proven, so the end-to-end tests cannot show `proven: true`; a
@@ -200,7 +232,8 @@ and the browser starts it at launch, without a page asking, when it held somethi
 - **The words the person reads.** The setting's help says what it does, what it costs, what off does, and that a site is reachable only while Orivon runs. It says that
   with no secret store on the computer a name lasts only until Orivon quits.
 - **What a report says.** Whether announcing is on, where the secret that seals the keys stands, how the node says it keeps its keys, whether a plain key is left,
-  whether the node is held, the counts of roots and names, and the renewals by outcome: counts and fixed words only.
+  whether the node is held, the counts of roots and names, and the renewals by outcome; whether the node was started on a mapped port or to punch a hole, what it
+  says of punching (the state and the counts of relays known, held, punched and failed): counts and fixed words only, never an address or a relay's identity.
 
 ## Being reached
 
@@ -222,11 +255,19 @@ agrees to by saying yes to publishing, never before.
   direct connection), `relay` (visitors come through a relay the person named) or `unreachable`, and `unreachable` carries a `reason`: `no-port-mapping` (the
   router offers none), `router-not-public` (another router or the provider sits in front of it), `blocked` (a port was opened and visitors still cannot dial it),
   `tunnel` (all traffic goes through a tunnel), `no-public-relay` or `symmetric-nat`. The reading is a state while the node has not yet run long enough for its
-  peers' answers to count (`checking`) and while announcing is off (`off`). The browser produces `direct`, `relay` and the first four reasons; `punch`,
-  `no-public-relay` and `symmetric-nat` belong to hole punching, which this browser does not do yet,, and a caller does not rely on seeing them yet.
+  peers' answers to count (`checking`) and while announcing is off (`off`). The reading follows the node's word for hole punching with no restart:
+  `no-public-relay` can become `punch` again as relays turn up.
+- **When the router maps no port, a hole is punched.** The router is asked first. A port it maps is the way, the node listens on it, and it never punches.
+  Only when the router maps none is the node started to dial from the one port the host chose and to listen nowhere (`--punch-port`, never together with
+  `--p2p-port`), and only when the pinned build declares `punch`, so an older build is started as it always was. A node that follows a tunnel does neither.
+  The node finds the introducers it needs among the public relays it meets on the network: the browser names none, nobody is chosen or paid for it, and a
+  relay the person names is one of the places the node holds, counted with the rest. It keeps the agent string it has always sent. It says `ready` once a
+  hole is punched, `symmetric-nat` when the router gives each peer a different port so no hole can be, and `no-public-relay` when no relay answered.
 - **What the person is told.** Once the node has run long enough and visitors still cannot open the site, a sheet says so in words and lists what can be done, in
   the order that costs least: switch on UPnP or NAT-PMP in the router, forward the port by hand, use IPv6, name a relay, keep a copy at a pinning service. It
-  appears once per reason in a run.
+  appears once per reason in a run. For the two reasons of a hole that could not be punched the sheet says what each means in fixed words and offers the
+  router, a relay the person names and a pinning service, and leaves out the steps that need a port the computer listens on. The sheet that asks for the yes
+  says that, when the router opens no port, a hole is punched in it; the line about whose address visitors see is the same.
 - **Provisional.** How long a node runs before "not reachable" counts (two minutes) and the reading of `direct` against `relay` come from what the node reports,
   one answer that does not say which path was used. Both are settled by measuring routers that map and routers that do not.
 

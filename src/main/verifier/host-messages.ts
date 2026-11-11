@@ -16,6 +16,7 @@ import type { AnsweredBy, ContentIdentity, ContentPointer, ContentRoot, NameReco
 import type { DdocReport, Refusal, ServedFrom } from '../../protocols/resolution/providers.js'
 import { MAX_FAILURE_MESSAGE } from '../../protocols/local-node/protocol.js'
 import type { FromNode } from '../../protocols/local-node/protocol.js'
+import { MAX_ADDRESS_NAME } from '../../protocols/address.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { BUILTIN_ROW_IDS, isRowId } from '../../protocols/resolution/load-order.js'
 import { isCount, isDecimal, isReadonlyArray, isRecord, isShortString } from './host-message-guards.js'
@@ -267,11 +268,13 @@ function isNameRecordsAnswer (reply: Record<string, unknown>): boolean {
 
 const ADDRESS_TEXT = /^0x[0-9a-f]{40}$/
 const KEY_TEXT = /^[A-Za-z0-9._-]+$/
+const ENTRY_TEXT = /^[a-z0-9_.-]+\.eth$/
 
-/** A name's owner within the bounds the shell compares: a lower-case account, an IPNS key or none, and a source the person can be told of. */
+/** A name's owner within the bounds the shell compares: a lower-case account, the registry and the `.eth` name whose entry named it, an IPNS key or none, and a source the person can be told of. */
 function isNameOwnerAnswer (reply: Record<string, unknown>): boolean {
-  const { owner, wrapped, ipnsKey, provenance } = reply
+  const { owner, wrapped, registry, entry, ipnsKey, provenance } = reply
   return typeof owner === 'string' && ADDRESS_TEXT.test(owner) && typeof wrapped === 'boolean' &&
+    (registry === 'v1' || registry === 'v2') && isShortString(entry, MAX_ADDRESS_NAME) && ENTRY_TEXT.test(entry) &&
     (ipnsKey === null || (isShortString(ipnsKey, MAX_IPNS_KEY) && KEY_TEXT.test(ipnsKey))) &&
     isRecord(provenance) && isShortString(provenance['by'], MAX_ANSWERED_BY) && !UNSHOWABLE.test(provenance['by']) &&
     typeof provenance['proven'] === 'boolean' && (provenance['block'] === undefined || isCount(provenance['block']))

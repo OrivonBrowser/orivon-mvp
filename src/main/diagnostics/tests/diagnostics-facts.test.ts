@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildDiagnostics, channelOf, REPORTED_SETTINGS, reportedOwnServers, reportedSettings, siteAnswerCounts } from '../diagnostics-facts.js'
+import { NO_DAILY_LIMIT } from '../../../broker/grants/code-grant-storage.js'
 import { appSocketReadings, budgetChangeReadings, meteredReadings, REPORTED_APPS, REPORTED_METERED } from '../metered-readings.js'
 import type { DiagnosticsFacts } from '../diagnostics-facts.js'
 import type { CrashRecord } from '../crash-records.js'
@@ -12,7 +13,7 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'loads', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'systemProxy', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges', 'nameLookups', 'promptApi'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'systemProxy', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges', 'nameJudgements', 'nameLookups', 'promptApi'])
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -179,6 +180,16 @@ describe('buildDiagnostics', () => {
     expect(JSON.stringify(report.browser.nameChanges)).not.toContain('site.eth')
   })
 
+  it('states what the judgement of a name found as a count for each fixed word of each group, and nothing else', () => {
+    expect(diagnostics.browser.nameJudgements).toEqual({ registry: { v1: 3, v2: 2 }, entry: { own: 4, ancestor: 1 }, setter: { name: 2, node: 3 }, resolver: { direct: 4, mirrored: 1 }, records: { inherited: 1, unknown: 0 }, unjudged: { owner: 0, 'resolver-not-found': 1, 'resolver-not-judged': 0, 'resolver-not-read': 0, 'v2-refuses': 1 } })
+    const wider = { ...FACTS.browser.nameJudgements, name: 'site.eth', registry: { ...FACTS.browser.nameJudgements.registry, '0x2553c09b': 7 }, resolver: { direct: 1, mirrored: 'site.eth' } }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, nameJudgements: wider as never } })
+    expect(Object.keys(report.browser.nameJudgements)).toEqual(['registry', 'entry', 'setter', 'resolver', 'records', 'unjudged'])
+    expect(Object.keys(report.browser.nameJudgements.registry)).toEqual(['v1', 'v2'])
+    expect(report.browser.nameJudgements.resolver).toEqual({ direct: 1, mirrored: 0 })
+    expect(JSON.stringify(report.browser.nameJudgements)).not.toMatch(/site\.eth|0x2553/)
+  })
+
   it('states how the name lookups ended as one count for each ending, and nothing else', () => {
     expect(diagnostics.browser.nameLookups).toEqual({ answered: 5, refusedOffchain: 2, failed: 1 })
     const wider = { ...FACTS.browser.nameLookups, name: 'site.eth', gateway: 'https://gateway.example' }
@@ -259,15 +270,16 @@ describe('buildDiagnostics', () => {
   })
 
   it('states what announcing and naming did as counts and fixed words, and copies only the fields of a reading', () => {
-    const keeping = { announcing: 'on' as const, keyStorage: 'kept' as const, nodeKeys: 'sealed' as const, plainLeft: false, held: true, roots: 2, names: 1, republishes: { ok: 4, 'no-peer': 1, failed: 0, skipped: 2 }, record: 'ok' as const }
+    const keeping = { announcing: 'on' as const, keyStorage: 'kept' as const, nodeKeys: 'sealed' as const, plainLeft: false, held: true, roots: 2, names: 1, republishes: { ok: 4, 'no-peer': 1, failed: 0, skipped: 2 }, record: 'ok' as const, punch: { state: 'ready' as const, relaysKnown: 7, relaysHeld: 2, punched: 3, failed: 1 } }
     const deleted = { unprovided: 2, 'unprovide-failed': 0, dropped: 1, 'kept-by-choice': 1, 'not-reachable': 0, failed: 0, keyed: 3, owed: 0, 'record-blocked': 0 }
-    const reading = { relaySet: true, reach: { portOpening: true, mapping: 'mapped' as const, reach: 'unreachable' as const, reason: 'blocked' as const }, announces: { ok: 2, unscanned: 1 }, withdrawals: { withdrawn: 1 }, keys: { made: 1 }, names: { ok: 1 }, lists: { listed: 3 }, verdicts: { ok: 3, exclude: 1 }, sheet: { asked: 2, publish: 1, 'not-now': 1 }, keeping, delete: deleted, pinning: { serviceSet: true, keeps: { asked: 1 }, releases: {}, checks: { pinned: 1 }, setups: { kept: 1 } } }
-    const wider = { ...reading, lastCid: 'bafy', relayAddress: '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooW', announces: { ...reading.announces, broken: Number.NaN }, keeping: { ...keeping, keyName: 'k51qzi5uqu5dl', republishes: { ...keeping.republishes, cid: 'bafy' } }, delete: { ...deleted, 'my-private-blog': 4 } }
+    const reading = { relaySet: true, reach: { portOpening: true, mapping: 'mapped' as const, reach: 'unreachable' as const, reason: 'blocked' as const, via: 'none' as const }, announces: { ok: 2, unscanned: 1 }, withdrawals: { withdrawn: 1 }, keys: { made: 1 }, names: { ok: 1 }, lists: { listed: 3 }, verdicts: { ok: 3, exclude: 1 }, sheet: { asked: 2, publish: 1, 'not-now': 1 }, keeping, delete: deleted, pinning: { serviceSet: true, keeps: { asked: 1 }, releases: {}, checks: { pinned: 1 }, setups: { kept: 1 } } }
+    const wider = { ...reading, lastCid: 'bafy', relayAddress: '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooW', announces: { ...reading.announces, broken: Number.NaN }, keeping: { ...keeping, keyName: 'k51qzi5uqu5dl', republishes: { ...keeping.republishes, cid: 'bafy' }, punch: { ...keeping.punch, relay: '/ip4/93.184.216.35/tcp/443/p2p/12D3KooX', address: '/ip4/10.0.0.2/udp/4821' } }, delete: { ...deleted, 'my-private-blog': 4 } }
     const stated = buildDiagnostics({ ...FACTS, publishing: wider }).publishing
     expect(stated).toEqual(reading)
     expect(Object.keys(stated)).toEqual(['relaySet', 'reach', 'announces', 'withdrawals', 'keys', 'names', 'lists', 'verdicts', 'sheet', 'keeping', 'delete', 'pinning'])
-    expect(Object.keys(stated.keeping)).toEqual(['announcing', 'keyStorage', 'nodeKeys', 'plainLeft', 'held', 'roots', 'names', 'republishes', 'record'])
-    expect(JSON.stringify(stated)).not.toMatch(/bafy|93\.184|12D3Koo|k51/)
+    expect(Object.keys(stated.keeping)).toEqual(['announcing', 'keyStorage', 'nodeKeys', 'plainLeft', 'held', 'roots', 'names', 'republishes', 'record', 'punch'])
+    expect(Object.keys(stated.keeping.punch)).toEqual(['state', 'relaysKnown', 'relaysHeld', 'punched', 'failed'])
+    expect(JSON.stringify(stated)).not.toMatch(/bafy|93\.184|10\.0\.0|12D3Koo|k51/)
   })
 
   it('states what a Delete did by the fixed words only, each a whole count, whatever else the record holds', () => {
@@ -282,7 +294,7 @@ describe('buildDiagnostics', () => {
   it('states the node\'s keeping of published sites by fixed words and whole counts, and a word or count it does not know as the unknown it is', () => {
     const odd = { announcing: 'maybe', keyStorage: 'bafy', nodeKeys: 'k51q', plainLeft: 'yes', held: 1, roots: -1, names: Number.NaN, republishes: { ok: 'bafy', 'no-peer': 2.5, failed: Number.POSITIVE_INFINITY, skipped: 3 }, record: 'peeked' } as never
     const stated = buildDiagnostics({ ...FACTS, publishing: { ...FACTS.publishing, keeping: odd } }).publishing.keeping
-    expect(stated).toEqual({ announcing: 'off', keyStorage: 'unused', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 3 }, record: 'ok' })
+    expect(stated).toEqual({ announcing: 'off', keyStorage: 'unused', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 3 }, record: 'ok', punch: { state: 'off', relaysKnown: 0, relaysHeld: 0, punched: 0, failed: 0 } })
   })
 
   it('states what publishing to Swarm did as counts and fixed words, and copies only the fields of a reading', () => {
@@ -502,6 +514,12 @@ describe('meteredReadings', () => {
 
   it('reaches the report as it was read', () => {
     expect(buildDiagnostics(FACTS).browser.metered).toEqual(FACTS.browser.metered)
+  })
+
+  it('states a holder with no limit as no limit, beside what it used, and never as a number or as null', () => {
+    const facts = { ...FACTS, browser: { ...FACTS.browser, metered: meteredReadings([{ ...reading, kind: 'integration' as const, used: 4_200_000, budget: NO_DAILY_LIMIT }]) } }
+    expect(buildDiagnostics(facts).browser.metered).toEqual([{ kind: 'integration', code: 'METER_0_1', group: 'spend', used: 4_200_000, budget: 'no limit', refused: 0 }])
+    expect(JSON.stringify(buildDiagnostics(facts).browser.metered)).toContain('"budget":"no limit"')
   })
 })
 
