@@ -21,10 +21,11 @@ export interface CodeGrant {
   readonly askedAtInstall: boolean
   readonly givenUnder?: GivenUnder
   /**
-   * For a group the module meters: the most the holder may use in a local day, in the unit of the module's meter. Absent on a row
-   * written before the group was metered, which the browser treats as the default budget; set by the person's answer or by the browser's default.
+   * For a group the module meters: the most the holder may use in a local day, in the unit of the module's meter, or `NO_DAILY_LIMIT` when
+   * the holder has none. Absent on a row written before the group was metered, which the browser treats as the default budget; set by the
+   * person's answer or by the browser's default.
    */
-  readonly dailyBudget?: number
+  readonly dailyBudget?: DailyBudget
 }
 
 /** The daily budget a grant of a metered group gets when nothing else says (provisional: what a few long conversations come to). */
@@ -48,6 +49,24 @@ export const MAX_DAILY_BUDGET = 1_000_000_000
 
 /** Whether `value` is a daily budget: a whole number from `MIN_DAILY_BUDGET` to `MAX_DAILY_BUDGET`. */
 export const isDailyBudget = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= MIN_DAILY_BUDGET && (value as number) <= MAX_DAILY_BUDGET
+
+/**
+ * What a grant's `dailyBudget` holds for a holder with no daily limit. A value of its own, so no limit is never a missing budget (which is the
+ * default), never zero and never a number large enough to look like one; it is written to the file as these words.
+ */
+export const NO_DAILY_LIMIT = 'no limit'
+
+/** What a grant's budget may be: a daily budget, or no limit. */
+export type DailyBudget = number | typeof NO_DAILY_LIMIT
+
+/** Whether `value` is what a grant's budget may hold: a daily budget, or exactly `NO_DAILY_LIMIT`. */
+export const isBudgetSetting = (value: unknown): value is DailyBudget => value === NO_DAILY_LIMIT || isDailyBudget(value)
+
+/** The larger of two budgets: no limit is larger than any number. */
+export const largerBudget = (a: DailyBudget, b: DailyBudget): DailyBudget => a === NO_DAILY_LIMIT || b === NO_DAILY_LIMIT ? NO_DAILY_LIMIT : Math.max(a, b)
+
+/** Whether a day's use has reached its budget. No limit is never reached; the use is still counted by whoever calls this. */
+export const reachedBudget = (used: number, budget: DailyBudget): boolean => budget !== NO_DAILY_LIMIT && used >= budget
 
 /** A remembered grant as stored: the principal is the file's, and the duration is always `remembered`. */
 export type PersistedCodeGrant = Omit<CodeGrant, 'principal' | 'duration'>
@@ -76,14 +95,14 @@ function rowOf (value: unknown): PersistedCodeGrant | null {
   if (typeof grantedAt !== 'number' || !Number.isFinite(grantedAt)) return null
   if (askedAtInstall !== undefined && typeof askedAtInstall !== 'boolean') return null
   if (givenUnder !== undefined && !isGivenUnder(givenUnder)) return null
-  // A budget that is not a usable number is dropped and the row kept: the group then gets the default, as a row from before it was metered does.
+  // A budget that is neither a usable number nor exactly `NO_DAILY_LIMIT` is dropped and the row kept: the group then gets the default, as a row from before it was metered does.
   return {
     code,
     group,
     grantedAt,
     askedAtInstall: askedAtInstall === true,
     ...(givenUnder === undefined ? {} : { givenUnder: givenUnder === 'unchecked' ? 'unchecked-https' : givenUnder }),
-    ...(isDailyBudget(dailyBudget) ? { dailyBudget } : {})
+    ...(isBudgetSetting(dailyBudget) ? { dailyBudget } : {})
   }
 }
 

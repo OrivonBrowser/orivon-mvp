@@ -7,15 +7,15 @@ import { isPersistableOrigin } from '../policy/origin.js'
 import { parsePrincipal } from '../policy/principal.js'
 import type { ParsedPrincipal, Principal } from '../policy/principal.js'
 import { isGroupId, moduleCodeOf, parseStandardCode, satisfiesCode } from '../policy/standard-code.js'
-import { isDailyBudget, MAX_CODE_GRANTS_PER_PRINCIPAL } from './code-grant-storage.js'
-import type { CodeGrant, CodeGrantDuration, CodeGrantStorage, GivenUnder, PersistedCodeGrant } from './code-grant-storage.js'
+import { isBudgetSetting, MAX_CODE_GRANTS_PER_PRINCIPAL } from './code-grant-storage.js'
+import type { CodeGrant, CodeGrantDuration, CodeGrantStorage, DailyBudget, GivenUnder, PersistedCodeGrant } from './code-grant-storage.js'
 
 export interface GrantOptions {
   readonly duration: CodeGrantDuration
   readonly askedAtInstall?: boolean
   readonly givenUnder?: GivenUnder
   /** The daily budget of each metered group among the groups granted; a group left out keeps the budget it holds, or has none. */
-  readonly budgets?: Readonly<Record<string, number>>
+  readonly budgets?: Readonly<Record<string, DailyBudget>>
 }
 
 export interface CodeGrantLedgerOptions {
@@ -81,7 +81,7 @@ export class CodeGrantLedger {
     if (kind === 'internal') return
     if (parseStandardCode(code) === null) throw fail('invalid', 'not a standard code')
     if (!groups.every(isGroupId)) throw fail('invalid', 'not a group name')
-    if (!Object.values(options.budgets ?? {}).every(isDailyBudget)) throw fail('invalid', 'not a daily budget')
+    if (!Object.values(options.budgets ?? {}).every(isBudgetSetting)) throw fail('invalid', 'not a daily budget')
     const state = this.#state(principal)
     const added = new Set(groups.filter((group) => !state.rows.has(rowKey(code, group))))
     if (state.rows.size + added.size > MAX_CODE_GRANTS_PER_PRINCIPAL) throw fail('limit', 'too many code grants for one principal')
@@ -123,9 +123,9 @@ export class CodeGrantLedger {
     return true
   }
 
-  /** Replaces the daily budget of a row that is held. Whether the row was there; throws `invalid` for a number that is no budget. */
-  setDailyBudget (principal: Principal, code: string, group: string, dailyBudget: number): boolean {
-    if (!isDailyBudget(dailyBudget)) throw fail('invalid', 'not a daily budget')
+  /** Replaces the daily budget of a row that is held, by a number or by no limit. Whether the row was there; throws `invalid` for anything else. */
+  setDailyBudget (principal: Principal, code: string, group: string, dailyBudget: DailyBudget): boolean {
+    if (!isBudgetSetting(dailyBudget)) throw fail('invalid', 'not a daily budget')
     const state = this.#existing(principal)
     const held = state?.rows.get(rowKey(code, group))
     if (state === undefined || held === undefined) return false

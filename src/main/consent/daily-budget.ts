@@ -2,22 +2,38 @@
 // (`../../broker/grants/code-grant-storage.ts` holds the default a grant gets unasked and the bounds a number must be inside); this file
 // says what the question starts from for each kind of holder, and which number an answer may carry. Pure.
 import { fail } from '../../broker/errors.js'
-import { DEFAULT_DAILY_BUDGET, MAX_DAILY_BUDGET, MIN_DAILY_BUDGET, isDailyBudget } from '../../broker/grants/code-grant-storage.js'
+import { DEFAULT_DAILY_BUDGET, MAX_DAILY_BUDGET, MIN_DAILY_BUDGET, NO_DAILY_LIMIT, isDailyBudget } from '../../broker/grants/code-grant-storage.js'
+import type { DailyBudget } from '../../broker/grants/code-grant-storage.js'
 import type { QuestionAmount } from '../shell/question/question-rows.js'
 
-/** Who a budget is asked for: a Web3site, an integration it brings or one the person adds, an extension, or the AI agent. */
-export type BudgetHolder = 'site' | 'integration' | 'extension' | 'ai-agent'
+/**
+ * Who a budget is asked for: a Web3site, an integration it brings or one the person adds, an extension, an AI agent a site offers, or the
+ * AI agent that comes with the browser.
+ */
+export type BudgetHolder = 'site' | 'integration' | 'extension' | 'ai-agent' | 'builtin-agent'
 
 /**
- * What the question for a metered group starts from, by who holds the grant. Every kind starts from the broker's default. An AI agent
- * spends on its own initiative rather than on a page's, and its default is *provisional*: the owner's call, kept at the default
- * until told; what would settle it is how much a day of the agent's tasks spends in practice tests.
+ * What the question for a metered group starts from, by who holds the grant. Every kind starts from the broker's default (`DEFAULT_DAILY_BUDGET`,
+ * the one the broker gives a grant that names none), except the AI agent that comes with the browser: it has no limit until the person sets
+ * one, and its box starts empty. An agent a site offers is an integration like any other and keeps the default.
  */
-export const DEFAULT_BUDGET_BY_HOLDER: Readonly<Record<BudgetHolder, number>> = {
+export const DEFAULT_BUDGET_BY_HOLDER: Readonly<Record<BudgetHolder, DailyBudget>> = {
   site: DEFAULT_DAILY_BUDGET,
   integration: DEFAULT_DAILY_BUDGET,
   extension: DEFAULT_DAILY_BUDGET,
-  'ai-agent': DEFAULT_DAILY_BUDGET
+  'ai-agent': DEFAULT_DAILY_BUDGET,
+  'builtin-agent': NO_DAILY_LIMIT
+}
+
+/** What an empty box means, in the words it shows. */
+export const NO_LIMIT_WORDS = 'No limit'
+
+/**
+ * The budget to record for a metered group whose question carried none (a panel that sent no number): none for a holder at the broker's
+ * default, so the broker gives it that, and no limit for a holder the browser leaves uncapped.
+ */
+export function unaskedBudget (holder: BudgetHolder): DailyBudget | undefined {
+  return DEFAULT_BUDGET_BY_HOLDER[holder] === NO_DAILY_LIMIT ? NO_DAILY_LIMIT : undefined
 }
 
 /** The number grouped in threes, the way the row writes it: `200,000`. */
@@ -26,26 +42,38 @@ export const groupedNumber = (value: number): string => value.toLocaleString('en
 /** What a budget comes to, in words: `up to 200,000 tokens a day`. */
 export const budgetWords = (unit: string, budget: number): string => `up to ${groupedNumber(budget)} ${unit} a day`
 
-/** How far into the day a holder is of its budget, in words: `12,000 of 200,000 tokens used today`. */
-export const useWords = (unit: string, used: number, budget: number | null): string =>
-  budget === null ? `${groupedNumber(used)} ${unit} used today` : `${groupedNumber(used)} of ${groupedNumber(budget)} ${unit} used today`
+/** How far into the day a holder is of its budget, in words: `12,000 of 200,000 tokens used today`, or `12,000 tokens used today (no limit)`. */
+export const useWords = (unit: string, used: number, budget: DailyBudget | null): string => {
+  if (budget === null) return `${groupedNumber(used)} ${unit} used today`
+  return budget === NO_DAILY_LIMIT ? `${groupedNumber(used)} ${unit} used today (no limit)` : `${groupedNumber(used)} of ${groupedNumber(budget)} ${unit} used today`
+}
 
 /** The line that says calls were refused today, or nothing when none was. */
 export const refusedWords = (refused: number): string | undefined =>
   refused === 0 ? undefined : `${groupedNumber(refused)} ${refused === 1 ? 'call' : 'calls'} refused today for the limit`
 
-/** The row's number: the starting budget of the holder, the bounds every budget has, and the words around the box. */
+/** The words after the box of a row that may be left empty: the unit, and what empty means. */
+export const emptyMeansWords = (unit: string): string => `${unit} a day (empty means no limit)`
+
+/**
+ * The row's number: the starting budget of the holder, the bounds every budget has, and the words around the box. For a holder with no
+ * limit by default the box starts empty and the row says what empty means; for any other holder it starts at its number and an empty box is no answer.
+ */
 export function budgetAmount (unit: string, holder: BudgetHolder): QuestionAmount {
-  return { value: DEFAULT_BUDGET_BY_HOLDER[holder], min: MIN_DAILY_BUDGET, max: MAX_DAILY_BUDGET, before: 'Up to', after: `${unit} a day` }
+  const start = DEFAULT_BUDGET_BY_HOLDER[holder]
+  if (start === NO_DAILY_LIMIT) return { value: null, min: MIN_DAILY_BUDGET, max: MAX_DAILY_BUDGET, before: 'Up to', after: emptyMeansWords(unit), emptyWords: NO_LIMIT_WORDS }
+  return { value: start, min: MIN_DAILY_BUDGET, max: MAX_DAILY_BUDGET, before: 'Up to', after: `${unit} a day` }
 }
 
 /**
- * The budget a question's answer gives a metered row: the number the panel settled for it, which has to be a daily budget. Undefined for a
- * row that was not asked one (it gets the browser's default); throws for a number that is not one, so the answer is refused as a whole and nothing is recorded.
+ * The budget a question's answer gives a metered row: the number the panel settled for it, which has to be a daily budget, or no limit for
+ * an empty box in a row that was asked with one (`mayBeEmpty`; anywhere else an empty box is refused). Undefined for a row that was not
+ * asked one (it gets the browser's default); throws for a value that is neither, so the answer is refused as a whole and nothing is recorded.
  */
-export function budgetOf (amounts: Readonly<Record<string, number>> | undefined, choiceId: string): number | undefined {
+export function budgetOf (amounts: Readonly<Record<string, number | null>> | undefined, choiceId: string, mayBeEmpty = false): DailyBudget | undefined {
   if (amounts === undefined || !Object.hasOwn(amounts, choiceId)) return undefined
   const value = amounts[choiceId]
+  if (value === null && mayBeEmpty) return NO_DAILY_LIMIT
   if (!isDailyBudget(value)) throw fail('closed', 'the question was closed without an answer')
   return value
 }

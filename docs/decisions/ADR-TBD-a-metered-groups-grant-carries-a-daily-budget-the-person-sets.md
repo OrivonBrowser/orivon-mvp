@@ -13,8 +13,8 @@
 
 A group in a standard module may declare a meter: a unit, the fields of a function's final result that hold how
 much a call used, and the field of the request that bounds what a call may use. `LLM_0_1`'s `respond` group meters
-tokens. A grant of a metered group carries a daily budget in that unit. The browser counts against it and refuses
-past it.
+tokens. A grant of a metered group carries a daily budget in that unit, or no limit. The browser counts against it and
+refuses past it, and counts every call of a grant that has none.
 
 - **Whose grants.** Every grant of a metered group carries a budget, whoever holds it: a Web3site, an installed
   integration or an extension, each counted against the principal that holds the grant. A grant written at install
@@ -37,13 +37,21 @@ past it.
 
   A provider cannot under-report its way past a budget by omitting usage.
 - **The budget.**
-  - It is set in the grant prompt, with a default (*provisional*: 200,000 tokens a day).
+  - It is set in the grant prompt, with a default (*provisional*: 200,000 tokens a day) for every holder but the AI agent that comes
+    with the browser, which has no limit until the person sets one.
   - It can be changed on the site's row on the Web3sites page, which shows today's use.
   - It resets at local midnight.
+- **No limit is a value.** A grant's budget is a whole number or the value `no limit`, written to the file as those words. A grant
+  that says it is never read as the default, as zero or as a large number, and a stored value that is neither a budget nor those
+  words is dropped with the row kept, which then gets the default. The browser still counts every call of such a grant, so the day's use,
+  the report and the person's page show it; only the refusal at the limit, and the share of one site, are gone. Of a holder's grants of one
+  module, no limit is the largest budget.
 - **Past the budget**, a call fails with `limit` and the reason `budget` before it reaches a provider, until the reset
   or until the person raises the budget. A call under way when the budget is crossed finishes; the next is refused.
-- **The agent's own use** is bounded per task (steps and tokens) and is not a site budget; its grants carry the budget
-  of any other holder, and the per-task bounds are on top of it.
+- **The agent's own use** is bounded per task (steps and tokens) and is not a site budget. The AI agent that comes with the browser
+  has no daily limit until the person sets one (empty means no limit, in its first question and on its entry in Integrations), and
+  the per-task bounds are on top of whatever the person sets. An agent a site offers is an integration like any other and keeps the
+  default.
 - **Any code can meter.** Bytes uploaded to Swarm and calls to a paid node are among the later users.
 
 ## Context
@@ -113,9 +121,16 @@ Where the build proved a bound of the draft wrong or too thin:
   window, and go with the integration's counts when it is forgotten. The integration's page and `orivon://report` read the totals and
   never a row of an origin. What would settle the share: practice tests showing that half stops a site that uses an integration the way it
   is meant to be used, or the per-site budget above.
-- **The default is a constant for each kind of holder** (`DEFAULT_BUDGET_BY_HOLDER`), every kind at 200,000 tokens. The
-  AI agent's is *provisional*: the owner's call, kept at the default until told. How much a day of the agent's tasks
-  spends in practice tests would settle it.
+- **The default is a constant for each kind of holder** (`DEFAULT_BUDGET_BY_HOLDER`), built on the broker's one default
+  (`DEFAULT_DAILY_BUDGET`, 200,000 tokens) for a site, an integration, an extension and an agent a site offers. The AI agent that
+  comes with the browser is the one kind with no limit: its box in the first question starts empty and says an empty box is no
+  limit, and the row it records says `no limit`. A panel that names no number for it records the same. An empty box is an answer
+  only on a row that was asked with one; everywhere else it is refused as any number outside the bounds is.
+- **The person sets it, clears it and sets it again where the agent is held.** The agent's entry in Integrations shows the day's use
+  with "(no limit)" and an empty box whose words say empty means no limit; a number caps it from the next call, and a cleared box
+  takes the cap off with the day's use kept. Only the browser's own agent is offered the empty box, and main refuses a request to clear
+  the budget of any other holder. Setting no limit through the question is not counted as a budget the person set; clearing it on the
+  entry is. The report states `no limit` where it states the budget.
 - **A budget is read and set where it is held.** The Web3sites section of Settings and an integration's page on
   `orivon://integrations` list each metered group the holder has with the day's use against the budget and the calls
   refused, and a box that sets it. The budget of a group is the largest of the budgets of the holder's grants of the

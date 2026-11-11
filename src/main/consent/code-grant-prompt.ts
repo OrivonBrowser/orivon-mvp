@@ -8,6 +8,7 @@
 // not switched it off (`../../wallet/policy/connect-policy.ts`). One row of anything else, a network or a store of files, puts the
 // whole question to the person: an answer names every row it grants.
 import { fail } from '../../broker/errors.js'
+import type { DailyBudget } from '../../broker/grants/code-grant-storage.js'
 import type { CodeGrantAnswer } from '../../broker/use-contracts.js'
 import { isWalletConnectCode } from '../../wallet/policy/connect-policy.js'
 import type { ConnectOffer, WalletConnect } from '../wallet/wallet-connect.js'
@@ -38,8 +39,8 @@ export interface CodeGrantPromptDeps {
  * The groups each code is answered for, from the rows and the ids of the ones left on, with the daily budget the panel settled for each metered
  * one (`amounts`, by the row's id). A number that is no budget throws, so the answer is refused whole and nothing is recorded.
  */
-function groupsOf (rows: readonly CodeGrantRow[], on: (index: number) => boolean, amounts?: Readonly<Record<string, number>>): CodeGrantAnswer['groups'] {
-  const groups = new Map<string, { left: string[], budgets: Record<string, number> }>()
+function groupsOf (rows: readonly CodeGrantRow[], on: (index: number) => boolean, amounts?: Readonly<Record<string, number | null>>): CodeGrantAnswer['groups'] {
+  const groups = new Map<string, { left: string[], budgets: Record<string, DailyBudget> }>()
   rows.forEach((row, index) => {
     if (row.group === undefined || !on(index)) return
     const held = groups.get(row.code) ?? { left: [], budgets: {} }

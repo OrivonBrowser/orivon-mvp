@@ -2,6 +2,7 @@
 // a switch per capability being decided and per group of each code the manifest declares, for both consent granularities.
 // The words come from ./install-consent-panel.ts; this file shows them and reads the answer. The panel is the warning
 // style the moment any row is unlimited (A100).
+import type { DailyBudget } from '../../broker/grants/code-grant-storage.js'
 import type { CodeGrantAnswer } from '../../broker/use-contracts.js'
 import type { CapabilityKind } from '../../contracts/index.js'
 import type { FactsOf } from './code-grant-words.js'
@@ -54,7 +55,7 @@ export function createInstallConsentPrompt (softeningFor: SofteningLookup = NO_S
       const on = <T>(rows: readonly T[], idOf: (row: T) => string): readonly T[] => chosen === undefined ? rows : rows.filter((row) => chosen.includes(idOf(row)))
       const capabilitiesOn: readonly CapabilityKind[] = on(content.rows, (row) => row.capability).map((row) => row.capability)
       if (content.codeRows.length === 0) return capabilitiesOn
-      const groups = new Map<string, { left: string[], budgets: Record<string, number> }>()
+      const groups = new Map<string, { left: string[], budgets: Record<string, DailyBudget> }>()
       for (const row of on(content.codeRows, (candidate) => candidate.choice.id)) {
         const held = groups.get(row.code) ?? { left: [], budgets: {} }
         held.left.push(row.group)
