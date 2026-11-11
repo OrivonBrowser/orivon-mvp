@@ -9,6 +9,8 @@ import type { CodeProvider } from '../../standards/standard-router.js'
 import { createSiteInfoController } from '../site-info-controller.js'
 import type { SiteTrustSources } from '../site-info-controller.js'
 import { mixedVerdict } from '../../../trust/score-mix.js'
+import type { StandardModule } from '../../../standards/module-format.js'
+import { meteredModuleJson } from '../../../standards/tests/module-fixture.js'
 
 // The groups of standard codes a site holds, as the popover lists and switches them, over a real broker and the real standards.
 
@@ -147,6 +149,21 @@ describe('createSiteInfoController -- the day\'s use of a metered group', () => 
     broker.use.grant('https://other.eth', broker.use.plan('https://other.eth', [LLM], ['respond']), { decision: 'remembered', groups: [{ code: LLM, groups: ['respond'] }] })
     broker.use.budgets.open('https://other.eth', LLM, 'respond').count(90_000)
     expect((await controller.siteInfoFor(SITE)).uses[0]?.budget?.used).toBe(0)
+  })
+
+  it('names the module\'s code on the budget of a row held under a profile of it, and a change names that code too', async () => {
+    const { broker, standards, controller } = world()
+    const metered = meteredModuleJson()
+    metered.profiles = { LIGHT: ['spend'] }
+    const installer = { official: false, host: 'https://tokens.eth' }
+    expect(standards.registry.install(metered as StandardModule, installer).ok).toBe(true)
+    allow(broker, 'TOKENS_0_1_LIGHT@tokens.eth', 'spend')
+    const row = (await controller.siteInfoFor(SITE)).uses[0]
+    expect(row).toMatchObject({ code: 'TOKENS_0_1_LIGHT@tokens.eth', group: 'spend', budget: { code: 'TOKENS_0_1@tokens.eth', words: 'Tokens (spend)' } })
+    expect(controller.useBudget(SITE, { code: 'TOKENS_0_1@tokens.eth', group: 'spend', dailyBudget: 7 })).toBe('ok')
+    expect((await controller.siteInfoFor(SITE)).uses[0]?.budget?.budget).toBe(7)
+    expect(controller.useBudget(SITE, { code: 'TOKENS_0_1_LIGHT@tokens.eth', group: 'spend', dailyBudget: 9 }), 'the change names the module\'s code, not the profile the site holds').toBe('refused')
+    standards.registry.uninstall('TOKENS_0_1@tokens.eth', installer)
   })
 
   it('has no budget on a row of a code the browser holds no standards for, and still lists the row', async () => {
