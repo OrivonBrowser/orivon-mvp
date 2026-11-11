@@ -48,6 +48,13 @@ describe('routeInternalRequest', () => {
     }
   })
 
+  it('takes a file under assets/ from the dev server in development, where no build renamed it', () => {
+    expect(routeInternalRequest('orivon://settings/assets/integrations/swarm.png', true)).toEqual({ kind: 'dev', path: '/assets/integrations/swarm.png' })
+    expect(routeInternalRequest('orivon://settings/assets/integrations/swarm.png', false)).toEqual({ kind: 'asset', path: 'assets/integrations/swarm.png' })
+    expect(routeInternalRequest('orivon://settings/assets/x.html', true)).toEqual({ kind: 'not-found' })
+    expect(routeInternalRequest('orivon://settings/assets/%252e%252e/%252e%252e/etc/passwd.png', true)).toEqual({ kind: 'not-found' })
+  })
+
   it('serves the dev server\'s module paths only in development', () => {
     expect(routeInternalRequest('orivon://settings/@vite/client', false)).toEqual({ kind: 'page', page: 'settings' })
     expect(routeInternalRequest('orivon://settings/@vite/client', true)).toEqual({ kind: 'dev', path: '/@vite/client' })

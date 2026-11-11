@@ -148,7 +148,8 @@ export async function ownerAt (client: Client, name: string): Promise<OwnerAt | 
 async function ownerVia (entry: EthNetEntry, name: string, signal: AbortSignal): Promise<NameOwner> {
   signal.throwIfAborted()
   const block = await provenBlock(entry.provider, { signal })
-  const client = createPublicClient({ transport: custom(pinnedTo(entry.provider, block, signal), { retryCount: 0 }) })
+  // Ownership is read onchain only: an offchain lookup a contract of the walk asks for is not followed, so this walk fetches no gateway.
+  const client = createPublicClient({ transport: custom(pinnedTo(entry.provider, block, signal), { retryCount: 0 }), ccipRead: false })
   const at = await ownerAt(client, name)
   if (at === undefined) throw new ResolutionError('not-found', `${name} has no owner`)
   return { ...at, block: Number(block), answeredBy: answeredBy(entry) }
