@@ -16,16 +16,20 @@ export const REPORTED_APPS = 8
 
 /**
  * What one holder has spent of a metered group today against what it may: the standard's code and group and who holds the grant
- * as a kind, never an origin or an integration, and never what a call asked or answered.
+ * as a kind, never an origin or an integration, and never what a call asked or answered. A site's use through an integration is one more kind,
+ * and says only whether the person set the figure it is held to.
  */
 export interface MeteredReading {
-  readonly kind: 'site' | 'integration' | 'extension'
+  /** Who holds the grant; `site-through-integration` is a site's use of an integration's group through it, against the figure the site is held to. */
+  readonly kind: 'site' | 'integration' | 'extension' | 'site-through-integration'
   readonly code: string
   readonly group: string
   readonly used: number
-  /** The daily budget, `no limit` for a holder with none, or null when the holder's grant of the group has gone. */
+  /** The daily budget, `no limit` for a holder with none, or null when the holder's grant of the group has gone. For a site through an integration, the figure it is held to. */
   readonly budget: DailyBudget | null
   readonly refused: number
+  /** For a site's use through an integration: whether the budget is a figure the person set for the site or the share it is held to when none was set. */
+  readonly figure?: 'set' | 'unasked'
 }
 
 /** How many daily budgets the person set this run, by who holds the grant: a count, never which holder or what number. */
@@ -48,7 +52,7 @@ export function meteredReadings (readings: readonly MeteredReading[]): MeteredRe
     .filter(({ used, refused }) => used > 0 || refused > 0)
     .sort((a, b) => b.refused - a.refused || b.used - a.used)
     .slice(0, REPORTED_METERED)
-    .map(({ kind, code, group, used, budget, refused }) => ({ kind, code, group, used, budget, refused }))
+    .map(({ kind, code, group, used, budget, refused, figure }) => ({ kind, code, group, used, budget, refused, ...(figure === undefined ? {} : { figure }) }))
 }
 
 /** The apps that hold anything, the fullest first. An idle app says nothing about why another ran out. */

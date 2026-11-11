@@ -71,6 +71,7 @@ export function budgetItem (row: BudgetRow, options: BudgetControlOptions): HTML
     h('span', { className: 'budget-text' },
       h('span', { className: 'budget-words', textContent: row.words }),
       h('span', { className: 'budget-use muted', textContent: row.usage }),
+      row.note === undefined ? null : h('span', { className: 'budget-note muted', textContent: row.note }),
       row.refusedWords === undefined ? null : h('span', { className: 'budget-refused problem', role: 'status', textContent: row.refusedWords }),
       options.problem === undefined ? null : h('span', { className: 'budget-problem problem', role: 'alert', textContent: options.problem })),
     h('span', { className: 'budget-set' },
