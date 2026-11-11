@@ -6,7 +6,7 @@ import { INTEGRATION_TYPES } from '../../../contracts/index.js'
 import type { Integration } from '../../../contracts/index.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { QuestionSpec } from '../../shell/question/question-spec.js'
-import { readsStartOnOf } from '../install-prompt.js'
+import { READS_START_ON_WORDS, readsStartOnOf } from '../install-prompt.js'
 import { ORIGIN, createRig, scoreDeclaration, searchDeclaration } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { updatesRig } from './updates-rig.js'
@@ -51,6 +51,7 @@ describe('the install question of an integration a site offers', () => {
     expect(await made.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
     expect(made.asked).toHaveLength(1)
     expect(ticks(made.asked[0])).toEqual({ [AGENT_ROW]: 'fixed', [SCORE_READ]: 'on', [IPFS_READ]: 'on', [IPFS_STORE]: 'off' })
+    expect(made.asked[0]?.message).toContain(READS_START_ON_WORDS)
     expect(made.integrations.grants.get(principalOf('helper'))?.uses).toEqual([{ code: 'WEB3_SCORE_0_1', groups: ['read'] }, { code: 'IPFS_0_1', groups: ['read'] }])
   })
 
@@ -73,6 +74,7 @@ describe('the install question of an integration a site offers', () => {
     const made = start({ site: { integrations: [searchDeclaration({ uses: [KEEP] })] } })
     expect(await made.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
     expect(ticks(made.asked[0])).toEqual({ [SEARCH_ROW]: 'fixed', [SHOWN_READ]: 'on', [SHOWN_STORE]: 'on' })
+    expect(made.asked[0]?.message).not.toContain('starts off')
     expect(made.integrations.grants.get(principalOf('search'))?.uses).toEqual([{ code: 'IPFS_0_1', groups: ['read', 'store'] }])
   })
 })
@@ -94,6 +96,7 @@ describe('the update question of an AI agent', () => {
     const { made, up } = await updated([READ], [READ, KEEP])
     expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
     expect(ticks(made.asked[0])).toEqual({ [IPFS_READ]: 'on', [IPFS_STORE]: 'off' })
+    expect(made.asked[0]?.message).toContain(READS_START_ON_WORDS)
     expect(made.integrations.grants.get(principalOf('helper'))?.uses).toEqual([{ code: 'WEB3_SCORE_0_1', groups: ['read'] }, { code: 'IPFS_0_1', groups: ['read'] }])
   })
 
@@ -102,6 +105,7 @@ describe('the update question of an AI agent', () => {
     expect(made.integrations.grants.get(principalOf('helper'))?.uses).toEqual([{ code: 'IPFS_0_1', groups: ['store'] }])
     expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
     expect(ticks(made.asked[0])).toEqual({ [SCORE_READ]: 'on' })
+    expect(made.asked[0]?.message).not.toContain(READS_START_ON_WORDS)
     expect(made.integrations.grants.get(principalOf('helper'))?.uses).toEqual([{ code: 'IPFS_0_1', groups: ['store'] }, { code: 'WEB3_SCORE_0_1', groups: ['read'] }])
   })
 
@@ -127,6 +131,7 @@ describe('the update question of an AI agent', () => {
     made.serve({ integrations: [agent([KEEP])] })
     expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
     expect(ticks(made.asked[0])).toEqual({ [AGENT_ROW]: 'fixed', [IPFS_READ]: 'on', [IPFS_STORE]: 'off' })
+    expect(made.asked[0]?.message).toContain(READS_START_ON_WORDS)
     expect(made.integrations.grants.get(principalOf('helper'))?.uses).toEqual([{ code: 'IPFS_0_1', groups: ['read'] }])
   })
 
@@ -138,5 +143,6 @@ describe('the update question of an AI agent', () => {
     made.serve({ integrations: [searchDeclaration({ uses: [KEEP] })] })
     expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
     expect(ticks(made.asked[0])).toEqual({ [SHOWN_READ]: 'on', [SHOWN_STORE]: 'on' })
+    expect(made.asked[0]?.message).not.toContain('starts off')
   })
 })

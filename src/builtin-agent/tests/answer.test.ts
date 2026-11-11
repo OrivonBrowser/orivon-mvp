@@ -37,7 +37,7 @@ describe('what the built-in agent tells the model and the person', () => {
     expect(instructionsFor({ planned: false, notAllowed: ['IPFS_0_2'], off: [] })).toContain('You are not allowed to use IPFS_0_2, and you have no tool for it')
   })
 
-  it('names each group that is off in the browser\'s words, with its code, and says where the person sees what was allowed', () => {
+  it('names each group that is off in the browser\'s words, with its code, and says where the person turns it on', () => {
     const off = [
       { code: 'IPFS_0_2', group: 'publish', words: 'Publish files from this computer to the IPFS network' },
       { code: 'SWARM_0_2', group: 'publish', words: 'Publish files to Swarm' }
@@ -45,7 +45,7 @@ describe('what the built-in agent tells the model and the person', () => {
     const words = instructionsFor({ planned: true, notAllowed: [], off })
     expect(words).toContain('Publish files from this computer to the IPFS network (IPFS_0_2); Publish files to Swarm (SWARM_0_2)')
     expect(words).toContain('you have no tool for any of them')
-    expect(words).toContain(`the entry of ${AGENT_NAME} under Integrations in Settings`)
+    expect(words).toContain(`the person turns it on in the entry of ${AGENT_NAME} under Integrations in Settings`)
     expect(words).toContain('do not try another way')
   })
 

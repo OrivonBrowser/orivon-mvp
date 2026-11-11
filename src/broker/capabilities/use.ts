@@ -31,11 +31,11 @@ export interface UseCapabilityOptions {
 const denied = (): Error => fail('denied', 'this code is not granted to this caller')
 
 /**
- * Groups of a code that only an integration may hold, by the module's code. A site's plan reads the code as unknown and its answer grants
- * nothing. A site could draw the question that precedes a page read at will and be handed the text it brings. Lifted for a page read
- * when the site's reach to the web is decided.
+ * Groups of a code that only a site or an integration may hold, by the module's code. The browser's page reader names a caller in its question, keeps its
+ * answers and its record under the site, and takes the route of the site; it knows no other kind of holder, so an extension's plan reads the code as unknown and
+ * its answer grants nothing.
  */
-const INTEGRATION_ONLY_GROUPS: Readonly<Record<string, readonly string[]>> = { WEB_FETCH_0_1: ['read'] }
+const SITE_OR_INTEGRATION_GROUPS: Readonly<Record<string, readonly string[]>> = { WEB_FETCH_0_1: ['read'] }
 
 /** A call the broker let through and has not released: its group, and what stops it when the group is taken away. */
 interface OpenCall {
@@ -65,11 +65,12 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
     }
   })
 
-  /** The groups of `code` `principal` may use: not browser-only, not held back from all but integrations, and (when the page narrowed) among `wanted`. */
+  /** The groups of `code` `principal` may use: not browser-only, not held back from an extension, and (when the page narrowed) among `wanted`. */
   function pageGroups (principal: Principal, code: string, wanted?: readonly string[]): readonly string[] {
     if (standards === undefined || parseStandardCode(code) === null) return []
     const moduleCode = standards.lookup(code)?.code
-    const heldBack = moduleCode !== undefined && Object.hasOwn(INTEGRATION_ONLY_GROUPS, moduleCode) && parsePrincipal(principal)?.kind !== 'integration' ? INTEGRATION_ONLY_GROUPS[moduleCode] ?? [] : []
+    const kind = parsePrincipal(principal)?.kind
+    const heldBack = moduleCode !== undefined && Object.hasOwn(SITE_OR_INTEGRATION_GROUPS, moduleCode) && kind !== 'site' && kind !== 'integration' ? SITE_OR_INTEGRATION_GROUPS[moduleCode] ?? [] : []
     return standards.groupsFor(code).filter((group) => !standards.isBrowserOnly(code, group) && !heldBack.includes(group) && (wanted === undefined || wanted.includes(group)))
   }
 
@@ -317,6 +318,8 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
     grantPrincipal: (principal, plan, answer, context = {}) => { record(integrationOnly(principal), plan, answer, context) },
 
     forgetPrincipal: (principal) => { ledger.forgetPrincipal(integrationOrExtension(principal)) },
+
+    revokePrincipal: (principal, code, group) => ledger.revoke(integrationOnly(principal), code, group),
 
     endIntegrationVisit: (principal) => { ledger.dropPrincipal(integrationOnly(principal)) },
 

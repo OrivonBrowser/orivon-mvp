@@ -86,7 +86,9 @@ stay.
   with `forgetPrincipal`, when the integration is removed; the rows of a removed standard's code, on any principal, go with `forgetCode`: the code itself, every profile of it and the lower minors its definition served, each principal tried even when the disk refuses one (it throws `internal` after the last, and a second call finishes). Its visit-only rows and Not now answers end with
   `dropPrincipal`, which `use.ts` calls through `endIntegrationVisit` when an on-the-fly integration's visit ends
   (`src/main/integrations/on-the-fly-subsystem.ts`); an integration that is not on the fly keeps them until it is removed or
-  the browser restarts. An internal principal is never stored: `grant`
+  the browser restarts. One group of an integration goes with `revoke` (`revokePrincipal` through `use.ts`) when the person turns it off in the
+  integration's entry, and comes back with a `grant` of that group alone: neither touches the integration's other rows, the budgets on them, or
+  what it has used today, which `forgetPrincipal` drops with the rows. An internal principal is never stored: `grant`
   does nothing for one.
 - **A daily budget.** A grant of a metered group (a group whose standard declares a `meter`) carries `dailyBudget`, a whole
   number of the meter's unit in `1..MAX_DAILY_BUDGET`, or `NO_DAILY_LIMIT` (the words `no limit`): a value of its own, so a holder with
