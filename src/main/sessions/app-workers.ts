@@ -27,6 +27,12 @@ export function releaseWorkerScripts (origin: string): void {
   if (key !== undefined) guarded.delete(key)
 }
 
+/** Whether `origin` is guarded: the shell serves it where websites run, so every worker there is the app's own, and a change of the source the site loads from leaves them (`../verifier/choice-workers.ts`). */
+export function guardsWorkerScripts (origin: string): boolean {
+  const key = originKey(origin)
+  return key !== undefined && guarded.has(key)
+}
+
 /** What a web-request hook knows of a response when its headers arrive. */
 export interface ScriptResponse {
   readonly url: string

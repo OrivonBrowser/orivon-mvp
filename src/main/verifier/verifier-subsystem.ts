@@ -16,6 +16,7 @@ import type { InstalledRows, LoadRow } from '../../protocols/resolution/load-ord
 import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.js'
 import { installDocumentLoadWatch, installFileFailureWatch, installPartitionStamp, installShellAnswerWatch, installWorkerScriptGuard } from './partition-stamp.js'
 import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sessions.js'
+import { guardsWorkerScripts } from '../sessions/app-workers.js'
 import { createVerifierRequests } from './verifier-requests.js'
 import { createKeptInTheNode } from './kept-in-the-node.js'
 import { releaseAtService } from '../pinning/release-hook.js'
@@ -368,7 +369,7 @@ export const verifierSubsystem: Subsystem = {
     routesOf = () => ctx.routes
     choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'), rowKnownIn(ctx.integrations))
     // Whatever the change, from the popover or not: a worker the old source registered must not outlive the choice of another.
-    const workers = createChoiceWorkers(websiteSessions)
+    const workers = createChoiceWorkers(websiteSessions, guardsWorkerScripts)
     choiceWorkers = workers
     choices.onChange((origin) => { if (origin !== null) workers.drop(origin) })
     hostAsks.standardsFrom(() => ctx.standards)
