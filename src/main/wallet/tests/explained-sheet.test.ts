@@ -4,7 +4,10 @@ import type { ProviderFunctions } from '../../../trust/operation-explain.js'
 import type { ScoreFunction } from '../../../trust/operation-functions.js'
 import { MAX_CHIP } from '../../shell/confirm-sheet/confirm-spec.js'
 import type { ConfirmFacts } from '../../shell/confirm-sheet/confirm-spec.js'
-import { applyWords, DISAGREE_CHIP, sayWords, wordsFor } from '../explained-sheet.js'
+import type { MixProvider } from '../../../trust/score-mix.js'
+import type { OperationScore } from '../../shell/confirm-sheet/confirm-spec.js'
+import { applyWords, DISAGREE_CHIP, riskFor, sayWords, wordsFor } from '../explained-sheet.js'
+import type { RiskInput } from '../explained-sheet.js'
 
 const REGISTRAR = '0x27264C6AE4ec65fD14C0FB55C2Dc71eAa8956Cb4'
 const OWNER = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
@@ -98,27 +101,85 @@ describe('the words for a call no reader of Orivon\'s own claimed', () => {
   })
 })
 
+const ROW = { risk: 'low', row: 'agreed' } as const
+
 describe('the line the sheet leaves in the log', () => {
-  it('says which provider explained', () => {
-    expect(sayWords(wordsFor(input([provider('Attila', REGISTER)])))).toBe('[sheet-words] explained by Attila')
+  it('says which provider explained, and which row of the rule set the risk', () => {
+    expect(sayWords(wordsFor(input([provider('Attila', REGISTER)])), ROW)).toBe('[sheet-words] explained by Attila; risk low by agreed')
+    expect(sayWords(wordsFor(input([provider('Attila', REGISTER)])), { risk: 'medium', row: 'flag' })).toBe('[sheet-words] explained by Attila; risk medium by flag')
   })
 
-  it('says why none did, in fixed words', () => {
-    expect(sayWords({ kind: 'plain', why: 'none' })).toBe('[sheet-words] not explained: none')
-    expect(sayWords({ kind: 'plain', why: 'disagree', chip: DISAGREE_CHIP })).toBe('[sheet-words] not explained: disagree')
-    expect(sayWords({ kind: 'plain', why: 'no-fit', reason: 'dirty-address', chip: 'x' })).toBe('[sheet-words] not explained: no-fit (dirty-address)')
+  it('says why none did, in fixed words, and the risk', () => {
+    const high = { risk: 'high', row: 'nobody-explains' } as const
+    expect(sayWords({ kind: 'plain', why: 'none' }, high)).toBe('[sheet-words] not explained: none; risk high by nobody-explains')
+    expect(sayWords({ kind: 'plain', why: 'disagree', chip: DISAGREE_CHIP }, { risk: 'high', row: 'disagree' })).toBe('[sheet-words] not explained: disagree; risk high by disagree')
+    expect(sayWords({ kind: 'plain', why: 'no-fit', reason: 'dirty-address', chip: 'x' }, { risk: 'high', row: 'no-fit' })).toBe('[sheet-words] not explained: no-fit (dirty-address); risk high by no-fit')
   })
 
   it('holds no address, selector or value of the request', () => {
     const lines = [
-      sayWords(wordsFor(input([provider('Attila', REGISTER)]))),
-      sayWords(wordsFor(input([provider('Attila', REGISTER)], REGISTER_DATA.subarray(0, 40)))),
-      sayWords(wordsFor(input([provider('Attila', REGISTER), provider('Kann', { ...REGISTER, signature: 'register(string,address,address,bytes31)' })]))),
-      sayWords(wordsFor(input([])))
+      sayWords(wordsFor(input([provider('Attila', REGISTER)])), ROW),
+      sayWords(wordsFor(input([provider('Attila', REGISTER)], REGISTER_DATA.subarray(0, 40))), { risk: 'high', row: 'no-fit' }),
+      sayWords(wordsFor(input([provider('Attila', REGISTER), provider('Kann', { ...REGISTER, signature: 'register(string,address,address,bytes31)' })])), { risk: 'high', row: 'disagree' }),
+      sayWords(wordsFor(input([])), { risk: 'high', row: 'nobody-explains' })
     ]
     for (const line of lines) {
       for (const secret of [REGISTRAR, REGISTRAR.toLowerCase(), OWNER, 'qaregister', REGISTER.selector, SECRET, SIGNATURE]) expect(line.toLowerCase()).not.toContain(secret.toLowerCase())
     }
+  })
+})
+
+const says = (name: string, answer: MixProvider['says'], first = false): MixProvider => ({ name, first, says: answer })
+const ATTILA = says('Attila', { level: 3 }, true)
+const LEVEL_3: OperationScore = { level: 3, provider: 'Attila' }
+const risk = (functions: readonly ProviderFunctions[], over: Partial<RiskInput> = {}, base: 'high' | 'severe' = 'high') =>
+  riskFor(base, { words: wordsFor(input(functions)), providers: [ATTILA], score: LEVEL_3, value: 0n, ...over })
+const unflagged: ScoreFunction = { ...REGISTER, movesValue: false }
+
+describe('the risk of a call once its words are known', () => {
+  it('is Low when the one provider explains the function, nothing is flagged and its level is 3', () => {
+    expect(risk([provider('Attila', unflagged)])).toEqual({ risk: 'low', row: 'agreed' })
+  })
+
+  it('is Medium when a provider says the call moves value, or the transaction sends coin', () => {
+    expect(risk([provider('Attila', REGISTER)])).toEqual({ risk: 'medium', row: 'flag' })
+    expect(risk([provider('Attila', unflagged)], { value: 1n })).toEqual({ risk: 'medium', row: 'flag' })
+  })
+
+  it('is Medium when a provider says the call grants power', () => {
+    expect(risk([provider('Attila', { ...unflagged, grantsPower: true })])).toEqual({ risk: 'medium', row: 'flag' })
+  })
+
+  it('is Medium at level 2, and when an entry holds a key this client does not know', () => {
+    expect(risk([provider('Attila', unflagged)], { score: { level: 2, provider: 'Attila' } })).toEqual({ risk: 'medium', row: 'level-2' })
+    expect(risk([provider('Attila', { ...unflagged, unknownKey: true })])).toEqual({ risk: 'medium', row: 'unknown-key' })
+  })
+
+  it('is High at level 1 and when the contract has no level', () => {
+    expect(risk([provider('Attila', unflagged)], { score: { level: 1, provider: 'Attila' } })).toEqual({ risk: 'high', row: 'level-low' })
+    expect(risk([provider('Attila', unflagged)], { score: 'not rated' })).toEqual({ risk: 'high', row: 'level-low' })
+  })
+
+  it('needs every provider that was asked to have judged the contract and to explain the function', () => {
+    const both = [provider('Attila', unflagged), provider('Kann', unflagged)]
+    const kann = says('Kann', { level: 4 })
+    expect(risk(both, { providers: [ATTILA, kann] })).toEqual({ risk: 'low', row: 'agreed' })
+    expect(risk(both, { providers: [ATTILA, says('Kann', 'asking')] })).toEqual({ risk: 'high', row: 'pending' })
+    expect(risk(both, { providers: [ATTILA, says('Kann', 'no-answer')] })).toEqual({ risk: 'high', row: 'unreachable' })
+    expect(risk(both, { providers: [ATTILA, says('Kann', 'not-judged')] })).toEqual({ risk: 'high', row: 'not-judged' })
+    expect(risk([provider('Attila', unflagged)], { providers: [ATTILA, kann] })).toEqual({ risk: 'high', row: 'some-silent' })
+    expect(risk(both, { providers: [] })).toEqual({ risk: 'high', row: 'no-provider' })
+  })
+
+  it('is High when the providers name different signatures, when the data does not fit and when nobody explains', () => {
+    const other: ScoreFunction = { ...unflagged, signature: 'register(string,address,address,bytes31)' }
+    expect(risk([provider('Attila', unflagged), provider('Kann', other)], { providers: [ATTILA, says('Kann', { level: 3 })] })).toEqual({ risk: 'high', row: 'disagree' })
+    expect(riskFor('high', { words: wordsFor(input([provider('Attila', unflagged)], REGISTER_DATA.subarray(0, 40))), providers: [ATTILA], score: LEVEL_3, value: 0n })).toEqual({ risk: 'high', row: 'no-fit' })
+    expect(risk([])).toEqual({ risk: 'high', row: 'nobody-explains' })
+  })
+
+  it('leaves a risk above High as Orivon\'s own reading set it', () => {
+    expect(risk([provider('Attila', unflagged)], {}, 'severe')).toEqual({ risk: 'severe', row: 'floor' })
   })
 })
 

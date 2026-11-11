@@ -10,8 +10,8 @@ export interface ProviderFunctions {
 }
 
 export type FunctionWords =
-  /** The first provider in the person's order that explains the selector gives the words; the flags are the union over every provider that does. */
-  | { readonly kind: 'words', readonly by: string, readonly fn: ScoreFunction }
+  /** The first provider in the person's order that explains the selector gives the words; the flags are the union over every provider that does, and `explainers` counts them. */
+  | { readonly kind: 'words', readonly by: string, readonly fn: ScoreFunction, readonly explainers: number }
   /** Providers name different signatures for the selector, so none of their words are used. */
   | { readonly kind: 'disagree' }
   | { readonly kind: 'none' }
@@ -28,5 +28,5 @@ export function pickWords (providers: readonly ProviderFunctions[], selector: st
   const movesValue = explaining.some((each) => each.fn.movesValue)
   const grantsPower = explaining.some((each) => each.fn.grantsPower)
   const unknownKey = explaining.some((each) => each.fn.unknownKey === true)
-  return { kind: 'words', by: first.by, fn: { ...first.fn, movesValue, grantsPower, ...(unknownKey && { unknownKey: true as const }) } }
+  return { kind: 'words', by: first.by, fn: { ...first.fn, movesValue, grantsPower, ...(unknownKey && { unknownKey: true as const }) }, explainers: explaining.length }
 }

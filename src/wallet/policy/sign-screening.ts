@@ -40,8 +40,8 @@ export interface Screening {
   readonly contract?: OperationSubject
   /** The address that gains power over the person's assets through the request (a spender, an operator). */
   readonly power?: OperationSubject
-  /** The data of a call to a contract none of Orivon's readers claimed, which a Web3 Score provider's explanation of the function may be applied to; absent for every other request. */
-  readonly call?: { readonly data: Uint8Array }
+  /** The data of a call to a contract none of Orivon's readers claimed, which a Web3 Score provider's explanation of the function may be applied to, and the coin the transaction sends with it; absent for every other request. */
+  readonly call?: { readonly data: Uint8Array, readonly value: bigint }
 }
 
 const DIFFERENT_SITE = 'It is written for a different site than the one asking'

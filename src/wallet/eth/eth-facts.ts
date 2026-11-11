@@ -34,8 +34,8 @@ export interface EthReading extends Facts {
   readonly severe?: true
   /** True when a sign-in's statement is longer than a person reads at a glance (`LONG_STATEMENT` drawn characters): rated High, with a chip that names its length. */
   readonly longStatement?: true
-  /** Set on a call to a contract none of Orivon's own readers claimed, with the data it carries: the one kind of reading a Web3 Score provider's explanation of a function may be applied to. */
-  readonly unclaimed?: { readonly data: Uint8Array }
+  /** Set on a call to a contract none of Orivon's own readers claimed, with the data it carries and the coin it sends: the one kind of reading a Web3 Score provider's explanation of a function may be applied to. */
+  readonly unclaimed?: { readonly data: Uint8Array, readonly value: bigint }
   /** The domain a sign-in message names, as the message writes it. */
   readonly signInDomain?: string
   readonly chainId?: number

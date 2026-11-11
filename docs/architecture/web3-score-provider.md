@@ -770,16 +770,20 @@ or "Operation not rated", the Web3 Score of the contract the operation calls.
   <provider>", where the name is the `name` of that provider's evaluation, read from the answer the operation score already fetched: no
   further request. A spender nobody judged reads as the address alone.
 - **What a report says.** Each confirmation of a contract call leaves one line in the main log, which a report carries: which provider
-  explained, or why none did (none, disagree, no fit), in fixed words with no address, selector or value.
+  explained, or why none did (none, disagree, no fit), and which row of the risk rule below set the label (`agreed`, `flag`, `level-2`,
+  `unknown-key`, or for High `no-provider`, `pending`, `unreachable`, `not-judged`, `some-silent`, `disagree`, `no-fit`,
+  `nobody-explains`, `level-low`), in fixed words with no address, selector or value.
 - **The risk label of an explained contract call** is Orivon's, derived from facts by one rule, and the provider's level shows
-  beside it. **Low** when every provider the person uses (all that are on; with `web3.scoreMix` off the first alone) answered within
-  the wait, judged the contract and explains the selector with the same signature, the data decoded exactly, no provider flags the
-  call (`movesValue` or `grantsPower`, or the transaction sends coin), the shown level is 3 or more, and no function entry holds a
-  key the reader does not know. **Medium** when they agree but a flag is set, or the level is 2, or a key is unknown. **High** in
-  every other case: a provider pending or unreachable, a disagreement, data that does not decode, level 1 or not rated, nobody
-  explains. A kind Orivon reads itself keeps the risk its own decoder sets (an approval High, an unlimited one Severe, and so on),
-  and provider words never reach those kinds. There is no risk field per function: any one provider's flag wins, and the cap at
-  Medium keeps a flag a later version adds from being ignored. Low and Medium take one press, High and Severe two.
+  beside it. The providers agree when every one the person uses (all that are on; with `web3.scoreMix` off the first alone) answered
+  within the wait, judged the contract and explains the selector with the same signature, and the data decoded. A provider that judged
+  the contract but lists no entry for the selector does not agree. **Low** when they agree, no provider flags the call (`movesValue` or
+  `grantsPower`) and the transaction sends no coin (a transaction that sends coin counts as `movesValue`), the shown level is 3 or more,
+  and no function entry holds a key the reader does not know. **Medium** when they agree but a flag is set, the level is 2, or a key
+  is unknown. **High** in every other case: a provider pending, unreachable or without a score for the contract, a disagreement, data
+  that does not decode, level 1 or not rated, nobody explains, no provider on. The rule only lowers a High call: a kind Orivon reads
+  itself keeps the risk its own decoder sets (an approval High, an unlimited one Severe, and so on), and provider words never reach
+  those kinds. There is no risk field per function: any one provider's flag wins, and the cap at Medium keeps a flag a later version
+  adds from being ignored. Low and Medium take one press, High and Severe two.
 - **Per app.** A lookup made for an app that is routed leaves through that app's route, and its answers are kept apart from every other app's.
 - **A provider that publishes no operation bucket** answers 404, which is "no rating": every confirmation then reads "Operation not rated".
 - **What a provider learns**: a bucket of the SHA-256 of the contract's CAIP-10 account, and the address the request came from, when a

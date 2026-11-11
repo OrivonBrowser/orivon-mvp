@@ -86,7 +86,7 @@ describe('an Ethereum transaction', () => {
 
   it('hands over the data of a call no reader claimed, and of no other kind of request', () => {
     const open = eth(call('0x7777777777777777777777777777777777777777', '12345678', word(1n)), 'eth-transaction')
-    expect(open.call).toEqual({ data: hexToBytes(`12345678${word(1n)}`) })
+    expect(open.call).toEqual({ data: hexToBytes(`12345678${word(1n)}`), value: 0n })
     const claimed = [
       eth(call(USDC, '095ea7b3', addressWord(SPENDER), word(5n)), 'eth-transaction'),
       eth(call(USDC, 'a9059cbb', addressWord(SPENDER), word(5n)), 'eth-transaction'),
@@ -95,6 +95,11 @@ describe('an Ethereum transaction', () => {
       eth(message('hello'), 'eth-personal-message')
     ]
     for (const screening of claimed) expect(screening.call).toBeUndefined()
+  })
+
+  it('hands over the coin the transaction sends with the data of a call no reader claimed', () => {
+    const paid = eth(transaction({ to: '0x7777777777777777777777777777777777777777', data: `0x12345678${word(1n)}`, value: 10n ** 18n }), 'eth-transaction')
+    expect(paid.call).toEqual({ data: hexToBytes(`12345678${word(1n)}`), value: 10n ** 18n })
   })
 
   it('hands over no data when it is too short to hold a selector', () => {
