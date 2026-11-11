@@ -18,8 +18,8 @@ export interface AgentAsksReading {
   readonly plan: AgentAskOutcomes
   /** The confirmations of single calls. */
   readonly confirm: AgentAskOutcomes
-  /** The addresses the agent composed that the person was asked about, by the kind of read (`page`, `ipfs`, `swarm`). */
-  readonly read?: AgentAskOutcomes
+  /** The addresses the agent composed that the person was asked about, by the kind of read (`page`, `ipfs`, `swarm`), and the calls ended with no question because the address could not be read as one. */
+  readonly read?: AgentAskOutcomes & { readonly malformed?: Readonly<Record<string, number>> }
 }
 
 /** The outcomes of one kind of question as counts by the name of a section and nothing else: a reader that put any other key or value in its place is dropped. */
@@ -46,6 +46,10 @@ function byKind (counts: Readonly<Record<string, number>>): Record<string, numbe
   return kept
 }
 
+function readAsksOf (read: NonNullable<AgentAsksReading['read']>): NonNullable<AgentAsksReading['read']> {
+  return { accepted: byKind(read.accepted), declined: byKind(read.declined), closed: byKind(read.closed), ...(read.malformed === undefined ? {} : { malformed: byKind(read.malformed) }) }
+}
+
 export function agentSummary (reading: AgentReading): AgentReading {
   const { switchOn, inUse, type, panelOpen, lastEnd, modelCalls, builtIn, asks } = reading
   return {
@@ -56,6 +60,6 @@ export function agentSummary (reading: AgentReading): AgentReading {
     lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: lastEnd.secondsAgo },
     ...(modelCalls === undefined ? {} : { modelCalls: modelCallsStated(modelCalls) }),
     ...(builtIn === undefined ? {} : { builtIn: builtInStated(builtIn) }),
-    ...(asks === undefined ? {} : { asks: { plan: askOutcomesOf(asks.plan), confirm: askOutcomesOf(asks.confirm), ...(asks.read === undefined ? {} : { read: { accepted: byKind(asks.read.accepted), declined: byKind(asks.read.declined), closed: byKind(asks.read.closed) } }) } })
+    ...(asks === undefined ? {} : { asks: { plan: askOutcomesOf(asks.plan), confirm: askOutcomesOf(asks.confirm), ...(asks.read === undefined ? {} : { read: readAsksOf(asks.read) }) } })
   }
 }
