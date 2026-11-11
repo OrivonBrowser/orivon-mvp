@@ -7,7 +7,6 @@ import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
-import { partitionFor } from '../../src/broker/grants/origin-hash.js'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../src/protocols/resolution/load-order.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { launchElectron } from '../support/launch-electron.mjs'
@@ -124,20 +123,20 @@ interface SiteInfoBridge { trust: () => Promise<{ loading?: LoadingView } | null
 export const WINDOWS_PATH_CHARS = 259
 
 /**
- * The longest path Chromium makes under `userData` for the cache a service worker of the app at `origin` fills (an app runs in a
- * session of its own, so the path carries the partition's name of 32 hex digits). Past the limit the cache cannot be made, the worker's install
- * fails without a word, and the site's pages are no longer answered by it.
+ * The longest path Chromium makes under `userData` for the cache a service worker of an app fills (an app runs where websites run,
+ * so the path is the shared session's). Past the limit the cache cannot be made, the worker's install fails without a word, and the
+ * site's pages are no longer answered by it.
  */
-export function workerCachePathChars (userData: string, origin: string): number {
-  return join(userData, 'Partitions', partitionFor(origin).replace(/^persist:/, ''), 'Service Worker', 'CacheStorage', 'o'.repeat(40), 'c'.repeat(36), 'index-dir', 'the-real-index').length
+export function workerCachePathChars (userData: string): number {
+  return join(userData, 'Service Worker', 'CacheStorage', 'o'.repeat(40), 'c'.repeat(36), 'index-dir', 'the-real-index').length
 }
 
-/** Whether the newest page at `url` runs in the session named `partition`. */
-export async function runsIn (app: ElectronApplication, url: string, partition: string): Promise<boolean> {
-  return await app.evaluate(({ webContents, session }, [address, name]) => {
+/** Whether the newest page at `url` runs in the session websites run in: the shared one. */
+export async function runsWhereWebsitesRun (app: ElectronApplication, url: string): Promise<boolean> {
+  return await app.evaluate(({ webContents, session }, address) => {
     const newest = webContents.getAllWebContents().filter((contents) => !contents.isDestroyed() && contents.getURL() === address).sort((a, b) => b.id - a.id)[0]
-    return newest !== undefined && newest.session === session.fromPartition(name)
-  }, [url, partition] as const).catch(() => false)
+    return newest !== undefined && newest.session === session.defaultSession
+  }, url).catch(() => false)
 }
 
 const findPopup = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/site-info/'))
