@@ -3,11 +3,13 @@
 // is kept through a read that failed or a check that got no answer. Driven on a fake clock over a model of the two sessions' answers.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BUILTIN_ADDRESSES } from '../../../../protocols/builtin.js'
+import { installedNamesDescriptor } from '../../../../protocols/installed-names.js'
 import type { SystemProxyConfig } from '../../system-follow.js'
 import { ANSWER_EVERY_MS, createProxyMirror, PROBE_FRESH_MS, READ_EVERY_MS, START_BOUND_MS } from '../proxy-mirror.js'
 import type { MirrorPass, ProxyMirror, ProxyMirrorDeps } from '../proxy-mirror.js'
 import type { SystemSettings } from '../settings-source.js'
-import { namesVerifierHost } from '../../verifier-name-guard.js'
+import { namesVerifierHost, routedBypassRules } from '../../verifier-name-guard.js'
 
 const MANUAL: SystemSettings = { kind: 'manual', proxyRules: 'http=proxy.test:3128;https=proxy.test:3128', exceptions: ['localhost', '*.corp.test'] }
 const MOVED: SystemSettings = { kind: 'manual', proxyRules: 'http=proxy.test:3129;https=proxy.test:3129', exceptions: ['localhost', '*.corp.test'] }
@@ -685,5 +687,23 @@ describe('a listener of the passes', () => {
     heard.length = 0
     await mirror.refresh()
     expect(heard).toEqual([])
+  })
+})
+
+describe('a namespace an installed resolver claims while the browser runs', () => {
+  afterEach(() => { BUILTIN_ADDRESSES.claimNamespaces(undefined) })
+
+  it('leaves the copy excepting every name the address table routes, whichever claims come and go', async () => {
+    const { mirror } = setup()
+    await mirror.start()
+    for (const claims of [['.pendingns'], ['.pendingns', '.otherns'], ['.otherns'], []]) {
+      BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(claims))
+      await mirror.refresh()
+      await vi.advanceTimersByTimeAsync(READ_EVERY_MS)
+      expect(mirror.status().reason).toBe('copied')
+      const excepted = (mirror.config().proxyBypassRules ?? '').split(';')
+      for (const rule of routedBypassRules()) expect(excepted, `after claiming ${JSON.stringify(claims)}`).toContain(rule)
+    }
+    mirror.stop()
   })
 })
