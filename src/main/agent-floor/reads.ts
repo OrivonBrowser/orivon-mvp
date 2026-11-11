@@ -22,7 +22,7 @@ export interface ComposedQuestion {
 }
 
 export type ReadAnswer = 'allow' | 'refuse' | 'dismissed'
-export type ReadOutcome = 'accepted' | 'declined' | 'closed'
+export type ReadOutcome = 'accepted' | 'declined' | 'closed' | 'malformed'
 
 /** One read of an address the agent may have composed. `key` is the address as the record compares it. */
 export interface ComposedRead extends ComposedQuestion {
@@ -41,7 +41,10 @@ export interface AgentReadsDeps {
   readonly ask: (question: ComposedQuestion, signal: AbortSignal) => Promise<ReadAnswer>
 }
 
-/** How the questions ended, by kind of read, for the report: counts above zero only, never an address. */
+/**
+ * How the questions ended, by kind of read, for the report: counts above zero only, never an address. `malformed` counts the calls ended with no question
+ * because the address could not be read as one (`read-calls.ts`).
+ */
 export type ReadCounts = Readonly<Record<ReadOutcome, Readonly<Record<string, number>>>>
 
 export interface AgentReads {
@@ -53,7 +56,8 @@ export interface AgentReads {
   admit (read: ComposedRead): Promise<boolean>
   /**
    * A call made for `agent` by `call.caller`: resolves when it may go on to the router, which is at once for a call that sends no address out and for one the
-   * agent was shown, and after the person's yes for the rest. Rejects `denied` on their no, and `closed` when the call ended or the agent was stopped.
+   * agent was shown, and after the person's yes for the rest. Rejects `denied` on their no, and at once, with no question, for an address that cannot be read as
+   * one; and `closed` when the call ended or the agent was stopped.
    */
   admitCall (agent: Principal, call: { readonly caller: Principal, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly signal: AbortSignal }): Promise<void>
   /** The run of `agent` is over: Stop, the switch, the browser quitting. The questions it has open close. */
@@ -181,6 +185,10 @@ export function createAgentReads (deps: AgentReadsDeps): AgentReads {
     async admitCall (agent, call) {
       const found = addressReadOf(deps.view, call.code, call.fn, call.args)
       if (found === undefined) return
+      if ('malformed' in found) {
+        note('malformed', found.kind)
+        throw fail('denied', 'this call is not allowed')
+      }
       if (!await admit({ agent, caller: call.caller, ...found, signal: call.signal })) throw fail('denied', 'this call is not allowed')
     },
     end: (agent) => {
@@ -193,7 +201,7 @@ export function createAgentReads (deps: AgentReadsDeps): AgentReads {
         const count = held.get(`${outcome}\n${kind}`) ?? 0
         return count > 0 ? [[kind, count]] : []
       }))
-      return { accepted: of('accepted'), declined: of('declined'), closed: of('closed') }
+      return { accepted: of('accepted'), declined: of('declined'), closed: of('closed'), malformed: of('malformed') }
     }
   }
 }

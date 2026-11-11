@@ -70,14 +70,17 @@ group, `read` ("Read web pages as text", risk 5), and one function, `fetchText(u
     module's own field, never from the text of the arguments: `fetchText` of `WEB_FETCH_0_1`, `get` and `stat` of `IPFS_0_1` and
     `IPFS_0_2`, `get` of `SWARM_0_1` and `SWARM_0_2`. A code it does not know is left to the rule it has. One the browser returned
     to the agent or the person wrote is read, one the model composed asks, written as `ipfs://<id>/<path>` or `bzz://<reference>/<path>`;
-    a content id or a reference is asked about whatever it is, since only the provider that answers can say what it would refuse.
+    a content id or a reference is asked about whatever it is, since only the provider that answers can say what it would refuse. Text in
+    the place of an address that no key can be made of (a web address that is no http or https address or is longer than a read can name,
+    an empty content id or reference) fails closed: the call ends `denied` with no question and no provider asked, since the rule cannot
+    say what it would send and must not depend on what the provider that answers makes of it.
     Whatever answers, the addresses in its answer count as shown. The question comes before the website's own, so a no leaves the
     website unasked, and the time the person takes is not counted against the function's deadline. `WEB_FETCH_0_1` has no provider but
     the browser's, so the stand-in provider of the tests answers a Swarm read.
   - **The question names the agent that comes with the browser by its name and that it comes with Orivon**, in this question and in
     every other the agent draws, and never by the reserved origin it is served from, which names no website; an installed agent keeps
     the name its declaration gave and its site.
-  - **The report counts the questions** by how they ended and the kind of read, and never an address.
+  - **The report counts the questions** by how they ended and the kind of read, and never an address; the calls refused for an address that cannot be read as one are counted by kind of read in a reason of their own.
 - **Nothing reaches this computer or a network behind it, by any road.** The address is refused as written when it is a
   literal that is not a public unicast address, in any spelling (`localhost` and its labels, decimal, octal, hexadecimal,
   mapped, zoned), or a name that routes to the verifier or is an onion name. The name is then resolved by the resolver

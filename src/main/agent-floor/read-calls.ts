@@ -15,6 +15,15 @@ export interface AddressRead {
   readonly target: string
 }
 
+/**
+ * A string where an address goes that no key can be made of: a web address that is no http or https address or is longer than a read can name, or an
+ * empty content id or reference. Such a call is never read, since the rule cannot say what it would send or compare it with what the agent was shown.
+ */
+export interface MalformedAddress {
+  readonly kind: ReadKind
+  readonly malformed: true
+}
+
 export type ReadShapes = Pick<StandardRegistryView, 'lookup'>
 
 /** The names of the fields of a function that hold the address (or content id, or reference) and, apart from it, a path inside. */
@@ -39,10 +48,12 @@ const SHAPES: Readonly<Record<string, Readonly<Record<string, Shape>>>> = {
 const NETWORKS = { ipfs: { scheme: 'ipfs', target: 'the IPFS network' }, swarm: { scheme: 'bzz', target: 'the Swarm network' } } as const
 
 /**
- * The address the call `code` `fn` with `args` sends out, or undefined when it is no read of one. A web address is one when it is an http or https
- * address; a content id or reference is any text, since only a provider can say what it would refuse, and the one that answers is not known here.
+ * The address the call `code` `fn` with `args` sends out, or undefined when it is no read of one: a code or function not listed, or an argument that is
+ * no text. A web address is read when it is an http or https address within the length a read can name; a content id or reference is any text that is not
+ * empty, since only a provider can say what it would refuse and the one that answers is not known here. Any other text in the place of an address is
+ * `malformed`, so what a provider might make of it never goes unasked.
  */
-export function addressReadOf (view: ReadShapes, code: string, fn: string, args: readonly unknown[]): AddressRead | undefined {
+export function addressReadOf (view: ReadShapes, code: string, fn: string, args: readonly unknown[]): AddressRead | MalformedAddress | undefined {
   const module = view.lookup(code)
   if (module === null || !Object.hasOwn(SHAPES, module.code) || !Object.hasOwn(module.functions, fn)) return undefined
   const shapes = SHAPES[module.code]
@@ -57,9 +68,9 @@ export function addressReadOf (view: ReadShapes, code: string, fn: string, args:
   if (typeof address !== 'string') return undefined
   if (shape.kind === 'page') {
     const key = normalAddress(address)
-    return key === undefined ? undefined : { kind: 'page', key, shown: key, target: new URL(key).origin }
+    return key === undefined ? { kind: 'page', malformed: true } : { kind: 'page', key, shown: key, target: new URL(key).origin }
   }
-  if (address.trim() === '') return undefined
+  if (address.trim() === '') return { kind: shape.kind, malformed: true }
   const named = field(shape.path)
   const path = typeof named === 'string' ? named : undefined
   const inside = (path ?? '').replace(/^\/+|\/+$/gu, '')

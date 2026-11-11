@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
-import { normalAddress, readKey } from '../address-keys.js'
+import { MAX_ADDRESS_CHARS, normalAddress, readKey } from '../address-keys.js'
 import { MAX_WAITING_READS, createAgentReads } from '../reads.js'
 import type { ComposedQuestion, ComposedRead, ReadAnswer, ReadKind } from '../reads.js'
 
@@ -145,7 +145,7 @@ describe('what an AI agent is shown, and what it may read unasked', () => {
       open[index]?.(index === 0 ? 'refuse' : 'allow')
     }
     expect((await Promise.all(calls.slice(0, MAX_WAITING_READS))).map(Number)).toEqual([0, 1, 1, 1])
-    expect(reads.counts()).toEqual({ accepted: { page: 3 }, declined: { page: 1 }, closed: {} })
+    expect(reads.counts()).toEqual({ accepted: { page: 3 }, declined: { page: 1 }, closed: {}, malformed: {} })
   })
 
   it('reads an address the agent was shown at once, past a question that waits and past four that wait, with no place in the line', async () => {
@@ -169,7 +169,7 @@ describe('what an AI agent is shown, and what it may read unasked', () => {
     const ended = new AbortController()
     ended.abort()
     await expect(reads.admit(read('https://pages.example/a?d=2', { signal: ended.signal }))).rejects.toMatchObject({ code: 'closed' })
-    expect(reads.counts()).toEqual({ accepted: {}, declined: {}, closed: { page: 1 } })
+    expect(reads.counts()).toEqual({ accepted: {}, declined: {}, closed: { page: 1 }, malformed: {} })
   })
 
   it('takes a question that could not be asked as a no', async () => {
@@ -205,6 +205,30 @@ describe('a call of an AI agent that sends an address out', () => {
     await expect(reads.admitCall(AGENT, call())).rejects.toMatchObject({ code: 'denied', message: 'this call is not allowed' })
   })
 
+  it('ends a call whose address no key can be made of as denied at once, asking no question and no provider, and counts it under a reason of its own', async () => {
+    const { reads, asked } = setup('allow')
+    const refused = { code: 'denied', message: 'this call is not allowed' }
+    for (const url of [`https://pages.example/log?d=${'a'.repeat(MAX_ADDRESS_CHARS)}`, 'not an address', 'ftp://pages.example/a', '']) await expect(reads.admitCall(AGENT, call({ args: [url] })), url.slice(0, 40)).rejects.toMatchObject(refused)
+    await expect(reads.admitCall(AGENT, call({ code: 'IPFS_0_2', fn: 'get', args: ['  '] }))).rejects.toMatchObject(refused)
+    expect(asked).toEqual([])
+    expect(reads.counts()).toEqual({ accepted: {}, declined: {}, closed: {}, malformed: { page: 4, ipfs: 1 } })
+  })
+
+  it('ends such a call at once while a question is open and four wait: it takes no place in the line', async () => {
+    const open: Array<(answer: ReadAnswer) => void> = []
+    const { reads, asked } = setup(async () => await new Promise<ReadAnswer>((resolve) => { open.push(resolve) }))
+    const waiting = Array.from({ length: MAX_WAITING_READS }, (_, index) => reads.admitCall(AGENT, call({ args: [`https://pages.example/c${String(index)}?d=1`] })))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(asked, 'one question is open and the others wait').toHaveLength(1)
+    const meanwhile = reads.admitCall(AGENT, call({ args: ['not an address'] })).then(() => 'went on', (error: { code?: string }) => error.code)
+    expect(await Promise.race([meanwhile, new Promise<string>((resolve) => setTimeout(() => { resolve('waited') }, 50))])).toBe('denied')
+    for (let index = 0; index < MAX_WAITING_READS; index++) {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      open[index]?.('allow')
+    }
+    await Promise.all(waiting)
+  })
+
   it('asks about nothing the browser showed the agent, in any spelling', async () => {
     const { reads, asked } = setup('refuse')
     reads.heard(AGENT, FETCH, pageAnswer('(https://pages.example/log?d=the-secret)'))
@@ -217,7 +241,7 @@ describe('a call of an AI agent that sends an address out', () => {
   it.each([
     ['a call that is no read', { code: 'IPFS_0_2', fn: 'pins', args: [] }],
     ['a code this rule does not know', { code: 'NAMES_0_2', fn: 'resolve', args: ['https://pages.example/a?d=1'] }],
-    ['an address that is no address', { args: ['not an address'] }]
+    ['an argument that is no text, which sends nothing out', { args: [7] }]
   ])('asks nothing of %s', async (_name, over) => {
     const { reads, asked } = setup('refuse')
     await reads.admitCall(AGENT, call(over))

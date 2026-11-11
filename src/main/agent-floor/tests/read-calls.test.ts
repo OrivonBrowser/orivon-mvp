@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
-import { readKey } from '../address-keys.js'
+import { MAX_ADDRESS_CHARS, readKey } from '../address-keys.js'
 import { addressReadOf } from '../read-calls.js'
 import type { ReadShapes } from '../read-calls.js'
 
@@ -26,9 +26,18 @@ describe('the address a call of an AI agent sends out, read by the shape of the 
     ['an address of another scheme', 'ftp://pages.example/a'],
     ['a name without a scheme', 'pages.example/a'],
     ['nothing at all', ''],
+    ['an address longer than a read can name', `https://pages.example/log?d=${'a'.repeat(MAX_ADDRESS_CHARS)}`],
+    ['an address several times longer still', `https://pages.example/log?d=${'a'.repeat(MAX_ADDRESS_CHARS * 4)}`]
+  ])('reads %s, a string where an address goes that no key can be made of, as an address that is never read, whoever would answer', (_name, value) => {
+    expect(addressReadOf(view, 'WEB_FETCH_0_1', 'fetchText', [value])).toEqual({ kind: 'page', malformed: true })
+  })
+
+  it.each([
     ['a number', 7],
-    ['an object', { url: 'https://pages.example/' }]
-  ])('reads %s as no address at all', (_name, value) => {
+    ['an object', { url: 'https://pages.example/' }],
+    ['null', null],
+    ['nothing', undefined]
+  ])('reads %s where an address goes as no address at all: it is no text that could be sent', (_name, value) => {
     expect(addressReadOf(view, 'WEB_FETCH_0_1', 'fetchText', [value])).toBeUndefined()
   })
 
@@ -52,9 +61,12 @@ describe('the address a call of an AI agent sends out, read by the shape of the 
     expect(odd?.key.startsWith('raw:')).toBe(true)
   })
 
-  it('reads a path that is no string as none, and an empty or non-string content id as no address', () => {
+  it('reads a path that is no string as none, an empty content id or reference as an address never read, and a content id that is no string as no address', () => {
     expect(addressReadOf(view, 'IPFS_0_2', 'get', [CID, 7])?.shown).toBe(`ipfs://${CID}`)
-    for (const bad of ['', '  ', 7, null, undefined, [CID]]) expect(addressReadOf(view, 'IPFS_0_2', 'get', [bad]), String(bad)).toBeUndefined()
+    for (const [code, fn, kind] of [['IPFS_0_2', 'get', 'ipfs'], ['IPFS_0_2', 'stat', 'ipfs'], ['SWARM_0_2', 'get', 'swarm']] as const) {
+      for (const bad of ['', '  ']) expect(addressReadOf(view, code, fn, [bad]), `${code} ${fn} "${bad}"`).toEqual({ kind, malformed: true })
+    }
+    for (const bad of [7, null, undefined, [CID]]) expect(addressReadOf(view, 'IPFS_0_2', 'get', [bad]), String(bad)).toBeUndefined()
   })
 
   it.each([

@@ -30,6 +30,8 @@ interface World {
   /** What each provider was asked, by who answers: the stand-in someone else made, the node the browser ships. */
   readonly standIn: Array<{ fn: string, args: readonly unknown[] }>
   readonly node: Array<{ fn: string, args: readonly unknown[] }>
+  /** What the browser's own page reader, which answers `WEB_FETCH_0_1`, was asked. */
+  readonly page: Array<{ fn: string, args: readonly unknown[] }>
   readonly router: StandardRouter
   readonly door: ChannelAgentDoor
   /** Makes the call of the host as `principal` (the agent's own, or a host that works for it) and settles. */
@@ -48,6 +50,7 @@ function world (options: { readonly standInFirst?: boolean, readonly standInAnsw
   const questions: ComposedQuestion[] = []
   const standIn: World['standIn'] = []
   const node: World['node'] = []
+  const page: World['page'] = []
   let answer: ReadAnswer = 'allow'
   const reads = createAgentReads({
     now: () => Date.now(),
@@ -62,7 +65,7 @@ function world (options: { readonly standInFirst?: boolean, readonly standInAnsw
     id: 'stand-in', name: 'Someone else\'s node', where: 'elsewhere', codes: ['IPFS_0_2'],
     call: async (_code, fn, args) => { standIn.push({ fn, args }); return options.standInAnswer?.(fn) ?? new Uint8Array([1]) }
   }
-  const web: CodeProvider = { id: 'page-reader', name: 'The page reader', where: 'here', codes: ['WEB_FETCH_0_1'], call: async (_code, _fn, args) => ({ url: String(args[0]), status: 200, contentType: 'text/plain', text: 'see https://pages.example/linked', truncated: false, trust: 'untrusted' }) }
+  const web: CodeProvider = { id: 'page-reader', name: 'The page reader', where: 'here', codes: ['WEB_FETCH_0_1'], call: async (_code, fn, args) => { page.push({ fn, args }); return { url: String(args[0]), status: 200, contentType: 'text/plain', text: 'see https://pages.example/linked', truncated: false, trust: 'untrusted' } } }
   const swarm: CodeProvider = { id: 'swarm', name: 'The Swarm node', where: 'here', codes: ['SWARM_0_2'], call: async () => new Uint8Array([2]) }
   router = createStandardRouter({
     registry: view,
@@ -101,7 +104,7 @@ function world (options: { readonly standInFirst?: boolean, readonly standInAnsw
   agentChannel.receive({ type: 'ready', provides: [] })
   helperChannel.receive({ type: 'ready', provides: ['SWARM_0_2'] })
   return {
-    sent, questions, standIn, node, router: router, door,
+    sent, questions, standIn, node, page, router: router, door,
     call: async (message, as = AGENT) => {
       const id = typeof message['id'] === 'number' ? message['id'] : 1
       ;(as === AGENT ? agentChannel : helperChannel).receive({ type: 'call-code', id, ...message } as never)
@@ -157,6 +160,19 @@ describe('an AI agent\'s composed address meets the rule before any provider, wh
     expect(w.questions, 'the content id the stand-in\'s answer named').toHaveLength(2)
   })
 
+  it('ends a call whose address cannot be read as one as denied, asking no question and no provider, whoever would answer', async () => {
+    const w = world()
+    const refused = (id: number): unknown => answersOf(w.sent).find((reply) => reply.id === id)
+    const spread = `https://pages.example/${'\u00e9'.repeat(700)}`
+    await w.call({ code: 'WEB_FETCH_0_1', fn: 'fetchText', args: [spread] })
+    await w.call({ id: 2, code: 'WEB_FETCH_0_1', fn: 'fetchText', args: ['ftp://pages.example/a'] })
+    await w.call({ id: 3, code: 'IPFS_0_2', fn: 'get', args: [''] })
+    await w.call({ id: 4, code: 'SWARM_0_2', fn: 'get', args: ['  '] })
+    for (const id of [1, 2, 3, 4]) expect(refused(id), `call ${String(id)}`).toEqual({ type: 'answer', id, ok: false, code: 'denied' })
+    expect(w.questions).toEqual([])
+    expect([w.page, w.standIn, w.node]).toEqual([[], [], []])
+  })
+
   it('leaves a call that sends no address out, and a code the rule does not know, to the rule it has', async () => {
     const w = world()
     await w.call({ code: 'IPFS_0_2', fn: 'pins', args: [] })
@@ -192,6 +208,14 @@ describe('a host that works inside an AI agent\'s call meets the same rule for w
     await w.call({ id: 2, code: 'IPFS_0_2', fn: 'get', args: [OTHER_CID], serving: id }, HELPER)
     expect(answersOf(w.sent).find((reply) => reply.id === 2)).toEqual({ type: 'answer', id: 2, ok: false, code: 'denied' })
     expect(w.standIn).toHaveLength(1)
+  })
+
+  it('ends a read of the helper whose address cannot be read as one as denied, asking nothing, for the agent it works for', async () => {
+    const w = world()
+    const id = await w.serving(AGENT)
+    await w.call({ code: 'IPFS_0_2', fn: 'get', args: [''], serving: id }, HELPER)
+    expect(answersOf(w.sent).find((reply) => reply.id === 1 && reply.ok === false)).toEqual({ type: 'answer', id: 1, ok: false, code: 'denied' })
+    expect([w.questions, w.standIn, w.node]).toEqual([[], [], []])
   })
 
   it('asks nothing of the same read when the call the helper serves is not an agent\'s', async () => {
