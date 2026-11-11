@@ -30,7 +30,7 @@ export interface CodeGrantPromptDeps {
   /** Asks the score providers to rate the connection of the first provider of each code, never awaited: the facts are read as they stand, and a rating that settles later is drawn by the next question (`./code-grant-facts.ts`). */
   readonly refreshConnections?: (codes: readonly string[]) => Promise<void>
   readonly factsOf: FactsOf
-  /** True when the origin is a registered Web3site. Absent, every asker is an ordinary website, and a question for the person's AI model carries the warning (`./website-warning.ts`). */
+  /** True when the origin is a registered Web3site. Absent, every asker is an ordinary website, and a question for a group a website is warned about carries the warning (`./website-warning.ts`). */
   readonly isWeb3site?: (origin: string) => boolean
   /** The wallet's part of a question about a wallet code. Absent, the question is the plain one and nothing is answered unasked. */
   readonly wallet?: WalletConnect | undefined
