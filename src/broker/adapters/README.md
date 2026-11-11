@@ -35,7 +35,7 @@ get a bare transport timeout instead of the broker's `timeout`. A TLS dial stops
 past the connect, because the next address would answer the same.
 
 **A dial can be bound to a port, and the adapter does not decide whether it may.** `Dial` takes an optional fourth argument, the port to dial from on the IPv4
-wildcard address, and `dialTcp` binds every attempt of the race to it. The broker's `net.connect` never passes one, so an app's socket gets a port the system
+wildcard address, and `dialTcp` binds every attempt to it, trying the addresses one at a time instead of racing them (Windows refuses a second socket on a port another holds). The broker's `net.connect` never passes one, so an app's socket gets a port the system
 picks; the one caller that does is the local node's net, which passes only the port it was allowed ([`../../protocols/local-node/README.md`](../../protocols/local-node/README.md)).
 A port something listens on makes the dial fail as `unreachable`.
 
