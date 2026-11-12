@@ -574,6 +574,20 @@ describe('meteredReadings', () => {
     expect(buildDiagnostics(FACTS).browser.metered).toEqual(FACTS.browser.metered)
   })
 
+  it('states what a site used through an integration against the figure it is held to, as a kind of its own and with whether the person set the figure', () => {
+    const through = { ...reading, kind: 'site-through-integration' as const, used: 120, budget: 300, figure: 'set' as const }
+    const listed = meteredReadings([{ ...through, origin: 'https://private.example', integration: 'integration:https://private.example#desk' } as typeof through, { ...through, used: 30, budget: 100, figure: 'unasked' }])
+    expect(listed).toEqual([
+      { kind: 'site-through-integration', code: 'METER_0_1', group: 'spend', used: 120, budget: 300, refused: 0, figure: 'set' },
+      { kind: 'site-through-integration', code: 'METER_0_1', group: 'spend', used: 30, budget: 100, refused: 0, figure: 'unasked' }
+    ])
+    expect(JSON.stringify(buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, metered: listed } }).browser.metered)).not.toMatch(/private|integration:/)
+  })
+
+  it('leaves the figure out of a reading that has none, so a holder\'s own reading keeps its six fields', () => {
+    expect(Object.keys(meteredReadings([{ ...reading, used: 5 }])[0] ?? {})).toEqual(['kind', 'code', 'group', 'used', 'budget', 'refused'])
+  })
+
   it('states a holder with no limit as no limit, beside what it used, and never as a number or as null', () => {
     const facts = { ...FACTS, browser: { ...FACTS.browser, metered: meteredReadings([{ ...reading, kind: 'integration' as const, used: 4_200_000, budget: NO_DAILY_LIMIT }]) } }
     expect(buildDiagnostics(facts).browser.metered).toEqual([{ kind: 'integration', code: 'METER_0_1', group: 'spend', used: 4_200_000, budget: 'no limit', refused: 0 }])

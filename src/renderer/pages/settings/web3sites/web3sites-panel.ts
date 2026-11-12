@@ -10,7 +10,7 @@ import { grantIcon } from '../../shared/grant-icons.js'
 import { downloadIcon, folderOpenIcon, importIcon, trashIcon } from '../../shared/icons.js'
 import type { GrantIconKind } from '../../shared/grant-icons.js'
 import { budgetItem } from '../../shared/budget-row.js'
-import { BUDGET_REFUSED, addressesLine, addressesWords, armedDeleteWords, budgetKey, capabilityFailure, dataBusyWords, deleteItems, domainOf, libraryWords, keptWords, noFolderWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
+import { BUDGET_REFUSED, addressesLine, addressesWords, armedDeleteWords, budgetKey, throughKey, capabilityFailure, dataBusyWords, deleteItems, domainOf, libraryWords, keptWords, noFolderWords, OPEN_SITE_FIRST, routeOptions, routeWords, storedWords } from './web3sites-model.js'
 import { noExportWords, noImportWords } from './data-transfer-words.js'
 import { keptRecordsWords } from './kept-records-words.js'
 import type { CapabilityRow, SiteRow } from './web3sites-model.js'
@@ -65,23 +65,40 @@ function permissionRows (site: SiteRow, part: Web3sitesPart): HTMLElement[] {
   ]
 }
 
-/** The daily limits of the metered groups the site holds: today's use against each, and a box that sets it. Nothing when it holds none. */
+/**
+ * The daily limits of the metered groups the site holds, then the figures it is held to for what the integrations that answer it spend for it:
+ * today's use against each, and a box that sets it. Nothing when it holds none.
+ */
 function limitRows (site: SiteRow, part: Web3sitesPart): HTMLElement | null {
   const rows = site.budgets ?? []
-  if (rows.length === 0) return null
+  const through = site.throughBudgets ?? []
+  if (rows.length + through.length === 0) return null
   return h('div', { className: 'w3s-limits' },
     h('h4', { className: 'w3s-heading', textContent: 'Daily limits' }),
-    h('ul', { className: 'budgets' }, ...rows.map((row) => {
-      const key = budgetKey(site.origin, row)
-      const item = budgetItem(row, {
-        busy: part.budgetBusy.has(key),
-        ...(part.budgetRefused.has(key) ? { problem: BUDGET_REFUSED } : {}),
-        mark: (control, kind) => { control.dataset['focusKey'] = `${key}|${kind}` },
-        set: (value) => { void part.setBudget(site.origin, row, value) }
-      })
-      item.dataset['budget'] = `${row.code}|${row.group}`
-      return item
-    })))
+    h('ul', { className: 'budgets' },
+      ...rows.map((row) => {
+        const key = budgetKey(site.origin, row)
+        const item = budgetItem(row, {
+          busy: part.budgetBusy.has(key),
+          ...(part.budgetRefused.has(key) ? { problem: BUDGET_REFUSED } : {}),
+          mark: (control, kind) => { control.dataset['focusKey'] = `${key}|${kind}` },
+          set: (value) => { void part.setBudget(site.origin, row, value) }
+        })
+        item.dataset['budget'] = `${row.code}|${row.group}`
+        return item
+      }),
+      ...through.map((row) => {
+        const key = throughKey(site.origin, row)
+        const item = budgetItem(row, {
+          busy: part.budgetBusy.has(key),
+          ...(part.budgetRefused.has(key) ? { problem: BUDGET_REFUSED } : {}),
+          // Two integrations that spend the same group give two lines for one figure: the line is told apart by its words.
+          mark: (control, kind) => { control.dataset['focusKey'] = `${key}|${row.words}|${kind}` },
+          set: (value) => { if (value !== null) void part.setThroughBudget(site.origin, row, value) }
+        })
+        item.dataset['budget'] = `${row.code}|${row.group}|through`
+        return item
+      })))
 }
 
 /** For a site chosen to open some kind of link: where that choice is made for every site. */

@@ -31,6 +31,14 @@ limits': today's use against the budget, the calls refused, and a box the row of
 not pushed; the list is read again when a panel is opened and after a change, so the row shows what main holds. A change is held
 while it is under way, like a switch, and a refusal is remembered until the next try.
 
+**What a site spends through an integration is one more line of the same list.** A site that holds a group an installed integration answers may
+spend a metered group through it (an AI model, say), so its panel lists that line after its own, worded "<metered group> through <the
+integration's installed name>", with the day's use the site made through it against the figure it is held to. A figure nobody set is the
+share it is held to, and the line says so in a muted note (`BudgetRow.note`, from main) rather than showing the share as the person's own
+number. The box has no empty state, since a site spending through an integration is always held to a number. The line is keyed by the code,
+the group and `through` (`throughKey`), and Set sends `setBudgetThrough`, so a request for the line can never be mistaken for the site's
+own row of the same group. The page never learns the integration's id: main names the line, and the request names the metered group only.
+
 **Text goes in as text.** A site's name and the words for what it asked for come from the site and are never markup.
 
 **The panel is where a site's actions live.** A control for one site is added in `web3sites-panel.ts`, below the stored

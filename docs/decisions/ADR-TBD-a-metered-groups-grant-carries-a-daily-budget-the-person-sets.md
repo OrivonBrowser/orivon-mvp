@@ -83,7 +83,8 @@ grants table has no notion of quantity.
 ## Consequences
 
 - The module format gains `meter`, and the grant record gains a budget: a contracts change, alone and first.
-- A site's grant row gains the figures of its use of integrations, in the broker's own record; nothing in the contracts changes.
+- A site's grant row gains the figures of its use of integrations, in the broker's own record; nothing in the contracts changes. The broker's
+  main-only `budgets` door gains `through` and `changeThrough`, which no transport calls.
 - The router counts on every metered call, including cancelled ones.
 - A failure reason `budget` joins `limit`.
 - The count is kept in a file of its own beside the grants, so a call's count never rewrites a grant or wakes the
@@ -129,7 +130,17 @@ Where the build proved a bound of the draft wrong or too thin:
   never a row of an origin.
 - **The figure is read where it is kept.** The largest figure among the site's rows for that metered group applies. The row keeps at most four
   entries, one for each metered (code, group), the newest; a stored entry that cannot be read is dropped and the row kept, so the site then reads
-  as one never asked. Changing a figure after the question is not offered yet: the person revokes the grant and allows it again.
+  as one never asked.
+- **The person sees the figure and changes it in the site's panel.** Under "Daily limits" in the site's row in Settings, a line for each integration
+  that answers a group the site holds and each metered group that integration holds reads "AI model (respond) through <the integration's name>", the
+  day's use the site made through it against the figure it is held to, and a box with Set. A site that was never asked is shown the share it is held
+  to, and the line says that the person set none; the share and a figure are told apart, so the line never claims a number the person did not set. A
+  change is a whole daily budget and never no limit (the box cannot be emptied), is checked in main and again by the broker, and is put on every row of
+  the site that is not metered itself, because the largest figure applies and a lower one on a single row would change nothing while a larger one stayed
+  on another. It applies from the next call and keeps the day's use. One figure serves every integration that spends the group for the site, each held
+  to it separately. The line names the integration by the name it is installed under, cut as the question cuts it, never by its principal, and a
+  page's request names the site, the metered group and the number, never the integration. The report states a site's use through an integration
+  against its figure as a kind of its own, with whether the figure was set, and names neither.
 - **The default is a constant for each kind of holder** (`DEFAULT_BUDGET_BY_HOLDER`), built on the broker's one default
   (`DEFAULT_DAILY_BUDGET`, 200,000 tokens) for a site, an integration, an extension and an agent a site offers. The AI agent that
   comes with the browser is the one kind with no limit: its box in the first question starts empty and says an empty box is no
