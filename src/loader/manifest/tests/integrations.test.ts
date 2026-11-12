@@ -5,7 +5,9 @@
 import { describe, expect, it } from 'vitest'
 import { INTEGRATION_LIMITS, INTEGRATION_TYPES, LIMITS } from '../../../contracts/index.js'
 import type { Integration } from '../../../contracts/index.js'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { declarationHashOf } from '../integrations.js'
+import { NAMES_CODES } from '../integration-types.js'
 import { parseManifest } from '../manifest.js'
 
 const SHA = 'a'.repeat(64)
@@ -56,6 +58,37 @@ describe('manifest.integrations: one valid declaration of every type', () => {
     expect(read([sample])).toEqual({ integrations: [sample], ignored: [] })
   })
 
+  it.each([['a namespace the internet does not use', '.sol'], ['a delegated top-level domain', '.com'], ['a two-letter label', '.og'], ['a label with digits and a hyphen', '.web-3']])(
+    'reads %s as a namespace: %s', (_label, namespace) => {
+      const sample = { ...SAMPLES['name-resolution'], namespaces: [namespace] }
+      expect(read([sample])).toEqual({ integrations: [sample], ignored: [] })
+    })
+
+  it('reads a star as a namespace, alone or beside the namespaces of one resolver', () => {
+    for (const namespaces of [['*'], ['.sol', '*'], ['*', '.com', '.og']]) {
+      const sample = { ...SAMPLES['name-resolution'], namespaces }
+      expect(read([sample]), namespaces.join(' ')).toEqual({ integrations: [sample], ignored: [] })
+    }
+  })
+
+  it.each([[['NAMES_0_3']], [['NAMES_0_2']], [['NAMES_0_1']], [['NAMES_0_1', 'NAMES_0_3']], [['NAMES_0_3', 'NAMES_0_1']], [['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3']]])('reads the names codes %j a resolver answers, in the order written', (codes) => {
+    const sample = { ...SAMPLES['name-resolution'], codes }
+    expect(read([sample])).toEqual({ integrations: [sample], ignored: [] })
+  })
+
+  it('lets a resolver list every official names standard and no code that is not one', () => {
+    expect([...NAMES_CODES]).toEqual(OFFICIAL_MODULES.filter((module) => module.kind === 'name-resolution').map((module) => module.code))
+  })
+
+  it('reads a resolver that lists no codes as one that lists none, so it answers NAMES_0_1 alone', () => {
+    const result = read([SAMPLES['name-resolution']])
+    expect(result.integrations?.[0]).not.toHaveProperty('codes')
+  })
+
+  it('says in its refusal that a star is a namespace too', () => {
+    expect(rejection([{ ...SAMPLES['name-resolution'], namespaces: ['sol'] }])).toContain('or "*"')
+  })
+
   it('reads as many as a manifest may declare at once, in order, and the rest in a second manifest', () => {
     const all = Object.values(SAMPLES)
     const first = all.slice(0, INTEGRATION_LIMITS.declarations)
@@ -103,6 +136,24 @@ describe('manifest.integrations: what is refused', () => {
     ['a standard with an invalid code', [{ ...SAMPLES.standard, code: 'trade' }], 'integrations[0].code is not a standard code'],
     ['a namespace without its dot', [{ ...SAMPLES['name-resolution'], namespaces: ['sol'] }], 'integrations[0].namespaces[0] must be a dot'],
     ['a namespace in capitals', [{ ...SAMPLES['name-resolution'], namespaces: ['.SOL'] }], 'integrations[0].namespaces[0] must be a dot'],
+    ['a names code a later version defines', [{ ...SAMPLES['name-resolution'], codes: ['NAMES_0_4'] }], 'integrations[0].codes[0] must be NAMES_0_1, NAMES_0_2 or NAMES_0_3, got "NAMES_0_4"'],
+    ['a code that is not a names code', [{ ...SAMPLES['name-resolution'], codes: ['NAMES_0_3', 'BTC_NET_0_1'] }], 'integrations[0].codes[1] must be NAMES_0_1, NAMES_0_2 or NAMES_0_3, got "BTC_NET_0_1"'],
+    ['a names code with a profile', [{ ...SAMPLES['name-resolution'], codes: ['NAMES_0_3_READONLY'] }], 'integrations[0].codes[0] must be NAMES_0_1, NAMES_0_2 or NAMES_0_3'],
+    ['a names code with a definer', [{ ...SAMPLES['name-resolution'], codes: ['NAMES_0_3@site.example'] }], 'integrations[0].codes[0] must be NAMES_0_1, NAMES_0_2 or NAMES_0_3'],
+    ['a names code in lower case', [{ ...SAMPLES['name-resolution'], codes: ['names_0_3'] }], 'integrations[0].codes[0] must be NAMES_0_1, NAMES_0_2 or NAMES_0_3'],
+    ['a names code listed twice', [{ ...SAMPLES['name-resolution'], codes: ['NAMES_0_3', 'NAMES_0_3'] }], 'integrations[0].codes lists "NAMES_0_3" twice'],
+    ['an empty list of names codes', [{ ...SAMPLES['name-resolution'], codes: [] }], 'integrations[0].codes must not be empty when present'],
+    ['names codes that are not a list', [{ ...SAMPLES['name-resolution'], codes: 'NAMES_0_3' }], 'integrations[0].codes must be an array'],
+    ['a names code that is not text', [{ ...SAMPLES['name-resolution'], codes: [3] }], 'integrations[0].codes[0] must be a string'],
+    ['a namespace of two stars', [{ ...SAMPLES['name-resolution'], namespaces: ['**'] }], 'integrations[0].namespaces[0] must be a dot'],
+    ['a namespace of a dot and a star', [{ ...SAMPLES['name-resolution'], namespaces: ['.*'] }], 'integrations[0].namespaces[0] must be a dot'],
+    ['a namespace of a star and a dot', [{ ...SAMPLES['name-resolution'], namespaces: ['*.'] }], 'integrations[0].namespaces[0] must be a dot'],
+    ['a namespace of a star and a label', [{ ...SAMPLES['name-resolution'], namespaces: ['*.com'] }], 'integrations[0].namespaces[0] must be a dot'],
+    ['a namespace of a star with a space', [{ ...SAMPLES['name-resolution'], namespaces: ['* '] }], 'integrations[0].namespaces[0] must be a dot'],
+    ['an empty namespace', [{ ...SAMPLES['name-resolution'], namespaces: [''] }], 'integrations[0].namespaces[0] must be a dot'],
+    ['a bare dot', [{ ...SAMPLES['name-resolution'], namespaces: ['.'] }], 'integrations[0].namespaces[0] must be a dot'],
+    ['a namespace with two labels', [{ ...SAMPLES['name-resolution'], namespaces: ['.co.uk'] }], 'integrations[0].namespaces[0] must be a dot'],
+    ['a star that is not in a list', [{ ...SAMPLES['name-resolution'], namespaces: '*' }], 'integrations[0].namespaces must be an array'],
     ['an IPFS endpoint with a path', [{ type: 'data-gathering', id: 'g', name: 'G', records: ['ipfs'], endpoint: 'https://ipfs.io/ipfs/' }], 'integrations[0].endpoint must be the address of a server alone'],
     ['an IPFS endpoint on another port', [{ type: 'data-gathering', id: 'g', name: 'G', records: ['ipfs'], endpoint: 'https://ipfs.example:8443' }], 'integrations[0].endpoint must be the address of a server alone on the default port'],
     ['an endpoint that is not https', [{ ...SAMPLES['data-gathering'], endpoint: 'http://a.example' }], 'integrations[0].endpoint must be an https: URL'],

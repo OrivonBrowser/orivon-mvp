@@ -202,6 +202,15 @@ export function integrationGrantRisk (type: IntegrationType, reach: ExtensionRea
   return integrationGrantRow(type, reach).risk
 }
 
+/**
+ * The grant of a name resolver. One that lists `NAMES_0_3` may answer a name with the address of a server, so its row says that a name can be sent to
+ * a server it chooses: that is what the person decides on, and the risk is the type's, because the site's own certificate is still checked.
+ */
+export function nameResolutionRow (codes: readonly string[] | undefined): IntegrationGrantRow {
+  const own = TYPE_ROWS['name-resolution']
+  return codes?.includes('NAMES_0_3') === true ? { risk: own.risk, words: `${own.words}, and can send a name to a server it chooses` } : own
+}
+
 const MAX_ROUTES_NAMED = 4
 
 /** The grant of a payment integration, which names the routes it offers (`swap ETH to USDC`) because those are what it will be asked to quote and carry out. */

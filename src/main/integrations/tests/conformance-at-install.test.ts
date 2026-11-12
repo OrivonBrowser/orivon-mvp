@@ -206,6 +206,48 @@ describe('checkProvides', () => {
   })
 })
 
+describe('checkProvides for a name resolver', () => {
+  const resolver = (codes?: string[]): Integration => ({ type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol'], entry: 'resolver.html', ...(codes === undefined ? {} : { codes }) } as Integration)
+  const official = createStandardRegistry(OFFICIAL_MODULES as readonly StandardModule[])
+  const refusing = (reached: string[]) => (_integration: Integration, code: string): ConformanceInvoke => async (fn) => { reached.push(`${code}.${fn}`); throw Object.assign(new Error(fn), { code: 'invalid' }) }
+
+  it('runs the vectors of NAMES_0_1 when it lists no codes', async () => {
+    const reached: string[] = []
+    const result = await checkProvides(resolver(), 'Sol', depsOver({}, { registry: official, invokeFor: refusing(reached) }))
+    expect(reached).toEqual(['NAMES_0_1.resolve'])
+    expect(result).toEqual({ report: { passed: 1, answered: 0, ran: 1, skipped: 1, failed: [] } })
+  })
+
+  it('runs the vectors of NAMES_0_3 when it lists NAMES_0_3, and not those of NAMES_0_1', async () => {
+    const reached: string[] = []
+    const result = await checkProvides(resolver(['NAMES_0_3']), 'Sol', depsOver({}, { registry: official, invokeFor: refusing(reached) }))
+    expect(reached).toEqual(['NAMES_0_3.resolve'])
+    expect(result).toEqual({ report: { passed: 1, answered: 0, ran: 1, skipped: 1, failed: [] } })
+  })
+
+  it('runs the vectors of each code it lists, the writing ones of NAMES_0_2 included', async () => {
+    const reached: string[] = []
+    const result = await checkProvides(resolver(['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3']), 'Sol', depsOver({}, { registry: official, invokeFor: refusing(reached) }))
+    expect(new Set(reached.map((call) => call.split('.')[0]))).toEqual(new Set(['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3']))
+    expect(reached).toContain('NAMES_0_2.setRecord')
+    expect(result).toMatchObject({ report: { failed: [] } })
+  })
+
+  it('refuses a resolver that fails the vectors of the code it lists, and names that code', async () => {
+    const invokeFor = (): ConformanceInvoke => async () => ({ made: 'up' })
+    const result = await checkProvides(resolver(['NAMES_0_3']), 'Sol', depsOver({}, { registry: official, invokeFor }))
+    expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Sol did not pass the tests for NAMES_0_3: 1 of 1 failed.' } })
+  })
+
+  it('reports no tests, never a pass, for a code whose standard this build does not hold', async () => {
+    const reached: string[] = []
+    const withoutNames3 = createStandardRegistry((OFFICIAL_MODULES as readonly StandardModule[]).filter((module) => module.code !== 'NAMES_0_3'))
+    const result = await checkProvides(resolver(['NAMES_0_3']), 'Sol', depsOver({}, { registry: withoutNames3, invokeFor: refusing(reached) }))
+    expect(reached).toEqual([])
+    expect(result).toEqual({ report: undefined })
+  })
+})
+
 describe('checkProvides for a code with a function that streams', () => {
   const node = (hosting: 'component' | 'page', codes: string[]): Integration => hosting === 'component'
     ? { type: 'network-node', id: 'node', name: 'Node', hosting: 'component', module: 'node.wasm', hash: 'a'.repeat(64), export: 'orivon:integration/provider', codes }

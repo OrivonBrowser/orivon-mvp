@@ -418,6 +418,28 @@ describe('a name resolver', () => {
     expect(plan.items[0]?.entries.map((entry) => entry.key)).toEqual(['.eth'])
   })
 
+  it('shows in the words of its grant that it can send a name to a server it chooses, when it lists NAMES_0_3, and the words of the type when it does not', async () => {
+    const wordsOf = async (declaration: Integration): Promise<string[]> => (await planOf([declaration])).items[0]?.grants.map((grant) => grant.words) ?? []
+    const resolver = resolverDeclaration('r', ['.sol'])
+    expect(await wordsOf(resolver)).toEqual([integrationGrantRow('name-resolution').words])
+    expect(await wordsOf({ ...resolver, codes: ['NAMES_0_1'] } as Integration)).toEqual([integrationGrantRow('name-resolution').words])
+    expect(await wordsOf({ ...resolver, codes: ['NAMES_0_3'] } as Integration)).toEqual(['Looks up the records of names, and can send a name to a server it chooses'])
+    expect(await wordsOf({ ...resolver, codes: ['NAMES_0_1', 'NAMES_0_3'] } as Integration)).toEqual(['Looks up the records of names, and can send a name to a server it chooses'])
+  })
+
+  it('is installable when it lists NAMES_0_2, and its plan keeps the declaration that says so', async () => {
+    const declaration = { ...resolverDeclaration('r', ['.sol']), codes: ['NAMES_0_2'] } as Integration
+    const item = (await planOf([declaration])).items[0]
+    expect(item?.refusals).toEqual([])
+    expect(item?.declaration).toEqual(declaration)
+    expect(item?.entries.map((entry) => entry.key)).toEqual(['.sol'])
+  })
+
+  it('is asked for its grant under the id of its type whichever codes it lists, so the grants held for a resolver keep matching', async () => {
+    const grants = (await planOf([{ ...resolverDeclaration('r', ['.sol']), codes: ['NAMES_0_3'] } as Integration])).items[0]?.grants ?? []
+    expect(grants.map((grant) => [grant.id, grant.optional])).toEqual([['name-resolution', false]])
+  })
+
   it('is checked for its namespaces on the fly and at an update as it is at an install', () => {
     const { deps } = planDeps(manifestRead(undefined))
     const context = { origin: ORIGIN, entries: [], standards: deps.standards, revocationFor: () => undefined }
