@@ -1,6 +1,8 @@
-// The relay's connection to an address: through the proxy the system named (an HTTP or HTTPS proxy by CONNECT, SOCKS5, SOCKS4),
-// or straight to it for a first `DIRECT`. Every call asks for an address, never a name, and hands the stream back paused.
-// Tied to the operating system's network (`node:net`, `node:tls`), not to Electron.
+// The connection a front makes through the proxy the system named (an HTTP or HTTPS proxy by CONNECT, SOCKS5, SOCKS4), or straight
+// to an address for a first `DIRECT`. `connectThroughProxy` and `connectDirect` ask for an address and never a name, as the relay does;
+// `connectThroughProxyByName` carries a name to the proxy, for a host the person's order sent to the engine, which Chromium would
+// have handed the proxy by name too. Every call hands the stream back paused. Tied to the operating system's network (`node:net`,
+// `node:tls`), not to Electron.
 
 import { connect as netConnect, isIP } from 'node:net'
 import type { Socket } from 'node:net'
@@ -113,7 +115,7 @@ function failureOfStatus (status: number): UpstreamFailure {
   return new UpstreamFailure('final', status === 407 ? 'sign-in' : 'refused')
 }
 
-/** `CONNECT <address>:<port>` over `socket`, a connection to an HTTP or HTTPS proxy. The request carries the address and nothing that could name a site. */
+/** `CONNECT <address>:<port>` over `socket`, a connection to an HTTP or HTTPS proxy. The request carries the address, or the name `connectThroughProxyByName` checked, and nothing else that could name a site. */
 async function tunnel (socket: Socket, address: string, port: number, signal: AbortSignal, timeoutMs: number): Promise<Socket> {
   const authority = `${isIP(address) === 6 ? `[${address}]` : address}:${String(port)}`
   try {
@@ -187,6 +189,24 @@ export async function connectThroughProxy (proxy: ProxyEntry, address: string, p
   if (proxy.scheme === 'socks5') return await viaSocks5(proxy, address, port, signal, options)
   if (proxy.scheme === 'socks4') return await viaSocks4(proxy, address, port, signal, options)
   return await tunnel(await dialProxy(proxy, signal, options), address, port, signal, options.timeoutMs ?? UPSTREAM_TIMEOUT_MS)
+}
+
+/** What a name may be where it is written into a proxy's request: letters, digits, hyphens, underscores and dots, as Chromium's own host names are, and no more than DNS allows. A line break or a space would end the request line and begin another. */
+const PROXY_HOST_NAME = /^[a-z0-9_]([a-z0-9._-]*[a-z0-9_])?$/i
+const MAX_HOST_NAME_CHARACTERS = 253
+
+/**
+ * A stream to `host:port` through `proxy`, paused, with `host` given to the proxy as a name: `CONNECT host:port` to an HTTP or HTTPS
+ * proxy, a domain-name address to SOCKS5, and SOCKS4a's name to SOCKS4. The proxy looks the name up, as it would for Chromium. A
+ * name that is not made of the characters a host name has is refused (`final`) before the proxy is dialled, and an IP literal is
+ * connected to as an address. Rejects as `connectThroughProxy` does.
+ */
+export async function connectThroughProxyByName (proxy: ProxyEntry, host: string, port: number, signal: AbortSignal, options: UpstreamOptions = {}): Promise<Socket> {
+  if (isIP(host) !== 0) return await connectThroughProxy(proxy, host, port, signal, options)
+  if (host.length > MAX_HOST_NAME_CHARACTERS || !PROXY_HOST_NAME.test(host)) throw new UpstreamFailure('final', 'refused')
+  if (proxy.scheme === 'socks5') return await viaSocks5(proxy, host, port, signal, options)
+  if (proxy.scheme === 'socks4') return await viaSocks4(proxy, host, port, signal, options)
+  return await tunnel(await dialProxy(proxy, signal, options), host, port, signal, options.timeoutMs ?? UPSTREAM_TIMEOUT_MS)
 }
 
 /** A stream straight to `address:port`, paused, for a connection the system sends outside any proxy. */

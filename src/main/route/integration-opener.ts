@@ -1,0 +1,161 @@
+// The opener behind every front that carries a host on the integration path: it asks the name chain what the name answers, records the
+// decision before any TLS (the certificate check reads it), and then dials as the answer says, through the route that front belongs to.
+// `content` (and every way the chain ends without something to dial) goes to the verifier's own listener, which serves the page or the
+// page that says why; an `address` is dialled after the check every DNS answer passes; `engine` is dialled by name the way the engine
+// would, which only the route knows how. Electron-free over the calls it is handed; README.md says which front passes which.
+
+import type { Socket } from 'node:net'
+import type { NameOutcome } from '../../protocols/name-outcome.js'
+import type { NameRouter } from '../../protocols/name-router.js'
+import type { RoutePace } from '../../protocols/route-pace.js'
+import { paceOn } from '../../protocols/verifier-host/pace.js'
+import { FrontRefusal, ROUTED_NAME_NOT_CARRIED } from './front.js'
+import type { FrontTarget } from './front.js'
+import { dialledAddresses } from './front-addresses.js'
+import type { FrontCounts, RefusalReason } from './integration-counts.js'
+import { connectDirect } from './name-relay/upstream.js'
+
+/** How many addresses of one answer a front tries before it gives up: the relay's own bound. */
+export const MAX_ADDRESSES_TRIED = 3
+/** What the front waits beyond the host's own bound for a name, so that the host's answer is the one that comes. */
+export const OUTCOME_SLACK_MS = 5_000
+
+export const NAME_NOT_HERE = 'Orivon does not carry this name through this connection.'
+export const NAME_PORT_NOT_CARRIED = 'Orivon opens a name over https, or over http on port 80, and on no other port.'
+export const NAME_NEEDS_HTTPS = 'Orivon serves this name over https only. Open it with https.'
+export const NAME_UNDECIDED = 'Orivon could not work out how to reach this name.'
+export const NAME_TIMED_OUT = 'Orivon did not get an answer for this name in time.'
+export const NAME_NO_PUBLIC_ADDRESS = 'This name points at an address on your own computer or network, which Orivon does not connect to from a name.'
+export const NAME_NOT_REACHED = 'Orivon could not connect to this name.'
+
+/** What every front shares: the table that says which path a host takes and keeps the decision, the chain's answer, and the verifier's listener. */
+export interface IntegrationShared {
+  readonly router: Pick<NameRouter, 'pathOf' | 'record'>
+  /** What the name chain answers for `host` (the verifier host's question, which waits as long as its own bound for a name). */
+  readonly askOutcome: (host: string) => Promise<NameOutcome>
+  /** The loopback port the verifier listens on for traffic to `port` of a name (443: its TLS listener), or undefined where it listens for none: it serves plain http on no port. */
+  readonly verifierPort: (port: 443 | 80) => number | undefined
+  /** A stream to the verifier's listener on this computer, paused. */
+  readonly dialVerifier?: (port: number, signal: AbortSignal) => Promise<Socket>
+  /** Whether an address may be dialled; `front-addresses.ts`'s check, with the test seam, when left out. */
+  readonly mayDial?: (address: string) => boolean
+}
+
+/** The part that differs from one front to the next: how it reaches an address and a name, how patient it is, and its counts. */
+export interface IntegrationRoute {
+  readonly counts: FrontCounts
+  readonly pace: RoutePace
+  /** A stream to `address` at `target.port`, through this front's route, paused. The target's URL is what the route may ask a proxy about. */
+  readonly dialAddress: (target: FrontTarget, address: string) => Promise<Socket>
+  /** A stream to `target.host` at `target.port`, through this front's route, with the name unresolved here where the route can carry it (a tunnel, a proxy) and looked up by Chromium's own resolver where it leaves directly; paused. */
+  readonly dialEngine: (target: FrontTarget) => Promise<Socket>
+}
+
+export type IntegrationOpen = (target: FrontTarget, route: IntegrationRoute) => Promise<Socket>
+
+/** A request whose client gave up: nothing to answer. */
+class Abandoned extends Error {}
+class TimedOut extends Error {}
+
+/** The host as Chromium reads it from the URL, bracket-free: the one spelling the decision, the table and the chain are asked about. */
+function hostOf (target: FrontTarget): string | undefined {
+  try {
+    const { hostname } = new URL(target.url)
+    return hostname === '' ? undefined : hostname.startsWith('[') ? hostname.slice(1, -1) : hostname
+  } catch {
+    return undefined
+  }
+}
+
+/** A root dot, a dot at the start and an empty label are spellings no real name has, which a bypass rule cannot list. */
+const hasEmptyLabel = (host: string): boolean => host.split('.').includes('')
+
+/** What the chain's answer is, or undefined when it is not one of the four shapes: the host that answers is another process. */
+function readOutcome (value: unknown): NameOutcome | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const outcome = value as { readonly kind?: unknown, readonly addresses?: unknown, readonly reason?: unknown }
+  if (outcome.kind === 'content' || outcome.kind === 'engine') return { kind: outcome.kind }
+  if (outcome.kind === 'stop') return { kind: 'stop', reason: outcome.reason as never }
+  if (outcome.kind === 'address' && Array.isArray(outcome.addresses)) return { kind: 'address', addresses: (outcome.addresses as unknown[]).filter((address): address is string => typeof address === 'string') }
+  return undefined
+}
+
+async function untilAnswered (ask: () => Promise<NameOutcome>, budgetMs: number, signal: AbortSignal): Promise<NameOutcome> {
+  return await new Promise((resolve, reject) => {
+    if (signal.aborted) { reject(new Abandoned()); return }
+    const timer = setTimeout(() => { reject(new TimedOut()) }, budgetMs)
+    const onAbort = (): void => { reject(new Abandoned()) }
+    signal.addEventListener('abort', onAbort, { once: true })
+    ask().then(resolve, reject).finally(() => { clearTimeout(timer); signal.removeEventListener('abort', onAbort) })
+  })
+}
+
+export function createIntegrationOpener (shared: IntegrationShared): IntegrationOpen {
+  const mayDial = shared.mayDial ?? ((address: string) => dialledAddresses([address]).length > 0)
+  const dialVerifier = shared.dialVerifier ?? (async (port: number, signal: AbortSignal) => await connectDirect('127.0.0.1', port, signal))
+
+  return async (target, route) => {
+    const refuse = (status: ConstructorParameters<typeof FrontRefusal>[0], reason: string, why: RefusalReason): never => {
+      route.counts.refused(why)
+      throw new FrontRefusal(status, reason)
+    }
+    const host = hostOf(target)
+    if (host === undefined || shared.router.pathOf(host) !== 'integration') return refuse(403, NAME_NOT_HERE, 'not-integration')
+    if (hasEmptyLabel(host)) return refuse(403, ROUTED_NAME_NOT_CARRIED, 'spelling')
+    if (target.port !== 443 && target.port !== 80) return refuse(403, NAME_PORT_NOT_CARRIED, 'port')
+
+    let outcome: NameOutcome | undefined
+    try {
+      outcome = readOutcome(await untilAnswered(async () => await shared.askOutcome(host), paceOn(route.pace).mountTimeoutMs + OUTCOME_SLACK_MS, target.signal))
+    } catch (error) {
+      if (error instanceof Abandoned) return refuse(502, NAME_NOT_REACHED, 'abandoned')
+      if (error instanceof TimedOut) return refuse(504, NAME_TIMED_OUT, 'outcome-timeout')
+      return refuse(503, NAME_UNDECIDED, 'outcome-failed')
+    }
+    if (outcome === undefined) return refuse(503, NAME_UNDECIDED, 'outcome-failed')
+
+    /** Dials with `dial`, which a front's route may fail with its own reason; any other failure is one word. */
+    const dialled = async (dial: () => Promise<Socket>, how: 'content' | 'address' | 'engine'): Promise<Socket> => {
+      let socket: Socket
+      try {
+        socket = await dial()
+      } catch (error) {
+        if (target.signal.aborted) return refuse(502, NAME_NOT_REACHED, 'abandoned')
+        route.counts.refused('dial-failed')
+        throw error instanceof FrontRefusal ? error : new FrontRefusal(502, NAME_NOT_REACHED)
+      }
+      route.counts.carried(how)
+      return socket
+    }
+
+    switch (outcome.kind) {
+      case 'content':
+      case 'stop': {
+        const port = shared.verifierPort(target.port)
+        if (port === undefined) return refuse(403, NAME_NEEDS_HTTPS, 'no-listener')
+        shared.router.record(host, 'content')
+        return await dialled(async () => await dialVerifier(port, target.signal), 'content')
+      }
+      case 'address': {
+        const usable = outcome.addresses.filter(mayDial).slice(0, MAX_ADDRESSES_TRIED)
+        if (usable.length === 0) return refuse(403, NAME_NO_PUBLIC_ADDRESS, 'no-public-address')
+        shared.router.record(host, 'address')
+        return await dialled(async () => {
+          let failure: unknown
+          for (const address of usable) {
+            try {
+              return await route.dialAddress(target, address)
+            } catch (error) {
+              if (target.signal.aborted) throw error
+              failure = error
+            }
+          }
+          throw failure
+        }, 'address')
+      }
+      case 'engine':
+        shared.router.record(host, 'engine')
+        return await dialled(async () => await route.dialEngine(target), 'engine')
+    }
+  }
+}

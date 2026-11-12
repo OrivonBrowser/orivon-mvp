@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { MAX_REPORTED_DOMAINS, nameRouterReading, nameRouterStated, setNameRouterReader } from '../name-router-hook.js'
+import { MAX_REPORTED_DOMAINS, nameRouterReading, nameRouterStated, setNameFrontsReader, setNameRouterReader } from '../name-router-hook.js'
 
-const NONE = { integration: [], engine: [], other: 'engine', decisions: 0 }
+const NONE = { integration: [], engine: [], other: 'engine', decisions: 0, fronts: [] }
 
-afterEach(() => { setNameRouterReader(() => NONE as ReturnType<typeof nameRouterReading>) })
+afterEach(() => {
+  setNameRouterReader(() => NONE as ReturnType<typeof nameRouterReading>)
+  setNameFrontsReader(() => [])
+})
 
 describe('reading the name router before the verifier folder has filled the hook, or in a unit test', () => {
   it('finds no domain on either path and no decision', () => {
@@ -15,7 +18,7 @@ describe('reading the name router once the verifier folder has filled the hook',
   it('gives what the reader says, as it is now', () => {
     let decisions = 1
     setNameRouterReader(() => ({ integration: ['orivon', 'orv'], engine: ['com'], other: 'integration', decisions }))
-    expect(nameRouterReading()).toEqual({ integration: ['orivon', 'orv'], engine: ['com'], other: 'integration', decisions: 1 })
+    expect(nameRouterReading()).toEqual({ integration: ['orivon', 'orv'], engine: ['com'], other: 'integration', decisions: 1, fronts: [] })
     decisions = 4
     expect(nameRouterReading().decisions).toBe(4)
   })
@@ -24,13 +27,22 @@ describe('reading the name router once the verifier folder has filled the hook',
     setNameRouterReader(() => { throw new Error('the router is gone') })
     expect(nameRouterReading()).toEqual(NONE)
   })
+
+  it('gives what each front did beside the table, and the table without the fronts when they cannot be read', () => {
+    const front = { label: 'tunnel', content: 2, address: 0, engine: 1, refused: 3, lastRefusal: 'port' } as const
+    setNameFrontsReader(() => [front])
+    expect(nameRouterReading().fronts).toEqual([front])
+    setNameFrontsReader(() => { throw new Error('the fronts are gone') })
+    expect(nameRouterReading()).toEqual(NONE)
+  })
 })
 
 describe('stating the reading', () => {
   it('restates it field by field, so a reader that knows more cannot put a host in a report', () => {
     const wider = { integration: ['orv'], engine: ['com'], other: 'integration', decisions: 2, hosts: ['secret.orv'], decided: { 'secret.orv': 'content' } }
-    const stated = nameRouterStated(wider as ReturnType<typeof nameRouterReading>)
-    expect(Object.keys(stated)).toEqual(['integration', 'engine', 'other', 'decisions'])
+    const stated = nameRouterStated({ ...wider, fronts: [{ label: 'name', content: 1, address: 0, engine: 0, refused: 0, lastRefusal: null, host: 'secret.orv' }] } as unknown as ReturnType<typeof nameRouterReading>)
+    expect(Object.keys(stated)).toEqual(['integration', 'engine', 'other', 'decisions', 'fronts'])
+    expect(Object.keys(stated.fronts[0] ?? {})).toEqual(['label', 'content', 'address', 'engine', 'refused', 'lastRefusal'])
     expect(JSON.stringify(stated)).not.toContain('secret')
   })
 
@@ -41,5 +53,6 @@ describe('stating the reading', () => {
     expect(stated.engine).toHaveLength(MAX_REPORTED_DOMAINS)
     expect(stated.other).toBe('engine')
     expect(stated.decisions).toBe(0)
+    expect(stated.fronts).toEqual([])
   })
 })

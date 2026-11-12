@@ -1,0 +1,68 @@
+// What a front that carries integration-path hosts did, as counts and a fixed word for the last refusal: the numbers `orivon://report`
+// shows (`name-router-hook.ts` reads them), so a person who reports a name that did not open can say which way the front took it.
+// Never a host, an address or a URL. Pure: no `electron`.
+
+import { setNameFrontsReader } from '../diagnostics/name-router-hook.js'
+
+/** Which front: the one for the sessions that follow the computer, the tunnels' (one count for all of them), and the name relay's. */
+export type FrontLabel = 'name' | 'tunnel' | 'relay'
+
+/** How the front took a host: the verifier serves it (`content`, error pages included), it dials an address the chain gave, or it dials by name the way the engine does; `refused` carried nothing. */
+export type FrontOutcome = 'content' | 'address' | 'engine' | 'refused'
+
+/** Why a front carried nothing, in words that name no host. */
+export type RefusalReason =
+  | 'not-integration'
+  | 'spelling'
+  | 'port'
+  | 'no-listener'
+  | 'outcome-failed'
+  | 'outcome-timeout'
+  | 'no-public-address'
+  | 'dial-failed'
+  | 'abandoned'
+
+export interface FrontReading {
+  readonly label: FrontLabel
+  readonly content: number
+  readonly address: number
+  readonly engine: number
+  readonly refused: number
+  /** The reason of the latest refusal; null while none was. */
+  readonly lastRefusal: RefusalReason | null
+}
+
+export interface FrontCounts {
+  /** Counts a host the front carried (`content`, `address`, `engine`). */
+  readonly carried: (outcome: Exclude<FrontOutcome, 'refused'>) => void
+  /** Counts a host the front would not carry. */
+  readonly refused: (reason: RefusalReason) => void
+  readonly reading: () => FrontReading
+}
+
+export function createFrontCounts (label: FrontLabel): FrontCounts {
+  const counted = { content: 0, address: 0, engine: 0, refused: 0 }
+  let last: RefusalReason | null = null
+  return {
+    carried: (outcome) => { counted[outcome] += 1 },
+    refused: (reason) => { counted.refused += 1; last = reason },
+    reading: () => ({ label, ...counted, lastRefusal: last })
+  }
+}
+
+const registered = new Map<FrontLabel, FrontCounts>()
+
+/** Makes `counts` what a report says of its front, in place of an earlier one of the same label. Returns it. */
+export function registerFrontCounts (counts: FrontCounts): FrontCounts {
+  registered.set(counts.reading().label, counts)
+  setNameFrontsReader(frontReadings)
+  return counts
+}
+
+/** What every registered front did, in the order name, tunnel, relay. */
+export function frontReadings (): readonly FrontReading[] {
+  return (['name', 'tunnel', 'relay'] as const).flatMap((label) => {
+    const counts = registered.get(label)
+    return counts === undefined ? [] : [counts.reading()]
+  })
+}
