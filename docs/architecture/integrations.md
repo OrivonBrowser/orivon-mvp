@@ -508,7 +508,7 @@ a host label is dropped. A link scheme and a protocol are exclusive: a site that
 install, and an installed link scheme row of a scheme that becomes claimed stays, its group on the Integrations page saying that
 the browser opens the scheme through Protocols. A `link-scheme` declaration is installable as the site's own page: its row is a
 candidate beside the scheme's first built-in ('Ask each time' for most schemes), which stays in use until the person picks the
-row in the question or makes it the default. An address in a claimed scheme that only arrives in the launch arguments of a cold
+row in the question or makes it the default. A row's site is offered a link only while it holds an app grant, since its page reads the link through `orivon.app`; a site that declares a link scheme and asks for no capability is never offered one. An address in a claimed scheme that only arrives in the launch arguments of a cold
 start (`orivon:open?u=...`) is read before the registry is, so it is a search until the browser is running.
 
 **What a resolver may claim.** The install checks refuse each namespace that is reserved: the special-use names (`.localhost`,
