@@ -35,15 +35,15 @@ describe('the runnable gate', () => {
       { type: 'crypto', id: 'c', name: 'C', codes: ['ETH_0_1', 'NOSTR_0_1'], entry: 'crypto.html' },
       { type: 'address-list', id: 'l', name: 'L', codes: ['ETH_0_1', 'BTC_0_1'], entry: 'list.html' },
       { type: 'payment', id: 'p', name: 'P', legs: ['swap:ETH>USDC'] },
-      { type: 'protocol', id: 'fix', name: 'Fix', schemes: ['fixproto'], entry: 'protocol.html' }
+      { type: 'protocol', id: 'fix', name: 'Fix', schemes: ['fixproto'], entry: 'protocol.html' },
+      { type: 'link-scheme', id: 'm', name: 'M', schemes: ['magnet'] }
     ]
     for (const declaration of runnable) expect(checkDeclaration(declaration, CTX), declaration.type).toEqual([])
   })
 
   it('refuses every other type with the words of a build that cannot run it yet', () => {
     const others: Integration[] = [
-      { type: 'data-gathering', id: 'd', name: 'D', records: ['arw'] },
-      { type: 'link-scheme', id: 'm', name: 'M', schemes: ['magnet'] }
+      { type: 'data-gathering', id: 'd', name: 'D', records: ['arw'] }
     ]
     for (const declaration of others) {
       expect(codesOf(declaration), declaration.type).toContain('not-runnable')
