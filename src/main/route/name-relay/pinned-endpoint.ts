@@ -1,4 +1,4 @@
-// The name relay's listener for a caller that checks an address before it reads (a tab's icon, a CCIP-Read gateway): the caller
+// The name relay's listener for a caller that checks an address before it reads (a tab's icon, a CCIP-Read gateway, the page reader): the caller
 // has the relay look the name up once (`relayLookup`), judges the answer, and pins the host and port to the address it cleared;
 // this listener then connects to that address and to nothing else. It never looks a name up, and it refuses a host and port
 // nobody pinned. Electron-free: the system's answer is handed in, and a session is pointed at `config` by whoever reads.
