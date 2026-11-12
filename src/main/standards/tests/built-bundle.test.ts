@@ -5,6 +5,8 @@ import { build } from 'vite'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { RECORD_TYPES } from '../../../standards/record-types/index.js'
 
+// test:changed reads src/main/standards/live-registry.ts
+
 // The official modules are JSON files; the main process loads them as imports, so the bundler has to
 // carry them into the one file it writes. The same bundler builds the main process (electron.vite.config.ts).
 async function bundleOf (entry: string): Promise<string> {

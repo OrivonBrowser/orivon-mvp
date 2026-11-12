@@ -5,6 +5,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
+// test:changed reads src/main/standards/model-providers/ src/main/standards/install-models.ts src/main/pinning/
+
 const MAIN = join(import.meta.dirname, '../..')
 const SCOPE = ['standards/model-providers', 'standards/install-models.ts', 'pinning']
 

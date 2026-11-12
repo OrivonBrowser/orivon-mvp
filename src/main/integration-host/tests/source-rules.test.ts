@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
+// test:changed reads src/main/integration-host/
+
 const DIRECTORY = fileURLToPath(new URL('..', import.meta.url))
 const sources = readdirSync(DIRECTORY).filter((name) => name.endsWith('.ts')).map((name) => ({ name, code: withoutComments(readFileSync(join(DIRECTORY, name), 'utf8')) }))
 
