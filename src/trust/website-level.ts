@@ -31,7 +31,7 @@ export interface SourceCap {
   readonly by?: string
 }
 
-/** The level an installed source nobody has judged lends: what Orivon observes of a page, and no judged Level 3 or 4. */
+/** The level a source nobody has judged lends: what Orivon observes of a page, and no judged Level 3 or 4. */
 export const UNRATED_SOURCE_LEVEL: ScoreLevel = 2
 
 /** The sentence that says why a page shows less than its own level. */

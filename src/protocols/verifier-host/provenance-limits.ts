@@ -3,7 +3,7 @@
 
 import type { SiteProvenance, SiteSource } from './protocol.js'
 import { MAX_LOAD_ROWS, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME } from './protocol.js'
-import { BUILTIN_ROW_IDS, rowNameOf } from '../resolution/load-order.js'
+import { rowNameOf } from '../resolution/load-order.js'
 import type { InstalledRows } from '../resolution/load-order.js'
 import type { ServedFrom } from '../resolution/providers.js'
 import type { SourceFailure } from '../resolution/records.js'
@@ -29,9 +29,9 @@ export function clampRows (rows: Rows): Rows {
   return rows.slice(0, MAX_LOAD_ROWS).map((entry) => entry.row.length <= MAX_SOURCE_ID ? entry : { ...entry, row: entry.row.slice(0, MAX_SOURCE_ID) })
 }
 
-/** The source of the row `row` as a mount's provenance names it: the row, whether Orivon ships it, and its name cut to the cap. */
+/** The source of the row `row` as a mount's provenance names it: the row and its name cut to the cap. */
 export function sourceOf (row: string, installed: InstalledRows): SiteSource {
   const name = rowNameOf(row, installed).replace(/[\p{Cc}\p{Cf}]/gu, '').slice(0, MAX_SOURCE_NAME).trim()
   const id = row.slice(0, MAX_SOURCE_ID)
-  return { id, builtIn: (BUILTIN_ROW_IDS as readonly string[]).includes(row), name: name === '' ? id : name }
+  return { id, name: name === '' ? id : name }
 }

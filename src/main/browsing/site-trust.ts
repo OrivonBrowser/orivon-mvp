@@ -82,7 +82,7 @@ export interface SiteTrust {
   readonly judgedElsewhere: boolean
   /** The manifest of this page's content was still being read; asking again soon gets the answer. */
   readonly homePending: boolean
-  /** What the source that loaded this page lends it, when it is one Orivon does not ship (`../../trust/website-level.ts`); `undefined` for a built-in source. */
+  /** What the source that loaded this page lends it (`../../trust/website-level.ts`); `undefined` when no source is known to have loaded it. */
   readonly sourceCap: SourceCap | undefined
   /** The source's cap is why `displayedLevel` is lower than the page's own level. */
   readonly cappedBySource: boolean
@@ -255,11 +255,11 @@ export function buildSiteTrust (
 export type SourceLevelFor = (row: string, waitMs: number) => Promise<{ readonly level: ScoreLevel, readonly by: string } | 'not rated'>
 
 /**
- * What the source that loaded a page lends it: nothing is capped for a source Orivon ships, and a source an installed integration brought lends its own
- * level, or no more than Level 2 when nobody has rated it (`../../trust/website-level.ts`).
+ * What the source that loaded a page lends it: the level a Web3 Score provider rated the integration behind its row at, or no more than Level 2 when
+ * nobody has (`../../trust/website-level.ts`). A source Orivon ships and one an installed integration brought are held to this alike.
  */
-export async function sourceCapOf (loaded: Pick<LoadedFrom, 'row' | 'builtIn' | 'name'> | undefined, levelFor: SourceLevelFor | undefined, waitMs: number): Promise<SourceCap | undefined> {
-  if (loaded === undefined || loaded.builtIn) return undefined
+export async function sourceCapOf (loaded: Pick<LoadedFrom, 'row' | 'name'> | undefined, levelFor: SourceLevelFor | undefined, waitMs: number): Promise<SourceCap | undefined> {
+  if (loaded === undefined) return undefined
   const rating = levelFor === undefined ? 'not rated' : await levelFor(loaded.row, waitMs).catch(() => 'not rated' as const)
   return rating === 'not rated'
     ? { level: UNRATED_SOURCE_LEVEL, source: loaded.name, rated: false }

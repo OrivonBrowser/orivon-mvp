@@ -10,7 +10,7 @@ import { loadedUnderOf, unprovenFirstHop } from '../../protocols/resolution/load
 import { HELIOS, rootId } from '../../protocols/resolution/records.js'
 import { recordTypeOf } from '../../protocols/resolution/walk.js'
 import type { AnsweredBy, ContentPointer, PointerStep, Provenance, RecordType, SourceFailure } from '../../protocols/resolution/records.js'
-import { BUILTIN_ROW_IDS, CHECK_WORDS, rowNameOf } from '../../protocols/resolution/load-order.js'
+import { CHECK_WORDS, rowNameOf } from '../../protocols/resolution/load-order.js'
 import type { InstalledRows } from '../../protocols/resolution/load-order.js'
 import { RECORD_KEYS } from '../../protocols/ens/record-keys.js'
 import type { ContentEvidence } from '../../trust/website-level.js'
@@ -38,8 +38,6 @@ export interface CrossCheckWords {
 export interface LoadedFrom {
   /** The row of the load order that served the page. */
   readonly row: string
-  /** Whether Orivon ships that row. A page's level is capped by a source that is not, which the web3 score page says. */
-  readonly builtIn: boolean
   /** The source by the name the person reads it under. */
   readonly name: string
   /** The source and what stands behind its bytes: "Orivon's IPFS node · verified". */
@@ -252,7 +250,6 @@ function loadedFromOf (provenance: SiteProvenance, installed: InstalledRows): Lo
   const crossChecked = crossCheckWords(provenance.crossCheck, installed)
   return {
     row: served.source,
-    builtIn: (BUILTIN_ROW_IDS as readonly string[]).includes(served.source),
     name: label,
     text: `${label} · ${checks.words}${because}`,
     tone: checks.tone,

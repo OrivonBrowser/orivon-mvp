@@ -1,9 +1,10 @@
-// A page shows no more trust than the source that loaded it. A `.eth` name whose content a Web3 Score provider judged Level 4 shows Level 4
-// when a built-in row (the IPFS gateways) loaded it, and no more than its source's level when an installed integration's row did: the level a
-// provider rated that source at (here Level 3), or Level 2 for a source nobody rated. The Web3 Score page says why, and the shield's label says
-// the level is capped by its source. The sources are fixtures: the gateways row is a plain gateway on loopback, each installed source a TLS
-// gateway on loopback (a test build lets an endpoint be on this computer, and Chromium is told to trust that gateway's key), and the provider
-// a static server on loopback whose connection bucket rates one of the two installed sources.
+// A page shows no more trust than the source that loaded it, whether Orivon ships the source or an installed integration brought it. A `.eth`
+// name whose content a Web3 Score provider judged Level 4 shows the level the provider rated its source at (Level 3 here), Level 2 for a source
+// nobody rated, and Level 4 once its source is rated Level 4. The Web3 Score page says why, and the shield's label says the level is capped by its
+// source. The sources are fixtures: the gateways row, which Orivon ships, is a plain gateway on loopback and is rated, and left unrated, by the
+// provider's `integration` buckets under its registry row; each installed source is a TLS gateway on loopback (a test build lets an endpoint be on
+// this computer, and Chromium is told to trust that gateway's key) rated through the provider's `connection` bucket of its pinned bundle. The
+// provider is a static server on loopback.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-source-reports.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -15,9 +16,11 @@ import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
 import { loadingSource } from '../../src/main/integrations/builtins/loading.js'
+import { loadEntryId } from '../../src/protocols/resolution/load-order.js'
+import { integrationIdOf } from '../../src/trust/integration-subject.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { HERMETIC_RESOLVER } from '../support/smoke-helpers.mjs'
+import { HERMETIC_RESOLVER, findChrome } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
 import { installedRow, seedGrant, seedInstalled } from '../support/integrations-page-support.js'
 import { selfSigned } from '../support/self-signed.js'
@@ -25,6 +28,9 @@ import { bucketFile, bucketOf, listen, readScore } from '../web3/score-provider-
 
 const PROVIDER_NAME = 'Source e2e provider'
 const RATED_HASH = 'sha256:' + '7f'.repeat(32)
+const GATEWAYS_ID = integrationIdOf({ kind: 'builtin', rowId: loadEntryId('ipfs-gateways') }) ?? ''
+/** How long the provider's files are kept before they are asked for again: short, so a verdict the test changes is read on the next load. */
+const FILES_KEPT_MS = 1_000
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 16 + APP_CLOSE_RACE_MS * 2 + 180_000
 
 afterAll(async () => {
@@ -47,7 +53,12 @@ const connectionFile = (id: string, level: number): string => JSON.stringify({
   standard: 'orivon-web3-score/1', subject: 'connection', bucket: bucketOf(id), entries: [{ id, name: 'Rated mirror', evaluated: '2026-10-05', trustlessity: { level } }]
 })
 
-it('caps the level of a page at its source: its own through a built-in row, the level a provider rated an installed source at, and Level 2 for one nobody rated', async () => {
+/** An evaluation of the integration `id` at `level`, in the `integration` bucket file a provider serves for it. */
+const integrationFile = (id: string, level: number): string => JSON.stringify({
+  standard: 'orivon-web3-score/1', subject: 'integration', bucket: bucketOf(id), entries: [{ id, name: 'Public gateways', evaluated: '2026-11-12', trustlessity: { level } }]
+})
+
+it('caps the level of a page at its source, built in or installed: the level a provider rated it at, Level 2 for one nobody rated, and no cap for one rated Level 4', async () => {
   await runPhase('source-reports', async (check) => {
     const dir = mkdtempSync(join(tmpdir(), 'orivon-source-reports-'))
     const tls = selfSigned(dir, ['127.0.0.1'])
@@ -90,15 +101,37 @@ it('caps the level of a page at its source: its own through a built-in row, the 
             'rated.eth': `ipfs://${rated.roots['viaRated']!}`,
             'unrated.eth': `ipfs://${unrated.roots['viaUnrated']!}`
           }),
+          ORIVON_TEST_SCORE_ANSWER_KEPT_MS: String(FILES_KEPT_MS),
           ORIVON_TEST_IPFS_GATEWAYS: gateways.url,
           ORIVON_TEST_DOH: `${gateways.url}/dns-query`,
           ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1'
         }
       })
 
+      const live = app
+      const chrome = findChrome(live)
+      const bucket = `/score/integration/${bucketOf(GATEWAYS_ID)}.json`
+      const reload = async (): Promise<void> => {
+        await chrome.waitForTimeout(FILES_KEPT_MS + 500)
+        await navigateToFixture(live, 'https://builtin.eth/', 'built-in page')
+      }
+
       await navigateToFixture(app, 'https://builtin.eth/', 'built-in page')
+      const builtinUnrated = await readUntil(app, '2', 'Capped at Level 2')
+      check(`a page a built-in row loaded shows Level 2 while no provider rated that row (${builtinUnrated.level})`, builtinUnrated.level === '2' && builtinUnrated.heading === 'Website level 2')
+      check(`and the page says the source is not rated (${builtinUnrated.text.slice(0, 400).replaceAll('\n', ' | ')})`, builtinUnrated.text.includes('Capped at Level 2: loaded through IPFS Public gateways, which is not rated by any Web3 Score provider.'))
+      check(`the shield's label says the level is capped by its source (${builtinUnrated.label})`, builtinUnrated.label.includes('capped by its source (IPFS Public gateways)'))
+
+      files.set(bucket, integrationFile(GATEWAYS_ID, 3))
+      await reload()
+      const builtinRated = await readUntil(app, '3', 'Capped at Level 3')
+      check(`the same page shows no more than the level the provider rated that row at (${builtinRated.level})`, builtinRated.level === '3' && builtinRated.heading === 'Website level 3')
+      check(`the Web3 Score page says why (${builtinRated.text.slice(0, 400).replaceAll('\n', ' | ')})`, builtinRated.text.includes('Capped at Level 3: loaded through IPFS Public gateways, which is rated Level 3.'))
+
+      files.set(bucket, integrationFile(GATEWAYS_ID, 4))
+      await reload()
       const own = await readUntil(app, '4', 'judged by')
-      check(`a page a built-in row loaded shows the Level 4 the provider judged (${own.level})`, own.level === '4' && own.heading === 'Website level 4')
+      check(`the same page shows the Level 4 the provider judged once that row is rated Level 4 (${own.level})`, own.level === '4' && own.heading === 'Website level 4')
       check('and neither its label nor its page speaks of a cap', !own.label.includes('capped') && !own.text.includes('Capped at'))
 
       await navigateToFixture(app, 'https://rated.eth/', 'rated page')
@@ -114,7 +147,8 @@ it('caps the level of a page at its source: its own through a built-in row, the 
       check(`the shield's label says the level is capped by its source (${cappedUnrated.label})`, cappedUnrated.label.includes('capped by its source (IPFS Example mirror)'))
 
       check(`the provider was asked for the rated source's connection bucket (${asked.join(', ')})`, asked.includes(`/score/connection/${bucketOf(RATED_HASH)}.json`))
-      expect([own.level, cappedRated.level, cappedUnrated.level]).toEqual(['4', '3', '2'])
+      check(`and for the integration bucket of the built-in row (${asked.join(', ')})`, asked.includes(bucket))
+      expect([builtinUnrated.level, builtinRated.level, own.level, cappedRated.level, cappedUnrated.level]).toEqual(['2', '3', '4', '3', '2'])
     } finally {
       if (app !== undefined) await closeElectronApp(app)
       await new Promise<void>((resolve) => { (provider.server as Server).close(() => { resolve() }); provider.server.closeAllConnections() })

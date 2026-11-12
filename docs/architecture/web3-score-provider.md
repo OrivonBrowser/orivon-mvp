@@ -624,9 +624,10 @@ What follows bounds this build of Orivon, not the standard.
   chooses, and the identity is the source's word. A report that fails the check ends the load as a fault of the source and
   looks nothing up (`ADR-TBD-data-sources-report-what-they-loaded`).
 - **No more than the source.** The level shown is the least of the site's level and the level of the source that loaded it. A
-  source installed from an integration is rated like any other connection by the providers the person has on, and a
-  source no provider has rated lends Level 2. The built-in rows (Orivon's IPFS and Swarm nodes, the gateways and web servers)
-  have no cap. The Web3 Score page says "Capped at Level N: loaded through <source>, which is rated Level N." and the shield's
+  source installed from an integration is rated like any other connection by the providers the person has on; a row Orivon
+  ships (its IPFS and Swarm nodes, the gateways and web servers) is filed as the integration it is, under its registry row
+  (`integration:builtin:load-<row>`), and rated by the same providers the same way. A source no provider has rated lends
+  Level 2, and one rated Level 4 puts no cap on the page. The Web3 Score page says "Capped at Level N: loaded through <source>, which is rated Level N." and the shield's
   tooltip says "capped by its source".
 - **Named, never merged into what was observed.** The shield and the Web3 Score page show a
   judged Level 3 or 4 with the provider's name; the page keeps what Orivon itself observed beside
