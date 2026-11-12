@@ -4,6 +4,7 @@
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType } from '../../contracts/index.js'
 import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
+import { claimedSchemes } from '../../integrations/claimed-schemes.js'
 import { INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../integrations/dependency-graph.js'
 import { backToBuiltIn } from '../../integrations/registry-edit.js'
 import { onePerIntegration, servingRows } from '../../integrations/serving.js'
@@ -141,7 +142,12 @@ export interface PageGroup {
   readonly backWords: 'Back to built-in' | 'Ask each time'
   /** The id of the row this group keeps first whatever the person does (`pinnedFirstId`): it has no grip, and no row can be placed above it. Absent for a group that pins none. */
   readonly pinnedFirst?: string
+  /** What the group's heading is followed by, for a scheme whose links never reach an app. Absent for any other group. */
+  readonly note?: string
 }
+
+/** What a link scheme's group says while a protocol serves that scheme as an address: the browser opens its links itself. */
+export const CLAIMED_SCHEME_NOTE = 'Opens in the browser through Protocols'
 
 /**
  * The place a record type no source gathers yet holds in the load order. It is no row of any group: Loading draws it
@@ -252,7 +258,7 @@ export function expectedKeys (type: IntegrationType, modules: readonly ModuleFac
   return keys
 }
 
-function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, key: string, modules: readonly ModuleFacts[], revoked: (entry: IntegrationEntry) => boolean): PageGroup {
+function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, key: string, modules: readonly ModuleFacts[], revoked: (entry: IntegrationEntry) => boolean, claimed: ReadonlySet<string>): PageGroup {
   const rows = entriesOf(entries, type, key)
   const firstBuiltIn = rows.find((row) => row.builtIn)
   // One row can serve several codes while standing under one key: it is listed under each of them, and its own key lists it as its own.
@@ -275,7 +281,8 @@ function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, k
     servedBy: servedBy.map(({ id, key: storedKey }) => ({ id, key: storedKey })),
     canGoBack,
     backWords: asks ? 'Ask each time' : 'Back to built-in',
-    ...(pinned !== undefined && rows.some((row) => row.id === pinned) ? { pinnedFirst: pinned } : {})
+    ...(pinned !== undefined && rows.some((row) => row.id === pinned) ? { pinnedFirst: pinned } : {}),
+    ...(type === 'link-scheme' && claimed.has(key) ? { note: CLAIMED_SCHEME_NOTE } : {})
   }
 }
 
@@ -294,7 +301,8 @@ export function pageList (
     for (const key of expectedKeys(type, modules)) seen.set(`${type}\n${key}`, { type, key })
   }
   const revoked = (entry: IntegrationEntry): boolean => turnedOffOf(entry) !== undefined
-  const groups = [...seen.values()].map(({ type, key }) => groupOf(entries, type, key, modules, revoked))
+  const claimed = new Set(claimedSchemes(entries, turnedOffOf).map((claim) => claim.scheme))
+  const groups = [...seen.values()].map(({ type, key }) => groupOf(entries, type, key, modules, revoked, claimed))
   const rows = groups.flatMap((group) => withPinnedFirst(entriesOf(entries, group.type, group.key), group.type, group.key)).map((entry): PageRow => {
     const health = healthOf(entry)
     const turnedOff = turnedOffOf(entry)

@@ -1,16 +1,17 @@
 // What installing the integrations a site offers would do, and what refuses it. The plan reads the declarations
 // through the loader at the root the site's name leads to now, never from a page, and writes nothing.
-import type { Integration, IntegrationHosting, IntegrationType } from '../../contracts/index.js'
+import type { Integration, IntegrationHosting, IntegrationType, ProtocolIntegration } from '../../contracts/index.js'
 import { isPersistableOrigin } from '../../broker/policy/origin.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { gluePathOf } from '../../integrations/component-files.js'
 import { describeDeclaredLeg, readDeclaredLegs } from '../../payments/declared-legs.js'
+import { claimedSchemes } from '../../integrations/claimed-schemes.js'
 import { keysOf } from '../../integrations/registry-model.js'
 import { isReservedNamespace, isReservedScheme } from '../../integrations/reserved.js'
 import { isReservedOrigin } from '../../integrations/reserved-origin.js'
-import { subjectOfDeclaration } from '../../integrations/revocations.js'
+import { subjectOfDeclaration, subjectOfEntry } from '../../integrations/revocations.js'
 import type { RevocationSubject } from '../../integrations/revocations.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { NewInstalled } from '../../integrations/registry-edit.js'
@@ -29,7 +30,7 @@ import { blockedWords } from './blocked-lists.js'
 import { onTheFlyWalletRefusals, walletCodeRefusals } from './wallet-code-checks.js'
 import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
-import { agentPanelOutside, libraryNeedsKeptSite, listUnreadable, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows, badScheme, protocolNotOnTheFly, reservedScheme } from './install-refusals.js'
+import { agentPanelOutside, libraryNeedsKeptSite, listUnreadable, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows, badScheme, protocolNotOnTheFly, reservedScheme, claimedScheme } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { paymentRefusals } from './payment-checks.js'
@@ -61,6 +62,7 @@ const RUNNABLE: Readonly<Partial<Record<IntegrationType, readonly (IntegrationHo
   'address-list': ['page'],
   payment: ['page'],
   'ai-agent': ['page'],
+  'link-scheme': ['page'],
   protocol: ['page', 'component']
 }
 
@@ -110,6 +112,20 @@ function schemeRefusals (declaration: Integration): readonly Refusal[] {
   })
 }
 
+/**
+ * Each scheme a link scheme lists that a protocol serves as an address, in the registry now or in the same install: a link of it opens in
+ * the browser, so no app may take it.
+ */
+function linkSchemeRefusals (declaration: Integration, context: DeclarationContext): readonly Refusal[] {
+  if (declaration.type !== 'link-scheme') return []
+  const served = claimedSchemes(context.entries, (entry) => { const subject = subjectOfEntry(entry); return subject === undefined ? undefined : context.revocationFor(subject) })
+  const alongside = (context.alongside ?? []).filter((other): other is ProtocolIntegration => other.type === 'protocol')
+  return declaration.schemes.flatMap((scheme): Refusal[] => {
+    const by = served.find((claim) => claim.scheme === scheme)?.name ?? alongside.find((other) => other.schemes.includes(scheme) && !isReservedScheme(scheme))?.name
+    return by === undefined ? [] : [claimedScheme(scheme, by)]
+  })
+}
+
 /** A declaration that runs as a page and names none has nothing to start, whatever this build can run. A data source that asks a server runs none. */
 function pageRefusal (declaration: Integration): Refusal | null {
   if (effectiveHosting(declaration) !== 'page' || declaration.entry !== undefined) return null
@@ -146,6 +162,7 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
     ...redefinitionRefusals(declaration, origin, entries, standards.view),
     ...namespaceRefusals(declaration),
     ...schemeRefusals(declaration),
+    ...linkSchemeRefusals(declaration, context),
     ...(context.onTheFly === true && declaration.type === 'protocol' ? [protocolNotOnTheFly()] : []),
     ...accountRefusals(declaration, standards.view, alongside),
     ...paymentRefusals(declaration, uses, standards.view, alongside),

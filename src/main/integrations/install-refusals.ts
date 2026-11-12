@@ -29,6 +29,7 @@ export type RefusalCode =
   | 'reserved-namespace'
   | 'unroutable-namespace'
   | 'reserved-scheme'
+  | 'claimed-scheme'
   | 'bad-scheme'
   | 'account-reach'
   | 'payment-route'
@@ -203,6 +204,10 @@ export const reservedNamespace = (namespace: string): Refusal =>
 
 export const reservedScheme = (scheme: string): Refusal =>
   refusal('reserved-scheme', `${scheme} is not an address scheme an integration can serve here: the internet or Orivon already uses it.`)
+
+/** A link scheme an integration already serves as an address: its links open in the browser, so no app can take them. */
+export const claimedScheme = (scheme: string, by: string): Refusal =>
+  refusal('claimed-scheme', `${scheme}: links open in the browser through ${by}, which serves ${scheme}:// addresses, so no app can take them.`)
 
 export const badScheme = (scheme: string): Refusal =>
   refusal('bad-scheme', `${JSON.stringify(scheme)} cannot be the scheme of an address: it must be a lower-case letter, then lower-case letters and digits, at most 31 characters.`)
