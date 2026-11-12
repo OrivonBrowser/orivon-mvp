@@ -190,7 +190,17 @@ for (const scheme of SCHEMES) {
         await line.waitFor()
         const settle = async (): Promise<void> => {
           await again.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
-          await summary.locator('.w3s-limits').evaluate((section) => { section.scrollIntoView({ block: 'center' }) })
+          // The page below the section keeps drawing for a moment, so one scroll can leave the section off centre by a few lines: scroll again until its top stays where it is.
+          await summary.locator('.w3s-limits').evaluate(async (section) => {
+            let last = Number.NaN
+            for (let attempt = 0; attempt < 20; attempt++) {
+              section.scrollIntoView({ block: 'center' })
+              await new Promise<void>((resolve) => { requestAnimationFrame(() => { requestAnimationFrame(() => { resolve() }) }) })
+              const top = Math.round(section.getBoundingClientRect().top)
+              if (top === last) return
+              last = top
+            }
+          })
         }
         check('the site lists one line through the integration, named as it is installed', await line.count() === 1 && await line.locator('.budget-words').textContent() === 'AI model (respond) through Summary desk', String(await line.locator('.budget-words').textContent()))
         check('it states the day\'s use through the integration against the share the site is held to', await line.locator('.budget-use').textContent() === '12,000 of 25,000 tokens used today', String(await line.locator('.budget-use').textContent()))
