@@ -21,6 +21,17 @@ export interface OperationNamed {
   readonly by: string
 }
 
+/** Why no `evmcode` identifier was read for a contract, in the fixed words the log carries (never an address or a hash). */
+export type NoCodeId = 'not-proven' | 'no-code' | 'slot-not-address' | 'timeout'
+
+/** The result of reading a contract's copy identifier: the identifier, or why there is none. */
+export type CopyRead =
+  | { readonly kind: 'read', readonly id: string }
+  | { readonly kind: 'none', readonly why: NoCodeId }
+
+/** How the lookup by a copy's code figured in an operation's score: it found an entry, or it wanted an identifier and had none. */
+export type CodeNote = 'by-code' | NoCodeId
+
 export interface OperationMix {
   /** The lowest level any provider gave, the first in the order when two tie; `null` (read "not rated") when none judged it. */
   readonly shown: OperationShown | null
@@ -32,6 +43,8 @@ export interface OperationMix {
   readonly functions: readonly ProviderFunctions[]
   /** The name the first provider that judged the contract gives it; `null` when none did. */
   readonly named: OperationNamed | null
+  /** `by-code` when a level or the words came from an `evmcode` entry; else why a provider that had no entry for the address could not be asked for the code. Absent when the address answered every provider. */
+  readonly code?: CodeNote
 }
 
 /** What an operation has when it could not be asked about or no provider is on. */

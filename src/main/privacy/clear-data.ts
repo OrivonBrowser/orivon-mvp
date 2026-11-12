@@ -120,7 +120,7 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
   else if (request.history !== 'none') await attempt('history', () => { deps.history.removeRange(deps.now() - RANGE_MS[request.history as 'hour' | 'day' | 'week'], deps.now()) })
   if (request.siteData) {
     await attempt('siteData', async () => {
-      // An allowed app's own origin is spared: that is App data's to clear. The Cache API cannot be told by origin, so it goes for the whole session.
+      // An allowed app's own origin is spared: that is the option for the data of Web3sites kept offline to clear. The Cache API cannot be told by origin, so it goes for the whole session.
       const apps = [...(deps.appOrigins?.() ?? [])]
       const spared = apps.length === 0 ? {} : { excludeOrigins: apps }
       await deps.websites.clearData({ dataTypes: [...SITE_DATA], ...spared })

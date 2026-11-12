@@ -11,7 +11,7 @@ export const FUNCTION_SKIPS = [
   'signature-too-long', 'signature-name', 'signature-form', 'unknown-type', 'array-length', 'too-nested', 'too-many-types',
   'params-count', 'param-name', 'param-duplicate',
   'does-length', 'does-text', 'placeholder-form', 'placeholder-unknown', 'placeholder-type', 'placeholder-count',
-  'note-length', 'note-text', 'flag-form'
+  'note-length', 'note-text', 'flag-form', 'calls-form', 'calls-unknown', 'calls-type', 'show-form'
 ] as const
 
 export type FunctionSkip = typeof FUNCTION_SKIPS[number]
@@ -25,6 +25,10 @@ export interface ScoreFunction {
   readonly note?: string
   readonly movesValue: boolean
   readonly grantsPower: boolean
+  /** The one `bytes[]` parameter whose items are calls to this same contract (a `multicall`). */
+  readonly calls?: string
+  /** Parameters of type `bytes` and how to show them: as a DNS wire-format name, in ENS's encoding. */
+  readonly show?: Readonly<Record<string, 'dns-name'>>
   /** The entry held a key this client does not know, which could be a danger flag added later: it explains, but never earns the lowest risk. */
   readonly unknownKey?: true
 }
@@ -43,7 +47,10 @@ const MAX_FIXED_LENGTH = 64
 const MAX_DOES = 100
 const MAX_NOTE = 300
 const MAX_PLACEHOLDERS = 4
-const KNOWN_KEYS: ReadonlySet<string> = new Set(['selector', 'signature', 'params', 'does', 'note', 'movesValue', 'grantsPower'])
+const KNOWN_KEYS: ReadonlySet<string> = new Set(['selector', 'signature', 'params', 'does', 'note', 'movesValue', 'grantsPower', 'calls', 'show'])
+const DNS_NAME = 'dns-name'
+const CALLS_TYPE = 'bytes[]'
+const SHOWN_TYPE = 'bytes'
 
 const SELECTOR = /^0x[0-9a-f]{8}$/
 const SIGNATURE_NAME = /^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/
@@ -60,10 +67,11 @@ class Refused extends Error {
   constructor (readonly skip: FunctionSkip) { super(skip) }
 }
 
-/** What a signature's type tells a sentence: how deep it nests, and whether a placeholder may name a parameter of it. */
+/** What a signature's type tells the rest of an entry: how deep it nests, whether a placeholder may name a parameter of it, and the type as written. */
 interface TypeShape {
   readonly nested: number
   readonly nameable: boolean
+  readonly text: string
 }
 
 /** Whether `token` is an elementary type this client knows, and whether a sentence may name one. `bytes` is dynamic, so a sentence may not. */
@@ -78,6 +86,7 @@ function elementary (token: string): boolean {
 }
 
 function readType (text: string, at: { i: number }): TypeShape {
+  const start = at.i
   let nested = 0
   let nameable = false
   if (text[at.i] === '(') {
@@ -100,7 +109,7 @@ function readType (text: string, at: { i: number }): TypeShape {
     nested += 1
     nameable = false
   }
-  return { nested, nameable }
+  return { nested, nameable, text: text.slice(start, at.i) }
 }
 
 /** The types up to a closing parenthesis, which it consumes. */
@@ -141,8 +150,11 @@ function readText (value: unknown, max: number, length: FunctionSkip, unsafe: Fu
   throw new Refused(typeof value === 'string' && plainText(value, 0, Number.POSITIVE_INFINITY) === undefined ? unsafe : length)
 }
 
-/** The sentence is whole text and `{name}` placeholders, at most four, each naming a parameter whose value is a single scalar. */
-function checkSentence (does: string, params: readonly string[], types: readonly TypeShape[]): void {
+/**
+ * The sentence is whole text and `{name}` placeholders, at most four, each naming a parameter whose value is a single scalar,
+ * or a `bytes` parameter `show` makes a name.
+ */
+function checkSentence (does: string, params: readonly string[], types: readonly TypeShape[], show: Readonly<Record<string, 'dns-name'>> | undefined): void {
   let placeholders = 0
   for (const [index, part] of does.split(PLACEHOLDER).entries()) {
     if (index % 2 === 0) {
@@ -154,7 +166,8 @@ function checkSentence (does: string, params: readonly string[], types: readonly
     placeholders += 1
     const at = params.indexOf(name)
     if (at < 0) throw new Refused('placeholder-unknown')
-    if (types[at]?.nameable !== true) throw new Refused('placeholder-type')
+    const shownAsName = types[at]?.text === SHOWN_TYPE && show !== undefined && Object.hasOwn(show, name)
+    if (types[at]?.nameable !== true && !shownAsName) throw new Refused('placeholder-type')
   }
   if (placeholders > MAX_PLACEHOLDERS) throw new Refused('placeholder-count')
 }
@@ -162,6 +175,30 @@ function checkSentence (does: string, params: readonly string[], types: readonly
 type Fields = Readonly<Record<string, unknown>>
 
 const isFields = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** The `calls` key: the name of the one `bytes[]` parameter whose items are calls to the same contract. */
+function readCalls (entry: Fields, params: readonly string[], types: readonly TypeShape[]): string | undefined {
+  if (!Object.hasOwn(entry, 'calls')) return undefined
+  const name = entry['calls']
+  if (typeof name !== 'string' || !PARAM_NAME.test(name)) throw new Refused('calls-form')
+  const at = params.indexOf(name)
+  if (at < 0) throw new Refused('calls-unknown')
+  if (types[at]?.text !== CALLS_TYPE) throw new Refused('calls-type')
+  return name
+}
+
+/** The `show` key: parameters of type `bytes`, each shown in the one form there is, as a name. A form not known, or a hint on another type, skips the function because a placeholder may depend on it. */
+function readShow (entry: Fields, params: readonly string[], types: readonly TypeShape[]): Readonly<Record<string, 'dns-name'>> | undefined {
+  if (!Object.hasOwn(entry, 'show')) return undefined
+  const hints = entry['show']
+  if (!isFields(hints)) throw new Refused('show-form')
+  const shown: Array<[string, 'dns-name']> = []
+  for (const [name, form] of Object.entries(hints)) {
+    if (form !== DNS_NAME || types[params.indexOf(name)]?.text !== SHOWN_TYPE) throw new Refused('show-form')
+    shown.push([name, DNS_NAME])
+  }
+  return Object.fromEntries(shown)
+}
 
 function readFunction (entry: unknown): ScoreFunction {
   if (!isFields(entry)) throw new Refused('not-an-object')
@@ -175,13 +212,16 @@ function readFunction (entry: unknown): ScoreFunction {
   if (!params.every((name): name is string => typeof name === 'string' && PARAM_NAME.test(name))) throw new Refused('param-name')
   if (new Set(params).size !== params.length) throw new Refused('param-duplicate')
   const does = readText(entry['does'], MAX_DOES, 'does-length', 'does-text')
-  checkSentence(does, params, types)
+  const show = readShow(entry, params, types)
+  const calls = readCalls(entry, params, types)
+  checkSentence(does, params, types, show)
   const note = Object.hasOwn(entry, 'note') ? readText(entry['note'], MAX_NOTE, 'note-length', 'note-text') : undefined
   const { movesValue, grantsPower } = entry
   if (typeof movesValue !== 'boolean' || typeof grantsPower !== 'boolean') throw new Refused('flag-form')
   return {
     selector, signature, params: [...params], does,
     ...(note !== undefined && { note }), movesValue, grantsPower,
+    ...(calls !== undefined && { calls }), ...(show !== undefined && { show }),
     ...(Object.keys(entry).some((key) => !KNOWN_KEYS.has(key)) && { unknownKey: true as const })
   }
 }

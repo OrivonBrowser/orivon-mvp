@@ -2,6 +2,7 @@
 // call's data (docs/architecture/web3-score-provider.md section Operation scores): whose words are used, whether the data fits
 // the function they name, what the sheet shows of either, and the risk label that follows from them. Pure.
 import { pickWords } from '../../trust/operation-explain.js'
+import type { CodeNote } from '../../trust/operation-mix.js'
 import type { ProviderFunctions } from '../../trust/operation-explain.js'
 import { shortName } from '../../trust/mix-words.js'
 import type { MixProvider } from '../../trust/score-mix.js'
@@ -13,8 +14,8 @@ import type { CalldataRefusal, FunctionRefusal } from '../../wallet/eth/explaine
 import { riskOfCall } from '../../wallet/policy/call-risk.js'
 import type { CallReading, CallRisk, ProviderAnswer } from '../../wallet/policy/call-risk.js'
 import type { ScreeningRisk } from '../../wallet/policy/sign-screening.js'
-import { MAX_CHIPS } from '../shell/confirm-sheet/confirm-spec.js'
-import type { ConfirmExplained, ConfirmFacts, OperationScore } from '../shell/confirm-sheet/confirm-spec.js'
+import { MAX_CHIPS, MAX_EXPLAINED_ITEMS } from '../shell/confirm-sheet/confirm-spec.js'
+import type { ConfirmExplained, ConfirmFacts, ConfirmSentencePart, OperationScore } from '../shell/confirm-sheet/confirm-spec.js'
 import type { Rating } from './operation-rating.js'
 
 export const DISAGREE_CHIP = 'Your Web3 Score providers disagree on what this function is'
@@ -22,6 +23,9 @@ export const DISAGREE_CHIP = 'Your Web3 Score providers disagree on what this fu
 const CHIP_NAME_CHARS = 20
 const SELECTOR_BYTES = 4
 const LOG_TAG = '[sheet-words]'
+
+/** Why a call a call makes keeps the whole call from being explained: it is too short for a selector, no provider explains it, or it makes calls itself. */
+export type ItemRefusal = 'item-short' | 'item-unexplained' | 'item-nested'
 
 export type SheetWords =
   | {
@@ -34,7 +38,7 @@ export type SheetWords =
   }
   | { readonly kind: 'plain', readonly why: 'none' }
   | { readonly kind: 'plain', readonly why: 'disagree', readonly chip: string }
-  | { readonly kind: 'plain', readonly why: 'no-fit', readonly reason: CalldataRefusal | FunctionRefusal, readonly chip: string }
+  | { readonly kind: 'plain', readonly why: 'no-fit', readonly reason: CalldataRefusal | FunctionRefusal | ItemRefusal, readonly chip: string }
 
 export interface WordsInput {
   /** What each provider that judged the contract explains of it, in the person's order. */
@@ -46,19 +50,72 @@ export interface WordsInput {
   readonly signer: string
 }
 
+const selectorOf = (data: Uint8Array): string => `0x${bytesToHex(data.subarray(0, SELECTOR_BYTES))}`
+
+type NoWords = Extract<SheetWords, { readonly kind: 'plain' }>
+
+const noFit = (by: string, reason: Extract<NoWords, { readonly why: 'no-fit' }>['reason']): NoWords =>
+  ({ kind: 'plain', why: 'no-fit', reason, chip: `The data does not fit the function ${shortName(by, CHIP_NAME_CHARS)} names` })
+
+/** What the calls a call makes add to its words: their sentences, the flags they raise and how many providers explain every one. */
+interface NestedWords {
+  readonly items: NonNullable<ConfirmExplained['items']>
+  readonly explainers: number
+  readonly movesValue: boolean
+  readonly grantsPower: boolean
+  readonly unknownKey: boolean
+}
+
+/**
+ * Every call in `items`, explained one level deep or not at all: a call no provider explains, that makes calls itself, that is too short
+ * for a selector or whose data does not fit has the whole call unexplained, and so has a call providers name differently. A call's words are
+ * those of the provider the block is headed by (`by`), because the block says whose words they are; the other providers decide only what
+ * they agree on, the flags and how many of them explain it.
+ */
+function nestedWords (input: WordsInput, by: string, items: readonly Uint8Array[]): NestedWords | NoWords {
+  const sentences: ConfirmSentencePart[][] = []
+  const total = { explainers: Number.POSITIVE_INFINITY, movesValue: false, grantsPower: false, unknownKey: false }
+  for (const data of items) {
+    if (data.length < SELECTOR_BYTES) return noFit(by, 'item-short')
+    const selector = selectorOf(data)
+    const picked = pickWords(input.functions, selector)
+    if (picked.kind === 'disagree') return { kind: 'plain', why: 'disagree', chip: DISAGREE_CHIP }
+    if (picked.kind !== 'words') return noFit(by, 'item-unexplained')
+    const own = pickWords(input.functions.filter((provider) => provider.by === by), selector)
+    if (own.kind !== 'words') return noFit(by, 'item-unexplained')
+    if (picked.fn.calls !== undefined || own.fn.calls !== undefined) return noFit(by, 'item-nested')
+    const explanation = explainCall({ ...own.fn, movesValue: picked.fn.movesValue, grantsPower: picked.fn.grantsPower }, data)
+    if (!explanation.ok) return noFit(by, explanation.reason)
+    sentences.push([...drawCall(explanation.call, input.signer).sentence])
+    total.explainers = Math.min(total.explainers, picked.explainers)
+    total.movesValue ||= picked.fn.movesValue
+    total.grantsPower ||= picked.fn.grantsPower
+    total.unknownKey ||= picked.fn.unknownKey === true
+  }
+  return { ...total, items: { sentences: sentences.slice(0, MAX_EXPLAINED_ITEMS), more: Math.max(0, sentences.length - MAX_EXPLAINED_ITEMS) } }
+}
+
 export function wordsFor (input: WordsInput): SheetWords {
-  const selector = `0x${bytesToHex(input.data.subarray(0, SELECTOR_BYTES))}`
-  const picked = pickWords(input.functions, selector)
+  const picked = pickWords(input.functions, selectorOf(input.data))
   if (picked.kind === 'none') return { kind: 'plain', why: 'none' }
   if (picked.kind === 'disagree') return { kind: 'plain', why: 'disagree', chip: DISAGREE_CHIP }
   const explanation = explainCall(picked.fn, input.data)
-  if (!explanation.ok) return { kind: 'plain', why: 'no-fit', reason: explanation.reason, chip: `The data does not fit the function ${shortName(picked.by, CHIP_NAME_CHARS)} names` }
+  if (!explanation.ok) return noFit(picked.by, explanation.reason)
+  const nested = explanation.call.calls === undefined ? undefined : nestedWords(input, picked.by, explanation.call.calls)
+  if (nested !== undefined && !('items' in nested)) return nested
+  const drawn = drawCall(explanation.call, input.signer)
   return {
     kind: 'explained',
     headline: `Contract call to ${shortAddress(input.contract)}`,
-    explained: { by: picked.by, ...drawCall(explanation.call, input.signer) },
-    explainers: picked.explainers,
-    unknownKey: picked.fn.unknownKey === true
+    explained: {
+      by: picked.by,
+      ...drawn,
+      ...(nested === undefined ? {} : { items: nested.items }),
+      movesValue: drawn.movesValue || nested?.movesValue === true,
+      grantsPower: drawn.grantsPower || nested?.grantsPower === true
+    },
+    explainers: Math.min(picked.explainers, nested?.explainers ?? Number.POSITIVE_INFINITY),
+    unknownKey: picked.fn.unknownKey === true || nested?.unknownKey === true
   }
 }
 
@@ -106,10 +163,21 @@ export function readCall (input: CallInput): { readonly words: SheetWords, reado
   return { words, risk: riskFor(input.base, { words, providers: rating.providers, score: rating.score, value: call.value }) }
 }
 
-/** The one line a sheet leaves in the log: which provider explained, or why none did, and which row of the rule set the risk, in fixed words and with nothing of the request. */
-export function sayWords (words: SheetWords, risk: CallRisk): string {
-  const said = words.kind === 'explained' ? `explained by ${words.explained.by}` : `not explained: ${words.why}${words.why === 'no-fit' ? ` (${words.reason})` : ''}`
-  return `${LOG_TAG} ${said}; risk ${risk.risk} by ${risk.row}`
+/** How many calls a call makes, in fixed words; nothing for a call that makes none. */
+function callsSaid (explained: ConfirmExplained): string {
+  if (explained.items === undefined) return ''
+  const total = explained.items.sentences.length + explained.items.more
+  return `; ${total.toString()} ${total === 1 ? 'item' : 'items'}`
+}
+
+/**
+ * The one line a sheet leaves in the log: which provider explained, or why none did, which row of the rule set the risk, and, when a provider
+ * was asked for the contract's code, whether that found anything and else why not; in fixed words and with nothing of the request.
+ */
+export function sayWords (words: SheetWords, risk: CallRisk, code?: CodeNote): string {
+  const said = words.kind === 'explained' ? `explained by ${words.explained.by}${callsSaid(words.explained)}` : `not explained: ${words.why}${words.why === 'no-fit' ? ` (${words.reason})` : ''}`
+  const coded = code === undefined ? '' : code === 'by-code' ? '; by code' : `; no code id: ${code}`
+  return `${LOG_TAG} ${said}; risk ${risk.risk} by ${risk.row}${coded}`
 }
 
 /**

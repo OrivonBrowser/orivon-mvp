@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { caip10For, isCaip10 } from '../operation-subject.js'
+import { caip10For, evmChainNumber, evmcodeFor, isCaip10, isEvmcode } from '../operation-subject.js'
 
 const TOKEN = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
 const LOWER = '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48'
@@ -76,5 +76,141 @@ describe('the bucket an operation is filed in', () => {
     const digest = createHash('sha256').update(id ?? '', 'utf8').digest('hex')
     expect(digest.slice(0, 8)).toBe('a52f4ff0')
     expect(digest.slice(0, 2)).toBe('a5')
+  })
+})
+
+const bytes = (hex: string): Uint8Array => Uint8Array.from(Buffer.from(hex, 'hex'))
+const word = (address: string): Uint8Array => bytes(address.padStart(64, '0'))
+
+/** The code-shape hash of the minimal-proxy head that names `0x8e77...1414`, and the implementation a copy's own slot holds. */
+const CLONE_SHAPE = 'ff57f28f656c69868fdeb4be6c6384dcab4ca2063756ff519b823536d862b82b'
+const IMPLEMENTATION = 'faa23592aca10a6d8875b18ea86954e8eb6d8d72'
+const VECTOR = `evmcode:eip155:1:0x${CLONE_SHAPE}:0x${IMPLEMENTATION}`
+const EMPTY_CODE_HASH = 'c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470'
+
+describe('evmcodeFor', () => {
+  it('writes the copy identifier of the test vector: the code-shape hash, then the implementation in the slot', () => {
+    expect(evmcodeFor(1, bytes(CLONE_SHAPE), word(IMPLEMENTATION))).toBe(VECTOR)
+  })
+
+  it('files the vector in the bucket the provider format lists for it', () => {
+    const digest = createHash('sha256').update(VECTOR, 'utf8').digest('hex')
+    expect(digest.slice(0, 8)).toBe('c7727d07')
+    expect(digest.slice(0, 2)).toBe('c7')
+  })
+
+  it('leaves the implementation out when the slot is zero', () => {
+    expect(evmcodeFor(1, bytes(CLONE_SHAPE), new Uint8Array(32))).toBe(`evmcode:eip155:1:0x${CLONE_SHAPE}`)
+  })
+
+  it('reads the chain as caip10For does', () => {
+    const want = `evmcode:eip155:10:0x${CLONE_SHAPE}`
+    expect(evmcodeFor('eip155:10', bytes(CLONE_SHAPE), new Uint8Array(32))).toBe(want)
+    expect(evmcodeFor('10', bytes(CLONE_SHAPE), new Uint8Array(32))).toBe(want)
+    expect(evmcodeFor(10, bytes(CLONE_SHAPE), new Uint8Array(32))).toBe(want)
+  })
+
+  it.each([
+    ['a chain of another namespace', 'bip122:000000000019d6689c085ae165831e93'],
+    ['a chain id with a leading zero', '01'],
+    ['chain zero', 0],
+    ['a fractional chain', 1.5],
+    ['not a number', Number.NaN]
+  ])('has no identifier for %s', (_why, chainId) => {
+    expect(evmcodeFor(chainId, bytes(CLONE_SHAPE), new Uint8Array(32))).toBeUndefined()
+  })
+
+  it.each([
+    ['any of the upper twelve bytes set (the first)', `01${'00'.repeat(11)}${IMPLEMENTATION}`],
+    ['any of the upper twelve bytes set (the last)', `${'00'.repeat(11)}01${IMPLEMENTATION}`],
+    ['a full word of ones', 'ff'.repeat(32)],
+    ['dirt above a zero address', `${'00'.repeat(11)}01${'00'.repeat(20)}`]
+  ])('fails closed on a slot word with %s', (_why, hex) => {
+    expect(evmcodeFor(1, bytes(CLONE_SHAPE), bytes(hex))).toBeUndefined()
+  })
+
+  it.each([
+    ['31 bytes', new Uint8Array(31)],
+    ['33 bytes', new Uint8Array(33)],
+    ['none', new Uint8Array(0)]
+  ])('has no identifier for a slot word of %s', (_why, slot) => {
+    expect(evmcodeFor(1, bytes(CLONE_SHAPE), slot)).toBeUndefined()
+  })
+
+  it.each([
+    ['31 bytes', new Uint8Array(31).fill(7)],
+    ['33 bytes', new Uint8Array(33).fill(7)],
+    ['none', new Uint8Array(0)],
+    ['the hash of no code (an account with none)', bytes(EMPTY_CODE_HASH)],
+    ['the zero hash (an account that does not exist)', new Uint8Array(32)]
+  ])('has no identifier for a code-shape hash of %s', (_why, hash) => {
+    expect(evmcodeFor(1, hash, new Uint8Array(32))).toBeUndefined()
+  })
+
+  it('writes the whole-code hash of a plain contract the same way, with or without a slot', () => {
+    const hash = '1111111111111111111111111111111111111111111111111111111111111111'
+    expect(evmcodeFor(1, bytes(hash), new Uint8Array(32))).toBe(`evmcode:eip155:1:0x${hash}`)
+    expect(evmcodeFor(1, bytes(hash), word(IMPLEMENTATION))).toBe(`evmcode:eip155:1:0x${hash}:0x${IMPLEMENTATION}`)
+  })
+
+  it('does not change the bytes it was given', () => {
+    const hash = bytes(CLONE_SHAPE)
+    const slot = word(IMPLEMENTATION)
+    evmcodeFor(1, hash, slot)
+    expect(hash).toEqual(bytes(CLONE_SHAPE))
+    expect(slot).toEqual(word(IMPLEMENTATION))
+  })
+
+  it('writes an identifier isEvmcode accepts', () => {
+    expect(isEvmcode(evmcodeFor(8453, bytes(CLONE_SHAPE), word(IMPLEMENTATION)) ?? '')).toBe(true)
+    expect(isEvmcode(evmcodeFor(8453, bytes(CLONE_SHAPE), new Uint8Array(32)) ?? '')).toBe(true)
+  })
+})
+
+describe('isEvmcode', () => {
+  const HASH = `0x${CLONE_SHAPE}`
+  it('accepts only the forms evmcodeFor writes', () => {
+    expect(isEvmcode(VECTOR)).toBe(true)
+    expect(isEvmcode(`evmcode:eip155:1:${HASH}`)).toBe(true)
+    expect(isEvmcode(`evmcode:eip155:137:${HASH}:0x${IMPLEMENTATION}`)).toBe(true)
+  })
+
+  it.each([
+    ['no type prefix', `eip155:1:${HASH}`],
+    ['a hash in capitals', `evmcode:eip155:1:0x${CLONE_SHAPE.toUpperCase()}`],
+    ['an implementation in capitals', `evmcode:eip155:1:${HASH}:0x${IMPLEMENTATION.toUpperCase()}`],
+    ['a hash of 63 digits', `evmcode:eip155:1:${HASH.slice(0, -1)}`],
+    ['a hash of 65 digits', `evmcode:eip155:1:${HASH}0`],
+    ['an implementation of 39 digits', `evmcode:eip155:1:${HASH}:0x${IMPLEMENTATION.slice(0, -1)}`],
+    ['an implementation of 41 digits', `evmcode:eip155:1:${HASH}:0x${IMPLEMENTATION}0`],
+    ['an empty implementation', `evmcode:eip155:1:${HASH}:`],
+    ['a second implementation', `evmcode:eip155:1:${HASH}:0x${IMPLEMENTATION}:0x${IMPLEMENTATION}`],
+    ['no 0x on the hash', `evmcode:eip155:1:${CLONE_SHAPE}`],
+    ['no chain', `evmcode:eip155::${HASH}`],
+    ['a chain with a leading zero', `evmcode:eip155:01:${HASH}`],
+    ['another namespace', `evmcode:bip122:000000000019d6689c085ae165831e93:${HASH}`],
+    ['a chain id too long to be safe', `evmcode:eip155:${'9'.repeat(17)}:${HASH}`],
+    ['a trailing newline', `${VECTOR}\n`],
+    ['the prefix twice', `evmcode:${VECTOR}`],
+    ['a caip10 identifier', `caip10:eip155:1:0x${IMPLEMENTATION}`]
+  ])('refuses %s', (_why, id) => {
+    expect(isEvmcode(id)).toBe(false)
+  })
+
+  it('is not mistaken for a caip10 identifier, nor the reverse', () => {
+    expect(isCaip10(VECTOR)).toBe(false)
+    expect(isEvmcode(`caip10:eip155:1:0x${IMPLEMENTATION}`)).toBe(false)
+  })
+})
+
+describe('evmChainNumber', () => {
+  it('reads a chain as caip10For does: the number, its CAIP-2 name or the decimal text', () => {
+    expect(evmChainNumber(1)).toBe(1)
+    expect(evmChainNumber('eip155:11155111')).toBe(11_155_111)
+    expect(evmChainNumber('10')).toBe(10)
+  })
+
+  it.each([0, -1, 1.5, Number.NaN, 2 ** 60, '', '01', '0x1', 'bip122:000000000019d6689c085ae165831e93', 'eip155:'])('has no number for %j', (chainId) => {
+    expect(evmChainNumber(chainId)).toBeUndefined()
   })
 })

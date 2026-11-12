@@ -113,6 +113,8 @@ and `verifier-subsystem.ts` re-exports all three. The reads and keeps for a prin
 siblings), `verifierEthRpc` and `verifierNameRecords` (a name's records for a page's `NAMES_0_1` call, on the route of the page's origin) take the signal of the call that asked: when it fires, or the request's deadline passes,
 `host-supervisor.ts` sends the host a `cancel` for that request. The request stays open until the host answers that the work has stopped, or until its deadline, when a reply that comes later is dropped.
 
+A test build can have `verifierEthRpc` answer the fixture node's (`ORIVON_TEST_ETH_RPC`) `eth_getCode` and `eth_getStorageAt` as proven at a named block (`ORIVON_TEST_ETH_PROVEN_BLOCK=<n>`, `fixtureProvenReply` in [`test-seam.ts`](test-seam.ts)), so a spec can rate a contract by its code with no light client. It changes nothing else: the host still answers `proven: false` for every other method and on every other network, and the wrap compiles out of an ordinary build (listed in `check:dev-grant-absent`).
+
 [`launch-rules.ts`](launch-rules.ts) is what the verifier fixes before ready: it maps into the address table, once
 (`mapNamespaces`), the release's known namespaces (`../../protocols/known-namespaces.ts`: `.orv`, the namespace of the Orivon ID
 site's resolver, is the one entry), the ones a test build names ([`namespace-test-seam.ts`](namespace-test-seam.ts):

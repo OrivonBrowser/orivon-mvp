@@ -8,6 +8,7 @@ import type { LightClientPace } from '../pace.js'
 import { TESTNETS_OFF_REASON } from '../protocol.js'
 import type { EthNetwork, EthRpcReply, FromHost, HostConfig, LightClientConfig, TunnelRoute } from '../protocol.js'
 import { startHost } from '../service.js'
+import { testnetSources } from '../testnets.js'
 import type { HostDeps, LightClient, RunningHost } from '../service.js'
 import { ACCOUNT, BALANCE, ethRpcHandler } from '../../../../test/support/eth-rpc-fixture.ts'
 
@@ -224,6 +225,20 @@ describe('with test networks on', () => {
     running.push(host)
     expect(await host.answer({ kind: 'eth-rpc', method: 'eth_sendRawTransaction', params: ['0x02ab'], network: 'hoodi' })).toMatchObject({ ok: true, result: 'hoodi/direct', answeredBy: { network: 'hoodi' } })
     expect(asked).toEqual(['hoodi/direct'])
+  })
+})
+
+describe('a call of a test network that needs an offchain lookup', () => {
+  it('has the gateway it names judged by the lookup the name relay gives, never by the host\'s own, which a proxy would not have used', async () => {
+    const own = vi.fn(async () => ['10.0.0.1'])
+    const relayed = vi.fn(async () => ['93.184.216.34'])
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ data: '0x01' }), { headers: { 'content-type': 'application/json' } }))
+    const { deps } = world({ fetch, resolveHost: own, resolveForCheck: relayed })
+    const source = testnetSources(config({ ethTestnets: ON }), deps, { ask: async () => undefined, reply: () => {} })('sepolia', undefined)
+    const answer = await source.ccipRequest({ sender: ACCOUNT as `0x${string}`, data: '0x', urls: ['https://gateway.example/{sender}/{data}'] }, new AbortController().signal)
+    expect(answer).toBe('0x01')
+    expect(relayed).toHaveBeenCalledWith('gateway.example')
+    expect(own).not.toHaveBeenCalled()
   })
 })
 

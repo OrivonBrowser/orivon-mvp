@@ -1,9 +1,9 @@
-// Which lookup the check of a CCIP-Read gateway, of a source an integration brought and of a server a record names judges a name by, for each way the host reaches the network.
+// Which lookup the check of a CCIP-Read gateway (the light client's and a page's), of a source an integration brought and of a server a record names judges a name by, for each way the host reaches the network.
 
 import { describe, expect, it } from 'vitest'
 import { DIRECT_ROUTE } from '../../route-pace.js'
 import type { HostConfig } from '../protocol.js'
-import { endpointTransport, ethereumRoute, recordTransport } from '../protocols.js'
+import { endpointTransport, ethereumRoute, pageCcipDeps, recordTransport } from '../protocols.js'
 import type { HostDeps } from '../service.js'
 
 const own = async (): Promise<readonly string[]> => ['10.0.0.1']
@@ -47,5 +47,15 @@ describe('the lookup the check of a source an integration brought and of a serve
     const config = { ccipDirect: false } as HostConfig
     expect(endpointTransport(config, deps()).resolveHost).toBe(own)
     expect(recordTransport(config, deps()).resolveHost).toBe(own)
+  })
+})
+
+describe('the lookup the check of a CCIP-Read request a page caused uses', () => {
+  it('is the one the host was given for the check, as the light client\'s own is, so a name is never looked up outside the proxy', () => {
+    expect(pageCcipDeps({ ccipDirect: false } as HostConfig, deps({ resolveForCheck: relayed })).resolveHost).toBe(relayed)
+  })
+
+  it('is the host\'s own when it was given none', () => {
+    expect(pageCcipDeps({ ccipDirect: false } as HostConfig, deps()).resolveHost).toBe(own)
   })
 })

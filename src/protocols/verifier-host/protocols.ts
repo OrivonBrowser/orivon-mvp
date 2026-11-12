@@ -251,15 +251,16 @@ function startSwarm (config: HostConfig, deps: HostDeps, node: NodeLink | undefi
 export function ethereumRoute (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { readonly web: HostDeps['fetch'], readonly ccip: CcipDeps, readonly pace: RoutePace, readonly outside: boolean } {
   const outside = config.ethereumOutside === true && config.front !== undefined ? deps.outside : undefined
   if (outside !== undefined) return { web: outside.send, ccip: { directFetch: deps.ccipFetch, fetch: outside.send, resolveHost: outside.resolveHost, direct: true }, pace: DIRECT_ROUTE, outside: true }
-  return { web: deps.fetch, ccip: { ...pageCcipDeps(config, deps), resolveHost: checkLookup(deps) }, pace: tunnel, outside: false }
+  return { web: deps.fetch, ccip: pageCcipDeps(config, deps), pace: tunnel, outside: false }
 }
 
 /**
  * The route of a CCIP-Read request a website's page caused: the browser's, so through the tunnel while the whole browser is on it. The path outside the tunnel is
- * for the light client and for the lookups of a name's own resolver; a URL a page's contract chose is fetched from where the page itself would be.
+ * for the light client and for the lookups of a name's own resolver; a URL a page's contract chose is fetched from where the page itself would be, and its name
+ * is judged by the lookup of the check (`checkLookup`), so the one the proxy resolves is the one the fence saw.
  */
 export function pageCcipDeps (config: HostConfig, deps: HostDeps): CcipDeps {
-  return { directFetch: deps.ccipFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }
+  return { directFetch: deps.ccipFetch, fetch: deps.fetch, resolveHost: checkLookup(deps), direct: config.ccipDirect, farEnd: config.front !== undefined }
 }
 
 /**

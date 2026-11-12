@@ -27,8 +27,8 @@ export interface DevConfirmations {
   readonly fail: (n: number, reason: string) => void
   /** Ends confirmation `n`, closing its sheet. */
   readonly finish: (n: number) => void
-  /** Holds the clock of every sheet's guard still, or lets it run: a press made while it is held is inside the guard, however long the machine took to make it. Hold before asking, so the guard counts from the hold. */
-  readonly holdGuard: (held: boolean) => void
+  /** Holds the clock of every sheet's guard still, or lets it run: a press made while it is held is inside the guard, however long the machine took to make it. Hold before asking, so the guard counts from the hold. Answers whether the clock was held before the call; a clock already held stays where it stands. */
+  readonly holdGuard: (held: boolean) => boolean
   /** Moves a held guard clock on by `ms`: the guard runs out, or the gap between two presses is as long, by this and nothing else. */
   readonly advanceGuard: (ms: number) => void
   readonly results: ConfirmAnswer[]
