@@ -501,15 +501,38 @@ screen and an opaque handle for its row with the integration's name; it never sa
 every row alike. The address bar, links, `window.open`, the external-link gate, history and the page's address shown over the
 loading screen then read `<scheme>://<name>/<path>` as they read a built-in scheme: it loads from `https://<scheme>.orivon/<written>`,
 is shown as written, and raises no question about another program; a frame or a subresource of a page cannot load it. The verifier
-host is sent the claims by `protocol-schemes`, checks them again, and answers a claimed scheme nothing has answered, and a host under
-the suffix that nothing claims, with a page that says no integration serves the address (404, no script) in place of the refusal a
-host that is no address gets. A claim of a scheme a descriptor serves, one the browser or the internet keeps, or one that cannot be
+host is sent the claims by `protocol-schemes`, checks them again, and serves a claimed scheme through its row (below); a host under
+the suffix that nothing claims, or whose claim has gone, is answered with a page that says no integration serves the address (404,
+no script) in place of the refusal a host that is no address gets. A claim of a scheme a descriptor serves, one the browser or the internet keeps, or one that cannot be
 a host label is dropped. A link scheme and a protocol are exclusive: a site that offers a claimed scheme to apps is refused at
 install, and an installed link scheme row of a scheme that becomes claimed stays, its group on the Integrations page saying that
 the browser opens the scheme through Protocols. A `link-scheme` declaration is installable as the site's own page: its row is a
 candidate beside the scheme's first built-in ('Ask each time' for most schemes), which stays in use until the person picks the
 row in the question or makes it the default. A row's site is offered a link only while it holds an app grant, since its page reads the link through `orivon.app`; a site that declares a link scheme and asks for no capability is never offered one. An address in a claimed scheme that only arrives in the launch arguments of a cold
 start (`orivon:open?u=...`) is read before the registry is, so it is a search until the browser is running.
+
+**The pages of a claimed scheme.** `fixproto://Hello/a?x=1` is sent to `https://fixproto.orivon/Hello/a?x=1`, which asks the row for
+the one spelling it gives `Hello` (`canonical`, 5 s) and redirects to `https://hello.fixproto.orivon/a?x=1`; so one site has one
+origin, a label reached directly is refused unless the row spells it as it is, a name that cannot be a host label is refused with
+"too long, or not lowercase, to be a host of its own", and a scheme that follows names sends a name that is already a host name to
+its own origin with the row never asked. The pages of that origin are read from the row (`mount`, then `read` one 1 MiB chunk at a
+time, 30 s each), by the host asking main, which asks the row's provider as the verifier and only while that row is still the active
+one: the host answers for no row, and the rows the browser ships and the ones a site offered are asked alike. A row's answer is
+never believed past a check: a status outside the allow-list (200, 204, 301, 302, 303, 307, 308, 400, 401, 403, 404, 405, 410,
+429, 451 and 500 to 504; `206`, `304` and `416` are the core's) or a header outside it (`content-type`, `content-encoding`,
+`content-language`, `content-disposition`, `location` on a redirect, `permissions-policy`, `referrer-policy`, `x-frame-options`,
+`access-control-allow-origin: *`, `content-security-policy`), more bytes than were asked, an answer that changes between two
+reads, or one past the bounds (512 MiB, or 16 MiB when the size is not said and the answer is held whole) is a fault of the
+source: a 502 page with the row's name, never a try of another row. What Orivon sets stays its own (`nosniff`, the check mark
+`x-orivon-loaded-under: unchecked-https`, `cache-control`, the length, the ranges and an entity tag made from the mount's
+identity, `no-store` when there is none); the row's content security policy is sent beside Orivon's, so a page can narrow what it
+may do and never widen it; no cookie, service worker header or mark of Orivon's own gets through, and no page registers a service
+worker. A page the row answers with a status of its own (its 404 page, a redirect to a path or to another address of the scheme)
+is shown as the page, served whole to that request, never cached. When the row cannot give a page the error page says so, and
+the words the row used (its refusal of a name, the detail of a problem) are shown under its name as the integration's, apart from
+the browser's own lead. The loading screen lists "Checking the address" and "Loading the content" under the integration's name and
+shows the progress lines the row reports while it works. A row sees a name, a path and a query to load them, the name of the load
+they are for, and one opaque key for the profile space, never the origin of the page asking.
 
 **What a resolver may claim.** The install checks refuse each namespace that is reserved: the special-use names (`.localhost`,
 `.local`, `.test`, `.onion` and the rest of RFC 6761, 6762, 7686 and 8375), the names networks use inside themselves (`.lan`,
