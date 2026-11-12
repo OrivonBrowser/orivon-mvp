@@ -3,8 +3,7 @@
 // every address that comes back, and the request is made through the pinned endpoint, which connects to the address pinned for the host and port and to nothing
 // else. Each hop of a read, a redirect included, is looked up and pinned before it is sent. Electron-free: the relay's lookup, the endpoint and the request in
 // the session pointed at it are handed in by `install-web-fetch.ts`.
-import { isIP } from 'node:net'
-import { isPublicUnicast } from '../../../broker/policy/address.js'
+import { canonicalAddress, isPublicUnicast } from '../../../broker/policy/address.js'
 import type { PinnedEndpoint } from '../../route/name-relay/pinned-endpoint.js'
 import type { RelayHostLookup } from '../../route/name-relay/relay-lookup.js'
 import type { OwnFetch } from '../../route/own-requests.js'
@@ -44,7 +43,7 @@ export function createPinnedRoad (deps: PinnedRoadDeps): PinnedRoad {
 
       /** The one address `host` is read at: the literal itself, or the first of the addresses this read looked up, every one of which must be public. */
       function addressFor (host: string): string {
-        if (isIP(host) !== 0) {
+        if (canonicalAddress(host) !== null) {
           if (!isPublicUnicast(host)) throw new ReachRefused('inside')
           return host
         }
