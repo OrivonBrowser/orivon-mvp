@@ -122,8 +122,8 @@ the profile's installed resolvers (`registry-store.ts`'s `readInstalledNamespace
 when `routableResolverRow` refuses it (revoked, reserved, not routable): Chromium reads the rules once, so a resolver added or
 switched on for a mapped namespace works at once and one for any other waits for the next start. The host config hands the host
 the same list. The table keeps a second set for what Chromium cannot be told later:
-[`namespace-claims.ts`](namespace-claims.ts) claims, at start and at every change of the registry (`claimNamespacesFrom`, which `index.ts`
-calls once `ctx.integrations` exists), the namespaces of the rows that pass the same `routableResolverRow` (`claimedNamespacesOf`).
+[`namespace-claims.ts`](namespace-claims.ts) claims, at start and at every change of the registry (`claimNamespacesFrom`, which `claimAddressesFrom` in
+[`scheme-claims.ts`](scheme-claims.ts) calls for `index.ts` once `ctx.integrations` exists), the namespaces of the rows that pass the same `routableResolverRow` (`claimedNamespacesOf`).
 `claimedByVerifier(host)`, true for a mapped host and for one under a claimed namespace, is what `session-hooks.ts`'s certificate check
 reads: a name under a namespace installed since launch, which Chromium does not send to the verifier, is accepted only with this run's
 certificate. Chromium keeps the verdict it reached for a pending host (under a namespace outside the launch map) before the claim for as long as its
@@ -135,6 +135,8 @@ trailing dot, which Chromium's rules do not map (`vitalik.eth.` reaches DNS), so
 `routesToVerifier` stays the mapped set, and `pendingNamespaces()` lists the claimed ones that were not mapped: they open
 after the next start (`docs/decisions/ADR-TBD-live-namespaces.md`). The install's offer to restart
 (`../integrations/restart-offer.ts`) is asked only for a namespace outside the mapped set.
+
+**The address schemes protocols claim are followed the same way.** [`scheme-claims.ts`](scheme-claims.ts)'s `followSchemeClaims` reads `claimedSchemes` ([`../../integrations/claimed-schemes.ts`](../../integrations/claimed-schemes.ts)) of each registry at start and at every change, and gives the browser's address table (`BUILTIN_ADDRESSES.claimSchemes`) one `SchemeClaim` per scheme: the row's handle (a hash of the row's id and the scheme, which the host hands back and `rowOf` maps to the row), the integration's name, whether it follows names and its loading-screen words. Nothing in a claim says whether a row is built in. `createSchemeClaimFeed` sends the same claims to the running host as `protocol-schemes`, whenever the table's claims change, and `host-config.ts` gives a host it starts the current ones (`protocolSchemes`). A scheme needs no restart because Chromium only ever sees the `.orivon` suffix, routed at launch.
 
 Each file's own header covers its rule (one owner of `--host-resolver-rules`, the synchronous
 port probe, `.localhost` names to IPv4 loopback so a local-pattern page cannot reach a server on `[::1]`,

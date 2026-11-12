@@ -17,7 +17,7 @@ Two top-level files are small shared facts: [`reserved-names.ts`](reserved-names
 or integration may claim (`RESERVED_SCHEMES`, the schemes the external-link gate never hands out, the link schemes read with a grammar of their own and a pinned snapshot of IANA's permanent schemes; `isReservedScheme` in [`src/integrations/reserved.ts`](../integrations/reserved.ts) adds the schemes of the built-in descriptors) and `HOME_NETWORK_SUFFIXES`, the home-network suffixes that the HTTPS-only upgrade ([`../main/privacy/https-only.ts`](../main/privacy/https-only.ts)) and the light client's server check ([`verifier-host/light-client/server-address.ts`](verifier-host/light-client/server-address.ts)) also read (also read by [`src/integrations/reserved.ts`](../integrations/reserved.ts)), and
 [`installed-names.ts`](installed-names.ts), `installedNamesDescriptor`, which turns the namespaces of installed
 name-resolution integrations into one protocol descriptor and drops each entry that is malformed or already declared, and `withInstalledNames`,
-which adds that protocol to the ones a verifier host makes its registry from. `address.ts`'s `mapNamespaces` takes the descriptor once, at launch, and its `claimNamespaces` takes one again at every change of the registry; `onClaimsChanged` tells a listener after each claim that changed the set (the guard on the tabs' sessions, `src/main/route/pending-namespace-guard.ts`, fits its sessions again on it). [`known-namespaces.ts`](known-namespaces.ts) is the release's list of namespaces mapped at every launch, whether or not a resolver for them is installed (`.orv`, the Orivon ID site's resolver); its comment states what earns an entry and a unit test enforces it.
+which adds that protocol to the ones a verifier host makes its registry from. `address.ts`'s `mapNamespaces` takes the descriptor once, at launch, and its `claimNamespaces` takes one again at every change of the registry; `claimSchemes` takes, at every change of the registry, the schemes `protocol` integrations serve as a list of `SchemeClaim`s (checked by [`scheme-claims.ts`](scheme-claims.ts), `acceptedClaims`, in main and again in the verifier host), and every method that reads a scheme reads the descriptors' and the claimed ones as one set; `onClaimsChanged` tells a listener after each claim that changed either set (the guard on the tabs' sessions, `src/main/route/pending-namespace-guard.ts`, fits its sessions again on it; the verifier host is sent the schemes anew). [`known-namespaces.ts`](known-namespaces.ts) is the release's list of namespaces mapped at every launch, whether or not a resolver for them is installed (`.orv`, the Orivon ID site's resolver); its comment states what earns an entry and a unit test enforces it.
 
 **Durable**, except `verifier-host/`, `local-node/`, `nym-tunnel/` and `account-signer/`, which are tied to Electron.
 
@@ -68,6 +68,24 @@ over its message protocol.
    is doing through the `StepReport` it is handed (`resolve`'s third argument, `MountHints.report`): one short line and, when
    it knows, how far along it is. The registry opens each step, names it and ends it, so a protocol never opens, orders or ends
    one ([`resolution/README.md`](resolution/README.md) section Design notes).
+
+A scheme can also be added while the browser runs, with no change to the build: a site offers a `protocol` integration
+for it ([`docs/architecture/integrations.md`](../../docs/architecture/integrations.md) section Protocols), the person adds it,
+and its row is the one that serves the scheme once it is active and not turned off or revoked. Nothing below applies to
+it, and nothing in the browser tells its scheme from a built-in one:
+
+1. **The scheme** is claimed from the registry's rows by `claimedSchemes` ([`src/integrations/claimed-schemes.ts`](../integrations/claimed-schemes.ts)),
+   one active row per scheme, and `src/main/verifier/scheme-claims.ts` hands it to `BUILTIN_ADDRESSES.claimSchemes`
+   and to the verifier host (`protocol-schemes`). A scheme a descriptor serves, one the browser or the internet keeps
+   (`isFixedReservedScheme`) and one that cannot be a host label are never claimed.
+2. **Its address** is then typed, linked, shown, recorded in history and worded on the loading screen exactly as a
+   descriptor scheme's: `fixproto://<name>/<path>` loads from `https://fixproto.orivon/<name>/<path>`, the address bar
+   shows what was written, and the loading screen names the integration ("by <name>") over the words it gave.
+3. **A scheme claimed with no row answering** (the row is gone, or its host is not running) shows a page that says
+   no integration serves the address, never a certificate error or a connection failure. The same page answers a host under
+   the suffix that nothing claims.
+4. **A link scheme is exclusive of it.** The scheme of a protocol's address opens in the browser, so a site that offers it to apps
+   (`link-scheme`) is refused at install, and the Integrations page says so under the scheme's group.
 
 ## Design notes
 

@@ -94,11 +94,11 @@ take the focus. In this Electron the token is consumed before the main script ru
 `second-instance` argv holds none, so a private session started from a launcher action cannot be passed one
 (`docs/open-questions.md` A386).
 
-**An `orivon:` link names a `.eth` name or an IPFS address, and the rest is refused** (`orivon-link.ts`,
+**An `orivon:` link names a `.eth` name, an IPFS address or an address of a scheme an integration claims, and the rest is refused** (`orivon-link.ts`,
 [ADR-0094](../../../docs/decisions/ADR-0094-an-orivon-link-from-another-program-opens-a-eth-name-or-an-ipfs-address.md)).
 The text comes from any program, so it is checked as an allow-list: a fixed alphabet and length, one `u=`, one decoding,
 no control, space or bidirectional character, no `.` or `..` segment, and a target that is a `.eth` name (ASCII labels)
-or an `ipfs://` or `ipns://` name. It leaves the parser as a web address, so a request carries nothing the check on a
+or an `ipfs://` or `ipns://` name, or an address in a scheme a protocol integration serves now (its name may end in a colon and digits, for a scheme that reads such a qualifier). That scheme is read when the link is, since it comes and goes while the browser runs, so a link on the command line of the first start, read before the registry of integrations exists, names no such scheme; the same link handed to a running browser does. It leaves the parser as a web address, so a request carries nothing the check on a
 request from another process does not already accept. Encode `&`, `#` and `%` inside `u=`: an unencoded `&` ends it. A
 `flavour=` of the shape `FLAVOUR_ID` goes to `firstRunFlavourHint` only on the start a link made (the command line, or
 an `open-url` before the first window); a bad or repeated one is dropped and the target still opens.

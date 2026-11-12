@@ -23,6 +23,8 @@ name stays mounted, and why an install pins its root:
 [`ADR-0030`](../../../../docs/decisions/ADR-0030-a-eth-name-is-an-origin-served-by-a-verifier.md)
 section Alternatives considered and its amendments. Each limit is explained where it is defined.
 
+**A host under the address suffix that no descriptor serves is answered with a page, never a refusal.** A host `<scheme>.orivon` or `<label>.<scheme>.orivon` is an address of the browser whether or not anything answers it, so [`server.ts`](server.ts) answers it with the `no-integration` page of [`error-pages.ts`](error-pages.ts) (`404`, no script, never cached): "<name> claims <scheme>:// addresses, and nothing has answered this one" when a claim names the scheme, "No integration serves <scheme>:// addresses" when none does, the integration's name being the one its row gave. A host that is no address (another suffix, a label that cannot be a name, more than one label before the scheme) stays `421`, since nothing in the browser sends one here.
+
 **Only `GET` and `HEAD` are served, and a request that asks to switch protocols is refused.** Node's
 HTTP server serves an `Upgrade` request as a plain `GET` when nothing listens for the upgrade, so
 [`server.ts`](server.ts) answers it `400` before any file is opened: a page cannot open a WebSocket to
