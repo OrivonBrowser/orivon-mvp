@@ -45,7 +45,7 @@ export interface IntegrationShared {
 export interface IntegrationRoute {
   readonly counts: FrontCounts
   readonly pace: RoutePace
-  /** A stream to `address` at `target.port`, through this front's route, paused. The target's URL is what the route may ask a proxy about. */
+  /** A stream to `address` at `target.port`, through this front's route, paused. The target's host is the one its URL names; its URL is what the route may ask a proxy about. */
   readonly dialAddress: (target: FrontTarget, address: string) => Promise<Socket>
   /** A stream to `target.host` at `target.port`, through this front's route, with the name unresolved here where the route can carry it (a tunnel, a proxy) and looked up by Chromium's own resolver where it leaves directly; paused. */
   readonly dialEngine: (target: FrontTarget) => Promise<Socket>
@@ -102,6 +102,8 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
     const host = hostOf(target)
     if (host === undefined || shared.router.pathOf(host) !== 'integration') return refuse(403, NAME_NOT_HERE, 'not-integration')
     if (hasEmptyLabel(host)) return refuse(403, ROUTED_NAME_NOT_CARRIED, 'spelling')
+    // What the route dials is the host as Chromium reads it, the one every decision here was made on, not the text of the request line.
+    const read: FrontTarget = { ...target, host }
     if (target.port !== 443 && target.port !== 80) return refuse(403, NAME_PORT_NOT_CARRIED, 'port')
 
     let outcome: NameOutcome | undefined
@@ -144,7 +146,7 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
           let failure: unknown
           for (const address of usable) {
             try {
-              return await route.dialAddress(target, address)
+              return await route.dialAddress(read, address)
             } catch (error) {
               if (target.signal.aborted) throw error
               failure = error
@@ -155,7 +157,7 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
       }
       case 'engine':
         shared.router.record(host, 'engine')
-        return await dialled(async () => await route.dialEngine(target), 'engine')
+        return await dialled(async () => await route.dialEngine(read), 'engine')
     }
   }
 }

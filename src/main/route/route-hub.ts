@@ -11,6 +11,7 @@ import { fail } from '../../broker/errors.js'
 import { startRouteFront } from './front.js'
 import type { RouteFront } from './front.js'
 import type { RouteStore } from './route-store.js'
+import type { TunnelIntegration } from './tunnel-integration.js'
 import { tunnelStateOf } from './route-state.js'
 import type { TunnelKind } from './route-state.js'
 import { integrationIdentityKey, integrationOf } from './integration-identity.js'
@@ -37,6 +38,8 @@ export const DIRECT_PROFILE_ORIGIN = 'orivon-direct-profile'
 
 const PROFILE_ORIGINS: Readonly<Record<Profile, string>> = { nym: NYM_PROFILE_ORIGIN, socks5: PROXY_PROFILE_ORIGIN, integration: THIRD_PARTY_PROFILE_ORIGIN, direct: DIRECT_PROFILE_ORIGIN }
 const PROFILE_ORIGIN_SET: ReadonlySet<string> = new Set(Object.values(PROFILE_ORIGINS))
+/** Whether the front of this identity may carry a host on the integration path: the shared identity's and a tunnel profile's, never an app's. */
+const carriesIntegration = (identity: string): boolean => identity === SHARED_ORIGIN || PROFILE_ORIGIN_SET.has(identity)
 
 /** The identity a profile's session is prepared under. */
 export function profileOrigin (profile: Profile): string {
@@ -85,6 +88,12 @@ export interface RouteHubOptions {
    * choose for it. Left out, it is known.
    */
   readonly thirdPartyPending?: () => boolean
+  /**
+   * Opens a host on the integration path through the tunnel a front leaves by, for the fronts of the shared identity and of the tunnel profiles: the sessions
+   * the verifier can answer for, since a name's answer does not depend on which app asks. An app's front, and a temporary session's, never get it: the verifier is
+   * not told which route an app has, so it refuses these hosts there as it refuses every name it serves. Left out, no front carries one.
+   */
+  readonly integrationOpen?: TunnelIntegration
 }
 
 export interface RouteHub {
@@ -287,8 +296,10 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
       let running = fronts.get(origin)
       if (running === undefined) {
         // Recorded as listening only while it is still the app's front: one that was switched off meanwhile is closing.
+        const provider = (): RouteProvider | undefined => targetFor(origin) === undefined ? undefined : routeFor(origin)?.provider
         const starting: Promise<RouteFront> = startRouteFront({
-          provider: () => targetFor(origin) === undefined ? undefined : routeFor(origin)?.provider,
+          provider,
+          ...(options.integrationOpen === undefined || !carriesIntegration(origin) ? {} : { integration: options.integrationOpen(provider) }),
           // Its secret answers a proxy challenge for its port alone, so it goes with the port: a program that takes the port next is never answered.
           onClosed: () => { void starting.then((front) => { if (started.get(origin) === front) { started.delete(origin); fronts.delete(origin) } }, () => {}) }
         }).then((front) => { if (fronts.get(origin) === starting) started.set(origin, front); return front })

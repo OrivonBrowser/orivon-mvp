@@ -219,6 +219,16 @@ describe('an engine answer', () => {
     expect(counts.reading()).toMatchObject({ engine: 1 })
   })
 
+  it('hands the route the host as Chromium reads it, for a name and for an address', async () => {
+    const engine = rig({ outcome: { kind: 'engine' } })
+    await engine.open({ host: 'Shop.ORV', port: 443, url: 'https://Shop.ORV/', signal: new AbortController().signal }, engine.route)
+    expect(engine.dials).toEqual(['engine:shop.orv:443'])
+    const address = rig({ outcome: { kind: 'address', addresses: [PUBLIC_A] } })
+    const seen: string[] = []
+    await address.open({ host: 'Shop.ORV', port: 443, url: 'https://Shop.ORV/', signal: new AbortController().signal }, { ...address.route, dialAddress: async (target) => { seen.push(target.host); return tagged('address') } })
+    expect(seen).toEqual(['shop.orv'])
+  })
+
   it('passes the route\'s own refusal on, and counts the host as refused', async () => {
     const reason = new FrontRefusal(403, 'the proxy asks for a sign-in')
     const { open, route, counts } = rig({ outcome: { kind: 'engine' }, engineDial: reason })
