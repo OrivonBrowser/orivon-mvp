@@ -1,6 +1,7 @@
 // Visual QA of the question a page is asked for the right to read web pages as text: the one an ordinary website draws (the warning style, the words about a
 // page whose server chooses its code, a second press on both buttons that accept) in the window the shell opens and in the smallest it keeps, and the one a
-// registered Web3site draws, with no website words. Each state is audited in light and in dark, compared with a machine-local pixel baseline and written to
+// registered Web3site draws, with no website words; and the question a site is then asked about one website, with its third answer, Refuse all, in the same two
+// windows. Each state is audited in light and in dark, compared with a machine-local pixel baseline and written to
 // qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
@@ -16,6 +17,7 @@ import type { CodeGrantPlan } from '../../src/broker/use-contracts.js'
 import { codeGrantQuestion, describeCodeGrant } from '../../src/main/consent/code-grant-words.js'
 import type { CodeFacts } from '../../src/main/consent/code-grant-words.js'
 import { formatOriginForDisplay } from '../../src/main/consent/grant-prompt-origin.js'
+import { NOT_NOW, REFUSE_ALL, readQuestion as websiteQuestion } from '../../src/main/standards/web-fetch/read-question.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -25,6 +27,7 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 
 const SMALLEST_WINDOW = 500
 const HOST = 'shop.example'
+const WEBSITE_READ = new URL('https://pages.example/news/today?edition=2')
 
 const READER: CodeFacts = {
   title: 'Web page reader',
@@ -109,6 +112,51 @@ for (const scheme of SCHEMES) {
         }))
         await answerQuestion(app, 'Not now')
         expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`the question a site is asked about one website has Refuse all as a third answer, says what it does, and fits the smallest window (${scheme})`, async () => {
+    const { app } = await launchShell({ scheme })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual states of the question a site is asked about a website', async (check) => {
+        await askDevQuestion(app, websiteQuestion({ site: `https://${HOST}` }, WEBSITE_READ))
+        const panel = await waitQuestion(app)
+        await panel.waitForSelector('.q:not(.arming)')
+        const said = await readQuestion(panel)
+        check('the card is in the ordinary style', !said.warning && said.doubleNote === '', JSON.stringify({ warning: said.warning, note: said.doubleNote }))
+        check('it names the site and the website, shows the address in full and says what Refuse all does', said.title === 'Read a web page?' && said.message.includes(`https://${HOST} wants to read https://pages.example`) && said.detail === WEBSITE_READ.href && /Refuse all turns down every other website this site asks about, until Orivon closes\./.test(said.message), `${said.title} / ${said.message} / ${said.detail}`)
+        check('Not now is first, Allow is the main answer and Refuse all is the third', said.buttons.join('|') === 'Not now|Allow|Refuse all', said.buttons.join('|'))
+        const fit = await panelFits(panel)
+        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
+        checkState(check, await captureState(app, `site-website-read-question-${scheme}`, {
+          expected: 'WEBSITE_READ_EXPECTED_WIDE',
+          action: 'Asked the panel the question a site draws before it reads a website, through the test hook.',
+          pointer: 'keep'
+        }))
+        await answerQuestion(app, 'Refuse all')
+        check('Refuse all answers with its own number', await waitFor(async () => (await devQuestionResults(app)).at(-1)?.response === REFUSE_ALL))
+
+        await prepareWindow(app, { width: SMALLEST_WINDOW, height: 800 })
+        await askDevQuestion(app, websiteQuestion({ site: `https://${HOST}` }, WEBSITE_READ))
+        const narrow = await waitQuestion(app)
+        await narrow.waitForSelector('.q:not(.arming)')
+        const narrowFit = await panelFits(narrow)
+        check('in the smallest window the card sits inside its view, uncut and unscrolled', narrowFit.fits, narrowFit.detail)
+        check('and all three answers are there', (await readQuestion(narrow)).buttons.join('|') === 'Not now|Allow|Refuse all')
+        checkState(check, await captureState(app, `site-website-read-question-smallest-window-${scheme}`, {
+          expected: 'WEBSITE_READ_EXPECTED_NARROW',
+          action: 'Asked the question a site draws before it reads a website in the smallest window the shell keeps, 500 px wide.',
+          audit: { pages: [narrow], verticalScroll: 'forbid' },
+          pointer: 'keep'
+        }))
+        await answerQuestion(app, 'Not now')
+        check('Not now answers with its own number', await waitFor(async () => (await devQuestionResults(app)).at(-1)?.response === NOT_NOW))
+        check('the narrow question is gone', await waitFor(async () => await questionGone(app)))
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
     } finally {
