@@ -63,7 +63,7 @@ import { onAccountSpecificChanged } from './wallet/account-specific-hook.js'
 import { configureUncheckedSource, configureVerifier, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, verifierNameForget, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
 import { claimNamespacesFrom } from './verifier/namespace-claims.js'
 import { nodesRunThroughTunnel } from './verifier/node-route.js'
-import { effectiveEthServers, effectiveGnosisServers, noteEthSecrets } from './verifier/eth-servers.js'
+import { chainServers } from './verifier/chain-servers.js'
 import { failureDetail, noteProblem } from './diagnostics/problem-hook.js'
 import { noteSecret } from './diagnostics/secret-scrub.js'
 import { dialogCallerFor } from './install/dialog-caller.js'
@@ -360,14 +360,8 @@ export function boot (runtime: Runtime): void {
     ctx.integrationHost?.launch().catch((error: unknown) => { console.error('[main] starting the background integrations failed:', error) })
     // With "Keep tunneled sites separate" off, the tunnel profiles' cookies follow the default session's.
     installCookieMirror({ settings: shell.settings, isPrivate: runtime.isPrivate, userData: app.getPath('userData') })
-    // The Ethereum servers the person chose. Their addresses may hold a key: whatever the choice is now, each is noted for the log and report scrub before anything is printed.
-    const ethServers = (choice = shell.settings.get('web3.ethServers')): ReturnType<typeof effectiveEthServers> => effectiveEthServers({ choice, rpcs: shell.settings.get('web3.ethRpcs'), beacon: shell.settings.get('web3.ethBeacon') })
-    const noteEthServers = (): void => { noteEthSecrets(ethServers('custom'), noteSecret) }
-    // Gnosis Chain's servers, noted the same way.
-    const gnosisServers = (choice = shell.settings.get('web3.gnosisServers')): ReturnType<typeof effectiveGnosisServers> => effectiveGnosisServers({ choice, rpcs: shell.settings.get('web3.gnosisRpcs'), beacon: shell.settings.get('web3.gnosisBeacon') })
-    const noteGnosisServers = (): void => { noteEthSecrets(gnosisServers('custom'), noteSecret) }
-    noteEthServers()
-    noteGnosisServers()
+    // Ethereum's and Gnosis Chain's servers as the person chose them. Their addresses may hold a key: each is noted for the log and report scrub before anything is printed.
+    const { ethServers, gnosisServers, noteEthServers, noteGnosisServers } = chainServers(shell.settings, noteSecret)
     // The host starts only when a .eth address is needed, by which time the settings have been read: the person's choice reaches it.
     configureVerifier({
       lightClientEnabled: () => shell.settings.get('web3.lightClient'),
