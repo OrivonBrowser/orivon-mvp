@@ -470,7 +470,8 @@ reordering, its switch and its removal; a resolver added for any other namespace
 **What a resolver may claim.** The install checks refuse each namespace that is reserved: the special-use names (`.localhost`,
 `.local`, `.test`, `.onion` and the rest of RFC 6761, 6762, 7686 and 8375), the names networks use inside themselves (`.lan`,
 `.localdomain`, `.home`, `.corp`, `.mail`, `.intranet`, `.private`), every top-level domain ICANN delegates (`.com`), every
-two-letter label (ICANN keeps those for country codes, delegated or not) and `.orivon`. They also
+two-letter label that ISO 3166-1 assigns or reserves, delegated by ICANN or not (`.bl`, `.eu`, `.xk`, `.zz`) and `.orivon`. A
+two-letter label no country has (`.og`) may be claimed until ICANN delegates it. They also
 refuse each namespace Orivon cannot route: the label starts with a letter, holds letters, digits and hyphens, and does not end in
 a hyphen, so `.123` is refused, since a host such as `10.0.0.123` would then be a routed name and fail the certificate check. A
 namespace a built-in serves (`.eth`) may be claimed; the resolver's row lands below the built-in's in the person's order, and stays
@@ -631,8 +632,9 @@ A private window fetches nothing. It starts on the newer of the build's list and
 beside the integrations allowed there.
 
 `RESERVED_NAMESPACES` and `isReservedCode` (`src/integrations/reserved.ts`) say what an integration cannot claim: every ICANN
-top-level domain, the special-use names, the names networks use inside themselves and `.orivon` as a namespace, and any code only
-Orivon may define. They are built on
+top-level domain, every two-letter label ISO 3166-1 holds (`ISO_3166_CODES` of `src/protocols/iso-3166-codes.ts`: the assigned
+codes, the reserved and user-assigned ones, and the withdrawn ones), the special-use names, the names networks use inside themselves
+and `.orivon` as a namespace, and any code only Orivon may define. They are built on
 `RESERVED_TOP_LEVEL_DOMAINS` of `src/protocols/reserved-names.ts`, the one special-use list of the protocol layer.
 
 ## Hosting shapes
