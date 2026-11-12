@@ -134,7 +134,7 @@ for (const scheme of SCHEMES) {
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         checkState(check, await captureState(app, `site-website-read-question-${scheme}`, {
-          expected: 'WEBSITE_READ_EXPECTED_WIDE',
+          expected: 'A question panel under the address pill in the ordinary colours, as for any question. The heading reads "Read a web page?" and, on the right of the bold message, a yellow Medium chip. The bold message reads "https://shop.example wants to read https://pages.example. It will see the page as text, and the website will see the address below." Under it, in ordinary dim text, not bold, one line says "Refuse all: turns down every other website this site asks about, until Orivon closes"; under that the address "https://pages.example/news/today?edition=2" in full. Three buttons in a row: Not now, Allow (filled, the main answer) and Refuse all (outlined, last). Nothing is cut at an edge.',
           action: 'Asked the panel the question a site draws before it reads a website, through the test hook.',
           pointer: 'keep'
         }))
@@ -149,7 +149,7 @@ for (const scheme of SCHEMES) {
         check('in the smallest window the card sits inside its view, uncut and unscrolled', narrowFit.fits, narrowFit.detail)
         check('and all three answers are there', (await readQuestion(narrow)).buttons.join('|') === 'Not now|Allow|Refuse all')
         checkState(check, await captureState(app, `site-website-read-question-smallest-window-${scheme}`, {
-          expected: 'WEBSITE_READ_EXPECTED_NARROW',
+          expected: 'A window 500 px wide, the smallest the shell keeps: the tab strip and the address bar are cut to what fits. The question panel is as wide as the window leaves it, its right edge inside the window, with the same words as in the wide window; the message wraps on four lines, the Refuse all line on two, and the three buttons Not now, Allow (filled) and Refuse all stay on one row, all on screen. Nothing is cut or scrolled.',
           action: 'Asked the question a site draws before it reads a website in the smallest window the shell keeps, 500 px wide.',
           audit: { pages: [narrow], verticalScroll: 'forbid' },
           pointer: 'keep'
