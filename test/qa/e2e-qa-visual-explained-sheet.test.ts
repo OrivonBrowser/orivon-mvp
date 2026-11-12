@@ -1,5 +1,5 @@
 // Visual QA of the confirmation sheet of a contract call a Web3 Score provider explains: the provider's words in a frame of their
-// own under its name, in a window with room and in a tight one, in light and in dark, audited, compared with a machine-local pixel
+// own under its name, and for a call that makes others the sentence of each, in a window with room and in a tight one, in light and in dark, audited, compared with a machine-local pixel
 // baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The sheet is made by the
 // wallet's own pure readers from the bytes of a real transaction, so what is drawn is what a person would be shown.
 //
@@ -7,6 +7,7 @@
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { encodeFunctionData, getAddress, parseAbi, serializeTransaction, toFunctionSelector } from 'viem'
+import type { ScoreFunction } from '../../src/trust/operation-functions.js'
 import { afterAll, expect, it } from 'vitest'
 import type { ConfirmSpec } from '../../src/main/shell/confirm-sheet/confirm-spec.js'
 import { factsFromLine, withWarnings } from '../../src/main/wallet/confirm-facts.js'
@@ -51,27 +52,41 @@ const SECRET = `0x8c1f${'00'.repeat(28)}02de`
 const SIGNATURE = 'register(string,address,address,bytes32)'
 const ASKING = 'https://registry.example'
 
+const COPY = getAddress('0x6666666666666666666666666666666666666666')
+const MULTICALL_SIGNATURE = 'multicall(bytes[])'
+const SET_ADDRESS_SIGNATURE = 'setAddress(bytes,address)'
+const SET_TEXT_SIGNATURE = 'setText(bytes,string,string)'
+
+const REGISTER: ScoreFunction = {
+  selector: toFunctionSelector(SIGNATURE),
+  signature: SIGNATURE,
+  params: ['label', 'owner', 'resolver', 'secret'],
+  does: 'Buy {label}.v1.example.eth for good for {owner}, paying its fixed price',
+  note: 'Takes the price from the allowance you gave.',
+  movesValue: true,
+  grantsPower: false
+}
+const MULTICALL: ScoreFunction = { selector: toFunctionSelector(MULTICALL_SIGNATURE), signature: MULTICALL_SIGNATURE, params: ['data'], does: 'Runs several calls in one', movesValue: false, grantsPower: false, calls: 'data' }
+const SET_ADDRESS: ScoreFunction = { selector: toFunctionSelector(SET_ADDRESS_SIGNATURE), signature: SET_ADDRESS_SIGNATURE, params: ['name', 'to'], does: 'Points {name} at {to}', movesValue: false, grantsPower: false, show: { name: 'dns-name' } }
+const SET_TEXT: ScoreFunction = { selector: toFunctionSelector(SET_TEXT_SIGNATURE), signature: SET_TEXT_SIGNATURE, params: ['name', 'key', 'value'], does: 'Sets {key} of {name} to {value}', movesValue: false, grantsPower: true, show: { name: 'dns-name' } }
+
+const wire = (name: string): string => `0x${[...name.split('.').flatMap((label) => [label.length.toString(16).padStart(2, '0'), Buffer.from(label).toString('hex')]), '00'].join('')}`
+const REGISTER_DATA = encodeFunctionData({ abi: parseAbi([`function ${SIGNATURE}`]), args: ['qaregister', SIGNER, RESOLVER, SECRET] } as never)
+const MULTICALL_DATA = encodeFunctionData({
+  abi: parseAbi([`function ${MULTICALL_SIGNATURE}`]),
+  args: [[
+    encodeFunctionData({ abi: parseAbi([`function ${SET_ADDRESS_SIGNATURE}`]), args: [wire('qaregister.v1.example.eth'), SIGNER] } as never),
+    encodeFunctionData({ abi: parseAbi([`function ${SET_TEXT_SIGNATURE}`]), args: [wire('qaregister.v1.example.eth'), 'url', 'https://qaregister.example'] } as never)
+  ]]
+} as never)
+
 /** The sheet the wallet draws for a call to a contract none of its readers claimed, whose function the provider explains: made by its own readers from the transaction's bytes. */
-function explainedSpec (): ConfirmSpec {
-  const data = encodeFunctionData({ abi: parseAbi([`function ${SIGNATURE}`]), args: ['qaregister', SIGNER, RESOLVER, SECRET] } as never)
-  const transaction = serializeTransaction({ type: 'eip1559', chainId: 1, nonce: 11_626, maxFeePerGas: 4_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n, gas: 106_000n, to: REGISTRAR, data })
+function explainedSpec (to: string, data: string, functions: readonly ScoreFunction[]): ConfirmSpec {
+  const transaction = serializeTransaction({ type: 'eip1559', chainId: 1, nonce: 11_626, maxFeePerGas: 4_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n, gas: 106_000n, to: to as `0x${string}`, data: data as `0x${string}` })
   const payload = ethPayload('eth-transaction', hexToBytes(transaction.slice(2)))
   const screening = screenPayload({ payloadType: 'eth-transaction', payload, origin: ASKING })
   if (screening.contract === undefined || screening.call === undefined) throw new Error('the transaction was not read as a call to an unclaimed contract')
-  const words = wordsFor({
-    functions: [{ by: PROVIDER, functions: [{
-      selector: toFunctionSelector(SIGNATURE),
-      signature: SIGNATURE,
-      params: ['label', 'owner', 'resolver', 'secret'],
-      does: 'Buy {label}.v1.example.eth for good for {owner}, paying its fixed price',
-      note: 'Takes the price from the allowance you gave.',
-      movesValue: true,
-      grantsPower: false
-    }] }],
-    contract: screening.contract.address,
-    data: screening.call.data,
-    signer: SIGNER
-  })
+  const words = wordsFor({ functions: [{ by: PROVIDER, functions }], contract: screening.contract.address, data: screening.call.data, signer: SIGNER })
   if (words.kind !== 'explained') throw new Error(`the provider's words were not used (${words.why})`)
   return {
     asker: { kind: 'site', origin: ASKING, scoreLevel: 2, provider: PROVIDER },
@@ -88,9 +103,11 @@ function explainedSpec (): ConfirmSpec {
 const ROOMY = (ground: string, pill: string, tag: string): string => `The page "Fixture registry" is dimmed under a translucent wash that stops at the address bar and the tab strip. On it, one sheet centred in the tab area${ground}. Header: a round grey letter mark "R", the bold origin "https://registry.example", an orange shield badge "L2 · Fixture provider", the line "asks you to sign a transaction" and, at the right, "Operation L3 (Fixture provider)". Under it the facts strip with a red stripe on its left edge: the bold headline "Contract call to 0x2726...6Cb4" with ${pill} "High risk" at its right, then the rows Network "Ethereum (1)", To (the whole address) and Fee "up to 0.000424 ETH". Then one framed block with a thin solid border and the small grey capitals "FIXTURE PROVIDER EXPLAINS", the function "register(label, owner, resolver, secret)" in a monospace face, the sentence "Buy qaregister.v1.example.eth for good for 0x9858...da94 (you), paying its fixed price" with its two values in monospace on a faintly tinted ground, one row of the four parameters (label qaregister, owner 0x9858...da94 (you), resolver 0x7099...79C8, secret 0x8c1f...02de, each name dim and monospace) and ${tag} "Moves value". Under the block a dashed box "FROM THE REQUEST" holds "Nonce 11626", and no row says Data. Below the strip DETAILS lists Asked by, Through and "What Fixture provider says  Takes the price from the allowance you gave."; the footer says "Only Reject and Sign here answer" beside the buttons Reject and "Sign (press twice)". Nothing is cut or overlaps.`
 const TIGHT = (dark: boolean): string => `The same page and wash in a 500 by 400 window${dark ? ', in the dark scheme' : ''}. The sheet fills the tab area and scrolls as one (a thin scrollbar at its right edge): the header shows the origin, the badge on a line of its own and the operation line wrapped, then "asks you to sign a transaction", then the facts strip with its stripe, the headline "Contract call to 0x2726...6Cb4" and the "High risk" pill, the rows Network, To (the address wraps onto a second line) and Fee, and the top of the framed block "FIXTURE PROVIDER EXPLAINS" with the function and the first lines of the sentence. The block has no row of parameters: they are rows of the request's box lower in the scroll, past the fold. Text is ${dark ? 'light on a dark ground' : 'dark on a light ground'} and nothing overlaps.`
 
-const EXPECTED: Record<'light' | 'dark', { roomy: string, tight: string }> = {
-  light: { roomy: ROOMY('', 'a pink pill', 'an amber pill'), tight: TIGHT(false) },
-  dark: { roomy: ROOMY(' in the dark scheme, a dark grey card with light text', 'a dark red pill', 'a dark amber pill'), tight: TIGHT(true) }
+const CALLS = (ground: string, pill: string, tag: string): string => `The page "Fixture registry" is dimmed under a translucent wash that stops at the address bar and the tab strip. On it, one sheet centred in the tab area${ground}. Header: a round grey letter mark "R", the bold origin "https://registry.example", an orange shield badge "L2 · Fixture provider", the line "asks you to sign a transaction" and, at the right, "Operation L3 (Fixture provider)". Under it the facts strip with a red stripe on its left edge: the bold headline "Contract call to 0x6666...6666" with ${pill} "High risk" at its right, then the rows Network "Ethereum (1)", To (the whole address) and Fee. Then one framed block with a thin solid border and the small grey capitals "FIXTURE PROVIDER EXPLAINS", the function "multicall(data)" in a monospace face, the sentence "Runs several calls in one", a bulleted list of two lines inside the same frame, "Points qaregister.v1.example.eth at 0x9858...da94 (you)" and "Sets url of qaregister.v1.example.eth to https://qaregister.example" (the name, the address, the key and the text are values in monospace on a faintly tinted ground), one row with the parameter "data 2 items" and ${tag} "Grants power". Nothing is cut or overlaps.`
+
+const EXPECTED: Record<'light' | 'dark', { roomy: string, tight: string, calls: string }> = {
+  light: { roomy: ROOMY('', 'a pink pill', 'an amber pill'), tight: TIGHT(false), calls: CALLS('', 'a pink pill', 'an amber pill') },
+  dark: { roomy: ROOMY(' in the dark scheme, a dark grey card with light text', 'a dark red pill', 'a dark amber pill'), tight: TIGHT(true), calls: CALLS(' in the dark scheme, a dark grey card with light text', 'a dark red pill', 'a dark amber pill') }
 }
 
 for (const scheme of SCHEMES) {
@@ -101,17 +118,20 @@ for (const scheme of SCHEMES) {
     try {
       await visit(app, chrome, `${server.origin}/`)
       await runPhase('visual states of the confirmation sheet of an explained call', async (check) => {
-        const shapes: Array<{ name: string, size: { width: number, height: number }, expected: string, scroll: 'forbid' | 'allow' }> = [
-          { name: `confirm-sheet-explained-${scheme}`, size: { width: 1280, height: 800 }, expected: EXPECTED[scheme].roomy, scroll: 'forbid' },
-          { name: `confirm-sheet-explained-tight-${scheme}`, size: { width: 500, height: 400 }, expected: EXPECTED[scheme].tight, scroll: 'allow' }
+        const registers = (): ConfirmSpec => explainedSpec(REGISTRAR, REGISTER_DATA, [REGISTER])
+        const multicall = (): ConfirmSpec => explainedSpec(COPY, MULTICALL_DATA, [MULTICALL, SET_ADDRESS, SET_TEXT])
+        const shapes: Array<{ name: string, size: { width: number, height: number }, expected: string, scroll: 'forbid' | 'allow', spec: () => ConfirmSpec, headline: string, framed: (read: Awaited<ReturnType<typeof readConfirm>>) => boolean }> = [
+          { name: `confirm-sheet-explained-${scheme}`, size: { width: 1280, height: 800 }, expected: EXPECTED[scheme].roomy, scroll: 'forbid', spec: registers, headline: HEADLINE, framed: (read) => read.explain?.does.includes('(you)') === true && read.explain.tags.join() === 'Moves value' },
+          { name: `confirm-sheet-explained-tight-${scheme}`, size: { width: 500, height: 400 }, expected: EXPECTED[scheme].tight, scroll: 'allow', spec: registers, headline: HEADLINE, framed: (read) => read.explain?.does.includes('(you)') === true && read.explain.tags.join() === 'Moves value' },
+          { name: `confirm-sheet-explained-calls-${scheme}`, size: { width: 1280, height: 800 }, expected: EXPECTED[scheme].calls, scroll: 'forbid', spec: multicall, headline: `Contract call to ${shortAddress(COPY)}`, framed: (read) => read.explain?.items.length === 2 && read.explain.items.join(' | ').includes('qaregister.v1.example.eth') && read.explain.tags.join() === 'Grants power' }
         ]
         for (const shape of shapes) {
           await prepareWindow(app, shape.size)
-          const n = await askConfirm(app, explainedSpec())
+          const n = await askConfirm(app, shape.spec())
           const sheet = await waitConfirm(app)
           const read = await readConfirm(sheet)
-          check(`${shape.name}: the sheet and its wash are on screen`, await waitFor(async () => await popoverShown(app, 'overlay=confirm-cover')) && read.headline === HEADLINE)
-          check(`${shape.name}: the provider's words are framed under its name`, read.explain?.caption === `${PROVIDER} explains` && read.explain.does.includes('(you)') && read.explain.tags.join() === 'Moves value')
+          check(`${shape.name}: the sheet and its wash are on screen`, await waitFor(async () => await popoverShown(app, 'overlay=confirm-cover')) && read.headline === shape.headline)
+          check(`${shape.name}: the provider's words are framed under its name`, read.explain?.caption === `${PROVIDER} explains` && shape.framed(read))
           check(`${shape.name}: the parameters are in the block, or in the request's box when the room is tight`, shape.scroll === 'forbid' ? read.explain?.shown === true && read.explain.folded.length === 0 : read.explain?.shown === false && read.explain.folded.length === 4)
           checkState(check, await captureState(app, shape.name, {
             expected: shape.expected,
