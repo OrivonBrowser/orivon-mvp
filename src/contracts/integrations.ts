@@ -238,10 +238,15 @@ export interface TunnelIntegration extends IntegrationBase {
   readonly kinds: readonly ('tcp' | 'udp')[]
 }
 
-/** The records of the namespaces it lists, such as `.sol`. */
+/**
+ * The records of the namespaces it lists. A namespace is a dot and a label (`.sol`), or `*`: every top-level domain no
+ * other group of resolvers claims. The label may be a top-level domain ICANN delegates (`.com`).
+ */
 export interface NameResolutionIntegration extends IntegrationBase {
   readonly type: 'name-resolution'
   readonly namespaces: readonly string[]
+  /** The names codes it answers (`NAMES_0_1`, `NAMES_0_2`, `NAMES_0_3`); `NAMES_0_1` when left out. `NAMES_0_2` adds the group that changes where a name points, and `NAMES_0_3` lets it answer addresses. */
+  readonly codes?: readonly StandardCode[]
 }
 
 /** The bytes of the record types it lists, such as `arw`. */

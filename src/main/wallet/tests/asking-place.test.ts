@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Principal } from '../../../broker/policy/principal.js'
+import { AGENT_ORIGIN } from '../../../builtin-agent/declaration.js'
+import { integrationPrincipal, NAMES_PRINCIPAL, type Principal } from '../../../broker/policy/principal.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import type { ServedParties } from '../../standards/standard-router.js'
 import { askingFor, originOf, placeOf, rootOf } from '../asking-place.js'
@@ -133,5 +134,19 @@ describe('the spelling of the site the sheet names', () => {
     expect(nested).toEqual({ asker: { kind: 'internal', label: 'The integration from https://attila.example' }, onBehalfOf: 'ipfs://id.orivonstack.eth' })
     const anchored = await askingFor(placeOf({ caller: NAME_INTEGRATION }, deps()), { caller: NAME_INTEGRATION }, score)
     expect(anchored.asker).toEqual({ kind: 'internal', label: 'The integration from ipfs://id.orivonstack.eth' })
+  })
+})
+
+describe('how the sheet names the agent that comes with the browser', () => {
+  const AGENT = integrationPrincipal(AGENT_ORIGIN, 'agent') as Principal
+  const score = async (): Promise<{ level: 3 }> => ({ level: 3 })
+
+  it('names it by its name and that it comes with Orivon, whether it is anchored or the chain\'s root, and never by the origin it is served from', async () => {
+    const anchored = await askingFor(placeOf({ caller: AGENT }, deps()), { caller: AGENT }, score)
+    expect(anchored.asker).toEqual({ kind: 'internal', label: 'Orivon AI agent (comes with Orivon)' })
+    const chain = { caller: NAMES_PRINCIPAL, onBehalfOf: AGENT }
+    const worked = await askingFor(placeOf(chain, deps()), chain, score)
+    expect(worked.asker).toEqual({ kind: 'internal', label: 'Orivon AI agent (comes with Orivon)' })
+    expect(JSON.stringify([anchored, worked])).not.toContain('orivon.invalid')
   })
 })

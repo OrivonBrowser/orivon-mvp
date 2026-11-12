@@ -11,7 +11,10 @@ import { address, bundlePath, checkStandardCode, compact, httpsUrl, optionalText
 import type { Fields } from './integration-values.js'
 import { describeValue, extraKey, isRecord, reject } from './manifest.js'
 
-const NAMESPACE = /^\.[a-z0-9-]{1,63}$/
+/** A dot and a label (`.sol`, `.com`), or `*`, every top-level domain no other resolver names. */
+const NAMESPACE = /^(?:\.[a-z0-9-]{1,63}|\*)$/
+/** The names codes a resolver may list: every official standard of kind `name-resolution`, which a test reads against the official modules. */
+export const NAMES_CODES: readonly string[] = ['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3']
 const LEG = /^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9_.>-]{1,64}$/
 const OUTPUT_KIND = /^[a-z][a-z0-9-]{0,31}$/
 const MAX_OUTPUTS = 16
@@ -80,8 +83,9 @@ export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, 
   tunnel: (raw, path) => ({
     kinds: stringList(raw, path, 'kinds', (kind, at) => { if (kind !== 'tcp' && kind !== 'udp') skip(`${at} must be "tcp" or "udp", got ${describeValue(kind)}`) }, true)
   }),
-  'name-resolution': (raw, path) => ({
-    namespaces: stringList(raw, path, 'namespaces', (item, at) => { if (!NAMESPACE.test(item)) reject(`${at} must be a dot and a lower-case label such as ".sol", got ${describeValue(item)}`) }, true)
+  'name-resolution': (raw, path) => compact({
+    namespaces: stringList(raw, path, 'namespaces', (item, at) => { if (!NAMESPACE.test(item)) reject(`${at} must be a dot and a lower-case label such as ".sol", or "*" for every other name, got ${describeValue(item)}`) }, true),
+    codes: stringList(raw, path, 'codes', (item, at) => { if (!NAMES_CODES.includes(item)) reject(`${at} must be NAMES_0_1, NAMES_0_2 or NAMES_0_3, got ${describeValue(item)}`) })
   }),
   'data-gathering': (raw, path) => {
     const records = stringList(raw, path, 'records', (item, at) => { if (recordTypeDefinition(item) === undefined) skip(`${at} is not a record type this Orivon defines: ${describeValue(item)}`) }, true)

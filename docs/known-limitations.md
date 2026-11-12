@@ -77,8 +77,12 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   transaction asked about), and the Ethereum reads to your Ethereum node, through the tunnel only while
   "Use tunnel to run network nodes" is on. A Lightning-only link cannot be paid, and `window.ethereum`
   serves mainnet only.
-- **No automatic port forwarding.** There is no UPnP, so behind NAT an app listening for peers is
-  reachable only through a port you forward yourself.
+- **Automatic port forwarding is only for a site you publish.** The browser asks your router (UPnP or
+  NAT-PMP) for one port, after you say yes to publishing a site from this computer, and no app can ask
+  for one: behind NAT an app listening for peers is reachable only through a port you forward yourself.
+  A router that offers neither, one behind another router, and a computer whose traffic all goes through
+  the tunnel are not reachable this way, and the browser tells you so; a relay you name, or a pinning
+  service, is the other way in.
 - **No local peer discovery.** The manifest grammar has no multicast bind.
 - **Text typed in the address bar that is not an address is searched on the Web3 or on the Web2.**
   The address bar's Web3 / Web2 button switches between them, and Settings > Search picks each

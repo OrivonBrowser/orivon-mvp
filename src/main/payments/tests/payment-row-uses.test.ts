@@ -6,6 +6,8 @@ import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
 import { UNISWAP_ID } from '../../../payments/facilitators/uniswap.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
 
+// test:changed reads src/main/payments/executors/
+
 const ETH_READ = 'ETH_NET_0_1_READONLY'
 const ETH_SEND = 'ETH_NET_0_1'
 const ETH_WALLET = 'ETH_0_1'

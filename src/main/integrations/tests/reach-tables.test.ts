@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
-import { CHANNEL_WORDS, OFFICIAL_FUNCTION_REACH, REACH_CLASS_BY_TYPE, isOfficialModule } from '../reach-tables.js'
+import { CHANNEL_WORDS, OFFICIAL_FUNCTION_REACH, REACH_CLASS_BY_TYPE, SITE_CHANNEL_GROUPS, isOfficialModule } from '../reach-tables.js'
 
 const listed = OFFICIAL_MODULES.flatMap((module) => Object.keys(module.functions).map((name) => `${module.code}.${name}`))
 
@@ -24,7 +24,7 @@ describe('the verdict on every official function', () => {
 
   it('sends out through the reads whose argument picks the party it reaches, through the model call, which carries a whole conversation to a provider, and through the address of a page', () => {
     const sends = Object.entries(OFFICIAL_FUNCTION_REACH).filter(([, reach]) => reach === 'sends').map(([key]) => key).sort()
-    expect(sends).toEqual(['IPFS_0_1.get', 'IPFS_0_1.stat', 'IPFS_0_2.get', 'IPFS_0_2.stat', 'LLM_0_1.respond', 'NAMES_0_1.resolve', 'NAMES_0_2.resolve', 'SWARM_0_1.get', 'SWARM_0_2.get', 'WEB_FETCH_0_1.fetchText'])
+    expect(sends).toEqual(['IPFS_0_1.get', 'IPFS_0_1.stat', 'IPFS_0_2.get', 'IPFS_0_2.stat', 'LLM_0_1.respond', 'NAMES_0_1.resolve', 'NAMES_0_2.resolve', 'NAMES_0_3.resolve', 'SWARM_0_1.get', 'SWARM_0_2.get', 'WEB_FETCH_0_1.fetchText'])
   })
 
   it('has the prompt\'s words for every group that is not free, and for no other', () => {
@@ -33,6 +33,11 @@ describe('the verdict on every official function', () => {
       .map(([, fn]) => `${module.code}.${fn.group}`))
     expect(Object.keys(CHANNEL_WORDS).sort()).toEqual([...new Set(channels)].sort())
     for (const words of Object.values(CHANNEL_WORDS)) expect(words).toMatch(/^Can send /)
+  })
+
+  it('states to a site, beside its group, only a group that has words, and the address of a page is one', () => {
+    for (const key of SITE_CHANNEL_GROUPS) expect(Object.keys(CHANNEL_WORDS), key).toContain(key)
+    expect([...SITE_CHANNEL_GROUPS]).toEqual(['WEB_FETCH_0_1.read'])
   })
 })
 

@@ -56,6 +56,12 @@ export function servedForHost (env: BuiltinEnvironment, context: ProviderContext
   return parties
 }
 
+/** The AI agent the call serves: the caller when it is one, else the party the chain serves; none when neither is. A call that serves none is asked of no one. */
+export function agentServed (env: BuiltinEnvironment, parties: ServedParties): Principal | undefined {
+  if (env.isAgent === undefined) return undefined
+  return [parties.caller, parties.onBehalfOf].find((party): party is Principal => party !== undefined && env.isAgent?.(party) === true)
+}
+
 /** Milliseconds the call has left, at least 1: the host is given the context's own deadline, never a longer one. */
 export function msLeft (env: BuiltinEnvironment, context: ProviderContext): number {
   return Math.max(1, context.deadlineAt - env.now())

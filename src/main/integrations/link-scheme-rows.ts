@@ -63,9 +63,25 @@ export function choicesSignature (entries: readonly IntegrationEntry[]): string 
   return entries.filter((row) => row.type === TYPE && chosenRow(entries, row.key) === row).map((row) => `${row.key}=${row.origin ?? ''}`).sort().join('\n')
 }
 
-/** The integrations the person installed that declare `scheme` and are not switched off: apps that offer to take its links. A choice row is not one, as it only remembers a choice. */
-export function declaredHandlers (entries: readonly IntegrationEntry[], scheme: string): Handler[] {
-  return entriesOf(entries, TYPE, scheme).filter((row) => !row.builtIn && row.state !== 'off' && row.origin !== undefined && !isChoiceRow(row)).map((row) => ({ origin: row.origin ?? '', name: row.name }))
+/** Why Orivon turned an integration off, or undefined: the registry's `revocationOf`. */
+type RevocationOf = (entry: IntegrationEntry) => string | undefined
+
+const notRevoked: RevocationOf = () => undefined
+
+/** An installed integration's row that offers its site to take links: not a built-in, not a row made to remember a choice, not switched off, not revoked. */
+const isOffered = (row: IntegrationEntry, revocationOf: RevocationOf): boolean => row.type === TYPE && !row.builtIn && row.state !== 'off' && row.origin !== undefined && !isChoiceRow(row) && revocationOf(row) === undefined
+
+/** The integrations the person installed that declare `scheme` and are neither switched off nor revoked: apps that offer to take its links. A choice row is not one, as it only remembers a choice. */
+export function declaredHandlers (entries: readonly IntegrationEntry[], scheme: string, revocationOf: RevocationOf = notRevoked): Handler[] {
+  return entriesOf(entries, TYPE, scheme).filter((row) => isOffered(row, revocationOf)).map((row) => ({ origin: row.origin ?? '', name: row.name }))
+}
+
+/**
+ * Whether the site at `origin` holds a row `declaredHandlers` would offer, for `scheme` or, with none, for any scheme. Installing
+ * the row is the person's consent to take links of that scheme, so for that scheme the site needs no capability grant.
+ */
+export function declaresLinkScheme (entries: readonly IntegrationEntry[], origin: string, scheme: string | undefined, revocationOf: RevocationOf = notRevoked): boolean {
+  return entries.some((row) => row.origin === origin && (scheme === undefined || row.key === scheme) && isOffered(row, revocationOf))
 }
 
 /** Whether a declaration reads as exactly one integration, by the loader's own reader. */

@@ -202,6 +202,11 @@
       "setRecord": "manage"
     }
   },
+  "NAMES_0_3": {
+    "functions": {
+      "resolve": "resolve"
+    }
+  },
   "NOSTR_0_1": {
     "functions": {
       "getPublicKey": "public-key",

@@ -29,8 +29,8 @@ type Gateway = Awaited<ReturnType<typeof startFixtureGateway>>
 type Network = ReturnType<typeof createFixtureNetwork>
 type Reply = CodeReply<{ readonly published: IpfsPublished }>
 
-async function started (options: { features?: string, network?: Network, intercept?: (url: URL) => Response | undefined, partitionSalt?: string, keyScopeSalt?: string | null, keysLocked?: boolean } = {}): Promise<{ host: RunningHost, node: Gateway }> {
-  const node = await startFixtureGateway({}, { features: options.features ?? 'add,pin,car,provide,ipns,sealed-keys', ...(options.network !== undefined && { network: options.network }), ...(options.keysLocked === true && { keysLocked: true }) })
+async function started (options: { features?: string, network?: Network, intercept?: (url: URL) => Response | undefined, partitionSalt?: string, keyScopeSalt?: string | null, keysLocked?: boolean, punch?: string } = {}): Promise<{ host: RunningHost, node: Gateway }> {
+  const node = await startFixtureGateway({}, { features: options.features ?? 'add,pin,car,provide,ipns,sealed-keys', ...(options.network !== undefined && { network: options.network }), ...(options.keysLocked === true && { keysLocked: true }), ...(options.punch !== undefined && { punch: options.punch }) })
   nodes.push(node)
   const deps: HostDeps = {
     fetch: async (url, init) => options.intercept?.(new URL(String(url))) ?? await fetch(url, init),
@@ -453,5 +453,71 @@ describe('what the node says of its publishing', () => {
   it('needs no key scope salt: it names no principal\'s keys', async () => {
     const { host } = await started({ keyScopeSalt: null })
     expect(succeeded(await ask(host, { op: 'publishing' }, INTERNAL_PARTITION))).toMatchObject({ op: 'publishing' })
+  })
+})
+
+describe('what the node says of punching a hole', () => {
+  const counts = { relaysKnown: 12, relaysHeld: 2, punched: 3, failed: 1 }
+  const sayingProvided = (extra: Record<string, unknown>): { intercept: (url: URL) => Response | undefined } => ({
+    intercept: (url) => url.pathname === '/orivon/provided' ? new Response(JSON.stringify({ provided: [], reachable: true, capRoots: 1024, ...extra }), { headers: { 'content-type': 'application/json' } }) : undefined
+  })
+  const sayingPublishing = (punch: unknown): { intercept: (url: URL) => Response | undefined } => ({
+    intercept: (url) => url.pathname === '/orivon/publishing' ? new Response(JSON.stringify({ keys: 'sealed', plainLeft: false, roots: 0, names: 0, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 }, ...(punch === undefined ? {} : { punch }) })) : undefined
+  })
+
+  it.each(['checking', 'ready', 'symmetric-nat', 'no-public-relay'] as const)('carries the word %s the node gives in the list of announced content, and no other field of that part of the answer', async (word) => {
+    const { host } = await started({ ...sayingProvided({ punch: word, address: '/ip4/93.184.216.34/tcp/4001' }) })
+    expect(succeeded(await ask(host, { op: 'provided' }))).toEqual({ op: 'provided', provided: [], reachable: true, punch: word })
+  })
+
+  it('carries no word for a node that does not punch: off, no field, a fixture node asked to give none', async () => {
+    expect(succeeded(await ask((await started({ ...sayingProvided({ punch: 'off' }) })).host, { op: 'provided' }))).toEqual({ op: 'provided', provided: [], reachable: true })
+    expect(succeeded(await ask((await started({ ...sayingProvided({}) })).host, { op: 'provided' }))).toEqual({ op: 'provided', provided: [], reachable: true })
+    expect(succeeded(await ask((await started()).host, { op: 'provided' }))).toEqual({ op: 'provided', provided: [], reachable: false })
+  })
+
+  it('reads a word it does not know, or one that is not text, as checking, which claims nothing', async () => {
+    for (const punch of ['punched', 'READY', '', 7, null, ['ready'], { state: 'ready' }]) {
+      expect(succeeded(await ask((await started({ ...sayingProvided({ punch }) })).host, { op: 'provided' })), JSON.stringify(punch)).toMatchObject({ punch: 'checking' })
+    }
+  })
+
+  it('gives the word of the fixture node as it changes, with no restart', async () => {
+    const { host, node } = await started({ punch: 'no-public-relay' })
+    expect(succeeded(await ask(host, { op: 'provided' }))).toMatchObject({ punch: 'no-public-relay' })
+    node.setPunch('ready')
+    expect(succeeded(await ask(host, { op: 'provided' }))).toMatchObject({ punch: 'ready' })
+    node.setPunch('off')
+    expect(succeeded(await ask(host, { op: 'provided' })) as object).not.toHaveProperty('punch')
+  })
+
+  it('counts hole punching in the node\'s publishing state: the word and four counts, and nothing else of the block', async () => {
+    const { host } = await started({ ...sayingPublishing({ state: 'ready', ...counts, candidate: '/ip4/93.184.216.34/tcp/50000', relays: ['/ip4/1.2.3.4/tcp/1'] }) })
+    expect(succeeded(await ask(host, { op: 'publishing' }, INTERNAL_PARTITION))).toEqual({ op: 'publishing', keys: 'sealed', plainLeft: false, roots: 0, names: 0, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 }, punch: { state: 'ready', ...counts } })
+  })
+
+  it('counts them as the fixture node does, and carries none for a node that does not punch', async () => {
+    const punching = await started({ punch: 'checking' })
+    punching.node.setPunch('symmetric-nat', counts)
+    expect(succeeded(await ask(punching.host, { op: 'publishing' }, INTERNAL_PARTITION))).toMatchObject({ punch: { state: 'symmetric-nat', ...counts } })
+    expect(succeeded(await ask((await started()).host, { op: 'publishing' }, INTERNAL_PARTITION)) as object).not.toHaveProperty('punch')
+  })
+
+  it.each([
+    ['a block that is text', 'ready'],
+    ['a block that is a list', [1, 2, 3, 4]],
+    ['a count that is negative', { state: 'ready', ...counts, punched: -1 }],
+    ['a count that is fractional', { state: 'ready', ...counts, failed: 0.5 }],
+    ['a count that is text', { state: 'ready', ...counts, relaysHeld: '2' }],
+    ['a count that is missing', { state: 'ready', relaysKnown: 1, relaysHeld: 1, punched: 0 }]
+  ])('leaves the block out, and keeps the rest, for %s', async (_what, punch) => {
+    const { host } = await started({ ...sayingPublishing(punch) })
+    expect(succeeded(await ask(host, { op: 'publishing' }, INTERNAL_PARTITION)) as object).not.toHaveProperty('punch')
+    expect(succeeded(await ask(host, { op: 'publishing' }, INTERNAL_PARTITION))).toMatchObject({ op: 'publishing', keys: 'sealed' })
+  })
+
+  it('reads a state word it does not know in the block as checking', async () => {
+    const { host } = await started({ ...sayingPublishing({ state: 'punched', ...counts }) })
+    expect(succeeded(await ask(host, { op: 'publishing' }, INTERNAL_PARTITION))).toMatchObject({ punch: { state: 'checking', ...counts } })
   })
 })

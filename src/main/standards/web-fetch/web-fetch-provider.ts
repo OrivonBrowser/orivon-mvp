@@ -2,7 +2,7 @@
 // said yes to its website. A site's name never reaches the page; the address and the page never reach a report or the log. It is a core
 // provider, so no integration can stand in for it and skip the question or the fence.
 import { fail } from '../../../broker/errors.js'
-import type { Principal } from '../../../broker/policy/principal.js'
+import { parsePrincipal, type Principal } from '../../../broker/policy/principal.js'
 import type { OrivonErrorCode } from '../../../contracts/index.js'
 import type { FenceHost } from '../../../protocols/verifier-host/url-fence.js'
 import type { OwnFetch } from '../../route/own-requests.js'
@@ -22,8 +22,11 @@ export interface ReadQuestion {
   readonly sender?: number
 }
 
-/** `refuse`: the person said no, which is kept for the run. `dismissed`: the call ended before the person answered, which is not remembered. */
-export type PersonsAnswer = 'allow' | 'refuse' | 'dismissed'
+/**
+ * `refuse`: the person said no, which is kept for the run. `refuse-all`: no to this website and to every other the caller asks about, kept for the run and
+ * meant for a site alone. `dismissed`: the call ended before the person answered, which is not remembered.
+ */
+export type PersonsAnswer = 'allow' | 'refuse' | 'refuse-all' | 'dismissed'
 
 /** What the browser gives the provider: the route a request leaves by, how the names on it are judged, and a way to ask the person. */
 export interface WebFetchHost {
@@ -76,21 +79,43 @@ export function createWebFetch ({ env, host, storage }: WebFetchOptions): WebFet
   const record = createFetchRecord()
   /** The questions open now, by caller and website: a second read of a website being asked about waits for the same answer. */
   const asking = new Map<string, Promise<PersonsAnswer>>()
+  /** What ends the questions open now, by caller: a Refuse all ends the others the site has waiting. */
+  const endings = new Map<Principal, Set<AbortController>>()
+
+  /** Turns down every website `caller` asks about, and ends the questions it has waiting, which are then refused without being shown. */
+  function refuseAll (caller: Principal): void {
+    answers.refuseAll(caller)
+    for (const ending of endings.get(caller) ?? []) ending.abort()
+  }
 
   async function allowed (question: ReadQuestion, signal: AbortSignal): Promise<boolean> {
     const { caller, url } = question
     const known = answers.get(caller, url.origin)
     if (known !== undefined) return known === 'allow'
+    if (answers.refusesAll(caller)) return false
     const key = `${caller}\n${url.origin}`
     let open = asking.get(key)
     if (open === undefined) {
-      open = host.ask(question, signal).finally(() => { asking.delete(key) })
+      const ending = new AbortController()
+      const mine = endings.get(caller) ?? new Set<AbortController>()
+      mine.add(ending)
+      endings.set(caller, mine)
+      open = host.ask(question, AbortSignal.any([signal, ending.signal])).finally(() => {
+        asking.delete(key)
+        mine.delete(ending)
+        if (mine.size === 0) endings.delete(caller)
+      })
       asking.set(key, open)
     }
     const answer = await open
     // Every read that waited on the answer learns it, but only the first is the one that keeps it.
     if (answer === 'allow') answers.allow(caller, url.origin)
     else if (answer === 'refuse') answers.deny(caller, url.origin)
+    else if (answer === 'refuse-all') {
+      // Only a site is offered the third answer; for anyone else it is the no for this website.
+      if (parsePrincipal(caller)?.kind === 'site') refuseAll(caller)
+      else answers.deny(caller, url.origin)
+    }
     return answer === 'allow'
   }
 

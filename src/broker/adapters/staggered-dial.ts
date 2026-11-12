@@ -12,6 +12,8 @@ export interface RaceOptions<T> {
   readonly deadlineMs: number
   /** How long an attempt runs alone before the next address starts beside it. */
   readonly staggerMs: number
+  /** Start the next address only once the one running has failed, never beside it (`staggerMs` is then not used). */
+  readonly oneAtATime?: boolean
   readonly timeoutError: () => Error
   /** A failure the next address would share (a TLS handshake the server answered): it ends the race instead of starting another attempt. */
   readonly isFatal?: (error: unknown) => boolean
@@ -42,7 +44,7 @@ export async function raceAddresses<T> (
   attempt: (address: string, signal: AbortSignal) => Promise<T>,
   options: RaceOptions<T>
 ): Promise<T> {
-  const { signal, deadlineMs, staggerMs, timeoutError, isFatal, discard } = options
+  const { signal, deadlineMs, staggerMs, oneAtATime = false, timeoutError, isFatal, discard } = options
   const revoked = (): Error => fail('revoked', 'the grant authorising this connection was withdrawn')
   if (signal.aborted) throw revoked()
 
@@ -88,7 +90,7 @@ export async function raceAddresses<T> (
           startNext()
         }
       )
-      if (queue.length > 0) staggerTimer = setTimeout(startNext, staggerMs)
+      if (queue.length > 0 && !oneAtATime) staggerTimer = setTimeout(startNext, staggerMs)
     }
 
     const deadlineTimer = setTimeout(() => { abandon(timeoutError()) }, deadlineMs)

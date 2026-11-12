@@ -3,7 +3,7 @@
 // or why; these are the few it passes on, because a page can act on them: by asking for fewer blocks, by telling the person why a name cannot be changed
 // from here, or by looking for the name another way.
 
-import { CANNOT_JUDGE_RESOLVER, CANNOT_READ_OWNER, CANNOT_READ_RESOLVER } from '../../protocols/ens/manager-words.js'
+import { CANNOT_FIND_RESOLVER, CANNOT_JUDGE_RESOLVER, CANNOT_READ_OWNER, CANNOT_READ_RESOLVER, V2_RESOLVER_REFUSES_OWNER } from '../../protocols/ens/manager-words.js'
 import { OFFCHAIN_NOT_FOLLOWED } from '../../protocols/ens/offchain-words.js'
 import { ASK_SMALLER_RANGE, LOG_RANGE_TOO_LARGE, LOG_RANGE_TOO_SLOW, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS } from '../../protocols/verifier-host/eth-rpc-params.js'
 
@@ -30,7 +30,7 @@ export function pageLimitWords (error: unknown): string | undefined {
   return typeof message === 'string' && LIMIT_WORDS.has(message) ? message : undefined
 }
 
-const UNAVAILABLE_WORDS: ReadonlySet<string> = new Set([CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER, OFFCHAIN_NOT_FOLLOWED])
+const UNAVAILABLE_WORDS: ReadonlySet<string> = new Set([CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER, CANNOT_FIND_RESOLVER, V2_RESOLVER_REFUSES_OWNER, OFFCHAIN_NOT_FOLLOWED])
 
 /** The words of an `unavailable` a provider raised, when they are exactly one of the closed set; any other message is the router's own wording of the code. */
 export function pageUnavailableWords (error: unknown): string | undefined {

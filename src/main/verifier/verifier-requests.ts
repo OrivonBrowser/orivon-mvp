@@ -15,6 +15,7 @@ import { codePartition } from './code-partitions.js'
 import { contentAddressOf } from './content-address.js'
 import type { HostSupervisor } from './host-supervisor.js'
 import type { ListeningGate } from './listening-gate.js'
+import { fixtureProvenReply } from './test-seam.js'
 
 export { codePartition }
 
@@ -176,7 +177,7 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
    */
   async function verifierEthRpc (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, network?: LightClientNetwork, webContentsId?: number): Promise<EthRpcReply> {
     const supervisor = await readySupervisor()
-    const reply = await supervisor.request({ kind: 'eth-rpc', method, params, deadlineMs, ...routeForProfile(profileFor(origin, webContentsId)), ...(ccipRead === false && { ccipRead }), ...(network !== undefined && network !== 'mainnet' && { network }) }, deadlineMs, signal)
+    const reply = fixtureProvenReply(method, await supervisor.request({ kind: 'eth-rpc', method, params, deadlineMs, ...routeForProfile(profileFor(origin, webContentsId)), ...(ccipRead === false && { ccipRead }), ...(network !== undefined && network !== 'mainnet' && { network }) }, deadlineMs, signal))
     if (network !== undefined && isEthTestNetwork(network) && !reply.ok) noteTestnetFailure(network, reply.reason)
     return reply
   }

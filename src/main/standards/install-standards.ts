@@ -20,6 +20,7 @@ import { publishWebsiteScore, type SubsystemContext } from '../registry.js'
 import { createNetworkNodes } from '../network-nodes/builtins.js'
 import { installNameRecords } from '../names/install-name-records.js'
 import { installAnnouncer, installPublishingHold } from '../announce/install-announcer.js'
+import type { PortWay } from '../announce/install-announcer.js'
 import type { PublishingHold } from '../announce/publishing-hold.js'
 import type { ForgetNotices, PublishingInputs } from '../announce/install-announcer.js'
 import { installPinning } from '../pinning/install-pinning.js'
@@ -49,6 +50,7 @@ import { createSwarmPublishProvider } from './builtin-providers/swarm-publish.js
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
 import { isConnectionLevel, type ConnectionSource } from './connection-levels.js'
 import { createHostedProviders, servedByRoutes } from './hosted-providers.js'
+import { installAgentReads } from './install-agent-reads.js'
 import { installModels } from './install-models.js'
 import { installWebFetch } from './install-web-fetch.js'
 import type { ModelInputs } from './install-models.js'
@@ -69,8 +71,10 @@ export interface InstallStandardsInputs {
   readonly profileFolder?: string
   /** Shows a folder a site keeps in a preview tab; without it `previewOpen` is unavailable. */
   readonly previews?: PreviewOpener
-  /** Whether the person has set a relay the node publishes through; without it none is set and nothing is announced. */
+  /** Whether the person has named a relay the node publishes through; without it none is. */
   readonly publishRelaySet?: () => boolean
+  /** The router's port as a way for visitors to reach this computer; without it only a relay is one. */
+  readonly publishPort?: PortWay
   /** Whether the person keeps published sites announced; without it they are. */
   readonly announcing?: () => boolean
   /** What keeps the IPFS node running while something is published from it: the node, the question of what it keeps and the person's switch. Without it nothing is kept running. */
@@ -96,13 +100,15 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 }
 
 /** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. Answers what keeps the IPFS node running while something is published, when it was given the means: its caller resumes it once the settings are read. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, nodes, models, profileFolder, previews, publishRelaySet = () => false, announcing, publishing, retirementsOf, keptByOthersOf, forgets, deletes, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
+export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, nodes, models, profileFolder, previews, publishRelaySet = () => false, publishPort, announcing, publishing, retirementsOf, keptByOthersOf, forgets, deletes, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   const logReads = createLogReadCounts()
   setLogReadReader(logReads.read)
   const nameLookups = createNameLookupCounts()
   setNameLookupReader(nameLookups.read)
+  // What an AI agent was shown, and the question asked when it composes an address of its own.
+  installAgentReads(ctx, standards.view, now)
   // Read at each call: the routes may be published after the standards.
   const env: BuiltinEnvironment = {
     now,
@@ -120,13 +126,13 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   }
   // The check before a publish is built here, beside the providers that keep content, and the announcer that calls it after it.
   installPublishGate(verifier, retirementsOf)
-  const hold = publishing === undefined ? undefined : installPublishingHold({ ...publishing, folder: profileFolder, privateSession: ctx.privateSession, relaySet: publishRelaySet })
+  const hold = publishing === undefined ? undefined : installPublishingHold({ ...publishing, folder: profileFolder, privateSession: ctx.privateSession, relaySet: publishRelaySet, ...(publishPort !== undefined && { portOpens: publishPort.opens }) })
   const pinning = installPinning({ folder: profileFolder, isPrivate: ctx.privateSession })
   publishPinning(ctx, pinning)
   setServiceRelease(async (cids, others) => stillHeldWords(await pinning.service.releaseMany(cids, undefined, others)))
   // Without a way to ask which other sites keep a folder, none is let go of at the service.
   const announcerPinning: PinningSide = { name: pinning.service.name, keep: pinning.service.keep, states: pinning.service.states, release: async (cid, who, signal) => await pinning.service.release(cid, signal, keptByOthersOf?.(who) ?? (async () => undefined)) }
-  const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, pinning: announcerPinning, ...(announcing !== undefined && { announcing }), ...(retirementsOf !== undefined && { retirementsOf }), ...(hold !== undefined && { publishing: hold }), ...(forgets !== undefined && { forgets }), ...(deletes !== undefined && { deletes }) })
+  const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, ...(publishPort !== undefined && { port: publishPort }), pinning: announcerPinning, ...(announcing !== undefined && { announcing }), ...(retirementsOf !== undefined && { retirementsOf }), ...(hold !== undefined && { publishing: hold }), ...(forgets !== undefined && { forgets }), ...(deletes !== undefined && { deletes }) })
   // The keys of the feeds a site publishes under are sealed in the profile folder: without one there is nothing to seal them in, and nothing is published.
   const swarmPublishing = profileFolder === undefined ? undefined : installSwarmPublisher({ verifier, yes: announcer.yes, previews, ...(retirementsOf !== undefined && { retirementsOf }), folder: profileFolder, privateSession: ctx.privateSession })
   // A name's record is changed with the person's wallet and Ethereum network code, which the router reaches at each call.

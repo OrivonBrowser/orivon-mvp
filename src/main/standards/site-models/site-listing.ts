@@ -9,8 +9,9 @@ import type { CanonicalIndex } from './canonical-models.js'
 /** The most entries `models()` can hold. */
 export const MAX_LISTED = 64
 /**
- * Whether the name a connection gives a model the catalogue does not know is shown to a site. Provisional: a local model's own name says that it runs on
- * this computer, so it is held back until the owner decides; this is the one place that decision changes.
+ * Whether the name a connection gives a model the catalogue does not know is shown to a site. Not shown: a local model's own name says that it runs on
+ * this computer, and a provider's own name for a model tells a site which provider the person uses. A site sees such a model by an opaque id; this is the
+ * one place that changes.
  */
 export const SHOW_OWN_NAME_OF_UNKNOWN_MODELS = false
 

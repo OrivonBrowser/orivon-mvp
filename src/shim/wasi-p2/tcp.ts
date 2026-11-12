@@ -59,6 +59,8 @@ export class TcpSocket {
   readonly #signal = new Signal()
   #state: State = 'unbound'
   #local: IpSocketAddress | undefined
+  /** Whether the net said at the bind that a connect from this socket may leave from the port it bound. */
+  #source = false
   #pending: 'running' | 'done' | { readonly failure: unknown } | undefined
   #socket: OrivonTcpSocket | undefined
   /** Abandons the connect in flight (ADR-0071); undefined once it has answered. */
@@ -119,6 +121,7 @@ export class TcpSocket {
   startBind (_network: unknown, localAddress: IpSocketAddress): void {
     this.#expect('unbound')
     this.#checkAddress(localAddress)
+    this.#source = this.#askSource(localAddress)
     this.#local = localAddress
     this.#state = 'bind-started'
     this.#pending = 'done'
@@ -129,6 +132,22 @@ export class TcpSocket {
     this.#state = 'bound'
   }
 
+  /** Whether the net, if it has a rule for source ports, accepts this bind as one; a refusal is the bind's failure, with the socket left unbound. */
+  #askSource (local: IpSocketAddress): boolean {
+    const { bindSource } = this.#context.net
+    if (bindSource === undefined || local.val.port === 0) return false
+    try {
+      return bindSource({ port: local.val.port, family: local.tag, wildcard: isUnspecified(addressOf(local)) })
+    } catch (error) {
+      throw socketFailure(error)
+    }
+  }
+
+  /** The port the net accepted at the bind as one a connect may leave from. */
+  #sourcePort (): number | undefined {
+    return this.#source ? this.#local?.val.port : undefined
+  }
+
   startConnect (_network: unknown, remoteAddress: IpSocketAddress): void {
     this.#expect('unbound', 'bound')
     this.#checkAddress(remoteAddress)
@@ -136,7 +155,8 @@ export class TcpSocket {
     if (remoteAddress.val.port === 0 || isUnspecified(address)) throw 'invalid-argument'
     const connecting = new AbortController()
     this.#connecting = connecting
-    this.#start(this.#context.net.connect({ host: this.#context.names.hostFor(address), port: remoteAddress.val.port, signal: connecting.signal })
+    const localPort = this.#sourcePort()
+    this.#start(this.#context.net.connect({ host: this.#context.names.hostFor(address), port: remoteAddress.val.port, signal: connecting.signal, ...(localPort !== undefined && { localPort }) })
       .then((socket) => { this.#adopt(socket, (kept) => { this.#socket = kept }) })
       .finally(() => { if (this.#connecting === connecting) this.#connecting = undefined }))
     this.#state = 'connect-started'

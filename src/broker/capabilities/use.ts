@@ -7,7 +7,8 @@ import { topLevel } from '../../standards/call-context.js'
 import { streamingFunctions } from '../../standards/module-format.js'
 import { fail } from '../errors.js'
 import type { CodeGrantLedger } from '../grants/code-grant-ledger.js'
-import { DEFAULT_DAILY_BUDGET, isDailyBudget, rootShareOf } from '../grants/code-grant-storage.js'
+import { DEFAULT_DAILY_BUDGET, isBudgetSetting, isDailyBudget, isThroughBudget, largerBudget, reachedBudget, unaskedShareOf } from '../grants/code-grant-storage.js'
+import type { DailyBudget, ThroughBudget } from '../grants/code-grant-storage.js'
 import { MeterLedger } from '../grants/meter-ledger.js'
 import { parseStandardCode } from '../policy/standard-code.js'
 import { parsePrincipal } from '../policy/principal.js'
@@ -29,11 +30,11 @@ export interface UseCapabilityOptions {
 const denied = (): Error => fail('denied', 'this code is not granted to this caller')
 
 /**
- * Groups of a code that only an integration may hold, by the module's code. A site's plan reads the code as unknown and its answer grants
- * nothing. A site could draw the question that precedes a page read at will and be handed the text it brings. Lifted for a page read
- * when the site's reach to the web is decided.
+ * Groups of a code that only a site or an integration may hold, by the module's code. The browser's page reader names a caller in its question, keeps its
+ * answers and its record under the site, and takes the route of the site; it knows no other kind of holder, so an extension's plan reads the code as unknown and
+ * its answer grants nothing.
  */
-const INTEGRATION_ONLY_GROUPS: Readonly<Record<string, readonly string[]>> = { WEB_FETCH_0_1: ['read'] }
+const SITE_OR_INTEGRATION_GROUPS: Readonly<Record<string, readonly string[]>> = { WEB_FETCH_0_1: ['read'] }
 
 /** A call the broker let through and has not released: its group, and what stops it when the group is taken away. */
 interface OpenCall {
@@ -63,11 +64,12 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
     }
   })
 
-  /** The groups of `code` `principal` may use: not browser-only, not held back from all but integrations, and (when the page narrowed) among `wanted`. */
+  /** The groups of `code` `principal` may use: not browser-only, not held back from an extension, and (when the page narrowed) among `wanted`. */
   function pageGroups (principal: Principal, code: string, wanted?: readonly string[]): readonly string[] {
     if (standards === undefined || parseStandardCode(code) === null) return []
     const moduleCode = standards.lookup(code)?.code
-    const heldBack = moduleCode !== undefined && Object.hasOwn(INTEGRATION_ONLY_GROUPS, moduleCode) && parsePrincipal(principal)?.kind !== 'integration' ? INTEGRATION_ONLY_GROUPS[moduleCode] ?? [] : []
+    const kind = parsePrincipal(principal)?.kind
+    const heldBack = moduleCode !== undefined && Object.hasOwn(SITE_OR_INTEGRATION_GROUPS, moduleCode) && kind !== 'site' && kind !== 'integration' ? SITE_OR_INTEGRATION_GROUPS[moduleCode] ?? [] : []
     return standards.groupsFor(code).filter((group) => !standards.isBrowserOnly(code, group) && !heldBack.includes(group) && (wanted === undefined || wanted.includes(group)))
   }
 
@@ -87,19 +89,39 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
   }
 
   /**
-   * The daily budget of each metered group among `groups`: the one the person set, else the one the holder already has, else the default.
-   * Every holder gets one, a site's integration as the site itself, since a budget that only sites carry would be reached through the
-   * integration the site brings.
+   * The daily budget of each metered group among `groups`: the one the person set (a number, or no limit), else the one the holder already has,
+   * else the default. Every holder gets one, a site's integration as the site itself, since a budget that only sites carry would be reached
+   * through the integration the site brings. A setting that is neither is the same as none given.
    */
-  function budgetsFor (principal: Principal, code: string, groups: readonly string[], set: Readonly<Record<string, number>> | undefined): Record<string, number> {
-    const budgets: Record<string, number> = {}
+  function budgetsFor (principal: Principal, code: string, groups: readonly string[], set: Readonly<Record<string, DailyBudget>> | undefined): Record<string, DailyBudget> {
+    const budgets: Record<string, DailyBudget> = {}
     for (const group of groups) {
       if (standards?.meterOf(code, group) == null) continue
       const given = set !== undefined && Object.hasOwn(set, group) ? set[group] : undefined
-      if (isDailyBudget(given)) budgets[group] = given
+      if (isBudgetSetting(given)) budgets[group] = given
       else if (ledger.get(principal, code, group)?.dailyBudget === undefined) budgets[group] = DEFAULT_DAILY_BUDGET
     }
     return budgets
+  }
+
+  /** The code of the module that defines `code`, which is what a count is kept under: every way of asking for the module shares one count. */
+  const moduleOf = (code: string): string | undefined => standards?.lookup(code)?.code
+
+  /**
+   * The figure of each group among `groups` that the person settled for what a site may use of a metered group through the integrations answering
+   * it. Only a site keeps one, only for a group that is not itself metered, and only for a metered group of a code that parses and a module defines:
+   * anything else is no figure, so a malformed answer cannot make a row that reads as one the person limited.
+   */
+  function throughFor (principal: Principal, code: string, groups: readonly string[], given: Readonly<Record<string, ThroughBudget>> | undefined): Record<string, ThroughBudget> {
+    const figures: Record<string, ThroughBudget> = {}
+    if (given === undefined || parsePrincipal(principal)?.kind !== 'site') return figures
+    for (const group of groups) {
+      const figure = Object.hasOwn(given, group) ? given[group] : undefined
+      if (!isThroughBudget(figure) || standards?.meterOf(code, group) != null || standards?.meterOf(figure.code, figure.group) == null) continue
+      const counted = moduleOf(figure.code)
+      if (counted !== undefined) figures[group] = { code: counted, group: figure.group, dailyBudget: figure.dailyBudget }
+    }
+    return figures
   }
 
   /** Records `answer` for `principal`, the groups of `plan` that are still groups a page may use. Not now ends all asking for the visit. */
@@ -109,18 +131,20 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
       ledger.declineVisit(principal)
       return
     }
-    for (const { code, groups: left, budgets: set } of answer.groups) {
+    for (const { code, groups: left, budgets: set, through } of answer.groups) {
       const offered = plan.codes.find((row) => row.code === code)
       if (offered === undefined) continue
       const allowed = pageGroups(principal, code).filter((group) => left.includes(group) && offered.groups.some((candidate) => candidate.id === group))
       if (allowed.length === 0) continue
-      // A budget the person set away from the default is a change they made; the default is the browser's choice and counts for nothing.
+      // A number the person set away from the default is a change they made; the default is the browser's choice and counts for nothing, and
+      // so does no limit in an answer, which is only what a question starts from for a holder the browser leaves uncapped.
       for (const group of allowed) if (set !== undefined && Object.hasOwn(set, group) && isDailyBudget(set[group]) && set[group] !== DEFAULT_DAILY_BUDGET) countChange(principal)
       ledger.grant(principal, code, allowed, {
         duration: answer.decision === 'remembered' ? 'remembered' : 'this-time',
         ...(context.askedAtInstall === undefined ? {} : { askedAtInstall: context.askedAtInstall }),
         ...(context.givenUnder === undefined ? {} : { givenUnder: context.givenUnder }),
-        budgets: budgetsFor(principal, code, allowed, set)
+        budgets: budgetsFor(principal, code, allowed, set),
+        through: throughFor(principal, code, allowed, through)
       })
     }
     // An unknown or browser-only code is stored as nothing, so it is declined instead: an Allow on it is asked once per visit, not once per request.
@@ -146,8 +170,11 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
     return principal
   }
 
-  /** The code of the module that defines `code`, which is what a count is kept under: every way of asking for the module shares one count. */
-  const moduleOf = (code: string): string | undefined => standards?.lookup(code)?.code
+  /** What a site may spend of a holder's metered group: the largest figure its grants give for it, else what a site not asked gets of the holder's budget. A root that is not a site has no grants to give one. */
+  function siteCapOf (root: string, counted: string, group: string, budget: DailyBudget): number {
+    const figure = parsePrincipal(root)?.kind === 'site' ? ledger.throughBudgetOf(root, counted, group) : undefined
+    return figure ?? unaskedShareOf(budget)
+  }
 
   const budgets: UseBudgets = {
     open (caller, code, group, root): BudgetTicket {
@@ -157,9 +184,10 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
       const counted = moduleOf(code)
       if (row === undefined || counted === undefined) throw denied()
       const budget = row.dailyBudget ?? DEFAULT_DAILY_BUDGET
-      // A call that serves another origin's chain is held to that origin's share as well, or one site could spend the day every other site and the person share.
+      // A call that serves another origin's chain is held to that origin's figure as well, or one site could spend the day every other site and the person share.
       const served = root === caller ? undefined : root
-      if (meter.used(caller, counted, group) >= budget || (served !== undefined && meter.usedForRoot(caller, counted, group, served) >= rootShareOf(budget))) {
+      // A holder with no limit is never refused for its total, and its calls are counted all the same; a site that reaches it is still held to its figure.
+      if (reachedBudget(meter.used(caller, counted, group), budget) || (served !== undefined && meter.usedForRoot(caller, counted, group, served) >= siteCapOf(served, counted, group, budget))) {
         meter.refuse(caller, counted, group)
         throw fail('limit', 'the daily budget for this is spent', undefined, BUDGET_REASON)
       }
@@ -177,7 +205,7 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
         const kind = parsePrincipal(reading.principal)?.kind
         if (kind !== 'site' && kind !== 'integration' && kind !== 'extension') return []
         const held = ledger.granted(reading.principal).filter((row) => row.group === reading.group && moduleOf(row.code) === reading.code)
-        const budget = held.length === 0 ? null : Math.max(...held.map((row) => row.dailyBudget ?? DEFAULT_DAILY_BUDGET))
+        const budget = held.length === 0 ? null : held.map((row): DailyBudget => row.dailyBudget ?? DEFAULT_DAILY_BUDGET).reduce(largerBudget)
         return [{ kind, code: reading.code, group: reading.group, used: reading.used, budget, refused: reading.refused }]
       })
     },
@@ -189,13 +217,15 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
         const counted = moduleOf(row.code)
         if (unit === undefined || counted === undefined) continue
         const key = `${counted}\n${row.group}`
-        const budget = Math.max(row.dailyBudget ?? DEFAULT_DAILY_BUDGET, held.get(key)?.budget ?? 0)
+        const own = row.dailyBudget ?? DEFAULT_DAILY_BUDGET
+        const before = held.get(key)?.budget
+        const budget = before === undefined ? own : largerBudget(own, before)
         held.set(key, { code: counted, group: row.group, unit, budget, used: meter.used(principal, counted, row.group), refused: meter.refused(principal, counted, row.group) })
       }
       return [...held.values()].sort((a, b) => a.code < b.code ? -1 : a.code > b.code ? 1 : a.group < b.group ? -1 : a.group > b.group ? 1 : 0)
     },
     change (holder, code, group, dailyBudget) {
-      if (!isDailyBudget(dailyBudget)) throw fail('invalid', 'not a daily budget')
+      if (!isBudgetSetting(dailyBudget)) throw fail('invalid', 'not a daily budget')
       const principal = holderOf(holder)
       const counted = moduleOf(code)
       if (counted === undefined || counted !== code) return false
@@ -225,6 +255,8 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
     grantPrincipal: (principal, plan, answer, context = {}) => { record(integrationOnly(principal), plan, answer, context) },
 
     forgetPrincipal: (principal) => { ledger.forgetPrincipal(integrationOrExtension(principal)) },
+
+    revokePrincipal: (principal, code, group) => ledger.revoke(integrationOnly(principal), code, group),
 
     endIntegrationVisit: (principal) => { ledger.dropPrincipal(integrationOnly(principal)) },
 

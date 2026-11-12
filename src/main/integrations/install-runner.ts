@@ -19,7 +19,7 @@ import { installCarried, isCarried } from './carried-extensions.js'
 import type { SiteExtensions } from './carried-extensions.js'
 import { buildInstallPlan } from './install-plan.js'
 import type { InstallPlan, InstallPlanDeps, InstallPlanRequest, PlanItem } from './install-plan.js'
-import { describeInstall, fits, readInstallAnswer } from './install-prompt.js'
+import { describeInstall, fits, readInstallAnswer, readsStartOnOf } from './install-prompt.js'
 import type { ItemAnswer, PromptAnswer, PromptItem } from './install-prompt.js'
 import { heldEntryRefusal } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
@@ -376,6 +376,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
       uses: item.uses,
       titles: titlesOf(beside.standards, item.uses),
       conformance: checked.reports.get(item.id),
+      ...readsStartOnOf(item.declaration.type),
       ...(item.declaration.type === 'network-node' ? { connection } : {}),
       ...(icon === undefined ? {} : { icon })
     }))

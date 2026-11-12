@@ -63,13 +63,20 @@ where to turn it on.
 
 **Every request is answered in main.** A page asks for a thing by name (`context`, `list`, `move`, `setState`,
 `makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne`, `findSource`, `setScoreMix`, `setAgentsOn`, `setScoreFilter`, and for one integration's page `entry`, `override`,
-`setGrant`, `setBudget`, `setPrivateWindows`, `restart`, `runner`, `openRunner`, `setup`, `openSetup`, and for the Payments list `paymentRules` and `setPaymentRule`) and main validates each field again and answers
+`setGrant`, `setUseGroup`, `setBudget`, `setPrivateWindows`, `restart`, `runner`, `openRunner`, `setup`, `openSetup`, and for the Payments list `paymentRules` and `setPaymentRule`) and main validates each field again and answers
 `{ ok: true }` or a reason; the page decides nothing about what an integration may do. A refusal is put in words by
 `refusalWords`, never shown as a code.
 
+**The groups of a code are switched where the integration is held.** Under each code in 'Uses from your browser' the page of an integration lists
+the groups main sent (`views/sections/use-groups.ts`): the module's words for the group, a chip with the risk the install question drew it with, and
+a switch. A group the integration cannot do without is labelled Required; a group that an integration of its type could not be given is labelled Off,
+not drawn as a switch that main would refuse; an integration Orivon turned off shows what each group is and offers no switch. The switch sends
+`setUseGroup` for that group alone, and the page reads the integration again after main answers, so a switch main refused goes back to what main holds.
+
 **The daily budget of a metered group is set where the integration is held.** The page of an integration lists the metered groups it
-holds in 'Daily limits' (`views/sections/budgets.ts`): the words main made ("12,000 of 200,000 tokens used today", the calls refused) and
-a box that sets the budget. The row and its box are the ones Settings draws for a site (`../shared/budget-row.ts`); a number that is not
+holds in 'Daily limits' (`views/sections/budgets.ts`): the words main made ("12,000 of 200,000 tokens used today", or "12,000 tokens used today
+(no limit)", the calls refused) and a box that sets the budget. On the row of the AI agent that comes with the browser the box is empty while
+it has no limit and says "No limit" where a number would be; a cleared box is sent as no limit, and the row of any other holder never takes an empty box. The row and its box are the ones Settings draws for a site and the Uses page of the site-info popup draws under a site's metered group (`../shared/budget-row.ts`); a number that is not
 a whole number inside the bounds main sent is never asked for, and the page reads the integration again after main answers, so the row
 shows the budget main holds.
 

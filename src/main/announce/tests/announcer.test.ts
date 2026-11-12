@@ -1,168 +1,18 @@
-import { describe, expect, it } from 'vitest'
-import type { IpfsKey, IpfsProvided, IpfsPageOp, IpfsPublished } from '../../../protocols/verifier-host/keep-protocol.js'
-import type { CodeFailure, HostReplies } from '../../../protocols/verifier-host/protocol.js'
-import type { PreviewAsk } from '../../preview/preview-ports.js'
-import type { GateContext, PublishVerdict } from '../../publish-scan/gate.js'
-import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
-import { NO_RELAY_WORDS, PAUSED_WORDS, createAnnouncer } from '../announcer.js'
-import type { AnnounceCall, Announcer } from '../announcer.js'
+import { describe, expect, it, vi } from 'vitest'
+import type { IpfsPublished } from '../../../protocols/verifier-host/keep-protocol.js'
+import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
+import type { PublishVerdict } from '../../publish-scan/gate.js'
+import { NO_WAY_WORDS, PAUSED_WORDS, createAnnouncer } from '../announcer.js'
 import { AnnounceStats } from '../stats.js'
 import { NOT_NOW, PUBLISH } from '../yes-sheet.js'
-
-const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
-const OTHER = 'bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy'
-const NAME = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
-const SITE = 'site:https://a.example'
-const OTHER_SITE = 'site:https://b.example'
-
-const CLEAN: PublishVerdict = { ok: true, via: 'clean', warnings: [] }
-const PUBLISH_ANYWAY: PublishVerdict = { ok: true, via: 'answered', warnings: [] }
-const finding = (kind: 'secret' | 'location' | 'image-metadata'): { kind: typeof kind, severity: 'block', path: string, reason: string } => ({ kind, severity: 'block', path: 'a.txt', reason: 'x' })
-
-interface Setup {
-  readonly announcer: Announcer
-  readonly stats: AnnounceStats
-  /** Everything that happened, in order: the pins read, the check, the sheet and each operation the node was sent. */
-  readonly events: string[]
-  /** The operations the node was sent, by caller. */
-  readonly sent: Array<{ readonly caller: string, readonly op: IpfsPageOp }>
-  readonly asked: QuestionSpec[]
-  readonly lines: string[]
-  readonly previewed: PreviewAsk[]
-  /** How many times the announcer said that what the node keeps may have changed. */
-  readonly changes: { count: number }
-  readonly state: {
-    relay: boolean
-    /** Whether the person keeps published sites announced. */
-    announcing: boolean
-    verdict: PublishVerdict | Error
-    answer: Partial<QuestionResult>
-    /** Roots each caller keeps. */
-    pins: Record<string, string[]>
-    /** What each caller has announced, with when a peer took the record. */
-    provided: Record<string, IpfsProvided[]>
-    keys: Record<string, IpfsKey[]>
-    pinsFailure: CodeFailure | undefined
-    nodeFailure: CodeFailure | undefined
-    askBefore: boolean
-    /** How many times a partition of the caller has been retired. */
-    retirements: number
-    onLink: (() => void) | undefined
-    holdSheet: Promise<void> | undefined
-  }
-}
-
-function setup (options: { relay?: boolean, announcing?: boolean, previews?: boolean } = {}): Setup {
-  const events: string[] = []
-  const sent: Setup['sent'] = []
-  const asked: QuestionSpec[] = []
-  const lines: string[] = []
-  const previewed: PreviewAsk[] = []
-  const changes = { count: 0 }
-  const state: Setup['state'] = {
-    relay: options.relay ?? true,
-    announcing: options.announcing ?? true,
-    verdict: CLEAN,
-    answer: { response: PUBLISH, clicked: true },
-    pins: { [SITE]: [CID], [OTHER_SITE]: [CID, OTHER] },
-    provided: {},
-    keys: { [SITE]: [{ label: 'site', name: NAME, cid: null, sequence: null, published: null }] },
-    pinsFailure: undefined,
-    nodeFailure: undefined,
-    askBefore: true,
-    retirements: 0,
-    onLink: undefined,
-    holdSheet: undefined
-  }
-  const stats = new AnnounceStats((line) => { lines.push(line) }, () => state.relay)
-  const nodeReply = (caller: string, op: IpfsPageOp): HostReplies['ipfs-publish'] => {
-    const failed = (failure: CodeFailure): HostReplies['ipfs-publish'] => ({ ok: false, failure, reason: 'x' }) as HostReplies['ipfs-publish']
-    if (state.nodeFailure !== undefined) return failed(state.nodeFailure)
-    const published = (answer: IpfsPublished): HostReplies['ipfs-publish'] => ({ ok: true, published: answer })
-    const own = state.provided[caller] ?? (state.provided[caller] = [])
-    const keys = state.keys[caller] ?? (state.keys[caller] = [])
-    switch (op.op) {
-      case 'provide':
-        if (!(state.pins[caller] ?? []).includes(op.cid)) return failed('not-found')
-        if (!own.some((item) => item.cid === op.cid)) own.push({ cid: op.cid, announced: null })
-        return published({ op: 'provide', cid: op.cid, blocks: 3, bytes: 1200 })
-      case 'unprovide': {
-        const index = own.findIndex((item) => item.cid === op.cid)
-        if (index === -1) return failed('not-found')
-        own.splice(index, 1)
-        return published({ op: 'unprovide', cid: op.cid })
-      }
-      case 'provided': return published({ op: 'provided', provided: [...own], reachable: true })
-      case 'key-create':
-        keys.push({ label: op.label, name: NAME, cid: null, sequence: null, published: null })
-        return published({ op: 'key-create', label: op.label, name: NAME })
-      case 'keys': return published({ op: 'keys', keys: [...keys] })
-      case 'name-publish': {
-        const key = keys.find((item) => item.label === op.label)
-        if (key === undefined) return failed('not-found')
-        return published({ op: 'name-publish', name: key.name, cid: op.cid, sequence: 1, peers: 2 })
-      }
-    }
-  }
-  const announcer = createAnnouncer({
-    verifier: {
-      verifierIpfsPins: async (caller) => {
-        events.push('pins')
-        if (state.pinsFailure !== undefined) return { ok: false, failure: state.pinsFailure, reason: 'x' } as HostReplies['ipfs-pins']
-        return { ok: true, pins: (state.pins[caller] ?? []).map((cid) => ({ cid })) } as HostReplies['ipfs-pins']
-      },
-      verifierIpfsPublish: async (caller, op) => {
-        events.push(`node:${op.op}`)
-        sent.push({ caller, op })
-        return nodeReply(caller, op)
-      }
-    },
-    check: async (_caller, _cid, _context: GateContext) => {
-      events.push('check')
-      if (state.verdict instanceof Error) throw state.verdict
-      return state.verdict
-    },
-    ask: async (_sender, spec, signal, onLink) => {
-      events.push('ask')
-      asked.push(spec)
-      state.onLink = onLink
-      if (state.holdSheet !== undefined) await state.holdSheet
-      if (signal.aborted) return { response: NOT_NOW, checkboxChecked: false }
-      return { response: NOT_NOW, checkboxChecked: false, ...state.answer }
-    },
-    previews: options.previews === true
-      ? async (ask) => {
-        previewed.push(ask)
-        return { ok: true }
-      }
-      : undefined,
-    relaySet: () => state.relay,
-    announcing: () => state.announcing,
-    onChange: () => { changes.count += 1 },
-    stats,
-    retirementsOf: () => state.retirements,
-    get askBeforeAnnounce () { return state.askBefore }
-  })
-  return { announcer, stats, events, sent, asked, lines, previewed, changes, state }
-}
-
-const callOf = (caller = SITE, signal: AbortSignal = new AbortController().signal): AnnounceCall => ({ caller, origin: caller.slice(5), sender: 7, ms: 60_000, signal })
-const announces = (sent: Setup['sent']): number => sent.filter(({ op }) => op.op === 'provide' || op.op === 'name-publish').length
-
-async function rejection (promise: Promise<unknown>): Promise<{ code?: string, message?: string }> {
-  try {
-    await promise
-  } catch (error) {
-    return error as { code?: string, message?: string }
-  }
-  throw new Error('expected the call to be refused')
-}
+import { CID, CLEAN, NAME, OTHER, OTHER_SITE, PUBLISH_ANYWAY, SITE, announces, callOf, finding, rejection, setup } from './announcer-rig.test-helpers.js'
+import type { Setup } from './announcer-rig.test-helpers.js'
 
 describe('provide: the order of the checks', () => {
   it('checks the folder is the caller\'s, then scans, then asks the person, and only then announces', async () => {
     const { announcer, events } = setup()
     expect(await announcer.provide(callOf(), CID)).toEqual({ verdict: 'ok', blocks: 3, bytes: 1200 })
-    expect(events).toEqual(['pins', 'check', 'ask', 'node:provide'])
+    expect(events).toEqual(['pins', 'check', 'ask', 'open-port', 'node:provide'])
   })
 
   it('refuses text that is no content id as invalid, before anything is asked of anyone, with or without a relay', async () => {
@@ -177,10 +27,10 @@ describe('provide: the order of the checks', () => {
     const { announcer, events, stats } = setup({ relay: false })
     const error = await rejection(announcer.provide(callOf(), CID))
     expect(error.code).toBe('unavailable')
-    expect(error.message).toBe(NO_RELAY_WORDS)
+    expect(error.message).toBe(NO_WAY_WORDS)
     expect(error.message).toMatch(/relay/)
     expect(events).toEqual([])
-    expect(stats.reading().announces).toMatchObject({ 'no-relay': 1, ok: 0 })
+    expect(stats.reading().announces).toMatchObject({ 'no-way': 1, ok: 0 })
   })
 
   it('answers unavailable in words of its own when the person switched announcing off, and reads, scans, asks and announces nothing', async () => {
@@ -188,16 +38,16 @@ describe('provide: the order of the checks', () => {
     const error = await rejection(announcer.provide(callOf(), CID))
     expect(error.code).toBe('unavailable')
     expect(error.message).toBe(PAUSED_WORDS)
-    expect(PAUSED_WORDS).not.toBe(NO_RELAY_WORDS)
+    expect(PAUSED_WORDS).not.toBe(NO_WAY_WORDS)
     expect(events).toEqual([])
     expect(sent).toEqual([])
-    expect(stats.reading().announces).toMatchObject({ paused: 1, 'no-relay': 0, ok: 0 })
+    expect(stats.reading().announces).toMatchObject({ paused: 1, 'no-way': 0, ok: 0 })
   })
 
   it('says a relay is missing before it says announcing is switched off, since a relay is what the person must set first', async () => {
     const { announcer, stats } = setup({ relay: false, announcing: false })
-    expect((await rejection(announcer.provide(callOf(), CID))).message).toBe(NO_RELAY_WORDS)
-    expect(stats.reading().announces).toMatchObject({ 'no-relay': 1, paused: 0 })
+    expect((await rejection(announcer.provide(callOf(), CID))).message).toBe(NO_WAY_WORDS)
+    expect(stats.reading().announces).toMatchObject({ 'no-way': 1, paused: 0 })
   })
 
   it('refuses a folder the caller does not keep as invalid, and scans, asks and announces nothing; another site\'s folder is the same', async () => {
@@ -336,7 +186,7 @@ describe('provide: the person\'s yes', () => {
     const { announcer, state, asked, events, stats } = setup()
     state.verdict = PUBLISH_ANYWAY
     expect(await announcer.provide(callOf(), CID)).toMatchObject({ verdict: 'ok' })
-    expect(events).toEqual(['pins', 'check', 'ask', 'node:provide'])
+    expect(events).toEqual(['pins', 'check', 'ask', 'open-port', 'node:provide'])
     expect(asked).toHaveLength(1)
     expect(asked[0]?.title).toBe('Publish this site?')
     expect(announcer.yes.has(SITE, CID)).toBe(true)
@@ -383,7 +233,7 @@ describe('provide: the person\'s yes', () => {
     state.askBefore = false
     expect(await announcer.provide(callOf(), CID)).toMatchObject({ verdict: 'ok' })
     expect(asked).toEqual([])
-    expect(events).toEqual(['pins', 'check', 'node:provide'])
+    expect(events).toEqual(['pins', 'check', 'open-port', 'node:provide'])
   })
 
   it('shows one sheet when the same caller asks twice at once', async () => {
@@ -486,6 +336,7 @@ describe('published', () => {
     expect(await announcer.published(callOf())).toEqual({
       relay: 'set',
       reachable: true,
+      reach: 'relay',
       sites: [
         { cid: CID, held: 'this-computer', announced: 'yes', names: [NAME], pin: { state: 'none' } },
         { cid: OTHER, held: 'this-computer', announced: 'pending', names: [], pin: { state: 'none' } }
@@ -501,7 +352,7 @@ describe('published', () => {
 
   it('says every folder is held here and announced nowhere while no relay is set, without asking the node about announcing', async () => {
     const { announcer, sent } = setup({ relay: false })
-    expect(await announcer.published(callOf())).toEqual({ relay: 'none', reachable: false, sites: [{ cid: CID, held: 'this-computer', announced: 'no', names: [], pin: { state: 'none' } }] })
+    expect(await announcer.published(callOf())).toEqual({ relay: 'none', reachable: false, reach: 'unreachable', reason: 'no-port-mapping', sites: [{ cid: CID, held: 'this-computer', announced: 'no', names: [], pin: { state: 'none' } }] })
     expect(sent).toEqual([])
   })
 
@@ -509,7 +360,7 @@ describe('published', () => {
     const { announcer, sent, state } = setup({ announcing: false })
     state.provided[SITE] = [{ cid: CID, announced: 1_700_000_000_000 }]
     state.keys[SITE] = [{ label: 'site', name: NAME, cid: CID, sequence: 2, published: 1 }]
-    expect(await announcer.published(callOf())).toEqual({ relay: 'none', reachable: false, sites: [{ cid: CID, held: 'this-computer', announced: 'no', names: [], pin: { state: 'none' } }] })
+    expect(await announcer.published(callOf())).toEqual({ relay: 'none', reachable: false, reach: 'off', sites: [{ cid: CID, held: 'this-computer', announced: 'no', names: [], pin: { state: 'none' } }] })
     expect(sent).toEqual([])
   })
 
@@ -566,7 +417,7 @@ describe('keyCreate', () => {
     expect(sent).toEqual([])
     const without = setup({ relay: false })
     const error = await rejection(without.announcer.keyCreate(callOf(), 'site'))
-    expect(error).toMatchObject({ code: 'unavailable', message: NO_RELAY_WORDS })
+    expect(error).toMatchObject({ code: 'unavailable', message: NO_WAY_WORDS })
     expect(without.sent).toEqual([])
   })
 })
@@ -598,7 +449,7 @@ describe('namePublish: the same order of checks, and only for the caller\'s own 
 
   it('answers unavailable in words that name the relay when none is set, and names nothing', async () => {
     const { announcer, sent } = setup({ relay: false })
-    expect(await rejection(announcer.namePublish(callOf(), 'site', CID))).toMatchObject({ code: 'unavailable', message: NO_RELAY_WORDS })
+    expect(await rejection(announcer.namePublish(callOf(), 'site', CID))).toMatchObject({ code: 'unavailable', message: NO_WAY_WORDS })
     expect(sent).toEqual([])
   })
 
@@ -612,14 +463,14 @@ describe('namePublish: the same order of checks, and only for the caller\'s own 
   it('scans and asks first when the folder is not announced yet, then names it', async () => {
     const { announcer, events } = setup()
     expect(await announcer.namePublish(callOf(), 'site', CID)).toEqual({ verdict: 'ok', name: NAME, sequence: 1, peers: 2 })
-    expect(events).toEqual(['node:keys', 'pins', 'node:provided', 'check', 'ask', 'node:name-publish'])
+    expect(events).toEqual(['node:keys', 'pins', 'node:provided', 'check', 'ask', 'open-port', 'node:name-publish'])
   })
 
   it('asks the announce sheet before naming a folder after Publish anyway on the scan sheet, and names nothing on Not now', async () => {
     const named = setup()
     named.state.verdict = PUBLISH_ANYWAY
     expect(await named.announcer.namePublish(callOf(), 'site', CID)).toMatchObject({ verdict: 'ok' })
-    expect(named.events).toEqual(['node:keys', 'pins', 'node:provided', 'check', 'ask', 'node:name-publish'])
+    expect(named.events).toEqual(['node:keys', 'pins', 'node:provided', 'check', 'ask', 'open-port', 'node:name-publish'])
     const declined = setup()
     declined.state.verdict = PUBLISH_ANYWAY
     declined.state.answer = { response: NOT_NOW, clicked: true }

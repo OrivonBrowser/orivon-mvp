@@ -537,6 +537,7 @@ export interface TunnelIntegration extends IntegrationBase {
 export interface NameResolutionIntegration extends IntegrationBase {
   readonly type: 'name-resolution'
   readonly namespaces: readonly string[]
+  readonly codes?: readonly StandardCode[]
 }
 export interface DataGatheringIntegration extends IntegrationBase {
   readonly type: 'data-gathering'

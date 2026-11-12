@@ -16,7 +16,7 @@ also takes a CAR whole (`/orivon/import`: every block checked against its conten
 root, answered `400` otherwise, and `507` past `importCapBytes`), `lieOnNextImport` makes the next import name another
 root, and `setFeatures` changes what `/health` advertises while the node runs. With `provide` and `ipns` among them it answers as a node that publishes: `/health` also names
 `sealed-keys`, the key routes (`/orivon/ipns/keys`, `/orivon/ipns/keys/<label>` to delete one, `/orivon/ipns/publish`) need the scope in `x-orivon-keys` and keep each scope's keys apart from the partition's pins,
-`GET /orivon/publishing` counts what it holds, and `keysLocked` makes every key route answer `503 {"error":"keys-locked"}` as a node whose key file the secret does not open does;
+`GET /orivon/publishing` counts what it holds, `reachable` and `setReachable` say whether `GET /orivon/provided` finds the node dialled, `punch` and `setPunch` give it the word a node that punches gives there (`checking`, `ready`, `symmetric-nat` or `no-public-relay`) with the counts of hole punching in `GET /orivon/publishing`, and `keysLocked` makes every key route answer `503 {"error":"keys-locked"}` as a node whose key file the secret does not open does;
 `calls` lists the method, path and the two headers of every request, for a test of what a kind of request sends. Given a `tls` certificate and key it serves
 HTTPS instead (`url` starts with `https://`), for a gateway an installed integration names, which must be an `https:` address;
 the test tells Chromium to trust the certificate's key (`test/support/self-signed.ts`).

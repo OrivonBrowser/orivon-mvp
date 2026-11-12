@@ -25,12 +25,48 @@ seconds, and a test would be paying rent to tell you something you already know.
 |---|---|
 | `npm run typecheck` | `tsc --noEmit`. Strict mode with `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`, so the compiler is doing a lot of the work a test suite would elsewhere. `tsconfig.json`'s `include` covers `test/**/*.ts`, so this also type-checks `test/capabilities/e2e-capability-boundary.test.ts`, and a type error there fails this always-on check even on a push that never runs the separate `e2e` job below |
 | `npm test` | Vitest. `environment: 'node'`, no DOM. Picks up `src/**/*.test.ts` and `scripts/**/*.test.ts` |
+| `npm run test:changed` | The unit tests a change can affect, against `origin/main` (`-- --base <ref>`; `-- --all` for the whole suite; `-- --dry` prints the plan). A code file brings the tests that import it, and any other file the tests that name it; a test that reads source files from disk declares where (below) |
 | `npm run smoke` | Builds and drives the real shell with real clicks. The only check that proves a window appears |
 | `npm run test:e2e` | Builds, then runs every spec under `test/` (the TCP and UDP boundary specs among them) via [`test/vitest.e2e.config.ts`](../../test/vitest.e2e.config.ts); see section The end-to-end test below. CI runs it in shards: only the specs a change can reach on a pull request, everything on `main` and nightly (section CI). Needs a display; on Linux with `xvfb-run` installed it uses a virtual one automatically (see [setup.md](setup.md) "The no-focus switch"), so a plain `npm run test:e2e` is safe with no wrapper, and on a platform with no virtual display it runs directly instead, without stealing your keyboard focus |
 | `npm run qa` · `qa:visual` · `qa:report` | The QA specs and the inspection sheet; section Visual QA and failure evidence |
 
 Unit tests are **colocated** with what they test: `src/main/tests/omnibox.test.ts` sits beside
 `src/main/browsing/omnibox.ts`.
+
+A unit test that reads source files from disk (an import graph, a bundle, a walk over a folder) has no import to
+what it reads, so `test:changed` cannot follow one to it. It declares the paths it reads, on a line of its own at
+the start of the line, as a folder ending in `/` or a file, repo-relative and separated by spaces:
+
+```ts
+// test:changed reads src/shim/ src/contracts/
+```
+
+A code file under one of those paths brings that test. Name every folder the test reads, and a file it reaches
+by following imports out of its own folder; `scripts/tests/test-changed.test.ts` fails a declaration that names
+a path that does not exist.
+
+### A unit test on a loaded machine
+
+A gate on a shared server and the whole suite beside the end-to-end shards run a test several times slower than a
+calm machine does, and vitest's 5 s limit on a test is not raised for it. A test fails only for a cause when it depends
+on no length of time and does little work:
+
+- **Import at the top of the file.** An `await import(...)` inside a test charges the transform of a whole module graph to
+  that test's limit; at the top, vitest charges it to the file's collection.
+- **Drive the clock, or wait for the event.** An injected clock, fake timers, or a promise that the code under test
+  settles: a spy on the write a test needs finished, a callback that says a send began. A `setTimeout(30)` that "gives the
+  code time" races it. A pause is only for asserting that something did not happen, where a slow machine can weaken the
+  check and never fail it.
+- **Tell a budget by what was done, never by how long it took.** Count the reads asked after the budget ran out, the
+  entries a walk visited, the sends begun; `Date.now() - started < 1500` fails on a machine that is merely slow.
+- **Count the work a test does.** Thousands of awaited file calls cost a round trip through the thread pool each, and a
+  real signature costs milliseconds where the code under test reads only the bytes' nonce and hash. A stand-in that lacks a
+  method the code calls makes every call throw and log with a stack trace: a test over such a stand-in fails when anything
+  logs (`vi.spyOn(console, 'error')`).
+
+To see a test fail for its speed, pin one run of it to a core that `k` busy loops share (`taskset -c N npx vitest run <file>`
+beside `k` copies of `taskset -c N sh -c 'while :; do :; done' &`): it runs `k + 1` times slower. Stop only the loops the shell started.
+A test that passes twenty runs in a row several times slower than it was written on does not depend on its speed.
 
 ### What `npm run smoke` is, and what it is not
 
@@ -433,7 +469,17 @@ intended change, once the new screenshot has been looked at. A baseline only mea
 machine and fonts that made it. The tolerance is 0.005% of the window,
 about 50 pixels: an unchanged state measures 0.000%, and growing the tab titles by one pixel moves
 0.02% or more, so anything looser misses a real change. A region that legitimately changes is
-masked in the spec (`ignore`), never covered by a looser tolerance.
+masked in the spec (`ignore`), never covered by a looser tolerance. A mask follows the box of the value it
+hides, read from the page as it is drawn (a stamp's own text, not a rectangle measured once), and leaves out the
+words around it. One column is masked for every Settings state by `captureState`: the 10 px at the right of the
+content column, where the overlay scrollbar's thumb is drawn, because its length follows what lies below the
+window; every row in view is still compared.
+
+Two pictures of one run that must be the same (a page an hour later, before and after a reload) are compared with
+`checkSamePicture`: it fails with the number of pixels that differ and the box that holds them, and keeps both
+pictures and the diff in `qa-artifacts/latest/states/`. After a scroll the compositor can keep one pixel of the
+frame before it in half of the window's buffers, so a picture compared pixel for pixel is taken after
+`repaintWindow` (the window one pixel wider and then as it was), and after the scroll.
 
 **Reading the states.** `qa:report` lists each captured state with what it should show, what the
 deterministic checks found and a blank Verdict. A reader looks at the PNG and fills it in:

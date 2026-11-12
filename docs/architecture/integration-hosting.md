@@ -139,9 +139,9 @@ dashboard, an extension page. A page that finds it in any of those has found a d
 | `agent.plan(steps)` | `ai-agent` entries | Declares the calls the agent intends before one that asks the person; resolves once the person has said Go ahead |
 
 **Providing a code.** `provide` takes the code and an object of functions, named as the standard's module names
-them. It is called once per declared code: a code in the entry's `codes` or, for a type without `codes`, the
-code its type answers (`NAMES_0_1` for `name-resolution`, keyed by its `namespaces`, and likewise for the others the
-module registry maps). A `tunnel` entry provides no code and uses `provideTunnel`. It throws `'invalid'` for a code the entry does not declare, for
+them. It is called once per declared code: a code in the entry's `codes` or, for a type without `codes` (a
+`name-resolution` that lists none included), the code its type answers (`NAMES_0_1` for `name-resolution`, keyed by its
+`namespaces`, and likewise for the others the module registry maps). A `tunnel` entry provides no code and uses `provideTunnel`. It throws `'invalid'` for a code the entry does not declare, for
 a second call on a code, for a name the module does not define, for a function the module defines that
 the object lacks and for a group the module marks `coreAnswered`: the core answers those itself, so an
 integration implements only the groups it provides. A call arriving before `provide` has run for its
