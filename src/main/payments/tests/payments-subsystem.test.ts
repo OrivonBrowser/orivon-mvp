@@ -402,13 +402,17 @@ describe('what the person holds for a payment, after a refund went to an address
     if (paying === undefined) throw new Error('the wallet gave no addresses')
     let asked = 0
     let answered = 0
+    let askedAfterTheBudget = 0
     const callInternal = (async (_principal: string, code: string, fn: string, args: readonly unknown[], options: { signal?: AbortSignal }) => {
       if (code === 'BTC_NET_0_1_READONLY' && fn === 'getUTXOs') {
         // The paying address and its change address answer at once; a refund address takes 100 ms, and gives up when the caller does.
         const slow = !paying.includes(String(args[0]))
         if (slow) {
           asked += 1
-          if (options.signal?.aborted === true) throw fail('closed', 'stopped')
+          if (options.signal?.aborted === true) {
+            askedAfterTheBudget += 1
+            throw fail('closed', 'stopped')
+          }
           await new Promise<void>((resolve, reject) => {
             const timer = setTimeout(resolve, 100)
             options.signal?.addEventListener('abort', () => { clearTimeout(timer); reject(fail('closed', 'stopped')) }, { once: true })
@@ -436,13 +440,14 @@ describe('what the person holds for a payment, after a refund went to an address
     try {
       // 80 refund addresses at 100 ms, four at a time, would take two seconds: the budget of the whole read is a quarter of that.
       const r = services({ readers: () => readers, callInternal: () => callInternal, triage: wallet.triage.state, bitcoinReadMs: 500 })
-      const started = Date.now()
       const held = await r.services.holdings(SITE)
-      expect(Date.now() - started).toBeLessThan(1_500)
       expect(held).toEqual([{ asset: { code: 'BTC_0_1', asset: 'BTC' }, balance: 40_000n, coins: { kind: 'p2wpkh', sats: [40_000] } }])
-      // Under load not one refund read may finish inside the budget, so the reads are counted as asked, not as answered.
+      // One budget for the whole read is told by what the read did, not by how long it took: with a budget of its own for each call, every refund read would be
+      // given a fresh signal and answered, and with the whole read's budget the reads that came after it ran out were asked with a signal already aborted.
+      // However slow the machine, the budget is spent before the 80 reads are done, and each of the reads is asked.
       expect(asked).toBeGreaterThan(0)
       expect(answered).toBeLessThan(80)
+      expect(askedAfterTheBudget).toBeGreaterThan(0)
     } finally {
       publishWalletReaders(undefined)
     }

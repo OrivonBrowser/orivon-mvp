@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { ModelRowView } from '../../../../main/standards/models-view.js'
 import { diffRows, rowModel, rowModels } from '../models-model.js'
+import { INDEX, PAGE_VIEWS } from '../registry.js'
+import { pathFor, placeFor } from '../router.js'
 
 const NOW = new Date(2026, 10, 6, 15, 30).getTime()
 
@@ -100,9 +102,7 @@ describe('what a row model holds', () => {
 })
 
 describe('the Models row of the index', () => {
-  it('opens the Models page at its own address, after the AI agent', async () => {
-    const { INDEX, PAGE_VIEWS } = await import('../registry.js')
-    const { pathFor, placeFor } = await import('../router.js')
+  it('opens the Models page at its own address, after the AI agent', () => {
     const lines = INDEX.filter((item) => item !== 'separator').map((item) => (item as { id: string }).id)
     expect(lines.indexOf('models')).toBe(lines.indexOf('ai-agent') + 1)
     const line = INDEX.find((item) => item !== 'separator' && item.id === 'models')
