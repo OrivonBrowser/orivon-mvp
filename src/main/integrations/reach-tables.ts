@@ -147,6 +147,7 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'NAMES_0_2.resolve': 'sends',
   // Like an Account's signatures, a change of a name waits for the person's own yes in the wallet's sheet, on every call.
   'NAMES_0_2.setRecord': 'free',
+  'NAMES_0_3.resolve': 'sends',
   'NOSTR_0_1.getPublicKey': 'free',
   'NOSTR_0_1.signEvent': 'free',
   'NOSTR_0_1.nip44Encrypt': 'free',
@@ -198,6 +199,7 @@ export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   'LLM_0_1.respond': 'Can send what it sees out through your AI model',
   'NAMES_0_1.resolve': 'Can send what it sees out through name lookups',
   'NAMES_0_2.resolve': 'Can send what it sees out through name lookups',
+  'NAMES_0_3.resolve': 'Can send what it sees out through name lookups',
   'PASSWORD_0_1.keep': 'Can send data out through saved passwords (save and forget)',
   'SWARM_0_1.read': 'Can send what it sees out through Swarm reads',
   'SWARM_0_2.read': 'Can send what it sees out through Swarm reads',

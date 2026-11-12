@@ -50,8 +50,8 @@ describe('providesOf', () => {
 
   it('names the code of the one official module of each of those three kinds', () => {
     const codeOf = (kind: string): string[] => OFFICIAL_MODULES.filter((module) => module.kind === kind).map((module) => module.code)
-    // NAMES_0_2 adds a function the browser's own resolver answers; an installed resolver provides the lookup code.
-    expect(codeOf('name-resolution')).toEqual([NAMES_CODE, 'NAMES_0_2'])
+    // NAMES_0_2 adds a function the browser's own resolver answers, and NAMES_0_3 the address records a resolver may answer; an installed resolver provides the lookup code.
+    expect(codeOf('name-resolution')).toEqual([NAMES_CODE, 'NAMES_0_2', 'NAMES_0_3'])
     expect(codeOf('web3-score')).toEqual([WEB3_SCORE_CODE])
     expect(codeOf('account')).toEqual([ACCOUNT_CODE])
   })

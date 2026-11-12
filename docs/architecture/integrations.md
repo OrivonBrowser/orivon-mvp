@@ -476,6 +476,16 @@ a hyphen, so `.123` is refused, since a host such as `10.0.0.123` would then be 
 namespace a built-in serves (`.eth`) may be claimed; the resolver's row lands below the built-in's in the person's order, and stays
 there (section The order of resolvers). The checks run for an install.
 
+**Address records and every other name.** A namespace in a declaration is a dot and a label, or `*`, which stands for every top-level domain no other
+group of resolvers claims; the label may be a top-level domain ICANN delegates. A resolver may answer a name with the address of a server as well as
+with content: the names standard `NAMES_0_3` adds the record types `ipv4` and `ipv6` to `resolve` (`src/standards/official/names-0-3.json`), and a name is
+connected to an address only from a resolver that provides that code. The address is read as the records write it (`src/protocols/verifier-host/address-records.ts`:
+four decimal numbers with no leading zero, or RFC 4291 text with no zone, at most sixteen records) and is dialled only when it passes `isPublicAddress`,
+the check a DNS answer passes (`isPublicUnicast`, security model T12): no loopback, private, link-local or shared address and no range set aside for
+documentation, benchmarks or multicast, in either family or written inside an IPv6 address. The connection keeps the name, so the site's own certificate is
+checked as for any site. In this build the manifest reads `*` and a delegated label, and the install checks above still refuse both: the routing of a name to a
+resolver's address answer follows in this build.
+
 **The order of resolvers.** The resolvers of one namespace are asked in the order the person sees them in the list, the first that
 holds records for the name answering it. Main hands the host the list again whenever the registry changes it (`name-resolvers`), and
 the host reads it for each name, so installing, switching, removing or moving a resolver of a namespace the browser already routes

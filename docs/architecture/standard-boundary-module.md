@@ -445,6 +445,7 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | the built-in provider answers `USD` only, as one source |
 | `NAMES_0_1` | name-resolution | `resolve` (name-resolution, risk 2): `resolve` | `keyedBy` the `name` argument, kind `namespace` |
 | `NAMES_0_2` | name-resolution | `resolve` (name-resolution, risk 2): `resolve`, as in `NAMES_0_1`; `manage` (account, risk 8): `setRecord` | `keyedBy` the `name` argument, kind `namespace`. `setRecord(name, recordType, value)` sets the `contenthash` record to an `ipfs://`, `ipns://` or `bzz://` address and nothing else; its answer is a status (`sent`, `seen`, `declined`, `not-manager`, `no-resolver`, `failed`) with the transaction, the value, the value before and the verified block. Its behaviour vectors are refusals only, so a conformance run never sends a transaction |
+| `NAMES_0_3` | name-resolution | `resolve` (name-resolution, risk 2): `resolve`, as in `NAMES_0_2` and with the record types `ipv4` and `ipv6` besides the others; no `manage` group | `keyedBy` the `name` argument, kind `namespace`. An `ipv4` value is four decimal numbers with no leading zero and an `ipv6` value is RFC 4291 text with no brackets, zone or prefix length; the standard's words say a resolver that provides the code can send a name to a server it chooses and that the site's own certificate is still checked |
 | `CRYPTO_ACCESS_0_1` | core | `read` (crypto-access, risk 1): `supported` | `coreAnswered` |
 | `PAY_0_1` | core | `request` (payments, risk 1): `request` | `coreAnswered`, and no provider is registered for it: the group is the site's right to ask, drawn by `orivon.pay` through the question `orivon.use` draws, and `orivon.use` hands a page no handle for the code |
 | `NOSTR_0_1` | crypto | `public-key` (addresses, risk 3): `getPublicKey`; `sign` (account, risk 8): `signEvent`; `encrypt` (account, risk 8): `nip44Encrypt`, `nip44Decrypt` | decoder `nostr-0-1`; the event's field is `createdAt`, because a name in the type language has no underscore |
@@ -470,6 +471,10 @@ result holds the owner's default record (null when there is none), up to 16 othe
 whether the answer was proven and, when it was, at which block. The `ethfs` type carries the `content.ethfs` key of
 an ENS name, written as `eth://` and the pointer of the file. The `ddoc` type carries the `content.ddoc`
 key of an ENS name and the `DDOC=` TXT value of a DNS name.
+`NAMES_0_3` adds the types `ipv4` and `ipv6`: the address of a server a name is at, which the browser takes only from a
+resolver that provides that code and dials only when it passes the public-address check
+(`src/protocols/verifier-host/address-records.ts`). It holds `resolve` alone: changing where a name points stays in `NAMES_0_2`, because a
+provider of a code answers every function of it and a resolver of another name system cannot be asked to change a name.
 
 ## Built-in providers
 
