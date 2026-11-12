@@ -20,7 +20,7 @@ import { installedOutcomes, NAME_A, NAME_B, NAME_LAX, ORIGIN_A, ORIGIN_B, ORIGIN
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 4 + 600_000
 const REPLACE_TITLE = 'Open fixproto:// addresses with'
-const GRANT_WORDS = 'Serves the pages of fixproto:// addresses in your browser, with no check by Orivon of what it sends'
+const GRANT_WORDS = 'Protocol: serves the pages of fixproto:// addresses in your browser, with no check by Orivon of what it sends'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -91,9 +91,10 @@ it('a protocol is tested before it is added, listed under Protocols as the one t
       await answerQuestion(app, `Keep ${NAME_A}`)
       expect(await waitFor(async () => (await installedOutcomes(running)).length === 4, 60_000)).toBe(true)
       check(`the second is added idle and the first stays in use (${JSON.stringify(protocolRows(userData))})`, await waitFor(() => JSON.stringify(protocolRows(userData)) === JSON.stringify([[NAME_A, 'fixproto', 'on'], [NAME_B, 'fixproto', 'idle']]), 20_000))
-      check('the list shows the second as Idle with Make default', await waitFor(async () => {
+      check('the list shows the second with Make default and the first as the default', await waitFor(async () => {
         const row = page.locator('.irow', { hasText: NAME_B })
-        return await row.locator('.row-idle').isVisible().catch(() => false) && await row.getByRole('button', { name: `Make ${NAME_B} the default` }).isVisible().catch(() => false)
+        return await row.getByRole('button', { name: `Make ${NAME_B} the default` }).isVisible().catch(() => false) && await row.locator('.default-badge').count() === 0 &&
+          await page.locator('.irow', { hasText: NAME_A }).locator('.default-badge').isVisible().catch(() => false)
       }, 20_000))
 
       // ---- 6. choosing it asks again; Keep changes nothing, and the second press of the other button swaps them ----
@@ -109,8 +110,9 @@ it('a protocol is tested before it is added, listed under Protocols as the one t
       await waitQuestion(app)
       await answerQuestion(app, `Open with ${NAME_B}`)
       check(`the second opens the scheme and the first is idle (${JSON.stringify(protocolRows(userData))})`, await waitFor(() => JSON.stringify(protocolRows(userData)) === JSON.stringify([[NAME_A, 'fixproto', 'idle'], [NAME_B, 'fixproto', 'on']]), 20_000))
-      check('the page shows the second as the one in use and the first as Idle', await waitFor(async () =>
-        await page.locator('.irow', { hasText: NAME_B }).locator('.default-badge').isVisible().catch(() => false) && await page.locator('.irow', { hasText: NAME_A }).locator('.row-idle').isVisible().catch(() => false), 20_000))
+      check('the page shows the second as the default and offers Make default on the first', await waitFor(async () =>
+        await page.locator('.irow', { hasText: NAME_B }).locator('.default-badge').isVisible().catch(() => false) &&
+        await page.locator('.irow', { hasText: NAME_A }).getByRole('button', { name: `Make ${NAME_A} the default` }).isVisible().catch(() => false), 20_000))
 
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
     } finally {
