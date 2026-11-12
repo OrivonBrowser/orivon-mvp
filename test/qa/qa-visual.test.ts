@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import pngjs from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { applyAllowlist, auditOptionsFor, baselineDir, compareBaseline, diffPngs, distinctColours } from '../support/qa-visual'
+import { applyAllowlist, auditOptionsFor, baselineDir, compareBaseline, describeDiff, diffPngs, distinctColours } from '../support/qa-visual'
 
 const { PNG } = pngjs
 
@@ -99,6 +99,29 @@ describe('diffPngs', () => {
   it('refuses to compare images of different sizes instead of resizing one', () => {
     const d = diffPngs(flat(40, 40), flat(40, 41))
     expect(d).toEqual({ sizeMismatch: true, expected: '40x40', actual: '40x41' })
+  })
+
+  it('names the box that holds every differing pixel, and none for identical images', () => {
+    const moved = diffPngs(withSquare(5, 5, 10), withSquare(20, 20, 10))
+    expect(moved.sizeMismatch === false && moved.box).toEqual({ x: 5, y: 5, width: 25, height: 25 })
+    const same = diffPngs(withSquare(5, 5, 10), withSquare(5, 5, 10))
+    expect(same.sizeMismatch === false && same.box).toBeNull()
+  })
+
+  it('leaves the ignored rectangle out of the box', () => {
+    const d = diffPngs(withSquare(5, 5, 10), withSquare(20, 20, 10), { ignore: [{ x: 0, y: 0, width: 16, height: 16 }] })
+    expect(d.sizeMismatch === false && d.box).toEqual({ x: 20, y: 20, width: 10, height: 10 })
+  })
+})
+
+describe('describeDiff', () => {
+  it('says how many pixels differ and where', () => {
+    expect(describeDiff(diffPngs(withSquare(5, 5, 10), withSquare(20, 20, 10)))).toBe('200 pixels differ, inside the box x 5-29, y 5-29 (25x25)')
+  })
+
+  it('says so when nothing differs, and when the sizes do', () => {
+    expect(describeDiff(diffPngs(flat(), flat()))).toBe('no pixel differs')
+    expect(describeDiff(diffPngs(flat(40, 40), flat(40, 41)))).toBe('the pictures differ in size: 40x40 before, 40x41 after')
   })
 })
 

@@ -81,7 +81,33 @@ function blankOut (img: InstanceType<typeof PNG>, rects: Rect[]): void {
 
 export type PngDiff =
   | { sizeMismatch: true, expected: string, actual: string }
-  | { sizeMismatch: false, diffPixels: number, ratio: number, diff: Buffer }
+  | { sizeMismatch: false, diffPixels: number, ratio: number, diff: Buffer, box: Rect | null }
+
+/** The smallest rectangle holding every pixel pixelmatch counted as different (it paints those pure red in its output), or null when none differ. */
+function differingBox (out: InstanceType<typeof PNG>): Rect | null {
+  let left = out.width
+  let top = out.height
+  let right = -1
+  let bottom = -1
+  for (let y = 0; y < out.height; y++) {
+    for (let x = 0; x < out.width; x++) {
+      const at = (y * out.width + x) * 4
+      if (out.data[at] !== 255 || out.data[at + 1] !== 0 || out.data[at + 2] !== 0) continue
+      left = Math.min(left, x)
+      right = Math.max(right, x)
+      top = Math.min(top, y)
+      bottom = Math.max(bottom, y)
+    }
+  }
+  return right < 0 ? null : { x: left, y: top, width: right - left + 1, height: bottom - top + 1 }
+}
+
+/** What a comparison found, in words a failing check can print: how many pixels differ and the box that holds them. */
+export function describeDiff (d: PngDiff): string {
+  if (d.sizeMismatch) return `the pictures differ in size: ${d.expected} before, ${d.actual} after`
+  if (d.box === null) return 'no pixel differs'
+  return `${String(d.diffPixels)} pixels differ, inside the box x ${String(d.box.x)}-${String(d.box.x + d.box.width - 1)}, y ${String(d.box.y)}-${String(d.box.y + d.box.height - 1)} (${String(d.box.width)}x${String(d.box.height)})`
+}
 
 /** Anti-aliasing differences are ignored (pixelmatch's default); `ignore`
  * rectangles are painted the same colour in both images first. */
@@ -95,7 +121,23 @@ export function diffPngs (expected: Buffer, actual: Buffer, options: { ignore?: 
   blankOut(b, options.ignore ?? [])
   const out = new PNG({ width: a.width, height: a.height })
   const diffPixels = pixelmatch(a.data, b.data, out.data, a.width, a.height, { threshold: options.threshold ?? 0.1 })
-  return { sizeMismatch: false, diffPixels, ratio: diffPixels / (a.width * a.height), diff: PNG.sync.write(out) }
+  return { sizeMismatch: false, diffPixels, ratio: diffPixels / (a.width * a.height), diff: PNG.sync.write(out), box: differingBox(out) }
+}
+
+/**
+ * Two pictures of one run that must be the same but for `ignore`: the check passes only when no pixel differs, and its detail says how many do and where.
+ * A failure leaves both pictures and the diff in `qa-artifacts/latest/states/` under `name`, so the difference can be looked at, not guessed.
+ */
+export async function checkSamePicture (check: Check, name: string, before: Buffer, after: Buffer, ignore: Rect[]): Promise<void> {
+  const d = diffPngs(before, after, { ignore })
+  const same = !d.sizeMismatch && d.diffPixels === 0
+  if (!same) {
+    await mkdir(STATES_DIR, { recursive: true })
+    await writeFile(join(STATES_DIR, `${slug(name)}.before.png`), before)
+    await writeFile(join(STATES_DIR, `${slug(name)}.after.png`), after)
+    if (!d.sizeMismatch) await writeFile(join(STATES_DIR, `${slug(name)}.diff.png`), d.diff)
+  }
+  check(name, same, `${describeDiff(d)}${same ? '' : `; the pictures and their diff are in ${STATES_DIR}`}`)
 }
 
 /** Distinct colours among sampled pixels; a view that paints one or two is blank. */
@@ -141,7 +183,7 @@ export async function compareBaseline (name: string, png: Buffer, options: { max
   const diffPath = join(outDir, `${slug(name)}.diff.png`)
   await writeFile(diffPath, d.diff)
   await writeFile(join(outDir, `${slug(name)}.baseline.png`), existing)
-  return { status: 'mismatch', ratio: d.ratio, maxDiffRatio, baselinePath, diffPath, detail: `${String(d.diffPixels)} pixels differ` }
+  return { status: 'mismatch', ratio: d.ratio, maxDiffRatio, baselinePath, diffPath, detail: describeDiff(d) }
 }
 
 /** Fixed content size, so a state looks the same on every run. */
@@ -154,6 +196,23 @@ export async function prepareWindow (app: ElectronApplication, size: { width: nu
   const chrome = findChrome(app)
   const settled = await waitFor(async () => (await chrome.evaluate(() => window.innerWidth)) === size.width)
   if (!settled) throw new Error(`window did not settle at ${String(size.width)}px wide`)
+}
+
+/**
+ * Draws the window again from nothing. After a programmatic scroll the compositor can keep, outside the damage of the scroll, one pixel
+ * of the frame before it (the left edge of a heading's first letter, which the page has scrolled away): it sits in one of the window's
+ * two buffers, so it is in about half of the pictures and comes and goes with each paint, though no element, style or layout differs.
+ * The window one pixel wider and then as it was has buffers that hold nothing of the earlier frames. A picture that another is compared
+ * with pixel for pixel is taken after this, and after the scroll, which would bring the pixel back.
+ */
+export async function repaintWindow (app: ElectronApplication, page: Page): Promise<void> {
+  const [width, height] = await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.getContentSize() ?? [1280, 800]) as [number, number]
+  const pageWidth = await page.evaluate(() => window.innerWidth)
+  await prepareWindow(app, { width: width + 1, height })
+  await waitFor(async () => (await page.evaluate(() => window.innerWidth)) !== pageWidth)
+  await prepareWindow(app, { width, height })
+  if (!await waitFor(async () => (await page.evaluate(() => window.innerWidth)) === pageWidth)) throw new Error(`the page did not return to ${String(pageWidth)}px wide`)
+  await settle([page])
 }
 
 const SETTLE_TIMEOUT_MS = 3_000
