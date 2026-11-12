@@ -5,8 +5,11 @@
 //
 // A name the verifier serves is never put to that session: it stays on `{ mode: 'system' }` and so hands the name to whatever script
 // the system names, which can resolve it or send it anywhere. Those names are asked of a session that holds the copy of the
-// system's settings, and refused without a question where no session does.
+// system's settings, and refused without a question where no session does. A name under a namespace an installed resolver claims
+// and the launch did not map is Chromium's own name until the next start: the copy knows only the suffixes the launch mapped, so
+// no session may answer for it, and it is refused before either is asked.
 
+import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { namesVerifierHost } from './verifier-name-guard.js'
 
 type SystemProxyProbe = (url: string) => Promise<string>
@@ -20,8 +23,18 @@ export function setSystemProxyProbe (next: SystemProxyProbe | undefined, routed?
   routedProbe = routed
 }
 
-/** Chromium's answer for `url` on the system's proxy settings: `DIRECT`, or the proxy it names. A name the verifier serves is answered by the session that holds the copy of the settings, and rejects where that session would hand it to the system's script. */
+/** Whether `url` names a host under a namespace that is claimed and not mapped, in any spelling of the name. */
+function namesPendingHost (url: string): boolean {
+  try {
+    return BUILTIN_ADDRESSES.pendingSuffixOf(new URL(url).hostname) !== undefined
+  } catch {
+    return false
+  }
+}
+
+/** Chromium's answer for `url` on the system's proxy settings: `DIRECT`, or the proxy it names. A name the verifier serves is answered by the session that holds the copy of the settings, and rejects where that session would hand it to the system's script; a name that is claimed and not yet mapped rejects without a question. */
 export async function systemProxyFor (url: string): Promise<string> {
+  if (namesPendingHost(url)) throw new Error('the system proxy is not asked about a name Orivon is to serve')
   if (namesVerifierHost(url)) {
     if (routedProbe === undefined) throw new Error('the system proxy cannot be asked about this name yet')
     return await routedProbe(url)
