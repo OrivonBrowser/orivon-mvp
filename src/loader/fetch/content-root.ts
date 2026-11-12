@@ -22,6 +22,9 @@ export const HELD_FAILURE = 'held'
  */
 export const LOADED_UNDER_HEADER = 'x-orivon-loaded-under'
 
+/** The one word of `LOADED_UNDER_HEADER` that says the bytes were checked against hashes the name gave; anything else, an absent word included, is a file nothing checked. */
+export const LOADED_CHECKED = 'checked'
+
 /**
  * The header a browser puts, as `script`, on its request for a service worker's script. The verifier's server refuses such a request for a mount
  * nothing checked, since a worker outlives the load that registered it. A host the shell serves is read by the shell's handler and not by the
