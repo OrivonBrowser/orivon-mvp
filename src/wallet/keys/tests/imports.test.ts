@@ -3,6 +3,8 @@ import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
+// test:changed reads src/wallet/
+
 const WALLET = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..')
 const KEYS = join(WALLET, 'keys')
 
