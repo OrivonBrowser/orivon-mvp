@@ -222,7 +222,8 @@ function readFunction (entry: unknown): ScoreFunction {
     selector, signature, params: [...params], does,
     ...(note !== undefined && { note }), movesValue, grantsPower,
     ...(calls !== undefined && { calls }), ...(show !== undefined && { show }),
-    ...(Object.keys(entry).some((key) => !KNOWN_KEYS.has(key)) && { unknownKey: true as const })
+    // A nested call's items are not decoded yet, so a function that holds `calls` is marked like one with a key not known: at most Medium.
+    ...((calls !== undefined || Object.keys(entry).some((key) => !KNOWN_KEYS.has(key))) && { unknownKey: true as const })
   }
 }
 

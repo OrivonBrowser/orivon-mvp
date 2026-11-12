@@ -536,8 +536,9 @@ with the provider and a fixed reason, so that a report says why a call read as u
 A `calls` that is not a parameter name, names no parameter, or names a parameter that is not of type `bytes[]` skips the function.
 So does a `show` that is not an object, names a parameter that is not of type `bytes`, or gives a form other than `dns-name`: a
 placeholder may depend on it, so a form a reader does not know cannot be passed over. A placeholder naming a `bytes` parameter that
-`show` does not mark is the same fault as a placeholder naming any other parameter a sentence may not name. Neither key marks
-a function as holding a key the reader does not know.
+`show` does not mark is the same fault as a placeholder naming any other parameter a sentence may not name. `show` is a key the
+reader knows. `calls` is one too, but this build does not decode the items of a nested call yet, so it marks a function that holds
+`calls` as it marks one with a key it does not know, and a confirmation never rates that call below Medium risk.
 
 **The ABI and its proof.** The names and types come from the source the deployed bytecode was verified against, never from a site:
 a Sourcify match, or the repository at a tag with a check that its build is the deployed code. `evidence` lists them and `summary`
