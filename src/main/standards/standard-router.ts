@@ -155,7 +155,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       provider.codes.includes(moduleCode) &&
       answersGroup(provider, moduleCode, group) &&
       (only === undefined || provider.id === only) &&
-      (key === null || provider.keys === undefined || provider.keys.some((served) => served.toLowerCase() === key))
+      // The row of `*` serves every name no group of its own covers: only a call that names it (`only`) is for it, so a call that walks the table never reaches it for a name of another group.
+      (key === null || provider.keys === undefined || provider.keys.some((served) => served.toLowerCase() === key || (only !== undefined && served === '*')))
     )
   }
 

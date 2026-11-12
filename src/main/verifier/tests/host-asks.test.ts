@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FromHost, ToHost } from '../../../protocols/verifier-host/protocol.js'
 import type { StandardsService } from '../../standards/standards-service.js'
+import { installed, resolverDeclaration, seeded } from '../../integrations/tests/support.js'
 import { createHostAsks } from '../host-asks.js'
+import type { NameRouterSource } from '../name-router-feed.js'
 
 type GatherCall = Extract<FromHost, { type: 'gather-call' }>
 
@@ -144,27 +146,29 @@ describe('what the verifier host asks of an installed name resolver main reaches
   const named = (id: number, provider: string, name = 'site.fixturens'): Extract<FromHost, { type: 'code-call' }> => ({
     type: 'code-call', id, code: 'NAMES_0_1', fn: 'resolve', args: [name], deadlineMs: 5_000, onBehalfOf: `load of ${name}`, provider
   })
-  /** A standards service whose installed resolver of `.fixturens` is listed while `rows` holds it, answering every call with a table. */
-  function withResolver (rows: { listed: boolean }): { service: StandardsService, calls: unknown[][] } {
+  /** The registry holds an installed resolver of `.fixturens` while `rows` lists it, and a standards service that answers every call with a table. */
+  function withResolver (rows: { listed: boolean }): { service: StandardsService, source: NameRouterSource, calls: unknown[][] } {
     const calls: unknown[][] = []
-    const providers = { providersFor: (code: string) => code === 'NAMES_0_1' && rows.listed ? [{ id: RESOLVER_ID, name: 'Fixture names', keys: ['.fixturens'], codes: ['NAMES_0_1'] }] : [] }
+    const entries = seeded(installed({ ...resolverDeclaration('names', ['.fixturens']), name: 'Fixture names' }, '.fixturens', 'https://names.example'))
+    const source: NameRouterSource = { entries: () => rows.listed ? entries : [], revocationOf: () => undefined, grants: { stopped: () => new Set() }, onChange: () => () => {} }
     const service = {
-      providers,
+      providers: { providersFor: () => [] },
       view: { groupsFor: () => [] },
       router: { callInternal: async (...args: unknown[]) => { calls.push(args); return { ownerDefault: null, records: [] } } }
     } as unknown as StandardsService
-    return { service, calls }
+    return { service, source, calls }
   }
 
   it('answers a call to the resolver the host was told of, through the call to a node, and only to that one', async () => {
     const sent: ToHost[] = []
     const asks = createHostAsks({ send: (message) => { sent.push(message) } })
-    const { service, calls } = withResolver({ listed: true })
+    const { service, source, calls } = withResolver({ listed: true })
     asks.standardsFrom(() => service)
+    asks.integrationsFrom(() => source)
     const [entry] = asks.nameResolvers.entries()
-    expect(entry).toMatchObject({ namespace: '.fixturens', name: 'Fixture names', reaches: false })
+    expect(entry).toMatchObject({ namespace: '.fixturens', name: 'Fixture names', reaches: false, state: 'on', code: 'NAMES_0_1' })
     const events = asks.events(() => undefined)
-    events.codeCall(named(1, entry?.handle as string))
+    events.codeCall(named(1, (entry as { handle: string }).handle))
     events.codeCall(named(2, 'runknown'))
     await vi.waitFor(() => { expect(sent).toHaveLength(2) })
     expect(sent).toContainEqual({ type: 'code-reply', id: 1, ok: true, value: { ownerDefault: null, records: [] } })
@@ -177,7 +181,9 @@ describe('what the verifier host asks of an installed name resolver main reaches
     const sent: ToHost[] = []
     const asks = createHostAsks({ send: (message) => { sent.push(message) } })
     const rows = { listed: false }
-    asks.standardsFrom(() => withResolver(rows).service)
+    const held = withResolver(rows)
+    asks.standardsFrom(() => held.service)
+    asks.integrationsFrom(() => held.source)
     expect(asks.nameResolvers.entries()).toEqual([])
     asks.nameResolvers.changed()
     expect(sent).toEqual([])
@@ -190,13 +196,14 @@ describe('what the verifier host asks of an installed name resolver main reaches
   it('stops the calls still waiting when the host is gone, and sends nothing for them', async () => {
     const sent: ToHost[] = []
     const asks = createHostAsks({ send: (message) => { sent.push(message) } })
-    const { service } = withResolver({ listed: true })
+    const { service, source } = withResolver({ listed: true })
     let aborted = false
     ;(service.router as unknown as { callInternal: unknown }).callInternal = async (...args: unknown[]) => await new Promise((_resolve, reject) => {
       (args[4] as { signal: AbortSignal }).signal.addEventListener('abort', () => { aborted = true; reject(new Error('stopped')) })
     })
     asks.standardsFrom(() => service)
-    asks.events(() => undefined).codeCall(named(1, asks.nameResolvers.entries()[0]?.handle as string))
+    asks.integrationsFrom(() => source)
+    asks.events(() => undefined).codeCall(named(1, (asks.nameResolvers.entries()[0] as { handle: string }).handle))
     asks.hostGone()
     await vi.waitFor(() => { expect(aborted).toBe(true) })
     expect(sent).toEqual([])

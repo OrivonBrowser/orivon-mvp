@@ -474,8 +474,8 @@ two-letter label that ISO 3166-1 assigns or reserves, delegated by ICANN or not 
 two-letter label no country has (`.og`) may be claimed until ICANN delegates it. They also
 refuse each namespace Orivon cannot route: the label starts with a letter, holds letters, digits and hyphens, and does not end in
 a hyphen, so `.123` is refused, since a host such as `10.0.0.123` would then be a routed name and fail the certificate check. A
-namespace a built-in serves (`.eth`) may be claimed; the resolver's row lands below the built-in's in the person's order, and stays
-there (section The order of resolvers). The checks run for an install.
+namespace a built-in serves (`.eth`) may be claimed; the resolver's row joins the group of that namespace beside the built-in's, in
+the order the person gives them (section The order of resolvers). The checks run for an install.
 
 **Address records and every other name.** A namespace in a declaration is a dot and a label, or `*`, which stands for every top-level domain no other
 group of resolvers claims; the label may be a top-level domain ICANN delegates. A resolver may answer a name with the address of a server as well as
@@ -488,16 +488,32 @@ documentation, benchmarks or multicast, in either family or written inside an IP
 checked as for any site. In this build the manifest reads `*` and a delegated label, and the install checks above still refuse both: the routing of a name to a
 resolver's address answer follows in this build.
 
-**The order of resolvers.** The resolvers of one namespace are asked in the order the person sees them in the list, the first that
-holds records for the name answering it. Main hands the host the list again whenever the registry changes it (`name-resolvers`), and
-the host reads it for each name, so installing, switching, removing or moving a resolver of a namespace the browser already routes
-applies to the next load of a name with no restart. `.eth` is the one namespace with a resolver of the browser's own, and Orivon's ENS
-resolver is asked first for a `.eth` name whatever the person did, an installed resolver of `.eth` only when ENS found nothing
-(`afterBuiltIn`): a name another resolver serves under `.eth` could otherwise stand in for a real ENS name. The list therefore keeps
-ENS's row first in its group: it has a pin where the others have a grip, the sentence 'Asked first for .eth names, so a resolver you add
-cannot answer in place of the real ENS name.' beside it, and no menu entry that moves it; a resolver nudged, dragged or moved to the top
-of the group lands just below it, and a request to move ENS's row anywhere but first is refused (`pinnedFirstId`, `move`). A group
-read from a file that holds it lower is drawn with it first.
+**The order of resolvers.** The rows of one namespace are asked in the order the person sees them in the list: installed name
+resolvers, Orivon's own ENS resolver for `.eth`, and the browser's own engine as a row among them. Main hands the
+host every group again whenever the registry changes it (`name-resolvers`), and the host reads it for each name, so installing,
+switching, removing or moving a row of a namespace the browser already routes applies to the next load of a name with no restart.
+A name is walked through the rows of its last label's group (the group of `*` when it has none) by these rules, which are the same
+for every row, built in or installed (`src/protocols/verifier-host/name-chain.ts`):
+
+- **Off:** the row is skipped, and the next one is asked.
+- **Stopped or revoked:** the chain ends on a page that names the resolver that waits for the person (stopped) or is on the
+  revocation list (revoked). The name never falls to the row below it or to the engine, because an integration the person has not
+  accepted must not be walked around.
+- **Records:** the row answers, and the rows below are not asked. A row is asked over the highest names code it provides
+  (`NAMES_0_3`, then `NAMES_0_2`, then `NAMES_0_1`), and `ipv4` and `ipv6` records from a `NAMES_0_3` row answer with an address
+  instead; an answer with content and addresses is content.
+- **Nothing:** the next row is asked, unless the row could not prove it: an empty answer by the word of an Ethereum node that
+  proves nothing ends the chain as not found, so no resolver below it can take a name the light client never saw.
+- **A failure** that is not a plain not-found (a proof that failed, a resolver that could not answer, one that took too long) ends
+  the chain with that failure. It never falls to the next row or to the engine, so a failed proof of Orivon's own ENS resolver
+  is final wherever its row stands.
+- **The engine row:** the chain ends and the browser's own networking takes the name. When the engine row is off and the rows
+  are spent, the name is not found.
+
+Orivon's own ENS resolver is a row like any other, and stands where the person puts it: an installed resolver of `.eth` moved
+above it answers a name ENS also holds, and one below it is asked only when ENS found nothing. What a front does with the end of
+the chain (serve the content, connect to an address, hand the name to the engine, or show the page of a stop) is in
+[the verifier host's README](../../src/protocols/verifier-host/README.md).
 
 **At launch.** Before Electron is ready, the browser maps the namespaces of three sources, once, into the address table
 (`ProtocolAddresses.mapNamespaces`): the release's known list (`src/protocols/known-namespaces.ts`, `.orv` the one entry, the

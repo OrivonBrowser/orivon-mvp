@@ -10,7 +10,9 @@ import type { Eip1193Provider } from '../ens/resolver.js'
 import { createRunCertificate } from './serve/certificate.js'
 import type { WebFetch } from './egress.js'
 import type { DirectFetch } from './direct-fetch.js'
-import { createIntegrationNames, withIntegrationNames } from './integration-names.js'
+import { createIntegrationNames } from './integration-names.js'
+import { createNameChains } from './name-chains.js'
+import type { NameChains } from './name-chains.js'
 import { createLiveNamePaths } from './live-name-paths.js'
 import { loopbackAllowed } from './record-source.js'
 import type { ChunkCheckPool } from './chunk-check-pool.js'
@@ -20,7 +22,7 @@ import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
 import { ETH_TEST_NETWORKS, MAX_FORGET_SITES, MAX_HOST_CHARS, MAX_LOAD_ROWS } from './protocol.js'
-import type { EthProviderEntry, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NamePaths, NameResolverEntry, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
+import type { EthProviderEntry, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameChainEntry, NamePaths, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import type { CheckpointRenewal, ClientLane } from './light-client/light-client.js'
 import { ShellRelay } from './serve/shell-relay.js'
@@ -63,7 +65,7 @@ import type { LightClientNetwork } from './chain-params.js'
 import { createCheckpointAsker } from './checkpoint-asker.js'
 
 /** What a tunnel's websites are served from. `codeSites` is the table the reads of a principal's code mount in, with a cap of its own, so a principal that reads many CIDs evicts no website's proven mount, and a share of the proofs for each principal, so one that asks for names nobody serves holds one proof and not all four. */
-interface TunnelSet { readonly registry: ProtocolRegistry, readonly sites: Sites, readonly codeSites: Sites, readonly route: RoutePace, readonly eth: EthSource }
+interface TunnelSet { readonly registry: ProtocolRegistry, readonly chains: NameChains, readonly sites: Sites, readonly codeSites: Sites, readonly route: RoutePace, readonly eth: EthSource }
 
 export interface LightClient {
   /** Throws a ResolutionError `not-synced` while the client cannot yet prove anything. */
@@ -137,8 +139,8 @@ export interface RunningHost {
   loadOrder: (order: readonly LoadRow[]) => void
   /** The person changed their Ethereum nodes: no mount resolved under the old order is served again, and the next name is read through this one. */
   ethProviders: (providers: readonly EthProviderEntry[]) => void
-  /** The person's installed name resolvers changed: no mount made under the old list is served again, and the next name is asked of these. */
-  nameResolvers: (resolvers: readonly NameResolverEntry[]) => void
+  /** The rows of the groups of name resolvers changed: no mount made under the old list is served again, and the next name is asked of these. */
+  nameResolvers: (resolvers: readonly NameChainEntry[]) => void
   /** The paths of the top-level domains changed: what the host holds is replaced. */
   namePaths: (paths: NamePaths) => void
   /** The paths of the top-level domains as the host holds them now. */
@@ -187,8 +189,9 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const livePaths = createLiveNamePaths(config.namePaths, (line) => { console.warn(line) })
   // A name under a namespace a resolver claims is never fetched here, whether or not Chromium sends it: the claim is what the URL fence reads.
   claimNamespacesOf(names.entries())
-  const namesOn = (via: RoutePace, tunnelled: boolean): Parameters<typeof withIntegrationNames>[2] => ({ tunnelled, allowLoopback: loopbackAllowed(config, deps), budgetMs: () => paceOn(via).mountTimeoutMs })
-  const registry = new ProtocolRegistry(withIntegrationNames(withInstalledNames(protocols, config.namespaces), names, namesOn(route, false)))
+  const namesOn = (via: RoutePace, tunnelled: boolean): Parameters<typeof createNameChains>[2] => ({ tunnelled, allowLoopback: loopbackAllowed(config, deps), budgetMs: () => paceOn(via).mountTimeoutMs, log: (line) => { console.warn(line) } })
+  const chains = createNameChains(withInstalledNames(protocols, config.namespaces), names, namesOn(route, false))
+  const registry = new ProtocolRegistry(chains.protocols)
   // Its own pages spell a name the way the address bar does: by the scheme main kept from earlier runs, then by the row this host chose for it.
   const learned = new Map(Object.entries(config.nameSchemes ?? {}))
   registry.addresses.learnSchemes((name) => learned.get(name))
@@ -214,8 +217,9 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     let set = tunnelSets.get(tunnel)
     if (set === undefined) {
       const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { protocol: ens, eth }, tunnel)
-      const tunnelRegistry = new ProtocolRegistry(withIntegrationNames(withInstalledNames(protocolsOf.protocols, config.namespaces), names, namesOn(protocolsOf.route, true)))
-      set = { registry: tunnelRegistry, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true), route: protocolsOf.route, eth: protocolsOf.eth }
+      const tunnelChains = createNameChains(withInstalledNames(protocolsOf.protocols, config.namespaces), names, namesOn(protocolsOf.route, true))
+      const tunnelRegistry = new ProtocolRegistry(tunnelChains.protocols)
+      set = { registry: tunnelRegistry, chains: tunnelChains, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true), route: protocolsOf.route, eth: protocolsOf.eth }
       tunnelSets.set(tunnel, set)
     }
     return set
@@ -259,6 +263,10 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       case 'status': return lightClient?.status() ?? { state: 'off' }
       case 'eth-rpc': return await answerEthRpc(request, ethSourceOf(request.route, request.network), cancelled)
       case 'name-records': return await nameRecords(request, request.route === undefined ? registry : tunnelSet(request.route).registry, cancelled)
+      case 'name-outcome': {
+        if (typeof request.host !== 'string') throw new Error('not a host name')
+        return await (request.route === undefined ? chains : tunnelSet(request.route).chains).outcome(request.host, cancelled)
+      }
       case 'name-owner': {
         const fixtures = deps.fixturesAllowed ? config.fixtures : undefined
         const held = fixtures === undefined ? undefined : fixtures[request.name.toLowerCase()]

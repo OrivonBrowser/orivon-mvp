@@ -1,19 +1,27 @@
-// What the verifier host and main say to each other about the installed name resolvers: the code a name is resolved through, the bounds
-// of the list and of a call, the shape of a resolver as the host is told of it, and the message that changes the list. A call to a
-// resolver is a `code-call` (`eth-node-protocol.ts`) of this code. `protocol.ts` re-exports it, so the host's whole vocabulary stays one import.
+// What the verifier host and main say to each other about the name resolvers: the codes a name is resolved through, the bounds
+// of the list and of a call, the shape of a row of a namespace's group as the host is told of it, and the message that changes the list. A call to a
+// resolver is a `code-call` (`eth-node-protocol.ts`) of one of these codes. `protocol.ts` re-exports it, so the host's whole vocabulary stays one import.
 
-/** The code a name is resolved through, and the one function of it the host may ask of an installed resolver. */
+import type { NameRowState } from '../name-router.js'
+
+/** The code a name is resolved through when a row lists no other, and the one function of any names code the host may ask of an installed resolver. */
 export const NAMES_CODE = 'NAMES_0_1'
 export const NAMES_RESOLVE_FN = 'resolve'
+/** The names codes a row may be asked over, the highest first: a row is asked over the highest it provides, so a `NAMES_0_3` row can answer with addresses. */
+export const NAMES_CODES = ['NAMES_0_3', 'NAMES_0_2', 'NAMES_0_1'] as const
+export type NamesCode = (typeof NAMES_CODES)[number]
+/** The names code that lets a resolver answer with the address of a server. */
+export const ADDRESS_NAMES_CODE: NamesCode = 'NAMES_0_3'
 
-/** The most installed name resolvers the host is told of, and the longest a call to one may wait. */
-export const MAX_NAME_RESOLVERS = 32
+/** The most rows of the groups of name resolvers the host is told of (the registry holds at most 1024 rows, and each group has an engine row besides), and the longest a call to a resolver may wait. */
+export const MAX_NAME_RESOLVERS = 2050
 export const MAX_NAMES_CALL_MS = 30_000
 /** A handle as main makes it for a resolver: lower case letters and digits, so it names a resolver of a namespace and nothing else. */
 export const NAME_HANDLE_PATTERN = /^[a-z0-9]{1,32}$/
 
 /**
- * One installed name resolver, for one namespace, as the host is told of it. The host never learns a provider's id: `handle` is the short
+ * One row of a namespace's group that is a name resolver, as the host is told of it: the namespace is a top-level domain (`.sol`) or `*`, every
+ * name no group of its own covers. The host never learns a provider's id: `handle` is the short
  * name main gave it (the host hands it back to say whom to ask; main refuses one it did not give), `name` what the person sees in "As <name>
  * said, not proven", and `reaches` whether its declaration uses other codes, which a website in a tunnel profile cannot let it do.
  */
@@ -22,7 +30,25 @@ export interface NameResolverEntry {
   readonly handle: string
   readonly name: string
   readonly reaches: boolean
+  /** How the row takes part in the chain; absent: on. */
+  readonly state?: NameRowState
+  /** The names code the row is asked over, the highest it provides; absent: `NAMES_0_1`. */
+  readonly code?: NamesCode
+  /** The host's own resolvers of the namespace answer this row, so it is never asked through main: set by main from the identity of the row's provider, never from whether the browser ships it. */
+  readonly own?: true
 }
+
+/** The row of a namespace's group for the browser's own engine: Chromium's networking, which takes a name the rows above it left. It is never asked, only reached. */
+export interface NameEngineEntry {
+  readonly namespace: string
+  readonly kind: 'engine'
+  readonly state?: 'on' | 'off'
+}
+
+/** A row of a namespace's group in the person's order: the entries of one namespace, in the order given, are its group. */
+export type NameChainEntry = NameResolverEntry | NameEngineEntry
+
+export const isEngineEntry = (entry: NameChainEntry): entry is NameEngineEntry => 'kind' in entry
 
 /** The top-level domains each path takes, as main's name router computes them: without dots, `orivon` always among the integration ones. `other` is the path of every name no list names. */
 export interface NamePaths {
@@ -34,16 +60,16 @@ export interface NamePaths {
 /** The most domains either list of `NamePaths` may hold: the registry holds at most 1024 rows, each naming one domain, and `orivon` is one more. */
 export const MAX_NAME_PATH_DOMAINS = 1100
 
-/** The part of the host's config that names the installed resolvers and the paths of the top-level domains. */
+/** The part of the host's config that names the rows of the groups of name resolvers and the paths of the top-level domains. */
 export interface NameResolverConfig {
-  /** The installed resolvers of the namespaces `HostConfig.namespaces` lists, and of `.eth`, in the person's order (`name-resolvers` changes it while the host runs). Absent: none. */
-  readonly nameResolvers?: readonly NameResolverEntry[]
+  /** The rows of every group of name resolvers (a namespace, or `*`), each group in the person's order (`name-resolvers` changes it while the host runs). Absent: none. */
+  readonly nameResolvers?: readonly NameChainEntry[]
   /** The paths of the top-level domains as of the host's start (`name-paths` changes them while the host runs). Absent: the engine path for every name. */
   readonly namePaths?: NamePaths
 }
 
-/** The person's installed name resolvers changed: no mount made under the old list is served again, and the next name is asked of these. */
-export interface NameResolversMessage { readonly type: 'name-resolvers', readonly resolvers: readonly NameResolverEntry[] }
+/** The rows of the groups of name resolvers changed: no mount made under the old list is served again, and the next name is asked of these. */
+export interface NameResolversMessage { readonly type: 'name-resolvers', readonly resolvers: readonly NameChainEntry[] }
 
 /** The paths of the top-level domains changed: the host replaces what it holds. */
 export interface NamePathsMessage { readonly type: 'name-paths', readonly paths: NamePaths }

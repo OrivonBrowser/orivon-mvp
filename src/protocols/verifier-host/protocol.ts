@@ -9,6 +9,7 @@ import type { FolderEntries } from '../resolution/folder.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import type { HeldTransport } from '../resolution/walk.js'
 import type { LocalNodeState } from '../local-node/protocol.js'
+import type { NameOutcome } from '../name-outcome.js'
 import type { LightClientNetwork } from './chain-params.js'
 import type { GnosisHostConfig, LightClientConfig, LightClientState } from './light-client-protocol.js'
 import type { CheckpointFound, CheckpointGiven, CheckpointWanted } from './checkpoint-protocol.js'
@@ -395,6 +396,8 @@ export type HostRequest =
   | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean, readonly network?: LightClientNetwork, readonly deadlineMs?: number }
   /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. `ccipRead` false: the lookup follows no offchain (EIP-3668) gateway, so a name whose records one answers is `unavailable`; absent follows them, and no other value is accepted. */
   | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute, readonly ccipRead?: false }
+  /** What becomes of the host `host` (a name in any top-level domain): the rows of its group asked in the person's order on `route`, ending in content the host serves, the address of a server, the built-in engine, or a stop. Nothing is mounted; `content` is served by the next mount of the name. */
+  | { readonly kind: 'name-outcome', readonly host: string, readonly route?: TunnelRoute }
   | PublisherRequest
   /**
    * One file of the content a record names, which a page asked for by the record's type and value (`DATA_GATHERING_0_1` `fetch`): read in `partition` (a principal's own, `code:<principal>`)
@@ -421,6 +424,7 @@ export interface HostReplies {
   /** `forgotten`: the mounts dropped. */
   'name-forget': { readonly forgotten: number }
   'name-records': CodeReply<NameRecordsAnswer>
+  'name-outcome': NameOutcome
   'name-owner': CodeReply<NameOwnerAnswer>
   'dnslink-values': CodeReply<DnslinkValuesAnswer>
   'record-fetch': CodeReply<{

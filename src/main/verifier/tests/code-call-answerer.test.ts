@@ -8,8 +8,10 @@ import type { NamesRoute } from '../name-resolvers.js'
 
 const NODE_ID = 'https://nodes.example#node'
 const RESOLVERS: Record<string, NamesRoute> = {
-  r1: { provider: 'integration:https://fixture.example#names', namespace: '.fixturens' },
-  r2: { provider: 'integration:https://other.example#names', namespace: '.eth' }
+  r1: { provider: 'integration:https://fixture.example#names', namespace: '.fixturens', code: 'NAMES_0_1' },
+  r2: { provider: 'integration:https://other.example#names', namespace: '.eth', code: 'NAMES_0_1' },
+  r3: { provider: 'integration:https://address.example#names', namespace: '.addr', code: 'NAMES_0_3' },
+  r4: { provider: 'integration:https://all.example#names', namespace: '*', code: 'NAMES_0_2' }
 }
 
 const call = (change: Partial<CodeCall> = {}): CodeCall => ({ id: 1, code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'], deadlineMs: 20_000, onBehalfOf: 'load of vitalik.eth', provider: 'h1', ...change })
@@ -182,6 +184,38 @@ describe('the answerer of the verifier host\'s calls to an installed name resolv
     answerer.answer(named({ provider: 'r2', args: ['bisq.eth'], onBehalfOf: 'load of bisq.eth' }))
     await settled()
     expect(router.callInternal).toHaveBeenCalledWith('internal:verifier', 'NAMES_0_1', 'resolve', ['bisq.eth'], expect.objectContaining({ provider: RESOLVERS['r2']?.provider }))
+  })
+
+  it('asks a row over the names code it was listed under, and only that one', async () => {
+    const { answerer, router, replies } = setup()
+    answerer.answer(named({ provider: 'r3', code: 'NAMES_0_3', args: ['site.addr'], onBehalfOf: 'load of site.addr' }))
+    await settled()
+    expect(router.callInternal).toHaveBeenCalledWith('internal:verifier', 'NAMES_0_3', 'resolve', ['site.addr'], expect.objectContaining({ provider: RESOLVERS['r3']?.provider }))
+    router.callInternal.mockClear()
+    for (const code of ['NAMES_0_1', 'NAMES_0_2'] as const) answerer.answer(named({ id: 2, provider: 'r3', code, args: ['site.addr'], onBehalfOf: 'load of site.addr' }))
+    await settled()
+    expect(router.callInternal).not.toHaveBeenCalled()
+    expect(replies.filter((reply) => !reply.ok).map((reply) => reply.ok === false && reply.code)).toEqual(['invalid', 'invalid'])
+  })
+
+  it('asks the row of `*` for a name of any top-level domain, and not for a host that is no name of a domain', async () => {
+    const { answerer, router, replies } = setup()
+    answerer.answer(named({ provider: 'r4', code: 'NAMES_0_2', args: ['bob.zed'], onBehalfOf: 'load of bob.zed' }))
+    await settled()
+    expect(router.callInternal).toHaveBeenCalledWith('internal:verifier', 'NAMES_0_2', 'resolve', ['bob.zed'], expect.objectContaining({ provider: RESOLVERS['r4']?.provider }))
+    router.callInternal.mockClear()
+    answerer.answer(named({ id: 2, provider: 'r4', code: 'NAMES_0_2', args: ['localhost'], onBehalfOf: 'load of localhost' }))
+    await settled()
+    expect(router.callInternal).not.toHaveBeenCalled()
+    expect(replies.at(-1)).toEqual({ type: 'code-reply', id: 2, ok: false, code: 'invalid' })
+  })
+
+  it('refuses a code that is not a names code, whatever the handle', async () => {
+    const { answerer, router, replies } = setup()
+    answerer.answer(named({ code: 'NAMES_0_4' as never }))
+    await settled()
+    expect(router.callInternal).not.toHaveBeenCalled()
+    expect(replies).toEqual([{ type: 'code-reply', id: 1, ok: false, code: 'denied' }])
   })
 
   it.each([
