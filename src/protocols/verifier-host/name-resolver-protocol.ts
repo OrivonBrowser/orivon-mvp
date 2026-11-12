@@ -3,6 +3,7 @@
 // resolver is a `code-call` (`eth-node-protocol.ts`) of one of these codes. `protocol.ts` re-exports it, so the host's whole vocabulary stays one import.
 
 import type { NameRowState } from '../name-router.js'
+import type { TunnelRoute } from './protocol.js'
 
 /** The code a name is resolved through when a row lists no other, and the one function of any names code the host may ask of an installed resolver. */
 export const NAMES_CODE = 'NAMES_0_1'
@@ -67,6 +68,9 @@ export interface NameResolverConfig {
   /** The paths of the top-level domains as of the host's start (`name-paths` changes them while the host runs). Absent: the engine path for every name. */
   readonly namePaths?: NamePaths
 }
+
+/** What becomes of the host `host` (a name in any top-level domain): the rows of its group asked in the person's order on `route`, ending in content the host serves, the address of a server, the built-in engine, or a stop. Nothing is mounted; `content` is served by the next mount of the name. */
+export interface NameOutcomeRequest { readonly kind: 'name-outcome', readonly host: string, readonly route?: TunnelRoute }
 
 /** The rows of the groups of name resolvers changed: no mount made under the old list is served again, and the next name is asked of these. */
 export interface NameResolversMessage { readonly type: 'name-resolvers', readonly resolvers: readonly NameChainEntry[] }

@@ -16,7 +16,7 @@ import type { CheckpointFound, CheckpointGiven, CheckpointWanted } from './check
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
 import type { DnslinkValuesAnswer, NameOwnerAnswer, NameRecordsAnswer, PublisherRequest } from './name-owner-protocol.js'
 import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage, EthRpcReply, EthTestNetwork } from './eth-node-protocol.js'
-import type { NamePathsMessage, NameResolverConfig, NameResolversMessage } from './name-resolver-protocol.js'
+import type { NameOutcomeRequest, NamePathsMessage, NameResolverConfig, NameResolversMessage } from './name-resolver-protocol.js'
 import type { IpfsImport, IpfsPin, IpfsPublishOp, IpfsPublished } from './keep-protocol.js'
 import type { ServedFile } from './served-file.js'
 import type { LoadProgressNotice, SourceHeldNotice } from './load-notices-protocol.js'
@@ -396,8 +396,7 @@ export type HostRequest =
   | { readonly kind: 'eth-rpc', readonly method: string, readonly params: readonly unknown[], readonly route?: TunnelRoute, readonly ccipRead?: boolean, readonly network?: LightClientNetwork, readonly deadlineMs?: number }
   /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not an Ethereum call a page chooses. `ccipRead` false: the lookup follows no offchain (EIP-3668) gateway, so a name whose records one answers is `unavailable`; absent follows them, and no other value is accepted. */
   | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute, readonly ccipRead?: false }
-  /** What becomes of the host `host` (a name in any top-level domain): the rows of its group asked in the person's order on `route`, ending in content the host serves, the address of a server, the built-in engine, or a stop. Nothing is mounted; `content` is served by the next mount of the name. */
-  | { readonly kind: 'name-outcome', readonly host: string, readonly route?: TunnelRoute }
+  | NameOutcomeRequest
   | PublisherRequest
   /**
    * One file of the content a record names, which a page asked for by the record's type and value (`DATA_GATHERING_0_1` `fetch`): read in `partition` (a principal's own, `code:<principal>`)
