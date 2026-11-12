@@ -88,7 +88,7 @@ type Hook = {
   askAnchored: (spec: ConfirmSpec, caller: AnchorCaller) => void
   fail: (n: number, reason: string) => void
   finish: (n: number) => void
-  holdGuard: (held: boolean) => void
+  holdGuard: (held: boolean) => boolean
   advanceGuard: (ms: number) => void
   results: ConfirmAnswer[]
   anchoredResults: AnchoredAnswer[]
@@ -128,8 +128,8 @@ export async function finishConfirm (app: App, n: number): Promise<void> {
  * gets to it: the half second of a press "soon after the sheet drew" is gone before the click on a loaded machine. Hold before asking,
  * so the guard counts from the hold, and move the clock with `advanceGuard`.
  */
-export async function holdGuard (app: App, held: boolean): Promise<void> {
-  await app.evaluate((_electron, on) => { (globalThis as unknown as { __orivonDevAskConfirmation: Hook }).__orivonDevAskConfirmation.holdGuard(on) }, held)
+export async function holdGuard (app: App, held: boolean): Promise<boolean> {
+  return await app.evaluate((_electron, on) => (globalThis as unknown as { __orivonDevAskConfirmation: Hook }).__orivonDevAskConfirmation.holdGuard(on), held)
 }
 
 /** Moves a held guard clock on by `ms`: past the guard, past the time a first press is remembered for, or to the gap between two presses. */
@@ -293,14 +293,14 @@ async function firstPressTaken (seen: Promise<void>): Promise<void> {
 }
 
 /**
- * Holds the guard clock of `app`'s sheets still, for a pair of presses. False in a build that has no test hook, where the pair runs on
- * the clock of the day.
+ * Holds the guard clock of `app`'s sheets still, for a pair of presses: `held` is whether it stands still now, `taken` whether this call is what
+ * stopped it, so that only the one that took the hold lets it go. Neither in a build that has no test hook, where the pair runs on the clock of the day.
  */
-async function holdForPair (app: App): Promise<boolean> {
+async function holdForPair (app: App): Promise<{ held: boolean, taken: boolean }> {
   return await app.evaluate(() => {
     const hook = (globalThis as unknown as { __orivonDevAskConfirmation?: Hook }).__orivonDevAskConfirmation
-    hook?.holdGuard(true)
-    return hook !== undefined
+    if (hook === undefined) return { held: false, taken: false }
+    return { held: true, taken: !hook.holdGuard(true) }
   })
 }
 
@@ -309,16 +309,17 @@ async function holdForPair (app: App): Promise<boolean> {
  * pause: a spec that holds the guard clock moves it by hand there.
  *
  * Without `between` the pair holds the clock of the sheet's app (`waitConfirm` knows it) for as long as the pair lasts, and the gap the
- * sheet measures between the two presses is BETWEEN_PRESSES_MS and nothing else. On the clock of the day a loaded machine takes longer to
+ * sheet measures between the two presses is BETWEEN_PRESSES_MS and nothing else. A clock the spec already holds is moved by that gap and left
+ * held, as the spec had it: only a hold this call took is let go. On the clock of the day a loaded machine takes longer to
  * deliver a click than the sheet remembers a first press for (DOUBLE_PRESS_MS), so the second press would start a new pair and the sheet
  * would stay. The pause is still a wait of the clock, so that the held clock never stands ahead of the clock of the day when it is let go.
  */
 export async function pressConfirm (page: Page, between?: () => Promise<void>): Promise<void> {
   const app = between === undefined ? appOfSheet.get(page) : undefined
-  let held = false
+  let hold = { held: false, taken: false }
   try {
     const twice = await page.locator('.cs-confirm').evaluate((button) => /twice/.test(button.textContent ?? ''))
-    if (twice && app !== undefined) held = await holdForPair(app)
+    if (twice && app !== undefined) hold = await holdForPair(app)
     const watching = twice ? watchFirstPress(page) : undefined
     await pressConfirmOnce(page)
     if (watching !== undefined) {
@@ -327,13 +328,13 @@ export async function pressConfirm (page: Page, between?: () => Promise<void>): 
         await between()
       } else {
         await delay(BETWEEN_PRESSES_MS)
-        if (held && app !== undefined) await advanceGuard(app, BETWEEN_PRESSES_MS)
+        if (hold.held && app !== undefined) await advanceGuard(app, BETWEEN_PRESSES_MS)
       }
       await pressConfirmOnce(page)
     }
   } catch (error) {
     if (!gone(error)) throw error
   } finally {
-    if (held && app !== undefined) await holdGuard(app, false).catch(() => {})
+    if (hold.taken && app !== undefined) await holdGuard(app, false).catch(() => {})
   }
 }

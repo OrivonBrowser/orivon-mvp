@@ -299,7 +299,8 @@ A confirmation sheet that wants two presses answers only when the second comes b
 first, measured by the shell when each press arrives (`src/main/shell/confirm-sheet/confirm-gate.ts`). A later second press starts a new pair and the
 sheet stays up, which is right for a person and a flake for a spec on a loaded machine, where a click takes longer to arrive than that window is
 wide. A spec presses a pair with `pressConfirm` (`test/support/confirm-support.ts`), which holds the sheet's guard clock for the pair so the gap is
-the one the helper sets; a spec that holds the clock itself passes its own `between`. Never lengthen the wait or press again to get through.
+the one the helper sets, and lets it go afterwards; a clock the spec already holds stays held, as the spec left it, and the helper moves it by the gap
+(the hook's `holdGuard` answers whether the clock was held before the call). A spec that wants another gap passes its own `between`. Never lengthen the wait or press again to get through.
 
 ### Checking against real Chrome extensions
 
