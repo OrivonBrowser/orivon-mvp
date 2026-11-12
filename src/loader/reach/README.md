@@ -25,6 +25,8 @@ request; when it gives a provider, the connection is `tls.connect` over the stre
 name, unresolved here, with the certificate checked against that name as on a direct dial. A provider that cannot
 connect fails the request, and nothing is dialled directly in its place.
 
+**A host on the integration path is opened through the app's own route, never by a Node lookup.** `reach.ts`'s `integrationHost` and `integrationRoute` ask main (`../electron/reach-route.ts`) whether a granted host is on the integration path; when it is, the stream comes from the opener with the app's route, carrying no content (the verifier serves a page, not a third-party fetch) and refusing a port other than 443 and 80, and a refusal fails the request.
+
 Why a cross-origin request inside an app's own partition reaches this path at all (A143), and
 why plain `http:` stays denied (A163), is `../serve/serve.ts`'s `fetchThirdParty` doc.
 
