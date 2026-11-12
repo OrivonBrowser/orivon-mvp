@@ -307,3 +307,27 @@ describe('nodeMeterStorage', () => {
     expect(() => { storage.write('internal:browser', []) }).toThrow()
   })
 })
+
+describe('what the roots spent today, for the browser\'s own report', () => {
+  it('lists each root\'s count of today under the holder, by the hash of the root and never the root, and the totals are not among them', () => {
+    const { ledger, set } = clocked(at(6, 10))
+    ledger.add(INTEGRATION, CODE, 'spend', 100, ROOT_A)
+    ledger.add(INTEGRATION, CODE, 'spend', 30, ROOT_B)
+    ledger.add(INTEGRATION, CODE, 'spend', 5)
+    const roots = ledger.rootsToday()
+    expect(roots).toHaveLength(2)
+    expect(roots).toContainEqual({ principal: INTEGRATION, code: CODE, group: 'spend', root: originHash(ROOT_A), used: 100 })
+    expect(roots).toContainEqual({ principal: INTEGRATION, code: CODE, group: 'spend', root: originHash(ROOT_B), used: 30 })
+    expect(JSON.stringify(roots.map(({ root }) => root))).not.toMatch(/a\.eth|b\.eth/)
+    set(at(7, 0, 0, 1))
+    expect(ledger.rootsToday(), 'an earlier day is not today').toEqual([])
+  })
+
+  it('finds the counts of a holder that is only on disk', () => {
+    const storage = memoryStorage()
+    const first = clocked(at(6, 10), storage)
+    first.ledger.add(INTEGRATION, CODE, 'spend', 100, ROOT_A)
+    const second = clocked(at(6, 11), storage)
+    expect(second.ledger.rootsToday()).toEqual([{ principal: INTEGRATION, code: CODE, group: 'spend', root: originHash(ROOT_A), used: 100 }])
+  })
+})
