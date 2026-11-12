@@ -24,6 +24,12 @@ function chainReference (chainId: number | string): string | undefined {
   return CHAIN_REFERENCE.test(reference) && Number.isSafeInteger(Number(reference)) ? reference : undefined
 }
 
+/** The number of an EVM chain given as `caip10For` reads it, or undefined for any other value. */
+export function evmChainNumber (chainId: number | string): number | undefined {
+  const reference = chainReference(chainId)
+  return reference === undefined ? undefined : Number(reference)
+}
+
 /**
  * The subject of an operation that calls `address` on `chainId`, or undefined when this build has none for it: the
  * confirmation then reads "not rated". Every identifier is `<type>:<value>`, so the CAIP-10 account carries its `caip10:`
