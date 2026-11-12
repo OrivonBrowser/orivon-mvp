@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { budgetBoundsWords, typedBudget } from '../budget-row.js'
+import { EMPTY_BOX } from '../whole-number.js'
 
 const BOUNDS = { min: 1, max: 1_000_000_000 }
 
@@ -21,6 +22,18 @@ describe('typedBudget', () => {
 
   it.each(['', '0', '1,000,000,001', '1.000.000.001', '12.5', '-3', '1e6', '5e4', '12k', 'lots', '9'.repeat(16)])('is no budget for %j, so it is never sent', (text) => {
     expect(typedBudget(BOUNDS, text)).toBeNull()
+  })
+
+  it('reads an empty box as no limit only on a row that says what empty means', () => {
+    expect(typedBudget({ ...BOUNDS, emptyWords: 'No limit' }, '')).toBe(EMPTY_BOX)
+    expect(typedBudget({ ...BOUNDS, emptyWords: 'No limit' }, '  ')).toBe(EMPTY_BOX)
+    expect(typedBudget({ ...BOUNDS, emptyWords: 'No limit' }, '50,000')).toBe(50_000)
+    expect(typedBudget(BOUNDS, '')).toBeNull()
+    expect(typedBudget(BOUNDS, '   ')).toBeNull()
+  })
+
+  it.each(['0', '1,000,000,001', '12.5', '-3', '1e6', 'lots'])('is no budget for %j on a row that may be empty either', (text) => {
+    expect(typedBudget({ ...BOUNDS, emptyWords: 'No limit' }, text)).toBeNull()
   })
 
   it('says the bounds in words', () => {

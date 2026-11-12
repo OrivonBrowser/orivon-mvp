@@ -6,6 +6,8 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
+// test:changed reads src/protocols/ethfs/ src/protocols/resolution/pointer-text.ts src/main/network-nodes/ethfs-node.ts
+
 const root = new URL('../../../../', import.meta.url)
 const textOf = (path: string): string => readFileSync(new URL(path, root), 'utf8').replace(/\r\n/g, '\n')
 

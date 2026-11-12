@@ -1,14 +1,14 @@
 // `LanguageModel`, the web's Prompt API, from the real shell: a Web3site written for it runs over LLM_0_1 and learns nothing it would not learn through
 // `orivon.use`. The fixture of test/apps/integrations/scripted-model/ provides the models (two scripted ones, a router-ordered pair with no network),
-// and each site is a loopback origin registered as a Web3site. A creation that needs the page's transient user activation is made in the handler of a
+// and each site is a loopback origin registered as a Web3site (an ordinary website's is e2e-prompt-api-website.test.ts). A creation that needs the page's transient user activation is made in the handler of a
 // real click; everything else is a script the page loaded.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-prompt-api.test.ts
 import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { pageCall, startAppServer } from '../app-behaviours/app-behaviour-support.js'
+import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { answerQuestion, questionGone, readAmounts, readQuestion, waitQuestion } from '../support/question-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { openSite, readRows } from './code-support.js'
@@ -39,15 +39,7 @@ const granted = async (id: string, budget?: number): Promise<Awaited<ReturnType<
 const seen = async (count: number): Promise<Awaited<ReturnType<ModelRun['state']>>['requests']> =>
   (await modelWhen(run, 'a', (state) => state.requests.length >= count)).requests
 
-it('[app:prompt-api-is-defined-only-in-a-web3site-tab] LanguageModel is a property of the page of a registered Web3site\'s tab, writable and configurable like the web\'s own, and is not the browser\'s on an ordinary website or in a frame of the Web3site', async () => {
-  const ordinary = await startAppServer()
-  try {
-    const plain = await visit(run.app, run.chrome, `${ordinary.origin}/`)
-    expect(await languageModelIn(plain), 'an ordinary website has no grant to ask for and no interface to answer: it is left with what the engine itself defines, if anything').not.toBe('browser')
-  } finally {
-    await ordinary.close()
-  }
-
+it('[app:prompt-api-is-defined-in-a-secure-top-frame] LanguageModel is a property of the page of a Web3site\'s tab, writable and configurable like the web\'s own, with the members the specification names, and is not the browser\'s in a frame of that page', async () => {
   const { site, view } = await openSite(run.app, run.chrome, 'prompt-shape')
   try {
     expect(await languageModelIn(view)).toBe('browser')
@@ -250,16 +242,20 @@ it('orivon://report states how many sessions were made through LanguageModel and
   expect(await waitFor(() => run.app.windows().some((window) => window.url().startsWith('orivon://report') && !window.isClosed()))).toBe(true)
   const page = run.app.windows().find((window) => window.url().startsWith('orivon://report') && !window.isClosed()) as Page
   await page.waitForSelector('#report-what')
-  let reading: { sessions?: number, prompts?: Record<string, number> } | undefined
+  interface Tally { sessions: number, refused: { declined: number, needsClick: number }, prompts: Record<string, number> }
+  let reading: (Tally & { websites: Tally }) | undefined
   let text = ''
   expect(await waitFor(async () => {
     text = await page.locator('#report-preview').textContent() ?? '{}'
     reading = (JSON.parse(text) as { diagnostics?: { browser?: { promptApi?: typeof reading } } | null }).diagnostics?.browser?.promptApi
     return reading !== undefined
   })).toBe(true)
-  expect(Object.keys(reading ?? {}).sort()).toEqual(['prompts', 'sessions'])
+  expect(Object.keys(reading ?? {}).sort()).toEqual(['prompts', 'refused', 'sessions', 'websites'])
   expect(Object.keys(reading?.prompts ?? {}).sort()).toEqual(['aborted', 'answered', 'budget', 'failed', 'quota'])
   expect(reading?.sessions).toBeGreaterThanOrEqual(5)
+  expect(reading?.refused.declined, 'Not now, once').toBeGreaterThanOrEqual(1)
+  expect(reading?.refused.needsClick, 'a creation with no click').toBeGreaterThanOrEqual(1)
+  expect(reading?.websites, 'every site here is a Web3site: nothing is counted for websites').toEqual({ sessions: 0, refused: { declined: 0, needsClick: 0 }, prompts: { answered: 0, quota: 0, budget: 0, failed: 0, aborted: 0 } })
   expect(reading?.prompts).toMatchObject({ answered: expect.any(Number) as number, quota: expect.any(Number) as number, budget: expect.any(Number) as number, failed: expect.any(Number) as number, aborted: expect.any(Number) as number })
   expect((reading?.prompts?.['answered'] ?? 0)).toBeGreaterThanOrEqual(6)
   expect((reading?.prompts?.['quota'] ?? 0)).toBeGreaterThanOrEqual(1)

@@ -29,7 +29,7 @@ last ended.
 **Stop and the switch end the same things, in the same order.** `agent-work.ts` answers every code call the agent's
 principal has in flight `closed` at the router (streams included), closes its panels, and puts its host to sleep (the host's
 session storage is kept, its process is not), then cancels once more for a call that was started while the host was ending.
-The next open starts a new host, so the agent starts fresh.
+The next open starts a new host, so the agent starts fresh. What the agent was shown and what the person wrote to it (`../agent-floor/reads.ts`) ends with it: a read of an address the agent was shown asks again after a Stop, and a question about an address it composed, open or waiting, closes with it.
 
 **A quit ends the agents' calls first, and nothing else.** The installer's `before-quit` listener is prepended, so it runs before the
 handler that holds the quit while the stores flush and the hosts are shut down. It answers the calls of every AI agent `closed`,

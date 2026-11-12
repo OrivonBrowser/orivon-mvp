@@ -6,6 +6,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
+// test:changed reads src/protocols/account-signer/ src/wallet/ src/nostr/
+
 const ROOT = resolve(import.meta.dirname, '../../../..')
 const ENTRY = join(ROOT, 'src/protocols/account-signer/entry.ts')
 /** The packages that sign, and `micro-packed`, the binary-format library `@scure/btc-signer` is written on. Anything else, `viem` first, fails. */

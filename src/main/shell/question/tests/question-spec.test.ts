@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { AGENT_ORIGIN } from '../../../../builtin-agent/declaration.js'
 import { providerNameShown, QUALIFIER } from '../../../../trust/provider-name.js'
 import type { ProviderLook } from '../../../../trust/provider-look.js'
 import { cleanText, GUARD_MS, MAX_BUTTONS, MAX_CHOICES, MAX_FACTS, MAX_INPUT, MAX_OPTIONS, normaliseSpec, sanitizePageText, viewOf, type QuestionChoice, type QuestionSpec } from '../question-spec.js'
@@ -183,6 +184,11 @@ describe('sanitizePageText', () => {
 })
 
 describe('normaliseSpec', () => {
+  it('names the agent that comes with the browser by its name in the header, and every other origin as it is', () => {
+    expect(normaliseSpec(spec({ origin: AGENT_ORIGIN })).origin).toBe('Orivon AI agent (comes with Orivon)')
+    expect(normaliseSpec(spec({ origin: 'https://agent.example' })).origin).toBe('https://agent.example')
+  })
+
   it('cleans every string and keeps at most MAX_BUTTONS buttons', () => {
     const out = normaliseSpec(spec({ title: 'T‮', message: 'm\u0001', detail: 'd‏', origin: 'https://a.example‮', buttons: ['a', 'b', 'c', 'd', 'e'], cancelId: 3 }))
     expect(out).toMatchObject({ title: 'T\\u{202e}', message: 'm\\u{1}', detail: 'd\\u{200f}', origin: 'https://a.example\\u{202e}' })

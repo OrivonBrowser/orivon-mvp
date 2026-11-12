@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { CodeGrant } from '../../../broker/grants/code-grant-storage.js'
 import { createStandardsService } from '../../standards/standards-service.js'
 import type { CodeProvider } from '../../standards/standard-router.js'
+import { MAX_DAILY_BUDGET, MIN_DAILY_BUDGET } from '../../../broker/grants/code-grant-storage.js'
+import type { BudgetRow } from '../../standards/budget-rows.js'
 import { bringsRows, carriedIds, chosenRowsFor, codeUseRows, switchedOffUses, useFactsOf } from '../site-uses.js'
 import type { CodeUseRow } from '../site-uses.js'
 
@@ -60,6 +62,30 @@ describe('codeUseRows', () => {
   })
 })
 
+describe('codeUseRows -- the day\'s use of a metered group', () => {
+  const BUDGET: BudgetRow = { code: 'IPFS_0_1', group: 'store', words: 'IPFS (store)', unit: 'bytes', budget: 1000, used: 250, refused: 0, usage: '250 of 1,000 bytes used today', after: 'bytes a day', min: MIN_DAILY_BUDGET, max: MAX_DAILY_BUDGET }
+
+  it('carries the budget the lookup gives for the code and group of a row, and none on a row the lookup knows nothing of', () => {
+    const asked: string[] = []
+    const rows = codeUseRows([grant('ETH_NET_0_1', 'read'), grant('IPFS_0_1', 'store')], useFactsOf(services()), () => undefined, (code, group) => {
+      asked.push(`${code} ${group}`)
+      return code === 'IPFS_0_1' && group === 'store' ? BUDGET : undefined
+    })
+    expect(asked.sort()).toEqual(['ETH_NET_0_1 read', 'IPFS_0_1 store'])
+    expect(rows.map((row) => row.budget)).toEqual([undefined, BUDGET])
+    expect(rows[0]).not.toHaveProperty('budget')
+  })
+
+  it('carries it on a row of a group this browser no longer describes too, since the lookup is the broker\'s', () => {
+    const rows = codeUseRows([grant('IPFS_0_1', 'gone')], useFactsOf(services()), () => undefined, () => BUDGET)
+    expect(rows[0]?.budget).toBe(BUDGET)
+  })
+
+  it('has no budget on any row when no lookup is given', () => {
+    expect(codeUseRows([grant('IPFS_0_1', 'store')], useFactsOf(services())).some((row) => 'budget' in row)).toBe(false)
+  })
+})
+
 describe('switchedOffUses', () => {
   const row = (code: string, group: string): CodeUseRow => codeUseRows([grant(code, group)], useFactsOf(services()))[0] as CodeUseRow
 
@@ -72,6 +98,15 @@ describe('switchedOffUses', () => {
     expect(off.merge([ipfs])).toEqual([{ ...eth, on: false }, ipfs])
     off.on('ETH_NET_0_1', 'read')
     expect(off.merge([ipfs])).toEqual([ipfs])
+  })
+
+  it('keeps no budget on a row it holds, since nothing counts against a grant that was taken back', () => {
+    const off = switchedOffUses()
+    const metered: CodeUseRow = { ...row('IPFS_0_1', 'store'), budget: { code: 'IPFS_0_1', group: 'store', words: 'IPFS (store)', unit: 'bytes', budget: 1000, used: 250, refused: 0, usage: '250 of 1,000 bytes used today', after: 'bytes a day', min: MIN_DAILY_BUDGET, max: MAX_DAILY_BUDGET } }
+    off.off(metered)
+    const [held] = off.merge([])
+    expect(held).toMatchObject({ code: 'IPFS_0_1', group: 'store', on: false })
+    expect(held).not.toHaveProperty('budget')
   })
 
   it('forgets a row the site was granted again meanwhile, and draws it on from the grant', () => {

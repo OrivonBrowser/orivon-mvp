@@ -216,6 +216,59 @@ describe('listen', () => {
     expect(taken).toEqual(['api'])
   })
 
+  describe('the one port a publishing node listens on for peers', () => {
+    const PEERS = 51_234
+    const publishing = (): ReturnType<typeof harness> => {
+      const base = harness()
+      const listens = base.listens
+      const net = createNodeNet(API_PORT, { dial: async () => fakeSocket(), listen: async (ranges, _signal, scope) => { listens.push({ ranges, scope }); return { localAddress: '0.0.0.0', localPort: PEERS, accept: async () => await new Promise(() => {}), destroy: async () => {} } }, bind: async () => { throw new Error('unused') }, lookup: async () => [] }, { publishPort: PEERS })
+      return { ...base, net }
+    }
+
+    it('listens on every interface on exactly that port', async () => {
+      const { net, listens } = publishing()
+      await net.listen({ port: PEERS, scope: 'network' })
+      expect(listens).toEqual([{ ranges: [{ lo: PEERS, hi: PEERS }], scope: 'network' }])
+    })
+
+    it.each([PEERS - 1, PEERS + 1, 0, API_PORT, 80, 65_535])('refuses a network listen on port %i, which is not that port', async (port) => {
+      const { net, listens } = publishing()
+      await expect(net.listen({ port, scope: 'network' })).rejects.toMatchObject({ code: 'denied' })
+      expect(listens).toEqual([])
+    })
+
+    it('refuses that port on loopback: a network listen for peers is the only way the node holds it', async () => {
+      const { net, listens } = publishing()
+      await expect(net.listen({ port: PEERS, scope: 'local' })).rejects.toMatchObject({ code: 'denied' })
+      await expect(net.listen({ port: PEERS })).rejects.toMatchObject({ code: 'denied' })
+      expect(listens).toEqual([])
+    })
+
+    it('still listens on loopback for its API port and for a port the system picks', async () => {
+      const { net, listens } = publishing()
+      await net.listen({ port: API_PORT, scope: 'local' })
+      await net.listen({ port: 0, scope: 'local' })
+      expect(listens.map((entry) => entry.scope)).toEqual(['local', 'local'])
+    })
+
+    it('refuses a network listen that names no port, whether or not the start has a port to give', async () => {
+      for (const net of [publishing().net, harness().net]) await expect(net.listen({ scope: 'network' } as never)).rejects.toMatchObject({ code: 'denied' })
+    })
+
+    it('listens on no network port at all when the start has no port to give, whichever port is asked', async () => {
+      const { net, listens } = harness()
+      for (const port of [PEERS, 0, API_PORT]) await expect(net.listen({ port, scope: 'network' })).rejects.toMatchObject({ code: 'denied' })
+      expect(listens).toEqual([])
+    })
+
+    it('counts it among the four listeners', async () => {
+      const { net } = publishing()
+      await net.listen({ port: PEERS, scope: 'network' })
+      for (let index = 0; index < MAX_LISTENERS - 1; index++) await net.listen({ port: 0, scope: 'local' })
+      await expect(net.listen({ port: 0, scope: 'local' })).rejects.toMatchObject({ code: 'limit' })
+    })
+  })
+
   it('holds at most four listeners, and a closed one frees its place', async () => {
     const { net } = harness()
     const held = []

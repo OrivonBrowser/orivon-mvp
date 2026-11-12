@@ -3,7 +3,7 @@
 - **Status:** proposed
 - **Date:** 2026-11-05
 - **Type:** product
-- **Decided by:** owner (the principle); AI recommendation for the default of each box, provisional
+- **Decided by:** owner (the principle; the row for the lasting IPFS addresses, ticked by default); AI recommendation for the default of each other box, provisional
 
 ## Decision
 

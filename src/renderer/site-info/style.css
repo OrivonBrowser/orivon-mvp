@@ -11,6 +11,7 @@
    connectionLabel). */
 
 @import '../pages/shared/web3-marks.css';
+@import '../pages/shared/budget-row.css';
 
 :root {
   --wbg: #e5e5ec;
@@ -24,6 +25,10 @@
   --wwarn-bg: color-mix(in srgb, var(--wwarn) 12%, transparent);
   --wok: #15803d;
   --wlink: var(--waccent);
+  /* What the shared budget row (../pages/shared/budget-row.css) reads besides the palette above, with the values tokens.css gives it. */
+  --wpanel: #ffffff;
+  --wink-off: rgba(0, 0, 0, 0.38);
+  --wdanger-text: #b91c1c;
   color-scheme: light dark;
 }
 
@@ -66,6 +71,9 @@
     --wink-dim: #a4a5af;
     --wok: #4ade80;
     --wlink: #a5b4fc;
+    --wpanel: #1e1f24;
+    --wink-off: #6b7280;
+    --wdanger-text: #f87171;
   }
 }
 
@@ -560,6 +568,14 @@ button.rung-help:hover { color: var(--wink); background: color-mix(in srgb, var(
 .use-meta { color: var(--wink-dim); font-size: 11px; }
 .use-row.off .use-words, .use-row.off .grant-icon { color: var(--wink-dim); }
 .use-row.off .use-words { font-weight: 400; }
+/* The day's use of a metered group, and its limit, on a line of their own under the row's words, aligned with them (the 16px icon and the row's 12px gap). */
+.use-budget { flex: 1 0 100%; padding-left: 28px; }
+.use-budget .budget { padding: 0; gap: 6px 12px; }
+.use-budget .budget-text { flex: 1 1 100%; }
+.budget .muted { color: var(--wink-dim); }
+.budget-set .btn { padding: 3px 10px; border: 1px solid var(--wborder); border-radius: 6px; font-size: 12.5px; font-weight: 600; }
+.budget-set .btn:hover:not([disabled]) { background: color-mix(in srgb, var(--wink) 8%, transparent); }
+.budget-set .btn[disabled] { opacity: 0.5; cursor: default; }
 .chosen-row { align-items: baseline; }
 .chosen-label { color: var(--wink-dim); }
 .chosen-value { font-weight: 500; }

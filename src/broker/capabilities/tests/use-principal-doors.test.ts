@@ -12,6 +12,8 @@ import { extensionPrincipal, integrationPrincipal } from '../../policy/principal
 import type { CodeGrantAnswer } from '../../use-contracts.js'
 import { createUseCapability } from '../use.js'
 
+// test:changed reads src/broker/transport/
+
 const SITE = 'https://bisq.eth'
 const NET = 'BTC_NET_0_1'
 const INTEGRATION = integrationPrincipal(SITE, 'node') ?? ''
@@ -231,7 +233,7 @@ describe('who may open them', () => {
     const transport = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'transport')
     const files = sources(transport)
     expect(files.length).toBeGreaterThan(5)
-    const offenders = files.filter((file) => /\b(?:grantPrincipal|forgetPrincipal|endIntegrationVisit|forgetCodeEverywhere|holders|integrationPrincipals|handleForPrincipal|authorizePrincipal)\b/.test(readFileSync(file, 'utf8')))
+    const offenders = files.filter((file) => /\b(?:grantPrincipal|forgetPrincipal|revokePrincipal|endIntegrationVisit|forgetCodeEverywhere|holders|integrationPrincipals|handleForPrincipal|authorizePrincipal)\b/.test(readFileSync(file, 'utf8')))
     expect(offenders).toEqual([])
   })
 })

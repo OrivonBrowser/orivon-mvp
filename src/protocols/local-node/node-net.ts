@@ -4,6 +4,7 @@
 // and the reasons are in README.md.
 
 import { randomUUID } from 'node:crypto'
+import { isIPv4 } from 'node:net'
 import type { SocketNet } from '../../shim/wasi-p2/addresses.js'
 import type { BindScope, Datagram, LookupAddress, SendRefusal, TcpServer, TcpSocket, UdpSocket } from '../../contracts/index.js'
 import type { Bind, Dial, DialedSocket, Listen } from '../../broker/broker-contracts.js'
@@ -134,6 +135,19 @@ async function publicAddresses (host: string, lookup: NodeNetDeps['lookup']): Pr
   return checked
 }
 
+/**
+ * The port a connect asks to be dialled from, or none. The bind already said which port that can be (`bindSource`); it is asked again here, since this net
+ * is the whole defence and a caller need not have bound. It is honoured only when it is `punchPort`, the one port the browser chose for this publishing session,
+ * and only with no source address named: the wildcard is the only source there is. Anything else is refused, never ignored, since a dial that quietly left
+ * from another port would be a different connection from the one the node meant to make.
+ */
+function sourcePortOf (options: { readonly localPort?: number }, punchPort: number | undefined): number | undefined {
+  if ((options as { readonly localAddress?: unknown }).localAddress !== undefined) throw fail('denied', 'the node names no source address')
+  if (options.localPort === undefined) return undefined
+  if (options.localPort !== punchPort) throw fail('denied', 'the node dials from the port the browser chose for it, while it publishes, or from a port the system picks')
+  return options.localPort
+}
+
 /** The canonical address a datagram to or from the resolver port may use, or null: a public unicast address, on port 53. */
 function dnsPeer (address: string, port: number): string | null {
   const canonical = canonicalAddress(address)
@@ -159,9 +173,24 @@ function fromResolversOnly (source: ReadableStream<Datagram>, dropped: { count: 
 export interface NodeNetHooks {
   /** The listen on the API port itself failed: the node cannot serve, and the next start needs another port. */
   readonly apiPortTaken?: () => void
+  /**
+   * The one port the node may accept peers on, on every interface: present only for a start that publishes, with the port the router was asked to
+   * forward. Every other listen stays as it was, on loopback and on the API port or a port the system picks. Absent, the node listens nowhere else.
+   */
+  readonly publishPort?: number | undefined
+  /**
+   * The one port the node may dial from, on the IPv4 wildcard address, to meet a peer that dials it at the same moment (hole punching): present only
+   * while a site is published and the node follows no tunnel, chosen by the browser for this publishing session. Absent, every connect comes from a port the
+   * system picks. A port that is the API port or `publishPort` is taken for none, since a listener holds those and a dial from them would fail.
+   */
+  readonly punchPort?: number | undefined
 }
 
+/** Whether `port` can be the one the node dials from: a registered, dynamic or private port, which is what main chooses from. */
+const isSourcePort = (port: number | undefined): port is number => port !== undefined && Number.isInteger(port) && port >= 1024 && port <= 65_535
+
 export function createNodeNet (apiPort: number, deps: NodeNetDeps = REAL, hooks: NodeNetHooks = {}): SocketNet {
+  const punchPort = isSourcePort(hooks.punchPort) && hooks.punchPort !== apiPort && hooks.punchPort !== hooks.publishPort ? hooks.punchPort : undefined
   const sockets = new Budget(MAX_SOCKETS, 'sockets')
   const accepted = new Budget(MAX_ACCEPTED, 'accepted connections')
   const listeners = new Budget(MAX_LISTENERS, 'listeners')
@@ -204,22 +233,35 @@ export function createNodeNet (apiPort: number, deps: NodeNetDeps = REAL, hooks:
   return {
     connect: async (options) => {
       if (!Number.isInteger(options.port) || options.port < 1 || options.port > 65_535) throw fail('invalid', 'not a port')
+      const localPort = sourcePortOf(options, punchPort)
       const release = sockets.take()
       try {
         const addresses = await publicAddresses(options.host, deps.lookup)
-        return socketHandle(await deps.dial(addresses, options.port, options.signal ?? new AbortController().signal), release)
+        const signal = options.signal ?? new AbortController().signal
+        if (localPort === undefined) return socketHandle(await deps.dial(addresses, options.port, signal), release)
+        // The source is the IPv4 wildcard address, so only an IPv4 address can be reached from it; a name that also has IPv6 answers is dialled at its IPv4 ones.
+        const reachable = addresses.filter(isIPv4)
+        if (reachable.length === 0) throw fail('denied', 'the node dials from its own port to IPv4 addresses only')
+        return socketHandle(await deps.dial(reachable, options.port, signal, localPort), release)
       } catch (error) {
         release()
         throw error
       }
     },
 
+    bindSource: (local) => {
+      if (punchPort === undefined || local.port !== punchPort) return false
+      if (local.family !== 'ipv4' || !local.wildcard) throw fail('denied', 'the node binds the port it dials from on the IPv4 wildcard address only')
+      return true
+    },
+
     listen: async (options) => {
       const scope: BindScope = options.scope ?? 'local'
-      if (scope !== 'local' || (options.port !== apiPort && options.port !== 0)) throw fail('denied', 'the node listens on loopback only: on its API port, or on a port the system picks')
+      const forPeers = scope === 'network' && hooks.publishPort !== undefined && options.port === hooks.publishPort
+      if (!forPeers && (scope !== 'local' || (options.port !== apiPort && options.port !== 0))) throw fail('denied', 'the node listens on loopback only: on its API port, or on a port the system picks')
       const release = listeners.take()
       try {
-        return serverHandle(await deps.listen([{ lo: options.port, hi: options.port }], new AbortController().signal, 'local'), release)
+        return serverHandle(await deps.listen([{ lo: options.port, hi: options.port }], new AbortController().signal, forPeers ? 'network' : 'local'), release)
       } catch (error) {
         release()
         if (options.port === apiPort) hooks.apiPortTaken?.()

@@ -7,12 +7,14 @@
 // page can ask: its question of the node, what it holds and how its keys are kept (it names no partition's keys and sends no scope), and the removal of a key.
 
 import { readCapped } from '../gateways/gateways.js'
+import { PUNCH_STATES } from '../ipfs-node/reach.js'
+import type { PunchState } from '../ipfs-node/reach.js'
 import { KEYS_HEADER } from '../ipfs-node/protocol.js'
 import { CODE_PARTITION, canonicalCid, codeFailure } from './code-reads.js'
 import { fail, isCount, isFailure, jsonOf, prepare, statusFailure } from './ipfs-keep.js'
 import type { Feature, KeepDeps, Prepared } from './ipfs-keep.js'
 import { KEY_LABEL, KEY_MODES, MAX_KEYS, MAX_ORIGIN, MAX_ORIGINS, MAX_PROVIDED } from './keep-protocol.js'
-import type { IpfsKey, IpfsProvided, IpfsPublishOp, IpfsPublished, IpfsPublishing, KeyMode } from './keep-protocol.js'
+import type { IpfsKey, IpfsProvided, IpfsPublishOp, IpfsPublished, IpfsPublishing, IpfsPunching, KeyMode } from './keep-protocol.js'
 import { keyScopeOf } from './partition-key.js'
 import type { CodeReply, HostRequest } from './protocol.js'
 
@@ -80,6 +82,19 @@ function keyOf (value: unknown): IpfsKey | undefined {
   return name === undefined || cid === undefined || sequence === undefined || published === undefined ? undefined : { label: value['label'], name, cid, sequence, published }
 }
 
+/** A word the node gave for punching: one this build cannot read is `checking`, which claims nothing, so a newer node's state never reads as a way in. */
+const punchWordOf = (value: unknown): PunchState => typeof value === 'string' && (PUNCH_STATES as readonly string[]).includes(value) ? value as PunchState : 'checking'
+
+/** The word of a node that punches, or none for a node that does not: `off`, or no word at all. */
+const punchOf = (value: unknown): PunchState | undefined => value === undefined || value === 'off' ? undefined : punchWordOf(value)
+
+function punchingOf (value: unknown): IpfsPunching | undefined {
+  if (!isRecord(value)) return undefined
+  const { relaysKnown, relaysHeld, punched, failed } = value
+  if (!isCount(relaysKnown) || !isCount(relaysHeld) || !isCount(punched) || !isCount(failed)) return undefined
+  return { state: punchWordOf(value['state']), relaysKnown, relaysHeld, punched, failed }
+}
+
 function publishingOf (value: unknown): IpfsPublishing | undefined {
   if (!isRecord(value)) return undefined
   const { keys, plainLeft, roots, names, republishes } = value
@@ -87,7 +102,8 @@ function publishingOf (value: unknown): IpfsPublishing | undefined {
   const { ok, failed, skipped } = republishes
   const noPeer = republishes['no-peer']
   if (!isCount(ok) || !isCount(noPeer) || !isCount(failed) || !isCount(skipped)) return undefined
-  return { op: 'publishing', keys: keys as KeyMode, plainLeft, roots, names, republishes: { ok, 'no-peer': noPeer, failed, skipped } }
+  const punch = punchingOf(value['punch'])
+  return { op: 'publishing', keys: keys as KeyMode, plainLeft, roots, names, republishes: { ok, 'no-peer': noPeer, failed, skipped }, ...(punch === undefined ? {} : { punch }) }
 }
 
 /** The list `items` names in the node's answer, each element read by `read`, or undefined when it is not a list within `max` of what it should be. */
@@ -123,7 +139,8 @@ async function send (publish: IpfsPublishOp, ready: Prepared): Promise<CodeReply
       const answer = await jsonOf(response)
       const provided = isRecord(answer) ? listOf(answer['provided'], providedOf, MAX_PROVIDED) : undefined
       if (!isRecord(answer) || provided === undefined || typeof answer['reachable'] !== 'boolean') return unexpected('the list of announced content')
-      return { ok: true, published: { op: 'provided', provided, reachable: answer['reachable'] } }
+      const punch = punchOf(answer['punch'])
+      return { ok: true, published: { op: 'provided', provided, reachable: answer['reachable'], ...(punch === undefined ? {} : { punch }) } }
     }
     case 'key-create': {
       const response = await post('/orivon/ipns/keys', { label: publish.label })

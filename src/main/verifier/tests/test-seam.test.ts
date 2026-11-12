@@ -40,6 +40,20 @@ describe('parseEthTestSeam -- a fixture IPFS node', () => {
     expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_IPFS_NODE: 'http://127.0.0.1:9999' })?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999' })
     expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_IPFS_NODE: 'http://127.0.0.1:9999', ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: 'soon' })?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999' })
   })
+
+  it('reads what the router did with the node\'s port and how long the node runs before its reach counts, and ignores anything else', () => {
+    const node = { ...fixtures, ORIVON_TEST_IPFS_NODE: 'http://127.0.0.1:9999' }
+    expect(parseEthTestSeam({ ...node, ORIVON_TEST_IPFS_MAPPING: 'mapped', ORIVON_TEST_IPFS_SETTLE_MS: '0' })?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999', mapping: 'mapped', settleMs: 0 })
+    expect(parseEthTestSeam({ ...node, ORIVON_TEST_IPFS_MAPPING: 'not-public', ORIVON_TEST_IPFS_SETTLE_MS: '250' })?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999', mapping: 'not-public', settleMs: 250 })
+    expect(parseEthTestSeam({ ...node, ORIVON_TEST_IPFS_MAPPING: 'searching', ORIVON_TEST_IPFS_SETTLE_MS: 'soon' })?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999' })
+    expect(parseEthTestSeam({ ...node, ORIVON_TEST_IPFS_SETTLE_MS: '-5' })?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999' })
+  })
+
+  it('has the node read its start options only when a suite asks for it with a 1', () => {
+    const node = { ...fixtures, ORIVON_TEST_IPFS_NODE: 'http://127.0.0.1:9999' }
+    expect(parseEthTestSeam({ ...node, ORIVON_TEST_IPFS_STARTS: '1' })?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999', starts: true })
+    for (const other of ['0', 'yes', '']) expect(parseEthTestSeam({ ...node, ORIVON_TEST_IPFS_STARTS: other })?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999' })
+  })
 })
 
 describe('parseEthTestSeam -- a fixture Ethereum endpoint', () => {

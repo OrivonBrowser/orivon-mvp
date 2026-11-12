@@ -2,6 +2,7 @@
 // how risky it is at the level the person sees it, and what the answering side learns. Pure: what the registry and
 // the providers know of a code is handed in, so the same plan reads the same whatever is installed, and the page
 // that asked never sees any of it.
+import type { DailyBudget } from '../../broker/grants/code-grant-storage.js'
 import type { CodeGrantPlan, PlanCode } from '../../broker/use-contracts.js'
 import { warningFacts } from '../../trust/warning-words.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
@@ -9,11 +10,12 @@ import type { QuestionChoice, QuestionSpec } from '../shell/question/question-sp
 import { softenedLine } from './grant-level.js'
 import { extensionsOnSiteLine } from './grant-prompt-extensions.js'
 import { UNDESCRIBED_CODE_RISK } from '../../standards/risk-table.js'
-import { budgetAmount } from './daily-budget.js'
+import { budgetAmount, throughAmount } from './daily-budget.js'
 import type { BudgetHolder } from './daily-budget.js'
 import { riskLevelOf, shownRisk } from './risk-scale.js'
 import type { RiskLevel, SofteningFacts } from './risk-scale.js'
 import type { SofteningAnswer } from './score-softening.js'
+import { WEBSITE_WARNING_LEAD, WEBSITE_WARNING_NOTE, warnsWebsite, websiteWarningDetail } from './website-warning.js'
 
 /** The icon a row wears: the network a code reads, the score it asks, or the storage it reaches. */
 export type CodeIcon = 'code-network' | 'code-score' | 'code-storage'
@@ -35,8 +37,24 @@ export interface CodeFacts {
   readonly learns: Readonly<Record<string, string | undefined>>
   /** Who answers each group now, in the person's order; a group nothing answers has no entry. */
   readonly answeredBy: Readonly<Record<string, ProviderLine | undefined>>
+  /** What a group can carry out of the page it is given to, in the install prompt's words, for the groups a site is told of; a group with no entry says nothing. */
+  readonly sends?: Readonly<Record<string, string | undefined>>
   /** The unit a group is metered in, for a group that is; a group with no entry, or facts without this, carries no daily budget. */
   readonly meters?: Readonly<Record<string, string | undefined>>
+  /** For a group that is not metered itself but is answered by an integration that spends a metered group: the first such group, for a site's question to put a box on. */
+  readonly through?: Readonly<Record<string, ThroughFact | undefined>>
+}
+
+/** The metered group an integration that answers a group spends for the site, and what the question needs to say about it. */
+export interface ThroughFact {
+  /** The code of the module that defines the metered group, and the group. */
+  readonly code: string
+  readonly group: string
+  readonly unit: string
+  /** The integration's budget of that group, which the box starts from. */
+  readonly holderBudget: DailyBudget
+  /** The name the integration is installed under, as the person reads it in its row. */
+  readonly name: string
 }
 
 /** Facts of a code a page may use, or undefined for one no module defines. */
@@ -48,6 +66,8 @@ export interface CodeGrantRow {
   readonly group: string | undefined
   /** Set when the row carries a daily budget the person can change, which its choice's `amount` offers: the answer names it by the choice's id. */
   readonly budgeted?: true
+  /** Set when the row's `amount` is what the site may use of this metered group through the integration that answers the row: a figure of its own, never the row's budget. */
+  readonly through?: { readonly code: string, readonly group: string }
 }
 
 export interface CodeGrantContent {
@@ -76,6 +96,7 @@ export const providerDetail = (line: ProviderLine | undefined): string => {
 const TAG_FITS = 40
 
 const learnsLine = (learns: string | undefined): string => learns === undefined ? '' : `\nWhat it learns: ${learns}`
+const sendsLine = (sends: string | undefined): string => sends === undefined ? '' : `${sends}\n`
 const codeLine = (code: string): string => [...code].length > TAG_FITS ? `${code}\n` : ''
 
 /** The rows of one code still to be asked: its groups neither granted nor switched off this visit, or the one generic row when no module describes it. */
@@ -93,9 +114,12 @@ function rowsOf (entry: PlanCode, facts: CodeFacts | undefined, softening: Softe
     const base = riskLevelOf(group.risk)
     const risk = shownRisk(base, softening)
     const unit = holder === undefined ? undefined : facts.meters?.[group.id]
+    // Only a site is asked what it may spend through an integration, and a group with a budget of its own has that box and no other.
+    const via = holder === 'site' && unit === undefined ? facts.through?.[group.id] : undefined
+    const amount = unit !== undefined && holder !== undefined ? budgetAmount(unit, holder) : via === undefined ? undefined : throughAmount(via.unit, via.holderBudget, via.name)
     return {
-      row: { code: entry.code, group: group.id, ...(unit === undefined ? {} : { budgeted: true as const }) },
-      choice: { icon: facts.icon, message: group.words, detail: `${codeLine(entry.code)}${providerDetail(facts.answeredBy[group.id])}${learnsLine(facts.learns[group.id])}`, risk, tag: entry.code, ...(unit === undefined || holder === undefined ? {} : { amount: budgetAmount(unit, holder) }) },
+      row: { code: entry.code, group: group.id, ...(unit === undefined ? {} : { budgeted: true as const }), ...(via === undefined ? {} : { through: { code: via.code, group: via.group } }) },
+      choice: { icon: facts.icon, message: group.words, detail: `${codeLine(entry.code)}${sendsLine(facts.sends?.[group.id])}${providerDetail(facts.answeredBy[group.id])}${learnsLine(facts.learns[group.id])}`, risk, tag: entry.code, ...(amount === undefined ? {} : { amount }) },
       softened: risk !== base,
       base
     }
@@ -151,6 +175,8 @@ export interface DeclaredCodeRow {
   readonly choice: QuestionChoice
   readonly risk: RiskLevel
   readonly softened: boolean
+  /** Set when the row's number is a figure for a metered group the integration that answers it spends (`CodeGrantRow.through`). */
+  readonly through?: { readonly code: string, readonly group: string }
 }
 
 /**
@@ -167,7 +193,8 @@ export function describeDeclaredCodes (plan: CodeGrantPlan, factsOf: FactsOf, so
     group,
     choice: { id: `use${String(index)}`, ...item.choice },
     risk: item.choice.risk ?? UNKNOWN_RISK,
-    softened: item.softened
+    softened: item.softened,
+    ...(item.row.through === undefined ? {} : { through: item.row.through })
   }))
 }
 
@@ -196,18 +223,22 @@ const THIS_TIME_ONLY_NOTE = 'Orivon cannot tell which connections you switched o
  * buttons. `display` is the origin as `./grant-prompt-origin.ts` formats it, and `extensions` the enabled extensions that reach the site.
  * A wallet code adds its address line, the switch for an address of its own and, when more than one list is on, the list to take it from.
  * With `thisTimeOnly`, which the prompt sets while what the person switched off for the asker is not known, no answer is remembered: the question has no
- * Allow on this site, and says why.
+ * Allow on this site, and says why. With `website`, a question that asks for a group a website is warned about (`./website-warning.ts`) is drawn in the warning
+ * style, leads its message with the words that say the page is an ordinary website, says what its code is and what the group lets it do, and needs a second press
+ * on every button that grants.
  */
-export function codeGrantQuestion (display: string, content: CodeGrantContent, softening: SofteningAnswer, extensions: readonly string[], wallet?: WalletAdditions, thisTimeOnly = false): QuestionSpec {
+export function codeGrantQuestion (display: string, content: CodeGrantContent, softening: SofteningAnswer, extensions: readonly string[], wallet?: WalletAdditions, thisTimeOnly = false, website = false): QuestionSpec {
   const picked = wallet?.accounts
-  const note = [extensionsOnSiteLine(extensions), picked !== undefined ? ACCOUNTS_NOTE : wallet?.lists === undefined ? undefined : LISTS_NOTE, thisTimeOnly ? THIS_TIME_ONLY_NOTE : undefined].filter((line): line is string => line !== undefined)
+  const warnsSite = website && warnsWebsite(content.rows)
+  const note = [warnsSite ? websiteWarningDetail(content.rows) : undefined, extensionsOnSiteLine(extensions), picked !== undefined ? ACCOUNTS_NOTE : wallet?.lists === undefined ? undefined : LISTS_NOTE, thisTimeOnly ? THIS_TIME_ONLY_NOTE : undefined].filter((line): line is string => line !== undefined)
   const detail = note.length === 0 ? undefined : note.join('\n')
   const facts = [...warningFacts(softening.warnings ?? []), ...(wallet?.lines ?? []), ...(content.softened ? [softenedLine(display, softening.badge)] : [])]
   return {
     kind: 'consent',
     origin: display,
+    ...(warnsSite ? { warning: true } : {}),
     title: content.title,
-    message: content.message,
+    message: warnsSite ? `${WEBSITE_WARNING_LEAD} ${content.message}` : content.message,
     ...(detail === undefined ? {} : { detail }),
     choices: content.choices,
     ...(facts.length === 0 ? {} : { facts }),
@@ -221,6 +252,8 @@ export function codeGrantQuestion (display: string, content: CodeGrantContent, s
     guarded: thisTimeOnly ? [ONLY_THIS_TIME] : [ONLY_THIS_TIME, ALLOW_ON_THIS_SITE],
     // Every granting button needs a second press while a High or Severe row is on.
     doublePressWhenRisky: thisTimeOnly ? [ONLY_THIS_TIME] : [ONLY_THIS_TIME, ALLOW_ON_THIS_SITE],
+    // Every granting button needs one for a website that asks for a warned group, whatever the row's level.
+    ...(warnsSite ? { doublePress: thisTimeOnly ? [ONLY_THIS_TIME] : [ONLY_THIS_TIME, ALLOW_ON_THIS_SITE], doublePressNote: WEBSITE_WARNING_NOTE } : {}),
     focus: 'dialog'
   }
 }

@@ -1,6 +1,6 @@
 // The AI agent that comes with the browser reaches the world only through tools made from the codes the person allowed it, in the real shell, over the
 // scripted models of test/apps/integrations/scripted-model/ and a fixture that stands in for the IPFS node. The tools offered are the functions of the
-// groups the person left on in the first question, and none for a code or a group they switched off; a read of the node runs with no question and its
+// groups the person left on in the first question, and none for a code or a group they switched off; a read of the node at an address the person wrote runs with no question and its
 // result reaches the model as data; a write needs the plan card and then the person's press on its own sheet; Not now and Reject reach the model as
 // words saying the person did not allow it, and the task goes on; a call whose arguments do not fit is never sent; and the bug report counts the calls
 // by code and by how they ended and never says what they were.
@@ -15,7 +15,7 @@ import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs } from
 import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
 import { reportedAgent } from './ai-agent-panel-support.js'
 import { lastAnswer, say } from './builtin-agent-support.js'
-import { NOTE, PLAN_MESSAGE, WHY, agentBox, callStep, cidOf, launchWithNode, newCard, planCard, requestsTo, startAgentWithout } from './builtin-agent-codes-support.js'
+import { CHANGES, NOTE, PLAN_MESSAGE, READS, WHY, agentBox, callStep, cidOf, launchWithNode, newCard, planCard, requestsTo, startAgentWithout } from './builtin-agent-codes-support.js'
 import type { CodesRun } from './builtin-agent-codes-support.js'
 import { WORKSPACE_TOOLS, cardsOf, finalStep, queueScripts, startAgent } from './builtin-agent-task-support.js'
 import { modelWhen } from './model-support.js'
@@ -36,12 +36,7 @@ const previewOf = async (launched: CodesRun): Promise<string> => {
   return report === undefined ? '' : ((await report.locator('#report-preview').textContent()) ?? '')
 }
 
-/** The words of the groups the first question offers for the four codes. */
-const GROUPS = [
-  'Read web pages as text', 'Look up names such as bisq.eth and what they point to', 'Change where your names point',
-  'Read files from IPFS', 'Keep files on this computer through IPFS', 'Show you a preview of a site it keeps on this computer', 'Publish files from this computer to the IPFS network', 'Keep a lasting IPFS address for your site',
-  'Read files from Swarm', 'Publish files to Swarm'
-]
+const GROUPS = [...READS, ...CHANGES]
 /** Those the person switches off in the first spec. */
 const SWITCHED_OFF = ['Change where your names point', 'Keep files on this computer through IPFS', 'Read files from Swarm', 'Publish files to Swarm']
 /** The tools the model is offered with the others on, in the order of the codes and of the functions of each. */
@@ -50,7 +45,7 @@ const TOOLS_LEFT = [
   'IPFS_0_2__provide', 'IPFS_0_2__unprovide', 'IPFS_0_2__published', 'IPFS_0_2__keyCreate', 'IPFS_0_2__namePublish', 'plan'
 ].join()
 
-it('[app:builtin-ai-agent-tools-are-the-functions-of-the-groups-the-person-allowed] the model is offered one tool for each function of a group left on in the first question, and none for a group or a code switched off', async () => {
+it('[app:builtin-ai-agent-tools-are-the-functions-of-the-groups-the-person-allowed] [app:builtin-ai-agent-first-question-ticks-only-what-reads] [app:builtin-ai-agent-instructions-name-the-groups-that-are-off] the model is offered one tool for each function of a group left on in the first question, and none for a group or a code switched off, and is told which groups are off', async () => {
   await runPhase('builtin-ai-agent-code-tools', async (record) => {
     const check = printing(record)
     let launched: CodesRun | undefined
@@ -59,10 +54,10 @@ it('[app:builtin-ai-agent-tools-are-the-functions-of-the-groups-the-person-allow
       const { run } = launched
       await stubNativeDialogs(run.app)
 
-      // ---- 1. the first question has a row for each group of the four codes; four are switched off ----
+      // ---- 1. the first question has a row for each group of the four codes; all are switched on, then four are switched off ----
       const { panel, rows } = await startAgentWithout(run, SWITCHED_OFF)
       check(`the question has a row for each group of the four codes (${JSON.stringify(rows.map((row) => row.text))})`, GROUPS.every((words) => rows.some((row) => row.text.includes(words))))
-      check('and each is switched on until the person says otherwise', GROUPS.every((words) => rows.filter((row) => row.text.includes(words)).every((row) => row.on)))
+      check('and a group that only reads starts on, while each that changes a name, keeps files or publishes starts off', READS.every((words) => rows.filter((row) => row.text.includes(words)).every((row) => row.on)) && CHANGES.every((words) => rows.filter((row) => row.text.includes(words)).every((row) => !row.on)))
 
       // ---- 2. the model is offered the functions of the groups left on, and the plan tool ----
       await run.reset()
@@ -71,6 +66,12 @@ it('[app:builtin-ai-agent-tools-are-the-functions-of-the-groups-the-person-allow
       const asked = (await modelWhen(run, 'a', (state) => state.requests.length >= 1)).requests[0]
       check(`the tools are the workspace's, one for each function of the groups left on, and the plan tool (${JSON.stringify(asked?.tools)})`, asked?.tools.join() === TOOLS_LEFT)
       check('and none for the Swarm code, nor for keeping files on IPFS, nor for changing where a name points', asked !== undefined && !asked.tools.some((name) => name.startsWith('SWARM_0_2') || name === 'IPFS_0_2__add' || name === 'IPFS_0_2__pin' || name === 'NAMES_0_2__setRecord'))
+      const told = asked?.instructionsFull ?? ''
+      check(`the instructions name each group switched off, in the browser's words and with its code, and where the person turns one on (${told.slice(told.indexOf('These groups are off'))})`, [
+        'Change where your names point (NAMES_0_2)', 'Keep files on this computer through IPFS (IPFS_0_2)',
+        'Read files from Swarm (SWARM_0_2)', 'Publish files to Swarm (SWARM_0_2)', `the person turns it on in the entry of ${AGENT_NAME} under Integrations in Settings`
+      ].every((words) => told.includes(words)))
+      check('and none of a group left on, and the whole code switched off is named as one the agent may not use', ['Read web pages as text', 'Look up names such as bisq.eth', 'Read files from IPFS (', 'Show you a preview', 'Publish files from this computer to the IPFS network', 'Keep a lasting IPFS address'].every((words) => !told.includes(words)) && told.includes('You are not allowed to use SWARM_0_2'))
       check('no native message box was opened', (await noNativeDialogs(run.app)).length === 0)
     } finally {
       await launched?.close()
@@ -98,7 +99,7 @@ it('[app:builtin-ai-agent-code-reads-run-with-no-question-and-reach-the-model-as
       await run.reset()
       await queueScripts(run, [callStep('read-1', 'IPFS_0_2__get', { cid: docs, path: 'note.txt' }, 'Reading the note.'), finalStep('The note is read.')])
       let cards = (await cardsOf(panel)).length
-      await say(panel, 'Read the note')
+      await say(panel, `Read the note at ipfs://${docs}/note.txt`)
       const read = await newCard(panel, cards, 'done')
       check(`the task is done in two steps with the call shown as the code, the function and how it ended (${JSON.stringify(read?.steps.map((step) => step.calls))})`, read?.heading === 'Done in 2 steps' && read.steps[0]?.calls.join() === 'IPFS_0_2 get: done')
       check('with no card and no sheet asked of the person', await questionGone(app) && await confirmGone(app))

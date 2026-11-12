@@ -4,7 +4,7 @@
 file per capability (`net`, `fs`, `user-selected`, `id`, `secrets`, `web`, `embed` for
 `web.embed`'s broker half, `ADR-0039`, and `trust`, which is only `trust.score`'s grant check, `ADR-0058`), plus the helpers they share.
 [`use.ts`](use.ts) is `orivon.use`'s broker half: the plan, the grants and the call checks of standard codes, over
-`CodeGrantLedger` and the standards registry's read view ([`../use-contracts.ts`](../use-contracts.ts)).
+`CodeGrantLedger` and the standards registry's read view ([`../use-contracts.ts`](../use-contracts.ts)). It offers the `read` group of `WEB_FETCH_0_1` to a site or an integration and holds it back from every other holder (`SITE_OR_INTEGRATION_GROUPS`): an extension's plan reads the code as unknown and its answer grants nothing, because the page reader names, keeps and routes only those two. The broker keys an ordinary website by its origin as it does a Web3site and does not tell them apart; the question the person is asked does (`../../main/consent/website-warning.ts`).
 [`listener-registry.ts`](listener-registry.ts) is one of them: which ports each origin holds a
 listener on, written by `net-listen.ts`'s `listen` and read by `embed.ts`, because `web.embed`'s local
 pattern (`ADR-0047`) loads only while the embedding app holds its port. `createBroker` builds it

@@ -2,6 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
+// test:changed reads src/main/verifier/tests/
+
 const TESTS = import.meta.dirname
 const IMPORTS_IN_A_TEST = /await import\('[^']*verifier-subsystem\.js'\)/
 const LOADS_FIRST = /^await loadSubsystemGraphOnce\(\)$/m

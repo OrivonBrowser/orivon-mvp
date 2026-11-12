@@ -13,13 +13,14 @@ come from, who it is, and what it was granted.
 | `embedded.ts` | The one place the build leaves the bundle, and the throw when it left none |
 | `bundle-storage.ts` | The bundle as a read-only `LoaderStorage`: every write rejects, and no origin but the agent's has anything in it |
 | `host-spec.ts` | `AGENT_PRINCIPAL`, and `builtinAgentSpec`: the `HostSpec` of the agent's host, read from its registry row like an installed agent's |
-| `first-run.ts` | The question the person is asked the first time the panel opens, and the record of the answer |
+| `first-run.ts` | The question the person is asked the first time the panel opens, with only the rows that read switched on, and the record of the answer |
 | `grant-seam.ts` | Draws that question in the window whose panel is opening |
+| `shown-origin.ts` | How a question or a sheet names the agent: `Orivon AI agent (comes with Orivon)` in place of the reserved origin, which names no website; any other origin is shown as it is. The header of every question passes through it (`../shell/question/question-spec.ts`) |
 | `delete-data.ts` | "Delete its data": closes the panels and ends the host with its session cleared |
 | `facts.ts`, `facts-seam.ts` | What a bug report says of the agent: whether its files match their pin, how many conversations and bytes, how its tasks ended with their steps and tokens, what its workspace holds and how its tools were called, how its builds ended and which templates sites started from, how its calls of codes and its plans ended, and how its saves as a folder ended |
 
 **Tied to Electron?** `grant-seam.ts`, `delete-data.ts`, `facts-seam.ts` and `host-spec.ts` (through the host service types) are tied to
-Electron; `assemble.ts`, `embedded.ts`, `bundle-storage.ts`, `first-run.ts` and `facts.ts` import nothing from `electron` and run
+Electron; `assemble.ts`, `embedded.ts`, `bundle-storage.ts`, `first-run.ts`, `shown-origin.ts` and `facts.ts` import nothing from `electron` and run
 under plain vitest.
 
 **What it depends on.** [`../integration-host/`](../integration-host/) (the host spec, the handler, the panel view),
@@ -45,10 +46,15 @@ No second verifier exists to drift from the first. A test changes one byte of ea
 answers, and `isReservedOrigin` refuses an install, a row and a plan at that name or any under `orivon.invalid`, so no site can
 publish a bundle that arrives with the agent's principal and its grants.
 
-**Nothing is granted before the person answers.** The first panel open asks the install question, with `Not now` first. "Not now" is
-recorded as an answer (no further asking; the person changes it on orivon://integrations), and a question closed without an
-answer records nothing and is asked again. The record carries no bundle hash: the files are not the person's to accept, the build
-pinned them, and `agentStateOf` does not require one of the built-in agent for that reason.
+**Nothing is granted before the person answers, and the answer starts with the reads.** The first panel open asks the install question,
+with `Not now` first. "Not now" is recorded as an answer (no further asking; the person changes it on orivon://integrations), and a
+question closed without an answer records nothing and is asked again. The question starts with a row switched on only for a group that
+only reads (`onlyReads` in `../integrations/planned-uses.ts`); a group that writes, spends, changes a name, keeps files or publishes starts
+off, and so does one the browser has no verdict on. Allow records exactly the switches that are on, so the tools of a group that writes exist only
+after the person turned its row on. The verdict comes from the group's section as the core's floors for an AI agent read it, with the reach
+table's verdict as a second check. The reach table alone would leave the row that changes a name on: it lists that function as free, because
+the wallet's own sheet asks on every call. An agent a site offers is asked the same way, in the question that adds it and in the one that updates it (`readsStartOnOf` in `../integrations/install-prompt.ts`), and the three questions say which rows start off and where to turn one on from one constant there (`READS_START_ON_WORDS`); every other type of integration starts every optional row on. The record carries no bundle hash: the files are not the
+person's to accept, the build pinned them, and `agentStateOf` does not require one of the built-in agent for that reason.
 
 **Facts reach main through a cookie because main cannot run code in a sealed host.** The hidden page writes its counts (conversations
 and bytes, then tasks by how they ended with their steps and tokens, then the workspace's files, bytes, checkpoints, restores and each tool's calls by outcome, then the builds by how each ended and the sites by template, then the calls of each code by outcome and the plans by outcome; never content, an argument, a result or a path) into a cookie of its own session after each change; `readUsageCookie` reads it only when the session already exists, so
