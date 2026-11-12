@@ -26,8 +26,8 @@ export type UrlCheck = { readonly ok: true, readonly addresses: readonly string[
 
 const isLocalhostName = (host: string): boolean => host === 'localhost' || host.endsWith('.localhost')
 
-/** The host of a URL as the checks below read it: no brackets round an IPv6 address, and a trailing dot, which names the same host and would slip past the suffix checks, dropped. */
-const hostNameOf = (url: URL): string => url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '')
+/** The host of a URL as the checks below read it: no brackets round an IPv6 address, and the trailing dots, which name the same host and would slip past the suffix checks, dropped. */
+const hostNameOf = (url: URL): string => url.hostname.replace(/^\[|\]$/g, '').replace(/\.+$/, '')
 
 /**
  * Whether a URL the fence accepted names the address a request goes to itself, so no resolver can answer with another: an IP literal (the fence let only a public
