@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALLOW, NOT_NOW, readCallerOf, readQuestion } from '../read-question.js'
+import { ALLOW, NOT_NOW, REFUSE_ALL, REFUSE_ALL_FACT, readCallerOf, readQuestion } from '../read-question.js'
 
 describe('the question before a website is read', () => {
   const url = new URL('https://pages.example/a/b?q=1#frag')
@@ -34,8 +34,29 @@ describe('the question when a site asks for itself', () => {
     expect(question.message).toBe('https://app.example wants to read https://pages.example. It will see the page as text, and the website will see the address below.')
     expect(question.message).not.toContain('integration')
     expect(question.detail).toBe('https://pages.example/a/b?q=1')
-    expect(question.buttons).toEqual(['Allow', 'Not now'])
     expect(question.guarded).toEqual([ALLOW])
+  })
+
+  it('offers a site a third answer that refuses every website it asks about, says what it does in the question, and keeps Not now as the way out', () => {
+    const question = readQuestion({ site: 'https://app.example' }, url)
+    expect(question.buttons).toEqual(['Allow', 'Not now', 'Refuse all'])
+    expect(question.buttons[REFUSE_ALL]).toBe('Refuse all')
+    expect(question.cancelId, 'Escape and a closed question refuse this website alone').toBe(NOT_NOW)
+    expect(question.guarded, 'a refusal needs no guard').toEqual([ALLOW])
+    expect(question.doublePress).toBeUndefined()
+    expect(question.facts).toEqual([REFUSE_ALL_FACT])
+    expect(REFUSE_ALL_FACT).toMatch(/^Refuse all: .*every other website.*until Orivon closes$/)
+    expect(question.facts?.every((fact) => fact.length <= 120), 'short, so it fits the smallest window').toBe(true)
+  })
+
+  it('offers it to no integration and not to the agent that comes with the browser', () => {
+    const helper = readQuestion({ name: 'Page helper', site: 'https://agent.example' }, url)
+    const agent = readQuestion({ name: 'Orivon AI agent', site: 'https://builtin.example', builtIn: true }, url)
+    for (const question of [helper, agent]) {
+      expect(question.buttons).toEqual(['Allow', 'Not now'])
+      expect(question.facts).toBeUndefined()
+      expect(question.message).not.toContain('Refuse all')
+    }
   })
 
   it('does not cut the origin of a site as it cuts the name an integration chose', () => {

@@ -38,6 +38,11 @@ group, `read` ("Read web pages as text", risk 5), and one function, `fetchText(u
   - **Allow** is kept in the profile by (caller, website) and says nothing of any address past the website. A site's Allow is
     kept under the site's own principal: it reads nothing for another site, nor for an integration the site offers.
   - **Not now**, and Escape, which means the same, is kept for the run, and the call is `denied`.
+  - **Refuse all**, a third answer given to a site alone (not to an integration, nor to the agent that comes with the browser), turns down
+    that website and every other the same site asks about until the browser closes. It is kept in memory with Not now's lifetime, never in the
+    profile. A later read of a website the site has no kept answer for is `denied` with no question and before any name is looked up, and the
+    questions the site has waiting are ended. A website the site was allowed before is still read, the site's grant of the code is not touched,
+    and no other site is affected. Its words are in the question, which says what it does. The report counts the sites refused, never which.
   - A question that goes away because the call ended answers nothing and is not kept.
   - The answers are cleared with the site settings of a site, with all of them when the person clears the site settings, and
     with the data of the site that offered the integration or of the website read. A private window keeps them in memory.
@@ -201,10 +206,10 @@ it is.
   for a website, whichever way that goes, so a website is not offered a longer grant for the read than for the model. What would
   settle it: that decision.
 - **May a site draw the question of a website without limit?** A page anyone can open is a site too. Each website a site names is asked once, a Not now is kept for
-  the run for that website alone, and a site may name another; up to sixteen calls may wait on a question at once. *Provisional:*
-  no daily budget and no cap on websites asked, as the language model code has a budget. Recommendation: a cap of questions
-  a site may draw in a visit, and a per-site view of what it read, once a real site shows the need. What would settle it: a
-  Web3site that reads many websites, and how a person answers its questions.
+  the run for that website alone, and a site may name another; up to sixteen calls may wait on a question at once. The person can end the run at any question with
+  Refuse all, which turns down the website and every other the site asks about until the browser closes. *Provisional:* no daily budget and no fixed cap on the
+  websites a site asks about, as the language model code has a budget. What would settle it: a Web3site that reads many websites, and whether a person finds
+  Refuse all enough to stop it (the practice test names the run).
 - **May a read go through a proxy on the person's own network?** Recommendation: not yet, as above. The cost is that a person
   whose proxy is on this computer or a local network (a company's, a filtering one) cannot have a page read at all while it is
   set. Opening it needs a way to say that the proxy is trusted with what the page reader asks, for one proxy and not for the

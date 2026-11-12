@@ -10632,6 +10632,34 @@ PT-S11-35-3  An installed AI agent is asked about the first address the person w
   Evidence:  A screenshot of the first question and of the second, and the page server's request log
   Status:    open
 ````
+### S11-52 An AI agent's composed address asks whichever provider answers, and every question names the agent that comes with the browser by its name
+
+````
+PT-S11-52-1  A node the person installed and put first is sent nothing for an address the agent composed until the person says yes, on a real node
+  Added:     2026-11-10, S11-52, branch wip/int-S11-52
+  Check:     That with a real node of someone else's (for IPFS or for Swarm) installed as the provider of those reads and placed ahead of the browser's own, a content id the agent composed asks the person with the address in full before that node sees any request, that Refuse leaves the node's log without it, and that Allow once is the only way it is sent
+  Why here:  The end-to-end spec uses a Swarm node that is a page the test serves. Only a real node, with a real log, shows whether anything reaches it on the way to the question (a status probe, a request made to warm the connection), and whether an installed node of a kind the fixture does not imitate is covered by the same rule
+  Setup:     A test build on any system with AI agents on and the agent that comes with the browser in use; an IPFS node integration the person has installed (the one the person uses most), placed first for the reads of files from IPFS; a copy of that node's request log; a content id of a file the node holds that was never named to the agent
+  Steps:     1. Ask the agent to read that file, naming only a description of it. 2. If the agent composes the content id, read the question and press Refuse. 3. Read the node's log. 4. Ask again and press Allow once. 5. Read the node's log again
+  Expected:  Step 2: a question that names the agent and says it comes with Orivon, with the content id and the path in full. Step 3: no request for the content id. Step 5: one request for it, after the press
+  Failure:   A request for the content id in the log at step 3: the address was sent before the answer, or the provider was asked first. No question when this node is first, though the browser's own node asks: the rule still sits in the provider
+  Evidence:  A screenshot of the question, and the node's log at both steps
+  Status:    open
+````
+
+````
+PT-S11-52-2  Every question and sheet about the agent that comes with the browser names it "Orivon AI agent" and never the origin it is served from, on Windows and macOS
+  Added:     2026-11-10, S11-52, branch wip/int-S11-52
+  Check:     That none of the questions, cards and sheets the agent draws shows `agent.orivon.invalid`: the first question, the plan card, the question for an address it composed, the sheet for a write it asks, the check before publishing and the question the website's own read asks
+  Why here:  The end-to-end specs and the visual states are read on one system; the header of a question and the line of a sheet are drawn by the system's own fonts and window, and only a person reading each one on each system finds a place the origin still reaches
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; AI agents on; the agent that comes with the browser in use; the agent's real or scripted model; a page server as in PT-S11-35-2; a folder with a file that holds a token-like text, for the check before publishing
+  Steps:     1. Open the panel and read the first question. 2. Ask the agent to keep a note (a plan card, then the sheet of the write). 3. Ask it to read an address it must compose, and a website the person has not allowed. 4. Ask it to publish the folder with the token-like file. 5. Read the header and the first sentence of each question and sheet
+  Expected:  Each names "Orivon AI agent", with the words that it comes with Orivon where the line names who is asking, and no word of any of them is `agent.orivon.invalid` or a bare web address. An installed agent, if used in place, keeps its own name and its own site
+  Failure:   The reserved origin in a header or a sheet line: a place the shown name does not reach (note which question and which system). "Orivon AI agent" cut or wrapped badly in the header on one system
+  Evidence:  A screenshot of each question and sheet on each system
+  Status:    open
+````
+
 ### S11-49 Every AI agent's install question starts with only the rows that read switched on
 
 ````
@@ -10899,15 +10927,15 @@ PT-S11-38-1  The question that offers a site the reading of web pages reads as a
 ````
 
 ````
-PT-S11-38-2  A site that reads many websites in a row asks one question for each, one after the other, and the person can end the run
-  Added:     2026-11-10, S11-38, branch wip/int-S11-38
-  Check:     That a real Web3site that reads ten or more websites in one visit puts a question to the person for each, in turn and in its own tab, and that Not now on each, or leaving the page, ends the run without the person's attention being held for long
-  Why here:  The unit tests ask once. How many questions a site can draw, and whether a person can still tell what is happening and stop it, can only be seen with a page that really reads a list of websites at its own pace; the answer decides whether a cap on a site's questions is needed
-  Setup:     A test build on any system; a Web3site page written for the test, served from this computer, that asks for WEB_FETCH_0_1 and reads twelve different websites of a fixture server one after the other as soon as it is allowed, without waiting between them
-  Steps:     1. Open the site and Allow on this site. 2. Answer the first question with Allow and count the questions that follow, answering Not now to each. 3. Start the run again and, on the third question, close the tab. 4. Open the site again and read what it was asked
-  Expected:  Step 2: twelve questions in turn, none stacked over another, each naming a different website, and no website asked twice; the run ends after the last. Step 3: closing the tab ends the questions and the calls behind them. Step 4: the websites answered Not now are refused with no question for the rest of the run, and the others are asked again
-  Failure:   Two questions open at once, or questions drawn over a tab the person is not looking at. A question that remains after its tab is closed. A website asked twice in one run. A person who cannot stop the run without closing the browser: then a cap on the questions a site draws in a visit is owed
-  Evidence:  The count of questions at steps 2 and 3, the order of the websites, and a note of how long the run held the tab
+PT-S11-38-2  A site that reads many websites in a row asks one question for each, one after the other, and the person can end the run with Refuse all or by leaving, on every system
+  Added:     2026-11-10, S11-38, branch wip/int-S11-38; rewritten 2026-11-12, S11-43, branch wip/int-S11-43
+  Check:     That a real Web3site that reads ten or more websites in one visit puts a question to the person for each, in turn and in its own tab; that Not now on each, Refuse all on one, or leaving the page ends the run without the person's attention being held for long; and that Refuse all turns down the rest at once, with no question, and is understood from the question's own words
+  Why here:  The unit tests and the end-to-end spec answer a few questions. How many questions a site can draw, whether a person can still tell what is happening and stop it, and whether the words of Refuse all say what it does, can only be seen with a page that really reads a list of websites at its own pace, on each system's window and fonts; the answer decides whether a fixed cap on a site's questions is still needed
+  Setup:     A test build on Windows and on macOS; a Web3site page written for the test, served from this computer, that asks for WEB_FETCH_0_1 and reads twelve different websites of a fixture server one after the other as soon as it is allowed, without waiting between them; a second Web3site with the same page
+  Steps:     1. Open the first site and Allow on this site. 2. Answer the first question with Allow and count the questions that follow, answering Not now to each. 3. Start the run again and, on the third question, close the tab. 4. Open the site again and read what it was asked. 5. Start the run again and, on the third question, read its words without pressing anything, then press Refuse all. 6. Read what the page reports for the websites that remain, then open the second site, allow it and read what it is asked. 7. Close Orivon, open it again and start the run on the first site once more
+  Expected:  Step 2: twelve questions in turn, none stacked over another, each naming a different website, and no website asked twice; the run ends after the last. Step 3: closing the tab ends the questions and the calls behind them. Step 4: the websites answered Not now are refused with no question for the rest of the run, and the others are asked again. Step 5: the question has Not now, Allow and Refuse all, in that order, and says that Refuse all turns down every other website the site asks about until Orivon closes; the press ends the run at once. Step 6: every remaining website is refused with no question drawn, a website the site was allowed in step 2 is still read, and the second site is asked about each website as the first was. Step 7: the first site is asked again from its first unanswered website, and the question offers Refuse all again
+  Failure:   Two questions open at once, or questions drawn over a tab the person is not looking at. A question that remains after its tab is closed, or one drawn after Refuse all. A website asked twice in one run. A person who reads Refuse all as ending the site's right to read for good, or as covering other sites, or who presses it meaning Allow. Words cut at the edge of the card on either system. A person who cannot stop the run without closing the browser: then a fixed cap on the questions a site draws in a visit is owed
+  Evidence:  The count of questions at steps 2 and 3, the order of the websites, a note of how long the run held the tab, a screenshot of the question at step 5 on each system, and a note of what the person said Refuse all would do before pressing it
   Status:    open
 ````
 ````
@@ -10923,34 +10951,6 @@ PT-S11-38-3  The warning an ordinary website is asked for the right to read web 
   Status:    open
 ````
 
-
-### S11-46 The Uses page of a site shows the day's use of a metered group against its budget and changes it
-
-````
-PT-S11-46-1  A real model's answers add up on a website's Uses page, and a lower budget set there stops the website's next real call, on Windows and macOS
-  Added:     2026-11-11, S11-46, branch wip/int-S11-46
-  Check:     That the tokens a real model reports for a website's answers are the tokens the Uses page of the site info popover shows against the website's budget, and that a budget set in that box below what was used makes the website's next call fail with the limit and above it lets the call through
-  Why here:  The end-to-end specs count the tokens of scripted models; only a real model's own usage numbers, over a real connection, show that what the row adds up is what the connection reports and that the figure a person lowers is the one the website is held to
-  Setup:     A test build of this branch on a Windows and a macOS computer (node scripts/ci/cross-os.mjs gives the runners), each with a fresh profile and one real connection on the Models page (the person's own Claude Code or an API key); a small page served over https from a real domain that, on a button, asks for LanguageModel.create() and prompts "Say hello" and prints how each prompt ended
-  Steps:     1. Press the button, answer Allow on this site twice, let the page prompt three times. 2. Open the key, press the Uses row and read the line under "AI model (respond)". 3. Type 1 into the box and press Set; read the line again. 4. Press the page's button again. 5. Close the popover, reopen the Uses page and read the line. 6. Type 1,000,000 and press Set, then press the page's button
-  Expected:  Step 2: "N of 200,000 tokens used today", N the sum of the three answers' usage as the connection reports it; the box holds 200,000 and Set is dimmed. Step 3: the line reads "N of 1 tokens used today" and the box holds 1. Step 4: the page's call fails and prints the limit in words that name no connection. Step 5: the same line, now with "1 call refused today for the limit". Step 6: the line shows the new budget and the page's call is answered
-  Failure:   A different N from the connection's own usage: the row counts a different number than the one the budget is held to. A call that is answered at step 4: the figure in the box is not the budget the broker holds. A box that returns to 200,000 after Set: main refused the change and the row says so
-  Evidence:  Screenshots of the Uses page at steps 2, 3 and 5 on each system, the page's log of each result, and the connection's own usage for the same time
-  Status:    open
-````
-
-````
-PT-S11-46-2  The row reads whole in the narrowest popover, with a long number in the box and large text, on Windows and macOS
-  Added:     2026-11-11, S11-46, branch wip/int-S11-46
-  Check:     That the line of the day's use, the box with its words and the Set button stay inside the popover's rounded row, uncut and not overlapping the switch, for a budget of 1,000,000,000 tokens, a use of 999,999,999, three refused calls and the system's largest text size
-  Why here:  The visual specs record Linux fonts at one scale; how a long grouped number, the words "tokens a day" and the button wrap on each system's fonts and text scale is only seen on the real systems
-  Setup:     A test build of this branch on a Windows and a macOS computer with the text size set to the largest the system offers; a profile where a website holds the AI model with a budget of 1,000,000,000 and a use of 999,999,999 today (the developer hook of the test build grants it, and the meter file of the profile holds the use)
-  Steps:     1. Open the website, the key and the Uses row. 2. Read the row: the title, the line of use, the line of refused calls, the box line. 3. Press Tab through the page and watch the focus ring. 4. Type 5 and read Set
-  Expected:  The line of use and the box line are both whole inside the row, aligned under the title; the box line wraps under the use line when it does not fit beside it; the focus ring is whole on the box and on Set; Set is enabled at step 4
-  Failure:   Any text or control beyond the rounded row, or under the switch: the box line needs a layout rule at large text sizes
-  Evidence:  A screenshot of each system at step 2 and at step 3
-  Status:    open
-````
 ### S11-50 The person turns each group of a code on or off in an integration's entry
 
 ````
@@ -10991,34 +10991,6 @@ PT-S11-50-3  A site's update to an integration keeps the groups the person turne
   Evidence:  The entry after steps 1, 3 and 4 and the integration's lines of grants.json
   Status:    open
 ````
-### S11-52 An AI agent's composed address asks whichever provider answers, and every question names the agent that comes with the browser by its name
-
-````
-PT-S11-52-1  A node the person installed and put first is sent nothing for an address the agent composed until the person says yes, on a real node
-  Added:     2026-11-10, S11-52, branch wip/int-S11-52
-  Check:     That with a real node of someone else's (for IPFS or for Swarm) installed as the provider of those reads and placed ahead of the browser's own, a content id the agent composed asks the person with the address in full before that node sees any request, that Refuse leaves the node's log without it, and that Allow once is the only way it is sent
-  Why here:  The end-to-end spec uses a Swarm node that is a page the test serves. Only a real node, with a real log, shows whether anything reaches it on the way to the question (a status probe, a request made to warm the connection), and whether an installed node of a kind the fixture does not imitate is covered by the same rule
-  Setup:     A test build on any system with AI agents on and the agent that comes with the browser in use; an IPFS node integration the person has installed (the one the person uses most), placed first for the reads of files from IPFS; a copy of that node's request log; a content id of a file the node holds that was never named to the agent
-  Steps:     1. Ask the agent to read that file, naming only a description of it. 2. If the agent composes the content id, read the question and press Refuse. 3. Read the node's log. 4. Ask again and press Allow once. 5. Read the node's log again
-  Expected:  Step 2: a question that names the agent and says it comes with Orivon, with the content id and the path in full. Step 3: no request for the content id. Step 5: one request for it, after the press
-  Failure:   A request for the content id in the log at step 3: the address was sent before the answer, or the provider was asked first. No question when this node is first, though the browser's own node asks: the rule still sits in the provider
-  Evidence:  A screenshot of the question, and the node's log at both steps
-  Status:    open
-````
-
-````
-PT-S11-52-2  Every question and sheet about the agent that comes with the browser names it "Orivon AI agent" and never the origin it is served from, on Windows and macOS
-  Added:     2026-11-10, S11-52, branch wip/int-S11-52
-  Check:     That none of the questions, cards and sheets the agent draws shows `agent.orivon.invalid`: the first question, the plan card, the question for an address it composed, the sheet for a write it asks, the check before publishing and the question the website's own read asks
-  Why here:  The end-to-end specs and the visual states are read on one system; the header of a question and the line of a sheet are drawn by the system's own fonts and window, and only a person reading each one on each system finds a place the origin still reaches
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; AI agents on; the agent that comes with the browser in use; the agent's real or scripted model; a page server as in PT-S11-35-2; a folder with a file that holds a token-like text, for the check before publishing
-  Steps:     1. Open the panel and read the first question. 2. Ask the agent to keep a note (a plan card, then the sheet of the write). 3. Ask it to read an address it must compose, and a website the person has not allowed. 4. Ask it to publish the folder with the token-like file. 5. Read the header and the first sentence of each question and sheet
-  Expected:  Each names "Orivon AI agent", with the words that it comes with Orivon where the line names who is asking, and no word of any of them is `agent.orivon.invalid` or a bare web address. An installed agent, if used in place, keeps its own name and its own site
-  Failure:   The reserved origin in a header or a sheet line: a place the shown name does not reach (note which question and which system). "Orivon AI agent" cut or wrapped badly in the header on one system
-  Evidence:  A screenshot of each question and sheet on each system
-  Status:    open
-````
-
 ### S11-41g When a hole cannot be punched, the node listens on its port again, so a port forwarded by hand still serves
 
 ````
@@ -11043,5 +11015,32 @@ PT-S11-41g-2  The same network with no forward: the notice comes only after the 
   Expected:  Step 2: no notice in the first minute. Step 3: the first line is the sentence of the reason, then five numbered options, the third `Forward TCP port <port> to this computer, by hand, in your router`, the second naming a relay in Settings under Web3, the fourth IPv6, the fifth a pinning service; the port is the one in the profile. Step 5: `reach` reads `direct`. Step 6: the files arrive and match. Step 7: no second notice for that reason
   Failure:   A notice in the first minute, before the node listens. Fewer than five options, or the port missing or wrong. The forward not serving although the node listens (note the router). A second notice for the same reason in the run
   Evidence:  The time of the notice, its text, the router's forwarding table before and after, the `published` answers and the outside machine's output
+  Status:    open
+````
+### S11-46 The Uses page of a site shows the day's use of a metered group against its budget and changes it
+
+````
+PT-S11-46-1  A real model's answers add up on a website's Uses page, and a lower budget set there stops the website's next real call, on Windows and macOS
+  Added:     2026-11-11, S11-46, branch wip/int-S11-46
+  Check:     That the tokens a real model reports for a website's answers are the tokens the Uses page of the site info popover shows against the website's budget, and that a budget set in that box below what was used makes the website's next call fail with the limit and above it lets the call through
+  Why here:  The end-to-end specs count the tokens of scripted models; only a real model's own usage numbers, over a real connection, show that what the row adds up is what the connection reports and that the figure a person lowers is the one the website is held to
+  Setup:     A test build of this branch on a Windows and a macOS computer (node scripts/ci/cross-os.mjs gives the runners), each with a fresh profile and one real connection on the Models page (the person's own Claude Code or an API key); a small page served over https from a real domain that, on a button, asks for LanguageModel.create() and prompts "Say hello" and prints how each prompt ended
+  Steps:     1. Press the button, answer Allow on this site twice, let the page prompt three times. 2. Open the key, press the Uses row and read the line under "AI model (respond)". 3. Type 1 into the box and press Set; read the line again. 4. Press the page's button again. 5. Close the popover, reopen the Uses page and read the line. 6. Type 1,000,000 and press Set, then press the page's button
+  Expected:  Step 2: "N of 200,000 tokens used today", N the sum of the three answers' usage as the connection reports it; the box holds 200,000 and Set is dimmed. Step 3: the line reads "N of 1 tokens used today" and the box holds 1. Step 4: the page's call fails and prints the limit in words that name no connection. Step 5: the same line, now with "1 call refused today for the limit". Step 6: the line shows the new budget and the page's call is answered
+  Failure:   A different N from the connection's own usage: the row counts a different number than the one the budget is held to. A call that is answered at step 4: the figure in the box is not the budget the broker holds. A box that returns to 200,000 after Set: main refused the change and the row says so
+  Evidence:  Screenshots of the Uses page at steps 2, 3 and 5 on each system, the page's log of each result, and the connection's own usage for the same time
+  Status:    open
+````
+
+````
+PT-S11-46-2  The row reads whole in the narrowest popover, with a long number in the box and large text, on Windows and macOS
+  Added:     2026-11-11, S11-46, branch wip/int-S11-46
+  Check:     That the line of the day's use, the box with its words and the Set button stay inside the popover's rounded row, uncut and not overlapping the switch, for a budget of 1,000,000,000 tokens, a use of 999,999,999, three refused calls and the system's largest text size
+  Why here:  The visual specs record Linux fonts at one scale; how a long grouped number, the words "tokens a day" and the button wrap on each system's fonts and text scale is only seen on the real systems
+  Setup:     A test build of this branch on a Windows and a macOS computer with the text size set to the largest the system offers; a profile where a website holds the AI model with a budget of 1,000,000,000 and a use of 999,999,999 today (the developer hook of the test build grants it, and the meter file of the profile holds the use)
+  Steps:     1. Open the website, the key and the Uses row. 2. Read the row: the title, the line of use, the line of refused calls, the box line. 3. Press Tab through the page and watch the focus ring. 4. Type 5 and read Set
+  Expected:  The line of use and the box line are both whole inside the row, aligned under the title; the box line wraps under the use line when it does not fit beside it; the focus ring is whole on the box and on Set; Set is enabled at step 4
+  Failure:   Any text or control beyond the rounded row, or under the switch: the box line needs a layout rule at large text sizes
+  Evidence:  A screenshot of each system at step 2 and at step 3
   Status:    open
 ````

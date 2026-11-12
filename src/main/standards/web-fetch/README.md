@@ -14,8 +14,8 @@ decision is the ADR on reading a web page.
 | `read-page.ts` | one read: the loop over an address and its redirects, each judged and asked about one `GET` with nothing of the caller's on it, the body read to the byte bound, its character set, and the text; every failure is a `PageFailure` with the code the caller sees and the word the record keeps |
 | `connection-watch.ts` | what a response connected to: the browser's report of the address each response came from, kept by request, judged with the rule of `target.ts`, and `connectionChecked`, which cancels a response that came from anywhere but a public address before any of it is read, and, when it is given a lookup (`reach`), refuses a name that leads inside before the request is made. The page reader, the Swarm node's road and the hosted roads of [`../../route/hosted-road.ts`](../../route/hosted-road.ts) are its three users |
 | `proxy-road.ts` | the road a read leaves by: a proxy answer (`resolveProxy`, a script's list) read entry by entry, the host of each proxy judged by the fence an address of a page passes, a read refused before any request when one is inside, and the named constant that opens that road |
-| `read-question.ts` | the question the person is asked: who asks (a site by its origin, an integration by its name and the site that offered it), the website, and the address in full |
-| `origin-answers.ts`, `answers-file.ts` | the websites the person allowed for each caller, a site or an integration: kept in the profile for Allow, for the run for Not now, carrying what a build cannot read, and forgotten with a site's data |
+| `read-question.ts` | the question the person is asked: who asks (a site by its origin, an integration by its name and the site that offered it), the website, and the address in full; a site's question has a third answer, Refuse all, and says what it does |
+| `origin-answers.ts`, `answers-file.ts` | the websites the person allowed for each caller, a site or an integration: kept in the profile for Allow, for the run for Not now and for Refuse all (every website a site asks about), carrying what a build cannot read, and forgotten with a site's data |
 | `fetch-record.ts` | the reads of the run by caller, website, outcome and bytes, bounded, never a word of a page, and what `orivon://report` states of them |
 | `web-fetch-provider.ts` | `createWebFetch`: the `CodeProvider`, the question asked once for concurrent reads of a website, the record, and what forgets a site, the answers and a span of history |
 
@@ -45,6 +45,12 @@ leaves from, which is the tunnel's exit while the browser is on one.
 **The person is asked before the name is looked up.** A refusal therefore tells the resolver nothing, and a read the person did not allow sends nothing. The
 cost is that a name that leads inside is asked about first and refused after: the question names a website that can never be read, and an Allow for it is kept
 until it is cleared.
+
+**A site can refuse every website it asks about.** The question a site draws for a website has a third answer, Refuse all, beside Allow and Not now (an integration's, and the agent that comes with the browser's, has two). It turns down
+that website and every other the same site asks about, for the run: the lifetime of Not now, which is the browser's run, so nothing is written to the profile, the next run asks again, and a site's data, its reset settings and Clear browsing data
+forget it. A later read of a website the site has no kept answer for is `denied` before any question is drawn and before the name is looked up, and the questions the site has waiting are ended and refused without being shown (`createWebFetch`
+hands each question a signal it ends). A website the site was allowed before is still read: the answer being refused is a question, and the site's grant of the code is the broker's and is not touched. Another site, and an integration the site
+offers, are asked as before. Escape and a closed question mean Not now, never Refuse all. The report counts the sites refused (`answers.refusedAll`), never which site or website.
 
 **A refusal of the address and a name that leads nowhere public are told apart only where the caller's own text is at fault.** An address wrong as written
 (not https, a credential, a port, a literal that is this computer or a local network) is `invalid`; a name that does not resolve and one that resolves inside

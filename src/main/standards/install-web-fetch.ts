@@ -22,20 +22,21 @@ import { isBuiltInAgent } from './asker-of.js'
 import { answersFile } from './web-fetch/answers-file.js'
 import { connectionChecked, createConnectLedger } from './web-fetch/connection-watch.js'
 import { roadOf, READ_THROUGH_INSIDE_PROXY, type ReadRoad } from './web-fetch/proxy-road.js'
-import { ALLOW, readCallerOf, readQuestion } from './web-fetch/read-question.js'
+import { ALLOW, REFUSE_ALL, readCallerOf, readQuestion } from './web-fetch/read-question.js'
 import { createWebFetch, type PersonsAnswer, type ReadQuestion, type WebFetch } from './web-fetch/web-fetch-provider.js'
 import type { StandardsService } from './standards-service.js'
 
 const ANSWERS_FILE = 'web-fetch-answers.json'
 
-/** Asks in the tab the call began in, or in the tab in front. Going away unanswered (the call ended) is not a no. */
+/** Asks in the tab the call began in, or in the tab in front. Going away unanswered (the call ended, or another answer of the site's ended it) is not a no. */
 async function ask (ctx: SubsystemContext, question: ReadQuestion, signal: AbortSignal): Promise<PersonsAnswer> {
   const contents = question.sender === undefined ? undefined : webContents.fromId(question.sender) ?? undefined
   const nameOf = (caller: Principal): string | undefined => ctx.integrations?.entries().find((entry) => entry.principal === caller)?.name
   const caller = readCallerOf(question.caller, nameOf, (principal) => isBuiltInAgent(ctx, principal))
   const result = await askQuestion({ contents }, readQuestion(caller, question.url), { signal })
   if (signal.aborted) return 'dismissed'
-  return result.response === ALLOW ? 'allow' : 'refuse'
+  if (result.response === ALLOW) return 'allow'
+  return result.response === REFUSE_ALL ? 'refuse-all' : 'refuse'
 }
 
 const WEB_URLS = { urls: ['https://*/*'] }

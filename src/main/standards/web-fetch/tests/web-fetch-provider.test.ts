@@ -16,15 +16,15 @@ const module = OFFICIAL_MODULES.find((candidate) => candidate.code === WEB_FETCH
 
 const context = (): ProviderContext => ({ depth: 1, deadlineAt: NOW + 30_000, signal: new AbortController().signal })
 
-function setup (parties: (ctx: ProviderContext) => ServedParties | undefined = () => ({ caller: AGENT }), answer: PersonsAnswer | ((question: ReadQuestion) => Promise<PersonsAnswer>) = 'allow') {
+function setup (parties: (ctx: ProviderContext) => ServedParties | undefined = () => ({ caller: AGENT }), answer: PersonsAnswer | ((question: ReadQuestion, signal: AbortSignal) => Promise<PersonsAnswer>) = 'allow') {
   const web: FakeWeb = fakeWeb()
   const questions: ReadQuestion[] = []
   const routes: Array<string | undefined> = []
   const host: WebFetchHost = {
     route: (routeOrigin) => { routes.push(routeOrigin); return { fence: web.host.fence, send: web.host.send } },
-    ask: async (question) => {
+    ask: async (question, signal) => {
       questions.push(question)
-      return typeof answer === 'function' ? await answer(question) : answer
+      return typeof answer === 'function' ? await answer(question, signal) : answer
     }
   }
   const env: BuiltinEnvironment = { now: () => NOW, partiesOf: parties, routedApp: () => false }
@@ -319,6 +319,106 @@ describe('WEB_FETCH_0_1 answered for a site that asks for itself', () => {
     expect(fetcher.answers.get(SITE, 'https://pages.example')).toBeUndefined()
     expect(fetcher.answers.get(SITE, 'https://other.example')).toBe('allow')
     expect(fetcher.answers.get(OTHER_SITE, 'https://other.example')).toBe('allow')
+  })
+
+  describe('when the person refuses every website the site asks about', () => {
+    const everyWebsite = (...origins: string[]) => async (question: ReadQuestion): Promise<PersonsAnswer> => origins.includes(question.url.origin) ? 'refuse-all' : 'allow'
+
+    it('refuses that website and every other the site asks about, with no question and nothing sent', async () => {
+      const { web, questions, call, fetcher } = setup(() => ({ caller: SITE }), everyWebsite('https://pages.example'))
+      for (const url of ['https://pages.example/a', 'https://other.example/a', 'https://third.example/a']) web.serve(url, { body: 'x' })
+      expect(await codeOf(call('https://pages.example/a'))).toBe('denied')
+      expect(await codeOf(call('https://other.example/a'))).toBe('denied')
+      expect(await codeOf(call('https://third.example/a'))).toBe('denied')
+      expect(questions.map((question) => question.url.origin), 'the first question was the only one').toEqual(['https://pages.example'])
+      expect(web.sent).toEqual([])
+      expect(fetcher.answers.refusesAll(SITE)).toBe(true)
+      expect(fetcher.record.entries().map((entry) => [entry.caller, entry.origin, entry.outcome])).toEqual([
+        [SITE, 'https://pages.example', 'denied'], [SITE, 'https://other.example', 'denied'], [SITE, 'https://third.example', 'denied']
+      ])
+    })
+
+    it('still reads a website the site was already allowed, and leaves the file of answers as it was', async () => {
+      const kept: unknown[] = []
+      let file: unknown
+      const storage = { load: () => file, save: (value: unknown) => { file = value; kept.push(value) }, setAside: () => {} }
+      const web: FakeWeb = fakeWeb()
+      const answer = everyWebsite('https://pages.example')
+      const host: WebFetchHost = { route: () => ({ fence: web.host.fence, send: web.host.send }), ask: async (question) => await answer(question) }
+      const fetcher = createWebFetch({ env: { now: () => NOW, partiesOf: () => ({ caller: SITE }), routedApp: () => false }, host, storage })
+      fetcher.answers.allow(SITE, 'https://other.example')
+      const written = kept.length
+      web.serve('https://pages.example/a', { body: 'x' })
+      web.serve('https://other.example/a', { body: 'y', headers: { 'content-type': 'text/plain' } })
+      expect(await codeOf(fetcher.provider.call(WEB_FETCH_CODE, 'fetchText', ['https://pages.example/a'], context()))).toBe('denied')
+      expect(await fetcher.provider.call(WEB_FETCH_CODE, 'fetchText', ['https://other.example/a'], context())).toMatchObject({ text: 'y' })
+      expect(kept.length, 'a refusal is not written').toBe(written)
+    })
+
+    it('asks another site, an integration and the built-in agent as before', async () => {
+      let caller = SITE
+      const { web, questions, call, fetcher } = setup(() => ({ caller }), everyWebsite('https://pages.example'))
+      web.serve('https://pages.example/a', { body: 'x', headers: { 'content-type': 'text/plain' } })
+      web.serve('https://other.example/a', { body: 'x', headers: { 'content-type': 'text/plain' } })
+      expect(await codeOf(call('https://pages.example/a'))).toBe('denied')
+      caller = 'https://second.example'
+      expect(await codeOf(call('https://other.example/a'))).toBe('resolved')
+      caller = AGENT
+      expect(await codeOf(call('https://other.example/a'))).toBe('resolved')
+      expect(questions.map((question) => question.caller)).toEqual([SITE, 'https://second.example', AGENT])
+      expect(fetcher.answers.refusesAll('https://second.example')).toBe(false)
+    })
+
+    it('ends the questions the site has waiting, which are then refused without being shown', async () => {
+      const shown: string[] = []
+      const ended: string[] = []
+      const releases = new Map<string, (answer: PersonsAnswer) => void>()
+      const { web, call } = setup(() => ({ caller: SITE }), async (question, signal) => {
+        shown.push(question.url.origin)
+        return await new Promise<PersonsAnswer>((resolve) => {
+          releases.set(question.url.origin, resolve)
+          signal.addEventListener('abort', () => { ended.push(question.url.origin); resolve('dismissed') })
+        })
+      })
+      for (const url of ['https://one.example/a', 'https://two.example/a', 'https://three.example/a']) web.serve(url, { body: 'x' })
+      const reads = ['https://one.example/a', 'https://two.example/a', 'https://three.example/a'].map(async (url) => await codeOf(call(url)))
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      expect(shown, 'the host is asked for each; it queues them').toHaveLength(3)
+      releases.get('https://one.example')!('refuse-all')
+      expect(await Promise.all(reads)).toEqual(['denied', 'denied', 'denied'])
+      expect(ended.sort(), 'the other two questions were ended, and the first was answered').toEqual(['https://three.example', 'https://two.example'])
+      expect(web.sent).toEqual([])
+    })
+
+    it('treats the third answer from anyone but a site as a no for that website alone', async () => {
+      const { web, questions, call, fetcher } = setup(undefined, 'refuse-all')
+      web.serve('https://pages.example/a', { body: 'x' })
+      web.serve('https://other.example/a', { body: 'x' })
+      expect(await codeOf(call('https://pages.example/a'))).toBe('denied')
+      expect(fetcher.answers.refusesAll(AGENT)).toBe(false)
+      expect(fetcher.answers.get(AGENT, 'https://pages.example')).toBe('deny')
+      expect(await codeOf(call('https://other.example/a'))).toBe('denied')
+      expect(questions.map((question) => question.url.origin), 'the integration is asked about each website').toEqual(['https://pages.example', 'https://other.example'])
+    })
+
+    it('counts the refusal for the report, with no website and no site, and forgets it with the site', async () => {
+      const { web, call, fetcher } = setup(() => ({ caller: SITE }), everyWebsite('https://pages.example'))
+      web.serve('https://pages.example/a', { body: 'x' })
+      await codeOf(call('https://pages.example/a'))
+      expect(fetcher.report().answers).toEqual({ allowed: 0, unreadable: 0, blocked: false, refusedAll: 1 })
+      expect(JSON.stringify(fetcher.report().answers)).not.toMatch(/example/)
+      fetcher.forgetSite(SITE)
+      expect(fetcher.report().answers.refusedAll).toBe(0)
+      expect(fetcher.answers.refusesAll(SITE)).toBe(false)
+    })
+
+    it('forgets it with every answer the person gave', async () => {
+      const { web, call, fetcher } = setup(() => ({ caller: SITE }), everyWebsite('https://pages.example'))
+      web.serve('https://pages.example/a', { body: 'x' })
+      await codeOf(call('https://pages.example/a'))
+      fetcher.forgetAnswers()
+      expect(fetcher.answers.refusesAll(SITE)).toBe(false)
+    })
   })
 
   it('judges the address of a site\'s read as any caller\'s: nothing reaches this computer or a local network, and nothing is asked first for an address refused as written', async () => {
