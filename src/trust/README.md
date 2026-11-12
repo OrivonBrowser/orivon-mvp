@@ -105,8 +105,7 @@ the same function twice. An entry with a key the reader does not know is kept an
 risk rule never gives it the lowest label, so a danger flag a later version adds is not ignored into a lower risk.
 `calls` and `show` are known keys, read for their shape alone: which parameter each names, and that its type is `bytes[]` for `calls` and `bytes` for
 `show`. A `show` names the one form `dns-name` or the function is skipped (`show-form`), because a placeholder may name a `bytes` parameter only through it.
-A function that holds `calls` is still marked `unknownKey`, because the decoder does not read a nested call's items: the risk rule would otherwise rate an
-explained `multicall` Low on its outer words alone.
+Neither marks the function `unknownKey`: the decoder reads a `calls` parameter's items itself, and the risk rule rates a `multicall` by the calls it makes.
 
 **`evmcodeFor` takes the code-shape hash, never the code** ([`operation-subject.ts`](operation-subject.ts)). The identifier of a per-person copy is the keccak-256 of
 the 45 bytes of the minimal proxy a copy starts with, or of the whole code of any other contract. This folder imports no hashing, so

@@ -511,10 +511,14 @@ ignored on any other subject.
 **Nested calls.** Each item of the `calls` parameter is explained by the functions of the same contract, one level deep: an item
 whose own function holds `calls` does not fit. The sentence of the outer function comes first and each item's after it, and the
 flags of the call are those of the outer function and of every item together. It is all or nothing: when the contract explains
-no function for an item's selector, or an item's data does not fit the function that does, the whole call does not fit.
+no function for an item's selector, an item is shorter than a selector, or an item's data does not fit the function that does, the
+whole call does not fit. An item's sentence is the one the provider that gives the outer function's words gives for it, because the
+confirmation names that provider as the author of everything in its block; the other providers decide only whether they agree on
+the item, which flags it carries, and how many of them explain it.
 
 **Shown names.** A `dns-name` parameter holds labels of 1 to 63 bytes, at most 255 bytes in all, ending in one zero byte with
-nothing after it. Anything else does not fit. It is shown as the dotted name, as text from a site is.
+nothing after it. Anything else does not fit, and so does a label that holds a dot, which the dotted name could not tell from two
+labels, or that is not UTF-8 text. A name of no label is the root. It is shown as the dotted name, as text from a site is.
 
 ```json
 [
@@ -537,8 +541,7 @@ A `calls` that is not a parameter name, names no parameter, or names a parameter
 So does a `show` that is not an object, names a parameter that is not of type `bytes`, or gives a form other than `dns-name`: a
 placeholder may depend on it, so a form a reader does not know cannot be passed over. A placeholder naming a `bytes` parameter that
 `show` does not mark is the same fault as a placeholder naming any other parameter a sentence may not name. `show` is a key the
-reader knows. `calls` is one too, but this build does not decode the items of a nested call yet, so it marks a function that holds
-`calls` as it marks one with a key it does not know, and a confirmation never rates that call below Medium risk.
+reader knows, and so is `calls`: neither caps the call's risk by itself.
 
 **The ABI and its proof.** The names and types come from the source the deployed bytecode was verified against, never from a site:
 a Sourcify match, or the repository at a tag with a check that its build is the deployed code. `evidence` lists them and `summary`
@@ -837,14 +840,17 @@ or "Operation not rated", the Web3 Score of the contract the operation calls.
   names, the sentence with each `{name}` replaced by the value Orivon decoded, and the tags "Moves value" and "Grants power" when any
   provider that explains the function sets the flag. The values are Orivon's decoding of the data, never the provider's, in the face the
   request's own rows use: an address short, with "(you)" when it is the account that signs; a number in decimal; a `string` as site
-  text (hidden characters spelled out), clipped at 40 characters; `bytesN` short; `bytes` as "N bytes"; an array as "N items". The block
-  lists at most 12 parameters and counts the rest. The `note` shows under Details as "What <provider> says". In a window with too
+  text (hidden characters spelled out), clipped at 40 characters; `bytesN` short; `bytes` as "N bytes", except one `show` marks `dns-name`,
+  which is the name as site text clipped at 60 characters from the front, so its last labels stay; an array as "N items". The block
+  lists at most 12 parameters and counts the rest. For a function that holds `calls` the block adds, under the sentence, one sentence for each
+  call it makes, three at most and then "and <n> more", with the values drawn the same way. The `note` shows under Details as "What <provider> says". In a window with too
   little room (`TIGHT_ROOM_PX`) the block keeps the sentence and the parameters move into the box "From the request".
 - **The spender of an approval.** An approval whose spender a provider judged says so in its Spender row, "<address>, <name> per
   <provider>", where the name is the `name` of that provider's evaluation, read from the answer the operation score already fetched: no
   further request. A spender nobody judged reads as the address alone.
 - **What a report says.** Each confirmation of a contract call leaves one line in the main log, which a report carries: which provider
-  explained, or why none did (none, disagree, no fit), and which row of the risk rule below set the label (`agreed`, `flag`, `level-2`,
+  explained, and for a function that holds `calls` how many calls it makes ("3 items"), or why none did (none, disagree, no fit with the
+  reason: the data, a name, or a call that is short, unexplained or makes calls itself), and which row of the risk rule below set the label (`agreed`, `flag`, `level-2`,
   `unknown-key`, or for High `no-provider`, `pending`, `unreachable`, `not-judged`, `some-silent`, `disagree`, `no-fit`,
   `nobody-explains`, `level-low`), in fixed words with no address, selector or value.
 - **The risk label of an explained contract call** is Orivon's, derived from facts by one rule, and the provider's level shows
@@ -852,9 +858,12 @@ or "Operation not rated", the Web3 Score of the contract the operation calls.
   within the wait, judged the contract and explains the selector with the same signature, and the data decoded. A provider that judged
   the contract but lists no entry for the selector does not agree. **Low** when they agree, no provider flags the call (`movesValue` or
   `grantsPower`) and the transaction sends no coin (a transaction that sends coin counts as `movesValue`), the shown level is 3 or more,
-  and no function entry holds a key the reader does not know. **Medium** when they agree but a flag is set, the level is 2, or a key
-  is unknown. **High** in every other case: a provider pending, unreachable or without a score for the contract, a disagreement, data
-  that does not decode, level 1 or not rated, nobody explains, no provider on. The rule only lowers a High call: a kind Orivon reads
+  and no function entry holds a key the reader does not know. For a function that holds `calls` the same holds of every call it makes:
+  each is explained by the providers the person uses (the number that explain the call is the least of them), the flags are those of the
+  outer function and of every call together, and a key the reader does not know in any of them counts. **Medium** when they agree but a
+  flag is set, the level is 2, or a key is unknown. **High** in every other case: a provider pending, unreachable or without a score for the contract, a disagreement, data
+  that does not decode (in a call a call makes too, and a call that is too short, that no provider explains or that makes calls itself),
+  level 1 or not rated, nobody explains, no provider on. The rule only lowers a High call: a kind Orivon reads
   itself keeps the risk its own decoder sets (an approval High, an unlimited one Severe, and so on), and provider words never reach
   those kinds. There is no risk field per function: any one provider's flag wins, and the cap at Medium keeps a flag a later version
   adds from being ignored. Low and Medium take one press, High and Severe two.
