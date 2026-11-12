@@ -5,7 +5,7 @@ import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { accepted, installed, installedId, seeded } from '../../../integrations/tests/fixtures.js'
 import { ProtocolAddresses } from '../../../protocols/address.js'
 import { BUILTIN_ADDRESSES, BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
-import { claimAddressesFrom, claimSchemesFrom, createSchemeClaimFeed, followSchemeClaims } from '../scheme-claims.js'
+import { claimAddressesFrom, claimSchemesFrom, createSchemeClaimFeed, followSchemeClaims, protocolProviderOf } from '../scheme-claims.js'
 
 const protocol = (id: string, schemes: readonly string[], extra: Record<string, unknown> = {}): Integration => ({ type: 'protocol', id, name: id.toUpperCase(), schemes, ...extra }) as Integration
 
@@ -144,5 +144,36 @@ describe('the browser\'s own address table', () => {
     const following = claimSchemesFrom([one, two])
     expect(BUILTIN_ADDRESSES.claimedSchemes().map((claim) => claim.scheme)).toEqual(['mynet', 'othernet'])
     following.stop()
+  })
+})
+
+describe('the provider that answers for the row of a claimed scheme', () => {
+  const withPrincipal = (entries: readonly IntegrationEntry[], id: string): IntegrationEntry[] => entries.map((entry) => ({ ...entry, principal: `integration:https://${id}.example#${id}` }) as IntegrationEntry)
+  const handleOf = (addresses: ProtocolAddresses, scheme: string): string => addresses.claimedSchemes().find((claim) => claim.scheme === scheme)?.by.row as string
+
+  it('is the principal of the active row, for the handle of that row and that scheme and for no other', () => {
+    const { addresses, sources } = rig(withPrincipal(rows('mynet', ['mynet', 'othernet']), 'mynet'))
+    const mynet = handleOf(addresses, 'mynet')
+    expect(protocolProviderOf(sources, mynet, 'mynet')).toBe('integration:https://mynet.example#mynet')
+    expect(protocolProviderOf(sources, mynet, 'othernet')).toBeUndefined()
+    expect(protocolProviderOf(sources, 'p000000000000', 'mynet')).toBeUndefined()
+    expect(protocolProviderOf(sources, mynet, 'nosuch')).toBeUndefined()
+  })
+
+  it('is read from the registry now: a row switched off, revoked or removed since its claim is answered by nobody', () => {
+    const { addresses, sources } = rig(withPrincipal(rows('mynet', ['mynet']), 'mynet'))
+    const handle = handleOf(addresses, 'mynet')
+    sources[0]?.change(withPrincipal(rows('mynet', ['mynet']), 'mynet'), () => 'It was withdrawn.')
+    expect(protocolProviderOf(sources, handle, 'mynet')).toBeUndefined()
+    sources[0]?.change(withPrincipal(accepted(setState(rows('mynet', ['mynet']), { id: installedId('mynet'), key: 'mynet' }, 'off')), 'mynet'))
+    expect(protocolProviderOf(sources, handle, 'mynet')).toBeUndefined()
+    sources[0]?.change([])
+    expect(protocolProviderOf(sources, handle, 'mynet')).toBeUndefined()
+  })
+
+  it('is the first registry\'s row when two registries claim one scheme, and the second\'s only for the scheme it alone claims', () => {
+    const { addresses, sources } = rig(withPrincipal(rows('first', ['same']), 'first'), withPrincipal(rows('second', ['same', 'onlysecond']), 'second'))
+    expect(protocolProviderOf(sources, handleOf(addresses, 'same'), 'same')).toBe('integration:https://first.example#first')
+    expect(protocolProviderOf(sources, handleOf(addresses, 'onlysecond'), 'onlysecond')).toBe('integration:https://second.example#second')
   })
 })

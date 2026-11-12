@@ -19,6 +19,7 @@ import type { FromNode } from '../../protocols/local-node/protocol.js'
 import { MAX_ADDRESS_NAME } from '../../protocols/address.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { BUILTIN_ROW_IDS, isRowId } from '../../protocols/resolution/load-order.js'
+import { isProtocolAsk } from './protocol-call-check.js'
 import { isCount, isDecimal, isReadonlyArray, isRecord, isShortString } from './host-message-guards.js'
 import { isPublished } from './publish-reply.js'
 import { isLoadProgress } from './load-steps-check.js'
@@ -460,6 +461,8 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'code-cancel': return isCount(message['id'])
     case 'gather-call': return isGatherAsk(message)
     case 'gather-cancel': return isCount(message['id'])
+    case 'protocol-call': return isProtocolAsk(message)
+    case 'protocol-cancel': return isCount(message['id'])
     case 'checkpoint-wanted': return isCount(message['id']) && (message['network'] === 'gnosis' || ETH_TEST_NETWORKS.includes(message['network'] as EthTestNetwork))
     case 'relay-request': return isCount(message['id']) && typeof message['method'] === 'string' && message['method'].length <= MAX_METHOD && typeof message['url'] === 'string' && message['url'].length <= MAX_RELAYED_URL && isHeaderPairs(message['headers'])
     case 'address-lookup': return isCount(message['id']) && typeof message['host'] === 'string' && message['host'] !== '' && message['host'].length <= MAX_ASKED_HOST

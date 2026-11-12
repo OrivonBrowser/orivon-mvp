@@ -62,6 +62,7 @@ import { testnetSources } from './testnets.js'
 import { gnosisSources } from './gnosis-source.js'
 import type { LightClientNetwork } from './chain-params.js'
 import { createCheckpointAsker } from './checkpoint-asker.js'
+import { createProtocolAsker } from './protocol-asker.js'
 
 /** What a tunnel's websites are served from. `codeSites` is the table the reads of a principal's code mount in, with a cap of its own, so a principal that reads many CIDs evicts no website's proven mount, and a share of the proofs for each principal, so one that asks for names nobody serves holds one proof and not all four. */
 interface TunnelSet { readonly registry: ProtocolRegistry, readonly sites: Sites, readonly codeSites: Sites, readonly route: RoutePace, readonly eth: EthSource }
@@ -146,7 +147,9 @@ export interface RunningHost {
   codeReply: (reply: Extract<ToHost, { type: 'code-reply' }>) => void
   /** Main's answer to a call to a source that runs as a page. */
   gatherReply: (message: Extract<ToHost, { type: 'gather-reply' }>) => void
-  /** A line an installed integration says of a call the host made to it (a name resolver, a source that runs as a page), for the step the host listed for that call. */
+  /** Main's answer to a call to the active row of an address scheme. */
+  protocolReply: (message: Extract<ToHost, { type: 'protocol-reply' }>) => void
+  /** A line an installed integration says of a call the host made to it (a name resolver, a source that runs as a page, the row of a scheme), for the step the host listed for that call. */
   callProgress: (message: Extract<ToHost, { type: 'call-progress' }>) => void
   /** Main's answer to a test network's light client asking for a checkpoint. */
   checkpointGiven: (message: Extract<ToHost, { type: 'checkpoint-given' }>) => void
@@ -189,6 +192,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const registry = new ProtocolRegistry(withIntegrationNames(withInstalledNames(protocols, config.namespaces), names, namesOn(route, false)))
   // The schemes integrations claim are read in every table this host holds: the registry's, each tunnel's, and the one the URL fence and the light client read.
   const schemeRows = createSchemeRows(config.protocolSchemes)
+  const protocolAsker = createProtocolAsker(deps.post)
   schemeRows.follow(BUILTIN_ADDRESSES)
   schemeRows.follow(registry.addresses)
   // Its own pages spell a name the way the address bar does: by the scheme main kept from earlier runs, then by the row this host chose for it.
@@ -314,7 +318,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       for (const [name, scheme] of Object.entries(schemes)) learned.set(name, scheme)
     },
     gatherReply: (message) => { stores.gather.reply(message) },
-    callProgress: (message) => { ethNodes.asker.progress(message); stores.gather.progress(message) },
+    protocolReply: (message) => { protocolAsker.reply(message) },
+    callProgress: (message) => { ethNodes.asker.progress(message); stores.gather.progress(message); protocolAsker.progress(message) },
     checkpointGiven: (message) => { checkpointAsker.reply(message) },
     loadOrder: (next) => {
       order = next

@@ -129,6 +129,10 @@ function main (): void {
       host?.then((running) => { running.gatherReply(message) }, () => {})
       return
     }
+    if (message.type === 'protocol-reply') {
+      host?.then((running) => { running.protocolReply(message) }, () => {})
+      return
+    }
     if (message.type === 'call-progress') {
       host?.then((running) => { running.callProgress(message) }, () => {})
       return

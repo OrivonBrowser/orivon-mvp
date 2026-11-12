@@ -28,6 +28,8 @@ export const MAX_SCHEME_CLAIMS = 64
 /** The longest integration name a claim carries, as the screen shows it. */
 export const MAX_CLAIM_NAME = 64
 const ROW_HANDLE = /^[a-z0-9]{1,32}$/
+/** Whether `value` is the shape of a row handle, which a claim carries and a call to the row hands back. */
+export const isRowHandle = (value: unknown): value is string => typeof value === 'string' && ROW_HANDLE.test(value)
 const UNSHOWABLE = /[\p{Cc}\p{Cf}]/u
 
 /** `text` trimmed when a screen may show it as one line of at most `limit` characters. */
