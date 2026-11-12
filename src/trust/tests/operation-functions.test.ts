@@ -85,6 +85,7 @@ describe('readFunctions: the list', () => {
 
   it('uses fixed words for every skip', () => {
     expect(FUNCTION_SKIPS).toContain('selector-form')
+    expect(FUNCTION_SKIPS).toEqual(expect.arrayContaining(['calls-form', 'calls-unknown', 'calls-type', 'show-form']))
     expect(new Set(FUNCTION_SKIPS).size).toBe(FUNCTION_SKIPS.length)
     expect(FUNCTION_SKIPS.every((word) => /^[a-z]+(-[a-z]+)*$/.test(word))).toBe(true)
   })
@@ -301,6 +302,195 @@ describe('readFunctions: one selector in two functions', () => {
   it('skips three of a kind, and does not mistake two selectors for one', () => {
     expect(readFunctions([COMMIT, copy, { ...COMMIT, signature: 'third(bytes32)' }]).functions).toEqual([])
     expect(readFunctions([COMMIT, { ...COMMIT, selector: '0xf14fcbc9' }]).functions).toHaveLength(2)
+  })
+})
+
+describe('readFunctions: nested calls, `calls`', () => {
+  const MULTICALL = { selector: '0xac9650d8', signature: 'multicall(bytes[])', params: ['data'], does: 'Run several calls in one', movesValue: false, grantsPower: false, calls: 'data' }
+  const callsFor = (calls: unknown, patch: Record<string, unknown> = {}): FunctionSkip[] => only({ ...MULTICALL, ...patch, calls })
+
+  it('reads the name of the one `bytes[]` parameter, and does not mark the key as unknown', () => {
+    const read = readFunctions([MULTICALL])
+    expect(read.skipped).toEqual([])
+    expect(read.functions).toEqual([MULTICALL])
+    expect(read.functions[0]).not.toHaveProperty('unknownKey')
+  })
+
+  it('leaves `calls` out of a function that names none', () => {
+    expect(readFunctions([without('calls', MULTICALL)]).functions[0]).not.toHaveProperty('calls')
+  })
+
+  it('finds the parameter among others, whichever place it is in', () => {
+    const wide = { ...MULTICALL, signature: 'multicall(uint256,bytes[],address)', params: ['deadline', 'data', 'who'], calls: 'data' }
+    expect(readFunctions([wide]).functions[0]).toMatchObject({ calls: 'data' })
+    expect(readFunctions([{ ...wide, calls: 'deadline' }]).skipped).toEqual(['calls-type'])
+  })
+
+  it.each([
+    ['a number', 5],
+    ['a list of names', ['data']],
+    ['an object', { data: true }],
+    ['null', null],
+    ['undefined', undefined],
+    ['true', true],
+    ['an empty name', ''],
+    ['a name that starts with a digit', '1data'],
+    ['a name with a space', 'da ta'],
+    ['a name of 33 characters', 'a'.repeat(33)],
+    ['a name with a dollar sign', '$data']
+  ])('skips a `calls` that is %s, as a form', (_what, calls) => {
+    expect(callsFor(calls)).toEqual(['calls-form'])
+  })
+
+  it.each([
+    ['a name no parameter has', 'nope'],
+    ['a name in another case', 'Data']
+  ])('skips a `calls` that is %s', (_what, calls) => {
+    expect(callsFor(calls)).toEqual(['calls-unknown'])
+  })
+
+  it.each([
+    ['bytes', 'multicall(bytes)'],
+    ['bytes[2]', 'multicall(bytes[2])'],
+    ['bytes[][]', 'multicall(bytes[][])'],
+    ['bytes32[]', 'multicall(bytes32[])'],
+    ['string[]', 'multicall(string[])'],
+    ['uint8[]', 'multicall(uint8[])'],
+    ['(bytes)[]', 'multicall((bytes)[])'],
+    ['(bytes[])', 'multicall((bytes[]))'],
+    ['address', 'multicall(address)']
+  ])('skips a `calls` that names a parameter of type %s', (_what, signature) => {
+    expect(callsFor('data', { signature })).toEqual(['calls-type'])
+  })
+
+  it('skips the function and keeps the others, whatever else it holds', () => {
+    const read = readFunctions([COMMIT, { ...MULTICALL, calls: 'nope', danger: true }, REGISTER])
+    expect(read.functions.map((fn) => fn.selector)).toEqual([COMMIT.selector, REGISTER.selector])
+    expect(read.skipped).toEqual(['calls-unknown'])
+  })
+
+  it('still marks a key it does not know beside `calls`', () => {
+    expect(readFunctions([{ ...MULTICALL, danger: true }]).functions[0]).toMatchObject({ calls: 'data', unknownKey: true })
+  })
+})
+
+describe('readFunctions: a display hint, `show`', () => {
+  const SET_NAME = {
+    selector: '0x1a2b3c4d', signature: 'setName(bytes,address,bytes32)', params: ['name', 'owner', 'node'], does: 'Give {name} to {owner}',
+    movesValue: false, grantsPower: true, show: { name: 'dns-name' }
+  }
+  const showFor = (show: unknown, patch: Record<string, unknown> = {}): FunctionSkip[] => only({ ...SET_NAME, ...patch, show })
+
+  it('reads a hint on a `bytes` parameter, lets a sentence name it, and does not mark the key as unknown', () => {
+    const read = readFunctions([SET_NAME])
+    expect(read.skipped).toEqual([])
+    expect(read.functions).toEqual([SET_NAME])
+    expect(read.functions[0]).not.toHaveProperty('unknownKey')
+  })
+
+  it('leaves `show` out of a function that holds none', () => {
+    const read = readFunctions([{ ...without('show', SET_NAME), does: 'Give the name away' }])
+    expect(read.skipped).toEqual([])
+    expect(read.functions[0]).not.toHaveProperty('show')
+  })
+
+  it('takes a hint on each `bytes` parameter, and an empty hint', () => {
+    const two = { ...SET_NAME, signature: 'setName(bytes,bytes)', params: ['name', 'parent'], does: '{name} under {parent}', show: { name: 'dns-name', parent: 'dns-name' } }
+    expect(readFunctions([two]).functions[0]).toMatchObject({ show: { name: 'dns-name', parent: 'dns-name' } })
+    expect(readFunctions([{ ...SET_NAME, does: 'x', show: {} }]).functions[0]).toMatchObject({ show: {} })
+  })
+
+  it.each([
+    ['a string', 'dns-name'],
+    ['a list', ['name']],
+    ['null', null],
+    ['a number', 1],
+    ['true', true],
+    ['undefined', undefined],
+    ['a hint that is not a form this reader knows', { name: 'url' }],
+    ['a hint in capitals', { name: 'DNS-NAME' }],
+    ['a hint that is not text', { name: true }],
+    ['a hint that is null', { name: null }],
+    ['a hint that is an object', { name: { form: 'dns-name' } }],
+    ['a hint that is a list', { name: ['dns-name'] }],
+    ['a name no parameter has', { nope: 'dns-name' }],
+    ['a name in another case', { Name: 'dns-name' }],
+    ['a hint on a bytes32 parameter', { node: 'dns-name' }],
+    ['a hint on an address parameter', { owner: 'dns-name' }],
+    ['a hint beside one that is wrong', { name: 'dns-name', owner: 'dns-name' }],
+    ['a hint beside a form it does not know', { name: 'dns-name', node: 'url' }]
+  ])('skips a `show` that is %s, as a form', (_what, show) => {
+    expect(showFor(show)).toEqual(['show-form'])
+  })
+
+  it.each([
+    ['string', 'setName(string,address,bytes32)'],
+    ['bytes[]', 'setName(bytes[],address,bytes32)'],
+    ['bytes[2]', 'setName(bytes[2],address,bytes32)'],
+    ['(bytes)', 'setName((bytes),address,bytes32)'],
+    ['bytes4', 'setName(bytes4,address,bytes32)']
+  ])('skips a hint on a parameter of type %s, as a form', (_what, signature) => {
+    expect(showFor({ name: 'dns-name' }, { signature, does: 'x' })).toEqual(['show-form'])
+  })
+
+  it('does not let a hint stand in for the name of a parameter the object inherits', () => {
+    const inherited: unknown = JSON.parse('{"__proto__":"dns-name"}')
+    expect(showFor(inherited)).toEqual(['show-form'])
+    expect(showFor({ constructor: 'dns-name' })).toEqual(['show-form'])
+  })
+
+  it('reads a hint on a parameter named like an object member', () => {
+    const entry = { ...SET_NAME, params: ['__proto__', 'owner', 'node'], does: 'Give {__proto__} to {owner}', show: JSON.parse('{"__proto__":"dns-name"}') as unknown }
+    const [read] = readFunctions([entry]).functions
+    expect(read?.show).toBeDefined()
+    expect(Object.keys(read?.show ?? {})).toEqual(['__proto__'])
+    expect(Object.getPrototypeOf(read?.show)).toBe(Object.prototype)
+  })
+
+  it('shares nothing with the list it read', () => {
+    const hints: Record<string, unknown> = { name: 'dns-name' }
+    const read = readFunctions([{ ...SET_NAME, show: hints }])
+    hints['owner'] = 'dns-name'
+    expect(read.functions[0]?.show).toEqual({ name: 'dns-name' })
+  })
+
+  it('still marks a key it does not know beside `show`', () => {
+    expect(readFunctions([{ ...SET_NAME, danger: true }]).functions[0]).toMatchObject({ show: { name: 'dns-name' }, unknownKey: true })
+  })
+
+  describe('a sentence that names a `bytes` parameter', () => {
+    const base = { ...COMMIT, signature: 'f(bytes,bytes,bytes32,bytes[])', params: ['name', 'raw', 'node', 'list'] }
+    const said = (does: string, show: unknown): FunctionSkip[] => only({ ...base, does, ...(show === undefined ? {} : { show }) })
+
+    it('may name the one the hint covers', () => {
+      expect(said('Use {name}', { name: 'dns-name' })).toEqual([])
+      expect(said('Use {name} twice: {name}', { name: 'dns-name' })).toEqual([])
+    })
+
+    it('may not name a `bytes` parameter the hint leaves out, or any when there is no hint', () => {
+      expect(said('Use {raw}', { name: 'dns-name' })).toEqual(['placeholder-type'])
+      expect(said('Use {name}', undefined)).toEqual(['placeholder-type'])
+      expect(said('Use {name}', {})).toEqual(['placeholder-type'])
+    })
+
+    it('lets a hint change nothing for a parameter of another type', () => {
+      expect(said('Use {node}', { name: 'dns-name' })).toEqual([])
+      expect(said('Use {list}', { name: 'dns-name' })).toEqual(['placeholder-type'])
+    })
+
+    it('counts the name toward the four a sentence may hold', () => {
+      expect(said('{name} {name} {name} {name}', { name: 'dns-name' })).toEqual([])
+      expect(said('{name} {name} {name} {name} {name}', { name: 'dns-name' })).toEqual(['placeholder-count'])
+    })
+
+    it('skips the function on a wrong hint before it looks at the sentence', () => {
+      expect(said('Use {name}', { name: 'url' })).toEqual(['show-form'])
+    })
+  })
+
+  it('may not let a sentence name the `bytes[]` parameter `calls` names', () => {
+    const entry = { selector: '0xac9650d8', signature: 'multicall(bytes[])', params: ['data'], does: 'Run {data}', movesValue: false, grantsPower: false, calls: 'data' }
+    expect(only(entry)).toEqual(['placeholder-type'])
   })
 })
 

@@ -186,4 +186,14 @@ describe('a function as the provider reader gives it', () => {
     expect(scored?.unknownKey).toBe(true)
     expect(input === undefined ? undefined : explainCall(input, Uint8Array.from(Buffer.from(entry.selector.slice(2), 'hex')))).toMatchObject({ ok: true, call: { name: 'claim', movesValue: true } })
   })
+
+  it('stays assignable with `calls` and `show` beside, which the decoder takes in without reading', () => {
+    const entry = { selector: toFunctionSelector('multicall(bytes[])'), signature: 'multicall(bytes[])', params: ['data'], does: 'Run several calls in one', movesValue: false, grantsPower: false, calls: 'data' }
+    const named = { selector: toFunctionSelector('setName(bytes)'), signature: 'setName(bytes)', params: ['name'], does: 'Name the contract', movesValue: false, grantsPower: false, show: { name: 'dns-name' } }
+    const read = readFunctions([entry, named]).functions
+    const inputs: readonly ExplainableFunction[] = read
+    expect(inputs.map((input) => checkFunction(input).ok)).toEqual([true, true])
+    expect(read[0]).toMatchObject({ calls: 'data' })
+    expect(read[1]).toMatchObject({ show: { name: 'dns-name' } })
+  })
 })

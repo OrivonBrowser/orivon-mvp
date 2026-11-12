@@ -19,6 +19,16 @@ lowest level is 3 or more; Medium when they agree but a flag is set or the level
 reads itself keeps the risk its own decoder sets. An operation identifier is written
 `caip10:eip155:<chain>:0x<40 lowercase hex>`, as every other identifier carries its type.
 
+Three further parts of the format are optional and read only on `operation` evaluations. A contract that one factory
+copies once for each person may be filed by its code: `evmcode:eip155:<chain>:0x<keccak-256 of its code shape>`, then
+`:0x<implementation>` when its ERC-1967 slot holds an address. The code shape is the 45 bytes of an EIP-1167 minimal proxy
+when the code starts with one (bytes appended to it are per-copy data and left out), and the whole code otherwise. The
+identifier is made only from the code and the slot as the light client proved them, and a slot word that is not an address
+gives none. An entry under a contract's own `caip10` identifier is read before one under its `evmcode` identifier. A function
+may name a `bytes[]` parameter as `calls`, whose items are calls to the same contract, explained one level deep and all or
+nothing, with the flags of the outer function and every item together. It may mark a `bytes` parameter `dns-name`, so that a
+name in DNS wire format (ENS's encoding) is shown as a name and a sentence may name it.
+
 ## Context
 
 A contract call Orivon has no reader for reads "Contract call (unknown function 0x...)", rated High, which tells a
@@ -44,6 +54,12 @@ source, so they hold the ABI the explanation needs.
   Flags are facts the label is derived from, one provider's flag outweighs another's silence, and a key a reader does not
   know caps the call at Medium, so a flag added later is never ignored into Low.
 - **Words only, every contract call High.** Lost: a label that never moves teaches people to press through it.
+- **One entry for each copy's address.** Lost: a factory makes one contract for each person, so a provider cannot list
+  them before they exist.
+- **The hash of the whole code for every contract.** Lost: a minimal proxy's appended bytes differ in each copy, and so
+  would the hash. The 45 bytes name the contract it delegates to and are all that runs.
+- **Explaining a `multicall` by its outer sentence alone.** Lost: the sentence would say nothing of the calls it carries,
+  and a call that moves value could ride inside one that reads as harmless.
 - **Rejecting the whole evaluation when one function is malformed.** Lost: a function form added later would hide the
   level from an older client; a skipped function only leaves that call unexplained.
 
@@ -65,8 +81,12 @@ older client and a provider that omits it keep today's behaviour.
 - A provider's bucket files grow with the functions it explains; the 1 MiB file cap is unchanged.
 - The selector check proves only that the signature is consistent; a provider can still explain a function wrongly, and
   is named for it.
-- Contracts deployed as one copy per person, such as a resolver each account makes, are recognised later by their code,
-  read through the light client, with an identifier of their own: a further optional part of the format.
+- Contracts deployed as one copy per person, such as a resolver each account makes, are recognised by their code, read
+  through the light client, under an identifier of their own. With the light client off or unreachable there is no
+  `evmcode` lookup, and such a contract reads as not rated.
+- A provider asked for an `evmcode` bucket learns which codes may be in view, never an address; the node had already seen the address in the site's own reads.
+- A client that does not know `calls` or `show` marks the function as holding an unknown key, so it earns Medium risk at
+  most.
 
 ## Reversibility
 

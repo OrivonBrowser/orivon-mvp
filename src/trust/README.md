@@ -103,6 +103,14 @@ is the shape, which is also why the signature grammar is read here in full: the 
 Two entries that list one selector are both skipped, whether or not the other can be read, because a provider that lists a form this reader cannot read may mean
 the same function twice. An entry with a key the reader does not know is kept and marked (`unknownKey`) rather than skipped: it still explains, but the
 risk rule never gives it the lowest label, so a danger flag a later version adds is not ignored into a lower risk.
+`calls` and `show` are known keys, read for their shape alone: which parameter each names, and that its type is `bytes[]` for `calls` and `bytes` for
+`show`. A `show` names the one form `dns-name` or the function is skipped (`show-form`), because a placeholder may name a `bytes` parameter only through it.
+
+**`evmcodeFor` takes the code-shape hash, never the code** ([`operation-subject.ts`](operation-subject.ts)). The identifier of a per-person copy is the keccak-256 of
+the 45 bytes of the minimal proxy a copy starts with, or of the whole code of any other contract. This folder imports no hashing, so
+[`../wallet/eth/code-shape.ts`](../wallet/eth/code-shape.ts) holds the proxy rule and the hash, and a plain contract's account-proof code hash serves as it is, with
+no need to fetch the code. `evmcodeFor` is pure over that hash and the 32-byte word of the implementation slot, and fails closed: no identifier for a hash that
+is no code's (none, the hash of no code, zero), for a word that is not an address, or for a chain this build has no subject for.
 
 **Website level evidence is a union of three, because a name's content can be named in three ways.**
 `ContentEvidence` in [`website-level.ts`](website-level.ts) is a CID (`cid`), a DDOC hash tree (`tree`, the
