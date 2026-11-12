@@ -4,6 +4,7 @@
 
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
+import { BUILTIN_ADDRESSES } from '../builtin.js'
 import { withInstalledNames } from '../installed-names.js'
 import { ProtocolRegistry } from '../registry.js'
 import type { Eip1193Provider } from '../ens/resolver.js'
@@ -11,6 +12,7 @@ import { createRunCertificate } from './serve/certificate.js'
 import type { WebFetch } from './egress.js'
 import type { DirectFetch } from './direct-fetch.js'
 import { createIntegrationNames, withIntegrationNames } from './integration-names.js'
+import { createSchemeRows } from './scheme-rows.js'
 import { loopbackAllowed } from './record-source.js'
 import type { ChunkCheckPool } from './chunk-check-pool.js'
 import { startProtocols } from './protocols.js'
@@ -138,6 +140,8 @@ export interface RunningHost {
   ethProviders: (providers: readonly EthProviderEntry[]) => void
   /** The person's installed name resolvers changed: no mount made under the old list is served again, and the next name is asked of these. */
   nameResolvers: (resolvers: readonly NameResolverEntry[]) => void
+  /** The address schemes integrations claim changed: every address table the host reads serves, shows and words these from the next request. */
+  protocolSchemes: (schemes: readonly unknown[]) => void
   /** Main's answer to a call the host made to an Ethereum node or an installed name resolver. */
   codeReply: (reply: Extract<ToHost, { type: 'code-reply' }>) => void
   /** Main's answer to a call to a source that runs as a page. */
@@ -183,6 +187,10 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   claimNamespacesOf(names.entries())
   const namesOn = (via: RoutePace, tunnelled: boolean): Parameters<typeof withIntegrationNames>[2] => ({ tunnelled, allowLoopback: loopbackAllowed(config, deps), budgetMs: () => paceOn(via).mountTimeoutMs })
   const registry = new ProtocolRegistry(withIntegrationNames(withInstalledNames(protocols, config.namespaces), names, namesOn(route, false)))
+  // The schemes integrations claim are read in every table this host holds: the registry's, each tunnel's, and the one the URL fence and the light client read.
+  const schemeRows = createSchemeRows(config.protocolSchemes)
+  schemeRows.follow(BUILTIN_ADDRESSES)
+  schemeRows.follow(registry.addresses)
   // Its own pages spell a name the way the address bar does: by the scheme main kept from earlier runs, then by the row this host chose for it.
   const learned = new Map(Object.entries(config.nameSchemes ?? {}))
   registry.addresses.learnSchemes((name) => learned.get(name))
@@ -209,6 +217,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     if (set === undefined) {
       const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { protocol: ens, eth }, tunnel)
       const tunnelRegistry = new ProtocolRegistry(withIntegrationNames(withInstalledNames(protocolsOf.protocols, config.namespaces), names, namesOn(protocolsOf.route, true)))
+      schemeRows.follow(tunnelRegistry.addresses)
       set = { registry: tunnelRegistry, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true), route: protocolsOf.route, eth: protocolsOf.eth }
       tunnelSets.set(tunnel, set)
     }
@@ -322,6 +331,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       // A name resolved through a resolver the person has since moved or removed is not served again: the mounts are made anew, under the list as it is.
       for (const { sites: table, code, registry: of } of everySites) table.setOrder(code ? codeOrderOf(order, of.installedRows()) : order)
     },
+    protocolSchemes: (schemes) => { schemeRows.set(schemes) },
     codeReply: (reply) => { ethNodes.asker.reply(reply) },
     shell: (message) => {
       if (message.type === 'shell-serves') shell.setServed(message.origins)

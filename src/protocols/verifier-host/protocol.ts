@@ -16,6 +16,7 @@ import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from '
 import type { DnslinkValuesAnswer, NameOwnerAnswer, NameRecordsAnswer, PublisherRequest } from './name-owner-protocol.js'
 import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage, EthRpcReply, EthTestNetwork } from './eth-node-protocol.js'
 import type { NameResolverConfig, NameResolversMessage } from './name-resolver-protocol.js'
+import type { ProtocolSchemeConfig, ProtocolSchemesMessage } from './scheme-claim-protocol.js'
 import type { IpfsImport, IpfsPin, IpfsPublishOp, IpfsPublished } from './keep-protocol.js'
 import type { ServedFile } from './served-file.js'
 import type { LoadProgressNotice, SourceHeldNotice } from './load-notices-protocol.js'
@@ -28,6 +29,7 @@ export * from './light-client-protocol.js'
 export * from './eth-node-protocol.js'
 export * from './name-owner-protocol.js'
 export * from './name-resolver-protocol.js'
+export * from './scheme-claim-protocol.js'
 export * from './keep-protocol.js'
 export * from './load-notices-protocol.js'
 export * from './call-progress-protocol.js'
@@ -162,7 +164,7 @@ export interface ShellServes {
   readonly seq?: number
 }
 
-export interface HostConfig extends NameResolverConfig {
+export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig {
   readonly port: number
   /**
    * The namespaces installed name resolvers claim (`.sol`), as main learned them at launch and set the resolver rules with. The
@@ -445,6 +447,7 @@ export type ToHost =
   | { readonly type: 'name-schemes', readonly schemes: Readonly<Record<string, string>> }
   | EthProvidersMessage
   | NameResolversMessage
+  | ProtocolSchemesMessage
   | CodeReplyMessage
   /** The answer to `gather-call` `id`, or why there is none. */
   | { readonly type: 'gather-reply', readonly id: number, readonly ok: true, readonly value: unknown }

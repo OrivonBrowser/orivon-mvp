@@ -5,6 +5,7 @@
 
 import { withIpfsSource } from '../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
+import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import type { EthProviderEntry, HostConfig, NameResolverEntry } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import type { CheckpointRenewal } from './checkpoint-renewal.js'
@@ -41,6 +42,8 @@ export interface HostConfigInputs {
   readonly namespaces: () => readonly string[]
   /** The installed name resolvers of those namespaces and of `.eth`, in the person's order; none until the standards exist. */
   readonly nameResolvers: () => readonly NameResolverEntry[]
+  /** The address schemes integrations claim, with the row that answers each, as the address table holds them. */
+  readonly protocolSchemes: () => readonly SchemeClaim[]
   readonly renewal: CheckpointRenewal
   /** The Ethereum servers the light client asks, read once for each host built. */
   readonly ethServers: Pick<EthServersSource, 'forHost'>
@@ -106,10 +109,12 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   // Read last, with nothing awaited after them: the host is told of a change from the moment it is forked, and a list read before an await could miss one that arrives before 'start'.
   const ethProviders = inputs.ethProviders()
   const nameResolvers = inputs.nameResolvers()
+  const protocolSchemes = inputs.protocolSchemes()
   return {
     port: loopbackPort(),
     namespaces: inputs.namespaces(),
     nameResolvers,
+    protocolSchemes,
     ...lightClient,
     loadOrder,
     ...(endpointSources.length > 0 && { endpointSources }),

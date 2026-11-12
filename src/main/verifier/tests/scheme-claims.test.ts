@@ -1,0 +1,148 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
+import { setState } from '../../../integrations/registry-edit.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { accepted, installed, installedId, seeded } from '../../../integrations/tests/fixtures.js'
+import { ProtocolAddresses } from '../../../protocols/address.js'
+import { BUILTIN_ADDRESSES, BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
+import { claimAddressesFrom, claimSchemesFrom, createSchemeClaimFeed, followSchemeClaims } from '../scheme-claims.js'
+
+const protocol = (id: string, schemes: readonly string[], extra: Record<string, unknown> = {}): Integration => ({ type: 'protocol', id, name: id.toUpperCase(), schemes, ...extra }) as Integration
+
+function rows (id: string, schemes: readonly string[], extra: Record<string, unknown> = {}): IntegrationEntry[] {
+  return [...seeded(...schemes.map((scheme) => installed(protocol(id, schemes, extra), scheme)))]
+}
+
+function source (initial: readonly IntegrationEntry[]) {
+  const listeners = new Set<() => void>()
+  let entries = initial
+  let revoked: (entry: IntegrationEntry) => string | undefined = () => undefined
+  return {
+    entries: () => entries,
+    revocationOf: (entry: IntegrationEntry) => revoked(entry),
+    onChange: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
+    change (next: readonly IntegrationEntry[], withRevoked = revoked) { entries = next; revoked = withRevoked; for (const listener of [...listeners]) listener() },
+    listeners
+  }
+}
+
+function rig (...initial: Array<readonly IntegrationEntry[]>) {
+  const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+  const sources = initial.map(source)
+  const lines: string[] = []
+  const following = followSchemeClaims(sources, addresses, (line) => lines.push(line))
+  return { addresses, sources, lines, following }
+}
+
+describe('the schemes protocol integrations claim while the browser runs', () => {
+  it('are claimed at once for the rows already there, and served as a descriptor\'s scheme is', () => {
+    const { addresses } = rig(rows('mynet', ['mynet'], { followsNames: true, loadingScreen: { title: 'Reading' } }))
+    expect(addresses.servedUrl('mynet://thing/x')).toBe('https://mynet.orivon/thing/x')
+    expect(addresses.claimedSchemes()).toHaveLength(1)
+    expect(addresses.claimedSchemes()[0]).toMatchObject({ scheme: 'mynet', followsNames: true, loadingScreen: { title: 'Reading' }, by: { name: 'MYNET' } })
+  })
+
+  it('follow a row installed, switched off and removed', () => {
+    const { addresses, sources } = rig([])
+    sources[0]?.change(rows('mynet', ['mynet', 'othernet']))
+    expect(addresses.servesScheme('mynet') && addresses.servesScheme('othernet')).toBe(true)
+    sources[0]?.change(accepted(setState(rows('mynet', ['mynet', 'othernet']), { id: installedId('mynet'), key: 'mynet' }, 'off')))
+    expect(addresses.servesScheme('mynet')).toBe(false)
+    expect(addresses.servesScheme('othernet')).toBe(true)
+    sources[0]?.change([])
+    expect(addresses.servesScheme('othernet')).toBe(false)
+  })
+
+  it('stop claiming a scheme whose row the revocation list turns off', () => {
+    const { addresses, sources } = rig(rows('mynet', ['mynet']))
+    sources[0]?.change(rows('mynet', ['mynet']), () => 'It was withdrawn.')
+    expect(addresses.servesScheme('mynet')).toBe(false)
+  })
+
+  it('claim the union of every registry, the first registry settling a scheme two of them claim', () => {
+    const { addresses, sources, following } = rig(rows('first', ['same', 'onlyfirst']), rows('second', ['same', 'onlysecond']))
+    const handleOf = (scheme: string): string => addresses.claimedSchemes().find((claim) => claim.scheme === scheme)?.by.row as string
+    expect(addresses.claimedSchemes().map((claim) => claim.scheme)).toEqual(['same', 'onlyfirst', 'onlysecond'])
+    expect(following.rowOf(handleOf('same'))).toEqual({ row: installedId('first'), scheme: 'same' })
+    expect(following.rowOf(handleOf('onlysecond'))).toEqual({ row: installedId('second'), scheme: 'onlysecond' })
+    sources[0]?.change([])
+    expect(addresses.claimedSchemes().map((claim) => claim.scheme)).toEqual(['same', 'onlysecond'])
+    expect(following.rowOf(handleOf('same'))).toEqual({ row: installedId('second'), scheme: 'same' })
+  })
+
+  it('give each row an opaque handle that says nothing of its id, and map it back to the row only while that row claims', () => {
+    const { addresses, sources, following } = rig(rows('mynet', ['mynet']))
+    const handle = addresses.claimedSchemes()[0]?.by.row as string
+    expect(handle).toMatch(/^[a-z0-9]{1,32}$/)
+    expect(handle).not.toContain('mynet')
+    expect(following.rowOf(handle)).toEqual({ row: installedId('mynet'), scheme: 'mynet' })
+    expect(following.rowOf('unknown')).toBeUndefined()
+    sources[0]?.change([])
+    expect(following.rowOf(handle)).toBeUndefined()
+  })
+
+  it('say in the log which claims the table left out', () => {
+    const { lines } = rig([...seeded(installed(protocol('web', ['web']), 'web'), installed(protocol('longnet', ['a'.repeat(32)]), 'a'.repeat(32)))])
+    expect(lines.filter((line) => line.includes('is not a scheme that can be a host label'))).toHaveLength(1)
+  })
+
+  it('stop when told to', () => {
+    const { addresses, sources, following } = rig(rows('mynet', ['mynet']))
+    following.stop()
+    expect(sources[0]?.listeners.size).toBe(0)
+    sources[0]?.change([])
+    expect(addresses.servesScheme('mynet')).toBe(true)
+  })
+})
+
+describe('the claims the verifier host is told', () => {
+  it('are the table\'s claims, handed to a host started now and sent to a running one only when they changed', () => {
+    const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    const send = vi.fn()
+    const feed = createSchemeClaimFeed({ claims: () => addresses.claimedSchemes(), send })
+    const claim = (scheme: string): ReturnType<ProtocolAddresses['claimedSchemes']>[number] => ({ scheme, followsNames: false, by: { row: 'r1', name: 'Name' } })
+    expect(feed.entries()).toEqual([])
+    feed.changed()
+    expect(send).not.toHaveBeenCalled()
+    addresses.claimSchemes([claim('mynet')])
+    feed.changed()
+    expect(send).toHaveBeenCalledWith({ type: 'protocol-schemes', schemes: [claim('mynet')] })
+    feed.changed()
+    expect(send).toHaveBeenCalledTimes(1)
+    addresses.claimSchemes([])
+    feed.changed()
+    expect(send).toHaveBeenLastCalledWith({ type: 'protocol-schemes', schemes: [] })
+  })
+
+  it('count what a host was given at its start, so a change after it is not lost and one before it is not repeated', () => {
+    const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    const send = vi.fn()
+    const feed = createSchemeClaimFeed({ claims: () => addresses.claimedSchemes(), send })
+    addresses.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'r1', name: 'Name' } }])
+    expect(feed.entries()).toHaveLength(1)
+    feed.changed()
+    expect(send).not.toHaveBeenCalled()
+  })
+})
+
+describe('the browser\'s own address table', () => {
+  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+
+  it('follows the registry once told of it, for namespaces and for schemes, and is read by everything that shows an address', () => {
+    const registry = source([])
+    claimAddressesFrom(registry)
+    registry.change(rows('mynet', ['mynet']))
+    expect(BUILTIN_ADDRESSES.servedUrl('mynet://thing/x')).toBe('https://mynet.orivon/thing/x')
+    expect(BUILTIN_ADDRESSES.displayUrl('https://thing.mynet.orivon/x')).toBe('mynet://thing/x')
+    registry.change([])
+    expect(BUILTIN_ADDRESSES.servedUrl('mynet://thing/x')).toBeUndefined()
+  })
+
+  it('claims the union of the registries it is given', () => {
+    const one = source(rows('mynet', ['mynet']))
+    const two = source(rows('othernet', ['othernet']))
+    const following = claimSchemesFrom([one, two])
+    expect(BUILTIN_ADDRESSES.claimedSchemes().map((claim) => claim.scheme)).toEqual(['mynet', 'othernet'])
+    following.stop()
+  })
+})
