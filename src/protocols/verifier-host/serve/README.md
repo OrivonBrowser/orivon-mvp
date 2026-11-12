@@ -34,7 +34,8 @@ a site with no root means the name moved. A file the server opened for its size 
 let go of at once ([`server.ts`](server.ts)'s `release`), so a source holding a connection per open does
 not hold a second one for a ranged read. A request for a service worker's script (`Service-Worker: script`) to a mount whose
 checks are `unchecked` or `unprotected` is answered `403`: a worker outlives the load that registered it and answers later
-loads, so only bytes a check covered may become one.
+loads, so only bytes a check covered may become one. The shell's handler for an app served live reads this server in place of the browser,
+so it passes the header on (`../../../loader/serve/live-serve.ts`), and a worker's script it relays is held to the same rule.
 
 **The certificate is DER-encoded here** ([`certificate.ts`](certificate.ts)), about sixty lines
 over `node:crypto`; Chromium accepts it by fingerprint alone. `@peculiar/x509` would need a

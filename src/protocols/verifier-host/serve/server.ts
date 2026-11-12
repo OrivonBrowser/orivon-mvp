@@ -20,7 +20,7 @@ import type { ProtocolAddresses } from '../../address.js'
 import type { ProtocolRegistry } from '../../registry.js'
 import { contentTypeFor } from '../../../loader/serve/content-type.js'
 import { parseRange } from '../../../loader/serve/range.js'
-import { CONTENT_ROOT_HEADER, FAILURE_HEADER, HELD_FAILURE, LOADED_UNDER_HEADER, NAVIGATION_HEADER, PARTITION_HEADER } from '../../../loader/fetch/content-root.js'
+import { CONTENT_ROOT_HEADER, FAILURE_HEADER, HELD_FAILURE, LOADED_UNDER_HEADER, NAVIGATION_HEADER, PARTITION_HEADER, SERVICE_WORKER_HEADER } from '../../../loader/fetch/content-root.js'
 import { namedPartition } from '../../../loader/fetch/own-site-request.js'
 import type { RunCertificate } from './certificate.js'
 import { ERROR_PAGE_CSP, renderErrorPage } from './error-pages.js'
@@ -288,7 +288,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     const loadedUnder: Record<string, string> = { [LOADED_UNDER_HEADER]: loadedUnderOf(site) }
     // A worker outlives the load that registered it and answers later loads, checked ones included: only bytes a check covered may become one.
     const checks = site.servedFrom?.checks
-    if (req.headers['service-worker'] === 'script' && (checks === 'unchecked' || checks === 'unprotected')) {
+    if (req.headers[SERVICE_WORKER_HEADER] === 'script' && (checks === 'unchecked' || checks === 'unprotected')) {
       res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end('a page Orivon could not check cannot install a service worker')
       return
     }

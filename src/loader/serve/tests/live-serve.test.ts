@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MANIFEST_PATH } from '../../../broker/policy/canonical-path.js'
-import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, HELD_FAILURE, NAVIGATION_HEADER, NAVIGATION_SECRET } from '../../fetch/content-root.js'
+import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, HELD_FAILURE, NAVIGATION_HEADER, NAVIGATION_SECRET, SERVICE_WORKER_HEADER } from '../../fetch/content-root.js'
 import { leafOf } from '../../leaf-hash.js'
 import { parseManifest } from '../../manifest/manifest.js'
 import { createLiveRequestHandler } from '../live-serve.js'
@@ -77,6 +77,27 @@ describe('the handler an app runs on before its files are pinned', () => {
     expect(response.status).toBe(206)
     expect(response.headers.get('content-range')).toBe('bytes 1-3/5')
     expect(seen[0]?.headers['range']).toBe('bytes=1-3')
+  })
+
+  it('asks the verifier for a service worker\'s script as one, so the host holds it to the rule it applies to a worker, and for nothing else as one', async () => {
+    const { handle, seen } = await handlerOver()
+    await handle('/app.js', { headers: { [SERVICE_WORKER_HEADER]: 'script' } })
+    await handle('/app.js')
+    await handle('/app.js', { headers: { [SERVICE_WORKER_HEADER]: 'something else' } })
+    expect(seen.map((entry) => entry.headers[SERVICE_WORKER_HEADER])).toEqual(['script', undefined, undefined])
+  })
+
+  it('delivers nothing of a worker script the host refused, and goes on serving the same file to the page', async () => {
+    const onServed = vi.fn()
+    const { fetchVerified, seen } = verifier((_url, entry) => entry.headers[SERVICE_WORKER_HEADER] === 'script' ? new Response('a page Orivon could not check cannot install a service worker', { status: 403 }) : undefined)
+    const { handle, badData } = await handlerOver({ onServed }, { fetchVerified, seen })
+    const refused = await handle('/app.js', { headers: { [SERVICE_WORKER_HEADER]: 'script' } })
+    expect(refused.status).toBe(403)
+    expect(await refused.text()).not.toContain('run()')
+    expect(onServed).not.toHaveBeenCalled()
+    expect(badData).not.toHaveBeenCalled()
+    expect((await handle('/app.js')).status).toBe(200)
+    expect(onServed).toHaveBeenCalledTimes(1)
   })
 
   it('asks for the exact path and nothing the page put after it', async () => {
