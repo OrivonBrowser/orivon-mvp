@@ -19,6 +19,7 @@ import { loopbackPort } from './loopback-port.js'
 import { swarmEndpoints } from './node-endpoints.js'
 import { ethereumOutsideTunnel, integrationsMayServeTunnelSites, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
 import { swarmSwitchedOff } from './swarm-node-subsystem.js'
+import { hostShell } from './shell-serves.js'
 import { beaconJson } from './checkpoint-fetch-net.js'
 import { gnosisConfig } from './gnosis-config.js'
 import type { GnosisConfigDeps } from './gnosis-config.js'
@@ -133,6 +134,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     nameSchemes: stored.allNameSchemes(),
     ...(swarmChunks !== undefined && { swarmChunks }),
     ...(seam === undefined ? {} : { fixtures: seam.fixtures }),
+    shell: hostShell(),
     ...(seam?.recordUrlsOnLoopback === true && { recordUrlsOnLoopback: true as const }),
     ...(seam?.ethRpc !== undefined && { fixtureEthRpc: seam.ethRpc }),
     ...(seam?.gnosisClockMs !== undefined && { fixtureGnosisClockMs: seam.gnosisClockMs }),

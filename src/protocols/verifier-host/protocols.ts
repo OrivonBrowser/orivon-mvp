@@ -167,8 +167,13 @@ function startIpfs (config: HostConfig, deps: HostDeps, node: NodeLink | undefin
 }
 
 /** How a source an installed integration brought is reached on the direct route: the way a CCIP-Read request of a page is, through the browser's proxy or tunnel when one applies. */
-function endpointTransport (config: HostConfig, deps: HostDeps): EndpointTransport {
-  return { directFetch: deps.directFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }
+export function endpointTransport (config: HostConfig, deps: HostDeps): EndpointTransport {
+  return { directFetch: deps.directFetch, fetch: deps.fetch, resolveHost: checkLookup(deps), direct: config.ccipDirect, farEnd: config.front !== undefined }
+}
+
+/** The lookup the check of an address the host reaches by itself judges a name by: the name relay's while it runs, which main answers for (`relayed-addresses.ts`), the host's own otherwise. */
+function checkLookup (deps: HostDeps): HostDeps['resolveHost'] {
+  return deps.resolveForCheck ?? deps.resolveHost
 }
 
 /** The route a local node's reads wait for: the host's route when the node runs through the tunnel, a direct connection's otherwise. */
@@ -243,7 +248,7 @@ function startSwarm (config: HostConfig, deps: HostDeps, node: NodeLink | undefi
  * Where the light client and CCIP-Read leave: through the tunnel's front while the whole browser is on it, unless the person asked them to run
  * outside the tunnel and this host has the path for it. `pace` is the route their waits are stretched for.
  */
-function ethereumRoute (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { readonly web: HostDeps['fetch'], readonly ccip: CcipDeps, readonly pace: RoutePace, readonly outside: boolean } {
+export function ethereumRoute (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { readonly web: HostDeps['fetch'], readonly ccip: CcipDeps, readonly pace: RoutePace, readonly outside: boolean } {
   const outside = config.ethereumOutside === true && config.front !== undefined ? deps.outside : undefined
   if (outside !== undefined) return { web: outside.send, ccip: { directFetch: deps.ccipFetch, fetch: outside.send, resolveHost: outside.resolveHost, direct: true }, pace: DIRECT_ROUTE, outside: true }
   return { web: deps.fetch, ccip: pageCcipDeps(config, deps), pace: tunnel, outside: false }
@@ -251,10 +256,11 @@ function ethereumRoute (config: HostConfig, deps: HostDeps, tunnel: RoutePace): 
 
 /**
  * The route of a CCIP-Read request a website's page caused: the browser's, so through the tunnel while the whole browser is on it. The path outside the tunnel is
- * for the light client and for the lookups of a name's own resolver; a URL a page's contract chose is fetched from where the page itself would be.
+ * for the light client and for the lookups of a name's own resolver; a URL a page's contract chose is fetched from where the page itself would be, and its name
+ * is judged by the lookup of the check (`checkLookup`), so the one the proxy resolves is the one the fence saw.
  */
 export function pageCcipDeps (config: HostConfig, deps: HostDeps): CcipDeps {
-  return { directFetch: deps.ccipFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }
+  return { directFetch: deps.ccipFetch, fetch: deps.fetch, resolveHost: checkLookup(deps), direct: config.ccipDirect, farEnd: config.front !== undefined }
 }
 
 /**
@@ -314,9 +320,14 @@ export function withGatherSources (protocol: Protocol, rows: readonly LoadSource
   return rows.length === 0 ? protocol : defineProtocol(protocol.descriptor, { resolvers: protocol.resolvers, sources: [...protocol.sources, ...rows] })
 }
 
+/** How a website's own server named by a record is reached: the way a CCIP-Read request is, with the check's lookup. */
+export function recordTransport (config: HostConfig, deps: HostDeps) {
+  return { directFetch: deps.recordFetch, fetch: deps.fetch, resolveHost: checkLookup(deps), direct: config.ccipDirect, farEnd: config.front !== undefined }
+}
+
 /** The `.eth` protocol with the rows `https` and `http`: a website's own server, dialled at the address the fence checked. Under a proxy or the tunnel an `https` server goes by name and an `http` one only when it is an IP literal. Never outside the tunnel. */
 function withRecords (config: HostConfig, deps: HostDeps, protocol: Protocol, stores: SharedStores): Protocol {
-  const transport = { directFetch: deps.recordFetch, fetch: deps.fetch, resolveHost: deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }
+  const transport = recordTransport(config, deps)
   // A proxy for plain HTTP is its own question: one that applies to `http:` alone is not gone around because none applies to `https:`.
   const named = withRecordSources(protocol, transport, loopbackAllowed(config, deps), stores.recordBytes, { ...transport, direct: config.recordHttpDirect === true })
   return withGatherSources(named, gatherRows(config, stores.gather, stores.recordBytes))

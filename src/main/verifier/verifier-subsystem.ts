@@ -14,8 +14,9 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
 import type { InstalledRows, LoadRow } from '../../protocols/resolution/load-order.js'
 import { PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.js'
-import { installDocumentLoadWatch, installFileFailureWatch, installPartitionStamp } from './partition-stamp.js'
+import { installDocumentLoadWatch, installFileFailureWatch, installPartitionStamp, installShellAnswerWatch, installWorkerScriptGuard } from './partition-stamp.js'
 import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sessions.js'
+import { guardsWorkerScripts } from '../sessions/app-workers.js'
 import { createVerifierRequests } from './verifier-requests.js'
 import { createKeptInTheNode } from './kept-in-the-node.js'
 import { releaseAtService } from '../pinning/release-hook.js'
@@ -33,6 +34,7 @@ import { setLaunchRules } from './launch-rules.js'
 import { ListeningGate } from './listening-gate.js'
 import { resetFirstContacts } from './first-contact-sessions.js'
 import { announceNameSchemeChange } from './name-scheme-events.js'
+import { hostKeeps } from './host-keeps.js'
 import { loadProgressEvents, stoppingLoads } from './load-progress-events.js'
 import { asksBeaconServers, ethTestSeam, exposeVerifierStart, noteVerifierListening, verifierStartDelayMs } from './test-seam.js'
 import { VerifierStore } from './verifier-store.js'
@@ -42,6 +44,7 @@ import { createLightClientSwitches } from './light-client-switches.js'
 import { EthServersSource } from './eth-servers-source.js'
 import type { EthServers } from './eth-servers.js'
 import { createVerifierView } from './verifier-view.js'
+import { answerAddressLookup } from './address-lookup.js'
 import { HostLifecycle } from './host-lifecycle.js'
 import { installedSources } from './installed-sources.js'
 import { pinnedRecordOf } from './pinned-record.js'
@@ -71,11 +74,14 @@ export { ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsPublishRelaySet, ipfsPublish
 import type { LocalNodeSubsystem } from './local-node-subsystem.js'
 import { IPFS_NODE_IDENTITY } from '../../protocols/ipfs-node/protocol.js'
 import { SWARM_NODE_IDENTITY } from '../../protocols/swarm-node/protocol.js'
+import { relayLookup } from '../route/name-relay/pinned-endpoint.js'
 import type { RouteService } from '../route/route-service.js'
 import { allowedTabChoice } from '../route/site-routes.js'
 import { tabChoiceOfContents, tabChoiceShowing } from '../route/tab-tunnel.js'
 import { configureNodeRoute } from './node-route.js'
 import { forgetNodeData as forgetNodes } from './forget-node-data.js'
+import { announceServed, noteServesApplied, serveShell } from './shell-serves.js'
+import { followNodes } from './node-notices.js'
 
 export { configurePinnedRecord } from './pinned-record.js'
 
@@ -363,7 +369,7 @@ export const verifierSubsystem: Subsystem = {
     routesOf = () => ctx.routes
     choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'), rowKnownIn(ctx.integrations))
     // Whatever the change, from the popover or not: a worker the old source registered must not outlive the choice of another.
-    const workers = createChoiceWorkers(websiteSessions)
+    const workers = createChoiceWorkers(websiteSessions, guardsWorkerScripts)
     choiceWorkers = workers
     choices.onChange((origin) => { if (origin !== null) workers.drop(origin) })
     hostAsks.standardsFrom(() => ctx.standards)
@@ -375,7 +381,7 @@ export const verifierSubsystem: Subsystem = {
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession, sessionHooks)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
-    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel, stampedChoiceOf); installFileFailureWatch(target); installDocumentLoadWatch(target); installListeningGate(target, sessionHooks) })
+    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel, stampedChoiceOf); installShellAnswerWatch(target); installWorkerScriptGuard(target); installFileFailureWatch(target); installDocumentLoadWatch(target); installListeningGate(target, sessionHooks) })
     const host = new HostSupervisor({
       fork: hostForker({ module: join(__dirname, 'verifier-host.js'), serviceName: 'Orivon verifier', prefix: '[verifier]', unlimited: process.env['ORIVON_VERIFIER_LOG'] === '1' }),
       config: async () => await buildHostConfig(hostConfigInputs),
@@ -409,6 +415,7 @@ export const verifierSubsystem: Subsystem = {
           hostDown = undefined
           hostAsleep = false
           noteVerifierListening(true)
+          announceServed(host)
           // The forgets a Delete owed are made before a request goes through, so none races the first keep of a site; a request waits for them at most as long as it waits for a host.
           kept.afterOwed(() => { if (fingerprint !== undefined) listeningGate.listening() })
           changed()
@@ -436,38 +443,24 @@ export const verifierSubsystem: Subsystem = {
           for (const line of gnosis.reported(value)) console[line.level](`[verifier] ${line.text}`)
           changed()
         },
-        checkpoint: (root, timestamp) => {
-          try {
-            verifierStore().saveCheckpoint({ root, timestamp }, Math.floor(Date.now() / 1000))
-          } catch (error) {
-            // A full or read-only profile: the checkpoint is fetched again by a later run.
-            console.error('[verifier] could not keep the new checkpoint:', error)
-          }
-          renewal.choose()
-          changed()
-        },
-        ipnsSequence: (key, sequence) => { verifierStore().saveIpnsSequence(key, sequence) },
-        swarmFeedIndex: (feed, index) => { verifierStore().saveSwarmFeedIndex(feed, index) },
-        nameScheme: (name, scheme) => { if (verifierStore().recordNameScheme(name, scheme)) announceNameSchemeChange() },
+        ...hostKeeps({ store: verifierStore, choose: () => { renewal.choose() }, changed }),
         ...loadProgressEvents(),
         nodeTraffic: (name, active, bytes) => { ledger.record(name, active, bytes) },
         ...hostAsks.events((reply) => { host.send(reply) }),
         sourceHeld: (notice) => {
           uncheckedSource?.held(notice).catch((error: unknown) => { console.error('[verifier] could not ask about a held source:', error) })
         },
+        relay: (message) => { responder.receive(message) },
+        addressLookup: (id, name) => { void answerAddressLookup(relayLookup(), id, name).then((answer) => host.send(answer)).catch(() => { console.error('[verifier] an address answer could not be sent to the host') }) },
+        servesApplied: noteServesApplied,
+        abandoned: () => { responder.abortAll() },
         nodeWanted: (name) => { asks.wanted(name) }
       })
     })
     supervisor = host
+    const responder = serveShell(host)
     const asks = createNodeAsks(NODES, (notice) => { host.send(notice) })
-    for (const [name, node] of NODES) {
-      node.onChange(() => {
-        asks.tell(name, node)
-        changed()
-      })
-      // The host holds the node's endpoint from its start: with the port renewed, it starts afresh (its next request forks it with the new one).
-      node.onEndpointChange(() => { host.idle() })
-    }
+    followNodes(NODES, host, changed)
     const lifecycle = new HostLifecycle({
       start: () => { host.start() },
       idle: () => { host.idle() },

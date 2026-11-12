@@ -184,6 +184,20 @@ describe('the guard clock a test holds', () => {
     running.handler.request({ type: 'press', id: running.id, button: 'reject' })
     expect(running.answers).toEqual([])
   })
+
+  it('says whether the clock was held before the call, and leaves a clock that is held where it stands when asked to hold it again', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(100_000)
+    expect(holdGuardClock(true)).toBe(false)
+    const { handler, id, answers } = drawnAt(100_000)
+    advanceGuardClock(GUARD_MS - 1)
+    vi.setSystemTime(100_000 + 40 * GUARD_MS)
+    expect(holdGuardClock(true), 'a hold asked of a clock already held').toBe(true)
+    handler.request({ type: 'press', id, button: 'reject' })
+    expect(answers, 'the second hold did not start the clock again, so the guard has not run out').toEqual([])
+    expect(holdGuardClock(false), 'a release says the clock was held').toBe(true)
+    expect(holdGuardClock(false), 'a release of a clock that runs').toBe(false)
+  })
 })
 
 describe('Confirm on a high-risk sheet', () => {

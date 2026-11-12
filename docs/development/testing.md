@@ -293,6 +293,15 @@ driver attached read `'hidden'`. A spec cannot assert that a background tab is h
 reading of `'visible'` from a driven page is not a finding. To measure it, launch the built app
 under the headless runner with a main-process module loaded by Electron's `--require` switch.
 
+### Two presses on a sheet
+
+A confirmation sheet that wants two presses answers only when the second comes between `MIN_SECOND_PRESS_MS` and `DOUBLE_PRESS_MS` after the
+first, measured by the shell when each press arrives (`src/main/shell/confirm-sheet/confirm-gate.ts`). A later second press starts a new pair and the
+sheet stays up, which is right for a person and a flake for a spec on a loaded machine, where a click takes longer to arrive than that window is
+wide. A spec presses a pair with `pressConfirm` (`test/support/confirm-support.ts`), which holds the sheet's guard clock for the pair so the gap is
+the one the helper sets, and lets it go afterwards; a clock the spec already holds stays held, as the spec left it, and the helper moves it by the gap
+(the hook's `holdGuard` answers whether the clock was held before the call). A spec that wants another gap passes its own `between`. Never lengthen the wait or press again to get through.
+
 ### Checking against real Chrome extensions
 
 [`test/extensions/e2e-extensions-real.test.ts`](../../test/extensions/e2e-extensions-real.test.ts) installs whichever
@@ -511,13 +520,13 @@ check whenever the `electron` range in `package.json` or the version `package-lo
 
 ## Guards
 
-Nineteen checks that are not tests but fail the build the same way. Each is `npm run check:<name>`,
+Eighteen checks that are not tests but fail the build the same way. Each is `npm run check:<name>`,
 and CI's `check` job runs all of them; [`../../scripts/README.md`](../../scripts/README.md) says
 what each one enforces.
 
 `check:natives` · `check:contracts` · `check:secrets` · `check:vectors` · `check:comments` ·
 `check:size` · `check:questions` · `check:manifest-parity` · `check:page-globals` ·
-`check:dev-grant-absent` · `check:advisories` · `check:devlog` · `check:native-dialogs` · `check:egress` ·
+`check:dev-grant-absent` · `check:advisories` · `check:native-dialogs` · `check:egress` ·
 `check:floating-promises` · `check:test-paths` · `check:impact-map` · `check:app-behaviours` · `check:contracts-surface` (the last two: section App behaviours)
 
 Every one is an exported pure function over a root directory, unit tested against temp fixtures

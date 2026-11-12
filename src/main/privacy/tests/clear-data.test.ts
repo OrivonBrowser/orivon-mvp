@@ -54,6 +54,27 @@ describe('clearing browsing data', () => {
     expect(forgetNameSchemes).toHaveBeenCalledTimes(2)
   })
 
+  it('forgets the addresses the name relay\'s lookups kept with any history, site data or cache that is cleared, and with nothing else', async () => {
+    const { deps } = setup()
+    const forgetNameLookups = vi.fn()
+    const withLookups = { ...deps, forgetNameLookups }
+    await clearBrowsingData({ ...NOTHING, zoomLevels: true, appData: true, siteSettings: true }, withLookups)
+    expect(forgetNameLookups).not.toHaveBeenCalled()
+    for (const request of [{ history: 'hour' }, { history: 'day' }, { history: 'week' }, { history: 'all' }, { siteData: true }, { cache: true }] as Array<Partial<ClearRequest>>) {
+      forgetNameLookups.mockClear()
+      await clearBrowsingData({ ...NOTHING, ...request }, withLookups)
+      expect(forgetNameLookups, JSON.stringify(request)).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('reports the name lookups when forgetting them fails, and still clears the rest', async () => {
+    const { deps, history } = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const forgetNameLookups = vi.fn(() => { throw new Error('closed') })
+    expect(await clearBrowsingData({ ...NOTHING, history: 'all' }, { ...deps, forgetNameLookups })).toEqual({ ok: false, failed: ['nameLookups'] })
+    expect(history.clear).toHaveBeenCalledTimes(1)
+  })
+
   it('forgets the Website levels sites earned with site data, the cache and all history, and not with a part of history', async () => {
     const forgetEarnedLevels = vi.fn()
     const { deps } = setup()
@@ -320,6 +341,26 @@ describe('clearing browsing data', () => {
     expect(await clearBrowsingData({ ...NOTHING, siteSettings: true }, { ...failing, walletConnectionsBlocked: () => false })).toEqual({ ok: false, failed: ['walletConnections'] })
   })
 
+  it('forgets the sites opened in tunnels, which the mirror of sign-ins lists, with any history that is cleared and with nothing else', async () => {
+    const forgetMirroredSites = vi.fn(async () => {})
+    const { deps } = setup()
+    const withMirror = { ...deps, forgetMirroredSites }
+    await clearBrowsingData({ ...NOTHING, siteData: true, cache: true, zoomLevels: true, siteSettings: true, appData: true }, withMirror)
+    expect(forgetMirroredSites).not.toHaveBeenCalled()
+    await clearBrowsingData({ ...NOTHING, history: 'hour' }, withMirror)
+    expect(forgetMirroredSites, 'the list carries no times, so a part of history takes all of it').toHaveBeenCalledTimes(1)
+    await clearBrowsingData({ ...NOTHING, history: 'all' }, withMirror)
+    expect(forgetMirroredSites).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports the tunnel sign-ins when forgetting the sites fails, and still clears the rest', async () => {
+    const { deps, history } = setup()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const forgetMirroredSites = vi.fn(async () => { throw new Error('locked') })
+    expect(await clearBrowsingData({ ...NOTHING, history: 'all' }, { ...deps, forgetMirroredSites })).toEqual({ ok: false, failed: ['tunnelSignIns'] })
+    expect(history.clear).toHaveBeenCalledTimes(1)
+  })
+
   it('reports the node\'s data when forgetting it fails, and still clears the rest', async () => {
     const { deps, history } = setup()
     vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -390,6 +431,56 @@ describe('clearing browsing data', () => {
     await clearBrowsingData({ ...NOTHING, appData: true }, deps)
     expect(app.clearData).toHaveBeenCalledTimes(2)
     expect(websites.clearData).not.toHaveBeenCalled()
+  })
+
+  describe('an allowed app that runs where websites run', () => {
+    const KEPT = 'https://kept.eth'
+    const OTHER = 'https://other.eth'
+
+    it('keeps its data when cookies and site data are cleared, in the shared session and in a profile\'s, and clears the other websites\'', async () => {
+      const { deps, websites } = setup()
+      const profile = { clearData: vi.fn(async () => {}), clearStorageData: vi.fn(async () => {}) }
+      const withApps = { ...deps, appOrigins: () => [KEPT, OTHER], siteSessions: () => [profile] }
+      await clearBrowsingData({ ...NOTHING, siteData: true }, withApps)
+      for (const where of [websites, profile]) {
+        expect((where.clearData.mock.calls as unknown[][])[0]?.[0]).toEqual({ dataTypes: expect.arrayContaining(['cookies', 'localStorage', 'indexedDB']), excludeOrigins: [KEPT, OTHER] })
+      }
+    })
+
+    it('asks for no exclusion while no app runs there', async () => {
+      const { deps, websites } = setup()
+      await clearBrowsingData({ ...NOTHING, siteData: true }, { ...deps, appOrigins: () => [] })
+      expect((websites.clearData.mock.calls as unknown[][])[0]?.[0]).not.toHaveProperty('excludeOrigins')
+    })
+
+    it('does not clear the cache of local files with an exclusion, which no app runs in', async () => {
+      const { deps } = setup()
+      const local = { clearData: vi.fn(async () => {}), clearStorageData: vi.fn(async () => {}) }
+      await clearBrowsingData({ ...NOTHING, siteData: true }, { ...deps, appOrigins: () => [KEPT], localFiles: () => [local] })
+      expect((local.clearData.mock.calls as unknown[][])[0]?.[0]).not.toHaveProperty('excludeOrigins')
+    })
+
+    it('has its data cleared by App data, in the shared session and in a profile\'s, and by nothing else', async () => {
+      const { deps, websites, app } = setup()
+      const profile = { clearData: vi.fn(async () => {}), clearStorageData: vi.fn(async () => {}) }
+      const withApps = { ...deps, appOrigins: () => [KEPT, OTHER], siteSessions: () => [profile] }
+      await clearBrowsingData({ ...NOTHING, appData: true }, withApps)
+      expect(app.clearData).toHaveBeenCalledTimes(2)
+      for (const where of [websites, profile]) {
+        expect(where.clearData).toHaveBeenCalledWith({ origins: [KEPT, OTHER] })
+        expect(where.clearStorageData.mock.calls).toEqual([[{ origin: KEPT, storages: ['cachestorage'] }], [{ origin: OTHER, storages: ['cachestorage'] }]])
+      }
+      await clearBrowsingData({ ...NOTHING, history: 'all', cache: true, zoomLevels: true }, withApps)
+      expect(websites.clearData).toHaveBeenCalledTimes(2)
+    })
+
+    it('says appData failed when its data could not be cleared, and still clears the rest', async () => {
+      const { deps, websites, zoom } = setup()
+      websites.clearData.mockRejectedValueOnce(new Error('storage busy'))
+      const result = await clearBrowsingData({ ...NOTHING, appData: true, zoomLevels: true }, { ...deps, appOrigins: () => [KEPT] })
+      expect(result).toEqual({ ok: false, failed: ['appData'] })
+      expect(zoom.clear).toHaveBeenCalled()
+    })
   })
 
   it('forgets the saved zoom levels', async () => {

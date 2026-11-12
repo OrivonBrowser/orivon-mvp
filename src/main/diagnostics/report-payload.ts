@@ -2,7 +2,9 @@
 // what is sent is the same object. Every field is cut to the length the server accepts (a report never goes
 // over a limit and is refused for it), the person's home directory is replaced by `~` everywhere, and so is a key
 // in an Ethereum server's address the person typed in Settings (secret-scrub.ts), before a field is cut. The task the person includes is redacted
-// before `agentTaskText` cuts it, and again here once it is text.
+// before `agentTaskText` cuts it, and again here once it is text. An address in a log line is cut to its scheme and the kind of its site
+// (address-redact.ts).
+import { redactAddresses } from './address-redact.js'
 import type { CrashRecord } from './crash-records.js'
 import { redactDeep, redactHome } from './redact.js'
 import type { Diagnostics } from './diagnostics-facts.js'
@@ -180,7 +182,7 @@ export function buildPayload (sources: ReportSources): ReportPayload {
     version: wireVersion(sources.version),
     crash: crash ?? null,
     diagnostics: choices.diagnostics ? fitDiagnostics(scrubDeep(redactDeep({ ...sources.diagnostics, ...(sources.problem === undefined ? {} : { problem: sources.problem }) }, home, ignoreCase))) : null,
-    log: choices.log ? logOf(sources).map((line) => cut(redacted(line, home, ignoreCase), LIMITS.logLine)) : null,
+    log: choices.log ? logOf(sources).map((line) => cut(redactAddresses(redacted(line, home, ignoreCase)), LIMITS.logLine)) : null,
     page,
     dump: choices.dump && sources.dump !== undefined ? { base64: sources.dump.base64(), bytes: sources.dump.bytes } : null
   }
