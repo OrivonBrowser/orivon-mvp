@@ -309,11 +309,16 @@ describe('readFunctions: nested calls, `calls`', () => {
   const MULTICALL = { selector: '0xac9650d8', signature: 'multicall(bytes[])', params: ['data'], does: 'Run several calls in one', movesValue: false, grantsPower: false, calls: 'data' }
   const callsFor = (calls: unknown, patch: Record<string, unknown> = {}): FunctionSkip[] => only({ ...MULTICALL, ...patch, calls })
 
-  it('reads the name of the one `bytes[]` parameter, and does not mark the key as unknown', () => {
+  it('reads the name of the one `bytes[]` parameter, and marks the function so that it never earns the lowest risk', () => {
     const read = readFunctions([MULTICALL])
     expect(read.skipped).toEqual([])
-    expect(read.functions).toEqual([MULTICALL])
-    expect(read.functions[0]).not.toHaveProperty('unknownKey')
+    expect(read.functions).toEqual([{ ...MULTICALL, unknownKey: true }])
+  })
+
+  it('marks a function that holds `calls` and nothing else it does not know, and no function that holds none', () => {
+    expect(readFunctions([MULTICALL]).functions[0]).toHaveProperty('unknownKey', true)
+    expect(readFunctions([without('calls', MULTICALL)]).functions[0]).not.toHaveProperty('unknownKey')
+    expect(readFunctions([COMMIT]).functions[0]).not.toHaveProperty('unknownKey')
   })
 
   it('leaves `calls` out of a function that names none', () => {
