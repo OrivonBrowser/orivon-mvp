@@ -1,6 +1,6 @@
 # ADR-TBD: The namespaces Chromium maps are fixed at launch; which of them are served changes at once
 
-- **Status:** accepted. The two sets, the one row check, the certificate check, the launch map (installed rows in any state, the known list), the restart offer asked only outside the map and the hold on a pending name (the tab guard, the tunnel's front and the host's URL fence) are built
+- **Status:** superseded by [ADR-TBD](ADR-TBD-every-host-is-decided-by-the-orivon-name-resolver-while-the-browser-runs.md) (every host decided while the browser runs, nothing mapped at launch). Was accepted. The two sets, the one row check, the certificate check, the launch map (installed rows in any state, the known list), the restart offer asked only outside the map and the hold on a pending name (the tab guard, the tunnel's front and the host's URL fence) are built
 - **Date:** 2026-11-07
 - **Type:** architecture / security
 - **Decided by:** owner (the curated launch list over a proxy auto-config script, after a measured comparison of the two); AI recommendation for the shape below
