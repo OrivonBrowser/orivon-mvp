@@ -69,6 +69,21 @@ export function claimAddressesFrom (source: ClaimSource): void {
   claimSchemesFrom([source])
 }
 
+/**
+ * The provider that answers for the row `handle` stands for, read from the registries now: the row must still be the active, unrevoked row of
+ * `scheme`, in the first registry that claims it (the one whose claim the table kept). Undefined for any other handle, so a call for a row that was
+ * switched off, replaced or revoked since the host last heard is refused whatever the host believes.
+ */
+export function protocolProviderOf (sources: readonly ClaimSource[], handle: string, scheme: string): string | undefined {
+  for (const source of sources) {
+    const entries = source.entries()
+    const claim = claimedSchemes(entries, source.revocationOf).find((found) => found.scheme === scheme)
+    if (claim === undefined) continue
+    return handleOf(claim.row, scheme) === handle ? entries.find((entry) => entry.id === claim.row)?.principal : undefined
+  }
+  return undefined
+}
+
 export interface SchemeClaimFeedDeps {
   /** The schemes the address table claims now. */
   readonly claims: () => readonly SchemeClaim[]

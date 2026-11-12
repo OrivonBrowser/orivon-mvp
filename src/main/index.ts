@@ -29,8 +29,7 @@ import { installDownloads } from './downloads/install-downloads.js'
 import { installDownloadsPeek } from './downloads/auto-open.js'
 import { createSubsystemContext, criticalFailureMessage, publishOpenTabs, publishScoreSofteningFor, publishScoreVerdictFor, publishShowNotice, publishWindowForSender, runAfterReady, runBeforeQuit, runBeforeReady, type SubsystemFailure } from './registry.js'
 import { subsystems } from './subsystems.js'
-import { startupSummary } from './subsystem-timing.js'
-import type { SubsystemTiming } from './subsystem-timing.js'
+import { startupSummary, type SubsystemTiming } from './subsystem-timing.js'
 import { DebouncedWriter } from './storage/debounced-writer.js'
 import { devOnlySwitches } from './shell/dev-switches.js'
 import { applyGlobalPrivacyControl } from './privacy/gpc-switch.js'
@@ -61,7 +60,7 @@ import { heldCodeGrants } from './verifier/held-code-grants.js'
 import { heldAccountSpecific } from './wallet/held-account-specific.js'
 import { onAccountSpecificChanged } from './wallet/account-specific-hook.js'
 import { configureUncheckedSource, configureVerifier, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, verifierNameForget, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
-import { claimAddressesFrom } from './verifier/scheme-claims.js'
+import { claimAddressesFrom, protocolProviderOf } from './verifier/scheme-claims.js'
 import { nodesRunThroughTunnel } from './verifier/node-route.js'
 import { chainServers } from './verifier/chain-servers.js'
 import { failureDetail, noteProblem } from './diagnostics/problem-hook.js'
@@ -372,6 +371,7 @@ export function boot (runtime: Runtime): void {
       endpointSources: () => ctx.integrations === undefined ? [] : endpointSourcesOf(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf)),
       gatherSources: () => ctx.integrations === undefined ? [] : gatherSourcesOf(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf)),
       gatherSourceOf: (row) => ctx.integrations === undefined ? undefined : gatherSourceFacts(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf), row),
+      protocolProviderOf: (handle, scheme) => ctx.integrations === undefined ? undefined : protocolProviderOf([ctx.integrations], handle, scheme),
       installedRows: () => ctx.integrations === undefined ? {} : installedRowsOf(ctx.integrations.entries()),
       ipfsLookupService: () => shell.settings.get('web3.ipfsLookupService'),
       ipfsPublishRelay: () => shell.settings.get('web3.ipfsPublishRelay'),

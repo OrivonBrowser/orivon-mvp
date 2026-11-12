@@ -64,12 +64,12 @@ describe('a host under the address suffix that no descriptor serves', () => {
     expect(long).not.toContain('a'.repeat(254))
   })
 
-  it('answers a claimed scheme the same page, with the integration named as plain text, until something answers its loads', async () => {
+  it('answers a claimed scheme the same page while the server has no way to ask its row, and names no integration on it', async () => {
     for (const host of ['hello.mynet.orivon', 'mynet.orivon']) {
       const reply = await get(host, host === 'mynet.orivon' ? '/hello' : '/')
       expect(reply.status, host).toBe(404)
-      expect(reply.text).toContain('Net &#60;b&#62;Reader&#60;/b&#62; claims mynet:// addresses, and nothing has answered this one.')
-      expect(reply.text).not.toContain('<b>')
+      expect(reply.text).toContain('No integration serves mynet:// addresses.')
+      expect(reply.text).not.toContain('Reader')
     }
   })
 

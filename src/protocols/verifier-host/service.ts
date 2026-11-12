@@ -13,6 +13,7 @@ import type { WebFetch } from './egress.js'
 import type { DirectFetch } from './direct-fetch.js'
 import { createIntegrationNames, withIntegrationNames } from './integration-names.js'
 import { createSchemeRows } from './scheme-rows.js'
+import { ResolutionError } from '../resolution/records.js'
 import { loopbackAllowed } from './record-source.js'
 import type { ChunkCheckPool } from './chunk-check-pool.js'
 import { startProtocols } from './protocols.js'
@@ -62,6 +63,11 @@ import { testnetSources } from './testnets.js'
 import { gnosisSources } from './gnosis-source.js'
 import type { LightClientNetwork } from './chain-params.js'
 import { createCheckpointAsker } from './checkpoint-asker.js'
+import { createProtocolAsker } from './protocol-asker.js'
+import { createSchemeAnswerer } from './scheme-answerer.js'
+import { hostIsUnder } from './serve/scheme-mount.js'
+import type { SchemeMounter } from './serve/scheme-mount.js'
+import { INTEGRATION_NOT_TUNNELLED } from './integration-source.js'
 
 /** What a tunnel's websites are served from. `codeSites` is the table the reads of a principal's code mount in, with a cap of its own, so a principal that reads many CIDs evicts no website's proven mount, and a share of the proofs for each principal, so one that asks for names nobody serves holds one proof and not all four. */
 interface TunnelSet { readonly registry: ProtocolRegistry, readonly sites: Sites, readonly codeSites: Sites, readonly route: RoutePace, readonly eth: EthSource }
@@ -146,7 +152,9 @@ export interface RunningHost {
   codeReply: (reply: Extract<ToHost, { type: 'code-reply' }>) => void
   /** Main's answer to a call to a source that runs as a page. */
   gatherReply: (message: Extract<ToHost, { type: 'gather-reply' }>) => void
-  /** A line an installed integration says of a call the host made to it (a name resolver, a source that runs as a page), for the step the host listed for that call. */
+  /** Main's answer to a call to the active row of an address scheme. */
+  protocolReply: (message: Extract<ToHost, { type: 'protocol-reply' }>) => void
+  /** A line an installed integration says of a call the host made to it (a name resolver, a source that runs as a page, the row of a scheme), for the step the host listed for that call. */
   callProgress: (message: Extract<ToHost, { type: 'call-progress' }>) => void
   /** Main's answer to a test network's light client asking for a checkpoint. */
   checkpointGiven: (message: Extract<ToHost, { type: 'checkpoint-given' }>) => void
@@ -189,6 +197,11 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const registry = new ProtocolRegistry(withIntegrationNames(withInstalledNames(protocols, config.namespaces), names, namesOn(route, false)))
   // The schemes integrations claim are read in every table this host holds: the registry's, each tunnel's, and the one the URL fence and the light client read.
   const schemeRows = createSchemeRows(config.protocolSchemes)
+  const protocolAsker = createProtocolAsker(deps.post)
+  // The pages of a claimed scheme are read from its row, through main, in whichever table the site's profile uses; a table in a tunnel reads them only where the person let integrations serve its sites, as every integration's pages are.
+  const schemeAnswerer = createSchemeAnswerer({ asker: protocolAsker, claimOf: schemeRows.claimOf, ...(config.protocolPartitionSalt === undefined ? {} : { salt: config.protocolPartitionSalt }), served: (address) => registry.addresses.servedUrl(address) })
+  const schemesIn = (tunnel: TunnelRoute | undefined): SchemeMounter =>
+    tunnel === undefined || config.tunnelSitesReadIntegrations?.[tunnel] === true ? schemeAnswerer : { mount: async () => { throw new ResolutionError('unavailable', INTEGRATION_NOT_TUNNELLED) } }
   schemeRows.follow(BUILTIN_ADDRESSES)
   schemeRows.follow(registry.addresses)
   // Its own pages spell a name the way the address bar does: by the scheme main kept from earlier runs, then by the row this host chose for it.
@@ -197,7 +210,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   // The protocols of a tunnel are started at the first request of a website in its profile: a person who uses one tunnel never pays for the other's.
   const tunnelSets = new Map<TunnelRoute, TunnelSet>()
   // A top-level-domain name is shown by where its content lives, which is known once a row is chosen for its records.
-  const sitesOf = (of: ProtocolRegistry, via: RoutePace, travels: FetchRoute, code = false, tunnel?: TunnelOfTable): Sites => {
+  const sitesOf = (of: ProtocolRegistry, via: RoutePace, travels: FetchRoute, code = false, tunnel?: TunnelOfTable, schemes?: SchemeMounter): Sites => {
     const made = new Sites(of, Date.now, () => paceOn(via).mountTimeoutMs, (host, row) => {
       const served = of.addresses.servedName(host)
       const scheme = schemeOfRow(row, of.typeOfRow(row))
@@ -208,7 +221,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     }, (site, partition) => mustRemount(site, consent.pending(partition)), (partition, row) => consent.take(partition, row), code ? codeOrderOf(order, of.installedRows()) : order, code ? MAX_MOUNTS_PER_PRINCIPAL : undefined,
     // The reads of a principal's code are no page load: only a website's load is listed on the loading screen.
     code ? undefined : (progress, host, partition) => { postProgress(progress, host, partition, travels, deps.post) },
-    code ? undefined : tunnel)
+    code ? undefined : tunnel,
+    code ? undefined : schemes)
     everySites.push({ sites: made, code, registry: of })
     return made
   }
@@ -218,19 +232,19 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { protocol: ens, eth }, tunnel)
       const tunnelRegistry = new ProtocolRegistry(withIntegrationNames(withInstalledNames(protocolsOf.protocols, config.namespaces), names, namesOn(protocolsOf.route, true)))
       schemeRows.follow(tunnelRegistry.addresses)
-      set = { registry: tunnelRegistry, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true), route: protocolsOf.route, eth: protocolsOf.eth }
+      set = { registry: tunnelRegistry, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel), schemesIn(tunnel)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true), route: protocolsOf.route, eth: protocolsOf.eth }
       tunnelSets.set(tunnel, set)
     }
     return set
   }
   const registryOf = (tunnel: TunnelRoute | undefined): ProtocolRegistry => tunnel === undefined ? registry : tunnelSet(tunnel).registry
-  const sites = new RoutedSites(sitesOf(registry, route, 'direct', false, browserTunnel === undefined ? undefined : tunnelOfTable(browserTunnel, 'browser')), (tunnel) => tunnelSet(tunnel).sites)
+  const sites = new RoutedSites(sitesOf(registry, route, 'direct', false, browserTunnel === undefined ? undefined : tunnelOfTable(browserTunnel, 'browser'), schemesIn(undefined)), (tunnel) => tunnelSet(tunnel).sites)
   const codeSites = new RoutedSites(sitesOf(registry, route, 'direct', true), (tunnel) => tunnelSet(tunnel).codeSites)
   const certificate = createRunCertificate()
   const fetchSlots = new PartitionSlots(Number.MAX_SAFE_INTEGER, FETCHES_PER_PARTITION)
   const shell = new ShellRelay({ post: deps.post, ownReadToken: config.shell?.ownReadToken })
   shell.setServed(config.shell?.origins ?? [])
-  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell)
+  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell, async (scheme, written, signal) => await schemeAnswerer.canonical(scheme, written, signal))
   server.once('close', () => { shell.dispose(); deps.chunkChecks?.close() })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
@@ -240,8 +254,14 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     })
   })
 
+  /** The source of a mount a claimed scheme's row made: the row is named by its handle and the integration by the name its claim carries. */
+  const schemeSourceOf = (row: string): SiteProvenance['source'] => {
+    const claim = schemeRows.claims().find((candidate) => candidate.by.row === row)
+    return claim === undefined ? undefined : { id: row, name: claim.by.name }
+  }
+
   const provenanceOf = (host: string, { site, resolver, mountedAt, candidates, recordTypes, crossCheck }: SiteRecord, of: ProtocolRegistry): SiteProvenance =>
-    ({ host, resolver, ...(site.servedFrom?.source !== undefined && { source: sourceOf(site.servedFrom.source, of.installedRows()) }), ...(site.root !== undefined && { root: site.root }), pointers: site.pointers, ddoc: site.ddoc(), mountedAt, ...(site.servedFrom !== undefined && { servedFrom: clampServedFrom(site.servedFrom) }), rows: clampRows(candidates.map((candidate) => ({ row: candidate.row, record: recordTypeOf(candidate.record) ?? candidate.record.type }))), recordTypes: recordTypes.slice(0, MAX_LOAD_ROWS), ...(crossCheck !== undefined && { crossCheck: crossCheck.report() }) })
+    ({ host, resolver, ...(site.servedFrom?.source !== undefined && { source: schemeSourceOf(site.servedFrom.source) ?? sourceOf(site.servedFrom.source, of.installedRows()) }), ...(site.root !== undefined && { root: site.root }), pointers: site.pointers, ddoc: site.ddoc(), mountedAt, ...(site.servedFrom !== undefined && { servedFrom: clampServedFrom(site.servedFrom) }), rows: clampRows(candidates.map((candidate) => ({ row: candidate.row, record: recordTypeOf(candidate.record) ?? candidate.record.type }))), recordTypes: recordTypes.slice(0, MAX_LOAD_ROWS), ...(crossCheck !== undefined && { crossCheck: crossCheck.report() }) })
 
   const checkpointAsker = createCheckpointAsker(deps.post)
   const testnetSourceOf = testnetSources(config, deps, checkpointAsker)
@@ -314,7 +334,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       for (const [name, scheme] of Object.entries(schemes)) learned.set(name, scheme)
     },
     gatherReply: (message) => { stores.gather.reply(message) },
-    callProgress: (message) => { ethNodes.asker.progress(message); stores.gather.progress(message) },
+    protocolReply: (message) => { protocolAsker.reply(message) },
+    callProgress: (message) => { ethNodes.asker.progress(message); stores.gather.progress(message); protocolAsker.progress(message) },
     checkpointGiven: (message) => { checkpointAsker.reply(message) },
     loadOrder: (next) => {
       order = next
@@ -331,7 +352,16 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       // A name resolved through a resolver the person has since moved or removed is not served again: the mounts are made anew, under the list as it is.
       for (const { sites: table, code, registry: of } of everySites) table.setOrder(code ? codeOrderOf(order, of.installedRows()) : order)
     },
-    protocolSchemes: (schemes) => { schemeRows.set(schemes) },
+    protocolSchemes: (schemes) => {
+      const rowsBefore = new Map(schemeRows.claims().map((claim) => [claim.scheme, claim.by.row]))
+      schemeRows.set(schemes)
+      const rowsNow = new Map(schemeRows.claims().map((claim) => [claim.scheme, claim.by.row]))
+      // A scheme whose row is another now, or none, is not served from what its earlier row mounted: the next request asks the row it has.
+      const moved = new Set<string>()
+      for (const [scheme, row] of rowsBefore) if (rowsNow.get(scheme) !== row) moved.add(scheme)
+      for (const [scheme, row] of rowsNow) if (rowsBefore.get(scheme) !== row) moved.add(scheme)
+      if (moved.size > 0) for (const { sites: table } of everySites) table.forgetWhere((host) => hostIsUnder(host, moved))
+    },
     codeReply: (reply) => { ethNodes.asker.reply(reply) },
     shell: (message) => {
       if (message.type === 'shell-serves') shell.setServed(message.origins)

@@ -1,0 +1,161 @@
+// What main answers the verifier host about the row of an address scheme: only while the row is the active, unrevoked one of that scheme in this registry,
+// as the verifier on behalf of the load, and a mount id only to the provider, host generation, scheme and profile space it was minted for.
+import { describe, expect, it } from 'vitest'
+import type { CallProgressMessage, FromHost } from '../../../protocols/verifier-host/protocol.js'
+import { createProtocolAnswerer, MAX_BOUND_PROTOCOL_MOUNTS } from '../protocol-answerer.js'
+
+type Message = Extract<FromHost, { type: 'protocol-call' }>
+
+const HANDLE = 'p0123456789ab'
+const PRINCIPAL = 'integration:https://fix.example#fix'
+
+interface Seen { readonly principal: string, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly provider: string | undefined, readonly onBehalfOf: string | undefined, readonly signal: AbortSignal | undefined, readonly progress: ((detail: string, fraction?: number) => void) | undefined }
+
+function harness (answers: (seen: Seen) => unknown = () => ({ mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null })) {
+  const seen: Seen[] = []
+  const rows = new Map<string, string>([[`${HANDLE}\nfixproto`, PRINCIPAL]])
+  const answerer = createProtocolAnswerer({
+    call: async (principal, code, fn, args, options) => {
+      const entry: Seen = { principal, code, fn, args, provider: options.provider, onBehalfOf: options.onBehalfOf, signal: options.signal, progress: options.progress }
+      seen.push(entry)
+      const answer = answers(entry)
+      if (answer instanceof Error) throw answer
+      return answer
+    },
+    providerOf: (handle, scheme) => rows.get(`${handle}\n${scheme}`)
+  })
+  return { answerer, seen, rows }
+}
+
+const mount = (over: Partial<Message> = {}): Message => ({
+  type: 'protocol-call', id: 1, row: HANDLE, scheme: 'fixproto', onBehalfOf: 'load of fixproto://hello', partition: 'space-a', deadlineMs: 1000,
+  call: { fn: 'mount', name: 'hello', partition: 'space-a' },
+  ...over
+})
+const read = (over: Partial<Message> = {}, mountId = 'm1'): Message => ({
+  type: 'protocol-call', id: 2, row: HANDLE, scheme: 'fixproto', onBehalfOf: 'load of fixproto://hello', partition: 'space-a', deadlineMs: 1000,
+  call: { fn: 'read', mountId, path: '/a', query: 'x=1', offset: 5, length: 1024 },
+  ...over
+})
+const canonical = (over: Partial<Message> = {}): Message => ({ ...mount(over), id: 3, call: { fn: 'canonical', name: 'Hello' } })
+
+const failure = (code: string): Error => Object.assign(new Error(code), { code })
+
+describe('answering the verifier host about the row of an address scheme', () => {
+  it('asks the row\'s own provider, as the verifier, under PROTOCOL_0_1, on behalf of the load, with the arguments of each function', async () => {
+    const { answerer, seen } = harness()
+    expect(await answerer.answer(canonical(), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(mount(), 1)).toEqual({ ok: true, value: { mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null } })
+    expect(await answerer.answer(read(), 1)).toMatchObject({ ok: true })
+    expect(seen.map((call) => [call.principal, call.code, call.fn, call.args, call.provider, call.onBehalfOf])).toEqual([
+      ['internal:verifier', 'PROTOCOL_0_1', 'canonical', ['fixproto', 'Hello'], PRINCIPAL, 'load of fixproto://hello'],
+      ['internal:verifier', 'PROTOCOL_0_1', 'mount', ['fixproto', 'hello', 'space-a'], PRINCIPAL, 'load of fixproto://hello'],
+      ['internal:verifier', 'PROTOCOL_0_1', 'read', ['m1', '/a', 'x=1', 5, 1024], PRINCIPAL, 'load of fixproto://hello']
+    ])
+  })
+
+  it('answers nothing for a row that is not the active, unrevoked row of that scheme in this registry, and makes no call', async () => {
+    const { answerer, seen, rows } = harness()
+    expect(await answerer.answer(mount({ row: 'p000000000000' }), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(await answerer.answer(mount({ scheme: 'otherproto' }), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(seen).toHaveLength(0)
+    await answerer.answer(mount(), 1)
+    rows.clear()
+    expect(await answerer.answer(read(), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(await answerer.answer(canonical(), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(seen).toHaveLength(1)
+  })
+
+  it('refuses a mount made for another space than the one the call names', async () => {
+    const { answerer, seen } = harness()
+    expect(await answerer.answer(mount({ call: { fn: 'mount', name: 'hello', partition: 'space-b' } }), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(seen).toHaveLength(0)
+  })
+
+  it('reads a mount only for the generation, space and scheme it was minted for', async () => {
+    const { answerer, seen, rows } = harness()
+    rows.set(`${HANDLE}\nother`, PRINCIPAL)
+    await answerer.answer(mount(), 1)
+    expect(await answerer.answer(read(), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(read({ partition: 'space-b' }), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(await answerer.answer(read(), 2)).toEqual({ ok: false, code: 'denied' })
+    expect(await answerer.answer(read({ scheme: 'other' }), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(await answerer.answer(read({}, 'never-minted'), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(seen.filter((call) => call.fn === 'read')).toHaveLength(1)
+  })
+
+  it('refuses a mount id the provider hands to a second space, since the first space\'s files would be read through it', async () => {
+    const { answerer } = harness()
+    await answerer.answer(mount(), 1)
+    expect(await answerer.answer(mount({ id: 4, partition: 'space-b', call: { fn: 'mount', name: 'hello', partition: 'space-b' } }), 1)).toEqual({ ok: false, code: 'invalid' })
+    expect(await answerer.answer(mount({ id: 5 }), 1)).toMatchObject({ ok: true })
+  })
+
+  it('binds nothing for a mount that answers with a problem', async () => {
+    const { answerer } = harness(() => ({ mountId: null, identity: null, problem: 'not-found', detail: 'no such name' }))
+    expect(await answerer.answer(mount(), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(read({}, 'm1'), 1)).toEqual({ ok: false, code: 'denied' })
+  })
+
+  it('answers invalid when a mount names an id that is not text', async () => {
+    const { answerer } = harness(() => ({ mountId: 7, problem: null }))
+    expect(await answerer.answer(mount(), 1)).toEqual({ ok: false, code: 'invalid' })
+  })
+
+  it('remembers at most MAX_BOUND_PROTOCOL_MOUNTS mounts, the oldest first', async () => {
+    let next = 0
+    const { answerer } = harness(() => ({ mountId: `m${String(next++)}`, identity: null, problem: null, detail: null }))
+    for (let i = 0; i < MAX_BOUND_PROTOCOL_MOUNTS + 1; i++) await answerer.answer(mount({ id: 100 + i }), 1)
+    expect(await answerer.answer(read({}, 'm0'), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(await answerer.answer(read({}, `m${String(MAX_BOUND_PROTOCOL_MOUNTS)}`), 1)).toMatchObject({ ok: true })
+  })
+
+  it('hands back the failure code of a refused call, and unavailable for any other failure', async () => {
+    for (const [thrown, code] of [['limit', 'limit'], ['timeout', 'timeout'], ['invalid', 'invalid'], ['mystery', 'unavailable']] as const) {
+      const { answerer } = harness(() => failure(thrown))
+      expect(await answerer.answer(canonical(), 1)).toEqual({ ok: false, code })
+    }
+    const { answerer } = harness(() => new Error('no code at all'))
+    expect(await answerer.answer(canonical(), 1)).toEqual({ ok: false, code: 'unavailable' })
+  })
+
+  it('stops a call the host stops waiting for, and every call and mount when the host is gone', async () => {
+    let signal: AbortSignal | undefined
+    const { answerer } = harness((seen) => { signal = seen.signal; return new Promise(() => {}) })
+    void answerer.answer(canonical(), 1).catch(() => {})
+    await Promise.resolve()
+    expect(signal?.aborted).toBe(false)
+    answerer.cancel(3)
+    expect(signal?.aborted).toBe(true)
+
+    const mounted = harness()
+    await mounted.answerer.answer(mount(), 1)
+    mounted.answerer.forget()
+    expect(await mounted.answerer.answer(read(), 1)).toEqual({ ok: false, code: 'denied' })
+  })
+
+  it('relays the row\'s lines of what it is doing while the call is open and the host asked for them, and not after', async () => {
+    const lines: CallProgressMessage[] = []
+    let say: ((detail: string, fraction?: number) => void) | undefined
+    const { answerer } = harness((seen) => { say = seen.progress; return { name: 'hello', refusal: null } })
+    expect(await answerer.answer(canonical({ progress: true }), 1, (line) => lines.push(line))).toMatchObject({ ok: true })
+    expect(say).toBeDefined()
+    say?.('too late')
+    expect(lines).toEqual([])
+
+    let during: ((detail: string, fraction?: number) => void) | undefined
+    let release: (() => void) | undefined
+    const open = harness((seen) => { during = seen.progress; return new Promise((resolve) => { release = () => { resolve({ name: 'hello', refusal: null }) } }) })
+    const waiting = open.answerer.answer(canonical({ progress: true }), 1, (line) => lines.push(line))
+    await Promise.resolve()
+    during?.('reading block 7', 0.4)
+    release?.()
+    await waiting
+    expect(lines).toEqual([{ type: 'call-progress', kind: 'protocol', id: 3, detail: 'reading block 7', fraction: 0.4 }])
+
+    let none: Seen | undefined
+    const quiet = harness((seen) => { none = seen; return { name: 'hello', refusal: null } })
+    await quiet.answerer.answer(canonical(), 1, (line) => lines.push(line))
+    expect(none?.progress).toBeUndefined()
+  })
+})

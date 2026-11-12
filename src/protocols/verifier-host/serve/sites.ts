@@ -19,8 +19,10 @@ import { NO_PROGRESS } from '../../resolution/progress.js'
 import type { LoadProgress } from '../../resolution/progress.js'
 import { PageLoadSteps } from './page-load-steps.js'
 import type { ProgressPost, TunnelOfTable } from './page-load-steps.js'
-import { forgetHost } from './site-entry.js'
+import { forgetHost, forgetHostsWhere } from './site-entry.js'
 import type { Entry } from './site-entry.js'
+import { schemeHostOf, schemeRecord } from './scheme-mount.js'
+import type { SchemeMounter } from './scheme-mount.js'
 
 export type { ProgressPost, TunnelOfTable }
 
@@ -109,7 +111,9 @@ export class Sites {
      */
     post?: ProgressPost,
     /** The tunnel this table's loads leave through, when it is one: a load that finds it has carried nothing yet lists the wait for it. Absent: a direct table. */
-    tunnel?: TunnelOfTable
+    tunnel?: TunnelOfTable,
+    /** Mounts a host under a scheme an integration claims through that scheme's row. Absent: such a host is mounted as any other, which finds no resolver for it. */
+    private readonly schemes?: SchemeMounter
   ) {
     this.steps = new PageLoadSteps(post, tunnel)
   }
@@ -352,6 +356,11 @@ export class Sites {
     return forgetHost(this.entries, host)
   }
 
+  /** Forgets the mounts of every host `matches`, in every partition: the claim of a scheme moved to another row or went, so what its row served is not served again; how many were kept. */
+  forgetWhere (matches: (host: string) => boolean): number {
+    return forgetHostsWhere(this.entries, matches)
+  }
+
   /** The cross-check of a mounted site: its second source is mounted by itself when the first file is compared, under the partition the site was mounted in. */
   private crossCheckOf (name: string, records: readonly NameRecord[], site: MountedSite, candidates: WalkedSite['candidates'], order: readonly LoadRow[], partition: string, held: Pick<LoadChoice, 'holdUnchecked' | 'holdsSiteData'>): CrossCheck {
     const second = secondCandidateOf(site.servedFrom?.source, candidates, order)
@@ -390,6 +399,11 @@ export class Sites {
     // The requests of the proof and the walk are this load's own, so a tunnel that has answered nothing yet is waited on by this load alone.
     const work = this.steps.asLoad(progress, async () => await this.inTurn(partition, async () => await this.mounting.run(async () => {
       controller.signal.throwIfAborted()
+      const claimed = fixed === undefined && this.schemes !== undefined ? schemeHostOf(this.registry.addresses, host) : undefined
+      if (claimed !== undefined && this.schemes !== undefined) {
+        stage = 'loading its content'
+        return schemeRecord(await this.schemes.mount(claimed.scheme, claimed.name, partition, controller.signal, progress), claimed, this.now(), progress)
+      }
       stage = 'proving the name'
       const resolved = fixed?.names ?? await this.registry.resolve(host, controller.signal, progress)
       stage = 'loading its content'

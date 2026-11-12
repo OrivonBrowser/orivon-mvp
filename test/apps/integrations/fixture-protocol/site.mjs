@@ -18,14 +18,14 @@ function walk (directory) {
 }
 
 /**
- * @param {{ version?: string, appId?: string, protocolId?: string, protocolName?: string, scheme?: string, lax?: boolean, reserved?: boolean, table?: Record<string, Record<string, { status: number, type: string, body: string }>> }} [options] `table`: the pages served, replacing the one in the bundle
+ * @param {{ version?: string, appId?: string, protocolId?: string, protocolName?: string, scheme?: string, lax?: boolean, reserved?: boolean, slowMs?: number, table?: Record<string, Record<string, { status: number, type: string, body: string }>> }} [options] `table`: the pages served, replacing the one in the bundle; `slowMs`: how long the name `slow` takes to mount
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
 export function fixtureProtocolSiteFiles (options = {}) {
-  const { version = '1.0.0', appId = 'fixture.protocol.example', protocolId = 'fix', protocolName = 'Fixture protocol', scheme = FIXTURE_SCHEME, lax = false, reserved = false, table } = options
+  const { version = '1.0.0', appId = 'fixture.protocol.example', protocolId = 'fix', protocolName = 'Fixture protocol', scheme = FIXTURE_SCHEME, lax = false, reserved = false, slowMs = 4000, table } = options
   const files = {
     ...Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')])),
-    'config.js': `window.PROTOCOL_CONFIG = ${JSON.stringify({ scheme, lax })}\n`,
+    'config.js': `window.PROTOCOL_CONFIG = ${JSON.stringify({ scheme, lax, slowMs })}\n`,
     ...(table === undefined ? {} : { 'table.js': `window.PROTOCOL_TABLE = ${JSON.stringify(table)}\n` })
   }
   return {

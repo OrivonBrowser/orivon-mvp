@@ -133,6 +133,10 @@ describe('buildHostConfig', () => {
     expect((await buildHostConfig(inputs('node'))).protocolSchemes).toEqual([])
   })
 
+  it('gives the host the profile\'s salt for the keys of the spaces the row of a scheme is asked in, whether or not any scheme is claimed', async () => {
+    expect((await buildHostConfig(inputs('node'))).protocolPartitionSalt).toBe('salt')
+  })
+
   it('starts the light client on the servers the person named, and remembers them for the next change', async () => {
     const ethServers = new EthServersSource()
     ethServers.configure(() => effectiveEthServers({ choice: 'custom', rpcs: 'https://rpc.example.com/x', beacon: '' }))
