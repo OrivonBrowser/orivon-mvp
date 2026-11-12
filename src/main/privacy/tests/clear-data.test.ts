@@ -460,7 +460,7 @@ describe('clearing browsing data', () => {
       expect((local.clearData.mock.calls as unknown[][])[0]?.[0]).not.toHaveProperty('excludeOrigins')
     })
 
-    it('has its data cleared by App data, in the shared session and in a profile\'s, and by nothing else', async () => {
+    it('has its data cleared by the data of Web3sites kept offline, in the shared session and in a profile\'s, and by nothing else', async () => {
       const { deps, websites, app } = setup()
       const profile = { clearData: vi.fn(async () => {}), clearStorageData: vi.fn(async () => {}) }
       const withApps = { ...deps, appOrigins: () => [KEPT, OTHER], siteSessions: () => [profile] }
