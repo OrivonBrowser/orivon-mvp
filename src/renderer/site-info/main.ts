@@ -10,9 +10,10 @@ import { renderDataPage } from './data-view.js'
 import { renderLoadingPage } from './loading-view.js'
 import { createTunnelsPage } from './tunnels-page.js'
 import { renderUsesPage } from './uses-view.js'
+import type { BudgetState } from './uses-view.js'
 import { renderAddressPage } from './wallet-view.js'
 import type { AddNotice } from './uses-view.js'
-import { notAddedWords } from './uses-model.js'
+import { BUDGET_NOT_SET, budgetKeyOf, notAddedWords } from './uses-model.js'
 import type { BringsRow, CodeUseRow } from '../../main/permissions/site-uses.js'
 import type { SitePermissionsView } from '../../main/site-settings/site-permissions-view.js'
 import type { SiteKind } from '../../main/site-settings/kinds.js'
@@ -34,6 +35,7 @@ interface OrivonSiteInfo {
   setSitePermission: (kind: string, value: string) => Promise<SitePermissionsView | null>
   revokePickedPath: (pickId: string) => Promise<SiteInfo | null>
   useSwitch: (code: string, group: string, on: boolean) => Promise<UseSwitchResult | null>
+  useBudget: (code: string, group: string, dailyBudget: number | null) => Promise<UseSwitchResult | null>
   accountSwitch: (id: string) => Promise<UseSwitchResult | null>
   walletChoice: (code: string, mode?: 'main' | 'separate', listId?: string) => Promise<WalletChoiceResult | null>
   addIntegration: (id: string) => Promise<AddIntegrationResult | null>
@@ -128,6 +130,9 @@ let addressOpened = false
 /** Why the last Add to browser did not add what it was pressed for, drawn under the Brings its own list. */
 let addNotice: AddNotice | null = null
 
+/** The daily limit being changed on the Uses page, and why main did not change the last one. */
+let budgetState: BudgetState | null = null
+
 /** The tunnels page was opened from the Uses page, so it has a way back there; the address bar's tunnel button opens it with none. */
 let tunnelsFromUses = false
 
@@ -207,13 +212,14 @@ function renderCurrent (): void {
     loadingOpened = false
   } else if (page === 'uses' && info !== null) {
     renderUsesPage(usesSection, info, {
-      onBack: () => { page = 'main'; renderCurrent() },
+      onBack: () => { budgetState = null; page = 'main'; renderCurrent() },
       onToggle: (row, next) => { void switchUse(row, next) },
+      onBudget: (row, value) => { void setBudget(row, value) },
       onChange: (target) => { tunnelsFromUses = true; page = target; renderCurrent() },
       onChangeAddress: (code) => { addressCode = code; addressOpened = true; page = 'address'; renderCurrent() },
       onAdd: (row) => { void addIntegration(row) },
       onAccountOff: (row) => { void switchAccount(row) }
-    }, addNotice ?? undefined)
+    }, addNotice ?? undefined, budgetState ?? undefined)
   } else if (page === 'address' && info !== null) {
     renderAddressPage(addressSection, info.wallet?.find((row) => row.code === addressCode), {
       onBack: () => { page = 'uses'; renderCurrent() },
@@ -286,8 +292,22 @@ async function chooseCrossCheck (on: boolean): Promise<void> {
 
 /** Moves one switch of the Uses page; main answers the info as it is after, which is drawn whether or not the switch moved. */
 async function switchUse (row: CodeUseRow, next: boolean): Promise<void> {
+  budgetState = null
   const result = await bridge.useSwitch(row.code, row.group, next)
   if (result !== null) info = result.info
+  renderCurrent()
+}
+
+/** Sends a new daily limit for a metered row. The box waits for main's answer; the row then shows the limit main holds, and says so when it kept the old one. */
+async function setBudget (row: CodeUseRow, value: number): Promise<void> {
+  // The change names the module's code, which the row's budget carries; a row with no budget has no box to send from.
+  if (row.budget === undefined) return
+  const key = budgetKeyOf(row)
+  budgetState = { key, busy: true }
+  renderCurrent()
+  const result = await bridge.useBudget(row.budget.code, row.group, value)
+  if (result !== null) info = result.info
+  budgetState = result?.ok === true ? null : { key, busy: false, words: BUDGET_NOT_SET }
   renderCurrent()
 }
 
