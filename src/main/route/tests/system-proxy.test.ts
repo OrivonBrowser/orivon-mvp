@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cachingProxyProbe } from '../../../broker/transport/proxy-probe.js'
+import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { installedNamesDescriptor } from '../../../protocols/installed-names.js'
 import { setSystemProxyProbe, systemProxyFor } from '../system-proxy.js'
 
 afterEach(() => { setSystemProxyProbe(undefined) })
@@ -57,5 +59,48 @@ describe('the question T20 asks about a name the verifier serves', () => {
     expect(await probe(NAME)).toBe(true)
     expect(await probe('https://peer.example/')).toBe(false)
     expect(ordinary).toHaveBeenCalledExactlyOnceWith('https://peer.example/')
+  })
+})
+
+// A namespace an installed resolver claims in the run is not mapped until the next start, so the name is the verifier's by claim and
+// any other name to Chromium: the session that only follows the system would hand it to the system's script, and the copy's session
+// is not for it either (it knows only the suffixes the launch mapped).
+describe('the question T20 asks about a name that is claimed and not yet mapped', () => {
+  const PENDING = 'pendingns'
+
+  beforeEach(() => { BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor([`.${PENDING}`])) })
+  afterEach(() => { BUILTIN_ADDRESSES.claimNamespaces(undefined) })
+
+  it('is refused without being put to either session, in every spelling of the name', async () => {
+    const ordinary = vi.fn(async () => 'DIRECT')
+    const routed = vi.fn(async () => 'DIRECT')
+    setSystemProxyProbe(ordinary, routed)
+    for (const url of [`https://site.${PENDING}/`, `https://SITE.${PENDING.toUpperCase()}:8443/`, `http://site.${PENDING}./`, `https://site.${PENDING}../`, `https://a..${PENDING}/`, `https://site.${PENDING}..x/`]) {
+      await expect(systemProxyFor(url), url).rejects.toThrow('not asked')
+    }
+    expect(ordinary).not.toHaveBeenCalled()
+    expect(routed).not.toHaveBeenCalled()
+  })
+
+  it('counts as a proxy for T20, so the app\'s call is denied', async () => {
+    setSystemProxyProbe(async () => 'DIRECT', async () => 'DIRECT')
+    const probe = cachingProxyProbe(async (url) => await systemProxyFor(url))
+    expect(await probe(`https://site.${PENDING}:443/`)).toBe(true)
+  })
+
+  it('is refused before the sessions exist as well, and the ordinary hosts around it are still asked', async () => {
+    await expect(systemProxyFor(`https://site.${PENDING}/`)).rejects.toThrow('not asked')
+    const ordinary = vi.fn(async () => 'DIRECT')
+    setSystemProxyProbe(ordinary, async () => 'DIRECT')
+    for (const url of [`https://${PENDING}.example/`, `https://site.${PENDING}x.example/`, 'https://peer.example/']) expect(await systemProxyFor(url), url).toBe('DIRECT')
+    expect(ordinary).toHaveBeenCalledTimes(3)
+  })
+
+  it('is asked again once the claim is gone', async () => {
+    const ordinary = vi.fn(async () => 'DIRECT')
+    setSystemProxyProbe(ordinary)
+    BUILTIN_ADDRESSES.claimNamespaces(undefined)
+    expect(await systemProxyFor(`https://site.${PENDING}/`)).toBe('DIRECT')
+    expect(ordinary).toHaveBeenCalledOnce()
   })
 })
