@@ -60,9 +60,10 @@ import { documentLoads, uncheckedHttpsIn } from './verifier/document-loads-store
 import { heldCodeGrants } from './verifier/held-code-grants.js'
 import { heldAccountSpecific } from './wallet/held-account-specific.js'
 import { onAccountSpecificChanged } from './wallet/account-specific-hook.js'
-import { configureUncheckedSource, configureVerifier, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, verifierNameForget, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
+import { configureUncheckedSource, configureVerifier, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, verifierNameForget, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
 import { claimNamespacesFrom } from './verifier/namespace-claims.js'
-import { effectiveEthServers, effectiveGnosisServers, noteEthSecrets } from './verifier/eth-servers.js'
+import { nodesRunThroughTunnel } from './verifier/node-route.js'
+import { chainServers } from './verifier/chain-servers.js'
 import { failureDetail, noteProblem } from './diagnostics/problem-hook.js'
 import { noteSecret } from './diagnostics/secret-scrub.js'
 import { dialogCallerFor } from './install/dialog-caller.js'
@@ -102,6 +103,7 @@ import { siteKeepsData } from './site-storage/storage-kept-runner.js'
 import type { Runtime } from './launch/start-launch.js'
 import { decideDefaultProfile } from './default-profile/profile-start.js'
 import { diagnostics as runningDiagnostics, recordFatal as recordFatalCrash, setPageClassifier, startDiagnostics } from './diagnostics/diagnostics-runner.js'
+import { setWebsiteLookup } from './diagnostics/prompt-api-hook.js'
 import { attachX11Vulkan, startX11Vulkan, x11VulkanStartAborted, x11VulkanWindowPainted, x11VulkanWindowShown } from './graphics/x11-vulkan-runner.js'
 
 // Do not add `ozone-platform: x11` here without solving its GPU crash on
@@ -297,7 +299,7 @@ export function boot (runtime: Runtime): void {
     // `orivon.trust.mark` and the `<orivon-mark>` element read this same lookup, so one origin spends one allowance on both.
     publishWebsiteMark(ctx, async (origin, of) => resultOf(await websiteScore.markFor(origin, of)))
     publishPageMark(ctx, websiteScore.markFor)
-    const publishing = installStandards(ctx, { websiteScore, connectionScores: shell.scoreProvider, verifier: { verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierNameForget, verifierNameRecords, verifierRecordFetch, verifierSwarmGet }, nodes: mainNodeSources(), models: { fallbackToPerRequest: () => shell.settings.get('models.fallbackToPerRequest'), openSignInTab: (url) => openedInFront(shell.windows, url), historyRetention: { days: () => shell.settings.get('history.retentionDays'), onChange: (listener) => { shell.settings.onChange(({ key }) => { if (key === 'history.retentionDays') listener() }) } } }, profileFolder: ctx.app.getPath('userData'), previews: createPreviews(shell.windows, { verifierIpfsGet, verifierIpfsPins }), publishRelaySet: ipfsPublishRelaySet, announcing: ipfsKeepAnnounced, publishing: { node: ipfsPublishingNode, ask: async (deadlineMs) => await verifierIpfsPublishing(deadlineMs), awaken: verifierHostAwake, switchOn: ipfsKeepAnnounced, keyStorage: ipfsNodeKeyStorage }, retirementsOf: codeRetirementsOf, keptByOthersOf, forgets: forgetEvents, deletes: () => forgetStats.reading() })
+    const publishing = installStandards(ctx, { websiteScore, connectionScores: shell.scoreProvider, verifier: { verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierNameForget, verifierNameRecords, verifierRecordFetch, verifierSwarmGet }, nodes: mainNodeSources(), models: { fallbackToPerRequest: () => shell.settings.get('models.fallbackToPerRequest'), openSignInTab: (url) => openedInFront(shell.windows, url), historyRetention: { days: () => shell.settings.get('history.retentionDays'), onChange: (listener) => { shell.settings.onChange(({ key }) => { if (key === 'history.retentionDays') listener() }) } } }, profileFolder: ctx.app.getPath('userData'), previews: createPreviews(shell.windows, { verifierIpfsGet, verifierIpfsPins }), publishRelaySet: ipfsPublishRelaySet, publishPort: { opens: ipfsOpenPort, yes: ipfsPublishPort.yes, reach: { mapping: ipfsPublishPort.mapping, tunnel: nodesRunThroughTunnel, settled: ipfsPublishPort.settled, port: ipfsPublishPort.port, via: ipfsPublishPort.via, punchable: ipfsPublishPort.punchable, punchFailed: ipfsPublishPort.punchFailed, fellBack: ipfsPublishPort.fellBack } }, announcing: ipfsKeepAnnounced, publishing: { node: ipfsPublishingNode, ask: async (deadlineMs) => await verifierIpfsPublishing(deadlineMs), awaken: verifierHostAwake, switchOn: ipfsKeepAnnounced, keyStorage: ipfsNodeKeyStorage }, retirementsOf: codeRetirementsOf, keptByOthersOf, forgets: forgetEvents, deletes: () => forgetStats.reading() })
     // The saved logins answer `PASSWORD_0_1` for the browser's own chooser; no page can ask.
     installPasswordsCode(ctx, shell.passwords)
     // The built-in Cryptos answer ETH_0_1, BTC_0_1 and NOSTR_0_1 over the wallet's Account, a signature only after the person confirms it on the asking tab.
@@ -358,14 +360,8 @@ export function boot (runtime: Runtime): void {
     ctx.integrationHost?.launch().catch((error: unknown) => { console.error('[main] starting the background integrations failed:', error) })
     // With "Keep tunneled sites separate" off, the tunnel profiles' cookies follow the default session's.
     installCookieMirror({ settings: shell.settings, isPrivate: runtime.isPrivate, userData: app.getPath('userData') })
-    // The Ethereum servers the person chose. Their addresses may hold a key: whatever the choice is now, each is noted for the log and report scrub before anything is printed.
-    const ethServers = (choice = shell.settings.get('web3.ethServers')): ReturnType<typeof effectiveEthServers> => effectiveEthServers({ choice, rpcs: shell.settings.get('web3.ethRpcs'), beacon: shell.settings.get('web3.ethBeacon') })
-    const noteEthServers = (): void => { noteEthSecrets(ethServers('custom'), noteSecret) }
-    // Gnosis Chain's servers, noted the same way.
-    const gnosisServers = (choice = shell.settings.get('web3.gnosisServers')): ReturnType<typeof effectiveGnosisServers> => effectiveGnosisServers({ choice, rpcs: shell.settings.get('web3.gnosisRpcs'), beacon: shell.settings.get('web3.gnosisBeacon') })
-    const noteGnosisServers = (): void => { noteEthSecrets(gnosisServers('custom'), noteSecret) }
-    noteEthServers()
-    noteGnosisServers()
+    // Ethereum's and Gnosis Chain's servers as the person chose them. Their addresses may hold a key: each is noted for the log and report scrub before anything is printed.
+    const { ethServers, gnosisServers, noteEthServers, noteGnosisServers } = chainServers(shell.settings, noteSecret)
     // The host starts only when a .eth address is needed, by which time the settings have been read: the person's choice reaches it.
     configureVerifier({
       lightClientEnabled: () => shell.settings.get('web3.lightClient'),
@@ -380,6 +376,7 @@ export function boot (runtime: Runtime): void {
       ipfsLookupService: () => shell.settings.get('web3.ipfsLookupService'),
       ipfsPublishRelay: () => shell.settings.get('web3.ipfsPublishRelay'),
       ipfsKeepAnnounced: () => shell.settings.get('web3.ipfsKeepAnnounced'),
+      ipfsOpenPort: () => shell.settings.get('web3.ipfsOpenPort'),
       swarmNodeEnabled: () => shell.settings.get('web3.swarmNode'),
       nodesFollowTunnel: () => shell.settings.get('network.tunnel.nodes'),
       ethServers: () => ethServers(),
@@ -407,7 +404,8 @@ export function boot (runtime: Runtime): void {
     shell.settings.onChange(({ key }) => {
       if (key === 'web3.ipfsLookupService') ipfsSettingsChanged('lookupService')
       else if (key === 'web3.ipfsPublishRelay') { publishing?.settingsChanged(); ipfsSettingsChanged('relay') }
-      else if (key === 'web3.ipfsKeepAnnounced') { publishing?.settingsChanged(); ipfsSettingsChanged('announce') }
+      else if (key === 'web3.ipfsKeepAnnounced') { publishing?.settingsChanged(); ipfsPublishPort.changed(); ipfsSettingsChanged('announce') }
+      else if (key === 'web3.ipfsOpenPort') { publishing?.settingsChanged(); ipfsPublishPort.changed(); ipfsSettingsChanged('port') }
       else if (key === 'web3.lightClient' || key === 'developer.ethTestnets') lightClientSettingChanged()
       // The exact keys: `web3.ethGatewayRedirect` starts with the same letters and has nothing to do with the servers.
       else if (key === 'web3.ethServers' || key === 'web3.ethRpcs' || key === 'web3.ethBeacon') { noteEthServers(); ethServersChanged() }
@@ -419,6 +417,9 @@ export function boot (runtime: Runtime): void {
     startInternalPages(shell, ctx)
     attachX11Vulkan(shell.settings, () => { shell.internalPages.publish('graphics.changed', undefined, ['settings']) })
     setPageClassifier((contents) => ({ internalPage: shell.internalPages.pageOf(contents), isTab: shell.windows.findTab(contents) !== null }))
+    // The report counts a LanguageModel word under websites when its page is no registered Web3site: the broker exists now.
+    const registeredAt = ctx.broker?.app
+    if (registeredAt !== undefined) setWebsiteLookup((origin) => !registeredAt.isRegisteredSync(origin))
     // Another profile's own process can rename, add, remove or start one --
     // profiles-watcher.ts's own header on why this is the one store the
     // filesystem itself has to announce.

@@ -8,7 +8,9 @@ import type { GrantedUse, IntegrationGrantItem } from '../../integrations/grant-
 import type { ConformanceReport } from '../../standards/conformance.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
 import { HID_GRANT_ID, SHARE_GRANT_ID } from '../../standards/risk-table.js'
-import { budgetAmount, budgetOf } from '../consent/daily-budget.js'
+import type { DailyBudget } from '../../broker/grants/code-grant-storage.js'
+import { budgetAmount, budgetOf, unaskedBudget } from '../consent/daily-budget.js'
+import type { BudgetHolder } from '../consent/daily-budget.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { softenedLine } from '../consent/grant-level.js'
 import { riskLevelOf, shownRisk } from '../consent/risk-scale.js'
@@ -18,6 +20,7 @@ import { MAX_CHOICES } from '../shell/question/question-spec.js'
 import type { QuestionChoice, QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import { typeWords } from './install-refusals.js'
 import type { PlannedGrant } from './install-plan.js'
+import { onlyReads } from './planned-uses.js'
 import type { PlannedGroup, PlannedUse } from './planned-uses.js'
 import { CHANNEL_WORDS } from './reach-tables.js'
 
@@ -40,6 +43,32 @@ export interface PromptItem {
   readonly connection?: ConnectionRating | 'not rated'
   /** The vetted icon the integration names, as a `data:` URL: drawn beside the name when the question is about this one integration alone. */
   readonly icon?: string
+  /** The AI agent that comes with the browser, rather than one a site offers: its daily limit starts empty, which is no limit. */
+  readonly builtIn?: true
+  /** An optional group starts switched on only when it only reads (`onlyReads`); each that writes, spends or publishes starts off and the person turns it on. Absent: every optional row starts on. */
+  readonly readsStartOn?: true
+}
+
+/** Whose daily budget a metered group of this item is asked for. */
+export const budgetHolderOf = (item: Pick<PromptItem, 'type' | 'builtIn'>): BudgetHolder => item.type === 'ai-agent' ? item.builtIn === true ? 'builtin-agent' : 'ai-agent' : 'integration'
+
+/** How an integration of `type` starts its optional rows: an AI agent with only the groups that read on, any other type with every one on. */
+export const readsStartOnOf = (type: IntegrationType): Pick<PromptItem, 'readsStartOn'> => type === 'ai-agent' ? { readsStartOn: true } : {}
+
+/**
+ * What the questions of an AI agent say when its rows start with only the reads on: which rows start off, and where a row left off is
+ * turned on later. The install question, the update question and the built-in agent's first question all say it, from here.
+ */
+export const READS_START_ON_WORDS = 'A row that only reads starts on; each that writes, changes a name or publishes starts off until you turn it on, here or later in the agent\'s entry under Integrations in Settings.'
+
+/**
+ * The line that says `READS_START_ON_WORDS`, led by a space to follow a sentence, when every integration of the question starts with only
+ * its reads on and a row of one starts off; nothing otherwise, so a question with another type in it does not describe that type's rows wrongly.
+ */
+export function startsOffNote (list: readonly PromptItem[], rows: readonly PromptRow[], choices: readonly QuestionChoice[]): string {
+  if (list.length === 0 || !list.every((item) => item.readsStartOn === true)) return ''
+  const off = rows.some((row, at) => row.kind === 'use' && choices[at]?.fixed !== true && choices[at]?.on !== true)
+  return off ? ` ${READS_START_ON_WORDS}` : ''
 }
 
 export interface PromptModel {
@@ -66,7 +95,7 @@ export interface PromptContent {
 export interface GroupBudget {
   readonly code: string
   readonly group: string
-  readonly dailyBudget: number
+  readonly dailyBudget: DailyBudget
 }
 
 /** What the person agreed to for one integration. */
@@ -150,14 +179,18 @@ function moduleCodeOf (code: string): string {
 
 function useRows (item: PromptItem, index: number, use: PlannedUse, softening: Softening): Built[] {
   const required = !use.optional
-  const mark = required ? { fixed: true as const, tag: REQUIRED } : { on: true as const, ...(use.code.length <= TAG_FITS ? { tag: use.code } : {}) }
+  const markOf = (group: PlannedGroup | undefined): Pick<QuestionChoice, 'fixed' | 'on' | 'tag'> => {
+    if (required) return { fixed: true, tag: REQUIRED }
+    const on = item.readsStartOn !== true || (group !== undefined && onlyReads(group))
+    return { ...(on ? { on: true as const } : {}), ...(use.code.length <= TAG_FITS ? { tag: use.code } : {}) }
+  }
   const codeLine = required || use.code.length > TAG_FITS ? `${use.code}\n` : ''
   if (!use.defined || use.groups.length === 0) {
     return [{
       row: { kind: 'use', item: index, use, group: undefined },
       base: 'medium',
       shown: 'medium',
-      choice: { icon: 'code-network', message: `Uses ${use.code}, a standard this browser does not describe`, detail: `${codeLine}${NOT_DESCRIBED}`, risk: 'medium', ...mark }
+      choice: { icon: 'code-network', message: `Uses ${use.code}, a standard this browser does not describe`, detail: `${codeLine}${NOT_DESCRIBED}`, risk: 'medium', ...markOf(undefined) }
     }]
   }
   const title = item.titles[use.code] ?? use.code
@@ -173,7 +206,7 @@ function useRows (item: PromptItem, index: number, use: PlannedUse, softening: S
       row: { kind: 'use', item: index, use, group },
       base,
       shown,
-      choice: { icon: 'code-network', message, detail: `${codeLine}${group.words}\n${answeredLine(use)}`, risk: shown, ...mark, ...(group.meterUnit === undefined ? {} : { amount: budgetAmount(group.meterUnit, item.type === 'ai-agent' ? 'ai-agent' : 'integration') }) }
+      choice: { icon: 'code-network', message, detail: `${codeLine}${group.words}\n${answeredLine(use)}`, risk: shown, ...markOf(group), ...(group.meterUnit === undefined ? {} : { amount: budgetAmount(group.meterUnit, budgetHolderOf(item)) }) }
     }
   })
 }
@@ -239,7 +272,7 @@ export function describeInstall (model: PromptModel, list: readonly PromptItem[]
       kind: 'consent',
       origin: display,
       title: single === undefined ? `Add ${String(list.length)} integrations from ${display} to your browser?` : `Add ${single.name} to your browser?`,
-      message: `${single === undefined ? 'These will be used by your browser for every site.' : `${single.name} from ${display} will be used by your browser for every site.`}${model.turnsAgentsOn === true ? ` AI agents are off in your browser, and adding ${single === undefined ? 'an AI agent' : single.name} turns them on.` : ''}`,
+      message: `${single === undefined ? 'These will be used by your browser for every site.' : `${single.name} from ${display} will be used by your browser for every site.`}${model.turnsAgentsOn === true ? ` AI agents are off in your browser, and adding ${single === undefined ? 'an AI agent' : single.name} turns them on.` : ''}${startsOffNote(list, built.map((entry) => entry.row), choices)}`,
       choices,
       facts,
       ...(single?.icon === undefined ? {} : { icon: single.icon }),
@@ -283,7 +316,9 @@ function readAnswer (content: PromptContent, result: QuestionResult): PromptAnsw
       const uses = item.uses.flatMap((use): GrantedUse[] => {
         const allowed = rows.flatMap(({ row, index }) => row.kind === 'use' && row.use.code === use.code && row.group !== undefined && (!use.optional || on(index)) ? [{ id: row.group.id, metered: row.group.meterUnit !== undefined, index }] : [])
         for (const group of allowed) {
-          const dailyBudget = group.metered ? budgetOf(result.amounts, `r${String(group.index)}`) : undefined
+          // An empty box is no limit only on a row that was asked with one. A panel that named no number leaves a holder at the default, and a holder the browser leaves uncapped without a limit.
+          const mayBeEmpty = content.question.choices?.[group.index]?.amount?.emptyWords !== undefined
+          const dailyBudget = group.metered ? budgetOf(result.amounts, `r${String(group.index)}`, mayBeEmpty) ?? unaskedBudget(budgetHolderOf(item)) : undefined
           if (dailyBudget !== undefined) budgets.push({ code: use.code, group: group.id, dailyBudget })
         }
         return allowed.length === 0 ? [] : [{ code: use.code, groups: allowed.map((group) => group.id) }]

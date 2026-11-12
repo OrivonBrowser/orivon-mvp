@@ -2,7 +2,7 @@
 // reader is installed. Before that, and in a unit test, there is nothing to read.
 import type { WebFetchReading } from './diagnostics-facts.js'
 
-const NOTHING: WebFetchReading = { answers: { allowed: 0, unreadable: 0, blocked: false }, reads: [] }
+const NOTHING: WebFetchReading = { answers: { allowed: 0, unreadable: 0, blocked: false, refusedAll: 0 }, reads: [] }
 
 let reader: () => WebFetchReading = () => NOTHING
 

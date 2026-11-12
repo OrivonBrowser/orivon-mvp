@@ -8,13 +8,14 @@
 // not switched it off (`../../wallet/policy/connect-policy.ts`). One row of anything else, a network or a store of files, puts the
 // whole question to the person: an answer names every row it grants.
 import { fail } from '../../broker/errors.js'
+import type { DailyBudget, ThroughBudget } from '../../broker/grants/code-grant-storage.js'
 import type { CodeGrantAnswer } from '../../broker/use-contracts.js'
 import { isWalletConnectCode } from '../../wallet/policy/connect-policy.js'
 import type { ConnectOffer, WalletConnect } from '../wallet/wallet-connect.js'
 import { askCaller, holdCaller } from './ask-caller.js'
 import { ALLOW_ON_THIS_SITE, NOT_NOW, ONLY_THIS_TIME, codeGrantQuestion, describeCodeGrant } from './code-grant-words.js'
 import type { CodeGrantRow, FactsOf } from './code-grant-words.js'
-import { budgetOf } from './daily-budget.js'
+import { budgetOf, throughFigureOf } from './daily-budget.js'
 import type { CodeGrantShow } from './code-grant-request.js'
 import { formatOriginForDisplay } from './grant-prompt-origin.js'
 import type { SofteningLookup } from './score-softening.js'
@@ -30,28 +31,33 @@ export interface CodeGrantPromptDeps {
   /** Asks the score providers to rate the connection of the first provider of each code, never awaited: the facts are read as they stand, and a rating that settles later is drawn by the next question (`./code-grant-facts.ts`). */
   readonly refreshConnections?: (codes: readonly string[]) => Promise<void>
   readonly factsOf: FactsOf
+  /** True when the origin is a registered Web3site. Absent, every asker is an ordinary website, and a question for a group a website is warned about carries the warning (`./website-warning.ts`). */
+  readonly isWeb3site?: (origin: string) => boolean
   /** The wallet's part of a question about a wallet code. Absent, the question is the plain one and nothing is answered unasked. */
   readonly wallet?: WalletConnect | undefined
 }
 
 /**
  * The groups each code is answered for, from the rows and the ids of the ones left on, with the daily budget the panel settled for each metered
- * one (`amounts`, by the row's id). A number that is no budget throws, so the answer is refused whole and nothing is recorded.
+ * one, and the figure for what a site may use of a metered group through the integration that answers a row (`amounts`, by the row's id). A number that
+ * is no budget throws, so the answer is refused whole and nothing is recorded.
  */
-function groupsOf (rows: readonly CodeGrantRow[], on: (index: number) => boolean, amounts?: Readonly<Record<string, number>>): CodeGrantAnswer['groups'] {
-  const groups = new Map<string, { left: string[], budgets: Record<string, number> }>()
+function groupsOf (rows: readonly CodeGrantRow[], on: (index: number) => boolean, amounts?: Readonly<Record<string, number | null>>): CodeGrantAnswer['groups'] {
+  const groups = new Map<string, { left: string[], budgets: Record<string, DailyBudget>, through: Record<string, ThroughBudget> }>()
   rows.forEach((row, index) => {
     if (row.group === undefined || !on(index)) return
-    const held = groups.get(row.code) ?? { left: [], budgets: {} }
+    const held = groups.get(row.code) ?? { left: [], budgets: {}, through: {} }
     held.left.push(row.group)
     const budget = row.budgeted === true ? budgetOf(amounts, `r${String(index)}`) : undefined
     if (budget !== undefined) held.budgets[row.group] = budget
+    const figure = row.through === undefined ? undefined : throughFigureOf(amounts, `r${String(index)}`)
+    if (row.through !== undefined && figure !== undefined) held.through[row.group] = { ...row.through, dailyBudget: figure }
     groups.set(row.code, held)
   })
-  return [...groups].map(([code, { left, budgets }]) => ({ code, groups: left, ...(Object.keys(budgets).length === 0 ? {} : { budgets }) }))
+  return [...groups].map(([code, { left, budgets, through }]) => ({ code, groups: left, ...(Object.keys(budgets).length === 0 ? {} : { budgets }), ...(Object.keys(through).length === 0 ? {} : { through }) }))
 }
 
-export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensionsOnSite = async () => [], refreshConnections = async () => {}, factsOf, wallet }: CodeGrantPromptDeps): CodeGrantShow {
+export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensionsOnSite = async () => [], refreshConnections = async () => {}, factsOf, isWeb3site = () => false, wallet }: CodeGrantPromptDeps): CodeGrantShow {
   return async (origin, plan, caller, signal) => {
     // Not awaited: a question that waited on the providers would open later for a code an installed integration provides, and the page could read that from its own blur time before any answer.
     const codes = plan.codes.map((entry) => entry.code)
@@ -76,7 +82,7 @@ export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensions
     }
     const release = holdCaller(caller)
     try {
-      const result = await askCaller(caller, codeGrantQuestion(display, content, softening, names, offer, thisTimeOnly), signal)
+      const result = await askCaller(caller, codeGrantQuestion(display, content, softening, names, offer, thisTimeOnly, !isWeb3site(origin)), signal)
       if (result.clicked !== true) throw fail('closed', 'the question was closed without an answer')
       if (result.response === NOT_NOW) return { decision: 'not-now', groups: [] }
       if (result.response !== ONLY_THIS_TIME && result.response !== ALLOW_ON_THIS_SITE) throw fail('closed', 'the question was closed without an answer')

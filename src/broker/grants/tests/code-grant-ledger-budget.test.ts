@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CodeGrantLedger } from '../code-grant-ledger.js'
-import { DEFAULT_DAILY_BUDGET, MAX_DAILY_BUDGET, parsePersistedCodeGrants } from '../code-grant-storage.js'
+import { DEFAULT_DAILY_BUDGET, MAX_DAILY_BUDGET, NO_DAILY_LIMIT, largerBudget, parsePersistedCodeGrants, reachedBudget } from '../code-grant-storage.js'
 import type { CodeGrantStorage, PersistedCodeGrant } from '../code-grant-storage.js'
 import { integrationPrincipal } from '../../policy/principal.js'
 
@@ -87,6 +87,67 @@ describe('a stored budget', () => {
     expect(stored).toHaveLength(rows.length)
     for (const row of stored ?? []) expect(row).not.toHaveProperty('dailyBudget')
     expect(parsePersistedCodeGrants([{ code: CODE, group: 'spend', grantedAt: 5, dailyBudget: 40 }])?.[0]?.dailyBudget).toBe(40)
+  })
+})
+
+describe('a budget that says no limit', () => {
+  it('is kept on the row, written as the words and read back as no limit after a restart', () => {
+    const storage = memoryStorage()
+    ledgerWith(storage).grant(INTEGRATION, CODE, ['spend'], { duration: 'remembered', budgets: { spend: NO_DAILY_LIMIT } })
+    expect(storage.files.get(INTEGRATION)?.[0]?.dailyBudget).toBe(NO_DAILY_LIMIT)
+    expect(JSON.parse(JSON.stringify(storage.files.get(INTEGRATION)))[0].dailyBudget).toBe('no limit')
+    expect(ledgerWith(storage).granted(INTEGRATION)[0]?.dailyBudget).toBe(NO_DAILY_LIMIT)
+  })
+
+  it('is set on a row that is held and replaced by a number, and a number by it', () => {
+    const storage = memoryStorage()
+    const ledger = ledgerWith(storage)
+    ledger.grant(INTEGRATION, CODE, ['spend'], { duration: 'remembered', budgets: { spend: 1000 } })
+    expect(ledger.setDailyBudget(INTEGRATION, CODE, 'spend', NO_DAILY_LIMIT)).toBe(true)
+    expect(ledgerWith(storage).granted(INTEGRATION)[0]?.dailyBudget).toBe(NO_DAILY_LIMIT)
+    expect(ledger.setDailyBudget(INTEGRATION, CODE, 'spend', 3000)).toBe(true)
+    expect(ledgerWith(storage).granted(INTEGRATION)[0]?.dailyBudget).toBe(3000)
+  })
+
+  it('is read from a file next to a number, and neither is turned into the other', () => {
+    const stored = parsePersistedCodeGrants([
+      { code: CODE, group: 'a', grantedAt: 5, dailyBudget: 'no limit' },
+      { code: CODE, group: 'b', grantedAt: 5, dailyBudget: 50_000 }
+    ])
+    expect(stored?.map((row) => row.dailyBudget)).toEqual([NO_DAILY_LIMIT, 50_000])
+  })
+
+  it.each(['unlimited', 'No limit', 'none', '', 'Infinity', null, true, Number.POSITIVE_INFINITY, {}, []])('is not what a stored %j says: the row stays and gets the default', (dailyBudget) => {
+    const stored = parsePersistedCodeGrants([{ code: CODE, group: 'spend', grantedAt: 5, dailyBudget }])
+    expect(stored).toHaveLength(1)
+    expect(stored?.[0]).not.toHaveProperty('dailyBudget')
+  })
+
+  it('is refused by a grant and by a change when it is spelt any other way', () => {
+    const ledger = ledgerWith()
+    for (const wrong of ['unlimited', 'none', '', null, Number.POSITIVE_INFINITY]) {
+      expect(() => { ledger.grant(SITE, CODE, ['spend'], { duration: 'remembered', budgets: { spend: wrong as never } }) }, String(wrong)).toThrow(expect.objectContaining({ code: 'invalid' }))
+    }
+    ledger.grant(SITE, CODE, ['spend'], { duration: 'remembered', budgets: { spend: 10 } })
+    expect(() => ledger.setDailyBudget(SITE, CODE, 'spend', 'unlimited' as never)).toThrow(expect.objectContaining({ code: 'invalid' }))
+    expect(ledger.granted(SITE)[0]?.dailyBudget).toBe(10)
+  })
+})
+
+describe('reading a budget', () => {
+  it('reaches a budget when the use is at it, and never reaches no limit', () => {
+    expect(reachedBudget(100, 100)).toBe(true)
+    expect(reachedBudget(99, 100)).toBe(false)
+    expect(reachedBudget(Number.MAX_SAFE_INTEGER, NO_DAILY_LIMIT)).toBe(false)
+    expect(reachedBudget(0, NO_DAILY_LIMIT)).toBe(false)
+  })
+
+  it('takes the larger of two budgets, and no limit is larger than any number', () => {
+    expect(largerBudget(5, 9)).toBe(9)
+    expect(largerBudget(9, 5)).toBe(9)
+    expect(largerBudget(MAX_DAILY_BUDGET, NO_DAILY_LIMIT)).toBe(NO_DAILY_LIMIT)
+    expect(largerBudget(NO_DAILY_LIMIT, 1)).toBe(NO_DAILY_LIMIT)
+    expect(largerBudget(NO_DAILY_LIMIT, NO_DAILY_LIMIT)).toBe(NO_DAILY_LIMIT)
   })
 })
 

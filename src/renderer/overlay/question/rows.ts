@@ -2,7 +2,7 @@
 // score badge, the fact lines and the pick-one list. Everything here is drawn from what main sent; none of it can be
 // set by the page being asked about.
 import { h } from '../../pages/shared/dom.js'
-import { groupedNumber, typedWholeNumber, wholeNumberWords } from '../../pages/shared/whole-number.js'
+import { EMPTY_BOX, groupedNumber, typedOrEmpty, wholeNumberWords } from '../../pages/shared/whole-number.js'
 import { stopIcon } from '../../pages/shared/icons.js'
 import { markChips } from '../../pages/shared/integration-mark-view.js'
 import { withQualifier } from '../../pages/shared/provider-name-view.js'
@@ -129,22 +129,25 @@ export function optionList (options: readonly QuestionOption[], picked: (id: str
 
 export interface AmountControl {
   readonly element: HTMLElement
-  /** The number in the box, kept inside the bounds: a number outside them is put back to the nearest value the row allows. Text that is no whole number leaves the last number and `problem` says so. */
-  readonly value: () => number
-  /** Why the box cannot be answered with now, in words: it is on and holds text that is no whole number. Undefined when it holds a number, or is switched off. */
+  /** The number in the box, kept inside the bounds: a number outside them is put back to the nearest value the row allows. Null for an empty box on a row that says what empty means. Text that is no whole number leaves the last number and `problem` says so. */
+  readonly value: () => number | null
+  /** Why the box cannot be answered with now, in words: it is on and holds text that is no whole number. Undefined when it holds a number, is empty on a row that allows it, or is switched off. */
   readonly problem: () => string | undefined
   /** Puts the keyboard in the box. */
   readonly focus: () => void
   readonly setEnabled: (on: boolean) => void
 }
 
-/** The whole number typed, as `typedWholeNumber` reads it (the reading the Settings row shares); null when it is not one. */
-export const typedAmount = typedWholeNumber
+/**
+ * The whole number typed, as `typedWholeNumber` reads it (the reading the Settings row shares); null when it is not one. An empty box is
+ * `EMPTY_BOX` where `mayBeEmpty` says the row allows it, and no number anywhere else.
+ */
+export const typedAmount = (text: string, mayBeEmpty = false): number | typeof EMPTY_BOX | null => typedOrEmpty(text, mayBeEmpty)
 
-/** A number in the bounds the row allows: the nearest end for one outside them; null for text that is no whole number, which is refused and never swapped for another. */
-export function boundedAmount (amount: QuestionAmount, text: string): number | null {
-  const typed = typedAmount(text)
-  return typed === null ? null : Math.min(amount.max, Math.max(amount.min, typed))
+/** A number in the bounds the row allows: the nearest end for one outside them; `EMPTY_BOX` for an empty box on a row that allows it; null for text that is no whole number, which is refused and never swapped for another. */
+export function boundedAmount (amount: QuestionAmount, text: string): number | typeof EMPTY_BOX | null {
+  const typed = typedAmount(text, amount.emptyWords !== undefined)
+  return typed === null || typed === EMPTY_BOX ? typed : Math.min(amount.max, Math.max(amount.min, typed))
 }
 
 /** Why a button waits, when it does: any answer but the way out is held while a box that is on holds text that is no whole number. The way out is never held. */
@@ -156,20 +159,23 @@ export function heldBy (button: number, cancelId: number, problems: ReadonlyArra
  * `before [number] after` for a row: a box for a whole number that is read back inside the row's bounds when the person leaves it or
  * presses Enter, and reported then. Text that is no whole number stays as typed and is marked, with the bounds in words under it, and the
  * panel answers nothing but the way out until it is fixed: the box is never put back to the number it had without the person seeing it. The
- * page never sees the box; main takes the number from the panel and checks it again.
+ * page never sees the box; main takes the number from the panel and checks it again. A row that says what an empty box means may be left
+ * empty, and the box then shows those words and answers `null`.
  */
-export function amountControl (amount: QuestionAmount, label: string, committed: (value: number) => void, changed: () => void): AmountControl {
+export function amountControl (amount: QuestionAmount, label: string, committed: (value: number | null) => void, changed: () => void): AmountControl {
   let current = amount.value
   let on = true
-  const input = h('input', { type: 'text', className: 'q-amount-input', value: groupedNumber(amount.value), maxLength: 18 })
+  const mayBeEmpty = amount.emptyWords !== undefined
+  const input = h('input', { type: 'text', className: 'q-amount-input', value: current === null ? '' : groupedNumber(current), maxLength: 18 })
   input.setAttribute('inputmode', 'numeric')
   input.setAttribute('aria-label', label)
   input.setAttribute('autocomplete', 'off')
+  if (amount.emptyWords !== undefined) input.setAttribute('placeholder', amount.emptyWords)
   const words = wholeNumberWords(amount.min, amount.max)
   const hint = h('span', { className: 'q-amount-problem', role: 'alert', hidden: true }, words)
-  const problem = (): string | undefined => on && typedAmount(input.value) === null ? words : undefined
+  const problem = (): string | undefined => on && typedAmount(input.value, mayBeEmpty) === null ? words : undefined
   const mark = (): void => {
-    const wrong = typedAmount(input.value) === null
+    const wrong = typedAmount(input.value, mayBeEmpty) === null
     input.setAttribute('aria-invalid', String(wrong))
     hint.hidden = !wrong
     changed()
@@ -180,11 +186,12 @@ export function amountControl (amount: QuestionAmount, label: string, committed:
       mark()
       return
     }
-    input.value = groupedNumber(next)
+    const settled = next === EMPTY_BOX ? null : next
+    input.value = settled === null ? '' : groupedNumber(settled)
     mark()
-    if (next === current) return
-    current = next
-    committed(next)
+    if (settled === current) return
+    current = settled
+    committed(settled)
   }
   input.addEventListener('input', mark)
   input.addEventListener('change', commit)

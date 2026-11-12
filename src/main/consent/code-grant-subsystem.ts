@@ -45,8 +45,8 @@ export const codeGrantSubsystem: Subsystem = {
       const extensions = ctx.extensions
       return extensions === undefined ? [] : await extensionNamesForOrigin(extensions, origin, hasOwnPartition)
     }
-    const factsOf = codeFactsOf(standards)
-    const show = createCodeGrantPrompt({ softeningFor: softeningLookupFromContext(ctx, scoreLevelOverrideFor), extensionsOnSite, refreshConnections: connectionsRefresherOf(standards), factsOf, wallet: walletConnect })
+    const factsOf = codeFactsOf(standards, (integration) => broker.use.budgets.holdings(integration))
+    const show = createCodeGrantPrompt({ softeningFor: softeningLookupFromContext(ctx, scoreLevelOverrideFor), extensionsOnSite, refreshConnections: connectionsRefresherOf(standards), factsOf, isWeb3site: (origin) => broker.app.isRegisteredSync(origin), wallet: walletConnect })
     // Offered after the page has its answer, for a code the person allowed and nothing here provides: the site's own integration first, then what the catalogues list.
     const sheet = missingProviderSheetFor(ctx, [onTheFlySheetSourceFor(ctx), catalogueSheetSourceFor(ctx)])
     if (sheet === undefined) return

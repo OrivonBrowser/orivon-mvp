@@ -12,6 +12,7 @@ import type { CodeIcon } from '../consent/code-grant-words.js'
 import { widgetKey } from '../../integrations/registry-model.js'
 import { registryIdOf } from '../integrations/cycle-check.js'
 import { WIDGET_WORDS, typeWords } from '../integrations/install-refusals.js'
+import type { BudgetRow } from '../standards/budget-rows.js'
 import type { StandardsService } from '../standards/standards-service.js'
 
 /** A standard code group a site holds, as the Uses page draws it. */
@@ -28,6 +29,8 @@ export interface CodeUseRow {
   /** Who would answer it now: "Helios (this computer)", or that nothing does. */
   readonly provider: string
   readonly duration: CodeGrantDuration
+  /** For a group the module meters: the day's use against the daily budget, in the words the settings rows use, and the bounds a new budget has. Absent for any other group, and on a row the person switched off in this popover. */
+  readonly budget?: BudgetRow
   /** False for a row the person switched off in this popover: it stays in the list until the popover closes, so the switch can be put back. */
   readonly on: boolean
 }
@@ -93,9 +96,13 @@ export function useFactsOf (standards: Pick<StandardsService, 'view' | 'provider
 /** The source that answered the site's last call of a group, when a provider of the browser noted it: the person is told, the page never is. */
 export type ServedByOf = (code: string, group: string) => string | undefined
 
-function rowOf (grant: CodeGrant, factsOf: UseFactsOf, servedBy: ServedByOf): CodeUseRow {
+/** The budget of the metered group a grant gives, by the code and group it was given under; undefined for a group no module meters. */
+export type BudgetOf = (code: string, group: string) => BudgetRow | undefined
+
+function rowOf (grant: CodeGrant, factsOf: UseFactsOf, servedBy: ServedByOf, budgetOf: BudgetOf): CodeUseRow {
   const facts = factsOf(grant.code, grant.group)
-  const base = { code: grant.code, group: grant.group, tag: grant.code, duration: grant.duration, on: true }
+  const budget = budgetOf(grant.code, grant.group)
+  const base = { code: grant.code, group: grant.group, tag: grant.code, duration: grant.duration, ...(budget === undefined ? {} : { budget }), on: true }
   if (facts === undefined) return { ...base, icon: 'code-network', words: UNDESCRIBED, provider: NO_PROVIDER }
   const served = servedBy(grant.code, grant.group)
   const provider = facts.provider ?? NO_PROVIDER
@@ -106,13 +113,13 @@ const compare = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0
 const byCodeThenGroup = (a: CodeUseRow, b: CodeUseRow): number => compare(a.code, b.code) || compare(a.group, b.group)
 
 /** One row for each group the site holds, by code and then group. */
-export function codeUseRows (grants: readonly CodeGrant[], factsOf: UseFactsOf, servedBy: ServedByOf = () => undefined): readonly CodeUseRow[] {
-  return grants.map((grant) => rowOf(grant, factsOf, servedBy)).sort(byCodeThenGroup)
+export function codeUseRows (grants: readonly CodeGrant[], factsOf: UseFactsOf, servedBy: ServedByOf = () => undefined, budgetOf: BudgetOf = () => undefined): readonly CodeUseRow[] {
+  return grants.map((grant) => rowOf(grant, factsOf, servedBy, budgetOf)).sort(byCodeThenGroup)
 }
 
 /** The rows the person switched off while this popover has been open, which are no longer grants. */
 export interface SwitchedOffUses {
-  /** Remembers a row that was switched off, as it was drawn. */
+  /** Remembers a row that was switched off, as it was drawn, less its budget: nothing counts against a grant that was taken back. */
   off (row: CodeUseRow): void
   /** Forgets it: the row was switched back on. */
   on (code: string, group: string): void
@@ -126,7 +133,7 @@ const keyOf = (code: string, group: string): string => `${code}\n${group}`
 export function switchedOffUses (): SwitchedOffUses {
   const held = new Map<string, CodeUseRow>()
   return {
-    off: (row) => { held.set(keyOf(row.code, row.group), { ...row, on: false }) },
+    off: ({ budget: _counted, ...row }) => { held.set(keyOf(row.code, row.group), { ...row, on: false }) },
     on: (code, group) => { held.delete(keyOf(code, group)) },
     has: (code, group) => held.has(keyOf(code, group)),
     merge (granted) {

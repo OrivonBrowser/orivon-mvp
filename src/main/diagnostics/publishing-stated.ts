@@ -1,6 +1,21 @@
 // How the readings of publishing are restated for a report, field by field, so a reader that knows more cannot put it in one: the scan before
 // publishing, announcing and naming on IPFS, keeping a folder at a pinning service, and uploading to Swarm. Counts and fixed words only, never a content id, a reference, a key or a name.
+import { PUNCH_STATES } from '../../protocols/ipfs-node/reach.js'
+import type { PunchState } from '../../protocols/ipfs-node/reach.js'
 import type { PublishingReading, PublishScanReading } from './diagnostics-facts.js'
+
+/** What the node says of punching a hole, as a report states it: the state and four counts, never an address or a relay's identity. */
+export interface PunchReading {
+  readonly state: PunchState
+  /** The public relays the node knows, holds a place at, punched a hole through and failed to, by count. */
+  readonly relaysKnown: number
+  readonly relaysHeld: number
+  readonly punched: number
+  readonly failed: number
+}
+
+/** What a node that does not punch says. */
+export const NO_PUNCH: PunchReading = { state: 'off', relaysKnown: 0, relaysHeld: 0, punched: 0, failed: 0 }
 
 /** The node held for what it publishes, as a report states it: fixed words and whole counts, never a content id, a key, a name or a label. */
 export interface KeepingReading {
@@ -21,6 +36,8 @@ export interface KeepingReading {
   readonly republishes: { readonly ok: number, readonly 'no-peer': number, readonly failed: number, readonly skipped: number }
   /** `blocked`: a file this build cannot use is where the held state is recorded, and nothing is written over it. */
   readonly record: 'ok' | 'blocked'
+  /** What it said of punching a hole at the last answer. */
+  readonly punch: PunchReading
 }
 
 /** What the person's pinning service was asked in this run, as a report states it: counts and fixed words, never a content id, the service's address or the token. */
@@ -70,6 +87,18 @@ export interface OwnNodeReading {
   readonly cancelled: Readonly<Record<string, number>>
 }
 
+/** Who can open the sites, as a report states it: fixed words only. */
+export interface ReachReading {
+  readonly portOpening: boolean
+  readonly mapping: 'off' | 'searching' | 'mapped' | 'none' | 'not-public'
+  readonly reach: 'direct' | 'punch' | 'relay' | 'checking' | 'unreachable' | 'off' | 'unknown'
+  readonly reason: 'no-port-mapping' | 'router-not-public' | 'blocked' | 'tunnel' | 'symmetric-nat' | 'no-public-relay' | 'none'
+  /** How the node was last started to be reached: on a port the router mapped, by punching a hole, or neither. */
+  readonly via: 'port' | 'punch' | 'none'
+  /** Why the node was sent back from punching a hole to listening on its port in this run: the node's own word, or `none`. */
+  readonly fellBack: 'symmetric-nat' | 'no-public-relay' | 'none'
+}
+
 const counted = (record: Readonly<Record<string, number>>): Record<string, number> => Object.fromEntries(Object.entries(record).filter(([, count]) => Number.isFinite(count)))
 
 /** The scan reading, restated field by field: a reader that knows more cannot put it in a report. */
@@ -102,13 +131,32 @@ function keepingStated (keeping: KeepingReading): KeepingReading {
     roots: whole(keeping.roots),
     names: whole(keeping.names),
     republishes: { ok: whole(again['ok']), 'no-peer': whole(again['no-peer']), failed: whole(again['failed']), skipped: whole(again['skipped']) },
-    record: keeping.record === 'blocked' ? 'blocked' : 'ok'
+    record: keeping.record === 'blocked' ? 'blocked' : 'ok',
+    punch: punchStated(keeping.punch)
+  }
+}
+
+/** The punch reading restated word by word and count by count: anything else the node said of it is not carried into a report. */
+export function punchStated (punch: unknown): PunchReading {
+  const said: Partial<Record<string, unknown>> = typeof punch === 'object' && punch !== null ? punch : {}
+  return { state: oneOf(said['state'], PUNCH_STATES, 'off'), relaysKnown: whole(said['relaysKnown']), relaysHeld: whole(said['relaysHeld']), punched: whole(said['punched']), failed: whole(said['failed']) }
+}
+
+/** The reach reading restated word by word: a word the type does not name is not carried into a report. */
+function reachStated (reach: ReachReading): ReachReading {
+  return {
+    portOpening: reach.portOpening === true,
+    mapping: oneOf(reach.mapping, ['off', 'searching', 'mapped', 'none', 'not-public'], 'off'),
+    reach: oneOf(reach.reach, ['direct', 'punch', 'relay', 'checking', 'unreachable', 'off', 'unknown'], 'unknown'),
+    reason: oneOf(reach.reason, ['no-port-mapping', 'router-not-public', 'blocked', 'tunnel', 'symmetric-nat', 'no-public-relay', 'none'], 'none'),
+    via: oneOf(reach.via, ['port', 'punch', 'none'], 'none'),
+    fellBack: oneOf(reach.fellBack, ['symmetric-nat', 'no-public-relay', 'none'], 'none')
   }
 }
 
 /** The publishing reading, restated field by field: a reader that knows more cannot put it in a report. */
-export function publishingStated ({ relaySet, announces, withdrawals, keys, names, lists, verdicts, sheet, keeping, delete: deleted, pinning }: PublishingReading): PublishingReading {
-  return { relaySet, announces: counted(announces), withdrawals: counted(withdrawals), keys: counted(keys), names: counted(names), lists: counted(lists), verdicts: counted(verdicts), sheet: counted(sheet), keeping: keepingStated(keeping), delete: deleteStated(deleted), pinning: pinningStated(pinning) }
+export function publishingStated ({ relaySet, reach, announces, withdrawals, keys, names, lists, verdicts, sheet, keeping, delete: deleted, pinning }: PublishingReading): PublishingReading {
+  return { relaySet, reach: reachStated(reach), announces: counted(announces), withdrawals: counted(withdrawals), keys: counted(keys), names: counted(names), lists: counted(lists), verdicts: counted(verdicts), sheet: counted(sheet), keeping: keepingStated(keeping), delete: deleteStated(deleted), pinning: pinningStated(pinning) }
 }
 
 /** The Swarm publishing reading, restated field by field: a reader that knows more cannot put it in a report. */

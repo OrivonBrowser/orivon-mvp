@@ -517,6 +517,8 @@ describe('isHostReplyValue, for a read or a keep for a principal\'s code', () =>
     expect(isHostReplyValue('ipfs-publish', published({ op: 'provided', reachable: true, provided: [{ cid, announced: null }, { cid, announced: 5 }] }))).toBe(true)
     expect(isHostReplyValue('ipfs-publish', published({ op: 'provided', reachable: 'yes', provided: [] }))).toBe(false)
     expect(isHostReplyValue('ipfs-publish', published({ op: 'provided', reachable: true, provided: Array.from({ length: 1025 }, () => ({ cid, announced: null })) }))).toBe(false)
+    for (const punch of ['checking', 'ready', 'symmetric-nat', 'no-public-relay']) expect(isHostReplyValue('ipfs-publish', published({ op: 'provided', reachable: true, provided: [], punch })), punch).toBe(true)
+    for (const punch of ['punched', 'off ', 3, null, {}]) expect(isHostReplyValue('ipfs-publish', published({ op: 'provided', reachable: true, provided: [], punch })), JSON.stringify(punch)).toBe(false)
     expect(isHostReplyValue('ipfs-publish', published({ op: 'key-create', label: 'site', name }))).toBe(true)
     expect(isHostReplyValue('ipfs-publish', published({ op: 'key-create', label: 'a label', name }))).toBe(false)
     expect(isHostReplyValue('ipfs-publish', published({ op: 'key-create', label: 'site', name: 'not a name' }))).toBe(false)
@@ -526,6 +528,9 @@ describe('isHostReplyValue, for a read or a keep for a principal\'s code', () =>
     expect(isHostReplyValue('ipfs-publish', published({ op: 'name-publish', name, cid, sequence: -1, peers: 2 }))).toBe(false)
     const publishing = { op: 'publishing', keys: 'sealed', plainLeft: false, roots: 2, names: 1, republishes: { ok: 4, 'no-peer': 1, failed: 0, skipped: 2 } }
     for (const keys of ['sealed', 'memory', 'locked']) expect(isHostReplyValue('ipfs-publish', published({ ...publishing, keys }))).toBe(true)
+    const punching = { state: 'ready', relaysKnown: 4, relaysHeld: 2, punched: 1, failed: 0 }
+    expect(isHostReplyValue('ipfs-publish', published({ ...publishing, punch: punching }))).toBe(true)
+    for (const bad of [{ ...punching, state: 'punched' }, { ...punching, punched: -1 }, { ...punching, failed: 0.5 }, { ...punching, relaysKnown: '4' }, { state: 'ready' }, 'ready', null]) expect(isHostReplyValue('ipfs-publish', published({ ...publishing, punch: bad })), JSON.stringify(bad)).toBe(false)
     expect(isHostReplyValue('ipfs-publish', published({ ...publishing, keys: 'plain' }))).toBe(false)
     expect(isHostReplyValue('ipfs-publish', published({ ...publishing, keys: undefined }))).toBe(false)
     expect(isHostReplyValue('ipfs-publish', published({ ...publishing, plainLeft: 'false' }))).toBe(false)
