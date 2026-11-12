@@ -39,6 +39,7 @@ const DASHBOARD_INTEGRATION_KEYS = ['type']
 const SEARCH_INTEGRATION_KEYS = ['type', 'url', 'suggest']
 const LINK_SCHEME_INTEGRATION_KEYS = ['type', 'schemes']
 const AI_AGENT_INTEGRATION_KEYS = ['type']
+const PROTOCOL_INTEGRATION_KEYS = ['type', 'schemes', 'followsNames', 'loadingScreen']
 
 const TYPE_KEYS: Readonly<Record<IntegrationType, readonly string[]>> = {
   account: ACCOUNT_INTEGRATION_KEYS,
@@ -57,7 +58,8 @@ const TYPE_KEYS: Readonly<Record<IntegrationType, readonly string[]>> = {
   dashboard: DASHBOARD_INTEGRATION_KEYS,
   search: SEARCH_INTEGRATION_KEYS,
   'link-scheme': LINK_SCHEME_INTEGRATION_KEYS,
-  'ai-agent': AI_AGENT_INTEGRATION_KEYS
+  'ai-agent': AI_AGENT_INTEGRATION_KEYS,
+  protocol: PROTOCOL_INTEGRATION_KEYS
 }
 
 const HOSTINGS = ['page', 'component', 'data']

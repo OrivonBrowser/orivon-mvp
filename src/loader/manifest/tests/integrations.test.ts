@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { INTEGRATION_LIMITS, INTEGRATION_TYPES, LIMITS } from '../../../contracts/index.js'
 import type { Integration } from '../../../contracts/index.js'
-import { declarationHashOf } from '../integrations.js'
+import { declarationHashOf, effectiveHosting } from '../integrations.js'
 import { parseManifest } from '../manifest.js'
 
 const SHA = 'a'.repeat(64)
@@ -28,7 +28,8 @@ const SAMPLES = {
   dashboard: { type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html' },
   search: { type: 'search', id: 'engine', name: 'Engine', url: 'https://search.example/?q=%s', suggest: 'https://search.example/suggest?q=' },
   'link-scheme': { type: 'link-scheme', id: 'magnets', name: 'Magnets', schemes: ['magnet', 'nostr'] },
-  'ai-agent': { type: 'ai-agent', id: 'helper', name: 'Helper', hosting: 'page', entry: 'agent.html', panel: 'panel.html', uses: [{ code: 'LLM_0_1', why: 'Answers with the model you chose.' }] }
+  'ai-agent': { type: 'ai-agent', id: 'helper', name: 'Helper', hosting: 'page', entry: 'agent.html', panel: 'panel.html', uses: [{ code: 'LLM_0_1', why: 'Answers with the model you chose.' }] },
+  protocol: { type: 'protocol', id: 'pages', name: 'Pages', hosting: 'page', entry: 'host.html', schemes: ['pages', 'pages2'], followsNames: true, loadingScreen: { title: 'Loading', detail: 'Every answer is the integration\'s.' }, uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'Reads what an address names.' }] }
 } as const satisfies Record<Integration['type'], Integration>
 
 const manifestWith = (fields: Record<string, unknown>): string => JSON.stringify({
@@ -169,6 +170,78 @@ describe('manifest.integrations: what is refused', () => {
 
   it('accepts a path in a folder of the bundle', () => {
     expect(read([{ ...SAMPLES.dashboard, entry: 'dashboard/home page.html' }]).integrations?.[0]).toMatchObject({ entry: 'dashboard/home page.html' })
+  })
+})
+
+describe('manifest.integrations: a protocol', () => {
+  const protocol = SAMPLES.protocol
+  const scheme = (length: number): string => `s${'a'.repeat(length - 1)}`
+  const screen = (title: string, detail?: string): unknown => ({ ...protocol, loadingScreen: detail === undefined ? { title } : { title, detail } })
+  const schemesOf = (count: number): string[] => Array.from({ length: count }, (_, index) => `s${String(index)}`)
+
+  it('is hosted as a page unless it says otherwise, and reads without the optional members', () => {
+    const { followsNames: _follows, loadingScreen: _screen, hosting: _hosting, ...bare } = protocol
+    const read1 = read([bare]).integrations?.[0]
+    expect(read1).toEqual(bare)
+    expect(effectiveHosting(read1 as Integration)).toBe('page')
+    expect(effectiveHosting({ ...bare, hosting: 'component', module: 'p.wasm', hash: SHA } as Integration)).toBe('component')
+  })
+
+  it('holds a scheme to a letter then lower-case letters and digits, 31 characters at most', () => {
+    expect(read([{ ...protocol, schemes: [scheme(31)] }]).integrations?.[0]).toMatchObject({ schemes: [scheme(31)] })
+    expect(read([{ ...protocol, schemes: ['a'] }]).integrations).toHaveLength(1)
+    expect(rejection([{ ...protocol, schemes: [scheme(32)] }])).toContain('integrations[0].schemes[0]')
+    for (const bad of ['Web3', '3web', 'web-3', 'web_3', 'web3:', 'we b', '', 'caf\u00e9']) {
+      expect(rejection([{ ...protocol, schemes: [bad] }]), bad).toContain('integrations[0].schemes[0]')
+    }
+  })
+
+  it('needs at least one scheme, lists none twice and takes as many as every list may hold', () => {
+    const { schemes: _schemes, ...none } = protocol
+    expect(rejection([none])).toContain('integrations[0].schemes is required')
+    expect(rejection([{ ...protocol, schemes: [] }])).toContain('integrations[0].schemes')
+    expect(rejection([{ ...protocol, schemes: ['web3', 'web3'] }])).toContain('integrations[0].schemes lists "web3" twice')
+    expect(read([{ ...protocol, schemes: schemesOf(32) }]).integrations?.[0]).toMatchObject({ schemes: schemesOf(32) })
+    expect(rejection([{ ...protocol, schemes: schemesOf(33) }])).toContain('integrations[0].schemes')
+  })
+
+  it('takes followsNames only as true', () => {
+    expect(read([{ ...protocol, followsNames: true }]).integrations?.[0]).toMatchObject({ followsNames: true })
+    for (const bad of [false, 'true', 1, null]) {
+      expect(rejection([{ ...protocol, followsNames: bad }]), String(bad)).toContain('integrations[0].followsNames must be true')
+    }
+  })
+
+  it('holds the loading words to 1-48 and 1-140 characters, the detail optional', () => {
+    expect(read([screen('t'.repeat(48), 'd'.repeat(140))]).integrations?.[0]).toMatchObject({ loadingScreen: { title: 't'.repeat(48), detail: 'd'.repeat(140) } })
+    expect(read([screen('t')]).integrations?.[0]).toMatchObject({ loadingScreen: { title: 't' } })
+    expect(rejection([screen('t'.repeat(49))])).toContain('integrations[0].loadingScreen.title must be 1-48 characters')
+    expect(rejection([screen('')])).toContain('integrations[0].loadingScreen.title')
+    expect(rejection([screen('Loading', 'd'.repeat(141))])).toContain('integrations[0].loadingScreen.detail must be 1-140 characters')
+    expect(rejection([screen('Loading', '')])).toContain('integrations[0].loadingScreen.detail')
+    expect(rejection([{ ...protocol, loadingScreen: { detail: 'Only a detail' } }])).toContain('integrations[0].loadingScreen.title is required')
+    expect(rejection([{ ...protocol, loadingScreen: 'Loading' }])).toContain('integrations[0].loadingScreen must be an object')
+  })
+
+  it('refuses loading words with a control, format or bidi character, which could reorder or hide what a person reads', () => {
+    for (const bad of ['a\u0007b', 'a\u202eb', 'a\u200bb', 'a\u2066b', 'a\ufeffb', 'a\nb']) {
+      expect(rejection([screen(bad)]), `title ${JSON.stringify(bad)}`).toContain('integrations[0].loadingScreen.title contains an unsafe character')
+      expect(rejection([screen('Loading', bad)]), `detail ${JSON.stringify(bad)}`).toContain('integrations[0].loadingScreen.detail contains an unsafe character')
+    }
+  })
+
+  it('skips an entry that carries a member this Orivon does not know, here or inside the loading words, and loads the rest', () => {
+    for (const entry of [{ ...protocol, mirrors: ['a'] }, { ...protocol, loadingScreen: { title: 'Loading', icon: 'x.png' } }]) {
+      const result = read([entry, SAMPLES.dashboard])
+      expect(result.integrations).toEqual([SAMPLES.dashboard])
+      expect(result.ignored).toEqual([expect.stringMatching(/unrecognised field.*: skipped$/)])
+    }
+  })
+
+  it('does not read a member of another type', () => {
+    const result = read([{ ...protocol, namespaces: ['.sol'] }, SAMPLES.dashboard])
+    expect(result.integrations).toEqual([SAMPLES.dashboard])
+    expect(result.ignored[0]).toContain('"namespaces"')
   })
 })
 

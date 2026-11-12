@@ -88,6 +88,7 @@ export type {
   SearchIntegration,
   LinkSchemeIntegration,
   AiAgentIntegration,
+  ProtocolIntegration,
   Integration,
   IntegrationWidget
 } from './integrations.js'

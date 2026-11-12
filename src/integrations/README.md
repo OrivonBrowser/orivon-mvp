@@ -14,7 +14,8 @@ A site's publisher is `publisher.ts`: what stands for it (an account and a key, 
 
 **What it depends on.** [`src/contracts/`](../contracts/), [`src/libraries/library-ref.ts`](../libraries/library-ref.ts) (the type that names a shared library), [`src/broker/policy/`](../broker/policy/) (principals,
 origins, the standard-code rules), [`src/standards/`](../standards/) (the conformance report type),
-[`src/protocols/reserved-names.ts`](../protocols/reserved-names.ts) (the special-use top-level domains),
+[`src/protocols/reserved-names.ts`](../protocols/reserved-names.ts) (the special-use top-level domains and the reserved address schemes),
+[`src/protocols/builtin.ts`](../protocols/builtin.ts) (the schemes of the built-in protocols, which `isReservedScheme` reads from their descriptors),
 [`src/protocols/resolution/progress.ts`](../protocols/resolution/progress.ts) (`lineOf` and `fractionOf`, the cleaning rule for a progress line, and its limits), the type rules of
 [`src/standards/type-spec.ts`](../standards/type-spec.ts) (`host-protocol.ts`: what a function name may be) and the `tldts`
 package (which top-level domains the public suffix list holds). Nothing else.

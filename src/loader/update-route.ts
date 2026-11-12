@@ -186,7 +186,7 @@ function supplied (declaration: Integration): readonly string[] | typeof EVERY {
   switch (declaration.type) {
     case 'crypto': case 'address-list': case 'network-node': return declaration.codes
     case 'name-resolution': return declaration.namespaces
-    case 'link-scheme': return declaration.schemes
+    case 'link-scheme': case 'protocol': return declaration.schemes
     case 'tunnel': return declaration.kinds
     case 'payment': return declaration.legs
     case 'data-gathering': return declaration.records

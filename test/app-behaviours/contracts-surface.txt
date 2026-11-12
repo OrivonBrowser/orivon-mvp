@@ -301,6 +301,7 @@ export type {
   SearchIntegration,
   LinkSchemeIntegration,
   AiAgentIntegration,
+  ProtocolIntegration,
   Integration,
   IntegrationWidget
 } from './integrations.js'
@@ -454,7 +455,8 @@ export const INTEGRATION_TYPES = [
   'dashboard',
   'search',
   'link-scheme',
-  'ai-agent'
+  'ai-agent',
+  'protocol'
 ] as const
 export type IntegrationType = typeof INTEGRATION_TYPES[number]
 export const INTEGRATION_LIMITS = {
@@ -583,6 +585,12 @@ export interface AiAgentIntegration extends IntegrationBase {
   readonly type: 'ai-agent'
   readonly panel: string
 }
+export interface ProtocolIntegration extends IntegrationBase {
+  readonly type: 'protocol'
+  readonly schemes: readonly string[]
+  readonly followsNames?: true
+  readonly loadingScreen?: { readonly title: string, readonly detail?: string }
+}
 export type Integration =
   | AccountIntegration
   | CryptoIntegration
@@ -601,6 +609,7 @@ export type Integration =
   | SearchIntegration
   | LinkSchemeIntegration
   | AiAgentIntegration
+  | ProtocolIntegration
 export interface IntegrationWidget {
   readonly id: string
   readonly name: string

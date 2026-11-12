@@ -34,7 +34,7 @@ export interface ExternalLinkQuestion {
  * into code execution. Most cannot reach `openExternal` at all; this does
  * not rely on that.
  */
-const NEVER_EXTERNAL: ReadonlySet<string> = new Set([
+export const NEVER_EXTERNAL: ReadonlySet<string> = new Set([
   'about', 'blob', 'chrome', 'chrome-extension', 'chrome-search', 'chrome-untrusted', 'data',
   'devtools', 'file', 'filesystem', 'http', 'https', 'javascript', 'view-source', 'ws', 'wss',
   'afp', 'disk', 'disks', 'hcp', 'ie.http', 'livescript', 'mhtml', 'mk', 'ms-help', 'msdaipp',

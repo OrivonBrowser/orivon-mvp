@@ -57,6 +57,8 @@ export interface InstallRunDeps extends InstallPlanDeps {
   /** Where a library's module is kept for the next site that carries it. Absent in a run with no store. */
   readonly libraries?: Pick<LibraryStore, 'keep'>
   readonly invokeFor?: ConformanceDeps['invokeFor']
+  /** The vectors of one declaration beyond its code's own: the tests of the scheme a protocol serves. Absent, a code is held to its module's vectors alone. */
+  readonly extraVectors?: ConformanceDeps['extraVectors']
   /** Offers the restart a new namespace needs. Absent in a build that cannot start again, which offers none. */
   readonly restartOffer?: RestartOffer
   /** Asks, once an installed Crypto or AI agent is added beside the one in use, whether it should take its place. Absent in a build that has none to ask for, which asks nothing. */
@@ -406,13 +408,13 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
   }
 }
 
-/** The rows of an item the person is asked about once they are in the registry: each coin of a Crypto, and the AI agent, one of which is in use at a time. */
+/** The rows of an item the person is asked about once they are in the registry: each coin of a Crypto, each scheme of a protocol and the AI agent, one of which is in use at a time. */
 function replaceable (item: PlanItem): readonly EntryRef[] {
   if (item.declaration.type === 'crypto') return item.declaration.codes.map((key): EntryRef => ({ id: item.id, key }))
-  return item.declaration.type === 'ai-agent' ? item.entries.map((entry): EntryRef => ({ id: item.id, key: entry.key })) : []
+  return item.declaration.type === 'ai-agent' || item.declaration.type === 'protocol' ? item.entries.map((entry): EntryRef => ({ id: item.id, key: entry.key })) : []
 }
 
-/** The Crypto and AI agent rows the items added, which the person is asked about once they are in the registry. A question that cannot be shown leaves them idle. */
+/** The Crypto, protocol and AI agent rows the items added, which the person is asked about once they are in the registry. A question that cannot be shown leaves them idle. */
 async function offerReplace (deps: InstallRunDeps, request: InstallRunRequest, items: readonly PlanItem[]): Promise<void> {
   const rows = items.flatMap(replaceable)
   if (deps.replaceOffer === undefined || rows.length === 0) return

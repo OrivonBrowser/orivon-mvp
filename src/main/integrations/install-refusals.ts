@@ -28,6 +28,8 @@ export type RefusalCode =
   | 'library-source'
   | 'reserved-namespace'
   | 'unroutable-namespace'
+  | 'reserved-scheme'
+  | 'bad-scheme'
   | 'account-reach'
   | 'payment-route'
   | 'wallet-coin'
@@ -64,7 +66,8 @@ const TYPE_WORDS: Readonly<Record<IntegrationType, string>> = {
   dashboard: 'dashboard',
   search: 'search',
   'link-scheme': 'link scheme',
-  'ai-agent': 'AI agent'
+  'ai-agent': 'AI agent',
+  protocol: 'protocol'
 }
 
 /** What a module kind is called when a code is defined for it: the kind is the type that implements the code. */
@@ -197,6 +200,16 @@ export const libraryNeedsKeptSite = (origin: string): Refusal =>
 
 export const reservedNamespace = (namespace: string): Refusal =>
   refusal('reserved-namespace', `${namespace} is a name the internet or Orivon already uses, so no name resolver can claim it.`)
+
+export const reservedScheme = (scheme: string): Refusal =>
+  refusal('reserved-scheme', `${scheme} is not an address scheme an integration can serve here: the internet or Orivon already uses it.`)
+
+export const badScheme = (scheme: string): Refusal =>
+  refusal('bad-scheme', `${JSON.stringify(scheme)} cannot be the scheme of an address: it must be a lower-case letter, then lower-case letters and digits, at most 31 characters.`)
+
+/** A protocol integration is served for the whole browser: running one for its own site alone is not built. */
+export const protocolNotOnTheFly = (): Refusal =>
+  refusal('not-runnable', 'This version of Orivon cannot serve the addresses of a protocol integration for its own site alone yet: add it to the browser instead.')
 
 export const unroutableNamespace = (namespace: string): Refusal =>
   refusal('unroutable-namespace', `${namespace} is not a name Orivon can route. It starts with a letter, holds only letters, digits and hyphens, and does not end in a hyphen.`)

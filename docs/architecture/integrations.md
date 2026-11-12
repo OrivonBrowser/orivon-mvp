@@ -54,7 +54,7 @@ widget `name` has the same 60-character bound as an integration's.
 
 | Field | Meaning |
 |---|---|
-| `type` | One of the seventeen below. A browser that does not know a type skips that entry and loads the rest |
+| `type` | One of the eighteen below. A browser that does not know a type skips that entry and loads the rest |
 | `id` | Lower-case letters, digits and hyphens, starting with a letter, 40 characters at most, unique in the manifest. It names the entry in the grants it holds and in the person's order of preference. A library's shared id is its own `library` member |
 | `name` | What the person reads, 60 characters at most. Self-asserted, like `Manifest.name` |
 | `hosting` | `page`, `component` or `data` (section Hosting shapes). Omitted, the type's default |
@@ -69,7 +69,7 @@ widget `name` has the same 60-character bound as an integration's.
 Every path is inside the site's own bundle; a path that leaves it is refused. A `hash` is 64
 lower-case hexadecimal digits.
 
-### The seventeen types
+### The eighteen types
 
 | Type | Supplies | Members beyond the common ones | Default hosting |
 |---|---|---|---|
@@ -90,6 +90,7 @@ lower-case hexadecimal digits.
 | `search` | An address-bar engine | `url` (with `%s` for the query), `suggest?` | `data` |
 | `link-scheme` | Opens links of schemes such as `magnet` | `schemes` | `page` |
 | `ai-agent` | The assistant: turns what the person says into calls to standard codes, and has no network of its own | none | `page` |
+| `protocol` | The pages of the address schemes it lists, such as `web3://`, answered over `PROTOCOL_0_1` | `schemes`, `followsNames?`, `loadingScreen?` | `page` |
 
 The defaults are provisional until the install step reads them; what would settle them is the first
 integration of each type installed from a real site.
@@ -124,6 +125,19 @@ Settings, or adds one, whose question says so; one function decides whether a ro
 agent in every place that starts it. Stop and the switch each answer the agent's calls in flight `closed` and end its host
 and panels.
 
+A `protocol` entry lists the address schemes it serves, each a lower-case letter then lower-case letters and digits, at most 31
+characters (a scheme becomes a label of the host `<label>.<scheme>.orivon` its pages open at), and at most 32 schemes. It may set
+`followsNames: true`, the only value accepted, which says that a name under a top-level domain Orivon serves (`.eth`) written
+after the scheme opens that name's own site and never asks this integration; and a `loadingScreen`, a `title` of 1 to 48
+characters and an optional `detail` of 1 to 140, shown over a tab while one of its pages loads. A text with a control, format or
+bidirectional character is refused, and an unknown member skips the entry, as for every type. A protocol has the network (class
+egress, section Reach in [`integration-hosting.md`](integration-hosting.md)), runs as a page or a component, and provides the
+browser-only code `PROTOCOL_0_1` (`canonical`, `mount` and `read`), which the install tests through its own host with no network.
+It is exclusive per scheme: the row added beside the active one for a scheme is idle, and choosing it asks 'Open `<scheme>://`
+addresses with <name>?' first, then makes the old one idle. The Integrations page lists the rows under Protocols, each as 'Opens
+`<scheme>://` addresses'. In this build a protocol is installed, tested and listed; routing an address to it and serving its pages
+are not built yet, and a protocol run for its own site alone (`onTheFly`) is refused as not yet possible.
+
 A standard's kind in [`standard-boundary-module.md`](standard-boundary-module.md) is the type that
 implements its code: every kind except `core` is one of the types above.
 
@@ -137,7 +151,7 @@ the person accepted it, never from the site's current manifest.
 
 | Group | Rows | Types, by what they are keyed on |
 |---|---|---|
-| Exclusive | One row is active; a row added beside an active one is idle, and an installed `dashboard` is idle whatever else is active, since only choosing it, after its question, makes it the dashboard; an `ai-agent` that is not the one in use is idle and does not run | `crypto` per code, `tunnel` per scope, `dashboard` (not its `widget:<id>` keys), `link-scheme` per scheme, `ai-agent` (one for the browser) |
+| Exclusive | One row is active; a row added beside an active one is idle, and an installed `dashboard` is idle whatever else is active, since only choosing it, after its question, makes it the dashboard; an `ai-agent` that is not the one in use is idle and does not run | `crypto` per code, `tunnel` per scope, `dashboard` (not its `widget:<id>` keys), `link-scheme` per scheme, `protocol` per scheme, `ai-agent` (one for the browser) |
 | Ordered | Tried in the person's order; a new row lands below the last | `network-node` per code, `name-resolution` per namespace, `data-gathering` per record type, `web3-score` |
 | Additive | Every row that is on is available | `account`, `address-list` per code, `payment`, `extension`, `library`, `standard`, `catalogue`, `search`, and a `dashboard` widget (`widget:<id>`) |
 
@@ -348,6 +362,7 @@ the others of the same site still are.
 | Private window | Any install, before anything is read. Use on the fly and the copies of integrations the person allowed run in a private window; adding one does not |
 | Runnable | A type or a hosting this version of Orivon cannot run yet |
 | Namespace | A `name-resolution` namespace that is reserved, or that Orivon cannot route (section Name resolution) |
+| Scheme | A `protocol` scheme that cannot be the label of an address host, or that is reserved (below) |
 | Cycle | A declaration that closes the chain section Registry describes, counting the declarations installed in the same step beside the registry's rows. A cycle the registry already holds is not the new install's |
 | Provided codes | A code whose module is defined for another kind of integration, and a code the core answers itself, as a whole or in every group |
 | Defining a code | A `standard` whose code has no definer, one Orivon ships, or one whose definer is not the offering site's own `https` host (no port, no subdomain) |
@@ -355,7 +370,7 @@ the others of the same site still are.
 
 **Reach follows the type** (the egress and logic classes are named under Reach in
 [`integration-hosting.md`](integration-hosting.md)). A type that has the network (network node, data
-gathering, tunnel) uses no code that reaches keys, addresses, an Account or payments. A type that holds
+gathering, tunnel, protocol) uses no code that reaches keys, addresses, an Account or payments. A type that holds
 keys or addresses (account, crypto, address list) uses only codes Orivon defines, and of those only groups
 whose calls stay with a provider the person ordered: reads of Bitcoin and Ethereum on the read-only
 profile, prices and scores. It uses no group in section `write`, and no read whose argument picks the party
@@ -466,6 +481,16 @@ A `name-resolution` integration claims namespaces, each a dot and a label (`.sol
 under them. Chromium maps the names a protocol serves to the verifier once, when the browser starts
 (`--host-resolver-rules`). A resolver added for a namespace that was mapped at that start works at once, and so do its
 reordering, its switch and its removal; a resolver added for any other namespace opens it from the next start.
+
+**What a protocol may claim.** The install checks refuse each scheme that cannot be the label of a host (the manifest reader skips
+such an entry; a declaration pinned elsewhere or run on the fly meets the same words) and each scheme that is reserved
+(`isReservedScheme` in `src/integrations/reserved.ts`, over the lists of `src/protocols/reserved-names.ts`): the schemes the
+browser already means something by (`http`, `https`, `file`, `data`, `blob`, `about`, `mailto`, `javascript` and the rest of the
+protocol layer's own list), every scheme starting `orivon`, Chromium's own (`chrome`, `chrome-*`, `devtools`, `view-source`), the
+schemes the external-link gate never hands to the system, the link schemes read with a grammar of their own (`magnet`,
+`bitcoin`, `nostr`), every scheme IANA lists as permanent (a pinned snapshot, refreshed from the registry's CSV as the list of
+top-level domains is), and the schemes of the built-in protocols, read from their descriptors. `web3` is provisional at IANA and
+not reserved. The lists that live in `src/main/` stay there, and a unit test holds each to be reserved.
 
 **What a resolver may claim.** The install checks refuse each namespace that is reserved: the special-use names (`.localhost`,
 `.local`, `.test`, `.onion` and the rest of RFC 6761, 6762, 7686 and 8375), the names networks use inside themselves (`.lan`,

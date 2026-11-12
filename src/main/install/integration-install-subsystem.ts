@@ -13,6 +13,7 @@ import { addedLibraries } from '../integration-host/installed-host-spec.js'
 import { createNodeHosting } from '../integration-host/node-hosting.js'
 import { bundlesNamedBy, createIntegrationBundles } from '../integrations/integration-bundles.js'
 import { createAgentReplace } from '../integrations/agent-replace.js'
+import { createProtocolReplace } from '../integrations/protocol-replace.js'
 import { agentsOn, setAgentsOn } from '../integrations/agent-switch.js'
 import { isTurnedOff } from '../integrations/turned-off.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
@@ -63,6 +64,7 @@ export const integrationInstallSubsystem: Subsystem = {
     }
     const publisher = createPublisherReader({ nameOwner: verifierNameOwner, dnslinkValues: verifierDnslinkValues })
     const agentReplace = createAgentReplace({ service: integrations, turnedOff: (entry) => isTurnedOff(integrations, entry) })
+    const protocolReplace = createProtocolReplace({ service: integrations, turnedOff: (entry) => isTurnedOff(integrations, entry) })
     const installDeps = {
       loader,
       integrations,
@@ -91,6 +93,7 @@ export const integrationInstallSubsystem: Subsystem = {
         const ask = async (spec: Parameters<typeof askCaller>[1]): ReturnType<typeof askCaller> => await askCaller(caller, spec, signal)
         await seatedCryptoReplace()?.offer(rows, ask)
         await agentReplace.offer(rows, ask)
+        await protocolReplace.offer(rows, ask)
       },
       publisher,
       // The extensions a site carries are installed by the extension subsystem, which starts before this one.

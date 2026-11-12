@@ -223,6 +223,13 @@
       "request": "request"
     }
   },
+  "PROTOCOL_0_1": {
+    "functions": {
+      "canonical": "serve",
+      "mount": "serve",
+      "read": "serve"
+    }
+  },
   "SWARM_0_1": {
     "functions": {
       "get": "read"

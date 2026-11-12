@@ -54,7 +54,8 @@ const INTEGRATION_INTERFACES = {
   CatalogueIntegration: { arrayName: 'CATALOGUE_INTEGRATION_KEYS' },
   DashboardIntegration: { arrayName: 'DASHBOARD_INTEGRATION_KEYS' },
   SearchIntegration: { arrayName: 'SEARCH_INTEGRATION_KEYS' },
-  LinkSchemeIntegration: { arrayName: 'LINK_SCHEME_INTEGRATION_KEYS' }
+  LinkSchemeIntegration: { arrayName: 'LINK_SCHEME_INTEGRATION_KEYS' },
+  ProtocolIntegration: { arrayName: 'PROTOCOL_INTEGRATION_KEYS' }
 }
 
 /**

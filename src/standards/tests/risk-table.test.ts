@@ -3,7 +3,7 @@ import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { CapabilityKind, IntegrationType, Pattern } from '../../contracts/index.js'
 import { MAX_PATTERNS } from '../../broker/policy/connect-preflight.js'
 import { effectiveRisk, SECTIONS } from '../floors.js'
-import { BACKGROUND_EXECUTION, BROAD_RISK, capabilityRisk, codeGroupRisk, hidAccessRow, integrationGrantRow, integrationGrantRisk, isBroadRisk, paymentRoutesRow } from '../risk-table.js'
+import { BACKGROUND_EXECUTION, BROAD_RISK, capabilityRisk, codeGroupRisk, hidAccessRow, integrationGrantRow, integrationGrantRisk, isBroadRisk, paymentRoutesRow, protocolSchemesRow } from '../risk-table.js'
 
 /** Every kind: a kind added to the contract without a row here fails to compile. */
 const KINDS: Record<CapabilityKind, true> = {
@@ -163,7 +163,8 @@ describe('integrationGrantRow', () => {
     dashboard: 10,
     search: 4,
     'link-scheme': 4,
-    'ai-agent': 7
+    'ai-agent': 7,
+    protocol: 6
   }
 
   it('has a row for every integration type, a whole number from 0 to 10 with words a person can read', () => {
@@ -204,6 +205,15 @@ describe('integrationGrantRow', () => {
     expect(paymentRoutesRow(['a', 'b', 'c', 'd', 'e', 'f']).words).toBe('Offers payment routes: a, b, c, d and 2 more')
     expect(paymentRoutesRow([])).toEqual(integrationGrantRow('payment'))
     expect(isBroadRisk(paymentRoutesRow(['swap ETH to USDC']).risk)).toBe(false)
+  })
+
+  it('names the schemes a protocol integration serves, at the protocol type\'s risk, and shortens a long list', () => {
+    expect(protocolSchemesRow(['web3'])).toEqual({ risk: 6, words: 'Serves the pages of web3:// addresses in your browser, with no check by Orivon of what it sends' })
+    expect(protocolSchemesRow(['web3', 'fixproto']).words).toBe('Serves the pages of web3:// and fixproto:// addresses in your browser, with no check by Orivon of what it sends')
+    expect(protocolSchemesRow(['a', 'b', 'c', 'd', 'e', 'f']).words).toBe('Serves the pages of a://, b://, c://, d:// and 2 more addresses in your browser, with no check by Orivon of what it sends')
+    expect(protocolSchemesRow([])).toEqual(integrationGrantRow('protocol'))
+    expect(isBroadRisk(protocolSchemesRow(['web3']).risk)).toBe(false)
+    expect(integrationGrantRisk('protocol')).toBeGreaterThan(integrationGrantRisk('data-gathering'))
   })
 
   it('calls an integration that holds keys, carries traffic, replaces a page or acts on every site broad, and no other', () => {
