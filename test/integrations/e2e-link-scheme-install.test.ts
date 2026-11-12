@@ -11,21 +11,21 @@ import { rmSync } from 'node:fs'
 import { delimiter } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { appManifest, grantApp, startAppServer, type AppServer } from '../app-behaviours/app-behaviour-support.js'
+import { startAppServer, type AppServer } from '../app-behaviours/app-behaviour-support.js'
 import { fixtureLinkSchemeSiteFiles } from '../apps/integrations/fixture-link-scheme/site.mjs'
 import { fixtureProtocolSiteFiles } from '../apps/integrations/fixture-protocol/site.mjs'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, findChrome, findViewShowing, tabIds, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
-import { openIntegrations } from '../support/integrations-page-support.js'
+import { openIntegrations, pressRowMenu } from '../support/integrations-page-support.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { visit } from '../support/qa-helpers.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { startInstall } from './install-seam-support.js'
-import { backToSite, linksOf, OPENERS_ON_PATH, stubOpeners } from './link-scheme-support.js'
+import { backToSite, OPENERS_ON_PATH, pressAndRead, sitePage, stubOpeners } from './link-scheme-support.js'
 import { installedOutcomes, NAME_A, ORIGIN_A, SITE_A } from './protocol-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 4 + 600_000
@@ -89,8 +89,7 @@ it('[app:scheme-link-installed-site-takes-links] a site that declares a link sch
       check(`it is added (${JSON.stringify(added)})`, added?.outcome === 'installed' && added.ids?.length === 1)
       check(`its row is idle: a candidate, not the one in use (${JSON.stringify(linkRows(userData))})`, JSON.stringify(linkRows(userData)) === JSON.stringify([[NAME_LINK, 'fixlink', 'idle']]))
 
-      // Only an app that holds a grant is offered a link, so the site is allowed as an app the way the link specs do it.
-      await grantApp(app, ORIGIN_LINK, appManifest('link-site', { fs: { quotaBytes: 1024 } }), [{ capability: 'fs', patterns: [] }])
+      // No capability is asked for or granted: the row the question named is all the site holds.
 
       // ---- 2. a link of the scheme asks which program opens it, naming the site, and Open sends the site that link alone ----
       const siteView = await visit(app, chrome, `${site.origin}/`)
@@ -105,9 +104,19 @@ it('[app:scheme-link-installed-site-takes-links] a site that declares a link sch
       expect(open, JSON.stringify(question)).not.toBe('')
       await answerQuestion(app, open)
       check('the site opens in a tab of its own', await waitFor(() => findViewShowing(app, chrome, `${ORIGIN_LINK}/`) !== undefined, 60_000))
-      const linkView = findViewShowing(app, chrome, `${ORIGIN_LINK}/`) as Page
-      check('and its page was sent exactly that link', await waitFor(async () => (await linksOf(linkView)).length === 1, 30_000) && (await linksOf(linkView))[0] === FIRST)
+      const linkSite = sitePage(app, chrome, `${ORIGIN_LINK}/`)
+      const linkTab = (await tabIds(chrome)).find((id: string) => id !== siteTab)
+      const linkTabInFront = async (): Promise<void> => { await chrome.click(`.tab[data-id="${String(linkTab)}"]`) }
+      /** What the site's page answers to isSchemeHandler, asked from its own button until it is the answer expected: a page being replaced answers nothing. */
+      const handlerIs = async (expected: string): Promise<{ ok: boolean, last: string }> => {
+        let last = ''
+        const ok = await waitFor(async () => { await linkTabInFront(); last = await pressAndRead(linkSite, 'is'); return last === expected }, 40_000)
+        return { ok, last }
+      }
+      check('and its page was sent exactly that link', await waitFor(async () => (await linkSite.links()).length === 1, 30_000) && (await linkSite.links())[0] === FIRST)
       check(`opening the link with the site once makes it no default (${JSON.stringify(linkRows(userData))})`, JSON.stringify(linkRows(userData)) === JSON.stringify([[NAME_LINK, 'fixlink', 'idle']]))
+      const notYet = await handlerIs('is:false')
+      check(`the site's page asks whether it is the handler and is told not yet, with no grant to hold (${notYet.last})`, notYet.ok)
 
       // ---- 3. making its row the default sends every later link to it, with no question ----
       const page = await openIntegrations(app, chrome, '/type/link-scheme')
@@ -119,7 +128,9 @@ it('[app:scheme-link-installed-site-takes-links] a site that declares a link sch
       check(`the site's row is the one in use (${JSON.stringify(linkRows(userData))})`, await waitFor(() => linkRows(userData).some(([name, key, state]) => name === NAME_LINK && key === 'fixlink' && state === 'on'), 20_000))
       await backToSite(chrome, siteView, siteTab)
       await siteView.click('#second')
-      check('the next link reaches the site with no question', await waitFor(async () => (await linksOf(linkView)).length === 2, 30_000) && (await linksOf(linkView))[1] === SECOND && await questionGone(app))
+      check('the next link reaches the site with no question', await waitFor(async () => (await linkSite.links()).length === 2, 30_000) && (await linkSite.links())[1] === SECOND && await questionGone(app))
+      const handlerNow = await handlerIs('is:true')
+      check(`and its page now is told it is the handler (${handlerNow.last})`, handlerNow.ok)
 
       // ---- 4. making Ask each time the default asks again, and Cancel sends the link nowhere ----
       await openIntegrations(app, chrome, '/type/link-scheme')
@@ -133,7 +144,45 @@ it('[app:scheme-link-installed-site-takes-links] a site that declares a link sch
       check('the next link asks again', (await readQuestion(asking)).buttons.some((label) => label.startsWith('Open in ')))
       await answerQuestion(app, 'Cancel')
       await delay(ABSENCE_SETTLE_MS)
-      check('and Cancel delivers it nowhere', (await linksOf(linkView)).length === 2 && !openers.launched().includes(THIRD))
+      check('and Cancel delivers it nowhere', (await linkSite.links()).length === 2 && !openers.launched().includes(THIRD))
+
+      // ---- 4a. the site's own page asks to be the default: the question is raised with no grant, and Make default records the site ----
+      await linkTabInFront()
+      await linkSite.click('ask')
+      const defaultAsk = await waitQuestion(app, 30_000)
+      await defaultAsk.waitForSelector('.q:not(.arming)')
+      const defaultQuestion = await readQuestion(defaultAsk)
+      check(`the page's request raises the question to make it the default (${JSON.stringify([defaultQuestion.message, defaultQuestion.buttons])})`, defaultQuestion.message.includes('fixlink links in this site') && defaultQuestion.buttons.includes('Make default'))
+      await answerQuestion(app, 'Make default')
+      const askedTrue = await waitFor(async () => (await linkSite.answers()).includes('ask:true'), 20_000)
+      check(`the request is answered true (${JSON.stringify(await linkSite.answers())})`, askedTrue)
+      const inUse = await waitFor(() => linkRows(userData).some(([name, key, state]) => name === NAME_LINK && key === 'fixlink' && state === 'on'), 20_000)
+      check(`and the site's row is the one in use (${JSON.stringify(linkRows(userData))})`, inUse)
+
+      // ---- 4b. the row removed: the site is no longer a candidate, its page is refused, and no link is offered to it ----
+      await openIntegrations(app, chrome, '/type/link-scheme')
+      // The page draws again whenever the registry announces a change, which closes an open menu or question: the removal is pressed again until the row is gone.
+      const removed = await waitFor(async () => {
+        if (!linkRows(userData).some(([name]) => name === NAME_LINK)) return true
+        try {
+          await pressRowMenu(groupOf(page, 'fixlink').locator('.irow', { hasText: NAME_LINK }))
+          await page.getByRole('menuitem', { name: 'Remove' }).click({ timeout: 3000 })
+          await page.getByRole('button', { name: `Confirm removing ${NAME_LINK}` }).click({ timeout: 3000 })
+        } catch { /* the page drew again under the press */ }
+        return !linkRows(userData).some(([name]) => name === NAME_LINK)
+      }, 60_000)
+      check(`its row is gone (${JSON.stringify(linkRows(userData))})`, removed)
+      const refusedNow = await handlerIs('is:error:denied')
+      check(`its page is refused as an app that holds no grant (${refusedNow.last})`, refusedNow.ok)
+      await backToSite(chrome, siteView, siteTab)
+      await siteView.click('#first')
+      const without = await waitQuestion(app, 30_000)
+      await without.waitForSelector('.q:not(.arming)')
+      const offered = await readQuestion(without)
+      check(`the next link is a plain question about the system's app: no site is offered any more (${JSON.stringify(offered)})`, [...offered.buttons].sort().join() === 'Allow,Cancel' && !JSON.stringify(offered).includes(SITE_LINK))
+      await answerQuestion(app, 'Cancel')
+      await delay(ABSENCE_SETTLE_MS)
+      check('and nothing reached the site', (await linkSite.links()).length === 2)
 
       // ---- 5. a protocol that serves the scheme of a link scheme row already added: the row stays, and its group says who opens the scheme ----
       await startInstall(app, ORIGIN_PRE)

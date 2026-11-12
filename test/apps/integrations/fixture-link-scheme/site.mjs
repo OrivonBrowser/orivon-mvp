@@ -1,6 +1,6 @@
 // The files of a site that opens the links of one scheme: its page keeps each link the browser sends it, and its manifest declares the
-// scheme as a `link-scheme` integration. It asks for a file quota so that it runs as an app once allowed: only an app that holds a grant is offered a
-// link, and its page reads the link through `orivon.app`. The options name the app, the integration and the scheme, so two sites can declare the same one.
+// scheme as a `link-scheme` integration with an empty `capabilities` list, so installing the row is all that makes it a candidate for the
+// scheme. The options name the app, the integration and the scheme, so two sites can declare the same one.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -22,7 +22,7 @@ function walk (directory) {
  */
 export function fixtureLinkSchemeSiteFiles (options = {}) {
   const { version = '1.0.0', appId = 'fixture.link.example', integrationId = 'fixlink', name = 'Link app', scheme = FIXTURE_LINK_SCHEME } = options
-  const files = Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')]))
+  const files = Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8').replace('__SCHEME__', scheme)]))
   return {
     ...files,
     '.well-known/orivon.json': JSON.stringify({
@@ -32,7 +32,7 @@ export function fixtureLinkSchemeSiteFiles (options = {}) {
       version,
       entry: 'index.html',
       assets: Object.keys(files).filter((path) => path !== 'index.html'),
-      capabilities: { fs: { quotaBytes: 1024 } },
+      capabilities: {},
       integrations: [{ type: 'link-scheme', id: integrationId, name, schemes: [scheme] }]
     })
   }
