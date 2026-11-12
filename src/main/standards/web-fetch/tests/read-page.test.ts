@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ConnectedInside, ProxyInside } from '../connection-watch.js'
+import { ConnectedInside, ProxyInside, ReachRefused } from '../connection-watch.js'
 import { MAX_PAGE_BYTES, MAX_PAGE_TEXT, MAX_REDIRECTS } from '../limits.js'
 import { LONE_SURROGATE } from '../page-text.js'
 import { PageFailure, readPage } from '../read-page.js'
@@ -107,6 +107,14 @@ describe('reading a page', () => {
     web.serve(PAGE, { status: 302, headers: { location: 'https://elsewhere.example/x' } })
     web.serve('https://elsewhere.example/x', new ProxyInside())
     expect(await failureOf(web, PAGE)).toMatchObject({ code: 'unavailable', outcome: 'proxy', origin: 'https://elsewhere.example' })
+  })
+
+  it('answers unavailable, with the outcome the record keeps, when the road refused the name before any request, as the check of the name does', async () => {
+    const web = fakeWeb()
+    web.serve(PAGE, new ReachRefused('inside'))
+    expect(await failureOf(web, PAGE)).toMatchObject({ code: 'unavailable', outcome: 'inside', origin: 'https://pages.example' })
+    web.serve(PAGE, new ReachRefused('unresolved'))
+    expect(await failureOf(web, PAGE)).toMatchObject({ code: 'unavailable', outcome: 'unresolved' })
   })
 
   it('stops at a redirect whose next website answered from inside, and goes no further', async () => {

@@ -5,6 +5,7 @@ import type { BuiltinEnvironment } from '../../builtin-providers/environment.js'
 import type { ProviderContext, ServedParties } from '../../standard-router.js'
 import { ProxyInside } from '../connection-watch.js'
 import { MAX_PAGE_TEXT } from '../limits.js'
+import type { ReadRoad } from '../proxy-road.js'
 import { createWebFetch, PROXY_WORDS, WEB_FETCH_CODE, type PersonsAnswer, type ReadQuestion, type WebFetchHost } from '../web-fetch-provider.js'
 import { fakeWeb, type FakeWeb } from './page-support.js'
 
@@ -41,6 +42,42 @@ async function codeOf (promise: Promise<unknown>): Promise<string> {
     return (error as { code?: string }).code ?? String(error)
   }
 }
+
+describe('the reads counted by the road they took', () => {
+  const read = async (road: ReadRoad | undefined, serve: (web: FakeWeb) => void = (web) => { web.serve('https://pages.example/a', { body: 'x', headers: { 'content-type': 'text/plain' } }) }) => {
+    const web = fakeWeb()
+    serve(web)
+    const host: WebFetchHost = { route: () => ({ fence: web.host.fence, send: web.host.send, road: () => road }), ask: async () => 'allow' }
+    const fetcher = createWebFetch({ env: { now: () => NOW, partiesOf: () => ({ caller: AGENT }), routedApp: () => false }, host })
+    return fetcher
+  }
+
+  it('counts a read that ended in a page on the road of its request, and states the counts in the report beside the reads', async () => {
+    const fetcher = await read('pinned')
+    await fetcher.provider.call(WEB_FETCH_CODE, 'fetchText', ['https://pages.example/a'], context())
+    expect(fetcher.report().roads).toEqual({ pinned: 1 })
+    expect(Object.keys(fetcher.report())).toEqual(['answers', 'reads', 'roads'])
+  })
+
+  it('counts a read that failed on the road its request had taken, a refused proxy included, and a read that sent no request on none', async () => {
+    const refused = await read('inside-proxy', (web) => { web.serve('https://pages.example/a', new ProxyInside()) })
+    expect(await codeOf(refused.provider.call(WEB_FETCH_CODE, 'fetchText', ['https://pages.example/a'], context()))).toBe('unavailable')
+    expect(refused.report().roads).toEqual({ 'inside-proxy': 1 })
+    const invalid = await read(undefined)
+    expect(await codeOf(invalid.provider.call(WEB_FETCH_CODE, 'fetchText', ['http://pages.example/a'], context()))).toBe('invalid')
+    expect(invalid.report().roads).toEqual({})
+  })
+
+  it('counts nothing for a route that does not say its road, and states no host, address or url in the counts', async () => {
+    const { call, fetcher, web } = setup()
+    web.serve('https://pages.example/a', { body: 'x', headers: { 'content-type': 'text/plain' } })
+    await call('https://pages.example/a')
+    expect(fetcher.report().roads).toEqual({})
+    const counted = await read('pinned')
+    await counted.provider.call(WEB_FETCH_CODE, 'fetchText', ['https://pages.example/a'], context())
+    expect(JSON.stringify(counted.report().roads)).not.toMatch(/example|93\.|https/)
+  })
+})
 
 describe('WEB_FETCH_0_1 answered by the browser', () => {
   it('is a core provider of the one code, named for the person, with no integration able to stand in', () => {

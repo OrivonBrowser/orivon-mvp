@@ -275,9 +275,14 @@ describe('buildDiagnostics', () => {
   it('states the pages read for integrations by the website, who asked, how each read ended and the bytes, and nothing past the website', () => {
     const reading = { caller: 'integration:ai-agent', origin: 'https://pages.example', reads: 3, outcomes: { read: 2, denied: 1 }, bytes: 4096 }
     const wider = { ...reading, address: 'https://pages.example/private?token=abc', text: 'the page said this' }
-    const stated = buildDiagnostics({ ...FACTS, webFetch: { answers: { allowed: 2, unreadable: 0, blocked: false, refusedAll: 1 }, reads: [wider] } }).webFetch
-    expect(stated).toEqual({ answers: { allowed: 2, unreadable: 0, blocked: false, refusedAll: 1 }, reads: [reading] })
+    const stated = buildDiagnostics({ ...FACTS, webFetch: { answers: { allowed: 2, unreadable: 0, blocked: false, refusedAll: 1 }, reads: [wider], roads: {} } }).webFetch
+    expect(stated).toEqual({ answers: { allowed: 2, unreadable: 0, blocked: false, refusedAll: 1 }, reads: [reading], roads: {} })
     expect(JSON.stringify(stated)).not.toMatch(/token=abc|the page said|private/)
+  })
+
+  it('states how many reads each road carried, above zero only', () => {
+    const stated = buildDiagnostics({ ...FACTS, webFetch: { answers: { allowed: 0, unreadable: 0, blocked: false, refusedAll: 0 }, reads: [], roads: { pinned: 3, 'inside-proxy': 1, server: 0 } } }).webFetch
+    expect(stated.roads).toEqual({ pinned: 3, 'inside-proxy': 1 })
   })
 
   it('states the refusals of the hosted roads by road and reason, above zero only, and nothing a road might have known of the server', () => {
