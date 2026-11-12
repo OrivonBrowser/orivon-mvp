@@ -147,6 +147,7 @@ describe('the entry rules of the provider reader and of the decoder', () => {
   })
   const send = base('send(address,uint256)', ['to', 'amount'], 'Send {amount} to {to}')
   const wide = base('wide(bytes,uint256[],uint8[2],(uint8,bool),address,bool,string)', ['data', 'list', 'pair', 'tuple', 'who', 'flag', 'text'], 'x')
+  const nested = base('nested(bytes,bytes[],bytes32[],bytes[2],address,bytes)', ['name', 'items', 'words', 'pair', 'who', 'other'], 'x')
 
   const patches: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
     ['nothing wrong', send],
@@ -167,7 +168,17 @@ describe('the entry rules of the provider reader and of the decoder', () => {
     ['a tuple placeholder', { ...wide, does: '{tuple}' }], ['an address placeholder', { ...wide, does: '{who}{flag}{text}' }],
     ['a note of 1', { ...send, note: 'x' }], ['a note of 300', { ...send, note: 'x'.repeat(300) }], ['a note of 301', { ...send, note: 'x'.repeat(301) }],
     ['an empty note', { ...send, note: '' }], ['a note with a line break', { ...send, note: 'a\nb' }], ['a note of 300 emoji', { ...send, note: '\u{1f600}'.repeat(300) }],
-    ['a note of 301 emoji', { ...send, note: '\u{1f600}'.repeat(301) }]
+    ['a note of 301 emoji', { ...send, note: '\u{1f600}'.repeat(301) }],
+    ['a name shown for bytes', { ...nested, show: { name: 'dns-name' } }], ['no name shown', { ...nested, show: {} }],
+    ['a sentence that names a shown bytes', { ...nested, does: 'Name {name} for {who}', show: { name: 'dns-name' } }],
+    ['a sentence that names a bytes shown by no hint', { ...nested, does: 'Name {other}', show: { name: 'dns-name' } }],
+    ['a sentence that names a bytes with no hint at all', { ...nested, does: 'Name {name}' }],
+    ['a name shown for an address', { ...nested, show: { who: 'dns-name' } }], ['a name shown for a list of bytes', { ...nested, show: { items: 'dns-name' } }],
+    ['a name shown for no param', { ...nested, show: { nobody: 'dns-name' } }], ['a name shown in another form', { ...nested, show: { name: 'ip-address' } }],
+    ['calls on a list of bytes', { ...nested, calls: 'items' }], ['calls on no param', { ...nested, calls: 'nobody' }],
+    ['calls on a list of words', { ...nested, calls: 'words' }], ['calls on a fixed list of bytes', { ...nested, calls: 'pair' }],
+    ['calls on a bytes', { ...nested, calls: 'name' }], ['calls on an address', { ...nested, calls: 'who' }],
+    ['calls and a bad hint', { ...nested, calls: 'items', show: { who: 'dns-name' } }], ['calls and a sentence that names it', { ...nested, calls: 'items', does: '{items}' }]
   ]
 
   it.each(patches)('give the same answer to %s', (_what, entry) => {
@@ -187,7 +198,7 @@ describe('a function as the provider reader gives it', () => {
     expect(input === undefined ? undefined : explainCall(input, Uint8Array.from(Buffer.from(entry.selector.slice(2), 'hex')))).toMatchObject({ ok: true, call: { name: 'claim', movesValue: true } })
   })
 
-  it('stays assignable with `calls` and `show` beside, which the decoder takes in without reading', () => {
+  it('stays assignable with `calls` and `show` beside, which the decoder reads', () => {
     const entry = { selector: toFunctionSelector('multicall(bytes[])'), signature: 'multicall(bytes[])', params: ['data'], does: 'Run several calls in one', movesValue: false, grantsPower: false, calls: 'data' }
     const named = { selector: toFunctionSelector('setName(bytes)'), signature: 'setName(bytes)', params: ['name'], does: 'Name the contract', movesValue: false, grantsPower: false, show: { name: 'dns-name' } }
     const read = readFunctions([entry, named]).functions

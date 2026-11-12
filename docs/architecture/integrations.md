@@ -79,7 +79,7 @@ lower-case hexadecimal digits.
 | `payment` | Payment legs such as `swap:ETH>USDC`, answered over `FACILITATOR_0_1` | `legs` | `page` |
 | `network-node` | Network codes, with fallback among the nodes the person has | `codes`, `local?`, `runner?` | `page` |
 | `tunnel` | A stream to host:port for the browser's own traffic | `kinds` (`tcp`, `udp`) | `page` |
-| `name-resolution` | The records of a namespace such as `.sol` | `namespaces` | `page` |
+| `name-resolution` | The records of a namespace such as `.sol` | `namespaces`, `codes?` (`NAMES_0_1`, `NAMES_0_2`, `NAMES_0_3`; `NAMES_0_1` when left out) | `page` |
 | `data-gathering` | The bytes of a record type such as `arw` | `records`, `endpoint?` | `page`; `data` when only `endpoint` is given |
 | `web3-score` | Judgements about sites | `address`, `outputs?` | `data` |
 | `extension` | A Chrome extension that acts on websites | `crx`, `hash` | none: it runs as an extension |
@@ -196,7 +196,7 @@ What a person accepted for an installed integration is its grant record, asked a
 update only: the grants listed with their risk, the codes it uses and the groups granted, the
 providers chosen for those codes for it alone, the hash of the declaration and of the site's bundle
 pinned for it, and the conformance run made at install. The risk of each grant is a row of the one
-risk table by type. An integration reports `working`, `starting`, `needs setup`, `failing` or `off`.
+risk table by type. The question is asked at install and at update only; the person turns one group of a code the integration uses on or off later on its page, and the record and the broker change together for that group alone. An integration reports `working`, `starting`, `needs setup`, `failing` or `off`.
 
 An install is refused when the codes the integration provides and uses close a cycle with those of
 the integrations already there, built-ins included. A node and a crypto integration provide the
@@ -479,8 +479,8 @@ Each entry point refuses a private window before it reads an address, with the i
 
 ## Name resolution
 
-A `name-resolution` integration claims namespaces, each a dot and a label (`.sol`), and answers `NAMES_0_1` for the names
-under them. Chromium maps the names a protocol serves to the verifier once, when the browser starts
+A `name-resolution` integration claims namespaces, each a dot and a label (`.sol`), and answers the names codes it lists in `codes`
+(`NAMES_0_1` when it lists none) for the names under them. Chromium maps the names a protocol serves to the verifier once, when the browser starts
 (`--host-resolver-rules`). A resolver added for a namespace that was mapped at that start works at once, and so do its
 reordering, its switch and its removal; a resolver added for any other namespace opens it from the next start.
 
@@ -519,6 +519,17 @@ refuse each namespace Orivon cannot route: the label starts with a letter, holds
 a hyphen, so `.123` is refused, since a host such as `10.0.0.123` would then be a routed name and fail the certificate check. A
 namespace a built-in serves (`.eth`) may be claimed; the resolver's row lands below the built-in's in the person's order, and stays
 there (section The order of resolvers). The checks run for an install.
+
+**Address records and every other name.** A namespace in a declaration is a dot and a label, or `*`, which stands for every top-level domain no other
+group of resolvers claims; the label may be a top-level domain ICANN delegates. A resolver may answer a name with the address of a server as well as
+with content: the names standard `NAMES_0_3` adds the record types `ipv4` and `ipv6` to `resolve` (`src/standards/official/names-0-3.json`), and a name is
+connected to an address only from a resolver that provides that code, which it does by listing `NAMES_0_3` in its `codes`
+(a resolver that lists none answers `NAMES_0_1` alone, and `NAMES_0_2`, which adds the group that changes where a name points, may be listed too). The address is read as the records write it (`src/protocols/verifier-host/address-records.ts`:
+four decimal numbers with no leading zero, or RFC 4291 text with no zone, at most sixteen records) and is dialled only when it passes `isPublicAddress`,
+the check a DNS answer passes (`isPublicUnicast`, security model T12): no loopback, private, link-local or shared address and no range set aside for
+documentation, benchmarks or multicast, in either family or written inside an IPv6 address. The connection keeps the name, so the site's own certificate is
+checked as for any site. In this build the manifest reads `*` and a delegated label, and the install checks above still refuse both: the routing of a name to a
+resolver's address answer follows in this build.
 
 **The order of resolvers.** The resolvers of one namespace are asked in the order the person sees them in the list, the first that
 holds records for the name answering it. Main hands the host the list again whenever the registry changes it (`name-resolvers`), and

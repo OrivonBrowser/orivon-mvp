@@ -11,6 +11,7 @@ import type { Subsystem, SubsystemContext } from '../registry.js'
 import { AppNotReady, onServingChange, servedOrigins } from '../../loader/electron/app-partitions.js'
 import { isCarryPageUrl } from '../../loader/electron/carry-page.js'
 import { beforeAppSessionServes, onAppOriginRetired } from '../../loader/electron/serve.js'
+import { forgetUncheckedAnswers } from '../../loader/electron/unchecked-answers.js'
 import { couldRunAsWebsite, runsAsWebsite } from '../shell/app-session.js'
 import { pagesOfOrigin } from '../app-setup/pages-of-origin.js'
 import type { Profile } from '../route/site-partition.js'
@@ -70,7 +71,7 @@ export const websiteWorkersSubsystem: Subsystem = {
       try { rmSync(join(userData, LEGACY_CLEARED_MARKS_DIRECTORY), { recursive: true, force: true }) } catch { /* A mark that stays is never read. */ }
     }
     const clearedWorkers = ctx.privateSession ? clearedOriginsInMemory() : clearedOriginsIn(join(userData, CLEARED_MARKS_DIRECTORY))
-    onAppOriginRetired((origin) => { clearedWorkers.forget(origin); releaseWorkerScripts(origin); forgetSettling(origin) })
+    onAppOriginRetired((origin) => { clearedWorkers.forget(origin); releaseWorkerScripts(origin); forgetSettling(origin); forgetUncheckedAnswers(origin) })
 
     const settle = (origin: string): void => {
       settleServedOrigin<WebContents>(origin, {

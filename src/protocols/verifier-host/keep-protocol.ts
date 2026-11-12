@@ -1,6 +1,8 @@
 // What the verifier host and the shell say of the files a principal's code keeps in the IPFS node: the bounds of an add, an import and a
 // listing, the pins and imports the node answers with, and what it is asked to announce and to name.
 
+import type { PunchState } from '../ipfs-node/reach.js'
+
 /** The most bytes one add takes in. */
 export const MAX_ADD_BYTES = 1024 * 1024
 /** The most bytes of one CAR a folder is imported as: what one site's pins may hold in the node. */
@@ -83,6 +85,17 @@ export interface IpfsPublishing {
   readonly roots: number
   readonly names: number
   readonly republishes: IpfsRepublishes
+  /** Hole punching, for a node started to punch: its state and four counts. Absent for a node that does not. */
+  readonly punch?: IpfsPunching
+}
+
+/** What a node that punches says of it in counts and a fixed word: the relays it knows and holds a place on, the direct connections it opened and the attempts that ended without one. Never an address or a peer. */
+export interface IpfsPunching {
+  readonly state: PunchState
+  readonly relaysKnown: number
+  readonly relaysHeld: number
+  readonly punched: number
+  readonly failed: number
 }
 
 /** A root a partition provides: `announced` is when (unix ms) a peer last took the record, or null before the first. */
@@ -106,7 +119,7 @@ export interface IpfsKey {
 export type IpfsPublished =
   | { readonly op: 'provide', readonly cid: string, readonly blocks: number, readonly bytes: number }
   | { readonly op: 'unprovide', readonly cid: string }
-  | { readonly op: 'provided', readonly provided: readonly IpfsProvided[], readonly reachable: boolean }
+  | { readonly op: 'provided', readonly provided: readonly IpfsProvided[], readonly reachable: boolean, readonly punch?: PunchState }
   | { readonly op: 'key-create', readonly label: string, readonly name: string }
   | { readonly op: 'keys', readonly keys: readonly IpfsKey[] }
   | { readonly op: 'name-publish', readonly name: string, readonly cid: string, readonly sequence: number, readonly peers: number }

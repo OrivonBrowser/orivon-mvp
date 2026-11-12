@@ -26,7 +26,7 @@ export interface DevWebFetchHook {
   /** The reads as recorded now, oldest first. */
   reads: () => readonly RecordedRead[]
   /** How many answers are kept, and how many of them could not be read. */
-  answers: () => { readonly allowed: number, readonly unreadable: number, readonly blocked: boolean }
+  answers: () => { readonly allowed: number, readonly unreadable: number, readonly blocked: boolean, readonly refusedAll: number }
   /** What the report states of the requests the hosted roads refused, as the report reads it. */
   hostedRoads: () => HostedRoadsReading
 }

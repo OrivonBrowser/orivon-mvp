@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MANIFEST_PATH } from '../../../broker/policy/canonical-path.js'
-import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, HELD_FAILURE, NAVIGATION_HEADER, NAVIGATION_SECRET, SERVICE_WORKER_HEADER } from '../../fetch/content-root.js'
+import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, HELD_FAILURE, LOADED_UNDER_HEADER, NAVIGATION_HEADER, NAVIGATION_SECRET, SERVICE_WORKER_HEADER } from '../../fetch/content-root.js'
 import { leafOf } from '../../leaf-hash.js'
 import { parseManifest } from '../../manifest/manifest.js'
 import { createLiveRequestHandler } from '../live-serve.js'
@@ -180,6 +180,52 @@ describe('the handler an app runs on before its files are pinned', () => {
     const { handle, badData } = await handlerOver({}, refusing)
     expect((await handle('/app.js')).type).toBe('error')
     expect(badData).not.toHaveBeenCalled()
+  })
+
+  describe('which files it says a page was answered with that nothing checked', () => {
+    /** A verifier whose every file carries `word` as the word of how it was served; none when `word` is undefined. */
+    const saying = (word: string | undefined): ReturnType<typeof verifier> => {
+      const used = verifier()
+      const answer = used.fetchVerified as NonNullable<LiveServeDeps['fetchVerified']>
+      return { seen: used.seen, fetchVerified: async (url, init) => {
+        const upstream = await answer(url, init) as Response
+        if (word !== undefined) upstream.headers.set(LOADED_UNDER_HEADER, word)
+        return upstream
+      } }
+    }
+
+    it('tells of a file a mount nothing checked answered, or whose word is missing or not one it knows, and of no other', async () => {
+      const told: Array<string | undefined> = []
+      for (const word of ['checked', 'unchecked-https', 'unchecked-http', undefined, 'whatever']) {
+        const onUncheckedAnswer = vi.fn()
+        const { handle } = await handlerOver({ onUncheckedAnswer }, saying(word))
+        expect((await handle('/app.js')).status).toBe(200)
+        told.push(onUncheckedAnswer.mock.calls.length === 0 ? undefined : (word ?? 'none'))
+      }
+      expect(told).toEqual([undefined, 'unchecked-https', 'unchecked-http', 'none', 'whatever'])
+    })
+
+    it('tells of a range of such a file as of the whole, and of nothing the host refused', async () => {
+      const onUncheckedAnswer = vi.fn()
+      const used = saying('unchecked-https')
+      const { handle } = await handlerOver({ onUncheckedAnswer }, used)
+      expect((await handle('/app.js', { headers: { range: 'bytes=1-3' } })).status).toBe(206)
+      expect(onUncheckedAnswer).toHaveBeenCalledOnce()
+      expect((await handle('/nothing-listed.js')).status).toBe(404)
+      const refusing = verifier((_url, entry) => entry.headers[SERVICE_WORKER_HEADER] === 'script' ? new Response('refused', { status: 403, headers: { [LOADED_UNDER_HEADER]: 'unchecked-https' } }) : undefined)
+      const refused = vi.fn()
+      const second = await handlerOver({ onUncheckedAnswer: refused }, refusing)
+      expect((await second.handle('/app.js', { headers: { [SERVICE_WORKER_HEADER]: 'script' } })).status).toBe(403)
+      expect(refused).not.toHaveBeenCalled()
+    })
+
+    it('does not tell of the verifier\'s own page that holds the site back', async () => {
+      const onUncheckedAnswer = vi.fn()
+      const held = verifier(() => new Response('<h1>Orivon is asking</h1>', { status: 503, headers: { [FAILURE_HEADER]: HELD_FAILURE, [LOADED_UNDER_HEADER]: 'unchecked-https', 'content-type': 'text/html' } }))
+      const { handle } = await handlerOver({ onUncheckedAnswer }, held)
+      expect((await handle('/')).status).toBe(503)
+      expect(onUncheckedAnswer).not.toHaveBeenCalled()
+    })
   })
 
   describe('when the verifier holds the site back from its server while the person is asked', () => {

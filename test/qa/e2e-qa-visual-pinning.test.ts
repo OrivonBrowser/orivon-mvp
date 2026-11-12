@@ -41,17 +41,34 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
   checkState(check, await captureState(app, name, spec))
 }
 
-/** An element's box in window coordinates: the Settings page is a view of the window, so its own coordinates are moved by the view's. */
-async function rectOf (app: ElectronApplication, settings: Page, selector: string): Promise<Rect> {
-  const box = await settings.locator(selector).first().boundingBox() as Rect
+/**
+ * The box of every element `selector` matches, in window coordinates: the Settings page is a view of the window, so its own coordinates are moved by the
+ * view's. The boxes are read in one step of the page, because the section is drawn again each time main answers a status read: a node found before that
+ * redraw has no box after it, and a box asked for node by node comes back null whenever a redraw falls between two of the asks.
+ */
+async function rectsOf (app: ElectronApplication, settings: Page, selector: string): Promise<Rect[]> {
+  await settings.waitForSelector(selector, { state: 'attached' })
+  const boxes = await settings.evaluate((found) => [...document.querySelectorAll(found)].map((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect()
+    return { x, y, width, height }
+  }), selector)
+  if (boxes.length === 0) throw new Error(`nothing on the page matches ${selector}`)
   const view = await app.evaluate(({ BaseWindow }) => {
     const [win] = BaseWindow.getAllWindows()
     const views = (win?.contentView.children ?? []) as unknown as Array<{ getBounds: () => { x: number, y: number }, webContents?: { getURL: () => string } }>
     return views.find((v) => (v.webContents?.getURL() ?? '').startsWith('orivon://settings'))?.getBounds() ?? { x: 0, y: 0 }
   })
-  const x = Math.floor(view.x + box.x)
-  const y = Math.floor(view.y + box.y)
-  return { x, y, width: Math.ceil(view.x + box.x + box.width) - x, height: Math.ceil(view.y + box.y + box.height) - y }
+  return boxes.map((box) => {
+    const x = Math.floor(view.x + box.x)
+    const y = Math.floor(view.y + box.y)
+    return { x, y, width: Math.ceil(view.x + box.x + box.width) - x, height: Math.ceil(view.y + box.y + box.height) - y }
+  })
+}
+
+/** The box of the first element `selector` matches, in window coordinates. */
+async function rectOf (app: ElectronApplication, settings: Page, selector: string): Promise<Rect> {
+  const [first] = await rectsOf(app, settings, selector)
+  return first as Rect
 }
 
 /** The section at the top of the page, nothing focused and the pointer in the empty margin, so no control wears its hover or focus look. */
@@ -122,7 +139,7 @@ for (const scheme of SCHEMES) {
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut, and does not scroll', fit.fits, fit.detail)
         await state(check, app, `announce-sheet-pinning-${scheme}`, {
-          expected: `A question panel floats under the address pill with a warning look and the site garden.example in its header. The heading reads "Publish this site?"; the sentence under it ends "Your pinning service will also be asked to keep a copy, so the site stays reachable while this computer is off." Four short lines follow: "Folder: ${SHORT}"; "Reachable: from this computer, through the relay you set, while Orivon is running. A copy is kept at pins.example.org, your pinning service: it holds everything in this folder, and you pay it"; the Linkable line; and "It cannot be taken back: copies other people fetch stay with them". A link "Open a preview of what will be published" sits under them, and the buttons Not now (outlined, carrying the focus ring) and Publish (filled). The long second line wraps inside the card and nothing is cut or scrolls.`,
+          expected: `A question panel floats under the address pill with a warning look and the site garden.example in its header. The heading reads "Publish this site?"; the sentence under it ends "Your pinning service will also be asked to keep a copy, so the site stays reachable while this computer is off." Four short lines follow: "Folder: ${SHORT}"; "Reachable: from this computer, through the relay you set, while Orivon is running. A copy is kept at pins.example.org, your pinning service: it holds everything in this folder, and you pay it"; the Linkable line; and "It cannot be taken back: copies other people fetch stay with them". A link "Open a preview of what will be published" sits under them, then a muted paragraph "Visitors do not see this computer's internet address, but the relay you set does, and every visit.", and the buttons Not now (outlined, carrying the focus ring) and Publish (filled). The long second line wraps inside the card and nothing is cut or scrolls.`,
           action: 'Asked the panel the sheet the announcer draws when a pinning service is set, through the test hook.',
           pointer: 'keep'
         })
@@ -133,14 +150,6 @@ for (const scheme of SCHEMES) {
       await closeElectron(app)
     }
   }, QA_TEST_TIMEOUT_MS)
-}
-
-/** The box of every element `selector` matches, in window coordinates. */
-async function rectsOf (app: ElectronApplication, page: Page, selector: string): Promise<Rect[]> {
-  const count = await page.locator(selector).count()
-  const found: Rect[] = []
-  for (let at = 0; at < count; at += 1) found.push(await rectOf(app, page, `${selector} >> nth=${String(at)}`))
-  return found
 }
 
 const FOLDERS: ReadonlyArray<{ mode: 'funds' | 'freeze-queued' | 'freeze-pinning' | 'normal', files: Record<string, string> }> = [

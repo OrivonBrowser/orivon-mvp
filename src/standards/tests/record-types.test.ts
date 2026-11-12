@@ -5,6 +5,8 @@ import { referenceCid } from '../../protocols/swarm/reference.js'
 import { matchIdentifier, validateRecordType } from '../record-type.js'
 import { RECORD_TYPES, recordTypeDefinition } from '../record-types/index.js'
 
+// test:changed reads src/protocols/ens/record-keys.ts
+
 const DIRECTORY = join(import.meta.dirname, '../record-types')
 const SITE_RECORDS = ['ipfs', 'bzz', 'arw', 'magnet', 'ethfs', 'https', 'http']
 const forms = (recordType: string, identifier: string) => matchIdentifier(recordTypeDefinition(recordType) ?? { format: 'orivon-record-type/1', recordType, identifierForms: [] }, identifier)

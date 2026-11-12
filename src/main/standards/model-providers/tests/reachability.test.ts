@@ -10,6 +10,8 @@ import { describe, expect, it } from 'vitest'
 import { build } from 'vite'
 import { createPiRunner } from '../pi-bridge.js'
 
+// test:changed reads src/main/standards/model-providers/
+
 const HERE = join(import.meta.dirname, '..')
 /** Parts of the library the browser never registers: where each is spelled out in its source. */
 const MARKS: ReadonlyArray<readonly [string, string]> = [

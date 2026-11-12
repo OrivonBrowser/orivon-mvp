@@ -14,11 +14,13 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { BudgetRow, BudgetSettings } from '../standards/budget-rows.js'
 import { connectionLine } from '../standards/connection-levels.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, hidAccessRow, integrationGrantRow } from '../../standards/risk-table.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, hidAccessRow, integrationGrantRow, nameResolutionRow } from '../../standards/risk-table.js'
 import { VAULT_ENTRY_ID } from './builtins/passwords.js'
 import { typeWords } from './install-refusals.js'
 import { KEPT_REMOVE_WARNING } from './kept-words.js'
 import { siteOf } from './page-rows.js'
+import { groupRowsOf } from './use-groups.js'
+import type { UseGroupRow, UseGroupSettings } from './use-groups.js'
 import { usesFactsOf } from './uses-facts.js'
 import type { UseOption } from './uses-facts.js'
 
@@ -63,6 +65,8 @@ export interface DetailFacts {
   readonly keyChanged?: (principal: Principal) => boolean
   /** The metered groups an integration holds with today's use, and the change of a daily budget. Without it the page shows no limits. */
   readonly budgets?: BudgetSettings
+  /** The groups of a code an installed integration uses as the install question would offer them, and the change of one. Without it the page lists none and changes none. */
+  readonly useGroups?: UseGroupSettings
   /** Why the newer version of a site is not applied, when a record this version of Orivon cannot read holds its integrations back. */
   readonly updateHeldBack?: (origin: string) => string | undefined
   /** Whether a record this version of Orivon cannot read says it runs from the files of the site `origin`, which removing an integration of the site does not free, and adding `declaration` again needs files of the site. */
@@ -86,6 +90,8 @@ export interface DetailGrant {
 
 export type DetailOption = UseOption
 
+export type DetailUseGroup = UseGroupRow
+
 export interface DetailUse {
   readonly code: string
   /** "Ethereum network (read)": the module's title and the groups the person granted. */
@@ -106,6 +112,8 @@ export interface DetailUse {
   readonly byBrowser?: true
   /** The name of a row chosen for this integration alone that the router passes over now, so the browser's order answers instead. */
   readonly notAnswering?: string
+  /** Each group of the code the install question offered, on or off now, with the words and the risk the person was shown. Absent when the page cannot change them. */
+  readonly groups?: readonly DetailUseGroup[]
 }
 
 export interface DetailSite {
@@ -231,8 +239,10 @@ function useWords (title: string | undefined, code: string, groups: readonly str
 
 function usesOf (first: IntegrationEntry, all: readonly IntegrationEntry[], grant: IntegrationGrant | undefined, facts: DetailFacts): DetailUse[] {
   const declared = first.declaration?.uses ?? []
+  const rows = first.declaration === undefined || grant === undefined || facts.useGroups === undefined ? undefined : groupRowsOf(first.declaration, facts.useGroups.plan(first.declaration), grant.uses)
   return usesFactsOf(first, all, grant, facts).map((fact): DetailUse => {
     const groups = grant?.uses.find((granted) => granted.code === fact.code)?.groups ?? []
+    const listed = rows?.get(fact.code)
     const why = declared.find((each) => each.code === fact.code)?.why
     return {
       code: fact.code,
@@ -245,9 +255,16 @@ function usesOf (first: IntegrationEntry, all: readonly IntegrationEntry[], gran
       options: fact.options,
       changeable: grant !== undefined && (fact.options.length > 1 || fact.chosen !== undefined),
       ...(fact.byBrowser ? { byBrowser: true as const } : {}),
-      ...(fact.notAnswering === undefined ? {} : { notAnswering: fact.notAnswering.name })
+      ...(fact.notAnswering === undefined ? {} : { notAnswering: fact.notAnswering.name }),
+      ...(listed === undefined ? {} : { groups: listed })
     }
   })
+}
+
+/** The words of the grant of an entry's type; a resolver that lists `NAMES_0_3` says what that adds, as its install did. */
+function typeWordsOf (entry: IntegrationEntry): string {
+  const declaration = entry.declaration
+  return declaration?.type === 'name-resolution' ? nameResolutionRow(declaration.codes).words : integrationGrantRow(entry.type).words
 }
 
 function grantsOf (first: IntegrationEntry, grant: IntegrationGrant | undefined, facts: DetailFacts): DetailGrant[] {
@@ -256,7 +273,7 @@ function grantsOf (first: IntegrationEntry, grant: IntegrationGrant | undefined,
     const devices = hid === undefined || first.principal === undefined ? [] : facts.approvedDevices?.(first.principal) ?? []
     return {
       id: item.id,
-      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === first.type ? integrationGrantRow(first.type).words : hid !== undefined ? hidAccessRow(hid).words : item.id,
+      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === first.type ? typeWordsOf(first) : hid !== undefined ? hidAccessRow(hid).words : item.id,
       ...(devices.length === 0 ? {} : { detail: `${devices.join(', ')} (approved)` }),
       risk: item.risk,
       optional: item.optional,

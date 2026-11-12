@@ -4,7 +4,7 @@
 - **Date:** 2026-11-04
 - **Type:** architecture / product
 - **Decided by:** owner (publishing and pinning are not integrations; any Web3site can offer them; the Swarm node reads
-  Gnosis through a light client); AI recommendation
+  Gnosis through a light client; the announce is asked once for each site and folder, with a link to a preview of it); AI recommendation
   for the groups, risks and bounds below, which are *provisional*
 - **Builds on:** [ADR-TBD](ADR-TBD-standard-codes-and-the-standard-boundary-module.md) (minor versions add functions),
   [ADR-TBD](ADR-TBD-background-execution-and-integration-lifetime.md) (a node kept running),
@@ -19,17 +19,19 @@ both codes. The agent, the Site Launcher and any Web3site call the same function
 | Code | Group (words, risk) | Functions | Effect |
 |---|---|---|---|
 | `IPFS_0_2` | `store`, as in `_0_1`, widened | `importBegin`, `importChunk`, `importEnd`: a folder as a CAR, in chunks within the call payload limit, kept locally and unannounced; returns the CID | local |
-| `IPFS_0_2` | `publish`: "Publish files from this computer to the IPFS network", risk 6 | `provide(cid)`, `unprovide(cid)`, `published()` (where each CID is held: this computer, a pinning service, and whether a relay is set) | network |
+| `IPFS_0_2` | `publish`: "Publish files from this computer to the IPFS network", risk 6 | `provide(cid)`, `unprovide(cid)`, `published()` (where each CID is held: this computer, a pinning service; whether a relay is set; and who can open the sites now, `reach`, with a `reason` when no one can) | network |
 | `IPFS_0_2` | `address`: "Keep a lasting IPFS address for your site", risk 6 | `keyCreate(label)`, `namePublish(label, cid)`; keys stay in the node, in the caller's space, and are named by the label the caller gave them | network |
 | `SWARM_0_2` | `publish`: "Publish files to Swarm", risk 7 (it spends storage the person paid for) | `upload(cid)`: a folder the caller keeps in its own space (`IPFS_0_2` `store`), uploaded as a collection, returns a reference; `feedCreate(label)`, `feedUpdate(label, reference)`: a feed under a key the browser holds for that caller and label; `batches()`: room and time left, never which batch. The decoder shows the folder, the batch's room and the days left | network |
 | `NAMES_0_2` | `manage`: "Change where your names point", risk 8 | `setRecord(name, recordType, value)`. The namespace's resolver answers by building the transaction through `ETH_0_1`, and the person confirms it as an Account call. The decoder shows the name, the record, the old and new values, and the fee | account |
 
 - **Answered by the browser alone, in a fixed order.** The `publish` and `address` groups are core-answered: no installed
   integration that declares `IPFS_0_2` is asked for them, because a provider that skipped a step would announce what the
-  person never saw. `provide(cid)` does these in order and stops at the first that says no: a relay is set (the person
-  sets one; Orivon names none, and with none the call is `unavailable` and nothing is announced); the CID is a root the
+  person never saw. `provide(cid)` does these in order and stops at the first that says no: there is a way to be reached (the router's port,
+  which the person's yes opens, unless the person switched port opening off, or a relay the person names; Orivon names no relay, and with neither the call is
+  `unavailable` and nothing is announced); the CID is a root the
   caller keeps in its own space (anything else is `invalid`, as for a folder never imported, with no sheet); the check
-  before publishing passes; the person says yes on a sheet the browser draws; the node announces. The check's verdict is the
+  before publishing passes; the person says yes on a sheet the browser draws, once for each site and folder, with a link to a sealed
+  preview of exactly that folder; the node announces. The check's verdict is the
   function's value, never an error that varies by reason: `ok`, `exclude` with the paths to leave out, `ask-agent` with the
   kinds found, `dismissed`, `declined` for a Not now, `unscanned` with a reason, which never announces. `namePublish` runs the
   same rules over the caller's own key and a folder it keeps.
@@ -48,9 +50,23 @@ both codes. The agent, the Site Launcher and any Web3site call the same function
 - **Honest reach.** `published()` and the UI say where a site lives. Content held only on this computer is reachable
   only while Orivon runs, and the node is held running for as long as something is published (below), so a site stays
   reachable for as long as the browser runs and no longer. `published()` says the folder is held on this computer and
-  whether peers can reach the node now; with announcing switched off it answers as it does with no relay, and the
+  who can open the sites now (`reach`, below); with announcing switched off it answers `reach: off` and a relay of `none`, and the
   settings and the publish sheet say what a visitor needs: a computer that is running Orivon. A person who needs a site
   reachable while this computer is off names a pinning service (below), and `published()` says, for each folder, what that service holds.
+- **A hole-punch dial leaves from one port the browser chose, and the node's net honours that port alone.** A computer behind a router that maps no port is
+  reached by a visitor who dials it at the same moment it dials the visitor, and the router keeps the port the dial leaves from. The node's network is Orivon's
+  host, so the port is the host's to give. For each publishing session the browser chooses one TCP port (random from 49152 to 65535, free by a trial bind, held until
+  publishing stops) and hands it to the node's start beside the port it listens on. The WASI host already receives the port a program binds before it connects; the host asks the
+  node's net about that bind and passes the port to the net on the connect, as a field of the shim's own `SocketNet` (the contracts' `ConnectOptions` is not edited), so an
+  app's net has no such rule, never reads it, and an app's bind-then-connect still gets a port the system picks. The node's net accepts the chosen port at the bind on the IPv4
+  wildcard address, and refuses it there on IPv6 or to a single address, because a transport that tries a port first goes on without it when the bind fails and a refusal at the
+  connect would end the dial; it honours the port at the connect only while the start publishes through a port it listens on, for destinations that pass the public-address check,
+  within the same socket budget, to IPv4 addresses, from the wildcard address and with no source address named, and anything else there is refused, never ignored. **Nothing is opened inbound:** the port is never listened on and a listen on it is refused
+  in every scope, the system answers a stranger's first packet to it with a reset, and a packet reaches the node only after the node itself sent to that peer from it, which leaves an
+  ordinary outbound connection. What leaks is what hole punching is: the visitor learns this computer's address and that port. A node that follows a tunnel cannot
+  choose a source port and gets none. A listener on the port was rejected: it would open an inbound port for nothing. *Provisional:* whether a second socket may be
+  bound to the port while one is open is a property of the system; it holds on Linux and is not measured on Windows or macOS. If a practice test refuses it there, the
+  answer is a pool of ports and one punch at a time.
 - **One transaction for a lasting address.** The name points at an IPNS key or a Swarm feed, so updates need no new
   transaction.
 - **Swarm from Orivon's own node.** The built-in node answers `SWARM_0_2`.
@@ -110,13 +126,14 @@ The groups were built after this draft. These are the places the build showed th
 
 - `namePublish` takes the label of a key the caller made, not a key: a page never holds a key, and a label is how the caller
   names one of its own.
-- `published()` also says whether a relay is set, because the words of an error are fixed by its code and `unavailable` alone
-  cannot tell a page why nothing is announced.
+- `published()` also says whether a relay is set, and who can open the sites with the reason when no one can, because the words of an error
+  are fixed by its code and `unavailable` alone cannot tell a page why nothing is announced or why nobody comes.
 - The groups are core-answered (above), and the verdict of the check is a value of the function, with `declined` added for a
   person who said Not now.
 - A standard module's behaviour text may hold 4000 characters, not 2000: the order of the checks above is what a provider
   of these groups is held to, and it did not fit.
-- The relay is a setting with no default. The node is started with `--publish --relay <address>` only when it advertises
+- The relay is a setting with no default, and it is optional. The node is started with `--publish`, with `--relay <address>` when the setting holds a
+  valid address and with `--p2p-port <port>` when the router's port is a way, and only when it advertises
   `publish` and the setting holds a valid address; the pinned build does not advertise it yet, so until a node that does is
   pinned an announce is answered `unavailable`.
 - An announce cannot be proven against a real relay or a real second node from this repository's test suite, which publishes
@@ -126,14 +143,32 @@ The groups were built after this draft. These are the places the build showed th
   a failure of the browser's: `sent`, `seen`, `declined`, `not-manager`, `no-resolver` and `failed`.
 - The browser judges a name before it asks the wallet: the resolver from the registry, and whether the main address may
   change the record by the resolver's own `isAuthorised` (an owner, a wrapped owner or an approved account), told from a
-  stranger by the call simulated from the account. A name it cannot judge is `unavailable` in one of three fixed sentences,
+  stranger by the call simulated from the account. A name it cannot judge is `unavailable` in one of five fixed sentences,
   which the router passes on as a closed set, since it fixes one wording per code. A name owned by an address other than the
   main one is `not-manager`: the change is signed as the main address, with no chooser.
+- A name on ENSv2 is judged by the registry that holds it and by the resolver that resolution reads, not by the ENSv1 registry. The
+  owner is the one the ENSv2 registries name, and a name still held in ENSv1 is judged by ENSv1's owner and by the resolver
+  ENSv1 names, reached through the mirror resolver. The resolver is the one the Universal Resolver finds for the name, followed through a
+  composite resolver to the one it hands the name to, so the judgement and the resolution cannot name different resolvers; an
+  ENSv1 resolver under a name ENSv2 holds never counts. The way a manager is told from a stranger does not change: the resolver is asked
+  by running the very change as the account. The change is signed in the form the resolver takes: `setContenthash(bytes32,bytes)`
+  by the node, or, for a resolver that supports it, `setContenthash(bytes,bytes)` with the name in the DNS wire format, which ENSv2's
+  permissioned resolver takes. The call that was tried is the call that is sent, and the signed bytes are compared with it.
+- The wallet's decoder reads the name form as a signing boundary: it compares the name's bytes with the context's name written in
+  the DNS wire format, byte for byte, and never reads the bytes back into a name. A name that is not a whole DNS name (a label of
+  nothing or over 63 bytes, no terminating zero, bytes after it, more than 255 bytes in all) is not a name change.
+- A write to a name that has no record of its own on a resolver that serves a default record (the permissioned resolver of ENSv2 keeps
+  one for names without their own) gives the name a record of its own that holds the contenthash alone, so its inherited address
+  and other records stop applying. The browser asks the resolver whether the name has a record of its own and the sheet warns, in fixed
+  words, when it has none and a default exists, and in other fixed words when the resolver does not say. A name whose resolver does not
+  accept its owner (an ENSv2 public resolver that has never seen the name, or a permissioned resolver that lists no role for the
+  account) is `unavailable`, in a sentence that says the resolver does not accept the change from this account.
 - The wallet draws its own sheet for the transaction. The browser holds the change it built, keyed by the site, the resolver
   and the exact data, and the decoder reads the name, the value held and the new value from the transaction's own bytes, using
   the held context only when the bytes prove it fits. The caller is an internal one, `internal:names`, which the wallet answers
   for `getAddresses` and for a held change alone. A confirmation chip is cut at 60 characters, so the warning for an address
-  this browser did not publish for the site is short: "Not published here for this site: make sure you control it".
+  this browser did not publish for the site is short: "Not published here for this site: make sure you control it", and so are the two
+  that say a name's inherited records stop applying.
 - After the send the answer waits, for the time the call has, for a receipt in a block the light client verified and for the
   name to read the new value from a block at or after it, drops the cached resolution of the name, and then says `seen` with
   the block and whether it was proven. A fixture chain is never proven, so the end-to-end tests cannot show `proven: true`; a
@@ -194,11 +229,54 @@ and the browser starts it at launch, without a page asking, when it held somethi
 - **A switch.** The setting `web3.ipfsKeepAnnounced` (on by default, applied at once) stops all of it. Off, the node is started without
   `--publish`, nothing is announced or renewed, nothing is held, and a call that would announce is answered `unavailable` and counted as paused. Published
   sites become unreachable and their names lapse within about two days. Nothing is forgotten: the keys, the pins and the announce records stay, so
-  turning it on again resumes. `published()` answers as it does with no relay.
+  turning it on again resumes. `published()` answers `reach: off`.
 - **The words the person reads.** The setting's help says what it does, what it costs, what off does, and that a site is reachable only while Orivon runs. It says that
   with no secret store on the computer a name lasts only until Orivon quits.
 - **What a report says.** Whether announcing is on, where the secret that seals the keys stands, how the node says it keeps its keys, whether a plain key is left,
-  whether the node is held, the counts of roots and names, and the renewals by outcome: counts and fixed words only.
+  whether the node is held, the counts of roots and names, and the renewals by outcome; whether the node was started on a mapped port or to punch a hole, what it
+  says of punching (the state and the counts of relays known, held, punched and failed): counts and fixed words only, never an address or a relay's identity.
+
+## Being reached
+
+A site published from this computer is dialled at this computer. The IPFS node therefore needs a port open to the internet, and opening one is something the person
+agrees to by saying yes to publishing, never before.
+
+- **One port, only while publishing is wanted.** The node listens for peers on one TCP port, chosen once per profile from the private range and kept in the
+  profile folder, so a router the person forwards by hand keeps pointing at it. It is handed to the node only while the setting `web3.ipfsOpenPort` is on, announcing
+  is on, and the node holds something published or a yes was given in the last ten minutes. The local-node listen boundary binds the network on that port and no other,
+  and only then (`src/protocols/local-node/node-net.ts`); everything else stays on loopback.
+- **The router is asked after the yes, and let go of when publishing stops.** UPnP and NAT-PMP, through the pinned library `@achingbrain/nat-port-mapper`, for that
+  one port, with a lease of an hour that the library renews; the mapping is removed when nothing needs the port and when Orivon quits. Nothing is asked while all of
+  the nodes' traffic goes through the tunnel. The router is distrusted: only a private gateway address is asked, a description whose control URL names another host is
+  refused, the router's own address must be public, and the external port must be the one asked for (`src/main/network/README.md`).
+- **Consent is the yes.** The sheet that asks for it says that visitors and the network will see this computer's public internet address, and that a relay the person
+  names hides it from visitors and sees it itself. The setting only lets a person refuse. A person who refuses, or whose router offers nothing, is told what else
+  can be done, and a relay is another way in, never a requirement.
+- **What `published()` reads.** `reach` is `direct` (visitors dial this computer, which is reachable), `punch` (visitors reach it through a helper that sets up a
+  direct connection), `relay` (visitors come through a relay the person named) or `unreachable`, and `unreachable` carries a `reason`: `no-port-mapping` (the
+  router offers none), `router-not-public` (another router or the provider sits in front of it), `blocked` (a port was opened and visitors still cannot dial it),
+  `tunnel` (all traffic goes through a tunnel), `no-public-relay` or `symmetric-nat`. The reading is a state while the node has not yet run long enough for its
+  peers' answers to count (`checking`) and while announcing is off (`off`). The reading follows the node's word for hole punching with no restart:
+  `no-public-relay` can become `punch` again as relays turn up, while the node punches.
+- **When the router maps no port, a hole is punched.** The router is asked first. A port it maps is the way, the node listens on it, and it never punches.
+  Only when the router maps none is the node started to dial from the one port the host chose and to listen nowhere (`--punch-port`, never together with
+  `--p2p-port`), and only when the pinned build declares `punch`, so an older build is started as it always was. A node that follows a tunnel does neither.
+  The node finds the introducers it needs among the public relays it meets on the network: the browser names none, nobody is chosen or paid for it, and a
+  relay the person names is one of the places the node holds, counted with the rest. It keeps the agent string it has always sent. It says `ready` once a
+  hole is punched, `symmetric-nat` when the router gives each peer a different port so no hole can be, and `no-public-relay` when no relay answered.
+- **When no hole can be punched, the node listens again.** Punching adds a way and takes none: a person behind a router that maps no port could always forward
+  the node's port by hand, and a punching node listens nowhere. So the order is the router's mapping, then punching, then listening. A node that says
+  `symmetric-nat` or `no-public-relay` is started again, once, to listen on the port, and is never sent back to punching in that run, whatever word it says
+  or the router then answers (a router that maps the port still wins, as it always did). A relay that turns up later therefore changes nothing until Orivon
+  is started again. The reach that follows is read as any listening node's is: `checking` for the settle, then what visitors find.
+- **What the person is told.** Once the node has run long enough and visitors still cannot open the site, a sheet says so in words and lists what can be done, in
+  the order that costs least: switch on UPnP or NAT-PMP in the router, forward the port by hand, use IPv6, name a relay, keep a copy at a pinning service. It
+  appears once per reason in a run. For the two reasons of a hole that could not be punched the sheet says what each means in fixed words and is shown only
+  once the node listens again and is still not reached (a person who had forwarded the port by hand is told nothing): it offers the router, a relay the person
+  names, the port by hand (naming it), IPv6 and a pinning service. The sheet that asks for the yes says that, when the router opens no port, a hole is punched in
+  it, until the node has fallen back to listening; the line about whose address visitors see is the same.
+- **Provisional.** How long a node runs before "not reachable" counts (two minutes) and the reading of `direct` against `relay` come from what the node reports,
+  one answer that does not say which path was used. Both are settled by measuring routers that map and routers that do not.
 
 ## Keeping a copy at a pinning service
 
@@ -212,8 +290,8 @@ service in Settings, under Pinning service, by its API address and a token made 
   addresses to fetch it from when the node gives them. A folder the person said Not now to, an announce that failed, and a person with no service are asked of
   nothing. The person's yes covers it: the publish sheet names the service, says it keeps everything in the folder and that the person pays it. A yes given on a
   sheet that named no service does not cover one, so the person is asked again, on the sheet that names it.
-- **The service fetches from this computer.** It finds the folder through the provider record the announce made, and reaches this computer through the relay,
-  which must send no limit while it does. So this computer stays on until the site shows `pinned`. Whether a given service's own nodes can dial a circuit address is
+- **The service fetches from this computer.** It finds the folder through the provider record the announce made, and reaches this computer through the router's port or the relay
+  the person named; a relay must send no limit while it does. So this computer stays on until the site shows `pinned`. Whether a given service's own nodes can dial a circuit address is
   only learned with a real service, which is a practice test and never the gate.
 - **The token** is sealed in the credential vault in one record with the service's address and gateway address, so it cannot be sent to an address it was not saved
   with. It goes in the `Authorization` header of the requests to the API address, to no other address (the gateway never receives it), through a fetch that follows no
@@ -235,12 +313,14 @@ service in Settings, under Pinning service, by its API address and a token made 
 - **Every site published from one browser is announced under one identity.** The node has one libp2p identity, the same for every site and every
   partition, so the provider records of different sites name the same peer and anyone who reads the DHT can link them. A name's key is separate for each label,
   but its record is sent by that same peer.
-- **The relay sees every visitor.** A computer behind a router is reached through a relay, so every byte of a visit passes through it, and it sees this
-  computer's address, that it publishes, and which peers reach it.
-- **A visitor learns the node's identity and its relay**, which is how it dials the node.
+- **Through the router's port, every visitor and the network learn this computer's public internet address**, which is how they dial it. The publish sheet
+  says so before the person says yes.
+- **A relay the person names sees every visitor.** Visits that come through it pass through it, so it sees this computer's address, that it publishes, and
+  which peers reach it, and it hides the address from those visitors only.
+- **A visitor learns the node's identity**, and the address or the relay it dials it by.
 - **Sealing the keys does not change any of this.** It protects the keys at rest, not what the network sees.
 - **A private window** keeps its keys and identity in memory for the run, so nothing published from one is linked to a later run, and the node there is not held.
-- **Where the person is told:** the publish sheet carries the line "Linkable", and the help of the relay setting and of the switch say both facts.
+- **Where the person is told:** the publish sheet carries the lines "Reachable" and "Linkable" and one that says whose address visitors see, and the help of the relay setting and of the switches say the facts.
 
 ## Reversibility
 

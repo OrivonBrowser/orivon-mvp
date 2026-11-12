@@ -36,6 +36,30 @@ self.addEventListener('fetch', (event) => { event.respondWith(caches.match(event
   }
 }
 
+/**
+ * The files of a site on IPFS whose page registers a service worker that fills a cache with whatever it fetches and answers from it
+ * ever after, the way a progressive web app that caches as it goes does. It keeps nothing when it installs, so the first page it
+ * answers is the first one it fetches.
+ */
+export function cachingSite (title: string, id: string): Record<string, string> {
+  const files = reaskSite(title, id, true)
+  return {
+    ...files,
+    'sw.js': `self.addEventListener('install', (event) => { event.waitUntil(self.skipWaiting()) })
+self.addEventListener('activate', (event) => { event.waitUntil(self.clients.claim()) })
+self.addEventListener('fetch', (event) => {
+  event.respondWith((async () => {
+    const cache = await caches.open('runtime')
+    const hit = await cache.match(event.request)
+    if (hit !== undefined) return hit
+    const response = await fetch(event.request)
+    if (response.ok) event.waitUntil(cache.put(event.request, response.clone()))
+    return response
+  })())
+})`
+  }
+}
+
 const page = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
 
 /**
@@ -56,6 +80,17 @@ self.addEventListener('fetch', (event) => { event.respondWith(caches.match(event
   }
 }
 
+/** The files a server answers for `cache.eth`: the manifest the site's IPFS copy has, and a page of its own that fetches nothing else. */
+function cacheServerFiles (): Record<string, string> {
+  const index = `<!doctype html><meta charset="utf-8"><title>${SERVER_TITLES.cache}</title><body>${SERVER_TITLES.cache}<script src="app.js"></script></body>`
+  return {
+    '/': index,
+    '/index.html': index,
+    '/.well-known/orivon.json': cachingSite('cache from ipfs', 'eth.orivon.reask.cache')['.well-known/orivon.json']!,
+    '/app.js': 'document.body.dataset.ran = "server"'
+  }
+}
+
 export interface ReaskRig {
   /** `reask.eth`: the site on IPFS, a TLS server and a plain one. */
   readonly https: RecordServer
@@ -68,6 +103,8 @@ export interface ReaskRig {
   readonly hosted: RecordServer
   /** `swap.eth`: a site on IPFS that registers no worker, and a TLS server whose page registers one of its own. */
   readonly swap: RecordServer
+  /** `cache.eth`: a site on IPFS whose worker caches what it fetches, and a TLS server whose page is another one. */
+  readonly cache: RecordServer
   /** The names' records, as the verifier's fixtures hold them. */
   readonly fixtures: string
   readonly spki: string
@@ -75,7 +112,7 @@ export interface ReaskRig {
   close: () => Promise<void>
 }
 
-export const SERVER_TITLES = { https: 'reask from https', http: 'reask from http', plain: 'plain from http', worker: 'worker from https', hosted: 'hosted from https', swap: 'swap from https' } as const
+export const SERVER_TITLES = { https: 'reask from https', http: 'reask from http', plain: 'plain from http', worker: 'worker from https', hosted: 'hosted from https', swap: 'swap from https', cache: 'cache from https' } as const
 
 /** The sites, their record servers and the gateway behind them, for one spec. Close it in `finally`. */
 export async function startReaskRig (): Promise<ReaskRig> {
@@ -85,7 +122,8 @@ export async function startReaskRig (): Promise<ReaskRig> {
     reask: reaskSite('reask from ipfs', 'eth.orivon.reask'),
     plain: reaskSite('plain from ipfs', 'eth.orivon.reask.plain'),
     worker: reaskSite('worker from ipfs', 'eth.orivon.reask.worker', true),
-    swap: reaskSite('swap from ipfs', 'eth.orivon.reask.swap')
+    swap: reaskSite('swap from ipfs', 'eth.orivon.reask.swap'),
+    cache: cachingSite('cache from ipfs', 'eth.orivon.reask.cache')
   })
   const https = await startRecordServer({ files: { '/': page(SERVER_TITLES.https), '/index.html': page(SERVER_TITLES.https) }, tls })
   const http = await startRecordServer({ files: { '/': page(SERVER_TITLES.http) } })
@@ -94,15 +132,17 @@ export async function startReaskRig (): Promise<ReaskRig> {
   const hostedFiles = reaskSite(SERVER_TITLES.hosted, 'eth.orivon.reask.hosted')
   const hosted = await startRecordServer({ files: { '/': hostedFiles['index.html']!, '/index.html': hostedFiles['index.html']!, '/app.js': hostedFiles['app.js']!, '/.well-known/orivon.json': hostedFiles['.well-known/orivon.json']! }, tls })
   const swap = await startRecordServer({ files: swapServerFiles(), tls })
+  const cache = await startRecordServer({ files: cacheServerFiles(), tls })
   const fixtures = JSON.stringify({
     'reask.eth': { contenthash: `ipfs://${gateway.roots['reask']!}`, 'content.https': https.url, 'content.http': http.url },
     'plain.eth': { contenthash: `ipfs://${gateway.roots['plain']!}`, 'content.http': plain.url },
     'worker.eth': { contenthash: `ipfs://${gateway.roots['worker']!}`, 'content.https': worker.url },
     'hosted.eth': { 'content.https': hosted.url },
-    'swap.eth': { contenthash: `ipfs://${gateway.roots['swap']!}`, 'content.https': swap.url }
+    'swap.eth': { contenthash: `ipfs://${gateway.roots['swap']!}`, 'content.https': swap.url },
+    'cache.eth': { contenthash: `ipfs://${gateway.roots['cache']!}`, 'content.https': cache.url }
   })
   return {
-    https, http, plain, worker, hosted, swap, fixtures, spki: tls.spki,
+    https, http, plain, worker, hosted, swap, cache, fixtures, spki: tls.spki,
     launch: async ({ httpRowOn = false, reuse, scheme } = {}) => {
       const order = httpRowOn ? encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on')) : undefined
       const app = await launchElectron({
@@ -133,7 +173,7 @@ export async function startReaskRig (): Promise<ReaskRig> {
       return { app, chrome }
     },
     close: async () => {
-      await Promise.all([https.close(), http.close(), plain.close(), worker.close(), hosted.close(), swap.close()])
+      await Promise.all([https.close(), http.close(), plain.close(), worker.close(), hosted.close(), swap.close(), cache.close()])
       await gateway.close()
       rmSync(dir, { recursive: true, force: true })
     }

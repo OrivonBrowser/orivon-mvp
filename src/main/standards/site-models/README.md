@@ -34,8 +34,8 @@ changes which one answers and never what the site was told it could ask.
 **A model the catalogue does not know has an id of this site's own.** A local model or a new one has no catalogue id, and its own would say where it runs. It is offered under `m-` and 24 hex digits, an HMAC of the site, the
 connection and the connection's own id for it, under a key the browser keeps in the credential vault. The same site reads the same id every time; two sites cannot match their lists by it, and a site cannot work backwards from
 it. The same tag on two connections is two entries, since nothing says they are one model. Where the vault cannot keep the key (no system keyring, a private session) the key lasts the run, and ids saved by a site stop matching at
-the next start. The name of such a model says only what it can do ("Chat model with tools"); whether a local model's own name may be shown is the owner's call, provisional, and `SHOW_OWN_NAME_OF_UNKNOWN_MODELS` in
-`site-listing.ts` is the one place it changes.
+the next start. The name of such a model says only what it can do ("Chat model with tools"): a connection's own name for a model the catalogue does not know says that it runs on this computer, or which provider the person uses, so a site is not
+shown it, and `SHOW_OWN_NAME_OF_UNKNOWN_MODELS` in `site-listing.ts` is the one place that changes.
 
 **The alias of a program is read as the newest model of its family the catalogue holds.** The Claude connection asks its program for `sonnet`, `opus` or `haiku`, and the program decides which model that is. The newest undated
 `claude-<family>-<major>-<minor>` of the catalogue is the best guess without asking the program, and a library whose catalogue is behind the program's makes it a wrong one. Provisional until a live run reads which model answered an alias.
