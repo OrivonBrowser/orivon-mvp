@@ -4,7 +4,7 @@
 asks to use, the hidden page asks `orivonIntegration.use` for the handle at the start of a task. A code the person allowed gives one
 tool per function of the group they allowed, written from the standard's own module: the parameter schema from the argument shapes,
 the description from the group's words and the module's description, the name from the code and the function. A code the person did
-not allow gives no handle and no tool, and the model is told in words which code it may not use. A `plan` tool lets the agent put the
+not allow gives no handle and no tool, and the model is told in words which code it may not use and each group of a code that is off. A `plan` tool lets the agent put the
 calls it is about to make to the person before it makes them. One more tool, `keep_site`, keeps a folder of the workspace in the IPFS node through the
 code's own import calls, so the model never handles the bytes of a site it built.
 
@@ -19,7 +19,7 @@ code's own import calls, so the model never handles the bytes of a site it built
 | `tools.ts` | The tools of one code: the argument check before any call, the call, and how it is counted |
 | `keep-site.ts` | The `keep_site` tool: reads a folder of the workspace, makes its CAR, and sends it with `importBegin`, `importChunk` and `importEnd` through the code's handle |
 | `plan-tool.ts` | The `plan` tool: the steps handed unchanged to the browser, and what each answer of the person means to the model |
-| `access.ts` | The tools of a task: which codes are allowed now, the tools of those, the `plan` tool, and the codes that are not allowed |
+| `access.ts` | The tools of a task: which codes are allowed now, the tools of those, the `plan` tool, the codes that are not allowed, and the groups that are off |
 | `counts.ts` | Counts of calls by code and outcome and of plans by outcome, kept in the agent's session for a bug report |
 
 **Tied to Electron?** No. Plain TypeScript for a Chromium page; the counts take the storage they are given and run under
@@ -43,6 +43,14 @@ declaration lists the codes it can use (`uses.ts`), the question the person answ
 what they change later on orivon://integrations changes the tools the next task is offered. Each task asks again, so a code allowed
 or withdrawn between two tasks shows at once. *Provisional*: a question put at the moment a task first needs a code would need a host
 member that asks, which the contracts do not have; the list of codes is the agent's to grow once the plan card has been used.
+
+**The model is told which groups are off, in the browser's words, and nothing about why.** A handle holds the functions of the groups
+the person allowed, so a group of the module with no function in the handle is off (`access.ts`'s `groupsOff`); a code with no handle
+has every group off. The words are the module's own `words` for the group, which ships with the browser, so no word of a site or of the
+person reaches the instructions. Without them a model asked to publish has no tool and nothing to say; with them it can name the group.
+The instructions say where the person sees what they allowed, and not that a group can be turned on there: the entry lists the groups
+the first question granted and has no switch for the rest. *Provisional*: a switch for a code's groups in the entry would settle it,
+and the sentence of `answer.ts` would then say where to turn a group on.
 
 **A tool is built from the module, never written by hand.** A function added to a standard becomes a tool with no change here, and a
 function whose arguments cannot be a schema is left out and named in a test (`tools.test.ts`) instead of being offered half-described.

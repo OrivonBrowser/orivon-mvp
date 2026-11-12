@@ -11,7 +11,7 @@ import type { PublishingHold } from '../publishing-hold.js'
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const PASSED = { ok: true, via: 'answered', warnings: [] } as const
 
-afterEach(() => { setPublishingReader(() => ({ relaySet: false, announces: {}, withdrawals: {}, keys: {}, names: {}, lists: {}, verdicts: {}, sheet: {}, keeping: { announcing: 'on', keyStorage: 'unused', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok' }, delete: {} })) })
+afterEach(() => { setPublishingReader(() => ({ relaySet: false, reach: { portOpening: false, mapping: 'off' as const, reach: 'unknown' as const, reason: 'none' as const, via: 'none' as const, fellBack: 'none' as const }, announces: {}, withdrawals: {}, keys: {}, names: {}, lists: {}, verdicts: {}, sheet: {}, keeping: { announcing: 'on', keyStorage: 'unused', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok', punch: { state: 'off', relaysKnown: 0, relaysHeld: 0, punched: 0, failed: 0 } }, delete: {} })) })
 
 function rig () {
   const listeners = { changed: new Set<() => void>(), cleared: new Set<() => void>() }
@@ -87,5 +87,21 @@ describe('what the announcer does when told of a Delete or a clear', () => {
     installAnnouncer({ verifier, relaySet: () => true, deletes: () => ({ dropped: 2 }), log: () => {} })
     expect(listeners.changed.size + listeners.cleared.size).toBe(0)
     expect(publishingReading().delete).toEqual({ dropped: 2 })
+  })
+})
+
+describe('what the report says of how the node was started to be reached', () => {
+  const reachOf = (reach: Record<string, unknown>): Record<string, unknown> => {
+    const { verifier } = rig()
+    installAnnouncer({ verifier, relaySet: () => false, port: { opens: () => true, yes: async () => {}, reach: { mapping: () => ({ state: 'none' }), tunnel: () => false, settled: () => true, port: () => 51_234, ...reach } }, log: () => {} })
+    return publishingReading().reach as unknown as Record<string, unknown>
+  }
+
+  it('states the way the node was started and why it fell back from punching, from the port it was given', () => {
+    expect(reachOf({ via: () => 'port', fellBack: () => 'no-public-relay' })).toMatchObject({ portOpening: true, mapping: 'none', via: 'port', fellBack: 'no-public-relay' })
+  })
+
+  it('states none for a port that says neither, as one that cannot punch does not', () => {
+    expect(reachOf({})).toMatchObject({ via: 'none', fellBack: 'none' })
   })
 })

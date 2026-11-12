@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
-import { CHANNEL_WORDS, OFFICIAL_FUNCTION_REACH, REACH_CLASS_BY_TYPE, isOfficialModule } from '../reach-tables.js'
+import { CHANNEL_WORDS, OFFICIAL_FUNCTION_REACH, REACH_CLASS_BY_TYPE, SITE_CHANNEL_GROUPS, isOfficialModule } from '../reach-tables.js'
 
 const listed = OFFICIAL_MODULES.flatMap((module) => Object.keys(module.functions).map((name) => `${module.code}.${name}`))
 
@@ -33,6 +33,11 @@ describe('the verdict on every official function', () => {
       .map(([, fn]) => `${module.code}.${fn.group}`))
     expect(Object.keys(CHANNEL_WORDS).sort()).toEqual([...new Set(channels)].sort())
     for (const words of Object.values(CHANNEL_WORDS)) expect(words).toMatch(/^Can send /)
+  })
+
+  it('states to a site, beside its group, only a group that has words, and the address of a page is one', () => {
+    for (const key of SITE_CHANNEL_GROUPS) expect(Object.keys(CHANNEL_WORDS), key).toContain(key)
+    expect([...SITE_CHANNEL_GROUPS]).toEqual(['WEB_FETCH_0_1.read'])
   })
 })
 

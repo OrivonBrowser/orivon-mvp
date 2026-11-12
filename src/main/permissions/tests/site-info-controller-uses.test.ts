@@ -9,6 +9,8 @@ import type { CodeProvider } from '../../standards/standard-router.js'
 import { createSiteInfoController } from '../site-info-controller.js'
 import type { SiteTrustSources } from '../site-info-controller.js'
 import { mixedVerdict } from '../../../trust/score-mix.js'
+import type { StandardModule } from '../../../standards/module-format.js'
+import { meteredModuleJson } from '../../../standards/tests/module-fixture.js'
 
 // The groups of standard codes a site holds, as the popover lists and switches them, over a real broker and the real standards.
 
@@ -106,6 +108,147 @@ describe('createSiteInfoController -- the groups of standard codes a site holds'
     allow(broker, 'ETH_NET_0_1', 'read')
     const controller = createSiteInfoController({ broker } as unknown as SubsystemContext, NO_TRUST)
     expect((await controller.siteInfoFor(SITE)).uses.map((row) => row.words)).toEqual(['A standard this browser does not describe'])
+  })
+})
+
+const LLM = 'LLM_0_1'
+const ask = { code: LLM, group: 'respond', dailyBudget: 50_000 }
+const dailyBudgetOf = (broker: Broker): unknown => broker.use.granted(SITE).find((row) => row.code === LLM && row.group === 'respond')?.dailyBudget
+
+describe('createSiteInfoController -- the day\'s use of a metered group', () => {
+  it('gives the row of a metered group the day\'s use against its budget, in the words the settings rows use', async () => {
+    const { broker, controller } = world()
+    allow(broker, LLM, 'respond')
+    broker.use.budgets.open(SITE, LLM, 'respond').count(31_250)
+    const info = await controller.siteInfoFor(SITE)
+    expect(info.uses.map((row) => [row.code, row.group, row.budget?.usage, row.budget?.budget, row.budget?.after])).toEqual([[LLM, 'respond', '31,250 of 200,000 tokens used today', 200_000, 'tokens a day']])
+    expect(info.uses[0]?.budget).toMatchObject({ code: LLM, group: 'respond', words: 'AI model (respond)', used: 31_250, refused: 0 })
+    expect(info.uses[0]?.budget).not.toHaveProperty('emptyWords')
+  })
+
+  it('says the calls refused for the limit, as the settings rows do', async () => {
+    const { broker, controller } = world()
+    allow(broker, LLM, 'respond')
+    expect(controller.useBudget(SITE, { ...ask, dailyBudget: 10 })).toBe('ok')
+    broker.use.budgets.open(SITE, LLM, 'respond').count(10)
+    expect(() => broker.use.budgets.open(SITE, LLM, 'respond')).toThrow()
+    expect((await controller.siteInfoFor(SITE)).uses[0]?.budget).toMatchObject({ usage: '10 of 10 tokens used today', refusedWords: '1 call refused today for the limit' })
+  })
+
+  it('gives no budget to a row of a group that is not metered', async () => {
+    const { broker, controller } = world()
+    allow(broker, 'ETH_NET_0_1', 'read')
+    allow(broker, LLM, 'respond')
+    const uses = (await controller.siteInfoFor(SITE)).uses
+    expect(uses.map((row) => [row.code, 'budget' in row])).toEqual([['ETH_NET_0_1', false], [LLM, true]])
+  })
+
+  it('reads the budget of the popup\'s own site: another site\'s use is not drawn on it', async () => {
+    const { broker, controller } = world()
+    allow(broker, LLM, 'respond')
+    broker.use.grant('https://other.eth', broker.use.plan('https://other.eth', [LLM], ['respond']), { decision: 'remembered', groups: [{ code: LLM, groups: ['respond'] }] })
+    broker.use.budgets.open('https://other.eth', LLM, 'respond').count(90_000)
+    expect((await controller.siteInfoFor(SITE)).uses[0]?.budget?.used).toBe(0)
+  })
+
+  it('names the module\'s code on the budget of a row held under a profile of it, and a change names that code too', async () => {
+    const { broker, standards, controller } = world()
+    const metered = meteredModuleJson()
+    metered.profiles = { LIGHT: ['spend'] }
+    const installer = { official: false, host: 'https://tokens.eth' }
+    expect(standards.registry.install(metered as StandardModule, installer).ok).toBe(true)
+    allow(broker, 'TOKENS_0_1_LIGHT@tokens.eth', 'spend')
+    const row = (await controller.siteInfoFor(SITE)).uses[0]
+    expect(row).toMatchObject({ code: 'TOKENS_0_1_LIGHT@tokens.eth', group: 'spend', budget: { code: 'TOKENS_0_1@tokens.eth', words: 'Tokens (spend)' } })
+    expect(controller.useBudget(SITE, { code: 'TOKENS_0_1@tokens.eth', group: 'spend', dailyBudget: 7 })).toBe('ok')
+    expect((await controller.siteInfoFor(SITE)).uses[0]?.budget?.budget).toBe(7)
+    expect(controller.useBudget(SITE, { code: 'TOKENS_0_1_LIGHT@tokens.eth', group: 'spend', dailyBudget: 9 }), 'the change names the module\'s code, not the profile the site holds').toBe('refused')
+    standards.registry.uninstall('TOKENS_0_1@tokens.eth', installer)
+  })
+
+  it('has no budget on a row of a code the browser holds no standards for, and still lists the row', async () => {
+    const broker = createBroker(baseDeps({ standards: createStandardsService().view }))
+    allow(broker, LLM, 'respond')
+    const controller = createSiteInfoController({ broker } as unknown as SubsystemContext, NO_TRUST)
+    expect((await controller.siteInfoFor(SITE)).uses.map((row) => 'budget' in row)).toEqual([false])
+  })
+})
+
+describe('createSiteInfoController -- the budget set from the Uses page', () => {
+  it('sets the budget of the group the site holds for good, through the broker, and the next row says it', async () => {
+    const { broker, controller } = world()
+    allow(broker, LLM, 'respond')
+    expect(controller.useBudget(SITE, ask)).toBe('ok')
+    expect(dailyBudgetOf(broker)).toBe(50_000)
+    expect((await controller.siteInfoFor(SITE)).uses[0]?.budget).toMatchObject({ budget: 50_000, usage: '0 of 50,000 tokens used today' })
+  })
+
+  it('applies from the next call: a call refused for the old budget is answered under a higher one', () => {
+    const { broker, controller } = world()
+    allow(broker, LLM, 'respond')
+    controller.useBudget(SITE, { ...ask, dailyBudget: 100 })
+    broker.use.budgets.open(SITE, LLM, 'respond').count(100)
+    expect(() => broker.use.budgets.open(SITE, LLM, 'respond')).toThrow()
+    expect(controller.useBudget(SITE, { ...ask, dailyBudget: 1000 })).toBe('ok')
+    expect(() => broker.use.budgets.open(SITE, LLM, 'respond')).not.toThrow()
+  })
+
+  it.each([
+    ['no limit, which only the browser\'s own agent has', null],
+    ['zero', 0],
+    ['a number past the ceiling', 1_000_000_001],
+    ['a fraction', 12.5],
+    ['text', '50000'],
+    ['the words no limit', 'no limit'],
+    ['nothing', undefined]
+  ])('refuses %s and leaves the budget as it was', (_name, dailyBudget) => {
+    const { broker, controller } = world()
+    allow(broker, LLM, 'respond')
+    expect(controller.useBudget(SITE, { code: LLM, group: 'respond', dailyBudget })).toBe('refused')
+    expect(dailyBudgetOf(broker)).toBe(200_000)
+  })
+
+  it.each([
+    ['a code that is none', { code: 'not a code', group: 'respond' }],
+    ['a group that is none', { code: LLM, group: 'Not A Group' }],
+    ['a group of the module the site does not hold', { code: LLM, group: 'models' }],
+    ['a metered code the site holds nothing of', { code: 'TOKENS_0_1@tokens.eth', group: 'spend' }],
+    ['no code', { group: 'respond' }]
+  ])('refuses %s', (_name, named) => {
+    const { broker, controller } = world()
+    allow(broker, LLM, 'respond')
+    expect(controller.useBudget(SITE, { ...named, dailyBudget: 50_000 })).toBe('refused')
+    expect(dailyBudgetOf(broker)).toBe(200_000)
+  })
+
+  it('refuses a group the site was let use only this time, since nothing is kept', () => {
+    const { broker, controller } = world()
+    allow(broker, LLM, 'respond', 'this-time')
+    expect(controller.useBudget(SITE, ask)).toBe('refused')
+    expect(dailyBudgetOf(broker)).toBe(200_000)
+  })
+
+  it('refuses a group of a site that holds nothing, and an address that is no origin, and sets nothing without a broker', () => {
+    const { broker, controller } = world()
+    expect(controller.useBudget(SITE, ask)).toBe('refused')
+    expect(controller.useBudget('about:blank', ask)).toBe('refused')
+    expect(broker.use.granted(SITE)).toEqual([])
+    expect(createSiteInfoController({} as unknown as SubsystemContext, NO_TRUST).useBudget(SITE, ask)).toBe('refused')
+  })
+
+  it('sets only the site it is given: another site\'s budget stays', () => {
+    const { broker, controller } = world()
+    allow(broker, LLM, 'respond')
+    broker.use.grant('https://other.eth', broker.use.plan('https://other.eth', [LLM], ['respond']), { decision: 'remembered', groups: [{ code: LLM, groups: ['respond'] }] })
+    expect(controller.useBudget(SITE, ask)).toBe('ok')
+    expect(broker.use.granted('https://other.eth')[0]?.dailyBudget).toBe(200_000)
+  })
+
+  it('counts the change in the report\'s tally of budgets the person set, as a change in Settings does', () => {
+    const { broker, controller } = world()
+    allow(broker, LLM, 'respond')
+    controller.useBudget(SITE, ask)
+    expect(broker.use.budgets.changes().find((entry) => entry.kind === 'site')?.changes).toBe(1)
   })
 })
 

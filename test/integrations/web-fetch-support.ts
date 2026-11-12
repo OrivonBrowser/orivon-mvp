@@ -192,7 +192,7 @@ export interface ReaderRun {
   holds: () => Promise<string[] | null>
   /** The reads the page reader recorded, oldest first. */
   record: () => Promise<readonly RecordedRead[]>
-  answers: () => Promise<{ readonly allowed: number, readonly unreadable: number, readonly blocked: boolean }>
+  answers: () => Promise<{ readonly allowed: number, readonly unreadable: number, readonly blocked: boolean, readonly refusedAll: number }>
   /** The file the Allows are kept in, as text, or undefined while there is none. */
   answersFile: () => string | undefined
   close: () => Promise<void>

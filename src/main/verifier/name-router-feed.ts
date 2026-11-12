@@ -7,6 +7,8 @@ import { setNameRouterReader } from '../diagnostics/name-router-hook.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import type { NameGroup, NameRouter, NameRow, NameRowState } from '../../protocols/name-router.js'
 import { routableResolverRow } from '../integrations/registry-store.js'
+import { claimNamespacesFrom } from './namespace-claims.js'
+import type { ClaimSource } from './namespace-claims.js'
 import type { RevocationOf } from '../integrations/registry-store.js'
 
 /** What the feed reads of the registry. */
@@ -87,4 +89,10 @@ export function followNameRouter (source: NameRouterSource, router: Pick<NameRou
 export function feedNameRouterFrom (source: NameRouterSource): void {
   setNameRouterReader(() => NAME_ROUTER.snapshot())
   followNameRouter(source, NAME_ROUTER, (message) => { console.warn(message) })
+}
+
+/** The one call main makes for names: the registry feeds the namespaces the verifier claims and the live router. */
+export function followNamesFrom (source: ClaimSource & NameRouterSource): void {
+  claimNamespacesFrom(source)
+  feedNameRouterFrom(source)
 }

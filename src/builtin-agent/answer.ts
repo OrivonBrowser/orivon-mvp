@@ -1,6 +1,9 @@
 // What the built-in agent asks the person's AI model, and what the code answers. The request is built from the task's transcript (request.ts) and
 // the answer is read as a stream of events (model-stream.ts); this file holds what both share: the code, the instructions and the shapes.
 
+import type { OffGroup } from './codes/access.js'
+import { AGENT_NAME } from './declaration.js'
+
 export const MODEL_CODE = 'LLM_0_1'
 
 export const INSTRUCTIONS = 'You are the assistant built into the Orivon browser. Answer the person briefly and plainly. You can work in steps: ask for a tool you are given, read what it returned, and ask again. ' +
@@ -9,10 +12,17 @@ export const INSTRUCTIONS = 'You are the assistant built into the Orivon browser
 /** Added when the agent is given tools made from codes: what the plan is for. The browser, not this text, decides which call needs the person's yes. */
 export const PLAN_INSTRUCTIONS = 'Some of your tools call a standard of the browser: their names read CODE__function. Before a call that writes, spends or reaches an Account, declare your plan with the plan tool: list each such call with its code, its function and why you need it. The person reads the plan and decides, and each call that writes or spends is then also confirmed by the person one by one. If the person does not allow a plan, do not make those calls: go on without them, or say what you could not do.'
 
-/** The instructions of a task: the standing ones, the plan's when there is a plan tool, and the codes the person has not allowed named, with nothing about why. */
-export function instructionsFor (options: { readonly planned: boolean, readonly notAllowed: readonly string[] }): string {
+/** Added when a group is off: which, in the code's own words, and where the person turns it on. The model is told no more of why. */
+function offInstructions (off: readonly OffGroup[]): string {
+  if (off.length === 0) return ''
+  return ` These groups are off, and you have no tool for any of them: ${off.map((each) => `${each.words} (${each.code})`).join('; ')}. ` +
+    `If the person asks for what one of them does, do not try another way: say which group is off, in these words, and that the person turns it on in the entry of ${AGENT_NAME} under Integrations in Settings.`
+}
+
+/** The instructions of a task: the standing ones, the plan's when there is a plan tool, the codes the person has not allowed named, and the groups that are off named in the browser's own words, with nothing about why. */
+export function instructionsFor (options: { readonly planned: boolean, readonly notAllowed: readonly string[], readonly off: readonly OffGroup[] }): string {
   const refused = options.notAllowed.length === 0 ? '' : ` You are not allowed to use ${options.notAllowed.join(', ')}, and you have no tool for ${options.notAllowed.length === 1 ? 'it' : 'them'}; do not try to reach what ${options.notAllowed.length === 1 ? 'it gives' : 'they give'} any other way.`
-  return `${INSTRUCTIONS}${options.planned ? ` ${PLAN_INSTRUCTIONS}` : ''}${refused}`
+  return `${INSTRUCTIONS}${options.planned ? ` ${PLAN_INSTRUCTIONS}` : ''}${refused}${offInstructions(options.off)}`
 }
 
 /** The newest stored messages a task starts from; the code allows 1024 in all, and a task adds its own. */

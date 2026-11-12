@@ -303,3 +303,31 @@ describe('the Gnosis Chain light client\'s manifest', () => {
     }
   })
 })
+
+describe('the IPFS node\'s manifest', () => {
+  const resources = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'resources')
+  const manifest = JSON.parse(readFileSync(join(resources, 'ipfs-node', 'ipfs-node.json'), 'utf8')) as { cid: string, name: string, features: string[], files: Array<{ name: string, bytes: number, sha256: string }> }
+
+  it('is found by the fetch script, names itself like its folder and pins each file the build runs by size and sha256', () => {
+    expect(localNodeNames(resources)).toContain('ipfs-node')
+    expect(manifest.name).toBe('ipfs-node')
+    expect(manifest.cid).toMatch(/^bafy[a-z2-7]{50,}$/)
+    expect(manifest.files.map((file) => file.name)).toEqual(['ipfs-node.js', 'ipfs-node.core.wasm', 'ipfs-node.core2.wasm', 'ipfs-node.core3.wasm', 'ipfs-node.core4.wasm', 'LICENSE-MIT', 'LICENSE-APACHE'])
+    for (const file of manifest.files) {
+      expect(Number.isInteger(file.bytes) && file.bytes > 0).toBe(true)
+      expect(file.sha256).toMatch(/^[0-9a-f]{64}$/)
+    }
+  })
+
+  it('declares what the host starts the node with: the read side, publishing with sealed keys, and hole punching', () => {
+    expect(manifest.features).toEqual(['add', 'pin', 'car', 'publish', 'sealed-keys', 'punch'])
+  })
+
+  it('pins the build that punches holes: its CID and the hash of the one file that differs from the build before it', () => {
+    expect(manifest.cid).toBe('bafybeibqi6nbtdbordk3mc5g5rell6x6sl7hkavsbj4vhryilsbvglnhce')
+    const core = manifest.files.find((file) => file.name === 'ipfs-node.core.wasm')
+    expect(core).toEqual({ name: 'ipfs-node.core.wasm', bytes: 18_083_423, sha256: '95bd848c6b99f2c0d6cc3dfcf2a8c81d25b0aa4f49bcbfca90707f49993756a6' })
+    const glue = manifest.files.find((file) => file.name === 'ipfs-node.js')
+    expect(glue?.sha256).toBe('65e491baed9cf5cc523159007bc5f095bcb3fe1220edf09bab8ac6bc5b4607de')
+  })
+})

@@ -5,7 +5,7 @@
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import type { SofteningAnswer } from '../consent/score-softening.js'
 import { titlesOf } from './code-grant-plan.js'
-import { ADD_TO_BROWSER, CANCEL, describeInstall, fits, readInstallAnswer, scoreFact } from './install-prompt.js'
+import { ADD_TO_BROWSER, CANCEL, describeInstall, fits, readInstallAnswer, readsStartOnOf, scoreFact, startsOffNote } from './install-prompt.js'
 import type { PromptAnswer, PromptContent, PromptItem } from './install-prompt.js'
 import type { StandardsRead } from './planned-uses.js'
 import type { UpdatePlan } from './update-plan.js'
@@ -41,6 +41,7 @@ export function promptItemsOf (standards: StandardsRead, update: UpdatePlan): re
       uses: item.uses,
       titles: titlesOf(standards, item.uses),
       conformance: undefined,
+      ...readsStartOnOf(item.next.declaration.type),
       facts: item.facts
     }]
   })
@@ -61,7 +62,7 @@ export function describeUpdate (model: UpdateModel): PromptContent {
     question: {
       ...base.question,
       title: single === undefined ? `Update ${String(model.items.length)} integrations from ${display}?` : `Update ${single.name}?`,
-      message: single === undefined ? `${display} has a new version of these integrations${asks}.` : `${single.name} from ${display} has a new version${asks}.`,
+      message: `${single === undefined ? `${display} has a new version of these integrations${asks}.` : `${single.name} from ${display} has a new version${asks}.`}${startsOffNote(base.items, base.rows, base.question.choices ?? [])}`,
       ...(lines.length === 0 ? {} : { detail: lines.join('\n') }),
       facts: [scoreFact(model.score), ...softened],
       buttons: ['Keep the old version', 'Update'],

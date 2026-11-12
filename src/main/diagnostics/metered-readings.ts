@@ -1,5 +1,6 @@
 // What a report states about what is held and spent: sockets per app, calls per metered group, and the budgets the person set.
 // Numbers and kinds only, never an origin, an integration or what a call asked or answered.
+import type { DailyBudget } from '../../broker/grants/code-grant-storage.js'
 
 /** What one installed app holds in the broker against what it may hold: numbers only, so a report names no app. */
 export interface AppSocketReading {
@@ -22,8 +23,8 @@ export interface MeteredReading {
   readonly code: string
   readonly group: string
   readonly used: number
-  /** The daily budget, or null when the holder's grant of the group has gone. */
-  readonly budget: number | null
+  /** The daily budget, `no limit` for a holder with none, or null when the holder's grant of the group has gone. */
+  readonly budget: DailyBudget | null
   readonly refused: number
 }
 

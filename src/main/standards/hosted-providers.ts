@@ -18,7 +18,7 @@ import type { SubsystemContext } from '../registry.js'
 import { accountDoor } from '../wallet/account-door-seat.js'
 import { createAgentCounts } from '../agent-floor/counts.js'
 import { createAgentGate } from '../agent-floor/gate.js'
-import { agentAsks, seatAgentFloors } from '../agent-floor/seat.js'
+import { agentAsks, agentReads, seatAgentFloors } from '../agent-floor/seat.js'
 import { decodeFacts } from './builtin-decoders.js'
 import { checkServed } from '../network-nodes/serve-check.js'
 import type { ServeCheckDeps } from '../network-nodes/serve-check.js'
@@ -121,7 +121,10 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     agent: (principal) => gate.isAgent(principal)
       ? {
           declare: async (steps, declaresUse, signal) => { await gate.declare(principal, steps, declaresUse, signal) },
-          admit: async (call) => { await gate.admit({ principal, ...call }) }
+          admit: async (call) => { await gate.admit({ principal, ...call }) },
+          reads: async (call) => { await agentReads()?.admitCall(principal, call) },
+          asked: (call) => { agentReads()?.asked(principal, call) },
+          heard: (call, value) => agentReads()?.heard(principal, call, value) ?? value
         }
       : undefined,
     log

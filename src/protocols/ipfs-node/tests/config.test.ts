@@ -2,9 +2,9 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { DATABASE_FILE, KEYS_FILE, KEYS_LOCK_DIRECTORY, KEY_SECRET, LOCK_DIRECTORY, PIN_CAP_BYTES, STORE_CAP_BYTES, nodeArguments, prepareDataDir, publishRelayOf, routingModeOf } from '../config.js'
+import { DATABASE_FILE, KEYS_FILE, KEYS_LOCK_DIRECTORY, KEY_SECRET, LOCK_DIRECTORY, PIN_CAP_BYTES, STORE_CAP_BYTES, nodeArguments, prepareDataDir, publishListenPort, publishPlanOf, routingModeOf } from '../config.js'
 import { IPFS_NODE } from '../kind.js'
-import { featureOptions, routingOptions } from '../protocol.js'
+import { featureOptions, publishPortOptions, routingOptions } from '../protocol.js'
 import { keepAnnouncedOptions, relayOptions } from '../relay.js'
 
 let directory: string
@@ -73,8 +73,57 @@ describe('nodeArguments', () => {
     expect(nodeArguments({ apiPort: 24_242, options: { ...routingOptions(true), ...featureOptions(['add', 'pin', 'car']), ...relayOptions(relay) } })).not.toContain('--publish')
     // A value that is no address, put into the options by hand, never reaches the node, which would refuse to start on it.
     expect(nodeArguments({ apiPort: 24_242, options: { ...can, publishRelay: 'not an address' } })).not.toContain('--publish')
-    expect(publishRelayOf({ ...can, ...relayOptions(relay) })).toBe(relay)
-    expect(publishRelayOf(undefined)).toBeUndefined()
+    expect(publishPlanOf({ ...can, ...relayOptions(relay) })).toEqual({ relay, port: undefined })
+    expect(publishPlanOf(undefined)).toBeUndefined()
+  })
+
+  describe('the port a publishing node listens on', () => {
+    const relay = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
+    const can = { ...routingOptions(true), ...featureOptions(['add', 'pin', 'car', 'publish', 'sealed-keys']) }
+
+    it('publishes with only a port, and no relay, the way a computer with a forwarded port does', () => {
+      const args = nodeArguments({ apiPort: 24_242, options: { ...can, ...publishPortOptions(51_234) } })
+      expect(args.slice(args.indexOf('--publish'), args.indexOf('--publish') + 3)).toEqual(['--publish', '--p2p-port', '51234'])
+      expect(args).not.toContain('--relay')
+      expect(publishListenPort({ options: { ...can, ...publishPortOptions(51_234) } })).toBe(51_234)
+    })
+
+    it('publishes with the port and a relay together, each once', () => {
+      const args = nodeArguments({ apiPort: 24_242, options: { ...can, ...publishPortOptions(51_234), ...relayOptions(relay) } })
+      expect(args.filter((argument) => argument === '--p2p-port')).toHaveLength(1)
+      expect(args.slice(args.indexOf('--p2p-port'), args.indexOf('--p2p-port') + 2)).toEqual(['--p2p-port', '51234'])
+      expect(args.slice(args.indexOf('--relay'), args.indexOf('--relay') + 2)).toEqual(['--relay', relay])
+    })
+
+    it('has no port, and so no way to be reached, when none is given: the node is started as a reader', () => {
+      expect(publishListenPort({ options: can })).toBeUndefined()
+      expect(nodeArguments({ apiPort: 24_242, options: can })).not.toContain('--p2p-port')
+    })
+
+    it('listens nowhere for a node that follows a tunnel, and publishes through its relay alone, or not at all', () => {
+      const routed = { ...can, ...publishPortOptions(51_234) }
+      expect(publishListenPort({ options: routed, routed: true })).toBeUndefined()
+      expect(nodeArguments({ apiPort: 24_242, options: routed, routed: true })).not.toContain('--publish')
+      const args = nodeArguments({ apiPort: 24_242, options: { ...routed, ...relayOptions(relay) }, routed: true })
+      expect(args).toContain('--publish')
+      expect(args).not.toContain('--p2p-port')
+      expect(args).toContain('--relay')
+    })
+
+    it('never listens for a build that cannot publish or for a person who switched announcing off, whatever port is in the options', () => {
+      expect(publishListenPort({ options: { ...routingOptions(true), ...featureOptions(['add', 'pin', 'car']), ...publishPortOptions(51_234) } })).toBeUndefined()
+      expect(publishListenPort({ options: { ...can, ...publishPortOptions(51_234), ...keepAnnouncedOptions(false) } })).toBeUndefined()
+    })
+
+    it.each(['', '0', '80', '1023', '65536', '99999', '051234', '01234', '5123x', '-51234', '51234.5', ' 51234', '5'.repeat(30)])('refuses a port option that is not a port from 1024 to 65535: %j', (port) => {
+      const options = { ...can, publishPort: port }
+      expect(publishListenPort({ options })).toBeUndefined()
+      expect(nodeArguments({ apiPort: 24_242, options })).not.toContain('--p2p-port')
+      expect(nodeArguments({ apiPort: 24_242, options })).not.toContain('--publish')
+    })
+
+    it.each([1024, 51_234, 65_535])('takes the port %i', (port) => { expect(publishListenPort({ options: { ...can, ...publishPortOptions(port) } })).toBe(port) })
+    it('states no option for no port', () => { expect(publishPortOptions(undefined)).toEqual({}) })
   })
 
   describe('the person\'s switch for keeping published sites announced', () => {
@@ -86,15 +135,15 @@ describe('nodeArguments', () => {
       expect(keepAnnouncedOptions(true)).toEqual({})
       const args = nodeArguments({ apiPort: 24_242, options: { ...can, ...relayOptions(relay), ...keepAnnouncedOptions(true) }, secret: kept })
       expect(args).toContain('--publish')
-      expect(publishRelayOf({ ...can, ...relayOptions(relay), ...keepAnnouncedOptions(true) })).toBe(relay)
+      expect(publishPlanOf({ ...can, ...relayOptions(relay), ...keepAnnouncedOptions(true) })?.relay).toBe(relay)
     })
 
     it('starts the node without --publish, the relay and any key argument while it is off, however the relay and the secret stand', () => {
       expect(keepAnnouncedOptions(false)).toEqual({ keepAnnounced: '0' })
-      const options = { ...can, ...relayOptions(relay), ...keepAnnouncedOptions(false) }
-      expect(publishRelayOf(options)).toBeUndefined()
+      const options = { ...can, ...relayOptions(relay), ...publishPortOptions(51_234), ...keepAnnouncedOptions(false) }
+      expect(publishPlanOf(options)).toBeUndefined()
       const args = nodeArguments({ apiPort: 24_242, options, secret: kept })
-      for (const flag of ['--publish', '--relay', '--key-secret', '--keys-in-memory']) expect(args).not.toContain(flag)
+      for (const flag of ['--publish', '--relay', '--p2p-port', '--key-secret', '--keys-in-memory']) expect(args).not.toContain(flag)
       expect(args.join(' ')).not.toContain(kept.value)
       expect(args).toEqual(nodeArguments({ apiPort: 24_242, options: can }))
     })
@@ -145,14 +194,14 @@ describe('nodeArguments', () => {
 
     it('never publishes with a build that does not say it keeps its keys sealed, whatever the relay and the secret', () => {
       for (const features of [['add', 'pin', 'car', 'publish'], ['add', 'pin', 'car', 'sealed-keys'], ['add', 'pin', 'car']]) {
-        const unsealed = { ...routingOptions(false), ...featureOptions(features), ...relayOptions(relay) }
-        expect(publishRelayOf(unsealed)).toBeUndefined()
+        const unsealed = { ...routingOptions(false), ...featureOptions(features), ...relayOptions(relay), ...publishPortOptions(51_234) }
+        expect(publishPlanOf(unsealed)).toBeUndefined()
         const args = nodeArguments({ apiPort: 24_242, options: unsealed, secret: kept })
         expect(args).not.toContain('--publish')
         expect(args).not.toContain('--key-secret')
         expect(args).not.toContain('--keys-in-memory')
       }
-      expect(publishRelayOf(options)).toBe(relay)
+      expect(publishPlanOf(options)?.relay).toBe(relay)
     })
   })
 

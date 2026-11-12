@@ -17,8 +17,8 @@ import { newest } from './crash-records.js'
 import type { CrashKind, CrashRecord } from './crash-records.js'
 import { logReadsStated } from './light-client-facts.js'
 import type { LogReads, OwnServers } from './light-client-facts.js'
-import { nameChangesStated } from './name-change-hook.js'
-import type { NameChanges } from './name-change-hook.js'
+import { nameChangesStated, nameJudgementsStated } from './name-change-hook.js'
+import type { NameChanges, NameJudgements } from './name-change-hook.js'
 import { nameLookupsStated } from './name-lookup-hook.js'
 import { nameRouterStated } from './name-router-hook.js'
 import type { NameRouterReading } from './name-router-hook.js'
@@ -27,7 +27,7 @@ import type { ProblemNote } from './problem-notes.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
 import type { AppSocketReading, BudgetChangeReading, MeteredReading } from './metered-readings.js'
 import { publishingStated, publishScanStated, swarmPublishingStated } from './publishing-stated.js'
-import type { KeepingReading, PinningReading, SwarmPublishingReading } from './publishing-stated.js'
+import type { KeepingReading, PinningReading, ReachReading, SwarmPublishingReading } from './publishing-stated.js'
 import type { PromptApiReading } from './prompt-api-hook.js'
 import { webGpuState, x11VulkanReadingOf } from './webgpu-state.js'
 import type { AdapterReading, WebGpuReason, WebGpuStateName } from './webgpu-state.js'
@@ -134,6 +134,8 @@ export interface PublishScanReading {
 export interface PublishingReading {
   /** Whether the person has set a relay the node publishes through. */
   readonly relaySet: boolean
+  /** Whether visitors can open the sites and, when not, why: the port switch, what the router did, and the last reading. */
+  readonly reach: ReachReading
   /** Announces by how each ended: the verdict of the check, the person's Not now, or the way it failed. */
   readonly announces: Readonly<Record<string, number>>
   readonly withdrawals: Readonly<Record<string, number>>
@@ -208,8 +210,8 @@ export interface HostedRoadsReading {
 
 /** The pages the browser read for integrations, as a report states them: counts, fixed words, the websites read and who asked, never an address past the website or a word of a page. */
 export interface WebFetchReading {
-  /** The websites the person allowed, as a count, and the entries a build cannot read. */
-  readonly answers: { readonly allowed: number, readonly unreadable: number, readonly blocked: boolean }
+  /** The websites the person allowed, as a count, the entries a build cannot read, and the sites the person refused every website for in this run (a count, never which). */
+  readonly answers: { readonly allowed: number, readonly unreadable: number, readonly blocked: boolean, readonly refusedAll: number }
   /** One entry for each integration and website, the most recent first: reads, how each ended (a fixed word) and the bytes taken. */
   readonly reads: ReadonlyArray<{ readonly caller: string, readonly origin: string, readonly reads: number, readonly outcomes: Readonly<Record<string, number>>, readonly bytes: number }>
 }
@@ -336,6 +338,8 @@ export interface DiagnosticsFacts {
     readonly logReads: LogReads
     /** How the changes of where a name points ended in this run: counts only, never a name, an address, a value or a transaction. */
     readonly nameChanges: NameChanges
+    /** What the judgement of a name found when a change was asked: counts of fixed words, never a name, an address or a resolver. */
+    readonly nameJudgements: NameJudgements
     /** How the lookups of a name ended in this run: counts only, never a name, a record or a gateway. */
     readonly nameLookups: NameLookups
     /** What sites did through `LanguageModel` in this run: sessions made and prompts by how they ended, counts only, never a site, a model or content. */
@@ -453,7 +457,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     },
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),
     processes: groupProcesses(facts.processes),
-    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), logReads: { ethereum: logReadsStated(facts.browser.logReads.ethereum), gnosis: logReadsStated(facts.browser.logReads.gnosis) }, nameChanges: nameChangesStated(facts.browser.nameChanges), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter) },
+    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), logReads: { ethereum: logReadsStated(facts.browser.logReads.ethereum), gnosis: logReadsStated(facts.browser.logReads.gnosis) }, nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter) },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, siteCalls, inputTokens, outputTokens, signIn, position, on, keys, program }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, ...(siteCalls === undefined ? {} : { siteCalls: { ...siteCalls } }), inputTokens, outputTokens, ...(signIn === undefined ? {} : { signIn }), ...(position === undefined ? {} : { position }), ...(on === undefined ? {} : { on }), ...(keys === undefined ? {} : { keys }), ...(program === undefined ? {} : { program: { pathKind: program.pathKind, version: program.version, login: program.login, plan: program.plan, sessions: program.sessions, bridgeRefused: { ...program.bridgeRefused }, sessionsRefused: { ...program.sessionsRefused } } }) })),

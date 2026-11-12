@@ -8,16 +8,12 @@ import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/ens/offchain-words.js'
 import { ENS_NAME } from '../../integrations/builtins/name-resolution.js'
 import type { NameRecords } from '../../names/name-records.js'
 import type { CodeProvider } from '../standard-router.js'
-import { codeFailureCode, failedWith, msLeft, routeOriginOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
+import { agentServed, codeFailureCode, failedWith, msLeft, routeOriginOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 
 export const ENS_PROVIDER_ID = 'builtin-ens'
 
 /** The principal whose request the whole chain serves: the party the call is for, else its caller. */
 const rootOf = (parties: { readonly caller: string, readonly onBehalfOf?: string }): string => parties.onBehalfOf ?? parties.caller
-
-/** Whether an AI agent makes the call: it is the caller, or the party the chain serves. */
-const servesAgent = (env: BuiltinEnvironment, parties: { readonly caller: string, readonly onBehalfOf?: string }): boolean =>
-  env.isAgent !== undefined && [parties.caller, parties.onBehalfOf].some((party) => party !== undefined && env.isAgent?.(party) === true)
 
 /** `changes` makes `setRecord` work; without it `setRecord` is unavailable. */
 export function createEnsNamesProvider (verifier: BuiltinVerifier, env: BuiltinEnvironment, changes?: NameRecords): CodeProvider {
@@ -37,7 +33,7 @@ export function createEnsNamesProvider (verifier: BuiltinVerifier, env: BuiltinE
       const parties = servedForHost(env, context)
       const lookup = [routeOriginOf(parties) ?? parties.caller, args[0] as string, msLeft(env, context), context.signal, parties.sender] as const
       // The name an AI agent looks up is the model's choice, so a name answered by a server its resolver names gets no request: that server would be sent what the model put in the name.
-      const reply = servesAgent(env, parties) ? await verifier.verifierNameRecords(...lookup, false) : await verifier.verifierNameRecords(...lookup)
+      const reply = agentServed(env, parties) !== undefined ? await verifier.verifierNameRecords(...lookup, false) : await verifier.verifierNameRecords(...lookup)
       if (!reply.ok) {
         const refused = reply.failure === 'unavailable' && reply.reason === OFFCHAIN_NOT_FOLLOWED
         env.noteNameLookup?.(refused ? 'refusedOffchain' : 'failed')

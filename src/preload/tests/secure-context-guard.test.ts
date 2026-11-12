@@ -3,6 +3,8 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
+// test:changed reads src/preload/
+
 // crypto.randomUUID() exists only in a secure context: a preload that calls it on a plain http page throws, and the page
 // is left with no capability surface. The one file allowed it runs only behind navigator.credentials, itself secure-only.
 const PRELOAD = resolve(dirname(fileURLToPath(import.meta.url)), '..')

@@ -6,6 +6,7 @@ import { spellHidden, TORN_SPELLING } from '../../../standards/decoders/hidden-c
 import { readIntegrationMark } from '../../../trust/integration-mark.js'
 import { readLook } from '../../../trust/provider-look.js'
 import { providerLine } from '../../../trust/provider-name.js'
+import { shownOrigin } from '../../builtin-agent/shown-origin.js'
 import type { RiskLevel } from '../../consent/risk-scale.js'
 import { amountAllows, doublePressNote, type QuestionAmount, type QuestionBadge, type QuestionChoice, type QuestionOption } from './question-rows.js'
 
@@ -79,8 +80,8 @@ export interface QuestionResult {
   readonly chosen?: readonly string[]
   /** The id of the entry picked in `options`, when the spec has them; absent otherwise. */
   readonly option?: string
-  /** The number each row with an `amount` ended on, by the row's id, switched on or off; absent when no row has one. Main's own list: a value is in it only if the row's bounds allowed it. */
-  readonly amounts?: Readonly<Record<string, number>>
+  /** The number each row with an `amount` ended on, by the row's id, switched on or off; absent when no row has one. `null` is an empty box, and only on a row that says what empty means. Main's own list: a value is in it only if the row's bounds allowed it. */
+  readonly amounts?: Readonly<Record<string, number | null>>
 }
 
 /** What the panel's page is told on each show; main alone decides every field. */
@@ -212,10 +213,24 @@ const LEVELS: readonly unknown[] = [1, 2, 3, 4]
 
 const cleanRisk = (risk: unknown): RiskLevel | undefined => typeof risk === 'string' && RISKS.includes(risk) ? risk as RiskLevel : undefined
 
-/** The amount with its words cleaned, or none when its bounds are not whole numbers with the value between them. */
+/**
+ * The amount with its words cleaned, or none when its bounds are not whole numbers with the value between them, or when it says what an empty
+ * box means in no words. A value of `null` is between them only for a row that does say.
+ */
 function cleanAmount (amount: QuestionAmount | undefined): QuestionAmount | undefined {
-  if (amount === undefined || !amountAllows({ min: 0, max: Number.MAX_SAFE_INTEGER }, amount.min) || !amountAllows({ min: 0, max: Number.MAX_SAFE_INTEGER }, amount.max) || amount.min > amount.max || !amountAllows(amount, amount.value)) return undefined
-  return { value: amount.value, min: amount.min, max: amount.max, before: cleanText(amount.before, MAX_AMOUNT_WORDS).trim(), after: cleanText(amount.after, MAX_AMOUNT_WORDS).trim() }
+  if (amount === undefined) return undefined
+  const emptyWords = amount.emptyWords === undefined ? undefined : typeof amount.emptyWords === 'string' ? cleanText(amount.emptyWords, MAX_AMOUNT_WORDS).trim() : ''
+  if (emptyWords === '') return undefined
+  const bounds = { min: 0, max: Number.MAX_SAFE_INTEGER }
+  if (!amountAllows(bounds, amount.min) || !amountAllows(bounds, amount.max) || amount.min > amount.max || !amountAllows({ min: amount.min, max: amount.max, ...(emptyWords === undefined ? {} : { emptyWords }) }, amount.value)) return undefined
+  return {
+    value: amount.value,
+    min: amount.min,
+    max: amount.max,
+    ...(emptyWords === undefined ? {} : { emptyWords }),
+    before: cleanText(amount.before, MAX_AMOUNT_WORDS).trim(),
+    after: cleanText(amount.after, MAX_AMOUNT_WORDS).trim()
+  }
 }
 
 /** Rows with a clean, unique id and text, at most MAX_CHOICES of them. */
@@ -326,7 +341,7 @@ export function normaliseSpec (spec: QuestionSpec): QuestionSpec {
     message: clean(spec.message, page ? MAX_PAGE_MESSAGE : MAX_MESSAGE),
     ...(spec.detail === undefined ? {} : { detail: clean(spec.detail, page ? MAX_PAGE_MESSAGE : MAX_DETAIL) }),
     ...(spec.warning === true ? { warning: true } : {}),
-    ...(spec.origin === undefined ? {} : { origin: cleanText(spec.origin, MAX_ORIGIN) }),
+    ...(spec.origin === undefined ? {} : { origin: cleanText(shownOrigin(spec.origin), MAX_ORIGIN) }),
     buttons,
     cancelId: inRange(spec.cancelId, buttons.length) ? spec.cancelId : buttons.length - 1,
     guarded: [...new Set([...(spec.guarded ?? []), ...doublePress, ...whenRisky])].filter((index) => inRange(index, buttons.length)),
