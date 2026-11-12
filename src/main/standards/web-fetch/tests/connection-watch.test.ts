@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ConnectedInside, connectionChecked, createConnectLedger, ProxyInside, ReachRefused } from '../connection-watch.js'
+import type { ConnectedReport } from '../../../route/name-relay/pinned-endpoint.js'
+import { ConnectedInside, connectionChecked, createConnectLedger, ProxyInside, ReachRefused, watchPinned } from '../connection-watch.js'
 import type { ReadRoad } from '../proxy-road.js'
 
 const URL_A = 'https://pages.example/article'
@@ -260,5 +261,122 @@ describe('a send whose name is looked up before the request is made', () => {
     const ledger = createConnectLedger({ waitMs: 15 })
     const send = vi.fn(async (url: string) => { ledger.reached(url, PUBLIC); return reply() })
     expect((await connectionChecked(send, { ledger, road: async () => 'server' })(URL_A)).status).toBe(200)
+  })
+})
+
+describe('what a pinned endpoint connected to for a host and port', () => {
+  /** An endpoint that tells whoever listens what the test says it connected to, and counts its listeners. */
+  function endpoint () {
+    const listeners = new Set<(report: ConnectedReport) => void>()
+    return {
+      listeners,
+      onConnected: (listener: (report: ConnectedReport) => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
+      connected: (host: string, port: number, address: string): void => { for (const listener of [...listeners]) listener({ host, port, address, road: 'PROXY' }) }
+    }
+  }
+
+  it('has not moved when the endpoint connected to the pinned address, or has connected to nothing since: a response may ride a connection made earlier', () => {
+    const at = endpoint()
+    const watch = watchPinned(at, 'pages.example', 443, PUBLIC)
+    expect(watch.moved(), 'nothing reported').toBe(false)
+    at.connected('pages.example', 443, PUBLIC)
+    expect(watch.moved()).toBe(false)
+    at.connected('pages.example', 443, PUBLIC)
+    expect(watch.moved()).toBe(false)
+  })
+
+  it('has moved when the endpoint connected to any other address for the host and port, though another report was the pinned one', () => {
+    const at = endpoint()
+    const watch = watchPinned(at, 'pages.example', 443, PUBLIC)
+    at.connected('pages.example', 443, PUBLIC)
+    at.connected('pages.example', 443, '93.184.216.35')
+    expect(watch.moved()).toBe(true)
+    const inside = watchPinned(at, 'pages.example', 443, PUBLIC)
+    at.connected('pages.example', 443, '127.0.0.1')
+    expect(inside.moved()).toBe(true)
+  })
+
+  it('reads an address as the same address in every spelling the endpoint may report it', () => {
+    const at = endpoint()
+    const six = watchPinned(at, 'pages.example', 443, '2606:2800:220:1:248:1893:25c8:1946')
+    at.connected('pages.example', 443, '2606:2800:0220:0001:0248:1893:25C8:1946')
+    expect(six.moved()).toBe(false)
+    const spelled = watchPinned(at, 'spelled.example', 443, '93.184.216.34')
+    at.connected('spelled.example', 443, '0x5d.184.216.34')
+    expect(spelled.moved(), 'a spelling of the same IPv4 address').toBe(false)
+    const other = watchPinned(at, 'other.example', 443, '93.184.216.34')
+    at.connected('other.example', 443, 'not an address')
+    expect(other.moved(), 'a report that is no address is not the pinned one').toBe(true)
+  })
+
+  it('hears only the connections for its own host and port, in whatever case and with whatever brackets the endpoint writes them', () => {
+    const at = endpoint()
+    const watch = watchPinned(at, 'Pages.Example.', 443, PUBLIC)
+    at.connected('other.example', 443, '127.0.0.1')
+    at.connected('pages.example', 8443, '127.0.0.1')
+    expect(watch.moved(), 'another host, and another port').toBe(false)
+    at.connected('pages.example', 443, '127.0.0.1')
+    expect(watch.moved()).toBe(true)
+    const six = watchPinned(at, '[2606:2800:220:1:248:1893:25c8:1946]', 443, '2606:2800:220:1:248:1893:25c8:1946')
+    at.connected('2606:2800:220:1:248:1893:25c8:1946', 443, '10.0.0.1')
+    expect(six.moved()).toBe(true)
+  })
+
+  it('hears nothing from before it began, and nothing once it is let go, and leaves no listener behind', () => {
+    const at = endpoint()
+    at.connected('pages.example', 443, '127.0.0.1')
+    const watch = watchPinned(at, 'pages.example', 443, PUBLIC)
+    expect(watch.moved(), 'a connection of an earlier request is not this one\'s').toBe(false)
+    expect(at.listeners.size).toBe(1)
+    watch.stop()
+    watch.stop()
+    expect(at.listeners.size).toBe(0)
+    at.connected('pages.example', 443, '127.0.0.1')
+    expect(watch.moved()).toBe(false)
+  })
+})
+
+describe('a send on the pinned road', () => {
+  const page = (): Response => new Response('the page', { status: 200 })
+
+  function setup (road: ReadRoad, pinned?: ReturnType<typeof vi.fn>) {
+    const ledger = createConnectLedger({ waitMs: 15 })
+    const send = vi.fn(async () => page())
+    const reach = vi.fn(async () => undefined)
+    return { ledger, send, reach, checked: connectionChecked(send, { ledger, road: async () => road, reach, ...(pinned === undefined ? {} : { pinned: pinned as unknown as (url: string, init?: RequestInit) => Promise<Response> }) }) }
+  }
+
+  it('is made by the pinned send alone, with what the caller gave it, and nothing is watched, looked up or sent by the ordinary one', async () => {
+    const pinned = vi.fn(async () => page())
+    const { checked, send, reach, ledger } = setup('pinned', pinned)
+    const init = { method: 'GET', redirect: 'manual' } as const
+    expect((await checked(URL_A, init)).status).toBe(200)
+    expect(pinned).toHaveBeenCalledWith(URL_A, init)
+    expect(send).not.toHaveBeenCalled()
+    expect(reach, 'the pinned road looks the name up itself, once').not.toHaveBeenCalled()
+    expect(ledger.watching(URL_A), 'the browser\'s report is the proxy\'s address on this road, which judges nothing').toBe(false)
+  })
+
+  it('raises what the pinned send raised, and sends nothing the ordinary way', async () => {
+    const { checked, send } = setup('pinned', vi.fn(async () => { throw new ReachRefused('unresolved') }))
+    await expect(checked(URL_A)).rejects.toMatchObject({ name: 'ReachRefused', outcome: 'unresolved' })
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('sends nothing at all when the road is pinned and no pinned send was given, rather than leaving by an unjudged road', async () => {
+    const { checked, send } = setup('pinned')
+    const failure = await checked(URL_A).catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(ReachRefused)
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('stops waiting for the road when the asker leaves, and sends nothing', async () => {
+    const pinned = vi.fn(async () => page())
+    const checked = connectionChecked(vi.fn(async () => page()), { ledger: createConnectLedger(), road: async () => await new Promise<never>(() => undefined), pinned })
+    const leaving = new AbortController()
+    const pending = checked(URL_A, { signal: leaving.signal }).catch((error: unknown) => error)
+    leaving.abort(new Error('left'))
+    expect(await pending).toMatchObject({ message: 'left' })
+    expect(pinned).not.toHaveBeenCalled()
   })
 })
