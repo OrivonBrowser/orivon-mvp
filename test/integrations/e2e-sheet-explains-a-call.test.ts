@@ -11,13 +11,13 @@ import { mkdir } from 'node:fs/promises'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { encodeFunctionData, parseAbi, toFunctionSelector } from 'viem'
+import { encodeFunctionData, keccak256, parseAbi, toFunctionSelector } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { confirmGone, pressConfirmOnce, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
-import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
+import type { Reply, RpcCall, RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { prepareWindow } from '../support/qa-visual.js'
@@ -47,12 +47,53 @@ const NOTE = 'Takes the price from the allowance you gave.'
 const COMMIT_SIGNATURE = 'commit(bytes32)'
 const COMMIT_DATA = `${toFunctionSelector(COMMIT_SIGNATURE).slice(2)}${'ab'.repeat(32)}`
 
-const subject = (address: string): string => `caip10:eip155:1:${address}`
+/** A contract's address, or an identifier a provider files a copy under, as the subject of an entry. */
+const subject = (id: string): string => id.startsWith('evmcode:') ? id : `caip10:eip155:1:${id}`
 const word = (value: string): string => value.replace(/^0x/, '').padStart(64, '0')
 const approve = (spender: string, amount: bigint): string => `095ea7b3${word(spender)}${word(amount.toString(16))}`
+
+/**
+ * A per-person copy of a contract: a minimal proxy of a delegate with 32 bytes of the copy's own data after it, whose ERC-1967 slot names the
+ * implementation. Providers file it under the hash of the proxy's 45 bytes and that implementation, and no provider has an entry for its address.
+ */
+const CLONE = '0x6666666666666666666666666666666666666666'
+const DELEGATE = '8e77da0dab32efcc1c75e0bd0e17680ebe0b1414'
+const PROXY = `0x363d3d373d3d3d363d73${DELEGATE}5af43d82803e903d91602b57fd5bf3`
+const CLONE_CODE = `${PROXY}${'ab'.repeat(32)}`
+const IMPLEMENTATION = '0xfaa23592aca10a6d8875b18ea86954e8eb6d8d72'
+const IMPLEMENTATION_SLOT = '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc'
+const PROXY_HASH = '0xff57f28f656c69868fdeb4be6c6384dcab4ca2063756ff519b823536d862b82b'
+const CODE_ID = `evmcode:eip155:1:${PROXY_HASH}:${IMPLEMENTATION}`
+/** The block the fixture node's code and storage answers read as proven at: the fixture chain's head. */
+const PROVEN_BLOCK = '256'
+const PROVEN_BLOCK_ENV = 'ORIVON_TEST_ETH_PROVEN_BLOCK'
+
+/** What the fixture node says of the copy: its code, and the implementation its slot names. */
+function cloneChain (call: RpcCall): Reply | undefined {
+  if (String(call.params[0]).toLowerCase() !== CLONE) return undefined
+  if (call.method === 'eth_getCode') return { result: CLONE_CODE }
+  if (call.method === 'eth_getStorageAt' && call.params[1] === IMPLEMENTATION_SLOT) return { result: `0x${IMPLEMENTATION.slice(2).padStart(64, '0')}` }
+  return undefined
+}
+
+/** A name as the wire form ENS keeps it in a `bytes`: each label after its length, then a zero byte. */
+const wire = (name: string): string => `0x${[...name.split('.').flatMap((label) => [label.length.toString(16).padStart(2, '0'), Buffer.from(label).toString('hex')]), '00'].join('')}`
+const setAddressData = (name: string): string => encodeFunctionData({ abi: parseAbi(['function setAddress(bytes name, address to)']), args: [wire(name), RESOLVER] } as never).slice(2)
+const setTextData = (name: string, key: string, value: string): string => encodeFunctionData({ abi: parseAbi(['function setText(bytes name, string key, string value)']), args: [wire(name), key, value] } as never).slice(2)
+const multicallData = (...items: string[]): string => encodeFunctionData({ abi: parseAbi(['function multicall(bytes[] data)']), args: [items.map((item) => `0x${item}`)] } as never).slice(2)
 const registerData = encodeFunctionData({ abi: parseAbi([`function ${SIGNATURE}`]), args: ['qaregister', SIGNER, RESOLVER, SECRET] } as never).slice(2)
 
-interface Explains { readonly selector: string, readonly signature: string, readonly params: readonly string[], readonly does: string, readonly note?: string, readonly movesValue: boolean, readonly grantsPower: boolean }
+interface Explains {
+  readonly selector: string
+  readonly signature: string
+  readonly params: readonly string[]
+  readonly does: string
+  readonly note?: string
+  readonly movesValue: boolean
+  readonly grantsPower: boolean
+  readonly calls?: string
+  readonly show?: Readonly<Record<string, 'dns-name'>>
+}
 const explains = (signature: string, params: readonly string[], does: string, over: Partial<Explains> = {}): Explains => ({ selector: toFunctionSelector(signature), signature, params, does, movesValue: false, grantsPower: false, ...over })
 
 interface Judged { readonly id: string, readonly name: string, readonly level: number, readonly functions?: readonly Explains[] }
@@ -71,6 +112,9 @@ function operationFiles (judged: readonly Judged[]): Record<string, string> {
 const REGISTER = explains(SIGNATURE, ['label', 'owner', 'resolver', 'secret'], 'Buy {label}.v1.example.eth for good for {owner}, paying its fixed price', { note: NOTE, movesValue: true })
 const APPROVE = explains('approve(address,uint256)', ['spender', 'amount'], 'Lets {spender} spend your tokens')
 const COMMIT = explains(COMMIT_SIGNATURE, ['commitment'], 'Reserves a name for you before it is paid for')
+const MULTICALL = explains('multicall(bytes[])', ['data'], 'Runs several calls in one', { calls: 'data' })
+const SET_ADDRESS = explains('setAddress(bytes,address)', ['name', 'to'], 'Points {name} at {to}', { show: { name: 'dns-name' } })
+const SET_TEXT = explains('setText(bytes,string,string)', ['name', 'key', 'value'], 'Sets {key} of {name} to {value}', { show: { name: 'dns-name' } })
 
 let app: ElectronApplication
 let chrome: Page
@@ -80,7 +124,7 @@ let second: Provider
 const servers: AppServer[] = []
 
 beforeAll(async () => {
-  rpc = await startEthRpcFixture()
+  rpc = await startEthRpcFixture({ handle: cloneChain })
   const tls = selfSigned(mkdtempSync(join(tmpdir(), 'orivon-sheet-explains-')), ['127.0.0.1'])
   first = await startProvider(tls, FIRST, {}, operationFiles([
     { id: REGISTRAR, name: 'A fixture registrar', level: 3, functions: [REGISTER] },
@@ -88,18 +132,20 @@ beforeAll(async () => {
     { id: BROKEN, name: 'A fixture registrar', level: 3, functions: [REGISTER] },
     { id: CALM, name: 'A fixture registrar', level: 3, functions: [COMMIT] },
     { id: TOKEN, name: 'A fixture token', level: 3, functions: [APPROVE] },
-    { id: SPENDER, name: 'A fixture exchange', level: 3 }
+    { id: SPENDER, name: 'A fixture exchange', level: 3 },
+    { id: CODE_ID, name: 'A fixture copy', level: 3, functions: [COMMIT, MULTICALL, SET_ADDRESS, SET_TEXT] }
   ]))
   second = await startProvider(tls, SECOND, {}, operationFiles([
     { id: REGISTRAR, name: 'A registrar', level: 3, functions: [{ ...explains(SIGNATURE, REGISTER.params, 'Register {label} for {owner}'), grantsPower: true }] },
     { id: SPLIT, name: 'A registrar', level: 3, functions: [{ ...REGISTER, signature: 'register(string,address,address,bytes31)' }] },
     { id: BROKEN, name: 'A registrar', level: 3, functions: [REGISTER] },
     { id: CALM, name: 'A registrar', level: 3, functions: [{ ...COMMIT, does: 'Holds a place for a name' }] },
-    { id: TOKEN, name: 'A token', level: 3, functions: [APPROVE] }
+    { id: TOKEN, name: 'A token', level: 3, functions: [APPROVE] },
+    { id: CODE_ID, name: 'A copy', level: 3, functions: [{ ...COMMIT, does: 'Holds a place for a name' }, { ...MULTICALL, does: 'Several calls at once' }, { ...SET_ADDRESS, does: 'Sets the address of {name} to {to}' }, SET_TEXT] }
   ]))
   const launched = await launchShell({
     args: [`--ignore-certificate-errors-spki-list=${tls.spki}`],
-    env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: rpc.url },
+    env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: rpc.url, [PROVEN_BLOCK_ENV]: PROVEN_BLOCK },
     seedProfile: async (dir: string) => {
       await mkdir(dir, { recursive: true })
       seedProviders(dir, [first, second], [FIRST, SECOND])
@@ -227,3 +273,71 @@ it('[app:eth-0-1-sign-names-the-spender-a-provider-judged] never draws a provide
   expect(unjudged.explain).toBeNull()
   expect(unjudged.shellRows.concat(unjudged.payloadRows).find((row) => row.startsWith('Spender: '))).toBe('Spender: 0x4444444444444444444444444444444444444444')
 }, QA_TEST_TIMEOUT_MS * 2)
+
+it('[app:eth-0-1-sign-rates-a-copy-by-its-code] explains a call to a per-person copy through the entry a provider files under the hash of its code and its implementation, when the light client proved both, and reads not rated when it did not', async () => {
+  expect(keccak256(PROXY as `0x${string}`)).toBe(PROXY_HASH)
+  const before = wordsLines().length
+  const copy = await sheetOf('copy-by-code', CLONE, COMMIT_DATA, 'confirm')
+  expect(copy.operation).toBe(`Operation L3 (${FIRST})`)
+  expect(copy.explain).toMatchObject({ caption: `${FIRST} explains`, does: 'Reserves a name for you before it is paid for', tags: [] })
+  expect([copy.risk, copy.confirm]).toEqual(['Low risk', 'Sign'])
+  expect(wordsLines().slice(before)).toEqual([`[sheet-words] explained by ${FIRST}; risk low by agreed; by code`])
+  expect(first.asked).toContain(`/score/operation/${bucketOf(CODE_ID)}.json`)
+
+  const calls = rpc.calls.filter((call) => String(call.params[0]).toLowerCase() === CLONE).map((call) => call.method)
+  expect(calls).toEqual(expect.arrayContaining(['eth_getCode', 'eth_getStorageAt']))
+
+  await app.evaluate(() => { delete process.env['ORIVON_TEST_ETH_PROVEN_BLOCK'] })
+  try {
+    const mark = wordsLines().length
+    const off = await sheetOf('copy-not-proven', CLONE, COMMIT_DATA)
+    expect(off.operation).toContain('not rated')
+    expect(off.explain).toBeNull()
+    expect([off.risk, off.confirm]).toEqual(['High risk', 'Sign (press twice)'])
+    expect(wordsLines().slice(mark)).toEqual(['[sheet-words] not explained: none; risk high by not-judged; no code id: not-proven'])
+  } finally {
+    await app.evaluate((_, block) => { process.env['ORIVON_TEST_ETH_PROVEN_BLOCK'] = block }, PROVEN_BLOCK)
+  }
+}, QA_TEST_TIMEOUT_MS * 3)
+
+it('[app:eth-0-1-sign-explains-the-calls-a-multicall-makes] draws the sentence of each call a multicall makes in the frame of the provider that explains it, with the names those calls show, and leaves no words for a call no provider explains', async () => {
+  const before = wordsLines().length
+  const items = [setAddressData('alice.v1.example.eth'), setTextData('alice.v1.example.eth', 'url', 'https://alice.example')]
+  const multi = await sheetOf('multicall-explained', CLONE, multicallData(...items), 'confirm')
+  expect(multi.headline).toBe('Contract call to 0x6666...6666')
+  expect(multi.explain).toMatchObject({
+    caption: `${FIRST} explains`,
+    signature: 'multicall(data)',
+    does: 'Runs several calls in one',
+    params: ['data: 2 items'],
+    items: ['Points alice.v1.example.eth at 0x7099...79C8', 'Sets url of alice.v1.example.eth to https://alice.example'],
+    itemsMore: '',
+    tags: []
+  })
+  expect(multi.explain?.values).toEqual(['alice.v1.example.eth', '0x7099...79C8', 'url', 'alice.v1.example.eth', 'https://alice.example'])
+  expect([multi.risk, multi.confirm]).toEqual(['Low risk', 'Sign'])
+
+  const many = await sheetOf('multicall-many', CLONE, multicallData(...Array.from({ length: 5 }, (_, at) => setAddressData(`n${at.toString()}.example.eth`))))
+  expect(many.explain?.items).toHaveLength(3)
+  expect(many.explain?.itemsMore).toBe('and 2 more')
+  expect(many.explain?.params).toEqual(['data: 5 items'])
+
+  const stranger = await sheetOf('multicall-unexplained-item', CLONE, multicallData(items[0] as string, `12345678${'00'.repeat(32)}`))
+  expect(stranger.explain).toBeNull()
+  expect(stranger.headline).toBe(`Contract call (unknown function ${toFunctionSelector('multicall(bytes[])')})`)
+  expect(stranger.chips).toEqual([`The data does not fit the function ${FIRST} names`])
+  expect([stranger.risk, stranger.confirm]).toEqual(['High risk', 'Sign (press twice)'])
+
+  const nameless = await sheetOf('multicall-broken-name', CLONE, multicallData(encodeFunctionData({ abi: parseAbi(['function setAddress(bytes name, address to)']), args: ['0x05616c696365', RESOLVER] } as never).slice(2)))
+  expect(nameless.explain).toBeNull()
+  expect([nameless.risk, nameless.confirm]).toEqual(['High risk', 'Sign (press twice)'])
+
+  const said = wordsLines().slice(before)
+  expect(said).toEqual([
+    `[sheet-words] explained by ${FIRST}; 2 items; risk low by agreed; by code`,
+    `[sheet-words] explained by ${FIRST}; 5 items; risk low by agreed; by code`,
+    '[sheet-words] not explained: no-fit (item-unexplained); risk high by no-fit; by code',
+    '[sheet-words] not explained: no-fit (dns-name); risk high by no-fit; by code'
+  ])
+  for (const line of said) for (const secret of [CLONE, SIGNER, 'alice', 'example.eth', RESOLVER, setAddressData('alice.v1.example.eth').slice(0, 8)]) expect(line.toLowerCase()).not.toContain(secret.toLowerCase())
+}, QA_TEST_TIMEOUT_MS * 5)

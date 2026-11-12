@@ -201,6 +201,9 @@ export interface ConfirmExplainText {
   readonly params: string[]
   readonly tags: string[]
   readonly more: string
+  /** The sentence of each call the call makes, in the order drawn, and the line that counts the calls not listed. */
+  readonly items: string[]
+  readonly itemsMore: string
   readonly shown: boolean
   readonly folded: string[]
 }
@@ -234,6 +237,8 @@ export async function readConfirm (page: Page): Promise<ConfirmText> {
         params: Array.from(block.querySelectorAll('.cs-explain-params dt'), (dt) => `${dt.textContent ?? ''}: ${dt.nextElementSibling?.textContent ?? ''}`),
         tags: Array.from(block.querySelectorAll('.cs-tag'), (tag) => tag.textContent ?? ''),
         more: within('.cs-explain-more'),
+        items: Array.from(block.querySelectorAll('.cs-explain-item'), (item) => (item.textContent ?? '').replace(/\s+/g, ' ').trim()),
+        itemsMore: within('.cs-explain-items-more'),
         shown: visible(block.querySelector('.cs-explain-params')),
         folded: Array.from(document.querySelectorAll('.cs-payload-rows dt.cs-fold')).filter(visible).map((dt) => `${dt.textContent ?? ''}: ${dt.nextElementSibling?.textContent ?? ''}`)
       },
