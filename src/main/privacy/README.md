@@ -11,8 +11,8 @@ for the whole process at start, and `dns-prefetch-switch.ts` turns DNS prefetchi
 is followed by `https-fallback.ts` (the per-tab record), `https-fallback-runner.ts` (the tab's events) and
 `https-state.ts` (this run's exemptions), and ends in the sheet `https-warning-overlay.ts`
 ([`../../renderer/overlay/https-warning/`](../../renderer/overlay/https-warning/)). `secure-dns.ts` maps the
-Secure DNS choice to the resolver's options, `secure-dns-fallback.ts` keeps the default choice (Quad9 first, this computer's DNS when Quad9 cannot be reached) by running it in secure mode and checking that Quad9 answers, `chromium-resolver.ts` hands the broker's direct dials and `orivon.net.lookup` the answers of that same resolver (`net.resolveHost`), and `storage-access.ts` answers the two storage-access permissions
-from the cookie choice. `install-privacy-net.ts` is the installer `../shell/shell-installers.ts` runs at start.
+Secure DNS choice to the resolver's options, `secure-dns-fallback.ts` keeps the default choice (Quad9 first, this computer's DNS when Quad9 cannot be reached) by running it in secure mode and checking that Quad9 answers, `chromium-resolver.ts` hands the broker's direct dials and `orivon.net.lookup` the answers of that same resolver (`net.resolveHost`) and puts no onion name and no name the verifier serves or is to serve to it (a claimed namespace the launch did not map would be looked up in DNS), and `storage-access.ts` answers the two storage-access permissions
+from the cookie choice. `resolver-hold.ts` is the hold the name relay puts on Chromium's own resolver while it runs (this computer's DNS, and no Quad9 check, whatever the Secure DNS setting says, so no availability probe of a DNS provider leaves from this computer's address), which `install-privacy-net.ts`, the installer `../shell/shell-installers.ts` runs at start, applies and releases.
 
 Showing what sites keep: `cookie-list.ts` is the pure side (which cookies belong to a site, a cookie's view without
 its value, the key a page names it by), `cookie-runner.ts` reads and removes them through a session's cookie jar,
@@ -55,11 +55,16 @@ every five minutes. The other values keep their meaning, and a forced-off run ne
 so site data and the cache are all or nothing, and the page says so. The record of calls to the person's AI models is not site data: it names the sites that asked, so it goes with history, by the same range.
 
 **An app's storage is a separate choice, only for a cache-served app.** Such an app keeps working data (a
-signed-in session, a local database) in its own session, so clearing "cookies and site data" never reaches it;
-choosing Data of Web3sites kept offline clears every cache-served app's own session instead, leaving the files an
-app saved in its own folder, its permissions and its installed code untouched. A granted-without-install app has no session of
-its own: its storage sits in the same session ordinary websites use, so "cookies and site data" reaches it and
-Data of Web3sites kept offline does not.
+signed-in session, a local database) apart from the websites', so clearing "cookies and site data" never
+reaches it; choosing Data of Web3sites kept offline clears it instead, leaving the files an app saved in its own folder, its
+permissions and its installed code untouched. Where it sits depends on the app. One with a partition of its own
+(a plain https host, loopback) has every byte in that partition. One that runs where websites run (a host the
+verifier answers) stores under its origin in the websites' sessions, the shared one and the profile of its tunnel
+entry: "cookies and site data" clears those sessions with its origin excluded (`ClearDeps.appOrigins`), and Data of Web3sites kept offline
+clears that origin there, so the two choices never overlap. The Cache API cannot be told by origin, so "cookies and
+site data" empties it for every origin of the session, an app's too: it is a cache that the app fills again. A
+granted-without-install app has no session of its own: its storage sits in the same session ordinary websites use,
+so "cookies and site data" reaches it and Data of Web3sites kept offline does not.
 
 **One part failing does not stop the others.** The result names what could not be cleared.
 
@@ -76,7 +81,7 @@ interface: `test/sites/e2e-global-privacy-control.test.ts` fails on a build that
 
 **The other network controls cover the default session only.** That is where ordinary tabs and network-served apps
 run. Extension pages and `orivon:` pages are never filtered (the filters name `http` and `https`, and a request
-whose top document is not a web page is treated as first party), and an app's own partition is not covered.
+whose top document is not a web page is treated as first party), and a partition an app runs in on its own is not covered; an allowed Web3 app that runs in the default session is.
 
 **A handler is on the owner only while a setting needs it, and reads its setting per request.** The HTTPS upgrade is
 registered while `privacy.httpsOnly` is on, the request-header handler while Do Not Track is on or third-party cookies are

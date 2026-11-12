@@ -40,7 +40,7 @@ describe('deleteLocalFileData', () => {
 
     expect(broker.revokePersisted).toHaveBeenCalledWith(KEY, 'fs')
     expect(broker.forgetCodeGrants).toHaveBeenCalledWith(KEY)
-    expect(clearPartition).toHaveBeenCalledExactlyOnceWith(`persist:local-${originHash(KEY)}`)
+    expect(clearPartition).toHaveBeenCalledExactlyOnceWith(`persist:local-${originHash(KEY).slice(0, 32)}`)
     expect(await readdir(join(userData, 'app-data'))).toEqual([originHash(OTHER)])
     const record = new LocalFileApps(join(userData, 'local-file-apps.json'))
     expect(record.list()).toEqual([OTHER])

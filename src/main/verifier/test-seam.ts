@@ -13,7 +13,7 @@ const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __OR
 
 // `var`, not `let`/`const`: TypeScript requires it for a `declare global` augmentation.
 declare global {
-  var __orivonDevEthFixtures: { readonly fixtures: EthFixtures, listening: boolean, start?: () => void, idle?: () => void, ethRpc?: EthRpcAsker, nodeBroadcast?: NodeBroadcast, loadProgress?: LoadProgressTeller } | undefined
+  var __orivonDevEthFixtures: { readonly fixtures: EthFixtures, listening: boolean, start?: () => void, idle?: () => void, ethRpc?: EthRpcAsker, nodeBroadcast?: NodeBroadcast, loadProgress?: LoadProgressTeller, holdServed?: (hold: boolean) => void } | undefined
 }
 
 /** A transaction the Swarm node would send, given as hex, put through the node's chain answerer as the node's own call is: its answer is `ok`, or the failure that ended it (`denied` when the broadcast gate refused it). */
@@ -148,6 +148,25 @@ export function exposeNodeBroadcast (send: NodeBroadcast): void {
 export function exposeLoadProgress (tell: LoadProgressTeller): void {
   if (!SEAM_ENABLED || ethTestSeam() === undefined || globalThis.__orivonDevEthFixtures === undefined) return
   globalThis.__orivonDevEthFixtures.loadProgress = tell
+}
+
+let servedHeld = false
+
+/**
+ * Test builds only: lets a suite hold back the verifier host's word of what the shell serves (`holdServed(true)`), so a page loads in
+ * the window between the shell serving an app and the host knowing it, and release it (`holdServed(false)`), which sends the word at once.
+ */
+export function exposeServedHold (send: () => void): void {
+  if (!SEAM_ENABLED || ethTestSeam() === undefined || globalThis.__orivonDevEthFixtures === undefined) return
+  globalThis.__orivonDevEthFixtures.holdServed = (hold) => {
+    servedHeld = hold
+    if (!hold) send()
+  }
+}
+
+/** Whether a test build holds back the word of what the shell serves; never in an ordinary build. */
+export function servedAnnouncementHeld (): boolean {
+  return SEAM_ENABLED && servedHeld
 }
 
 /** Lets a test build's suite see when the verifier can answer, rather than guess with a delay. */

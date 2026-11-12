@@ -45,7 +45,7 @@ const leg = (over: Partial<Leg> = {}): Leg => ({
 
 const route = (legs: readonly Leg[], id = 'route'): Route => ({ id, paymentType: 'ethereum', legs, score: 'not-rated', expiresAt: 1_800_000_060_000, duration: { expected: 60, worst: 600 } })
 
-const mix = (level: number, by = 'Attila'): OperationMix => ({ shown: { level, privacy: false, by }, disagreeing: [], providers: [] })
+const mix = (level: number, by = 'Attila'): OperationMix => ({ shown: { level, privacy: false, by }, disagreeing: [], providers: [], functions: [], named: null })
 
 /** A lookup that rates each contract by its lowercase address and reads everything else as not rated. */
 function lookup (levels: Readonly<Record<string, OperationMix>>) {
@@ -59,9 +59,9 @@ function lookup (levels: Readonly<Record<string, OperationMix>>) {
 
 describe('the subject of a leg', () => {
   it('is the contract the leg names, on the chain of the asset the person spends', () => {
-    expect(legSubject(leg({ from: USDC, to: USDC, target: USDC_CONTRACT }))?.id).toBe('eip155:1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48')
-    expect(legSubject(leg({ from: ETH, target: ROUTER }))?.id).toBe('eip155:1:0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad')
-    expect(legSubject(leg({ from: ethereumAsset('sepolia', 'ETH'), target: ROUTER }))?.id).toBe('eip155:11155111:0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad')
+    expect(legSubject(leg({ from: USDC, to: USDC, target: USDC_CONTRACT }))?.id).toBe('caip10:eip155:1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48')
+    expect(legSubject(leg({ from: ETH, target: ROUTER }))?.id).toBe('caip10:eip155:1:0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad')
+    expect(legSubject(leg({ from: ethereumAsset('sepolia', 'ETH'), target: ROUTER }))?.id).toBe('caip10:eip155:11155111:0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad')
     expect(legSubject(leg({ from: ETH, target: ROUTER }))?.target).toEqual({ chainId: 1, address: ROUTER })
   })
 
@@ -97,12 +97,12 @@ describe('the subject of a leg', () => {
 
 describe('every contract a leg signs for', () => {
   it('is the router alone for a swap of Ether, which gives no allowance', () => {
-    expect(legSubjects(leg({ from: ETH, to: USDC, target: UNISWAP_ROUTER })).map((subject) => subject.id)).toEqual([`eip155:1:${UNISWAP_ROUTER.toLowerCase()}`])
+    expect(legSubjects(leg({ from: ETH, to: USDC, target: UNISWAP_ROUTER })).map((subject) => subject.id)).toEqual([`caip10:eip155:1:${UNISWAP_ROUTER.toLowerCase()}`])
   })
 
   it('is the router and Permit2 for a swap of a token through Uniswap, whose signatures give Permit2 an allowance that outlives the swap', () => {
     const subjects = legSubjects(leg({ from: DAI, to: USDC, target: UNISWAP_ROUTER }))
-    expect(subjects.map((subject) => subject.id)).toEqual([`eip155:1:${UNISWAP_ROUTER.toLowerCase()}`, `eip155:1:${PERMIT2.toLowerCase()}`])
+    expect(subjects.map((subject) => subject.id)).toEqual([`caip10:eip155:1:${UNISWAP_ROUTER.toLowerCase()}`, `caip10:eip155:1:${PERMIT2.toLowerCase()}`])
     expect(subjects[1]?.target).toEqual({ chainId: 1, address: PERMIT2 })
   })
 
@@ -215,7 +215,7 @@ describe('over the operation lookup', () => {
   const verdict = (by: string, level: number): ProviderVerdict => ({
     status: 'judged',
     provider: { name: by, address: `https://${by}.example/score` },
-    evaluation: { id: 'eip155:1:0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad', name: 'router', version: undefined, evaluated: '2026-10-03', trustlessity: { level, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [], names: [] }
+    evaluation: { id: 'caip10:eip155:1:0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad', name: 'router', version: undefined, evaluated: '2026-10-03', trustlessity: { level, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [], names: [] }
   })
 
   it('shows the lowest level when the providers disagree, as a confirmation does', async () => {

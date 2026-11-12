@@ -40,6 +40,13 @@ export interface FirstVisitDeps {
    * nothing of the app runs any more; `dismissed` once the person has read the sheet.
    */
   readonly blocked?: ((origin: string, sheet: SetupSheet, entered: object | undefined) => Blocking) | undefined
+  /**
+   * Names the tab this visit sends into the app, from before the app is served until the tab is sent: the pages of the origin
+   * that load again when the app starts to be served leave it out, since the visit loads it itself. Returns the end of that.
+   */
+  readonly entering?: ((tab: object | undefined) => () => void) | undefined
+  /** Resolves, within a bound, when the verifier host has been told the shell serves the origin: true when it has. The tab loads as the app after it, so the host answers that load as the shell. */
+  readonly hostTold?: (() => Promise<boolean>) | undefined
   /** The question a pinned app's update asks when it wants more than it holds, asked of a new version of an app that is not yet pinned; "keep the current version" is a no. Without it a widened version is never followed. */
   readonly capabilityPrompt?: CapabilityPromptPrompt | undefined
   /** Who to ask, in which tab, when a new version of an app asks for more than it was granted. */
@@ -204,6 +211,15 @@ export interface Entry {
  * the site as a website with nothing granted), then the registration and grants, then the tab.
  */
 async function letIn (deps: FirstVisitDeps, entry: Entry): Promise<FirstVisitResult> {
+  const release = deps.entering?.(entry.host.tab?.())
+  try {
+    return await letInTab(deps, entry)
+  } finally {
+    release?.()
+  }
+}
+
+async function letInTab (deps: FirstVisitDeps, entry: Entry): Promise<FirstVisitResult> {
   const { origin, read, host, keeper } = entry
   const { name } = read.manifest
   const left = (): FirstVisitResult => { host.end(); return { outcome: 'left' } }
@@ -255,6 +271,11 @@ async function letIn (deps: FirstVisitDeps, entry: Entry): Promise<FirstVisitRes
   if (keeper.landed()) await keeper.start()
   // A block that landed meanwhile has the tab and takes the origin away; the tab is not sent into it.
   if (keeper.stopped()) return left()
+  // The host answers the tab's load as the shell only once it has been told the shell serves the origin; a bound keeps a host that never says so from holding the person back.
+  if (!entry.gone() && deps.hostTold !== undefined) {
+    if (!(await deps.hostTold())) console.warn(`[first-visit] the verifier host had not said it was told ${origin} is served when its tab was let in`)
+    if (keeper.stopped()) return left()
+  }
   if (entry.gone()) host.end()
   else host.enter()
   keeper.enteredTab(host.tab?.())
@@ -310,7 +331,7 @@ export interface FirstVisitOptions {
   readonly deps: FirstVisitDeps
   /** True for an origin the first visit never applies to: a local file, a loopback or developer origin, anything not https. */
   readonly untouched: (origin: string) => boolean
-  /** The origin runs in a partition of its own, served from its pin or from the verifier. */
+  /** The shell serves the origin, from its pin or from the verifier. */
   readonly servedFromCache: (origin: string) => boolean
 }
 

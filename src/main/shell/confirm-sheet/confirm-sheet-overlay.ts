@@ -122,9 +122,15 @@ let heldAt: number | null = null
 /**
  * The end-to-end build's hook holds the clock of every guard still and moves it on by hand, so that a press is inside the guard,
  * or a given gap after another, however slowly the machine gets to it. Nothing else calls these.
+ *
+ * Answers whether the clock was held before the call. A hold asked of a clock already held leaves it where it stands: the caller that held it first
+ * owns it, and a second one cannot tell it apart from the first once the clock has been moved.
  */
-export function holdGuardClock (held: boolean): void {
-  heldAt = held ? Date.now() : null
+export function holdGuardClock (held: boolean): boolean {
+  const was = heldAt !== null
+  if (!held) heldAt = null
+  else if (!was) heldAt = Date.now()
+  return was
 }
 
 /** Moves a held guard clock on by `ms`; a clock that runs is left alone. */

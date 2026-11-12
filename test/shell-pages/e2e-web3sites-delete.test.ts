@@ -53,6 +53,11 @@ async function readVisited (app: ElectronApplication, origin: string): Promise<s
   return ran ? found : null
 }
 
+/** The cookies of `host` in the session websites run in, by name: a kept site runs there, so its storage is what a Delete must take out of it. */
+async function cookiesOfHost (app: ElectronApplication, host: string): Promise<Record<string, string>> {
+  return await app.evaluate(async ({ session }, domain: string) => Object.fromEntries((await session.defaultSession.cookies.get({ domain })).map((cookie) => [cookie.name, cookie.value])), host)
+}
+
 /** Waits until the tab at `origin` is the app: a first visit shows the plain website until it is allowed, and the tab then reloads as the app, so a read or a reload before that lands on the page being replaced. */
 async function runsAsAppTab (app: ElectronApplication, origin: string): Promise<boolean> {
   return await waitFor(async () => await runsAsApp(app, `${origin}/`), 30_000)
@@ -61,7 +66,7 @@ async function runsAsAppTab (app: ElectronApplication, origin: string): Promise<
 it('deletes a site kept offline: its pin, files and storage go, it leaves the list, and its next visit is a first visit', async () => {
   await runPhase('web3sites-delete-kept-offline', async (check) => {
     const files = keptSiteFiles('web3sites.delete.kept', 'Delete kept site', '1.0.0')
-    files['app.js'] = 'document.body.dataset.app = "ran"; document.body.dataset.before = localStorage.getItem("visited") ?? "none"; localStorage.setItem("visited", "1")'
+    files['app.js'] = 'document.body.dataset.app = "ran"; const before = localStorage.getItem("visited") ?? "none"; document.body.dataset.before = before; localStorage.setItem("visited", "1"); const seen = (document.cookie.match(/(?:^|; )befores=([^;]*)/) ?? [])[1]; document.cookie = "befores=" + (seen === undefined ? "" : seen + ".") + before + "; max-age=3600; path=/"'
     const gateway = await startFixtureGateway({ kept: await withDeclaredTree(files) })
     let app: ElectronApplication | undefined
     try {
@@ -74,7 +79,9 @@ it('deletes a site kept offline: its pin, files and storage go, it leaves the li
       const origin = `https://${root}.ipfs.orivon`
       await keepOffline(running, chrome, userData, root)
       check('the first visit\'s tab reloaded as the app', await runsAsAppTab(running, origin))
-      check('the site ran on its first visit and had stored nothing', await readVisited(running, origin) === 'none')
+      // A kept site runs where websites run: the plain page of the first visit and the app the tab reloads as share one session, so the
+      // app finds what the page stored. Each load adds what it found to a cookie, which a Delete has to take out of that session.
+      check('the site ran on its first visit and had stored nothing', await readVisited(running, origin) !== null && await waitFor(async () => (await cookiesOfHost(running, `${root}.ipfs.orivon`))['befores']?.startsWith('none') === true, 30_000), JSON.stringify(await cookiesOfHost(running, `${root}.ipfs.orivon`)))
       await running.evaluate(({ webContents }, prefix: string) => { webContents.getAllWebContents().find((contents) => !contents.isDestroyed() && contents.getURL().startsWith(prefix))?.reload() }, origin)
       check('its storage is there on a second load, so deleting it has something to remove', await waitFor(async () => await readVisited(running, origin) === '1', 30_000))
       check('its pin, its folder of kept files and its records are on disk', existsSync(pinPath(userData, origin)) && siteFolders(userData, origin).apps)
@@ -93,12 +100,13 @@ it('deletes a site kept offline: its pin, files and storage go, it leaves the li
       check('the list says what was deleted', (await notice.textContent())?.startsWith(`Deleted ipfs://${root}: its files, browser storage, permissions and offline copy.`) === true, String(await notice.textContent()))
       check('its pin is gone from disk', !existsSync(pinPath(userData, origin)))
       check('its kept files and its records are gone', !siteFolders(userData, origin).apps && !siteFolders(userData, origin).appData)
+      check('its cookies are gone from the session websites run in', Object.keys(await cookiesOfHost(running, `${root}.ipfs.orivon`)).length === 0, JSON.stringify(await cookiesOfHost(running, `${root}.ipfs.orivon`)))
 
       // A first visit again: the question is put, and the site starts with nothing stored.
       await keepOffline(running, chrome, userData, root)
       check('its next visit put the first-visit question and kept it offline again', existsSync(pinPath(userData, origin)))
       check('its tab reloaded as the app', await runsAsAppTab(running, origin))
-      check('the site starts with nothing stored: its storage went with it', await readVisited(running, origin) === 'none')
+      check('the site starts with nothing stored: its storage went with it', await readVisited(running, origin) !== null && await waitFor(async () => (await cookiesOfHost(running, `${root}.ipfs.orivon`))['befores']?.startsWith('none') === true, 30_000), JSON.stringify(await cookiesOfHost(running, `${root}.ipfs.orivon`)))
       check('the shell logged no uncaught exception', !mainOutput(running).includes('uncaught exception'))
     } finally {
       if (app !== undefined) await closeElectronApp(app)

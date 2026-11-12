@@ -65,11 +65,14 @@ and smoke check; the evidence lands in `qa-artifacts/cross-os/<run id>/<system>/
 failed job's `job.log`, and `qa-artifacts/latest/` with the screenshots and `inspect.md`, read as the `orivon-qa`
 skill says. Pixel baselines are never compared there (`CI=true`): read the screenshots, do not diff them.
 
-A Windows job points `TEMP` at the runner's own short temp folder (`D:\a\_temp`) before anything runs. A spec makes its profile folder
-under `TEMP`, and under the hosted runner's default (`C:\Users\RUNNER~1\AppData\Local\Temp`) the cache of an app's service worker
-(`Partitions\app-<64 hex>\Service Worker\CacheStorage\...`) is past the 259 characters Windows makes a path of, since Electron's
-binary declares no long-path support: the worker's install fails without a word, and a page it should answer is not answered.
-A spec that fills such a cache on Windows says how long its path is (`test/web3/reask-support.ts`).
+A Windows job runs in the hosted runner's default `TEMP` (`C:\Users\RUNNER~1\AppData\Local\Temp`, 36 characters), so a spec's
+profile folder (`orivon-test-` and six more characters under it) is 55. Windows makes a path of at most 259 characters and Electron's binary
+declares no long-path support, so a service worker whose cache has no room for its deepest file fails its install without a word, and a page
+it should answer is not answered. With a session folder named from 32 digits of a hash, that file
+(`Partitions\app-<32 hex>\Service Worker\CacheStorage\<40>\<36>\index-dir\the-real-index`) is 234 characters deep there, and 242 in the
+longest session folder name, a sealed integration host's (`integration-<32 hex>`). `test/app-loading/e2e-app-service-worker-cache.test.ts`
+fills such a cache, and a spec that fills one on Windows says how long its path is (`test/web3/reask-support.ts`). That the default `TEMP`
+leaves room is arithmetic, provisional until a Windows run passes those specs; they fail by name when it does not.
 
 The macOS runner's screen is 1024x768 and AppKit keeps a window's height inside the screen less the menu bar and the
 Dock, so the workflow hides the Dock before `smoke`: a window gets the height a Mac without a Dock gives it, not 677 px.

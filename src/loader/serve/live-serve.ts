@@ -17,7 +17,7 @@ import { originFromUrl } from '../../broker/policy/origin.js'
 import type { Manifest } from '../../contracts/index.js'
 import type { DdocDeclaration } from '../ddoc-declaration.js'
 import { entryCanonicalPath } from '../fetch/bundle.js'
-import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, HELD_FAILURE, NAVIGATION_HEADER, NAVIGATION_SECRET } from '../fetch/content-root.js'
+import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, HELD_FAILURE, NAVIGATION_HEADER, NAVIGATION_SECRET, SERVICE_WORKER_HEADER } from '../fetch/content-root.js'
 import { leafOf } from '../leaf-hash.js'
 import { createRedirectChains } from '../reach/redirects.js'
 import type { ReleaseReachSlot, ReserveReachSlot } from '../reach/guard.js'
@@ -352,6 +352,8 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     // Taken only here, where the verifier is asked, and kept for the retry: the load is claimed once.
     const asked = page ?? deps.takePageLoad?.(request.url) === true
     if (asked) headers[NAVIGATION_HEADER] = NAVIGATION_SECRET
+    // The verifier refuses a worker's script from a mount nothing checked, but sees this read and not the browser's request, so it is told what the browser asked for.
+    if (request.headers.get(SERVICE_WORKER_HEADER) === 'script') headers[SERVICE_WORKER_HEADER] = 'script'
     return await passedOn(deps.fetchVerified, request, path, headers, true, started, async () => again ? failedLoad() : await serve(request, true, asked))
   }
 

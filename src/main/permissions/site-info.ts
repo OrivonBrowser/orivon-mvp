@@ -118,6 +118,8 @@ export interface SiteTunnel {
   readonly unreadable: boolean
   /** The profile the website lives in now, when its entry puts it in one. */
   readonly profile?: SiteTunnelProfile
+  /** Present while "Keep tunneled sites separate" is off: a website in a profile keeps the sign-ins of normal browsing (ADR-0111). */
+  readonly signInsShared?: true
   /** The tunnel everything without a choice of its own goes through. */
   readonly defaultKind: SiteTunnelKind
   /** The tunnel integration that is active, which the page lists as a third tunnel; absent while none is (it is not offered then, and not in a private window that does not allow it). */

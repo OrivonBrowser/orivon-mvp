@@ -3,6 +3,7 @@ import { createChoiceWorkers } from '../choice-workers.js'
 import type { StorageClearer } from '../choice-workers.js'
 
 const ORIGIN = 'https://evil.eth'
+const APP = 'https://app.eth'
 
 /** A session whose every clear ends only when the test lets that one go. */
 function gated (): { session: StorageClearer, calls: Array<{ origin: string, storages: string[] }>, release: (call: number) => void } {
@@ -28,6 +29,18 @@ describe('taking a site\'s service workers off when its source changes', () => {
       expect(clear).toHaveBeenCalledOnce()
       expect(clear).toHaveBeenCalledWith({ origin: ORIGIN, storages: ['serviceworkers', 'cachestorage'] })
     }
+  })
+
+  it('leaves the workers of an origin it is told are an app\'s, and still takes any other origin\'s off', async () => {
+    const clear = vi.fn(async () => {})
+    const workers = createChoiceWorkers(() => [{ clearStorageData: clear }], (origin) => origin === APP)
+    workers.drop(APP)
+    await workers.settled(APP)
+    expect(clear).not.toHaveBeenCalled()
+    workers.drop(ORIGIN)
+    await workers.settled(ORIGIN)
+    expect(clear).toHaveBeenCalledOnce()
+    expect(clear).toHaveBeenCalledWith({ origin: ORIGIN, storages: ['serviceworkers', 'cachestorage'] })
   })
 
   it('settles only once the clear has ended, so a reload waits for it', async () => {

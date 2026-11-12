@@ -10991,3 +10991,17 @@ PT-S11-50-3  A site's update to an integration keeps the groups the person turne
   Evidence:  The entry after steps 1, 3 and 4 and the integration's lines of grants.json
   Status:    open
 ````
+### FX-125 A service worker an unchecked server answered goes when the person changes the source again
+
+````
+PT-FX-125-1  An allowed site that was let load from its server registers no service worker of the server's, and shows the checked page after the person moves it back, on Windows and macOS
+  Added:     2026-11-11, FX-125, branch wip/int-FX-125
+  Check:     That a site let in while its files were checked (IPFS) and then let load from its web server registers no service worker from that server's script, and that moving it back to the IPFS row shows the IPFS page, not the one the server sent
+  Why here:  The spec drives one fixture server on Linux; the header the browser puts on a worker's script and the way the verifier's server reads it are the same code on every system, but the service worker storage is Chromium's own and only a real Windows and macOS profile shows that nothing of the server's is left in it
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A .eth name with an IPFS contenthash whose app asks for a network request to any server (Grant all) and a content.https record to a server that holds the same app, a page of its own, and a script that registers a service worker caching that page
+  Steps:     1. Open the name, press Grant all, and wait for the IPFS page. 2. In the site info, Load from the https row; press Load from the server in the question. 3. Read the page the server sent and the console of its tab, then open the Service Workers list in the tab's developer tools. 4. In the site info, Load from the IPFS row. 5. Reload the tab and read the Service Workers list again
+  Expected:  Step 3: the page is the server's, the console says the script's request was refused (403), and the list holds no worker for the site. Steps 4 and 5: the tab shows the IPFS page, and the list is still empty
+  Failure:   A worker listed at step 3 or 5: a script the server answered became a worker. The server's page at step 5: the worker answered it from its cache. A refusal on one system only: the browser puts the header on the request differently there
+  Evidence:  A screenshot of the page and the Service Workers list at steps 3 and 5
+  Status:    open
+````

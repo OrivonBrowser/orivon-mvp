@@ -1,5 +1,7 @@
-// A site's service workers do not outlive the source the person chose for it: a worker an unchecked server registered
+// A website's service workers do not outlive the source the person chose for it: a worker an unchecked server registered
 // would otherwise keep answering the site's pages, from its own cache, after the person moved the site to a checked one.
+// An allowed app that runs where websites run keeps its own: only a script the shell served can be registered there
+// (`../sessions/app-workers.ts`), and what a worker does not answer reaches the host, which holds a source it cannot check.
 
 type WorkerStorage = 'serviceworkers' | 'cachestorage'
 
@@ -9,16 +11,18 @@ export interface StorageClearer {
 }
 
 export interface ChoiceWorkers {
-  /** Starts taking `origin`'s service workers and their caches off every session; a failure on one session is logged and leaves the others. */
+  /** Starts taking `origin`'s service workers and their caches off every session, unless the origin keeps them; a failure on one session is logged and leaves the others. */
   readonly drop: (origin: string) => void
   /** Resolves once every drop started for `origin` has ended; at once when none is under way. */
   readonly settled: (origin: string) => Promise<void>
 }
 
-export function createChoiceWorkers (sessions: () => readonly StorageClearer[]): ChoiceWorkers {
+/** `keeps` says the origin's workers are an allowed app's (`../sessions/app-workers.ts`), which a change of source leaves in place. */
+export function createChoiceWorkers (sessions: () => readonly StorageClearer[], keeps: (origin: string) => boolean = () => false): ChoiceWorkers {
   const underWay = new Map<string, Promise<void>>()
   return {
     drop (origin) {
+      if (keeps(origin)) return
       const clear = async (target: StorageClearer): Promise<void> => {
         try {
           await target.clearStorageData({ origin, storages: ['serviceworkers', 'cachestorage'] })

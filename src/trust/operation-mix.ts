@@ -2,6 +2,7 @@
 // order. The pages mix by one voice; an operation is judged by the weakest of them, because a confirmation that reads
 // better than a provider's word would let a signature through on a level that provider disputes
 // (docs/architecture/web3-score-provider.md section Operation scores). Pure: asking is ../main/browsing/operation-score.ts's job.
+import type { ProviderFunctions } from './operation-explain.js'
 import { providerRow } from './score-mix.js'
 import type { MixProvider } from './score-mix.js'
 import type { ProviderVerdict } from './score-provider.js'
@@ -14,6 +15,23 @@ export interface OperationShown {
   readonly by: string
 }
 
+/** What the first provider in the person's order that judged the contract calls it: the `name` of its evaluation, which the provider chose. */
+export interface OperationNamed {
+  readonly name: string
+  readonly by: string
+}
+
+/** Why no `evmcode` identifier was read for a contract, in the fixed words the log carries (never an address or a hash). */
+export type NoCodeId = 'not-proven' | 'no-code' | 'slot-not-address' | 'timeout'
+
+/** The result of reading a contract's copy identifier: the identifier, or why there is none. */
+export type CopyRead =
+  | { readonly kind: 'read', readonly id: string }
+  | { readonly kind: 'none', readonly why: NoCodeId }
+
+/** How the lookup by a copy's code figured in an operation's score: it found an entry, or it wanted an identifier and had none. */
+export type CodeNote = 'by-code' | NoCodeId
+
 export interface OperationMix {
   /** The lowest level any provider gave, the first in the order when two tie; `null` (read "not rated") when none judged it. */
   readonly shown: OperationShown | null
@@ -21,10 +39,16 @@ export interface OperationMix {
   readonly disagreeing: readonly { readonly by: string, readonly level: number }[]
   /** Every provider that was asked, in the person's order, whatever it said. */
   readonly providers: readonly MixProvider[]
+  /** The functions each provider that judged the contract explains, in the person's order; a provider that lists none is left out. */
+  readonly functions: readonly ProviderFunctions[]
+  /** The name the first provider that judged the contract gives it; `null` when none did. */
+  readonly named: OperationNamed | null
+  /** `by-code` when a level or the words came from an `evmcode` entry; else why a provider that had no entry for the address could not be asked for the code. Absent when the address answered every provider. */
+  readonly code?: CodeNote
 }
 
 /** What an operation has when it could not be asked about or no provider is on. */
-export const NOT_RATED: OperationMix = { shown: null, disagreeing: [], providers: [] }
+export const NOT_RATED: OperationMix = { shown: null, disagreeing: [], providers: [], functions: [], named: null }
 
 type Judged = Extract<ProviderVerdict, { status: 'judged' }>
 
@@ -35,11 +59,16 @@ export function mixOperation (ordered: readonly ProviderVerdict[], names: readon
   const judged = ordered.filter(isJudged)
   const lowest = judged.reduce<Judged | undefined>((low, next) => low === undefined || next.evaluation.trustlessity.level < low.evaluation.trustlessity.level ? next : low, undefined)
   const providers = ordered.flatMap((verdict, index) => providerRow(verdict, index, names) ?? [])
+  const functions = judged.flatMap((verdict) => verdict.evaluation.functions === undefined ? [] : [{ by: verdict.provider.name, functions: verdict.evaluation.functions }])
+  const [first] = judged
+  const named = first === undefined ? null : { name: first.evaluation.name, by: first.provider.name }
   if (lowest === undefined) return { ...NOT_RATED, providers }
   const level = lowest.evaluation.trustlessity.level
   return {
     shown: { level, privacy: judged.filter((verdict) => verdict.evaluation.trustlessity.level === level).every((verdict) => verdict.evaluation.trustlessity.privacy), by: lowest.provider.name },
     disagreeing: judged.filter((verdict) => verdict.evaluation.trustlessity.level !== level).map((verdict) => ({ by: verdict.provider.name, level: verdict.evaluation.trustlessity.level })),
-    providers
+    providers,
+    functions,
+    named
   }
 }
