@@ -17,7 +17,7 @@ import { fixtureProtocolSiteFiles } from '../apps/integrations/fixture-protocol/
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, findViewShowing, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
-import { overlayShown, waitOverlay } from '../support/auth-support.js'
+import { overlayShown, shoot, waitOverlay } from '../support/auth-support.js'
 import { openIntegrations, pressRowMenu } from '../support/integrations-page-support.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
@@ -164,6 +164,8 @@ it('[app:protocol-answer-is-the-page-under-the-core-headers] [app:protocol-failu
           && (failure.says === undefined || (said.includes(NAME_A) && said.includes(failure.says)))
           && (failure.detail === undefined || shown.text.includes(failure.detail))
           && shown.retry === (failure.retry === true))
+        const held = (tabViews(app, chrome) as Page[]).find((candidate) => candidate.url().startsWith(failure.prefix))
+        if (failure.retry === true && held !== undefined) await shoot(app, chrome, held, 'protocol-failure')
       }
 
       // ---- 8. a slow name: the loading screen says which integration is working and what it reports ----
@@ -177,6 +179,7 @@ it('[app:protocol-answer-is-the-page-under-the-core-headers] [app:protocol-failu
         by = reading.by
         return /^Reading block [2-4] of 4$/.test(reading.detail)
       }, SLOW_MS)
+      await shoot(app, chrome, screen, 'protocol-loading')
       check(`the screen shows the row's own line under its name (${JSON.stringify({ by, seen: [...new Set(seen)] })})`, reported && by.includes(NAME_A))
       const slow = await waitForTab(chrome, { address: 'fixproto://slow/' }, SLOW_MS * 2)
       check(`the page loads once the row has mounted (${JSON.stringify(slow.info)})`, slow.ok && (await shownPage(app, chrome, 'https://slow.fixproto.orivon/'))?.title === 'hello')
