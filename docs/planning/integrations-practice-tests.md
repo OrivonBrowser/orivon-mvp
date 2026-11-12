@@ -10540,3 +10540,18 @@ PT-FX-125-1  An allowed site that was let load from its server registers no serv
   Evidence:  A screenshot of the page and the Service Workers list at steps 3 and 5
   Status:    open
 ````
+
+### FX-128 What an unchecked server sent never answers from an allowed app's worker cache after the person moves back
+
+````
+PT-FX-128-1  An allowed site whose own worker keeps what it fetches shows the checked page, and holds none of the server's, after the person loads it from its server and moves it back, on Windows and macOS
+  Added:     2026-11-12, FX-128, branch wip/int-FX-128
+  Check:     That a site let in while its files were checked (IPFS), whose page registers a worker that answers from a cache it fills with what it fetches, shows the IPFS page after the person loaded it from its web server and moved it back to the IPFS row, and that no cache of the site holds a page the server sent
+  Why here:  The spec drives one fixture server on Linux; the service worker and Cache Storage are Chromium's own and are stored under a path of each system's profile, and only a real Windows and macOS profile shows that the cache a server filled is gone and the checked page is the one shown
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A .eth name with an IPFS contenthash whose app asks for a network request to any server (Grant all) and whose page registers a worker that answers a request from its cache and otherwise fetches it and keeps the answer, and a content.https record to a server that holds the same app with a page of another title
+  Steps:     1. Open the name, press Grant all, and wait for the IPFS page and its worker. 2. In the site info, Load from the https row; press Load from the server in the question. 3. Read the page the server sent, then open the Cache Storage list in the tab's developer tools. 4. In the site info, Load from the IPFS row. 5. Read the tab and the Cache Storage list again
+  Expected:  Step 3: the page is the server's and the cache holds a copy of it. Step 5: the tab shows the IPFS page, the list holds no copy of the server's page, and the worker registers again on the IPFS page
+  Failure:   The server's page at step 5: the worker answered it from its cache. A copy in the list at step 5: the cache was not taken off, or it was taken off before the worker filled it. No worker at step 5 after the page has settled: the registration was taken off and the app did not register it again
+  Evidence:  A screenshot of the page and the Cache Storage list at steps 3 and 5
+  Status:    open
+````
