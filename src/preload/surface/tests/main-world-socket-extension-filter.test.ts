@@ -15,6 +15,8 @@ import { installOrivon } from '../main-world-socket.js'
 import { installStreamBuilders } from '../main-world-streams.js'
 import { LIMITS, fakeBridge, fakeSocketBridgeResult, installWithStreams } from './main-world-socket.test-helpers.js'
 
+// test:changed reads src/preload/
+
 // ---------------------------------------------------------------------
 // A verbatim copy of installOrivon's own hasSource/callerIsRefused -- see
 // 'declares no drift from installOrivon's own copy' below, which extracts
