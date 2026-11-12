@@ -14,6 +14,7 @@ import { createInternalHandler, isDevServerRequest } from './serve.js'
 import { validatedDevServerUrl } from '../shell/renderer-entry.js'
 import { SHELL_SCHEME } from '../shell/shell-session.js'
 import { reserveWebRequest } from '../sessions/web-request-owner.js'
+import { holdUntilSessionSet } from '../route/session-hold.js'
 
 /** Its real path, so it lines up with what Vite itself reports for a request
  * under it (Vite resolves symlinks in a module's path) -- this project's own
@@ -79,10 +80,18 @@ export function installInternalSession (dirname: string): Session {
   // A page in this session has no reason to reach the network beyond the dev
   // server's own HMR socket in development, and the CSP already says so;
   // this is the second lock on the same door (isDevServerRequest's own doc).
+  // The one request it lets through waits for the session's first proxy setting,
+  // as every session's does; the web-request owner never runs for this event.
   reserveWebRequest(internal, ['onBeforeRequest'])
   internal.webRequest.onBeforeRequest(
     { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*', 'ftp://*/*'] },
-    (details, callback) => { callback({ cancel: !isDevServerRequest(details.url, devServerUrl) }) }
+    (details, callback) => {
+      if (!isDevServerRequest(details.url, devServerUrl)) {
+        callback({ cancel: true })
+        return
+      }
+      holdUntilSessionSet(internal).then(() => { callback({}) }, () => { callback({ cancel: true }) })
+    }
   )
   installed = internal
   return internal

@@ -30,6 +30,7 @@ import { onionRefused } from './onion-guard.js'
 import { createPendingGuard, pendingNamespaceOfHost, pendingRefusals } from './pending-namespace-guard.js'
 import { loadRefusals } from './load-refusals.js'
 import { trackProxySet } from './proxy-answers.js'
+import { holdNewSession } from './session-hold.js'
 import { createDirectFetch } from './direct-fetch.js'
 import { setMirrorStatusSource } from './proxy-mirror/mirror-status.js'
 import { createPacFetch } from './proxy-mirror/pac-fetch.js'
@@ -88,9 +89,10 @@ let adopt: ((created: Session) => void) | undefined
 export const routeSubsystem: Subsystem = {
   name: 'route',
   critical: true,
-  // Listening starts before Electron can create a session: one made before `afterReady` is adopted then.
+  // Listening starts before Electron can create a session: one made before `afterReady` is adopted then. Its requests wait for its first proxy setting from the moment it is made (`session-hold.ts`).
   beforeReady: () => {
     app.on('session-created', (made) => {
+      holdNewSession(made)
       if (adopt === undefined) created.push(made)
       else adopt(made)
     })
@@ -185,7 +187,7 @@ export const routeSubsystem: Subsystem = {
       pendingNames.attach(target)
     }
     // The guards first: a session the controller fails to take over still holds a pending name and an onion address.
-    adopt = (made) => { guardLoads(made); routes.controller.adopt(made) }
+    adopt = (made) => { holdNewSession(made); guardLoads(made); routes.controller.adopt(made) }
     for (const earlier of created.splice(0)) adopt(earlier as Session)
     // The default session is the shared identity's, and is stopped before anything else is done while the whole browser is on the tunnel.
     adopt(session.defaultSession)

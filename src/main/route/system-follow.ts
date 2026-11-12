@@ -1,14 +1,12 @@
 // What a session that follows the system is set to, and which sessions took it last. The route controller supplies the facts
-// that decide whether a session may be touched and runs each set in the session's turn. The config is `{ mode: 'system' }`,
-// which a session has when it is made and so is never set again, until a mirror of the system's settings supplies another.
-// Pure over the calls it is handed: no `electron` value.
+// that decide whether a session may be touched and runs each set in the session's turn. A session is set once whatever the
+// config is, `{ mode: 'system' }` included, because what a session has before its first set is not known to be anything: its
+// requests wait for that set (`startup-hold.ts`). Pure over the calls it is handed: no `electron` value.
 
 import type { Session } from 'electron'
 
 /** What `setProxy` takes: Electron's own shape. */
 export type SystemProxyConfig = Parameters<Session['setProxy']>[0]
-
-const PLAIN_SYSTEM = JSON.stringify({ mode: 'system' })
 
 export interface SystemFollowDeps<S extends object> {
   /** The config a session that follows the system gets, answered from memory. `{ mode: 'system' }` when left out or when it answers nothing. */
@@ -24,7 +22,7 @@ export interface SystemFollowDeps<S extends object> {
 export interface SystemFollow<S extends object> {
   /** Sets `session` to the config now, inside its turn: for a session that is leaving a front or the dead end. */
   put: (session: S) => Promise<void>
-  /** `session` was just created and follows the system: it is set to the config one microtask on, once its maker has marked it as one that sets a proxy of its own. */
+  /** `session` was just created and follows the system: it is set to the config one microtask on, once its maker has marked it as one that sets a proxy of its own, and is not set when it is kept. */
   adopted: (session: S) => void
   /** The config changed: `sessions` and every mirrored session are set to it where they are not kept. Resolves when every set ended, with whether all of them did so cleanly; a failed one is logged and tried again by the next call. */
   changed: (sessions: Iterable<S>) => Promise<boolean>
@@ -45,10 +43,8 @@ export function createSystemFollow<S extends object> (deps: SystemFollowDeps<S>)
   }
 
   async function follow (session: S): Promise<void> {
-    const own = mirrored.has(session)
-    if (!own && deps.kept(session)) return
-    // A session that was never set is on the system's own config.
-    if ((took.get(session) ?? (own ? undefined : PLAIN_SYSTEM)) === JSON.stringify(current())) return
+    if (!mirrored.has(session) && deps.kept(session)) return
+    if (took.get(session) === JSON.stringify(current())) return
     await put(session)
   }
 
