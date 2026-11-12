@@ -123,3 +123,16 @@ describe('the operation score of a request, with what the providers say of the c
     expect((await rateOperationFully({ contract: TOKEN, power: SPENDER }, scoring({ [TOKEN.address]: rated(3) }))).spender).toBeNull()
   })
 })
+
+describe('how the lookup by code figured in a rating', () => {
+  it('carries the note of the contract a request calls, and none when the address answered every provider', async () => {
+    expect((await rateOperationFully({ contract: TOKEN }, scoring({ [TOKEN.address]: rated(3, 'Attila', { code: 'by-code' }) }))).code).toBe('by-code')
+    expect((await rateOperationFully({ contract: TOKEN }, scoring({ [TOKEN.address]: { ...NOT_RATED, code: 'not-proven' } }))).code).toBe('not-proven')
+    expect('code' in await rateOperationFully({ contract: TOKEN }, scoring({ [TOKEN.address]: rated(3) }))).toBe(false)
+  })
+
+  it('carries none for an approval, whose contract and spender are rated by their addresses alone', async () => {
+    const levels = { [TOKEN.address]: rated(4, 'Attila', { code: 'by-code' }), [SPENDER.address]: rated(3, 'Attila', { code: 'by-code' }) }
+    expect('code' in await rateOperationFully({ contract: TOKEN, power: SPENDER }, scoring(levels))).toBe(false)
+  })
+})

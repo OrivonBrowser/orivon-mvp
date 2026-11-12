@@ -2,7 +2,7 @@
 // Each provider has a client of its own, so the files one provider served are never taken for another's, and a provider
 // that is turned off or removed takes its kept answers with it.
 import { mixOperation } from '../../trust/operation-mix.js'
-import type { OperationMix } from '../../trust/operation-mix.js'
+import type { CodeNote, CopyRead, OperationMix } from '../../trust/operation-mix.js'
 import type { IntegrationIdentity } from '../../trust/integration-subject.js'
 import { providerNameShown } from '../../trust/provider-name.js'
 import { integrationKnownOf, integrationWarningsOf, mixedVerdict } from '../../trust/score-mix.js'
@@ -28,8 +28,13 @@ export interface MixedScoreClient {
   readonly connectionFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<MixedVerdict>
   /** What the providers say of one integration, by what identifies it (`integrationIdOf`), mixed as `verdictFor` mixes a website: the first provider in the order that judged it is shown, every provider's warnings are kept and the lowest Security level. Never throws. */
   readonly integrationFor: (identity: IntegrationIdentity | undefined, waitMs?: number, origin?: string) => Promise<MixedVerdict>
-  /** What the providers say of the contract an operation calls, by its CAIP-10 account (`caip10For`), mixed by `mixOperation`: the lowest level any gave. Past `waitMs` a provider that has not answered is `pending` and its lookup carries on. Never throws. */
-  readonly operationFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<OperationMix>
+  /**
+   * What the providers say of the contract an operation calls, by its CAIP-10 account (`caip10For`), mixed by `mixOperation`: the lowest level any gave.
+   * Past `waitMs` a provider that has not answered is `pending` and its lookup carries on. Never throws.
+   * `copyOf` reads the `evmcode` identifier of the contract's code: it is called once, when the first lookup begins, and a provider that has no entry
+   * for the address is asked for that identifier, within the same `waitMs`. An entry for the address always wins.
+   */
+  readonly operationFor: (id: string | undefined, waitMs?: number, origin?: string, copyOf?: () => Promise<CopyRead>) => Promise<OperationMix>
   /** The first provider in the order that has rated that connection, from what the providers last settled; asks no one. Undefined when none has, and after `forget`. */
   readonly connectionKnown: (id: string, origin?: string) => { readonly level: number, readonly by: string } | undefined
   /** The first provider in the order that judged that integration, from what the providers last settled; asks no one. Undefined when none has, while the first provider in the order is still being asked for the first time (what it says may overturn a later one's word, so none is shown yet), and after `forget`. */
@@ -56,8 +61,38 @@ function shownAs (verdict: ProviderVerdict, others: readonly string[] | undefine
   return qualify && others !== undefined && 'provider' in verdict ? { ...verdict, provider: { ...verdict.provider, name: providerNameShown(verdict.provider.name, others) } } : verdict
 }
 
+/** What one provider said of an operation's contract, and whether the lookup by code figured in it. */
+interface OperationAnswer {
+  readonly verdict: ProviderVerdict
+  /** The provider had no entry for the address, so the code was wanted. */
+  readonly wanted: boolean
+  /** The verdict is a judgment found by code. */
+  readonly byCode: boolean
+}
+
+/** `promise`, or undefined when it has not settled after `ms`; with no `ms`, however long it takes. */
+async function within<T> (promise: Promise<T>, ms: number | undefined): Promise<T | undefined> {
+  if (ms === undefined) return await promise
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<undefined>((resolve) => { timer = setTimeout(() => { resolve(undefined) }, ms) })
+  try {
+    return await Promise.race([promise, late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** Which words the log carries for the lookup by code: `by-code` when it found a judgment, else why the code a provider wanted was not read; none when no provider wanted it, or the read gave an identifier no provider has an entry for. */
+function codeNote (answers: readonly OperationAnswer[], read: CopyRead | undefined): CodeNote | undefined {
+  if (answers.some((answer) => answer.byCode)) return 'by-code'
+  if (!answers.some((answer) => answer.wanted)) return undefined
+  if (read === undefined) return 'timeout'
+  return read.kind === 'none' ? read.why : undefined
+}
+
 export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient {
   const { sources, mixOn, qualifyNames = true, ...forClient } = deps
+  const now = forClient.now ?? Date.now
   const clients = new Map<string, ScoreProviderClient>()
 
   /** The client of a provider; a provider no longer listed loses its client. */
@@ -87,6 +122,23 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
     const count = mixing ? everyClient.length : 1
     const kept = listed.slice(0, count)
     return { clients: everyClient.slice(0, count), names: kept.map((source) => source.name), others: kept.map((source, index) => isBrowsersOwn(source) ? undefined : listed.flatMap((other, at) => at === index || !isBrowsersOwn(other) ? [] : [other.name])) }
+  }
+
+  /**
+   * One provider's word on an operation: its entry under the address, and only when it has none, its entry under the code `copy` reads.
+   * The wait is shared: the read and the second lookup have what the first lookup left of it, and a read that is late leaves the provider still being asked.
+   */
+  async function askOperation (client: ScoreProviderClient, id: string | undefined, waitMs: number | undefined, origin: string | undefined, copy: Promise<CopyRead> | undefined): Promise<OperationAnswer> {
+    const began = now()
+    const byAddress = await client.operationVerdictFor(id, waitMs, origin)
+    if (byAddress.status !== 'no-score' || copy === undefined) return { verdict: byAddress, wanted: false, byCode: false }
+    const left = (): number | undefined => waitMs === undefined ? undefined : Math.max(0, waitMs - (now() - began))
+    const made = await within(copy, left())
+    if (made === undefined) return { verdict: { status: 'pending', address: byAddress.provider.address }, wanted: true, byCode: false }
+    if (made.kind === 'none') return { verdict: byAddress, wanted: true, byCode: false }
+    const byCode = await client.operationVerdictFor(made.id, left(), origin)
+    if (byCode.status === 'judged' || byCode.status === 'pending' || byCode.status === 'unreachable') return { verdict: byCode, wanted: true, byCode: byCode.status === 'judged' }
+    return { verdict: byAddress, wanted: true, byCode: false }
   }
 
   /** The verdicts of the providers `asked` gave, each written by the name its provider is shown by. */
@@ -119,10 +171,17 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
       const verdicts = await Promise.all(asking.map(async (client) => await client.integrationVerdictFor(identity, waitMs, origin)))
       return mixedVerdict(shown(verdicts, others), mixing, names)
     },
-    async operationFor (id, waitMs, origin) {
+    async operationFor (id, waitMs, origin, copyOf) {
       const { clients: asking, names, others } = asked(mixOn())
-      const verdicts = await Promise.all(asking.map(async (client) => await client.operationVerdictFor(id, waitMs, origin)))
-      return mixOperation(shown(verdicts, others), names)
+      // Started with the lookups by address, never after them, and once for the call; only a provider with no entry for the address waits on it.
+      const made: { read?: CopyRead } = {}
+      const copy = copyOf === undefined || asking.length === 0
+        ? undefined
+        : copyOf().catch((): CopyRead => ({ kind: 'none', why: 'not-proven' })).then((read) => { made.read = read; return read })
+      const answers = await Promise.all(asking.map(async (client) => await askOperation(client, id, waitMs, origin, copy)))
+      const mix = mixOperation(shown(answers.map((answer) => answer.verdict), others), names)
+      const code = codeNote(answers, made.read)
+      return code === undefined ? mix : { ...mix, code }
     },
     connectionKnown (id, origin) {
       const { clients: asking, others } = asked(mixOn())

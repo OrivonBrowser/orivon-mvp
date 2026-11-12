@@ -192,7 +192,7 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
   const called = outcome.ok && screening.call !== undefined && screening.contract !== undefined
     ? readCall({ rating, contract: screening.contract.address, call: screening.call, signer: session.text, base: screening.risk })
     : undefined
-  if (called !== undefined) (deps.say ?? ((line) => { console.warn(line) }))(sayWords(called.words, called.risk))
+  if (called !== undefined) (deps.say ?? ((line) => { console.warn(line) }))(sayWords(called.words, called.risk, rating.code))
   const words = called?.words
   const facts = withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words), rating.spender)
   const risk = !outcome.ok ? 'severe' : called?.risk.risk ?? screening.risk

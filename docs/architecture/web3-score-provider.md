@@ -287,7 +287,7 @@ An identifier is `<type>:<value>`, ASCII with no whitespace.
 | `btih` | A torrent's SHA-1 info-hash in lowercase hex: 40 characters. An older, weaker hash than `btmh` | `website` | yes |
 | `ethfs` | The pointer of an EthFS file on Ethereum in lowercase hex: 40 characters, without the `0x` (the address `eth://0x<pointer>` names). The pointer commits to the file's bytes | `website` | yes |
 | `caip10` | A CAIP-10 account of an EVM contract: `eip155:`, the chain's number without leading zeros, `:`, and `0x` with 40 lowercase hex characters, so the whole identifier reads `caip10:eip155:1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48`. A provider files a contract under the lowercase spelling alone, because its bucket is the hash of the whole identifier. The contract an operation calls; another namespace is not looked up | `operation` | yes |
-| `evmcode` | The code a contract runs, for a contract that one factory copies once for each person: `eip155:`, the chain's number without leading zeros, `:`, `0x` and 64 lowercase hex characters (the keccak-256 of the contract's code shape), then `:0x` and 40 lowercase hex characters when the contract holds an implementation. [Below](#code-identifiers) says how each part is made | `operation` | no |
+| `evmcode` | The code a contract runs, for a contract that one factory copies once for each person: `eip155:`, the chain's number without leading zeros, `:`, `0x` and 64 lowercase hex characters (the keccak-256 of the contract's code shape), then `:0x` and 40 lowercase hex characters when the contract holds an implementation. [Below](#code-identifiers) says how each part is made | `operation` | yes |
 | `caip2` | A CAIP-2 chain, such as `eip155:1`: a network a connection reaches | `connection` | no |
 | `origin` | An `https://host[:port]` origin: a service a connection reaches | `connection` | no |
 
@@ -602,6 +602,11 @@ discloses more than asking about the one a person is looking at, and this build 
 page lists, so the provider learns the pattern of what is installed whenever that page is open, at most once in ten minutes
 for each integration. The built-in integrations are the same in every build, so their buckets name nothing of the person.
 
+A client that looks a contract up by its code asks, after the bucket of the contract's address and only when this provider had no
+entry there, for the bucket of the `evmcode` identifier. The provider learns that some copy of that code is in view, and the
+bucket of the address it was just asked about, never the address itself. The client's own reads of the code and the
+implementation slot go to the light client, which the site's own reads already told the address to.
+
 ## How Orivon uses an answer
 
 What follows bounds this build of Orivon, not the standard.
@@ -797,6 +802,16 @@ or "Operation not rated", the Web3 Score of the contract the operation calls.
 - **Asked of every provider that is on**, in the person's order, each through its own client and cache, for the `operation` bucket of
   the `caip10:` identifier of the contract ([Identifiers](#identifiers)); with `web3.scoreMix` off only the first is asked. An operation
   whose chain is not an EVM chain, or whose address is not a `0x` address, has no subject in this build and reads "not rated".
+- **By address, then by code.** For each provider, an entry under the contract's `caip10:` identifier wins. Only a provider with no entry
+  for the address is asked for the `evmcode:` identifier ([Code identifiers](#code-identifiers)) of the contract's code, and an entry
+  found there counts as any judged entry does: in the mix, in the words and in the risk label. The identifier is read once for a
+  confirmation and only from proven answers: the built-in light client checks the contract's code, then the implementation in its
+  ERC-1967 slot at the block the code was read at, and an answer from any other node, an unproven one, an account without code, a slot
+  that does not hold an address, or a read that has not finished after 1.2 seconds, gives no identifier and no lookup. That is never an
+  error the person sees: the contract reads as it did without the code. The read starts with the lookups by address, and the whole
+  confirmation still waits 1.5 seconds at most; a provider whose second lookup has not answered by then is passed over like any other.
+  The main log says `by code` when a level or the words came from an `evmcode` entry, and, when a provider had no entry for the address
+  and no identifier was read, which of `not-proven`, `no-code`, `slot-not-address` or `timeout` is why.
 - **Weakest voice.** Unlike a page, where one voice shows, the level shown is the lowest any provider that answered gave, the first in the
   order when two tie, named, and every provider's answer is listed with it (`src/trust/operation-mix.ts`). A confirmation that read
   better than one provider's word would let a signature through on a level that provider disputes. `privacy` is claimed only when every

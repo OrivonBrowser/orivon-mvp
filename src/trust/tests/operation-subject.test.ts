@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { caip10For, evmcodeFor, isCaip10, isEvmcode } from '../operation-subject.js'
+import { caip10For, evmChainNumber, evmcodeFor, isCaip10, isEvmcode } from '../operation-subject.js'
 
 const TOKEN = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
 const LOWER = '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48'
@@ -200,5 +200,17 @@ describe('isEvmcode', () => {
   it('is not mistaken for a caip10 identifier, nor the reverse', () => {
     expect(isCaip10(VECTOR)).toBe(false)
     expect(isEvmcode(`caip10:eip155:1:0x${IMPLEMENTATION}`)).toBe(false)
+  })
+})
+
+describe('evmChainNumber', () => {
+  it('reads a chain as caip10For does: the number, its CAIP-2 name or the decimal text', () => {
+    expect(evmChainNumber(1)).toBe(1)
+    expect(evmChainNumber('eip155:11155111')).toBe(11_155_111)
+    expect(evmChainNumber('10')).toBe(10)
+  })
+
+  it.each([0, -1, 1.5, Number.NaN, 2 ** 60, '', '01', '0x1', 'bip122:000000000019d6689c085ae165831e93', 'eip155:'])('has no number for %j', (chainId) => {
+    expect(evmChainNumber(chainId)).toBeUndefined()
   })
 })

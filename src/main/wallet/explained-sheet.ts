@@ -2,6 +2,7 @@
 // call's data (docs/architecture/web3-score-provider.md section Operation scores): whose words are used, whether the data fits
 // the function they name, what the sheet shows of either, and the risk label that follows from them. Pure.
 import { pickWords } from '../../trust/operation-explain.js'
+import type { CodeNote } from '../../trust/operation-mix.js'
 import type { ProviderFunctions } from '../../trust/operation-explain.js'
 import { shortName } from '../../trust/mix-words.js'
 import type { MixProvider } from '../../trust/score-mix.js'
@@ -106,10 +107,14 @@ export function readCall (input: CallInput): { readonly words: SheetWords, reado
   return { words, risk: riskFor(input.base, { words, providers: rating.providers, score: rating.score, value: call.value }) }
 }
 
-/** The one line a sheet leaves in the log: which provider explained, or why none did, and which row of the rule set the risk, in fixed words and with nothing of the request. */
-export function sayWords (words: SheetWords, risk: CallRisk): string {
+/**
+ * The one line a sheet leaves in the log: which provider explained, or why none did, which row of the rule set the risk, and, when a provider
+ * was asked for the contract's code, whether that found anything and else why not; in fixed words and with nothing of the request.
+ */
+export function sayWords (words: SheetWords, risk: CallRisk, code?: CodeNote): string {
   const said = words.kind === 'explained' ? `explained by ${words.explained.by}` : `not explained: ${words.why}${words.why === 'no-fit' ? ` (${words.reason})` : ''}`
-  return `${LOG_TAG} ${said}; risk ${risk.risk} by ${risk.row}`
+  const coded = code === undefined ? '' : code === 'by-code' ? '; by code' : `; no code id: ${code}`
+  return `${LOG_TAG} ${said}; risk ${risk.risk} by ${risk.row}${coded}`
 }
 
 /**
