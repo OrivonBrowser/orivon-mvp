@@ -9,6 +9,7 @@
 // and the launch did not map is Chromium's own name until the next start: the copy knows only the suffixes the launch mapped, so
 // no session may answer for it, and it is refused before either is asked.
 
+import { GENERIC_PROXY_PROBE_URL } from '../../broker/policy/proxy-guard.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { namesVerifierHost } from './verifier-name-guard.js'
 
@@ -41,4 +42,15 @@ export async function systemProxyFor (url: string): Promise<string> {
   }
   if (probe === undefined) throw new Error('the system proxy cannot be asked yet')
   return await probe(url)
+}
+
+/**
+ * The question T20 asks for a net call of an app. A name that is claimed and not yet mapped is asked about as any public name is
+ * (`GENERIC_PROXY_PROBE_URL`: the name goes to no session), so a system proxy still refuses the call, and without one the call
+ * goes on to Chromium's resolver, which refuses it as it does a name that does not exist. An app whose grant covers every public
+ * name then cannot tell, from the refusal, that the person has a namespace installed and not yet mapped. Askers that are not an
+ * app's call (the name relay, the local nodes) keep `systemProxyFor`, which refuses such a name.
+ */
+export async function systemProxyForApp (url: string): Promise<string> {
+  return await systemProxyFor(namesPendingHost(url) ? GENERIC_PROXY_PROBE_URL : url)
 }
