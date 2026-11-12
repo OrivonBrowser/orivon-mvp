@@ -354,6 +354,14 @@ describe('the namespaces a resolver row routes, at launch and while the browser 
     expect(routableResolverRow({ ...base, key: '.123' }, none)).toEqual({ routable: false, why: 'Orivon cannot route that name' })
   })
 
+  it('routes a row of a two-letter namespace no country has, and refuses one ISO 3166-1 holds', () => {
+    const base = seeded(installed(resolverDeclaration('sol', ['.sol']), '.sol'))[0]
+    if (base === undefined) throw new Error('no row')
+    expect(routableResolverRow({ ...base, key: '.og' }, none)).toEqual({ routable: true })
+    for (const key of ['.uk', '.bl', '.zz']) expect(routableResolverRow({ ...base, key }, none)).toEqual({ routable: false, why: 'the name is reserved' })
+    expect(claimedNamespacesOf([{ ...base, key: '.og' }, { ...base, key: '.uk' }], none)).toEqual(['.og'])
+  })
+
   it('claim each namespace once, in the order the rows are, and none for rows that are not routable', () => {
     const [sol, bonk, same] = seeded(installed(resolverDeclaration('sol', ['.sol', '.bonk']), '.sol'), installed(resolverDeclaration('sol', ['.sol', '.bonk']), '.bonk'), installed(resolverDeclaration('other', ['.sol']), '.sol', 'https://other.example'))
     if (sol === undefined || bonk === undefined || same === undefined) throw new Error('no rows')

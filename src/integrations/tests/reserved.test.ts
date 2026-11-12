@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { parse } from 'tldts'
+import { ISO_3166_CODES } from '../../protocols/iso-3166-codes.js'
 import { RESERVED_NAMESPACES, isReservedCode, isReservedNamespace } from '../reserved.js'
 
 describe('the reserved namespaces', () => {
@@ -18,12 +20,22 @@ describe('the reserved namespaces', () => {
     expect(isReservedNamespace(namespace)).toBe(true)
   })
 
-  it.each(['.bl', '.mf', '.eh', '.bq', '.zz', '.xx', '.qq', '.BL'])('reserve %s, a two-letter label, which ICANN keeps for a country code whether or not it is delegated yet', (namespace) => {
+  it.each(['.uk', '.eu', '.bl', '.mf', '.eh', '.bq', '.aa', '.qm', '.qz', '.xk', '.xa', '.zz', '.BL', '.Uk'])('reserve %s, a two-letter label ISO 3166-1 assigns or reserves, whether or not ICANN delegates it yet', (namespace) => {
     expect(isReservedNamespace(namespace)).toBe(true)
   })
 
-  it.each(['.a1', '.a-', '.x', '.fixturens'])('leave %s, which is not a two-letter label, to the other checks', (namespace) => {
+  it.each(['.og', '.OG', '.zy', '.vx', '.ww'])('leave %s, a two-letter label no country has, to a resolver', (namespace) => {
     expect(isReservedNamespace(namespace)).toBe(false)
+  })
+
+  it('reserves a two-letter label exactly when the list of ISO 3166-1 codes holds it or ICANN delegates it', () => {
+    for (let first = 97; first <= 122; first += 1) {
+      for (let second = 97; second <= 122; second += 1) {
+        const label = String.fromCharCode(first, second)
+        const reason = ISO_3166_CODES.has(label) || parse(`x.${label}`).isIcann === true
+        expect(isReservedNamespace(`.${label}`), label).toBe(reason)
+      }
+    }
   })
 
   it.each(['.eth', '.sol', '.bonk', '.crypto', '.bit', '.fixturens'])('leave %s to a resolver', (namespace) => {

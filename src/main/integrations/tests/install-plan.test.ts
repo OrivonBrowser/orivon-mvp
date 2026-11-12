@@ -390,6 +390,16 @@ describe('a name resolver', () => {
     expect(await codesOf(resolverDeclaration('r', [namespace]))).toEqual(['reserved-namespace'])
   })
 
+  it.each(['.uk', '.bl', '.eu', '.aa', '.xk', '.zz'])('is refused the two-letter namespace %s, which ISO 3166-1 assigns or reserves', async (namespace) => {
+    expect(await codesOf(resolverDeclaration('r', [namespace]))).toEqual(['reserved-namespace'])
+  })
+
+  it('may claim a two-letter namespace no country has, and its row is installed', async () => {
+    const plan = await planOf([resolverDeclaration('r', ['.og'])])
+    expect(plan.items[0]?.refusals).toEqual([])
+    expect(plan.items[0]?.entries.map((entry) => entry.key)).toEqual(['.og'])
+  })
+
   it('is refused for one reserved namespace among several, and the words name that one', async () => {
     const result = await buildInstallPlan(planDeps(manifestRead([resolverDeclaration('r', ['.sol', '.com', '.bonk'])])).deps, { hintedUrl: ORIGIN })
     const refusals = result.ok ? result.plan.items[0]?.refusals ?? [] : []
