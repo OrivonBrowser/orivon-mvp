@@ -88,16 +88,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # A spec makes its profile folder under TEMP, which on a hosted Windows runner is C:\Users\RUNNER~1\AppData\Local\Temp.
-      # With that prefix the cache of an app's service worker (Partitions\app-<64 hex>\Service Worker\CacheStorage\...)
-      # passes the 259 characters Windows makes a path of, because Electron's binary declares no long-path support, and
-      # the worker's install fails without a word. The runner's own temp folder is D:\a\_temp.
-      - name: Short temp folder
-        if: runner.os == 'Windows'
-        run: |
-          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
-          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
-
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'

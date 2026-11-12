@@ -21,6 +21,8 @@ export interface RouteFront {
   readonly secret: string
   /** Ends every tunnel and forwarded request in flight; the front keeps answering new ones. */
   closeTunnels: () => void
+  /** Stops accepting connections and lets the ones in flight finish; resolves when the last has. */
+  drain: () => Promise<void>
   close: () => Promise<void>
 }
 
@@ -30,6 +32,8 @@ export interface FrontTarget {
   readonly port: number
   /** What a proxy script would be asked about: `https://host:port/` for a CONNECT (`http://host/` for port 80), the request's own address for plain http. */
   readonly url: string
+  /** Other URLs the system is asked about too, which may answer differently: a tunnel to a port other than 443 may carry `ws:` or `wss:`, so both schemes are asked, and the answer is the stricter of them. Left out for a request that has one URL. */
+  readonly alsoAsk?: readonly string[]
   /** Aborted when the client gives up before the stream is handed over. */
   readonly signal: AbortSignal
 }
@@ -53,7 +57,7 @@ export interface RouteFrontOptions {
   readonly provider?: () => RouteProvider | undefined
   /**
    * Reaches a target in place of `provider().connect`, with the same contract: the stream comes back paused. A rejection refuses the request, with the reason when it is a `FrontRefusal`.
-   * The front refuses a wrong secret, a malformed target and a host `held` names before calling it; `open` still refuses a routed name and an onion name itself, since `held` follows the address table and an onion name is in no table.
+   * The front refuses only a wrong secret, a malformed target and a routed name written with the root dot (with `ROUTED_NAME_NOT_CARRIED` as the reason) before calling it, so `open` refuses every other name the verifier serves or is to serve, and an onion name, itself.
    */
   readonly open?: (target: FrontTarget) => Promise<Socket>
   /** Called once when the front stops listening, whoever closed it. */
@@ -101,10 +105,18 @@ function absoluteHttpTarget (text: string): { host: string, port: number, author
   return { host, port: url.port === '' ? 80 : Number(url.port), authority: url.host, path: `${url.pathname}${url.search}`, url: url.href }
 }
 
-/** What a script is asked about for a CONNECT to `host:port`: a tunnel to port 80 carries plain http or a web socket, any other secure traffic. Undefined for a host that is no URL's, which only a front with `open` refuses. */
-function connectUrl (host: string, port: number): string | undefined {
+/**
+ * What a script is asked about for a CONNECT to `host:port`, the URL it is mainly for first: a tunnel to port 443 carries `https:` or
+ * `wss:`; one to port 80 carries `ws:` (or `wss:`), and one to any other port a web socket of either scheme. A per-scheme proxy
+ * setting answers each scheme for itself, so every port but 443 is asked about under both. Undefined for a host that is no URL's,
+ * which only a front with `open` refuses.
+ */
+function connectUrls (host: string, port: number): readonly string[] | undefined {
+  const authority = host.includes(':') ? `[${host}]` : host
+  const about = (scheme: 'http' | 'https'): string => new URL(`${scheme}://${authority}:${String(port)}/`).href
   try {
-    return new URL(`${port === 80 ? 'http' : 'https'}://${host.includes(':') ? `[${host}]` : host}:${String(port)}/`).href
+    if (port === 443) return [about('https')]
+    return port === 80 ? [about('http'), about('https')] : [about('https'), about('http')]
   } catch {
     return undefined
   }
@@ -124,13 +136,16 @@ export function refusalPage (reason: string): string {
 /** The words for an `open` that failed without saying why. */
 const NOT_REACHED = 'Orivon could not reach this site.'
 
+/** Why a front with `open` refuses a name a protocol serves, which the page of a tunnel front would not say. */
+export const ROUTED_NAME_NOT_CARRIED = 'Orivon opens this name itself, so it is never sent through your proxy.'
+
 function refuse (socket: Duplex, status: string, extraHeaders = ''): void {
   socket.end(`HTTP/1.1 ${status}\r\n${extraHeaders}Connection: close\r\nContent-Length: 0\r\n\r\n`)
 }
 
 export async function startRouteFront (options: RouteFrontOptions): Promise<RouteFront> {
   const secret = options.secret ?? randomBytes(24).toString('hex')
-  const held = options.held ?? ((host: string) => heldHost(host, BUILTIN_ADDRESSES) || (host.endsWith('.') && BUILTIN_ADDRESSES.namesServedHost(host)))
+  const held = options.held ?? ((host: string) => heldHost(host, BUILTIN_ADDRESSES))
   const expected = `Basic ${Buffer.from(`${USERNAME}:${secret}`).toString('base64')}`
   const live = new Set<Duplex>()
   const authorised = (req: IncomingMessage): boolean => {
@@ -145,17 +160,22 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
   }
 
   /**
-   * The stream to the target through the app's route (or `open`), or the status line that says why there is none, and the reason
-   * when `open` gave one. A host the verifier serves or is to serve (a name under a namespace that opens only after a restart is
-   * one) is refused before the route or `open` is asked: the far end would look the name up. So is a name a protocol serves
-   * written with a root dot: no bypass rule lists every count of dots, and the far end must not hear it.
+   * The stream to the target through the app's route (or `open`), or the status line that says why there is none, and the reason when `open` gave one.
+   * A host the verifier serves or is to serve, in any spelling, is refused before the route is asked: the route's far end would look the name up.
+   * A name under a namespace that opens only after a restart is one, and so is the root-dot spelling of a name a protocol serves, which no bypass rule
+   * lists for every count of dots. A front with `open` refuses only the root-dot spelling itself: `open` refuses every other held name.
    */
-  async function reach (host: string, port: number, url: string | undefined, signal: AbortSignal): Promise<{ socket: Socket } | { status: string, reason?: string }> {
-    if (held(host)) return { status: '403 Forbidden' }
+  async function reach (host: string, port: number, urls: readonly string[] | undefined, signal: AbortSignal): Promise<{ socket: Socket } | { status: string, reason?: string }> {
+    if (options.open === undefined) {
+      if (held(host)) return { status: '403 Forbidden' }
+    } else if (host.endsWith('.') && BUILTIN_ADDRESSES.namesServedHost(host)) {
+      return { status: '403 Forbidden', reason: ROUTED_NAME_NOT_CARRIED }
+    }
     if (options.open !== undefined) {
+      const [url, ...also] = urls ?? []
       if (url === undefined) return { status: '400 Bad Request' }
       try {
-        return { socket: await options.open({ host, port, url, signal }) }
+        return { socket: await options.open({ host, port, url, ...(also.length > 0 ? { alsoAsk: also } : {}), signal }) }
       } catch (error) {
         const refusal = error instanceof FrontRefusal ? error : new FrontRefusal(502, NOT_REACHED)
         return { status: `${String(refusal.status)} ${REFUSAL_STATUS[refusal.status]}`, reason: refusal.reason }
@@ -194,7 +214,7 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
     // The server accepts half-open connections, so a client that hung up is first heard as 'end'.
     socket.once('close', onClose)
     socket.once('end', onClose)
-    reach(target.host, target.port, connectUrl(target.host, target.port), abandoned.signal).then((opened) => {
+    reach(target.host, target.port, connectUrls(target.host, target.port), abandoned.signal).then((opened) => {
       socket.off('close', onClose)
       socket.off('end', onClose)
       socket.off('data', keepEarly)
@@ -223,7 +243,7 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
     }
     const abandoned = new AbortController()
     res.once('close', () => { abandoned.abort() })
-    const opened = await reach(target.host, target.port, target.url, abandoned.signal)
+    const opened = await reach(target.host, target.port, [target.url], abandoned.signal)
     if ('status' in opened) {
       const page = opened.reason === undefined ? NOT_CARRIED_PAGE : refusalPage(opened.reason)
       res.writeHead(Number.parseInt(opened.status, 10), { Connection: 'close', 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(page) }).end(page)
@@ -277,6 +297,11 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
     username: USERNAME,
     secret,
     closeTunnels,
+    drain: async () => {
+      // A connection with no request in flight has nothing to finish.
+      server.closeIdleConnections()
+      await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
+    },
     close: async () => {
       closeTunnels()
       await new Promise<void>((resolve) => { server.close(() => { resolve() }) })

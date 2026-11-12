@@ -104,11 +104,11 @@ export function renderClearData (state: SettingsState): HTMLElement {
   range.value = selection.range
   range.addEventListener('change', () => { selection.range = range.value as HistoryRange })
   range.setAttribute('aria-label', 'How far back to clear history')
-  const siteData = option('Cookies and site data', 'Signs you out of websites and removes what they stored in this browser, but not the data of Web3sites you allowed (Data of Web3sites kept offline does). Always for all time.', selection.siteData, (checked) => { selection.siteData = checked })
+  const siteData = option('Cookies and site data', 'Signs you out of websites and removes what they stored in this browser, but not the data of Web3sites kept offline (Data of Web3sites kept offline does). Always for all time.', selection.siteData, (checked) => { selection.siteData = checked })
   const cache = option('Cached files', CACHED_FILES_HELP, selection.cache, (checked) => { selection.cache = checked })
   const zoom = option('Saved zoom levels', null, selection.zoomLevels, (checked) => { selection.zoomLevels = checked })
   const siteSettings = option('Site settings and permissions', 'Forgets what you allowed or blocked for each site.', selection.siteSettings, (checked) => { selection.siteSettings = checked })
-  const appData = option('Data of Web3sites kept offline', 'What Web3sites kept offline keep in the browser, such as a signed-in session or a local database, including those of a Web3site you allowed. It cannot be undone. Files a Web3site saved in its own folder are not removed.', selection.appData, (checked) => { selection.appData = checked })
+  const appData = option('Data of Web3sites kept offline', 'What Web3sites kept offline keep in the browser, such as a signed-in session or a local database. It cannot be undone. Files a Web3site saved in its own folder are not removed.', selection.appData, (checked) => { selection.appData = checked })
   appData.classList.add('danger-option')
   const result = h('p', { className: 'muted', role: 'status', textContent: clearWords(state.privacy.lastClear) })
   const button = h('button', { className: 'btn danger', type: 'button', textContent: 'Clear data' })

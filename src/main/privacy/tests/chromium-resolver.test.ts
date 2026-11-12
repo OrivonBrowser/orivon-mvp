@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { checkConnect } from '../../../broker/policy/connect.js'
+import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { installedNamesDescriptor } from '../../../protocols/installed-names.js'
 import { chromiumResolvers } from '../chromium-resolver.js'
 import type { ChromiumResolveHost } from '../chromium-resolver.js'
 
@@ -91,3 +93,42 @@ describe('chromiumResolvers: an onion name', () => {
   })
 })
 
+
+// A name the verifier serves is mapped to it by the launch's resolver rules, and a name an installed resolver claims in the run is
+// not mapped until the next start, so Chromium would look the second up in DNS (or in the Secure DNS provider's) and tell it which
+// site an app means. The refusal says what a name that does not resolve says, so an app learns nothing of the namespaces installed.
+describe('chromiumResolvers: a name the verifier serves or is to serve', () => {
+  const PENDING = 'pendingns'
+
+  afterEach(() => { BUILTIN_ADDRESSES.claimNamespaces(undefined) })
+
+  it('is refused before Chromium is asked, mapped or only claimed, in every spelling', async () => {
+    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor([`.${PENDING}`]))
+    const asked: string[] = []
+    const { resolveHost, resolveLookup } = chromiumResolvers(async (host) => { asked.push(host); return { endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] } })
+    for (const name of [`site.${PENDING}`, `SITE.${PENDING.toUpperCase()}.`, `site.${PENDING}..`, `a..${PENDING}`, `site.${PENDING}..x`, 'vitalik.eth', 'vitalik.eth.', 'a..eth', `abc.ipfs.orivon`]) {
+      await expect(resolveHost(name), name).rejects.toMatchObject({ code: 'unreachable' })
+      await expect(resolveLookup(name), name).rejects.toMatchObject({ code: 'unreachable' })
+    }
+    expect(asked).toEqual([])
+  })
+
+  it('is refused in the words of a name that does not resolve, so the refusal tells an app nothing about which namespaces are installed', async () => {
+    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor([`.${PENDING}`]))
+    const { resolveHost } = chromiumResolvers(async (host) => host === 'site.unclaimed' ? { endpoints: [] } : { endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] })
+    const held = await resolveHost(`site.${PENDING}`).catch((error: unknown) => error as Error)
+    const unknown = await resolveHost('site.unclaimed').catch((error: unknown) => error as Error)
+    expect(held).toMatchObject({ code: 'unreachable', message: 'could not resolve site.pendingns' })
+    expect(unknown).toMatchObject({ code: 'unreachable', message: 'could not resolve site.unclaimed' })
+  })
+
+  it('leaves every other name to Chromium, and a namespace is asked again once its claim is gone', async () => {
+    const asked: string[] = []
+    const { resolveHost } = chromiumResolvers(async (host) => { asked.push(host); return { endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] } })
+    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor([`.${PENDING}`]))
+    for (const name of ['example.com', `${PENDING}.example.com`, PENDING, 'eth.example.com']) expect(await resolveHost(name), name).toEqual(['93.184.216.34'])
+    BUILTIN_ADDRESSES.claimNamespaces(undefined)
+    expect(await resolveHost(`site.${PENDING}`)).toEqual(['93.184.216.34'])
+    expect(asked).toEqual(['example.com', `${PENDING}.example.com`, PENDING, 'eth.example.com', `site.${PENDING}`])
+  })
+})

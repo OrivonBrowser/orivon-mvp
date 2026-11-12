@@ -51,6 +51,8 @@ export interface ClearDeps {
   readonly appOrigins?: () => readonly string[]
   /** The network each `.eth` name was last found on: a record of the names visited, forgotten with the cache and with all history. */
   readonly forgetNameSchemes: () => Promise<void>
+  /** The addresses the name relay's lookups kept, one cache for every relayed session: a name that answers at once is one asked for lately, so they go with any browsing data a person clears. */
+  readonly forgetNameLookups?: () => void
   /** What the IPFS node and the verifier host kept about the sites they served (blocks, Swarm chunks): deleted with the cache and with all history. */
   readonly forgetNodeData?: () => Promise<void>
   /** What the person chose for each site about where it loads from: forgotten with site settings and with all history, since the choices name sites visited. */
@@ -144,6 +146,7 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
   }
   if (request.cache || request.history === 'all') await attempt('nameSchemes', async () => { await deps.forgetNameSchemes() })
   if (request.cache || request.history === 'all') await attempt('nodeData', async () => { await deps.forgetNodeData?.() })
+  if (request.siteData || request.cache || request.history !== 'none') await attempt('nameLookups', () => { deps.forgetNameLookups?.() })
   if (request.siteData || request.cache || request.history === 'all') await attempt('earnedLevels', () => { deps.forgetEarnedLevels?.() })
   if (request.siteSettings || request.history === 'all') await attempt('loadChoices', () => { deps.forgetLoadChoices?.() })
   if (request.siteSettings || request.history === 'all') await attempt('onTheFly', async () => { await deps.forgetOnTheFly?.() })

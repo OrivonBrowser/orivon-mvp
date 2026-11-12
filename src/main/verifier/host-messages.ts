@@ -192,10 +192,6 @@ function isLightClientState (value: unknown): value is LightClientState {
   }
 }
 
-/** The most the host may hand the shell in one request: its HTTP parser already bounds a request, and main does not rely on that. */
-const MAX_METHOD = 32
-const MAX_RELAYED_URL = 16 * 1024
-
 const ETH_FAILURES: ReadonlySet<unknown> = new Set(['refused', 'unavailable', 'unverifiable', 'reverted', 'failed', 'rejected', 'undetermined'])
 const HEX_DATA = /^0x(?:[0-9a-f]{2})*$/i
 /** The most hex digits of revert data a reply may carry: a call's answer is bounded by what the light client holds, and this by a megabyte. */
@@ -343,6 +339,12 @@ function isGatherAsk (message: Record<string, unknown>): boolean {
   return isProgressAsk(message['progress']) && (call.fn !== 'mount' || call.partition === message['partition'])
 }
 
+/** The most the host may hand the shell in one request: its HTTP parser already bounds a request, and main does not rely on that. */
+const MAX_METHOD = 32
+const MAX_RELAYED_URL = 16 * 1024
+/** The longest name a DNS name may be. */
+const MAX_ASKED_HOST = 253
+
 /** A top-level-domain name in the spelling `servedName` reads it as. */
 function isServedName (host: unknown): host is string {
   if (typeof host !== 'string') return false
@@ -448,6 +450,7 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'checkpoint': return typeof message['root'] === 'string' && BLOCK_ROOT_PATTERN.test(message['root']) && typeof message['timestamp'] === 'number'
     case 'ipns-sequence': return typeof message['key'] === 'string' && isDecimal(message['sequence'])
     case 'node-wanted': return typeof message['node'] === 'string'
+    case 'shell-serves-applied': return isCount(message['seq'])
     case 'node-traffic': return typeof message['node'] === 'string' && isCount(message['active']) && isCount(message['bytes'])
     case 'swarm-feed-index': return typeof message['feed'] === 'string' && isDecimal(message['index'])
     case 'name-scheme': return isNameScheme(message['host'], message['scheme'])
@@ -460,6 +463,7 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'gather-cancel': return isCount(message['id'])
     case 'checkpoint-wanted': return isCount(message['id']) && (message['network'] === 'gnosis' || ETH_TEST_NETWORKS.includes(message['network'] as EthTestNetwork))
     case 'relay-request': return isCount(message['id']) && typeof message['method'] === 'string' && message['method'].length <= MAX_METHOD && typeof message['url'] === 'string' && message['url'].length <= MAX_RELAYED_URL && isHeaderPairs(message['headers'])
+    case 'address-lookup': return isCount(message['id']) && typeof message['host'] === 'string' && message['host'] !== '' && message['host'].length <= MAX_ASKED_HOST
     case 'relay-abort': return isCount(message['id'])
     case 'relay-wrote': return isCount(message['id']) && isCount(message['bytes'])
     case 'reply':

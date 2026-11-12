@@ -148,6 +148,17 @@ describe("the verifier subsystem and the person's choice of where each site load
     expect(workers.cleared).toHaveLength(2)
   })
 
+  it('leaves the service workers of an allowed app that runs where websites run, which are its own, and still takes a website\'s off', async () => {
+    const { loadChoices, siteWorkersDropped } = await launch()
+    const { guardWorkerScripts } = await import('../../sessions/app-workers.js')
+    guardWorkerScripts('https://app.eth')
+    loadChoices().setFrom('https://app.eth', 'swarm-node')
+    await siteWorkersDropped('https://app.eth')
+    expect(workers.cleared).toEqual([])
+    loadChoices().setFrom('https://site.eth', 'swarm-node')
+    expect(workers.cleared).toEqual([{ origin: 'https://site.eth', storages: ['serviceworkers', 'cachestorage'] }])
+  })
+
   it('keeps no file in a private session, and keeps the choice in memory', async () => {
     const { loadChoices } = await launch({ privateSession: true })
     loadChoices().setFrom('https://pick.eth', 'swarm-node')

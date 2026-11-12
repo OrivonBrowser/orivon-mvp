@@ -3,10 +3,14 @@
 // their own.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BUILTIN_ADDRESSES } from '../../../../protocols/builtin.js'
+import { installedNamesDescriptor } from '../../../../protocols/installed-names.js'
+import { pendingNamespaceOf } from '../../pending-namespace-guard.js'
 import type { SystemProxyConfig } from '../../system-follow.js'
 import { ANSWER_EVERY_MS, createProxyMirror, READ_EVERY_MS, SCRIPT_EVERY_MS, SCRIPT_RECHECK_MS } from '../proxy-mirror.js'
 import type { ProxyMirror, ProxyMirrorDeps } from '../proxy-mirror.js'
 import type { SystemSettings } from '../settings-source.js'
+import { namesVerifierHost } from '../../verifier-name-guard.js'
 import type { PacRun } from './pac-vm.test-helpers.js'
 import { runPac } from './pac-vm.test-helpers.js'
 
@@ -50,6 +54,10 @@ interface World {
   notice: () => void
   /** The settings name another script, and Chromium's own session follows at once. */
   switchTo: (address: string) => void
+  /** Every address either session was asked about. */
+  asked: string[]
+  /** A fetch of the script that waits for this before it ends. */
+  fetchGate: Promise<void> | undefined
 }
 
 /** The text a session is set to by its `data:` address. */
@@ -75,7 +83,7 @@ function answerOf (run: PacRun | undefined, url: string): string {
 function setup (served: Record<string, string | undefined> = { [ADDRESS]: FIRST }, options: { fetch?: boolean } = {}): { mirror: ProxyMirror, world: World, lines: string[] } {
   const settings: SystemSettings = { kind: 'script', url: ADDRESS }
   const world: World = {
-    settings, served, chromium: undefined, checking: undefined, counter: 0, day: true, fetches: [], reloads: 0, reloadFails: false, reads: 0, nextReads: [], sets: [], order: [], applied: 0,
+    settings, served, chromium: undefined, checking: undefined, counter: 0, day: true, fetches: [], reloads: 0, reloadFails: false, reads: 0, nextReads: [], sets: [], order: [], applied: 0, asked: [], fetchGate: undefined,
     notice: () => {
       const text = world.settings.kind === 'script' ? world.served[world.settings.url] : undefined
       world.chromium = text === undefined ? undefined : load(text)
@@ -104,6 +112,7 @@ function setup (served: Record<string, string | undefined> = { [ADDRESS]: FIRST 
       fetchScript: async (url: string) => {
         world.fetches.push(url)
         world.order.push('fetch')
+        if (world.fetchGate !== undefined) await world.fetchGate
         const text = world.served[url]
         if (text === undefined) throw new Error('the script did not arrive')
         return text
@@ -115,14 +124,14 @@ function setup (served: Record<string, string | undefined> = { [ADDRESS]: FIRST 
       if (world.reloadFails) throw new Error('the session did not read again')
       world.notice()
     },
-    systemAnswer: async (url) => answerOf(world.chromium, url),
+    systemAnswer: async (url) => { world.asked.push(url); return answerOf(world.chromium, url) },
     check: {
       set: async (config) => {
         world.order.push(`set:${config.mode ?? ''}`)
         world.sets.push(config)
         world.checking = config.mode === 'pac_script' ? load(sourceOf(config)) : undefined
       },
-      answer: async (url) => answerOf(world.checking, url)
+      answer: async (url) => { world.asked.push(url); return answerOf(world.checking, url) }
     },
     apply: async () => {
       world.order.push('apply')
@@ -152,6 +161,32 @@ describe('a proxy script the system names', () => {
     expect(world.order).toEqual(['fetch', 'set:pac_script', 'apply'])
     expect(mirror.status()).toEqual({ source: 'gnome', mode: 'script', state: 'mirrored', reason: 'copied' })
     expect(copied(mirror, 'https://ordinary.test/', world)).toBe('PROXY proxy.test:3128')
+    mirror.stop()
+  })
+
+  it('counts as code of the system\'s from the moment the read names it, while it is fetched: the status does not wait for the pass to end', async () => {
+    const { mirror, world } = setup()
+    world.settings = { kind: 'none' }
+    await mirror.start()
+    expect(mirror.status()).toEqual({ source: 'gnome', mode: 'none', state: 'system', reason: 'no-proxy' })
+    let arrive: () => void = () => {}
+    world.fetchGate = new Promise<void>((done) => { arrive = done })
+    world.switchTo(ADDRESS)
+    const refreshing = mirror.refresh()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(mirror.status()).toEqual({ source: 'gnome', mode: 'script', state: 'system', reason: 'starting' })
+    arrive()
+    await refreshing
+    expect(mirror.status()).toEqual({ source: 'gnome', mode: 'script', state: 'mirrored', reason: 'copied' })
+    mirror.stop()
+  })
+
+  it('is checked with ordinary addresses alone: no name the verifier serves is put to Chromium\'s session, whose script would see it', async () => {
+    const { mirror, world } = setup()
+    await mirror.start()
+    await vi.advanceTimersByTimeAsync(READ_EVERY_MS * 2)
+    expect(world.asked.length).toBeGreaterThan(0)
+    expect(world.asked.filter(namesVerifierHost)).toEqual([])
     mirror.stop()
   })
 
@@ -437,6 +472,39 @@ describe('the copy made of a script', () => {
     await vi.advanceTimersByTimeAsync(ANSWER_EVERY_MS)
     expect(wrapped.count).toBe(2)
     expect(mirror.status()).toMatchObject({ state: 'mirrored', reason: 'copied' })
+    mirror.stop()
+  })
+})
+
+describe('a namespace an installed resolver claims while the browser runs', () => {
+  afterEach(() => { BUILTIN_ADDRESSES.claimNamespaces(undefined) })
+
+  /** Every spelling of a name under `suffix` that Chromium hands a script. */
+  const namesUnder = (suffix: string): string[] => [`https://name.${suffix}/`, `https://name.${suffix}./`, `https://NAME.${suffix.toUpperCase()}/`]
+
+  it('leaves the copy answering DIRECT for every name the address table routes, whichever claims come and go', async () => {
+    const { mirror, world } = setup()
+    await mirror.start()
+    for (const claims of [['.pendingns'], ['.pendingns', '.otherns'], ['.otherns'], []]) {
+      BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(claims))
+      await mirror.refresh()
+      await vi.advanceTimersByTimeAsync(READ_EVERY_MS)
+      expect(mirror.status()).toMatchObject({ state: 'mirrored', reason: 'copied' })
+      for (const suffix of BUILTIN_ADDRESSES.routedSuffixes()) for (const url of namesUnder(suffix)) expect(copied(mirror, url, world), `${url} after claiming ${JSON.stringify(claims)}`).toBe('DIRECT')
+    }
+    mirror.stop()
+  })
+
+  it('is not a routed name: the guard on the sessions holds it, and the copy is not what keeps the script from it', async () => {
+    const { mirror, world } = setup()
+    await mirror.start()
+    const routed = BUILTIN_ADDRESSES.routedSuffixes()
+    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.pendingns']))
+    expect(BUILTIN_ADDRESSES.routedSuffixes()).toEqual(routed)
+    expect(namesVerifierHost('https://name.pendingns/')).toBe(false)
+    expect(pendingNamespaceOf('https://name.pendingns/', BUILTIN_ADDRESSES)).toBe('.pendingns')
+    expect(pendingNamespaceOf('https://name.pendingns../', BUILTIN_ADDRESSES)).toBe('.pendingns')
+    expect(copied(mirror, 'https://name.pendingns/', world)).toBe('PROXY proxy.test:3128')
     mirror.stop()
   })
 })

@@ -13,15 +13,14 @@ import type { LightClientNetwork } from './chain-params.js'
 import type { GnosisHostConfig, LightClientConfig, LightClientState } from './light-client-protocol.js'
 import type { CheckpointFound, CheckpointGiven, CheckpointWanted } from './checkpoint-protocol.js'
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
-import type { DnslinkValuesAnswer, NameOwnerAnswer, PublisherRequest } from './name-owner-protocol.js'
-import type { CodeCallMessage, CodeCancelMessage, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage } from './eth-node-protocol.js'
+import type { DnslinkValuesAnswer, NameOwnerAnswer, NameRecordsAnswer, PublisherRequest } from './name-owner-protocol.js'
+import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage, EthRpcReply, EthTestNetwork } from './eth-node-protocol.js'
 import type { NameResolverConfig, NameResolversMessage } from './name-resolver-protocol.js'
 import type { IpfsImport, IpfsPin, IpfsPublishOp, IpfsPublished } from './keep-protocol.js'
 import type { ServedFile } from './served-file.js'
 import type { LoadProgressNotice, SourceHeldNotice } from './load-notices-protocol.js'
 import type { CallProgressMessage } from './call-progress-protocol.js'
-import type { HostLoadChoice } from './load-choice-protocol.js'
-import type { RelayFromHost, RelayToHost, ShellServes } from './shell-relay-protocol.js'
+import type { AddressAnswer, AddressLookupAsk } from './address-lookup-protocol.js'
 
 export * from './checkpoint-protocol.js'
 export * from './gather-protocol.js'
@@ -32,8 +31,7 @@ export * from './name-resolver-protocol.js'
 export * from './keep-protocol.js'
 export * from './load-notices-protocol.js'
 export * from './call-progress-protocol.js'
-export * from './load-choice-protocol.js'
-export * from './shell-relay-protocol.js'
+export * from './address-lookup-protocol.js'
 
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
@@ -69,18 +67,6 @@ export const MAX_NAME_RECORDS = 16
 export const MAX_NAME_RECORD_VALUE = 2048
 export const MAX_NAME_PROTOCOL = 32
 export const MAX_ANSWERED_BY = 80
-
-/**
- * The Ethereum networks a page's read may name. Mainnet is the default; a test network answers only while the person has them on
- * (`HostConfig.ethTestnets`), and each has a light client of its own that starts at the first read of that network.
- */
-export const ETH_NETWORKS = ['mainnet', 'sepolia', 'hoodi'] as const
-export type EthNetwork = typeof ETH_NETWORKS[number]
-export type EthTestNetwork = Exclude<EthNetwork, 'mainnet'>
-export const ETH_TEST_NETWORKS: readonly EthTestNetwork[] = ['sepolia', 'hoodi']
-
-/** What a read of a test network is answered while the person has them off. */
-export const TESTNETS_OFF_REASON = 'test networks are off'
 
 /** The tunnels a website can have: Nym, the person's own SOCKS5 proxy, or the active third-party tunnel integration. */
 export type TunnelRoute = 'nym' | 'socks5' | 'integration'
@@ -130,6 +116,50 @@ export interface EndpointSource {
   readonly endpoint: string
   /** The name the person reads for the row, from the declaration. */
   readonly name: string
+}
+
+/** Headers as the pairs they were sent in, so one sent twice stays twice. */
+export type HeaderPairs = ReadonlyArray<readonly [string, string]>
+
+/** The most header pairs one relayed head or request may carry, and the most bytes one pair may: both sides check the other's message against them. */
+export const MAX_RELAYED_HEADERS = 256
+export const MAX_RELAYED_HEADER_BYTES = 16 * 1024
+
+/** Whether `value` is a list of at most `MAX_RELAYED_HEADERS` name and value pairs of strings, none longer than `MAX_RELAYED_HEADER_BYTES`. */
+export function isHeaderPairs (value: unknown): value is HeaderPairs {
+  return Array.isArray(value) && value.length <= MAX_RELAYED_HEADERS && value.every((pair) => Array.isArray(pair) && pair.length === 2 && typeof pair[0] === 'string' && typeof pair[1] === 'string' && pair[0].length + pair[1].length <= MAX_RELAYED_HEADER_BYTES)
+}
+
+/** The largest piece of a body the shell sends in one message. */
+export const RELAY_CHUNK_BYTES = 128 * 1024
+/** The bytes the shell may have sent that the host has not yet said it wrote to the socket, per request: a file larger than this never piles up in the host. */
+export const RELAY_WINDOW_BYTES = 512 * 1024
+/** The requests handed to the shell that are unanswered at once, on either side; a further one is refused. */
+export const MAX_RELAYS = 256
+
+/** A request for a host the shell serves from a copy it keeps, as the host read it. The shell answers it with `relay-head`, `relay-body` and `relay-end`, or `relay-error`. */
+export interface RelayRequest { readonly type: 'relay-request', readonly id: number, readonly method: string, readonly url: string, readonly headers: HeaderPairs }
+/** The client of request `id` left: the shell stops answering it. */
+export interface RelayAbort { readonly type: 'relay-abort', readonly id: number }
+/** The socket took `bytes` more of request `id`'s body: the shell may send that much more. */
+export interface RelayWrote { readonly type: 'relay-wrote', readonly id: number, readonly bytes: number }
+export type RelayFromHost = RelayRequest | RelayAbort | RelayWrote
+
+/** The shell's answer to a request it was handed: the head, then the body in pieces of at most `RELAY_CHUNK_BYTES`, then the end; or an error, which fails the client's load. */
+export type RelayToHost =
+  | { readonly type: 'relay-head', readonly id: number, readonly status: number, readonly headers: HeaderPairs }
+  | { readonly type: 'relay-body', readonly id: number, readonly chunk: Uint8Array }
+  | { readonly type: 'relay-end', readonly id: number }
+  | { readonly type: 'relay-error', readonly id: number, readonly message: string }
+
+/**
+ * The origins the shell serves from a copy it keeps, whole each time: a request for one of their hosts is handed to the shell.
+ */
+export interface ShellServes {
+  readonly type: 'shell-serves'
+  readonly origins: readonly string[]
+  /** Counts the shell's announcements: the host answers each with `shell-serves-applied` naming it, once the set is in force. */
+  readonly seq?: number
 }
 
 export interface HostConfig extends NameResolverConfig {
@@ -248,6 +278,12 @@ export interface HostConfig extends NameResolverConfig {
   /** The Ethereum nodes that answer a name, in the person's order (`eth-providers` changes it while the host runs). Absent: the light client alone. */
   readonly ethProviders?: readonly EthProviderEntry[]
   /**
+   * The hosts the shell answers for from a copy it keeps, and the secret by which a read of the shell's own is told from a page's
+   * (`loader/fetch/own-read.ts`). `origins` is the set as of this start; `shell-serves` replaces it while the host runs. Absent, no
+   * request is handed to the shell.
+   */
+  readonly shell?: { readonly ownReadToken: string, readonly origins: readonly string[] }
+  /**
    * Present while the person has Ethereum test networks on (`developer.ethTestnets`); absent otherwise, and a read that names a test network
    * is then answered `unavailable` and starts nothing. `clients`: the light client of each network that may start, which does so at the first
    * read of that network and sleeps with the host. `off`: why a network has none, in words for the page. `fixtureRpcs`: test builds only, the
@@ -258,12 +294,6 @@ export interface HostConfig extends NameResolverConfig {
     readonly off?: Readonly<Partial<Record<EthTestNetwork, string>>>
     readonly fixtureRpcs?: Readonly<Partial<Record<EthTestNetwork, string>>>
   }
-  /**
-   * The hosts the shell answers for from a copy it keeps, and the secret by which a read of the shell's own is told from a page's
-   * (`loader/fetch/own-read.ts`). `origins` is the set as of this start; `shell-serves` replaces it while the host runs. Absent, no
-   * request is handed to the shell.
-   */
-  readonly shell?: { readonly ownReadToken: string, readonly origins: readonly string[] }
   /** Gnosis Chain's light client, started by a read that names `gnosis` and stopped after a while with none. */
   readonly gnosis?: GnosisHostConfig
 }
@@ -309,45 +339,27 @@ export interface SiteProvenance {
 }
 
 /**
- * Why an Ethereum request got no answer: `refused` for a method or parameters the host never serves, `unavailable` for a client that is off, unsynced or unreachable (a send has then reached no server),
- * `unverifiable` for an answer that failed its proof, `reverted` for a call the chain refused, `failed` for the rest. Of a send alone: `rejected` for a server that answered it will not take the transaction,
- * and `undetermined` for one that was sent and gave no usable answer, so the network may hold it.
+ * How one site is mounted: what the person chose for it about where it loads from (the row to load through before the others, `from`,
+ * and whether a second source is compared), `only`, the one record, by its own type, that an update check of an installed
+ * app holds the load to, `holdUnchecked`, the transports over which the site holds a broad grant not yet confirmed for a source
+ * nothing checks, which the walk then refuses to fetch from, and `holdsSiteData`, that the site keeps data a plain http server's files
+ * would read, which the walk offers that row for instead of fetching from it. A mount held to a record or held back from unchecked
+ * sources is kept apart from the same site mounted without it.
  */
-export type EthRpcFailure = 'refused' | 'unavailable' | 'unverifiable' | 'reverted' | 'failed' | 'rejected' | 'undetermined'
-
-/** Who answered an Ethereum read. `proven`: the answer was checked against the consensus the light client follows, which not every method can be; `block` is the block it was read at, when that is known. */
-export interface EthAnsweredBy {
-  readonly provider: 'helios' | 'fixture'
-  readonly proven: boolean
-  readonly block?: number
-  /** The network the answer is of (a test network, or Gnosis Chain); left out for mainnet. */
-  readonly network?: EthTestNetwork | 'gnosis'
-  /** How many pieces a log query was checked in, when it was more than one (`log-reads.ts`). */
-  readonly pieces?: number
+export interface LoadChoice {
+  readonly from?: string
+  readonly crossCheck: boolean
+  readonly only?: RecordType
+  readonly holdUnchecked?: readonly HeldTransport[]
+  readonly holdsSiteData?: true
 }
 
-export type EthRpcReply =
-  /** `offchainLookup`: the revert data of an EIP-3668 lookup that a call was told not to follow (`ccipRead` false); `result` is then null. */
-  | { readonly ok: true, readonly result: unknown, readonly answeredBy: EthAnsweredBy, readonly offchainLookup?: string }
-  /** `data`: the revert data of a `reverted` call. */
-  | { readonly ok: false, readonly failure: EthRpcFailure, readonly reason: string, readonly data?: string }
-
-/** Why a read or a keep for a principal's code got no answer: `refused` for what the host never does, `unavailable` for no source that could serve, `unverifiable` for a source that lied, `not-found` for a path or content that is not there, `limit` for past a size. */
-export type CodeFailure = 'refused' | 'unavailable' | 'unverifiable' | 'not-found' | 'limit'
-
-export type CodeReply<T extends object = Record<never, never>> = (T & { readonly ok: true }) | { readonly ok: false, readonly failure: CodeFailure, readonly reason: string }
-
-/** The record types a name lists beside its owner's default: the text records that name content. `link` is only shown, and the contenthash is the default. */
-export const LISTED_RECORD_TYPES = ['ipfs', 'bzz', 'arw', 'magnet', 'ethfs', 'https', 'http', 'ddoc'] as const
-export type ListedRecordType = typeof LISTED_RECORD_TYPES[number]
-
-/** A name's records as `NAMES_0_1` answers them: values are written as an address is (`ipfs://<cid>`), and a record this build cannot read is left out. */
-export interface NameRecordsAnswer {
-  /** The contenthash, with the protocol it names (`ipfs`, `ipns`, `bzz`, `arw`); null when the name has none this build can read. */
-  readonly ownerDefault: { readonly type: string, readonly value: string } | null
-  readonly records: readonly { readonly type: ListedRecordType, readonly value: string }[]
-  /** Who answered and whether it checked its answer; the weakest of the records', and unproven for a name with none. */
-  readonly provenance: { readonly by: string, readonly proven: boolean, readonly block?: number }
+/** A `LoadChoice` as a request to the host carries it, each field present only when set. */
+export interface HostLoadChoice {
+  readonly loadFrom?: string
+  readonly crossCheck?: true
+  readonly holdUnchecked?: readonly HeldTransport[]
+  readonly holdsSiteData?: true
 }
 
 export type HostRequest =
@@ -442,6 +454,7 @@ export type ToHost =
   | CheckpointGiven
   | ShellServes
   | RelayToHost
+  | AddressAnswer
 
 export type FromHost =
   | { readonly type: 'listening', readonly fingerprint: string }
@@ -451,6 +464,8 @@ export type FromHost =
   | { readonly type: 'status', readonly status: LightClientState }
   /** What Gnosis Chain's light client is doing (the shared route's one): `off` when it was never started or has stopped after a while with no read. Sent when it changes. */
   | { readonly type: 'gnosis-status', readonly status: LightClientState }
+  /** The set of origins in `shell-serves` number `seq` is in force: every request for one of them from here on is handed to the shell. */
+  | { readonly type: 'shell-serves-applied', readonly seq: number }
   | CheckpointFound
   | { readonly type: 'ipns-sequence', readonly key: string, readonly sequence: string }
   | { readonly type: 'swarm-feed-index', readonly feed: string, readonly index: string }
@@ -478,3 +493,4 @@ export type FromHost =
   | { readonly type: 'gather-cancel', readonly id: number }
   | CheckpointWanted
   | RelayFromHost
+  | AddressLookupAsk

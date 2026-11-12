@@ -375,7 +375,7 @@ The extension's hidden offscreen document is never navigated.
 
 **[`site-reach.ts`](site-reach.ts) returns none for an app that runs in a partition of its own,
 without ever looking at the installed extensions.** ADR-0045 has extensions run on every page,
-including a site that holds grants, with its page menu entries, command keys, side panel,
+including a Web3site given permissions, with its page menu entries, command keys, side panel,
 `webRequest` and `declarativeNetRequest` rules and `chrome.tabCapture`, and an allowed Web3 site
 runs in the session websites run in (`../shell/app-session.ts`), so they reach it as they reach any
 website; one with a tunnel entry of its own runs in that entry's profile session, as a website does, and the

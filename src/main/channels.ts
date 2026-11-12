@@ -298,14 +298,17 @@ export const MARK_WATCH_CHANNEL = 'orivon-marks:watch'
 /** Main tells that watcher what to draw in each element, and when to pulse them. */
 export const MARK_FEED_CHANNEL = 'orivon-marks:feed'
 
+/** The one channel the built-in agent's panel speaks to the browser on (src/preload/agent-panel.ts): its request to save the workspace as a folder. */
+export const AGENT_PANEL_CHANNEL = 'orivon-agent-panel:message'
+
+/** The launch argument that names the address the agent's panel was opened at; its preload exposes `orivonAgentPanel` at that address only. */
+export const AGENT_PANEL_URL_ARGUMENT = '--orivon-agent-panel-url='
+
 /** Main -> a hidden storage-carry page: one end of the message channel to the other page, sent with the carry's nonce (src/main/storage-carry/). */
 export const STORAGE_CARRY_PORT_CHANNEL = 'orivon-storage-carry:port'
 
 /** What the storage-carry preload posts to its page with the port, before the carry's nonce: the page takes the port only when the message names its own nonce. */
 export const STORAGE_CARRY_PORT_MESSAGE = 'orivon-storage-carry-port:'
 
-/** The one channel the built-in agent's panel speaks to the browser on (src/preload/agent-panel.ts): its request to save the workspace as a folder. */
-export const AGENT_PANEL_CHANNEL = 'orivon-agent-panel:message'
-
-/** The launch argument that names the address the agent's panel was opened at; its preload exposes `orivonAgentPanel` at that address only. */
-export const AGENT_PANEL_URL_ARGUMENT = '--orivon-agent-panel-url='
+/** Ordinary tab's top frame -> main: a service worker controls the document that just began, so the shell can tell a page its worker answered from one nothing answered. See ./sessions/worker-control.ts. */
+export const WORKER_CONTROL_CHANNEL = 'orivon-worker-control:report'

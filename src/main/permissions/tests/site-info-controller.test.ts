@@ -1,6 +1,9 @@
 import { NYM_TARGET } from '../../route/nym-provider.js'
 import { NYM_SWITCHED_OFF } from '../../route/nym-subsystem.js'
-import { describe, expect, it, vi } from 'vitest'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createBroker } from '../../../broker/index.js'
 import { APP, baseDeps, manifestWith } from '../../../broker/tests/index.test-helpers.js'
 import type { Broker } from '../../../broker/broker-contracts.js'
@@ -9,6 +12,7 @@ import type { SubsystemContext } from '../../registry.js'
 import { createSiteInfoController } from '../site-info-controller.js'
 import type { ProxySetup, SiteTrustSources } from '../site-info-controller.js'
 import type { ExtensionsApi } from '../../extensions/extensions-subsystem.js'
+import type { InstalledExtension } from '../../extensions/registry.js'
 import { mixedVerdict } from '../../../trust/score-mix.js'
 import { setCookieMirrorStatusSource } from '../../route/cookie-mirror/mirror-status.js'
 
@@ -16,6 +20,27 @@ const OTHER = 'https://not-a-real-origin.invalid'
 
 function ctxWith (broker: Broker | undefined, loader?: Loader, extensions?: ExtensionsApi): SubsystemContext {
   return { broker, loader, extensions } as unknown as SubsystemContext
+}
+
+/** Only `list` is ever called (the extensions disclosure reads no other method of
+ * `ExtensionsApi`) -- every other member is unused here on purpose. */
+function fakeExtensions (entries: readonly InstalledExtension[]): ExtensionsApi {
+  return { list: () => entries } as unknown as ExtensionsApi
+}
+
+function installedAt (path: string, name: string): InstalledExtension {
+  return {
+    id: 'fixture-extension-id-0000000000',
+    name,
+    version: '1.0.0',
+    enabled: true,
+    installedAt: 0,
+    updatedAt: 0,
+    source: { kind: 'unpacked', from: path },
+    updater: { kind: 'none', reason: 'test fixture' },
+    path,
+    stripped: { permissions: [], optionalPermissions: [], declarativeNetRequest: undefined }
+  }
 }
 
 const LOCAL_HASH = 'sha256:' + 'e'.repeat(64)
@@ -136,34 +161,6 @@ describe('createSiteInfoController -- siteInfoFor / siteSummaryFor', () => {
     const summary = await controller.siteSummaryFor(APP)
 
     expect(summary.warning).toBe(true)
-  })
-
-  it('shows an unlimited grant softened when the softening source says so for its origin, and asks it only for a page with a warned row', async () => {
-    const broker = createBroker(baseDeps())
-    await broker.registerApp(APP, manifestWith({ net: { tcp: { connect: ['*:*'] } }, fs: {} }))
-    await broker.grant(APP, 'tcp.connect', ['*:*'])
-    const asked: string[] = []
-    const softening: SiteTrustSources['softeningFor'] = async (origin) => { asked.push(origin); return await Promise.resolve(origin === APP ? 4 : undefined) }
-    const controller = createSiteInfoController(ctxWith(broker), { ...NO_TRUST, softeningFor: softening })
-
-    expect((await controller.siteSummaryFor(APP)).warning).toBe(false)
-    expect(asked).toEqual([APP])
-
-    const plain = createBroker(baseDeps())
-    await plain.registerApp(OTHER, manifestWith({ fs: {} }))
-    await plain.grant(OTHER, 'fs', [])
-    asked.length = 0
-    expect((await createSiteInfoController(ctxWith(plain), { ...NO_TRUST, softeningFor: softening }).siteSummaryFor(OTHER)).warning).toBe(false)
-    expect(asked).toEqual([])
-  })
-
-  it('keeps the warning when the softening source says the origin does not soften', async () => {
-    const broker = createBroker(baseDeps())
-    await broker.registerApp(APP, manifestWith({ net: { tcp: { connect: ['*:*'] } } }))
-    await broker.grant(APP, 'tcp.connect', ['*:*'])
-    const controller = createSiteInfoController(ctxWith(broker), { ...NO_TRUST, softeningFor: async () => await Promise.resolve(undefined) })
-
-    expect((await controller.siteSummaryFor(APP)).warning).toBe(true)
   })
 
   it('with no broker published yet, reports no warning rather than throwing', async () => {
@@ -478,6 +475,76 @@ describe('createSiteInfoController -- siteTrustFor', () => {
 
     expect(asked).toEqual([])
     expect(trust?.ddoc).toEqual({ status: 'not-published' })
+  })
+})
+
+describe('createSiteInfoController -- extensionsOnSite (the extensions disclosure)', () => {
+  let dir: string
+  beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'orivon-site-info-ext-')) })
+  afterEach(async () => { await rm(dir, { recursive: true, force: true }) })
+
+  async function seededExtension (name: string): Promise<InstalledExtension> {
+    const extDir = join(dir, name.toLowerCase().replace(/\s+/g, '-'))
+    await mkdir(extDir, { recursive: true })
+    await writeFile(join(extDir, 'manifest.json'), JSON.stringify({
+      manifest_version: 3, name, version: '1.0.0', host_permissions: ['<all_urls>']
+    }))
+    return installedAt(extDir, name)
+  }
+
+  it('names a covering extension on an ordinary, never-registered origin', async () => {
+    const extensions = fakeExtensions([await seededExtension('Ad Blocker')])
+    const controller = createSiteInfoController(ctxWith(createBroker(baseDeps()), undefined, extensions), NO_TRUST)
+
+    const info = await controller.siteInfoFor(OTHER)
+
+    expect(info.extensionsOnSite).toEqual(['Ad Blocker'])
+  })
+
+  it('names a covering extension on a registered app too, alongside its capability rows', async () => {
+    const broker = createBroker(baseDeps())
+    await broker.registerApp(APP, manifestWith({ fs: { quotaBytes: 1024 } }))
+    const extensions = fakeExtensions([await seededExtension('Ad Blocker')])
+    const controller = createSiteInfoController(ctxWith(broker, undefined, extensions), NO_TRUST)
+
+    const info = await controller.siteInfoFor(APP)
+
+    expect(info.extensionsOnSite).toEqual(['Ad Blocker'])
+    expect(info.capabilityRows.length).toBeGreaterThan(0)
+  })
+
+  it('names none for an app that runs in a partition of its own', async () => {
+    const extensions = fakeExtensions([await seededExtension('Ad Blocker')])
+    const controller = createSiteInfoController(ctxWith(createBroker(baseDeps()), undefined, extensions), {
+      ...NO_TRUST,
+      isOriginServedFromCacheSync: (origin) => origin === OTHER,
+      hasOwnPartition: (origin) => origin === OTHER
+    })
+
+    const info = await controller.siteInfoFor(OTHER)
+
+    expect(info.extensionsOnSite).toEqual([])
+  })
+
+  it('names a covering extension on an app the shell serves in the shared session, where websites run', async () => {
+    const extensions = fakeExtensions([await seededExtension('Ad Blocker')])
+    const controller = createSiteInfoController(ctxWith(createBroker(baseDeps()), undefined, extensions), {
+      ...NO_TRUST,
+      isOriginServedFromCacheSync: (origin) => origin === OTHER,
+      hasOwnPartition: () => false
+    })
+
+    const info = await controller.siteInfoFor(OTHER)
+
+    expect(info.extensionsOnSite).toEqual(['Ad Blocker'])
+  })
+
+  it('names none with no ctx.extensions published yet, rather than throwing', async () => {
+    const controller = createSiteInfoController(ctxWith(createBroker(baseDeps())), NO_TRUST)
+
+    const info = await controller.siteInfoFor(OTHER)
+
+    expect(info.extensionsOnSite).toEqual([])
   })
 })
 

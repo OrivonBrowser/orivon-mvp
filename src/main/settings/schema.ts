@@ -64,6 +64,8 @@ const SPECS = {
   'privacy.httpsOnly': { kind: 'bool', default: false },
   // Quad9 with this computer's own DNS as the fallback is the default: names are looked up over HTTPS, and a network that blocks Quad9 (a captive portal, say) still works. Cloudflare and Quad9 alone have no fallback.
   'privacy.secureDns': { kind: 'enum', options: ['quad9Fallback', 'off', 'automatic', 'cloudflare', 'quad9'], default: 'quad9Fallback' },
+  // Behind a proxy the system sets, whether Orivon looks each site's address up itself, through that proxy with the Secure DNS provider, instead of the proxy looking it up (src/main/route/name-relay/). Off: the proxy looks names up, as it always has. Applied at once.
+  'privacy.resolveBehindProxy': { kind: 'bool', default: false },
   // Where a routed app's traffic leaves: Nym, built in, or the SOCKS5 address below. Settings files from before this choice existed keep their address as the choice (settings-file.ts).
   // 'integration' is the active tunnel integration. It is in the table so that a saved choice is kept whatever the registry says when the file is read; it is offered, and accepted when set, only while one is active (`useChoiceCheck`), and is read as Nym when none is (`../route/route-service.ts`).
   'network.route.kind': { kind: 'enum', options: ['nym', 'socks5', 'integration'], default: 'nym', labels: { nym: 'Nym (built in)', socks5: 'Your own SOCKS5 address', integration: 'A tunnel you installed' } },

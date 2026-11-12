@@ -45,7 +45,7 @@ export function repartitionBeforeCommit (wc: WebContents, id: string, record: Ta
   const view = record.view
   const handle = (event: NavigationEvent, redirect: boolean): void => {
     const withReferrer = !redirect
-    // A new-tab page moves with its first address, unless the tab has a tunnel choice: then even a link of the page itself is a first request. A redirect always counts as a first request, because the new-tab page itself never redirects: the address typed into it does (`ipfs://<cid>` is served at an endpoint that redirects to the CID's own origin). A tab of an integration's dashboard is no new-tab page: its links move it.
+    // A new-tab page moves with its first address, unless the tab has a tunnel choice: then even a link of the page itself is a first request. A redirect always counts as a first request, because the new-tab page itself never redirects: the address typed into it does (`ipfs://<cid>` is served at an endpoint that redirects to the CID's own origin).
     if (!event.isMainFrame || event.defaultPrevented || !shown() || (record.isDashboardTab && record.dashboardUrl === undefined && record.tunnelChoice === undefined && !redirect) || record.internalPage !== null) return
     if (isNavigationHeld(wc)) return
     // A link written the way the address bar shows an address (`ipfs://app.eth/`) loads at the URL

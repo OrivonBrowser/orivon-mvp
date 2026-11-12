@@ -1,7 +1,7 @@
 // A site's cookies, local storage and IndexedDB (a Blob, a Date, a Map, compound keys, and a store of 10 MB) leave as
 // files and come back: exported to a folder, cleared out of the session, imported, and the reopened site reads
-// identical values. Run for a loopback site in the shared default session and for an IPFS app kept offline in its own
-// partition. A 10 MB store crosses the document in 4 MiB pages. Driven through the test seam.
+// identical values. Run for a loopback site in the shared default session and for an IPFS app kept offline, which runs in the
+// session websites run in. A 10 MB store crosses the document in 4 MiB pages. Driven through the test seam.
 import { afterAll, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { existsSync } from 'node:fs'
@@ -16,7 +16,6 @@ import { runCommand } from '../support/auth-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { answerQuestion, waitQuestion } from '../support/question-support.js'
 import { pageValue, pinPath, withDeclaredTree } from '../web3/first-visit-support.js'
-import { partitionFor } from '../../src/broker/grants/origin-hash.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import type { Grant, Manifest } from '../../src/contracts/index.js'
 import type { SiteStorageSeam, StoragePeek } from '../../src/main/site-storage/site-storage-test-seam.js'
@@ -174,12 +173,12 @@ async function pageSizes (dir: string): Promise<number[]> {
 }
 
 async function roundTrip (
-  app: ElectronApplication, check: Check, site: { origin: string, host: string, typed: string, partition: string | undefined, first: (chrome: Chrome) => Promise<string> }
+  app: ElectronApplication, check: Check, site: { origin: string, host: string, typed: string, partition: string | undefined, first: (chrome: Chrome) => Promise<string>, seededAs?: RegExp }
 ): Promise<void> {
   const chrome = findChrome(app)
   const seeded = await site.first(chrome)
-  check(`the site seeded its storage (${seeded.slice(0, 40)})`, seeded.startsWith('fresh:'))
-  const digest = seeded.slice('fresh:'.length)
+  check(`the site seeded its storage (${seeded.slice(0, 40)})`, (site.seededAs ?? /^fresh:/).test(seeded))
+  const digest = seeded.slice(seeded.indexOf(':') + 1)
   await closeSiteTab(app, chrome, site.origin)
   const cookiesBefore = await cookiesOf(app, site.partition, site.host)
   check('the site holds a cookie of its own', cookiesBefore.some((c) => c.startsWith('sc=1')), JSON.stringify(cookiesBefore))
@@ -246,8 +245,8 @@ it('copies the storage of a site in the shared default session out and back', as
   })
 }, TEST_TIMEOUT_MS)
 
-it('copies the storage of a site kept offline, in its own partition, out and back', async () => {
-  await runPhase('site-storage-copy-own-partition', async (check) => {
+it('copies the storage of a site kept offline, in the session websites run in, out and back', async () => {
+  await runPhase('site-storage-copy-kept-offline', async (check) => {
     const gateway = await startFixtureGateway({
       kept: await withDeclaredTree({
         'index.html': PAGE.replace('<title>loading</title>', '<title>loading</title><link rel="orivon-manifest" href="/.well-known/orivon.json">'),
@@ -272,24 +271,15 @@ it('copies the storage of a site kept offline, in its own partition, out and bac
       await waitQuestion(running, 60_000)
       await answerQuestion(running, 'Grant all')
       check('the app is pinned', await waitFor(() => existsSync(pinPath(userData, origin)), 60_000))
-      const partition = partitionFor(origin)
       await roundTrip(running, check, {
         origin,
         host: `${root}.ipfs.orivon`,
         typed: `ipfs://${root}/`,
-        partition,
-        first: async () => {
-          // The first page runs as an ordinary website in the shared session while the question is open, and seeds there; its title
-          // reads the same as the app's. What it seeded is the app's only once the tab has been sent into the partition, and the
-          // page the partition runs seeds again: read the title from that one. The partition exists already (the app is pinned).
-          const inOwnPartition = async (): Promise<boolean> => await running.evaluate(({ webContents, session }, arg: { prefix: string, partition: string }) => {
-            // The newest page of the site: the one the tab swap leaves behind is destroyed, and its URL can no longer be read.
-            const tab = webContents.getAllWebContents().filter((contents) => !contents.isDestroyed() && contents.getURL().startsWith(arg.prefix)).sort((a, b) => b.id - a.id)[0]
-            return tab !== undefined && tab.session !== session.defaultSession && tab.session === session.fromPartition(arg.partition)
-          }, { prefix: origin, partition }).catch(() => false)
-          if (!await waitFor(inOwnPartition, 60_000)) throw new Error('the site tab was never sent into its own partition')
-          return await readTitle(running, `${origin}/`)
-        }
+        partition: undefined,
+        // The kept app runs where websites run, so the first page (an ordinary website while the question is open) and the app the tab
+        // reloads as share one session: the page that seeds it titles itself `fresh:`, and the app that finds it there `restored:`.
+        seededAs: /^(fresh|restored):/,
+        first: async () => await readTitle(running, `${origin}/`)
       })
     } finally {
       if (app !== undefined) await closeElectronApp(app)

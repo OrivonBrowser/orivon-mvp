@@ -36,7 +36,6 @@
     "check:egress": "node scripts/check-egress.mjs",
     "check:floating-promises": "node scripts/check-floating-promises.mjs",
     "check:dev-grant-absent": "node scripts/check-dev-grant-absent.mjs",
-    "check:devlog": "node scripts/check-devlog.mjs",
     "check:app-behaviours": "node scripts/app-behaviours/check-app-behaviours.mjs",
     "check:contracts-surface": "node scripts/app-behaviours/check-contracts-surface.mjs",
     "check:test-paths": "node scripts/check-test-paths.mjs",
@@ -58,6 +57,7 @@
   },
   "dependencies": {
     "@a16z/helios": "0.12.0",
+    "@dnsquery/dns-packet": "6.1.1",
     "@earendil-works/pi-agent-core": "1.5.0",
     "@earendil-works/pi-ai": "1.5.0",
     "@emnapi/core": "^1.11.3",

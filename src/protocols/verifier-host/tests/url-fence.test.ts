@@ -89,6 +89,31 @@ describe('checkUrl', () => {
   })
 })
 
+describe('checkUrl, a name for this computer', () => {
+  it('is refused with any number of root dots, before any resolver is asked and whether this computer or a tunnel\'s far end would look it up', async () => {
+    for (const name of ['localhost', 'app.localhost']) {
+      for (const dots of ['', '.', '..', '...']) {
+        for (const farEnd of [undefined, true as const]) {
+          const h = host({ [name]: ['93.184.216.34'], [`${name}.`]: ['93.184.216.34'] }, farEnd)
+          expect(await refusal(`https://${name}${dots}/x`, h, HTTPS), `${name}${dots}${farEnd === true ? ' through a tunnel' : ''}`).toMatch(/not a public name/)
+          expect(h.asked, `${name}${dots}`).toEqual([])
+        }
+      }
+    }
+  })
+
+  it('is let through where the policy allows a host on this computer, however many root dots it has', async () => {
+    const open = { ...HTTP, allowLoopback: true }
+    for (const url of ['http://localhost../x', 'http://localhost.../x', 'http://app.localhost../x']) {
+      const h = host({})
+      expect(await checkUrl(url, h, open), url).toEqual({ ok: true, addresses: ['127.0.0.1'] })
+      expect(namesItsAddress(url, open), url).toBe(true)
+      expect(namesItsAddress(url, {}), url).toBe(false)
+      expect(h.asked, url).toEqual([])
+    }
+  })
+})
+
 describe('checkUrl, an onion name', () => {
   it('is refused without resolving it, under either scheme, on the far end of the tunnel and where loopback is allowed', async () => {
     const dns = { 'abc.onion': ['93.184.216.34'] }

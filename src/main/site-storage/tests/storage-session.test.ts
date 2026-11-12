@@ -23,6 +23,7 @@ function source (options: { pinned?: readonly string[], profile?: string, live?:
     ensure,
     value: {
       pinnedOrigins: async () => options.pinned ?? [],
+      hasOwnPartition: () => options.website !== true,
       fromPartition,
       defaultSession: () => DEFAULT,
       livePartition: () => options.live ?? options.profile,
@@ -59,6 +60,15 @@ describe('storageSessionFor', () => {
     expect(await storageSessionFor('https://example.com', value)).toBe(DEFAULT)
     expect(fromPartition).not.toHaveBeenCalled()
     expect(ensure).not.toHaveBeenCalled()
+  })
+
+  it('uses the session websites run in for a pinned app that runs there, and the profile of the tunnel it has an entry for', async () => {
+    const shared = source({ pinned: [ORIGIN], website: true })
+    expect(await storageSessionFor(ORIGIN, shared.value)).toBe(DEFAULT)
+    expect(shared.fromPartition).not.toHaveBeenCalled()
+    const profiled = source({ pinned: [ORIGIN], website: true, live: 'persist:site-profile' })
+    expect(await storageSessionFor(ORIGIN, profiled.value)).toEqual({ partition: 'persist:site-profile' })
+    expect(profiled.fromPartition).toHaveBeenCalledExactlyOnceWith('persist:site-profile')
   })
 
   it('prefers the pin over a profile', async () => {

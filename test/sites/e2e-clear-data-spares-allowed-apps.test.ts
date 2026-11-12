@@ -45,7 +45,7 @@ async function clearOnly (block: Locator, chosen: readonly (typeof OPTIONS)[numb
   expect(await waitFor(async () => (await block.locator('[role=status]').textContent()) === 'Cleared.')).toBe(true)
 }
 
-it('clears the websites\' data without the allowed app\'s, and the allowed app\'s with the data of Web3sites kept offline', async () => {
+it('clears the websites\' data without the allowed app\'s, and the allowed app\'s with Data of Web3sites kept offline', async () => {
   await runPhase('clear-data-spares-allowed-apps', async (check) => {
     const gateway = await startFixtureGateway({ good: await withDeclaredTree(files('Spared app', 'spared.app')) })
     let app: Running | undefined
@@ -84,7 +84,7 @@ it('clears the websites\' data without the allowed app\'s, and the allowed app\'
 
       // 3. Data of Web3sites kept offline: the allowed site's goes.
       await clearOnly(block, ['Data of Web3sites kept offline'])
-      check('the allowed site\'s cookie is gone with the data of Web3sites kept offline', await waitFor(async () => !(await cookieNames(running, `${origin}/`)).includes('kept'), 20_000))
+      check('the allowed site\'s cookie is gone with Data of Web3sites kept offline', await waitFor(async () => !(await cookieNames(running, `${origin}/`)).includes('kept'), 20_000))
     } finally {
       if (app !== undefined) await closeElectronApp(app)
       await gateway.close()

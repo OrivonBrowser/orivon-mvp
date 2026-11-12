@@ -11,7 +11,7 @@ them and the failure each sheet notes, `install-app-setup.ts` wires the hook, an
 shown only under a sheet ([`../loading-screen/`](../loading-screen/README.md)); the sheet's page is [`../../renderer/overlay/app-setup/`](../../renderer/overlay/app-setup/).
 
 **What it depends on.** [`../install/`](../install/) (`first-visit.ts` types), [`../diagnostics/`](../diagnostics/) (`problem-hook.ts` and the type of a note), [`../loading-screen/`](../loading-screen/) (the cover's overlay name and
-the claim that keeps the protocol's own screen off), [`../overlays/`](../overlays/) (`requestSlot`),
+the claim that keeps the protocol's own screen off), [`../overlays/`](../overlays/) (`requestSlot`), [`../integration-host/host-view.ts`](../integration-host/host-view.ts)'s `isIntegrationHost`,
 [`../shell/`](../shell/) (`navigation-hold.ts`, `window-registry.ts`, `home.ts`, types of the tab), [`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts),
 [`../verifier/verifier-subsystem.ts`](../verifier/verifier-subsystem.ts)'s `verifiedHostFilter`,
 [`../../loader/fetch/verifier-origin.ts`](../../loader/fetch/verifier-origin.ts), `../registry.ts` (`windowForSender`).
@@ -35,7 +35,7 @@ counts as still there until it starts another navigation or is destroyed (`TabSc
 
 **Nothing acts on a tab the person left.** `navigate`, `leavePage` and `stop` end the screens first, then act only if the tab is still where the visit began; `signal` aborts the caching when it is not. A block that finds bad data before the answer withdraws the question too (`DialogCaller.signal`), so the warning has the tab to itself.
 
-**A bad app's pages are found in every session.** `pages-of-origin.ts` lists the pages of the origin in the app's own partition, if it has one, and every page that shows an address of the origin in any session, since an app that runs in the shared session has no partition of its own to list; the block stops and closes each.
+**A bad app's pages are found in every session.** `pages-of-origin.ts` lists the pages of the origin in the app's own partition, if it has one, and every page that shows an address of the origin in any session, since an app that runs in the shared session has no partition of its own to list; the block stops and closes each. The hidden documents of an integration's host are not among them.
 
 **A bad app's tabs are named, not only found.** `block-tabs.ts` finds tabs by the address they show, and adds the tab the visit let in by reference
 (`TabScreens.tab()`): its first page may have failed to load, so it shows no address of the origin, and entering swapped its contents for ones in the

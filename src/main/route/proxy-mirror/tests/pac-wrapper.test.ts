@@ -33,11 +33,16 @@ const NAMINGS: ReadonlyArray<readonly [string, string]> = [
   ['a wrap of the function it finds', `var previous = FindProxyForURL; FindProxyForURL = function (url, host) { return previous === undefined ? "${PROXY}" : previous(url, host) }`]
 ]
 
+/** Includes the spellings with an empty label after the suffix (`vitalik.eth..x.`), which the resolver rules refuse and `namesServedHost` reads as the verifier's. */
 const ROUTED_HOSTS = [
   'vitalik.eth', 'a.b.eth', 'vitalik.eth.', 'vitalik.eth..', 'vitalik.eth...', 'VITALIK.ETH', 'Vitalik.Eth.',
-  'x.orivon', 'ipfs.orivon', 'label.ipfs.orivon', 'label.ipfs.orivon.', 'sub.x.orivon..'
+  'x.orivon', 'ipfs.orivon', 'label.ipfs.orivon', 'label.ipfs.orivon.', 'sub.x.orivon..',
+  'vitalik.eth..x', 'vitalik.eth..x.', 'a.b.eth..c.d.', 'VITALIK.ETH..X.', 'x.orivon..y', 'sub.x.orivon...x.', 'x..eth..y'
 ]
-const ORDINARY_HOSTS = ['ordinary.test', 'eth', 'orivon', 'x.ethical', 'xeth', 'x.eth.test', 'x.eth.evil.test.', 'x.orivon.com', 'ethx.test', 'a.b.c.d.example']
+const ORDINARY_HOSTS = [
+  'ordinary.test', 'eth', 'orivon', 'x.ethical', 'xeth', 'x.eth.test', 'x.eth.evil.test.', 'x.orivon.com', 'ethx.test', 'a.b.c.d.example',
+  'x.eth.y', 'x.eth.y..z', 'eth..x', 'xeth..y', 'x.ethx..y', 'x.eth.test..', 'x.orivon.com..y.'
+]
 
 describe('the wrapped script', () => {
   describe('answers DIRECT for a name Orivon serves, whatever the script says', () => {
@@ -51,6 +56,21 @@ describe('the wrapped script', () => {
       const { answer } = load(SENDS_ALL, BUILTIN_ADDRESSES.routedSuffixes())
       for (const suffix of BUILTIN_ADDRESSES.routedSuffixes()) {
         for (const dots of ['', '.', '..']) expect(answer(`https://name.${suffix}${dots}/`)).toBe('DIRECT')
+      }
+    })
+
+    it('for exactly the hosts the address table refuses, in every spelling of the root dot, the empty label and the case', () => {
+      const { answer } = load(SENDS_ALL, BUILTIN_ADDRESSES.routedSuffixes())
+      const suffixes = [...BUILTIN_ADDRESSES.routedSuffixes(), 'ethx', 'xeth', 'test']
+      const tails = ['', '.', '..', '...', '.x', '.x.', '..x', '..x.', '...x', '..x..y', '..x...', '.eth', '.orivon..', '..eth..']
+      for (const prefix of ['a', 'a.b', 'eth.a', 'a-b.c']) {
+        for (const suffix of suffixes) {
+          for (const tail of tails) {
+            for (const host of [`${prefix}.${suffix}${tail}`, `${prefix}.${suffix}${tail}`.toUpperCase()]) {
+              expect(answer(`https://${host}/`, host) === 'DIRECT', host).toBe(BUILTIN_ADDRESSES.namesServedHost(host))
+            }
+          }
+        }
       }
     })
 

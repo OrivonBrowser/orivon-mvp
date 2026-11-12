@@ -3,6 +3,8 @@
 
 import { isMarkId, plainText } from './mark-values.js'
 import { canonicalScoreName } from './name-binding.js'
+import { readFunctions } from './operation-functions.js'
+import type { FunctionSkip, ScoreFunction } from './operation-functions.js'
 import type { Assessable } from './website-level.js'
 
 export const SCORE_STANDARD = 'orivon-web3-score/1'
@@ -59,6 +61,10 @@ export interface Evaluation {
   readonly security?: ScoreSecurity
   /** The id of one of the provider's own marks (website and integration only); absent when it names none or names one in a form this client does not read. */
   readonly mark?: string
+  /** The functions the provider explains for the contract an operation calls (operation only), each read by shape and none matched to a call here; absent when it lists none or none could be read. */
+  readonly functions?: readonly ScoreFunction[]
+  /** One fixed word for each listed function that was not read, or for a list ignored whole (operation only); absent when nothing was skipped. Never changes the level. */
+  readonly skippedFunctions?: readonly FunctionSkip[]
 }
 
 /** Whether an evaluation binds its judgement to names, whether or not this client can read them. */
@@ -267,6 +273,7 @@ function parseEvaluation (entry: Fields, subject: ScoreSubject, id: string): Eva
   const security = judgesContent ? parseSecurity(entry['security']) : undefined
   // How a verdict is drawn is never whether it counts: a mark this client cannot read leaves the verdict standing, unmarked.
   const mark = judgesContent && isMarkId(entry['mark']) ? entry['mark'] : undefined
+  const listed = readFunctions(subject === 'operation' ? entry['functions'] : undefined)
   if (name === undefined || trustlessity === undefined || version === null || summary === null) return undefined
   if (typeof evaluated !== 'string' || !DATE.test(evaluated) || Number.isNaN(Date.parse(evaluated))) return undefined
   if (operations === undefined || connections === undefined || evidence === undefined || warnings === undefined || security === null) return undefined
@@ -275,7 +282,9 @@ function parseEvaluation (entry: Fields, subject: ScoreSubject, id: string): Eva
     ...(unusable && { namesUnusable: true as const }),
     ...(warnings.length > 0 && { warnings }),
     ...(security !== undefined && { security }),
-    ...(mark !== undefined && { mark })
+    ...(mark !== undefined && { mark }),
+    ...(listed.functions.length > 0 && { functions: listed.functions }),
+    ...(listed.skipped.length > 0 && { skippedFunctions: listed.skipped })
   }
 }
 

@@ -20,13 +20,14 @@ const filesOf = (address: string, name: string, rated?: { id: string, level: num
   ...(rated === undefined ? {} : { [`${address}/operation/${bucketOf(rated.id, 2)}.json`]: operationBucket(rated.id, rated.level, rated.privacy) })
 })
 
-function clientOf (files: Record<string, FetchedJson>, clock = { t: 0 }) {
+function clientOf (files: Record<string, FetchedJson>, clock = { t: 0 }, log?: (line: string) => void) {
   const asked: Array<{ url: string, origin: string | undefined }> = []
   const client = createScoreProviderClient({
     providerAddress: () => BASE,
     isDevEthName: () => false,
     fetchJson: async (url, origin) => { asked.push({ url, origin }); return files[url] ?? { kind: 'missing' } },
-    now: () => clock.t
+    now: () => clock.t,
+    ...(log !== undefined && { log })
   })
   return { client, asked, clock }
 }
@@ -68,7 +69,7 @@ describe('the operation lookup of a score provider client', () => {
 
   it('never looks up a value that is not a CAIP-10 account, and asks nobody when no provider is set', async () => {
     const { client, asked } = clientOf(filesOf(BASE, 'Test provider', { id: USDC, level: 3 }))
-    for (const bad of [undefined, 'sha256:' + 'ab'.repeat(32), USDC.replace(/[a-f]/g, (c) => c.toUpperCase()), 'eip155:1']) {
+    for (const bad of [undefined, 'sha256:' + 'ab'.repeat(32), USDC.replace(/[a-f]/g, (c) => c.toUpperCase()), 'caip10:eip155:1', USDC.slice('caip10:'.length)]) {
       expect(await client.operationVerdictFor(bad)).toEqual({ status: 'not-assessable', address: BASE })
     }
     expect(asked).toEqual([])
@@ -106,6 +107,61 @@ describe('the operation lookup of a score provider client', () => {
     expect(await client.operationVerdictFor(USDC, 20)).toEqual({ status: 'pending', address: BASE })
     release()
     expect(await client.operationVerdictFor(USDC, 1000)).toMatchObject({ status: 'judged' })
+  })
+})
+
+describe('the functions an operation rating lists', () => {
+  const COMMIT = { selector: '0xf14fcbc8', signature: 'commit(bytes32)', params: ['commitment'], does: 'Reserve a name for a minute', movesValue: false, grantsPower: false }
+  const withFunctions = (functions: unknown): Record<string, FetchedJson> => ({
+    [`${BASE}/provider.json`]: ok({ ...DESCRIPTOR, name: 'Test provider' }),
+    [`${BASE}/operation/${bucketOf(USDC, 2)}.json`]: ok({
+      standard: SCORE_STANDARD, subject: 'operation', bucket: bucketOf(USDC, 2), entries: [{ id: USDC, name: 'USDC', evaluated: '2026-10-03', trustlessity: { level: 3, privacy: false }, functions }]
+    })
+  })
+
+  it('hands the functions it could read to the verdict, and logs nothing when it read them all', async () => {
+    const lines: string[] = []
+    const { client } = clientOf(withFunctions([COMMIT]), { t: 0 }, (line) => { lines.push(line) })
+    expect(await client.operationVerdictFor(USDC)).toMatchObject({ status: 'judged', evaluation: { functions: [COMMIT] } })
+    expect(lines).toEqual([])
+  })
+
+  it('logs the provider and a fixed reason for each kind of function it skipped, and never what the provider sent', async () => {
+    const lines: string[] = []
+    const files = withFunctions([COMMIT, { ...COMMIT, selector: '0xAB', does: 'SECRET-WORDS' }, 'SECRET-WORDS', { ...COMMIT, selector: '0x00000001', signature: 'bad(uint)', params: ['SECRET-NAME'] }, { ...COMMIT, selector: '0xCD' }])
+    const { client } = clientOf(files, { t: 0 }, (line) => { lines.push(line) })
+    expect(await client.operationVerdictFor(USDC)).toMatchObject({ status: 'judged', evaluation: { trustlessity: { level: 3 }, functions: [COMMIT] } })
+    expect(lines).toEqual([
+      '[score-functions] Test provider: skipped 2 (selector-form)',
+      '[score-functions] Test provider: skipped 1 (not-an-object)',
+      '[score-functions] Test provider: skipped 1 (unknown-type)'
+    ])
+    for (const line of lines) expect(line).not.toMatch(/SECRET|127\.0\.0\.1|http|0x|caip10|eip155/)
+  })
+
+  it('logs a list it ignored whole, and keeps the level', async () => {
+    const lines: string[] = []
+    const { client } = clientOf(withFunctions({ not: 'a list' }), { t: 0 }, (line) => { lines.push(line) })
+    expect(await client.operationVerdictFor(USDC)).toMatchObject({ status: 'judged', evaluation: { trustlessity: { level: 3 } } })
+    expect(lines).toEqual(['[score-functions] Test provider: skipped 1 (list-form)'])
+  })
+
+  it('says each reason once while the file it comes from is kept, and again after', async () => {
+    const lines: string[] = []
+    const { client, clock } = clientOf(withFunctions('x'), { t: 0 }, (line) => { lines.push(line) })
+    await client.operationVerdictFor(USDC)
+    await client.operationVerdictFor(USDC)
+    expect(lines).toHaveLength(1)
+    clock.t += 11 * 60_000
+    await client.operationVerdictFor(USDC)
+    expect(lines).toHaveLength(2)
+  })
+
+  it('does not log for a provider that lists none, whatever it is asked', async () => {
+    const lines: string[] = []
+    const { client } = clientOf(filesOf(BASE, 'Test provider', { id: USDC, level: 3 }), { t: 0 }, (line) => { lines.push(line) })
+    await client.operationVerdictFor(USDC)
+    expect(lines).toEqual([])
   })
 })
 

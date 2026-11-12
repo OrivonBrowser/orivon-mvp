@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMixedScoreClient } from '../mixed-score-client.js'
+import type { MixedScoreClient } from '../mixed-score-client.js'
 import { createOperationScore, OPERATION_WAIT_MS } from '../operation-score.js'
 import { bucketOf } from '../score-provider-client.js'
 import type { FetchedJson } from '../score-provider-client.js'
 import { NOT_RATED } from '../../../trust/operation-mix.js'
-import type { OperationMix } from '../../../trust/operation-mix.js'
+import type { CopyRead, OperationMix } from '../../../trust/operation-mix.js'
 import { caip10For } from '../../../trust/operation-subject.js'
 import { SCORE_STANDARD } from '../../../trust/score-provider.js'
 import type { ScoreSource } from '../../../trust/score-mix.js'
@@ -12,7 +13,7 @@ import type { ScoreSource } from '../../../trust/score-mix.js'
 const TOKEN = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
 const ID = caip10For({ chainId: 1, address: TOKEN })!
 const SOURCE: ScoreSource = { id: 'builtin:attila', name: 'Attila', address: 'https://first.example/score' }
-const RATED: OperationMix = { shown: { level: 3, privacy: false, by: 'Attila' }, disagreeing: [], providers: [] }
+const RATED: OperationMix = { shown: { level: 3, privacy: false, by: 'Attila' }, disagreeing: [], providers: [], functions: [], named: null }
 
 describe('createOperationScore', () => {
   it('asks the providers for the CAIP-10 account of the contract, waiting 1500 ms, for the app it is for', async () => {
@@ -21,6 +22,17 @@ describe('createOperationScore', () => {
     expect(await lookup.scoreOf({ chainId: 1, address: TOKEN }, 'https://shop.example')).toBe(RATED)
     expect(operationFor).toHaveBeenCalledWith(ID, OPERATION_WAIT_MS, 'https://shop.example')
     expect(OPERATION_WAIT_MS).toBe(1500)
+  })
+
+  it('hands the providers the read of the contract\'s code identifier, to be made only when they ask, for the contract and the app it is for', async () => {
+    const operationFor = vi.fn<MixedScoreClient['operationFor']>(async () => RATED)
+    const copyOf = vi.fn(async (): Promise<CopyRead> => ({ kind: 'read', id: 'evmcode:eip155:1:0x00' }))
+    const lookup = createOperationScore({ scores: { operationFor }, copyOf })
+    expect(await lookup.scoreOf({ chainId: 1, address: TOKEN }, 'https://shop.example')).toBe(RATED)
+    expect(operationFor).toHaveBeenCalledWith(ID, OPERATION_WAIT_MS, 'https://shop.example', expect.any(Function))
+    expect(copyOf).not.toHaveBeenCalled()
+    expect(await operationFor.mock.calls[0]?.[3]?.()).toEqual({ kind: 'read', id: 'evmcode:eip155:1:0x00' })
+    expect(copyOf).toHaveBeenCalledWith({ chainId: 1, address: TOKEN }, 'https://shop.example')
   })
 
   it('reads not rated, and asks no one, for a chain or an address it has no subject for', async () => {
@@ -34,6 +46,12 @@ describe('createOperationScore', () => {
   it('reads not rated when asking fails', async () => {
     const lookup = createOperationScore({ scores: { operationFor: async () => { throw new Error('boom') } } })
     expect(await lookup.scoreOf({ chainId: 1, address: TOKEN })).toBe(NOT_RATED)
+  })
+
+  it('looks up by address alone when no code can be read', async () => {
+    const operationFor = vi.fn<MixedScoreClient['operationFor']>(async () => RATED)
+    await createOperationScore({ scores: { operationFor } }).scoreOf({ chainId: 1, address: TOKEN })
+    expect(operationFor.mock.calls[0]).toHaveLength(3)
   })
 })
 
