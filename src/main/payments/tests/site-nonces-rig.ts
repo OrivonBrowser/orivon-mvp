@@ -1,7 +1,6 @@
 // The rig of the tests of a site's transaction among the payments of its address: the wallet over a ledger of its own, a node whose count and pool a test moves, and a clock
 // that moves only when a test says.
-import { hexToBytes } from 'viem'
-import { privateKeyToAccount } from 'viem/accounts'
+import { hexToBytes, serializeTransaction } from 'viem'
 import { vi } from 'vitest'
 import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import { ETH_ADDRESS_0, SITE, walletFixture } from '../../wallet/tests/wallet-fixture.js'
@@ -17,10 +16,12 @@ export const site = { to: PAYEE, value: '0x16345785d8a0000' }
 export const later = async (ms: number): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, ms)) }
 export const nonceOf = (raw: unknown): number | undefined => readSignedTransaction(raw as Uint8Array)?.nonce
 export const txidOf = (raw: unknown): string => readSignedTransaction(raw as Uint8Array)?.txid ?? ''
-const signer = privateKeyToAccount(`0x${'11'.repeat(32)}`)
-/** The bytes of a transaction at `nonce` that pays `tip` to the miner: another tip is another transaction at the same nonce. */
-export const rawAt = async (nonce: number, tip = 1_000_000_000n): Promise<Uint8Array> =>
-  hexToBytes(await signer.signTransaction({ type: 'eip1559', chainId: 1, nonce, to: PAYEE, value: 1n, gas: 21_000n, maxFeePerGas: 30_000_000_000n, maxPriorityFeePerGas: tip }))
+/**
+ * The bytes of a transaction at `nonce` that pays `tip` to the miner: another tip is another transaction at the same nonce. The signature is a fixed one: the door and the ledger
+ * take the nonce and the hash from the bytes and never ask who signed, and signing each of the hundreds of members a test places takes as long as the door takes to hold them.
+ */
+export const rawAt = (nonce: number, tip = 1_000_000_000n): Uint8Array =>
+  hexToBytes(serializeTransaction({ type: 'eip1559', chainId: 1, nonce, to: PAYEE, value: 1n, gas: 21_000n, maxFeePerGas: 30_000_000_000n, maxPriorityFeePerGas: tip }, { r: '0x01', s: '0x01', yParity: 0 }))
 /** What the wallet asks the door for a transaction of the site from `address`: the next free nonce, or `given`, and one of a series that signs now and sends later when `series`. The node counts 7. */
 export const claimOf = (address: string, given?: number, series = false): SiteNonceRequest => ({
   chainId: 1,

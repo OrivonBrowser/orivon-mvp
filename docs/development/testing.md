@@ -32,6 +32,29 @@ seconds, and a test would be paying rent to tell you something you already know.
 Unit tests are **colocated** with what they test: `src/main/tests/omnibox.test.ts` sits beside
 `src/main/browsing/omnibox.ts`.
 
+### A unit test on a loaded machine
+
+A gate on a shared server and the whole suite beside the end-to-end shards run a test several times slower than a
+calm machine does, and vitest's 5 s limit on a test is not raised for it. A test fails only for a cause when it depends
+on no length of time and does little work:
+
+- **Import at the top of the file.** An `await import(...)` inside a test charges the transform of a whole module graph to
+  that test's limit; at the top, vitest charges it to the file's collection.
+- **Drive the clock, or wait for the event.** An injected clock, fake timers, or a promise that the code under test
+  settles: a spy on the write a test needs finished, a callback that says a send began. A `setTimeout(30)` that "gives the
+  code time" races it. A pause is only for asserting that something did not happen, where a slow machine can weaken the
+  check and never fail it.
+- **Tell a budget by what was done, never by how long it took.** Count the reads asked after the budget ran out, the
+  entries a walk visited, the sends begun; `Date.now() - started < 1500` fails on a machine that is merely slow.
+- **Count the work a test does.** Thousands of awaited file calls cost a round trip through the thread pool each, and a
+  real signature costs milliseconds where the code under test reads only the bytes' nonce and hash. A stand-in that lacks a
+  method the code calls makes every call throw and log with a stack trace: a test over such a stand-in fails when anything
+  logs (`vi.spyOn(console, 'error')`).
+
+To see a test fail for its speed, pin one run of it to a core that `k` busy loops share (`taskset -c N npx vitest run <file>`
+beside `k` copies of `taskset -c N sh -c 'while :; do :; done' &`): it runs `k + 1` times slower. Stop only the loops the shell started.
+A test that passes twenty runs in a row several times slower than it was written on does not depend on its speed.
+
 ### What `npm run smoke` is, and what it is not
 
 It is the **shell's** regression check, a different thing from the unit tests below, held to a
