@@ -5,17 +5,18 @@
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-eth-order-parity.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { openIntegrations } from '../support/integrations-page-support.js'
+import { namesUnder, openIntegrations } from '../support/integrations-page-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 
+const ETH_HEADING = 'Names ending .eth'
+const ENS = "Orivon's ENS resolver"
 const INSTALL_SITE = 'fixturens-parity.eth'
 const HELD = 'fixturens-held.eth'
 const ROW_ID = `https://${INSTALL_SITE}#fixturens`
@@ -77,11 +78,9 @@ async function bodyOf (app: ElectronApplication, chrome: Page, title: string): P
   return { ok: opened.ok, text }
 }
 
-/** The ids of the `.eth` name resolvers in the order the profile keeps them, the built-in ENS row written as the profile holds it. */
+/** Moves the row `id` to place `toIndex` among the rows of `.eth`, the way the Integrations page asks main to. */
 const move = async (page: Page, id: string, toIndex: number): Promise<unknown> =>
   await page.evaluate(async ([row, index]) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', { type: 'move', id: row, key: '.eth', toIndex: index }), [id, toIndex] as const)
-
-const installedOrder = (userData: string): string[] => readInstalledEntries(userData).filter((entry) => entry.type === 'name-resolution' && entry.key === '.eth').sort((a, b) => a.order - b.order).map((entry) => entry.id)
 
 it('a name both the fixture ENS resolver and an installed resolver of .eth hold opens from whichever the person put first, with no restart', async () => {
   await runPhase('eth-order-parity', async (check) => {
@@ -113,7 +112,7 @@ it('a name both the fixture ENS resolver and an installed resolver of .eth hold 
       const page = await openIntegrations(app, chrome, '/type/name-resolution')
       const above = await move(page, ROW_ID, 0)
       check(`main accepts a move above ENS (${JSON.stringify(above)})`, JSON.stringify(above) === JSON.stringify({ ok: true }))
-      check(`the registry keeps the installed resolver first among the resolvers of .eth (${JSON.stringify(installedOrder(profile))})`, await waitFor(() => installedOrder(profile)[0] === ROW_ID))
+      check('the page lists the installed resolver above ENS', await waitFor(async () => JSON.stringify(await namesUnder(page, ETH_HEADING)) === JSON.stringify(['Parity names', ENS])))
       await clickAddressBarRetrying(chrome, `https://${HELD}/?order=installed`)
       const second = await bodyOf(app, chrome, 'Answered by the installed resolver')
       check(`the installed resolver answers once it is above ENS (${second.text})`, second.ok && second.text.includes('the installed resolver answered'))
