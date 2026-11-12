@@ -56,7 +56,7 @@ export interface ProxyAddressResult {
   readonly info: SiteInfo
 }
 
-/** The answer to a switch of the Uses page: whether it was done, and the info the popup then draws. */
+/** The answer to a switch or a daily budget of the Uses page: whether it was done, and the info the popup then draws. */
 export interface UseSwitchResult {
   readonly ok: boolean
   readonly info: SiteInfo
@@ -100,6 +100,8 @@ export type SiteInfoCommand =
   | { type: 'revokePickedPath'; pickId: string }
   /** One switch of the Uses page: a group of a standard code the site holds, taken back (off) or given back (on). On is accepted only for a row the person switched off in this popup. */
   | { type: 'useSwitch'; code: string; group: string; on: boolean }
+  /** The daily budget of a metered group the site holds for good, in the unit its module counts in (`dailyBudget` is null for a cleared box). Names no origin: main takes the popup's own, checks the three fields as Settings does and refuses no limit. */
+  | { type: 'useBudget'; code: string; group: string; dailyBudget: number | null }
   /** The switch of a row under "Brings its own" that runs for the site on an account: takes what the site let it use back. `id` is the declaration's id; main refuses one with no grant. */
   | { type: 'accountSwitch'; id: string }
   /** The address a wallet code the site holds is answered with: `mode` its own address or the main one, `listId` the list it comes from. Names no group and no origin: main takes both. Refused for a code the site does not hold and a list that is not on for the code. */
@@ -286,6 +288,12 @@ export function registerSiteInfoIpc (
         const ok = allowed && controller.useSwitch(origin, code, group, on) === 'ok'
         if (ok && on) switchedOff.on(code, group)
         else if (ok && row !== undefined) switchedOff.off(row)
+        return { ok, info: withRoute(await controller.siteInfoFor(origin)) } satisfies UseSwitchResult
+      }
+      case 'useBudget': {
+        // Only these three fields are read: a command that names a site, a principal or anything else is not heard.
+        const { code, group, dailyBudget } = command
+        const ok = controller.useBudget(origin, { code, group, dailyBudget }) === 'ok'
         return { ok, info: withRoute(await controller.siteInfoFor(origin)) } satisfies UseSwitchResult
       }
       case 'accountSwitch': {

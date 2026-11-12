@@ -61,7 +61,7 @@ describe('the answers about reading a website', () => {
   it('keeps nothing in a private session, which has no storage', () => {
     const answers = createOriginAnswers(undefined, at())
     answers.allow(AGENT, PAGES)
-    expect(answers.counts()).toEqual({ allowed: 1, unreadable: 0, blocked: false })
+    expect(answers.counts()).toEqual({ allowed: 1, unreadable: 0, blocked: false, refusedAll: 0 })
   })
 
   it('keeps the newest answers when the file is full, at read and at write alike', () => {
@@ -75,6 +75,66 @@ describe('the answers about reading a website', () => {
     expect(answers.counts().allowed).toBe(MAX_KEPT_ANSWERS)
     expect(answers.get(AGENT, 'https://newest.example')).toBe('allow')
     expect(answers.get(AGENT, 'https://site5.example')).toBeUndefined()
+  })
+
+  describe('refusing every website a caller asks about', () => {
+    const SITE = 'https://app.example'
+    const OTHER_SITE = 'https://second.example'
+
+    it('refuses for the caller alone, for the run, and keeps nothing in the file', () => {
+      const storage = memory()
+      const answers = createOriginAnswers(storage, at())
+      expect(answers.refusesAll(SITE)).toBe(false)
+      answers.allow(AGENT, PAGES)
+      answers.refuseAll(SITE)
+      expect(answers.refusesAll(SITE)).toBe(true)
+      expect(answers.refusesAll(OTHER_SITE), 'another site is asked as before').toBe(false)
+      expect(answers.refusesAll(AGENT), 'so is an integration').toBe(false)
+      expect(answers.get(AGENT, PAGES), 'what an Allow says is left alone').toBe('allow')
+      expect(list(storage), 'the file holds the Allow and nothing of the refusal').toEqual([{ caller: AGENT, origin: PAGES, at: 1 }])
+      expect(JSON.stringify(storage.saved)).not.toContain(SITE)
+      expect(createOriginAnswers(storage, at()).refusesAll(SITE), 'and the next run asks again').toBe(false)
+    })
+
+    it('does not touch an Allow the site already has, which is still read', () => {
+      const answers = createOriginAnswers(undefined, at())
+      answers.allow(SITE, PAGES)
+      answers.refuseAll(SITE)
+      expect(answers.get(SITE, PAGES)).toBe('allow')
+    })
+
+    it('counts the callers refused, never which', () => {
+      const answers = createOriginAnswers(undefined, at())
+      expect(answers.counts()).toEqual({ allowed: 0, unreadable: 0, blocked: false, refusedAll: 0 })
+      answers.refuseAll(SITE)
+      answers.refuseAll(SITE)
+      answers.refuseAll(OTHER_SITE)
+      expect(answers.counts().refusedAll).toBe(2)
+      expect(JSON.stringify(answers.counts())).not.toContain('example')
+    })
+
+    it('is forgotten with the site\'s data and with every answer, and by nothing else', () => {
+      const answers = createOriginAnswers(undefined, at())
+      answers.refuseAll(SITE)
+      answers.refuseAll(OTHER_SITE)
+      answers.forgetSite(PAGES)
+      expect(answers.refusesAll(SITE), 'a website the site asked about is not the site').toBe(true)
+      answers.forgetSite(SITE)
+      expect(answers.refusesAll(SITE)).toBe(false)
+      expect(answers.refusesAll(OTHER_SITE)).toBe(true)
+      answers.forgetAll()
+      expect(answers.refusesAll(OTHER_SITE)).toBe(false)
+      expect(answers.counts().refusedAll).toBe(0)
+    })
+
+    it('holds while a file that cannot be read blocks the answers, since the refusal never reaches the file', () => {
+      const storage = memory({ version: 2, allowed: [] })
+      const answers = createOriginAnswers(storage, at())
+      expect(answers.counts().blocked).toBe(true)
+      answers.refuseAll(SITE)
+      expect(answers.refusesAll(SITE)).toBe(true)
+      expect(storage.saved).toEqual([])
+    })
   })
 
   describe('forgetting', () => {
@@ -105,7 +165,7 @@ describe('the answers about reading a website', () => {
     it('forgets everything on request', () => {
       const { answers, storage } = seeded()
       answers.forgetAll()
-      expect(createOriginAnswers(storage, at()).counts()).toEqual({ allowed: 0, unreadable: 0, blocked: false })
+      expect(createOriginAnswers(storage, at()).counts()).toEqual({ allowed: 0, unreadable: 0, blocked: false, refusedAll: 0 })
     })
   })
 
@@ -117,7 +177,7 @@ describe('the answers about reading a website', () => {
       const storage = memory({ version: 1, allowed: [unknown, futureKind, { caller: AGENT, origin: NEWS, at: 2 }], note: 'kept' })
       const answers = createOriginAnswers(storage, at(7))
       expect(answers.get(AGENT, PAGES)).toBeUndefined()
-      expect(answers.counts()).toEqual({ allowed: 1, unreadable: 2, blocked: false })
+      expect(answers.counts()).toEqual({ allowed: 1, unreadable: 2, blocked: false, refusedAll: 0 })
       answers.allow(HELPER, PAGES)
       const written = storage.saved.at(-1) as { note: string, allowed: unknown[] }
       expect(written.note).toBe('kept')
@@ -128,7 +188,7 @@ describe('the answers about reading a website', () => {
       const unreadable = Array.from({ length: 10 }, (_, index) => ({ weird: index }))
       const readable = Array.from({ length: MAX_KEPT_ANSWERS }, (_, index) => ({ caller: AGENT, origin: `https://s${String(index)}.example`, at: index }))
       const answers = createOriginAnswers(memory({ version: 1, allowed: [...unreadable, ...readable] }), at())
-      expect(answers.counts()).toEqual({ allowed: MAX_KEPT_ANSWERS, unreadable: 10, blocked: false })
+      expect(answers.counts()).toEqual({ allowed: MAX_KEPT_ANSWERS, unreadable: 10, blocked: false, refusedAll: 0 })
     })
 
     it('forgets an entry it cannot read when it names the site, and keeps the others', () => {

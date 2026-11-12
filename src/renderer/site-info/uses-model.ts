@@ -13,6 +13,19 @@ export const BRINGS_HEADING = 'Brings its own'
 export const ADD_LABEL = 'Add to browser'
 export const NOT_IN_PRIVATE = 'Not available in a private window'
 export const ON_THE_FLY_WORDS = 'runs only on this site'
+/** What a metered group given only this time says in place of a box: nothing is kept, so there is no limit to change. */
+export const ONCE_BUDGET_WORDS = 'Only this time, so this limit is not kept.'
+/** What the page says when main did not change a daily limit. */
+export const BUDGET_NOT_SET = 'The daily limit was not changed.'
+
+/** What a metered row draws under its words: a box to change the day's limit, or the day's use alone for a group given only this time. Nothing for a row that is not metered or was switched off here. */
+export function budgetShown (row: CodeUseRow): 'box' | 'use' | undefined {
+  if (row.budget === undefined || !row.on) return undefined
+  return row.duration === 'remembered' ? 'box' : 'use'
+}
+
+/** The name of a row's box and Set button for the keyboard, which a redraw gives back to it. */
+export const budgetKeyOf = (row: CodeUseRow): string => `${row.code}\n${row.group}`
 
 /** What a row of "Brings its own" says of the account the site let its integration use. */
 export const accountWords = (label: string): string => `uses ${label}`
