@@ -11,6 +11,7 @@ import { createRunCertificate } from './serve/certificate.js'
 import type { WebFetch } from './egress.js'
 import type { DirectFetch } from './direct-fetch.js'
 import { createIntegrationNames, withIntegrationNames } from './integration-names.js'
+import { createLiveNamePaths } from './live-name-paths.js'
 import { loopbackAllowed } from './record-source.js'
 import type { ChunkCheckPool } from './chunk-check-pool.js'
 import { startProtocols } from './protocols.js'
@@ -19,7 +20,7 @@ import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
 import { ETH_TEST_NETWORKS, MAX_FORGET_SITES, MAX_HOST_CHARS, MAX_LOAD_ROWS } from './protocol.js'
-import type { EthProviderEntry, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameResolverEntry, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
+import type { EthProviderEntry, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NamePaths, NameResolverEntry, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import type { CheckpointRenewal, ClientLane } from './light-client/light-client.js'
 import { ShellRelay } from './serve/shell-relay.js'
@@ -138,6 +139,10 @@ export interface RunningHost {
   ethProviders: (providers: readonly EthProviderEntry[]) => void
   /** The person's installed name resolvers changed: no mount made under the old list is served again, and the next name is asked of these. */
   nameResolvers: (resolvers: readonly NameResolverEntry[]) => void
+  /** The paths of the top-level domains changed: what the host holds is replaced. */
+  namePaths: (paths: NamePaths) => void
+  /** The paths of the top-level domains as the host holds them now. */
+  readNamePaths: () => NamePaths
   /** Main's answer to a call the host made to an Ethereum node or an installed name resolver. */
   codeReply: (reply: Extract<ToHost, { type: 'code-reply' }>) => void
   /** Main's answer to a call to a source that runs as a page. */
@@ -179,6 +184,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, ethNodes)
   // The installed name resolvers are asked through main the way the Ethereum nodes other than the light client are: one asker, so call ids never repeat.
   const names = createIntegrationNames(config.nameResolvers, ethNodes.asker)
+  const livePaths = createLiveNamePaths(config.namePaths, (line) => { console.warn(line) })
   // A name under a namespace a resolver claims is never fetched here, whether or not Chromium sends it: the claim is what the URL fence reads.
   claimNamespacesOf(names.entries())
   const namesOn = (via: RoutePace, tunnelled: boolean): Parameters<typeof withIntegrationNames>[2] => ({ tunnelled, allowLoopback: loopbackAllowed(config, deps), budgetMs: () => paceOn(via).mountTimeoutMs })
@@ -322,6 +328,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       // A name resolved through a resolver the person has since moved or removed is not served again: the mounts are made anew, under the list as it is.
       for (const { sites: table, code, registry: of } of everySites) table.setOrder(code ? codeOrderOf(order, of.installedRows()) : order)
     },
+    namePaths: (paths) => { livePaths.set(paths) },
+    readNamePaths: livePaths.current,
     codeReply: (reply) => { ethNodes.asker.reply(reply) },
     shell: (message) => {
       if (message.type === 'shell-serves') shell.setServed(message.origins)

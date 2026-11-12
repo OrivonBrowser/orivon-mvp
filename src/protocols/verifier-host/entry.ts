@@ -117,6 +117,10 @@ function main (): void {
       host?.then((running) => { running.nameResolvers(message.resolvers) }, () => {})
       return
     }
+    if (message.type === 'name-paths') {
+      host?.then((running) => { running.namePaths(message.paths) }, () => {})
+      return
+    }
     if (message.type === 'code-reply') {
       host?.then((running) => { running.codeReply(message) }, () => {})
       return

@@ -24,11 +24,26 @@ export interface NameResolverEntry {
   readonly reaches: boolean
 }
 
-/** The part of the host's config that names the installed resolvers. */
+/** The top-level domains each path takes, as main's name router computes them: without dots, `orivon` always among the integration ones. `other` is the path of every name no list names. */
+export interface NamePaths {
+  readonly integration: readonly string[]
+  readonly engine: readonly string[]
+  readonly other: 'integration' | 'engine'
+}
+
+/** The most domains either list of `NamePaths` may hold: the registry holds at most 1024 rows, each naming one domain, and `orivon` is one more. */
+export const MAX_NAME_PATH_DOMAINS = 1100
+
+/** The part of the host's config that names the installed resolvers and the paths of the top-level domains. */
 export interface NameResolverConfig {
   /** The installed resolvers of the namespaces `HostConfig.namespaces` lists, and of `.eth`, in the person's order (`name-resolvers` changes it while the host runs). Absent: none. */
   readonly nameResolvers?: readonly NameResolverEntry[]
+  /** The paths of the top-level domains as of the host's start (`name-paths` changes them while the host runs). Absent: the engine path for every name. */
+  readonly namePaths?: NamePaths
 }
 
 /** The person's installed name resolvers changed: no mount made under the old list is served again, and the next name is asked of these. */
 export interface NameResolversMessage { readonly type: 'name-resolvers', readonly resolvers: readonly NameResolverEntry[] }
+
+/** The paths of the top-level domains changed: the host replaces what it holds. */
+export interface NamePathsMessage { readonly type: 'name-paths', readonly paths: NamePaths }

@@ -15,7 +15,7 @@ import type { CheckpointFound, CheckpointGiven, CheckpointWanted } from './check
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
 import type { DnslinkValuesAnswer, NameOwnerAnswer, NameRecordsAnswer, PublisherRequest } from './name-owner-protocol.js'
 import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage, EthRpcReply, EthTestNetwork } from './eth-node-protocol.js'
-import type { NameResolverConfig, NameResolversMessage } from './name-resolver-protocol.js'
+import type { NamePathsMessage, NameResolverConfig, NameResolversMessage } from './name-resolver-protocol.js'
 import type { IpfsImport, IpfsPin, IpfsPublishOp, IpfsPublished } from './keep-protocol.js'
 import type { ServedFile } from './served-file.js'
 import type { LoadProgressNotice, SourceHeldNotice } from './load-notices-protocol.js'
@@ -446,6 +446,7 @@ export type ToHost =
   | { readonly type: 'name-schemes', readonly schemes: Readonly<Record<string, string>> }
   | EthProvidersMessage
   | NameResolversMessage
+  | NamePathsMessage
   | CodeReplyMessage
   /** The answer to `gather-call` `id`, or why there is none. */
   | { readonly type: 'gather-reply', readonly id: number, readonly ok: true, readonly value: unknown }
