@@ -285,3 +285,103 @@ describe('what a function entry the provider sent cannot do to the reader', () =
     expect(stored.ok && stored.call.rows[0]?.value).toEqual({ kind: 'bytes', value: Uint8Array.of(0xab, 0xcd) })
   })
 })
+
+/** The wire form of a name, as ENS spells it inside a `bytes`. */
+const wireOf = (name: string): string => `0x${[...name.split('.').flatMap((label) => [label.length.toString(16).padStart(2, '0'), Buffer.from(label).toString('hex')]), '00'].join('')}`
+
+describe('a `show` hint: a bytes parameter that holds a name', () => {
+  const SET_NAME = entry('setName(bytes,address)', ['name', 'owner'], 'Name {name} for {owner}', { show: { name: 'dns-name' } })
+  const setName = (name: string): Uint8Array => call('setName(bytes name, address owner)', [wireOf(name), OWNER])
+
+  it('reads the name into its row and into the sentence that names it', () => {
+    const result = explainCall(SET_NAME, setName('alice.v1.orivonid.eth'))
+    expect(result.ok && result.call.rows[0]).toEqual({ name: 'name', type: 'bytes', value: { kind: 'dns-name', value: 'alice.v1.orivonid.eth' } })
+    expect(result.ok && result.call.does).toEqual([
+      { kind: 'text', text: 'Name ' }, { kind: 'value', param: 'name', value: { kind: 'dns-name', value: 'alice.v1.orivonid.eth' } },
+      { kind: 'text', text: ' for ' }, { kind: 'value', param: 'owner', value: { kind: 'address', value: OWNER } }
+    ])
+  })
+
+  it('shows a name in a row although the sentence does not name it', () => {
+    const quiet = entry('setName(bytes,address)', ['name', 'owner'], 'Name {owner}', { show: { name: 'dns-name' } })
+    expect(explainCall(quiet, setName('alice.eth'))).toMatchObject({ ok: true, call: { rows: [{ value: { kind: 'dns-name', value: 'alice.eth' } }, { value: { kind: 'address' } }] } })
+  })
+
+  it('leaves a bytes parameter with no hint as bytes, and still refuses a placeholder for it', () => {
+    const plain = entry('setName(bytes,address)', ['name', 'owner'], 'Name {owner}')
+    expect(explainCall(plain, setName('alice.eth'))).toMatchObject({ ok: true, call: { rows: [{ value: { kind: 'bytes' } }, { value: { kind: 'address' } }] } })
+    expect(checkFunction({ ...plain, does: 'Name {name}' })).toEqual({ ok: false, reason: 'placeholder-type' })
+  })
+
+  it('refuses a placeholder for a bytes parameter that another parameter, not it, has a hint for', () => {
+    const other = entry('f(bytes,bytes)', ['one', 'two'], 'Name {two}', { show: { one: 'dns-name' } })
+    expect(checkFunction(other)).toEqual({ ok: false, reason: 'placeholder-type' })
+    expect(checkFunction({ ...other, does: 'Name {one}' })).toEqual({ ok: true })
+  })
+
+  it('refuses the hint of a parameter that is not bytes, that does not exist, or in a form it does not know', () => {
+    const two = (show: Record<string, string>): ExplainableFunction => entry('setName(bytes,address)', ['name', 'owner'], 'Do', { show: show as ExplainableFunction['show'] })
+    expect(checkFunction(two({ owner: 'dns-name' }))).toEqual({ ok: false, reason: 'show-form' })
+    expect(checkFunction(two({ nobody: 'dns-name' }))).toEqual({ ok: false, reason: 'show-form' })
+    expect(checkFunction(two({ name: 'ip-address' }))).toEqual({ ok: false, reason: 'show-form' })
+    expect(checkFunction(entry('f(bytes[],bytes32)', ['list', 'word'], 'Do', { show: { list: 'dns-name' } }))).toEqual({ ok: false, reason: 'show-form' })
+    expect(checkFunction(two({}))).toEqual({ ok: true })
+  })
+
+  it.each([
+    ['a missing ending zero', '0x05616c696365'],
+    ['a byte after the ending zero', '0x05616c69636500ff'],
+    ['a label of 64 bytes', `0x40${'61'.repeat(64)}00`],
+    ['a compression pointer', '0xc00c'],
+    ['no bytes', '0x']
+  ])('refuses the call, as data that does not fit, when the bytes hold %s', (_what, data) => {
+    expect(explainCall(SET_NAME, call('setName(bytes name, address owner)', [data, OWNER]))).toEqual({ ok: false, stage: 'calldata', reason: 'dns-name' })
+  })
+
+  it('takes the name of the root as the empty text', () => {
+    expect(explainCall(SET_NAME, call('setName(bytes name, address owner)', ['0x00', OWNER]))).toMatchObject({ ok: true, call: { rows: [{ value: { kind: 'dns-name', value: '' } }, expect.anything()] } })
+  })
+})
+
+describe('a `calls` key: the items of a bytes[] parameter that are calls to the same contract', () => {
+  const MULTICALL = entry('multicall(bytes[])', ['data'], 'Run several calls in one', { calls: 'data' })
+  const items = ['0x12345678aa', '0x', '0xabcdef0000000000000000000000000000000000000000000000000000000000000001']
+  const multicall = (data: readonly string[]): Uint8Array => call('multicall(bytes[] data)', [data])
+
+  it('hands over each item, whole, in order', () => {
+    const result = explainCall(MULTICALL, multicall(items))
+    expect(result.ok && result.call.calls).toEqual(items.map((item) => bytes(item)))
+    expect(result.ok && result.call.rows[0]?.value.kind).toBe('array')
+  })
+
+  it('finds the parameter among others', () => {
+    const wide = entry('multicall(uint256,bytes[])', ['deadline', 'data'], 'Run {deadline}', { calls: 'data' })
+    const result = explainCall(wide, call('multicall(uint256 deadline, bytes[] data)', [7n, items]))
+    expect(result.ok && result.call.calls).toEqual(items.map((item) => bytes(item)))
+  })
+
+  it('has no items for a function that names none', () => {
+    const plain = entry('multicall(bytes[])', ['data'], 'Run several calls in one')
+    const result = explainCall(plain, multicall(items))
+    expect(result.ok && 'calls' in result.call).toBe(false)
+  })
+
+  it('takes an empty list as no items', () => {
+    const result = explainCall(MULTICALL, multicall([]))
+    expect(result.ok && result.call.calls).toEqual([])
+  })
+
+  it('does not hold on to the calldata it was given', () => {
+    const data = multicall(items)
+    const result = explainCall(MULTICALL, data)
+    data.fill(0)
+    expect(result.ok && result.call.calls).toEqual(items.map((item) => bytes(item)))
+  })
+
+  it('refuses a name that is no parameter, and a parameter that is not a list of bytes', () => {
+    expect(checkFunction({ ...MULTICALL, calls: 'nope' })).toEqual({ ok: false, reason: 'calls-unknown' })
+    const wide = entry('multicall(uint256,bytes[],bytes32[],bytes[2],bytes)', ['a', 'b', 'c', 'd', 'e'], 'Do')
+    expect(checkFunction({ ...wide, calls: 'b' })).toEqual({ ok: true })
+    for (const name of ['a', 'c', 'd', 'e']) expect(checkFunction({ ...wide, calls: name }), name).toEqual({ ok: false, reason: 'calls-type' })
+  })
+})
