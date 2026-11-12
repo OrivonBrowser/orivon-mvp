@@ -17,7 +17,7 @@ import { originFromUrl } from '../../broker/policy/origin.js'
 import type { Manifest } from '../../contracts/index.js'
 import type { DdocDeclaration } from '../ddoc-declaration.js'
 import { entryCanonicalPath } from '../fetch/bundle.js'
-import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, HELD_FAILURE, NAVIGATION_HEADER, NAVIGATION_SECRET, SERVICE_WORKER_HEADER } from '../fetch/content-root.js'
+import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, HELD_FAILURE, LOADED_CHECKED, LOADED_UNDER_HEADER, NAVIGATION_HEADER, NAVIGATION_SECRET, SERVICE_WORKER_HEADER } from '../fetch/content-root.js'
 import { leafOf } from '../leaf-hash.js'
 import { createRedirectChains } from '../reach/redirects.js'
 import type { ReleaseReachSlot, ReserveReachSlot } from '../reach/guard.js'
@@ -77,6 +77,8 @@ export interface LiveServeDeps extends LiveVersion {
   readonly adopt?: ((version: LiveVersion) => Promise<void>) | undefined
   /** The first file was delivered: the app is in use. Called once. */
   readonly onServed?: (() => void) | undefined
+  /** A file the verifier did not say it checked was delivered to a page: a service worker that keeps what it fetches may now hold it. */
+  readonly onUncheckedAnswer?: (() => void) | undefined
   /**
    * True once for a request that is the load of a page the person opened (a navigation of a tab's main frame, which the
    * shell saw start). Only such a request is marked for the verifier as a page load: the headers of a request say nothing
@@ -319,6 +321,7 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
       const value = upstream.headers?.get(name) ?? null
       if (value !== null) out[name] = value
     }
+    if (verifier && upstream.headers?.get(LOADED_UNDER_HEADER) !== LOADED_CHECKED) deps.onUncheckedAnswer?.()
     const length = Number(out['content-length'])
     delivered(Number.isFinite(length) ? length : undefined)
     return new Response(head ? null : upstream.body, { status: upstream.status, headers: out })
