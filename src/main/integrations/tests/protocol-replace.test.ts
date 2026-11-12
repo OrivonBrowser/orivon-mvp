@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest'
+import type { ProtocolIntegration } from '../../../contracts/index.js'
+import type { RegistryEdit, RegistryReplacement } from '../../../integrations/registry-edit.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
+import { createProtocolReplace, replaceQuestion } from '../protocol-replace.js'
+import type { ProtocolReplaceDeps } from '../protocol-replace.js'
+import { ORIGIN, OTHER_ORIGIN, builtIn, installed, seeded } from './support.js'
+
+const mine: ProtocolIntegration = { type: 'protocol', id: 'mine', name: 'Mine', schemes: ['mynet'], entry: 'p.html' }
+const yours: ProtocolIntegration = { type: 'protocol', id: 'yours', name: 'Yours', schemes: ['mynet'], entry: 'p.html' }
+const MINE = { id: `${ORIGIN}#mine`, key: 'mynet' }
+const YOURS = { id: `${OTHER_ORIGIN}#yours`, key: 'mynet' }
+const pressed = (response: number): QuestionResult => ({ response, checkboxChecked: false, clicked: true })
+
+function setup (seed: readonly IntegrationEntry[], extra: Partial<ProtocolReplaceDeps> = {}, answer: QuestionResult = pressed(1), privateSession = false) {
+  let entries = seed
+  const asked: QuestionSpec[] = []
+  const service = {
+    entries: () => entries,
+    privateSession,
+    change: (edit: (rows: readonly IntegrationEntry[]) => RegistryEdit | RegistryReplacement) => {
+      const result = edit(entries)
+      if (!result.ok) return { ok: false, reason: result.reason }
+      entries = result.entries
+      return { ok: true }
+    }
+  } as unknown as ProtocolReplaceDeps['service']
+  const replace = createProtocolReplace({ service, turnedOff: () => false, ...extra })
+  const ask = async (spec: QuestionSpec): Promise<QuestionResult> => { asked.push(spec); return answer }
+  const stateOf = (ref: { id: string, key: string }): string | undefined => entries.find((row) => row.id === ref.id && row.key === ref.key)?.state
+  return { replace, ask, asked, stateOf }
+}
+
+/** Two installed rows for one scheme: the first added is in use, the second waits idle. */
+const twoRows = (): readonly IntegrationEntry[] => seeded(installed(mine, 'mynet'), installed(yours, 'mynet', OTHER_ORIGIN))
+
+describe('opening the addresses of a scheme with another integration', () => {
+  it('asks "Open <scheme>:// addresses with <name>?", names both rows, and takes a second press', async () => {
+    const { replace, asked, ask } = setup(twoRows())
+    await replace.use(YOURS, ask)
+    const [question] = asked
+    expect(question?.title).toBe('Open mynet:// addresses with Yours?')
+    expect(question?.message).toContain('Mine stays installed but idle')
+    expect(question?.buttons).toEqual(['Keep Mine', 'Open with Yours'])
+    expect(question?.doublePress).toEqual([1])
+    expect(question?.cancelId).toBe(0)
+    expect(question?.focus).toBe(0)
+    expect(question?.risk).toBe('high')
+    expect(question?.detail).toContain('no check by Orivon of what it sends')
+  })
+
+  it('says the same of a row the browser ships as of one that was installed', () => {
+    const [shipped, other] = seeded(builtIn('web3', 'protocol', 'web3'), installed({ ...yours, schemes: ['web3'] }, 'web3')) as [IntegrationEntry, IntegrationEntry]
+    const alone = replaceQuestion(other, shipped)
+    const same = replaceQuestion({ ...other, builtIn: true }, { ...shipped, builtIn: false })
+    expect(same).toEqual(alone)
+    expect(JSON.stringify(alone)).not.toContain('built in')
+  })
+
+  it('replaces on the second button and leaves the old row idle, one click back', async () => {
+    const { replace, ask, stateOf } = setup(twoRows())
+    expect(await replace.use(YOURS, ask)).toEqual({ ok: true })
+    expect(stateOf(YOURS)).toBe('on')
+    expect(stateOf(MINE)).toBe('idle')
+  })
+
+  it.each([
+    ['the first button', pressed(0)],
+    ['a way out of the question', { response: 0, checkboxChecked: false } satisfies QuestionResult],
+    ['a press of the second button that was not a click', { response: 1, checkboxChecked: false } satisfies QuestionResult]
+  ])('changes nothing when the answer is %s', async (_name, answer) => {
+    const { replace, ask, stateOf } = setup(twoRows(), {}, answer)
+    expect(await replace.use(YOURS, ask)).toEqual({ ok: false, reason: 'declined', detail: 'Mine stays as it was: you did not replace it.' })
+    expect(stateOf(YOURS)).toBe('idle')
+    expect(stateOf(MINE)).toBe('on')
+  })
+
+  it('asks nothing when no row is in use for the scheme, and nothing of the row that already is', async () => {
+    const [only] = seeded(installed(mine, 'mynet'))
+    const alone = setup([{ ...(only as IntegrationEntry), state: 'idle' }])
+    expect(await alone.replace.use(MINE, alone.ask)).toEqual({ ok: true })
+    expect(alone.asked).toEqual([])
+    expect(alone.stateOf(MINE)).toBe('on')
+
+    const { replace, ask, asked } = setup(twoRows())
+    expect(await replace.use(MINE, ask)).toEqual({ ok: true })
+    expect(asked).toEqual([])
+  })
+
+  it('refuses a row Orivon turned off, a private window and a row that is not a protocol, before any question', async () => {
+    const { ask, asked } = setup(twoRows())
+    expect(await setup(twoRows(), { turnedOff: () => true }).replace.use(YOURS, ask)).toEqual({ ok: false, reason: 'turned-off' })
+    expect(await setup(twoRows(), {}, pressed(1), true).replace.use(YOURS, ask)).toEqual({ ok: false, reason: 'private-session' })
+    expect(await setup(twoRows()).replace.use({ id: 'nothing', key: 'mynet' }, ask)).toEqual({ ok: false, reason: 'unknown-entry' })
+    const score = seeded(installed({ type: 'web3-score', id: 'score', name: 'Score', address: 'ipfs://bafy' }, 'web3-score'))
+    expect(await setup(score).replace.use({ id: `${ORIGIN}#score`, key: 'web3-score' }, ask)).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(asked).toEqual([])
+  })
+
+  it('offers the replacement of each idle row it is given once, until one is chosen, and of no row of another kind', async () => {
+    const { replace, ask, asked, stateOf } = setup(twoRows())
+    await replace.offer([YOURS, MINE, { id: 'nothing', key: 'mynet' }], ask)
+    expect(asked).toHaveLength(1)
+    expect(stateOf(YOURS)).toBe('on')
+    expect(stateOf(MINE)).toBe('idle')
+  })
+
+  it('asks once for each scheme, so a row for two of them is asked about for both', async () => {
+    const twoSchemes: ProtocolIntegration = { ...yours, schemes: ['mynet', 'othernet'] }
+    const rows = seeded(installed(mine, 'mynet'), installed({ ...mine, id: 'mine2', schemes: ['othernet'] }, 'othernet'), installed(twoSchemes, 'mynet', OTHER_ORIGIN), installed(twoSchemes, 'othernet', OTHER_ORIGIN))
+    const { replace, ask, asked, stateOf } = setup(rows)
+    await replace.offer([{ id: `${OTHER_ORIGIN}#yours`, key: 'mynet' }, { id: `${OTHER_ORIGIN}#yours`, key: 'othernet' }], ask)
+    expect(asked.map((question) => question.title)).toEqual(['Open mynet:// addresses with Yours?', 'Open othernet:// addresses with Yours?'])
+    expect(stateOf({ id: `${OTHER_ORIGIN}#yours`, key: 'othernet' })).toBe('on')
+  })
+
+  it('keeps the row in use when the offer is declined, and never lets a failure of the question undo the install', async () => {
+    const declined = setup(twoRows(), {}, pressed(0))
+    await declined.replace.offer([YOURS], declined.ask)
+    expect(declined.stateOf(YOURS)).toBe('idle')
+    const { replace, stateOf } = setup(twoRows())
+    await expect(replace.offer([YOURS], async () => { throw new Error('no window') })).resolves.toBeUndefined()
+    expect(stateOf(YOURS)).toBe('idle')
+  })
+})

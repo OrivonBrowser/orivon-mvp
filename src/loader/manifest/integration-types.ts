@@ -1,14 +1,15 @@
 // The members each integration type adds to the common ones (contracts/integrations.ts), read
 // and checked. `integrations.ts` owns the key lists the parity guard reads, the common members
-// and the Account type; this file holds the other sixteen, each returning only its own members.
+// and the Account type; this file holds the other seventeen, each returning only its own members.
 
 import type { IntegrationType } from '../../contracts/index.js'
 import { LIBRARY_ID_PATTERN } from '../../libraries/library-ref.js'
+import { LOADING_DETAIL_LIMIT, LOADING_TITLE_LIMIT, SCHEME } from '../../protocols/protocol.js'
 import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import { validateSchemeName } from './capabilities.js'
-import { address, bundlePath, checkStandardCode, compact, httpsUrl, present, sha256, skip, standardCode, stringList } from './integration-values.js'
+import { address, bundlePath, checkStandardCode, compact, httpsUrl, optionalText, present, requiredText, sha256, skip, standardCode, stringList } from './integration-values.js'
 import type { Fields } from './integration-values.js'
-import { describeValue, reject } from './manifest.js'
+import { describeValue, extraKey, isRecord, reject } from './manifest.js'
 
 const NAMESPACE = /^\.[a-z0-9-]{1,63}$/
 const LEG = /^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9_.>-]{1,64}$/
@@ -36,6 +37,28 @@ function searchUrl (raw: Fields, path: string): string {
   const url = httpsUrl(raw, path, 'url', true) as string
   if (url.split('%s').length !== 2) reject(`${path}.url must carry the query exactly once, as %s: ${describeValue(url)}`)
   return url
+}
+
+/** A scheme becomes a label of the host `<name>.<scheme>.orivon`, so it is stricter than the RFC 3986 grammar a link scheme follows. */
+function protocolScheme (scheme: string, at: string): void {
+  if (!SCHEME.test(scheme)) reject(`${at} must be a lower-case letter, then lower-case letters and digits, at most 31 characters in all, got ${describeValue(scheme)}`)
+}
+
+function followsNames (raw: Fields, path: string): true | undefined {
+  const value = present(raw, 'followsNames')
+  if (value === undefined) return undefined
+  if (value !== true) reject(`${path}.followsNames must be true when present, got ${describeValue(value)}`)
+  return true
+}
+
+function loadingScreen (raw: Fields, path: string): Fields | undefined {
+  const value = present(raw, 'loadingScreen')
+  if (value === undefined) return undefined
+  const at = `${path}.loadingScreen`
+  if (!isRecord(value)) return reject(`${at} must be an object, got ${describeValue(value)}`)
+  const extra = extraKey(value, ['title', 'detail'])
+  if (extra !== null) skip(`${at} has an unrecognised field: ${describeValue(extra)}`)
+  return compact({ title: requiredText(value, at, 'title', LOADING_TITLE_LIMIT), detail: optionalText(value, at, 'detail', LOADING_DETAIL_LIMIT) })
 }
 
 const ORIGIN_ONLY = /^https:\/\/[^/?#]+\/?$/
@@ -82,5 +105,10 @@ export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, 
   'ai-agent': (raw, path) => {
     if (present(raw, 'panel') === undefined) reject(`${path}.panel is required: an AI agent the person cannot open has nothing to be asked through`)
     return { panel: bundlePath(raw, path, 'panel', true) }
-  }
+  },
+  protocol: (raw, path) => compact({
+    schemes: stringList(raw, path, 'schemes', protocolScheme, true),
+    followsNames: followsNames(raw, path),
+    loadingScreen: loadingScreen(raw, path)
+  })
 }

@@ -24,6 +24,8 @@ export interface CheckDeps {
   readonly provider: ProviderCheckDeps
   readonly decoders?: ConformanceDeps['decoders']
   readonly invokeFor?: ConformanceDeps['invokeFor']
+  /** The vectors of one declaration beyond its code's own: the tests of the scheme a protocol serves. Absent, a code is held to its module's vectors alone. */
+  readonly extraVectors?: ConformanceDeps['extraVectors']
   /** Starts the host of a page integration for its tests. Absent, a page integration cannot be tested and is refused. */
   readonly nodes?: NodeHosting | undefined
 }
@@ -65,6 +67,7 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     decoders: deps.decoders,
     registry: deps.standards.view,
     invokeFor: deps.invokeFor,
+    extraVectors: deps.extraVectors,
     startNode: nodes === undefined ? undefined : async (declaration) => {
       if (pin === undefined) return { ok: false, reason: 'the site\'s files were not downloaded' }
       const pinned = await pin.ensure()

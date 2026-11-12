@@ -240,3 +240,55 @@ describe('checkProvides for a code with a function that streams', () => {
     expect(result).toMatchObject({ report: expect.anything() })
   })
 })
+
+describe('checkProvides for a protocol', () => {
+  const official = createStandardRegistry(OFFICIAL_MODULES as readonly StandardModule[])
+  const protocol: Integration = { type: 'protocol', id: 'fix', name: 'Fix', schemes: ['fixproto'], entry: 'protocol.html' }
+  const refused = (): Error => Object.assign(new Error('invalid'), { code: 'invalid' })
+  /** A provider of `fixproto` alone: what is not its scheme or its mount is refused as invalid. */
+  const serving = (): ConformanceInvoke => async (fn, args) => {
+    if (fn === 'read' || args[0] !== 'fixproto') throw refused()
+    return fn === 'canonical' ? { name: String(args[1]).toLowerCase(), refusal: null } : { mountId: 'm1', identity: null, problem: null, detail: null }
+  }
+  const spelling = (name: string, value: string): { fn: string, args: unknown[], expect: { kind: 'equals', value: unknown } } =>
+    ({ fn: 'canonical', args: ['fixproto', name], expect: { kind: 'equals', value: { name: value, refusal: null } } })
+
+  it('runs the five vectors of PROTOCOL_0_1 through the page, the two that break a shape being refused before the page is asked', async () => {
+    const reached: string[] = []
+    const invokeFor = (_integration: Integration, code: string): ConformanceInvoke => async (fn, args) => { reached.push(`${code}.${fn}`); return await serving()(fn, args) }
+    expect(await checkProvides(protocol, 'Fix', depsOver({}, { registry: official, invokeFor }))).toEqual({ report: { passed: 5, answered: 0, ran: 5, skipped: 0, failed: [] } })
+    expect(reached).toEqual(['PROTOCOL_0_1.canonical', 'PROTOCOL_0_1.mount', 'PROTOCOL_0_1.read'])
+  })
+
+  it('says the build cannot run a protocol when it has no way to reach it, and runs a component the same way as a page', async () => {
+    expect(await checkProvides(protocol, 'Fix', depsOver({}, { registry: official }))).toEqual({ refusal: { code: 'not-runnable', words: 'This version of Orivon cannot run protocol integrations yet.' } })
+    const component: Integration = { type: 'protocol', id: 'wasm', name: 'Wasm', schemes: ['fixproto'], hosting: 'component', module: 'p.wasm', hash: 'a'.repeat(64) }
+    const result = await checkProvides(component, 'Wasm', depsOver({}, { registry: official, invokeFor: () => serving() }))
+    expect(result).toMatchObject({ report: { passed: 5, failed: [] } })
+  })
+
+  it('turns away a provider that answers a scheme it does not serve', async () => {
+    const lax: ConformanceInvoke = async (fn, args) => fn === 'mount' ? { mountId: 'm1', identity: null, problem: null, detail: null } : await serving()(fn, args)
+    const result = await checkProvides(protocol, 'Fix', depsOver({}, { registry: official, invokeFor: () => lax }))
+    expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Fix did not pass the tests for PROTOCOL_0_1: 1 of 5 failed.' } })
+  })
+
+  it('adds the vectors a caller names for the declaration to the module\'s, counts them together, and hands the hook the declaration and the code', async () => {
+    const seen: Array<[string, string]> = []
+    const extraVectors: ConformanceDeps['extraVectors'] = (declaration, code) => { seen.push([declaration.id, code]); return [spelling('ABC', 'abc')] }
+    const result = await checkProvides(protocol, 'Fix', depsOver({}, { registry: official, invokeFor: () => serving(), extraVectors }))
+    expect(result).toEqual({ report: { passed: 6, answered: 1, ran: 6, skipped: 0, failed: [] } })
+    expect(seen).toEqual([['fix', 'PROTOCOL_0_1']])
+  })
+
+  it('turns the install away when one of those vectors fails, counting it with the module\'s', async () => {
+    const extraVectors: ConformanceDeps['extraVectors'] = () => [spelling('ABC', 'ABC')]
+    const result = await checkProvides(protocol, 'Fix', depsOver({}, { registry: official, invokeFor: () => serving(), extraVectors }))
+    expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Fix did not pass the tests for PROTOCOL_0_1: 1 of 6 failed.' } })
+  })
+
+  it('runs only the module\'s vectors when the hook names none', async () => {
+    const result = await checkProvides(protocol, 'Fix', depsOver({}, { registry: official, invokeFor: () => serving(), extraVectors: () => [] }))
+    expect(result).toMatchObject({ report: { ran: 5 } })
+  })
+})

@@ -1,5 +1,5 @@
-// Whether an installed integration may use the browser's sockets now: its type reaches the network (a Network node, Data gathering
-// or a Tunnel: `REACH_CLASS_BY_TYPE`), a row of it is switched on, and the person's record holds the grant of that type. Read on every
+// Whether an installed integration may use the browser's sockets now: its type reaches the network (a Network node, Data gathering,
+// a Protocol or a Tunnel: `REACH_CLASS_BY_TYPE`), a row of it is switched on, and the person's record holds the grant of that type. Read on every
 // call by the broker's net path (`IntegrationEgress.holds`) and when a host is started, never kept. Plain TypeScript over the stores.
 import type { Principal } from '../../broker/policy/principal.js'
 import type { IntegrationsService } from './integrations-service.js'

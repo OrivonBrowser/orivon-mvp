@@ -1,0 +1,47 @@
+// What the specs of a protocol integration share: the sites that offer one for `fixproto://`, how they are served, and the rows the
+// registry holds of the type.
+import type { ElectronApplication } from 'playwright'
+import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { startRig } from '../web3/app-update-support.js'
+import type { Rig } from '../web3/app-update-support.js'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { fixtureProtocolSiteFiles } from '../apps/integrations/fixture-protocol/site.mjs'
+
+export const SITE_A = 'fixa.eth'
+export const SITE_B = 'fixb.eth'
+export const SITE_RESERVED = 'fixreserved.eth'
+export const SITE_LAX = 'fixlax.eth'
+export const ORIGIN_A = `https://${SITE_A}`
+export const ORIGIN_B = `https://${SITE_B}`
+export const ORIGIN_RESERVED = `https://${SITE_RESERVED}`
+export const ORIGIN_LAX = `https://${SITE_LAX}`
+export const NAME_A = 'Fixture protocol'
+export const NAME_B = 'Second protocol'
+export const NAME_LAX = 'Lax protocol'
+/** The names the rig's sites are published under, for `launchPhase`. */
+export const PROTOCOL_NAMES = { [SITE_A]: 'a', [SITE_B]: 'b', [SITE_RESERVED]: 'reserved', [SITE_LAX]: 'lax' }
+
+/** Serves the four sites: two that offer a working protocol for `fixproto`, one that also declares a scheme nobody may serve, and one whose page fails a test. */
+export async function startProtocolSites (): Promise<Rig> {
+  return await startRig({
+    a: await withDeclaredTree(fixtureProtocolSiteFiles({ appId: 'fixture.a.example', protocolId: 'fix', protocolName: NAME_A })),
+    b: await withDeclaredTree(fixtureProtocolSiteFiles({ appId: 'fixture.b.example', protocolId: 'second', protocolName: NAME_B })),
+    reserved: await withDeclaredTree(fixtureProtocolSiteFiles({ appId: 'fixture.reserved.example', reserved: true })),
+    lax: await withDeclaredTree(fixtureProtocolSiteFiles({ appId: 'fixture.lax.example', protocolId: 'lax', protocolName: NAME_LAX, lax: true }))
+  }, {})
+}
+
+/** What the registry holds of the protocols, as `[name, scheme, state]`, in the order of their rows. */
+export const protocolRows = (userData: string): Array<[string, string, string]> =>
+  readInstalledEntries(userData).filter((entry) => entry.type === 'protocol').sort((a, b) => a.order - b.order).map((entry) => [entry.name, entry.key, entry.state])
+
+interface InstallHook { readonly outcomes: Array<{ outcome: string, ids?: readonly string[], refusals?: ReadonlyArray<{ code: string, words: string }> }> }
+
+/** How each install the test hook started has ended, in order. */
+export async function installedOutcomes (app: ElectronApplication): Promise<InstallHook['outcomes']> {
+  return await app.evaluate(() => {
+    const hook = (globalThis as unknown as { __orivonDevIntegrationInstall?: InstallHook }).__orivonDevIntegrationInstall
+    if (hook === undefined) throw new Error('the install test hook is not in this build')
+    return [...hook.outcomes]
+  })
+}

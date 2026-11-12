@@ -188,7 +188,9 @@ const TYPE_ROWS: Readonly<Record<IntegrationType, IntegrationGrantRow>> = {
   dashboard: { risk: 10, words: 'Replaces your new tab page' },
   search: { risk: 4, words: 'Receives what you type in the address bar' },
   'link-scheme': { risk: 4, words: 'Opens the links of the schemes it lists' },
-  'ai-agent': { risk: 7, words: 'Acts for you through the standards you let it use' }
+  'ai-agent': { risk: 7, words: 'Acts for you through the standards you let it use' },
+  // Provisional wording. Above a data source (5): its bytes are the page itself, and Orivon checks their shape and never their truth.
+  protocol: { risk: 6, words: 'Serves the pages of the address schemes it lists, with no check by Orivon of what it sends' }
 }
 
 const LISTED_EXTENSION_ROW: IntegrationGrantRow = { risk: 5, words: 'Reads and changes the sites it lists' }
@@ -203,10 +205,20 @@ export function integrationGrantRisk (type: IntegrationType, reach: ExtensionRea
 }
 
 const MAX_ROUTES_NAMED = 4
+const MAX_SCHEMES_NAMED = 4
 
 /** The grant of a payment integration, which names the routes it offers (`swap ETH to USDC`) because those are what it will be asked to quote and carry out. */
 export function paymentRoutesRow (routes: readonly string[]): IntegrationGrantRow {
   const named = routes.slice(0, MAX_ROUTES_NAMED)
   const more = routes.length > MAX_ROUTES_NAMED ? ` and ${String(routes.length - MAX_ROUTES_NAMED)} more` : ''
   return { risk: TYPE_ROWS.payment.risk, words: named.length === 0 ? TYPE_ROWS.payment.words : `Offers payment routes: ${named.join(', ')}${more}` }
+}
+
+/** The grant of a protocol integration, which names the schemes it serves (`web3://`): the person decides which addresses it answers for. Provisional wording. */
+export function protocolSchemesRow (schemes: readonly string[]): IntegrationGrantRow {
+  const named = schemes.slice(0, MAX_SCHEMES_NAMED).map((scheme) => `${scheme}://`)
+  const rest = schemes.length - named.length
+  const last = named.pop()
+  const list = last === undefined ? '' : rest > 0 ? `${[...named, last].join(', ')} and ${String(rest)} more` : named.length > 0 ? `${named.join(', ')} and ${last}` : last
+  return { risk: TYPE_ROWS.protocol.risk, words: list === '' ? TYPE_ROWS.protocol.words : `Serves the pages of ${list} addresses in your browser, with no check by Orivon of what it sends` }
 }

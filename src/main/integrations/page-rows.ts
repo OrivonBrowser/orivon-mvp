@@ -232,7 +232,7 @@ export function headingFor (type: IntegrationType, key: string, modules: readonl
     }
     case 'namespace': return `Names ending ${key}`
     case 'record-type': return `Records of type ${key}`
-    case 'scheme': return `${key}: links`
+    case 'scheme': return type === 'protocol' ? `${key}:// addresses` : `${key}: links`
     case 'scope': return key === BROWSER_SCOPE ? 'The whole browser' : `Only ${siteOf(key)}`
   }
 }

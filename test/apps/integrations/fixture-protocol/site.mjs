@@ -1,0 +1,47 @@
+// The files of a site that offers a protocol for the scheme `fixproto`: a page that serves the names of a table in its bundle, with no
+// network. The options name the app, the protocol and its scheme, so two sites can offer the same scheme, and make the page answer where
+// the standard has it refuse (`lax`) or add a second declaration for a scheme no integration may serve (`reserved`).
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
+
+export const FIXTURE_SCHEME = 'fixproto'
+export const RESERVED_SCHEME = 'https'
+
+function walk (directory) {
+  return readdirSync(directory).flatMap((name) => {
+    const path = join(directory, name)
+    return statSync(path).isDirectory() ? walk(path) : [path]
+  })
+}
+
+/**
+ * @param {{ version?: string, appId?: string, protocolId?: string, protocolName?: string, scheme?: string, lax?: boolean, reserved?: boolean, table?: Record<string, Record<string, { status: number, type: string, body: string }>> }} [options] `table`: the pages served, replacing the one in the bundle
+ * @returns {Record<string, string>} path (no leading slash) -> content
+ */
+export function fixtureProtocolSiteFiles (options = {}) {
+  const { version = '1.0.0', appId = 'fixture.protocol.example', protocolId = 'fix', protocolName = 'Fixture protocol', scheme = FIXTURE_SCHEME, lax = false, reserved = false, table } = options
+  const files = {
+    ...Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')])),
+    'config.js': `window.PROTOCOL_CONFIG = ${JSON.stringify({ scheme, lax })}\n`,
+    ...(table === undefined ? {} : { 'table.js': `window.PROTOCOL_TABLE = ${JSON.stringify(table)}\n` })
+  }
+  return {
+    ...files,
+    '.well-known/orivon.json': JSON.stringify({
+      orivonApiVersion: 0,
+      id: appId,
+      name: `${protocolName} site`,
+      version,
+      entry: 'index.html',
+      assets: Object.keys(files).filter((path) => path !== 'index.html'),
+      capabilities: {},
+      integrations: [
+        { type: 'protocol', id: protocolId, name: protocolName, schemes: [scheme], entry: 'index.html' },
+        ...(reserved ? [{ type: 'protocol', id: 'reserved', name: 'Reserved protocol', schemes: [RESERVED_SCHEME], entry: 'index.html' }] : [])
+      ]
+    })
+  }
+}

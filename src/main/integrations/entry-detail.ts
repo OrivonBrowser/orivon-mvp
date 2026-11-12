@@ -174,7 +174,8 @@ const ABOUT: Readonly<Record<IntegrationType, string>> = {
   dashboard: 'The page a new tab opens.',
   search: 'Answers what you type in the address bar.',
   'link-scheme': 'Opens the links of the schemes it lists.',
-  'ai-agent': 'Turns what you ask into calls to the standards you let it use.'
+  'ai-agent': 'Turns what you ask into calls to the standards you let it use.',
+  protocol: 'Opens the addresses of the schemes it lists, such as web3://, and serves their pages.'
 }
 
 const WIDGET_ABOUT = 'A small page of this site that a dashboard can show.'
@@ -218,7 +219,7 @@ function providesOf (rows: readonly IntegrationEntry[]): DetailProvides[] {
     { label: 'Codes', values: unique([...rows.flatMap(entryProvides), ...keys('code')]) },
     { label: 'Record types', values: keys('record-type') },
     { label: 'Names ending', values: keys('namespace') },
-    { label: 'Link schemes', values: keys('scheme') }
+    { label: first.type === 'protocol' ? 'Address schemes' : 'Link schemes', values: keys('scheme') }
   ]
   return lines.filter((line) => line.values.length > 0)
 }

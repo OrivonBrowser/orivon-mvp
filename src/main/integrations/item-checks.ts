@@ -54,10 +54,10 @@ export async function checkItem (declaration: Integration, deps: ItemCheckDeps):
       const checked = await checkStandard(declaration, deps.conformance)
       return checked.ok ? { ok: true, module: checked.module, conformance: checked.conformance } : checked
     }
-    case 'network-node': case 'data-gathering': case 'account': case 'payment': {
+    case 'network-node': case 'data-gathering': case 'account': case 'payment': case 'protocol': {
       const hosting = effectiveHosting(declaration)
       // A source that asks a server runs no page: the browser's own gatherer answers for it, so there is nothing to test.
-      const throughHost = declaration.type === 'network-node' ? hosting === 'page' || hosting === 'component' : hosting === 'page' && providesOf(declaration).length > 0
+      const throughHost = declaration.type === 'network-node' || declaration.type === 'protocol' ? hosting === 'page' || hosting === 'component' : hosting === 'page' && providesOf(declaration).length > 0
       if (!throughHost) break
       const tested = await checkNode(declaration, deps.conformance)
       return 'refusal' in tested ? { ok: false, refusal: tested.refusal } : { ok: true, module: undefined, conformance: tested.report }

@@ -8,7 +8,7 @@ import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
 import { runConformance } from '../../standards/conformance.js'
 import type { ConformanceInvoke, ConformanceReport } from '../../standards/conformance.js'
-import { streamingFunctions, type StandardModule } from '../../standards/module-format.js'
+import { streamingFunctions, type BehaviourVector, type StandardModule } from '../../standards/module-format.js'
 import { createStandardRegistry } from '../../standards/registry.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { validateModule } from '../../standards/validate-module.js'
@@ -52,6 +52,12 @@ export interface ConformanceDeps {
    * its tests. Absent, such an integration cannot be tested here and is refused. The caller ends what it starts.
    */
   readonly startNode?: ((declaration: PageIntegration) => Promise<StartedNode>) | undefined
+  /**
+   * Vectors to run beyond the ones a code's module carries, through the same way the integration is reached, for one declaration: the
+   * tests of one scheme, for a protocol that serves it. They are counted with the module's own, and one that fails refuses the install
+   * as a module's does. Absent, a code is held to its module's vectors alone.
+   */
+  readonly extraVectors?: ((declaration: Integration, code: string) => readonly BehaviourVector[]) | undefined
 }
 
 export type StandardCheck =
@@ -125,20 +131,22 @@ export async function checkProvides (declaration: Integration, name: string, dep
     if (invoke === undefined && module.behaviour.vectors.length > 0 && ['page', 'component'].includes(effectiveHosting(declaration) ?? '')) {
       return { refusal: { code: 'not-runnable', words: notRunnable(declaration.type).words } }
     }
-    const report = await runConformance(module, invoke ?? unavailable, { groups: deps.registry.groupsFor(code) })
+    const groups = deps.registry.groupsFor(code)
+    const extra = deps.extraVectors?.(declaration, code) ?? []
+    const own = await runConformance(module, invoke ?? unavailable, { groups })
+    const more = extra.length === 0 ? undefined : await runConformance({ ...module, behaviour: { ...module.behaviour, vectors: extra } }, invoke ?? unavailable, { groups })
+    const report = more === undefined ? own : addReports(own, more)
     if (report.failed.length > 0) {
       console.warn(`[integrations] ${name} failed its tests for ${code}: ${report.failed.map((failure) => `${failure.fn} ${failure.reason}`).join('; ')}`)
       return { refusal: conformanceFailed(name, code, report.failed.length, report.ran) }
     }
-    total = total === undefined ? report : {
-      passed: total.passed + report.passed,
-      answered: total.answered + report.answered,
-      ran: total.ran + report.ran,
-      skipped: total.skipped + report.skipped,
-      failed: []
-    }
+    total = total === undefined ? report : addReports(total, report)
   }
   return { report: total }
+}
+
+function addReports (a: ConformanceReport, b: ConformanceReport): ConformanceReport {
+  return { passed: a.passed + b.passed, answered: a.answered + b.answered, ran: a.ran + b.ran, skipped: a.skipped + b.skipped, failed: [...a.failed, ...b.failed] }
 }
 
 /**
