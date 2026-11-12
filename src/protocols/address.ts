@@ -60,8 +60,6 @@ const GENERIC_SCREEN: LoadingScreen = Object.freeze({ title: 'Loading' })
 export class ProtocolAddresses {
   /** The schemes the descriptors serve. */
   private readonly schemes: ReadonlySet<string>
-  /** The schemes integrations claim now, replaced at each `claimSchemes`: served as the descriptors' are, and never one of them. */
-  private claimedBy: ReadonlyMap<string, SchemeClaim> = new Map()
   private readonly namelessSchemes: ReadonlySet<string>
   /** The top-level domains the protocols serve, and then the ones `mapNamespaces` added: what Chromium sends here. */
   private topLevelDomains: ReadonlySet<string>
@@ -122,24 +120,7 @@ export class ProtocolAddresses {
     if (changed) for (const listener of [...this.claimListeners]) listener()
   }
 
-  /**
-   * Sets the address schemes integrations claim now and replaces the ones claimed before. A claim that is malformed, names a
-   * scheme the browser or the internet keeps, or one a descriptor serves is left out and `dropped` says why: a descriptor's scheme is never
-   * taken over. A claimed scheme is served, shown and worded as a descriptor's is, which is the only difference there is between them.
-   */
-  claimSchemes (claims: readonly SchemeClaim[], dropped?: (why: string) => void): void {
-    const next = acceptedClaims(claims, dropped, (scheme) => this.schemes.has(scheme))
-    const changed = JSON.stringify(next) !== JSON.stringify(this.claimedSchemes())
-    this.claimedBy = new Map(next.map((claim) => [claim.scheme, claim]))
-    if (changed) for (const listener of [...this.claimListeners]) listener()
-  }
-
-  /** The schemes integrations claim now, in the order they were claimed. */
-  claimedSchemes (): readonly SchemeClaim[] {
-    return [...this.claimedBy.values()]
-  }
-
-  /** Calls `listener` after each `claimNamespaces` or `claimSchemes` that changed what is claimed, so what acts on `pendingNamespaces` or on the schemes follows it at once. Returns how to stop. */
+  /** Calls `listener` after each `claimNamespaces` that changed the claimed set, so what acts on `pendingNamespaces` follows it at once. Returns how to stop. */
   onClaimsChanged (listener: () => void): () => void {
     this.claimListeners.add(listener)
     return () => { this.claimListeners.delete(listener) }
@@ -390,5 +371,28 @@ export class ProtocolAddresses {
     const served = this.servedName(parsed.hostname)
     const shown = served === undefined ? undefined : this.shownScheme(served)
     return served === undefined || shown === undefined ? origin : `${shown}://${served.name}`
+  }
+
+  // The schemes integrations claim while the browser runs: a block of its own, apart from the namespaces.
+
+  /** The schemes integrations claim now, replaced at each `claimSchemes`: served as the descriptors' are, and never one of them. */
+  private claimedBy: ReadonlyMap<string, SchemeClaim> = new Map()
+
+  /**
+   * Sets the address schemes integrations claim now and replaces the ones claimed before. A claim that is malformed, names a
+   * scheme the browser or the internet keeps, or one a descriptor serves is left out and `dropped` says why: a descriptor's scheme is never
+   * taken over. A claimed scheme is served, shown and worded as a descriptor's is, which is the only difference there is between them.
+   * A change of the set also calls the listeners of `onClaimsChanged`.
+   */
+  claimSchemes (claims: readonly SchemeClaim[], dropped?: (why: string) => void): void {
+    const next = acceptedClaims(claims, dropped, (scheme) => this.schemes.has(scheme))
+    const changed = JSON.stringify(next) !== JSON.stringify(this.claimedSchemes())
+    this.claimedBy = new Map(next.map((claim) => [claim.scheme, claim]))
+    if (changed) for (const listener of [...this.claimListeners]) listener()
+  }
+
+  /** The schemes integrations claim now, in the order they were claimed. */
+  claimedSchemes (): readonly SchemeClaim[] {
+    return [...this.claimedBy.values()]
   }
 }
