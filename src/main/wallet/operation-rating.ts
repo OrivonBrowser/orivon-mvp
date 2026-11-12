@@ -4,7 +4,7 @@
 // level to a spender nobody has judged, and a well-rated spender must not lend its level to a contract nobody has judged.
 import type { ProviderFunctions } from '../../trust/operation-explain.js'
 import { NOT_RATED } from '../../trust/operation-mix.js'
-import type { OperationMix, OperationNamed } from '../../trust/operation-mix.js'
+import type { CodeNote, OperationMix, OperationNamed } from '../../trust/operation-mix.js'
 import type { MixProvider } from '../../trust/score-mix.js'
 import type { OperationTarget } from '../../trust/operation-subject.js'
 import { isScoreLevel } from '../../trust/website-level.js'
@@ -27,6 +27,8 @@ export interface Rating {
   readonly providers: readonly MixProvider[]
   /** What the first provider that judged the address that gains power calls it. */
   readonly spender: OperationNamed | null
+  /** How the lookup by the contract's code figured, when it did (`OperationMix.code`). */
+  readonly code?: CodeNote
 }
 
 export async function rateOperationFully (screening: Pick<Screening, 'contract' | 'power'>, scoreOf: ScoreOf, origin?: string): Promise<Rating> {
@@ -34,7 +36,7 @@ export async function rateOperationFully (screening: Pick<Screening, 'contract' 
   if (power === undefined) {
     if (contract === undefined) return { score: 'not rated', functions: [], providers: [], spender: null }
     const mix = await scoreOf(contract, origin)
-    return { score: shownOf(mix), functions: mix.functions, providers: mix.providers, spender: null }
+    return { score: shownOf(mix), functions: mix.functions, providers: mix.providers, spender: null, ...(mix.code === undefined ? {} : { code: mix.code }) }
   }
   const [spender, token] = await Promise.all([scoreOf(power, origin), contract === undefined ? NOT_RATED : scoreOf(contract, origin)])
   const named = spender.named

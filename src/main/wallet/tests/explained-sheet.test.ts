@@ -117,6 +117,19 @@ describe('the line the sheet leaves in the log', () => {
     expect(sayWords({ kind: 'plain', why: 'no-fit', reason: 'dirty-address', chip: 'x' }, { risk: 'high', row: 'no-fit' })).toBe('[sheet-words] not explained: no-fit (dirty-address); risk high by no-fit')
   })
 
+  it('says when a level or the words were found by the contract\'s code', () => {
+    expect(sayWords(wordsFor(input([provider('Attila', REGISTER)])), ROW, 'by-code')).toBe('[sheet-words] explained by Attila; risk low by agreed; by code')
+    expect(sayWords({ kind: 'plain', why: 'none' }, { risk: 'high', row: 'not-judged' }, 'by-code')).toBe('[sheet-words] not explained: none; risk high by not-judged; by code')
+  })
+
+  it.each(['not-proven', 'no-code', 'slot-not-address', 'timeout'] as const)('says why no code identifier was read, in the fixed word %s', (why) => {
+    expect(sayWords({ kind: 'plain', why: 'none' }, { risk: 'high', row: 'not-judged' }, why)).toBe(`[sheet-words] not explained: none; risk high by not-judged; no code id: ${why}`)
+  })
+
+  it('says nothing of the code when the address answered', () => {
+    expect(sayWords(wordsFor(input([provider('Attila', REGISTER)])), ROW, undefined)).toBe('[sheet-words] explained by Attila; risk low by agreed')
+  })
+
   it('holds no address, selector or value of the request', () => {
     const lines = [
       sayWords(wordsFor(input([provider('Attila', REGISTER)])), ROW),

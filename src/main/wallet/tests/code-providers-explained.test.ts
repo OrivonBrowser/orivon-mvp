@@ -54,6 +54,19 @@ describe('the sheet of a call to a contract no reader of the wallet\'s own claim
     expect(fixture.said).toEqual(['[sheet-words] explained by Attila; risk medium by flag'])
   })
 
+  it('says in the log that the words were found by the contract\'s code, and why a copy\'s code was not read', async () => {
+    const found = await walletFixture()
+    found.scores.set(id(CONTRACT), 3)
+    found.explains.set(id(CONTRACT), [{ by: 'Attila', functions: [REGISTER] }])
+    found.codes.set(id(CONTRACT), 'by-code')
+    await sheetOf(found, CONTRACT, REGISTER_DATA)
+    expect(found.said).toEqual(['[sheet-words] explained by Attila; risk medium by flag; by code'])
+    const unread = await walletFixture()
+    unread.codes.set(id(CONTRACT), 'not-proven')
+    await sheetOf(unread, CONTRACT, REGISTER_DATA)
+    expect(unread.said).toEqual(['[sheet-words] not explained: none; risk high by no-provider; no code id: not-proven'])
+  })
+
   it('shows the sheet it showed before when no provider explains the function', async () => {
     const fixture = await walletFixture()
     const spec = await sheetOf(fixture, CONTRACT, REGISTER_DATA)
