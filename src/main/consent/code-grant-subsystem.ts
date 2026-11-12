@@ -11,7 +11,7 @@ import { publishAskCodeGrant } from '../registry.js'
 import { publishHeldUse } from '../registry-held-use.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
 import { extensionNamesForOrigin } from '../extensions/site-reach-runner.js'
-import { hasOwnPartition } from '../shell/app-session.js'
+import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
 import { tabIdOf, watchCaller } from './ask-caller.js'
 import { codeFactsOf, connectionsRefresherOf } from './code-grant-facts.js'
 import { createCodeGrantPrompt } from './code-grant-prompt.js'
@@ -43,7 +43,7 @@ export const codeGrantSubsystem: Subsystem = {
     // Listed fresh on every question, as `request-grant-subsystem.ts` does: a stale list would be the wrong list to show.
     const extensionsOnSite = async (origin: string): Promise<readonly string[]> => {
       const extensions = ctx.extensions
-      return extensions === undefined ? [] : await extensionNamesForOrigin(extensions, origin, hasOwnPartition)
+      return extensions === undefined ? [] : await extensionNamesForOrigin(extensions, origin, isOriginServedFromCacheSync)
     }
     const factsOf = codeFactsOf(standards)
     const show = createCodeGrantPrompt({ softeningFor: softeningLookupFromContext(ctx, scoreLevelOverrideFor), extensionsOnSite, refreshConnections: connectionsRefresherOf(standards), factsOf, wallet: walletConnect })

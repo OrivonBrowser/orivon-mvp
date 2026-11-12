@@ -18,7 +18,6 @@ import type { ListeningGate } from './listening-gate.js'
 import { loopbackPort } from './loopback-port.js'
 import { swarmEndpoints } from './node-endpoints.js'
 import { ethereumOutsideTunnel, integrationsMayServeTunnelSites, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
-import { hostShell } from './shell-serves.js'
 import { swarmSwitchedOff } from './swarm-node-subsystem.js'
 import { hostShell } from './shell-serves.js'
 import { beaconJson } from './checkpoint-fetch-net.js'
@@ -141,7 +140,6 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     ...(seam?.gnosisClockMs !== undefined && { fixtureGnosisClockMs: seam.gnosisClockMs }),
     ...(ethTestnets !== undefined && { ethTestnets }),
     gnosis,
-    ...(ethProviders !== undefined && { ethProviders }),
-    shell: hostShell()
+    ...(ethProviders !== undefined && { ethProviders })
   }
 }
