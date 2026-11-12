@@ -286,7 +286,7 @@ describe('absolute-form requests', () => {
   it('refuses a root-dot name a protocol serves, and never asks the route', async () => {
     const asked: string[] = []
     const f = await front(providerFor({}, asked))
-    for (const url of ['http://vitalik.eth./', 'http://vitalik.eth../x', 'http://abc.ipfs.orivon./']) {
+    for (const url of ['http://vitalik.eth./', 'http://vitalik.eth../x', 'http://abc.ipfs.orivon./', 'http://a..eth./']) {
       expect((await getThrough(f, url, { 'proxy-authorization': basic(f) })).status, url).toBe(403)
     }
     expect(asked).toEqual([])
