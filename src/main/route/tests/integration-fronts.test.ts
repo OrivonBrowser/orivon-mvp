@@ -2,17 +2,19 @@
 // show up in a report with counts of their own, and the verifier's port is the one asked for https and none for plain http.
 
 import { Socket } from 'node:net'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RouteProvider } from '../../../broker/route/provider.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { setNameFrontsReader } from '../../diagnostics/name-router-hook.js'
 import { setNameOutcomeAsker } from '../../verifier/name-outcome-asker.js'
 import { frontReadings } from '../integration-counts.js'
-import { createIntegrationFronts } from '../integration-fronts.js'
+import { createIntegrationFronts, REACH_PROXY_APPLIES, START_RETRY_MAX_MS, START_RETRY_MS } from '../integration-fronts.js'
+import type { NameFront } from '../../verifier/name-front.js'
 import type { IntegrationFronts } from '../integration-fronts.js'
 
 const made: IntegrationFronts[] = []
 afterEach(async () => {
+  vi.useRealTimers()
   for (const fronts of made.splice(0)) await fronts.dispose()
   setNameOutcomeAsker(undefined)
   setNameFrontsReader(() => [])
@@ -20,7 +22,7 @@ afterEach(async () => {
 })
 
 function build (extra: Partial<Parameters<typeof createIntegrationFronts>[0]> = {}): IntegrationFronts {
-  const fronts = createIntegrationFronts({ systemAnswer: async () => 'DIRECT', lookupDirect: async () => [], verifierPort: () => 1, ...extra })
+  const fronts = createIntegrationFronts({ systemAnswer: async () => 'DIRECT', engineAnswer: async () => 'DIRECT', lookupDirect: async () => [], verifierPort: () => 1, ...extra })
   made.push(fronts)
   return fronts
 }
@@ -123,3 +125,171 @@ describe('an app\'s third-party reach to a host on the integration path', () => 
     expect(asked).toEqual([])
   })
 })
+
+// A request an app makes goes through Node, which never sees the computer's proxy (T20): where no route carries it, the connection is made only when
+// the system names no proxy for what is dialled, and what is asked about is the address, or the name only when the engine owns it.
+describe('an app\'s reach with no route of its own', () => {
+  const NAME = 'shop.orv'
+  const PUBLIC = '93.184.216.34'
+  const rigged = (extra: Partial<Parameters<typeof createIntegrationFronts>[0]>) => {
+    NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    return build(extra).reach.through(() => undefined)
+  }
+  /** A signal that ends as soon as the system has been asked, so that a dial the answer allows is abandoned before it reaches anything. */
+  const endingWhenAsked = (asked: string[]): { signal: AbortSignal, answer: (answer: string) => (url: string) => Promise<string> } => {
+    const ended = new AbortController()
+    return { signal: ended.signal, answer: (answer) => async (url) => { asked.push(url); ended.abort(); return answer } }
+  }
+
+  it('asks the system about the address the chain gave, never the name, and refuses it while a proxy applies', async () => {
+    const asked: string[] = []
+    const route = rigged({ askOutcome: async () => ({ kind: 'address', addresses: [PUBLIC] }), systemAnswer: async (url) => { asked.push(url); return 'PROXY corp.example:3128' } })
+    await expect(route.connect(NAME, 443, new AbortController().signal)).rejects.toMatchObject({ status: 403, reason: REACH_PROXY_APPLIES })
+    expect(asked).toEqual([`https://${PUBLIC}/`])
+  })
+
+  it('asks the system about the name when the engine owns it, and looks nothing up while a proxy applies', async () => {
+    const asked: string[] = []
+    const looked: string[] = []
+    const route = rigged({ askOutcome: async () => ({ kind: 'engine' }), engineAnswer: async (url) => { asked.push(url); return 'SOCKS5 127.0.0.1:9050' }, lookupDirect: async (host) => { looked.push(host); return [PUBLIC] } })
+    await expect(route.connect(NAME, 443, new AbortController().signal)).rejects.toMatchObject({ status: 403, reason: REACH_PROXY_APPLIES })
+    expect({ asked, looked }).toEqual({ asked: [`https://${NAME}/`], looked: [] })
+  })
+
+  it('counts a question that cannot be answered as a proxy', async () => {
+    const route = rigged({ askOutcome: async () => ({ kind: 'address', addresses: [PUBLIC] }), systemAnswer: async () => { throw new Error('the system cannot be asked yet') } })
+    await expect(route.connect(NAME, 443, new AbortController().signal)).rejects.toMatchObject({ status: 403, reason: REACH_PROXY_APPLIES })
+  })
+
+  it('goes on to the dial when the system names no proxy', async () => {
+    const asked: string[] = []
+    const { signal, answer } = endingWhenAsked(asked)
+    const route = rigged({ askOutcome: async () => ({ kind: 'address', addresses: [PUBLIC] }), systemAnswer: answer('DIRECT') })
+    const error = await route.connect(NAME, 443, signal).then(() => undefined, (caught: unknown) => caught)
+    expect(error).not.toMatchObject({ reason: REACH_PROXY_APPLIES })
+    expect(asked).toEqual([`https://${PUBLIC}/`])
+  })
+
+  it('asks nothing of the system when a route carries it: the route is the app\'s proxy', async () => {
+    const asked: string[] = []
+    NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    const calls: string[] = []
+    const through = build({ askOutcome: async () => ({ kind: 'address', addresses: [PUBLIC] }), systemAnswer: async (url) => { asked.push(url); return 'PROXY corp.example:3128' } })
+      .reach.through(() => ({ connect: async (host, port) => { calls.push(`${host}:${String(port)}`); return new Socket() } }))
+    await through.connect(NAME, 443, new AbortController().signal)
+    expect({ asked, calls }).toEqual({ asked: [], calls: [`${PUBLIC}:443`] })
+  })
+
+  it('reads the route once for the whole request, so a tunnel switched off during the ask does not make it a direct connection', async () => {
+    NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    const calls: string[] = []
+    let routed = true
+    const provider: RouteProvider = { connect: async (host, port) => { calls.push(`${host}:${String(port)}`); return new Socket() } }
+    const through = build({ askOutcome: async () => { routed = false; return { kind: 'address', addresses: [PUBLIC] } }, systemAnswer: async () => { throw new Error('a routed request asks no one') } })
+      .reach.through(() => routed ? provider : undefined)
+    await through.connect(NAME, 443, new AbortController().signal)
+    expect(calls).toEqual([`${PUBLIC}:443`])
+  })
+
+  it('records no decision: Node\'s TLS reads none, and the one a tab\'s connection to the same name waits on is not this request\'s to set', async () => {
+    NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    const through = build({ askOutcome: async () => ({ kind: 'address', addresses: [PUBLIC] }) }).reach.through(() => ({ connect: async () => new Socket() }))
+    await through.connect(NAME, 443, new AbortController().signal)
+    expect(NAME_ROUTER.decisionOf(NAME)).toBeUndefined()
+  })
+})
+
+describe('the name front when it cannot start', () => {
+  const failing = (failures: number): { startFront: NonNullable<Parameters<typeof createIntegrationFronts>[0]['startFront']>, starts: () => number, closed: () => number } => {
+    let starts = 0
+    let closed = 0
+    return {
+      starts: () => starts,
+      closed: () => closed,
+      startFront: async () => {
+        starts += 1
+        if (starts <= failures) throw new Error('listen EADDRINUSE')
+        return { port: 40_000 + starts, username: 'orivon', secret: 'secret', credentials: () => undefined, close: async () => { closed += 1 } } satisfies NameFront
+      }
+    }
+  }
+  const nameReading = () => frontReadings().find((reading) => reading.label === 'name')
+
+  it('says in the report that it is down, and that it is up once it listens', async () => {
+    vi.useFakeTimers()
+    const { startFront } = failing(1)
+    const fronts = build({ startFront })
+    expect(nameReading()?.listening).toBe(false)
+    await expect(fronts.start()).rejects.toThrow('EADDRINUSE')
+    expect(nameReading()?.listening).toBe(false)
+    expect(fronts.nameFront()).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(START_RETRY_MS)
+    expect(nameReading()?.listening).toBe(true)
+    expect(fronts.nameFront()?.port).toBe(40_002)
+  })
+
+  it('tries again by itself with longer waits, up to a ceiling, until it listens', async () => {
+    vi.useFakeTimers()
+    const { startFront, starts } = failing(4)
+    const fronts = build({ startFront })
+    await expect(fronts.start()).rejects.toThrow()
+    expect(starts()).toBe(1)
+    await vi.advanceTimersByTimeAsync(START_RETRY_MS - 1)
+    expect(starts()).toBe(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(starts()).toBe(2)
+    await vi.advanceTimersByTimeAsync(2 * START_RETRY_MS)
+    expect(starts()).toBe(3)
+    await vi.advanceTimersByTimeAsync(4 * START_RETRY_MS)
+    expect(starts()).toBe(4)
+    await vi.advanceTimersByTimeAsync(Math.min(8 * START_RETRY_MS, START_RETRY_MAX_MS))
+    expect(starts()).toBe(5)
+    expect(fronts.nameFront()).toBeDefined()
+    await vi.advanceTimersByTimeAsync(10 * START_RETRY_MAX_MS)
+    expect(starts()).toBe(5)
+  })
+
+  it('is started again by a second call after a failure, without waiting for the timer', async () => {
+    vi.useFakeTimers()
+    const { startFront, starts } = failing(1)
+    const fronts = build({ startFront })
+    await expect(fronts.start()).rejects.toThrow()
+    await fronts.start()
+    expect(starts()).toBe(2)
+    expect(fronts.nameFront()).toBeDefined()
+  })
+
+  it('stops trying once the fronts are disposed', async () => {
+    vi.useFakeTimers()
+    const { startFront, starts } = failing(10)
+    const fronts = build({ startFront })
+    await expect(fronts.start()).rejects.toThrow()
+    await fronts.dispose()
+    await vi.advanceTimersByTimeAsync(10 * START_RETRY_MAX_MS)
+    expect(starts()).toBe(1)
+  })
+
+  it('closes a front that finished starting after the fronts were disposed, and leaves none listening', async () => {
+    let finish: (front: NameFront) => void = () => {}
+    let closed = 0
+    const fronts = build({ startFront: async () => await new Promise<NameFront>((resolve) => { finish = resolve }) })
+    const starting = fronts.start()
+    const disposing = fronts.dispose()
+    finish({ port: 1, username: 'orivon', secret: 'secret', credentials: () => undefined, close: async () => { closed += 1 } })
+    await Promise.all([starting, disposing])
+    expect(closed).toBeGreaterThan(0)
+    expect(fronts.nameFront()).toBeUndefined()
+    expect(nameReading()?.listening).toBe(false)
+  })
+
+  it('can be started again after it was disposed', async () => {
+    const { startFront, starts } = failing(0)
+    const fronts = build({ startFront })
+    await fronts.start()
+    await fronts.dispose()
+    await fronts.start()
+    expect(starts()).toBe(2)
+    expect(fronts.nameFront()?.port).toBe(40_002)
+  })
+})
+

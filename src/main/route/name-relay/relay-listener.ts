@@ -12,6 +12,8 @@ import type { RefusalWord, RelayFailures } from './relay-failures.js'
 export interface RelayListenerDeps {
   /** Which proxy the system names for a URL: T20's `resolveProxy` string, and never one that ran a script of the system's with a name the verifier serves. */
   readonly systemAnswer: (url: string) => Promise<string>
+  /** The same question for a name the person's order sent to the engine, asked about the name itself (`systemProxyForEngineName`); `systemAnswer` when left out, which refuses such a name. */
+  readonly engineAnswer?: (url: string) => Promise<string>
   readonly lookup: NameLookup
   readonly drop: (host: string, via: ProxyEntry) => void
   /** The addresses this computer's resolver gives a host the system sends outside any proxy. */
@@ -32,7 +34,7 @@ export async function startRelayListener (deps: RelayListenerDeps, onClosed: () 
       deps.onRefused?.(word)
     }
   }
-  const open = createRelayOpener({ systemAnswer: deps.systemAnswer, lookup: deps.lookup, drop: deps.drop, lookupDirect: deps.lookupDirect, failures, ...(deps.integration === undefined ? {} : { integration: deps.integration }) })
+  const open = createRelayOpener({ systemAnswer: deps.systemAnswer, ...(deps.engineAnswer === undefined ? {} : { engineAnswer: deps.engineAnswer }), lookup: deps.lookup, drop: deps.drop, lookupDirect: deps.lookupDirect, failures, ...(deps.integration === undefined ? {} : { integration: deps.integration }) })
   const front = await startRouteFront({ open, onClosed })
   return { port: front.port, username: front.username, secret: front.secret, stop: front.drain, close: front.close }
 }

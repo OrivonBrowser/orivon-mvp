@@ -52,6 +52,13 @@ describe('stating the reading', () => {
     expect(stated.fronts.map((one) => one.label)).toEqual(['name', 'tunnel', 'relay', 'reach'])
   })
 
+  it('keeps whether a front is listening as a yes or a no, for the front that has a listener of its own, and adds it to none other', () => {
+    const front = (listening: unknown) => ({ label: 'name', content: 0, address: 0, engine: 0, refused: 0, lastRefusal: null, listening })
+    const stated = nameRouterStated({ integration: [], engine: [], other: 'engine', decisions: 0, fronts: [front(true), front(false), front('yes'), { ...front(undefined), listening: undefined }] } as unknown as ReturnType<typeof nameRouterReading>)
+    expect(stated.fronts.map((one) => one.listening)).toEqual([true, false, true, undefined])
+    expect(Object.keys(stated.fronts[3] ?? {})).toEqual(['label', 'content', 'address', 'engine', 'refused', 'lastRefusal'])
+  })
+
   it('cuts each list to the most a report holds, and states what is not a path as the engine\'s and what is not a count as none', () => {
     const many = Array.from({ length: MAX_REPORTED_DOMAINS + 5 }, (_, index) => `d${String(index)}`)
     const stated = nameRouterStated({ integration: many, engine: many, other: 'both', decisions: -3 } as unknown as ReturnType<typeof nameRouterReading>)

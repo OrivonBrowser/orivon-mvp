@@ -16,6 +16,7 @@ import { codeGrantStorageFor } from '../grants/node-code-grant-storage.js'
 import { meterStorageFor } from '../grants/node-meter-storage.js'
 import { nodeLedgerStorage } from '../grants/node-ledger-storage.js'
 import { cachingProxyProbe } from './proxy-probe.js'
+import { withoutIntegrationNames } from '../../main/route/integration-names.js'
 import { systemProxyFor } from '../../main/route/system-proxy.js'
 import { chromiumResolvers } from '../../main/privacy/chromium-resolver.js'
 import { heldNodePorts, loopbackPort } from '../../main/verifier/loopback-port.js'
@@ -103,8 +104,8 @@ export const brokerIpcSubsystem: Subsystem = {
       listen: listenTcp,
       resolve: resolvers.resolveHost,
       resolveLookup: resolvers.resolveLookup,
-      // An app the person routed is carried by its route and by nothing else; the others keep the direct path and T20.
-      routeFor: routes.hub.routeFor,
+      // An app the person routed is carried by its route and by nothing else; the others keep the direct path and T20. A route is never handed a name on the integration path: its far end would look the name up.
+      routeFor: withoutIntegrationNames(routes.hub.routeFor),
       // An integration reaches the network only while its record holds the grant of its network type, read at every call. A test build may reach loopback (the local network never).
       integrationEgress: { holds: (principal) => ctx.integrations !== undefined && holdsEgress(ctx.integrations, principal), ...(integrationLoopbackAllowed(process.env) && { allowLoopback: true }) },
       // T20's fail-closed check (security-model.md, docs/open-questions.md

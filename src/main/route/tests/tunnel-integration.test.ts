@@ -2,13 +2,14 @@
 // as a name, and nothing is looked up here.
 
 import { Socket } from 'node:net'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RouteProvider } from '../../../broker/route/provider.js'
 import type { NameOutcome } from '../../../protocols/name-outcome.js'
 import { NameRouter } from '../../../protocols/name-router.js'
 import { FrontRefusal } from '../front.js'
 import type { FrontTarget } from '../front.js'
 import { createFrontCounts } from '../integration-counts.js'
+import { ASK_MARGIN_MS, CHROMIUM_CONNECT_WAIT_MS } from '../integration-opener.js'
 import { createTunnelIntegration, TUNNEL_NOT_AVAILABLE } from '../tunnel-integration.js'
 
 const PUBLIC = '93.184.216.34'
@@ -81,3 +82,20 @@ describe('a host on the integration path through a tunnel', () => {
     expect(calls).toEqual([])
   })
 })
+
+describe('how long a tunnel front asks the chain', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('answers before Chromium gives up on its CONNECT, though a tunnel is patient for far longer', async () => {
+    vi.useFakeTimers()
+    const router = new NameRouter()
+    router.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    const counts = createFrontCounts('tunnel')
+    const open = createTunnelIntegration({ router, askOutcome: async () => await new Promise<NameOutcome>(() => {}), verifierPort: () => undefined }, counts)(() => recording([]))
+    const attempt = open(target('shop.orv')).catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(CHROMIUM_CONNECT_WAIT_MS - ASK_MARGIN_MS + 1)
+    expect(await attempt).toMatchObject({ status: 504 })
+    expect(counts.reading().lastRefusal).toBe('outcome-timeout')
+  })
+})
+

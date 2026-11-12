@@ -21,7 +21,7 @@ import { followsSystem, hasOwnProxy, markFollowsSystem, markOwnProxy } from './o
 import { migrateRouteKinds, moveNymProfileToProxy } from './kinds-migration.js'
 import { migrateLegacySites } from './legacy-sites.js'
 import { setOwnRequests } from './own-requests.js'
-import { setSystemProxyProbe, systemProxyFor } from './system-proxy.js'
+import { setSystemProxyProbe, systemProxyFor, systemProxyForEngineName } from './system-proxy.js'
 import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { prepareProfileSession, wakeProfileSession } from '../extensions/extensions-subsystem.js'
 import { servedOrigin } from './served-origin.js'
@@ -119,7 +119,7 @@ export const routeSubsystem: Subsystem = {
     const relayLookups = createProxiedLookup({ makeSession: (partition) => session.fromPartition(partition), secureDns: () => secureDns })
     setNameLookupForgetter(relayLookups.clear)
     // The fronts that carry a host on the integration path; `relayDirect` is read when a name is first carried, after it is defined.
-    const integrationFronts = createIntegrationFronts({ systemAnswer: systemProxyFor, lookupDirect: async (host) => await relayDirect(host) })
+    const integrationFronts = createIntegrationFronts({ systemAnswer: systemProxyFor, engineAnswer: systemProxyForEngineName, lookupDirect: async (host) => await relayDirect(host) })
     const routes = createRouteService({
       integrationOpen: integrationFronts.tunnel,
       store,
@@ -267,6 +267,7 @@ export const routeSubsystem: Subsystem = {
       listen: async (onClosed) => await startRelayListener({
         // The system's answer for the URL a connection is for: never put a name the verifier serves to a script of the system's, and failing on the states `settingsMayRunCode` names (`system-proxy.ts`).
         systemAnswer: systemProxyFor,
+        engineAnswer: systemProxyForEngineName,
         lookup: relayLookups.lookup,
         drop: relayLookups.drop,
         lookupDirect: relayDirect,

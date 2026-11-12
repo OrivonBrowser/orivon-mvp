@@ -5,8 +5,9 @@ import { createServer as createTcpServer, connect as netConnect } from 'node:net
 import type { AddressInfo, Server, Socket } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { RouteProvider } from '../../../broker/route/provider.js'
+import { NameRouter } from '../../../protocols/name-router.js'
 import type { NamePath } from '../../../protocols/name-router.js'
-import { FrontRefusal, startRouteFront } from '../front.js'
+import { EARLY_LIMIT_BYTES, FrontRefusal, startRouteFront } from '../front.js'
 import type { FrontTarget, RouteFront, RouteFrontOptions } from '../front.js'
 
 const cleanups: Array<() => Promise<void> | void> = []
@@ -124,5 +125,99 @@ describe('a front that carries hosts on the integration path', () => {
     const f = await frontWith({ pathOf: () => 'integration', held: () => true, integration: async () => { opened += 1; throw new Error('unused') } }, providerAsking([]))
     expect((await connectThrough(f, 'vitalik.eth.:443')).status).toBe('HTTP/1.1 403 Forbidden')
     expect(opened).toBe(0)
+  })
+})
+
+// The launch table knows only what it mapped or claimed; a domain whose row was revoked, or any name once every other name has a chain, is on the path
+// and not in the table. A front that has no way to carry such a host still must not hand it to its route, whose far end would look the name up.
+describe('a front that cannot carry a host on the integration path', () => {
+  const NOT_HELD = 'shop.foo'
+  const table = new NameRouter()
+  table.setGroups([{ key: '.foo', rows: [{ kind: 'integration', id: 'resolver', state: 'revoked' }] }])
+  const ahead = { held: () => false, pathOf: (host: string): NamePath => table.pathOf(host) } as const
+
+  it('refuses it though the launch table holds nothing under its domain, and its route is never asked: an app\'s or a temporary session\'s front', async () => {
+    const asked: string[] = []
+    const f = await frontWith(ahead, providerAsking(asked))
+    expect((await connectThrough(f, `${NOT_HELD}:443`)).status).toBe('HTTP/1.1 403 Forbidden')
+    expect((await connectThrough(f, `SHOP.FOO.:443`)).status).toBe('HTTP/1.1 403 Forbidden')
+    expect(asked).toEqual([])
+  })
+
+  it('refuses a plain http request for it with a page, and asks the route nothing', async () => {
+    const asked: string[] = []
+    const f = await frontWith(ahead, providerAsking(asked))
+    const response = await new Promise<string>((resolve, reject) => {
+      const socket = netConnect({ host: '127.0.0.1', port: f.port }, () => { socket.write(`GET http://${NOT_HELD}/ HTTP/1.1\r\nHost: ${NOT_HELD}\r\nProxy-Authorization: ${basic(f)}\r\nConnection: close\r\n\r\n`) })
+      let text = ''
+      socket.on('data', (chunk: Buffer) => { text += chunk.toString() })
+      socket.on('close', () => { resolve(text) })
+      socket.on('error', reject)
+      cleanups.push(() => { socket.destroy() })
+    })
+    expect(response).toMatch(/^HTTP\/1\.1 403 /)
+    expect(asked).toEqual([])
+  })
+
+  it('still carries a host that is on the engine path through the route', async () => {
+    const asked: string[] = []
+    const f = await frontWith(ahead, providerAsking(asked))
+    expect((await connectThrough(f, 'plain.test:443')).status).toBe('HTTP/1.1 502 Bad Gateway')
+    expect(asked).toEqual(['plain.test:443'])
+  })
+
+  it('leaves an onion name to the route though every name is on the path: the chain is never asked for a hidden service, and a tunnel that speaks to Tor still carries it', async () => {
+    const asked: string[] = []
+    let opened = 0
+    const everyName = { held: () => false, pathOf: (): NamePath => 'integration' } as const
+    const bare = await frontWith(everyName, providerAsking(asked))
+    expect((await connectThrough(bare, 'abcdefghijklmnop.onion:443')).status).toBe('HTTP/1.1 502 Bad Gateway')
+    const withOption = await frontWith({ ...everyName, integration: async () => { opened += 1; throw new Error('unused') } }, providerAsking(asked))
+    expect((await connectThrough(withOption, 'abcdefghijklmnop.onion:443')).status).toBe('HTTP/1.1 502 Bad Gateway')
+    expect({ opened, asked }).toEqual({ opened: 0, asked: ['abcdefghijklmnop.onion:443', 'abcdefghijklmnop.onion:443'] })
+  })
+})
+
+/** An `open` that waits to be handed its socket, and a promise that it was called. */
+function heldOpen (): { open: () => Promise<Socket>, called: Promise<void>, release: (socket: Socket) => void } {
+  let release: (socket: Socket) => void = () => {}
+  let called: () => void = () => {}
+  const wasCalled = new Promise<void>((resolve) => { called = resolve })
+  return { open: async () => { called(); return await new Promise<Socket>((resolve) => { release = resolve }) }, called: wasCalled, release: (socket) => { release(socket) } }
+}
+
+describe('what a client sends before its tunnel is open', () => {
+  it('is kept for the tunnel up to a bound, and the connection is ended beyond it', async () => {
+    const held = heldOpen()
+    const f = await frontWith({ open: held.open }, providerAsking([]))
+    const socket = netConnect({ host: '127.0.0.1', port: f.port })
+    cleanups.push(() => { socket.destroy() })
+    socket.on('error', () => {})
+    await new Promise<void>((resolve) => { socket.once('connect', resolve) })
+    const closed = new Promise<void>((resolve) => { socket.once('close', () => { resolve() }) })
+    socket.write(`CONNECT site.test:443 HTTP/1.1\r\nHost: site.test:443\r\nProxy-Authorization: ${basic(f)}\r\n\r\n`)
+    await held.called
+    socket.write(Buffer.alloc(EARLY_LIMIT_BYTES + 1))
+    await closed
+    expect(socket.destroyed).toBe(true)
+  })
+
+  it('reaches the target when it stays under the bound', async () => {
+    const echo = await echoServer()
+    const held = heldOpen()
+    const f = await frontWith({ open: held.open }, providerAsking([]))
+    const socket = netConnect({ host: '127.0.0.1', port: f.port })
+    cleanups.push(() => { socket.destroy() })
+    await new Promise<void>((resolve) => { socket.once('connect', resolve) })
+    socket.write(`CONNECT site.test:443 HTTP/1.1\r\nHost: site.test:443\r\nProxy-Authorization: ${basic(f)}\r\n\r\n`)
+    socket.write('early')
+    await held.called
+    const reply = new Promise<string>((resolve) => {
+      let text = ''
+      socket.on('data', (chunk: Buffer) => { text += chunk.toString(); if (text.endsWith('early')) resolve(text) })
+    })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    held.release(await pausedTo(echo))
+    expect(await reply).toContain('early')
   })
 })

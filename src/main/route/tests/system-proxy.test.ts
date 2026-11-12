@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cachingProxyProbe } from '../../../broker/transport/proxy-probe.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { installedNamesDescriptor } from '../../../protocols/installed-names.js'
-import { setSystemProxyProbe, systemProxyFor } from '../system-proxy.js'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
+import { setSystemProxyProbe, systemProxyFor, systemProxyForEngineName } from '../system-proxy.js'
 
 afterEach(() => { setSystemProxyProbe(undefined) })
 
@@ -36,10 +37,9 @@ describe('the question T20 asks about a name the verifier serves', () => {
     setSystemProxyProbe(ordinary, routed)
     const probe = cachingProxyProbe(async (url) => await systemProxyFor(url))
     expect(await probe(NAME)).toBe(false)
-    expect(await probe('https://sub.name.ipfs.orivon:443/')).toBe(false)
     expect(await probe('https://FIXTURE.ETH./')).toBe(false)
     expect(ordinary).not.toHaveBeenCalled()
-    expect(routed).toHaveBeenCalledTimes(3)
+    expect(routed).toHaveBeenCalledTimes(2)
     expect(await probe('https://peer.example/')).toBe(true)
     expect(ordinary).toHaveBeenCalledExactlyOnceWith('https://peer.example/')
   })
@@ -102,5 +102,63 @@ describe('the question T20 asks about a name that is claimed and not yet mapped'
     BUILTIN_ADDRESSES.claimNamespaces(undefined)
     expect(await systemProxyFor(`https://site.${PENDING}/`)).toBe('DIRECT')
     expect(ordinary).toHaveBeenCalledOnce()
+  })
+})
+
+// The table of top-level domains decides which names the chain answers, so it is the table that keeps a name from the system's script: a
+// launch table knows only what it mapped, and a row that was revoked or a domain no resolver claims yet is still on the integration path.
+describe('the question about a name on the integration path', () => {
+  const NAME = 'https://shop.foo:443/'
+
+  beforeEach(() => { NAME_ROUTER.setGroups([{ key: '.foo', rows: [{ kind: 'integration', id: 'resolver', state: 'revoked' }] }]) })
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  it('is put to no session, however the name is spelt and though the launch table holds no such name', async () => {
+    const ordinary = vi.fn(async () => 'DIRECT')
+    const routed = vi.fn(async () => 'DIRECT')
+    setSystemProxyProbe(ordinary, routed)
+    for (const url of [NAME, 'https://SHOP.FOO/', 'http://shop.foo./', 'https://shop.foo../', 'https://a..foo/', 'https://sub.sub.shop.foo:8443/', 'https://sub.name.ipfs.orivon:443/']) {
+      await expect(systemProxyFor(url), url).rejects.toThrow('integration path')
+    }
+    expect({ ordinary: ordinary.mock.calls.length, routed: routed.mock.calls.length }).toEqual({ ordinary: 0, routed: 0 })
+  })
+
+  it('counts as a proxy for T20, so an app\'s call is denied before a script of the system can see the name', async () => {
+    const ordinary = vi.fn(async () => 'DIRECT')
+    setSystemProxyProbe(ordinary, async () => 'DIRECT')
+    expect(await cachingProxyProbe(async (url) => await systemProxyFor(url))(NAME)).toBe(true)
+    expect(ordinary).not.toHaveBeenCalled()
+  })
+
+  it('still asks about an address, and about every host the table leaves to the engine', async () => {
+    const ordinary = vi.fn(async () => 'DIRECT')
+    setSystemProxyProbe(ordinary)
+    for (const url of ['https://93.184.216.34/', 'https://[2606:2800:220:1::1]:8443/', 'https://peer.example/', 'https://foo.example/']) expect(await systemProxyFor(url), url).toBe('DIRECT')
+    expect(ordinary).toHaveBeenCalledTimes(4)
+  })
+
+  it('is asked of the session that follows the system when the chain released the name to the engine: the engine asks the computer\'s setting by name too', async () => {
+    const ordinary = vi.fn(async () => 'PROXY corp.example:3128')
+    const routed = vi.fn(async () => 'DIRECT')
+    setSystemProxyProbe(ordinary, routed)
+    expect(await systemProxyForEngineName(NAME)).toBe('PROXY corp.example:3128')
+    expect(ordinary).toHaveBeenCalledExactlyOnceWith(NAME)
+    expect(routed).not.toHaveBeenCalled()
+  })
+
+  it('is never answered for a name the launch maps or a resolver claims, whose lookup the engine cannot make in this run', async () => {
+    const ordinary = vi.fn(async () => 'DIRECT')
+    setSystemProxyProbe(ordinary)
+    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.pendingns']))
+    try {
+      for (const url of ['https://vitalik.eth/', 'https://site.pendingns/', 'https://x.ipfs.orivon/']) await expect(systemProxyForEngineName(url), url).rejects.toThrow('not asked')
+    } finally {
+      BUILTIN_ADDRESSES.claimNamespaces(undefined)
+    }
+    expect(ordinary).not.toHaveBeenCalled()
+  })
+
+  it('cannot be asked before the session exists', async () => {
+    await expect(systemProxyForEngineName(NAME)).rejects.toThrow('cannot be asked yet')
   })
 })

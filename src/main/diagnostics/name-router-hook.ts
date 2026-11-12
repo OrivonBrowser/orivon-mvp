@@ -10,6 +10,8 @@ export interface NameFrontReading {
   readonly engine: number
   readonly refused: number
   readonly lastRefusal: string | null
+  /** Whether the front is listening, for the front that has a listener of its own; absent for the others. */
+  readonly listening?: boolean
 }
 
 export interface NameRouterReading {
@@ -82,6 +84,7 @@ function frontStated (front: NameFrontReading): NameFrontReading {
     address: whole(front.address),
     engine: whole(front.engine),
     refused: whole(front.refused),
-    lastRefusal: front.lastRefusal === null ? null : String(front.lastRefusal).slice(0, 40)
+    lastRefusal: front.lastRefusal === null ? null : String(front.lastRefusal).slice(0, 40),
+    ...(front.listening === undefined ? {} : { listening: Boolean(front.listening) })
   }
 }

@@ -17,3 +17,13 @@ export function addressMayBeDialled (address: string, env: Readonly<Record<strin
 export function dialledAddresses (answers: readonly string[], env: Readonly<Record<string, string | undefined>> = process.env): string[] {
   return answers.filter((address) => addressMayBeDialled(address, env))
 }
+
+/**
+ * `url` about `address` instead of the name it names: the scheme and the port stay, the host becomes the address, an IPv6 one in brackets. A proxy
+ * script asked about it is shown an address it cannot resolve to a name, which is the question for a connection dialled by address.
+ */
+export function urlAboutAddress (url: string, address: string): string {
+  const about = new URL(url)
+  about.hostname = address.includes(':') && !address.startsWith('[') ? `[${address}]` : address
+  return about.href
+}

@@ -46,3 +46,20 @@ describe('a test build', () => {
     expect(addressMayBeDialled('8.8.8.8', {})).toBe(true)
   })
 })
+
+describe('a URL about an address', () => {
+  it('keeps the scheme, the port and the path, and names the address in place of the name', async () => {
+    const { urlAboutAddress } = await load(false)
+    expect(urlAboutAddress('https://shop.eth/', '93.184.216.34')).toBe('https://93.184.216.34/')
+    expect(urlAboutAddress('https://shop.eth:8443/', '93.184.216.34')).toBe('https://93.184.216.34:8443/')
+    expect(urlAboutAddress('http://shop.eth/', '93.184.216.34')).toBe('http://93.184.216.34/')
+    expect(urlAboutAddress('https://shop.eth:80/', '93.184.216.34')).toBe('https://93.184.216.34:80/')
+  })
+
+  it('writes an IPv6 address in brackets, once', async () => {
+    const { urlAboutAddress } = await load(false)
+    expect(urlAboutAddress('https://shop.eth/', '2606:4700::1111')).toBe('https://[2606:4700::1111]/')
+    expect(urlAboutAddress('https://shop.eth/', '[2606:4700::1111]')).toBe('https://[2606:4700::1111]/')
+  })
+})
+

@@ -10,6 +10,7 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo, Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
 import type { RouteProvider } from '../../broker/route/provider.js'
+import { isOnionHost } from '../../broker/route/onion.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import type { NamePath } from '../../protocols/name-router.js'
@@ -77,6 +78,9 @@ export interface RouteFrontOptions {
   /** Testing only. */
   readonly secret?: string
 }
+
+/** How much a client may send before its tunnel is open, which the front keeps for the tunnel: the connection is ended beyond it. Chromium sends the first bytes of a handshake only once the tunnel answers, so what is held here is the secret holder's own. */
+export const EARLY_LIMIT_BYTES = 64 * 1024
 
 const USERNAME = 'orivon'
 const PROXY_AUTHENTICATE = 'Basic realm="orivon-route"'
@@ -175,11 +179,15 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
    * A host the verifier serves or is to serve, in any spelling, is refused before the route is asked: the route's far end would look the name up.
    * A name under a namespace that opens only after a restart is one, and so is the root-dot spelling of a name a protocol serves, which no bypass rule
    * lists for every count of dots. A front with `open` refuses only the root-dot spelling itself: `open` refuses every other held name.
+   * A host the table puts on the integration path is refused too, unless the front's `integration` carries it: the launch table knows only what it mapped,
+   * and a domain whose row was revoked, or every other name once `*` has a chain, is on the path and not in the table. An onion name is no such host: a
+   * tunnel that speaks to Tor carries it, and the chain is never asked about a hidden service.
    */
   async function reach (host: string, port: number, urls: readonly string[] | undefined, signal: AbortSignal): Promise<{ socket: Socket } | { status: string, reason?: string }> {
-    const open = options.open ?? (options.integration !== undefined && pathOf(host) === 'integration' ? options.integration : undefined)
+    const onPath = pathOf(host) === 'integration' && !isOnionHost(host)
+    const open = options.open ?? (options.integration !== undefined && onPath ? options.integration : undefined)
     if (open === undefined) {
-      if (held(host)) return { status: '403 Forbidden' }
+      if (held(host) || onPath) return { status: '403 Forbidden' }
     } else if (host.endsWith('.') && BUILTIN_ADDRESSES.namesServedHost(host)) {
       return { status: '403 Forbidden', reason: ROUTED_NAME_NOT_CARRIED }
     }
@@ -219,7 +227,17 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
     // Read from the start, so the client giving up is heard while the route is still connecting, and anything it sends
     // early is kept for the tunnel.
     const early: Buffer[] = head.length > 0 ? [head] : []
-    const keepEarly = (chunk: Buffer): void => { early.push(chunk) }
+    let earlyBytes = head.length
+    const keepEarly = (chunk: Buffer): void => {
+      earlyBytes += chunk.length
+      if (earlyBytes > EARLY_LIMIT_BYTES) {
+        early.length = 0
+        socket.destroy()
+        return
+      }
+      early.push(chunk)
+    }
+    if (earlyBytes > EARLY_LIMIT_BYTES) { early.length = 0; socket.destroy(); return }
     socket.on('data', keepEarly)
     const abandoned = new AbortController()
     const onClose = (): void => { abandoned.abort() }

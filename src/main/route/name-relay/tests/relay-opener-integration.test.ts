@@ -147,4 +147,41 @@ describe('the carrier, which the name front dials with', () => {
     expect(proxy.seen[0]?.requestLine).toBe(`CONNECT ${PUBLIC}:443 HTTP/1.1`)
     expect(lookups).toEqual([])
   })
+
+  // The computer's own proxy script is shown whatever URL it is asked about, so the URL decides what it can learn: an address it cannot resolve to a name.
+  // The answers are unreadable, so nothing is dialled: the questions are all these tests look at.
+  describe('what the system is asked', () => {
+    async function questions (options: { target?: FrontTarget, carry?: Parameters<ReturnType<typeof createRelayCarrier>>[1] }): Promise<string[]> {
+      const calls: string[] = []
+      const { deps } = await rig({ outcome: { kind: 'engine' }, answer: 'DIRECT' })
+      const carry = createRelayCarrier({
+        ...deps,
+        systemAnswer: async (url) => { calls.push(`system ${url}`); return 'unreadable' },
+        engineAnswer: async (url) => { calls.push(`engine ${url}`); return 'unreadable' }
+      })
+      await carry(options.target ?? targetOf(), options.carry).then((socket) => { socket.destroy() }, () => {})
+      return calls
+    }
+
+    it('is the address\'s URL for an address the chain gave, and never the name\'s', async () => {
+      expect(await questions({ carry: { pinned: [PUBLIC] } })).toEqual([`system https://${PUBLIC}/`])
+    })
+
+    it('keeps the port and the other URLs a connection may be for, each about the address: a tunnel to port 80 may carry http and https', async () => {
+      const target: FrontTarget = { ...targetOf(NAME, 80), alsoAsk: ['https://shop.orv:80/'] }
+      expect(await questions({ target, carry: { pinned: [PUBLIC] } })).toEqual([`system http://${PUBLIC}/`, `system https://${PUBLIC}:80/`])
+    })
+
+    it('writes an IPv6 address in brackets', async () => {
+      expect(await questions({ target: targetOf(NAME, 8443), carry: { pinned: ['2606:4700::1111'] } })).toEqual(['system https://[2606:4700::1111]:8443/'])
+    })
+
+    it('is the name\'s URL, put to the question for a name of the engine, for a name the person\'s order sent to Chromium', async () => {
+      expect(await questions({ carry: { engine: true } })).toEqual([`engine https://${NAME}/`])
+    })
+
+    it('is the one question of the system for an ordinary name, as before', async () => {
+      expect(await questions({ target: targetOf('plain.example') })).toEqual(['system https://plain.example/'])
+    })
+  })
 })

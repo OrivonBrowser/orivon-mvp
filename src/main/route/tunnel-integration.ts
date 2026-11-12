@@ -7,7 +7,7 @@ import type { RouteProvider } from '../../broker/route/provider.js'
 import { FrontRefusal } from './front.js'
 import type { FrontTarget } from './front.js'
 import type { FrontCounts } from './integration-counts.js'
-import { createIntegrationOpener } from './integration-opener.js'
+import { CHROMIUM_CONNECT_WAIT_MS, createIntegrationOpener } from './integration-opener.js'
 import type { IntegrationShared } from './integration-opener.js'
 import { mainRoutePace } from './main-pace.js'
 
@@ -29,6 +29,7 @@ export function createTunnelIntegration (shared: IntegrationShared, counts: Fron
     return async (target) => await open(target, {
       counts,
       pace,
+      clientWaitMs: CHROMIUM_CONNECT_WAIT_MS,
       dialAddress: async (dialled, address) => await through(address, dialled),
       dialEngine: async (dialled) => await through(dialled.host, dialled)
     })

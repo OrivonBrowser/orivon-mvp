@@ -27,28 +27,34 @@ interface Rig {
   readonly front: NameFront
   readonly router: NameRouter
   readonly asked: string[]
+  /** The URLs put to the question for an address, and to the one for a name of the engine. */
   readonly systemAsked: string[]
+  readonly engineAsked: string[]
   readonly directAsked: string[]
 }
 
-async function rig (options: { outcome: NameOutcome, answer: string, verifier?: number, direct?: readonly string[] }): Promise<Rig> {
+/** `answer` is what the system says for every URL, or a function of the URL when the answer depends on what is asked about. */
+async function rig (options: { outcome: NameOutcome, answer: string | ((url: string) => string), verifier?: number, direct?: readonly string[] }): Promise<Rig> {
   const router = new NameRouter()
   router.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
   const asked: string[] = []
   const systemAsked: string[] = []
+  const engineAsked: string[] = []
   const directAsked: string[] = []
+  const answerFor = (url: string): string => typeof options.answer === 'function' ? options.answer(url) : options.answer
   const front = await startNameFront({
     shared: {
       router,
       askOutcome: async (host) => { asked.push(host); return options.outcome },
       verifierPort: (port) => port === 443 ? options.verifier : undefined
     },
-    systemAnswer: async (url) => { systemAsked.push(url); return options.answer },
+    systemAnswer: async (url) => { systemAsked.push(url); return answerFor(url) },
+    engineAnswer: async (url) => { engineAsked.push(url); return answerFor(url) },
     lookupDirect: async (host) => { directAsked.push(host); return options.direct ?? [] },
     counts: createFrontCounts('name')
   })
   fronts.push(front)
-  return { front, router, asked, systemAsked, directAsked }
+  return { front, router, asked, systemAsked, engineAsked, directAsked }
 }
 
 /** Writes `ping` to a tunnelled socket and reads the same four bytes back from whatever echoes at the far end. */
@@ -118,7 +124,7 @@ describe('a name the chain sends to the engine', () => {
     const echo = await startEcho()
     const proxy = await startConnectProxy({ byName: true, targets: { 'shop.orv:443': echo.port } })
     const spy = watchDns()
-    const { front, router, directAsked, systemAsked } = await rig({ outcome: { kind: 'engine' }, answer: `PROXY 127.0.0.1:${String(proxy.port)}` })
+    const { front, router, directAsked, systemAsked, engineAsked } = await rig({ outcome: { kind: 'engine' }, answer: `PROXY 127.0.0.1:${String(proxy.port)}` })
 
     const { status, socket } = await connectThrough(front, 'shop.orv:443')
 
@@ -127,7 +133,7 @@ describe('a name the chain sends to the engine', () => {
     expect(proxy.seen.map(({ requestLine }) => requestLine)).toEqual(['CONNECT shop.orv:443 HTTP/1.1'])
     expect(directAsked, 'no lookup of this computer\'s resolver for a name the proxy carries').toEqual([])
     expect(askedAbout(spy)).not.toContain('shop.orv')
-    expect(systemAsked).toEqual(['https://shop.orv/'])
+    expect({ engineAsked, systemAsked }, 'the engine asks the computer\'s setting about the name, and no other question is put').toEqual({ engineAsked: ['https://shop.orv/'], systemAsked: [] })
     expect(router.decisionOf('shop.orv')).toBe('engine')
   })
 
@@ -140,6 +146,15 @@ describe('a name the chain sends to the engine', () => {
     expect(askedAbout(spy)).not.toContain('shop.orv')
   })
 
+  it('is asked of the computer\'s setting about the name, and never about an address, whatever the setting says of addresses', async () => {
+    const echo = await startEcho()
+    const proxy = await startConnectProxy({ byName: true, targets: { 'shop.orv:443': echo.port } })
+    const { front, engineAsked } = await rig({ outcome: { kind: 'engine' }, answer: (url) => url.includes('shop.orv') ? `PROXY 127.0.0.1:${String(proxy.port)}` : 'DIRECT' })
+    expect((await connectThrough(front, 'shop.orv:443')).status).toBe('HTTP/1.1 200 Connection Established')
+    expect(engineAsked).toEqual(['https://shop.orv/'])
+    expect(proxy.seen.map(({ requestLine }) => requestLine)).toEqual(['CONNECT shop.orv:443 HTTP/1.1'])
+  })
+
   it('is refused, and nothing is sent anywhere, when the system\'s answer cannot be read', async () => {
     const proxy = await startConnectProxy({ byName: true })
     const { front, directAsked } = await rig({ outcome: { kind: 'engine' }, answer: 'garbage here' })
@@ -149,6 +164,18 @@ describe('a name the chain sends to the engine', () => {
 })
 
 describe('a name the chain answers with addresses', () => {
+  // The proxy the computer names for the address is the one that carries the connection: a script that sends the name direct and every address
+  // to a proxy is a setting the person made for addresses, and the name is not what the connection is for.
+  it('asks the computer\'s setting about the address, so a proxy that applies to addresses carries it and no script sees the name', async () => {
+    const echo = await startEcho()
+    const proxy = await startConnectProxy({ targets: { [`${PUBLIC}:443`]: echo.port } })
+    const { front, systemAsked, engineAsked } = await rig({ outcome: { kind: 'address', addresses: [PUBLIC] }, answer: (url) => url.includes('shop.orv') ? 'DIRECT' : `PROXY 127.0.0.1:${String(proxy.port)}` })
+    const { socket } = await connectThrough(front, 'shop.orv:443')
+    expect(await echoed(socket)).toBe('ping')
+    expect({ systemAsked, engineAsked }).toEqual({ systemAsked: [`https://${PUBLIC}/`], engineAsked: [] })
+    expect(proxy.seen.map(({ requestLine }) => requestLine)).toEqual([`CONNECT ${PUBLIC}:443 HTTP/1.1`])
+  })
+
   it('is dialled through the proxy by address, never by name', async () => {
     const echo = await startEcho()
     const proxy = await startConnectProxy({ targets: { [`${PUBLIC}:443`]: echo.port } })
@@ -199,6 +226,7 @@ describe('what the front will not carry', () => {
     const front = await startNameFront({
       shared: { router, askOutcome: async () => { throw new Error('the host is not there') }, verifierPort: () => undefined },
       systemAnswer: async () => `PROXY 127.0.0.1:${String(proxy.port)}`,
+      engineAnswer: async () => `PROXY 127.0.0.1:${String(proxy.port)}`,
       lookupDirect: async () => [],
       counts: createFrontCounts('name')
     })
@@ -227,6 +255,7 @@ describe('the credentials the controller answers a challenge with', () => {
     const front = await startNameFront({
       shared: { router, askOutcome: async () => ({ kind: 'engine' }), verifierPort: () => undefined },
       systemAnswer: async () => `PROXY 127.0.0.1:${String(proxy.port)}`,
+      engineAnswer: async () => `PROXY 127.0.0.1:${String(proxy.port)}`,
       lookupDirect: async () => [],
       counts
     })

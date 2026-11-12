@@ -12,7 +12,7 @@ import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import type { NameRouter } from '../../../protocols/name-router.js'
 import type { RoutePace } from '../../../protocols/route-pace.js'
-import { dialledAddresses } from '../front-addresses.js'
+import { dialledAddresses, urlAboutAddress } from '../front-addresses.js'
 import { heldHost } from '../pending-namespace-guard.js'
 import { ROUTED_NAME_NOT_CARRIED } from '../front.js'
 import type { FrontTarget } from '../front.js'
@@ -39,12 +39,16 @@ export interface RelayIntegration {
   readonly open: IntegrationOpen
   readonly counts: FrontCounts
   readonly pace: RoutePace
+  /** How long the relay's client waits for a connection before it gives up itself (`IntegrationRoute.clientWaitMs`). */
+  readonly clientWaitMs?: number
   readonly router?: Pick<NameRouter, 'pathOf'>
 }
 
 export interface RelayOpenerDeps {
-  /** Which proxy the system names for a URL: T20's `resolveProxy` string. */
+  /** Which proxy the system names for a URL: T20's `resolveProxy` string. A connection to an address the chain gave is asked about the address's URL, never the name's. */
   readonly systemAnswer: (url: string) => Promise<string>
+  /** The same question for a name the person's order sent to the engine, asked about the name itself as Chromium's own path would: `systemAnswer` when left out. */
+  readonly engineAnswer?: (url: string) => Promise<string>
   /** Looks a name up through the proxy it will leave by: IPv4 first, and the IPv6 addresses in `more` when the answer did not wait for them. A `LookupRefusal` with `unreachable` says the proxy cannot be passed through, and the next of the list is tried. */
   readonly lookup: NameLookup
   /** Forgets what the lookup knows of `host` through `via`, for a connection whose every address failed. */
@@ -210,14 +214,21 @@ function roadOf (deps: RelayOpenerDeps): (target: FrontTarget, options: CarryOpt
     throw new RelayRefusal('unreachable')
   }
 
+  /** The URLs the system is asked about, the connection's own first, and the question that answers each: a pinned address is asked about as an address, so a script of the system never sees the name. */
+  function questionsFor (target: FrontTarget, options: CarryOptions): ReadonlyArray<{ readonly url: string, readonly ask: (url: string) => Promise<string> }> {
+    const urls = [target.url, ...(target.alsoAsk ?? [])]
+    if (options.pinned !== undefined) return options.pinned.flatMap((address) => urls.map((url) => ({ url: urlAboutAddress(url, address), ask: deps.systemAnswer })))
+    return urls.map((url) => ({ url, ask: options.engine === true ? deps.engineAnswer ?? deps.systemAnswer : deps.systemAnswer }))
+  }
+
   return async (target, options) => {
     let answer: ProxyAnswer
     try {
-      answer = parseProxyAnswer(await deps.systemAnswer(target.url))
+      answer = { kind: 'direct' }
       // The other URLs the connection may be for are asked only while no proxy has been named: a proxy is taken whenever one URL names it.
-      for (const url of target.alsoAsk ?? []) {
+      for (const { url, ask } of questionsFor(target, options)) {
         if (answer.kind === 'proxies') break
-        answer = stricterAnswer(answer, parseProxyAnswer(await deps.systemAnswer(url)))
+        answer = stricterAnswer(answer, parseProxyAnswer(await ask(url)))
       }
     } catch {
       throw new RelayRefusal('unsure')
@@ -291,6 +302,7 @@ export function createRelayOpener (deps: RelayOpenerDeps): (target: FrontTarget)
       return await integration.open(target, {
         counts: integration.counts,
         pace: integration.pace,
+        ...(integration.clientWaitMs === undefined ? {} : { clientWaitMs: integration.clientWaitMs }),
         dialAddress: async (dialled, address) => await carry(dialled, { pinned: [address] }),
         dialEngine: async (dialled) => await carry(dialled, { engine: true })
       })

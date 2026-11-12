@@ -2,7 +2,8 @@
 // pointed at it through `credentials`, and carries a host on the integration path as `integration-opener.ts` decides. What it dials is
 // what the computer would do for the same URL: it asks the system which proxy applies, then goes straight, or through that proxy by
 // address for an address the name chain gave and by name for a name the person's order sent to the engine, which only the proxy
-// resolves. It never looks a name up through a resolver of its own. Electron-free over the calls it is handed.
+// resolves. An address is asked about as an address, so a script of the system never sees the name; only a name of the engine is
+// asked about by name. It never looks a name up through a resolver of its own. Electron-free over the calls it is handed.
 
 import { LookupRefusal } from '../route/name-relay/proxied-lookup.js'
 import type { RelayFailures } from '../route/name-relay/relay-failures.js'
@@ -12,7 +13,7 @@ import type { UpstreamOptions } from '../route/name-relay/upstream.js'
 import { startRouteFront } from '../route/front.js'
 import { createFrontCounts, registerFrontCounts } from '../route/integration-counts.js'
 import type { FrontCounts } from '../route/integration-counts.js'
-import { createIntegrationOpener } from '../route/integration-opener.js'
+import { CHROMIUM_CONNECT_WAIT_MS, createIntegrationOpener } from '../route/integration-opener.js'
 import type { IntegrationRoute, IntegrationShared } from '../route/integration-opener.js'
 import type { RouteChallengeSource } from '../route/lookup-session.js'
 import { DIRECT_ROUTE } from '../../protocols/route-pace.js'
@@ -20,8 +21,10 @@ import { DIRECT_ROUTE } from '../../protocols/route-pace.js'
 export interface NameFrontDeps {
   /** The table, the chain's answers and the verifier's listener, as every front that carries these hosts has them. */
   readonly shared: IntegrationShared
-  /** Which proxy the system names for a URL: T20's `resolveProxy` string (`systemProxyFor`). */
+  /** Which proxy the system names for the URL of an address the chain gave (`systemProxyFor`): it is never asked about the name, which a script of the system could resolve. */
   readonly systemAnswer: (url: string) => Promise<string>
+  /** The same question for a name the person's order sent to the engine (`systemProxyForEngineName`), asked about the name itself as Chromium's own path would. */
+  readonly engineAnswer: (url: string) => Promise<string>
   /** The addresses this computer's own resolver gives a name the system sends outside any proxy: Chromium's resolver on the session that follows the system, with Secure DNS as the person set it. */
   readonly lookupDirect: DirectLookup
   /** How many connections the front carries at once. */
@@ -56,6 +59,7 @@ export async function startNameFront (deps: NameFrontDeps): Promise<NameFront> {
   const counts = deps.counts ?? registerFrontCounts(createFrontCounts('name'))
   const carry = createRelayCarrier({
     systemAnswer: deps.systemAnswer,
+    engineAnswer: deps.engineAnswer,
     lookupDirect: deps.lookupDirect,
     failures: forgetsFailures,
     byName: true,
@@ -66,6 +70,7 @@ export async function startNameFront (deps: NameFrontDeps): Promise<NameFront> {
   const route: IntegrationRoute = {
     counts,
     pace: DIRECT_ROUTE,
+    clientWaitMs: CHROMIUM_CONNECT_WAIT_MS,
     dialAddress: async (target, address) => await carry(target, { pinned: [address] }),
     dialEngine: async (target) => await carry(target, { engine: true })
   }

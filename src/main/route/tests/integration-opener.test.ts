@@ -10,7 +10,8 @@ import type { RoutePace } from '../../../protocols/route-pace.js'
 import { FrontRefusal, ROUTED_NAME_NOT_CARRIED } from '../front.js'
 import type { FrontTarget } from '../front.js'
 import { createFrontCounts } from '../integration-counts.js'
-import { createIntegrationOpener, MAX_ADDRESSES_TRIED, NAME_NEEDS_HTTPS, NAME_NO_PUBLIC_ADDRESS, NAME_NOT_HERE, NAME_PORT_NOT_CARRIED, NAME_TIMED_OUT, NAME_UNDECIDED, OUTCOME_SLACK_MS } from '../integration-opener.js'
+import { ASK_MARGIN_MS, CHROMIUM_CONNECT_WAIT_MS, createIntegrationOpener, MAX_ADDRESSES_TRIED, NAME_ENGINE_NOT_OPENED, NAME_NEEDS_HTTPS, NAME_NO_PUBLIC_ADDRESS, NAME_NOT_HERE, NAME_PORT_NOT_CARRIED, NAME_TIMED_OUT, NAME_UNDECIDED, OUTCOME_SLACK_MS } from '../integration-opener.js'
+import { ONION_NEEDS_TOR } from '../../../broker/route/onion.js'
 import type { IntegrationRoute, IntegrationShared } from '../integration-opener.js'
 
 afterEach(() => { vi.useRealTimers() })
@@ -40,9 +41,12 @@ function rig (options: {
   addressDials?: Record<string, Error | 'ok'>
   engineDial?: Error | 'ok'
   mayDial?: (address: string) => boolean
+  engineHeld?: (host: string) => boolean
+  groups?: Parameters<NameRouter['setGroups']>[0]
+  clientWaitMs?: number
 } = {}) {
   const router = new NameRouter()
-  router.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }, { key: '.com', rows: [{ kind: 'engine', id: 'chromium', state: 'on' }] }])
+  router.setGroups(options.groups ?? [{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }, { key: '.com', rows: [{ kind: 'engine', id: 'chromium', state: 'on' }] }])
   const asked: string[] = []
   const dials: string[] = []
   const counts = createFrontCounts('name')
@@ -55,11 +59,13 @@ function rig (options: {
     },
     verifierPort: options.verifier ?? ((port) => port === 443 ? 4443 : undefined),
     dialVerifier: async (port) => { dials.push(`verifier:${String(port)}`); return tagged(`verifier:${String(port)}`) },
-    ...(options.mayDial === undefined ? {} : { mayDial: options.mayDial })
+    ...(options.mayDial === undefined ? {} : { mayDial: options.mayDial }),
+    ...(options.engineHeld === undefined ? {} : { engineHeld: options.engineHeld })
   }
   const route: IntegrationRoute = {
     counts,
     pace: options.pace ?? DIRECT_ROUTE,
+    ...(options.clientWaitMs === undefined ? {} : { clientWaitMs: options.clientWaitMs }),
     dialAddress: async (target, address) => {
       dials.push(`address:${address}:${String(target.port)}`)
       const answer = options.addressDials?.[address] ?? 'ok'
@@ -108,6 +114,26 @@ describe('what the opener refuses before it asks the chain anything', () => {
     await open({ host: 'Shop.ORV', port: 443, url: 'https://Shop.ORV/', signal: new AbortController().signal }, route)
     expect(asked).toEqual(['shop.orv'])
     expect(router.decisionOf('shop.orv')).toBe('content')
+  })
+})
+
+describe('an onion name', () => {
+  // A `*` group with an integration row above the engine puts every name on the path, an onion name among them: the chain is never told which hidden service a front was asked for.
+  const everyName = [{ key: '*', rows: [{ kind: 'integration' as const, id: 'resolver', state: 'on' as const }] }]
+
+  it.each(['abcdefghijklmnop.onion', 'sub.abcdefghijklmnop.onion', 'ABCDEFGHIJKLMNOP.ONION'])('is refused with the words of a name that needs Tor before the chain is asked about %s', async (host) => {
+    const { open, route, asked, dials, counts } = rig({ groups: everyName })
+    const refused = await refusal(open(targetOf(host), route))
+    expect(refused.status).toBe(403)
+    expect(refused.reason).toBe(ONION_NEEDS_TOR)
+    expect({ asked, dials }).toEqual({ asked: [], dials: [] })
+    expect(counts.reading()).toMatchObject({ refused: 1, lastRefusal: 'onion' })
+  })
+
+  it('does not stop an ordinary name under the same group', async () => {
+    const { open, route, asked } = rig({ groups: everyName })
+    await open(targetOf('example.com'), route)
+    expect(asked).toEqual(['example.com'])
   })
 })
 
@@ -244,6 +270,32 @@ describe('an engine answer', () => {
   })
 })
 
+describe('an engine answer for a name the launch maps', () => {
+  // Chromium reads its resolver rules once, so until they stop mapping a top-level domain it cannot look a name under it up: the engine has nothing to give.
+  it('is refused with the words that say so, and nothing is recorded or dialled', async () => {
+    const { open, route, router, dials, counts } = rig({ outcome: { kind: 'engine' }, engineHeld: (host) => host.endsWith('.orv') })
+    const refused = await refusal(open(targetOf('shop.orv'), route))
+    expect(refused.status).toBe(403)
+    expect(refused.reason).toBe(NAME_ENGINE_NOT_OPENED)
+    expect(dials).toEqual([])
+    expect(router.decisionOf('shop.orv')).toBeUndefined()
+    expect(counts.reading()).toMatchObject({ engine: 0, refused: 1, lastRefusal: 'engine-mapped' })
+  })
+
+  it('is dialled as any engine answer when the launch does not map the domain', async () => {
+    const { open, route, dials } = rig({ outcome: { kind: 'engine' }, engineHeld: (host) => host.endsWith('.eth') })
+    expect(tagOf(await open(targetOf('shop.orv'), route))).toBe('engine')
+    expect(dials).toEqual(['engine:shop.orv:443'])
+  })
+
+  it('does not stop content or an address', async () => {
+    const content = rig({ outcome: { kind: 'content' }, engineHeld: () => true })
+    expect(tagOf(await content.open(targetOf('shop.orv'), content.route))).toBe('verifier:4443')
+    const address = rig({ outcome: { kind: 'address', addresses: [PUBLIC_A] }, engineHeld: () => true })
+    expect(tagOf(await address.open(targetOf('shop.orv'), address.route))).toBe(`address:${PUBLIC_A}`)
+  })
+})
+
 describe('when the chain cannot answer', () => {
   it.each([
     ['rejects', () => { throw new Error('the verifier host is not running') }],
@@ -273,6 +325,41 @@ describe('when the chain cannot answer', () => {
     expect(refused.reason).toBe(NAME_TIMED_OUT)
     expect(dials).toEqual([])
     expect(counts.reading().lastRefusal).toBe('outcome-timeout')
+  })
+
+  // Chromium gives up on a CONNECT it has waited 30 s for (`kHttpProxyConnectJobTunnelTimeout`, net/http/http_proxy_connect_job.cc, Chromium 152 in Electron 44), after which the page shows its own tunnel error and nothing of ours.
+  it('answers before Chromium\'s wait on a CONNECT ends, whatever the route\'s pace allows, for a front whose client is Chromium', async () => {
+    vi.useFakeTimers()
+    const { open, route, dials, counts } = rig({ clientWaitMs: CHROMIUM_CONNECT_WAIT_MS, outcome: async () => await new Promise<NameOutcome>(() => {}) })
+    const attempt = refusal(open(targetOf('shop.orv'), route))
+    await vi.advanceTimersByTimeAsync(CHROMIUM_CONNECT_WAIT_MS - ASK_MARGIN_MS - 1)
+    expect(counts.reading().refused).toBe(0)
+    await vi.advanceTimersByTimeAsync(2)
+    const refused = await attempt
+    expect(refused.status).toBe(504)
+    expect(refused.reason).toBe(NAME_TIMED_OUT)
+    expect(dials).toEqual([])
+    expect(counts.reading().lastRefusal).toBe('outcome-timeout')
+  })
+
+  it('keeps the route\'s own, shorter budget when that ends first', async () => {
+    vi.useFakeTimers()
+    const pace: RoutePace = { ...DIRECT_ROUTE, firstWait: () => 1_000 }
+    const { open, route, counts } = rig({ pace, clientWaitMs: CHROMIUM_CONNECT_WAIT_MS, outcome: async () => await new Promise<NameOutcome>(() => {}) })
+    const attempt = refusal(open(targetOf('shop.orv'), route))
+    await vi.advanceTimersByTimeAsync(1_000 + OUTCOME_SLACK_MS + 1)
+    expect((await attempt).status).toBe(504)
+    expect(counts.reading().lastRefusal).toBe('outcome-timeout')
+  })
+
+  it('waits on the route\'s whole budget for a client that does not give up, as an app\'s reach is', async () => {
+    vi.useFakeTimers()
+    const { open, route, counts } = rig({ outcome: async () => await new Promise<NameOutcome>(() => {}) })
+    const attempt = refusal(open(targetOf('shop.orv'), route))
+    await vi.advanceTimersByTimeAsync(CHROMIUM_CONNECT_WAIT_MS)
+    expect(counts.reading().refused).toBe(0)
+    await vi.advanceTimersByTimeAsync(50_000)
+    expect((await attempt).status).toBe(504)
   })
 
   it('waits longer on a slower route', async () => {

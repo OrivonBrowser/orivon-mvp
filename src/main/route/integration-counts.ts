@@ -13,12 +13,14 @@ export type FrontOutcome = 'content' | 'address' | 'engine' | 'refused'
 /** Why a front carried nothing, in words that name no host. */
 export type RefusalReason =
   | 'not-integration'
+  | 'onion'
   | 'spelling'
   | 'port'
   | 'no-listener'
   | 'outcome-failed'
   | 'outcome-timeout'
   | 'no-public-address'
+  | 'engine-mapped'
   | 'dial-failed'
   | 'abandoned'
 
@@ -30,6 +32,8 @@ export interface FrontReading {
   readonly refused: number
   /** The reason of the latest refusal; null while none was. */
   readonly lastRefusal: RefusalReason | null
+  /** Whether the front is listening, for the front that has a listener of its own (the name front); absent for the others. */
+  readonly listening?: boolean
 }
 
 export interface FrontCounts {
@@ -40,13 +44,14 @@ export interface FrontCounts {
   readonly reading: () => FrontReading
 }
 
-export function createFrontCounts (label: FrontLabel): FrontCounts {
+/** `listening`, for a front with a listener of its own, says whether it is up now: a report then tells a front that never started from one that was never asked. */
+export function createFrontCounts (label: FrontLabel, listening?: () => boolean): FrontCounts {
   const counted = { content: 0, address: 0, engine: 0, refused: 0 }
   let last: RefusalReason | null = null
   return {
     carried: (outcome) => { counted[outcome] += 1 },
     refused: (reason) => { counted.refused += 1; last = reason },
-    reading: () => ({ label, ...counted, lastRefusal: last })
+    reading: () => ({ label, ...counted, lastRefusal: last, ...(listening === undefined ? {} : { listening: listening() }) })
   }
 }
 
