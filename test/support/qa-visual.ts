@@ -186,6 +186,41 @@ export async function compareBaseline (name: string, png: Buffer, options: { max
   return { status: 'mismatch', ratio: d.ratio, maxDiffRatio, baselinePath, diffPath, detail: describeDiff(d) }
 }
 
+/** The width of the column at the right edge of a page's scrolling column in which its overlay scrollbar's 4 px thumb is drawn, inset from the edge. */
+const SCROLLBAR_GUTTER_PX = 10
+
+/** The scrollbar column of a scrolling column whose box in its page is `column`, in window coordinates, for a page drawn at `view`. */
+export function scrollbarGutter (view: Rect, column: Rect): Rect {
+  return { x: view.x + column.x + column.width - SCROLLBAR_GUTTER_PX, y: view.y + column.y, width: SCROLLBAR_GUTTER_PX, height: column.height }
+}
+
+/**
+ * The scrollbar column of each shown Settings page, in window coordinates, left out of a pixel comparison. The thumb's length and place follow how much of the
+ * page lies below the window, so a row added out of view moves it though nothing in view changed. Nothing else is drawn in the column: the content has 16 px or
+ * more of padding at its right. That the page does not scroll as a document is still the audit's rule for Settings, and every row in view is still compared.
+ * The column is read from the page (its content column, or its frame when the narrow layout scrolls that), because the page is a little narrower than its view.
+ */
+async function settingsScrollbarGutters (pages: Page[], views: ReadonlyArray<{ url: string, bounds: Rect, visible: boolean }>): Promise<Rect[]> {
+  const gutters: Rect[] = []
+  for (const view of views.filter((each) => each.visible && each.url.startsWith('orivon://settings'))) {
+    const same = pages.filter((page) => page.url() === view.url)
+    const page = same[0]
+    if (page === undefined || same.length > 1 || views.filter((each) => each.visible && each.url === view.url).length > 1) continue
+    const column = await page.evaluate(() => {
+      for (const selector of ['main.content', '.layout']) {
+        const element = document.querySelector(selector)
+        const overflow = element === null ? '' : getComputedStyle(element).overflowY
+        if (element === null || (overflow !== 'auto' && overflow !== 'scroll')) continue
+        const { x, y, width, height } = element.getBoundingClientRect()
+        return { x, y, width, height }
+      }
+      return null
+    })
+    if (column !== null) gutters.push(scrollbarGutter(view.bounds, column))
+  }
+  return gutters
+}
+
 /** Fixed content size, so a state looks the same on every run. */
 export async function prepareWindow (app: ElectronApplication, size: { width: number, height: number } = { width: 1280, height: 800 }): Promise<void> {
   // The window re-asserts its initial bounds the moment it is shown (window-frame.ts's showOnce), which
@@ -403,7 +438,7 @@ export async function captureState (app: ElectronApplication, name: string, spec
     png = join(STATES_DIR, `${slug(name)}.png`)
     await writeFile(png, composite)
     if (approximate) baseline = { status: 'skipped', maxDiffRatio: spec.maxDiffRatio ?? DEFAULT_MAX_DIFF_RATIO, detail: 'two shown views could not be told apart, so the composite may pair them wrongly' }
-    else baseline = await compareBaseline(name, composite, { ...(spec.maxDiffRatio === undefined ? {} : { maxDiffRatio: spec.maxDiffRatio }), ignore: spec.ignore ?? [] })
+    else baseline = await compareBaseline(name, composite, { ...(spec.maxDiffRatio === undefined ? {} : { maxDiffRatio: spec.maxDiffRatio }), ignore: [...(spec.ignore ?? []), ...await settingsScrollbarGutters(pages, snap.geometry[0]?.views ?? [])] })
   }
 
   const ariaExcerpt = snap.views

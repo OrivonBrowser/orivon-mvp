@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import pngjs from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { applyAllowlist, auditOptionsFor, baselineDir, compareBaseline, describeDiff, diffPngs, distinctColours } from '../support/qa-visual'
+import { applyAllowlist, auditOptionsFor, baselineDir, compareBaseline, describeDiff, diffPngs, distinctColours, scrollbarGutter } from '../support/qa-visual'
 
 const { PNG } = pngjs
 
@@ -111,6 +111,23 @@ describe('diffPngs', () => {
   it('leaves the ignored rectangle out of the box', () => {
     const d = diffPngs(withSquare(5, 5, 10), withSquare(20, 20, 10), { ignore: [{ x: 0, y: 0, width: 16, height: 16 }] })
     expect(d.sizeMismatch === false && d.box).toEqual({ x: 20, y: 20, width: 10, height: 10 })
+  })
+})
+
+describe('scrollbarGutter', () => {
+  const differing = (d: ReturnType<typeof diffPngs>): number => (d.sizeMismatch ? -1 : d.diffPixels)
+
+  it('is the last 10 px of the scrolling column, in window coordinates', () => {
+    expect(scrollbarGutter({ x: 0, y: 76, width: 1280, height: 724 }, { x: 272, y: 0, width: 1000, height: 724 })).toEqual({ x: 1262, y: 76, width: 10, height: 724 })
+  })
+
+  it('leaves a thumb of any length out of a comparison but not a difference in view', () => {
+    const gutter = scrollbarGutter({ x: 0, y: 76, width: 1280, height: 724 }, { x: 272, y: 0, width: 1000, height: 724 })
+    const thumb = (length: number): Buffer => image(1280, 800, (x, y) => (x >= 1266 && x < 1270 && y >= 100 && y < 100 + length ? OPAQUE_BLACK : OPAQUE_WHITE))
+    expect(differing(diffPngs(thumb(300), thumb(260)))).toBe(160)
+    expect(differing(diffPngs(thumb(300), thumb(260), { ignore: [gutter] }))).toBe(0)
+    const inView = image(1280, 800, (x, y) => (x >= 600 && x < 604 && y >= 300 && y < 320 ? OPAQUE_BLACK : OPAQUE_WHITE))
+    expect(differing(diffPngs(flat(1280, 800), inView, { ignore: [gutter] }))).toBe(80)
   })
 })
 
