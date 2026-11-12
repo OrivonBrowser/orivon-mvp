@@ -61,6 +61,7 @@ function fakeSiteInfo (overrides: Partial<SiteInfoController> = {}): SiteInfoCon
     afterLoadChoice: vi.fn(async () => {}),
     usesFor: vi.fn(() => []),
     useSwitch: vi.fn(() => 'refused' as const),
+    useBudget: vi.fn(() => 'refused' as const),
     revokeAccountSpecific: vi.fn(() => false),
     chooseAddress: vi.fn(async () => 'refused' as const),
     ...overrides

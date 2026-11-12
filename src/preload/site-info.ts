@@ -56,6 +56,11 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
       const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'useSwitch', code, group, on } satisfies SiteInfoCommand)
       return (result ?? null) as UseSwitchResult | null
     },
+    /** Sets the daily budget of a metered group this site holds for good. Names no site: main takes the popup's own, checks the number as Settings does and answers the info after. */
+    useBudget: async (code: string, group: string, dailyBudget: number | null): Promise<UseSwitchResult | null> => {
+      const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'useBudget', code, group, dailyBudget } satisfies SiteInfoCommand)
+      return (result ?? null) as UseSwitchResult | null
+    },
     /** Takes back what this site let its own integration `id` use of an account. Main refuses an id with no such grant and answers the info after. */
     accountSwitch: async (id: string): Promise<UseSwitchResult | null> => {
       const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'accountSwitch', id } satisfies SiteInfoCommand)
