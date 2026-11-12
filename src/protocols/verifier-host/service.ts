@@ -19,9 +19,10 @@ import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
 import { SourceConsent } from './gateway-consent.js'
 import { ETH_TEST_NETWORKS, MAX_FORGET_SITES, MAX_HOST_CHARS, MAX_LOAD_ROWS } from './protocol.js'
-import type { EthProviderEntry, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameResolverEntry, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
+import type { EthProviderEntry, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameResolverEntry, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import type { CheckpointRenewal, ClientLane } from './light-client/light-client.js'
+import { ShellRelay } from './serve/shell-relay.js'
 import type { LightClientPace } from './pace.js'
 import { pinGnosisClock } from './light-client/clock.js'
 import { paceOn } from './pace.js'
@@ -74,6 +75,11 @@ export interface LightClient {
 export interface HostDeps {
   readonly fetch: WebFetch
   readonly resolveHost: (host: string) => Promise<readonly string[]>
+  /**
+   * The lookup the check of a CCIP-Read gateway judges a name by (`egress.ts`): the name relay's while it runs, which main answers
+   * for (`relayed-addresses.ts`), and `resolveHost` while it does not. Left out, the check uses `resolveHost`.
+   */
+  readonly resolveForCheck?: (host: string) => Promise<readonly string[]>
   readonly post: (message: FromHost) => void
   /** `route` a lane other than the shared client's: a tunnel, for the client that proves the names of the websites in that tunnel's profile, or the front, for the one that answers a page's reads while the shared client runs outside the tunnel; either reports nothing and has requests of its own. */
   readonly startLightClient: (config: LightClientConfig, fetch: WebFetch, report: (message: FromHost) => void, route?: ClientLane, pace?: LightClientPace, renewal?: CheckpointRenewal) => LightClient
@@ -140,6 +146,8 @@ export interface RunningHost {
   callProgress: (message: Extract<ToHost, { type: 'call-progress' }>) => void
   /** Main's answer to a test network's light client asking for a checkpoint. */
   checkpointGiven: (message: Extract<ToHost, { type: 'checkpoint-given' }>) => void
+  /** What the shell says about the hosts it serves from a copy it keeps: the set of them, or the answer to a request it was handed. */
+  shell: (message: ShellServes | RelayToHost) => void
 }
 
 /**
@@ -211,8 +219,10 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const codeSites = new RoutedSites(sitesOf(registry, route, 'direct', true), (tunnel) => tunnelSet(tunnel).codeSites)
   const certificate = createRunCertificate()
   const fetchSlots = new PartitionSlots(Number.MAX_SAFE_INTEGER, FETCHES_PER_PARTITION)
-  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route }, consent, (held) => { deps.post({ type: 'source-held', ...held }) })
-  server.once('close', () => { deps.chunkChecks?.close() })
+  const shell = new ShellRelay({ post: deps.post, ownReadToken: config.shell?.ownReadToken })
+  shell.setServed(config.shell?.origins ?? [])
+  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell)
+  server.once('close', () => { shell.dispose(); deps.chunkChecks?.close() })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
     server.listen(config.port, '127.0.0.1', () => {
@@ -312,6 +322,10 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       // A name resolved through a resolver the person has since moved or removed is not served again: the mounts are made anew, under the list as it is.
       for (const { sites: table, code, registry: of } of everySites) table.setOrder(code ? codeOrderOf(order, of.installedRows()) : order)
     },
-    codeReply: (reply) => { ethNodes.asker.reply(reply) }
+    codeReply: (reply) => { ethNodes.asker.reply(reply) },
+    shell: (message) => {
+      if (message.type === 'shell-serves') shell.setServed(message.origins)
+      else shell.receive(message)
+    }
   }
 }

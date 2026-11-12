@@ -26,8 +26,8 @@ export type UrlCheck = { readonly ok: true, readonly addresses: readonly string[
 
 const isLocalhostName = (host: string): boolean => host === 'localhost' || host.endsWith('.localhost')
 
-/** The host of a URL as the checks below read it: no brackets round an IPv6 address, and a trailing dot, which names the same host and would slip past the suffix checks, dropped. */
-const hostNameOf = (url: URL): string => url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '')
+/** The host of a URL as the checks below read it: no brackets round an IPv6 address, and the trailing dots, which name the same host and would slip past the suffix checks, dropped. */
+const hostNameOf = (url: URL): string => url.hostname.replace(/^\[|\]$/g, '').replace(/\.+$/, '')
 
 /**
  * Whether a URL the fence accepted names the address a request goes to itself, so no resolver can answer with another: an IP literal (the fence let only a public
@@ -68,7 +68,7 @@ export async function checkUrl (raw: string, host: FenceHost, policy: FencePolic
   if (isOnionHost(name)) return { ok: false, refusal: `${name} is an onion address, which no resolver is asked about` }
   if (onThisComputer) return { ok: true, addresses: ['127.0.0.1'] }
   if (isLocalhostName(name)) return { ok: false, refusal: `${name} is not a public name` }
-  // Through the tunnel the far end resolves the name: resolving it here as well would be a lookup from this computer that the tunnel was set to hide, and its answer is not the address that gets dialled. Any other proxy keeps the check on what this computer resolves.
+  // Through the tunnel the far end resolves the name: resolving it here as well would be a lookup from this computer that the tunnel was set to hide, and its answer is not the address that gets dialled. Any other proxy keeps the check on what this computer resolves, or on what the name relay's lookup gives while it runs (`resolveHost` is then main's answer, `relayed-addresses.ts`).
   if (host.farEnd === true) return LOCAL_NAME.test(name) || !name.includes('.') ? { ok: false, refusal: `${name} is not a public name` } : { ok: true, addresses: [] }
   const addresses = await host.resolveHost(name)
   if (addresses.length === 0) return { ok: false, refusal: `${name} resolved to no address` }

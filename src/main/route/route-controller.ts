@@ -1,16 +1,16 @@
 // What routing an app does to Chromium, Electron-free over the parts it drives: point each of the app's sessions at its
 // front (never at `direct`), keep UDP off the network with the WebRTC policy on every web contents in them, close what
-// the app held open when its route is switched, and answer the front's own proxy challenge, for that front alone.
+// the app held open when its route is switched, and answer the proxy challenge of its fronts, of the name relay's listener and of the name relay's pinned endpoints, for those alone.
 
 import type { Session, WebContents } from 'electron'
 import type { Broker } from '../../broker/broker-contracts.js'
-import { originHash } from '../../broker/grants/origin-hash.js'
-import { SHARED_ORIGIN } from './route-hub.js'
+import { SHARED_ORIGIN, type RouteChangeCause, type RouteHub } from './route-hub.js'
 import { trackProxySet } from './proxy-answers.js'
 import type { TunnelKind } from './route-state.js'
-import { profilePartitionFor } from './site-partition.js'
-import { ensureSiteSession } from './site-routes.js'
-import type { RouteChangeCause, RouteHub } from './route-hub.js'
+import { pinnedCredentials } from './name-relay/pinned-endpoint.js'
+import { createFetchSessions } from './fetch-sessions.js'
+import { createRelayConfinement } from './relay-confinement.js'
+import type { NameRelayLink } from './name-relay/relay-link.js'
 import { createSystemFollow } from './system-follow.js'
 import { within } from './within.js'
 
@@ -57,6 +57,8 @@ export interface RouteControllerDeps {
   readonly deadEnd?: () => string
   /** What a session that follows the system is set to, answered from memory: `{ mode: 'system' }` when left out. */
   readonly systemConfig?: () => RouteProxyConfig
+  /** The name relay while one runs: its config, while it has one, is what a session that follows the system is set to instead of `systemConfig`'s, and its listener's proxy challenge is answered. A pinned endpoint's challenge is answered whether or not a relay runs. */
+  readonly relay?: () => NameRelayLink | undefined
 }
 
 export interface PrepareOptions {
@@ -103,6 +105,10 @@ export interface RouteController {
   mirrorSystem: (session: RouteSession) => Promise<void>
   /** Points the shared identity once at start: its sessions, and the requests made with no session. Nothing while the browser-wide setting is off. */
   startShared: () => void
+  /** The name relay started or stopped: the pages of the sessions that follow the system take the WebRTC policy that keeps UDP off this computer's address while the relay's config is theirs, and lose it when it is not. */
+  relayChanged: () => void
+  /** The relay started: the http(s) pages of the sessions it holds are loaded again, so a peer connection or a worker made before it started does not keep this computer's address. */
+  reloadRelayed: () => void
   /** Resolves when the switches heard so far have been applied. */
   settled: () => Promise<void>
   /** Resolves when the shared identity's changes have been applied: what Orivon's own requests wait for, not one app's switch. */
@@ -132,9 +138,9 @@ export const CONFINED_BYPASS = '<-loopback>'
 /** `pointedAt`'s value for a session held on the unreachable proxy: no front has this port. */
 const CONFINED_FRONT = 0
 
-/** Sets the proxy of `session` and tracks the change (`proxy-answers.ts`): the answers it gave about which proxy carries a URL are forgotten, and the session counts as changing until the call ends, however long `callMs` was waited for it. */
+/** Sets the proxy of `session` and tracks the change (`proxy-answers.ts`): the answers it gave about which proxy carries a URL are forgotten, the session counts as changing until the call ends, however long `callMs` was waited for it, and it counts as on the system's code or not by `config`. */
 async function setProxyOf (session: RouteSession, config: RouteProxyConfig, callMs: number): Promise<void> {
-  await trackProxySet(session, async () => { await session.setProxy(config) }, callMs)
+  await trackProxySet(session, async () => { await session.setProxy(config) }, callMs, config)
 }
 
 export function createRouteController (deps: RouteControllerDeps): RouteController {
@@ -146,9 +152,9 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
   const pointedAt = new Map<RouteSession, number>()
   /** The tunnel that front leaves by, or `held` for a session stopped on the rule that reaches nothing. */
   const pointedVia = new Map<RouteSession, TunnelKind | 'held'>()
+  const unpoint = (session: RouteSession): void => { pointedAt.delete(session); pointedVia.delete(session) }
   /** Web contents given the policy here, which are the only ones restored. */
   const confined = new WeakSet<RouteContents>()
-  const fetchSessions = new Map<string, RouteSession>()
   /** The host rules a session reaches directly besides this machine. */
   const bypasses = new Map<RouteSession, string>()
   const isApp = deps.isApp ?? (() => true)
@@ -176,12 +182,22 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
     queues.set(origin, next)
   }
 
+  /** Whether pages in `session` are held to the proxy because it follows the system, is not on a front or the dead end, and the name relay has the config it is set to. A session whose pages confine WebRTC themselves is not the controller's. */
+  const onRelay = (session: object): boolean => {
+    if (deps.relay?.()?.config() === undefined) return false
+    if (pointedAt.has(session as RouteSession) || temporarySessions.has(session) || deps.ownProxy?.(session as RouteSession) === true) return false
+    for (const [origin, sessions] of known) if (!hub.isRouted(origin) && sessions.get(session as RouteSession) === true) return true
+    return false
+  }
+  const fetchSessions = createFetchSessions<RouteSession>({ hub, isApp, sessionFor: deps.sessionFor, defaultSession: deps.defaultSession, prepare: async (origin, session) => { await prepare(origin, session, { webrtc: false }) } })
+  const relayPages = createRelayConfinement<RouteContents>({ allContents: () => deps.allContents(), onRelay, confinedByRoute: confined, policy: CONFINED })
+
   /** One change to a session at a time: two callers must not both see it unpointed and both point it. */
   const turns = new Map<RouteSession, Promise<void>>()
   /** Sessions an origin prepared: the shared identity never takes them. */
   const claimed = new WeakSet<RouteSession>()
   const follow = createSystemFollow<RouteSession>({
-    config: deps.systemConfig,
+    config: () => deps.relay?.()?.config() ?? deps.systemConfig?.(),
     set: async (session, config) => { await within(setProxyOf(session, config, callMs), callMs) },
     kept: (session) => pointedAt.has(session) || temporarySessions.has(session) || deps.ownProxy?.(session) === true,
     inTurn
@@ -231,8 +247,7 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
     } else if (pointedAt.has(session)) {
       // Forgotten only once it is done: a session that could not be put back stays marked, so a later pass tries again.
       await follow.put(session)
-      pointedAt.delete(session)
-      pointedVia.delete(session)
+      unpoint(session)
     }
   }
 
@@ -334,12 +349,15 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
     for (const contents of contentsIn(origin, true)) {
       if (routed) {
         confined.add(contents)
+        relayPages.routed(contents)
         contents.setWebRTCIPHandlingPolicy(CONFINED)
       } else if (confined.has(contents)) {
         confined.delete(contents)
         contents.setWebRTCIPHandlingPolicy('default')
       }
     }
+    // A session an app's route let go of follows the system again, on the relay's config while it has one.
+    relayPages.sync()
     // What was opened before the switch is on the old route (or none), whatever the proxy now says. The sessions are
     // already on the new one, so nothing new opens on the old while the broker's handles are closed.
     await Promise.allSettled(sessions.map(async ([session]) => { await within(session.closeAllConnections(), callMs) }))
@@ -367,6 +385,7 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
       confined.add(contents)
       contents.setWebRTCIPHandlingPolicy(CONFINED)
     }
+    relayPages.created(contents)
     for (const [origin, sessions] of known) {
       if (sessions.get(contents.session as RouteSession) === true && hub.isRouted(origin)) {
         confined.add(contents)
@@ -378,7 +397,7 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
   const challengeCredentials: RouteController['challengeCredentials'] = (info) => {
     if (!info.isProxy || info.host !== '127.0.0.1') return undefined
     const temporary = temporaryFronts.get(info.port)
-    return temporary === undefined ? hub.credentialsForPort(info.port) : { username: temporary.username, password: temporary.secret }
+    return temporary === undefined ? hub.credentialsForPort(info.port) ?? deps.relay?.()?.credentials(info) ?? pinnedCredentials(info) : { username: temporary.username, password: temporary.secret }
   }
 
   deps.onLogin((event, info, callback) => {
@@ -411,8 +430,7 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
     mirrorSystem: async (session) => {
       await follow.mirror(session)
       // The stop its adoption put it under while the browser was on the tunnel is over: it sets its own proxy.
-      pointedAt.delete(session)
-      pointedVia.delete(session)
+      unpoint(session)
     },
     startShared: () => {
       if (!hub.isRouted(SHARED_ORIGIN)) return
@@ -431,28 +449,7 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
         await prepare(SHARED_ORIGIN, session)
       })
     },
-    fetchSessionFor: async (origin) => {
-      if (!hub.isRouted(origin)) return undefined
-      if (!isApp(origin)) {
-        // A website is looked up about through the session it runs in, which is already prepared with the identity it shares: the tunnel profile's, or the default session when the whole browser is on the tunnel.
-        const profile = hub.profileFor(origin)
-        if (profile !== undefined && profile !== 'direct') {
-          // Made ready as a tab's view would: held shut until it is pointed at its front, never left on the system's proxy. No view is coming, so the extensions are not woken.
-          const partition = profilePartitionFor(profile, origin)
-          ensureSiteSession(partition, false)
-          return deps.sessionFor(partition)
-        }
-        const shared = deps.defaultSession?.()
-        if (profile === undefined && shared !== undefined && hub.isRouted(SHARED_ORIGIN)) return shared
-      }
-      let session = fetchSessions.get(origin)
-      if (session === undefined) {
-        session = deps.sessionFor(`orivon-route-fetch-${originHash(origin)}`)
-        fetchSessions.set(origin, session)
-      }
-      await prepare(origin, session, { webrtc: false })
-      return session
-    },
+    fetchSessionFor: fetchSessions.forOrigin,
     forget: (origin) => {
       enqueue(origin, async () => {
         const sessions = sessionsOf(origin)
@@ -462,7 +459,7 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
           if (!pointedAt.has(session)) { sessions.delete(session); bypasses.delete(session); pointedVia.delete(session) }
         }
         if (sessions.size === 0) known.delete(origin)
-        fetchSessions.delete(origin)
+        fetchSessions.forget(origin)
       })
     },
     prepareTemporary: async (session, front, kind) => {
@@ -476,8 +473,11 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
     releaseTemporary: (session, front) => {
       temporarySessions.delete(session)
       temporaryFronts.delete(front.port)
-      pointedAt.delete(session)
-      pointedVia.delete(session)
+      unpoint(session)
+    },
+    relayChanged: relayPages.sync,
+    reloadRelayed: () => {
+      for (const contents of deps.allContents()) if (!contents.isDestroyed() && onRelay(contents.session) && /^https?:/.test(contents.getURL())) contents.reload()
     },
     sharedSettled: async () => {
       await hub.settled()

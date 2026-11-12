@@ -14,6 +14,9 @@ type App = ElectronApplication
 /** The longest the sheet's own gap between the two presses of a pair can be (confirm-gate.ts MIN_SECOND_PRESS_MS) with room for the clock. */
 const BETWEEN_PRESSES_MS = 700
 
+/** How long a sheet may take to show that it took a first press, from the click having returned. */
+const FIRST_PRESS_WAIT_MS = 5_000
+
 /** The wheel buttons of the display: 4 turns it up, 5 down. */
 export const WHEEL_DOWN = 5
 export const MIDDLE_BUTTON = 2
@@ -85,7 +88,7 @@ type Hook = {
   askAnchored: (spec: ConfirmSpec, caller: AnchorCaller) => void
   fail: (n: number, reason: string) => void
   finish: (n: number) => void
-  holdGuard: (held: boolean) => void
+  holdGuard: (held: boolean) => boolean
   advanceGuard: (ms: number) => void
   results: ConfirmAnswer[]
   anchoredResults: AnchoredAnswer[]
@@ -125,8 +128,8 @@ export async function finishConfirm (app: App, n: number): Promise<void> {
  * gets to it: the half second of a press "soon after the sheet drew" is gone before the click on a loaded machine. Hold before asking,
  * so the guard counts from the hold, and move the clock with `advanceGuard`.
  */
-export async function holdGuard (app: App, held: boolean): Promise<void> {
-  await app.evaluate((_electron, on) => { (globalThis as unknown as { __orivonDevAskConfirmation: Hook }).__orivonDevAskConfirmation.holdGuard(on) }, held)
+export async function holdGuard (app: App, held: boolean): Promise<boolean> {
+  return await app.evaluate((_electron, on) => (globalThis as unknown as { __orivonDevAskConfirmation: Hook }).__orivonDevAskConfirmation.holdGuard(on), held)
 }
 
 /** Moves a held guard clock on by `ms`: past the guard, past the time a first press is remembered for, or to the gap between two presses. */
@@ -142,6 +145,9 @@ export async function confirmResults (app: App): Promise<ConfirmAnswer[]> {
 export async function anchoredResults (app: App): Promise<AnchoredAnswer[]> {
   return await app.evaluate(() => [...(globalThis as unknown as { __orivonDevAskConfirmation: Hook }).__orivonDevAskConfirmation.anchoredResults])
 }
+
+/** The app each sheet page was found in, so that a pair of presses on it can hold that app's guard clock (`pressConfirm`). */
+const appOfSheet = new WeakMap<Page, App>()
 
 const sheetPages = (app: App): Page[] => app.windows().filter((page) => page.url().includes('overlay=confirm-sheet') && !page.isClosed())
 
@@ -160,6 +166,7 @@ export async function waitConfirm (app: App, ready = true, timeoutMs = 20_000): 
     try {
       await candidate.waitForSelector(ready ? '.cs[data-phase]:not(.arming)' : '.cs[data-phase]', { timeout: 2_000 })
       found = candidate
+      appOfSheet.set(candidate, app)
       return true
     } catch {
       return false
@@ -259,20 +266,75 @@ export async function pressConfirmOnce (page: Page): Promise<void> {
 }
 
 /**
- * Presses Confirm the way a person does on a sheet past its guard: twice, a pause apart, when the sheet asks for two. `between` is the
- * pause: by default a wait of the clock, which a loaded machine can stretch past the time the sheet remembers a first press for; a
- * spec that holds the guard clock moves it by hand there instead.
+ * Resolves once the sheet has shown that it took a first press (Confirm reads `pressed`). The sheet shows it for DOUBLE_PRESS_MS of the
+ * page's own clock and a loaded machine can take longer than that to return from the click, so the watch is set before the click and
+ * remembers the state; polling for it after the click would miss a state that came and went meanwhile.
  */
-export async function pressConfirm (page: Page, between: () => Promise<void> = async () => { await delay(BETWEEN_PRESSES_MS) }): Promise<void> {
+function watchFirstPress (page: Page): Promise<void> {
+  const seen = page.evaluate(() => new Promise<void>((resolve) => {
+    const shown = (): boolean => document.querySelector('.cs-confirm.pressed') !== null
+    if (shown()) { resolve(); return }
+    const observer = new MutationObserver(() => { if (shown()) { observer.disconnect(); resolve() } })
+    observer.observe(document.body, { attributes: true, attributeFilter: ['class'], childList: true, subtree: true })
+  }))
+  seen.catch(() => {})
+  return seen
+}
+
+/** Waits for `seen` (from `watchFirstPress`) for at most FIRST_PRESS_WAIT_MS from now. */
+async function firstPressTaken (seen: Promise<void>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const expired = new Promise<never>((_resolve, reject) => { timer = setTimeout(() => { reject(new Error('the sheet did not show that it took the first press')) }, FIRST_PRESS_WAIT_MS) })
+  try {
+    await Promise.race([seen, expired])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/**
+ * Holds the guard clock of `app`'s sheets still, for a pair of presses: `held` is whether it stands still now, `taken` whether this call is what
+ * stopped it, so that only the one that took the hold lets it go. Neither in a build that has no test hook, where the pair runs on the clock of the day.
+ */
+async function holdForPair (app: App): Promise<{ held: boolean, taken: boolean }> {
+  return await app.evaluate(() => {
+    const hook = (globalThis as unknown as { __orivonDevAskConfirmation?: Hook }).__orivonDevAskConfirmation
+    if (hook === undefined) return { held: false, taken: false }
+    return { held: true, taken: !hook.holdGuard(true) }
+  })
+}
+
+/**
+ * Presses Confirm the way a person does on a sheet past its guard: twice, a pause apart, when the sheet asks for two. `between` is the
+ * pause: a spec that holds the guard clock moves it by hand there.
+ *
+ * Without `between` the pair holds the clock of the sheet's app (`waitConfirm` knows it) for as long as the pair lasts, and the gap the
+ * sheet measures between the two presses is BETWEEN_PRESSES_MS and nothing else. A clock the spec already holds is moved by that gap and left
+ * held, as the spec had it: only a hold this call took is let go. On the clock of the day a loaded machine takes longer to
+ * deliver a click than the sheet remembers a first press for (DOUBLE_PRESS_MS), so the second press would start a new pair and the sheet
+ * would stay. The pause is still a wait of the clock, so that the held clock never stands ahead of the clock of the day when it is let go.
+ */
+export async function pressConfirm (page: Page, between?: () => Promise<void>): Promise<void> {
+  const app = between === undefined ? appOfSheet.get(page) : undefined
+  let hold = { held: false, taken: false }
   try {
     const twice = await page.locator('.cs-confirm').evaluate((button) => /twice/.test(button.textContent ?? ''))
+    if (twice && app !== undefined) hold = await holdForPair(app)
+    const watching = twice ? watchFirstPress(page) : undefined
     await pressConfirmOnce(page)
-    if (twice) {
-      await page.waitForSelector('.cs-confirm.pressed', { timeout: 5_000 })
-      await between()
+    if (watching !== undefined) {
+      await firstPressTaken(watching)
+      if (between !== undefined) {
+        await between()
+      } else {
+        await delay(BETWEEN_PRESSES_MS)
+        if (hold.held && app !== undefined) await advanceGuard(app, BETWEEN_PRESSES_MS)
+      }
       await pressConfirmOnce(page)
     }
   } catch (error) {
     if (!gone(error)) throw error
+  } finally {
+    if (hold.taken && app !== undefined) await holdGuard(app, false).catch(() => {})
   }
 }

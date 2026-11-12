@@ -69,14 +69,17 @@ Sonnet charge the same for that re-read. So:
 ## At the end of a notable session
 
 A milestone, a decision taken or reversed, a direction change, a worry the owner kept returning
-to: append one bullet to the current week of `devlog/journal.md`, **Done / results** for
-outcomes, **In my head** for thinking. At most 25 words; `npm run check:devlog` checks it.
-Skip routine sessions.
+to: append one bullet to the current week of `devlog/journal.md` in the main checkout (the
+parent of `git rev-parse --path-format=absolute --git-common-dir`), never a worktree's;
+the file is local and gitignored. **Done / results** for outcomes, **In my head** for
+thinking. At most 25 words. Skip routine sessions.
 
 ## Opening and editing a PR
 
 - `gh pr create --title ... --body-file <file>`. `--body` bypasses the template silently;
   `--label` on create fails with a GraphQL "Projects (classic)" error.
+- Name the body file after the branch (`pr-body-<branch>.md`). The agents of one session share a scratchpad, so a
+  common name like `pr-body.md` lets one agent's body be PATCHed onto another agent's PR.
 - Edit a body: `gh api -X PATCH repos/OrivonBrowser/orivon-mvp/pulls/<n> -F body=@<file>`
   (`-F` reads the file; `-f` sends the literal string). `gh pr edit` fails the same way as
   `--label`.

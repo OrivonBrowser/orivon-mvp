@@ -2,7 +2,7 @@
 // while it is down: a request is a message with an id, a reply the host's
 // answer to it.
 
-import type { FetchRoute, FromHost, HostConfig, HostReplies, HostRequest, LightClientState, SourceHeldNotice } from '../../protocols/verifier-host/protocol.js'
+import type { FetchRoute, FromHost, HostConfig, HostReplies, HostRequest, LightClientState, RelayFromHost, SourceHeldNotice } from '../../protocols/verifier-host/protocol.js'
 import type { LoadSteps } from '../../protocols/resolution/progress.js'
 import { creditsUnknownResolver, isFromHost, isHostReplyValue } from './host-messages.js'
 import { copyOfLoadSteps } from './load-steps-check.js'
@@ -42,6 +42,14 @@ export interface SupervisorEvents extends ProcessEvents {
   checkpointWanted?: (message: Extract<FromHost, { type: 'checkpoint-wanted' }>) => void
   /** The names main last gave the host's name resolvers: a record is credited only to one of them. Absent: none, so none is. */
   integrationNames?: () => ReadonlySet<string>
+  /** The host hands the shell a request for a host the shell serves, or says it wrote some of the answer, or that the client left. */
+  relay?: (message: RelayFromHost) => void
+  /** The host asks for the addresses of a name as the name relay finds them, and waits for `address-answer`. */
+  addressLookup?: (id: number, host: string) => void
+  /** The host has put the set of origins in the shell's announcement number `seq` in force. */
+  servesApplied?: (seq: number) => void
+  /** The host is gone or asleep: every request it handed the shell is waiting for nothing. */
+  abandoned?: () => void
 }
 
 export type SupervisorDeps = ProcessDeps<HostConfig, SupervisorEvents>
@@ -78,6 +86,7 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
   }
 
   protected override abandon (reason: string): void {
+    this.deps.events.abandoned?.()
     for (const [id, pending] of this.pending) {
       this.pending.delete(id)
       pending.reject(new Error(reason))
@@ -140,6 +149,7 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
       case 'ipns-sequence': events.ipnsSequence(message.key, message.sequence); break
       case 'node-wanted': events.nodeWanted?.(message.node); break
       case 'node-traffic': events.nodeTraffic?.(message.node, message.active, message.bytes); break
+      case 'shell-serves-applied': events.servesApplied?.(message.seq); break
       case 'swarm-feed-index': events.swarmFeedIndex(message.feed, message.index); break
       case 'name-scheme': events.nameScheme(message.host, message.scheme); break
       case 'source-held': events.sourceHeld?.(message); break
@@ -154,6 +164,10 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
       case 'gather-call': events.gatherCall?.(message); break
       case 'gather-cancel': events.gatherCancel?.(message.id); break
       case 'checkpoint-wanted': events.checkpointWanted?.(message); break
+      case 'address-lookup': events.addressLookup?.(message.id, message.host); break
+      case 'relay-request':
+      case 'relay-abort':
+      case 'relay-wrote': events.relay?.(message); break
       case 'reply': {
         const pending = this.pending.get(message.id)
         if (pending === undefined) return

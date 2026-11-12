@@ -5,12 +5,10 @@
 // inside it may proceed. ./embed-host.ts wires these to Electron.
 
 import type { WebPreferences } from 'electron'
-import { originHash } from '../../broker/grants/origin-hash.js'
+import { hashedPartitionName } from '../../broker/grants/origin-hash.js'
 import { classifyAddress, isPublicUnicast } from '../../broker/policy/address.js'
 import { embedAdmissionKind, embedDocumentAllowed } from '../../broker/policy/embed-origin.js'
 import type { Pattern } from '../../contracts/index.js'
-
-const PARTITION_PREFIX = 'persist:embed-'
 
 /**
  * The one session every page `appOrigin` shows runs in: `persist:`, so a
@@ -19,7 +17,7 @@ const PARTITION_PREFIX = 'persist:embed-'
  * different prefix, so it can never coincide with it.
  */
 export function embedPartitionFor (appOrigin: string): string {
-  return `${PARTITION_PREFIX}${originHash(appOrigin)}`
+  return hashedPartitionName('embed', appOrigin)
 }
 
 /** The `<webview>` attributes an app may set that the shell overrides or drops. */
@@ -86,9 +84,10 @@ function localListenerHeld (listenerHeld: (port: number) => boolean, port: numbe
  *
  * No cancellable Electron webRequest event carries the address a document
  * load actually connects to, so a `"*"`-admitted NAME is checked first,
- * through `resolve`: the guest session's own `Session.resolveHost`, which
- * ./embed-host.ts injects, sharing Chromium's host cache with the load that
- * follows.
+ * through `resolve`, which ./embed-host.ts injects: the guest session's own
+ * `Session.resolveHost`, sharing Chromium's host cache with the load that
+ * follows, or, while the name relay runs, the relay's lookup, whose answers
+ * the relay's listener dials.
  *
  * `embedAdmissionKind`'s pure hostname gate (`reachableByWildcard`) stays
  * the FIRST gate: a `localhost` name or a non-public address literal named
@@ -112,7 +111,7 @@ export async function guestRequestAllowed (
   url: string,
   resourceType: string,
   patterns: readonly Pattern[] | undefined,
-  resolve: (host: string) => Promise<readonly string[]>,
+  resolve: (host: string, url: string) => Promise<readonly string[]>,
   listenerHeld: (port: number) => boolean = () => false,
   routed = false
 ): Promise<boolean> {
@@ -127,7 +126,7 @@ export async function guestRequestAllowed (
   if (routed) return true
   let addresses: readonly string[]
   try {
-    addresses = await resolve(admission.hostname)
+    addresses = await resolve(admission.hostname, url)
   } catch {
     return false
   }
