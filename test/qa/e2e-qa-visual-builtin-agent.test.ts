@@ -14,9 +14,10 @@ import { entryPath, openIntegrations } from '../support/integrations-page-suppor
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, panelFits, readAmounts, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { windowGeometry } from '../support/qa-evidence.mjs'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { framedOverlay, panelPage, toggleAgent, viewAt } from '../integrations/ai-agent-panel-support.js'
+import { framedOverlay, panelPage, toggleAgent } from '../integrations/ai-agent-panel-support.js'
 import { AGENT_PANEL_URL, AGENT_ROW, connected, lastAnswer, pressAgentSwitch, say } from '../integrations/builtin-agent-support.js'
 import { rowsOf } from '../integrations/builtin-agent-codes-support.js'
 import { launchModels } from '../integrations/model-support.js'
@@ -32,17 +33,32 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 /** The address text, which a question hangs over: it is not what the state is about. */
 const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
-/** The line of a kept conversation that holds the date and time it was last changed, which differ on every run. */
-const WHEN = '#conversations .when'
+/** The words after the stamp on a conversation's line: they are fixed, and compared. */
+const AFTER_STAMP = / - 2 messages$/
 
-/** An element of the agent's page as a box in window coordinates: the page is a view of the window, so its own coordinates are moved by the view's. */
-async function rectOf (app: ElectronApplication, panel: Page, selector: string): Promise<Rect> {
-  const box = await panel.locator(selector).first().boundingBox() as Rect
-  const view = await viewAt(app, AGENT_PANEL_URL)
-  if (view === null) throw new Error(`the view of ${AGENT_PANEL_URL} is not attached`)
-  const x = Math.floor(view.x + box.x)
-  const y = Math.floor(view.y + box.y)
-  return { x, y, width: Math.ceil(view.x + box.x + box.width) - x, height: Math.ceil(view.y + box.y + box.height) - y }
+/**
+ * The date and time a conversation was last changed, which differs on every run: its box in the picture of the window with a margin around it, and the words
+ * of the line it stands in. Only the stamp is left out of the comparison, never the words after it. The box is read from the line as it is drawn, so a change of
+ * layout above or beside it cannot uncover the stamp or leave the mask over something else.
+ */
+async function stampOfConversation (app: ElectronApplication, panel: Page): Promise<{ words: string, mask: Rect | null }> {
+  const view = (await windowGeometry(app))[0]?.views.find((candidate) => candidate.visible && candidate.url === panel.url())
+  if (view === undefined) throw new Error('the agent\'s page is not in the window')
+  const line = await panel.evaluate(() => {
+    const node = document.querySelector('#conversations .when')?.firstChild
+    const words = node?.textContent ?? ''
+    const end = words.lastIndexOf(' - ')
+    if (node === undefined || node === null || node.nodeType !== Node.TEXT_NODE || end <= 0) return { words, box: null }
+    const stamp = document.createRange()
+    stamp.setStart(node, 0)
+    stamp.setEnd(node, end)
+    const { x, y, width, height } = stamp.getBoundingClientRect()
+    return { words, box: { x, y, width, height } }
+  })
+  return {
+    words: line.words,
+    mask: line.box === null ? null : { x: Math.floor(view.bounds.x + line.box.x) - 3, y: Math.floor(view.bounds.y + line.box.y) - 3, width: Math.ceil(line.box.width) + 6, height: Math.ceil(line.box.height) + 6 }
+  }
 }
 
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
@@ -111,11 +127,14 @@ for (const scheme of SCHEMES) {
         await panel.locator('#history').click()
         check('the list names the conversation by its first words', await waitFor(async () => await panel.locator('#conversations li').count() === 1 && ((await panel.locator('#conversations .title').first().textContent()) ?? '') === 'script:plain', 20_000))
         check('and says how much is kept against what may be kept', await waitFor(async () => ((await panel.locator('#usage').textContent()) ?? '').includes('conversations'), 20_000))
+        await prepareWindow(app)
+        const stamp = await stampOfConversation(app, panel)
+        check('the line under the title ends with " - 2 messages" after the stamp, and the stamp alone is masked', AFTER_STAMP.test(stamp.words) && stamp.mask !== null, JSON.stringify(stamp))
         await state(check, app, `builtin-agent-panel-history-${scheme}`, {
           expected: `The agent's page under the browser's strip shows the list of kept conversations: one outlined row whose title reads "script:plain" and, under it, a dimmer line with when it was last changed and "2 messages", and a "Delete" button at its right; under the list, at the bottom, a dim line that reads "1 of 40 conversations, 208 B of 4 MiB". The chat box is not shown. Beside the heading the buttons are "Record", "Files", "Back" and "New". Nothing overlaps and nothing is cut.`,
           action: 'Pressed Conversations in the agent\'s page.',
           pointer: 'keep',
-          ignore: [FIXTURE_ADDRESS, await rectOf(app, panel, WHEN)]
+          ignore: stamp.mask === null ? [FIXTURE_ADDRESS] : [FIXTURE_ADDRESS, stamp.mask]
         })
 
         const detail = await openIntegrations(app, chrome, entryPath(AGENT_ROW))

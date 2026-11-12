@@ -456,7 +456,17 @@ intended change, once the new screenshot has been looked at. A baseline only mea
 machine and fonts that made it. The tolerance is 0.005% of the window,
 about 50 pixels: an unchanged state measures 0.000%, and growing the tab titles by one pixel moves
 0.02% or more, so anything looser misses a real change. A region that legitimately changes is
-masked in the spec (`ignore`), never covered by a looser tolerance.
+masked in the spec (`ignore`), never covered by a looser tolerance. A mask follows the box of the value it
+hides, read from the page as it is drawn (a stamp's own text, not a rectangle measured once), and leaves out the
+words around it. One column is masked for every Settings state by `captureState`: the 10 px at the right of the
+content column, where the overlay scrollbar's thumb is drawn, because its length follows what lies below the
+window; every row in view is still compared.
+
+Two pictures of one run that must be the same (a page an hour later, before and after a reload) are compared with
+`checkSamePicture`: it fails with the number of pixels that differ and the box that holds them, and keeps both
+pictures and the diff in `qa-artifacts/latest/states/`. After a scroll the compositor can keep one pixel of the
+frame before it in half of the window's buffers, so a picture compared pixel for pixel is taken after
+`repaintWindow` (the window one pixel wider and then as it was), and after the scroll.
 
 **Reading the states.** `qa:report` lists each captured state with what it should show, what the
 deterministic checks found and a blank Verdict. A reader looks at the PNG and fills it in:
