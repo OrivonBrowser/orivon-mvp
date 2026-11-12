@@ -311,10 +311,9 @@ export interface CrossCheckReport {
   readonly failed?: string
 }
 
-/** The source that loaded a mount: its row of the load order, whether Orivon ships it, and the name the person reads it by. */
+/** The source that loaded a mount: its row of the load order and the name the person reads it by. */
 export interface SiteSource {
   readonly id: string
-  readonly builtIn: boolean
   readonly name: string
 }
 

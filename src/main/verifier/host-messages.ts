@@ -152,10 +152,9 @@ function isCrossCheckReport (value: unknown): value is CrossCheckReport {
     (value['failed'] === undefined || (typeof value['failed'] === 'string' && value['failed'].length <= MAX_SOURCE_MESSAGE))
 }
 
-/** The source of a mount: the row that loaded it, whether it is one of the rows Orivon ships (a row only an installed integration can bring is never built in), and the name the person reads. */
+/** The source of a mount: the row that loaded it and the name the person reads. */
 function isSiteSource (value: unknown): boolean {
-  return isRecord(value) && isShortString(value['id'], MAX_SOURCE_ID) && typeof value['builtIn'] === 'boolean' &&
-    value['builtIn'] === (BUILTIN_ROW_IDS as readonly string[]).includes(value['id']) &&
+  return isRecord(value) && isShortString(value['id'], MAX_SOURCE_ID) &&
     isShortString(value['name'], MAX_SOURCE_NAME) && !UNSHOWABLE.test(value['name'])
 }
 

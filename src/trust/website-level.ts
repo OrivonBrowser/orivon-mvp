@@ -29,13 +29,16 @@ export interface SourceCap {
   readonly rated: boolean
   /** Who rated it, when someone did. */
   readonly by?: string
+  /** The first Web3 Score provider is still being asked how well the source is rated: the cap is `UNRATED_SOURCE_LEVEL` for now and asking again soon may lift it. Only set with `rated` false. */
+  readonly pending?: boolean
 }
 
-/** The level an installed source nobody has judged lends: what Orivon observes of a page, and no judged Level 3 or 4. */
+/** The level a source nobody has judged lends: what Orivon observes of a page, and no judged Level 3 or 4. */
 export const UNRATED_SOURCE_LEVEL: ScoreLevel = 2
 
 /** The sentence that says why a page shows less than its own level. */
 export function sourceCapNote (cap: SourceCap): string {
+  if (cap.pending === true) return `Level ${String(cap.level)} for now: still asking the Web3 Score provider how well ${cap.source}, which loaded this page, is rated.`
   const rating = cap.rated ? `rated Level ${String(cap.level)}` : 'not rated by any Web3 Score provider'
   return `Capped at Level ${String(cap.level)}: loaded through ${cap.source}, which is ${rating}.`
 }

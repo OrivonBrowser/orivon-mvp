@@ -163,17 +163,15 @@ describe('isHostReplyValue, for where a site was served from', () => {
 describe('isHostReplyValue, for the source a site was loaded through', () => {
   const provenance = { host: 'a.eth', resolver: 'ens', root: { kind: 'ipfs', cid: 'bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
 
-  it.each([undefined, { id: 'ipfs-node', builtIn: true, name: 'IPFS node' }, { id: 'pinning@ipfs', builtIn: false, name: 'Pinning gateway' }])('accepts %j', (source) => {
+  it.each([undefined, { id: 'ipfs-node', name: 'IPFS node' }, { id: 'pinning@ipfs', name: 'Pinning gateway' }])('accepts %j', (source) => {
     expect(isHostReplyValue('mount', { ...provenance, ...(source === undefined ? {} : { source }) })).toBe(true)
   })
 
   it.each([
-    ['an installed row that claims to be built in', { id: 'pinning@ipfs', builtIn: true, name: 'Pinning gateway' }],
-    ['a built-in row that claims to be installed', { id: 'https', builtIn: false, name: 'Web servers' }],
-    ['a name past the cap', { id: 'ipfs-node', builtIn: true, name: 'n'.repeat(MAX_SOURCE_NAME + 1) }],
-    ['a name with a control character', { id: 'ipfs-node', builtIn: true, name: 'IPFS\u202e node' }],
-    ['a name that is not text', { id: 'ipfs-node', builtIn: true, name: 5 }],
-    ['no id', { builtIn: true, name: 'IPFS node' }],
+    ['a name past the cap', { id: 'ipfs-node', name: 'n'.repeat(MAX_SOURCE_NAME + 1) }],
+    ['a name with a control character', { id: 'ipfs-node', name: 'IPFS\u202e node' }],
+    ['a name that is not text', { id: 'ipfs-node', name: 5 }],
+    ['no id', { name: 'IPFS node' }],
     ['a bare string', 'ipfs-node']
   ])('refuses %s', (_what, source) => {
     expect(isHostReplyValue('mount', { ...provenance, source })).toBe(false)
