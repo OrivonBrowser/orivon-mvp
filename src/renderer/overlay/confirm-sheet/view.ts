@@ -25,13 +25,17 @@ function isFacts (value: unknown): boolean {
     Array.isArray(chips) && chips.every((chip) => isRecord(chip) && (chip['kind'] === 'danger' || chip['kind'] === 'caution') && typeof chip['text'] === 'string')
 }
 
+const isSentence = (value: unknown): boolean => Array.isArray(value) && value.every((piece) => isRecord(piece) && (typeof piece['text'] === 'string' || typeof piece['value'] === 'string'))
+
+const isCount = (value: unknown): boolean => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+
 function isExplained (value: unknown): boolean {
   if (!isRecord(value)) return false
-  const { sentence, params, more } = value
+  const { sentence, params, more, items } = value
   return typeof value['by'] === 'string' && typeof value['signature'] === 'string' && optionalString(value['note']) &&
-    Array.isArray(sentence) && sentence.every((piece) => isRecord(piece) && (typeof piece['text'] === 'string' || typeof piece['value'] === 'string')) &&
+    isSentence(sentence) && (items === undefined || (isRecord(items) && Array.isArray(items['sentences']) && items['sentences'].every(isSentence) && isCount(items['more']))) &&
     Array.isArray(params) && params.every((param) => isRecord(param) && typeof param['name'] === 'string' && typeof param['value'] === 'string') &&
-    typeof more === 'number' && Number.isSafeInteger(more) && more >= 0 && typeof value['movesValue'] === 'boolean' && typeof value['grantsPower'] === 'boolean'
+    isCount(more) && typeof value['movesValue'] === 'boolean' && typeof value['grantsPower'] === 'boolean'
 }
 
 function isLegView (value: unknown): boolean {
@@ -100,6 +104,8 @@ export const MOVES_VALUE_TAG = 'Moves value'
 export const GRANTS_POWER_TAG = 'Grants power'
 /** The line for parameters the block does not list. */
 export const moreParamsText = (count: number): string => `+${count.toString()} more`
+/** The line for calls a call makes that the block does not list. */
+export const moreItemsText = (count: number): string => `and ${count.toString()} more`
 
 /** The words of the operation's score: `Operation L3 (Attila)`, `Operation L3`, `Operation not rated`. */
 export function operationScoreText (score: ConfirmView['operationScore']): string {

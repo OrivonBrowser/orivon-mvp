@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AbiValue } from '../abi-read.js'
-import { drawCall, drawValue, MAX_PARAM_ROWS, MAX_STRING_SHOWN } from '../explained-draw.js'
-import type { ExplainedCall } from '../explained-call.js'
+import { drawCall, drawValue, MAX_NAME_SHOWN, MAX_PARAM_ROWS, MAX_STRING_SHOWN } from '../explained-draw.js'
+import type { ExplainedCall, ExplainedValue } from '../explained-call.js'
 
 const OWNER = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
 const OTHER = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'
@@ -54,6 +54,42 @@ describe('drawValue', () => {
 
   it('says so for an empty string', () => {
     expect(drawValue(text(''), undefined)).toBe('(empty)')
+  })
+})
+
+describe('drawValue, a name', () => {
+  const name = (value: string): ExplainedValue => ({ kind: 'dns-name', value })
+
+  it('draws a name whole', () => {
+    expect(drawValue(name('alice.v1.orivonid.eth'), undefined)).toBe('alice.v1.orivonid.eth')
+  })
+
+  it('draws it as the site text it is: hidden characters spelled out', () => {
+    expect(drawValue(name('a\u202eb.eth'), undefined)).toBe('a\\u{202e}b.eth')
+    expect(drawValue(name('line\nbreak.eth'), undefined)).not.toContain('\n')
+  })
+
+  it('says so for the root', () => {
+    expect(drawValue(name(''), undefined)).toBe('(root)')
+  })
+
+  it('keeps the end of a name too long to draw, because the end is what names who runs it', () => {
+    const long = `${'x'.repeat(30)}.${'y'.repeat(30)}.${'z'.repeat(30)}.example.eth`
+    const drawn = drawValue(name(long), undefined)
+    expect(drawn).toBe(`...${'z'.repeat(30)}.example.eth`)
+    expect([...drawn].length).toBeLessThanOrEqual(MAX_NAME_SHOWN + 3)
+    expect(long.endsWith(drawn.slice(3))).toBe(true)
+  })
+
+  it('draws a name that just fits whole, and cuts at a label one that does not', () => {
+    const fits = `${'x'.repeat(MAX_NAME_SHOWN - 4)}.eth`
+    expect(drawValue(name(fits), undefined)).toBe(fits)
+    expect(drawValue(name(`a${fits}`), undefined)).toBe('...eth')
+  })
+
+  it('cuts the end of a last label that is long by itself', () => {
+    const drawn = drawValue(name(`${'q'.repeat(MAX_NAME_SHOWN + 10)}`), undefined)
+    expect(drawn).toBe(`${'q'.repeat(MAX_NAME_SHOWN)}...`)
   })
 })
 
