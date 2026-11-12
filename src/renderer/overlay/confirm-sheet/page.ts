@@ -11,7 +11,7 @@ import type { ConfirmExplained, ConfirmPhase, ConfirmRow, ConfirmView } from '..
 import type { Overlay, OverlayPage } from '../kit.js'
 import { paymentBody, paymentFoot } from './payment-view.js'
 import type { PaymentActions, PaymentPageState } from './payment-view.js'
-import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asStrip, confirmButtonText, explainsCaption, GRANTS_POWER_TAG, isConfirmView, isRoom, MOVES_VALUE_TAG, moreParamsText, operationScoreText, REJECT_LABEL, saysLabel, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE } from './view.js'
+import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asStrip, confirmButtonText, explainsCaption, GRANTS_POWER_TAG, isConfirmView, isRoom, MOVES_VALUE_TAG, moreItemsText, moreParamsText, operationScoreText, REJECT_LABEL, saysLabel, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE } from './view.js'
 import type { StripView } from './view.js'
 import './confirm-sheet.css'
 
@@ -75,13 +75,24 @@ const detailsShown = (view: ConfirmView): boolean => view.body.kind === 'shell' 
  * parameter is Orivon's reading of the call's data and wears the face the request's own rows wear. The parameters are drawn twice, here and in the request's
  * box (`foldedParams`), and the sheet's tightness shows one of the two: a window with little room keeps the sentence and moves the parameters into the box.
  */
+const sentenceNodes = (sentence: ConfirmExplained['sentence']): Array<string | HTMLElement> => sentence.map((piece) => 'text' in piece ? piece.text : h('span', { className: 'cs-explain-value' }, piece.value))
+
+/** The calls a call makes, one sentence each in order: the block's own words for them, then how many more there are. */
+function itemList (items: NonNullable<ConfirmExplained['items']>): HTMLElement | null {
+  if (items.sentences.length === 0 && items.more === 0) return null
+  return h('ul', { className: 'cs-explain-items' },
+    ...items.sentences.map((sentence) => h('li', { className: 'cs-explain-item' }, ...sentenceNodes(sentence))),
+    items.more === 0 ? null : h('li', { className: 'cs-explain-items-more' }, moreItemsText(items.more)))
+}
+
 function explainBlock (view: ConfirmView, explained: ConfirmExplained): HTMLElement {
   const tags = [explained.movesValue ? MOVES_VALUE_TAG : null, explained.grantsPower ? GRANTS_POWER_TAG : null].filter((tag): tag is string => tag !== null)
   const caption = explainsCaption(explained.by)
   return h('section', { className: 'cs-explain', ariaLabel: caption },
     h('p', { className: 'cs-explain-caption' }, ...withQualifier(caption)),
     h('p', { className: 'cs-explain-fn' }, explained.signature),
-    h('p', { className: 'cs-explain-does' }, ...explained.sentence.map((piece) => 'text' in piece ? piece.text : h('span', { className: 'cs-explain-value' }, piece.value))),
+    h('p', { className: 'cs-explain-does' }, ...sentenceNodes(explained.sentence)),
+    explained.items === undefined ? null : itemList(explained.items),
     explained.params.length === 0 ? null : h('dl', { className: 'cs-explain-params' }, ...explained.params.map((param) => h('div', null, h('dt', null, param.name), h('dd', null, param.value)))),
     explained.more === 0 ? null : h('p', { className: 'cs-explain-more' }, moreParamsText(explained.more)),
     tags.length === 0 ? null : h('ul', { className: 'cs-tags' }, ...tags.map((tag) => h('li', { className: 'cs-tag' }, tag))),

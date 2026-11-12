@@ -320,7 +320,7 @@ describe('a `show` hint: a bytes parameter that holds a name', () => {
   })
 
   it('refuses the hint of a parameter that is not bytes, that does not exist, or in a form it does not know', () => {
-    const two = (show: Record<string, string>): ExplainableFunction => entry('setName(bytes,address)', ['name', 'owner'], 'Do', { show: show as ExplainableFunction['show'] })
+    const two = (show: Record<string, string>): ExplainableFunction => entry('setName(bytes,address)', ['name', 'owner'], 'Do', { show: show as NonNullable<ExplainableFunction['show']> })
     expect(checkFunction(two({ owner: 'dns-name' }))).toEqual({ ok: false, reason: 'show-form' })
     expect(checkFunction(two({ nobody: 'dns-name' }))).toEqual({ ok: false, reason: 'show-form' })
     expect(checkFunction(two({ name: 'ip-address' }))).toEqual({ ok: false, reason: 'show-form' })
