@@ -6,7 +6,7 @@ import { MAX_SCORE_FILE_BYTES, SCORE_STANDARD, findEvaluation, parseDescriptor }
 import { isSettled, verdictToShow } from '../../trust/score-provider.js'
 import { integrationIdOf } from '../../trust/integration-subject.js'
 import type { IntegrationIdentity } from '../../trust/integration-subject.js'
-import { isCaip10 } from '../../trust/operation-subject.js'
+import { isCaip10, isEvmcode } from '../../trust/operation-subject.js'
 import type { FunctionSkip } from '../../trust/operation-functions.js'
 import type { Evaluation, ProviderDescriptor, ProviderName, ProviderVerdict, ScoreSubject } from '../../trust/score-provider.js'
 import { DIRECT_ROUTE } from '../../protocols/route-pace.js'
@@ -57,7 +57,7 @@ export interface ScoreProviderClient {
   readonly integrationSettled: (identity: IntegrationIdentity, origin?: string) => ProviderVerdict | undefined
   /** Whether the provider has yet to answer for that integration for the first time: its first lookup is under way and has settled nothing, so a later provider's word may be overturned by what it is about to say. False once it answered, settled or not, and after `forget`; a settled verdict asked for again, or a failure asked for again, is not pending. */
   readonly integrationPending: (identity: IntegrationIdentity, origin?: string) => boolean
-  /** The verdict on the contract an operation calls, by its CAIP-10 account (`caip10For`), from the provider's `operation/` buckets; a value that is not a CAIP-10 account is `not-assessable`, never asked about. Asked and kept as `verdictFor` is, except that no earlier rating is carried over an ask that does not answer. */
+  /** The verdict on the contract an operation calls, by its CAIP-10 account (`caip10For`) or by the `evmcode` identifier of a copy of its code (`evmcodeFor`), from the provider's `operation/` buckets; a value that is neither is `not-assessable`, never asked about. Asked and kept as `verdictFor` is, except that no earlier rating is carried over an ask that does not answer. */
   readonly operationVerdictFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>
   /** The chosen provider's own name; its address when its description cannot be read; undefined with none chosen. Never throws. */
   readonly providerName: (origin?: string) => Promise<string | undefined>
@@ -286,7 +286,7 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
     },
     verdictFor: async (id, waitMs, origin) => await verdictOf('website', id, waitMs, origin),
     connectionVerdictFor: async (id, waitMs, origin) => await verdictOf('connection', id, waitMs, origin),
-    operationVerdictFor: async (id, waitMs, origin) => await verdictOf('operation', id !== undefined && isCaip10(id) ? id : undefined, waitMs, origin),
+    operationVerdictFor: async (id, waitMs, origin) => await verdictOf('operation', id !== undefined && (isCaip10(id) || isEvmcode(id)) ? id : undefined, waitMs, origin),
     connectionSettled: (id, origin) => connectionSettled.get(keyOf('connection', origin, deps.providerAddress().trim(), id)),
     integrationVerdictFor: async (identity, waitMs, origin) => await verdictOf('integration', identity === undefined ? undefined : integrationIdOf(identity), waitMs, origin),
     integrationSettled: (identity, origin) => {
