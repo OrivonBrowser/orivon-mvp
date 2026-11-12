@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mixOperation, NOT_RATED } from '../operation-mix.js'
+import type { ScoreFunction } from '../operation-functions.js'
 import type { Evaluation, ProviderVerdict } from '../score-provider.js'
 
 const evaluation = (level: number, privacy = false): Evaluation => ({
@@ -15,7 +16,8 @@ const evaluation = (level: number, privacy = false): Evaluation => ({
   names: []
 })
 
-const judged = (by: string, level: number, privacy = false): ProviderVerdict => ({ status: 'judged', provider: { name: by, address: `https://${by}.example/score` }, evaluation: evaluation(level, privacy) })
+const judged = (by: string, level: number, privacy = false, extra: Partial<Evaluation> = {}): ProviderVerdict => ({ status: 'judged', provider: { name: by, address: `https://${by}.example/score` }, evaluation: { ...evaluation(level, privacy), ...extra } })
+const explaining = (selector: string): ScoreFunction => ({ selector, signature: 'transfer(address,uint256)', params: ['to', 'amount'], does: 'Send {amount} to {to}', movesValue: true, grantsPower: false })
 const noScore = (by: string): ProviderVerdict => ({ status: 'no-score', provider: { name: by, address: `https://${by}.example/score` } })
 const unreachable = (by: string): ProviderVerdict => ({ status: 'unreachable', address: `https://${by}.example/score`, reason: 'down' })
 const pending = (by: string): ProviderVerdict => ({ status: 'pending', address: `https://${by}.example/score` })
@@ -78,5 +80,22 @@ describe('mixOperation', () => {
     expect(mixOperation([judged('Attila', 4, true), judged('Kann', 4, false)], []).shown?.privacy).toBe(false)
     expect(mixOperation([judged('Attila', 5, true), judged('Kann', 4, false)], []).shown).toMatchObject({ level: 4, privacy: false })
     expect(mixOperation([judged('Attila', 4, false), judged('Kann', 5, true)], []).shown?.privacy).toBe(false)
+  })
+
+  it('carries the functions each provider that judged the contract explains, in the order of the providers', () => {
+    const mix = mixOperation([judged('Attila', 3, false, { functions: [explaining('0xa9059cbb')] }), judged('Kann', 2), judged('Third', 4, false, { functions: [explaining('0x40c10f19')] })], [])
+    expect(mix.functions).toEqual([{ by: 'Attila', functions: [explaining('0xa9059cbb')] }, { by: 'Third', functions: [explaining('0x40c10f19')] }])
+  })
+
+  it('carries no functions of a provider that did not judge the contract, or that lists none', () => {
+    expect(mixOperation([noScore('Attila'), unreachable('Kann'), pending('Third'), judged('Fourth', 3)], []).functions).toEqual([])
+    expect(NOT_RATED.functions).toEqual([])
+  })
+
+  it('names the contract as the first provider in the order that judged it calls it', () => {
+    const mix = mixOperation([noScore('Attila'), judged('Kann', 4, false, { name: 'Registrar' }), judged('Third', 1, false, { name: 'Other name' })], [])
+    expect(mix.named).toEqual({ name: 'Registrar', by: 'Kann' })
+    expect(mixOperation([noScore('Attila')], []).named).toBeNull()
+    expect(NOT_RATED.named).toBeNull()
   })
 })

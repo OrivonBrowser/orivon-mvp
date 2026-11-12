@@ -748,25 +748,42 @@ or "Operation not rated", the Web3 Score of the contract the operation calls.
   asked leaves "not rated", never the level it gave earlier.
 - **The payment sheet's legs read the level alone.** Each leg of a composed route is rated for the contract its quote names, before the sheet is drawn and
   whichever route is picked, with the same wait and the same lowest-level rule; a leg that changes assets is never rated by the token it spends.
-- **Words, for a contract call that none of Orivon's own readers claims** (tokens, routers and file stores have readers of their own). The
-  first provider in the person's order that explains the selector gives the words, and is named as the operation line names a provider.
-  Orivon checks that the `signature` hashes to the selector and that the call's data starts with it, then decodes the data itself with
-  that signature, as Solidity's decoder does: offsets followed and bounded, a dirty address, boolean or short number refused, at most
-  16 KiB of data and 64 items an array. It is all or nothing: data that does not fit shows no words and the caution "The data does not
-  fit the function" and the provider's name. Providers that name different signatures for one selector show no words and the caution
-  "Your Web3 Score providers disagree on what this function is"; different wording is not disagreement. The title and the risk label
-  of the confirmation stay Orivon's. Everything a provider supplied sits in one framed block headed "<provider> explains": the
-  function and its parameter names, the sentence, and the "Moves value" and "Grants power" tags; the values in it are Orivon's decoding
-  of the data, never the provider's. A `note` shows with the details. A call nobody explains reads as one with no `functions`.
+- **Words, for a contract call that none of Orivon's own readers claims** (tokens, routers and file stores have readers of their own, and
+  a provider's words never reach a kind Orivon reads itself). The first provider in the person's order that explains the selector gives
+  the words, and is named as the operation line names a provider. Orivon checks that the `signature` hashes to the selector and that the
+  call's data starts with it, then decodes the data itself with that signature, as Solidity's decoder does: offsets followed and
+  bounded, a dirty address, boolean or short number refused, at most 16 KiB of data and 64 items an array. It is all or nothing: data
+  that does not fit shows no words and the caution "The data does not fit the function <provider> names". Providers that name
+  different signatures for one selector show no words and the caution "Your Web3 Score providers disagree on what this function is";
+  different wording is not disagreement. With no words the confirmation is the one a call nobody explains gets, with the caution
+  beside the request's own.
+- **What the confirmation shows of words.** The title is Orivon's, "Contract call to <short address>", in place of "unknown function
+  <selector>", and the row that counted the data's bytes goes, because the values state what the data holds. The risk label is Orivon's
+  too. Everything a provider supplied sits in one framed block headed "<provider> explains": the function with the provider's parameter
+  names, the sentence with each `{name}` replaced by the value Orivon decoded, and the tags "Moves value" and "Grants power" when any
+  provider that explains the function sets the flag. The values are Orivon's decoding of the data, never the provider's, in the face the
+  request's own rows use: an address short, with "(you)" when it is the account that signs; a number in decimal; a `string` as site
+  text (hidden characters spelled out), clipped at 40 characters; `bytesN` short; `bytes` as "N bytes"; an array as "N items". The block
+  lists at most 12 parameters and counts the rest. The `note` shows under Details as "What <provider> says". In a window with too
+  little room (`TIGHT_ROOM_PX`) the block keeps the sentence and the parameters move into the box "From the request".
+- **The spender of an approval.** An approval whose spender a provider judged says so in its Spender row, "<address>, <name> per
+  <provider>", where the name is the `name` of that provider's evaluation, read from the answer the operation score already fetched: no
+  further request. A spender nobody judged reads as the address alone.
+- **What a report says.** Each confirmation of a contract call leaves one line in the main log, which a report carries: which provider
+  explained, or why none did (none, disagree, no fit), and which row of the risk rule below set the label (`agreed`, `flag`, `level-2`,
+  `unknown-key`, or for High `no-provider`, `pending`, `unreachable`, `not-judged`, `some-silent`, `disagree`, `no-fit`,
+  `nobody-explains`, `level-low`), in fixed words with no address, selector or value.
 - **The risk label of an explained contract call** is Orivon's, derived from facts by one rule, and the provider's level shows
-  beside it. **Low** when every provider the person uses (all that are on; with `web3.scoreMix` off the first alone) answered within
-  the wait, judged the contract and explains the selector with the same signature, the data decoded exactly, no provider flags the
-  call (`movesValue` or `grantsPower`, or the transaction sends coin), the shown level is 3 or more, and no function entry holds a
-  key the reader does not know. **Medium** when they agree but a flag is set, or the level is 2, or a key is unknown. **High** in
-  every other case: a provider pending or unreachable, a disagreement, data that does not decode, level 1 or not rated, nobody
-  explains. A kind Orivon reads itself keeps the risk its own decoder sets (an approval High, an unlimited one Severe, and so on),
-  and provider words never reach those kinds. There is no risk field per function: any one provider's flag wins, and the cap at
-  Medium keeps a flag a later version adds from being ignored. Low and Medium take one press, High and Severe two.
+  beside it. The providers agree when every one the person uses (all that are on; with `web3.scoreMix` off the first alone) answered
+  within the wait, judged the contract and explains the selector with the same signature, and the data decoded. A provider that judged
+  the contract but lists no entry for the selector does not agree. **Low** when they agree, no provider flags the call (`movesValue` or
+  `grantsPower`) and the transaction sends no coin (a transaction that sends coin counts as `movesValue`), the shown level is 3 or more,
+  and no function entry holds a key the reader does not know. **Medium** when they agree but a flag is set, the level is 2, or a key
+  is unknown. **High** in every other case: a provider pending, unreachable or without a score for the contract, a disagreement, data
+  that does not decode, level 1 or not rated, nobody explains, no provider on. The rule only lowers a High call: a kind Orivon reads
+  itself keeps the risk its own decoder sets (an approval High, an unlimited one Severe, and so on), and provider words never reach
+  those kinds. There is no risk field per function: any one provider's flag wins, and the cap at Medium keeps a flag a later version
+  adds from being ignored. Low and Medium take one press, High and Severe two.
 - **Per app.** A lookup made for an app that is routed leaves through that app's route, and its answers are kept apart from every other app's.
 - **A provider that publishes no operation bucket** answers 404, which is "no rating": every confirmation then reads "Operation not rated".
 - **What a provider learns**: a bucket of the SHA-256 of the contract's CAIP-10 account, and the address the request came from, when a

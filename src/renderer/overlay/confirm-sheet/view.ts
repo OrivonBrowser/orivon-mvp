@@ -25,6 +25,15 @@ function isFacts (value: unknown): boolean {
     Array.isArray(chips) && chips.every((chip) => isRecord(chip) && (chip['kind'] === 'danger' || chip['kind'] === 'caution') && typeof chip['text'] === 'string')
 }
 
+function isExplained (value: unknown): boolean {
+  if (!isRecord(value)) return false
+  const { sentence, params, more } = value
+  return typeof value['by'] === 'string' && typeof value['signature'] === 'string' && optionalString(value['note']) &&
+    Array.isArray(sentence) && sentence.every((piece) => isRecord(piece) && (typeof piece['text'] === 'string' || typeof piece['value'] === 'string')) &&
+    Array.isArray(params) && params.every((param) => isRecord(param) && typeof param['name'] === 'string' && typeof param['value'] === 'string') &&
+    typeof more === 'number' && Number.isSafeInteger(more) && more >= 0 && typeof value['movesValue'] === 'boolean' && typeof value['grantsPower'] === 'boolean'
+}
+
 function isLegView (value: unknown): boolean {
   return isRecord(value) && ['what', 'score', 'custody', 'stoppers', 'ifItStops'].every((key) => typeof value[key] === 'string') && optionalString(value['lock']) && optionalString(value['providerSays'])
 }
@@ -69,7 +78,7 @@ export function isConfirmView (value: unknown): value is ConfirmView {
     typeof value['riskWord'] === 'string' && isBody(value['body']) && typeof value['confirmLabel'] === 'string' && typeof value['doublePress'] === 'boolean' &&
     typeof value['guardMs'] === 'number' && typeof value['doublePressMs'] === 'number' && typeof value['minSecondPressMs'] === 'number' &&
     PHASES.includes(value['phase']) && optionalString(value['failure']) && optionalString(value['step']) && (value['panel'] === undefined || isPanelFrame(value['panel'])) && (value['room'] === undefined || isRoom(value['room'])) && (value['setup'] === undefined || value['setup'] === true) &&
-    (value['unprotected'] === undefined || value['unprotected'] === true) && optionalString(value['agentWords'])
+    (value['unprotected'] === undefined || value['unprotected'] === true) && optionalString(value['agentWords']) && (value['explained'] === undefined || isExplained(value['explained']))
 }
 
 /** The line under the red Unprotected mark of a sheet whose asker's files nothing checked. */
@@ -82,6 +91,15 @@ export const shownByText = (name: string, origin: string): string => { const par
 /** The caption of the box that holds an AI agent's reason for a call, and the line when it gave none. */
 export const AGENT_CAPTION = 'The AI agent says (its words, not the browser\'s)'
 export const AGENT_NO_REASON = 'The agent gave no reason.'
+
+/** The caption of the framed block that holds what a provider says a call does, so the person knows whose words they are reading. */
+export const explainsCaption = (by: string): string => `${by} explains`
+/** The label of the provider's note among the sheet's details. */
+export const saysLabel = (by: string): string => `What ${by} says`
+export const MOVES_VALUE_TAG = 'Moves value'
+export const GRANTS_POWER_TAG = 'Grants power'
+/** The line for parameters the block does not list. */
+export const moreParamsText = (count: number): string => `+${count.toString()} more`
 
 /** The words of the operation's score: `Operation L3 (Attila)`, `Operation L3`, `Operation not rated`. */
 export function operationScoreText (score: ConfirmView['operationScore']): string {
