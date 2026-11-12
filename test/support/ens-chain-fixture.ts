@@ -1,79 +1,144 @@
-// A fixed Ethereum chain that holds `.eth` names: a registry that names each name's owner and resolver, a resolver that holds its contenthash and
-// accepts a change from the owner and from the accounts the owner approved, and a node that takes a signed change and mines it at once. It
-// is the JSON-RPC fixture (eth-rpc-fixture.ts) with the calls of the registry and the resolver answered from a table that a change updates.
-import { decodeFunctionData, encodeErrorResult, encodeFunctionResult, keccak256, parseAbi, parseTransaction } from 'viem'
+// A fixed Ethereum chain that holds `.eth` names, answered as ENS's contracts do through the shared model of them
+// (src/protocols/ens/tests/ens-chain-model.test-helpers.ts): a name held in ENSv1 has a registry that names its owner and its resolver, which
+// ENSv2 reaches through the mirror; a name on ENSv2 has an entry that names its owner and the permissioned resolver, whose roles say who may
+// change it and which may serve a default record to a name with none of its own. A node takes a signed change and mines it at once. It is the
+// JSON-RPC fixture (eth-rpc-fixture.ts) with the calls of the registries and the resolvers answered from a table that a change updates.
+import { decodeFunctionData, encodeErrorResult, keccak256, parseAbi, parseTransaction, toHex } from 'viem'
 import type { Hex } from 'viem'
-import { namehash } from 'viem/ens'
-import { ENS_REGISTRY } from '../../src/protocols/ens/owner.js'
+import { namehash, packetToBytes } from 'viem/ens'
+import { answer, ethEntries, labelOf, MIRROR } from '../../src/protocols/ens/tests/ens-chain-model.test-helpers.js'
+import type { World } from '../../src/protocols/ens/tests/ens-chain-model.test-helpers.js'
 import { startEthRpcFixture } from './eth-rpc-fixture.js'
 import type { Reply, RpcCall, RunningEthRpcFixture } from './eth-rpc-fixture.js'
 
+/** The resolver of the names held in ENSv1. */
 export const RESOLVER = '0x00000000000000000000000000000000000000c3'
+/** The permissioned resolver of the names on ENSv2. */
+export const V2_RESOLVER = '0x00000000000000000000000000000000000000c8'
+/** ENSv2's public resolver, which takes a change only for a name the name wrapper has seen: none of the fixture's. */
+export const PUBLIC_V2_RESOLVER = '0x00000000000000000000000000000000000000c9'
 export const ZERO = '0x0000000000000000000000000000000000000000'
 /** The block the fixture mines a change in. */
 export const MINED_BLOCK = '0x101'
 
-const registryAbi = parseAbi(['function owner(bytes32 node) view returns (address)', 'function resolver(bytes32 node) view returns (address)'])
-const resolverAbi = parseAbi(['function contenthash(bytes32 node) view returns (bytes)', 'function setContenthash(bytes32 node, bytes hash)'])
+const setByNodeAbi = parseAbi(['function setContenthash(bytes32 node, bytes hash)'])
+const setByNameAbi = parseAbi(['function setContenthash(bytes dnsName, bytes hash)'])
+const SET_BY_NODE = '0x304e6ade'
+const SET_BY_NAME = '0xc5d7badd'
 const revertAbi = parseAbi(['error Error(string message)'])
 
 export interface FixtureName {
   readonly owner: string
-  /** The resolver's address, or the zero address for a name with none. */
+  /** The resolver's address, or the zero address for a name with none. A name on ENSv2 has the permissioned resolver whatever this says. */
   readonly resolver: string
-  /** The contenthash it holds: `0x` for none. */
+  /** The contenthash it holds of its own: `0x` for none. */
   contenthash: Hex
   /** Accounts the owner approved to change the name. */
   readonly approved?: readonly string[]
   /** The resolver refuses the change from everyone, as one without `setContenthash` does. */
   readonly refuses?: boolean
+  /**
+   * The name is on ENSv2, where `owner` is the owner of its entry. `roles` are the accounts the resolver lets change any name on it; `fallback` is the
+   * contenthash the resolver serves to a name with no record of its own, which is a name whose `contenthash` is `0x`. `public` puts the name on ENSv2's
+   * public resolver instead, which refuses its owner.
+   */
+  readonly v2?: { readonly roles: readonly string[], readonly fallback?: Hex, readonly resolver?: 'public' }
 }
 
 export interface RunningEnsChain extends RunningEthRpcFixture {
-  /** The contenthash the chain holds for `name` now. */
+  /** The contenthash the chain serves for `name` now. */
   contenthashOf: (name: string) => Hex
   /** The hash of every transaction taken, in order. */
   readonly mined: string[]
   /** The accounts `eth_call` was made from for a change of a record, in order. */
   readonly simulatedFrom: string[]
+  /** The selector of every change taken, in order: the node form or the name form. */
+  readonly settersTaken: string[]
 }
 
-const same = (left: string, right: string): boolean => left.toLowerCase() === right.toLowerCase()
+const lower = (address: string): `0x${string}` => address.toLowerCase() as `0x${string}`
+
+/** The chain as the contracts of ENS would answer it, from the table of names. */
+function worldOf (names: Readonly<Record<string, FixtureName>>): World {
+  const v1: NonNullable<World['v1']> = {}
+  const entries: Parameters<typeof ethEntries>[0] = {}
+  const hashes: Record<string, Hex> = {}
+  const records: Record<string, Hex> = {}
+  const approved = new Set<`0x${string}`>()
+  let fallback: Hex | undefined
+  let roles: `0x${string}`[] = []
+  for (const [name, one] of Object.entries(names)) {
+    if (one.v2 === undefined) {
+      v1[name] = { owner: lower(one.owner), resolver: lower(one.resolver) }
+      entries[labelOf(name)] = { resolver: MIRROR }
+      hashes[name] = one.contenthash
+      for (const account of one.approved ?? []) approved.add(lower(account))
+    } else {
+      entries[labelOf(name)] = { owner: lower(one.owner), resolver: one.v2.resolver === 'public' ? PUBLIC_V2_RESOLVER : V2_RESOLVER }
+      if (one.contenthash !== '0x') records[name] = one.contenthash
+      if (one.v2.fallback !== undefined) fallback = one.v2.fallback
+      roles = [...roles, ...one.v2.roles.map(lower)]
+    }
+  }
+  return {
+    v1,
+    registries: ethEntries(entries),
+    resolvers: {
+      [MIRROR]: { kind: 'mirror' },
+      [RESOLVER]: { kind: 'legacy', hashes, approved: [...approved] },
+      [V2_RESOLVER]: { kind: 'permissioned', roles, records, ...(fallback === undefined ? {} : { fallback }) },
+      [PUBLIC_V2_RESOLVER]: { kind: 'public-v2', hashes: {}, wrapped: [] }
+    },
+    interfere: ({ fn, data }) => {
+      if (fn !== SET_BY_NODE) return undefined
+      const [node] = decodeFunctionData({ abi: setByNodeAbi, data }).args
+      const found = Object.entries(names).find(([name]) => namehash(name) === node)?.[1]
+      return found?.refuses === true ? 'revert' : undefined
+    }
+  }
+}
 
 export async function startEnsChain (names: Readonly<Record<string, FixtureName>>): Promise<RunningEnsChain> {
-  const byNode = new Map(Object.entries(names).map(([name, entry]) => [namehash(name), { name, entry }]))
   const mined: string[] = []
   const simulatedFrom: string[] = []
+  const settersTaken: string[] = []
   const hashes = new Set<string>()
-  const data = (result: Hex): Reply => ({ result })
   const reverted = (): Reply => ({ error: { code: 3, message: 'execution reverted', data: encodeErrorResult({ abi: revertAbi, errorName: 'Error', args: ['not authorised'] }) } })
+  const isSetter = (input: string): boolean => input.startsWith(SET_BY_NODE) || input.startsWith(SET_BY_NAME)
 
   function call (tx: { to?: string, data?: string, from?: string }): Reply | undefined {
-    const to = tx.to?.toLowerCase()
     const input = (tx.data ?? '0x') as Hex
-    if (to === ENS_REGISTRY) {
-      const { functionName, args } = decodeFunctionData({ abi: registryAbi, data: input })
-      const found = byNode.get(args[0] as Hex)?.entry
-      const result = functionName === 'owner' ? found?.owner ?? ZERO : found?.resolver ?? ZERO
-      return data(encodeFunctionResult({ abi: registryAbi, functionName, result: result as Hex }))
+    if (tx.to === undefined) return undefined
+    if (isSetter(input) && tx.from !== undefined) simulatedFrom.push(tx.from)
+    try {
+      const reply = answer(worldOf(names), { to: tx.to as Hex, data: input, ...(tx.from === undefined ? {} : { from: tx.from as Hex }) })
+      return reply.kind === 'data' ? { result: reply.data } : reverted()
+    } catch {
+      return reverted()
     }
-    if (to !== RESOLVER) return undefined
-    const decoded = decodeFunctionData({ abi: resolverAbi, data: input })
-    const found = byNode.get(decoded.args[0] as Hex)?.entry
-    if (decoded.functionName === 'contenthash') return data(encodeFunctionResult({ abi: resolverAbi, functionName: 'contenthash', result: found?.contenthash ?? '0x' }))
-    if (tx.from !== undefined) simulatedFrom.push(tx.from)
-    const allowed = found !== undefined && found.refuses !== true && tx.from !== undefined && (same(found.owner, tx.from) || (found.approved ?? []).some((account) => same(account, tx.from as string)))
-    return allowed ? data('0x') : reverted()
+  }
+
+  function nameOf (data: Hex): { name: string, hash: Hex } | undefined {
+    if (data.startsWith(SET_BY_NODE)) {
+      const [node, hash] = decodeFunctionData({ abi: setByNodeAbi, data }).args
+      const name = Object.keys(names).find((one) => namehash(one) === node)
+      return name === undefined ? undefined : { name, hash }
+    }
+    const [dns, hash] = decodeFunctionData({ abi: setByNameAbi, data }).args
+    const name = Object.keys(names).find((one) => toHex(packetToBytes(one)) === dns)
+    return name === undefined ? undefined : { name, hash }
   }
 
   function take (raw: string): Reply {
     const hash = keccak256(raw as Hex)
     const parsed = parseTransaction(raw as Hex)
-    if (parsed.to?.toLowerCase() === RESOLVER && parsed.data !== undefined) {
-      const decoded = decodeFunctionData({ abi: resolverAbi, data: parsed.data })
-      if (decoded.functionName === 'setContenthash') {
-        const found = byNode.get(decoded.args[0] as Hex)?.entry
-        if (found !== undefined) found.contenthash = decoded.args[1] as Hex
+    const to = parsed.to?.toLowerCase()
+    if ((to === RESOLVER || to === V2_RESOLVER) && parsed.data !== undefined && isSetter(parsed.data)) {
+      const changed = nameOf(parsed.data)
+      const found = changed === undefined ? undefined : names[changed.name]
+      if (changed !== undefined && found !== undefined) {
+        found.contenthash = changed.hash
+        settersTaken.push(parsed.data.slice(0, 10))
       }
     }
     mined.push(hash)
@@ -92,8 +157,13 @@ export async function startEnsChain (names: Readonly<Record<string, FixtureName>
     }
   })
   return Object.assign(fixture, {
-    contenthashOf: (name: string): Hex => byNode.get(namehash(name))?.entry.contenthash ?? '0x',
+    contenthashOf: (name: string): Hex => {
+      const found = names[name]
+      if (found === undefined) return '0x'
+      return found.v2 !== undefined && found.contenthash === '0x' ? found.v2.fallback ?? '0x' : found.contenthash
+    },
     mined,
-    simulatedFrom
+    simulatedFrom,
+    settersTaken
   })
 }

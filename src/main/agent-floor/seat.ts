@@ -3,6 +3,7 @@
 // nothing can be asked, and the gate refuses every call that would need the person.
 import type { AgentCounts } from './counts.js'
 import type { AgentAsks, AgentGate } from './gate.js'
+import type { AgentReads } from './reads.js'
 
 export interface AgentFloors {
   readonly gate: AgentGate
@@ -11,6 +12,7 @@ export interface AgentFloors {
 
 let floors: AgentFloors | undefined
 let asks: AgentAsks | undefined
+let reads: AgentReads | undefined
 
 export function seatAgentFloors (next: AgentFloors | undefined): void {
   floors = next
@@ -25,3 +27,10 @@ export function seatAgentAsks (next: AgentAsks | undefined): void {
 
 /** The questions, or undefined while the shell has not seated them. */
 export const agentAsks = (): AgentAsks | undefined => asks
+
+/** What an AI agent has been shown and what it may read unasked, or undefined before the standards make it. */
+export function seatAgentReads (next: AgentReads | undefined): void {
+  reads = next
+}
+
+export const agentReads = (): AgentReads | undefined => reads

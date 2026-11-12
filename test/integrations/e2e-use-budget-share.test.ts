@@ -1,8 +1,9 @@
 // An installed integration that spends a metered group for the sites that call it holds a daily budget of its own, and one site cannot spend
 // all of it. The relay of test/apps/integrations/meter-site/ asks the metered group inside the calls it answers, so each ask serves the site
-// that called the relay; the sites here hold the relay's `ask` and nothing of the metered group, so the only budget in play is the relay's,
-// the default of 200,000 tokens. A site that has spent half of it through the relay is refused the next ask with the words of a spent day,
-// another site is still answered, the relay's own ask answers until the total is spent, and the total refuses every site once it is.
+// that called the relay; the sites here hold the relay's `ask` with no figure of their own (a dev grant is no answer to the question that asks one,
+// e2e-use-budget-through.test.ts is), so the only budget in play is the relay's, the default of 200,000 tokens, and a site is held to half of it.
+// A site that has spent half through the relay is refused the next ask with the words of a spent day, another site is still answered, the relay's
+// own ask answers until the total is spent, and the total refuses every site once it is.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-budget-share.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CodeHandle } from '../../../contracts/index.js'
 import { createCodeAccess } from '../access.js'
+import { moduleOf } from '../modules.js'
 import { NO_CODE_COUNTS, idbCountStorage, openCodeCounter } from '../counts.js'
 import { IDBFactory } from 'fake-indexeddb'
 import { recordingHandle } from './fixture.js'
@@ -68,3 +69,62 @@ describe('what the agent may use at the start of a task', () => {
     expect(counter.usage().calls['IPFS_0_2']).toEqual(NO_CODE_COUNTS.calls['IPFS_0_2'])
   })
 })
+
+describe('the groups of a code that are off', () => {
+  /** The handles of every code with a function of each group of the module, which is every group switched on. */
+  const everything = (): Record<string, CodeHandle> => Object.fromEntries(['WEB_FETCH_0_1', 'NAMES_0_2', 'IPFS_0_2', 'SWARM_0_2'].map((code) => {
+    const module = moduleOf(code)
+    const first = Object.keys(module?.groups ?? {}).map((group) => Object.keys(module?.functions ?? {}).find((fn) => module?.functions[fn]?.group === group) ?? '')
+    return [code, handleFor(code, first)]
+  }))
+
+  it('names each group of a code it holds that its handle has no function of, in the browser\'s words for the group', async () => {
+    const { access } = await begin({ IPFS_0_2: handleFor('IPFS_0_2', ['get', 'previewOpen']) })
+    const { off } = await access.tools()
+    expect(off.filter((each) => each.code === 'IPFS_0_2')).toEqual([
+      { code: 'IPFS_0_2', group: 'store', words: 'Keep files on this computer through IPFS' },
+      { code: 'IPFS_0_2', group: 'publish', words: 'Publish files from this computer to the IPFS network' },
+      { code: 'IPFS_0_2', group: 'address', words: 'Keep a lasting IPFS address for your site' }
+    ])
+  })
+
+  it('names none when every group of every code is on', async () => {
+    const { access } = await begin(everything())
+    const { off, notAllowed } = await access.tools()
+    expect(off).toEqual([])
+    expect(notAllowed).toEqual([])
+  })
+
+  it('names every group of a code the person did not allow, beside the code in the list of those not allowed', async () => {
+    const { access } = await begin({ ...everything(), SWARM_0_2: null })
+    const { off, notAllowed } = await access.tools()
+    expect(notAllowed).toEqual(['SWARM_0_2'])
+    expect(off).toEqual([
+      { code: 'SWARM_0_2', group: 'read', words: 'Read files from Swarm' },
+      { code: 'SWARM_0_2', group: 'publish', words: 'Publish files to Swarm' }
+    ])
+  })
+
+  it('does not take a function the code does not define for a group turned on', async () => {
+    const { access } = await begin({ ...everything(), SWARM_0_2: handleFor('SWARM_0_2', ['get', 'upload']) })
+    const stray = await begin({ ...everything(), SWARM_0_2: handleFor('SWARM_0_2', ['get', 'publish']) })
+    expect((await access.tools()).off).toEqual([])
+    expect((await stray.access.tools()).off).toEqual([{ code: 'SWARM_0_2', group: 'publish', words: 'Publish files to Swarm' }])
+  })
+
+  it('reads the handles again at each task, so a group the person turned off between two shows as off at the second', async () => {
+    const granted: Record<string, CodeHandle | null> = { ...everything() }
+    const counter = await openCodeCounter(idbCountStorage(new IDBFactory()))
+    const access = createCodeAccess({ use: async (codes) => codes.map((code) => granted[code] ?? null) }, counter)
+    expect((await access.tools()).off).toEqual([])
+    granted['IPFS_0_2'] = handleFor('IPFS_0_2', ['get', 'previewOpen', 'add', 'keyCreate'])
+    expect((await access.tools()).off).toEqual([{ code: 'IPFS_0_2', group: 'publish', words: 'Publish files from this computer to the IPFS network' }])
+  })
+
+  it('names nothing when the browser cannot answer or the page has no surface: it knows nothing of the groups', async () => {
+    const counter = await openCodeCounter(idbCountStorage(new IDBFactory()))
+    expect((await createCodeAccess({ use: async () => { throw Object.assign(new Error('x'), { code: 'denied' }) } }, counter).tools()).off).toEqual([])
+    expect((await createCodeAccess(undefined, counter).tools()).off).toEqual([])
+  })
+})
+

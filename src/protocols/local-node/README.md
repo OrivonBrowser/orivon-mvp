@@ -22,6 +22,7 @@ interface NodeIdentity {
 
 interface NodeKind extends NodeIdentity {
   arguments: (config: LocalNodeConfig) => string[] // argv of the component, the program name first
+  sourcePort?: (config: LocalNodeConfig) => number | undefined // the one port, beyond the API port's loopback listener, the node may dial from for this start; a kind that never meets a peer by dialling at the same moment has none
   prepare: (dataDir: string, apiPort: number, secret?: NodeSecret) => Promise<void> // the files it reads from its data directory, for this run's port, and the key main's secret opens
   watchReadiness: (deps: ReadinessDeps) => Readiness // posts `listening` and `ready`; sees every log line
   imports?: (asks: BrowserAsks) => Record<string, Record<string, unknown>> // what the component imports beyond WASI 0.2; absent, it gets WASI alone
@@ -76,11 +77,26 @@ node to connect anywhere it can name. The rules, each proved by a test in `tests
 | Call | Allowed | Everything else |
 |---|---|---|
 | `connect` | A public unicast address, or a name whose answers are all public: the name is resolved once (over DNS-over-HTTPS first, `node-dns.ts`) and the checked literals are dialled. A name with one non-public answer is refused whole. A host that is neither a literal nor a plain DNS name (a scoped IPv6 address) is refused. Ports 1 to 65535 | `denied`, with nothing dialled: loopback, LAN, link-local, carrier-grade NAT, multicast, reserved, unspecified, IPv4-mapped forms of these |
-| `listen` | Loopback only, on the API port or on a port the system picks | `denied`. A `network` listen is refused so the WASI host asks again as `local`: the node's peer-to-peer listen ends up on loopback, which a light node does not need more than |
+| `bind` of a TCP socket to a port (`SocketNet.bindSource`) | The port the browser chose for this publishing session (the `punchPort` option, `NodeKind.sourcePort`), on the IPv4 wildcard address, while the start publishes through a port it listens on and not through a tunnel: the socket may then connect from it. A bind to any other port is taken as it always was: a listen decides it, and a connect after it leaves from a port the system picks | The chosen port bound on IPv6, or to a single address (loopback too): refused at the bind with `access-denied`, so a transport that tries a port first and goes without it when the bind fails dials from a port the system picks |
+| `connect` from a given port | The same port, asked again here (the net is the whole defence), on the IPv4 wildcard address, to a public address or a name whose answers all are, counted among the same 300 sockets. A name that also has IPv6 answers is dialled at its IPv4 ones. A system answer that the port is in use reaches the program as `address-in-use`, and one that the address is not available as `address-not-bindable` | `denied`, with nothing dialled and no place taken: any other port (0 included), any port when none was chosen, a source address named (the wildcard too), an IPv6 address or a name with no IPv4 answer, a chosen port that is the API port or the port the node listens on for peers |
+| `listen` | Loopback, on the API port or on a port the system picks; and, for a start that publishes through the router's port, every interface on that one port (`publishPort` of the hooks, from the kind's `listenPort`) | `denied`. Any other `network` listen is refused so the WASI host asks again as `local`: the node's peer-to-peer listen ends up on loopback, which a light node does not need more than |
 | `udpBind` | An ephemeral port, loopback or every interface (a reply from a public resolver cannot reach a socket bound to loopback) | A fixed port is `denied` |
 | datagram send | A public unicast address, port 53 (the Swarm node asks a public resolver for its bootnodes' `/dnsaddr` records; the IPFS node resolves its peers' names over TCP instead), sent as the canonical address that was checked | Dropped and counted, as a refused send is for an app |
 | datagram received | One whose source is a public unicast address on port 53 | Dropped and counted in `droppedInbound` |
 | limits | 300 sockets the node opens (TCP and UDP), 128 connections accepted on its listeners (counted apart, so Orivon's reads of the API never take a peer's place), 4 listeners, 64 answers per lookup, 64 files | `limit`; a connection accepted past its limit is closed at once |
+
+**A dial from the chosen port opens nothing inbound, and a refusal costs the node no dial.** While a site is published the browser chooses one port from 49152 to 65535 for the
+session ([`../../main/verifier/punch-port.ts`](../../main/verifier/punch-port.ts): random, free by a trial bind, held until publishing stops) and hands it to the start
+as the `punchPort` option, under the same conditions as the port the node listens on. The point is to leave from a port the router keeps, so that a peer who dials this
+computer at the same moment meets it (hole punching). The rule bites at the bind, where a refusal is an error a transport already handles: the WASI host asks the net about a
+TCP socket's bind to a port (`bindSource`, [`../../shim/wasi-p2/tcp.ts`](../../shim/wasi-p2/tcp.ts)), the net accepts the chosen port on the IPv4 wildcard address and refuses the
+same port on IPv6 or to a single address, and a socket the net accepted names the port on its connect, where `dialTcp` ([`../../broker/adapters/`](../../broker/adapters/)) binds the
+attempt to it. A bind the net refuses leaves the socket unbound, so the transport dials from a port the system picks; a bind to any other port is not refused, since a listener's
+own bind, and a bind that no rule here concerns, must go on as they were. The connect asks again, for the port and for the destination, because this net is the whole defence.
+Nothing listens on the chosen port, and `listen` on it is `denied` in every scope: the system answers a stranger's first packet to it with a reset, a packet reaches the node only after
+the node sent to that peer from it, and what the node then holds is an ordinary outbound connection. What the peer learns is this computer's address and that port. A node that
+follows a tunnel cannot choose a source port, so it is given none. The node's arguments do not name the port in this build. Whether a second socket may be bound to the port while
+one is open is a property of the system: it holds on Linux, and is not measured on Windows or macOS.
 
 **A name is resolved over DNS-over-HTTPS first.** A resolver that hijacks DNS answers a name with its own server, a
 public address `node-net.ts` allows, and the node's TLS to it then fails its certificate check, so a service only

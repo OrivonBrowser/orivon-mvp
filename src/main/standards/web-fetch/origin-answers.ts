@@ -1,4 +1,5 @@
-// What the person told the browser about reading a website for a caller: an Allow is kept in the profile, a Not now for the run alone. The key is
+// What the person told the browser about reading a website for a caller: an Allow is kept in the profile, a Not now for the run alone, and so is a
+// Refuse all, which turns down every website a site asks about. The key is
 // the pair (caller, website), so one integration's Allow reads nothing for another and one website's Allow reaches no other website. The file is
 // the person's to edit and a newer build may write more into it than this one reads: an entry this build cannot read is carried through every
 // write and never acts as an answer, and a file that cannot be read at all is set aside with a copy, blocks writes, and leaves every website asked.
@@ -23,6 +24,8 @@ export interface AnswerCounts {
   readonly unreadable: number
   /** The file could not be read as a whole: nothing is written, and every website is asked. */
   readonly blocked: boolean
+  /** The callers the person has refused every website for, in this run: a count, never which. */
+  readonly refusedAll: number
 }
 
 export interface OriginAnswers {
@@ -31,6 +34,9 @@ export interface OriginAnswers {
   allow (caller: Principal, origin: string): void
   /** Kept for the run. */
   deny (caller: Principal, origin: string): void
+  /** Every website `caller` asks about and has no answer for is refused, for the run: never written to the file, so the next run asks again. */
+  refuseAll (caller: Principal): void
+  refusesAll (caller: Principal): boolean
   /** Forgets every answer the site's callers gave or hold, and every answer about the site as a website to read: the readable ones, repeats included, and the unreadable ones that name it. */
   forgetSite (site: string): void
   forgetAll (): void
@@ -55,6 +61,7 @@ const namesSite = (entry: unknown, site: string): boolean => JSON.stringify(entr
 export function createOriginAnswers (storage: AnswerStorage | undefined, now: () => number): OriginAnswers {
   const allowed = new Map<string, Kept>()
   const denied = new Set<string>()
+  const refusedAll = new Set<Principal>()
   /** Entries of the file this build cannot read, in the order they were found. */
   let unreadable: unknown[] = []
   /** Fields of the file beside the list, which a newer build may have written. */
@@ -116,22 +123,28 @@ export function createOriginAnswers (storage: AnswerStorage | undefined, now: ()
     deny (caller, origin) {
       denied.add(keyOf(caller, origin))
     },
+    refuseAll (caller) {
+      refusedAll.add(caller)
+    },
+    refusesAll: (caller) => refusedAll.has(caller),
     forgetSite (site) {
       for (const [key, entry] of allowed) if (siteOfCaller(entry.caller) === site || entry.origin === site) allowed.delete(key)
       for (const key of denied) {
         const [caller = '', origin = ''] = key.split('\n')
         if (siteOfCaller(caller) === site || origin === site) denied.delete(key)
       }
+      for (const caller of refusedAll) if (siteOfCaller(caller) === site) refusedAll.delete(caller)
       unreadable = unreadable.filter((entry) => !namesSite(entry, site))
       persist()
     },
     forgetAll () {
       allowed.clear()
       denied.clear()
+      refusedAll.clear()
       unreadable = []
       beside = {}
       persist()
     },
-    counts: () => ({ allowed: allowed.size, unreadable: unreadable.length, blocked })
+    counts: () => ({ allowed: allowed.size, unreadable: unreadable.length, blocked, refusedAll: refusedAll.size })
   }
 }

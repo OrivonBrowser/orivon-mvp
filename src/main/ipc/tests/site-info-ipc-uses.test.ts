@@ -128,6 +128,69 @@ describe('registerSiteInfoIpc -- useSwitch', () => {
   })
 })
 
+describe('registerSiteInfoIpc -- useBudget', () => {
+  const METERED = { ...row('LLM_0_1', 'respond'), budget: { code: 'LLM_0_1', group: 'respond', words: 'AI model (respond)', unit: 'tokens', budget: 200_000, used: 5, refused: 0, usage: '5 of 200,000 tokens used today', after: 'tokens a day', min: 1, max: 1_000_000_000 } }
+
+  /** A controller whose one row carries a budget, goes when it is switched off, and whose `useBudget` answers `outcome`; the last budget it was given replaces the row's. */
+  function controllerBudgeted (outcome: 'ok' | 'refused' = 'ok'): SiteInfoController {
+    let held: CodeUseRow = METERED
+    let granted = true
+    return {
+      siteInfoFor: vi.fn(async () => ({ ...BASE, uses: granted ? [held] : [] })),
+      inSession: vi.fn((info: SiteInfo) => info),
+      withBrowserTunnel: vi.fn((info: SiteInfo) => info),
+      usesFor: vi.fn(() => granted ? [held] : []),
+      useSwitch: vi.fn((_origin: string, _code: string, _group: string, on: boolean) => { granted = on; return 'ok' as const }),
+      useBudget: vi.fn((_origin: string, request: { dailyBudget?: unknown }) => {
+        if (outcome === 'refused' || held.budget === undefined || typeof request.dailyBudget !== 'number') return 'refused' as const
+        held = { ...held, budget: { ...held.budget, budget: request.dailyBudget } }
+        return 'ok' as const
+      })
+    } as unknown as SiteInfoController
+  }
+
+  it('sets the budget of the popup\'s fixed origin, whatever origin the command names, and hands on only the code, the group and the number', async () => {
+    const controller = controllerBudgeted()
+    open(controller)
+    const reply = await dispatch({ type: 'useBudget', code: 'LLM_0_1', group: 'respond', dailyBudget: 50_000, origin: 'https://evil.example', principal: 'integration:x', extra: true })
+    expect(controller.useBudget).toHaveBeenCalledTimes(1)
+    expect(controller.useBudget).toHaveBeenCalledWith(ORIGIN, { code: 'LLM_0_1', group: 'respond', dailyBudget: 50_000 })
+    expect(reply?.ok).toBe(true)
+    expect(reply?.info.uses[0]?.budget?.budget, 'the info is read after the change').toBe(50_000)
+  })
+
+  it('hands on a cleared box as it came, for the controller to refuse, and a value that is no number too', async () => {
+    const controller = controllerBudgeted()
+    open(controller)
+    await dispatch({ type: 'useBudget', code: 'LLM_0_1', group: 'respond', dailyBudget: null })
+    expect(controller.useBudget).toHaveBeenLastCalledWith(ORIGIN, { code: 'LLM_0_1', group: 'respond', dailyBudget: null })
+    await dispatch({ type: 'useBudget', code: 'LLM_0_1', group: 'respond', dailyBudget: '50000' })
+    expect(controller.useBudget).toHaveBeenLastCalledWith(ORIGIN, { code: 'LLM_0_1', group: 'respond', dailyBudget: '50000' })
+  })
+
+  it('answers that nothing was set when the controller refuses, with the info as it is', async () => {
+    const controller = controllerBudgeted('refused')
+    open(controller)
+    const reply = await dispatch({ type: 'useBudget', code: 'LLM_0_1', group: 'respond', dailyBudget: 50_000 })
+    expect(reply?.ok).toBe(false)
+    expect(reply?.info.uses[0]?.budget?.budget).toBe(200_000)
+  })
+
+  it('answers nothing to a frame that is not the popup\'s own', async () => {
+    const controller = controllerBudgeted()
+    open(controller)
+    expect(await dispatch({ type: 'useBudget', code: 'LLM_0_1', group: 'respond', dailyBudget: 50_000 }, { url: POPUP_URL })).toBeUndefined()
+    expect(controller.useBudget).not.toHaveBeenCalled()
+  })
+
+  it('draws a row switched off without its budget, since nothing counts against a grant taken back', async () => {
+    open(controllerBudgeted())
+    const reply = await dispatch({ type: 'useSwitch', code: 'LLM_0_1', group: 'respond', on: false })
+    expect(reply?.info.uses[0]).toMatchObject({ code: 'LLM_0_1', on: false })
+    expect(reply?.info.uses[0]).not.toHaveProperty('budget')
+  })
+})
+
 describe('registerSiteInfoIpc -- addIntegration', () => {
   const BRINGS = [{ id: 'score', name: 'Site score', typeWords: 'Web3 Score', addable: true }]
 

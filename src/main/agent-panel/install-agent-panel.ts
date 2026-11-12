@@ -1,7 +1,7 @@
 // Registered in `../shell/shell-installers.ts`: seats the Settings switch for AI agents once the settings exist, and starts the
 // agent's panel over the registry, the host pool and the standards' router. Without them there is nothing to start.
 import { app } from 'electron'
-import { agentFloors } from '../agent-floor/seat.js'
+import { agentFloors, agentReads } from '../agent-floor/seat.js'
 import { setAgentReader, setAgentRefresh, setAgentTaskReader } from '../diagnostics/agent-hook.js'
 import { agentModelCallsOf } from '../diagnostics/model-hook.js'
 import { closePanelsOf } from '../integration-host/panel-view.js'
@@ -27,8 +27,11 @@ export const installAgentPanel: ShellInstaller = {
     const { integrations, integrationHost, standards, routes } = ctx
     if (integrations === undefined || integrationHost === undefined || standards === undefined || routes === undefined) return
     const work = createAgentWork({
-      // The questions open for the agent close first and the calls waiting on them are refused, then the calls in flight are ended.
-      cancelCalls: (principal) => (agentFloors()?.gate.end(principal) ?? 0) + standards.router.cancelCallsOf(principal),
+      // The run is over, so what the agent was shown is forgotten; the questions open for it close first and the calls waiting on them are refused, then the calls in flight are ended.
+      cancelCalls: (principal) => {
+        agentReads()?.end(principal)
+        return (agentFloors()?.gate.end(principal) ?? 0) + standards.router.cancelCallsOf(principal)
+      },
       closePanels: closePanelsOf,
       sleepHost: async (principal) => { await integrationHost.sleep(principal) },
       now: Date.now,
@@ -61,7 +64,9 @@ export const installAgentPanel: ShellInstaller = {
     setAgentReader(() => {
       const facts = panel.reading()
       const { lastEnd } = facts
-      const asks = agentFloors()?.counts.reading()
+      const floors = agentFloors()?.counts.reading()
+      const reads = agentReads()?.counts()
+      const asks = floors === undefined ? undefined : { ...floors, ...(reads === undefined ? {} : { read: reads }) }
       const agents = new Set(integrations.entries().flatMap((row) => row.type === 'ai-agent' && row.principal !== undefined ? [row.principal as string] : []))
       return { ...facts, lastEnd: lastEnd === null ? null : { by: lastEnd.by, calls: lastEnd.calls, secondsAgo: Math.max(0, Math.round((Date.now() - lastEnd.at) / 1000)) }, modelCalls: agentModelCallsOf(agents), builtIn: builtIn.reading(), ...(asks === undefined ? {} : { asks }) }
     })

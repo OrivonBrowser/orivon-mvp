@@ -57,6 +57,7 @@
   },
   "dependencies": {
     "@a16z/helios": "0.12.0",
+    "@achingbrain/nat-port-mapper": "4.0.5",
     "@dnsquery/dns-packet": "6.1.1",
     "@earendil-works/pi-agent-core": "1.5.0",
     "@earendil-works/pi-ai": "1.5.0",

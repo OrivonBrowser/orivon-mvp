@@ -28,22 +28,30 @@ found and keeps the blocks it fetched in one SQLite database in its data directo
 site's partition only. It does not serve other peers or provide content to the network, and an added or pinned block is
 announced to no one, until a site's announce has passed the checks of [`src/main/announce/`](../../main/announce/README.md) (see Publishing below): it opens connections out and listens only on loopback ([`../local-node/node-net.ts`](../local-node/node-net.ts)).
 
-**Add and pin are a feature of the build, not of the source.** The pinned build is the public `orivon-ipfs-node` repository
-at `f05db0f` (its fetching side is a circuit relay client that keeps the relay address of a provider's record) with the add and pin routes on top (commit `d443478` on the branch `integrations-add-pin-f05db0f`, not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
-(`features`: `add`, `pin` and `car`), and `featureOptions` hands that to the kind, which passes `--store-cap-bytes`
+**Add and pin are a feature of the build, not of the source.** The pinned build is the public `orivon-ipfs-node` repository's
+branch `integrations-punch` at `7ec82f0` (its fetching side is a circuit relay client that keeps the relay address of a provider's record; it adds, pins, imports a CAR, publishes with sealed keys and punches holes; the branch is not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
+(`features`: `add`, `pin`, `car`, `publish`, `sealed-keys` and `punch`), and `featureOptions` hands that to the kind, which passes `--store-cap-bytes`
 (`STORE_CAP_BYTES`, 1 GiB) and `--pin-cap-bytes` (`PIN_CAP_BYTES`, 32 MiB) only when `pin` is named: a node built without pinning refuses
 flags it does not know. The pins of all sites together may hold half the store, so one site's cap is a sixteenth of that
 budget and no one site can take it from the rest. The verifier
 host does not trust the manifest for this. It reads `x-orivon-node-features` on the node's `/health` before each add or
 pin and answers `unavailable` when the running node does not advertise it ([`../verifier-host/ipfs-keep.ts`](../verifier-host/ipfs-keep.ts)).
 
-**Publishing is a feature of the build and needs a relay the person set.** `web3.ipfsPublishRelay` is one libp2p address,
-`/ip4|ip6|dns4|dns6/<host>/tcp/<port>/p2p/<relay id>`, with no default: Orivon names none, so a computer that nobody can dial
-directly is reached through the relay the person chose, and with none set nothing is announced and a site that asks is told `unavailable`.
+**Publishing is a feature of the build and needs a way to be reached.** There are three, and the person needs none of them set up first. The first is a port:
+`web3.ipfsOpenPort` is on by default, and once the person has said yes to publishing, main hands the kind the option `publishPort` (a whole number from 1024
+to 65535, chosen once per profile) and asks the router to forward it ([`../../main/network/`](../../main/network/README.md)). The second is
+`web3.ipfsPublishRelay`, one libp2p address, `/ip4|ip6|dns4|dns6/<host>/tcp/<port>/p2p/<relay id>`, with no default: Orivon names none, so a relay is
+a way in only if the person chose it. The third is a hole punched in the router, for a router that maps no port: the node dials from one port the host chose (`punchPort`) and listens nowhere, and finds the introducers it needs among the public relays it
+meets, so the person names and pays nobody; it sends the agent string it always has. The order is the router's mapping, then punching, then listening: a node that says punching cannot work
+(`symmetric-nat` or `no-public-relay`) is started again to listen on `publishPort` with no `publishPunch`, as a build that cannot punch is, so a port forwarded by hand still serves ([`../../main/verifier/README.md`](../../main/verifier/README.md)). With no way at all, nothing is announced and a site that asks is told `unavailable`.
 [`relay.ts`](relay.ts) checks the address by the node's own rules plus the host's (a public address, over TCP), because a node that refuses its
-arguments does not start and so does not read either. `nodeArguments` passes `--publish --relay <address>` only when the node advertises
-`publish` and `sealed-keys` among its features and the setting holds a valid address (`publishRelayOf` in [`config.ts`](config.ts)); a build without both
-is started as before, because a build that does not seal would keep the keys in plain. The pinned build does not declare them yet, so in this build a site's announce is answered `unavailable` until a node that does is pinned (provisional: the manifest line is the change that turns it on). The verifier host reads `x-orivon-node-features` for `provide` (a root), and for `ipns` and `sealed-keys` (a key) before each announce or name and answers
+arguments does not start and so does not read either. `nodeArguments` passes `--publish`, then `--p2p-port <port>` when the router mapped the port, or `--punch-port <port>` when it mapped none (main marks that start with the option `publishPunch`) and the build declares
+`punch`, and `--relay <address>` when there is a relay, only when the node advertises `publish` and `sealed-keys` among its features and there is at least one of the ways
+(`publishPlanOf` in [`config.ts`](config.ts)). The two port flags are never given together, which the node refuses; a node that follows a tunnel is given neither, because it listens and punches nowhere,
+and a build that does not declare `punch` is given `--p2p-port` as before. A relay the person names counts toward the node's two relay reservations. A build without both features
+is started as before, because a build that does not seal would keep the keys in plain. The pinned build declares both. The manifest's words are Orivon's own and say which flags a build is given
+(`publish` for `--publish`, `sealed-keys`, `punch` for `--punch-port`); the node's header says which requests it answers (`provide`, `ipns`, `sealed-keys`, `relay`, `punch`). The two lists are
+not compared in code: both come from the pinned build, so a manifest that names `punch` is a build that accepts `--punch-port`, and the unit test of the manifest pins the list. The verifier host reads `x-orivon-node-features` for `provide` (a root), and for `ipns` and `sealed-keys` (a key) before each announce or name and answers
 `unavailable` when the running node lacks it ([`../verifier-host/ipfs-publish.ts`](../verifier-host/ipfs-publish.ts)). The node announces
 a root and the blocks under it (`/orivon/provide/<cid>`), stops announcing one, lists what a partition announces (`/orivon/provided`; each root may carry `origins`, the addresses it can be fetched from, which a pinning service is handed as a hint; the node of this build does not send them yet), makes
 and lists a site's IPNS keys (`/orivon/ipns/keys`) and signs and publishes a record (`/orivon/ipns/publish`): a root is checked in one site's
@@ -67,9 +75,14 @@ that no page can skip, so the routes are reached only through [`src/main/announc
 so the node renews them only while it runs: a root is announced again every 12 hours and a name's record every 4. The main process holds the node running for as long as
 the node says it keeps a published root or name ([`../../main/announce/`](../../main/announce/README.md), `publishing-hold.ts`), which costs about 180 MiB received a day for one
 published site, nearly all of it the hourly refresh of the routing table. `web3.ipfsKeepAnnounced` reaches the kind as the option `keepAnnounced` (`keepAnnouncedOptions` in
-[`relay.ts`](relay.ts)), present as `0` only when the person turned it off: `publishRelayOf` then answers no relay, so the node is started without `--publish`, `--relay` and a key
+[`relay.ts`](relay.ts)), present as `0` only when the person turned it off: `publishPlanOf` then answers no plan, so the node is started without `--publish`, `--p2p-port`, `--relay` and a key
 argument, and main does not ask the secret store. Nothing is deleted by it: `keys.db`, the pins and the announce records stay, and the next start with the option absent
 announces and renews them again.
+
+**A publishing node may dial from one port the browser chose.** The option `punchPort` (`punchPortOptions` in [`protocol.ts`](protocol.ts)) carries it, set by main for a
+publishing session beside `publishPort` and read through `punchSourcePort` in [`config.ts`](config.ts) only for a start that punches (`publishPunch`, a build that declares `punch`): a start that
+listens, with announcing off, or that follows a tunnel has none, and a port equal to the listen port is none. It reaches [`../local-node/node-net.ts`](../local-node/node-net.ts), which honours
+it as the source port of a dial and as nothing else; `nodeArguments` names it (`--punch-port`) for a start that punches and for no other, so a node that listens dials from the system's ports.
 
 **A folder comes in as one CAR, and the node keeps it only if it is the whole DAG.** When a site imports a folder (`IPFS_0_2`
 `importBegin`, `importChunk` and `importEnd`), main keeps the chunks until every declared byte is here, checks that the header names one root
@@ -99,8 +112,8 @@ tunnel like the node's other streams.
 can be fetched from: the node ranks it after every provider with a direct address, and reaches it through a circuit relay
 v2. The relay is whichever one the provider's record names, so the node's dial to it goes through the same `connect` rule
 as any peer's ([`../local-node/node-net.ts`](../local-node/node-net.ts)): a public address, by TCP, through the tunnel when
-the node follows it. The node only dials through a relay. It holds no reservation on one and is not reachable through
-one, so it still listens on loopback alone. The relay sees this computer's address and the provider's, and how much is
+the node follows it. To read, the node only dials through a relay: it holds no reservation on one. A node that publishes with a relay named
+by the person holds a reservation on that one, and is reached through it (above). The relay sees this computer's address and the provider's, and how much is
 sent, but not the content: the node and the provider encrypt the connection end to end, and every block is checked
 against its CID in any case. A transfer through a relay is as fast as the relay lets it be. When the node asks a peer it
 fetched from a moment ago for the next block, it waits 2 seconds for the answer, and 8 when every address of that peer
@@ -120,7 +133,8 @@ defaults; its `ORIVON_IPFS_DHT_*` variables replace them for a measurement and O
 to count, so there is nothing to wait for beyond that.
 
 **What it opens.** Outbound TCP only (peers, a relay a provider's record names, the lookup services, HTTP providers, DNS-over-HTTPS, and the two resolvers above),
-one TCP listener on its loopback address, no UDP in this build (WASI has no QUIC, and its own resolver speaks TCP), and in its
+one TCP listener on its loopback address, and while it publishes through the router's port a second one on every interface, on that port alone
+([`../local-node/node-net.ts`](../local-node/node-net.ts) refuses any other), no UDP in this build (WASI has no QUIC, and its own resolver speaks TCP), and in its
 data directory only `blocks.db` with its
 `-wal` and `-shm` files (SQLite, the block store capped inside the node: 1 GiB for a node that can pin, which is the one Orivon ships, and the node's 256 MiB default otherwise), and `keys.db` with its journal when it publishes. Its own bounds on connections: at most 64
 connections and 32 dials in progress for each lookup's walk, up to 16 connections to the providers it fetches from and 8

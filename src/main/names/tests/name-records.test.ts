@@ -2,7 +2,7 @@ import { bytesToHex } from 'viem'
 import type { Hex } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { encodeContenthash } from '../../../protocols/ens/contenthash-encode.js'
-import { CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER } from '../../../protocols/ens/manager.js'
+import { CANNOT_FIND_RESOLVER, CANNOT_JUDGE_RESOLVER, CANNOT_READ_OWNER, CANNOT_READ_RESOLVER } from '../../../protocols/ens/manager.js'
 import { NAMES_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { calldata, KEY, ME, NAME, NEW_ADDRESS, OLD_HASH, OTHER, RESOLVER, SITE, TX_BLOCK, ZERO, rig, signedChange } from './name-records-rig.js'
 import type { Rig } from './name-records-rig.js'
@@ -49,6 +49,19 @@ describe('changing where a name points, when the account manages it', () => {
       expect(one.options['signal']).toBe(r.call.signal)
     }
     for (const read of r.reads) expect(read.options).toMatchObject({ caller: NAMES_PRINCIPAL, onBehalfOf: SITE })
+  })
+
+  it('asks every read of one judgement at the block the first was answered at, and the read after the change at the newest block again', async () => {
+    const r = rig({ contenthashAfter: NEW_HASH })
+    await set(r)
+    const firstReceipt = r.reads.findIndex((one) => one.fn === 'getTransactionReceipt')
+    const calls = (reads: Rig['reads']): unknown[] => reads.filter((one) => one.fn === 'call').map((one) => one.block)
+    const judging = calls(r.reads.slice(0, firstReceipt))
+    expect(judging.length).toBeGreaterThan(2)
+    expect(judging).toEqual(['latest', ...judging.slice(1).map(() => `0x${r.chain.block.toString(16)}`)])
+    const after = calls(r.reads.slice(firstReceipt))
+    expect(after.length).toBeGreaterThan(2)
+    expect(after).toEqual(['latest', ...after.slice(1).map(() => `0x${r.chain.blockAfter.toString(16)}`)])
   })
 
   it('holds what the wallet shows only while it signs: the name, the resolver, the value the name held and the addresses published for the site', async () => {
@@ -166,7 +179,7 @@ describe('when the account may not change the name', () => {
   })
 
   it('answers unavailable in the words of the reason, and signs nothing, for a resolver whose change cannot be tried', async () => {
-    const r = rig({ allowed: [] })
+    const r = rig({ refuses: true })
     expect(await rejection(set(r))).toMatchObject({ code: 'unavailable', message: CANNOT_JUDGE_RESOLVER })
     expect(signs(r)).toEqual([])
   })
@@ -342,7 +355,7 @@ describe('the count of changes in the report', () => {
   })
 
   it('counts a change that could not be judged, one the wallet could not sign and one the network did not take, each apart', async () => {
-    const unjudged = rig({ allowed: [] })
+    const unjudged = rig({ refuses: true })
     await rejection(set(unjudged))
     const walletless = rig()
     walletless.router.addresses = []
@@ -376,11 +389,46 @@ describe('the count of changes in the report', () => {
     expect(r.stats.reading()).toMatchObject({ stopped: 1, unreachable: 0 })
   })
 
+  it('counts what the judgement found of a name it let through: the registry, the entry, the setter and the resolver it met', async () => {
+    const r = rig({ contenthashAfter: NEW_HASH })
+    await set(r)
+    expect(r.stats.judgements()).toMatchObject({ registry: { v1: 1, v2: 0 }, entry: { own: 1, ancestor: 0 }, setter: { name: 0, node: 1 }, resolver: { direct: 0, mirrored: 1 }, records: { inherited: 0, unknown: 0 } })
+    expect(Object.values(r.stats.judgements().unjudged).every((count) => count === 0)).toBe(true)
+  })
+
+  it('counts a name that is not the person\'s as judged only when it could be changed', async () => {
+    const r = rig({ owner: OTHER })
+    await set(r)
+    expect(r.stats.judgements().registry).toEqual({ v1: 0, v2: 0 })
+  })
+
+  it('counts the reason a name could not be judged, in the fixed word of it', async () => {
+    const refused = rig({ refuses: true })
+    await rejection(set(refused))
+    const unread = rig({ contenthash: 'reverts' })
+    await rejection(set(unread))
+    expect(refused.stats.judgements().unjudged).toMatchObject({ 'resolver-not-judged': 1, 'v2-refuses': 0 })
+    expect(unread.stats.judgements().unjudged).toMatchObject({ 'resolver-not-read': 1 })
+    expect(refused.lines).toContain('[names] record judged: not judged, resolver-not-judged')
+  })
+
+  it.each([
+    ['owner', 'a registry that does not answer', { interfere: ({ fn }: { fn: string }) => fn === 'owner' ? 'revert' as const : undefined }, CANNOT_READ_OWNER],
+    ['resolver-not-found', 'resolution that cannot say which resolver reads the name', { interfere: ({ fn }: { fn: string }) => fn === 'requireResolver' ? 'lookup' as const : undefined }, CANNOT_FIND_RESOLVER],
+    ['resolver-not-judged', 'a resolver that refuses the owner', { refuses: true }, CANNOT_JUDGE_RESOLVER],
+    ['resolver-not-read', 'a resolver that does not give its contenthash', { contenthash: 'reverts' as const }, CANNOT_READ_RESOLVER]
+  ])('counts %s for %s, and no other reason', async (reason, _what, over, words) => {
+    const r = rig(over)
+    expect(await rejection(set(r))).toMatchObject({ code: 'unavailable', message: words })
+    const counted = Object.entries(r.stats.judgements().unjudged).filter(([, count]) => count > 0)
+    expect(counted).toEqual([[reason, 1]])
+  })
+
   it('writes no name, address, value or transaction in the log', async () => {
     const r = rig({ contenthashAfter: NEW_HASH })
     await set(r)
     const text = r.lines.join('\n')
     for (const secret of [NAME, KEY, ME, RESOLVER, SITE, NEW_ADDRESS, await txid()]) expect(text.toLowerCase()).not.toContain(secret.toLowerCase())
-    expect(r.lines).toEqual(['[names] record change: seen'])
+    expect(r.lines).toEqual(['[names] record judged: registry v1, entry own, setter node, resolver mirrored', '[names] record change: seen'])
   })
 })

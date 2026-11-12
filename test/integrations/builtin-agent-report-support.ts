@@ -3,7 +3,7 @@
 import type { ElectronApplication, Page } from 'playwright'
 import { answerQuestion } from '../support/question-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { NOTE, WHY, callStep, newCard, planCard } from './builtin-agent-codes-support.js'
+import { NOTE, WHY, allowComposedRead, callStep, newCard, planCard } from './builtin-agent-codes-support.js'
 import type { CodesRun } from './builtin-agent-codes-support.js'
 import { cardsOf, finalStep, queueScripts } from './builtin-agent-task-support.js'
 import type { Card } from './builtin-agent-task-support.js'
@@ -39,6 +39,7 @@ export async function runReportTask (launched: CodesRun, panel: Page, message = 
   ])
   const before = (await cardsOf(panel)).length
   await say(panel, message)
+  await allowComposedRead(run, panel)
   await planCard(run.app)
   await answerQuestion(run.app, 'Not now')
   return await newCard(panel, before, 'done')

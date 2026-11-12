@@ -17,6 +17,18 @@ export function typedWholeNumber (text: string): number | null {
   return DIGITS.test(digits) ? Number(digits) : null
 }
 
+/** What `typedOrEmpty` says of a box with nothing in it, where nothing in it is an answer. */
+export const EMPTY_BOX = 'empty'
+
+/**
+ * The reading of a box that may be left empty: the whole number typed, `EMPTY_BOX` for a box with nothing in it (only where `mayBeEmpty`, the
+ * row's own say-so), and null for anything else. Where a row does not say so, an empty box is no number, as it is for `typedWholeNumber`.
+ */
+export function typedOrEmpty (text: string, mayBeEmpty: boolean): number | typeof EMPTY_BOX | null {
+  if (text.trim() === '') return mayBeEmpty ? EMPTY_BOX : null
+  return typedWholeNumber(text)
+}
+
 /** A number with its thousands set apart by commas, as every box shows it. */
 export const groupedNumber = (value: number): string => value.toLocaleString('en-US')
 

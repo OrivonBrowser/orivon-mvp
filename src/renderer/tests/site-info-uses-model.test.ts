@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CodeUseRow } from '../../main/permissions/site-uses.js'
-import { addLabel, bringsWords, notAddedWords, summaryWords, switchLabel, usesOn } from '../site-info/uses-model.js'
+import type { BudgetRow } from '../../main/standards/budget-rows.js'
+import { addLabel, BUDGET_NOT_SET, bringsWords, budgetKeyOf, budgetShown, notAddedWords, ONCE_BUDGET_WORDS, summaryWords, switchLabel, usesOn } from '../site-info/uses-model.js'
 
 // The words of the Uses page; the DOM is covered by the end-to-end spec that switches a use off and on.
 
@@ -48,5 +49,33 @@ describe('the words of what a site brings', () => {
   it('says why an integration was not added in the install\'s words, or the browser\'s own', () => {
     expect(notAddedWords('Site score', 'This score provider did not answer.')).toBe('Site score was not added. This score provider did not answer.')
     expect(notAddedWords('Site score', undefined)).toBe('Site score was not added. Orivon could not add it.')
+  })
+})
+
+describe('the daily budget of a row', () => {
+  const budget: BudgetRow = { code: 'LLM_0_1', group: 'respond', words: 'AI model (respond)', unit: 'tokens', budget: 200_000, used: 31_250, refused: 0, usage: '31,250 of 200,000 tokens used today', after: 'tokens a day', min: 1, max: 1_000_000_000 }
+  const metered = (patch: Partial<CodeUseRow> = {}): CodeUseRow => row({ code: 'LLM_0_1', group: 'respond', budget, ...patch })
+
+  it('is a box to change for a metered group the site holds for good', () => {
+    expect(budgetShown(metered())).toBe('box')
+  })
+
+  it('is the day\'s use alone for a group given only this time, since nothing is kept to change', () => {
+    expect(budgetShown(metered({ duration: 'this-time' }))).toBe('use')
+  })
+
+  it('is nothing for a row that is not metered, and for a row switched off in this popup', () => {
+    expect(budgetShown(row())).toBeUndefined()
+    expect(budgetShown(metered({ on: false }))).toBeUndefined()
+  })
+
+  it('names the row by its code and group, so the keyboard comes back to its box', () => {
+    expect(budgetKeyOf(metered())).toBe('LLM_0_1\nrespond')
+    expect(budgetKeyOf(metered({ group: 'models' }))).not.toBe(budgetKeyOf(metered()))
+  })
+
+  it('says in words that a limit given only this time is not kept, and that a refused change did not happen', () => {
+    expect(ONCE_BUDGET_WORDS).toBe('Only this time, so this limit is not kept.')
+    expect(BUDGET_NOT_SET).toBe('The daily limit was not changed.')
   })
 })
