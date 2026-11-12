@@ -21,7 +21,7 @@ import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integ
 import { PAGE_SOURCE_RECORD_TYPES } from '../../protocols/verifier-host/protocol.js'
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import { SHARE_GROUP } from '../../standards/floors.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, codeGroupRisk, hidAccessRow, integrationGrantRow, paymentRoutesRow } from '../../standards/risk-table.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, codeGroupRisk, hidAccessRow, integrationGrantRow, nameResolutionRow, paymentRoutesRow } from '../../standards/risk-table.js'
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
 import { accountRefusals } from './account-checks.js'
 import { blockedWords } from './blocked-lists.js'
@@ -269,7 +269,9 @@ function routeWords (legs: readonly string[]): readonly string[] {
 export function grantsOf (declaration: Integration, standards: StandardsRead): readonly PlannedGrant[] {
   // A library has no grants of its own: it runs with its caller's.
   if (declaration.type === 'library') return []
-  const own = declaration.type === 'payment' ? paymentRoutesRow(routeWords(declaration.legs)) : integrationGrantRow(declaration.type)
+  const own = declaration.type === 'payment'
+    ? paymentRoutesRow(routeWords(declaration.legs))
+    : declaration.type === 'name-resolution' ? nameResolutionRow(declaration.codes) : integrationGrantRow(declaration.type)
   // A Crypto answers its coins for every site, so its row names them: that is what the person decides on.
   const coins = declaration.type === 'crypto' && isWalletDeclaration(declaration) ? declaration.codes.join(' and ') : undefined
   const sharing = sharingRisk(declaration, standards)

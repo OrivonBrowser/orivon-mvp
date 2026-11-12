@@ -14,7 +14,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { BudgetRow, BudgetSettings } from '../standards/budget-rows.js'
 import { connectionLine } from '../standards/connection-levels.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, hidAccessRow, integrationGrantRow } from '../../standards/risk-table.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, hidAccessRow, integrationGrantRow, nameResolutionRow } from '../../standards/risk-table.js'
 import { VAULT_ENTRY_ID } from './builtins/passwords.js'
 import { typeWords } from './install-refusals.js'
 import { KEPT_REMOVE_WARNING } from './kept-words.js'
@@ -260,13 +260,19 @@ function usesOf (first: IntegrationEntry, all: readonly IntegrationEntry[], gran
   })
 }
 
+/** The words of the grant of an entry's type; a resolver that lists `NAMES_0_3` says what that adds, as its install did. */
+function typeWordsOf (entry: IntegrationEntry): string {
+  const declaration = entry.declaration
+  return declaration?.type === 'name-resolution' ? nameResolutionRow(declaration.codes).words : integrationGrantRow(entry.type).words
+}
+
 function grantsOf (first: IntegrationEntry, grant: IntegrationGrant | undefined, facts: DetailFacts): DetailGrant[] {
   return (grant?.grants ?? []).map((item) => {
     const hid = item.id === HID_GRANT_ID && first.declaration?.type === 'account' ? first.declaration.hid : undefined
     const devices = hid === undefined || first.principal === undefined ? [] : facts.approvedDevices?.(first.principal) ?? []
     return {
       id: item.id,
-      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === first.type ? integrationGrantRow(first.type).words : hid !== undefined ? hidAccessRow(hid).words : item.id,
+      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === first.type ? typeWordsOf(first) : hid !== undefined ? hidAccessRow(hid).words : item.id,
       ...(devices.length === 0 ? {} : { detail: `${devices.join(', ')} (approved)` }),
       risk: item.risk,
       optional: item.optional,
