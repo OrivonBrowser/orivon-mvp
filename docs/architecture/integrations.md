@@ -501,7 +501,8 @@ for every row, built in or installed (`src/protocols/verifier-host/name-chain.ts
   accepted must not be walked around.
 - **Records:** the row answers, and the rows below are not asked. A row is asked over the highest names code it provides
   (`NAMES_0_3`, then `NAMES_0_2`, then `NAMES_0_1`), and `ipv4` and `ipv6` records from a `NAMES_0_3` row answer with an address
-  instead; an answer with content and addresses is content.
+  instead; an answer with content and addresses is content. A reply that held records and kept none (a URL the fence refused, a
+  type nobody has, addresses from a row that may not say them) is a failure of the row, not a nothing.
 - **Nothing:** the next row is asked, unless the row could not prove it: an empty answer by the word of an Ethereum node that
   proves nothing ends the chain as not found, so no resolver below it can take a name the light client never saw.
 - **A failure** that is not a plain not-found (a proof that failed, a resolver that could not answer, one that took too long) ends
@@ -509,6 +510,11 @@ for every row, built in or installed (`src/protocols/verifier-host/name-chain.ts
   is final wherever its row stands.
 - **The engine row:** the chain ends and the browser's own networking takes the name. When the engine row is off and the rows
   are spent, the name is not found.
+- **A row that cannot be asked** (a provider that answers no names code, or none of Orivon's own resolvers available) is a row
+  that fails: the chain ends there, never at the next row or the engine.
+
+Names under `.orivon` are the protocols' own addresses, not names of a group: no name resolver is asked about one, and the
+engine never takes it.
 
 Orivon's own ENS resolver is a row like any other, and stands where the person puts it: an installed resolver of `.eth` moved
 above it answers a name ENS also holds, and one below it is asked only when ENS found nothing. What a front does with the end of

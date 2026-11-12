@@ -37,6 +37,8 @@ export interface NameResolverEntry {
   readonly code?: NamesCode
   /** The host's own resolvers of the namespace answer this row, so it is never asked through main: set by main from the identity of the row's provider, never from whether the browser ships it. */
   readonly own?: true
+  /** Main has no provider behind this row that answers a names code (a row of the router that is no installed resolver, or whose resolver provides none): it is still a row of the group, so it takes its place, and asking it fails. */
+  readonly unaskable?: true
 }
 
 /** The row of a namespace's group for the browser's own engine: Chromium's networking, which takes a name the rows above it left. It is never asked, only reached. */

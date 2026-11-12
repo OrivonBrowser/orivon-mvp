@@ -316,10 +316,10 @@ describe('an installed resolver of a namespace the host has its own resolvers fo
     })
   })
 
-  it('is asked when no built-in resolver is available to be asked', async () => {
+  it('is not asked when no built-in resolver is available to be asked: the row of the built-in resolver cannot say "nothing", so the name stops there', async () => {
     const found = await resolveWith(resolverOf(async () => { throw new Error('never called') }, () => false))
-    expect(found.asked).toBe(1)
-    expect(found.records).toHaveLength(1)
+    expect(found.asked).toBe(0)
+    expect(found.records).toMatchObject({ failure: 'unavailable' })
   })
 
   it('asks the built-in resolver alone when the list has no row of the namespace, as a host that was not given a list does', async () => {
@@ -436,6 +436,7 @@ describe('the list of resolvers in the config', () => {
       { ...ETH_ENTRY, handle: 'r3', state: 'maybe' },
       { ...ETH_ENTRY, handle: 'r4', code: 'ETH_NET_0_1_READONLY' },
       { ...ETH_ENTRY, handle: 'r5', own: false },
+      { ...ETH_ENTRY, handle: 'r7', unaskable: 'yes' },
       { namespace: '.eth', kind: 'engine', state: 'stopped' },
       { namespace: 'eth', kind: 'engine' },
       { ...ETH_ENTRY, handle: 'r6', kind: 'resolver' }
@@ -445,6 +446,11 @@ describe('the list of resolvers in the config', () => {
       { ...ENTRY, state: 'stopped', code: 'NAMES_0_3' },
       ENS_ROW
     ])
+  })
+
+  it('keeps the marker of a row that cannot be asked', () => {
+    const names = createIntegrationNames([{ ...ETH_ENTRY, unaskable: true }] as readonly NameChainEntry[], { ask: async () => null } as never)
+    expect(names.entries()).toEqual([{ ...ETH_ENTRY, unaskable: true }])
   })
 
   it('asks a row by the code its entry names, the highest of its namespace\'s, and by NAMES_0_1 when it names none', async () => {
@@ -530,5 +536,42 @@ describe('the question "what becomes of this host", asked of a running host', ()
   it('refuses a host that is not text', async () => {
     const { host } = await hostWith()
     await expect(host.answer({ kind: 'name-outcome', host: 7 as unknown as string })).rejects.toThrow('not a host name')
+  })
+
+  it('answers a host under the protocols\' suffix with content, whatever rows stand in `*`, and asks no resolver', async () => {
+    const { host, calls } = await hostWith({ nameResolvers: [{ ...ENTRY, namespace: '*', code: 'NAMES_0_3' }, { namespace: '*', kind: 'engine' }] })
+    expect(await host.answer({ kind: 'name-outcome', host: `${CID}.ipfs.orivon` })).toEqual({ kind: 'content' })
+    expect(calls).toHaveLength(0)
+  })
+
+  describe('the walk it leaves for the load that follows', () => {
+    const clears: ReadonlyArray<readonly [string, (host: RunningHost) => Promise<unknown>]> = [
+      ['a name-forget of the name', async (host) => await host.answer({ kind: 'name-forget', host: 'site.fixturens' })],
+      ['a change of the Ethereum nodes', async (host) => { host.ethProviders([]) }],
+      ['a change of the list', async (host) => { host.nameResolvers([{ ...ENTRY }]) }]
+    ]
+
+    it.each(clears)('is dropped by %s: the load that follows asks the resolver again', async (_what, clear) => {
+      const { host, calls } = await hostWith()
+      await host.answer({ kind: 'name-outcome', host: 'site.fixturens' })
+      await clear(host)
+      expect((await get(host.port, 'site.fixturens')).status).toBe(200)
+      expect(calls).toHaveLength(2)
+    })
+
+    it('is dropped by a prove-now of the name, which asks the sources again whatever walk waits', async () => {
+      const { host, calls } = await hostWith()
+      await host.answer({ kind: 'name-outcome', host: 'site.fixturens' })
+      await host.answer({ kind: 'mount', host: 'site.fixturens', partition: 'https://site.fixturens', latest: true })
+      expect(calls).toHaveLength(2)
+    })
+
+    it('is used by the load that follows when nothing cleared it, so that a name a front asked about is asked of its resolver once', async () => {
+      const { host, calls } = await hostWith()
+      await host.answer({ kind: 'name-outcome', host: 'site.fixturens' })
+      await host.answer({ kind: 'name-forget', host: 'other.fixturens' })
+      expect((await get(host.port, 'site.fixturens')).status).toBe(200)
+      expect(calls).toHaveLength(1)
+    })
   })
 })

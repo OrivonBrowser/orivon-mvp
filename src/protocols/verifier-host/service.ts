@@ -225,6 +225,12 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     return set
   }
   const registryOf = (tunnel: TunnelRoute | undefined): ProtocolRegistry => tunnel === undefined ? registry : tunnelSet(tunnel).registry
+  const chainsOf = (tunnel: TunnelRoute | undefined): NameChains => tunnel === undefined ? chains : tunnelSet(tunnel).chains
+  /** What each route kept of a name's walk, for a change that can change an answer on every route. */
+  const forgetWalks = (host?: string): void => {
+    chains.forget(host)
+    for (const set of tunnelSets.values()) set.chains.forget(host)
+  }
   const sites = new RoutedSites(sitesOf(registry, route, 'direct', false, browserTunnel === undefined ? undefined : tunnelOfTable(browserTunnel, 'browser')), (tunnel) => tunnelSet(tunnel).sites)
   const codeSites = new RoutedSites(sitesOf(registry, route, 'direct', true), (tunnel) => tunnelSet(tunnel).codeSites)
   const certificate = createRunCertificate()
@@ -265,7 +271,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       case 'name-records': return await nameRecords(request, request.route === undefined ? registry : tunnelSet(request.route).registry, cancelled)
       case 'name-outcome': {
         if (typeof request.host !== 'string') throw new Error('not a host name')
-        return await (request.route === undefined ? chains : tunnelSet(request.route).chains).outcome(request.host, cancelled)
+        return await chainsOf(request.route).outcome(request.host, cancelled)
       }
       case 'name-owner': {
         const fixtures = deps.fixturesAllowed ? config.fixtures : undefined
@@ -289,6 +295,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
         return { removed: stores.swarmChunks?.forget(request.sites) ?? 0 }
       case 'name-forget': {
         if (typeof request.host !== 'string' || request.host.length === 0 || request.host.length > MAX_HOST_CHARS) throw new Error('not a host name')
+        forgetWalks(request.host)
         return { forgotten: everySites.reduce((total, kept) => total + kept.sites.forgetHost(request.host), 0) }
       }
       case 'ipfs-add': return await ipfsAdd(request, keep, cancelled)
@@ -298,6 +305,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       case 'ipfs-publish': return await ipfsPublish(request, keep, cancelled)
       case 'mount': {
         const choice = choiceIn(request)
+        // A prove-now asks whether the name moved: no walk a front's question left a moment ago may answer it.
+        if (request.latest === true) chainsOf(request.route).forget(request.host)
         return provenanceOf(request.host, await (request.latest === true ? sites.proveNow(request.host, request.partition, request.route, choice) : sites.latest(request.host, request.partition, request.route, false, choice)), registryOf(request.route))
       }
       case 'provenance': {
@@ -327,7 +336,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     },
     ethProviders: (providers) => {
       ethNodes.set(providers)
-      // A name resolved through a node the person has since moved is not served again: the mounts are made anew, under the order as it is.
+      // A name resolved through a node the person has since moved is not served again: the walks kept are dropped, and the mounts are made anew, under the order as it is.
+      forgetWalks()
       for (const { sites: table, code, registry: of } of everySites) table.setOrder(code ? codeOrderOf(order, of.installedRows()) : order)
     },
     nameResolvers: (resolvers) => {

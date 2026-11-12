@@ -104,22 +104,29 @@ const tunnelWords = (namespace: string): string => `${namespace === '*' ? 'These
 
 /**
  * The records of a reply, or its addresses. Content wins: a reply with both is a name's content, and its addresses are left out. Addresses count only
- * from a row asked over `NAMES_0_3`, which is the one standard that lets a resolver say them.
+ * from a row asked over `NAMES_0_3`, which is the one standard that lets a resolver say them. A reply that held something and kept none (a URL the fence
+ * refused, a type nobody has, an address from a row that may not say one) is a resolver answering what Orivon cannot use: a failure, never a "nothing" the
+ * name goes on from.
  */
 async function answerOfReply (reply: unknown, entry: NameResolverEntry, allowLoopback: boolean, mixed: () => void): Promise<RowAnswer> {
   const records = await recordsOfReply(reply, entry, allowLoopback)
-  const addresses = entry.code === ADDRESS_NAMES_CODE ? addressRecordsOf((reply as { readonly records: unknown }).records).map((record) => record.address) : []
+  const { ownerDefault, records: given } = reply as { readonly ownerDefault?: unknown, readonly records: readonly unknown[] }
+  const addresses = entry.code === ADDRESS_NAMES_CODE ? addressRecordsOf(given).map((record) => record.address) : []
   if (records.length > 0) {
     if (addresses.length > 0) mixed()
     return { kind: 'records', records, answeredBy: INSTALLED_RESOLVER_ID }
   }
-  return addresses.length > 0 ? { kind: 'addresses', addresses, answeredBy: INSTALLED_RESOLVER_ID } : { kind: 'nothing' }
+  if (addresses.length > 0) return { kind: 'addresses', addresses, answeredBy: INSTALLED_RESOLVER_ID }
+  if ((ownerDefault !== null && ownerDefault !== undefined) || given.length > 0) throw unusable(entry)
+  return { kind: 'nothing' }
 }
 
 /** The asker of the rows that installed resolvers answer: `ask(entry)` is how the chain asks that row for a name, once. */
 export function createRowAsker (options: RowAskerOptions): (entry: NameResolverEntry) => AskRow {
   const told = new Set<string>()
   return (entry) => async (host, signal, report) => {
+    // A row main could not map to a provider that answers a names code is still a row of the group: it fails, and the chain ends there.
+    if (entry.unaskable === true) throw new ResolutionError('unavailable', `your name resolver, ${entry.name}, is one this browser cannot ask`)
     if (!HOST_NAME.test(host)) throw new ResolutionError('invalid-name', 'that is not a name an installed resolver is asked about')
     if (options.tunnelled && entry.reaches) throw new ResolutionError('unavailable', tunnelWords(entry.namespace))
     signal.throwIfAborted()

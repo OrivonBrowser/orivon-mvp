@@ -14,6 +14,9 @@ const RESOLVERS: Record<string, NamesRoute> = {
   r4: { provider: 'integration:https://all.example#names', namespace: '*', code: 'NAMES_0_2' }
 }
 
+/** The namespaces that have a group of their own in the list last handed to the host: a name of one is never the row of `*`'s to answer. */
+const GROUPED = ['.fixturens', '.eth', '.addr']
+
 const call = (change: Partial<CodeCall> = {}): CodeCall => ({ id: 1, code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'], deadlineMs: 20_000, onBehalfOf: 'load of vitalik.eth', provider: 'h1', ...change })
 
 type Reply = Extract<ToHost, { type: 'code-reply' }>
@@ -25,6 +28,7 @@ function setup (callInternal: (...args: unknown[]) => Promise<unknown> = async (
     router: () => router as never,
     providerOf: (handle) => handle === 'h1' ? NODE_ID : handle === 'hb' ? 'builtin-ethereum' : undefined,
     resolverOf: (handle) => RESOLVERS[handle],
+    hasGroup: (namespace) => GROUPED.includes(namespace),
     reply: (message) => { replies.push(message) }
   })
   return { answerer, router, replies }
@@ -76,7 +80,7 @@ describe('the answerer of the verifier host\'s calls to an Ethereum node', () =>
 
   it('answers unavailable while the standards do not exist yet', async () => {
     const replies: Reply[] = []
-    const answerer = createCodeCallAnswerer({ router: () => undefined, providerOf: () => NODE_ID, resolverOf: () => undefined, reply: (message) => { replies.push(message) } })
+    const answerer = createCodeCallAnswerer({ router: () => undefined, providerOf: () => NODE_ID, resolverOf: () => undefined, hasGroup: () => false, reply: (message) => { replies.push(message) } })
     answerer.answer(call())
     await settled()
     expect(replies).toEqual([{ type: 'code-reply', id: 1, ok: false, code: 'unavailable' }])
@@ -210,6 +214,19 @@ describe('the answerer of the verifier host\'s calls to an installed name resolv
     expect(replies.at(-1)).toEqual({ type: 'code-reply', id: 2, ok: false, code: 'invalid' })
   })
 
+  it.each([
+    ['a name the protocols serve under their suffix', 'bafy.ipfs.orivon'],
+    ['a name of a domain that has a group of its own', 'bob.eth'],
+    ['an address', '93.184.216.34'],
+    ['a single label', 'localhost']
+  ])('never asks the row of `*` for %s: %s', async (_what, name) => {
+    const { answerer, router, replies } = setup()
+    answerer.answer(named({ provider: 'r4', code: 'NAMES_0_2', args: [name], onBehalfOf: `load of ${name}` }))
+    await settled()
+    expect(router.callInternal).not.toHaveBeenCalled()
+    expect(replies).toEqual([{ type: 'code-reply', id: 1, ok: false, code: 'invalid' }])
+  })
+
   it('refuses a code that is not a names code, whatever the handle', async () => {
     const { answerer, router, replies } = setup()
     answerer.answer(named({ code: 'NAMES_0_4' as never }))
@@ -255,7 +272,7 @@ describe('the answerer of the verifier host\'s calls to an installed name resolv
     expect(router.callInternal).not.toHaveBeenCalled()
     expect(replies).toEqual([{ type: 'code-reply', id: 1, ok: false, code: 'invalid' }])
     const later: Reply[] = []
-    createCodeCallAnswerer({ router: () => undefined, providerOf: () => NODE_ID, resolverOf: (handle) => RESOLVERS[handle], reply: (message) => { later.push(message) } }).answer(named())
+    createCodeCallAnswerer({ router: () => undefined, providerOf: () => NODE_ID, resolverOf: (handle) => RESOLVERS[handle], hasGroup: () => false, reply: (message) => { later.push(message) } }).answer(named())
     expect(later).toEqual([{ type: 'code-reply', id: 1, ok: false, code: 'unavailable' }])
   })
 

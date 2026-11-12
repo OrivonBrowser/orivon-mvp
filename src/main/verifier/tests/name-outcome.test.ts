@@ -9,12 +9,14 @@ import type { Profile } from '../../route/site-partition.js'
 import type { HostSupervisor } from '../host-supervisor.js'
 import { isFromHost, isHostReplyValue } from '../host-messages.js'
 import { ListeningGate } from '../listening-gate.js'
-import { isNameOutcome } from '../name-outcome-check.js'
+import type { NameOutcome } from '../../../protocols/name-outcome.js'
+import type { NameChainEntry } from '../../../protocols/verifier-host/protocol.js'
+import { isNameOutcome, outcomeFits } from '../name-outcome-check.js'
 import { createVerifierRequests } from '../verifier-requests.js'
 
 const MOUNT_GRACE_MS = 5_000
 
-function setup (reply: unknown = { kind: 'content' }, profile: Profile | undefined = undefined, tunnelled = false) {
+function setup (reply: unknown = { kind: 'content' }, profile: Profile | undefined = undefined, tunnelled = false, admits: (host: string, outcome: NameOutcome) => boolean = () => true) {
   const gate = new ListeningGate(10_000)
   gate.starting()
   gate.listening()
@@ -28,6 +30,7 @@ function setup (reply: unknown = { kind: 'content' }, profile: Profile | undefin
     choiceOf: () => ({}),
     profileOf: () => profile,
     throughTunnel: () => tunnelled,
+    outcomeAdmitted: admits,
     generationOf: () => 0,
     noteKept: () => {}
   })
@@ -72,6 +75,98 @@ describe('askOutcome', () => {
   })
 })
 
+describe('askOutcome against the groups main holds', () => {
+  it('hands the check the host and what the verifier host said, and refuses a reply the check refuses as the reply of a host that lies', async () => {
+    const admits = vi.fn((_host: string, _outcome: NameOutcome) => false)
+    const { requests } = setup({ kind: 'engine' }, undefined, false, admits)
+    await expect(requests.askOutcome('secret.sol')).rejects.toThrow('not one')
+    expect(admits).toHaveBeenCalledWith('secret.sol', { kind: 'engine' })
+  })
+
+  it('gives back a reply the check admits', async () => {
+    const { requests } = setup({ kind: 'engine' }, undefined, false, () => true)
+    expect(await requests.askOutcome('site.sol')).toEqual({ kind: 'engine' })
+  })
+})
+
+describe('an outcome against the rows of the group of the host', () => {
+  const row = (namespace: string, handle: string, extra: Partial<Extract<NameChainEntry, { handle: string }>> = {}): NameChainEntry => ({ namespace, handle, name: `Names ${handle}`, reaches: false, ...extra })
+  const engine = (namespace: string, state?: 'on' | 'off'): NameChainEntry => ({ namespace, kind: 'engine', ...(state === undefined ? {} : { state }) })
+  const ENGINE: NameOutcome = { kind: 'engine' }
+  const ADDRESS: NameOutcome = { kind: 'address', addresses: ['93.184.216.34'] }
+
+  it('admits content and every stop, whatever the groups hold: they are pages the verifier serves', () => {
+    for (const outcome of [{ kind: 'content' }, { kind: 'stop', reason: 'not-found' }, { kind: 'stop', reason: 'revoked' }] as const) expect(outcomeFits('a.sol', outcome, [])).toBe(true)
+  })
+
+  it.each([
+    ['an on engine row after a row that is asked', [row('.sol', 'r1'), engine('.sol')], true],
+    ['an engine row alone', [engine('.sol')], true],
+    ['an engine row that is off', [row('.sol', 'r1'), engine('.sol', 'off')], false],
+    ['no engine row', [row('.sol', 'r1')], false],
+    ['an engine row below a stopped row, which ends the chain on its own page', [row('.sol', 'r1', { state: 'stopped' }), engine('.sol')], false],
+    ['an engine row below a revoked row', [row('.sol', 'r1', { state: 'revoked' }), engine('.sol')], false],
+    ['an engine row below a row that is off', [row('.sol', 'r1', { state: 'off' }), engine('.sol')], true],
+    ['an engine row of another group', [row('.sol', 'r1'), engine('.zed')], false]
+  ] as const)('admits the engine for a `.sol` name only for %s: %s', (_what, rows, admitted) => {
+    expect(outcomeFits('a.sol', ENGINE, rows)).toBe(admitted)
+  })
+
+  it('reads the group of `*` for a domain with no group, and never for one that has its own', () => {
+    expect(outcomeFits('a.zed', ENGINE, [row('.sol', 'r1'), engine('*')])).toBe(true)
+    expect(outcomeFits('a.sol', ENGINE, [row('.sol', 'r1'), engine('*')])).toBe(false)
+    expect(outcomeFits('a.zed', ADDRESS, [row('*', 'r2', { code: 'NAMES_0_3' })])).toBe(true)
+    expect(outcomeFits('a.sol', ADDRESS, [row('.sol', 'r1'), row('*', 'r2', { code: 'NAMES_0_3' })])).toBe(false)
+  })
+
+  it('admits the engine for a domain no group names when no group of `*` stands, as the router sends every other name, and never an address', () => {
+    expect(outcomeFits('a.com', ENGINE, [row('.sol', 'r1')])).toBe(true)
+    expect(outcomeFits('a.com', ADDRESS, [row('.sol', 'r1')])).toBe(false)
+    expect(outcomeFits('a.com', ENGINE, [row('*', 'r2')])).toBe(false)
+  })
+
+  it.each([
+    ['a row that is asked over NAMES_0_3', [row('.sol', 'r1', { code: 'NAMES_0_3' })], true],
+    ['a row over NAMES_0_3 above the engine', [row('.sol', 'r1', { code: 'NAMES_0_3' }), engine('.sol')], true],
+    ['a row over NAMES_0_2', [row('.sol', 'r1', { code: 'NAMES_0_2' })], false],
+    ['a row with no names code', [row('.sol', 'r1')], false],
+    ['a row over NAMES_0_3 that is off', [row('.sol', 'r1', { code: 'NAMES_0_3', state: 'off' })], false],
+    ['a row over NAMES_0_3 below the engine, which is never asked', [engine('.sol'), row('.sol', 'r1', { code: 'NAMES_0_3' })], false],
+    ['a row over NAMES_0_3 below a stopped row', [row('.sol', 'r0', { state: 'stopped' }), row('.sol', 'r1', { code: 'NAMES_0_3' })], false],
+    ['a row of the host\'s own', [row('.sol', 'r1', { code: 'NAMES_0_3', own: true })], false],
+    ['a row that cannot be asked', [row('.sol', 'r1', { code: 'NAMES_0_3', unaskable: true })], false],
+    ['a row of another group', [row('.zed', 'r1', { code: 'NAMES_0_3' })], false]
+  ] as const)('admits an address for a `.sol` name only for %s: %s', (_what, rows, admitted) => {
+    expect(outcomeFits('a.sol', ADDRESS, rows)).toBe(admitted)
+  })
+
+  it('admits the engine for a host that is an address or a single label, and an address for none, as no group decides them', () => {
+    for (const host of ['localhost', '93.184.216.34', '[::1]:443']) {
+      expect(outcomeFits(host, ENGINE, [])).toBe(true)
+      expect(outcomeFits(host, ADDRESS, [row('*', 'r2', { code: 'NAMES_0_3' })])).toBe(false)
+    }
+  })
+
+  it('refuses the engine and an address for a host the protocols serve, and for one that is no name', () => {
+    const star = [row('*', 'r2', { code: 'NAMES_0_3' }), engine('*')]
+    for (const host of ['bafy.ipfs.orivon', 'ipfs.orivon', 'bad host.sol', 'a..sol']) {
+      expect(outcomeFits(host, ENGINE, star)).toBe(false)
+      expect(outcomeFits(host, ADDRESS, star)).toBe(false)
+    }
+  })
+
+  it('reads the host as the verifier host does: case, the other stops and a port', () => {
+    expect(outcomeFits('A.Sol:443', ENGINE, [engine('.sol')])).toBe(true)
+    expect(outcomeFits('a\u3002sol', ENGINE, [engine('.sol')])).toBe(true)
+  })
+})
+
+/** `list` with its second place left empty: a hole, which survives a structured clone. */
+function withHole (list: string[]): string[] {
+  delete list[1]
+  return list
+}
+
 describe('the reply to a question of what becomes of a host', () => {
   it('is an outcome the chain can end in', () => {
     for (const value of [{ kind: 'content' }, { kind: 'engine' }, { kind: 'address', addresses: ['93.184.216.34', '2606:2800:220:1:248:1893:25c8:1946'] }, { kind: 'stop', reason: 'not-found' }, { kind: 'stop', reason: 'stopped' }, { kind: 'stop', reason: 'revoked' }]) {
@@ -91,6 +186,9 @@ describe('the reply to a question of what becomes of a host', () => {
     ['an address that is a name', { kind: 'address', addresses: ['example.com'] }],
     ['an address in a spelling an address record is not written in', { kind: 'address', addresses: ['2130706433'] }],
     ['an address that is not text', { kind: 'address', addresses: [5] }],
+    ['an address that is undefined', { kind: 'address', addresses: [undefined] }],
+    ['addresses that are holes of a list', { kind: 'address', addresses: new Array(3) }],
+    ['a list with a hole between two addresses', { kind: 'address', addresses: withHole(['93.184.216.34', '93.184.216.36', '93.184.216.35']) }],
     ['more addresses than a resolver may say', { kind: 'address', addresses: Array.from({ length: MAX_ADDRESS_RECORDS + 1 }, (_, index) => `93.184.216.${String(index + 1)}`) }]
   ])('is refused for %s', (_what, value) => {
     expect(isNameOutcome(value)).toBe(false)

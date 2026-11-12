@@ -98,10 +98,14 @@ export function chainTitle (rows: readonly ChainRow[]): string {
   return titles.length === 0 ? 'Name resolver' : titles.join(', then ')
 }
 
-/** Walks `rows` for `name` until one ends the chain. Throws only when `request.signal` is aborted: the giving up of a load is not a failure of a row. */
+/**
+ * Walks `rows` for `name` until one ends the chain. Throws only when `request.signal` is aborted: the giving up of a load is not a failure of a row. When no row
+ * has a record, the chain ends in the words of the last row that proved there is none.
+ */
 export async function walkChain (rows: readonly ChainRow[], name: string, { signal, report, options }: ChainRequest): Promise<ChainEnd> {
-  const asking = rows.filter((row) => row.kind === 'integration' && row.state === 'on').length
+  const asking = reachable(rows).filter((row) => row.kind === 'integration' && row.state === 'on').length
   let asked = 0
+  let reason: ResolutionError | undefined
   for (const row of rows) {
     signal.throwIfAborted()
     if (row.state === 'off') continue
@@ -120,13 +124,15 @@ export async function walkChain (rows: readonly ChainRow[], name: string, { sign
       if (answer.kind === 'records') return { kind: 'records', records: answer.records, answeredBy: answer.answeredBy }
       if (answer.kind === 'addresses') return { kind: 'addresses', addresses: answer.addresses, answeredBy: answer.answeredBy }
       if (answer.unproven === true) return stopOf(answer.failure ?? new ResolutionError('not-found', `${row.name} found nothing, and does not prove its answers`), 'not-found')
+      reason = answer.failure ?? reason
     } catch (error) {
       if (signal.aborted) throw error
       const failure = failureOf(error)
       if (failure.failure !== 'not-found') return stopOf(failure)
+      reason = failure
     }
   }
-  return stopOf(new ResolutionError('not-found', `no row of the chain had a record for ${name}`))
+  return stopOf(reason ?? new ResolutionError('not-found', 'no usable record'))
 }
 
 /** What a front is told of where a chain ended: never a record, only the kind of answer and, for a stop, the reason. */

@@ -84,6 +84,18 @@ describe('a nothing', () => {
     expect(end).toMatchObject({ kind: 'stop', reason: 'not-found', error: failure })
   })
 
+  it('keeps the words of the last row that proved it, whether it threw not-found or answered nothing with a failure', async () => {
+    const said = new ResolutionError('not-found', 'ENS has no resolver for bob.sol')
+    expect(await run([row('A', said, [])])).toMatchObject({ kind: 'stop', reason: 'not-found', error: said })
+    expect(await run([row('A', { kind: 'nothing', failure: said }, []), row('B', NOTHING, [])])).toMatchObject({ kind: 'stop', reason: 'not-found', error: said })
+    const later = new ResolutionError('not-found', 'the second said so')
+    expect(await run([row('A', said, []), row('B', later, [])])).toMatchObject({ error: later })
+  })
+
+  it('says "no usable record" when no row that was asked had anything to say', async () => {
+    expect(await run([row('A', NOTHING, []), row('B', NOTHING, [])])).toMatchObject({ kind: 'stop', reason: 'not-found', error: { message: 'no usable record' } })
+  })
+
   it('is "nothing here" at the end of the rows, which only an engine that is off leaves reachable', async () => {
     const asked: string[] = []
     const end = await run([row('A', NOTHING, asked), engine('off')])
@@ -208,6 +220,15 @@ describe('the lines of the rows', () => {
     const first = said.find(([detail]) => detail.startsWith('Alpha names: '))?.[0] ?? ''
     expect(first).toHaveLength(100)
     expect(first.endsWith('…')).toBe(true)
+  })
+
+  it('are headed by the name of a row only when more than one row is reachable: a row below the engine or a stop is never asked', async () => {
+    for (const rows of [[row('Alpha', NOTHING, []), engine(), row('Beta', NOTHING, [])], [row('Alpha', NOTHING, []), row('Beta', NOTHING, [], 'stopped'), row('Gamma', NOTHING, [])]]) {
+      const { said, report } = lines()
+      const talking = (name: string): ChainRow => ({ kind: 'integration', state: 'on', name, ask: async (_n, _s, forRow) => { forRow?.('half read', 0.5); return NOTHING } })
+      await walkChain([talking('Alpha'), ...rows.slice(1)], 'bob.sol', { signal: new AbortController().signal, report })
+      expect(said).toEqual([['half read', 0.5]])
+    }
   })
 
   it('leave an own row\'s lines unheaded, and replace the line of the row asked before it with "Asking" it', async () => {

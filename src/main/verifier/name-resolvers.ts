@@ -1,6 +1,7 @@
 // The rows of the groups of name resolvers, as the verifier host is told of them: every group in the person's order, each row an installed resolver, the host's
-// own (Orivon's ENS) or the built-in engine, with its state. The host never learns a provider's id: it is handed a short handle for each resolver, and main
-// maps a handle back only for the list it last sent (`code-call-answerer.ts`), and only for a row that is on.
+// own (Orivon's ENS) or the built-in engine, with its state. A row of a group is never left out: one main cannot map to a provider that answers a names code is
+// sent as a row that fails when asked, in its place. The host never learns a provider's id: it is handed a short handle for each resolver, and main maps a handle
+// back only for the list it last sent (`code-call-answerer.ts`), and only for a row that is on.
 
 import { createHash } from 'node:crypto'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
@@ -8,11 +9,13 @@ import { parsePrincipal } from '../../broker/policy/principal.js'
 import { entryProvides, entryUses } from '../../integrations/dependency-graph.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { NameGroup } from '../../protocols/name-router.js'
+import type { NameOutcome } from '../../protocols/name-outcome.js'
 import { integrationSourceName } from '../../protocols/resolution/records.js'
 import { MAX_NAME_RESOLVERS, NAMES_CODES } from '../../protocols/verifier-host/protocol.js'
 import type { NameChainEntry, NamesCode } from '../../protocols/verifier-host/protocol.js'
 import { BUILTIN_ROW_PROVIDERS } from '../standards/builtin-providers/builtin-connection.js'
 import { ENS_PROVIDER_ID } from '../standards/builtin-providers/names.js'
+import { outcomeFits } from './name-outcome-check.js'
 
 /** The provider a handle stands for, the namespace it was made for, and the names code it may be asked over. */
 export interface NamesRoute {
@@ -40,6 +43,10 @@ export interface NameResolvers {
   readonly routeOf: (handle: string) => NamesRoute | undefined
   /** The names the resolvers of the list last handed out are shown under: the only ones a record may be credited to. */
   readonly names: () => ReadonlySet<string>
+  /** Whether a namespace has a group of its own in the list last handed out: a name of one is never the row of `*`'s to answer. */
+  readonly hasGroup: (namespace: string) => boolean
+  /** Whether the outcome the host gave for `host` is one the list last handed out allows (`outcomeFits`). */
+  readonly admits: (host: string, outcome: NameOutcome) => boolean
 }
 
 const handleOf = (id: string, namespace: string): string => `r${createHash('sha256').update(`${id}\n${namespace}`).digest('hex').slice(0, 12)}`
@@ -50,8 +57,8 @@ function codeOf (entry: IntegrationEntry): NamesCode | undefined {
   return NAMES_CODES.find((code) => provided.has(code))
 }
 
-/** The host's own resolvers answer this row: the identity of its provider says so, whatever the build ships. */
-const isOwn = (entry: IntegrationEntry): boolean => entry.builtIn && BUILTIN_ROW_PROVIDERS[entry.id] === ENS_PROVIDER_ID
+/** The provider behind a row: a built-in row's by the table of the build, an installed one's by its principal. */
+const providerOf = (entry: IntegrationEntry): string | undefined => entry.builtIn ? BUILTIN_ROW_PROVIDERS[entry.id] : entry.principal
 
 export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
   const log = deps.log ?? ((message) => { console.warn(message) })
@@ -79,16 +86,17 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
           list.push({ namespace: group.key, kind: 'engine', state: row.state === 'off' ? 'off' : 'on' })
           continue
         }
+        const handle = handleOf(row.id, group.key)
         const entry = deps.entryOf(row.id, group.key)
-        if (entry === undefined) continue
-        const own = isOwn(entry)
-        const provider = entry.builtIn ? BUILTIN_ROW_PROVIDERS[entry.id] : entry.principal
-        const code = codeOf(entry)
-        if (!own && (provider === undefined || parsePrincipal(provider)?.kind !== 'integration' || code === undefined)) {
-          said(`[verifier] the name resolver ${entry.id} is left out of the groups the verifier host is told of: it is not an installed resolver that provides a names code`)
+        const provider = entry === undefined ? undefined : providerOf(entry)
+        // The host's own resolvers answer the row whose provider is Orivon's ENS, whatever the build ships.
+        const own = provider === ENS_PROVIDER_ID
+        const code = entry === undefined ? undefined : codeOf(entry)
+        if (entry === undefined || (!own && (provider === undefined || parsePrincipal(provider)?.kind !== 'integration' || code === undefined))) {
+          said(`[verifier] the name resolver ${entry?.id ?? row.id} is sent to the verifier host as a row that cannot be asked: it is not an installed resolver that provides a names code`)
+          list.push({ namespace: group.key, handle, name: integrationSourceName(entry?.name ?? ''), reaches: false, state: row.state, unaskable: true })
           continue
         }
-        const handle = handleOf(entry.id, group.key)
         if (!own && !map.has(handle) && provider !== undefined && code !== undefined && row.state === 'on') map.set(handle, { provider, namespace: group.key, code })
         if (!own) names.add(integrationSourceName(entry.name))
         list.push({
@@ -125,6 +133,8 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
       deps.send(found.list)
     },
     routeOf: (handle) => behind.get(handle),
-    names: () => shown
+    names: () => shown,
+    hasGroup: (namespace) => (handed ?? []).some((entry) => entry.namespace === namespace),
+    admits: (host, outcome) => outcomeFits(host, outcome, handed ?? [])
   }
 }

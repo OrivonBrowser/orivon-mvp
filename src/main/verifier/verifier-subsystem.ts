@@ -325,6 +325,7 @@ const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthR
   profileOf: (origin, webContentsId) => profileOf(origin, webContentsId),
   pinnedRecordOf,
   throughTunnel: () => hostThroughTunnel,
+  outcomeAdmitted: hostAsks.nameResolvers.admits,
   generationOf: (principal, profile) => verifierStore().codePartitions.generationOf(principal, profile),
   noteKept: (principal) => { verifierStore().codePartitions.noteKept(principal) },
   noteRead: (principal) => { verifierStore().codePartitions.noteRead(principal) },

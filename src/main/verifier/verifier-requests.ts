@@ -28,6 +28,9 @@ const MAX_LOGGED_TESTNET_FAILURES = 32
 
 const isEthTestNetwork = (network: LightClientNetwork): network is EthTestNetwork => (ETH_TEST_NETWORKS as readonly string[]).includes(network)
 
+/** The outcomes no group needs to allow: a page the verifier serves. */
+const servedOnly = (_host: string, outcome: NameOutcome): boolean => outcome.kind === 'content' || outcome.kind === 'stop'
+
 /** The route of a profile: the tunnel it is the profile of, none for the direct one. */
 function routeForProfile (profile: Profile | undefined): { readonly route?: TunnelRoute } {
   return profile === undefined || profile === 'direct' ? {} : { route: profile }
@@ -49,6 +52,8 @@ export interface VerifierRequestInputs {
    */
   readonly pinnedRecordOf?: (origin: string) => Promise<RecordType | undefined>
   readonly throughTunnel: () => boolean
+  /** Whether the groups main sent the host allow what it said becomes of `host`: a host that lies is not believed when it sends a name to DNS or to an address of its choosing. Absent: only content and a stop are believed. */
+  readonly outcomeAdmitted?: (host: string, outcome: NameOutcome) => boolean
   /** How many times the principal's code partition in `profile` (undefined: the shared one) has been retired (see `codePartition`). */
   readonly generationOf: (principal: string, profile?: Profile) => number
   /** Records that the principal's code is about to ask the node to keep something, so that Delete knows to let go of it. Throws when it cannot be recorded. */
@@ -234,7 +239,12 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     // The route and the tunnel flag are read once the host is up, as a mount's are: the ceiling must match the one the host itself waits for.
     const routed = routeForProfile(profileFor(origin, webContentsId))
     const ceilingMs = mountCeilingMs(inputs.throughTunnel() || routed.route !== undefined) + MOUNT_GRACE_MS
-    return await supervisor.request({ kind: 'name-outcome', host, ...routed }, ceilingMs, signal)
+    const outcome = await supervisor.request({ kind: 'name-outcome', host, ...routed }, ceilingMs, signal)
+    if (!(inputs.outcomeAdmitted ?? servedOnly)(host, outcome)) {
+      console.error('[verifier] dropped a name-outcome reply from the host that the groups main sent it do not allow')
+      throw new Error('the verifier host answered name-outcome with something that is not one')
+    }
+    return outcome
   }
 
   /** Who controls `name` for the integrations of the site at `origin`; a reply that says `proven` was checked against the consensus the light client follows. */

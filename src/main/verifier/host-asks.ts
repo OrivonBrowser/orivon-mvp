@@ -79,7 +79,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     entryOf: (id, key) => integrations()?.entries().find((entry) => entry.id === id && entry.key === key),
     send: (resolvers) => { send({ type: 'name-resolvers', resolvers }) }
   })
-  const calls = createCodeCallAnswerer({ router: () => standards()?.router, providerOf: ethereumNodes.providerOf, resolverOf: nameResolvers.routeOf, reply: send, line: send })
+  const calls = createCodeCallAnswerer({ router: () => standards()?.router, providerOf: ethereumNodes.providerOf, resolverOf: nameResolvers.routeOf, hasGroup: nameResolvers.hasGroup, reply: send, line: send })
   let generation = 0
   const gathers = createGatherAnswerer({
     call: async (principal, code, fn, args, options) => {

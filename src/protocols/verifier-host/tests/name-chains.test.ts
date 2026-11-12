@@ -9,7 +9,7 @@ import { ResolutionError } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import type { NameResolver } from '../../resolution/providers.js'
 import { createIntegrationNames } from '../integration-names.js'
-import { HANDOFF_TTL_MS, MAX_HANDOFFS, createNameChains } from '../name-chains.js'
+import { FAILED_OUTCOME_TTL_MS, HANDOFF_TTL_MS, MAX_KEPT_OUTCOMES, OUTCOME_TTL_MS, createNameChains } from '../name-chains.js'
 import type { NameChains } from '../name-chains.js'
 import type { NameChainEntry, NameResolverEntry } from '../protocol.js'
 
@@ -90,12 +90,12 @@ describe('the outcome of a name', () => {
     expect(await found.chains.outcome('a.sol')).toEqual({ kind: 'content' })
   })
 
-  it('is the address of a NAMES_0_3 row\'s answer, and nothing from a row asked over an older code', async () => {
+  it('is the address of a NAMES_0_3 row\'s answer, and a stop of "unavailable" for the addresses of a row asked over an older code, which cannot say them', async () => {
     const { chains, asked } = chainsOver([row('.sol', 'r1', { code: 'NAMES_0_3' })], { r1: ADDRESSES })
     expect(await chains.outcome('a.sol')).toEqual({ kind: 'address', addresses: ['93.184.216.34'] })
     expect(asked[0]?.code).toBe('NAMES_0_3')
     const older = chainsOver([row('.sol', 'r1', { code: 'NAMES_0_2' })], { r1: ADDRESSES })
-    expect(await older.chains.outcome('a.sol')).toEqual({ kind: 'stop', reason: 'not-found' })
+    expect(await older.chains.outcome('a.sol')).toEqual({ kind: 'stop', reason: 'unavailable' })
   })
 
   it('is content when a row says both content and addresses, and says so once', async () => {
@@ -174,21 +174,28 @@ describe('the walk a front\'s question leaves for the mount that follows', () =>
     expect(asked).toHaveLength(2)
   })
 
-  it('answers a question that comes while an answer waits from that answer, and walks a stop again', async () => {
+  it('answers a question that comes while an answer waits from that answer, and a stop for the short time a failed mount is kept', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
     const { chains, asked } = chainsOver([row('.sol', 'r1'), row('.zed', 'r2')], { r1: FOUND, r2: new ResolutionError('unavailable', 'down') })
     await chains.outcome('a.sol')
     await chains.outcome('a.sol')
     expect(asked.map((entry) => entry.handle)).toEqual(['r1'])
     await chains.outcome('a.zed')
     await chains.outcome('a.zed')
+    expect(asked.map((entry) => entry.handle)).toEqual(['r1', 'r2'])
+    vi.setSystemTime(Date.now() + FAILED_OUTCOME_TTL_MS + 1)
+    await chains.outcome('a.zed')
     expect(asked.map((entry) => entry.handle)).toEqual(['r1', 'r2', 'r2'])
   })
 
-  it('walks a name again once its answer is older than the time it waits', async () => {
+  it('walks a name again once its answer is older than the time a resolution is kept', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     const { chains, asked } = chainsOver([row('.sol', 'r1')], { r1: FOUND })
     await chains.outcome('a.sol')
-    vi.setSystemTime(Date.now() + HANDOFF_TTL_MS + 1)
+    vi.setSystemTime(Date.now() + OUTCOME_TTL_MS - 1)
+    await chains.outcome('a.sol')
+    expect(asked).toHaveLength(1)
+    vi.setSystemTime(Date.now() + 2)
     await chains.outcome('a.sol')
     expect(asked).toHaveLength(2)
   })
@@ -233,11 +240,11 @@ describe('the walk a front\'s question leaves for the mount that follows', () =>
 
   it('keeps at most the most recent answers, the oldest first dropped', async () => {
     const { chains, asked, registry } = chainsOver([row('.sol', 'r1')], { r1: FOUND }, undefined, [defineProtocol(SOL, { resolvers: [] })])
-    for (let index = 0; index < MAX_HANDOFFS + 1; index++) await chains.outcome(`n${String(index)}.sol`)
+    for (let index = 0; index < MAX_KEPT_OUTCOMES + 1; index++) await chains.outcome(`n${String(index)}.sol`)
     asked.length = 0
     await registry.resolve('n0.sol')
     expect(asked).toHaveLength(1)
-    await registry.resolve(`n${String(MAX_HANDOFFS)}.sol`)
+    await registry.resolve(`n${String(MAX_KEPT_OUTCOMES)}.sol`)
     expect(asked).toHaveLength(1)
   })
 
@@ -256,3 +263,184 @@ describe('the budget of a walk a front asks for', () => {
     expect(await chains.outcome('a.sol')).toEqual({ kind: 'stop', reason: 'unavailable' })
   })
 })
+
+describe('a host under the suffix the protocols serve their addresses at', () => {
+  const groups: ReadonlyArray<readonly NameChainEntry[]> = [
+    [row('*', 'r2', { code: 'NAMES_0_3' })],
+    [{ namespace: '*', kind: 'engine' }],
+    [{ namespace: '*', kind: 'engine' }, row('*', 'r2')],
+    [{ namespace: '.orivon', kind: 'engine' }, row('.orivon', 'r2', { code: 'NAMES_0_3' })]
+  ]
+
+  it.each(groups.map((rows, index) => [index, rows] as const))('is content whatever the groups hold (case %i), and no name resolver is asked about it', async (_case, rows) => {
+    const { chains, asked } = chainsOver(rows, { r2: ADDRESSES })
+    expect(await chains.outcome(`${CID}.ipfs.orivon`)).toEqual({ kind: 'content' })
+    expect(await chains.outcome('ipfs.orivon')).toEqual({ kind: 'content' })
+    expect(asked).toEqual([])
+  })
+})
+
+describe('the host\'s own row when none of its resolvers can be asked', () => {
+  const unavailable = (): Protocol => defineProtocol(ETH, { resolvers: [{ id: 'built-in', namespaces: ['.eth'], resolve: async () => ENS_RECORDS, available: () => false } as NameResolver] })
+
+  it('ends the chain as "unavailable": the name goes neither to the row below nor to the engine', async () => {
+    const { chains, asked } = chainsOver([ENS_ROW, row('.eth', 'r1'), { namespace: '.eth', kind: 'engine' }], { r1: FOUND }, undefined, [unavailable()])
+    expect(await chains.outcome('a.eth')).toEqual({ kind: 'stop', reason: 'unavailable' })
+    expect(asked).toEqual([])
+  })
+
+  it('is the same for the host\'s own resolvers asked alone', async () => {
+    const { chains } = chainsOver([row('.sol', 'r1')], {}, undefined, [unavailable()])
+    expect(await chains.outcome('a.eth')).toEqual({ kind: 'stop', reason: 'unavailable' })
+  })
+})
+
+describe('the host as a front spells it', () => {
+  it('is read as the name it holds when it carries a port, as the router reads it, and as the engine\'s when it is an address', async () => {
+    const { chains, asked } = chainsOver([row('.sol', 'r1')], { r1: FOUND })
+    expect(await chains.outcome('bob.sol:443')).toEqual({ kind: 'content' })
+    expect(asked).toHaveLength(1)
+    expect(await chains.outcome('93.184.216.34:443')).toEqual({ kind: 'engine' })
+    expect(await chains.outcome('[::1]:443')).toEqual({ kind: 'engine' })
+    expect(await chains.outcome('[2606:2800:220:1::1]')).toEqual({ kind: 'engine' })
+    expect(await chains.outcome('::1')).toEqual({ kind: 'engine' })
+  })
+
+  it.each(['bob.sol:https', 'bob.sol:', 'bob.sol:123456', 'a:b:c.sol', '[bob.sol]', '[bad]', '[::1', 'a:b'])('is refused as an invalid name when it is %j: a colon never makes a host the engine\'s', async (host) => {
+    const { chains, asked } = chainsOver([row('.sol', 'r1')], { r1: FOUND })
+    expect(await chains.outcome(host)).toEqual({ kind: 'stop', reason: 'invalid-name' })
+    expect(asked).toEqual([])
+  })
+
+  it('is the engine\'s when no group names its domain and no group of `*` stands either, as the router sends every other name', async () => {
+    const { chains, asked } = chainsOver([row('.sol', 'r1')], { r1: FOUND })
+    expect(await chains.outcome('example.com')).toEqual({ kind: 'engine' })
+    expect(asked).toEqual([])
+    const star = chainsOver([row('.sol', 'r1'), row('*', 'r2')], { r2: FOUND })
+    expect(await star.chains.outcome('example.com')).toEqual({ kind: 'content' })
+  })
+})
+
+describe('what the host forgets of the walks it keeps', () => {
+  const sol = (): readonly Protocol[] => [defineProtocol(SOL, { resolvers: [] })]
+
+  it('is every name\'s on forget(), and one name\'s on forget(host), whatever the case or the port of the host', async () => {
+    const { chains, asked, registry } = chainsOver([row('.sol', 'r1')], { r1: FOUND }, undefined, sol())
+    await chains.outcome('a.sol')
+    await chains.outcome('b.sol')
+    chains.forget('A.SOL:443')
+    await chains.outcome('b.sol')
+    expect(asked).toHaveLength(2)
+    await registry.resolve('b.sol')
+    expect(asked).toHaveLength(2)
+    await chains.outcome('a.sol')
+    expect(asked).toHaveLength(3)
+    chains.forget()
+    await registry.resolve('a.sol')
+    expect(asked).toHaveLength(4)
+    await chains.outcome('b.sol')
+    expect(asked).toHaveLength(5)
+  })
+
+  it('is the answer of a walk that was under way: it is walked again for the questions waiting on it, and the walk it replaces keeps nothing', async () => {
+    const { asker, asked, release } = gated([FOUND, ADDRESSES])
+    const chains = createNameChains([], createIntegrationNames([row('.sol', 'r1', { code: 'NAMES_0_3' })], asker as never), ROUTE)
+    const waiting = chains.outcome('a.sol')
+    await vi.waitFor(() => { expect(asked).toHaveLength(1) })
+    chains.forget('a.sol')
+    release(0)
+    await vi.waitFor(() => { expect(asked).toHaveLength(2) })
+    release(1)
+    expect(await waiting).toEqual({ kind: 'address', addresses: ['93.184.216.34'] })
+    expect(await chains.outcome('a.sol')).toEqual({ kind: 'address', addresses: ['93.184.216.34'] })
+    expect(asked).toHaveLength(2)
+  })
+})
+
+describe('a walk the list changed under', () => {
+  it('is walked again over the list as it is now, and the answer of the old list reaches nobody', async () => {
+    const { asker, asked, release } = gated([FOUND, ADDRESSES])
+    const names = createIntegrationNames([row('.sol', 'r1')], asker as never)
+    const chains = createNameChains([], names, ROUTE)
+    const waiting = chains.outcome('a.sol')
+    await vi.waitFor(() => { expect(asked).toHaveLength(1) })
+    names.set([row('.sol', 'r2', { code: 'NAMES_0_3' })])
+    release(0)
+    await vi.waitFor(() => { expect(asked).toHaveLength(2) })
+    release(1)
+    expect(await waiting).toEqual({ kind: 'address', addresses: ['93.184.216.34'] })
+    expect(asked).toEqual(['r1', 'r2'])
+  })
+
+  it('is a stop of "unavailable" when the list changes again under the second walk, never the answer of a list it is not', async () => {
+    const { asker, asked, release } = gated([FOUND, FOUND, ADDRESSES])
+    const names = createIntegrationNames([row('.sol', 'r1')], asker as never)
+    const chains = createNameChains([], names, ROUTE)
+    const waiting = chains.outcome('a.sol')
+    await vi.waitFor(() => { expect(asked).toHaveLength(1) })
+    names.set([row('.sol', 'r2')])
+    release(0)
+    await vi.waitFor(() => { expect(asked).toHaveLength(2) })
+    names.set([row('.sol', 'r3', { code: 'NAMES_0_3' })])
+    release(1)
+    expect(await waiting).toEqual({ kind: 'stop', reason: 'unavailable' })
+  })
+})
+
+describe('the answers kept for the questions and the mount that follow', () => {
+  const sol = (): readonly Protocol[] => [defineProtocol(SOL, { resolvers: [] })]
+
+  it('answer a question about a name a mount resolved, without asking a row', async () => {
+    const { chains, asked, registry } = chainsOver([row('.sol', 'r1')], { r1: FOUND }, undefined, sol())
+    await registry.resolve('a.sol')
+    expect(await chains.outcome('a.sol')).toEqual({ kind: 'content' })
+    expect(asked).toHaveLength(1)
+  })
+
+  it('answer every later question about a name, after the mount took the walk of the first', async () => {
+    const { chains, asked, registry } = chainsOver([row('.sol', 'r1')], { r1: FOUND }, undefined, sol())
+    await chains.outcome('a.sol')
+    await registry.resolve('a.sol')
+    await chains.outcome('a.sol')
+    await chains.outcome('a.sol')
+    expect(asked).toHaveLength(1)
+  })
+
+  it('are not written by a load that asks for something else than the records of a plain load', async () => {
+    const { chains, asked, registry } = chainsOver([row('.sol', 'r1')], { r1: FOUND }, undefined, sol())
+    await registry.resolve('a.sol', undefined, undefined, { ccipRead: false } as never)
+    await chains.outcome('a.sol')
+    expect(asked).toHaveLength(2)
+  })
+
+  it('give the mount that takes the walk of a question the line the walk last said, as if the mount had walked', async () => {
+    const asker = { ask: async (call: { readonly report?: (detail: string, fraction?: number) => void }) => { call.report?.('Reading the records at block 6', 0.2); call.report?.('Reading the records at block 7', 0.5); return FOUND } }
+    const chains = createNameChains(sol(), createIntegrationNames([row('.sol', 'r1')], asker as never), ROUTE)
+    await chains.outcome('a.sol')
+    const resolver = chains.protocols[0]?.resolvers.find((candidate) => candidate.namespaces.includes('.sol'))
+    const said: Array<readonly [string, number | undefined]> = []
+    await resolver?.resolve('a.sol', undefined, (detail, fraction) => { said.push([detail, fraction]) })
+    expect(said).toEqual([['Reading the records at block 7', 0.5]])
+  })
+
+  it('hand a mount that walks for itself the lines of its own walk, and none of an older one', async () => {
+    const asker = { ask: async (call: { readonly report?: (detail: string, fraction?: number) => void }) => { call.report?.('looking', 0.5); return FOUND } }
+    const chains = createNameChains(sol(), createIntegrationNames([row('.sol', 'r1')], asker as never), ROUTE)
+    const resolver = chains.protocols[0]?.resolvers.find((candidate) => candidate.namespaces.includes('.sol'))
+    const said: string[] = []
+    await resolver?.resolve('a.sol', undefined, (detail) => { said.push(detail) })
+    expect(said).toEqual(['looking'])
+  })
+})
+
+/** A fake asker whose n-th call waits for `release(n)` and answers `answers[n]`; `asked` lists the handle of each call. */
+function gated (answers: readonly unknown[]): { readonly asker: { readonly ask: (call: { readonly provider: string }) => Promise<unknown> }, readonly asked: string[], readonly release: (at: number) => void } {
+  const gates = answers.map(() => {
+    let open: () => void = () => {}
+    const wait = new Promise<void>((resolve) => { open = resolve })
+    return { wait, open }
+  })
+  const asked: string[] = []
+  const asker = { ask: async (call: { readonly provider: string }): Promise<unknown> => { const at = asked.length; asked.push(call.provider); await gates[at]?.wait; return answers[at] } }
+  return { asker, asked, release: (at) => { gates[at]?.open() } }
+}

@@ -148,6 +148,12 @@ describe('the row of an installed resolver', () => {
     await expect(askOf(rowOver(broken))).rejects.toMatchObject({ failure: 'unavailable', message: 'your name resolver, Fixture names, could not answer' })
   })
 
+  it('is a failure of "unavailable" that names the row, without asking, when main marked it as one this browser cannot ask', async () => {
+    const ask = vi.fn<Ask>()
+    await expect(askOf(rowOver(ask, {}, { ...ENTRY, unaskable: true }))).rejects.toMatchObject({ failure: 'unavailable', message: 'your name resolver, Fixture names, is one this browser cannot ask' })
+    expect(ask).not.toHaveBeenCalled()
+  })
+
   it('keeps nothing between names or partitions: every question asks again', async () => {
     const ask = vi.fn<Ask>(async () => ({ ownerDefault: null, records: [] }))
     const row = rowOver(ask)
@@ -205,6 +211,28 @@ describe('the row of an installed resolver, in a tunnel\'s profile', () => {
   })
 })
 
+describe('a reply that held records and kept none', () => {
+  const refused = [
+    ['a URL on a private address', { ownerDefault: null, records: [{ type: 'https', value: 'https://127.0.0.1/' }] }],
+    ['a record of a type nobody has', { ownerDefault: null, records: [{ type: 'rumour', value: 'whatever' }] }],
+    ['a default no parser reads', { ownerDefault: { type: 'ipfs', value: 'not a pointer' }, records: [] }],
+    ['a link, which a resolver may not say', { ownerDefault: null, records: [{ type: 'link', value: 'ipfs://x' }] }]
+  ] as const
+
+  it.each(refused)('is a failure of the row, never a nothing, when it is %s: the name does not go on to the engine', async (_what, reply) => {
+    await expect(askOf(rowOver(answering(reply)))).rejects.toMatchObject({ failure: 'unavailable', message: 'your name resolver, Fixture names, answered something Orivon cannot use' })
+  })
+
+  it('is a nothing when it held no record at all', async () => {
+    expect(await askOf(rowOver(answering({ ownerDefault: null, records: [] })))).toEqual({ kind: 'nothing' })
+    expect(await askOf(rowOver(answering({ records: [] })))).toEqual({ kind: 'nothing' })
+  })
+
+  it('is an answer when one record of the reply is kept', async () => {
+    expect(await askOf(rowOver(answering({ ownerDefault: null, records: [{ type: 'rumour', value: 'x' }, { type: 'ipfs', value: `ipfs://${CID}` }] })))).toMatchObject({ kind: 'records' })
+  })
+})
+
 describe('a reply that comes after the deadline', () => {
   it('is a timeout, and is never mounted', async () => {
     vi.useFakeTimers()
@@ -236,16 +264,16 @@ describe('the addresses of a reply', () => {
     expect(await askOf(rowOver(answering(spelled), {}, ADDRESS_ENTRY))).toMatchObject({ addresses: ['2606:2800:220:1:248:1893:25c8:1946', '93.184.216.34'] })
   })
 
-  it('are dropped from a row asked over NAMES_0_2 or NAMES_0_1: only the standard of addresses lets a resolver say them', async () => {
+  it('are not an answer of a row asked over NAMES_0_2 or NAMES_0_1, which has no standard to say them in: the reply is one Orivon cannot use, not a nothing', async () => {
     for (const code of [undefined, 'NAMES_0_1', 'NAMES_0_2'] as const) {
       const entry: NameResolverEntry = { ...ENTRY, ...(code === undefined ? {} : { code }) }
-      expect(await askOf(rowOver(answering(addresses), {}, entry))).toEqual({ kind: 'nothing' })
+      await expect(askOf(rowOver(answering(addresses), {}, entry))).rejects.toMatchObject({ failure: 'unavailable', message: expect.stringContaining('Fixture names') })
     }
   })
 
-  it('that are not written as the standard writes them are left out on their own, and none is an answer when none is left', async () => {
+  it('that are not written as the standard writes them are left out on their own, and a reply none of whose records is left is one Orivon cannot use', async () => {
     const forms = { ownerDefault: null, records: [{ type: 'ipv4', value: '2130706433' }, { type: 'ipv4', value: '0x7f.1' }, { type: 'ipv4', value: '01.2.3.4' }, { type: 'ipv6', value: '[::1]' }, { type: 'ipv4', value: 'example.com' }, { type: 'ipv4', value: 5 }] }
-    expect(await askOf(rowOver(answering(forms), {}, ADDRESS_ENTRY))).toEqual({ kind: 'nothing' })
+    await expect(askOf(rowOver(answering(forms), {}, ADDRESS_ENTRY))).rejects.toMatchObject({ failure: 'unavailable' })
     expect(await askOf(rowOver(answering({ ...forms, records: [...forms.records, { type: 'ipv4', value: '93.184.216.34' }] }), {}, ADDRESS_ENTRY))).toMatchObject({ addresses: ['93.184.216.34'] })
   })
 

@@ -44,3 +44,14 @@ describe('a call for the row of `*`', () => {
     await expect(router.callInternal('internal:verifier', NAMES, 'resolve', ['bob.sol'], { onBehalfOf: 'load of bob.sol' })).resolves.toBe('sol')
   })
 })
+
+describe('the row of `*` in a standard keyed by something other than a namespace', () => {
+  it('is no match for a call that names it: `*` stands for every namespace and for no record type', async () => {
+    const keyed = keyedModuleJson()
+    keyed.keyedBy = { arg: 'name', kind: 'record-type' }
+    keyed.functions.resolve.args = [{ name: 'name', type: { kind: 'string', maxLength: 253 } }]
+    const catchAll: CodeProvider = { id: 'integration:https://all.example#names', name: 'Every name', where: 'this computer', codes: [NAMES], keys: ['*'], call: async () => 'all' }
+    const router = createStandardRouter({ registry: createStandardRegistry([keyed as StandardModule]).asView(), providers: { providersFor: () => [catchAll], coreFor: () => [] }, now: Date.now })
+    await expect(router.callInternal('internal:verifier', NAMES, 'resolve', ['bob.zed'], { onBehalfOf: 'load of bob.zed', provider: catchAll.id })).rejects.toMatchObject({ code: 'unavailable' })
+  })
+})
