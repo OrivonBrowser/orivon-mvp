@@ -75,6 +75,7 @@ describe('buildHostConfig', () => {
     routesOf: () => undefined,
     namespaces: () => ['.fixturens'],
     nameResolvers: () => [],
+    namePaths: () => ({ integration: ['orivon'], engine: [], other: 'engine' }),
     renewal: { start: () => undefined } as unknown as CheckpointRenewal,
     ethServers: new EthServersSource(),
     store: () => store,
@@ -114,6 +115,13 @@ describe('buildHostConfig', () => {
   it('hands the host the namespaces main learned at launch, the same list the resolver rules were composed from', async () => {
     expect((await buildHostConfig(inputs('node'))).namespaces).toEqual(['.fixturens'])
     expect((await buildHostConfig({ ...inputs('node'), namespaces: () => [] })).namespaces).toEqual([])
+  })
+
+  it('hands the host the paths of the top-level domains as the name router holds them, read once for each start', async () => {
+    const paths = { integration: ['eth', 'orivon', 'orv'], engine: ['com'], other: 'integration' } as const
+    const namePaths = vi.fn(() => paths)
+    expect((await buildHostConfig({ ...inputs('node'), namePaths })).namePaths).toEqual(paths)
+    expect(namePaths).toHaveBeenCalledTimes(1)
   })
 
   it('hands the host the installed name resolvers as main lists them, read once for each start', async () => {

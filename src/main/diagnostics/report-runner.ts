@@ -29,6 +29,7 @@ import { logReadReading } from './log-read-hook.js'
 import { loadReadings } from './load-hook.js'
 import { nameChangeReading } from './name-change-hook.js'
 import { nameLookupReading } from './name-lookup-hook.js'
+import { nameRouterReading } from './name-router-hook.js'
 import { networkReadings } from './network-hook.js'
 import { modelReadings } from './model-hook.js'
 import { webFetchReading } from './web-fetch-hook.js'
@@ -126,6 +127,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       networkService: networkServiceRestart.counts(),
       systemProxy: mirrorStatus(),
       nameRelay: currentNameRelayStatus(),
+      nameRouter: nameRouterReading(),
       signIns: cookieMirrorStatus(),
       extensions: (ctx.extensions?.list() ?? []).map(({ id, name, version, enabled }) => ({ id, name, version, enabled })),
       appSockets: readAppSockets(broker),

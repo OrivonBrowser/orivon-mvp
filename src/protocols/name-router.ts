@@ -1,0 +1,221 @@
+// The one answer to "which path does this host take": the integration path (the name resolvers the person put above the
+// built-in engine, asked in their order) or the engine path (Chromium's own networking). A table of top-level domains
+// computed from the ordered groups of name resolvers, and the per-host decision a front records before TLS. Pure: the
+// registry feeds it (`src/main/verifier/name-router-feed.ts`) and every reader asks it. Rationale: README.md.
+
+import { ADDRESS_SUFFIX } from './protocol.js'
+import { isDnsLabel } from './resolution/dns-name.js'
+
+export type NamePath = 'integration' | 'engine'
+
+/** Why a row is not asked: `off` is skipped, `stopped` and `revoked` end the chain on a page of their own. Neither lets a name reach the engine. */
+export type NameRowState = 'on' | 'off' | 'stopped' | 'revoked'
+
+/** One row of a group of name resolvers: an integration, or the built-in engine, which no integration is. */
+export interface NameRow {
+  readonly kind: 'integration' | 'engine'
+  readonly id: string
+  readonly state: NameRowState
+}
+
+/** The rows of a namespace (`.orv`) or of `*`, every other name, in the person's order. */
+export interface NameGroup {
+  readonly key: string
+  readonly rows: readonly NameRow[]
+}
+
+/** How the front answered a host: with content the verifier serves, with an address to connect to, or by letting the engine take it. */
+export type NameDecision = 'content' | 'address' | 'engine'
+
+/** What a bug report holds of the router: the sets and a count, never a host. */
+export interface NameRouterSnapshot {
+  readonly integration: readonly string[]
+  readonly engine: readonly string[]
+  readonly other: NamePath
+  readonly decisions: number
+}
+
+export interface NameRouterOptions {
+  readonly now?: () => number
+  readonly log?: (message: string) => void
+}
+
+/** How long a decision stands before the host is decided again. Provisional: the longest a connection's certificate verdict is expected to be asked for. */
+export const DECISION_TTL_MS = 10 * 60 * 1000
+/** The most decisions held: a page can name any number of hosts, so the oldest give way. */
+export const MAX_DECISIONS = 4096
+
+const OTHER_STOPS = /[。．｡]/g
+const NUMERIC_LAST_LABEL = /^(?:\d+|0x[0-9a-f]*)$/
+
+interface Sets {
+  readonly integration: ReadonlySet<string>
+  readonly engine: ReadonlySet<string>
+  readonly other: NamePath
+}
+
+/** A host broken into labels, or what it is when it is no name. */
+type Spelling =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'literal' }
+  | { readonly kind: 'single', readonly key: string }
+  | { readonly kind: 'name', readonly key: string, readonly labels: readonly string[] }
+
+interface Held {
+  readonly decision: NameDecision
+  readonly at: number
+  readonly spelling: Spelling
+}
+
+/**
+ * The host as the table reads it. Trailing dots and a port are dropped, case and the other scripts' stops are folded, and
+ * an address in any spelling is a literal; what remains is one label or more, an empty one among them marking a spelling
+ * no real name has.
+ */
+function spell (host: string): Spelling {
+  let text = host.toLowerCase().replace(OTHER_STOPS, '.')
+  if (text.startsWith('[')) return { kind: 'literal' }
+  const colons = text.split(':').length - 1
+  if (colons >= 2) return { kind: 'literal' }
+  if (colons === 1) text = text.slice(0, text.indexOf(':'))
+  text = text.replace(/\.+$/, '')
+  if (text === '') return { kind: 'none' }
+  const labels = text.split('.')
+  if (labels.length === 1) return { kind: 'single', key: text }
+  if (NUMERIC_LAST_LABEL.test(labels[labels.length - 1] ?? '')) return { kind: 'literal' }
+  return { kind: 'name', key: text, labels }
+}
+
+/** The domain a group's key names, without its dot, or `*`; undefined for a key that is no domain. */
+function keyOf (key: string): string | undefined {
+  if (key === '*') return key
+  const domain = key.toLowerCase().replace(/^\./, '')
+  return isDnsLabel(domain) ? domain : undefined
+}
+
+/** The path of a group: the integration path when an integration row of any state is above the engine row, which is last when the group has none. */
+function pathOfRows (rows: readonly NameRow[]): NamePath {
+  const engineAt = rows.findIndex((row) => row.kind === 'engine')
+  return (engineAt === -1 ? rows.length : engineAt) > 0 ? 'integration' : 'engine'
+}
+
+function pathIn (sets: Sets, spelling: Spelling): NamePath {
+  if (spelling.kind !== 'name') return 'engine'
+  const { labels } = spelling
+  // A spelling with an empty label is refused by the front, so it belongs to any integration domain it holds.
+  if (labels.includes('') && labels.some((label) => sets.integration.has(label))) return 'integration'
+  const domain = labels[labels.length - 1] ?? ''
+  if (sets.integration.has(domain)) return 'integration'
+  return sets.engine.has(domain) ? 'engine' : sets.other
+}
+
+const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((item) => b.has(item))
+
+export class NameRouter {
+  readonly #now: () => number
+  readonly #log: (message: string) => void
+  readonly #listeners = new Set<() => void>()
+  readonly #decisions = new Map<string, Held>()
+  #sets: Sets = { integration: new Set([ADDRESS_SUFFIX]), engine: new Set(), other: 'engine' }
+
+  constructor (options: NameRouterOptions = {}) {
+    this.#now = options.now ?? Date.now
+    this.#log = options.log ?? (() => {})
+  }
+
+  /**
+   * Replaces the table with the one these groups compute. A key may be given in any spelling, a key given twice has the rows of
+   * both in the order given, and one that is no domain is left out. `orivon` is on the integration path whatever a group says.
+   * A decision of a host whose path changed is forgotten; listeners hear of a change in a set or in the path of every other name.
+   */
+  setGroups (groups: readonly NameGroup[]): void {
+    const rowsOf = new Map<string, NameRow[]>()
+    for (const { key, rows } of groups) {
+      const domain = keyOf(key)
+      if (domain === undefined || domain === ADDRESS_SUFFIX) continue
+      rowsOf.set(domain, [...rowsOf.get(domain) ?? [], ...rows])
+    }
+    const integration = new Set([ADDRESS_SUFFIX])
+    const engine = new Set<string>()
+    let other: NamePath = 'engine'
+    for (const [domain, rows] of rowsOf) {
+      const path = pathOfRows(rows)
+      if (domain === '*') other = path
+      else (path === 'integration' ? integration : engine).add(domain)
+    }
+    const before = this.#sets
+    const after: Sets = { integration, engine, other }
+    this.#sets = after
+    for (const [key, held] of this.#decisions) if (pathIn(before, held.spelling) !== pathIn(after, held.spelling)) this.#decisions.delete(key)
+    if (sameSet(before.integration, integration) && sameSet(before.engine, engine) && before.other === other) return
+    for (const listener of [...this.#listeners]) {
+      try {
+        listener()
+      } catch (error) {
+        this.#log(`[name-router] a listener failed: ${String(error)}`)
+      }
+    }
+  }
+
+  /** The domains on the integration path, without dots, and `orivon`. */
+  integrationDomains (): readonly string[] {
+    return [...this.#sets.integration].sort()
+  }
+
+  /** The domains an explicit group put on the engine path. */
+  engineDomains (): readonly string[] {
+    return [...this.#sets.engine].sort()
+  }
+
+  /** The path of every name no group names: the engine when no group of `*` exists. */
+  otherPath (): NamePath {
+    return this.#sets.other
+  }
+
+  /**
+   * The path of a host, by its last label in any spelling. A single label and an address are the engine's. A trailing dot or an
+   * empty label is read as the domain it hides, so that a front can refuse the spelling instead of letting it through.
+   */
+  pathOf (host: string): NamePath {
+    return pathIn(this.#sets, spell(host))
+  }
+
+  /** Calls `listener` when the integration set, the engine set or `otherPath` changed. Returns how to stop. */
+  onChange (listener: () => void): () => void {
+    this.#listeners.add(listener)
+    return () => { this.#listeners.delete(listener) }
+  }
+
+  /** What the front decided for `host`, before TLS. A host that is no name is not held. */
+  record (host: string, decision: NameDecision): void {
+    const spelling = spell(host)
+    if (spelling.kind !== 'name' && spelling.kind !== 'single') return
+    this.#decisions.delete(spelling.key)
+    this.#decisions.set(spelling.key, { decision, at: this.#now(), spelling })
+    while (this.#decisions.size > MAX_DECISIONS) {
+      const oldest = this.#decisions.keys().next()
+      if (oldest.done === true) break
+      this.#decisions.delete(oldest.value)
+    }
+  }
+
+  /** The decision recorded for `host` and not yet expired; undefined when none is, which the certificate check reads as content. */
+  decisionOf (host: string): NameDecision | undefined {
+    const spelling = spell(host)
+    if (spelling.kind !== 'name' && spelling.kind !== 'single') return undefined
+    const held = this.#decisions.get(spelling.key)
+    if (held === undefined) return undefined
+    if (this.#now() - held.at < DECISION_TTL_MS) return held.decision
+    this.#decisions.delete(spelling.key)
+    return undefined
+  }
+
+  snapshot (): NameRouterSnapshot {
+    const now = this.#now()
+    for (const [key, held] of this.#decisions) if (now - held.at >= DECISION_TTL_MS) this.#decisions.delete(key)
+    return { integration: this.integrationDomains(), engine: this.engineDomains(), other: this.#sets.other, decisions: this.#decisions.size }
+  }
+}
+
+/** The router the browser shares, as `BUILTIN_ADDRESSES` is the shared address table. */
+export const NAME_ROUTER = new NameRouter()

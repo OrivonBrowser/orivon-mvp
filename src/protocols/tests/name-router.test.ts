@@ -1,0 +1,291 @@
+import { describe, expect, it, vi } from 'vitest'
+import { DECISION_TTL_MS, MAX_DECISIONS, NameRouter } from '../name-router.js'
+import type { NameGroup, NameRow } from '../name-router.js'
+
+const integration = (id: string, state: NameRow['state'] = 'on'): NameRow => ({ kind: 'integration', id, state })
+const engine = (state: NameRow['state'] = 'on'): NameRow => ({ kind: 'engine', id: 'engine', state })
+const group = (key: string, ...rows: NameRow[]): NameGroup => ({ key, rows })
+
+function rig (...groups: NameGroup[]) {
+  let now = 1_000
+  const router = new NameRouter({ now: () => now })
+  router.setGroups(groups)
+  return { router, advance: (ms: number) => { now += ms } }
+}
+
+describe('the path of a group', () => {
+  it('is the integration path when an integration row is above the engine, which is implicit and last when no row says otherwise', () => {
+    const { router } = rig(group('.orv', integration('a')))
+    expect(router.integrationDomains()).toEqual(['orivon', 'orv'])
+    expect(router.engineDomains()).toEqual([])
+    expect(router.pathOf('id.orv')).toBe('integration')
+  })
+
+  it('is the engine path when the engine row is above every integration', () => {
+    const { router } = rig(group('.com', engine(), integration('a')))
+    expect(router.engineDomains()).toEqual(['com'])
+    expect(router.integrationDomains()).toEqual(['orivon'])
+    expect(router.pathOf('example.com')).toBe('engine')
+  })
+
+  it('is the integration path when an integration is above the engine row', () => {
+    const { router } = rig(group('.com', integration('a'), engine()))
+    expect(router.pathOf('example.com')).toBe('integration')
+  })
+
+  it('is the engine path for a group of the engine row alone, and for a group with no row', () => {
+    const { router } = rig(group('.com', engine()), group('.net'))
+    expect(router.engineDomains()).toEqual(['com', 'net'])
+  })
+
+  it.each(['off', 'stopped', 'revoked'] as const)('stays the integration path when the integration above the engine is %s', (state) => {
+    const { router } = rig(group('.orv', integration('a', state), engine()))
+    expect(router.pathOf('id.orv')).toBe('integration')
+    expect(router.integrationDomains()).toContain('orv')
+  })
+
+  it('does not special-case a built-in domain: a group claims it like any other', () => {
+    const none = rig()
+    expect(none.router.pathOf('vitalik.eth')).toBe('engine')
+    expect(none.router.integrationDomains()).toEqual(['orivon'])
+    const claimed = rig(group('.eth', integration('builtin:ens')))
+    expect(claimed.router.pathOf('vitalik.eth')).toBe('integration')
+  })
+
+  it('reads a key in any spelling and merges a key given twice in the order given', () => {
+    const { router } = rig(group('.ORV', integration('a')), group('orv', engine()), group('.Com', engine()), group('.com', integration('b')))
+    expect(router.pathOf('x.orv')).toBe('integration')
+    expect(router.pathOf('x.com')).toBe('engine')
+  })
+
+  it('leaves out a key that is no top-level domain, and never moves orivon', () => {
+    const { router } = rig(group('', integration('a')), group('.a.b', integration('a')), group('.-x', integration('a')), group('.orivon', engine()))
+    expect(router.integrationDomains()).toEqual(['orivon'])
+    expect(router.engineDomains()).toEqual([])
+  })
+})
+
+describe('the path of every other name', () => {
+  it('is the engine when no group of * exists', () => {
+    expect(rig().router.otherPath()).toBe('engine')
+    expect(rig(group('.orv', integration('a'))).router.otherPath()).toBe('engine')
+  })
+
+  it('is the integration path with an integration above the engine in the * group', () => {
+    const { router } = rig(group('*', integration('a'), engine()))
+    expect(router.otherPath()).toBe('integration')
+    expect(router.pathOf('example.com')).toBe('integration')
+  })
+
+  it('is the engine path with the engine above the integration in the * group', () => {
+    const { router } = rig(group('*', engine(), integration('a')))
+    expect(router.otherPath()).toBe('engine')
+    expect(router.pathOf('example.com')).toBe('engine')
+  })
+
+  it('does not take a domain a group names, and is not itself a domain', () => {
+    const { router } = rig(group('*', integration('a')), group('.com', engine()), group('.orv', integration('b')))
+    expect(router.pathOf('example.com')).toBe('engine')
+    expect(router.pathOf('example.net')).toBe('integration')
+    expect(router.integrationDomains()).toEqual(['orivon', 'orv'])
+    expect(router.engineDomains()).toEqual(['com'])
+  })
+
+  it('never takes a single label or an address', () => {
+    const { router } = rig(group('*', integration('a')))
+    expect(router.pathOf('localhost')).toBe('engine')
+    expect(router.pathOf('printer')).toBe('engine')
+    expect(router.pathOf('192.168.0.1')).toBe('engine')
+    expect(router.pathOf('[::1]')).toBe('engine')
+    expect(router.pathOf('2001:db8::1')).toBe('engine')
+  })
+})
+
+describe('orivon', () => {
+  it('is always on the integration path, with no group', () => {
+    const { router } = rig()
+    expect(router.integrationDomains()).toEqual(['orivon'])
+    expect(router.pathOf('bafy.ipfs.orivon')).toBe('integration')
+    expect(router.pathOf('BAFY.IPFS.ORIVON')).toBe('integration')
+  })
+
+  it('is on the integration path whatever the * group says', () => {
+    const { router } = rig(group('*', engine()))
+    expect(router.pathOf('bafy.ipfs.orivon')).toBe('integration')
+  })
+})
+
+describe('the path of a host, in any spelling', () => {
+  const { router } = rig(group('.orv', integration('a')), group('.com', engine()), group('.eth', integration('builtin:ens')))
+
+  it('ignores case', () => {
+    expect(router.pathOf('ID.ORV')).toBe('integration')
+    expect(router.pathOf('Example.COM')).toBe('engine')
+  })
+
+  it('counts one or more trailing dots as the same top-level domain', () => {
+    expect(router.pathOf('id.orv.')).toBe('integration')
+    expect(router.pathOf('id.orv...')).toBe('integration')
+    expect(router.pathOf('vitalik.eth.')).toBe('integration')
+    expect(router.pathOf('example.com.')).toBe('engine')
+  })
+
+  it('counts an empty label inside or after the suffix as that top-level domain', () => {
+    expect(router.pathOf('a..orv')).toBe('integration')
+    expect(router.pathOf('x.orv..y')).toBe('integration')
+    expect(router.pathOf('.orv')).toBe('integration')
+    expect(router.pathOf('x..eth.')).toBe('integration')
+    expect(router.pathOf('a..com')).toBe('engine')
+  })
+
+  it('reads the dots of other scripts as dots', () => {
+    expect(router.pathOf('id。orv')).toBe('integration')
+    expect(router.pathOf('id．orv｡')).toBe('integration')
+  })
+
+  it('ignores a port', () => {
+    expect(router.pathOf('id.orv:443')).toBe('integration')
+    expect(router.pathOf('example.com:80')).toBe('engine')
+  })
+
+  it('takes a single label for the engine, with or without a trailing dot, even when it is a claimed domain', () => {
+    expect(router.pathOf('localhost')).toBe('engine')
+    expect(router.pathOf('localhost.')).toBe('engine')
+    expect(router.pathOf('orv')).toBe('engine')
+    expect(router.pathOf('orivon.')).toBe('engine')
+    expect(router.pathOf('')).toBe('engine')
+    expect(router.pathOf('...')).toBe('engine')
+  })
+
+  it('takes every address literal for the engine', () => {
+    for (const host of ['127.0.0.1', '10.0.0.1.', '2130706433', '0x7f.0.0.1', '[::1]', '::1', '[2001:db8::1]:443', 'fe80::1%eth0']) expect(router.pathOf(host), host).toBe('engine')
+  })
+
+  it('takes a name in neither list as every other name', () => {
+    expect(router.pathOf('example.net')).toBe('engine')
+    const other = rig(group('*', integration('a'), engine()), group('.com', engine()))
+    expect(other.router.pathOf('example.net')).toBe('integration')
+    expect(other.router.pathOf('a..net')).toBe('integration')
+  })
+})
+
+describe('onChange', () => {
+  it('fires when the integration set, the engine set or the path of every other name changed, and only then', () => {
+    const { router } = rig(group('.orv', integration('a')))
+    const heard = vi.fn()
+    router.onChange(heard)
+    router.setGroups([group('.orv', integration('a'))])
+    router.setGroups([group('.orv', integration('b', 'off'), engine())])
+    router.setGroups([group('.orv', integration('c'), integration('d', 'off'), engine('off'))])
+    expect(heard).not.toHaveBeenCalled()
+    router.setGroups([group('.orv', engine(), integration('a'))])
+    expect(heard).toHaveBeenCalledTimes(1)
+    router.setGroups([group('.orv', engine(), integration('a')), group('.sol', integration('s'))])
+    expect(heard).toHaveBeenCalledTimes(2)
+    router.setGroups([group('.orv', engine(), integration('a')), group('.sol', integration('s')), group('*', integration('x'))])
+    expect(heard).toHaveBeenCalledTimes(3)
+    router.setGroups([group('.orv', engine(), integration('a')), group('.sol', integration('s')), group('*', engine(), integration('x'))])
+    expect(heard).toHaveBeenCalledTimes(4)
+  })
+
+  it('stops when told to, and one listener that throws does not keep the others from hearing', () => {
+    const log = vi.fn()
+    const router = new NameRouter({ log })
+    const heard = vi.fn()
+    router.onChange(() => { throw new Error('broken') })
+    const stop = router.onChange(heard)
+    router.setGroups([group('.orv', integration('a'))])
+    expect(heard).toHaveBeenCalledTimes(1)
+    expect(log).toHaveBeenCalledTimes(1)
+    stop()
+    router.setGroups([])
+    expect(heard).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the decision of a host', () => {
+  it('is none until recorded, and is read in any spelling of the host', () => {
+    const { router } = rig(group('.orv', integration('a')))
+    expect(router.decisionOf('id.orv')).toBeUndefined()
+    router.record('ID.orv', 'content')
+    expect(router.decisionOf('id.orv.')).toBe('content')
+    router.record('id.orv', 'address')
+    expect(router.decisionOf('id.orv')).toBe('address')
+    router.record('other.orv', 'engine')
+    expect(router.decisionOf('other.orv')).toBe('engine')
+  })
+
+  it('expires after the time to live of the injected clock', () => {
+    const { router, advance } = rig(group('.orv', integration('a')))
+    router.record('id.orv', 'content')
+    advance(DECISION_TTL_MS - 1)
+    expect(router.decisionOf('id.orv')).toBe('content')
+    advance(1)
+    expect(router.decisionOf('id.orv')).toBeUndefined()
+    expect(router.snapshot().decisions).toBe(0)
+  })
+
+  it('is forgotten for a domain whose path changed, and for no other', () => {
+    const { router } = rig(group('.orv', integration('a')), group('.sol', integration('b')))
+    router.record('id.orv', 'content')
+    router.record('x.sol', 'content')
+    router.setGroups([group('.orv', engine(), integration('a')), group('.sol', integration('b'))])
+    expect(router.decisionOf('id.orv')).toBeUndefined()
+    expect(router.decisionOf('x.sol')).toBe('content')
+  })
+
+  it('is kept when a row changed state and the path did not', () => {
+    const { router } = rig(group('.orv', integration('a'), engine()))
+    router.record('id.orv', 'content')
+    router.setGroups([group('.orv', integration('a', 'off'), engine())])
+    expect(router.decisionOf('id.orv')).toBe('content')
+  })
+
+  it('is forgotten for a name that took the path of every other name when that path changed', () => {
+    const { router } = rig(group('*', integration('a'), engine()))
+    router.record('example.net', 'address')
+    router.record('example.com', 'address')
+    router.setGroups([group('*', engine(), integration('a')), group('.com', engine())])
+    expect(router.decisionOf('example.net')).toBeUndefined()
+    expect(router.decisionOf('example.com')).toBeUndefined()
+  })
+
+  it('is forgotten when the domain gained or lost its group', () => {
+    const { router } = rig(group('.orv', integration('a')))
+    router.record('id.orv', 'content')
+    router.setGroups([])
+    expect(router.decisionOf('id.orv')).toBeUndefined()
+  })
+
+  it('is bounded: the oldest give way', () => {
+    const { router } = rig(group('.orv', integration('a')))
+    for (let index = 0; index < MAX_DECISIONS + 5; index++) router.record(`h${String(index)}.orv`, 'content')
+    expect(router.snapshot().decisions).toBe(MAX_DECISIONS)
+    expect(router.decisionOf('h0.orv')).toBeUndefined()
+    expect(router.decisionOf(`h${String(MAX_DECISIONS + 4)}.orv`)).toBe('content')
+  })
+
+  it('records nothing for a host that is no host', () => {
+    const { router } = rig(group('.orv', integration('a')))
+    router.record('', 'content')
+    router.record('...', 'content')
+    expect(router.snapshot().decisions).toBe(0)
+  })
+})
+
+describe('the snapshot', () => {
+  it('holds the three sets and the count of decisions, and never a host', () => {
+    const { router } = rig(group('.orv', integration('a')), group('.com', engine()), group('*', integration('x')))
+    router.record('secret-name.orv', 'content')
+    const snapshot = router.snapshot()
+    expect(snapshot).toEqual({ integration: ['orivon', 'orv'], engine: ['com'], other: 'integration', decisions: 1 })
+    expect(JSON.stringify(snapshot)).not.toContain('secret-name')
+  })
+
+  it('is a copy: changing it changes nothing in the router', () => {
+    const { router } = rig(group('.orv', integration('a')))
+    const snapshot = router.snapshot() as unknown as { integration: string[] }
+    snapshot.integration.push('com')
+    expect(router.integrationDomains()).toEqual(['orivon', 'orv'])
+  })
+})

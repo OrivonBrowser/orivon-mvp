@@ -70,6 +70,30 @@ over its message protocol.
    it knows, how far along it is. The registry opens each step, names it and ends it, so a protocol never opens, orders or ends
    one ([`resolution/README.md`](resolution/README.md) section Design notes).
 
+## The name router
+
+[`name-router.ts`](name-router.ts) is the one source of "which path does this host take": the **integration path** (the name
+resolvers the person put above the built-in engine, asked in their order) or the **engine path** (Chromium's own networking).
+Nothing else decides it.
+
+- **Input.** `setGroups` takes, for each namespace (`.orv`) and for `*` (every other name), the rows of the person's group in
+  their order: an integration with a state (`on`, `off`, `stopped`, `revoked`), or the engine row. A group with no engine row
+  has one, implicitly, last. [`../main/verifier/name-router-feed.ts`](../main/verifier/name-router-feed.ts) builds the groups
+  from the registry of integrations; a built-in resolver is a row like any other, and no domain is special except `orivon`,
+  which every address scheme is served under and which is always on the integration path.
+- **Path of a group.** The integration path when an integration row of any state is above the engine row, the engine path
+  otherwise. A row that is off, stopped or revoked still holds the group on the integration path: a name never falls through to
+  DNS behind a resolver the person has not taken out.
+- **Questions.** `integrationDomains()`, `engineDomains()`, `otherPath()` and `pathOf(host)`. `pathOf` reads a host by its last
+  label in any spelling: a trailing dot or an empty label (`a..orv`) is the domain it hides, so that a front can refuse the
+  spelling; a single label and an address literal are always the engine's.
+- **Per-host decision.** A front records what it answered for a host (`content`, `address` or `engine`) before TLS, and the
+  certificate check reads it. A decision expires after a time to live and is forgotten for every domain whose path changes.
+- **Report.** `snapshot()` holds the three sets and the count of decisions, never a host (`orivon://report`).
+
+The verifier host holds the same sets, replaced whole by the `name-paths` message and given in its config at start
+([`verifier-host/live-name-paths.ts`](verifier-host/live-name-paths.ts)).
+
 ## Design notes
 
 Why the shell reads only descriptors, why every scheme shares the `.orivon` suffix, and why a

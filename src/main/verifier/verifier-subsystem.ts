@@ -67,6 +67,8 @@ import { provideVerifierAccess } from './verifier-access.js'
 import { configureSwarmNode, configureSwarmNodeChain, swarmNode } from './swarm-node-subsystem.js'
 import { installIpfsNodeKey } from './ipfs-node-key-launch.js'
 import { installSwarmNodeKey } from './swarm-node-key-launch.js'
+import { NAME_ROUTER } from '../../protocols/name-router.js'
+import { followNamePaths, namePathsOf } from './name-paths.js'
 import { configureIpfsNode, ipfsKeepAnnounced, ipfsNode, ipfsPublishRelaySet, ipfsPublishingNode } from './ipfs-node-subsystem.js'
 import { forgetEvents } from './forget-events.js'
 import { forgetStats } from './forgotten-stats.js'
@@ -114,6 +116,9 @@ export const ethereumNodesChanged = hostAsks.ethereumNodes.changed
 
 /** The person's integrations changed (a name resolver added, moved, turned off or removed): the host is told the resolvers its names are asked of, if they changed. */
 export const nameResolversChanged = hostAsks.nameResolvers.changed
+
+/** The host is told the paths of the top-level domains whenever the name router changes. */
+followNamePaths(NAME_ROUTER, (message) => { supervisor?.send(message) })
 
 /** The nodes the host may ask for, by name. */
 const NODES: ReadonlyMap<string, LocalNodeSubsystem> = new Map([[SWARM_NODE_IDENTITY.name, swarmNode], [IPFS_NODE_IDENTITY.name, ipfsNode]])
@@ -298,6 +303,7 @@ const hostConfigInputs: HostConfigInputs = {
   ethProviders: () => hostAsks.ethereumNodes.entries(),
   namespaces: () => BUILTIN_ADDRESSES.mappedNamespaces(),
   nameResolvers: () => hostAsks.nameResolvers.entries(),
+  namePaths: () => namePathsOf(NAME_ROUTER),
   renewal,
   ethServers,
   gnosis: gnosis.hostInputs,
