@@ -265,6 +265,7 @@ gave like this, and only such a verdict; a level the client observed itself is d
 | `btih:0123456789abcdef0123456789abcdef01234567` | `4f44e2c6` | `4f` |
 | `ethfs:0123456789abcdef0123456789abcdef01234567` | `5386d69d` | `53` |
 | `caip10:eip155:1:0x27264c6ae4ec65fd14c0fb55c2dc71eaa8956cb4` | `a52f4ff0` | `a5` |
+| `evmcode:eip155:1:0xff57f28f656c69868fdeb4be6c6384dcab4ca2063756ff519b823536d862b82b:0xfaa23592aca10a6d8875b18ea86954e8eb6d8d72` | `c7727d07` | `c7` |
 | `integration:26054c511f3394b66c6a022a48d82e559d637ac4b111657482ec6b7a7447fbcf#swap-quotes` | `4fb50266` | `4f` |
 | `integration:decl:26054c511f3394b66c6a022a48d82e559d637ac4b111657482ec6b7a7447fbcf` | `43134bb4` | `43` |
 | `integration:builtin:ethfs` | `178c8cf0` | `17` |
@@ -286,6 +287,7 @@ An identifier is `<type>:<value>`, ASCII with no whitespace.
 | `btih` | A torrent's SHA-1 info-hash in lowercase hex: 40 characters. An older, weaker hash than `btmh` | `website` | yes |
 | `ethfs` | The pointer of an EthFS file on Ethereum in lowercase hex: 40 characters, without the `0x` (the address `eth://0x<pointer>` names). The pointer commits to the file's bytes | `website` | yes |
 | `caip10` | A CAIP-10 account of an EVM contract: `eip155:`, the chain's number without leading zeros, `:`, and `0x` with 40 lowercase hex characters, so the whole identifier reads `caip10:eip155:1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48`. A provider files a contract under the lowercase spelling alone, because its bucket is the hash of the whole identifier. The contract an operation calls; another namespace is not looked up | `operation` | yes |
+| `evmcode` | The code a contract runs, for a contract that one factory copies once for each person: `eip155:`, the chain's number without leading zeros, `:`, `0x` and 64 lowercase hex characters (the keccak-256 of the contract's code shape), then `:0x` and 40 lowercase hex characters when the contract holds an implementation. [Below](#code-identifiers) says how each part is made | `operation` | no |
 | `caip2` | A CAIP-2 chain, such as `eip155:1`: a network a connection reaches | `connection` | no |
 | `origin` | An `https://host[:port]` origin: a service a connection reaches | `connection` | no |
 
@@ -349,6 +351,32 @@ An integration evaluation is on the website scale ([Scales](#scales)), so its le
 2 and 3 are Web2.5, and 4 is Web3. A client reads its `trustlessity`, `summary`, `version`, `evidence`, `warnings`,
 `security` and `mark`. It reads no `names`, `operations` or `connections` from it: an integration is pinned content, not a
 name, and it is judged as a whole. A warning is the provider's word that the integration is bad, as for a site.
+
+### Code identifiers
+
+Some contracts are made once for each person by one factory, such as a resolver every account gets. Thousands of copies run the
+same code, and no provider can file an entry for each address. An `operation` evaluation may be filed instead under the
+identifier of the code, `evmcode:eip155:<chain>:0x<64 lowercase hex>`, followed by `:0x<40 lowercase hex>` when the contract
+holds an implementation. Its `id` is that identifier, it sits in the bucket of the SHA-256 of that identifier like any other, and
+its `functions` are read as those of a `caip10` entry are. Every letter is lowercase.
+
+The 64 digits are the keccak-256 of the contract's *code shape*:
+
+- Code that starts with an EIP-1167 minimal proxy, with or without bytes appended: the 45 bytes of the proxy alone. A proxy is
+  the 10 bytes `363d3d373d3d3d363d73`, 20 bytes naming the contract it delegates to, then the 15 bytes
+  `5af43d82803e903d91602b57fd5bf3`. The bytes appended are data of the one copy, as its storage is, and the proxy never runs
+  them, so every copy of one delegate has one shape.
+- Any other code, a proxy cut short by a byte included: the whole code, which is the account's code hash.
+
+The 40 digits are the address in the contract's own ERC-1967 implementation slot,
+`0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc`. They are left out when the slot holds zero. A slot whose
+word has any of its upper 12 bytes set does not hold an address, and a contract with such a slot has no `evmcode` identifier.
+
+For the clone of `0x8e77da0dab32efcc1c75e0bd0e17680ebe0b1414` whose slot holds
+`0x000000000000000000000000faa23592aca10a6d8875b18ea86954e8eb6d8d72`, the identifier is
+`evmcode:eip155:1:0xff57f28f656c69868fdeb4be6c6384dcab4ca2063756ff519b823536d862b82b:0xfaa23592aca10a6d8875b18ea86954e8eb6d8d72`
+([the test vectors](#test-vectors) list its bucket). The type is optional: a provider that files none, or a client that does not
+know it, leaves a contract rated by its own address alone.
 
 ## The evaluation
 
@@ -473,10 +501,29 @@ ignored on any other subject.
 | `selector` | yes | `0x` and 8 lowercase hex characters; equals the first 4 bytes of the keccak-256 of `signature` |
 | `signature` | yes | Canonical, as hashed: a name `[A-Za-z_$][A-Za-z0-9_$]{0,63}`, then `(`, the types and `)`, with no space and no parameter names. Types: `address`, `bool`, `string`, `bytes`, `uintN` and `intN` (N from 8 to 256, in steps of 8), `bytesN` (1 to 32), `T[]`, `T[k]` (k from 1 to 64, no leading zero), and tuples `(T,...)`. Each array dimension and each tuple counts as one level of nesting, and at most 4 levels are allowed (`(uint8[2][])[]` is 4). At most 16 types at the top level and 256 characters in all. The aliases `uint`, `int` and `byte` are not canonical |
 | `params` | yes | One name for each top-level type, each `[A-Za-z_][A-Za-z0-9_]{0,31}`, all distinct: the names of the verified ABI, or `arg0`, `arg1`... where it has none. A tuple is one parameter |
-| `does` | yes | What the call does: 1 to 100 characters of plain text (the rules every evaluation string has, which also leave out a line break). `{name}` stands for the value of a parameter of type `address`, `bool`, `uintN`, `intN`, `bytesN` or `string`; at most 4 placeholders, and no other `{` or `}` |
+| `does` | yes | What the call does: 1 to 100 characters of plain text (the rules every evaluation string has, which also leave out a line break). `{name}` stands for the value of a parameter of type `address`, `bool`, `uintN`, `intN`, `bytesN` or `string`, or of a `bytes` parameter that `show` marks `dns-name`; at most 4 placeholders, and no other `{` or `}` |
 | `note` | no | 1 to 300 characters of plain text: what a person may want to know before signing (conditions, limits) |
 | `movesValue` | yes | The call can move the sender's coins, tokens or names, directly or through an allowance it spends |
 | `grantsPower` | yes | The call gives an address power over the sender's assets or names, or changes who controls them |
+| `calls` | no | The name of one parameter, of type `bytes[]`, whose items are each a call to this same contract (a `multicall`). At most one parameter, and a name from `params` |
+| `show` | no | An object from parameter names to the form to show each in. The one form is `dns-name`, for a parameter of type `bytes` that holds a name in DNS wire format (the encoding ENS uses). A `does` placeholder may name such a parameter |
+
+**Nested calls.** Each item of the `calls` parameter is explained by the functions of the same contract, one level deep: an item
+whose own function holds `calls` does not fit. The sentence of the outer function comes first and each item's after it, and the
+flags of the call are those of the outer function and of every item together. It is all or nothing: when the contract explains
+no function for an item's selector, or an item's data does not fit the function that does, the whole call does not fit.
+
+**Shown names.** A `dns-name` parameter holds labels of 1 to 63 bytes, at most 255 bytes in all, ending in one zero byte with
+nothing after it. Anything else does not fit. It is shown as the dotted name, as text from a site is.
+
+```json
+[
+  { "selector": "0xac9650d8", "signature": "multicall(bytes[])", "params": ["data"], "does": "Run several calls in one transaction",
+    "movesValue": false, "grantsPower": false, "calls": "data" },
+  { "selector": "0x08e7237b", "signature": "setOwner(bytes,address)", "params": ["name", "owner"], "does": "Give {name} to {owner}",
+    "movesValue": false, "grantsPower": true, "show": { "name": "dns-name" } }
+]
+```
 
 **Reading rules.** A `functions` that is not a list, or that holds more than 64 entries, is ignored and the evaluation stands:
 a field added later never hides a level. A function that breaks a rule above is skipped: a selector that is not its signature's
@@ -485,6 +532,13 @@ are both skipped, whichever other rule either breaks, because the selector could
 function that holds a key the reader does not know still explains, but a confirmation never rates a call it explains below Medium
 risk (Operation scores, below): a danger flag a later version adds can then never be ignored into Low. A client logs each skip
 with the provider and a fixed reason, so that a report says why a call read as unexplained.
+
+A `calls` that is not a parameter name, names no parameter, or names a parameter that is not of type `bytes[]` skips the function.
+So does a `show` that is not an object, names a parameter that is not of type `bytes`, or gives a form other than `dns-name`: a
+placeholder may depend on it, so a form a reader does not know cannot be passed over. A placeholder naming a `bytes` parameter that
+`show` does not mark is the same fault as a placeholder naming any other parameter a sentence may not name. `show` is a key the
+reader knows. `calls` is one too, but this build does not decode the items of a nested call yet, so it marks a function that holds
+`calls` as it marks one with a key it does not know, and a confirmation never rates that call below Medium risk.
 
 **The ABI and its proof.** The names and types come from the source the deployed bytecode was verified against, never from a site:
 a Sourcify match, or the repository at a tag with a check that its build is the deployed code. `evidence` lists them and `summary`
@@ -498,6 +552,11 @@ does not use, which reads as a provider that did not answer.
 **Versioning.** A later version adds optional keys. A client that does not know `functions` shows the level alone, and a
 provider that leaves it out gets the confirmation a contract with no explanation gets. A new type or placeholder form makes an
 older reader skip that function; a new key caps it at Medium. No new `standard` value is needed.
+
+`calls`, `show` and the `evmcode` identifier are optional additions of version 1, read only on `operation` evaluations. A client
+that does not know them keeps a function that holds `calls` or `show` but marks it as holding a key it does not know, so it earns
+Medium risk at most, and does not ask for `evmcode` identifiers: a contract filed only under one reads as not rated, as it does
+without them.
 
 ## Compatibility
 

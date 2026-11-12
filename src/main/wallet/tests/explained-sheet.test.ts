@@ -1,6 +1,7 @@
 import { encodeFunctionData, parseAbi, toFunctionSelector } from 'viem'
 import { describe, expect, it } from 'vitest'
 import type { ProviderFunctions } from '../../../trust/operation-explain.js'
+import { readFunctions } from '../../../trust/operation-functions.js'
 import type { ScoreFunction } from '../../../trust/operation-functions.js'
 import { MAX_CHIP } from '../../shell/confirm-sheet/confirm-spec.js'
 import type { ConfirmFacts } from '../../shell/confirm-sheet/confirm-spec.js'
@@ -213,5 +214,31 @@ describe('the facts of a call once its words are known', () => {
     const full: ConfirmFacts = { ...FACTS, chips: Array.from({ length: 4 }, (_, at) => ({ kind: 'danger' as const, text: `w${at.toString()}` })) }
     const facts = applyWords(full, { kind: 'plain', why: 'no-fit', reason: 'short-data', chip: 'The data does not fit the function Attila names' })
     expect(facts.chips).toEqual(full.chips)
+  })
+})
+
+describe('the risk of a call whose provider entry holds nested calls or a shown name', () => {
+  const MULTICALL = { selector: toFunctionSelector('multicall(bytes[])'), signature: 'multicall(bytes[])', params: ['data'], does: 'Run several calls in one', movesValue: false, grantsPower: false, calls: 'data' }
+  const MULTICALL_DATA = bytes(encodeFunctionData({ abi: parseAbi(['function multicall(bytes[] data)']), args: [[`0x${Buffer.from(REGISTER_DATA).toString('hex')}`]] } as never))
+  const NAMED = { selector: toFunctionSelector('setName(bytes,address)'), signature: 'setName(bytes,address)', params: ['name', 'owner'], does: 'Give {name} to {owner}', movesValue: false, grantsPower: false, show: { name: 'dns-name' } }
+  const NAMED_DATA = bytes(encodeFunctionData({ abi: parseAbi(['function setName(bytes name, address owner)']), args: ['0x03626172007f', OWNER] } as never))
+
+  const judged = (entry: unknown, data: Uint8Array) => {
+    const read = readFunctions([entry])
+    expect(read.skipped).toEqual([])
+    const words = wordsFor({ ...input([provider('Attila', ...read.functions)]), data })
+    return { words, risk: riskFor('high', { words, providers: [ATTILA], score: LEVEL_3, value: 0n }) }
+  }
+
+  it('is Medium and never Low for an explained multicall nothing flags at level 3, because its items are not decoded', () => {
+    const { words, risk } = judged(MULTICALL, MULTICALL_DATA)
+    expect(words.kind).toBe('explained')
+    expect(risk).toEqual({ risk: 'medium', row: 'unknown-key' })
+  })
+
+  it('is High for a call whose sentence names a `bytes` parameter, which reads as unexplained', () => {
+    const { words, risk } = judged(NAMED, NAMED_DATA)
+    expect(words).toMatchObject({ kind: 'plain', why: 'no-fit', reason: 'placeholder-type' })
+    expect(risk).toEqual({ risk: 'high', row: 'no-fit' })
   })
 })
