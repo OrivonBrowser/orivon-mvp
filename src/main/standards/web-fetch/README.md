@@ -11,13 +11,13 @@ decision is the ADR on reading a web page.
 | `limits.ts` | the named bounds: bytes read, characters answered, length of an address, redirects, reads and answers kept, and the one port an address may name |
 | `target.ts` | `parseTarget`: an address as written (https, no credential, port 443, no fragment, no name or literal that is this computer, a local network or the verifier), and `checkReach`: the same address by what its name resolves to, through the verifier host's `url-fence.ts` |
 | `page-text.ts` | the one file that imports `html-to-text`: markup read as the text a person sees, hidden markup left out, links written with their addresses, control and direction characters taken out, the markup cut where it nests deeper than any page does or where its nested quotes and lists would make the library write more than any page needs (`MAX_QUOTING_WORK`), and the cut at the character bound; a page cut for either says `truncated` |
-| `read-page.ts` | one read: the loop over an address and its redirects, each judged and asked about (the first also by `first`, the question of an AI agent's composed address), one `GET` with nothing of the caller's on it, the body read to the byte bound, its character set, and the text; every failure is a `PageFailure` with the code the caller sees and the word the record keeps |
+| `read-page.ts` | one read: the loop over an address and its redirects, each judged and asked about one `GET` with nothing of the caller's on it, the body read to the byte bound, its character set, and the text; every failure is a `PageFailure` with the code the caller sees and the word the record keeps |
 | `connection-watch.ts` | what a response connected to: the browser's report of the address each response came from, kept by request, judged with the rule of `target.ts`, and `connectionChecked`, which cancels a response that came from anywhere but a public address before any of it is read, and, when it is given a lookup (`reach`), refuses a name that leads inside before the request is made. The page reader, the Swarm node's road and the hosted roads of [`../../route/hosted-road.ts`](../../route/hosted-road.ts) are its three users |
 | `proxy-road.ts` | the road a read leaves by: a proxy answer (`resolveProxy`, a script's list) read entry by entry, the host of each proxy judged by the fence an address of a page passes, a read refused before any request when one is inside, and the named constant that opens that road |
 | `read-question.ts` | the question the person is asked: who asks (a site by its origin, an integration by its name and the site that offered it), the website, and the address in full |
 | `origin-answers.ts`, `answers-file.ts` | the websites the person allowed for each caller, a site or an integration: kept in the profile for Allow, for the run for Not now, carrying what a build cannot read, and forgotten with a site's data |
 | `fetch-record.ts` | the reads of the run by caller, website, outcome and bytes, bounded, never a word of a page, and what `orivon://report` states of them |
-| `web-fetch-provider.ts` | `createWebFetch`: the `CodeProvider`, the question asked once for concurrent reads of a website, the question of an address an AI agent composed, the record, and what forgets a site, the answers and a span of history |
+| `web-fetch-provider.ts` | `createWebFetch`: the `CodeProvider`, the question asked once for concurrent reads of a website, the record, and what forgets a site, the answers and a span of history |
 
 **Tied to Electron?** No file here. `read-page.ts` takes the `fetch` it is given and the resolver it is given, the provider takes the way to ask the
 person, and `answers-file.ts` takes a path, so a test hands them fakes. `../install-web-fetch.ts` is the tied part: `net.request` through `ownFetch`,
@@ -64,10 +64,11 @@ entry is judged because the session moves to the next when one does not answer. 
 refused as any. The refusal is worded as the proxy's (`PROXY_WORDS`), the same for every address, and says nothing of the proxy; `orivon://report` counts it as `proxy` with no address. `READ_THROUGH_INSIDE_PROXY` is provisional, off, and
 lets the open road through judged by nothing; the ADR for this code says what would settle it.
 
-**An AI agent's read asks again for an address its model composed.** A website's Allow is kept for any address of it, and an address can carry what a caller has read. When the
-caller is an AI agent (or a chain is at its head), the first address of a read goes on only if the browser showed the agent that address in the run; otherwise
-`../../agent-floor/reads.ts` asks the person, with the address in full, after the website's own question, and a no ends the call `denied` with the record's word `address-refused`.
-A redirect is the server's choice and is not asked about here; it is judged and asked about as a website, as ever. Another caller meets none of this.
+**An AI agent's read asks for an address its model composed before this provider is reached.** A website's Allow is kept for any address of it, and an address can carry what a caller has read.
+The agent's channel ([`../../integration-host/channel-agent.ts`](../../integration-host/channel-agent.ts)) reads the address from the call by the module's own field (`fetchText`'s `url`) and
+`../../agent-floor/reads.ts` asks the person, with the address in full, unless the browser showed the agent that address in the run; a no ends the call `denied` with the words every refused call has,
+and the website's own question comes only after a yes. Nothing here knows whether a caller is an agent. A redirect is the server's choice and is not asked about by that rule; it is judged and asked about
+as a website, as ever.
 
 **A redirect is a new read.** `redirect: 'manual'` hands the response back, so the next address is judged, asked about and resolved like the first before a request is
 made to it, and at most five are followed. A redirect inside the website, to an address that passes, is followed without a question.

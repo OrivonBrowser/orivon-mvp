@@ -18,6 +18,7 @@ import type { SubsystemContext } from '../registry.js'
 import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { askQuestion } from '../shell/question/ask-question.js'
 import type { BuiltinEnvironment } from './builtin-providers/environment.js'
+import { isBuiltInAgent } from './asker-of.js'
 import { answersFile } from './web-fetch/answers-file.js'
 import { connectionChecked, createConnectLedger } from './web-fetch/connection-watch.js'
 import { roadOf, READ_THROUGH_INSIDE_PROXY, type ReadRoad } from './web-fetch/proxy-road.js'
@@ -31,7 +32,8 @@ const ANSWERS_FILE = 'web-fetch-answers.json'
 async function ask (ctx: SubsystemContext, question: ReadQuestion, signal: AbortSignal): Promise<PersonsAnswer> {
   const contents = question.sender === undefined ? undefined : webContents.fromId(question.sender) ?? undefined
   const nameOf = (caller: Principal): string | undefined => ctx.integrations?.entries().find((entry) => entry.principal === caller)?.name
-  const result = await askQuestion({ contents }, readQuestion(readCallerOf(question.caller, nameOf), question.url), { signal })
+  const caller = readCallerOf(question.caller, nameOf, (principal) => isBuiltInAgent(ctx, principal))
+  const result = await askQuestion({ contents }, readQuestion(caller, question.url), { signal })
   if (signal.aborted) return 'dismissed'
   return result.response === ALLOW ? 'allow' : 'refuse'
 }

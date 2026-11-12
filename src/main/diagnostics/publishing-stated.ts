@@ -95,6 +95,8 @@ export interface ReachReading {
   readonly reason: 'no-port-mapping' | 'router-not-public' | 'blocked' | 'tunnel' | 'symmetric-nat' | 'no-public-relay' | 'none'
   /** How the node was last started to be reached: on a port the router mapped, by punching a hole, or neither. */
   readonly via: 'port' | 'punch' | 'none'
+  /** Why the node was sent back from punching a hole to listening on its port in this run: the node's own word, or `none`. */
+  readonly fellBack: 'symmetric-nat' | 'no-public-relay' | 'none'
 }
 
 const counted = (record: Readonly<Record<string, number>>): Record<string, number> => Object.fromEntries(Object.entries(record).filter(([, count]) => Number.isFinite(count)))
@@ -147,7 +149,8 @@ function reachStated (reach: ReachReading): ReachReading {
     mapping: oneOf(reach.mapping, ['off', 'searching', 'mapped', 'none', 'not-public'], 'off'),
     reach: oneOf(reach.reach, ['direct', 'punch', 'relay', 'checking', 'unreachable', 'off', 'unknown'], 'unknown'),
     reason: oneOf(reach.reason, ['no-port-mapping', 'router-not-public', 'blocked', 'tunnel', 'symmetric-nat', 'no-public-relay', 'none'], 'none'),
-    via: oneOf(reach.via, ['port', 'punch', 'none'], 'none')
+    via: oneOf(reach.via, ['port', 'punch', 'none'], 'none'),
+    fellBack: oneOf(reach.fellBack, ['symmetric-nat', 'no-public-relay', 'none'], 'none')
   }
 }
 
