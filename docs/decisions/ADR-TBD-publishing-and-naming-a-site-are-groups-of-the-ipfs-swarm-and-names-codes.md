@@ -4,7 +4,7 @@
 - **Date:** 2026-11-04
 - **Type:** architecture / product
 - **Decided by:** owner (publishing and pinning are not integrations; any Web3site can offer them; the Swarm node reads
-  Gnosis through a light client); AI recommendation
+  Gnosis through a light client; the announce is asked once for each site and folder, with a link to a preview of it); AI recommendation
   for the groups, risks and bounds below, which are *provisional*
 - **Builds on:** [ADR-TBD](ADR-TBD-standard-codes-and-the-standard-boundary-module.md) (minor versions add functions),
   [ADR-TBD](ADR-TBD-background-execution-and-integration-lifetime.md) (a node kept running),
@@ -30,7 +30,8 @@ both codes. The agent, the Site Launcher and any Web3site call the same function
   which the person's yes opens, unless the person switched port opening off, or a relay the person names; Orivon names no relay, and with neither the call is
   `unavailable` and nothing is announced); the CID is a root the
   caller keeps in its own space (anything else is `invalid`, as for a folder never imported, with no sheet); the check
-  before publishing passes; the person says yes on a sheet the browser draws; the node announces. The check's verdict is the
+  before publishing passes; the person says yes on a sheet the browser draws, once for each site and folder, with a link to a sealed
+  preview of exactly that folder; the node announces. The check's verdict is the
   function's value, never an error that varies by reason: `ok`, `exclude` with the paths to leave out, `ask-agent` with the
   kinds found, `dismissed`, `declined` for a Not now, `unscanned` with a reason, which never announces. `namePublish` runs the
   same rules over the caller's own key and a folder it keeps.

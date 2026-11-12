@@ -3,8 +3,9 @@
 - **Status:** proposed (draft); accepted with the release of integrations
 - **Date:** 2026-11-04
 - **Type:** architecture (contracts) / product
-- **Decided by:** owner (Web3sites use the person's AI model from the first release); AI recommendation for the
-  mechanism and every bound below, which are *provisional*
+- **Decided by:** owner (Web3sites use the person's AI model from the first release; the count for a call that ends with no
+  report, with 50,000 tokens for an image and 1,000 added for a hosted service's own prompt, kept as it is); AI recommendation
+  for the mechanism and the other bounds below, which are *provisional*
 - **Builds on:** [ADR-TBD](ADR-TBD-standard-codes-and-the-standard-boundary-module.md) (module format, floors),
   [ADR-TBD](ADR-TBD-a-code-function-may-stream-its-result.md) (streamed results),
   [ADR-TBD](ADR-TBD-a-language-model-is-a-standard-code-the-persons-providers-answer.md) (`LLM_0_1`)
@@ -161,11 +162,12 @@ Where the build proved a bound of the draft wrong or too thin:
     provider is the one asked;
   - **never less than the last running total the stream delivered**: a stream item that holds the `used` fields is the
     provider speaking, so it is a floor. A call with a final report still counts the report, unchanged.
-- **The ceiling for one image, 50,000, is the largest figure any documented provider charges** and is *provisional*. A
-  call with images that ends with no report is therefore counted generously (three images are 150,000 of the default
-  200,000 a day); a person who sees that raises the budget. What would settle it: the pixel dimensions read from the
-  image's header give the cost of each image tightly, and a provider could declare its own ceiling; either narrows the
-  count without letting it fall below what a provider could bill.
+- **The ceiling for one image, 50,000, is the largest figure any documented provider charges**, and a hosted service's own
+  prompt adds 1,000 (`ADDED_TOKENS`, the largest documented prompt for tools being 804). A call with images that ends with no
+  report is therefore counted generously (three images are 150,000 of the default 200,000 a day); a person who sees that
+  raises the budget. A known limit, not a promise: the pixel dimensions read from the image's header would give the cost
+  of each image tightly, and a provider could declare its own ceiling; either would narrow the count without letting it
+  fall below what a provider could bill.
 - **Figures behind the image ceiling and the overhead**, read from each vendor's documentation:
 
   | Provider | Charged for one image | Source |

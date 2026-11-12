@@ -11,8 +11,8 @@ export const NOT_NOW = 0
 export const PUBLISH = 1
 
 /**
- * Whether the browser asks before it announces a folder. On. How often it asks (the first announce of every folder, or once per site) is
- * provisional until the owner settles it; the answer is this line and the tests that name it.
+ * Whether the browser asks before it announces a folder. On: the person is asked once for each site and folder, with a link to a preview of exactly
+ * that folder, before the first announce, and the answer is this line and the tests that name it.
  */
 export const ASK_BEFORE_ANNOUNCE = true
 
