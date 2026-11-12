@@ -42,7 +42,8 @@ pin and answers `unavailable` when the running node does not advertise it ([`../
 to 65535, chosen once per profile) and asks the router to forward it ([`../../main/network/`](../../main/network/README.md)). The second is
 `web3.ipfsPublishRelay`, one libp2p address, `/ip4|ip6|dns4|dns6/<host>/tcp/<port>/p2p/<relay id>`, with no default: Orivon names none, so a relay is
 a way in only if the person chose it. The third is a hole punched in the router, for a router that maps no port: the node dials from one port the host chose (`punchPort`) and listens nowhere, and finds the introducers it needs among the public relays it
-meets, so the person names and pays nobody; it sends the agent string it always has. With no way at all, nothing is announced and a site that asks is told `unavailable`.
+meets, so the person names and pays nobody; it sends the agent string it always has. The order is the router's mapping, then punching, then listening: a node that says punching cannot work
+(`symmetric-nat` or `no-public-relay`) is started again to listen on `publishPort` with no `publishPunch`, as a build that cannot punch is, so a port forwarded by hand still serves ([`../../main/verifier/README.md`](../../main/verifier/README.md)). With no way at all, nothing is announced and a site that asks is told `unavailable`.
 [`relay.ts`](relay.ts) checks the address by the node's own rules plus the host's (a public address, over TCP), because a node that refuses its
 arguments does not start and so does not read either. `nodeArguments` passes `--publish`, then `--p2p-port <port>` when the router mapped the port, or `--punch-port <port>` when it mapped none (main marks that start with the option `publishPunch`) and the build declares
 `punch`, and `--relay <address>` when there is a relay, only when the node advertises `publish` and `sealed-keys` among its features and there is at least one of the ways
@@ -79,9 +80,9 @@ argument, and main does not ask the secret store. Nothing is deleted by it: `key
 announces and renews them again.
 
 **A publishing node may dial from one port the browser chose.** The option `punchPort` (`punchPortOptions` in [`protocol.ts`](protocol.ts)) carries it, set by main for a
-publishing session beside `publishPort` and read through `punchSourcePort` in [`config.ts`](config.ts) only while the node listens on its port: a start with no listen port, with
-announcing off, or that follows a tunnel has none, and a port equal to the listen port is none. It reaches [`../local-node/node-net.ts`](../local-node/node-net.ts), which honours
-it as the source port of a dial and as nothing else; `nodeArguments` does not name it, so the node dials from the system's ports as before.
+publishing session beside `publishPort` and read through `punchSourcePort` in [`config.ts`](config.ts) only for a start that punches (`publishPunch`, a build that declares `punch`): a start that
+listens, with announcing off, or that follows a tunnel has none, and a port equal to the listen port is none. It reaches [`../local-node/node-net.ts`](../local-node/node-net.ts), which honours
+it as the source port of a dial and as nothing else; `nodeArguments` names it (`--punch-port`) for a start that punches and for no other, so a node that listens dials from the system's ports.
 
 **A folder comes in as one CAR, and the node keeps it only if it is the whole DAG.** When a site imports a folder (`IPFS_0_2`
 `importBegin`, `importChunk` and `importEnd`), main keeps the chunks until every declared byte is here, checks that the header names one root

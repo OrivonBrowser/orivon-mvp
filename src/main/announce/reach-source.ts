@@ -1,7 +1,7 @@
-// What the announcer needs of the router and of the node's start to tell who can open the sites. `src/main/index.ts` fills it from the publish port
+// What the announcer needs of the router and of the node's start to tell who can open the sites, and to send a node that cannot punch back to listening. `src/main/index.ts` fills it from the publish port
 // (`../verifier/publish-port.ts`); a unit test fills it by hand.
 
-import type { MappingState } from '../../protocols/ipfs-node/reach.js'
+import type { MappingState, PunchFailure } from '../../protocols/ipfs-node/reach.js'
 
 /** What the announcer needs of the router and the node to tell who can open the sites. */
 export interface ReachSource {
@@ -17,4 +17,18 @@ export interface ReachSource {
   readonly via?: () => 'port' | 'punch' | 'none'
   /** Whether a hole is punched when the router maps no port. False when absent. */
   readonly punchable?: () => boolean
+  /** The node said punching cannot work: it is started again to listen on its port, once per cause. True when it is on its way. False when absent. */
+  readonly punchFailed?: (cause: PunchFailure) => boolean
+  /** Why the node was sent back from punching to listening in this run, or none. For the report. */
+  readonly fellBack?: () => PunchFailure | 'none'
+}
+
+/** Asks the source to send the node back to listening: true when it is on its way. A source that does not offer it, or throws, changes nothing: the answer that said so is read as it was. */
+export function sendBack (reach: ReachSource | undefined, cause: PunchFailure): boolean {
+  try {
+    return reach?.punchFailed?.(cause) === true
+  } catch (error) {
+    console.error('[ipfs-announce] sending the node back to listening failed:', error)
+    return false
+  }
 }
