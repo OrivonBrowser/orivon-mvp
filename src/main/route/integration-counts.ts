@@ -4,8 +4,8 @@
 
 import { setNameFrontsReader } from '../diagnostics/name-router-hook.js'
 
-/** Which front: the one for the sessions that follow the computer, the tunnels' (one count for all of them), and the name relay's. */
-export type FrontLabel = 'name' | 'tunnel' | 'relay'
+/** Which front: the one for the sessions that follow the computer, the tunnels' (one count for all of them), the name relay's, and the apps' third-party reach (one count for all of them). */
+export type FrontLabel = 'name' | 'tunnel' | 'relay' | 'reach'
 
 /** How the front took a host: the verifier serves it (`content`, error pages included), it dials an address the chain gave, or it dials by name the way the engine does; `refused` carried nothing. */
 export type FrontOutcome = 'content' | 'address' | 'engine' | 'refused'
@@ -59,9 +59,9 @@ export function registerFrontCounts (counts: FrontCounts): FrontCounts {
   return counts
 }
 
-/** What every registered front did, in the order name, tunnel, relay. */
+/** What every registered front did, in the order name, tunnel, relay, reach. */
 export function frontReadings (): readonly FrontReading[] {
-  return (['name', 'tunnel', 'relay'] as const).flatMap((label) => {
+  return (['name', 'tunnel', 'relay', 'reach'] as const).flatMap((label) => {
     const counts = registered.get(label)
     return counts === undefined ? [] : [counts.reading()]
   })

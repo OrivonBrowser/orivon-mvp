@@ -117,4 +117,47 @@ describe('nodeReachDial over a route', () => {
       expect((await dial(new Request('https://localhost:9/x'), 'localhost', 9)).status).toBe(200)
     })
   })
+  describe('a host on the integration path', () => {
+    const onPath = (host: string): boolean => host === 'shop.orv'
+
+    it('is opened by the way main gave for it, with the name as the app wrote it, and never by the app\'s own route or a lookup', async () => {
+      const through: string[] = []
+      const own: string[] = []
+      const integrationRoute = (): RouteProvider => ({
+        connect: async (host, requestedPort) => {
+          through.push(`${host}:${String(requestedPort)}`)
+          return await routeToServer([]).connect(host, requestedPort, new AbortController().signal)
+        }
+      })
+      const dial = nodeReachDial({ ca, routeProvider: () => routeToServer(own), integrationHost: onPath, integrationRoute })
+      // The certificate is for localhost, so the name `shop.orv` is refused by TLS after it was carried.
+      await expect(dial(new Request('https://shop.orv/x'), 'shop.orv', 443)).rejects.toThrow()
+      expect(through).toEqual(['shop.orv:443'])
+      expect(own).toEqual([])
+    })
+
+    it('fails before anything is read, resolved or carried while main has given no way, in a routed reach and in a direct one', async () => {
+      const before = connections
+      const asked: string[] = []
+      for (const dial of [
+        nodeReachDial({ ca, routeProvider: () => routeToServer(asked), integrationHost: onPath }),
+        nodeReachDial({ ca, integrationHost: onPath, integrationRoute: () => undefined })
+      ]) {
+        await expect(dial(new Request('https://shop.orv/a'), 'shop.orv', 443)).rejects.toThrow('no front carries it')
+      }
+      expect(asked).toEqual([])
+      expect(connections).toBe(before)
+    })
+
+    it('leaves every other host to the app\'s own route or the network, and reads the table for every request', async () => {
+      let listed = true
+      const asked: string[] = []
+      const dial = nodeReachDial({ ca, routeProvider: () => routeToServer(asked), integrationHost: (host) => listed && onPath(host), integrationRoute: () => undefined })
+      expect((await dial(new Request('https://localhost:9/x'), 'localhost', 9)).status).toBe(200)
+      expect(asked).toEqual(['localhost:9'])
+      await expect(dial(new Request('https://shop.orv/x'), 'shop.orv', 443)).rejects.toThrow('no front carries it')
+      listed = false
+      await expect(dial(new Request('https://shop.orv/x'), 'shop.orv', 443)).rejects.not.toThrow('no front carries it')
+    })
+  })
 })

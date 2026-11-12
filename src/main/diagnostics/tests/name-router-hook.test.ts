@@ -46,6 +46,12 @@ describe('stating the reading', () => {
     expect(JSON.stringify(stated)).not.toContain('secret')
   })
 
+  it('keeps each front\'s own label, and reads one it does not know as the name front\'s', () => {
+    const front = (label: string) => ({ label, content: 0, address: 0, engine: 0, refused: 0, lastRefusal: null })
+    const stated = nameRouterStated({ integration: [], engine: [], other: 'engine', decisions: 0, fronts: ['name', 'tunnel', 'relay', 'reach', 'other'].map(front) } as unknown as ReturnType<typeof nameRouterReading>)
+    expect(stated.fronts.map((one) => one.label)).toEqual(['name', 'tunnel', 'relay', 'reach'])
+  })
+
   it('cuts each list to the most a report holds, and states what is not a path as the engine\'s and what is not a count as none', () => {
     const many = Array.from({ length: MAX_REPORTED_DOMAINS + 5 }, (_, index) => `d${String(index)}`)
     const stated = nameRouterStated({ integration: many, engine: many, other: 'both', decisions: -3 } as unknown as ReturnType<typeof nameRouterReading>)

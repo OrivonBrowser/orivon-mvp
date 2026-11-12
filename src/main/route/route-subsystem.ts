@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { app, net, session, webContents } from 'electron'
 import type { Session, WebRequestFilter } from 'electron'
 import { AppNotReady, beforeAppSessionServes } from '../../loader/electron/app-partitions.js'
-import { setReachHold, setReachRoute } from '../../loader/electron/reach-route.js'
+import { setReachHold, setReachIntegration, setReachRoute } from '../../loader/electron/reach-route.js'
 import { embedPartitionFor } from '../embed/embed-guard.js'
 import { publishRoutes } from '../registry.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
@@ -392,6 +392,7 @@ export const routeSubsystem: Subsystem = {
     setSiteSessionEnsurer(siteSessions.ensure)
     setMadeSiteSessions(siteSessions.made)
     setReachRoute(routes.hub.routeFor)
+    setReachIntegration(integrationFronts.reach)
     // Node's lookup in main knows nothing of Chromium's resolver rules: a reach to a pending name would go to DNS or a tunnel's exit.
     setReachHold((host) => pendingNamespaceOfHost(host, BUILTIN_ADDRESSES) !== undefined)
     setRouteChallengeSource(routes.controller.challengeCredentials)
