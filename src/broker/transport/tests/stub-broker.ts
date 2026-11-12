@@ -38,6 +38,8 @@ function stubUse (calls: BrokerCall[], overrides: Partial<BrokerUseMethods>): Br
       readings: () => { throw new Error('this stub method was not configured for this test') },
       holdings: () => { throw new Error('this stub method was not configured for this test') },
       change: () => { throw new Error('this stub method was not configured for this test') },
+      through: () => { throw new Error('this stub method was not configured for this test') },
+      changeThrough: () => { throw new Error('this stub method was not configured for this test') },
       changes: () => { throw new Error('this stub method was not configured for this test') }
     },
     checkResult: ((code: string, fn: string, value: unknown) => {

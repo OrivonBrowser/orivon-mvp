@@ -2,10 +2,13 @@
 // resolves the name again for the request, and a name whose answer changes between the two (a record with no lifetime) can pass the first and connect to
 // this computer or a local network in the second. The browser reports the address each response came from, and this judges it with the same rule as the
 // fence: a response that came from anywhere but a public address is cancelled unread and the read is `unavailable`. A request that leaves by a proxy is
-// told by its road (`proxy-road.ts`): refused before it is sent when the proxy is inside, and otherwise judged as far as the proxy's own address allows.
+// told by its road (`proxy-road.ts`): refused before it is sent when the proxy is inside, and otherwise judged as far as the proxy's own address allows. On the
+// pinned road the browser's report is the proxy's address and says nothing, so the request is made by the caller's own send and this watches what the pinned
+// endpoint connected to instead (`watchPinned`): the address it was pinned to, and no other.
 // A caller whose request carries a credential also gives `reach`, the lookup of the name, which runs before anything is sent on the road that leaves by the server.
 // Electron-free: what reports an address, the road of a request and the lookup are handed in by the installers (`install-web-fetch.ts`, `../../route/install-hosted-roads.ts`).
-import { isPublicUnicast } from '../../../broker/policy/address.js'
+import { canonicalAddress, isPublicUnicast } from '../../../broker/policy/address.js'
+import type { PinnedEndpoint } from '../../route/name-relay/pinned-endpoint.js'
 import type { OwnFetch } from '../../route/own-requests.js'
 import type { ReadOutcome } from './fetch-record.js'
 import type { ReadRoad } from './proxy-road.js'
@@ -133,14 +136,46 @@ export class ReachRefused extends Error {
   }
 }
 
+/** What a pinned endpoint connected to for one host and port, from the moment a request is made to the moment it is let go. */
+export interface PinnedWatch {
+  /** Whether the endpoint connected to an address other than the pinned one since the watch began. Nothing reported is not moved: see `watchPinned`. */
+  readonly moved: () => boolean
+  readonly stop: () => void
+}
+
+/** A host as the endpoint names it in a report and as a caller names it in a URL: no brackets, no trailing dot, lower case. */
+const hostKey = (host: string): string => host.replace(/^\[(.*)\]$/, '$1').replace(/\.$/, '').toLowerCase()
+
+/**
+ * Listens to `endpoint` for the connections it makes to `host` and `port`, and says whether any was to an address other than `pinned` (in any spelling of it).
+ * The endpoint connects to a pinned address and to nothing else, and reports a connection before a byte of the response can arrive, so a report of another address
+ * means the pin changed under the request. No report at all is not a refusal: a response that rode a connection the endpoint made earlier has no report of its own,
+ * and that connection was made to an address a caller pinned after judging it, as the endpoint makes no other.
+ */
+export function watchPinned (endpoint: Pick<PinnedEndpoint, 'onConnected'>, host: string, port: number, pinned: string): PinnedWatch {
+  const wanted = canonicalAddress(pinned)
+  const key = hostKey(host)
+  let moved = false
+  const stop = endpoint.onConnected((report) => {
+    if (hostKey(report.host) !== key || report.port !== port) return
+    if (wanted === null || canonicalAddress(report.address) !== wanted) moved = true
+  })
+  return { moved: () => moved, stop }
+}
+
 export interface ConnectionCheck {
   readonly ledger: ConnectLedger
   /**
    * The road the request for `url` leaves by, asked once before it is sent. `server`: the response's address is the page's own and is judged. `proxied`: it is a
    * proxy's on a public host, so only a response from an inside address is refused. `unjudged`: a tunnel's front, whose far end resolves the name. `inside-proxy`:
-   * the request is not sent.
+   * the request is not sent. `pinned`: the request is made by `pinned`.
    */
   readonly road: (url: string) => Promise<ReadRoad>
+  /**
+   * The send of the `pinned` road: it looks the name up, judges and pins the address, makes the request and watches what the endpoint connected to
+   * (`watchPinned`), so nothing is watched here for it. A road named `pinned` with no such send sends nothing.
+   */
+  readonly pinned?: OwnFetch
   /**
    * Asked once, after the road and before the request is made, for a request that leaves by the server's own road (`server`), where this computer
    * resolves the name: why the name leads nowhere public, or undefined. A proxy or a tunnel resolves the name elsewhere, so nothing is asked of those.
@@ -168,12 +203,16 @@ async function until<T> (pending: Promise<T>, signal: AbortSignal | undefined): 
 /**
  * `send`, with each response judged by the address it came from before it is handed on; a response that came from inside is cancelled and raises
  * `ConnectedInside`, and a proxy inside raises `ProxyInside` with nothing sent. When `reach` is given, a name that leads inside raises `ReachRefused` with
- * nothing sent either.
+ * nothing sent either. A request on the `pinned` road is made by `pinned` alone.
  */
-export function connectionChecked (send: OwnFetch, { ledger, road, reach }: ConnectionCheck): OwnFetch {
+export function connectionChecked (send: OwnFetch, { ledger, road, reach, pinned }: ConnectionCheck): OwnFetch {
   return async (url, init) => {
     const leaves = await until(road(url), init?.signal ?? undefined)
     if (leaves === 'inside-proxy') throw new ProxyInside()
+    if (leaves === 'pinned') {
+      if (pinned === undefined) throw new ReachRefused('unresolved')
+      return await pinned(url, init)
+    }
     if (leaves === 'server' && reach !== undefined) {
       const refusal = await until(reach(url), init?.signal ?? undefined)
       if (refusal !== undefined) throw new ReachRefused(refusal)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseProxyAnswer, READ_THROUGH_INSIDE_PROXY, roadOf, type ProxyResolver } from '../proxy-road.js'
+import { parseProxyAnswer, readRoadOf, roadOf, type ProxyResolver } from '../proxy-road.js'
 
 const PUBLIC = '93.184.216.34'
 
@@ -114,13 +114,58 @@ describe('the road a read leaves by, from the proxy the session has for its addr
     expect(asked).toEqual(['a.example', 'b.example'])
   })
 
-  it('lets the open road through, judged by nothing, only when the constant that opens it is set; it is not set', async () => {
-    expect(READ_THROUGH_INSIDE_PROXY).toBe(false)
+  it('lets the open road through, judged by nothing, only when a test build opens it', async () => {
     const { resolveHost, asked } = resolver()
-    expect(await roadOf('PROXY 127.0.0.1:8080', resolveHost)).toBe('inside-proxy')
+    expect(await roadOf('PROXY 127.0.0.1:8080', resolveHost), 'closed unless a test opens it').toBe('inside-proxy')
     expect(await roadOf('PROXY 127.0.0.1:8080', resolveHost, true)).toBe('unjudged')
     expect(await roadOf('PROXY proxy.example.net:8080', resolveHost, true)).toBe('unjudged')
-    expect(await roadOf('DIRECT', resolveHost, true), 'a read with no proxy is judged by its connection whatever the constant says').toBe('server')
+    expect(await roadOf('DIRECT', resolveHost, true), 'a read with no proxy is judged by its connection whatever is open').toBe('server')
     expect(asked, 'with the road open the proxy is not looked at').toEqual([])
+  })
+})
+
+describe('the road of a read, chosen in one place', () => {
+  const answerOf = (text: string | undefined): { answer: () => Promise<string | undefined>, asked: () => number } => {
+    let times = 0
+    return { answer: async () => { times += 1; return text }, asked: () => times }
+  }
+
+  it('is the pinned road while the name relay runs and the request does not leave by a tunnel, whatever proxy the session names, and asks the session and the resolver nothing', async () => {
+    for (const route of ['ordinary', 'direct'] as const) {
+      for (const text of ['PROXY 127.0.0.1:8080', 'PROXY 192.168.1.5:3128', 'PROXY proxy.example.net:8080', 'DIRECT', undefined]) {
+        const { answer, asked } = answerOf(text)
+        const { resolveHost, asked: resolved } = resolver()
+        expect(await readRoadOf({ route, relayRuns: true }, answer, resolveHost), `${route} ${String(text)}`).toBe('pinned')
+        expect(asked(), 'the proxy of the session is nothing to a read whose address is pinned').toBe(0)
+        expect(resolved).toEqual([])
+      }
+    }
+  })
+
+  it('is a tunnel\'s unjudged road through a tunnel, relay or not, and asks nothing', async () => {
+    for (const relayRuns of [true, false]) {
+      const { answer, asked } = answerOf('PROXY 127.0.0.1:8080')
+      const { resolveHost, asked: resolved } = resolver()
+      expect(await readRoadOf({ route: 'tunnel', relayRuns }, answer, resolveHost, true), String(relayRuns)).toBe('unjudged')
+      expect(asked()).toBe(0)
+      expect(resolved).toEqual([])
+    }
+  })
+
+  it('is the road of the proxy the session names while the relay does not run, and a proxy on this computer or a local network is refused as it always was', async () => {
+    const { resolveHost } = resolver()
+    for (const route of ['ordinary', 'direct'] as const) {
+      expect(await readRoadOf({ route, relayRuns: false }, async () => 'PROXY 127.0.0.1:8080', resolveHost), route).toBe('inside-proxy')
+      expect(await readRoadOf({ route, relayRuns: false }, async () => 'PROXY 192.168.1.5:3128', resolveHost), route).toBe('inside-proxy')
+      expect(await readRoadOf({ route, relayRuns: false }, async () => 'PROXY proxy.example.net:8080', resolveHost), route).toBe('proxied')
+      expect(await readRoadOf({ route, relayRuns: false }, async () => 'DIRECT', resolveHost), route).toBe('server')
+      expect(await readRoadOf({ route, relayRuns: false }, async () => undefined, resolveHost), 'a session that cannot say').toBe('server')
+    }
+  })
+
+  it('keeps the open road of a test build for the proxy of the session, and never for the pinned road, which has no proxy to open', async () => {
+    const { resolveHost } = resolver()
+    expect(await readRoadOf({ route: 'ordinary', relayRuns: false }, async () => 'PROXY 127.0.0.1:8080', resolveHost, true)).toBe('unjudged')
+    expect(await readRoadOf({ route: 'ordinary', relayRuns: true }, async () => 'PROXY 127.0.0.1:8080', resolveHost, true)).toBe('pinned')
   })
 })

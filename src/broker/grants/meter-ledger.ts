@@ -23,6 +23,15 @@ export interface MeterReading {
   readonly refused: number
 }
 
+/** What one root has spent of one group through a holder today: the root by its hash, as the holder's file names it. */
+export interface MeterRootReading {
+  readonly principal: Principal
+  readonly code: string
+  readonly group: string
+  readonly root: string
+  readonly used: number
+}
+
 interface Count {
   day: string
   used: number
@@ -99,13 +108,7 @@ export class MeterLedger {
   today (): readonly MeterReading[] {
     const readings: MeterReading[] = []
     const day = localDay(this.#now())
-    let stored: readonly Principal[] = []
-    try {
-      stored = this.#storage?.listPrincipals() ?? []
-    } catch {
-      stored = []
-    }
-    for (const principal of new Set<Principal>([...this.#principals.keys(), ...stored])) {
+    for (const principal of this.#everyone()) {
       for (const [key, count] of this.#counts(principal)) {
         if (count.day !== day || count.root !== undefined) continue
         const [code, group] = key.split('\n') as [string, string]
@@ -113,6 +116,34 @@ export class MeterLedger {
       }
     }
     return readings
+  }
+
+  /**
+   * What each root has spent through a holder today, for the browser's own report: the holder, the code and group, the hash of the root (never the
+   * root itself) and the use. The totals are `today()`'s.
+   */
+  rootsToday (): readonly MeterRootReading[] {
+    const readings: MeterRootReading[] = []
+    const day = localDay(this.#now())
+    for (const principal of this.#everyone()) {
+      for (const [key, count] of this.#counts(principal)) {
+        if (count.day !== day || count.root === undefined) continue
+        const [code, group] = key.split('\n') as [string, string]
+        readings.push({ principal, code, group, root: count.root, used: count.used })
+      }
+    }
+    return readings
+  }
+
+  /** Every principal with a count in memory or on disk. */
+  #everyone (): ReadonlySet<Principal> {
+    let stored: readonly Principal[] = []
+    try {
+      stored = this.#storage?.listPrincipals() ?? []
+    } catch {
+      stored = []
+    }
+    return new Set<Principal>([...this.#principals.keys(), ...stored])
   }
 
   #counts (principal: Principal): Map<string, Count> {
