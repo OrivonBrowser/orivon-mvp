@@ -148,9 +148,9 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
       const choices = trustSources.loadChoices
       const loading = name === undefined || choices === undefined ? undefined : buildSiteLoading(choices.get(origin), choices.order(), name, choices.installedRows?.())
       const judgedId = providerIdFor(trust)
-      const { verdict, mix } = await trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin)
+      // Asked together, so a provider that cannot be reached costs one wait and not two.
+      const [{ verdict, mix }, cap] = await Promise.all([trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin), sourceCapOf(name?.loadedFrom, trustSources.sourceLevelFor, PROVIDER_WAIT_MS)])
       const at = shownAt(origin, judgedId, localDevHash !== undefined)
-      const cap = await sourceCapOf(name?.loadedFrom, trustSources.sourceLevelFor, PROVIDER_WAIT_MS)
       const marks = verdict.status === 'judged' ? trustSources.marksFor?.(verdict.provider.address) : undefined
       return withProviderVerdict(loading === undefined ? trust : { ...trust, loading }, verdict, await placementOf(loader, origin, pin, trust.level.assessable, verdict, at, PROVIDER_WAIT_MS), mix, cap, marks)
     },
