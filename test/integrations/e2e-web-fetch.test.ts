@@ -14,7 +14,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { answerQuestion, noNativeDialogs, panelFits, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, noNativeDialogs, panelFits, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
 import { askUseTracked, openSite, readRows } from './code-support.js'
@@ -324,6 +324,63 @@ it('[app:web-fetch-0-1-asks-a-site-for-itself] a second site that asks for the c
     expect((kept.allowed ?? []).some(({ caller }) => caller === READER), 'the integration\'s yes is still the integration\'s').toBe(true)
   } finally {
     await site.close()
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:web-fetch-0-1-refuse-all-ends-a-sites-questions-for-the-run] Refuse all on a site\'s question about a website turns down that website and every other the site asks about, with no question and nothing sent, while a website the site was allowed is still read, the site\'s grant and another site\'s questions are untouched, nothing is written to the profile, and the report counts it', async () => {
+  const before = (await run.answers()).refusedAll
+  const { site, view } = await openSite(run.app, run.chrome, 'page-site-three')
+  try {
+    await allowTheCode(site, view)
+    const allowed = callCode(site, view, FETCH_CODE, 'fetchText', [urlA('/article')])
+    await waitQuestion(run.app)
+    await answerQuestion(run.app, 'Allow')
+    expect(await allowed).toMatchObject({ value: { status: 200 } })
+
+    const hitsB = hitsOf(HOST_B).length
+    const pending = callCode(site, view, FETCH_CODE, 'fetchText', [run.pages.url(HOST_B, '/landed')])
+    const panel = await waitQuestion(run.app)
+    const said = await readQuestion(panel)
+    expect(said.buttons, 'Not now is the way out on the left, Allow is the main answer, Refuse all is the third').toEqual(['Not now', 'Allow', 'Refuse all'])
+    expect(said.message, 'the question says what the third answer does').toMatch(/Refuse all turns down every other website this site asks about, until Orivon closes/)
+    expect(said.warning).toBe(false)
+    expect((await panelFits(panel)).fits).toBe(true)
+    await delay(ABSENCE_SETTLE_MS)
+    expect(hitsOf(HOST_B).length, 'nothing is sent while the question is open').toBe(hitsB)
+    await answerQuestion(run.app, 'Refuse all')
+    expect(await pending, 'the website it was pressed on is denied').toEqual({ error: 'denied' })
+
+    expect(await callCode(site, view, FETCH_CODE, 'fetchText', [run.pages.url(HOST_C, '/article')]), 'another website is denied at once').toEqual({ error: 'denied' })
+    expect(await questionGone(run.app), 'and no question was drawn for it').toBe(true)
+    expect(await callCode(site, view, FETCH_CODE, 'fetchText', [run.pages.url(HOST_B, '/landed')]), 'the website it was pressed on stays denied').toEqual({ error: 'denied' })
+    expect(await questionGone(run.app)).toBe(true)
+    expect(hitsOf(HOST_B).length, 'nothing reached either website').toBe(hitsB)
+    expect(hitsOf(HOST_C), 'and the other website heard nothing').toEqual([])
+
+    expect(await callCode(site, view, FETCH_CODE, 'fetchText', [urlA('/plain')]), 'the website the site was allowed is still read, so its grant stands').toMatchObject({ value: { text: 'Plain text page.\nSecond line.' } })
+
+    const kept = JSON.parse(run.answersFile() ?? '{}') as { allowed?: Array<{ caller: string, origin: string }> }
+    expect((kept.allowed ?? []).filter(({ caller }) => caller === site.origin).map(({ origin }) => origin), 'the file holds the Allow and nothing of the refusal').toEqual([originA()])
+    expect(run.answersFile()).not.toMatch(/refus|deny|denied/i)
+    const counts = await run.answers()
+    expect(counts.refusedAll, 'the report counts the refusal').toBe(before + 1)
+    expect(JSON.stringify(counts), 'and names neither the site nor a website').not.toContain('http')
+  } finally {
+    await site.close()
+  }
+
+  const other = await openSite(run.app, run.chrome, 'page-site-four')
+  try {
+    await allowTheCode(other.site, other.view)
+    const asked = callCode(other.site, other.view, FETCH_CODE, 'fetchText', [run.pages.url(HOST_B, '/landed')])
+    const next = await readQuestion(await waitQuestion(run.app))
+    expect(next.message, 'another site is asked about the website, naming itself').toContain(other.site.origin)
+    expect(next.buttons).toEqual(['Not now', 'Allow', 'Refuse all'])
+    await answerQuestion(run.app, 'Not now')
+    expect(await asked, 'Not now refuses this website alone').toEqual({ error: 'denied' })
+    expect((await run.answers()).refusedAll).toBe(before + 1)
+  } finally {
+    await other.site.close()
   }
 }, QA_TEST_TIMEOUT_MS)
 

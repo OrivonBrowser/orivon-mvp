@@ -5,9 +5,16 @@ import { askerWords, type Asker } from '../../agent-floor/asker-words.js'
 import type { QuestionSpec } from '../../shell/question/question-spec.js'
 import { siteOfCaller } from './fetch-record.js'
 
-/** Allow is kept in the profile; Not now, which is also what Escape and a closed question mean, is kept for the run. */
+/**
+ * Allow is kept in the profile; Not now, which is also what Escape and a closed question mean, is kept for the run. Refuse all is asked of a site alone and is
+ * kept for the run as well: it turns down every website that site asks about.
+ */
 export const ALLOW = 0
 export const NOT_NOW = 1
+export const REFUSE_ALL = 2
+
+/** What the third answer does, said in the question a site draws. */
+const REFUSE_ALL_WORDS = 'Refuse all turns down every other website this site asks about, until Orivon closes.'
 
 /**
  * Who asks: a site by its origin alone, or an integration by the name its declaration gives, which the site that offered it chose, and that site, which the
@@ -31,13 +38,14 @@ export function readCallerOf (
 }
 
 export function readQuestion (caller: ReadCaller, url: URL): QuestionSpec {
-  const who = caller.name === undefined ? caller.site : askerWords(caller, 'An integration')
+  const forSite = caller.name === undefined
+  const who = forSite ? caller.site : askerWords(caller, 'An integration')
   return {
     kind: 'consent',
     title: 'Read a web page?',
-    message: `${who} wants to read ${url.origin}. It will see the page as text, and the website will see the address below.`,
+    message: `${who} wants to read ${url.origin}. It will see the page as text, and the website will see the address below.${forSite ? ` ${REFUSE_ALL_WORDS}` : ''}`,
     detail: url.href,
-    buttons: ['Allow', 'Not now'],
+    buttons: forSite ? ['Allow', 'Not now', 'Refuse all'] : ['Allow', 'Not now'],
     cancelId: NOT_NOW,
     guarded: [ALLOW],
     risk: 'medium'

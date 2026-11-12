@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALLOW, NOT_NOW, readCallerOf, readQuestion } from '../read-question.js'
+import { ALLOW, NOT_NOW, REFUSE_ALL, readCallerOf, readQuestion } from '../read-question.js'
 
 describe('the question before a website is read', () => {
   const url = new URL('https://pages.example/a/b?q=1#frag')
@@ -31,11 +31,32 @@ describe('the question when a site asks for itself', () => {
 
   it('names the site by its origin in full, with no integration in it, and shows the address as for any caller', () => {
     const question = readQuestion({ site: 'https://app.example' }, url)
-    expect(question.message).toBe('https://app.example wants to read https://pages.example. It will see the page as text, and the website will see the address below.')
+    expect(question.message.startsWith('https://app.example wants to read https://pages.example. It will see the page as text, and the website will see the address below.')).toBe(true)
     expect(question.message).not.toContain('integration')
     expect(question.detail).toBe('https://pages.example/a/b?q=1')
-    expect(question.buttons).toEqual(['Allow', 'Not now'])
     expect(question.guarded).toEqual([ALLOW])
+  })
+
+  it('offers a site a third answer that refuses every website it asks about, says what it does in the question, and keeps Not now as the way out', () => {
+    const question = readQuestion({ site: 'https://app.example' }, url)
+    expect(question.buttons).toEqual(['Allow', 'Not now', 'Refuse all'])
+    expect(question.buttons[REFUSE_ALL]).toBe('Refuse all')
+    expect(question.cancelId, 'Escape and a closed question refuse this website alone').toBe(NOT_NOW)
+    expect(question.guarded, 'a refusal needs no guard').toEqual([ALLOW])
+    expect(question.doublePress).toBeUndefined()
+    expect(question.message).toContain('Refuse all')
+    expect(question.message).toMatch(/every other website/)
+    expect(question.message).toMatch(/until Orivon closes/)
+    expect(question.message.length, 'it fits the smallest window as the question without it does').toBeLessThan(300)
+  })
+
+  it('offers it to no integration and not to the agent that comes with the browser', () => {
+    const helper = readQuestion({ name: 'Page helper', site: 'https://agent.example' }, url)
+    const agent = readQuestion({ name: 'Orivon AI agent', site: 'https://builtin.example', builtIn: true }, url)
+    for (const question of [helper, agent]) {
+      expect(question.buttons).toEqual(['Allow', 'Not now'])
+      expect(question.message).not.toContain('Refuse all')
+    }
   })
 
   it('does not cut the origin of a site as it cuts the name an integration chose', () => {
