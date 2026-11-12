@@ -324,6 +324,15 @@ describe('its grants', () => {
     ])
   })
 
+  it('words the grant of a resolver that lists NAMES_0_3 as one that can send a name to a server it chooses, and the grant of one that does not as the type\'s', () => {
+    const plain: Integration = { type: 'name-resolution', id: 'plain', name: 'Plain', namespaces: ['.sol'] }
+    const addresses: Integration = { type: 'name-resolution', id: 'addresses', name: 'Addresses', namespaces: ['.sol'], codes: ['NAMES_0_3'] }
+    const all = seeded(installed(plain, '.sol'), installed(addresses, '.sol'))
+    const held = (declaration: Integration): IntegrationGrant => grantFor(declaration, ORIGIN, { grants: [{ id: 'name-resolution', risk: 6, optional: false, on: true }] })
+    expect(detailOf(all, `${ORIGIN}#plain`, held(plain)).grants[0]?.words).toBe('Looks up the records of names')
+    expect(detailOf(all, `${ORIGIN}#addresses`, held(addresses)).grants[0]?.words).toBe('Looks up the records of names, and can send a name to a server it chooses')
+  })
+
   it('says an installed Account answered a different key for an address it gave before, and only while it is otherwise working', () => {
     const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'here' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
     const account: AccountIntegration = { type: 'account', id: 'savings', name: 'Savings', descriptors: [descriptor] }

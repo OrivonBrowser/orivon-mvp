@@ -244,6 +244,8 @@ export interface TunnelIntegration extends IntegrationBase {
 export interface NameResolutionIntegration extends IntegrationBase {
   readonly type: 'name-resolution'
   readonly namespaces: readonly string[]
+  /** The names codes it answers (`NAMES_0_1`, `NAMES_0_2`, `NAMES_0_3`); `NAMES_0_1` when left out. `NAMES_0_2` adds the group that changes where a name points, and `NAMES_0_3` lets it answer addresses. */
+  readonly codes?: readonly StandardCode[]
 }
 
 /** The bytes of the record types it lists, such as `arw`. */

@@ -3,7 +3,7 @@ import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { CapabilityKind, IntegrationType, Pattern } from '../../contracts/index.js'
 import { MAX_PATTERNS } from '../../broker/policy/connect-preflight.js'
 import { effectiveRisk, SECTIONS } from '../floors.js'
-import { BACKGROUND_EXECUTION, BROAD_RISK, capabilityRisk, codeGroupRisk, hidAccessRow, integrationGrantRow, integrationGrantRisk, isBroadRisk, paymentRoutesRow } from '../risk-table.js'
+import { BACKGROUND_EXECUTION, BROAD_RISK, capabilityRisk, codeGroupRisk, hidAccessRow, integrationGrantRow, integrationGrantRisk, isBroadRisk, nameResolutionRow, paymentRoutesRow } from '../risk-table.js'
 
 /** Every kind: a kind added to the contract without a row here fails to compile. */
 const KINDS: Record<CapabilityKind, true> = {
@@ -234,6 +234,22 @@ describe('integrationGrantRow', () => {
   it('says in words that a network node connects on its own, and that running in the background is a grant of its own', () => {
     expect(integrationGrantRow('network-node').words).toBe('Connects to the network on its own')
     expect(BACKGROUND_EXECUTION).toEqual({ risk: 6, words: 'Runs while the browser runs' })
+  })
+})
+
+describe('nameResolutionRow', () => {
+  it('is the row of the type for a resolver that answers names the way NAMES_0_1 does, and for one that lists no codes', () => {
+    expect(nameResolutionRow(undefined)).toEqual(integrationGrantRow('name-resolution'))
+    expect(nameResolutionRow(['NAMES_0_1'])).toEqual(integrationGrantRow('name-resolution'))
+  })
+
+  it('says in its words that a resolver that answers addresses can send a name to a server it chooses, at the risk of the type or above', () => {
+    for (const codes of [['NAMES_0_3'], ['NAMES_0_1', 'NAMES_0_3']]) {
+      const row = nameResolutionRow(codes)
+      expect(row.words, codes.join()).toBe('Looks up the records of names, and can send a name to a server it chooses')
+      expect(row.words).toMatch(/^[\x20-\x7e]+$/)
+      expect(row.risk).toBeGreaterThanOrEqual(integrationGrantRisk('name-resolution'))
+    }
   })
 })
 

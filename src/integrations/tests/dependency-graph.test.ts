@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../contracts/index.js'
+import { satisfiesCode } from '../../broker/policy/standard-code.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { ACCOUNT_CODE, ADDRESS_LIST_CODE, CRYPTO_RULES_CODE, DATA_GATHERING_CODE, FACILITATOR_CODE, NAMES_CODE, WEB3_SCORE_CODE, declarationNode, entryProvides, entryUses, findCycle, graphNodesOf, hostCodesOf, isWalletDeclaration, providesOf, usesOf } from '../dependency-graph.js'
 import type { GraphNode } from '../dependency-graph.js'
+import type { IntegrationEntry } from '../registry-model.js'
 import { addressListDeclaration, builtIn, cryptoDeclaration, installed, installedId, nodeDeclaration, seeded } from './fixtures.js'
 
 const SHA = 'c'.repeat(64)
@@ -37,6 +39,31 @@ describe('providesOf', () => {
   it('gives a resolver the names code and a score provider the score code', () => {
     expect(providesOf({ type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol'] })).toEqual([NAMES_CODE])
     expect(providesOf({ type: 'web3-score', id: 's', name: 'S', address: 'ipfs://bafy' })).toEqual([WEB3_SCORE_CODE])
+  })
+
+  it('gives a resolver the names codes it lists, and NAMES_0_1 when it lists none', () => {
+    const resolver = { type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol'] } as const
+    expect(providesOf(resolver)).toEqual([NAMES_CODE])
+    expect(providesOf({ ...resolver, codes: ['NAMES_0_3'] })).toEqual(['NAMES_0_3'])
+    expect(providesOf({ ...resolver, codes: ['NAMES_0_2'] })).toEqual(['NAMES_0_2'])
+    expect(providesOf({ ...resolver, codes: ['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3'] })).toEqual([NAMES_CODE, 'NAMES_0_2', 'NAMES_0_3'])
+    expect(providesOf({ ...resolver, codes: ['NAMES_0_1', 'NAMES_0_3'] })).toEqual([NAMES_CODE, 'NAMES_0_3'])
+  })
+
+  it('makes an installed resolver that lists NAMES_0_2 provide it, as the built-in ENS resolver does, and one that lists nothing provide NAMES_0_1', () => {
+    const resolver = { type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol'] } as const
+    const providedBy = (declaration: Integration): readonly string[] => entryProvides(seeded(installed(declaration, '.sol'))[0] as IntegrationEntry)
+    expect(providedBy({ ...resolver, codes: ['NAMES_0_2'] })).toEqual(['NAMES_0_2'])
+    expect(providedBy(resolver)).toEqual([NAMES_CODE])
+    expect(hostCodesOf({ ...resolver, codes: ['NAMES_0_2'] })).toEqual(['NAMES_0_2'])
+  })
+
+  it('holds a row that provides NAMES_0_3 to a use of that code and of no other names code, since a code of major 0 serves its own minor alone', () => {
+    const resolver = { type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol'], codes: ['NAMES_0_3'] } as const
+    const [provided] = providesOf(resolver)
+    expect(satisfiesCode(provided as string, 'NAMES_0_3')).toBe(true)
+    for (const other of ['NAMES_0_1', 'NAMES_0_2']) expect(satisfiesCode(provided as string, other), other).toBe(false)
+    expect(satisfiesCode(NAMES_CODE, 'NAMES_0_3')).toBe(false)
   })
 
   it('gives a data gatherer that runs code the code of the gather group, and one that asks a server or runs nothing none', () => {
