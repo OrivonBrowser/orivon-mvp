@@ -27,8 +27,8 @@ question.
 `update.ts`, `canonical-host.ts`, `connect.ts`, `connect-patterns.ts`, `address.ts`),
 [`../../broker/broker-contracts.ts`](../../broker/broker-contracts.ts) (type only),
 [`../../loader/index.ts`](../../loader/index.ts) (type only),
-[`../../loader/electron/serve.ts`](../../loader/electron/serve.ts)'s `isOriginServedFromCacheSync`
-(`./request-grant-subsystem.ts` only, the same predicate
+[`../shell/app-session.ts`](../shell/app-session.ts)'s `hasOwnPartition`
+(`./request-grant-subsystem.ts` and `./code-grant-subsystem.ts` only: whether an app runs apart from the extensions, the same predicate
 [`../permissions/README.md`](../permissions/README.md)'s controller takes injected),
 [`../local-files/local-file-apps.ts`](../local-files/local-file-apps.ts) (`isUnrecordedLocalFile`, which `request-grant.ts` asks so a file nobody allowed cannot ask for a grant),
 [`../../trust/website-level.ts`](../../trust/website-level.ts) (`ScoreLevel` type only),
@@ -45,7 +45,7 @@ origin, and the served address of the Explore search in `./missing-provider-shee
 an update offer names its record by), [`../dev/score-levels.ts`](../dev/score-levels.ts) (wired in at
 `../install/app-install-subsystem.ts` and `./request-grant-subsystem.ts`),
 [`../extensions/site-reach-runner.ts`](../extensions/site-reach-runner.ts)'s
-`extensionNamesForOrigin` (the extensions disclosure, wired in at the same two places),
+`extensionNamesForOrigin` (the extensions disclosure, wired in at `../install/app-install-subsystem.ts`, `./request-grant-subsystem.ts` and `./code-grant-subsystem.ts`),
 [`../shell/question/`](../shell/question/)'s `askQuestion` and [`../shell/navigation-hold.ts`](../shell/navigation-hold.ts)'s
 `holdNavigation` (`./ask-caller.ts` only), [`../standards/`](../standards/)'s `StandardsService` and `ConnectionRating` (`./code-grant-facts.ts` and `./code-grant-words.ts`, types only), [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts) (the plan, the answer and the caller of a code grant), [`../../broker/policy/standard-code.ts`](../../broker/policy/standard-code.ts) (`moduleCodeOf`, `./website-warning.ts` only), [`../browsing/search-engines.ts`](../browsing/search-engines.ts) (the Explore engine's template, `./missing-provider-sheet.ts` only), [`../children/child-host.ts`](../children/child-host.ts)'s `isChildHostFor`, [`../dashboard/widget-pages.ts`](../dashboard/widget-pages.ts)'s `isWidgetPage` (`./hidden-page-wiring.ts` only) and [`../install/dialog-caller.ts`](../install/dialog-caller.ts)'s `dialogCallerFor` (`./hidden-page-wiring.ts` only) and the top-level `registry.ts`.
 
