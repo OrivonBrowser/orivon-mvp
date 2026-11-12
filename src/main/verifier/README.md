@@ -295,8 +295,12 @@ whose file cannot be read starts the host without it (no key is then made or use
 The port the IPFS node publishes through is [`publish-port.ts`](publish-port.ts)'s: it decides when the node listens for peers and the router is asked to forward that one
 port (never before the person's yes, and not while the node follows a tunnel), over the mapper in [`../network/`](../network/README.md), the node and the clock, and hands
 `ipfs-node-subsystem.ts` the option each start reads. The router is asked first and the start waits for its answer (`ANSWER_WAIT_MS`): a mapped port is listened on, and an answer of none is
-remembered for the session and starts the node to punch a hole instead (never both, and neither under a tunnel). A later answer that changes which of the two applies restarts the node once;
-`via` says which the last start was, for the report, and `punchable` whether the build can punch and no tunnel is followed, for the sheet. [`publish-port-store.ts`](publish-port-store.ts) keeps the port chosen for the profile in `ipfs-publish-port.json`, so a
+remembered for the session and starts the node to punch a hole instead (never both, and neither under a tunnel). A later answer that changes which of the two applies restarts the node once.
+The order is the router's mapping, then punching, then listening again when punching cannot work: the announcer tells `punchFailed` each time the node says `symmetric-nat` or
+`no-public-relay` (it is the one that reads the node's answers), and a node that was started to punch is started again to listen on the port, once, whatever the router then
+answers (a mapped port still means listening, as ever). The word is remembered for the run, so the node is never sent back to punching and never started again for it a second time, and `settled`
+says false until the node has read its options again. `fellBack` names the word for the report, `via` says which way the last start was, and `punchable` whether the build can punch, no tunnel is followed
+and no node has fallen back, for the sheet. [`publish-port-store.ts`](publish-port-store.ts) keeps the port chosen for the profile in `ipfs-publish-port.json`, so a
 router the person forwards by hand keeps pointing at it; a private session keeps none.
 
 Every `sendRawTransaction` the node makes passes [`node-broadcast-gate.ts`](node-broadcast-gate.ts) first, which lets through

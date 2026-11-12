@@ -100,6 +100,7 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
       lacks: (code, missing) => { deps.lacks?.(principal, code, missing) },
       connected: adapter.opened,
       ...(agent === undefined ? {} : { agent }),
+      ...(deps.agent === undefined ? {} : { agentOf: deps.agent }),
       account: {
         offers: () => deps.accountDoor?.()?.offers(principal) ?? null,
         call: async (call) => {

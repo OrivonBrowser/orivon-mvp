@@ -208,8 +208,8 @@ export interface HostedRoadsReading {
 
 /** The pages the browser read for integrations, as a report states them: counts, fixed words, the websites read and who asked, never an address past the website or a word of a page. */
 export interface WebFetchReading {
-  /** The websites the person allowed, as a count, and the entries a build cannot read. */
-  readonly answers: { readonly allowed: number, readonly unreadable: number, readonly blocked: boolean }
+  /** The websites the person allowed, as a count, the entries a build cannot read, and the sites the person refused every website for in this run (a count, never which). */
+  readonly answers: { readonly allowed: number, readonly unreadable: number, readonly blocked: boolean, readonly refusedAll: number }
   /** One entry for each integration and website, the most recent first: reads, how each ended (a fixed word) and the bytes taken. */
   readonly reads: ReadonlyArray<{ readonly caller: string, readonly origin: string, readonly reads: number, readonly outcomes: Readonly<Record<string, number>>, readonly bytes: number }>
 }

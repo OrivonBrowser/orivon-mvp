@@ -38,6 +38,11 @@ group, `read` ("Read web pages as text", risk 5), and one function, `fetchText(u
   - **Allow** is kept in the profile by (caller, website) and says nothing of any address past the website. A site's Allow is
     kept under the site's own principal: it reads nothing for another site, nor for an integration the site offers.
   - **Not now**, and Escape, which means the same, is kept for the run, and the call is `denied`.
+  - **Refuse all**, a third answer given to a site alone (not to an integration, nor to the agent that comes with the browser), turns down
+    that website and every other the same site asks about until the browser closes. It is kept in memory with Not now's lifetime, never in the
+    profile. A later read of a website the site has no kept answer for is `denied` with no question and before any name is looked up, and the
+    questions the site has waiting are ended. A website the site was allowed before is still read, the site's grant of the code is not touched,
+    and no other site is affected. Its words are in the question, which says what it does. The report counts the sites refused, never which.
   - A question that goes away because the call ended answers nothing and is not kept.
   - The answers are cleared with the site settings of a site, with all of them when the person clears the site settings, and
     with the data of the site that offered the integration or of the website read. A private window keeps them in memory.
@@ -46,7 +51,7 @@ group, `read` ("Read web pages as text", risk 5), and one function, `fetchText(u
   caller, and an address is only text: one that the model wrote can carry what the agent has read to the website in its path or
   query. A read by a caller that is an AI agent, called directly or at the head of a chain, goes on without a further question
   only when the browser itself showed the agent that address in the run; any other asks the person, with the address in full
-  (path and query, never cut), the website that receives it, and the buttons Allow once and Refuse. The question comes after the
+  (path and query, never cut), the website that receives it, and the buttons Allow once and Refuse. The question comes before the
   website's own and is asked for each read.
   - **What the browser showed** is the address each answer ended at, every web address in the text of a page it read for the
     agent, and, for the agent that comes with the browser alone, every web address in the person's own messages to it, a name
@@ -64,13 +69,23 @@ group, `read` ("Read web pages as text", risk 5), and one function, `fetchText(u
     conversation, or an hour with no call. **Provisional:** it keeps the newest 4,096 addresses shown and 512 written by the
     person for an agent, and asks one question at a time for an agent, refusing a fifth that waits as a no; what would settle the
     numbers is a run of real tasks.
-  - **The rule is in the provider's consent step**, not in one agent's tools, so an installed agent has it as the one that comes
-    with the browser does, and every other caller kind keeps the rule above. The same record and question guard the
-    reads of a content id or a Swarm reference (`get` and `stat` of `IPFS_0_1` and `IPFS_0_2`, `get` of `SWARM_0_1` and
-    `SWARM_0_2`): one the browser returned to the agent or the person wrote is read, one the model composed asks, written as
-    `ipfs://<id>/<path>` or `bzz://<reference>/<path>`.
-  - **The report counts the questions** by how they ended and the kind of read, and an outcome word `address-refused` in the
-    record of reads, and never an address.
+  - **The rule is in the agent's channel, before any provider answers**, not in a provider and not in one agent's tools, so it holds
+    whichever provider answers (the browser's own or one the person put ahead of it), and an installed agent has it as the one that
+    comes with the browser does; every other caller kind keeps the rule above. The channel reads the address from the call by the
+    module's own field, never from the text of the arguments: `fetchText` of `WEB_FETCH_0_1`, `get` and `stat` of `IPFS_0_1` and
+    `IPFS_0_2`, `get` of `SWARM_0_1` and `SWARM_0_2`. A code it does not know is left to the rule it has. One the browser returned
+    to the agent or the person wrote is read, one the model composed asks, written as `ipfs://<id>/<path>` or `bzz://<reference>/<path>`;
+    a content id or a reference is asked about whatever it is, since only the provider that answers can say what it would refuse. Text in
+    the place of an address that no key can be made of (a web address that is no http or https address or is longer than a read can name,
+    an empty content id or reference) fails closed: the call ends `denied` with no question and no provider asked, since the rule cannot
+    say what it would send and must not depend on what the provider that answers makes of it.
+    Whatever answers, the addresses in its answer count as shown. The question comes before the website's own, so a no leaves the
+    website unasked, and the time the person takes is not counted against the function's deadline. `WEB_FETCH_0_1` has no provider but
+    the browser's, so the stand-in provider of the tests answers a Swarm read.
+  - **The question names the agent that comes with the browser by its name and that it comes with Orivon**, in this question and in
+    every other the agent draws, and never by the reserved origin it is served from, which names no website; an installed agent keeps
+    the name its declaration gave and its site.
+  - **The report counts the questions** by how they ended and the kind of read, and never an address; the calls refused for an address that cannot be read as one are counted by kind of read in a reason of their own.
 - **Nothing reaches this computer or a network behind it, by any road.** The address is refused as written when it is a
   literal that is not a public unicast address, in any spelling (`localhost` and its labels, decimal, octal, hexadecimal,
   mapped, zoned), or a name that routes to the verifier or is an onion name. The name is then resolved by the resolver
@@ -191,10 +206,10 @@ it is.
   for a website, whichever way that goes, so a website is not offered a longer grant for the read than for the model. What would
   settle it: that decision.
 - **May a site draw the question of a website without limit?** A page anyone can open is a site too. Each website a site names is asked once, a Not now is kept for
-  the run for that website alone, and a site may name another; up to sixteen calls may wait on a question at once. *Provisional:*
-  no daily budget and no cap on websites asked, as the language model code has a budget. Recommendation: a cap of questions
-  a site may draw in a visit, and a per-site view of what it read, once a real site shows the need. What would settle it: a
-  Web3site that reads many websites, and how a person answers its questions.
+  the run for that website alone, and a site may name another; up to sixteen calls may wait on a question at once. The person can end the run at any question with
+  Refuse all, which turns down the website and every other the site asks about until the browser closes. *Provisional:* no daily budget and no fixed cap on the
+  websites a site asks about, as the language model code has a budget. What would settle it: a Web3site that reads many websites, and whether a person finds
+  Refuse all enough to stop it (the practice test names the run).
 - **May a read go through a proxy on the person's own network?** Recommendation: not yet, as above. The cost is that a person
   whose proxy is on this computer or a local network (a company's, a filtering one) cannot have a page read at all while it is
   set. Opening it needs a way to say that the proxy is trusted with what the page reader asks, for one proxy and not for the

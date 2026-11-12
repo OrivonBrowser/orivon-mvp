@@ -27,6 +27,12 @@ describe('the question about an address the agent composed', () => {
     expect(new Set(titles).size).toBe(3)
   })
 
+  it('names the agent that comes with the browser by its name and that it comes with Orivon, and never by the site it is served from', () => {
+    const spec = composedReadQuestion({ name: 'Orivon AI agent', site: 'https://agent.orivon.invalid', builtIn: true }, 'ipfs', 'ipfs://x', 'the IPFS network')
+    expect(spec.message.startsWith('Orivon AI agent, which comes with Orivon, wrote this address itself')).toBe(true)
+    expect(JSON.stringify(spec)).not.toContain('orivon.invalid')
+  })
+
   it('writes a name of its own when the agent gave none, and cuts a name that is too long', () => {
     expect(composedReadQuestion({ name: '  ' }, 'page', 'x', 'there').message).toMatch(/^An AI agent wrote this address itself/)
     expect(composedReadQuestion({ name: 'N'.repeat(500) }, 'page', 'x', 'there').message.indexOf('wrote')).toBeLessThan(120)

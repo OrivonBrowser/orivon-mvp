@@ -23,6 +23,15 @@ export type Unreachable = 'no-port-mapping' | 'router-not-public' | 'blocked' | 
 export const PUNCH_STATES = ['off', 'checking', 'ready', 'symmetric-nat', 'no-public-relay'] as const
 export type PunchState = typeof PUNCH_STATES[number]
 
+/** The two words of `PunchState` that say punching cannot work here: what a browser that punched falls back to listening for. */
+export const PUNCH_FAILURES = ['symmetric-nat', 'no-public-relay'] as const
+export type PunchFailure = typeof PUNCH_FAILURES[number]
+
+/** The failure a node's punch word names, or none for any other word. */
+export function punchFailureOf (punch: unknown): PunchFailure | undefined {
+  return PUNCH_FAILURES.find((failure) => failure === punch)
+}
+
 export type Reach =
   | { readonly reach: 'direct' | 'punch' | 'relay' | 'checking' | 'off' }
   | { readonly reach: 'unreachable', readonly reason: Unreachable }

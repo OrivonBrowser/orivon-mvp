@@ -18,4 +18,31 @@ describe('a local node subsystem with a stand-in', () => {
     expect(node.state()).toEqual({ state: 'off' })
     expect(node.endpoint()).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
   })
+
+  describe('that starts', () => {
+    const started = (starts: boolean): { node: ReturnType<typeof createLocalNodeSubsystem>, reads: () => number } => {
+      let reads = 0
+      const node = createLocalNodeSubsystem({ kind: IPFS_NODE_IDENTITY, manifest: MANIFEST, standIn: () => ({ endpoint: 'http://127.0.0.1:9999', ...(starts && { starts: true as const }) }), options: () => { reads += 1; return {} } })
+      return { node, reads: () => reads }
+    }
+
+    it('reads the options of a start once for an ask, and again at each restart and each recycle, as the node it stands for does', async () => {
+      const { node, reads } = started(true)
+      await node.ensure()
+      await node.ensure()
+      expect(reads()).toBe(1)
+      await node.restart()
+      expect(reads()).toBe(2)
+      node.recycle()
+      expect(reads()).toBe(3)
+    })
+
+    it('reads nothing when the stand-in is not given to start, as before', async () => {
+      const { node, reads } = started(false)
+      await node.ensure()
+      await node.restart()
+      node.recycle()
+      expect(reads()).toBe(0)
+    })
+  })
 })

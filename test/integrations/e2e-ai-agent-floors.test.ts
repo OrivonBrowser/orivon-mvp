@@ -25,6 +25,7 @@ import { agentSiteFiles } from '../apps/integrations/agent-fixture/site.mjs'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { reportedAgent } from './ai-agent-panel-support.js'
 import { addFrom, installedOutcomes, storedSetting } from './ai-agent-support.js'
+import { holdsAgentWords } from './agent-leak-words-support.js'
 import { bytesOf, openSite, runCode, textOf } from './code-support.js'
 
 const SITE = 'agentfloor.eth'
@@ -186,7 +187,7 @@ it('[app:ai-agent-write-needs-a-plan-card-then-the-persons-press] [app:ai-agent-
       await composedAsk.waitForSelector('.q:not(.arming)')
       const composedSaid = await readQuestion(composedAsk)
       check(`a read of a content id the agent was never shown asks, with the address in full and the asker named (${JSON.stringify([composedSaid.title, composedSaid.detail])})`,
-        composedSaid.title === 'Fetch this from IPFS?' && composedSaid.detail === `ipfs://${docs}/note.txt` && composedSaid.message.startsWith(NAME) && composedSaid.buttons.join() === 'Refuse,Allow once')
+        composedSaid.title === 'Fetch this from IPFS?' && composedSaid.detail === `ipfs://${docs}/note.txt` && composedSaid.message.startsWith(`${NAME} from `) && !composedSaid.message.includes('comes with Orivon') && composedSaid.buttons.join() === 'Refuse,Allow once')
       await delay(NO_QUESTION_MS / 10)
       check('and the node is asked nothing while the question is open', node.requests.length === requestsBefore)
       await answerQuestion(app, 'Refuse')
@@ -199,7 +200,7 @@ it('[app:ai-agent-write-needs-a-plan-card-then-the-persons-press] [app:ai-agent-
       check(`the plan cards ended two declined and two accepted, all for a write (${JSON.stringify(asks?.plan)})`, asks?.plan.declined?.['write'] === 2 && asks.plan.accepted?.['write'] === 2 && Object.keys(asks.plan.closed ?? {}).length === 0)
       check(`the sheets ended one rejected and two allowed (${JSON.stringify(asks?.confirm)})`, asks?.confirm.declined?.['write'] === 1 && asks.confirm.accepted?.['write'] === 2)
       check(`the questions about an address the agent composed are counted by kind, one refused (${JSON.stringify(asks?.read)})`, JSON.stringify(asks?.read.declined) === JSON.stringify({ ipfs: 1 }) && Object.keys(asks?.read.accepted ?? {}).length === 0)
-      check('the report holds no word of the calls and no address', !JSON.stringify(reported).match(/note\.txt|Keep the note|ipfs:\/\/|bafy|bafk/i))
+      check('the report holds no word of the calls and no address', !holdsAgentWords(JSON.stringify(reported)))
       const report = app.windows().find((window) => window.url().startsWith('orivon://report') && !window.isClosed()) as Page
       check(`the report names the agent in use as an installed one (${String(reported.type)})`, reported.type === 'installed')
       check('and says its conversation is never read, offering no task of it to include', await waitFor(async () => await report.locator('#report-agent-installed').isVisible(), 20_000) && !(await report.locator('#report-agent-task').isVisible()))
