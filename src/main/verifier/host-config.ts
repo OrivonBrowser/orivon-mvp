@@ -115,6 +115,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     namespaces: inputs.namespaces(),
     nameResolvers,
     protocolSchemes,
+    protocolPartitionSalt: stored.partitionSalt(),
     ...lightClient,
     loadOrder,
     ...(endpointSources.length > 0 && { endpointSources }),
