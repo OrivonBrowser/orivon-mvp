@@ -99,7 +99,7 @@ describe('TelemetryService', () => {
     return { began: new Promise<void>((resolve) => { sendBegan = resolve }), release }
   }
 
-  /** Resolves once `count` payloads have been sent since the last settle: an event, not a wait of some length. */
+  /** Resolves once `count` payloads are in `sent`: the send that adds one says so, so nothing waits for a length of time. */
   async function untilSent (count: number): Promise<void> {
     while (sent.length < count) await new Promise<void>((resolve) => { reported = resolve })
   }
