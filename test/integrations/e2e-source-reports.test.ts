@@ -4,7 +4,8 @@
 // source. The sources are fixtures: the gateways row, which Orivon ships, is a plain gateway on loopback and is rated, and left unrated, by the
 // provider's `integration` buckets under its registry row; each installed source is a TLS gateway on loopback (a test build lets an endpoint be on
 // this computer, and Chromium is told to trust that gateway's key) rated through the provider's `connection` bucket of its pinned bundle. The
-// provider is a static server on loopback.
+// provider is a static server on loopback. It holds back the built-in row's `integration` bucket the first time, though the page's own bucket
+// answers at once: until it answers the shield says it is still checking, at Level 2 and with no word of a cap, and then shows the level by itself.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-source-reports.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -31,6 +32,8 @@ const RATED_HASH = 'sha256:' + '7f'.repeat(32)
 const GATEWAYS_ID = integrationIdOf({ kind: 'builtin', rowId: loadEntryId('ipfs-gateways') }) ?? ''
 /** How long the provider's files are kept before they are asked for again: short, so a verdict the test changes is read on the next load. */
 const FILES_KEPT_MS = 1_000
+/** How long the provider holds back a file it is told to: longer than the 3 s a page's trust waits for the providers. */
+const HELD_BACK_MS = 4_500
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 16 + APP_CLOSE_RACE_MS * 2 + 180_000
 
 afterAll(async () => {
@@ -77,11 +80,16 @@ it('caps the level of a page at its source, built in or installed: the level a p
     for (const { id, level } of judged) files.set(`/score/website/${bucketOf(id)}.json`, bucketFile(id, level))
     files.set(`/score/connection/${bucketOf(RATED_HASH)}.json`, connectionFile(RATED_HASH, 3))
     const asked: string[] = []
+    const heldBack = new Set<string>()
     const provider = await listen((req, res) => {
       asked.push(req.url ?? '')
-      const body = files.get(req.url ?? '')
-      if (body === undefined) res.writeHead(404).end()
-      else res.writeHead(200, { 'content-type': 'application/json' }).end(body)
+      const answer = (): void => {
+        const body = files.get(req.url ?? '')
+        if (body === undefined) res.writeHead(404).end()
+        else res.writeHead(200, { 'content-type': 'application/json' }).end(body)
+      }
+      if (heldBack.has(req.url ?? '')) setTimeout(answer, HELD_BACK_MS)
+      else answer()
     })
 
     let app: ElectronApplication | undefined
@@ -116,7 +124,26 @@ it('caps the level of a page at its source, built in or installed: the level a p
         await navigateToFixture(live, 'https://builtin.eth/', 'built-in page')
       }
 
+      files.set(bucket, integrationFile(GATEWAYS_ID, 3))
+      heldBack.add(bucket)
       await navigateToFixture(app, 'https://builtin.eth/', 'built-in page')
+      const shieldNow = async (): Promise<{ level: string | null, label: string }> => await chrome.evaluate(() => ({
+        level: document.querySelector('#web3-score-btn .web3-shield')?.getAttribute('data-level') ?? null,
+        label: document.querySelector('#web3-score-btn')?.getAttribute('aria-label') ?? ''
+      }))
+      let checking = await shieldNow()
+      for (let attempt = 0; attempt < 40 && !checking.label.includes('still checking'); attempt += 1) {
+        await chrome.waitForTimeout(250)
+        checking = await shieldNow()
+      }
+      check(`while the provider has yet to say how well the row is rated the shield says it is still checking, at Level 2 (${checking.level}, ${checking.label})`, checking.level === '2' && checking.label.includes('still checking'))
+      check('and it speaks of no cap yet', !checking.label.includes('capped'))
+      const arrived = await readUntil(app, '3', 'Capped at Level 3')
+      check(`the shield then shows the level the provider rated the row at, with no new load (${arrived.level}, ${arrived.label})`, arrived.level === '3' && arrived.text.includes('Capped at Level 3: loaded through IPFS Public gateways, which is rated Level 3.'))
+
+      heldBack.delete(bucket)
+      files.delete(bucket)
+      await reload()
       const builtinUnrated = await readUntil(app, '2', 'Capped at Level 2')
       check(`a page a built-in row loaded shows Level 2 while no provider rated that row (${builtinUnrated.level})`, builtinUnrated.level === '2' && builtinUnrated.heading === 'Website level 2')
       check(`and the page says the source is not rated (${builtinUnrated.text.slice(0, 400).replaceAll('\n', ' | ')})`, builtinUnrated.text.includes('Capped at Level 2: loaded through IPFS Public gateways, which is not rated by any Web3 Score provider.'))
@@ -148,7 +175,7 @@ it('caps the level of a page at its source, built in or installed: the level a p
 
       check(`the provider was asked for the rated source's connection bucket (${asked.join(', ')})`, asked.includes(`/score/connection/${bucketOf(RATED_HASH)}.json`))
       check(`and for the integration bucket of the built-in row (${asked.join(', ')})`, asked.includes(bucket))
-      expect([builtinUnrated.level, builtinRated.level, own.level, cappedRated.level, cappedUnrated.level]).toEqual(['2', '3', '4', '3', '2'])
+      expect([arrived.level, builtinUnrated.level, builtinRated.level, own.level, cappedRated.level, cappedUnrated.level]).toEqual(['3', '2', '3', '4', '3', '2'])
     } finally {
       if (app !== undefined) await closeElectronApp(app)
       await new Promise<void>((resolve) => { (provider.server as Server).close(() => { resolve() }); provider.server.closeAllConnections() })

@@ -628,7 +628,8 @@ What follows bounds this build of Orivon, not the standard.
   ships (its IPFS and Swarm nodes, the gateways and web servers) is filed as the integration it is, under its registry row
   (`integration:builtin:load-<row>`), and rated by the same providers the same way. A source no provider has rated lends
   Level 2, and one rated Level 4 puts no cap on the page. The Web3 Score page says "Capped at Level N: loaded through <source>, which is rated Level N." and the shield's
-  tooltip says "capped by its source".
+  tooltip says "capped by its source". While the first provider in the order is still being asked about a shipped row, the page is held at
+  Level 2 and marked pending, with Web? and "still checking" in place of any word of a cap, and the shield asks again.
 - **Named, never merged into what was observed.** The shield and the Web3 Score page show a
   judged Level 3 or 4 with the provider's name; the page keeps what Orivon itself observed beside
   it. Levels 1 and 2 are observed, so a website evaluation at 1 or 2 only marks 3 and 4 as not

@@ -14,17 +14,19 @@ export function entryIdOfRow (row: string): string {
 
 /**
  * The rating of an integration that has no pinned content to be looked up by, so a provider files it under its registry row: asks for its
- * verdict, then answers what the providers last settled, which is nothing while the first of them has yet to answer.
+ * verdict, then answers what the providers last settled. While the first of them has yet to answer that is nothing, and `pending`: it may overturn
+ * what a later one said, so the page is asked about again and not given the level of an unrated source.
  */
-async function ratingOfRow (scores: Pick<MixedScoreClient, 'integrationFor' | 'integrationKnown'> | undefined, rowId: string, waitMs: number): ReturnType<SourceLevelFor> {
+async function ratingOfRow (scores: Pick<MixedScoreClient, 'integrationFor' | 'integrationKnown' | 'integrationPending'> | undefined, rowId: string, waitMs: number): ReturnType<SourceLevelFor> {
   if (scores === undefined) return 'not rated'
   const identity = { kind: 'builtin', rowId } as const
   await scores.integrationFor(identity, waitMs)
   const known = scores.integrationKnown(identity)
-  return known !== undefined && isConnectionLevel(known.level) ? { level: known.level, by: known.by } : 'not rated'
+  if (known === undefined) return scores.integrationPending(identity) ? 'pending' : 'not rated'
+  return isConnectionLevel(known.level) ? { level: known.level, by: known.by } : 'not rated'
 }
 
-export function sourceLevelOf (ctx: { readonly standards: Pick<StandardsService, 'connectionLevels'> | undefined }, scores: Pick<MixedScoreClient, 'integrationFor' | 'integrationKnown'> | undefined): SourceLevelFor {
+export function sourceLevelOf (ctx: { readonly standards: Pick<StandardsService, 'connectionLevels'> | undefined }, scores: Pick<MixedScoreClient, 'integrationFor' | 'integrationKnown' | 'integrationPending'> | undefined): SourceLevelFor {
   return async (row, waitMs) => {
     if ((BUILTIN_ROW_IDS as readonly string[]).includes(row)) return await ratingOfRow(scores, loadEntryId(row), waitMs)
     const levels = ctx.standards?.connectionLevels
