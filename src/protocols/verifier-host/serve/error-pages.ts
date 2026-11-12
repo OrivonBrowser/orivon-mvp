@@ -64,7 +64,7 @@ const PAGES: Readonly<Record<ErrorPage, { status: number, title: string, lead: s
   'no-integration': {
     status: 404,
     title: 'No integration serves this address',
-    lead: 'No integration that is on serves addresses written this way, so nothing was looked up. Turn one on in Integrations, then try again.'
+    lead: 'No integration that is on serves addresses written this way, so nothing was looked up. Turn one on in Settings, under Integrations, Protocols, then try again.'
   },
   unsupported: {
     status: 501,
@@ -133,7 +133,13 @@ function unsupportedLead (records: readonly NameRecord[]): string | undefined {
   return undefined
 }
 
-export function renderErrorPage (page: ErrorPage, shown: string, detail: string, offer?: SourceOffer, records: readonly NameRecord[] = []): { status: number, html: string } {
+/** What the integration that serves the address said of why it failed: shown under its name, as its words and never as the browser's. */
+export interface IntegrationSays {
+  readonly name: string
+  readonly said: string
+}
+
+export function renderErrorPage (page: ErrorPage, shown: string, detail: string, offer?: SourceOffer, records: readonly NameRecord[] = [], says?: IntegrationSays): { status: number, html: string } {
   const { status, title } = PAGES[page]
   const lead = page === 'unsupported' ? unsupportedLead(records) ?? PAGES[page].lead : PAGES[page].lead
   // No script runs here: a link to this very address is a navigation, which the verifier answers with a new attempt.
@@ -142,10 +148,12 @@ export function renderErrorPage (page: ErrorPage, shown: string, detail: string,
   const website = page === 'not-found' ? listedWebsite(records) : undefined
   // The host never follows it: the person does, and nothing is sent with it.
   const listed = website === undefined ? '' : `<p>Its owner lists a website: <a href="${escapeHtml(website)}" rel="noreferrer">${escapeHtml(website)}</a></p>`
+  // Its name and its words are text the integration chose, so each is escaped and none can be taken for the browser's own lead.
+  const said = says === undefined ? '' : `<p class="says"><strong>${escapeHtml(says.name)}</strong> says: <q>${escapeHtml(says.said)}</q></p>`
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>${escapeHtml(title)}</title>
-<style>body{font:15px/1.5 system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem}code{word-break:break-all}.detail{opacity:.7;font-size:13px}.retry{display:inline-block;padding:.4rem 1rem;border:1px solid currentColor;border-radius:6px;color:inherit;text-decoration:none}</style></head>
-<body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(lead)}</p><p><code>${escapeHtml(shown)}</code></p><p class="detail">${escapeHtml(detail)}</p>${listed}${sources}${retry}</body></html>
+<style>body{font:15px/1.5 system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem}code{word-break:break-all}.detail{opacity:.7;font-size:13px}.says q{font-style:normal}.retry{display:inline-block;padding:.4rem 1rem;border:1px solid currentColor;border-radius:6px;color:inherit;text-decoration:none}</style></head>
+<body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(lead)}</p><p><code>${escapeHtml(shown)}</code></p><p class="detail">${escapeHtml(detail)}</p>${said}${listed}${sources}${retry}</body></html>
 `
   return { status, html }
 }
