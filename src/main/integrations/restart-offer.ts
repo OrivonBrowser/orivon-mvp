@@ -1,6 +1,7 @@
 // A resolver added for a namespace outside the launch map works from the next start: Chromium maps names once, at launch,
 // so the install offers the person that restart. A namespace in the map (an installed resolver's in any state, a known one)
 // needs none. Plain TypeScript; the restart itself is handed in.
+import { isEngineFirstNamespace } from '../../integrations/reserved.js'
 import type { ProtocolAddresses } from '../../protocols/address.js'
 import type { DialogCaller } from '../consent/request-grant.js'
 import type { QuestionSpec, QuestionResult } from '../shell/question/question-spec.js'
@@ -20,12 +21,15 @@ export interface RestartOffer {
 /** Whether `addresses` maps a namespace (`.sol`) to the verifier: the launch map the built-in protocols, the known list and the installed resolvers made. */
 export const mappedBy = (addresses: Pick<ProtocolAddresses, 'routedSuffixes'>) => (namespace: string): boolean => addresses.routedSuffixes().includes(namespace.slice(1))
 
-/** The namespaces the items added that are outside the launch map, each once, in the order they were declared. */
+/**
+ * The namespaces the items added that are outside the launch map, each once, in the order they were declared. A name the internet's DNS answers (`.com`, `*`)
+ * is never in the launch map, so a restart would not open it: its row waits below the engine row for the person.
+ */
 export function namespacesToRestartFor (items: readonly PlanItem[], routed: (namespace: string) => boolean): readonly string[] {
   const unrouted = new Set<string>()
   for (const item of items) {
     if (item.declaration.type !== 'name-resolution') continue
-    for (const namespace of item.declaration.namespaces) if (!routed(namespace)) unrouted.add(namespace)
+    for (const namespace of item.declaration.namespaces) if (!isEngineFirstNamespace(namespace) && !routed(namespace)) unrouted.add(namespace)
   }
   return [...unrouted]
 }

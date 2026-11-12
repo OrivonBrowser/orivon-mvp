@@ -93,9 +93,13 @@ function keyOf (key: string): string | undefined {
   return isDnsLabel(domain) ? domain : undefined
 }
 
-/** The path of a group: the integration path when an integration row of any state is above the engine row, which is last when the group has none. */
+/**
+ * The path of a group: the integration path when an integration row of any state is above the engine row, which is last when the group has none, or when the engine
+ * row is off, since a name nobody above it answers is then "Nothing here" and never reaches DNS. The engine path otherwise.
+ */
 function pathOfRows (rows: readonly NameRow[]): NamePath {
   const engineAt = rows.findIndex((row) => row.kind === 'engine')
+  if (engineAt !== -1 && rows[engineAt]?.state === 'off') return 'integration'
   return (engineAt === -1 ? rows.length : engineAt) > 0 ? 'integration' : 'engine'
 }
 

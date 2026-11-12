@@ -1,12 +1,12 @@
 # `src/integrations/`: the registry of integrations and what a person accepted for each
 
 **What lives here.** The registry of one profile as plain data and the changes made to it
-(`registry-model.ts`, `registry-edit.ts`, and `registry-identity.ts`, who a new row is: the fields it takes from its description), what an integration reports about itself (`health.ts`), the record of
+(`registry-model.ts`, `registry-edit.ts` with `registry-commit.ts`, the one place an edit's result is renumbered and settled, `engine-order.ts`, where the engine row of a group of name resolvers stands and which moves above it need the person's yes, and `registry-identity.ts`, who a new row is: the fields it takes from its description), what an integration reports about itself (`health.ts`), the record of
 what a person accepted when an integration was installed or updated (`grant-record.ts`) and the check that no
 integration needs one that needs it (`dependency-graph.ts`), which rows serve a code, by the router's rule (`serving.ts`), which of the uses of a row it needs answered, with the uses of a family as alternatives (`needed-uses.ts`), and the catalogue feed: its format, how an untrusted file
 is read, and how a need is matched and ranked (`catalogue-feed.ts`). The kill switch is here as data: the format and parsing of the
 revocation list and what it names (`revocations.ts`), the rows it turns off (`revoked-rows.ts`), and the namespaces and
-codes no integration may claim (`reserved.ts`) and the origin names the browser keeps for the integrations it carries itself, which no site's bundle can be installed at (`reserved-origin.ts`). The messages a hosted integration and the browser exchange over a host's channel, and
+codes no integration may claim, and the names the internet's DNS answers, which a resolver's row waits below the engine row for (`reserved.ts`), and the origin names the browser keeps for the integrations it carries itself, which no site's bundle can be installed at (`reserved-origin.ts`). The messages a hosted integration and the browser exchange over a host's channel, and
 the checks on each, are `host-protocol.ts`. How long a hosted integration's host lives is `lifetime.ts` (its states, the ten idle
 minutes, who starts with the browser), and what counts against an integration that answers badly is `strikes.ts`. Keeping a component's background instance running, with the wait between its restarts, is `background-run.ts`. The design is in
 [`integrations.md`](../../docs/architecture/integrations.md), sections Registry and The kill switch.

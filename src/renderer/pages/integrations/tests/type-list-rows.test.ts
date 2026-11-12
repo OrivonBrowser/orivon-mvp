@@ -36,9 +36,9 @@ function snapshot (...rows: IntegrationRow[]): Snapshot {
 const THREE = (): IntegrationRow[] => [row('a', 0), row('b', 1), row('c', 2)]
 
 /** Draws the list over `shown` as one draw, and gives back its row elements in the order drawn. */
-function draw (root: FakeNode, shown: Snapshot, keepRows: boolean, view: TypeView = typeListView): FakeNode[] {
+function draw (root: FakeNode, shown: Snapshot, keepRows: boolean, view: TypeView = typeListView, info: TypeInfo = INFO): FakeNode[] {
   const ctx = { snapshot: shown, isPrivate: false, canFindOne: false, keepRows, announce: () => {}, say: () => {}, repaint: () => {}, refresh: () => {}, holdRedraws: () => () => {}, request: async () => ({ ok: true }), navigate: () => {} } as unknown as PageContext
-  view.render(root as unknown as HTMLElement, INFO, ctx, { view: 'type', type: 'network-node' })
+  view.render(root as unknown as HTMLElement, info, ctx, { view: 'type', type: info.type })
   return root.querySelectorAll('.irow')
 }
 
@@ -123,25 +123,30 @@ describe('the rows of the list across a draw for a change main announced', () =>
   })
 })
 
-describe('a group that keeps a row first', () => {
-  const PINNED: Snapshot = { rows: [row('a', 0, { note: 'Asked first.' }), row('b', 1), row('c', 2)], groups: [{ ...GROUP, pinnedFirst: 'a' }], gaps: [] }
+describe('the engine row of a group of name resolvers', () => {
+  const NAMES: IntegrationGroup = { ...GROUP, type: 'name-resolution', key: '*', heading: 'Every other name', engineFirst: true }
+  const resolver = (id: string, order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow => row(id, order, { type: 'name-resolution', key: '*', builtIn: false, site: 'site.example', ...extra })
+  const chromium = (order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow => row('builtin:chromium', order, { type: 'name-resolution', key: '*', name: 'Chromium', engine: true, ...extra })
+  const NAMES_INFO: TypeInfo = { type: 'name-resolution', label: 'Name resolvers', blurb: 'Names.' }
+  const drawNames = (rows: IntegrationRow[]): FakeNode[] => draw(new FakeNode('div'), { rows, groups: [NAMES], gaps: [] }, false, typeListView, NAMES_INFO)
 
-  it('draws a pin where the grip of that row would be, with the sentence beside it, and a grip on the others', () => {
-    const root = new FakeNode('div')
-    const [first, second, third] = draw(root, PINNED, false)
-    expect(first?.querySelectorAll('.drag-grip')).toHaveLength(0)
-    expect(first?.querySelectorAll('.pin-mark')).toHaveLength(1)
-    expect(first?.querySelector('.row-note')?.textContent).toBe('· Asked first.')
-    for (const other of [second, third]) {
-      expect(other?.querySelectorAll('.drag-grip')).toHaveLength(1)
-      expect(other?.querySelectorAll('.pin-mark')).toHaveLength(0)
-    }
+  it('is drawn as plain text with the tag Built in engine, has a grip like any row, and offers no Details', () => {
+    const [first, second] = drawNames([resolver('a', 0), chromium(1)])
+    expect(second?.querySelector('.row-name')?.tag).toBe('span')
+    expect(second?.querySelector('.row-name')?.textContent).toBe('Chromium')
+    expect(second?.querySelector('.engine-tag')?.textContent).toBe('Built in engine')
+    expect(second?.querySelectorAll('.drag-grip')).toHaveLength(1)
+    expect(first?.querySelector('.row-name')?.tag).toBe('a')
+    expect(first?.querySelectorAll('.engine-tag')).toHaveLength(0)
+    expect(first?.querySelectorAll('.pin-mark')).toHaveLength(0)
   })
 
-  it('draws every row with a grip when the group keeps none first', () => {
-    const [first] = draw(new FakeNode('div'), snapshot(...THREE()), false)
-    expect(first?.querySelectorAll('.drag-grip')).toHaveLength(1)
-    expect(first?.querySelectorAll('.pin-mark')).toHaveLength(0)
+  it('has its switch disabled in Every other name while no row above it is on, and enabled once one is', () => {
+    const locked = (rows: IntegrationRow[]): boolean => (drawNames(rows).find((element) => element.querySelector('.row-name')?.textContent === 'Chromium')?.querySelector('.switch')?.kids[0] as { disabled?: boolean } | undefined)?.disabled === true
+    expect(locked([chromium(0)])).toBe(true)
+    expect(locked([resolver('a', 0, { state: 'off' }), chromium(1)])).toBe(true)
+    expect(locked([resolver('a', 0), chromium(1)])).toBe(false)
+    expect(locked([resolver('a', 0), chromium(1, { state: 'off' })])).toBe(false)
   })
 })
 

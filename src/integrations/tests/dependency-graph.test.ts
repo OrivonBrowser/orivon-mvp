@@ -52,7 +52,7 @@ describe('providesOf', () => {
 
   it('makes an installed resolver that lists NAMES_0_2 provide it, as the built-in ENS resolver does, and one that lists nothing provide NAMES_0_1', () => {
     const resolver = { type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol'] } as const
-    const providedBy = (declaration: Integration): readonly string[] => entryProvides(seeded(installed(declaration, '.sol'))[0] as IntegrationEntry)
+    const providedBy = (declaration: Integration): readonly string[] => entryProvides(seeded(installed(declaration, '.sol')).find((entry) => !entry.builtIn) as IntegrationEntry)
     expect(providedBy({ ...resolver, codes: ['NAMES_0_2'] })).toEqual(['NAMES_0_2'])
     expect(providedBy(resolver)).toEqual([NAMES_CODE])
     expect(hostCodesOf({ ...resolver, codes: ['NAMES_0_2'] })).toEqual(['NAMES_0_2'])

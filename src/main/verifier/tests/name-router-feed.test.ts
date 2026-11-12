@@ -3,6 +3,7 @@ import type { Principal } from '../../../broker/policy/principal.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { NameRouter } from '../../../protocols/name-router.js'
 import type { NameGroup } from '../../../protocols/name-router.js'
+import { engineRowOf } from '../../../integrations/engine-order.js'
 import { builtIn, installed, resolverDeclaration, seeded } from '../../integrations/tests/support.js'
 import { followNameRouter, nameGroupsOf } from '../name-router-feed.js'
 import type { NameRouterSource } from '../name-router-feed.js'
@@ -27,20 +28,33 @@ function source (entries: readonly IntegrationEntry[], extra: { revoked?: (entry
 
 const rowsOf = (groups: readonly NameGroup[], key: string): Array<[string, string]> => (groups.find((group) => group.key === key)?.rows ?? []).map((row) => [row.id, row.state])
 
+/** The installed rows of `entries`, as the installs made them: each install also gave its group the engine row. */
+const installedRows = (entries: readonly IntegrationEntry[]): IntegrationEntry[] => entries.filter((entry) => !entry.builtIn)
+
 describe('the groups of the name router', () => {
   it('are the registry\'s name resolvers grouped by namespace, in the person\'s order, a built-in row among them like any', () => {
     const entries = seeded(ENS, resolver('a', '.orv'), resolver('b', '.orv', 'https://other.example'), resolver('c', '.sol'))
     const groups = nameGroupsOf(source(entries), new Set(), () => {})
     expect(groups.map((group) => group.key).sort()).toEqual(['.eth', '.orv', '.sol'])
     expect(rowsOf(groups, '.eth')).toEqual([['builtin:ens', 'on']])
-    expect(rowsOf(groups, '.orv').map(([id]) => id.split('#')[1])).toEqual(['a', 'b'])
-    expect(groups.flatMap((group) => group.rows).every((row) => row.kind === 'integration')).toBe(true)
+    expect(rowsOf(groups, '.orv').map(([id]) => id.split('#')[1] ?? id)).toEqual(['a', 'b', 'builtin:chromium-orv'])
+    expect(groups.flatMap((group) => group.rows).filter((row) => row.kind === 'engine').map((row) => row.id).sort()).toEqual(['builtin:chromium-orv', 'builtin:chromium-sol'])
+  })
+
+  it('send the engine row of each group where the person put it, with its state, and the group of every other name', () => {
+    const [a] = installedRows(seeded(engineRowOf('*'), engineRowOf('.com'), resolver('a', '.com')))
+    const entries = seeded(engineRowOf('*'), engineRowOf('.com'), resolver('a', '.com'))
+    const groups = nameGroupsOf(source(entries.map((entry) => entry.id === 'builtin:chromium' ? { ...entry, state: 'off' as const } : entry)), new Set(), () => {})
+    expect(groups.map((group) => group.key).sort()).toEqual(['*', '.com'])
+    expect(rowsOf(groups, '*')).toEqual([['builtin:chromium', 'off']])
+    expect(rowsOf(groups, '.com').map(([id]) => id.split('#')[1] ?? id)).toEqual(['builtin:chromium-com', 'a'])
+    expect(a?.id).toBe('https://site.example#a')
   })
 
   it('follow the order of the rows, not the order they are listed in', () => {
     const entries = seeded(resolver('a', '.orv'), resolver('b', '.orv', 'https://other.example'))
-    const reversed = entries.map((entry) => entry.key === '.orv' ? { ...entry, order: entry.order === 0 ? 1 : 0 } : entry)
-    expect(rowsOf(nameGroupsOf(source(reversed), new Set(), () => {}), '.orv').map(([id]) => id.split('#')[1])).toEqual(['b', 'a'])
+    const reversed = entries.map((entry) => entry.key === '.orv' && !entry.builtIn ? { ...entry, order: entry.order === 0 ? 1 : 0 } : entry)
+    expect(rowsOf(nameGroupsOf(source(reversed), new Set(), () => {}), '.orv').map(([id]) => id.split('#')[1] ?? id)).toEqual(['b', 'a', 'builtin:chromium-orv'])
   })
 
   it('leave out every row that is not a name resolver', () => {
@@ -49,7 +63,7 @@ describe('the groups of the name router', () => {
   })
 
   it('read a row as on or off by its state, and an asking row as on', () => {
-    const [row] = seeded(resolver('a', '.orv'))
+    const [row] = installedRows(seeded(resolver('a', '.orv')))
     const read = (state: IntegrationEntry['state']): string | undefined => rowsOf(nameGroupsOf(source([{ ...row!, state }]), new Set(), () => {}), '.orv')[0]?.[1]
     expect(read('on')).toBe('on')
     expect(read('off')).toBe('off')
@@ -58,25 +72,25 @@ describe('the groups of the name router', () => {
 
   it('read a row as revoked when the revocation list names it, whatever its state, and a row of a stopped integration as stopped', () => {
     const entries = seeded(resolver('a', '.orv'), resolver('b', '.sol', 'https://other.example'), resolver('c', '.nym', 'https://third.example'))
-    const [a, b, c] = entries
+    const [a, b, c] = installedRows(entries)
     const groups = nameGroupsOf(source([{ ...a!, state: 'off' }, b!, c!], { revoked: (entry) => entry.id === a!.id ? 'It was withdrawn.' : undefined, stopped: new Set([b!.principal!]) }), new Set(), () => {})
     expect(rowsOf(groups, '.orv')[0]?.[1]).toBe('revoked')
     expect(rowsOf(groups, '.sol')[0]?.[1]).toBe('stopped')
     expect(rowsOf(groups, '.nym')[0]?.[1]).toBe('on')
   })
 
-  it('leave out, and say once in the log, a row the registry will not route: a reserved or malformed name, no publisher', () => {
-    const entries = seeded(resolver('a', '.orv'), resolver('b', '.localhost', 'https://other.example'), resolver('c', '.com', 'https://third.example'))
+  it('leave out, and say once in the log, a row the registry will not route: a reserved or malformed name, no publisher, and the engine row of such a group', () => {
+    const entries = seeded(resolver('a', '.orv'), resolver('b', '.localhost', 'https://other.example'), resolver('c', '.uk', 'https://third.example'), resolver('d', '.com', 'https://fourth.example'))
     const log = vi.fn()
     const told = new Set<string>()
-    expect(nameGroupsOf(source(entries), told, log).map((group) => group.key)).toEqual(['.orv'])
-    expect(log).toHaveBeenCalledTimes(2)
+    expect(nameGroupsOf(source(entries), told, log).map((group) => group.key)).toEqual(['.orv', '.com'])
+    expect(log).toHaveBeenCalledTimes(4)
     nameGroupsOf(source(entries), told, log)
-    expect(log).toHaveBeenCalledTimes(2)
+    expect(log).toHaveBeenCalledTimes(4)
   })
 
   it('never throw on a row that is not what the registry holds: it is left out, with one line in the log', () => {
-    const [good] = seeded(resolver('a', '.orv'))
+    const [good] = installedRows(seeded(resolver('a', '.orv')))
     const bad = { ...good!, key: 7, id: 'broken' } as unknown as IntegrationEntry
     const worse = new Proxy({ ...good!, id: 'worse' }, { get (target, property) { if (property === 'key') throw new Error('unreadable'); return Reflect.get(target, property) } })
     const log = vi.fn()
@@ -105,13 +119,13 @@ describe('the name router follows the registry', () => {
   })
 
   it('tells its listeners only when a set changed: a row switched off above the engine changes no path', () => {
-    const [row] = seeded(resolver('a', '.orv'))
-    const feed = source([row!])
+    const entries = seeded(resolver('a', '.orv'))
+    const feed = source(entries)
     const router = new NameRouter()
     followNameRouter(feed, router, () => {})
     const heard = vi.fn()
     router.onChange(heard)
-    feed.set([{ ...row!, state: 'off' }])
+    feed.set(entries.map((entry) => entry.builtIn ? entry : { ...entry, state: 'off' as const }))
     expect(heard).not.toHaveBeenCalled()
     feed.set([])
     expect(heard).toHaveBeenCalledTimes(1)

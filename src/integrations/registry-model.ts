@@ -126,6 +126,13 @@ export interface IntegrationEntry {
    * gathers yet. It is never on, a source of the same key lands right after it, and it stays in the list for good.
    */
   readonly placeholder?: true
+  /** Set on the row that stands for the browser's own engine in a group of name resolvers (`ENGINE_NAME`): it has no provider and no publisher, cannot be removed, and answers every name no row above it did. */
+  readonly engine?: true
+  /**
+   * Set on an installed resolver row of a group whose namespace the internet's DNS answers, once the browser moved it below the engine row or the
+   * person moved it above: the move at start (`settleEngineFirst`) is made once, so the person's place for the row is never taken back.
+   */
+  readonly enginePlaced?: true
   /** SHA-256 of the pinned declaration; an installed row only. */
   readonly declarationHash?: string
   /** The site and the file's SHA-256 of an extension a Web3site carries, which the revocation list names it by; an extension row only. */
@@ -163,24 +170,19 @@ export function entriesOf (entries: readonly IntegrationEntry[], type: Integrati
 /** The row of Orivon's own ENS resolver, the one name resolver the browser ships. */
 export const ENS_RESOLVER_ID = 'builtin:ens'
 
-/** Why a group keeps a row first, in the sentence the page puts beside it. */
-export const ENS_FIRST_WORDS = 'Asked first for .eth names, so a resolver you add cannot answer in place of the real ENS name.'
+/** What the engine row of a group of name resolvers is called. */
+export const ENGINE_NAME = 'Chromium'
 
-/**
- * The row a group keeps first whatever the person does. The verifier host asks Orivon's own ENS resolver for a `.eth` name before any
- * installed resolver of `.eth`, so the order the person sees is the order the resolvers are asked in only with that row on top.
- */
-export function pinnedFirstId (type: IntegrationType, key: string): string | undefined {
-  return type === 'name-resolution' && key === '.eth' ? ENS_RESOLVER_ID : undefined
+/** The key of the group of name resolvers that stands for every top-level domain no other group claims; the page calls it "Every other name". */
+export const OTHER_NAMES_KEY = '*'
+
+/** `builtin:chromium-<label>` for the group of `.<label>`, `builtin:chromium` for `*`: the id of the engine row of a group of name resolvers. */
+export function engineRowId (key: string): string {
+  return key === OTHER_NAMES_KEY ? 'builtin:chromium' : `builtin:chromium-${key.replace(/^\./, '').toLowerCase()}`
 }
 
-/** The rows of a group (`entriesOf`) with its pinned row first, renumbered from 0 when that moved anything. */
-export function withPinnedFirst (rows: readonly IntegrationEntry[], type: IntegrationType, key: string): IntegrationEntry[] {
-  const pinned = pinnedFirstId(type, key)
-  const lead = pinned === undefined ? undefined : rows.find((row) => row.id === pinned)
-  if (lead === undefined || rows[0] === lead) return [...rows]
-  return [lead, ...rows.filter((row) => row !== lead)].map((row, index) => row.order === index ? row : { ...row, order: index })
-}
+/** Whether the row stands for the browser's own engine in its group (`IntegrationEntry.engine`), which no integration is. */
+export const isEngineRow = (row: Pick<IntegrationEntry, 'engine'>): boolean => row.engine === true
 
 /** Every row of a type in the person's order: for a one-list type (`ONE_LIST_TYPES`) the whole list, across its keys. */
 export function entriesOfType (entries: readonly IntegrationEntry[], type: IntegrationType): IntegrationEntry[] {

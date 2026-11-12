@@ -103,8 +103,8 @@ export class ProtocolAddresses {
    * a name the verifier is to serve, for which `claimedByVerifier` holds. Only its top-level domains are taken, never a
    * scheme, and nothing a protocol already serves.
    *
-   * It checks nothing else: a caller passes only namespaces that passed `routableResolverRow` or `isReservedNamespace`,
-   * since a reserved one (`.com`) claimed here would hold every host under it to the run's certificate.
+   * It checks nothing else: a caller passes only namespaces that passed `routableResolverRow` and that the internet's DNS does
+   * not answer (`isEngineFirstNamespace`), since one it does (`.com`) claimed here would hold every host under it to the run's certificate.
    */
   claimNamespaces (installed: ProtocolDescriptor | undefined): void {
     const next = (installed?.topLevelDomains ?? []).filter((domain) => !this.served.has(domain))

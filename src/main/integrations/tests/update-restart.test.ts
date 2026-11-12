@@ -44,7 +44,7 @@ describe('an update that gives a name resolver another namespace', () => {
   it('keeps what it moved when the person says Later, and restarts nothing', async () => {
     const { made, restart, up } = await installedThenServing(widened, LATER)
     expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated', restartFor: ['.bonk'] })
-    expect(made.integrations.entries().filter((entry) => entry.key === '.bonk')).toHaveLength(1)
+    expect(made.integrations.entries().filter((entry) => entry.key === '.bonk' && !entry.builtIn)).toHaveLength(1)
     expect(restart).not.toHaveBeenCalled()
   })
 

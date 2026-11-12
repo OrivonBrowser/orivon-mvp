@@ -33,9 +33,9 @@ export function rowSignature (row: IntegrationRow, group: IntegrationGroup, sibl
   return JSON.stringify([shown, group, siblings.findIndex((each) => each.id === row.id), siblings.length, served, isPrivate, armed])
 }
 
-/** The integrations of a type: one for each id, however many keys it answers. */
+/** The integrations of a type: one for each id, however many keys it answers. The engine row of a group of name resolvers is the browser's own networking, not an integration. */
 export function countOf (snapshot: Snapshot, type: IntegrationType): number {
-  return new Set(snapshot.rows.filter((row) => row.type === type).map((row) => row.id)).size
+  return new Set(snapshot.rows.filter((row) => row.type === type && row.engine !== true).map((row) => row.id)).size
 }
 
 /** The groups of a type, in the order main listed them. */
@@ -133,22 +133,37 @@ export function dropIndex (rows: readonly IntegrationRow[], id: string, index: n
   return from !== -1 && index > from ? index - 1 : index
 }
 
-/** The first place a row may take in `group`: 1 while the row the group keeps first heads `rows`, else 0. */
-export function firstPlace (group: Pick<IntegrationGroup, 'pinnedFirst'>, rows: readonly IntegrationRow[]): number {
-  return group.pinnedFirst !== undefined && rows[0]?.id === group.pinnedFirst ? 1 : 0
-}
-
-/** The place a row nudged by `delta` lands, or null at the end of the list, above the first place `firstPlace` gives, or for a row that is not in it. */
-export function nudgedIndex (rows: readonly IntegrationRow[], id: string, delta: -1 | 1, first = 0): number | null {
+/** The place a row nudged by `delta` lands, or null at the end of the list or for a row that is not in it. */
+export function nudgedIndex (rows: readonly IntegrationRow[], id: string, delta: -1 | 1): number | null {
   const from = rows.findIndex((row) => row.id === id)
   if (from === -1) return null
   const to = from + delta
-  return to < first || to >= rows.length ? null : to
+  return to < 0 || to >= rows.length ? null : to
 }
 
-/** What a screen reader hears when a row is asked to go above the row its group keeps first. */
-export function staysBelowWords (name: string, firstName: string): string {
-  return `${name} stays below ${firstName}, which is asked first`
+/** What the tag of an engine row says in place of 'Built in'. */
+export const ENGINE_TAG_WORDS = 'Built in engine'
+
+/**
+ * Whether placing `id` at `toIndex` (counted among the other rows, as the registry does) puts a row above the engine row of an `engineFirst` group that was not
+ * above it: the move the person confirms before it is made.
+ */
+export function movesAboveEngine (group: Pick<IntegrationGroup, 'engineFirst'>, rows: readonly IntegrationRow[], id: string, toIndex: number): boolean {
+  if (group.engineFirst !== true) return false
+  const others = rows.filter((row) => row.id !== id)
+  const moved = rows.find((row) => row.id === id)
+  if (moved === undefined) return false
+  const was = new Set(rows.slice(0, Math.max(0, rows.findIndex((row) => row.engine === true))).map((row) => row.id))
+  others.splice(Math.min(toIndex, others.length), 0, moved)
+  const engineAt = others.findIndex((row) => row.engine === true)
+  return engineAt !== -1 && others.slice(0, engineAt).some((row) => !was.has(row.id))
+}
+
+/** What the sheet before a move above the engine row says the integration will do, in plain words. */
+export function engineMoveWords (name: string, groupKey: string): string {
+  return groupKey === '*'
+    ? `${name} will answer every name no other resolver covers, instead of the internet's DNS.`
+    : `${name} will answer names ending ${groupKey} instead of the internet's DNS.`
 }
 
 /** What a screen reader hears after a move: 'MINE moved to 2 of 5'. */
@@ -189,6 +204,8 @@ export function refusalWords (reason: string, detail?: string): string {
     case 'turned-off': return 'Orivon turned this off, so it cannot be turned on.'
     case 'unknown-entry': return 'That integration is no longer here.'
     case 'not-switchable': return 'A payment is never available in a private window.'
+    case 'needs-confirmation': return 'Confirm the move first: it changes which names the internet\'s DNS answers.'
+    case 'engine-needed': return 'Chromium answers every name no other resolver covers, so it stays on while no resolver above it is on.'
     case 'host-running': return 'It is still running for a site. Close that site and try again.'
     case 'not-saved': return 'That change could not be saved.'
     case 'no-room': return 'Nothing was removed: the list of libraries has no room left to keep safe the copies beside this one. Removing copies this page shows as not in the list may make room. Otherwise close Orivon, move index.json out of the libraries folder of the profile and start it again: the copies stay, and are then listed here as not in the list.'

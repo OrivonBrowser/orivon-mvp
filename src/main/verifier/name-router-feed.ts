@@ -1,7 +1,9 @@
 // Feeds the name router (`../../protocols/name-router.ts`) from the registry of integrations: the rows of type `name-resolution`, grouped by
-// namespace and in the person's order, built-in rows among them as any row. The router is the one place that says which path a host takes.
+// namespace and in the person's order, built-in rows among them as any row, and the engine row of each group as the row of the other kind. The router is the one place
+// that says which path a host takes.
 
 import type { Principal } from '../../broker/policy/principal.js'
+import { isEngineRow } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { setNameRouterReader } from '../diagnostics/name-router-hook.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
@@ -18,11 +20,8 @@ export interface NameRouterSource {
   readonly onChange: (listener: () => void) => () => void
 }
 
-const BUILT_IN_KEY = /^\.[a-z0-9-]{1,63}$/
-
-/** Why the router leaves the row out, or undefined when it takes part. A built-in row is judged by its key alone: `routableResolverRow` refuses every built-in. */
+/** Why the router leaves the row out, or undefined when it takes part. A row is judged by `routableResolverRow`, a built-in's by its namespace alone. */
 function refusalOf (entry: IntegrationEntry): string | undefined {
-  if (entry.builtIn) return BUILT_IN_KEY.test(entry.key) ? undefined : 'its namespace is not a top-level domain'
   const verdict = routableResolverRow(entry, () => undefined)
   return verdict.routable ? undefined : verdict.why ?? 'it is not a name resolver'
 }
@@ -66,7 +65,7 @@ export function nameGroupsOf (source: NameRouterSource, told: Set<string>, log: 
         continue
       }
       const rows = keyed.get(entry.key) ?? []
-      rows.push({ order: entry.order, row: { kind: 'integration', id: entry.id, state: stateOf(entry, source) } })
+      rows.push({ order: entry.order, row: { kind: isEngineRow(entry) ? 'engine' : 'integration', id: entry.id, state: stateOf(entry, source) } })
       keyed.set(entry.key, rows)
     } catch (error) {
       said(idOf(entry), `it could not be read (${error instanceof Error ? error.message : String(error)})`)
