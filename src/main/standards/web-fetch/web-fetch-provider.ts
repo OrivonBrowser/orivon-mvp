@@ -10,6 +10,7 @@ import { msLeft, routeOriginOf, servedBy, type BuiltinEnvironment } from '../bui
 import type { CodeProvider } from '../standard-router.js'
 import { createFetchRecord, type FetchRecord, type ReadSummary } from './fetch-record.js'
 import { createOriginAnswers, type AnswerCounts, type AnswerStorage, type OriginAnswers } from './origin-answers.js'
+import type { ReadRoad } from './proxy-road.js'
 import { PageFailure, readPage } from './read-page.js'
 
 export const WEB_FETCH_PROVIDER_ID = 'builtin-web-fetch'
@@ -30,7 +31,8 @@ export type PersonsAnswer = 'allow' | 'refuse' | 'refuse-all' | 'dismissed'
 
 /** What the browser gives the provider: the route a request leaves by, how the names on it are judged, and a way to ask the person. */
 export interface WebFetchHost {
-  readonly route: (routeOrigin: string | undefined) => { readonly fence: FenceHost, readonly send: OwnFetch }
+  /** `road` says which road the last request of the read took, for the report's counts; a route that does not say counts nowhere. */
+  readonly route: (routeOrigin: string | undefined) => { readonly fence: FenceHost, readonly send: OwnFetch, readonly road?: () => ReadRoad | undefined }
   readonly ask: (question: ReadQuestion, signal: AbortSignal) => Promise<PersonsAnswer>
   /** Ports a page may name beside 443; empty in every build but a test build. */
   readonly extraPorts?: () => readonly string[]
@@ -39,6 +41,8 @@ export interface WebFetchHost {
 export interface WebFetchReport {
   readonly answers: AnswerCounts
   readonly reads: readonly ReadSummary[]
+  /** The reads of the run by the road they took (`server`, `proxied`, `unjudged`, `inside-proxy`, `pinned`), above zero only: counts alone. */
+  readonly roads: Readonly<Record<string, number>>
 }
 
 export interface WebFetch {
@@ -134,11 +138,11 @@ export function createWebFetch ({ env, host, storage }: WebFetchOptions): WebFet
       const where = parties.sender === undefined ? {} : { sender: parties.sender }
       try {
         const page = await readPage(args[0], { ...route, ports: ['443', ...(host.extraPorts?.() ?? [])], allowed: async (url) => await allowed({ caller, url, ...where }, signal) }, signal)
-        record.add({ at, caller, origin: page.origin, outcome: 'read', status: page.answer.status, bytes: page.bytes })
+        record.add({ at, caller, origin: page.origin, outcome: 'read', status: page.answer.status, bytes: page.bytes }, route.road?.())
         return page.answer
       } catch (error) {
         const failure = error instanceof PageFailure ? error : new PageFailure('unavailable', 'unreachable')
-        record.add({ at, caller, origin: failure.origin, outcome: failure.outcome, status: undefined, bytes: 0 })
+        record.add({ at, caller, origin: failure.origin, outcome: failure.outcome, status: undefined, bytes: 0 }, route.road?.())
         throw fail(failure.code, failure.outcome === 'proxy' ? PROXY_WORDS : WORDS[failure.code] ?? 'no provider can answer this call now')
       }
     }
@@ -147,7 +151,7 @@ export function createWebFetch ({ env, host, storage }: WebFetchOptions): WebFet
     provider,
     answers,
     record,
-    report: () => ({ answers: answers.counts(), reads: record.summary() }),
+    report: () => ({ answers: answers.counts(), reads: record.summary(), roads: record.roads() }),
     forgetSite (origin) {
       answers.forgetSite(origin)
       record.forgetSite(origin)
