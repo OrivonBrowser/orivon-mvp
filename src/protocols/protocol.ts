@@ -20,6 +20,8 @@ export interface LoadingScreen {
   readonly title: string
   /** A sentence under it, 1 to 140 characters. */
   readonly detail?: string
+  /** The integration whose words these are, shown with them. Only the address table sets it, for a scheme an integration serves; a descriptor never does. */
+  readonly by?: string
 }
 
 export interface ProtocolDescriptor {
