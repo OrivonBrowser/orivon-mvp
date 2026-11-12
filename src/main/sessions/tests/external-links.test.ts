@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { askableScheme, createExternalLinks, isHandableScheme, MAX_ROUTED_URL_LENGTH, readableScheme, type AppLinkOption, type ExternalLinkQuestion, type LinkAnswer, type LinkRouting } from '../external-links.js'
 import { tabPromptState } from '../tab-prompts.js'
 import { fakeTab } from './fake-tab.js'
@@ -295,6 +296,20 @@ describe('isHandableScheme', () => {
   it('is the scheme half of askableScheme: nothing the browser serves, nothing that runs code', () => {
     expect(isHandableScheme('magnet')).toBe(true)
     for (const scheme of ['http', 'https', 'file', 'javascript', 'data', 'orivon', 'orivon-app', 'ipfs', 'Magnet', '', '1x']) expect(isHandableScheme(scheme), scheme).toBe(false)
+  })
+})
+
+describe('isHandableScheme and askableScheme for a scheme an integration claims', () => {
+  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+
+  it('say a claimed scheme opens in the browser and no other program, and say the scheme is free again once nothing claims it', () => {
+    expect(isHandableScheme('mynet')).toBe(true)
+    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
+    expect(isHandableScheme('mynet')).toBe(false)
+    expect(askableScheme('mynet://hello/')).toBeNull()
+    BUILTIN_ADDRESSES.claimSchemes([])
+    expect(isHandableScheme('mynet')).toBe(true)
+    expect(askableScheme('mynet://hello/')).toBe('mynet')
   })
 })
 
