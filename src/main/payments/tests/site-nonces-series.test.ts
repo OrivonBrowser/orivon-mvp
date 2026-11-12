@@ -313,7 +313,7 @@ describe('the room the door keeps when uploads follow one another on other addre
     const raws: Uint8Array[] = []
     for (let at = 0; at < members; at += 1) {
       const claim = await w.door.claim(claimOf(address, at === 0 ? undefined : 7 + at, true))
-      const raw = await rawAt(claim.nonce)
+      const raw = rawAt(claim.nonce)
       claim.signed(raw)
       raws.push(raw)
     }
@@ -323,7 +323,7 @@ describe('the room the door keeps when uploads follow one another on other addre
   /** Whether a speed-up of the transaction at 7 of `address` is tracked: the door still holds that slot. */
   async function tracksSpeedUp (w: World, address: string): Promise<boolean> {
     const claim = await w.door.claim(claimOf(address, 7))
-    const faster = await rawAt(7, 3_000_000_000n)
+    const faster = rawAt(7, 3_000_000_000n)
     claim.signed(faster)
     return w.ledger.holdOn(txidOf(faster)) !== undefined
   }

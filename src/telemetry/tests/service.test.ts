@@ -24,6 +24,8 @@ describe('TelemetryService', () => {
   let sendOk: boolean
   let order: string[]
   let gate: Promise<void> | undefined
+  let sendBegan: (() => void) | undefined
+  let reported: (() => void) | undefined
   let flavour: string | null
   let service: TelemetryService
   let system: SystemStore
@@ -42,7 +44,15 @@ describe('TelemetryService', () => {
       machineReaders: { platform: 'linux', readFile: async () => { machineReads += 1; return MACHINE }, run: async () => undefined },
       randomId: () => 'cd'.repeat(16),
       clock: () => now,
-      send: async (payload) => { order.push('send-start'); if (gate !== undefined) await gate; sent.push(payload); order.push('send-end'); return sendOk },
+      send: async (payload) => {
+        order.push('send-start')
+        sendBegan?.()
+        if (gate !== undefined) await gate
+        sent.push(payload)
+        order.push('send-end')
+        reported?.()
+        return sendOk
+      },
       sendErase: async (payload) => { order.push('erase'); erased.push(payload.installId); return true },
       offsetWindowMs: 0,
       notify: () => {}
@@ -59,6 +69,8 @@ describe('TelemetryService', () => {
     sendOk = true
     order = []
     gate = undefined
+    sendBegan = undefined
+    reported = undefined
     await build()
   })
 
@@ -79,6 +91,32 @@ describe('TelemetryService', () => {
   }
 
   const historyLength = (): number => store.getHistoryState().entries.length
+
+  /** Holds every send from now on until `release` is called, and says when the first has begun: a send in flight, as long as a test needs one. */
+  function holdSends (): { began: Promise<void>, release: () => void } {
+    let release: () => void = () => {}
+    gate = new Promise<void>((resolve) => { release = () => { gate = undefined; resolve() } })
+    return { began: new Promise<void>((resolve) => { sendBegan = resolve }), release }
+  }
+
+  /** Resolves once `count` payloads are in `sent`: the send that adds one says so, so nothing waits for a length of time. */
+  async function untilSent (count: number): Promise<void> {
+    while (sent.length < count) await new Promise<void>((resolve) => { reported = resolve })
+  }
+
+  /**
+   * Resolves once the next write of the consent has reached its file: the withdrawal is on record from then on, and no send may begin after it.
+   * A send that began before the write is one the person had not yet withdrawn from, so a test that holds a send open lets it go only after this.
+   */
+  function nextConsentWrite (): Promise<void> {
+    const write = system.writeConsent.bind(system)
+    return new Promise<void>((resolve) => {
+      vi.spyOn(system, 'writeConsent').mockImplementationOnce(async (record) => {
+        await write(record)
+        resolve()
+      })
+    })
+  }
 
   async function browse (seconds: number, site: string): Promise<void> {
     service.noteSite(site)
@@ -135,7 +173,7 @@ describe('TelemetryService', () => {
     await service.checkpointTick(focused, true)
     now += 60 * SEC
     await service.checkpointTick(focused, true)
-    await vi.waitFor(() => { expect(sent.length).toBeGreaterThanOrEqual(1) })
+    await untilSent(1)
     await service.sendTick()
     expect(sent.some((payload) => !('sites' in payload))).toBe(true)
     expect(machineReads).toBeGreaterThan(0)
@@ -280,17 +318,18 @@ describe('TelemetryService', () => {
   it('delete my data waits for a send in flight: its result is discarded, its POST lands before the erase, and no history is left', async () => {
     await acceptAndSettle()
     await browse(60, 'web3:vitalik.eth')
-    let open: () => void = () => {}
-    gate = new Promise<void>((resolve) => { open = resolve })
+    const held = holdSends()
     const tick = service.sendNow()
-    while (!order.includes('send-start')) await new Promise((resolve) => setTimeout(resolve, 1))
+    await held.began
 
+    const written = nextConsentWrite()
     const erasing = service.erase()
+    await written
+    // Nothing here can fail for being slow: a moment for an erase that did not wait for the send to show itself.
     await new Promise((resolve) => setTimeout(resolve, 30))
     expect(order).not.toContain('erase')
 
-    open()
-    gate = undefined
+    held.release()
     await tick
     expect(await erasing).toBe('done')
     expect(order.indexOf('erase')).toBeGreaterThan(order.indexOf('send-end'))
@@ -304,14 +343,13 @@ describe('TelemetryService', () => {
     await acceptAndSettle()
     const settled = historyLength()
     await browse(60, 'web3:vitalik.eth')
-    let open: () => void = () => {}
-    gate = new Promise<void>((resolve) => { open = resolve })
+    const held = holdSends()
     const tick = service.sendNow()
-    while (!order.includes('send-start')) await new Promise((resolve) => setTimeout(resolve, 1))
+    await held.began
+    const written = nextConsentWrite()
     const turningOff = service.setOn(false, 'settings')
-    await new Promise((resolve) => setTimeout(resolve, 30))
-    open()
-    gate = undefined
+    await written
+    held.release()
     await Promise.all([tick, turningOff])
     expect(order.filter((entry) => entry === 'send-start')).toHaveLength(1)
     expect(historyLength()).toBe(settled)
@@ -321,15 +359,14 @@ describe('TelemetryService', () => {
     await acceptAndSettle()
     const settled = historyLength()
     await browse(60, 'web3:vitalik.eth')
-    let open: () => void = () => {}
-    gate = new Promise<void>((resolve) => { open = resolve })
+    const held = holdSends()
     const first = service.sendNow()
-    while (!order.includes('send-start')) await new Promise((resolve) => setTimeout(resolve, 1))
+    await held.began
     const chained = service.quit()
+    const written = nextConsentWrite()
     const turningOff = service.setOn(false, 'settings')
-    await new Promise((resolve) => setTimeout(resolve, 30))
-    open()
-    gate = undefined
+    await written
+    held.release()
     await Promise.all([first, chained, turningOff])
     expect(order.filter((entry) => entry === 'send-start')).toHaveLength(1)
     expect(historyLength()).toBe(settled)

@@ -170,4 +170,4 @@ it('[app:eth-price-0-1-reads-chainlink] the Integrations page lists Chainlink pr
   expect(await waitFor(async () => (await bitcoin.locator('.irow.served-row:not(.off)').count()) === 1)).toBe(true)
   expect(await isOn(bitcoin)).toBe(true)
   expect(await bitcoin.locator('.empty-key').count()).toBe(0)
-})
+}, QA_TEST_TIMEOUT_MS)

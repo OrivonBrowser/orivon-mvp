@@ -101,7 +101,7 @@ describe('a site\'s transaction the network took and then dropped', () => {
     w.ledger.release(KEY, 7)
     const claim = await w.door.claim(claimOf(ETH_ADDRESS_0))
     expect(claim.nonce).toBe(7)
-    const newer = await rawAt(7, 2_000_000_000n)
+    const newer = rawAt(7, 2_000_000_000n)
     claim.signed(newer)
     w.pool(newer)
     w.door.sent(ETH_ADDRESS_0, newer, 'sent')
@@ -119,7 +119,7 @@ describe('a site\'s transaction the network took and then dropped', () => {
       const sentAll: Uint8Array[] = []
       for (let at = 0; at <= 256; at += 1) {
         const claim = await w.door.claim(claimOf(ETH_ADDRESS_0))
-        const raw = await rawAt(claim.nonce)
+        const raw = rawAt(claim.nonce)
         claim.signed(raw)
         w.pool(raw)
         w.door.sent(ETH_ADDRESS_0, raw, 'sent')
