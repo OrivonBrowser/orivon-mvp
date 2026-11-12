@@ -1,0 +1,82 @@
+# `src/protocols/web3/`: a web3:// client, as pure code
+
+**What lives here.** A client for `web3://` addresses (ERC-6860) on Ethereum mainnet: the URL grammar and percent-decoding,
+the three resolve modes (manual, auto, and resource-request of ERC-5219 and ERC-6944), the chunks of ERC-7617, the
+Content-Encoding of ERC-7618 (passed on, never undone), the ABI codec, media types, every limit and the closed list of
+errors. It reaches Ethereum only through the two interfaces it is handed and makes the three operations a protocol row
+answers: `canonical` (the one spelling of a name), `mount` (what one page load reads: a contract, a block, a mode) and
+`read` (a slice of what a path and query come to, by offset). A row's page puts its own `Web3Chain` and `Web3Names` under it.
+
+| File | What it does |
+|---|---|
+| [`client.ts`](client.ts) | `createWeb3Client({ chain, names })`: `canonical`, `mount`, `read` |
+| [`chain.ts`](chain.ts), [`names.ts`](names.ts) | The two interfaces it is handed: `Web3Chain` (a block, the code at an address, a call, each at a block) and `Web3Names` (the records of one `.eth` name) |
+| [`host.ts`](host.ts), [`url.ts`](url.ts), [`canonical.ts`](canonical.ts), [`percent.ts`](percent.ts) | The address: host, chain, path, query; references resolved against it; the one canonical spelling |
+| [`mode.ts`](mode.ts), [`manual.ts`](manual.ts), [`auto.ts`](auto.ts), [`auto-args.ts`](auto-args.ts), [`resource.ts`](resource.ts) | The resolve mode and each mode's request and answer |
+| [`read.ts`](read.ts), [`answer.ts`](answer.ts), [`chunks.ts`](chunks.ts), [`headers.ts`](headers.ts), [`encoding.ts`](encoding.ts) | One read into an `Answer`: status, headers, size, and slices of the body, followed through its chunks |
+| [`mount.ts`](mount.ts), [`memo.ts`](memo.ts), [`reader.ts`](reader.ts) | What a mount keeps, shared work that survives a caller giving up, and the pinned view of the chain |
+| [`abi.ts`](abi.ts), [`abi-decode.ts`](abi-decode.ts), [`eth-address.ts`](eth-address.ts), [`bytes.ts`](bytes.ts), [`mime.ts`](mime.ts) | ABI types, encoding and decoding with the budget below; EIP-55; hex and UTF-8; media types and a sniff |
+| [`limits.ts`](limits.ts), [`errors.ts`](errors.ts), [`words.ts`](words.ts) | Every bound; the ten error codes; the words a failure is shown in and the problem a mount reports |
+
+**Not tied to Electron.** Durable. It is functions over two injected interfaces, and it runs in a page.
+
+**What it depends on.** `@noble/hashes` (keccak-256, hex) and the standard library of a browser page. Nothing else. A test
+may import [`../../standards/`](../../standards/) to run a scheme file against it.
+
+**What it must never import.** `electron`, `src/main/`, any `node:*` module, another protocol's folder, and anything that
+reaches a network. What it reads it is handed, so it can run under a built-in row and under an installed one with no
+difference.
+
+**Owner stream.** `ens-ipfs`.
+
+## Design notes
+
+**Only the host name is ever looked up, and no lookup is followed offchain.** A name in a path argument, or in the next-chunk
+address of a body, would be a request to the servers of a resolver a page chose, with text the page chose in it. So an
+argument that is not an address is refused (`name-argument`), and a next-chunk address may name an address, or the name of
+the mount itself, which is the contract already read. The host's own name goes through `Web3Names`, and a resolver that asks
+for an offchain lookup ends the mount (`ChainError('offchain')` becomes `reverted`, `offchainLookup`). `Web3Chain` has no way
+to ask for one: a call that reverts with `OffchainLookup` is an answer like any revert, and its servers are only named in the
+error's facts.
+
+**A limit is checked before the work it bounds.** `LIMITS` is the one table. A path and a query are measured before a call, a
+URL before it is scanned, calldata before it is sent, a return before it is decoded, a type's text before it is parsed (and its
+depth before it recurses), a list of `returns` before it is split, and a chain of chunks before the next chunk is asked for.
+
+**The ABI decoder pays per word.** A decode starts with a budget of the answer's words and a little more; every value costs one,
+and a `bytes` or `string` costs the words of its length, charged before it is copied. Offsets that overlap therefore cannot
+produce more than the answer pays for, and a fixed array whose head cannot fit what is left of the answer is refused before it
+is read, so a type such as `string[65536][65536]` allocates nothing.
+
+**A body in chunks has no size.** The first answer's status and headers are the page's; later chunks add bytes and their own
+next address, nothing else. A body is only measured by walking it, so `read` answers `size: null` for one and `end` says when the
+last chunk is reached. `ChunkedBody` remembers where each chunk starts, walks only as far as a slice needs, serialises slices,
+keeps the first body and a window of recent ones, and reads a chunk that fell out of the window again, comparing its next
+address and a digest of its bytes with what it first said: a node that changes its answer between two reads is a `bad-answer`
+(`chunk-changed`), not a page with two versions in it.
+
+**The client sets no header of its own and drops two.** A contract's headers are served as it wrote them, lower-cased, the last
+of a name winning, at most 32 and printable ASCII. `content-length` is dropped because the host knows the bytes it serves, and
+`web3-next-chunk` because it belongs to the walk. A type is guessed from the first bytes only when the contract declared none and
+the body is not encoded.
+
+**A content encoding is checked, not undone.** The browser's own network service undoes `gzip`, `deflate`, `br` and `zstd`, so
+the client serves the bytes as they came and the header beside them, and refuses a name a browser does not undo
+(`unsupported-encoding`). A body that inflates a thousand-fold costs the client its compressed size.
+
+**Shared work belongs to the mount, not to the caller.** A read's answer is kept by path and query and joined by every read that
+asks for it while it is under way, a failure is forgotten so the next read asks again, and the work runs under the mount's own
+signal. A caller's signal only stops that caller waiting, so a second reader of the same page does not lose the answer the first
+gave up on. `mount.close()` ends what is still under way.
+
+**A name that keeps its files in EthStorage is refused for now.** A record that says `es-m:` ends the mount as another chain
+(`unsupported-chain`), because reading such a contract as an ordinary one would answer with a revert nobody can word. The
+refusal is one line in `mountContract` and stays until those files can be read and checked against Ethereum.
+
+**The identity of a mount names the contract and the block.** `eip155:1:<address>@<block>`: the block is fixed once, every call
+of the mount goes to it, and a page of one mount never mixes two states of a contract. The identity is what a score provider
+files and what the page's ETag is.
+
+**The client knows nothing of how it is shipped.** No field, option or answer says whether it runs built in or installed, or
+what level a page it serves deserves; an answer carries bytes and facts about the read, and what to make of them is decided where
+they are served.
