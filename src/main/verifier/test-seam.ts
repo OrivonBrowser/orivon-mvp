@@ -259,3 +259,30 @@ export function boltzTestUrl (): string | undefined {
   if (!/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(url)) throw new Error('ORIVON_TEST_BOLTZ_URL must be a loopback http://127.0.0.1:<port> origin')
   return url
 }
+
+const WHOLE_NUMBER = /^[0-9]{1,15}$/
+/** The only reads of the fixture node a suite may make provable: the ones a contract's code and its implementation slot are read with. */
+const PROVABLE_BY_FIXTURE: ReadonlySet<string> = new Set(['eth_getCode', 'eth_getStorageAt'])
+
+/** `ORIVON_TEST_ETH_PROVEN_BLOCK`: a whole number of blocks, or undefined for anything else. */
+export function parseProvenBlock (env: Readonly<Record<string, string | undefined>>): number | undefined {
+  const raw = env['ORIVON_TEST_ETH_PROVEN_BLOCK']?.trim()
+  return raw !== undefined && WHOLE_NUMBER.test(raw) ? Number(raw) : undefined
+}
+
+/** `reply` with the fixture node's answer to a read of code or of storage on mainnet marked as proven at `block`; any other reply, and any answer a light client gave, as it is. */
+export function provenAt (method: string, reply: EthRpcReply, block: number): EthRpcReply {
+  if (!reply.ok || reply.answeredBy.provider !== 'fixture' || reply.answeredBy.network !== undefined || !PROVABLE_BY_FIXTURE.has(method)) return reply
+  return { ...reply, answeredBy: { ...reply.answeredBy, proven: true, block } }
+}
+
+/**
+ * Test builds only: lets a suite read a contract's code and storage through the fixture node as the light client would prove them, so the lookup
+ * of a copy by its code can be driven end to end. An ordinary build returns every reply as it came, and carries neither the variable's name nor this
+ * marking (scripts/check-dev-grant-absent.mjs looks for the name).
+ */
+export function fixtureProvenReply (method: string, reply: EthRpcReply): EthRpcReply {
+  if (!SEAM_ENABLED) return reply
+  const block = parseProvenBlock(process.env)
+  return block === undefined ? reply : provenAt(method, reply, block)
+}

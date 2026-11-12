@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { asksBeaconServers, parseBackgroundPinDelayMs, parseEthTestSeam, parseUpdateWatchMs } from '../test-seam.js'
+import type { EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
+import { asksBeaconServers, fixtureProvenReply, parseBackgroundPinDelayMs, parseEthTestSeam, parseProvenBlock, parseUpdateWatchMs, provenAt } from '../test-seam.js'
 
 describe('parseUpdateWatchMs', () => {
   it('reads the interval a suite asked for', () => {
@@ -152,5 +153,54 @@ describe('parseEthTestSeam -- the fixture for the Swarm node\'s storage', () => 
       expect(() => parseEthTestSeam(named(over)), JSON.stringify(over)).toThrow(/ORIVON_TEST_SWARM_STORAGE/)
     }
     expect(() => parseEthTestSeam({ ...fixtures, ORIVON_TEST_SWARM_STORAGE: '[]' })).toThrow(/ORIVON_TEST_SWARM_STORAGE/)
+  })
+})
+
+describe('a block the fixture node\'s code and storage answers read as proven at', () => {
+  const answer = (provider: 'fixture' | 'helios', over: Record<string, unknown> = {}): EthRpcReply => ({ ok: true, result: '0x6001', answeredBy: { provider, proven: false, ...over } })
+
+  it('reads a whole number of blocks a suite asked for, zero included', () => {
+    expect(parseProvenBlock({ ORIVON_TEST_ETH_PROVEN_BLOCK: '256' })).toBe(256)
+    expect(parseProvenBlock({ ORIVON_TEST_ETH_PROVEN_BLOCK: ' 7 ' })).toBe(7)
+    expect(parseProvenBlock({ ORIVON_TEST_ETH_PROVEN_BLOCK: '0' })).toBe(0)
+  })
+
+  it('has none unless a suite names a block', () => {
+    expect(parseProvenBlock({})).toBeUndefined()
+    for (const bad of ['', ' ', 'latest', '-1', '1.5', '0x10', '1e3', '9'.repeat(16)]) expect(parseProvenBlock({ ORIVON_TEST_ETH_PROVEN_BLOCK: bad }), bad).toBeUndefined()
+  })
+
+  it('makes the fixture\'s answer for code and for storage proven at that block, and changes nothing else about it', () => {
+    for (const method of ['eth_getCode', 'eth_getStorageAt']) {
+      expect(provenAt(method, answer('fixture'), 256), method).toEqual({ ok: true, result: '0x6001', answeredBy: { provider: 'fixture', proven: true, block: 256 } })
+    }
+  })
+
+  it('leaves the answer to any other method as it was, proof of nothing', () => {
+    for (const method of ['eth_getBalance', 'eth_call', 'eth_getProof', 'eth_getLogs', 'eth_getTransactionCount', 'eth_getBlockByNumber']) {
+      expect(provenAt(method, answer('fixture'), 256), method).toEqual(answer('fixture'))
+    }
+  })
+
+  it('leaves a failure, an answer the light client gave and the answer of a test network as they were', () => {
+    const failure: EthRpcReply = { ok: false, failure: 'unavailable', reason: 'no' }
+    expect(provenAt('eth_getCode', failure, 256)).toBe(failure)
+    const helios = answer('helios', { block: 9 })
+    expect(provenAt('eth_getCode', helios, 256)).toBe(helios)
+    const sepolia = answer('fixture', { network: 'sepolia' })
+    expect(provenAt('eth_getCode', sepolia, 256)).toBe(sepolia)
+  })
+
+  it('marks nothing in a build without the compiled-in test flag, whatever the environment holds', () => {
+    const before = process.env['ORIVON_TEST_ETH_PROVEN_BLOCK']
+    process.env['ORIVON_TEST_ETH_PROVEN_BLOCK'] = '256'
+    try {
+      const reply = answer('fixture')
+      expect(fixtureProvenReply('eth_getCode', reply)).toBe(reply)
+      expect(fixtureProvenReply('eth_getStorageAt', reply)).toBe(reply)
+    } finally {
+      if (before === undefined) delete process.env['ORIVON_TEST_ETH_PROVEN_BLOCK']
+      else process.env['ORIVON_TEST_ETH_PROVEN_BLOCK'] = before
+    }
   })
 })
