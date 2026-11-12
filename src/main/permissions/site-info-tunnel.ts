@@ -6,6 +6,7 @@ import type { SubsystemContext } from '../registry.js'
 import { THIRD_PARTY_PROFILE_ORIGIN } from '../route/route-hub.js'
 import { NYM_SWITCHED_OFF } from '../route/nym-subsystem.js'
 import { canTunnel } from '../route/site-partition.js'
+import { cookieMirrorStatus } from '../route/cookie-mirror/mirror-status.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { thirdPartyTunnelView } from './site-info.js'
 import type { BuiltInTunnelKind, SiteTunnel, SiteTunnelKind, SiteTunnelProfile, TunnelRemoved } from './site-info.js'
@@ -100,6 +101,7 @@ export function tunnelFor (sources: TunnelSources, origin: string, lit?: SiteTun
     blocked,
     notices,
     ...profileOf(routes, origin),
+    ...(cookieMirrorStatus().state === 'mirroring' ? { signInsShared: true as const } : {}),
     swarm: BUILTIN_ADDRESSES.servedName(new URL(origin).hostname)?.namespace === 'bzz:',
     unreadable: routes.hub.unreadable(),
     defaultKind: routes.defaultKind(),

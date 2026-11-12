@@ -35,7 +35,7 @@ const RATED_SPENDER = '0x3333333333333333333333333333333333333333'
 const UNRATED_SPENDER = '0x4444444444444444444444444444444444444444'
 const OUTSIDE = hex.decode('0014' + '11'.repeat(20))
 
-const subject = (address: string): string => `eip155:1:${address}`
+const subject = (address: string): string => `caip10:eip155:1:${address}`
 const word = (value: string): string => value.replace(/^0x/, '').padStart(64, '0')
 const approve = (spender: string, amount: bigint): string => `095ea7b3${word(spender)}${word(amount.toString(16))}`
 

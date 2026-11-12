@@ -105,6 +105,8 @@ import { siteSettingsControllerFor } from '../site-settings/site-settings-runner
 import { createDeviceRows } from '../devices/hid-rows.js'
 import { forgetDevicesWhenGrantEnds } from '../devices/hid-grant-watch.js'
 import { forgetRoutesOfGoneApps } from '../route/forget-watch.js'
+import { forgetMirroredSites } from '../route/cookie-mirror/mirror-forget.js'
+import { forgetNameLookups } from '../route/name-relay/lookup-forget.js'
 import { profilePartitionsToClear } from '../route/site-partition.js'
 import { NYM_SWITCHED_OFF } from '../route/nym-subsystem.js'
 import { madeSiteSessions } from '../route/site-routes.js'
@@ -114,6 +116,7 @@ import { resetAllSiteSettings, sitesDomain } from '../site-settings/sites-domain
 import { partitionFor } from '../../broker/grants/origin-hash.js'
 import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
 import { knownIcon } from '../history/favicon-host.js'
+import { relayableOrigins } from '../verifier/shell-serves.js'
 import { nodeLoaderStorage } from '../../loader/cache/node-storage.js'
 import { createPermissionsController, displayableName } from '../permissions/permissions.js'
 import type { SubsystemContext } from '../registry.js'
@@ -344,12 +347,12 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       localFiles: () => allLocalPartitions().map((partition) => session.fromPartition(partition)),
       // A website with a tunnel setting keeps its storage in a profile, which the shared session's clearing never reaches; a profile session nothing has made is not created to be cleared.
       siteSessions: () => profilePartitionsToClear((profile) => routes.store.apart(profile).length > 0, madeSiteSessions()).map((partition) => session.fromPartition(partition)),
-      // Only a CACHE-SERVED app still has a partition of its own to clear:
-      // a granted-without-install app shares session.defaultSession, which
-      // `websites` above already reaches. Calling session.fromPartition on
-      // the others would only mint a fresh, never-used, empty partition for
-      // each -- ADR-0018's own warning against probing session.fromPartition
-      // speculatively.
+      // The allowed apps that run where websites run: their data is in the sessions above, under their origin, apart from the websites'.
+      appOrigins: relayableOrigins,
+      // Every CACHE-SERVED app has a partition registered, which holds what the app stored there: all of it for an app with its own
+      // partition, and what an earlier run left for one that now runs in the websites' sessions.
+      // A granted-without-install app has none, and calling session.fromPartition on it would only mint a fresh, never-used,
+      // empty partition for each -- ADR-0018's own warning against probing session.fromPartition speculatively.
       appSessions: async () => (await permissions.list())
         .filter((app) => isOriginServedFromCacheSync(app.origin))
         .map((app) => session.fromPartition(partitionFor(app.origin))),
@@ -368,8 +371,10 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       forgetOnTheFly: async () => { await ctx.onTheFly?.forgetAll() },
       forgetKeptVersions: () => { ctx.integrationInstall?.updates?.forgetAllKept() },
       endOnTheFlyHosts: async () => { await ctx.onTheFly?.endAll() },
+      forgetNameLookups,
       forgetNodeData,
       forgetEarnedLevels: () => { forgetKeptProvenance(); services.scoreProvider.forget() },
+      forgetMirroredSites,
       now: Date.now
     }),
     sites: sitesDomain(siteSettings, { isPrivate: services.isPrivate, devices: deviceRows, declinedApps: { list: () => declinedApps()?.list() ?? [], remove: (origin) => declinedApps()?.remove(origin) === true } }),

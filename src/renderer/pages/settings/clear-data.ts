@@ -104,7 +104,7 @@ export function renderClearData (state: SettingsState): HTMLElement {
   range.value = selection.range
   range.addEventListener('change', () => { selection.range = range.value as HistoryRange })
   range.setAttribute('aria-label', 'How far back to clear history')
-  const siteData = option('Cookies and site data', 'Signs you out of websites and removes what they stored in this browser. Always for all time.', selection.siteData, (checked) => { selection.siteData = checked })
+  const siteData = option('Cookies and site data', 'Signs you out of websites and removes what they stored in this browser. What Web3sites kept offline keep has an option of its own. Always for all time.', selection.siteData, (checked) => { selection.siteData = checked })
   const cache = option('Cached files', CACHED_FILES_HELP, selection.cache, (checked) => { selection.cache = checked })
   const zoom = option('Saved zoom levels', null, selection.zoomLevels, (checked) => { selection.zoomLevels = checked })
   const siteSettings = option('Site settings and permissions', 'Forgets what you allowed or blocked for each site.', selection.siteSettings, (checked) => { selection.siteSettings = checked })

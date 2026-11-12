@@ -4,7 +4,7 @@
 import { BUILTIN_PROTOCOLS, BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { namespacesOf } from '../../protocols/protocol.js'
 import { BUILTIN_ROW_IDS, rowNameOf } from '../../protocols/resolution/load-order.js'
-import type { LoadStep, LoadSteps } from '../../protocols/resolution/progress.js'
+import type { LoadStep, LoadSteps, PageFiles } from '../../protocols/resolution/progress.js'
 import type { FetchRoute } from '../../protocols/verifier-host/protocol.js'
 import { RESOLVER_TITLES } from '../../protocols/resolution/records.js'
 import type { LoadReading } from '../diagnostics/diagnostics-facts.js'
@@ -30,25 +30,36 @@ interface Kept {
   readonly steps: LoadSteps
   /** When main was told the load ended; absent while it goes. */
   readonly endedAt?: number
+  /** What a report says of the load, made when it ended and made again when the files it counted afterwards grew or its page was shown. */
+  readonly reading?: LoadReading
 }
 
-/** A report's words for a load that ended: the kind of name, the outcome and the time each step took, and nothing the load named or said. */
-function readingOf (host: string, steps: LoadSteps): LoadReading {
+/** A report's words for a load that ended: the kind of name, the outcome and the time each step took, and nothing the load named or said. `shownMs`: when its page was shown, once told. */
+function readingOf (host: string, steps: LoadSteps, shownMs?: number): LoadReading {
   const namespace = BUILTIN_ADDRESSES.servedName(host)?.namespace
   const total = steps.steps.reduce((most, step) => Math.max(most, step.endedMs ?? step.startedMs), 0)
+  const { files } = steps
   return {
     namespace: namespace !== undefined && BUILT_IN_NAMESPACES.has(namespace) ? namespace : INSTALLED,
     outcome: steps.ended ?? 'failed',
     ms: Math.round(total),
-    steps: steps.steps.map((step) => ({ stage: step.stage, by: BUILT_IN_BY.has(step.by) ? step.by : INSTALLED, state: step.state, ms: Math.round(Math.max(0, (step.endedMs ?? total) - step.startedMs)) }))
+    steps: steps.steps.map((step) => ({ stage: step.stage, by: BUILT_IN_BY.has(step.by) ? step.by : INSTALLED, state: step.state, ms: Math.round(Math.max(0, (step.endedMs ?? total) - step.startedMs)) })),
+    ...(files !== undefined && { files: { asked: files.asked, served: files.served, failed: files.failed, bytes: files.bytes, ...(files.lastEndedMs !== undefined && { lastMs: Math.round(files.lastEndedMs) }) } }),
+    ...(shownMs !== undefined && { shownMs })
   }
 }
+
+/** Whether a count of `now` is lower than the one `before` told: the host's counts only grow, so such a message is an older one arriving late. */
+const wentDown = (before: PageFiles | undefined, now: PageFiles): boolean =>
+  before !== undefined && (now.asked < before.asked || now.served < before.served || now.failed < before.failed || now.bytes < before.bytes)
 
 export class LoadProgressStore {
   /** In the order each load was last told, longest ago first. */
   private readonly kept = new Map<string, Kept>()
   private readonly listeners = new Map<string, Set<Listener>>()
   private ended: LoadReading[] = []
+  /** The start of the last load seen to end under each key, past the load's own time in `kept`, so a message of it that comes late is not taken for a new load. */
+  private readonly finished = new Map<string, number>()
 
   constructor (private readonly now: () => number = Date.now) {}
 
@@ -57,15 +68,57 @@ export class LoadProgressStore {
     const key = keyOf(host, partition, route)
     this.forgetExpired()
     const before = this.kept.get(key)
-    // A message of an earlier load, or one that follows the end of this one, is late: the screen never goes back.
-    if (before !== undefined && (steps.startedAt < before.steps.startedAt || (steps.startedAt === before.steps.startedAt && before.endedAt !== undefined))) return
+    if (before === undefined && steps.ended !== undefined && this.finished.get(key) === steps.startedAt) return
+    // A message of an earlier load, or one that follows the end of this one, is late: the screen never goes back. What the page asked for after the end is the one thing it may add.
+    if (before !== undefined && steps.startedAt === before.steps.startedAt && before.endedAt !== undefined) {
+      this.recordFiles(key, before, steps)
+      return
+    }
+    if (before !== undefined && steps.startedAt < before.steps.startedAt) return
+    const reading = steps.ended === undefined ? undefined : readingOf(host, steps)
     this.kept.delete(key)
-    this.kept.set(key, { host, partition, route, steps, ...(steps.ended !== undefined && { endedAt: this.now() }) })
+    this.kept.set(key, { host, partition, route, steps, ...(steps.ended !== undefined && { endedAt: this.now() }), ...(reading !== undefined && { reading }) })
     for (const oldest of this.kept.keys()) {
       if (this.kept.size <= MAX_KEPT_LOADS) break
       this.kept.delete(oldest)
     }
-    if (steps.ended !== undefined) this.ended = [readingOf(host, steps), ...this.ended].slice(0, REPORTED_LOADS)
+    if (reading !== undefined) this.ended = [reading, ...this.ended].slice(0, REPORTED_LOADS)
+    if (steps.ended !== undefined) this.finish(key, steps.startedAt)
+    for (const listener of [...this.listeners.get(key) ?? []]) tell(listener, steps)
+  }
+
+  private finish (key: string, startedAt: number): void {
+    this.finished.delete(key)
+    this.finished.set(key, startedAt)
+    for (const oldest of this.finished.keys()) {
+      if (this.finished.size <= MAX_KEPT_LOADS) break
+      this.finished.delete(oldest)
+    }
+  }
+
+  /**
+   * The page of the load of `host` in `partition` over `route` that began at `startedAt` was shown, now. A report is told how long after the load began, once and
+   * only for a load that ended well and is still kept; the report's reading takes it and so does every later reading of the load.
+   */
+  pageShown (host: string, partition: string, route: FetchRoute, startedAt: number): void {
+    const key = keyOf(host, partition, route)
+    this.forgetExpired()
+    const before = this.kept.get(key)
+    if (before?.reading === undefined || before.steps.startedAt !== startedAt || before.steps.ended !== 'loaded' || before.reading.shownMs !== undefined) return
+    const reading: LoadReading = { ...before.reading, shownMs: Math.max(0, Math.round(this.now() - startedAt)) }
+    this.kept.set(key, { ...before, reading })
+    this.ended = this.ended.map((kept) => kept === before.reading ? reading : kept)
+  }
+
+  /** A message of a load that ended well, told again with the files its page has asked for since: the kept steps and end stay, the files and the report's reading are the new ones. Counts that went down, and a message without any, are dropped. */
+  private recordFiles (key: string, before: Kept, message: LoadSteps): void {
+    const { files } = message
+    if (before.steps.ended !== 'loaded' || message.ended !== 'loaded' || files === undefined || wentDown(before.steps.files, files)) return
+    const steps: LoadSteps = { ...before.steps, files }
+    const reading = before.reading === undefined ? undefined : readingOf(before.host, steps, before.reading.shownMs)
+    this.kept.delete(key)
+    this.kept.set(key, { ...before, steps, ...(reading !== undefined && { reading }) })
+    if (before.reading !== undefined && reading !== undefined) this.ended = this.ended.map((kept) => kept === before.reading ? reading : kept)
     for (const listener of [...this.listeners.get(key) ?? []]) tell(listener, steps)
   }
 
@@ -143,6 +196,8 @@ const store = new LoadProgressStore()
 export const recordLoadProgress = (host: string, partition: string, route: FetchRoute, steps: LoadSteps): void => { store.record(host, partition, route, steps) }
 /** The steps of the load of `host` in `partition` over `route`, now and as they change: what the loading screen draws. Returns the unsubscribe. */
 export const onLoadProgress = (host: string, partition: string, route: FetchRoute, listener: Listener): (() => void) => store.onLoadProgress(host, partition, route, listener)
+/** The page of the load of `host` in `partition` over `route` that began at `startedAt` was shown: what a report tells of the load gains the time. */
+export const recordPageShown = (host: string, partition: string, route: FetchRoute, startedAt: number): void => { store.pageShown(host, partition, route, startedAt) }
 /** Ends the loads still going as failed: the verifier host that ran them is gone. */
 export const failRunningLoads = (): void => { store.failRunning() }
 /** The last loads that ended, in a report's words. */

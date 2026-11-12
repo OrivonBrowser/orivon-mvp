@@ -13,6 +13,7 @@ import { askQuestion } from './shell/question/ask-question.js'
 import { SHELL_PARTITION } from './shell/shell-session.js'
 import { attachExtensionShell } from './extensions/extension-host.js'
 import { createExtensionEntries, restoreExtensionEntries } from './extensions/extension-entries.js'
+import { installCookieMirror } from './route/cookie-mirror/install-cookie-mirror.js'
 import { startFirstRunFlavour } from './flavour/start-first-run-flavour.js'
 import { registerNewTabIpc } from './ipc/newtab-ipc.js'
 import { newTabUpdate } from './self-update/update-pill.js'
@@ -49,6 +50,7 @@ import { handleOpenFile } from './os/open-file.js'
 import { removeAfterExit, removePrivateDir, sweepPrivateDirs } from './launch/private-session.js'
 import { copyPrivateExtensions } from './launch/private-extensions.js'
 import { copyPrivatePicture } from './launch/private-picture.js'
+import { moveLongNamedPartitionFolders } from './launch/partition-folders.js'
 import { loadFetchStack } from './startup/fetch-stack.js'
 import { startFailureText } from './startup/start-failure.js'
 import { KIOSK_FLAG } from './window-state/kiosk.js'
@@ -61,7 +63,7 @@ import { onAccountSpecificChanged } from './wallet/account-specific-hook.js'
 import { configureUncheckedSource, configureVerifier, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, verifierNameForget, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
 import { claimNamespacesFrom } from './verifier/namespace-claims.js'
 import { nodesRunThroughTunnel } from './verifier/node-route.js'
-import { effectiveEthServers, effectiveGnosisServers, noteEthSecrets } from './verifier/eth-servers.js'
+import { chainServers } from './verifier/chain-servers.js'
 import { failureDetail, noteProblem } from './diagnostics/problem-hook.js'
 import { noteSecret } from './diagnostics/secret-scrub.js'
 import { dialogCallerFor } from './install/dialog-caller.js'
@@ -96,7 +98,7 @@ import { installSchemeRouting } from './scheme-routing/install-scheme-routing.js
 import { netFetchJson } from './browsing/score-provider-client.js'
 import { mainNodeSources } from './network-nodes/main-nodes.js'
 import { isDevEthName } from './dev/eth-resolver.js'
-import { isOriginPinnedSync } from '../loader/electron/serve.js'
+import { needsNoVerifierHost } from './shell/app-session.js'
 import { siteKeepsData } from './site-storage/storage-kept-runner.js'
 import type { Runtime } from './launch/start-launch.js'
 import { decideDefaultProfile } from './default-profile/profile-start.js'
@@ -194,6 +196,8 @@ export function boot (runtime: Runtime): void {
   startDiagnostics({ dir: runtime.dir, isPrivate: runtime.isPrivate })
   // Read before any store or subsystem opens a file of the profile.
   decideDefaultProfile(runtime.dir, process.env)
+  // Before any session is made: a session opens the folder its name says, so the folders of the old names move first.
+  moveLongNamedPartitionFolders(runtime.dir)
   app.setMaxListeners(Math.max(app.getMaxListeners(), APP_LISTENER_ROOM))
   // Chromium reads the feature at start, so the saved choice is read here, before the settings store exists.
   applyGlobalPrivacyControl(app.commandLine, readSettingBeforeReady(join(runtime.dir, 'settings.json'), 'privacy.globalPrivacyControl'))
@@ -354,19 +358,15 @@ export function boot (runtime: Runtime): void {
     restoreExtensionEntries(createExtensionEntries(() => ctx.integrations), ctx.extensions?.list() ?? []).catch((error: unknown) => { console.error('[main] putting back the rows of the installed extensions failed:', error) })
     // An integration that asked for Background execution starts with the browser, once the standards can make the channel of its host.
     ctx.integrationHost?.launch().catch((error: unknown) => { console.error('[main] starting the background integrations failed:', error) })
-    // The Ethereum servers the person chose. Their addresses may hold a key: whatever the choice is now, each is noted for the log and report scrub before anything is printed.
-    const ethServers = (choice = shell.settings.get('web3.ethServers')): ReturnType<typeof effectiveEthServers> => effectiveEthServers({ choice, rpcs: shell.settings.get('web3.ethRpcs'), beacon: shell.settings.get('web3.ethBeacon') })
-    const noteEthServers = (): void => { noteEthSecrets(ethServers('custom'), noteSecret) }
-    // Gnosis Chain's servers, noted the same way.
-    const gnosisServers = (choice = shell.settings.get('web3.gnosisServers')): ReturnType<typeof effectiveGnosisServers> => effectiveGnosisServers({ choice, rpcs: shell.settings.get('web3.gnosisRpcs'), beacon: shell.settings.get('web3.gnosisBeacon') })
-    const noteGnosisServers = (): void => { noteEthSecrets(gnosisServers('custom'), noteSecret) }
-    noteEthServers()
-    noteGnosisServers()
+    // With "Keep tunneled sites separate" off, the tunnel profiles' cookies follow the default session's.
+    installCookieMirror({ settings: shell.settings, isPrivate: runtime.isPrivate, userData: app.getPath('userData') })
+    // Ethereum's and Gnosis Chain's servers as the person chose them. Their addresses may hold a key: each is noted for the log and report scrub before anything is printed.
+    const { ethServers, gnosisServers, noteEthServers, noteGnosisServers } = chainServers(shell.settings, noteSecret)
     // The host starts only when a .eth address is needed, by which time the settings have been read: the person's choice reaches it.
     configureVerifier({
       lightClientEnabled: () => shell.settings.get('web3.lightClient'),
       windows: () => shell.windows.all(),
-      servedFromCache: isOriginPinnedSync,
+      servedFromCache: needsNoVerifierHost,
       siteKeepsData,
       loadOrder: () => ctx.integrations === undefined ? DEFAULT_LOAD_ORDER : loadOrderOf(ctx.integrations.entries()),
       endpointSources: () => ctx.integrations === undefined ? [] : endpointSourcesOf(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf)),

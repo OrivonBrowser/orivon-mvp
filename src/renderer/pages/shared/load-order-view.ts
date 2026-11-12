@@ -8,6 +8,7 @@ import { h } from './dom.js'
 import { installListDrag } from './drag-list.js'
 import { gripIcon } from './icons.js'
 import { showMark } from './integration-mark-view.js'
+import { serviceMark, vettedIcon } from './service-icon.js'
 import {
   BUILTIN_ROWS, BUILTIN_ROW_IDS, DEFAULT_LOAD_ORDER, loadSlotsOf, moveRow, nudgeRow, rowWordsOf
 } from '../../../protocols/resolution/load-order.js'
@@ -33,6 +34,10 @@ export interface LoadOrderRow extends LoadRow {
   readonly gap?: string
   /** What the Web3 Score providers say of the integration the row is, as the mark it wears; none for the place of a record type no source gathers. */
   readonly mark?: IntegrationMark
+  /** The id of the bundled mark a built-in row, or the place of a record type, shows beside its name. */
+  readonly icon?: string
+  /** The `data:` URL of the icon main vetted for an installed row. */
+  readonly iconUrl?: string
 }
 
 /** What the table reads and writes; the page that draws it gives these. A refusal is returned as the words for it, `null` when main took the change. */
@@ -51,7 +56,7 @@ export interface LoadOrderState {
 }
 
 /** The rows of the table from what the Integrations page holds of the registry. */
-export function loadOrderRowsOf (sources: readonly (TableSource & { readonly name: string, readonly site?: string, readonly endpoint?: string, readonly mark?: IntegrationMark })[]): LoadOrderRow[] {
+export function loadOrderRowsOf (sources: readonly (TableSource & { readonly name: string, readonly site?: string, readonly endpoint?: string, readonly mark?: IntegrationMark, readonly icon?: string, readonly iconUrl?: string })[]): LoadOrderRow[] {
   return loadSlotsOf(sources).map(({ row, source, gap }) => ({
     ...row,
     name: source.name,
@@ -59,8 +64,20 @@ export function loadOrderRowsOf (sources: readonly (TableSource & { readonly nam
     ...(gap !== undefined ? { gap } : source.builtIn ? {} : { kind: source.key }),
     ...(source.site === undefined ? {} : { site: source.site }),
     ...(source.endpoint === undefined ? {} : { endpoint: source.endpoint }),
-    ...(source.mark === undefined ? {} : { mark: source.mark })
+    ...(source.mark === undefined ? {} : { mark: source.mark }),
+    ...(source.icon === undefined ? {} : { icon: source.icon }),
+    ...(source.iconUrl === undefined ? {} : { iconUrl: source.iconUrl })
   }))
+}
+
+/** The mark a row shows ahead of its name: the bundled one its id names, else the installed row's vetted icon. None draws nothing, and a mark that fails to load goes. */
+function leadMark (row: Pick<LoadOrderRow, 'icon' | 'iconUrl'>): HTMLElement | null {
+  const src = serviceMark(row.icon) ?? vettedIcon(row.iconUrl)
+  if (src === undefined) return null
+  const img = h('img', { className: 'lo-mark service-mark', src, alt: '', draggable: false })
+  img.setAttribute('aria-hidden', 'true')
+  img.addEventListener('error', () => { img.remove() }, { once: true })
+  return img
 }
 
 /** The rows of the list: a source, or a record type with none yet. The drop line, a child of the list too, is neither. */
@@ -232,7 +249,7 @@ function createView (): LoadOrderView {
     const item = h('li', { className: badge === null || badge === '' ? 'lo-row no-badge' : 'lo-row' },
       grip,
       badge === null || badge === '' ? null : h('span', { className: 'badge lo-badge', textContent: badge }),
-      h('span', { className: 'lo-source', textContent: words?.source ?? row.name }),
+      h('span', { className: 'lo-source' }, leadMark(row), h('span', { className: 'lo-source-name', textContent: words?.source ?? row.name })),
       noteBox, marks, segmented)
     item.dataset['id'] = row.id
     const entry: Entry = { item, grip, note: noteBox, noteText, marks, buttons, name }
@@ -249,7 +266,7 @@ function createView (): LoadOrderView {
     const item = h('li', { className: 'lo-empty' },
       grip,
       h('span', { className: 'badge lo-badge', textContent: recordTypeName(recordType) }),
-      h('span', { className: 'lo-source', textContent: 'No source yet' }),
+      h('span', { className: 'lo-source' }, leadMark(row), h('span', { className: 'lo-source-name', textContent: 'No source yet' })),
       find)
     item.dataset['id'] = row.id
     item.dataset['recordType'] = recordType

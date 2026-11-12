@@ -5,8 +5,8 @@ import { CID } from 'multiformats/cid'
 import { sha256 } from 'multiformats/hashes/sha2'
 import { UNIVERSAL_RESOLVER, createEnsResolver } from '../resolver.js'
 import type { CcipRequest, CcipRequestParameters, Eip1193Provider } from '../resolver.js'
-import { heliosOnly } from '../eth-net-selection.js'
 import type { EthNetEntry } from '../eth-net-selection.js'
+import { lightClientOnly } from '../../verifier-host/lookup-following.js'
 import { OFFCHAIN_NOT_FOLLOWED } from '../offchain-words.js'
 import { TEXT_RECORD_TYPES } from '../record-keys.js'
 import { ResolutionError } from '../../resolution/records.js'
@@ -85,7 +85,7 @@ describe('a lookup told to follow no offchain gateway, through the light client'
   it('never calls the gateway request for a name whose records are offchain, and says the name is answered off the chain', async () => {
     const { asked, request } = counting()
     const chain = chainOf(['offchain'])
-    const failure = await createEnsResolver({ ethNet: heliosOnly(chain), ccipRequest: request }).resolve('offchain.eth', undefined, undefined, { ccipRead: false }).catch((error: unknown) => error)
+    const failure = await createEnsResolver({ ethNet: lightClientOnly(chain, request) }).resolve('offchain.eth', undefined, undefined, { ccipRead: false }).catch((error: unknown) => error)
     expect(failure).toBeInstanceOf(ResolutionError)
     expect(failure).toMatchObject({ failure: 'unavailable', message: OFFCHAIN_NOT_FOLLOWED })
     expect(asked).toEqual([])
@@ -95,40 +95,38 @@ describe('a lookup told to follow no offchain gateway, through the light client'
 
   it('follows the same lookup when it is not told otherwise, so the refusal is the option\'s and not the fixture\'s', async () => {
     const { asked, request } = counting()
-    const records = await createEnsResolver({ ethNet: heliosOnly(chainOf(['offchain'])), ccipRequest: request }).resolve('offchain.eth')
+    const records = await createEnsResolver({ ethNet: lightClientOnly(chainOf(['offchain']), request) }).resolve('offchain.eth')
     expect(asked).toHaveLength(1)
     expect(records[0]?.provenance).toMatchObject({ via: 'chain', offchain: true })
   })
 
   it('answers a name whose records are onchain as it always does', async () => {
     const { asked, request } = counting()
-    const answered = await createEnsResolver({ ethNet: heliosOnly(chainOf(['offchain'])), ccipRequest: request }).resolve('plain.eth', undefined, undefined, { ccipRead: false })
+    const answered = await createEnsResolver({ ethNet: lightClientOnly(chainOf(['offchain']), request) }).resolve('plain.eth', undefined, undefined, { ccipRead: false })
     expect(answered).toEqual([{ type: 'contenthash', pointer: { kind: 'ipfs', cid: cid.toString() }, provenance: { via: 'chain', block: Number(BLOCK), offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } }])
     expect(asked).toEqual([])
   })
 })
 
-const installed = (provider: Eip1193Provider, name = 'dRPC'): EthNetEntry => ({ id: name, name, proven: false, followsOffchain: true, provider })
+const installed = (provider: Eip1193Provider, name = 'dRPC'): EthNetEntry => ({ id: name, name, proven: false, followsOffchain: 'each-record', provider })
 
 describe('a lookup told to follow no offchain gateway, through a node that follows them itself', () => {
   it('never tells the node to follow one, asks it once, and says the name is answered off the chain', async () => {
     const node = chainOf(['offchain'])
-    const { asked, request } = counting()
-    const failure = await createEnsResolver({ ethNet: () => [installed(node)], ccipRequest: request }).resolve('offchain.eth', undefined, undefined, { ccipRead: false }).catch((error: unknown) => error)
+    const failure = await createEnsResolver({ ethNet: () => [installed(node)] }).resolve('offchain.eth', undefined, undefined, { ccipRead: false }).catch((error: unknown) => error)
     expect(failure).toMatchObject({ failure: 'unavailable', message: OFFCHAIN_NOT_FOLLOWED })
     expect(callsOf(node).map((each) => each.ccipRead)).toEqual([false])
-    expect(asked).toEqual([])
   })
 
   it('tells the node to follow them when it is not told otherwise, so the refusal is the option\'s', async () => {
     const node = chainOf(['offchain'])
-    await createEnsResolver({ ethNet: () => [installed(node)], ccipRequest: counting().request }).resolve('offchain.eth')
+    await createEnsResolver({ ethNet: () => [installed(node)] }).resolve('offchain.eth')
     expect(callsOf(node).some((each) => each.ccipRead === true)).toBe(true)
   })
 
   it('reads a name whose records are onchain in one call, told to follow nothing', async () => {
     const node = chainOf(['offchain'])
-    const answered = await createEnsResolver({ ethNet: () => [installed(node)], ccipRequest: counting().request }).resolve('plain.eth', undefined, undefined, { ccipRead: false })
+    const answered = await createEnsResolver({ ethNet: () => [installed(node)] }).resolve('plain.eth', undefined, undefined, { ccipRead: false })
     expect(answered).toHaveLength(1)
     expect(callsOf(node).map((each) => each.ccipRead)).toEqual([false])
   })
@@ -136,7 +134,7 @@ describe('a lookup told to follow no offchain gateway, through a node that follo
   it('does not pass a refused lookup to the next node: the name is answered off the chain whichever node is asked', async () => {
     const first = chainOf(['offchain'])
     const second = chainOf(['offchain'])
-    const failure = await createEnsResolver({ ethNet: () => [installed(first, 'first'), installed(second, 'second')], ccipRequest: counting().request }).resolve('offchain.eth', undefined, undefined, { ccipRead: false }).catch((error: unknown) => error)
+    const failure = await createEnsResolver({ ethNet: () => [installed(first, 'first'), installed(second, 'second')] }).resolve('offchain.eth', undefined, undefined, { ccipRead: false }).catch((error: unknown) => error)
     expect(failure).toMatchObject({ failure: 'unavailable', message: OFFCHAIN_NOT_FOLLOWED })
     expect(second.asked).toEqual([])
   })
@@ -169,24 +167,22 @@ function chainOfSingleReads (offchain: readonly string[]): Eip1193Provider & { r
 describe('a lookup told to follow no offchain gateway, when the records are read one at a time', () => {
   it('tells the node to follow none for any record and says the name is answered off the chain', async () => {
     const node = chainOfSingleReads(['offchain'])
-    const { asked, request } = counting()
-    const failure = await createEnsResolver({ ethNet: () => [installed(node)], ccipRequest: request }).resolve('offchain.eth', undefined, undefined, { ccipRead: false }).catch((error: unknown) => error)
+    const failure = await createEnsResolver({ ethNet: () => [installed(node)] }).resolve('offchain.eth', undefined, undefined, { ccipRead: false }).catch((error: unknown) => error)
     expect(failure).toMatchObject({ failure: 'unavailable', message: OFFCHAIN_NOT_FOLLOWED })
     expect(callsOf(node).length).toBeGreaterThan(1)
     expect(callsOf(node).every((each) => each.ccipRead === false)).toBe(true)
-    expect(asked).toEqual([])
   })
 
   it('tells the node to follow them for a record when it is not told otherwise, so the fallback is what the refusal covers', async () => {
     const node = chainOfSingleReads(['offchain'])
-    await createEnsResolver({ ethNet: () => [installed(node)], ccipRequest: counting().request }).resolve('offchain.eth')
+    await createEnsResolver({ ethNet: () => [installed(node)] }).resolve('offchain.eth')
     expect(callsOf(node).some((each) => each.ccipRead === true)).toBe(true)
   })
 
   it('reads each record of the light client on its own without a gateway request', async () => {
     const { asked, request } = counting()
     const chain = chainOfSingleReads(['offchain'])
-    const failure = await createEnsResolver({ ethNet: heliosOnly(chain), ccipRequest: request }).resolve('offchain.eth', undefined, undefined, { ccipRead: false }).catch((error: unknown) => error)
+    const failure = await createEnsResolver({ ethNet: lightClientOnly(chain, request) }).resolve('offchain.eth', undefined, undefined, { ccipRead: false }).catch((error: unknown) => error)
     expect(failure).toMatchObject({ failure: 'unavailable', message: OFFCHAIN_NOT_FOLLOWED })
     expect(asked).toEqual([])
   })

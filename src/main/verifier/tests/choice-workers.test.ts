@@ -3,6 +3,7 @@ import { createChoiceWorkers } from '../choice-workers.js'
 import type { StorageClearer } from '../choice-workers.js'
 
 const ORIGIN = 'https://evil.eth'
+const APP = 'https://app.eth'
 
 /** A session whose every clear ends only when the test lets that one go. */
 function gated (): { session: StorageClearer, calls: Array<{ origin: string, storages: string[] }>, release: (call: number) => void } {
@@ -28,6 +29,74 @@ describe('taking a site\'s service workers off when its source changes', () => {
       expect(clear).toHaveBeenCalledOnce()
       expect(clear).toHaveBeenCalledWith({ origin: ORIGIN, storages: ['serviceworkers', 'cachestorage'] })
     }
+  })
+
+  it('leaves the workers of an origin it is told are an app\'s, and still takes any other origin\'s off', async () => {
+    const clear = vi.fn(async () => {})
+    const workers = createChoiceWorkers(() => [{ clearStorageData: clear }], (origin) => origin === APP)
+    workers.drop(APP)
+    await workers.settled(APP)
+    expect(clear).not.toHaveBeenCalled()
+    workers.drop(ORIGIN)
+    await workers.settled(ORIGIN)
+    expect(clear).toHaveBeenCalledOnce()
+    expect(clear).toHaveBeenCalledWith({ origin: ORIGIN, storages: ['serviceworkers', 'cachestorage'] })
+  })
+
+  describe('an origin whose workers are an allowed app\'s, once a mount nothing checked has answered its page', () => {
+    /** The notes of the loader, as the subsystem hands them in. */
+    function answers (...noted: string[]): { take: (origin: string) => boolean, restore: (origin: string) => void, has: (origin: string) => boolean } {
+      const held = new Set(noted)
+      return { take: (origin) => held.delete(origin), restore: (origin) => { held.add(origin) }, has: (origin) => held.has(origin) }
+    }
+
+    it('takes the workers and their caches off at the next change of source, and keeps them at the one after', async () => {
+      const clear = vi.fn(async () => {})
+      const unchecked = answers(APP)
+      const workers = createChoiceWorkers(() => [{ clearStorageData: clear }], (origin) => origin === APP, unchecked)
+      workers.drop(APP)
+      await workers.settled(APP)
+      expect(clear).toHaveBeenCalledOnce()
+      expect(clear).toHaveBeenCalledWith({ origin: APP, storages: ['serviceworkers', 'cachestorage'] })
+      workers.drop(APP)
+      await workers.settled(APP)
+      expect(clear).toHaveBeenCalledOnce()
+    })
+
+    it('leaves the workers of an app nothing unchecked answered for, and of another origin that was answered', async () => {
+      const clear = vi.fn(async () => {})
+      const unchecked = answers(ORIGIN)
+      const workers = createChoiceWorkers(() => [{ clearStorageData: clear }], (origin) => origin === APP, unchecked)
+      workers.drop(APP)
+      await workers.settled(APP)
+      expect(clear).not.toHaveBeenCalled()
+      workers.drop(ORIGIN)
+      await workers.settled(ORIGIN)
+      expect(clear).toHaveBeenCalledOnce()
+      expect(unchecked.has(ORIGIN)).toBe(false)
+    })
+
+    it('counts an answer that arrives while the workers go off for the next change', async () => {
+      const held = gated()
+      const unchecked = answers(APP)
+      const workers = createChoiceWorkers(() => [held.session], (origin) => origin === APP, unchecked)
+      workers.drop(APP)
+      expect(unchecked.has(APP)).toBe(false)
+      unchecked.restore(APP)
+      held.release(0)
+      await workers.settled(APP)
+      expect(unchecked.has(APP)).toBe(true)
+    })
+
+    it('puts the note back when the workers could not be taken off, so the next change tries again', async () => {
+      const reported = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const unchecked = answers(APP)
+      const workers = createChoiceWorkers(() => [{ clearStorageData: async () => { throw new Error('gone') } }], (origin) => origin === APP, unchecked)
+      workers.drop(APP)
+      await workers.settled(APP)
+      expect(unchecked.has(APP)).toBe(true)
+      reported.mockRestore()
+    })
   })
 
   it('settles only once the clear has ended, so a reload waits for it', async () => {

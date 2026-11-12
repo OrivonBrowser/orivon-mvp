@@ -10,8 +10,8 @@ import type { TLSSocket } from 'node:tls'
 import { isDnsLabel } from '../../resolution/dns-name.js'
 import { loadedUnderOf } from '../../resolution/loaded-under.js'
 import { rowNameOf } from '../../resolution/load-order.js'
-import { openStep } from '../../resolution/progress.js'
-import type { LoadProgress, LoadStep, StepHandle, StepReport } from '../../resolution/progress.js'
+import { openFile, openStep } from '../../resolution/progress.js'
+import type { FileHandle, LoadProgress, LoadStep, StepHandle, StepReport } from '../../resolution/progress.js'
 import { bytesText } from '../../resolution/progress-words.js'
 import { IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, rootId } from '../../resolution/records.js'
 import type { GatheredFile, GatherRange } from '../../resolution/providers.js'
@@ -20,17 +20,20 @@ import type { ProtocolAddresses } from '../../address.js'
 import type { ProtocolRegistry } from '../../registry.js'
 import { contentTypeFor } from '../../../loader/serve/content-type.js'
 import { parseRange } from '../../../loader/serve/range.js'
-import { CONTENT_ROOT_HEADER, FAILURE_HEADER, HELD_FAILURE, LOADED_UNDER_HEADER, NAVIGATION_HEADER, PARTITION_HEADER } from '../../../loader/fetch/content-root.js'
+import { CONTENT_ROOT_HEADER, FAILURE_HEADER, HELD_FAILURE, LOADED_UNDER_HEADER, NAVIGATION_HEADER, PARTITION_HEADER, SERVICE_WORKER_HEADER } from '../../../loader/fetch/content-root.js'
+import { namedPartition } from '../../../loader/fetch/own-site-request.js'
 import type { RunCertificate } from './certificate.js'
 import { ERROR_PAGE_CSP, renderErrorPage } from './error-pages.js'
 import type { ErrorPage, SourceOffer } from './error-pages.js'
 import { CONSENT_PATH, SourceConsent } from '../gateway-consent.js'
 import { inLoad } from '../tunnel-latch.js'
 import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
+import { isPageFile } from './page-files.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './buffer-budget.js'
 import { expectedLeafOf } from './leaf-check.js'
 import type { ServedSites } from './sites.js'
 import { NO_CHOICE, loadChoiceOf } from './load-choice-of.js'
+import type { ShellRelay } from './shell-relay.js'
 import { paceOf, routeOf } from './route-of.js'
 import type { ServeRoutes } from './route-of.js'
 import { FILE_RETRIES, readWithRetries } from './retry.js'
@@ -81,9 +84,6 @@ function hostOf (req: IncomingMessage, addresses: ProtocolAddresses): string | u
   return host
 }
 
-/** An origin, as the shell names a request's top-level page; nothing else is taken as a partition. */
-const PARTITION = /^[a-z][a-z0-9+.-]*:\/\/[\x21-\x7e]{1,253}$/
-
 /**
  * The cache this request may use, or undefined for none at all:
  * - the one the shell named for the request's top-level page;
@@ -94,8 +94,8 @@ const PARTITION = /^[a-z][a-z0-9+.-]*:\/\/[\x21-\x7e]{1,253}$/
  * - otherwise none: the request is served, and nothing it fetched is kept.
  */
 function partitionOf (req: IncomingMessage, host: string): string | undefined {
-  const named = req.headers[PARTITION_HEADER]
-  if (typeof named === 'string' && PARTITION.test(named)) return named
+  const named = namedPartition(req.headers)
+  if (named !== undefined) return named
   const site = req.headers['sec-fetch-site']
   return site === 'none' || site === 'same-origin' ? `https://${host}` : undefined
 }
@@ -122,7 +122,9 @@ function asksForPage (req: IncomingMessage): boolean {
 function pathOf (target: string | undefined, host: string): URL | undefined {
   if (target === undefined || !target.startsWith('/') || target.startsWith('//')) return undefined
   try {
-    return new URL(target, `https://${host}`)
+    const url = new URL(target, `https://${host}`)
+    // `/\other.eth/x` reads as another host to a URL parser: the address stays the request's own host.
+    return url.host === host ? url : undefined
   } catch {
     return undefined
   }
@@ -199,10 +201,17 @@ function redirectToCanonical (registry: ProtocolRegistry, scheme: string, url: U
   }
 }
 
-async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: ServeRoutes, consent: SourceConsent, onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void, req: IncomingMessage, res: ServerResponse, budget: BufferBudget, bufferedResponseDeadlineMs: number): Promise<void> {
+async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: ServeRoutes, consent: SourceConsent, onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void, shell: ShellRelay | undefined, req: IncomingMessage, res: ServerResponse, budget: BufferBudget, bufferedResponseDeadlineMs: number): Promise<void> {
   const host = hostOf(req, registry.addresses)
   if (host === undefined || (registry.addresses.servedName(host) === undefined && registry.addresses.schemeEndpoint(host) === undefined)) {
     res.writeHead(421, { 'content-type': 'text/plain' }).end("this server answers only the names and addresses Orivon's protocols serve")
+    return
+  }
+  // A host the shell serves from a copy it keeps is the shell's to answer for its own site, with the very handler that app's partition uses, whatever the method: nothing below looks at the request.
+  if (shell?.wants(host, req.headers) === true) {
+    const target = pathOf(req.url, host)
+    if (target === undefined) res.writeHead(400, { 'content-type': 'text/plain' }).end('not a path this server serves')
+    else shell.relay(req, res, target, SERVED_CONTENT_CSP)
     return
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -247,6 +256,8 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   let servedByNode = false
   let loading: LoadProgress | undefined
   let page: StepHandle | undefined
+  /** A file the page asked for after its document: counted on the load of that document. */
+  let counted: FileHandle | undefined
   let failed = false
   /** The document is answered by a redirect to its folder's slash form: the request that follows it reads the file and ends the load. */
   let redirected = false
@@ -254,6 +265,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   // The choice made for this site holds in its own partition only: another site's page that embeds it would otherwise load it through a source the person never agreed to there, and learn from the result that they chose one.
   const choice = partition === `https://${host}` ? loadChoiceOf(req) : NO_CHOICE
   try {
+    if (isPageFile(req, host, partition)) counted = openFile(sites.documentLoad?.(host, partition, route), url.pathname)
     // One install reads one root: a request naming another means the name moved on mid-load, so it reads where the name points now,
     // while a page's own requests go on being served from the root its document came from.
     const expected = req.headers[CONTENT_ROOT_HEADER]
@@ -276,7 +288,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     const loadedUnder: Record<string, string> = { [LOADED_UNDER_HEADER]: loadedUnderOf(site) }
     // A worker outlives the load that registered it and answers later loads, checked ones included: only bytes a check covered may become one.
     const checks = site.servedFrom?.checks
-    if (req.headers['service-worker'] === 'script' && (checks === 'unchecked' || checks === 'unprotected')) {
+    if (req.headers[SERVICE_WORKER_HEADER] === 'script' && (checks === 'unchecked' || checks === 'unprotected')) {
       res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end('a page Orivon could not check cannot install a service worker')
       return
     }
@@ -357,7 +369,10 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // Only a file sent whole is compared with a second source: the hash of a range, or of a listing the protocol made, is of no file.
     const whole = crossCheck?.wants(url.pathname) !== true || range.kind === 'satisfiable' || file.listing === true ? undefined : (digest: string): void => { crossCheck.compare(url.pathname, digest) }
     const step = page
-    const received = step === undefined ? undefined : (total: number): void => { if (!gathererSpoke) step.report(bytesText(total), length > 0 ? Math.min(1, total / length) : undefined) }
+    const received = step === undefined && counted === undefined ? undefined : (total: number): void => {
+      counted?.received(total)
+      if (step !== undefined && !gathererSpoke) step.report(bytesText(total), length > 0 ? Math.min(1, total / length) : undefined)
+    }
     failed = !await sendBody(res, status, headers, file, reopen, length, budget, partition, bufferedResponseDeadlineMs, typeof expected === 'string', plan, whole, received)
   } catch (error) {
     failed = true
@@ -371,18 +386,20 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   } finally {
     if (failed || res.statusCode >= 400) page?.failed(unsentWord(res.statusCode))
     page?.done()
+    if (failed || res.statusCode >= 400) counted?.failed()
+    else counted?.done()
     if (!redirected) loading?.end(failed || res.statusCode >= 400 ? 'failed' : 'loaded')
   }
 }
 
 /** `bufferedResponseDeadlineMs` defaults to `BUFFERED_RESPONSE_DEADLINE_MS`; a test shortens it rather than waiting the real deadline out. */
-export function createVerifierServer (registry: ProtocolRegistry, sites: ServedSites, certificate: RunCertificate, bufferedResponseDeadlineMs: number = BUFFERED_RESPONSE_DEADLINE_MS, routes: ServeRoutes = { direct: DIRECT_ROUTE, tunnel: () => DIRECT_ROUTE }, consent: SourceConsent = new SourceConsent(), onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void = () => {}): Server {
+export function createVerifierServer (registry: ProtocolRegistry, sites: ServedSites, certificate: RunCertificate, bufferedResponseDeadlineMs: number = BUFFERED_RESPONSE_DEADLINE_MS, routes: ServeRoutes = { direct: DIRECT_ROUTE, tunnel: () => DIRECT_ROUTE }, consent: SourceConsent = new SourceConsent(), onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void = () => {}, shell?: ShellRelay): Server {
   // One budget for every request this server ever handles, not one per
   // request: it is what lets it track every partition's own share, and their combined total.
   const budget = new BufferBudget()
   return createServer({ key: certificate.keyPem, cert: certificate.certPem }, (req, res) => {
     // A rejection left unobserved would end the host process, and with it every protocol's page.
-    handle(registry, sites, routes, consent, onHeld, req, res, budget, bufferedResponseDeadlineMs).catch((error: unknown) => {
+    handle(registry, sites, routes, consent, onHeld, shell, req, res, budget, bufferedResponseDeadlineMs).catch((error: unknown) => {
       console.error('[verifier] request failed:', error)
       if (res.headersSent) res.destroy()
       else res.writeHead(500, { 'content-type': 'text/plain' }).end('the verifier failed on this request')

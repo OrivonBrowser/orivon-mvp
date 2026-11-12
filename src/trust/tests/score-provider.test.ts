@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SCORE_STANDARD, connectionIdOf, evaluationListsNames, findEvaluation, parseDescriptor, scoreIdOf, scoreIdOfReported, verdictToShow } from '../score-provider.js'
-import type { Evaluation, ProviderVerdict } from '../score-provider.js'
+import type { Evaluation, ProviderVerdict, ScoreSubject } from '../score-provider.js'
 
 const HASH = 'sha256:' + 'ab'.repeat(32)
 const CID = 'bafybeieqer67ojhi6q3eiatmrcu3r3mqjehn7hwit2satqjfnljo65fb4q'
@@ -487,6 +487,76 @@ describe('mark', () => {
   it('is not read from an operation or a connection evaluation', () => {
     expect(markOf('audited', 'connection')).toBeUndefined()
     expect(markOf('audited', 'operation')).toBeUndefined()
+  })
+})
+
+describe('functions', () => {
+  const OPERATION_ID = 'caip10:eip155:1:0x27264c6ae4ec65fd14c0fb55c2dc71eaa8956cb4'
+  const COMMIT = { selector: '0xf14fcbc8', signature: 'commit(bytes32)', params: ['commitment'], does: 'Reserve a name for a minute', movesValue: false, grantsPower: false }
+  const REGISTER = {
+    selector: '0x787c7cf2', signature: 'register(string,address,address,bytes32)', params: ['label', 'owner', 'resolver', 'secret'],
+    does: 'Buy {label} for {owner}', note: 'Takes DAI from the allowance.', movesValue: true, grantsPower: false
+  }
+  const evaluationOf = (functions: unknown, subject: ScoreSubject = 'operation', level = 3): Evaluation | undefined => {
+    const id = subject === 'operation' ? OPERATION_ID : HASH
+    const found = findEvaluation({ standard: SCORE_STANDARD, subject, bucket: '4c', entries: [entry({ id, trustlessity: { level }, functions })] }, subject, '4c', id)
+    return found.kind === 'found' ? found.evaluation : undefined
+  }
+
+  it('is absent from an evaluation that lists none, and from one that lists an empty list', () => {
+    for (const functions of [undefined, []]) {
+      const evaluation = evaluationOf(functions)
+      expect(evaluation).toBeDefined()
+      expect(evaluation).not.toHaveProperty('functions')
+      expect(evaluation).not.toHaveProperty('skippedFunctions')
+    }
+  })
+
+  it('reads each function an operation evaluation lists, shape only', () => {
+    expect(evaluationOf([COMMIT, REGISTER])?.functions).toEqual([COMMIT, REGISTER])
+  })
+
+  it('keeps the level of an evaluation whose functions it skips, and says what it skipped', () => {
+    const evaluation = evaluationOf([COMMIT, { ...REGISTER, selector: '0xnope' }, 'nonsense'], 'operation', 4)
+    expect(evaluation?.trustlessity).toEqual({ level: 4, privacy: false })
+    expect(evaluation?.functions).toEqual([COMMIT])
+    expect(evaluation?.skippedFunctions).toEqual(['selector-form', 'not-an-object'])
+  })
+
+  it.each([
+    ['not a list', { selector: COMMIT.selector }, ['list-form']],
+    ['a string', 'commit', ['list-form']],
+    ['a list of 65', Array.from({ length: 65 }, () => COMMIT), ['list-too-long']]
+  ])('ignores a field that is %s and keeps the evaluation', (_what, functions, skipped) => {
+    const evaluation = evaluationOf(functions, 'operation', 2)
+    expect(evaluation?.trustlessity.level).toBe(2)
+    expect(evaluation).not.toHaveProperty('functions')
+    expect(evaluation?.skippedFunctions).toEqual(skipped)
+  })
+
+  it('skips both of two functions with one selector, and still reads the evaluation', () => {
+    const evaluation = evaluationOf([COMMIT, { ...COMMIT, signature: 'other(bytes32)' }, REGISTER])
+    expect(evaluation?.functions).toEqual([REGISTER])
+    expect(evaluation?.skippedFunctions).toEqual(['selector-repeated', 'selector-repeated'])
+  })
+
+  it('marks a function that holds a key it does not know, and does not carry the key', () => {
+    const evaluation = evaluationOf([{ ...COMMIT, sendsEverywhere: true }])
+    expect(evaluation?.functions).toEqual([{ ...COMMIT, unknownKey: true }])
+  })
+
+  it.each(['website', 'connection', 'integration'] as const)('is read from an operation evaluation only: a %s evaluation ignores it, skipped or not', (subject) => {
+    for (const functions of [[COMMIT], [{ ...COMMIT, selector: 'x' }], 'not a list']) {
+      const evaluation = evaluationOf(functions, subject)
+      expect(evaluation).toBeDefined()
+      expect(evaluation).not.toHaveProperty('functions')
+      expect(evaluation).not.toHaveProperty('skippedFunctions')
+    }
+  })
+
+  it('applies the plain-text rule every evaluation string has to a sentence and a note', () => {
+    expect(evaluationOf([{ ...COMMIT, does: 'Reserve\na name' }])?.skippedFunctions).toEqual(['does-text'])
+    expect(evaluationOf([{ ...COMMIT, note: 'Careful\u202e' }])?.skippedFunctions).toEqual(['note-text'])
   })
 })
 

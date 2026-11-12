@@ -1,6 +1,6 @@
 // A hidden document given a site's origin reaches the browser storage that site's own tab wrote: its local storage,
-// IndexedDB and cookies, in the shared default session (a loopback site that holds a grant) and in the partition of
-// a site kept offline (an IPFS app whose pin is on disk). A key the hidden document writes is read by the reopened
+// IndexedDB and cookies, in the shared default session (a loopback site that holds a grant) and for a site kept offline
+// (an IPFS app whose pin is on disk), which runs in the session websites run in as well. A key the hidden document writes is read by the reopened
 // site. The document opens no tab, leaves no web contents behind, and has no `window.orivon` in its main world.
 // Driven through the test seam, which is the only caller of the document in this build.
 import { afterAll, expect, it } from 'vitest'
@@ -14,7 +14,6 @@ import { runCommand } from '../support/auth-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { answerQuestion, waitQuestion } from '../support/question-support.js'
 import { pageValue, pinPath, withDeclaredTree } from '../web3/first-visit-support.js'
-import { partitionFor } from '../../src/broker/grants/origin-hash.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import type { Grant, Manifest } from '../../src/contracts/index.js'
 import type { SiteStorageSeam, StoragePeek } from '../../src/main/site-storage/site-storage-test-seam.js'
@@ -212,8 +211,8 @@ it('reads and writes the storage of a site in the shared default session', async
   })
 }, TEST_TIMEOUT_MS)
 
-it('reads and writes the storage of a site kept offline, in its own partition', async () => {
-  await runPhase('site-storage-reach-own-partition', async (check) => {
+it('reads and writes the storage of a site kept offline, in the session websites run in', async () => {
+  await runPhase('site-storage-reach-kept-offline', async (check) => {
     const gateway = await startFixtureGateway({
       kept: await withDeclaredTree({
         'index.html': PAGE.replace('<title>loading</title>', '<title>loading</title><link rel="orivon-manifest" href="/.well-known/orivon.json">'),
@@ -240,14 +239,13 @@ it('reads and writes the storage of a site kept offline, in its own partition', 
       await answerQuestion(running, 'Grant all')
       check('the app is pinned', await waitFor(() => existsSync(pinPath(userData, origin)), 60_000))
       await proveReach(running, check, origin, `ipfs://${root}/`, async () => {
-        // The first page runs as an ordinary website in the shared session while the question is open, and its title reads the same as
-        // the app's: the site's data is the app's only once the tab has been sent into the partition. The partition exists already (the
-        // app is pinned), so asking for it here mints nothing.
-        const inOwnPartition = async (): Promise<boolean> => await running.evaluate(({ webContents, session }, { prefix, partition }) => {
-          const tab = webContents.getAllWebContents().find((contents) => contents.getURL().startsWith(prefix))
-          return tab !== undefined && tab.session !== session.defaultSession && tab.session === session.fromPartition(partition)
-        }, { prefix: origin, partition: partitionFor(origin) })
-        check('the site\'s tab is in its own partition, not the shared default session', await waitFor(inOwnPartition, 60_000))
+        // The first page runs as an ordinary website while the question is open, and the app the tab reloads as runs in the same
+        // session, so what the page wrote is the app's.
+        const inDefaultSession = async (): Promise<boolean> => await running.evaluate(({ webContents, session }, prefix: string) => {
+          const tab = webContents.getAllWebContents().find((contents) => !contents.isDestroyed() && contents.getURL().startsWith(prefix))
+          return tab?.session === session.defaultSession
+        }, origin)
+        check('the site\'s tab is in the shared default session, where websites run', await waitFor(inDefaultSession, 60_000))
         return await readStoredTitle(running, `${origin}/`)
       })
     } finally {

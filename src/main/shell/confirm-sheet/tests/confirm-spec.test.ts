@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { providerNameShown, QUALIFIER } from '../../../../trust/provider-name.js'
-import { cleanConfirmSpec, cleanLine, cleanPanelName, MAX_ROW_VALUE, MAX_ROWS, needsTwoPresses, viewOf, type ConfirmSpec } from '../confirm-spec.js'
+import { MAX_PARAM_ROWS } from '../../../../wallet/eth/explained-draw.js'
+import { cleanConfirmSpec, cleanLine, cleanPanelName, MAX_EXPLAINED_ITEMS, MAX_EXPLAINED_PARAMS, MAX_ROW_VALUE, MAX_ROWS, needsTwoPresses, viewOf, type ConfirmExplained, type ConfirmSpec } from '../confirm-spec.js'
 import { MAX_EARLIER_LENGTH } from '../payment-body.js'
 
 const SPEC: ConfirmSpec = {
@@ -244,6 +245,112 @@ describe('the words of an AI agent on a sheet', () => {
     expect(viewOf('id', cleanConfirmSpec({ ...SPEC, agentWords: 'Keep the note' }), 'ask').agentWords).toBe('Keep the note')
     expect(viewOf('id', cleanConfirmSpec({ ...SPEC, agentWords: '' }), 'ask').agentWords).toBe('')
     expect(viewOf('id', cleanConfirmSpec(SPEC), 'ask')).not.toHaveProperty('agentWords')
+  })
+})
+
+const EXPLAINED: ConfirmExplained = {
+  by: 'Attila',
+  signature: 'register(label, owner)',
+  sentence: [{ text: 'Buy ' }, { value: 'qaregister' }, { text: ' for ' }, { value: '0xf39F...2266 (you)' }, { text: ', paying a fixed price' }],
+  params: [{ name: 'label', value: 'qaregister' }, { name: 'owner', value: '0xf39F...2266 (you)' }],
+  more: 0,
+  note: 'Takes the price from the allowance you gave.',
+  movesValue: true,
+  grantsPower: false
+}
+
+describe('the explanation a provider gave a call', () => {
+  const cleaned = (explained: ConfirmExplained): ConfirmExplained | undefined => cleanConfirmSpec({ ...SPEC, explained }).explained
+
+  it('is kept as given when it is clean, and reaches the view', () => {
+    expect(cleaned(EXPLAINED)).toEqual(EXPLAINED)
+    expect(viewOf('1', { ...SPEC, explained: EXPLAINED }, 'ask').explained).toEqual(EXPLAINED)
+    expect('explained' in viewOf('1', SPEC, 'ask')).toBe(false)
+    expect('explained' in cleanConfirmSpec(SPEC)).toBe(false)
+  })
+
+  it('keeps the space that holds the provider\'s words and a value apart', () => {
+    expect(cleaned(EXPLAINED)?.sentence.map((piece) => 'text' in piece ? piece.text : piece.value).join('')).toBe('Buy qaregister for 0xf39F...2266 (you), paying a fixed price')
+    expect(cleaned({ ...EXPLAINED, sentence: [{ text: '  Pay   ' }, { value: 'x' }, { text: '   now  ' }] })?.sentence).toEqual([{ text: ' Pay ' }, { value: 'x' }, { text: ' now ' }])
+  })
+
+  it('cleans every line of text as it cleans the facts, so no value can draw as another line or hide in blank space', () => {
+    const wild = cleaned({
+      ...EXPLAINED,
+      by: 'At\nti\u202ela',
+      signature: 'register(la\nbel)',
+      sentence: [{ text: 'Buy\u202e ' }, { value: 'a\nb' }],
+      params: [{ name: 'la\nbel', value: 'x\u2800y' }],
+      note: 'line one\nline two'
+    })
+    const flat = JSON.stringify(wild)
+    expect(flat).not.toMatch(/[\u202e\u2800]|\\n/u)
+    expect(wild?.note).toBe('line one line two')
+  })
+
+  it('lists no more parameters than the sheet draws, and counts the rest as given', () => {
+    const params = Array.from({ length: 20 }, (_, at) => ({ name: `p${at.toString()}`, value: String(at) }))
+    const kept = cleaned({ ...EXPLAINED, params, more: 8 })
+    expect(kept?.params).toHaveLength(MAX_EXPLAINED_PARAMS)
+    expect(kept?.more).toBe(8)
+    expect(cleaned({ ...EXPLAINED, more: -3 })?.more).toBe(0)
+    expect(cleaned({ ...EXPLAINED, more: 1e9 })?.more).toBe(64)
+    expect(cleaned({ ...EXPLAINED, more: Number.NaN })?.more).toBe(0)
+  })
+
+  it('cuts a value or a piece of the sentence at a bound, and the note at three hundred', () => {
+    const kept = cleaned({ ...EXPLAINED, sentence: [{ value: 'x'.repeat(500) }], params: [{ name: 'a'.repeat(100), value: 'y'.repeat(500) }], note: 'n'.repeat(500) })
+    expect([...(kept?.sentence[0] as { value: string }).value].length).toBe(100)
+    expect([...(kept?.params[0]?.value ?? '')].length).toBe(100)
+    expect([...(kept?.params[0]?.name ?? '')].length).toBe(32)
+    expect([...(kept?.note ?? '')].length).toBe(300)
+  })
+
+  it('holds the flags to a plain true', () => {
+    const kept = cleaned({ ...EXPLAINED, movesValue: 'yes' as unknown as boolean, grantsPower: 1 as unknown as boolean })
+    expect(kept).toMatchObject({ movesValue: false, grantsPower: false })
+  })
+
+  it('is dropped when it names no provider, no function or says nothing', () => {
+    expect(cleaned({ ...EXPLAINED, by: '' })).toBeUndefined()
+    expect(cleaned({ ...EXPLAINED, signature: '\u200b' })).toBeUndefined()
+    expect(cleaned({ ...EXPLAINED, sentence: [{ text: '   ' }] })).toBeUndefined()
+  })
+
+  it('lists as many parameters as the decoder\'s drawing gives', () => {
+    expect(MAX_EXPLAINED_PARAMS).toBe(MAX_PARAM_ROWS)
+  })
+
+  describe('the calls a call makes', () => {
+    const ITEMS = { sentences: [[{ text: 'Point ' }, { value: 'alice.eth' }], [{ text: 'Set ' }, { value: 'url' }]], more: 0 }
+
+    it('keeps their sentences as given, and reaches the view', () => {
+      expect(cleaned({ ...EXPLAINED, items: ITEMS })?.items).toEqual(ITEMS)
+      expect(viewOf('1', { ...SPEC, explained: { ...EXPLAINED, items: ITEMS } }, 'ask').explained?.items).toEqual(ITEMS)
+      expect('items' in (cleaned(EXPLAINED) ?? {})).toBe(false)
+    })
+
+    it('cleans them as it cleans the sentence of the call, so no name can draw as another line or hide in blank space', () => {
+      const wild = cleaned({ ...EXPLAINED, items: { sentences: [[{ text: 'Point\u202e ' }, { value: 'a\nb\u2800' }]], more: 0 } })
+      expect(JSON.stringify(wild?.items)).not.toMatch(/[\u202e\u2800]|\\n/u)
+      expect(cleaned({ ...EXPLAINED, items: { sentences: [[{ text: '  Pay   ' }, { value: 'x' }]], more: 0 } })?.items?.sentences).toEqual([[{ text: ' Pay ' }, { value: 'x' }]])
+    })
+
+    it('lists no more than the sheet draws, and counts the rest as given', () => {
+      const many = Array.from({ length: 6 }, (_, at) => [{ text: `call ${at.toString()}` }])
+      const kept = cleaned({ ...EXPLAINED, items: { sentences: many, more: 4 } })?.items
+      expect(kept?.sentences).toHaveLength(MAX_EXPLAINED_ITEMS)
+      expect(MAX_EXPLAINED_ITEMS).toBe(3)
+      expect(kept?.more).toBe(4)
+      expect(cleaned({ ...EXPLAINED, items: { sentences: many, more: -3 } })?.items?.more).toBe(0)
+      expect(cleaned({ ...EXPLAINED, items: { sentences: many, more: 1e9 } })?.items?.more).toBe(64)
+      expect(cleaned({ ...EXPLAINED, items: { sentences: many, more: Number.NaN } })?.items?.more).toBe(0)
+    })
+
+    it('drops the whole explanation when one of the calls it lists says nothing, so the rest are never shown as the whole', () => {
+      expect(cleaned({ ...EXPLAINED, items: { sentences: [[{ text: 'Point' }], [{ text: '   ' }]], more: 0 } })).toBeUndefined()
+      expect(cleaned({ ...EXPLAINED, items: { sentences: [[{ value: '\u200b' }]], more: 0 } })).toBeUndefined()
+    })
   })
 })
 

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { Address, Hex } from 'viem'
 import { contenthashAddress } from '../contenthash-encode.js'
-import { heliosOnly } from '../eth-net-selection.js'
 import { readContenthash } from '../manager.js'
 import { createEnsResolver } from '../resolver.js'
 import type { CcipRequest } from '../resolver.js'
+import { lightClientOnly } from '../../verifier-host/lookup-following.js'
 import { GRAVEYARD, LEGACY, ME, MIRROR, OTHER, PERMISSIONED, PUBLIC_V2, chainNode, chainRead, ethEntries, labelOf } from './ens-chain-model.test-helpers.js'
 import type { World } from './ens-chain-model.test-helpers.js'
 
@@ -28,7 +28,7 @@ async function byResolution (world: World, name: string): Promise<Reached> {
   const served: Address[] = []
   const seen: World = { ...world, served }
   const node = chainNode(seen)
-  const records = await createEnsResolver({ ethNet: heliosOnly(node), ccipRequest: noCcip }).resolve(name).catch(() => [])
+  const records = await createEnsResolver({ ethNet: lightClientOnly(node, noCcip) }).resolve(name).catch(() => [])
   const pointer = records.find((record) => record.type === 'contenthash')?.pointer
   return { served: served.at(-1), address: pointer?.kind === 'ipfs' ? `ipfs://${pointer.cid}` : undefined }
 }

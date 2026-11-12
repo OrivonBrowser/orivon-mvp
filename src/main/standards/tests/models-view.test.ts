@@ -60,6 +60,15 @@ describe('the connections as rows in the order they are asked', () => {
     expect(second).toMatchObject({ kind: 'ollama', billing: 'none', local: true })
   })
 
+  it('names the mark of the service each kind is, and none for a server the person runs', () => {
+    const kinds = CONNECTION_KINDS.map((kind, at) => connection(`model-${String(at).padStart(12, '0')}`, { kind }))
+    const list = modelsList(input({ group: kinds.map((each) => ({ id: rowIdOf(each.id), state: 'on' as const })), connections: kinds }))
+    expect(Object.fromEntries(list.rows.map((row) => [row.kind, row.icon]))).toEqual({
+      openai: 'openai', anthropic: 'anthropic', gemini: 'gemini', xai: 'xai', openrouter: 'openrouter', ollama: 'ollama', 'openai-compatible': undefined, 'chatgpt-plan': 'openai'
+    })
+    expect(modelsList(input({ claude: claudeView() })).rows.find((row) => row.kind === 'claude-code')?.icon).toBe('claude')
+  })
+
   it('counts the calls and tokens of today from the record, and zero for a connection nothing was asked of', () => {
     const usage = new Map<string, CallUsage>([[A, { calls: 3, inputTokens: 40, outputTokens: 9 }]])
     const [first, second] = modelsList(input({ usage: (id) => usage.get(id) })).rows
@@ -123,7 +132,7 @@ describe('what the page may be told', () => {
     const claude = { ...claudeView(), path: '/home/person/.local/bin/claude', email: 'person@example.test', token: 'claude-token' } as ClaudeCodeView
     const list = modelsList(input({ connections: [wide], claude, group: [{ id: rowIdOf(A), state: 'on' }, { id: CLAUDE_ROW_ID, state: 'on' }] }))
     expect(JSON.stringify(list)).not.toMatch(/192\.168|sk-secret|access-token|private prompt|\/home\/person|example\.test|claude-token/)
-    expect(Object.keys(list.rows[0] ?? {}).sort()).toEqual(['billing', 'calls', 'id', 'inputTokens', 'kind', 'kindLabel', 'local', 'models', 'name', 'on', 'outputTokens', 'position', 'reason', 'state', 'words'])
+    expect(Object.keys(list.rows[0] ?? {}).sort()).toEqual(['billing', 'calls', 'icon', 'id', 'inputTokens', 'kind', 'kindLabel', 'local', 'models', 'name', 'on', 'outputTokens', 'position', 'reason', 'state', 'words'])
   })
 
   it('offers each way of connecting what the service can make: keys for hosted services, an address for servers, and nothing for the plan', () => {

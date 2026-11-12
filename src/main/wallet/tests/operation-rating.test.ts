@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { NOT_RATED } from '../../../trust/operation-mix.js'
 import type { OperationMix } from '../../../trust/operation-mix.js'
-import { rateOperation } from '../operation-rating.js'
+import type { ScoreFunction } from '../../../trust/operation-functions.js'
+import { rateOperation, rateOperationFully } from '../operation-rating.js'
 
 const TOKEN = { chainId: 1, address: '0x1111111111111111111111111111111111111111' }
 const SPENDER = { chainId: 1, address: '0x2222222222222222222222222222222222222222' }
 
-const rated = (level: number, by = 'Attila'): OperationMix => ({ shown: { level, privacy: false, by }, disagreeing: [], providers: [] })
+const rated = (level: number, by = 'Attila', extra: Partial<OperationMix> = {}): OperationMix => ({ ...NOT_RATED, shown: { level, privacy: false, by }, ...extra })
 const scoring = (levels: Record<string, OperationMix>, asked: string[] = []) => async (target: { address: string }): Promise<OperationMix> => {
   asked.push(target.address)
   return levels[target.address] ?? NOT_RATED
@@ -56,5 +57,82 @@ describe('the operation score of a request', () => {
     const seen: Array<string | undefined> = []
     await rateOperation({ contract: TOKEN }, async (_target, origin) => { seen.push(origin); return NOT_RATED }, 'https://shop.example')
     expect(seen).toEqual(['https://shop.example'])
+  })
+})
+
+const TRANSFER: ScoreFunction = { selector: '0xa9059cbb', signature: 'transfer(address,uint256)', params: ['to', 'amount'], does: 'Send {amount} to {to}', movesValue: true, grantsPower: false }
+
+describe('the operation score of a request, with what the providers say of the call', () => {
+  it('gives the score rateOperation gives', async () => {
+    const mix = rated(3)
+    expect((await rateOperationFully({ contract: TOKEN }, scoring({ [TOKEN.address]: mix }))).score).toEqual({ level: 3, provider: 'Attila' })
+    expect((await rateOperationFully({}, scoring({}))).score).toBe('not rated')
+  })
+
+  it('carries the functions the providers explain of the contract a request calls', async () => {
+    const functions = [{ by: 'Attila', functions: [TRANSFER] }]
+    const rating = await rateOperationFully({ contract: TOKEN }, scoring({ [TOKEN.address]: rated(3, 'Attila', { functions }) }))
+    expect(rating.functions).toEqual(functions)
+    expect(rating.spender).toBeNull()
+  })
+
+  it('carries the functions even where the contract has no level to show', async () => {
+    const functions = [{ by: 'Attila', functions: [TRANSFER] }]
+    const rating = await rateOperationFully({ contract: TOKEN }, scoring({ [TOKEN.address]: { ...NOT_RATED, functions } }))
+    expect(rating.score).toBe('not rated')
+    expect(rating.functions).toEqual(functions)
+  })
+
+  it('has none of a contract no one judged, and asks no one about a request that names none', async () => {
+    const asked: string[] = []
+    expect((await rateOperationFully({ contract: TOKEN }, scoring({}, asked))).functions).toEqual([])
+    expect((await rateOperationFully({}, scoring({}, asked))).functions).toEqual([])
+    expect(asked).toEqual([TOKEN.address])
+  })
+
+  it('carries what each provider that was asked said of the contract, whether or not it judged it', async () => {
+    const providers = [{ name: 'Attila', first: true, says: { level: 3 } }, { name: 'Kann', first: false, says: 'asking' as const }]
+    const rating = await rateOperationFully({ contract: TOKEN }, scoring({ [TOKEN.address]: rated(3, 'Attila', { providers }) }))
+    expect(rating.providers).toEqual(providers)
+  })
+
+  it('has no provider for a contract no one was asked about, and none for an approval, whose words are Orivon\'s own', async () => {
+    expect((await rateOperationFully({}, scoring({}))).providers).toEqual([])
+    const providers = [{ name: 'Attila', first: true, says: { level: 3 } }]
+    expect((await rateOperationFully({ contract: TOKEN, power: SPENDER }, scoring({ [TOKEN.address]: rated(3, 'Attila', { providers }), [SPENDER.address]: rated(3, 'Attila', { providers }) }))).providers).toEqual([])
+  })
+
+  it('names the spender by what the first provider that judged it calls it, from the same lookup', async () => {
+    const asked: string[] = []
+    const levels = { [TOKEN.address]: rated(4), [SPENDER.address]: rated(3, 'Attila', { named: { name: 'Orivon ID v1 registrar', by: 'Attila' } }) }
+    const rating = await rateOperationFully({ contract: TOKEN, power: SPENDER }, scoring(levels, asked))
+    expect(rating.spender).toEqual({ name: 'Orivon ID v1 registrar', by: 'Attila' })
+    expect(rating.score).toEqual({ level: 3, provider: 'Attila' })
+    expect([...asked].sort()).toEqual([SPENDER.address, TOKEN.address].sort())
+  })
+
+  it('names the spender although the token has no score, and carries no functions of an approval', async () => {
+    const spender = rated(3, 'Attila', { named: { name: 'A router', by: 'Attila' }, functions: [{ by: 'Attila', functions: [TRANSFER] }] })
+    const rating = await rateOperationFully({ contract: TOKEN, power: SPENDER }, scoring({ [SPENDER.address]: spender }))
+    expect(rating.score).toBe('not rated')
+    expect(rating.spender).toEqual({ name: 'A router', by: 'Attila' })
+    expect(rating.functions).toEqual([])
+  })
+
+  it('names no spender when no provider judged it', async () => {
+    expect((await rateOperationFully({ contract: TOKEN, power: SPENDER }, scoring({ [TOKEN.address]: rated(3) }))).spender).toBeNull()
+  })
+})
+
+describe('how the lookup by code figured in a rating', () => {
+  it('carries the note of the contract a request calls, and none when the address answered every provider', async () => {
+    expect((await rateOperationFully({ contract: TOKEN }, scoring({ [TOKEN.address]: rated(3, 'Attila', { code: 'by-code' }) }))).code).toBe('by-code')
+    expect((await rateOperationFully({ contract: TOKEN }, scoring({ [TOKEN.address]: { ...NOT_RATED, code: 'not-proven' } }))).code).toBe('not-proven')
+    expect('code' in await rateOperationFully({ contract: TOKEN }, scoring({ [TOKEN.address]: rated(3) }))).toBe(false)
+  })
+
+  it('carries none for an approval, whose contract and spender are rated by their addresses alone', async () => {
+    const levels = { [TOKEN.address]: rated(4, 'Attila', { code: 'by-code' }), [SPENDER.address]: rated(3, 'Attila', { code: 'by-code' }) }
+    expect('code' in await rateOperationFully({ contract: TOKEN, power: SPENDER }, scoring(levels))).toBe(false)
   })
 })

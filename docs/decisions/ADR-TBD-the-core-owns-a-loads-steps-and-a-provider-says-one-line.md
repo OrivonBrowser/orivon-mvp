@@ -63,17 +63,29 @@ for the step the core opened for it and says one line through it.
   origin, a known route, and the steps within every limit above with the stages in order. A message that fails is dropped and the
   log says so once, without what a step said. What main keeps is a copy rebuilt from the checked fields, never the object the
   host's message was cloned into.
+- **The page's own files** (`LoadSteps.files`, `LoadProgress.file`). Most of a load's time is spent after the document is sent, on the
+  scripts, styles, modules and fonts the page asks for. The host counts them on the load of the document that asked
+  (asked, served, failed, bytes, and the path of the latest one still being sent) while the load goes and for 45 s after it ended
+  well, never after it failed; the steps themselves never change after the end. A file is attributed to the load the latest
+  document of its host and partition was served under, not to the load its own record names, since a subresource's record can
+  carry the mount's load; only a request the page made in its own origin counts (no document load, no prefetch, no read of the
+  shell's). The message that ends the load goes at once and the counts after it are sent at the same interval as the changes before it.
+  Main validates `files` whole, and keeps a message after the end only for its `files`: counts that went down are dropped. A report
+  carries the counts and the time of the last file, never a path.
 - **Retention in main** (`src/main/loading-screen/load-progress-store.ts`; in memory, never written to disk). The latest steps
-  of each (host, partition, route) are kept while the load goes and for 60 s after it ended (`KEPT_AFTER_END_MS`), and at most 64
-  loads are kept, the one told of longest ago dropped first. A message of an earlier load, or one that follows the end of its
-  own, is dropped, so the screen never goes back. A verifier host that goes down or to sleep ends the loads it was running as
+  of each (host, partition, route) are kept while the load goes and for 60 s after it ended (`KEPT_AFTER_END_MS`, more than the
+  45 s the host counts a page's files for), and at most 64 loads are kept, the one told of longest ago dropped first. A message
+  of an earlier load, or one that follows the end of its own, is dropped, so the screen never goes back; so is a message of a
+  load the store saw end and has forgotten since, so a report never lists a load twice. A verifier host that goes down or to sleep ends the loads it was running as
   failed, since nothing else would. The route is part of the key so that a name opened direct in one tab and through a tunnel in
   another are two loads.
 - **What orivon://report keeps** (`loads`, `LoadReading` in `src/main/diagnostics/diagnostics-facts.ts`): the last 20 loads that
   ended, newest first, made when the end arrives and kept apart from the screen's store. Each holds the kind of name (the namespace of a
   protocol every Orivon has built in, else `installed`), the outcome, the total time, and for each step its stage, its state and its
   time, with `by` only when it is the title of a built-in resolver or the name of a built-in row (else `installed`). It holds no
-  host, partition, route, path, label or line text, and no time of day. Nothing a provider said reaches it: a line lives in the
+  host, partition, route, path, label or line text, and no time of day. For a load the loading screen covered and that ended well,
+  it also holds `shownMs`: the milliseconds from the load's start to when the screen went away because the page's document was
+  ready (absent when the screen went for any other reason, or never showed). Nothing a provider said reaches it: a line lives in the
   step it replaces, and in main's store for as long as the store keeps that load.
 - **Which loads are shown** (`src/protocols/verifier-host/serve/page-load-steps.ts`, `serve/sites.ts`).
   - Every mount `Sites` keeps in a partition records its steps in a `LoadProgress` and posts nothing.
@@ -90,6 +102,9 @@ for the step the core opened for it and says one line through it.
   who does it and its elapsed time, a thin bar (the fraction a source reported, else the share of the step's limit gone by, else a
   sliding hairline) and one line of what failed before. It draws every string as text. This is the shell's choice of presentation,
   not the contract's: a provider's line reaches it only as a step's detail.
+  Once the load ended well, main adds the one step only the shell knows, "Showing the page", and words its line from the counts of
+  the page's own files: which of them it waits for ("Waiting for 2 of 7 files: <path>", by the row that serves them), or that all are
+  fetched and the page is starting up. It has no fraction, because the total grows as files are found and a bar would go back.
 
 Scope. The intervals, caps and the 3 s window are this build's. The rules of the contract member bind every browser that hands out
 a context. The types and the contract are durable, and so is the store (plain TypeScript); the watcher and the overlay are tied to Electron

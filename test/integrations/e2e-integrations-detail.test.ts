@@ -123,7 +123,8 @@ it('shows who an installed integration is, what it earned at install, what it ma
     expect(await useLines(page)).toEqual(['Ethereum network (read) · answered by First node', 'Bitcoin network · no provider yet'])
     expect(await page.locator('#section-uses .entry-use').first().locator('.link-btn').textContent()).toBe('Change')
     expect(await page.locator('#section-uses .entry-use').nth(1).locator('.link-btn').count()).toBe(0)
-    expect(await texts(page, '#section-uses .badge')).toEqual(['Optional'])
+    // The first code's group it cannot do without is labelled Required under its line; the second code is the one marked Optional.
+    expect(await texts(page, '#section-uses .badge')).toEqual(['Required', 'Optional'])
 
     const callerBefore = await answering(app, DESK_PRINCIPAL)
     expect(callerBefore).toHaveLength(2)

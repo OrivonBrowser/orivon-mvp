@@ -71,7 +71,8 @@ function transactionReading (tx: EthTransaction, context: EthDecoderContext): Et
   return {
     kind: 'contract-call', ...chain, rows: callRows, warnings,
     headline: selector === null ? `Contract call (${tx.data.length.toString()} bytes of data)` : `Contract call (unknown function ${selector})`,
-    contract: to
+    contract: to,
+    ...(selector !== null && { unclaimed: { data: tx.data, value: tx.value } })
   }
 }
 

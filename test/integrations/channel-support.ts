@@ -16,6 +16,11 @@ export const CONSUMER = 'https://consumer.eth'
 export const OTHER_CONSUMER = 'https://other-consumer.eth'
 export const ETH = 'ETH_NET_0_1'
 export const SCORE = 'WEB3_SCORE_0_1'
+/** The word the page node of test/apps/integrations/eth-node-page/ sent as the hexadecimal quantity of its letters, which is the only form a balance may take. */
+export function toldBy (value: unknown): string | undefined {
+  return typeof value === 'string' && /^0x(?:[0-9a-f]{2})+$/.test(value) ? Buffer.from(value.slice(2), 'hex').toString('utf8') : undefined
+}
+
 /** The browser's pause between a hop and the next, and the depth past which it refuses. */
 export const HOP_MS = 250
 export const MAX_DEPTH = 4
@@ -40,7 +45,7 @@ export interface NodeRun {
   /** `count` calls one after the other: the milliseconds each took, and the codes of those that failed. */
   roundTrips: (request: Omit<RoutedRequest, 'provider'>, count: number, via: 'router' | 'channel') => Promise<{ readonly durations: readonly number[], readonly failures: readonly string[] }>
   /** What the page recorded of what happened to it. */
-  pageState: () => Promise<{ started: string[], aborted: Array<{ address: string, depth: number, at: number }>, nested: Array<{ site: string, outcome: string, deadlineAt: number }> }>
+  pageState: () => Promise<{ started: string[], aborted: Array<{ address: string, depth: number, at: number }>, nested: Array<{ site: string, outcome: string, deadlineAt: number }>, handed: string[][] }>
   /** What the page's `provide` threw (`invalid`) or `ok`, for an implementation of the names given. */
   tryProvide: (request: { readonly code: string, readonly names: readonly string[] }) => Promise<string>
   scoreCalls: () => Promise<readonly ScoreCall[]>

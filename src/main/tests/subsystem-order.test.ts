@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
+// test:changed reads src/main/subsystems.ts
+
 // The order of `subsystems.ts` is read from its text: importing the list would start every subsystem's module.
 const text = readFileSync(new URL('../subsystems.ts', import.meta.url), 'utf8')
 const listed = text.slice(text.indexOf('export const subsystems'))
@@ -40,5 +42,11 @@ describe('the order subsystems start in', () => {
   it('has the wallet below the broker, which the packages that sign through it read', () => {
     expect(at('walletSubsystem')).toBeGreaterThan(-1)
     expect(at('walletSubsystem')).toBeGreaterThan(at('brokerIpcSubsystem'))
+  })
+
+  it('prepares the pinned apps the loader restores at start-up with the website workers cleared and their scripts guarded', () => {
+    expect(at('websiteWorkersSubsystem')).toBeGreaterThan(-1)
+    expect(at('websiteWorkersSubsystem')).toBeLessThan(at('loaderSubsystem'))
+    expect(at('websiteWorkersSubsystem')).toBeGreaterThan(at('routeSubsystem'))
   })
 })

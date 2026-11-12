@@ -4,10 +4,13 @@
 // and a site that was allowed it reads `null`. The switch of each Crypto and of each list is the registry row's.
 import type { WeblnHandler } from '../../broker/transport/control-ctx.js'
 import type { ShellPlaces } from './shell-places.js'
+import { createCopyReader } from '../browsing/contract-copy-read.js'
 import { createOperationScore } from '../browsing/operation-score.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { SubsystemContext } from '../registry.js'
+import { fail } from '../../broker/errors.js'
 import type { BuiltinVerifier } from '../standards/builtin-providers/environment.js'
+import { createEthProvenRead } from '../standards/builtin-providers/eth-net.js'
 import type { BuiltinLinkHandler } from '../scheme-routing/builtin-handlers.js'
 import { openConfirmationForContents } from '../shell/confirm-sheet/confirm-for-contents.js'
 import { askConfirmationAnchored } from '../shell/confirm-sheet/confirm-anchor.js'
@@ -22,7 +25,7 @@ import { installCompat, whyUnavailable } from './compat-slot.js'
 import { createNeedsSetupNotice } from './needs-setup-notice.js'
 import { createWalletNotice } from './wallet-notice.js'
 import { createConnectNotes } from './connect-notes.js'
-import { createNetReads } from './net-reads.js'
+import { createNetReads, WALLET_PRINCIPAL } from './net-reads.js'
 import type { SignFlowDeps } from './sign-flow.js'
 import { installedAccountsOf } from './installed-accounts.js'
 import { addressChecker } from './crypto-address-check.js'
@@ -69,6 +72,11 @@ export interface WalletInstall {
   readonly bitcoinLinks: BuiltinLinkHandler
 }
 
+/** The light client's read that keeps whether it proved an answer; without a verifier it answers none, so a copy's code is never read. */
+function provenReadOver (verifier: WalletCodesDeps['verifier']): ReturnType<typeof createEthProvenRead> {
+  return verifier === undefined ? async () => { throw fail('unavailable', 'no provider can answer this call now') } : createEthProvenRead(verifier)
+}
+
 /** Adds the providers and keeps them in step with the Accounts, and makes the handler of `bitcoin:` links. Throws when the standards have not started. */
 export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps): WalletInstall {
   const { standards, integrations } = ctx
@@ -96,7 +104,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   publishWallet({ connect: createWalletConnect(connecting), site: createWalletSite(connecting) })
   const flow: SignFlowDeps = {
     decode: createWalletDecoder((code) => standards.view.lookup(code)),
-    scoreOf: createOperationScore({ scores: deps.scores }).scoreOf,
+    scoreOf: createOperationScore({ scores: deps.scores, copyOf: createCopyReader({ provenRead: provenReadOver(deps.verifier), caller: WALLET_PRINCIPAL }) }).scoreOf,
     places: deps.places,
     openForContents: openConfirmationForContents,
     askAnchored: askConfirmationAnchored,

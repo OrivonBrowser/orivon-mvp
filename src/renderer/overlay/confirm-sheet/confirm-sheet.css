@@ -62,6 +62,30 @@ body[data-overlay='confirm-sheet'] .cs-payload-rows dt { color: var(--wink-dim);
 body[data-overlay='confirm-sheet'] .cs-agent { border-style: solid; }
 body[data-overlay='confirm-sheet'] .cs-agent-words { margin: 0; font-size: 13px; font-style: italic; overflow-wrap: anywhere; }
 
+/* What a provider says a call does: a solid frame under the provider's name, so it never reads as a row of the shell's or as the request's dashed box. The values in
+   it are the data's, in the request's monospace face. In a tight window the sentence stays and the parameters move into the request's box (the rows marked cs-fold). */
+body[data-overlay='confirm-sheet'] .cs-explain { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--wink-off); border-radius: 6px; }
+body[data-overlay='confirm-sheet'] .cs-explain > * { margin: 0; }
+body[data-overlay='confirm-sheet'] .cs-explain-caption { font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-explain-fn { font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-explain-does { font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-explain-items { display: flex; flex-direction: column; gap: 4px; padding-left: 18px; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-explain-items-more { list-style: none; margin-left: -18px; font-size: 12px; color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-explain-value { padding: 0 3px; border-radius: 3px; background: color-mix(in srgb, var(--wink) 9%, transparent); font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+body[data-overlay='confirm-sheet'] .cs-explain-params { display: flex; flex-wrap: wrap; gap: 4px 16px; font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+body[data-overlay='confirm-sheet'] .cs-explain-params > div { display: flex; gap: 6px; min-width: 0; }
+body[data-overlay='confirm-sheet'] .cs-explain-params dt { color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-explain-params dd { margin: 0; overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-explain-more { font-size: 12px; color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-tags { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+body[data-overlay='confirm-sheet'] .cs-tag { padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: var(--wrisk-medium-bg); color: var(--wrisk-medium-fg); }
+body[data-overlay='confirm-sheet'] .cs-explain-note { font-size: 12px; color: var(--wink-dim); overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-explain-note-label { font-weight: 600; }
+body[data-overlay='confirm-sheet'] .cs .cs-fold { display: none; }
+body[data-overlay='confirm-sheet'] .cs[data-tight] .cs-fold { display: block; }
+body[data-overlay='confirm-sheet'] .cs[data-tight] .cs-explain-params, body[data-overlay='confirm-sheet'] .cs[data-tight] .cs-explain-more { display: none; }
+body[data-overlay='confirm-sheet'] .cs:not([data-tight]) .cs-fold-only { display: none; }
+
 /* A page whose files nothing checked: the address bar's solid red plate with white ink (pages/shared/web3-marks.css), and the words that say what it means. */
 body[data-overlay='confirm-sheet'] .cs-unprotected { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 body[data-overlay='confirm-sheet'] .cs-unprotected-line { flex: 1 1 260px; min-width: 0; margin: 0; font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }

@@ -6,6 +6,7 @@ import type { WebContents } from 'electron'
 import { isCertError } from '../auth/cert-error-text.js'
 import type { requestSlot } from '../overlays/tab-slots.js'
 import type { LoadRefusal } from '../route/load-refusals.js'
+import type { RefusalWord } from '../route/name-relay/relay-failures.js'
 import type { ShellWindow } from '../shell/window-registry.js'
 import { isErrorName } from './load-error-text.js'
 
@@ -23,11 +24,14 @@ export interface LoadErrorDeps {
   readonly refused?: (contentsId: number, url: string) => LoadRefusal | undefined
   /** The namespace (`.orv`) the load was cancelled for, when its address is under one that a resolver claims and the browser opens only after its next start, which the sheet then says. */
   readonly heldNamespace?: (contentsId: number, url: string) => string | undefined
+  /** Why the name relay did not carry the secure connection this failed load was for, as one of its words, when it noted one: Chromium names such a failure a tunnel that did not connect, and the sheet says the switch is why. */
+  readonly relay?: (url: string, code: number) => RefusalWord | undefined
   /** The tab is about to move to another session and load this address there, so the failure is not the page's last word. Asked with the partition the tab is in now. */
   readonly movesTab?: (partition: string | undefined, url: string, code: number) => boolean
 }
 
 const refusalPayload = (refusal: LoadRefusal | undefined): { refusal?: LoadRefusal } => refusal === undefined ? {} : { refusal }
+const relayPayload = (relay: RefusalWord | undefined): { relay?: RefusalWord } => relay === undefined ? {} : { relay }
 
 /** Each watched web contents, with what takes its sheet away. */
 const watched = new WeakMap<WebContents, () => void>()
@@ -65,7 +69,7 @@ export function watchLoadErrors (contents: WebContents, deps: LoadErrorDeps): vo
       tabId: found.tabId,
       slot: 'center',
       overlay: LOAD_ERROR_OVERLAY,
-      payload: { code, name: isErrorName(name) ? name : '', url, ...refusalPayload(deps.refused?.(contents.id, url)), ...heldIn(deps, contents.id, url) },
+      payload: { code, name: isErrorName(name) ? name : '', url, ...refusalPayload(deps.refused?.(contents.id, url)), ...heldIn(deps, contents.id, url), ...relayPayload(deps.relay?.(url, code)) },
       closed: () => { pending = undefined }
     })
   })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isConfirmView, UNPROTECTED_LINE } from '../view.js'
+import { explainsCaption, GRANTS_POWER_TAG, isConfirmView, MOVES_VALUE_TAG, moreItemsText, moreParamsText, saysLabel, UNPROTECTED_LINE } from '../view.js'
 
 const VIEW = {
   id: 'c1',
@@ -51,5 +51,52 @@ describe('isConfirmView and the sentences about earlier payments', () => {
     expect(isConfirmView({ ...VIEW, body: PAYMENT })).toBe(true)
     expect(isConfirmView({ ...VIEW, body: { ...PAYMENT, earlier: [] } })).toBe(true)
     for (const bad of [undefined, 'An earlier payment', [1], [null], {}]) expect(isConfirmView({ ...VIEW, body: { ...PAYMENT, earlier: bad } })).toBe(false)
+  })
+})
+
+describe('isConfirmView and the explanation of a call', () => {
+  const EXPLAINED = {
+    by: 'Attila',
+    signature: 'register(label, owner)',
+    sentence: [{ text: 'Buy ' }, { value: 'qaregister' }, { text: ' for good' }],
+    params: [{ name: 'label', value: 'qaregister' }],
+    more: 0,
+    note: 'Takes a price.',
+    movesValue: true,
+    grantsPower: false
+  }
+
+  it('takes a view with an explanation of the shape main sends, or with none', () => {
+    expect(isConfirmView({ ...VIEW, explained: EXPLAINED })).toBe(true)
+    expect(isConfirmView({ ...VIEW, explained: { ...EXPLAINED, note: undefined } })).toBe(true)
+    expect(isConfirmView(VIEW)).toBe(true)
+  })
+
+  it('takes nothing else for an explanation', () => {
+    const { by: _by, ...noProvider } = EXPLAINED
+    const bad: unknown[] = [
+      null, 'x', [], noProvider,
+      { ...EXPLAINED, signature: 3 }, { ...EXPLAINED, sentence: 'Buy' }, { ...EXPLAINED, sentence: [{ text: 1 }] }, { ...EXPLAINED, sentence: [{}] }, { ...EXPLAINED, sentence: [null] },
+      { ...EXPLAINED, params: [{ name: 'a' }] }, { ...EXPLAINED, params: {} }, { ...EXPLAINED, more: -1 }, { ...EXPLAINED, more: 1.5 }, { ...EXPLAINED, more: '2' },
+      { ...EXPLAINED, note: 4 }, { ...EXPLAINED, movesValue: 'yes' }, { ...EXPLAINED, grantsPower: undefined },
+      { ...EXPLAINED, items: 'x' }, { ...EXPLAINED, items: { sentences: 'x', more: 0 } }, { ...EXPLAINED, items: { sentences: ['x'], more: 0 } }, { ...EXPLAINED, items: { sentences: [[{}]], more: 0 } },
+      { ...EXPLAINED, items: { sentences: [[{ text: 1 }]], more: 0 } }, { ...EXPLAINED, items: { sentences: [], more: -1 } }, { ...EXPLAINED, items: { sentences: [], more: 1.5 } }, { ...EXPLAINED, items: { sentences: [] } }
+    ]
+    for (const explained of bad) expect(isConfirmView({ ...VIEW, explained }), JSON.stringify(explained)).toBe(false)
+  })
+
+  it('takes the sentences of the calls a call makes', () => {
+    const items = { sentences: [[{ text: 'Point ' }, { value: 'alice.eth' }], [{ text: 'Set a text' }]], more: 2 }
+    expect(isConfirmView({ ...VIEW, explained: { ...EXPLAINED, items } })).toBe(true)
+    expect(isConfirmView({ ...VIEW, explained: { ...EXPLAINED, items: { sentences: [], more: 0 } } })).toBe(true)
+  })
+
+  it('words the block from the provider\'s name', () => {
+    expect(explainsCaption('Attila')).toBe('Attila explains')
+    expect(saysLabel('Attila')).toBe('What Attila says')
+    expect(MOVES_VALUE_TAG).toBe('Moves value')
+    expect(GRANTS_POWER_TAG).toBe('Grants power')
+    expect(moreParamsText(4)).toBe('+4 more')
+    expect(moreItemsText(2)).toBe('and 2 more')
   })
 })

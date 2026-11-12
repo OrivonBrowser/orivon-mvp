@@ -18,6 +18,9 @@ const PORT = 41_234
 const HERMETIC = 'MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'
 /** The clauses `composeResolverRules` puts last, after whatever the command line already carried: every onion name is not found. */
 const ONION = ['MAP *.onion ~NOTFOUND', 'MAP *.onion. ~NOTFOUND', 'MAP onion ~NOTFOUND']
+/** The clauses after those, in the order of the routed suffixes: no spelling of a name with a root dot is looked up. */
+const rootDotOf = (...suffixes: string[]): string[] => suffixes.flatMap((suffix) => [`MAP *.${suffix}. ~NOTFOUND`, `MAP *.${suffix}..* ~NOTFOUND`])
+const KNOWN_SUFFIXES = KNOWN_NAMESPACES.map((namespace) => namespace.slice(1))
 
 /** The clauses for the known namespaces, which every launch maps whatever the profile holds. */
 const KNOWN = KNOWN_NAMESPACES.map((namespace) => `MAP *${namespace} 127.0.0.1:${String(PORT)}`)
@@ -59,7 +62,7 @@ const rulesOf = (run: Launch): string => run.switches.get('host-resolver-rules')
 describe('the rules a launch sets', () => {
   it('map an installed namespace to the verifier with the built-in ones, before the rules the command line already carried', () => {
     const run = launch(profileWith([resolverDeclaration('fixture', ['.fixturens']), '.fixturens']))
-    expect(rulesOf(run)).toBe(`MAP *.eth 127.0.0.1:${String(PORT)},${KNOWN.join(',')},MAP *.fixturens 127.0.0.1:${String(PORT)},MAP *.orivon 127.0.0.1:${String(PORT)},MAP *.localhost 127.0.0.1,${HERMETIC},${ONION.join(',')}`)
+    expect(rulesOf(run)).toBe(`MAP *.eth 127.0.0.1:${String(PORT)},${KNOWN.join(',')},MAP *.fixturens 127.0.0.1:${String(PORT)},MAP *.orivon 127.0.0.1:${String(PORT)},MAP *.localhost 127.0.0.1,${HERMETIC},${ONION.join(',')},${rootDotOf('eth', ...KNOWN_SUFFIXES, 'fixturens', 'orivon').join(',')}`)
     expect(run.addresses.routesToVerifier('site.fixturens')).toBe(true)
     expect(run.addresses.mappedNamespaces()).toEqual([...KNOWN_NAMESPACES, '.fixturens'])
   })
@@ -72,7 +75,7 @@ describe('the rules a launch sets', () => {
 
   it('are the built-in ones and the known namespaces when the profile holds no resolver', () => {
     const run = launch(profileWith())
-    expect(rulesOf(run)).toBe(`MAP *.eth 127.0.0.1:${String(PORT)},${KNOWN.join(',')},MAP *.orivon 127.0.0.1:${String(PORT)},MAP *.localhost 127.0.0.1,${HERMETIC},${ONION.join(',')}`)
+    expect(rulesOf(run)).toBe(`MAP *.eth 127.0.0.1:${String(PORT)},${KNOWN.join(',')},MAP *.orivon 127.0.0.1:${String(PORT)},MAP *.localhost 127.0.0.1,${HERMETIC},${ONION.join(',')},${rootDotOf('eth', ...KNOWN_SUFFIXES, 'orivon').join(',')}`)
     expect(run.addresses.mappedNamespaces()).toEqual([...KNOWN_NAMESPACES])
   })
 
@@ -136,7 +139,7 @@ describe('the rules a launch sets', () => {
     const run = launch(profileWith(...rows, [resolverDeclaration('good', ['.sol']), '.sol']))
     expect(run.addresses.mappedNamespaces()).toEqual([...KNOWN_NAMESPACES, '.sol'])
     const clauses = rulesOf(run).split(',')
-    expect(clauses).toEqual([`MAP *.eth 127.0.0.1:${String(PORT)}`, ...KNOWN, `MAP *.sol 127.0.0.1:${String(PORT)}`, `MAP *.orivon 127.0.0.1:${String(PORT)}`, 'MAP *.localhost 127.0.0.1', 'MAP * ~NOTFOUND', ' EXCLUDE 127.0.0.1', ...ONION])
+    expect(clauses).toEqual([`MAP *.eth 127.0.0.1:${String(PORT)}`, ...KNOWN, `MAP *.sol 127.0.0.1:${String(PORT)}`, `MAP *.orivon 127.0.0.1:${String(PORT)}`, 'MAP *.localhost 127.0.0.1', 'MAP * ~NOTFOUND', ' EXCLUDE 127.0.0.1', ...ONION, ...rootDotOf('eth', ...KNOWN_SUFFIXES, 'sol', 'orivon')])
   })
 
   it('leave out a resolver the revocation list the profile holds turns off', () => {

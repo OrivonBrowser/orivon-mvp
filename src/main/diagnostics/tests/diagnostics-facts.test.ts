@@ -13,7 +13,7 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'loads', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'systemProxy', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges', 'nameJudgements', 'nameLookups', 'promptApi'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'systemProxy', 'nameRelay', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges', 'nameJudgements', 'nameLookups', 'promptApi'])
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -46,6 +46,26 @@ describe('buildDiagnostics', () => {
   it('copies only those fields of a load, so a reader that knows more cannot put a name, a page or a line a step said in a report', () => {
     const wider = { namespace: '.eth', outcome: 'loaded' as const, ms: 10, host: 'vitalik.eth', partition: 'https://vitalik.eth', steps: [{ stage: 'name', by: 'ENS', state: 'done', ms: 10, label: 'Finding where vitalik.eth points', detail: 'Found 2 records' }] }
     expect(buildDiagnostics({ ...FACTS, loads: [wider] }).loads).toEqual([{ namespace: '.eth', outcome: 'loaded', ms: 10, steps: [{ stage: 'name', by: 'ENS', state: 'done', ms: 10 }] }])
+  })
+
+  it('keeps the time a load\'s page was shown, a whole number of milliseconds and nothing else, and none for a load that has none', () => {
+    const shown = { namespace: 'ipfs:', outcome: 'loaded' as const, ms: 10, steps: [], shownMs: 3400 }
+    expect(buildDiagnostics({ ...FACTS, loads: [shown] }).loads).toEqual([shown])
+    expect(buildDiagnostics({ ...FACTS, loads: [{ ...shown, files: { asked: 1, served: 1, failed: 0, bytes: 5 } }] }).loads[0]).toMatchObject({ shownMs: 3400, files: { asked: 1 } })
+    const wider = { ...shown, host: 'vitalik.eth', shownAt: '/private/page.html' }
+    expect(buildDiagnostics({ ...FACTS, loads: [wider] }).loads[0]).toEqual(shown)
+    expect(buildDiagnostics({ ...FACTS, loads: [{ namespace: 'ipfs:', outcome: 'loaded', ms: 10, steps: [] }] }).loads[0]).not.toHaveProperty('shownMs')
+  })
+
+  it('keeps the counts of the files a load\'s page asked for, and only the counts: never a path, a name or a field it was not told to copy', () => {
+    const counted = { namespace: '.eth', outcome: 'loaded' as const, ms: 10, steps: [], files: { asked: 7, served: 5, failed: 1, bytes: 120_000, lastMs: 3200 } }
+    expect(buildDiagnostics({ ...FACTS, loads: [counted] }).loads).toEqual([counted])
+    expect(buildDiagnostics({ ...FACTS, loads: [{ ...counted, files: { asked: 1, served: 1, failed: 0, bytes: 5 } }] }).loads[0]?.files).toEqual({ asked: 1, served: 1, failed: 0, bytes: 5 })
+    const wider = { ...counted, files: { ...counted.files, waiting: '/private/page.js', path: '/private/page.js' } }
+    const files = buildDiagnostics({ ...FACTS, loads: [wider] }).loads[0]?.files
+    expect(Object.keys(files ?? {})).toEqual(['asked', 'served', 'failed', 'bytes', 'lastMs'])
+    expect(JSON.stringify(buildDiagnostics({ ...FACTS, loads: [wider] }))).not.toContain('/private/page.js')
+    expect(buildDiagnostics({ ...FACTS, loads: [{ namespace: '.eth', outcome: 'loaded', ms: 10, steps: [] }] }).loads[0]).not.toHaveProperty('files')
   })
 
   it('copies only those four fields of a reading, so a reader that knows more cannot put it in a report', () => {
@@ -374,8 +394,25 @@ describe('buildDiagnostics', () => {
   it('states whether the system\'s proxy is copied and why not, as four fixed words and nothing else', () => {
     expect(diagnostics.browser.systemProxy).toEqual({ source: 'gnome', mode: 'manual', state: 'mirrored', reason: 'copied' })
     expect(Object.keys(diagnostics.browser.systemProxy)).toEqual(['source', 'mode', 'state', 'reason'])
-    const left = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, systemProxy: { source: 'gnome', mode: 'script', state: 'system', reason: 'script' } } })
-    expect(left.browser.systemProxy).toEqual({ source: 'gnome', mode: 'script', state: 'system', reason: 'script' })
+    const left = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, systemProxy: { source: 'gnome', mode: 'script', state: 'system', reason: 'unfetched' } } })
+    expect(left.browser.systemProxy).toEqual({ source: 'gnome', mode: 'script', state: 'system', reason: 'unfetched' })
+  })
+
+  it('states what the name relay is doing as one state, the provider, whether Chromium\'s resolver is held and a count for each refusal, and nothing else', () => {
+    expect(diagnostics.browser.nameRelay).toEqual({ state: 'relaying', provider: 'quad9', resolver: 'held', refused: { 'not-found': 2, 'no-answer': 0, 'sign-in': 0, refused: 0, unreachable: 1, inside: 0, anonymity: 0, unsure: 0, unpinned: 0 } })
+    expect(Object.keys(diagnostics.browser.nameRelay)).toEqual(['state', 'provider', 'resolver', 'refused'])
+    expect(Object.values(diagnostics.browser.nameRelay.refused).every((count) => Number.isInteger(count))).toBe(true)
+  })
+
+  it('reports the relay\'s switch among the settings, as a value only', () => {
+    expect(REPORTED_SETTINGS).toContain('privacy.resolveBehindProxy')
+    expect(reportedSettings((key) => key === 'privacy.resolveBehindProxy' ? true : undefined)).toEqual({ 'privacy.resolveBehindProxy': true })
+  })
+
+  it('states whether the tunnel profiles\' cookies are kept in step with normal browsing, as one word and counts', () => {
+    expect(diagnostics.browser.signIns).toEqual({ state: 'mirroring', sessions: 2, copied: 14, removed: 1, failed: 0, suppressed: 0 })
+    expect(Object.keys(diagnostics.browser.signIns)).toEqual(['state', 'sessions', 'copied', 'removed', 'failed', 'suppressed'])
+    expect(Object.values(diagnostics.browser.signIns).filter((value) => typeof value !== 'number')).toEqual(['mirroring'])
   })
 
   it('rounds the uptime to whole seconds', () => {

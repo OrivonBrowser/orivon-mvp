@@ -21,9 +21,15 @@ const NESTED_SLOW = '0x00000000000000000000000000000000000000f5'
 const OWN = '0x00000000000000000000000000000000000000f6'
 
 /** What happened here, for a spec to read with the host seam's `call`. */
-const state = { started: [], aborted: [], nested: [], calls: [], gateway: [], blocks: [], codes: [] }
+const state = { started: [], aborted: [], nested: [], handed: [], calls: [], gateway: [], blocks: [], codes: [] }
 window.nodeState = () => state
 window.resetNodeState = () => { for (const each of Object.values(state)) each.length = 0; return true }
+
+/**
+ * The balance standard allows an answer of a hexadecimal quantity only, and at most 32 bytes of it. A word a spec reads from a balance
+ * is sent as the quantity its letters make, and the spec reads it back (`toldBy` in test/integrations/channel-support.ts).
+ */
+const told = (word) => `0x${Array.from(new TextEncoder().encode(word), (byte) => byte.toString(16).padStart(2, '0')).join('')}`
 
 const refuse = (code, message) => Object.assign(new Error(message), { code })
 
@@ -46,25 +52,25 @@ function heldUntilWithdrawn (context, address) {
 async function nestedScore (context, site) {
   try {
     const handle = await context.use('WEB3_SCORE_0_1')
-    if (handle === null) return 'nested:none'
+    if (handle === null) return told('nested:none')
     const score = await handle.websiteScore(site)
     state.nested.push({ site, outcome: 'ok', deadlineAt: context.deadlineAt })
-    return `nested:ok:${String(score.level)}`
+    return told(`nested:ok:${String(score.level)}`)
   } catch (error) {
     const code = typeof error?.code === 'string' ? error.code : 'unknown'
     state.nested.push({ site, outcome: code, deadlineAt: context.deadlineAt })
-    return `nested:${code}`
+    return told(`nested:${code}`)
   }
 }
 
 async function ownScore () {
   try {
     const handle = await window.orivonIntegration.use('WEB3_SCORE_0_1')
-    if (handle === null) return 'own:none'
+    if (handle === null) return told('own:none')
     const score = await handle.websiteScore('example.test')
-    return `own:ok:${String(score.level)}`
+    return told(`own:ok:${String(score.level)}`)
   } catch (error) {
-    return `own:${typeof error?.code === 'string' ? error.code : 'unknown'}`
+    return told(`own:${typeof error?.code === 'string' ? error.code : 'unknown'}`)
   }
 }
 
@@ -170,7 +176,9 @@ const readonly = {
       case SLOW: return await heldUntilWithdrawn(context, key)
       case NESTED: return await nestedScore(context, 'example.test')
       case NESTED_SLOW: return await nestedScore(context, 'slow.example')
-      case CONTEXT: return `depth=${String(context.depth)};keys=${Object.keys(context).sort().join()}`
+      case CONTEXT:
+        state.handed.push(Object.keys(context).sort())
+        return told(`depth=${String(context.depth)}`)
       case REFUSE: throw refuse('invalid', 'this address is refused')
       case OWN: return await ownScore()
       default: return BALANCES[key] ?? '0x0'

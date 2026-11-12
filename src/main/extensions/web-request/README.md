@@ -6,7 +6,8 @@
 request. `visibility.ts` says whether an extension may see a request at all (Chrome's protected
 requests, in Orivon's terms). `details.ts` builds the Chrome-shaped details an extension reads from
 the details Electron's session listeners give. `merge.ts` combines the replies of several blocking
-listeners into the one answer the session gets.
+listeners into the one answer the session gets. `protected-headers.ts` names the headers no
+extension may add, change or remove (`x-orivon-*`).
 
 **What it depends on.** [`../dnr/resource-types.ts`](../dnr/resource-types.ts) (Electron's resource
 types to Chrome's), [`../request-frames.ts`](../request-frames.ts) (frame ids and the initiating
@@ -29,10 +30,13 @@ never reaches them by accident. A webRequest filter is not a permission: a block
 pattern and leaves every other pattern to the shared matcher. Whether the extension may then see
 the request is `visibility.ts`'s question, asked against the HTTP origin the WebSocket shares.
 
-**A registered app is out of every answer.** `visibility.ts` hides a request from every extension
-when its URL, its initiator or the page that made it is the origin of a registered app, the same
-rule the data APIs apply (`../api/README.md`). The predicate arrives as a function, like host
-access, so the file stays free of the grants.
+**A site that holds Orivon permissions is a website to a listener.** `visibility.ts` asks nothing
+about grants: a request from such a page, to its origin or with it as the initiator reaches an
+extension on the same rules as any other, host access included, the way the data APIs treat it
+(`../api/README.md`). A request from a page outside the default session never reaches a listener at
+all, because the listener is installed on that session only: an app run from its pinned copy, in a session
+of its own, has no request an extension hears, blocks or redirects, and no content script, menu entry or
+tab API either (only history and top sites list its pages).
 
 **A name Orivon serves loads and fails in Orivon, never in an extension.** `visibility.ts` hides `onErrorOccurred` of a
 `main_frame` or `sub_frame` request to a host a protocol serves (`.eth` and every other top-level domain a protocol
@@ -60,3 +64,12 @@ extension's pages included, is dropped before the session sees it.
 **A sub_frame's initiator is its embedding document.** Electron's frame for a navigation is the
 frame being navigated, so the initiating origin is read from that frame's parent; a top-level
 navigation has none, as in Chrome for a navigation the person started.
+
+**An extension never touches an `x-orivon-*` header, on a request or a response.** Orivon sets
+them between the shell and its pages, and a page's right to `window.orivon` rests on one of them
+(`x-orivon-shell-answered`, which the verifier host writes on what the shell answered). `merge.ts`
+ignores a listener's attempt to add, change or remove one, and `../dnr-webrequest.ts` ignores a
+rule's `modifyHeaders` operation on one. The
+watch that reads the mark (`../../verifier/partition-stamp.ts`) reads it where the headers arrive,
+before any extension's change, so the rule is not the only thing keeping an extension from
+attributing a page.

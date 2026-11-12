@@ -63,11 +63,11 @@ describe('which hosts are pending, whatever carries the request', () => {
   const mine = table()
 
   it('is a host under a namespace that is claimed and was not mapped, with or without root dots', () => {
-    for (const host of ['id.orv', 'a.b.orv', 'id.orv.', 'id.orv..', 'ID.ORV']) expect(pendingNamespaceOfHost(host, mine), host).toBe('.orv')
+    for (const host of ['id.orv', 'a.b.orv', 'id.orv.', 'id.orv..', 'id.orv....', 'id.orv..x', 'id.orv..x.', 'a..orv', 'ID.ORV']) expect(pendingNamespaceOfHost(host, mine), host).toBe('.orv')
   })
 
   it('is no host that is mapped, unclaimed or any other', () => {
-    for (const host of ['site.fixturens', 'site.fixturens.', 'vitalik.eth', 'vitalik.eth.', 'example.com', 'orv', '127.0.0.1', 'id.sol']) expect(pendingNamespaceOfHost(host, mine), host).toBeUndefined()
+    for (const host of ['site.fixturens', 'site.fixturens.', 'site.fixturens..x', 'vitalik.eth', 'vitalik.eth.', 'vitalik.eth..x', 'example.com', 'orv', '127.0.0.1', 'id.sol']) expect(pendingNamespaceOfHost(host, mine), host).toBeUndefined()
   })
 })
 

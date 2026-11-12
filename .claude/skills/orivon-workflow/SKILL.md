@@ -69,14 +69,17 @@ Sonnet charge the same for that re-read. So:
 ## At the end of a notable session
 
 A milestone, a decision taken or reversed, a direction change, a worry the owner kept returning
-to: append one bullet to the current week of `devlog/journal.md`, **Done / results** for
-outcomes, **In my head** for thinking. At most 25 words; `npm run check:devlog` checks it.
-Skip routine sessions.
+to: append one bullet to the current week of `devlog/journal.md` in the main checkout (the
+parent of `git rev-parse --path-format=absolute --git-common-dir`), never a worktree's;
+the file is local and gitignored. **Done / results** for outcomes, **In my head** for
+thinking. At most 25 words. Skip routine sessions.
 
 ## Opening and editing a PR
 
 - `gh pr create --title ... --body-file <file>`. `--body` bypasses the template silently;
   `--label` on create fails with a GraphQL "Projects (classic)" error.
+- Name the body file after the branch (`pr-body-<branch>.md`). The agents of one session share a scratchpad, so a
+  common name like `pr-body.md` lets one agent's body be PATCHed onto another agent's PR.
 - Edit a body: `gh api -X PATCH repos/OrivonBrowser/orivon-mvp/pulls/<n> -F body=@<file>`
   (`-F` reads the file; `-f` sends the literal string). `gh pr edit` fails the same way as
   `--label`.
@@ -102,8 +105,9 @@ Skip routine sessions.
   `node scripts/ai/renumber-decisions.mjs` keeps main's rows, renumbers the branch's after them, rewrites the
   branch's own references to those ids, and prints the mapping. Then commit the merge. pr-watch's `--update`
   does this by itself when the log is the only conflict.
-- `npm run test:changed` follows imports. A test that bundles a source tree from disk and compares it with a
-  committed artifact is listed in `BUNDLED_FROM` (`scripts/test-changed.mjs`), or nothing local selects it.
+- `npm run test:changed` follows imports. A test that reads source files from disk (an import graph, a bundle, a
+  walk over a folder) says so with `// test:changed reads <folders or files>` (`docs/development/testing.md`), or
+  nothing local selects it.
 
 ## Context that rarely changes what you do
 
