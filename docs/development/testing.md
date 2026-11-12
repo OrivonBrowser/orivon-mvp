@@ -293,6 +293,14 @@ driver attached read `'hidden'`. A spec cannot assert that a background tab is h
 reading of `'visible'` from a driven page is not a finding. To measure it, launch the built app
 under the headless runner with a main-process module loaded by Electron's `--require` switch.
 
+### Two presses on a sheet
+
+A confirmation sheet that wants two presses answers only when the second comes between `MIN_SECOND_PRESS_MS` and `DOUBLE_PRESS_MS` after the
+first, measured by the shell when each press arrives (`src/main/shell/confirm-sheet/confirm-gate.ts`). A later second press starts a new pair and the
+sheet stays up, which is right for a person and a flake for a spec on a loaded machine, where a click takes longer to arrive than that window is
+wide. A spec presses a pair with `pressConfirm` (`test/support/confirm-support.ts`), which holds the sheet's guard clock for the pair so the gap is
+the one the helper sets; a spec that holds the clock itself passes its own `between`. Never lengthen the wait or press again to get through.
+
 ### Checking against real Chrome extensions
 
 [`test/extensions/e2e-extensions-real.test.ts`](../../test/extensions/e2e-extensions-real.test.ts) installs whichever
