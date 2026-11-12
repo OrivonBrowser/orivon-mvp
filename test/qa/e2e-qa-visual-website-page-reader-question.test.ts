@@ -129,7 +129,7 @@ for (const scheme of SCHEMES) {
         await panel.waitForSelector('.q:not(.arming)')
         const said = await readQuestion(panel)
         check('the card is in the ordinary style', !said.warning && said.doubleNote === '', JSON.stringify({ warning: said.warning, note: said.doubleNote }))
-        check('it names the site and the website, shows the address in full and says what Refuse all does', said.title === 'Read a web page?' && said.message.includes(`https://${HOST} wants to read https://pages.example`) && said.detail === WEBSITE_READ.href && /Refuse all turns down every other website this site asks about, until Orivon closes\./.test(said.message), `${said.title} / ${said.message} / ${said.detail}`)
+        check('it names the site and the website, shows the address in full, and a line under it says what Refuse all does', said.title === 'Read a web page?' && said.message.includes(`https://${HOST} wants to read https://pages.example`) && said.detail === WEBSITE_READ.href && said.facts.join('|') === 'Refuse all: turns down every other website this site asks about, until Orivon closes', `${said.title} / ${said.message} / ${said.detail} / ${said.facts.join('|')}`)
         check('Not now is first, Allow is the main answer and Refuse all is the third', said.buttons.join('|') === 'Not now|Allow|Refuse all', said.buttons.join('|'))
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)

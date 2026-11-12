@@ -13,8 +13,8 @@ export const ALLOW = 0
 export const NOT_NOW = 1
 export const REFUSE_ALL = 2
 
-/** What the third answer does, said in the question a site draws. */
-const REFUSE_ALL_WORDS = 'Refuse all turns down every other website this site asks about, until Orivon closes.'
+/** What the third answer does, said under the question a site draws, with the answer's own words as the label. */
+export const REFUSE_ALL_FACT = 'Refuse all: turns down every other website this site asks about, until Orivon closes'
 
 /**
  * Who asks: a site by its origin alone, or an integration by the name its declaration gives, which the site that offered it chose, and that site, which the
@@ -43,8 +43,9 @@ export function readQuestion (caller: ReadCaller, url: URL): QuestionSpec {
   return {
     kind: 'consent',
     title: 'Read a web page?',
-    message: `${who} wants to read ${url.origin}. It will see the page as text, and the website will see the address below.${forSite ? ` ${REFUSE_ALL_WORDS}` : ''}`,
+    message: `${who} wants to read ${url.origin}. It will see the page as text, and the website will see the address below.`,
     detail: url.href,
+    ...(forSite ? { facts: [REFUSE_ALL_FACT] } : {}),
     buttons: forSite ? ['Allow', 'Not now', 'Refuse all'] : ['Allow', 'Not now'],
     cancelId: NOT_NOW,
     guarded: [ALLOW],

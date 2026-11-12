@@ -342,7 +342,7 @@ it('[app:web-fetch-0-1-refuse-all-ends-a-sites-questions-for-the-run] Refuse all
     const panel = await waitQuestion(run.app)
     const said = await readQuestion(panel)
     expect(said.buttons, 'Not now is the way out on the left, Allow is the main answer, Refuse all is the third').toEqual(['Not now', 'Allow', 'Refuse all'])
-    expect(said.message, 'the question says what the third answer does').toMatch(/Refuse all turns down every other website this site asks about, until Orivon closes/)
+    expect(said.facts, 'the question says what the third answer does').toEqual(['Refuse all: turns down every other website this site asks about, until Orivon closes'])
     expect(said.warning).toBe(false)
     expect((await panelFits(panel)).fits).toBe(true)
     await delay(ABSENCE_SETTLE_MS)
