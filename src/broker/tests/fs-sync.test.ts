@@ -1,14 +1,15 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createBroker } from '../index.js'
 import { nodeFs } from '../adapters/node-adapters.js'
 import { isOrivonErrorLike } from '../errors.js'
 import { rejection } from '../handles/tests/handles.test-helpers.js'
 import { APP, baseDeps, manifestWith, stubFs } from './index.test-helpers.js'
 import { SYNC_WALK_ENTRY_LIMIT } from '../capabilities/fs.js'
-import type { Broker } from '../broker-contracts.js'
+import type { Broker, BrokerFs } from '../broker-contracts.js'
 
 // The page's synchronous path-based calls (Broker.fs.sync) share the async
 // calls' grant check, confinement and per-origin storage ledger. Run against
@@ -17,13 +18,38 @@ import type { Broker } from '../broker-contracts.js'
 
 const bytes = (n: number): Uint8Array => new Uint8Array(n)
 
-async function realBroker (quotaBytes?: number): Promise<{ broker: Broker, root: string }> {
-  const userData = await mkdtemp(join(tmpdir(), 'orivon-fs-sync-'))
-  const fs = nodeFs(userData)
+async function brokerOver (fs: BrokerFs, quotaBytes?: number): Promise<Broker> {
   const broker = createBroker(baseDeps({ fs }))
   await broker.registerApp(APP, manifestWith({ fs: quotaBytes === undefined ? {} : { quotaBytes } }))
   await broker.grant(APP, 'fs', [])
-  return { broker, root: fs.rootFor(APP) }
+  return broker
+}
+
+async function realBroker (quotaBytes?: number): Promise<{ broker: Broker, root: string }> {
+  const fs = nodeFs(await mkdtemp(join(tmpdir(), 'orivon-fs-sync-')))
+  return { broker: await brokerOver(fs, quotaBytes), root: fs.rootFor(APP) }
+}
+
+/**
+ * The real adapter, except that its asynchronous tree walk is the adapter's own blocking walk, run to the end and answered at once. The adapter's asynchronous walk
+ * awaits one filesystem call per entry, which for the four thousand entries these tests need is thousands of round trips through the thread pool and the event loop,
+ * and a loaded machine spends its time on those and not on anything the tests check (node-fs-adapter.test.ts covers the asynchronous walk). `walks` counts the
+ * asynchronous walks the broker has asked for, and `ended` waits for every one of them.
+ */
+async function walkingBroker (quotaBytes?: number): Promise<{ broker: Broker, root: string, walks: { started: number, ended: () => Promise<unknown> } }> {
+  const real = nodeFs(await mkdtemp(join(tmpdir(), 'orivon-fs-sync-')))
+  const running: Array<Promise<number>> = []
+  const walks = { started: 0, ended: async () => await Promise.all(running) }
+  const fs: BrokerFs = {
+    ...real,
+    diskUsage: async (path) => {
+      walks.started += 1
+      const walk = Promise.resolve(real.sync?.diskUsage(path) ?? 0)
+      running.push(walk)
+      return await walk
+    }
+  }
+  return { broker: await brokerOver(fs, quotaBytes), root: real.rootFor(APP), walks }
 }
 
 function thrown (run: () => unknown): unknown {
@@ -189,18 +215,15 @@ describe('fs.sync: the storage quota is enforced on the same ledger as the async
 })
 
 describe('fs.sync: a call never walks more than a bounded number of entries on the main thread', () => {
-  /** `count` empty files under `dir`, made the way an app makes them: through the async calls. */
-  async function fill (root: string, dir: string, count: number): Promise<void> {
-    await mkdir(join(root, dir), { recursive: true })
-    for (let i = 0; i < count; i += SYNC_FILL_BATCH) {
-      await Promise.all(Array.from({ length: Math.min(SYNC_FILL_BATCH, count - i) }, async (_, k) => { await writeFile(join(root, dir, `f${String(i + k)}`), '') }))
-    }
+  /** `count` empty files under `dir`, made straight on disk, in a loop that waits for nothing: a few thousand awaited calls are what a loaded machine is slow at. */
+  function fill (root: string, dir: string, count: number): void {
+    mkdirSync(join(root, dir), { recursive: true })
+    for (let i = 0; i < count; i += 1) writeFileSync(join(root, dir, `f${String(i)}`), '')
   }
-  const SYNC_FILL_BATCH = 500
 
   it('refuses the first synchronous write over a root past the bound as limit, without writing', async () => {
-    const { broker, root } = await realBroker(1_000)
-    await fill(root, 'many', SYNC_WALK_ENTRY_LIMIT + 10)
+    const { broker, root } = await walkingBroker(1_000)
+    fill(root, 'many', SYNC_WALK_ENTRY_LIMIT + 10)
 
     const error = thrown(() => broker.fs.sync.writeFile(APP, 'new', bytes(1)))
 
@@ -209,8 +232,8 @@ describe('fs.sync: a call never walks more than a bounded number of entries on t
   })
 
   it('refuses a synchronous recursive rm of a tree past the bound as limit and removes nothing', async () => {
-    const { broker, root } = await realBroker()
-    await fill(root, 'many', SYNC_WALK_ENTRY_LIMIT + 10)
+    const { broker, root } = await walkingBroker()
+    fill(root, 'many', SYNC_WALK_ENTRY_LIMIT + 10)
     await broker.fs.writeFile(APP, 'measured', bytes(1)) // the async path measures the root, so only the rm walk is bounded
 
     const error = thrown(() => { broker.fs.sync.rm(APP, 'many', { recursive: true }) })
@@ -220,8 +243,8 @@ describe('fs.sync: a call never walks more than a bounded number of entries on t
   })
 
   it('the async call still removes the same tree, and a small tree still works synchronously afterwards', async () => {
-    const { broker, root } = await realBroker()
-    await fill(root, 'many', SYNC_WALK_ENTRY_LIMIT + 10)
+    const { broker, root } = await walkingBroker()
+    fill(root, 'many', SYNC_WALK_ENTRY_LIMIT + 10)
 
     await broker.fs.rm(APP, 'many', { recursive: true })
     broker.fs.sync.writeFile(APP, 'small', bytes(3))
@@ -232,8 +255,8 @@ describe('fs.sync: a call never walks more than a bounded number of entries on t
   })
 
   it('a root over the bound is measured by the async path, after which synchronous calls work again', async () => {
-    const { broker, root } = await realBroker(1_000)
-    await fill(root, 'many', SYNC_WALK_ENTRY_LIMIT + 10)
+    const { broker, root } = await walkingBroker(1_000)
+    fill(root, 'many', SYNC_WALK_ENTRY_LIMIT + 10)
     expect(isOrivonErrorLike(thrown(() => broker.fs.sync.writeFile(APP, 'a', bytes(1))))).toBe(true)
 
     await broker.fs.writeFile(APP, 'b', bytes(1))
@@ -243,19 +266,22 @@ describe('fs.sync: a call never walks more than a bounded number of entries on t
   })
 
   it('the refused first call starts the asynchronous measure, so a retry of the same synchronous call succeeds on its own', async () => {
-    const { broker, root } = await realBroker(1_000)
-    await fill(root, 'many', SYNC_WALK_ENTRY_LIMIT + 10)
+    const { broker, root, walks } = await walkingBroker(1_000)
+    fill(root, 'many', SYNC_WALK_ENTRY_LIMIT + 10)
     expect(isOrivonErrorLike(thrown(() => broker.fs.sync.writeFile(APP, 'a', bytes(1))))).toBe(true)
+    // The refused call asked for the measure itself, with no asynchronous call of the app's to start it.
+    expect(walks.started).toBe(1)
 
-    await vi.waitFor(() => { broker.fs.sync.writeFile(APP, 'a', bytes(1)) }, { timeout: 5_000 })
+    await walks.ended()
+    broker.fs.sync.writeFile(APP, 'a', bytes(1))
 
     expect(Array.from(await broker.fs.readFile(APP, 'a'))).toEqual([0])
   })
 
   it('a tree exactly at the bound still works', async () => {
-    const { broker, root } = await realBroker(1_000)
+    const { broker, root } = await walkingBroker(1_000)
     // The root directory is itself one entry.
-    await fill(root, 'many', SYNC_WALK_ENTRY_LIMIT - 2)
+    fill(root, 'many', SYNC_WALK_ENTRY_LIMIT - 2)
 
     broker.fs.sync.writeFile(APP, 'a', bytes(1))
   })

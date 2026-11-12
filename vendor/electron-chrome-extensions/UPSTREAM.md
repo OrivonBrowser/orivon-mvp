@@ -338,9 +338,7 @@
     (`TabCaptureAPI`): resolves `targetTabId` (or the active tab) through
     `ExtensionStore.getTabById`/`getActiveTabOfCurrentWindow` only, refuses
     a tab outside the extension's own session, refuses a target whose URL is
-    not `http:`/`https:` (below), refuses one
-    (`setTabCaptureAppRefusalCheck`, `src/main/extensions/extension-host.ts`)
-    belonging to a granted app, refuses one the extension was never invoked
+    not `http:`/`https:` (below), refuses one the extension was never invoked
     on with Chrome's own error text ("Extension has not been invoked for the
     current page...", `setTabCaptureInvocationCheck`), resolves the
     capture's consumer as `consumerTabId` when given or else the extension's
@@ -352,7 +350,7 @@
     once every capturer has released the tab: a closed tab, the ACTUAL
     consumer (the offscreen document, or the `consumerTabId` tab, below)
     being destroyed or crashing, `'extension-unloaded'`, the tab's own
-    navigation newly failing the app-refusal or http(s) check (below),
+    navigation newly failing the http(s) check (below),
     or -- the one still on a timer, and now per (extension, target
     tab), never per extension alone (below) -- a 10-second safety
     net for a minted id that was never actually redeemed, checked against
@@ -441,26 +439,18 @@
       candidate signal is safe or general enough to build on.
     - **A target must be an `http(s)` tab.** `ctx.store` tracks
       every `wc.session === session.defaultSession` tab, which (ADR-0044)
-      includes a granted app's own tab -- `setTabCaptureAppRefusalCheck`'s
-      own job -- but ALSO another extension's own page (its popup or
-      options page opened as a tab, another extension's offscreen document),
-      which is not a granted app at all: `devtools-app-origin.ts`'s own
-      `appOrigin` returns null for a `chrome-extension://` page, so the
-      app-refusal check alone never refused it. DECIDED: refuse every
+      includes a tab of a site that holds Orivon permissions, and ALSO
+      another extension's own page (its popup or options page opened as a
+      tab, another extension's offscreen document). DECIDED: refuse every
       non-`http(s)` target outright, the caller's own pages included, rather
-      than carving out an exception for them.
-    - **The app-refusal and http(s) checks are re-run on the
-      captured tab's own navigation, and the app-refusal check again inside
-      the `'media'` REQUEST handler itself.** A tab that was an ordinary page
-      at mint time can navigate to a granted app's origin, or to a
-      non-http(s) URL, without ever closing; `getMediaStreamId`'s own checks
-      previously ran once, at mint, and never again. `recheckCaptureStillAllowed`
-      (this file), wired to the captured tab's own `'did-navigate'`, ends
-      every capture of it the moment either check newly refuses.
-      `../sessions/permission-gate.ts`'s own `setTabCaptureMediaAppRefusalCheck`
-      registration covers the second half: a live, still-unexpired grant
-      handed to the REQUEST handler for a tab that has since become a
-      granted app's own.
+      than carving out an exception for them. A site that holds permissions
+      is an `http(s)` tab like any other.
+    - **The http(s) check is re-run on the captured tab's own
+      navigation.** A tab that was an ordinary page at mint time can
+      navigate to a non-http(s) URL without ever closing.
+      `recheckCaptureStillAllowed` (this file), wired to the captured tab's
+      own `'did-navigate'`, ends every capture of it the moment the check
+      newly refuses.
     - **The captured tab's own `'destroyed'`/`'did-navigate'`
       listeners are now removed on an ordinary release.** Previously
       attached once per tab and never removed unless the tab itself was
@@ -936,6 +926,25 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     was `normal` for every window and `update` handled `state` only, so an extension that keeps one popup
     (`getAll()` for a `popup` with its id, then `update(id, { focused: true })`) never found it and opened a
     new window for each request.
+76. **A toolbar click opens the popup whatever page is in front.** `src/browser/api/browser-action.ts`:
+    with the clicked toolbar's own window known (`ownWindow`, patch 65; `activateFromMain` now takes the window
+    and passes it), `activateClick` acts on what is in front of that window at that moment
+    (`getActiveTabFromWindow`), never on the `tabId` the toolbar holds; `tabId` is read only when no window is
+    known. `src/browser/impl.ts`: the new optional `frontTracked(window)` says whether the front page of a
+    window is a tab some library instance tracks, this one or another's (unset: false). With no tab of the
+    instance in front and `frontTracked` false -- an Orivon page, or a tab of a session no extension is in -- the
+    popup opens under that window with no tab: the action's own popup applies, `popupTabId` stays unset and
+    `getOpenPopup` reports tab `-1` to `chrome.runtime.getContexts`. With no popup there is no tab to give
+    `onClicked`, so none is sent; no tab-capture invocation is recorded; and `setActionClickInterceptor`'s
+    callback takes `(extensionId, tab | undefined, window)`. With another instance's tab in front, the click
+    throws `Unable to get active tab` and `chrome.action.openPopup()` returns, so an instance never opens a
+    popup over a tab it is not loaded in. `chrome.action.openPopup()` opens the popup in a window with no
+    active tab instead of returning, and reads the front of the window again once the anchor (patch 69) is
+    measured. `src/browser/index.ts`: `activateAction` takes the window. `src/browser/store.ts`: `clearActiveTab`
+    also sets `active` to false in the cached details of that window's tabs, so `chrome.tabs.query({ active: true })`
+    finds none, and a tab that takes the front afterwards is the only one. Reason: Chrome opens an action's popup
+    over whatever page is in front, its own pages included, and acts on the page in front, not on the one a
+    toolbar last drew; the library tied a click to a tab and kept the tab behind a page it did not track active.
 
 Nothing else changed; upstream code is not reformatted.
 

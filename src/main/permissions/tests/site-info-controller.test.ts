@@ -14,6 +14,7 @@ import type { ProxySetup, SiteTrustSources } from '../site-info-controller.js'
 import type { ExtensionsApi } from '../../extensions/extensions-subsystem.js'
 import type { InstalledExtension } from '../../extensions/registry.js'
 import { mixedVerdict } from '../../../trust/score-mix.js'
+import { setCookieMirrorStatusSource } from '../../route/cookie-mirror/mirror-status.js'
 
 const OTHER = 'https://not-a-real-origin.invalid'
 
@@ -160,34 +161,6 @@ describe('createSiteInfoController -- siteInfoFor / siteSummaryFor', () => {
     const summary = await controller.siteSummaryFor(APP)
 
     expect(summary.warning).toBe(true)
-  })
-
-  it('shows an unlimited grant softened when the softening source says so for its origin, and asks it only for a page with a warned row', async () => {
-    const broker = createBroker(baseDeps())
-    await broker.registerApp(APP, manifestWith({ net: { tcp: { connect: ['*:*'] } }, fs: {} }))
-    await broker.grant(APP, 'tcp.connect', ['*:*'])
-    const asked: string[] = []
-    const softening: SiteTrustSources['softeningFor'] = async (origin) => { asked.push(origin); return await Promise.resolve(origin === APP ? 4 : undefined) }
-    const controller = createSiteInfoController(ctxWith(broker), { ...NO_TRUST, softeningFor: softening })
-
-    expect((await controller.siteSummaryFor(APP)).warning).toBe(false)
-    expect(asked).toEqual([APP])
-
-    const plain = createBroker(baseDeps())
-    await plain.registerApp(OTHER, manifestWith({ fs: {} }))
-    await plain.grant(OTHER, 'fs', [])
-    asked.length = 0
-    expect((await createSiteInfoController(ctxWith(plain), { ...NO_TRUST, softeningFor: softening }).siteSummaryFor(OTHER)).warning).toBe(false)
-    expect(asked).toEqual([])
-  })
-
-  it('keeps the warning when the softening source says the origin does not soften', async () => {
-    const broker = createBroker(baseDeps())
-    await broker.registerApp(APP, manifestWith({ net: { tcp: { connect: ['*:*'] } } }))
-    await broker.grant(APP, 'tcp.connect', ['*:*'])
-    const controller = createSiteInfoController(ctxWith(broker), { ...NO_TRUST, softeningFor: async () => await Promise.resolve(undefined) })
-
-    expect((await controller.siteSummaryFor(APP)).warning).toBe(true)
   })
 
   it('with no broker published yet, reports no warning rather than throwing', async () => {
@@ -540,16 +513,30 @@ describe('createSiteInfoController -- extensionsOnSite (the extensions disclosur
     expect(info.capabilityRows.length).toBeGreaterThan(0)
   })
 
-  it('names none for an origin served from its pinned cache', async () => {
+  it('names none for an app that runs in a partition of its own', async () => {
     const extensions = fakeExtensions([await seededExtension('Ad Blocker')])
     const controller = createSiteInfoController(ctxWith(createBroker(baseDeps()), undefined, extensions), {
       ...NO_TRUST,
-      isOriginServedFromCacheSync: (origin) => origin === OTHER
+      isOriginServedFromCacheSync: (origin) => origin === OTHER,
+      hasOwnPartition: (origin) => origin === OTHER
     })
 
     const info = await controller.siteInfoFor(OTHER)
 
     expect(info.extensionsOnSite).toEqual([])
+  })
+
+  it('names a covering extension on an app the shell serves in the shared session, where websites run', async () => {
+    const extensions = fakeExtensions([await seededExtension('Ad Blocker')])
+    const controller = createSiteInfoController(ctxWith(createBroker(baseDeps()), undefined, extensions), {
+      ...NO_TRUST,
+      isOriginServedFromCacheSync: (origin) => origin === OTHER,
+      hasOwnPartition: () => false
+    })
+
+    const info = await controller.siteInfoFor(OTHER)
+
+    expect(info.extensionsOnSite).toEqual(['Ad Blocker'])
   })
 
   it('names none with no ctx.extensions published yet, rather than throwing', async () => {
@@ -627,6 +614,19 @@ describe('createSiteInfoController -- the tunnel of a website or an installed ap
   it('asks for no notice about the tunnel the site is on already', async () => {
     const info = await controllerWith(routesFor({ via: 'nym', own: true, notices: { nym: 'nym', socks5: 'socks5' } })).siteInfoFor(SITE)
     expect(info.tunnel?.notices).toEqual({ socks5: 'socks5' })
+  })
+
+  it('says the sign-ins are shared with normal browsing while the cookie mirror runs, and says nothing while they are apart', async () => {
+    const status = (state: 'separate' | 'mirroring') => () => ({ state, sessions: 3, copied: 0, removed: 0, failed: 0, suppressed: 0 })
+    try {
+      expect((await controllerWith(routesFor()).siteInfoFor(SITE)).tunnel).not.toHaveProperty('signInsShared')
+      setCookieMirrorStatusSource(status('mirroring'))
+      expect((await controllerWith(routesFor()).siteInfoFor(SITE)).tunnel?.signInsShared).toBe(true)
+      setCookieMirrorStatusSource(status('separate'))
+      expect((await controllerWith(routesFor()).siteInfoFor(SITE)).tunnel).not.toHaveProperty('signInsShared')
+    } finally {
+      setCookieMirrorStatusSource(undefined)
+    }
   })
 
   it('says why a tunnel cannot be chosen: the proxy has no address, Nym is switched off, an app\'s files are not held here', async () => {

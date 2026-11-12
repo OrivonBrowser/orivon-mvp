@@ -13,7 +13,7 @@ const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __OR
 
 // `var`, not `let`/`const`: TypeScript requires it for a `declare global` augmentation.
 declare global {
-  var __orivonDevEthFixtures: { readonly fixtures: EthFixtures, listening: boolean, start?: () => void, idle?: () => void, ethRpc?: EthRpcAsker, nodeBroadcast?: NodeBroadcast, loadProgress?: LoadProgressTeller } | undefined
+  var __orivonDevEthFixtures: { readonly fixtures: EthFixtures, listening: boolean, start?: () => void, idle?: () => void, ethRpc?: EthRpcAsker, nodeBroadcast?: NodeBroadcast, loadProgress?: LoadProgressTeller, holdServed?: (hold: boolean) => void } | undefined
 }
 
 /** A transaction the Swarm node would send, given as hex, put through the node's chain answerer as the node's own call is: its answer is `ok`, or the failure that ended it (`denied` when the broadcast gate refused it). */
@@ -150,6 +150,25 @@ export function exposeLoadProgress (tell: LoadProgressTeller): void {
   globalThis.__orivonDevEthFixtures.loadProgress = tell
 }
 
+let servedHeld = false
+
+/**
+ * Test builds only: lets a suite hold back the verifier host's word of what the shell serves (`holdServed(true)`), so a page loads in
+ * the window between the shell serving an app and the host knowing it, and release it (`holdServed(false)`), which sends the word at once.
+ */
+export function exposeServedHold (send: () => void): void {
+  if (!SEAM_ENABLED || ethTestSeam() === undefined || globalThis.__orivonDevEthFixtures === undefined) return
+  globalThis.__orivonDevEthFixtures.holdServed = (hold) => {
+    servedHeld = hold
+    if (!hold) send()
+  }
+}
+
+/** Whether a test build holds back the word of what the shell serves; never in an ordinary build. */
+export function servedAnnouncementHeld (): boolean {
+  return SEAM_ENABLED && servedHeld
+}
+
 /** Lets a test build's suite see when the verifier can answer, rather than guess with a delay. */
 export function noteVerifierListening (listening: boolean): void {
   if (!SEAM_ENABLED || globalThis.__orivonDevEthFixtures === undefined) return
@@ -261,4 +280,31 @@ export function boltzTestUrl (): string | undefined {
   if (url === undefined || url === '') return undefined
   if (!/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(url)) throw new Error('ORIVON_TEST_BOLTZ_URL must be a loopback http://127.0.0.1:<port> origin')
   return url
+}
+
+const WHOLE_NUMBER = /^[0-9]{1,15}$/
+/** The only reads of the fixture node a suite may make provable: the ones a contract's code and its implementation slot are read with. */
+const PROVABLE_BY_FIXTURE: ReadonlySet<string> = new Set(['eth_getCode', 'eth_getStorageAt'])
+
+/** `ORIVON_TEST_ETH_PROVEN_BLOCK`: a whole number of blocks, or undefined for anything else. */
+export function parseProvenBlock (env: Readonly<Record<string, string | undefined>>): number | undefined {
+  const raw = env['ORIVON_TEST_ETH_PROVEN_BLOCK']?.trim()
+  return raw !== undefined && WHOLE_NUMBER.test(raw) ? Number(raw) : undefined
+}
+
+/** `reply` with the fixture node's answer to a read of code or of storage on mainnet marked as proven at `block`; any other reply, and any answer a light client gave, as it is. */
+export function provenAt (method: string, reply: EthRpcReply, block: number): EthRpcReply {
+  if (!reply.ok || reply.answeredBy.provider !== 'fixture' || reply.answeredBy.network !== undefined || !PROVABLE_BY_FIXTURE.has(method)) return reply
+  return { ...reply, answeredBy: { ...reply.answeredBy, proven: true, block } }
+}
+
+/**
+ * Test builds only: lets a suite read a contract's code and storage through the fixture node as the light client would prove them, so the lookup
+ * of a copy by its code can be driven end to end. An ordinary build returns every reply as it came, and carries neither the variable's name nor this
+ * marking (scripts/check-dev-grant-absent.mjs looks for the name).
+ */
+export function fixtureProvenReply (method: string, reply: EthRpcReply): EthRpcReply {
+  if (!SEAM_ENABLED) return reply
+  const block = parseProvenBlock(process.env)
+  return block === undefined ? reply : provenAt(method, reply, block)
 }

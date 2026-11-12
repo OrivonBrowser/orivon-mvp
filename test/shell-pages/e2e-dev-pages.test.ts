@@ -13,6 +13,7 @@ import { createServer, type ViteDevServer } from 'vite'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, launchElectron } from '../support/launch-electron.mjs'
 import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
+import { openIntegrations } from '../support/integrations-page-support.js'
 import { privacyNotice } from '../../scripts/privacy-notice-plugin.js'
 import { rendererAlias, rendererHmr, rendererHost, rendererRoot } from '../../electron.vite.config.js'
 import { INTERNAL_PAGES } from '../../src/main/pages/internal-pages.js'
@@ -166,6 +167,24 @@ it('a private window\'s first page renders real content, in dev mode', async () 
     expect(await rendersRealContent(priv)).toBe(true)
     await new Promise((r) => setTimeout(r, 500))
     expect(cspViolations).toEqual([])
+  } finally {
+    await closeElectron(app)
+  }
+}, TEST_TIMEOUT_MS)
+
+it('draws the real mark beside every built-in search engine and network node under the dev server, the letter tile for none', async () => {
+  const { app, chrome } = await launched()
+  try {
+    for (const place of ['/type/search', '/type/network-node']) {
+      const page = await openIntegrations(app, chrome, place)
+      const tiles = async (): Promise<Array<{ readonly name: string, readonly drawn: boolean }>> =>
+        await page.locator('.irow').evaluateAll((rows) => rows.map((row) => {
+          const tile = row.querySelector('.row-tile')
+          return { name: row.querySelector('.row-name')?.textContent?.trim() ?? '', drawn: tile instanceof HTMLImageElement && tile.complete && tile.naturalWidth > 0 }
+        }))
+      expect(await waitFor(async () => (await tiles()).every((tile) => tile.drawn), 15_000), `${place}: ${JSON.stringify(await tiles())}`).toBe(true)
+      expect((await tiles()).length, place).toBeGreaterThan(2)
+    }
   } finally {
     await closeElectron(app)
   }

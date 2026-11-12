@@ -22,6 +22,16 @@ export const HELD_FAILURE = 'held'
  */
 export const LOADED_UNDER_HEADER = 'x-orivon-loaded-under'
 
+/** The one word of `LOADED_UNDER_HEADER` that says the bytes were checked against hashes the name gave; anything else, an absent word included, is a file nothing checked. */
+export const LOADED_CHECKED = 'checked'
+
+/**
+ * The header a browser puts, as `script`, on its request for a service worker's script. The verifier's server refuses such a request for a mount
+ * nothing checked, since a worker outlives the load that registered it. A host the shell serves is read by the shell's handler and not by the
+ * browser, so the handler names the header itself (`../serve/live-serve.ts`).
+ */
+export const SERVICE_WORKER_HEADER = 'service-worker'
+
 /** Set by the loader on its request for a page the person asked to open (a navigation of a tab's main frame, as the shell saw it start), which the verifier cannot tell from a file the page asked for. */
 export const NAVIGATION_HEADER = 'x-orivon-navigation'
 
@@ -49,6 +59,20 @@ export const EXPECT_LEAF_HEADER = 'x-orivon-expect-leaf'
  * the name's own partition, the one its tab uses.
  */
 export const PARTITION_HEADER = 'x-orivon-partition'
+
+/**
+ * Set by the main process on a read it makes of a host the verifier serves, for its own purposes (`own-read.ts`): the
+ * value is a secret chosen at random for the run, and a request that carries it is answered by the verifier and never handed to the
+ * shell's handler for that host, which may be the very code making the read.
+ */
+export const OWN_READ_HEADER = 'x-orivon-own-read'
+
+/**
+ * Set to `1` by the verifier's server, and by nothing else, on every response the shell answered for a request it relayed: the
+ * shell's own headers never carry it (the server drops a copy the shell wrote, and an upstream's headers are never copied to a
+ * response), so a document that has it was answered by the shell's handler and by no gateway or network page.
+ */
+export const SHELL_ANSWERED_HEADER = 'x-orivon-shell-answered'
 
 /**
  * Set to `tunnel` on every request a website session of the tunnel profile makes to the verifier, and stripped from

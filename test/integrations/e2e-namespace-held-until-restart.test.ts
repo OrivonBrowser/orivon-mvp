@@ -101,6 +101,8 @@ it('[app:integration-namespace-needs-restart] a name under a namespace installed
       await sheetOnceShown(app, 60_000, isHeld)
       await clickAddressBarRetrying(chrome, `https://${NAME}./rooted`)
       await sheetOnceShown(app, 60_000, isHeld)
+      await clickAddressBarRetrying(chrome, `https://${NAME}../rooted-twice`)
+      await sheetOnceShown(app, 60_000, isHeld)
 
       // What a page asks for under the namespace, and every hint it gives, is held the same way.
       const page = await visit(app, chrome, `${server.origin}/`)

@@ -17,7 +17,7 @@ lossless encoding of structured-clone data, the second reads and writes the orig
 **Tied to Electron**, except `structured-codec.ts`, `storage-agent.ts` and `storage-kept.ts`, which are durable: plain JavaScript for any web context. An offscreen `WebContentsView` and Electron sessions. Owner stream: `shell`.
 
 **What it depends on.** `electron`, `node:fs/promises` (the test seam only), [`../shell/lock-navigation.ts`](../shell/lock-navigation.ts),
-[`../shell/tab-partition.ts`](../shell/tab-partition.ts), [`../route/site-routes.ts`](../route/site-routes.ts), [`../../broker/grants/origin-hash.ts`](../../broker/grants/origin-hash.ts),
+[`../shell/app-session.ts`](../shell/app-session.ts), [`../shell/tab-partition.ts`](../shell/tab-partition.ts), [`../route/site-routes.ts`](../route/site-routes.ts), [`../../broker/grants/origin-hash.ts`](../../broker/grants/origin-hash.ts),
 [`../../loader/cache/node-storage.ts`](../../loader/cache/node-storage.ts).
 
 **What it must never import.** [`src/renderer/`](../../renderer/) code, and broker internals beyond the partition

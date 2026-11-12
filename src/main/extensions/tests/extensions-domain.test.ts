@@ -87,7 +87,7 @@ describe('extensionsDomain', () => {
 
   it('lists the built-in extension that is not installed as a row to turn on, and no row for one that is', async () => {
     const gone = await extensionsDomain(buildDeps().deps).handle({ type: 'list' }, caller) as { absent: unknown[] }
-    expect(gone.absent).toEqual([{ id: 'builtin:ublock', key: 'extension', name: 'uBlock Origin' }])
+    expect(gone.absent).toEqual([{ id: 'builtin:ublock', key: 'extension', name: 'uBlock Origin', icon: 'ublock' }])
     const ublock: InstalledExtension = { ...UNPACKED, id: UBLOCK_EXTENSION_ID }
     const kept = buildDeps()
     const here = await extensionsDomain({ ...kept.deps, extensions: { ...kept.deps.extensions, list: () => [ublock] } }).handle({ type: 'list' }, caller) as { absent: unknown[] }
@@ -203,7 +203,7 @@ describe('extensionsDomain', () => {
     installed.splice(0)
     const reply = await handle({ type: 'list' }, caller) as { rows: unknown[], absent: unknown[] }
     expect(reply.rows).toEqual([])
-    expect(reply.absent).toEqual([{ id: 'builtin:ublock', key: 'extension', name: 'uBlock Origin' }])
+    expect(reply.absent).toEqual([{ id: 'builtin:ublock', key: 'extension', name: 'uBlock Origin', icon: 'ublock' }])
   })
 
   it('names the row of the Integrations registry that stands for an extension, for the link to its page', async () => {

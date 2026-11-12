@@ -88,16 +88,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # A spec makes its profile folder under TEMP, which on a hosted Windows runner is C:\Users\RUNNER~1\AppData\Local\Temp.
-      # With that prefix the cache of an app's service worker (Partitions\app-<64 hex>\Service Worker\CacheStorage\...)
-      # passes the 259 characters Windows makes a path of, because Electron's binary declares no long-path support, and
-      # the worker's install fails without a word. The runner's own temp folder is D:\a\_temp.
-      - name: Short temp folder
-        if: runner.os == 'Windows'
-        run: |
-          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
-          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
-
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
@@ -120,6 +110,30 @@ jobs:
 
       - name: Build as npm start does
         run: node scripts/build-ordinary.mjs
+
+      # The runner's 1024x768 screen carries the Dock, and AppKit keeps a window's height inside the screen minus the
+      # menu bar and the Dock (a window may still be wider than the screen), so every window stops at 677 px, on a
+      # screen no Mac sold. With the Dock hidden a window gets the screen's height less the menu bar. The screen's
+      # visible frame and system_profiler's display report (empty on this runner) go to cross-os/screen.txt; the
+      # frame's reading is best effort.
+      - name: Hide the Dock, record the screen
+        if: runner.os == 'macOS'
+        run: |
+          before=$(pgrep -x Dock || true)
+          defaults write com.apple.dock autohide -bool true
+          killall Dock
+          for _ in $(seq 1 30); do
+            now=$(pgrep -x Dock || true)
+            if [ -n "$now" ] && [ "$now" != "$before" ]; then break; fi
+            sleep 1
+          done
+          sleep 3
+          {
+            system_profiler SPDisplaysDataType 2>&1 || echo "system_profiler failed"
+            echo "Dock pid before: ${before:-none}, now: ${now:-none}"
+            echo -n "Visible frame (x, y, width, height): "
+            osascript -l JavaScript -e 'ObjC.import("AppKit"); const f = $.NSScreen.mainScreen.visibleFrame; [f.origin.x, f.origin.y, f.size.width, f.size.height].join(", ")' 2>&1 || echo "not readable"
+          } | tee cross-os/screen.txt
 
       # Its JSON result goes to cross-os/smoke.out; the failure list is printed to the log as well.
       - name: Smoke

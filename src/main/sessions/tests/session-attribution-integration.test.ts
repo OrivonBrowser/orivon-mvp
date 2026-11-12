@@ -15,6 +15,7 @@ const created = vi.hoisted(() => ({ current: undefined as undefined | ((event: u
 const { sessionsByPartition, DEFAULT_SESSION } = vi.hoisted(() => ({ sessionsByPartition: new Map<string, { name: string }>(), DEFAULT_SESSION: { name: 'default' } }))
 vi.mock('electron', () => ({
   WebContentsView: vi.fn(),
+  ipcMain: { on: vi.fn() },
   app: { on: (_event: string, listener: (event: unknown, contents: unknown) => void) => { created.current = listener } },
   session: {
     defaultSession: DEFAULT_SESSION,

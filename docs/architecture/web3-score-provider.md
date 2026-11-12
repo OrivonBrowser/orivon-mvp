@@ -264,6 +264,8 @@ gave like this, and only such a verdict; a level the client observed itself is d
 | `btmh:12200123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef` | `26e6b79d` | `26` |
 | `btih:0123456789abcdef0123456789abcdef01234567` | `4f44e2c6` | `4f` |
 | `ethfs:0123456789abcdef0123456789abcdef01234567` | `5386d69d` | `53` |
+| `caip10:eip155:1:0x27264c6ae4ec65fd14c0fb55c2dc71eaa8956cb4` | `a52f4ff0` | `a5` |
+| `evmcode:eip155:1:0xff57f28f656c69868fdeb4be6c6384dcab4ca2063756ff519b823536d862b82b:0xfaa23592aca10a6d8875b18ea86954e8eb6d8d72` | `c7727d07` | `c7` |
 | `integration:26054c511f3394b66c6a022a48d82e559d637ac4b111657482ec6b7a7447fbcf#swap-quotes` | `4fb50266` | `4f` |
 | `integration:decl:26054c511f3394b66c6a022a48d82e559d637ac4b111657482ec6b7a7447fbcf` | `43134bb4` | `43` |
 | `integration:builtin:ethfs` | `178c8cf0` | `17` |
@@ -284,7 +286,8 @@ An identifier is `<type>:<value>`, ASCII with no whitespace.
 | `btmh` | A torrent's SHA-256 multihash in lowercase hex: `1220` and 64 hex characters, 68 in all | `website` | yes |
 | `btih` | A torrent's SHA-1 info-hash in lowercase hex: 40 characters. An older, weaker hash than `btmh` | `website` | yes |
 | `ethfs` | The pointer of an EthFS file on Ethereum in lowercase hex: 40 characters, without the `0x` (the address `eth://0x<pointer>` names). The pointer commits to the file's bytes | `website` | yes |
-| `caip10` | A CAIP-10 account of an EVM contract: `eip155:`, the chain's number without leading zeros, `:`, and `0x` with 40 lowercase hex characters (`eip155:1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48`). The contract an operation calls; another namespace is not looked up | `operation` | yes |
+| `caip10` | A CAIP-10 account of an EVM contract: `eip155:`, the chain's number without leading zeros, `:`, and `0x` with 40 lowercase hex characters, so the whole identifier reads `caip10:eip155:1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48`. A provider files a contract under the lowercase spelling alone, because its bucket is the hash of the whole identifier. The contract an operation calls; another namespace is not looked up | `operation` | yes |
+| `evmcode` | The code a contract runs, for a contract that one factory copies once for each person: `eip155:`, the chain's number without leading zeros, `:`, `0x` and 64 lowercase hex characters (the keccak-256 of the contract's code shape), then `:0x` and 40 lowercase hex characters when the contract holds an implementation. [Below](#code-identifiers) says how each part is made | `operation` | yes |
 | `caip2` | A CAIP-2 chain, such as `eip155:1`: a network a connection reaches | `connection` | no |
 | `origin` | An `https://host[:port]` origin: a service a connection reaches | `connection` | no |
 
@@ -295,7 +298,7 @@ know a type never asks for it, so a provider may add types without breaking an o
 A provider may publish operation, connection and integration subjects now; this build of Orivon reads `website`
 buckets, for an installed integration `connection` buckets ([Connection levels](#connection-levels)), for each integration
 `integration` buckets ([How Orivon uses an answer](#how-orivon-uses-an-answer)), and
-for the contract a confirmation concerns `operation` buckets ([Operation scores](#operation-scores)). It reads a
+for the contract a confirmation concerns `operation` buckets and the `functions` of their evaluations ([Operation scores](#operation-scores)). It reads a
 website's operations and connections from inside its evaluation, and no other operation bucket. It also reads each chosen
 provider's `P/marks.json` ([below](#pmarksjson)) and draws the verdicts that provider gave with it, keeping an
 evaluation's `mark` with the verdict so that the mark it names is drawn.
@@ -349,6 +352,32 @@ An integration evaluation is on the website scale ([Scales](#scales)), so its le
 `security` and `mark`. It reads no `names`, `operations` or `connections` from it: an integration is pinned content, not a
 name, and it is judged as a whole. A warning is the provider's word that the integration is bad, as for a site.
 
+### Code identifiers
+
+Some contracts are made once for each person by one factory, such as a resolver every account gets. Thousands of copies run the
+same code, and no provider can file an entry for each address. An `operation` evaluation may be filed instead under the
+identifier of the code, `evmcode:eip155:<chain>:0x<64 lowercase hex>`, followed by `:0x<40 lowercase hex>` when the contract
+holds an implementation. Its `id` is that identifier, it sits in the bucket of the SHA-256 of that identifier like any other, and
+its `functions` are read as those of a `caip10` entry are. Every letter is lowercase.
+
+The 64 digits are the keccak-256 of the contract's *code shape*:
+
+- Code that starts with an EIP-1167 minimal proxy, with or without bytes appended: the 45 bytes of the proxy alone. A proxy is
+  the 10 bytes `363d3d373d3d3d363d73`, 20 bytes naming the contract it delegates to, then the 15 bytes
+  `5af43d82803e903d91602b57fd5bf3`. The bytes appended are data of the one copy, as its storage is, and the proxy never runs
+  them, so every copy of one delegate has one shape.
+- Any other code, a proxy cut short by a byte included: the whole code, which is the account's code hash.
+
+The 40 digits are the address in the contract's own ERC-1967 implementation slot,
+`0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc`. They are left out when the slot holds zero. A slot whose
+word has any of its upper 12 bytes set does not hold an address, and a contract with such a slot has no `evmcode` identifier.
+
+For the clone of `0x8e77da0dab32efcc1c75e0bd0e17680ebe0b1414` whose slot holds
+`0x000000000000000000000000faa23592aca10a6d8875b18ea86954e8eb6d8d72`, the identifier is
+`evmcode:eip155:1:0xff57f28f656c69868fdeb4be6c6384dcab4ca2063756ff519b823536d862b82b:0xfaa23592aca10a6d8875b18ea86954e8eb6d8d72`
+([the test vectors](#test-vectors) list its bucket). The type is optional: a provider that files none, or a client that does not
+know it, leaves a contract rated by its own address alone.
+
 ## The evaluation
 
 ```json
@@ -387,12 +416,13 @@ name, and it is judged as a whole. A warning is the provider's word that the int
 | `warnings` | no | Website and integration only: at most 8 warnings about the content, [below](#warnings-and-security). Absent means the provider warns of nothing |
 | `security` | no | Website and integration only: `{ "level": n, "note"? }` with `n` from 1 to 4 and a `note` of at most 300 characters, [below](#warnings-and-security). Absent means the provider gives no Security level |
 | `mark` | no | Website and integration only: the `id` of one of the provider's own marks ([`P/marks.json`](#pmarksjson)). A value that is not an id in that form is read as absent, and the evaluation still counts |
+| `functions` | no | Operation only: at most 64 functions of the contract the provider explains, [below](#functions). Ignored on any other subject |
 
 A part is `{ "name", "trustlessity", "note"?, "id"? }`: `name` 1 to 80 characters, `note` at most
 300, and `id` an identifier of the part's own subject when it has one.
 
 Every string an evaluation or a description holds for a person (a provider's `name` and `about`, an evaluation's `name`,
-`version` and `summary`, a part's `name` and `note`, a warning's and a Security level's `note`) is plain text: a client
+`version` and `summary`, a part's `name` and `note`, a warning's and a Security level's `note`, a function's `does` and `note`) is plain text: a client
 reads it in Unicode form C, and an evaluation that holds a control, bidirectional or zero-width character is read as
 not one. A client draws such a string as text and never as markup.
 
@@ -447,6 +477,90 @@ score without defining its levels yet, and defining them settles the scale. A cl
 `security` is off that scale, as it rejects a `trustlessity` that is, and one whose `warnings` is not a list of at
 most 8 entries of this shape. Neither field is read from a connection or an operation evaluation.
 
+### Functions
+
+An `operation` evaluation may explain the functions of the contract it is about, so that a confirmation can say what a call does
+instead of showing the bytes of its selector. `functions` is an optional field of version 1, read from an `operation` evaluation and
+ignored on any other subject.
+
+```json
+{
+  "id": "caip10:eip155:1:0x27264c6ae4ec65fd14c0fb55c2dc71eaa8956cb4",
+  "name": "Example registrar", "evaluated": "2026-11-10", "trustlessity": { "level": 3 }, "functions": [{
+    "selector": "0x787c7cf2", "signature": "register(string,address,address,bytes32)",
+    "params": ["label", "owner", "resolver", "secret"],
+    "does": "Buy {label} for good for {owner}, paying its fixed price",
+    "note": "Takes the price from the allowance you gave.",
+    "movesValue": true, "grantsPower": false
+  }]
+}
+```
+
+| Key | Required | Rule |
+|---|---|---|
+| `selector` | yes | `0x` and 8 lowercase hex characters; equals the first 4 bytes of the keccak-256 of `signature` |
+| `signature` | yes | Canonical, as hashed: a name `[A-Za-z_$][A-Za-z0-9_$]{0,63}`, then `(`, the types and `)`, with no space and no parameter names. Types: `address`, `bool`, `string`, `bytes`, `uintN` and `intN` (N from 8 to 256, in steps of 8), `bytesN` (1 to 32), `T[]`, `T[k]` (k from 1 to 64, no leading zero), and tuples `(T,...)`. Each array dimension and each tuple counts as one level of nesting, and at most 4 levels are allowed (`(uint8[2][])[]` is 4). At most 16 types at the top level and 256 characters in all. The aliases `uint`, `int` and `byte` are not canonical |
+| `params` | yes | One name for each top-level type, each `[A-Za-z_][A-Za-z0-9_]{0,31}`, all distinct: the names of the verified ABI, or `arg0`, `arg1`... where it has none. A tuple is one parameter |
+| `does` | yes | What the call does: 1 to 100 characters of plain text (the rules every evaluation string has, which also leave out a line break). `{name}` stands for the value of a parameter of type `address`, `bool`, `uintN`, `intN`, `bytesN` or `string`, or of a `bytes` parameter that `show` marks `dns-name`; at most 4 placeholders, and no other `{` or `}` |
+| `note` | no | 1 to 300 characters of plain text: what a person may want to know before signing (conditions, limits) |
+| `movesValue` | yes | The call can move the sender's coins, tokens or names, directly or through an allowance it spends |
+| `grantsPower` | yes | The call gives an address power over the sender's assets or names, or changes who controls them |
+| `calls` | no | The name of one parameter, of type `bytes[]`, whose items are each a call to this same contract (a `multicall`). At most one parameter, and a name from `params` |
+| `show` | no | An object from parameter names to the form to show each in. The one form is `dns-name`, for a parameter of type `bytes` that holds a name in DNS wire format (the encoding ENS uses). A `does` placeholder may name such a parameter |
+
+**Nested calls.** Each item of the `calls` parameter is explained by the functions of the same contract, one level deep: an item
+whose own function holds `calls` does not fit. The sentence of the outer function comes first and each item's after it, and the
+flags of the call are those of the outer function and of every item together. It is all or nothing: when the contract explains
+no function for an item's selector, an item is shorter than a selector, or an item's data does not fit the function that does, the
+whole call does not fit. An item's sentence is the one the provider that gives the outer function's words gives for it, because the
+confirmation names that provider as the author of everything in its block; the other providers decide only whether they agree on
+the item, which flags it carries, and how many of them explain it.
+
+**Shown names.** A `dns-name` parameter holds labels of 1 to 63 bytes, at most 255 bytes in all, ending in one zero byte with
+nothing after it. Anything else does not fit, and so does a label that holds a dot, which the dotted name could not tell from two
+labels, or that is not UTF-8 text. A name of no label is the root. It is shown as the dotted name, as text from a site is.
+
+```json
+[
+  { "selector": "0xac9650d8", "signature": "multicall(bytes[])", "params": ["data"], "does": "Run several calls in one transaction",
+    "movesValue": false, "grantsPower": false, "calls": "data" },
+  { "selector": "0x08e7237b", "signature": "setOwner(bytes,address)", "params": ["name", "owner"], "does": "Give {name} to {owner}",
+    "movesValue": false, "grantsPower": true, "show": { "name": "dns-name" } }
+]
+```
+
+**Reading rules.** A `functions` that is not a list, or that holds more than 64 entries, is ignored and the evaluation stands:
+a field added later never hides a level. A function that breaks a rule above is skipped: a selector that is not its signature's
+hash, a type or a placeholder form the reader does not know, a sentence of the wrong size. Two functions that list one selector
+are both skipped, whichever other rule either breaks, because the selector could be either's. A skip never changes the level. A
+function that holds a key the reader does not know still explains, but a confirmation never rates a call it explains below Medium
+risk (Operation scores, below): a danger flag a later version adds can then never be ignored into Low. A client logs each skip
+with the provider and a fixed reason, so that a report says why a call read as unexplained.
+
+A `calls` that is not a parameter name, names no parameter, or names a parameter that is not of type `bytes[]` skips the function.
+So does a `show` that is not an object, names a parameter that is not of type `bytes`, or gives a form other than `dns-name`: a
+placeholder may depend on it, so a form a reader does not know cannot be passed over. A placeholder naming a `bytes` parameter that
+`show` does not mark is the same fault as a placeholder naming any other parameter a sentence may not name. `show` is a key the
+reader knows, and so is `calls`: neither caps the call's risk by itself.
+
+**The ABI and its proof.** The names and types come from the source the deployed bytecode was verified against, never from a site:
+a Sourcify match, or the repository at a tag with a check that its build is the deployed code. `evidence` lists them and `summary`
+says which. The selector's hash check proves only that a signature is consistent with its selector, and four bytes collide
+cheaply, so the trust is the provider's: a client names the provider whose words it shows.
+
+**Size.** A function takes about 400 bytes, so ten add about 4 KB and the largest entry the rules allow is about 160 KB. The
+1 MiB limit on every file ([What a client fetches](#what-a-client-fetches)) is unchanged: a bucket over it is a file the client
+does not use, which reads as a provider that did not answer.
+
+**Versioning.** A later version adds optional keys. A client that does not know `functions` shows the level alone, and a
+provider that leaves it out gets the confirmation a contract with no explanation gets. A new type or placeholder form makes an
+older reader skip that function; a new key caps it at Medium. No new `standard` value is needed.
+
+`calls`, `show` and the `evmcode` identifier are optional additions of version 1, read only on `operation` evaluations. A client
+that does not know them keeps a function that holds `calls` or `show` but marks it as holding a key it does not know, so it earns
+Medium risk at most, and does not ask for `evmcode` identifiers: a contract filed only under one reads as not rated, as it does
+without them.
+
 ## Compatibility
 
 A reader ignores fields it does not know. A writer never changes the meaning of an existing
@@ -490,6 +604,11 @@ pattern of buckets one round of lookups produces. It never sees an identifier. A
 discloses more than asking about the one a person is looking at, and this build asks about every integration its Integrations
 page lists, so the provider learns the pattern of what is installed whenever that page is open, at most once in ten minutes
 for each integration. The built-in integrations are the same in every build, so their buckets name nothing of the person.
+
+A client that looks a contract up by its code asks, after the bucket of the contract's address and only when this provider had no
+entry there, for the bucket of the `evmcode` identifier. The provider learns that some copy of that code is in view, and the
+bucket of the address it was just asked about, never the address itself. The client's own reads of the code and the
+implementation slot go to the light client, which the site's own reads already told the address to.
 
 ## How Orivon uses an answer
 
@@ -684,8 +803,18 @@ What follows bounds this build of Orivon, not the standard. A confirmation of a 
 or "Operation not rated", the Web3 Score of the contract the operation calls.
 
 - **Asked of every provider that is on**, in the person's order, each through its own client and cache, for the `operation` bucket of
-  the CAIP-10 account of the contract ([Identifiers](#identifiers)); with `web3.scoreMix` off only the first is asked. An operation
+  the `caip10:` identifier of the contract ([Identifiers](#identifiers)); with `web3.scoreMix` off only the first is asked. An operation
   whose chain is not an EVM chain, or whose address is not a `0x` address, has no subject in this build and reads "not rated".
+- **By address, then by code.** For each provider, an entry under the contract's `caip10:` identifier wins. Only a provider with no entry
+  for the address is asked for the `evmcode:` identifier ([Code identifiers](#code-identifiers)) of the contract's code, and an entry
+  found there counts as any judged entry does: in the mix, in the words and in the risk label. The identifier is read once for a
+  confirmation and only from proven answers: the built-in light client checks the contract's code, then the implementation in its
+  ERC-1967 slot at the block the code was read at, and an answer from any other node, an unproven one, an account without code, a slot
+  that does not hold an address, or a read that has not finished after 1.2 seconds, gives no identifier and no lookup. That is never an
+  error the person sees: the contract reads as it did without the code. The read starts with the lookups by address, and the whole
+  confirmation still waits 1.5 seconds at most; a provider whose second lookup has not answered by then is passed over like any other.
+  The main log says `by code` when a level or the words came from an `evmcode` entry, and, when a provider had no entry for the address
+  and no identifier was read, which of `not-proven`, `no-code`, `slot-not-address` or `timeout` is why.
 - **Weakest voice.** Unlike a page, where one voice shows, the level shown is the lowest any provider that answered gave, the first in the
   order when two tie, named, and every provider's answer is listed with it (`src/trust/operation-mix.ts`). A confirmation that read
   better than one provider's word would let a signature through on a level that provider disputes. `privacy` is claimed only when every
@@ -696,10 +825,52 @@ or "Operation not rated", the Web3 Score of the contract the operation calls.
   asked leaves "not rated", never the level it gave earlier.
 - **The payment sheet's legs read the level alone.** Each leg of a composed route is rated for the contract its quote names, before the sheet is drawn and
   whichever route is picked, with the same wait and the same lowest-level rule; a leg that changes assets is never rated by the token it spends.
+- **Words, for a contract call that none of Orivon's own readers claims** (tokens, routers and file stores have readers of their own, and
+  a provider's words never reach a kind Orivon reads itself). The first provider in the person's order that explains the selector gives
+  the words, and is named as the operation line names a provider. Orivon checks that the `signature` hashes to the selector and that the
+  call's data starts with it, then decodes the data itself with that signature, as Solidity's decoder does: offsets followed and
+  bounded, a dirty address, boolean or short number refused, at most 16 KiB of data and 64 items an array. It is all or nothing: data
+  that does not fit shows no words and the caution "The data does not fit the function <provider> names". Providers that name
+  different signatures for one selector show no words and the caution "Your Web3 Score providers disagree on what this function is";
+  different wording is not disagreement. With no words the confirmation is the one a call nobody explains gets, with the caution
+  beside the request's own.
+- **What the confirmation shows of words.** The title is Orivon's, "Contract call to <short address>", in place of "unknown function
+  <selector>", and the row that counted the data's bytes goes, because the values state what the data holds. The risk label is Orivon's
+  too. Everything a provider supplied sits in one framed block headed "<provider> explains": the function with the provider's parameter
+  names, the sentence with each `{name}` replaced by the value Orivon decoded, and the tags "Moves value" and "Grants power" when any
+  provider that explains the function sets the flag. The values are Orivon's decoding of the data, never the provider's, in the face the
+  request's own rows use: an address short, with "(you)" when it is the account that signs; a number in decimal; a `string` as site
+  text (hidden characters spelled out), clipped at 40 characters; `bytesN` short; `bytes` as "N bytes", except one `show` marks `dns-name`,
+  which is the name as site text clipped at 60 characters from the front, so its last labels stay; an array as "N items". The block
+  lists at most 12 parameters and counts the rest. For a function that holds `calls` the block adds, under the sentence, one sentence for each
+  call it makes, three at most and then "and <n> more", with the values drawn the same way. The `note` shows under Details as "What <provider> says". In a window with too
+  little room (`TIGHT_ROOM_PX`) the block keeps the sentence and the parameters move into the box "From the request".
+- **The spender of an approval.** An approval whose spender a provider judged says so in its Spender row, "<address>, <name> per
+  <provider>", where the name is the `name` of that provider's evaluation, read from the answer the operation score already fetched: no
+  further request. A spender nobody judged reads as the address alone.
+- **What a report says.** Each confirmation of a contract call leaves one line in the main log, which a report carries: which provider
+  explained, and for a function that holds `calls` how many calls it makes ("3 items"), or why none did (none, disagree, no fit with the
+  reason: the data, a name, or a call that is short, unexplained or makes calls itself), and which row of the risk rule below set the label (`agreed`, `flag`, `level-2`,
+  `unknown-key`, or for High `no-provider`, `pending`, `unreachable`, `not-judged`, `some-silent`, `disagree`, `no-fit`,
+  `nobody-explains`, `level-low`), in fixed words with no address, selector or value.
+- **The risk label of an explained contract call** is Orivon's, derived from facts by one rule, and the provider's level shows
+  beside it. The providers agree when every one the person uses (all that are on; with `web3.scoreMix` off the first alone) answered
+  within the wait, judged the contract and explains the selector with the same signature, and the data decoded. A provider that judged
+  the contract but lists no entry for the selector does not agree. **Low** when they agree, no provider flags the call (`movesValue` or
+  `grantsPower`) and the transaction sends no coin (a transaction that sends coin counts as `movesValue`), the shown level is 3 or more,
+  and no function entry holds a key the reader does not know. For a function that holds `calls` the same holds of every call it makes:
+  each is explained by the providers the person uses (the number that explain the call is the least of them), the flags are those of the
+  outer function and of every call together, and a key the reader does not know in any of them counts. **Medium** when they agree but a
+  flag is set, the level is 2, or a key is unknown. **High** in every other case: a provider pending, unreachable or without a score for the contract, a disagreement, data
+  that does not decode (in a call a call makes too, and a call that is too short, that no provider explains or that makes calls itself),
+  level 1 or not rated, nobody explains, no provider on. The rule only lowers a High call: a kind Orivon reads
+  itself keeps the risk its own decoder sets (an approval High, an unlimited one Severe, and so on), and provider words never reach
+  those kinds. There is no risk field per function: any one provider's flag wins, and the cap at Medium keeps a flag a later version
+  adds from being ignored. Low and Medium take one press, High and Severe two.
 - **Per app.** A lookup made for an app that is routed leaves through that app's route, and its answers are kept apart from every other app's.
 - **A provider that publishes no operation bucket** answers 404, which is "no rating": every confirmation then reads "Operation not rated".
 - **What a provider learns**: a bucket of the SHA-256 of the contract's CAIP-10 account, and the address the request came from, when a
-  confirmation is shown. Never the account, and not what the operation does. A bucket names which contracts may be in view, and a provider
+  confirmation is shown. Never the account, and not what the operation does: the explanation of a function rides in the file of the contract's bucket, so the function is picked in the browser and no provider learns which one is called. A bucket names which contracts may be in view, and a provider
   that knows few contracts can guess which one it means.
 
 ## Connection levels

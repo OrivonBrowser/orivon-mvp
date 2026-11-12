@@ -337,6 +337,11 @@ export class Sites {
     }
   }
 
+  /** The load the page of `host` in `partition` counts its own files on: that of the latest document it was served (`PageLoadSteps.documentLoad`). */
+  documentLoad (host: string, partition: string): LoadProgress | undefined {
+    return this.steps.documentLoad(host, partition)
+  }
+
   /** Forget every mount, so the next request proves its name again. */
   clear (): void {
     this.entries.clear()
@@ -445,4 +450,6 @@ export interface FixedSites {
 /** What the server reads: also `latest`, for a request that names the root it reads (an install's), which asks where the name points now. */
 export interface ServedSites extends SiteSource {
   latest: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, choice?: LoadChoice) => Promise<SiteRecord>
+  /** The load the files a page asks for after its document are counted on (`Sites.documentLoad`); a table that counts none leaves it out. */
+  documentLoad?: (host: string, partition: string, route?: FetchRoute) => LoadProgress | undefined
 }

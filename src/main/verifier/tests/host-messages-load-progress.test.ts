@@ -252,3 +252,72 @@ describe('a snapshot the host makes is a message main accepts', () => {
     expect(accepted(progress)).toBe(true)
   })
 })
+
+describe('isFromHost load-progress: the files a page asked for', () => {
+  const FILES = { asked: 7, served: 4, failed: 1, bytes: 120_000, waiting: '/assets/index-5f3a.js', lastEndedMs: 3200 }
+  const withFiles = (files: unknown, over: object = {}): Record<string, unknown> => message({ steps: [NAME], ended: 'loaded', files, ...over })
+  const received = (sent: unknown): Record<string, unknown> => deserialize(serialize(sent)) as Record<string, unknown>
+  const steps = (sent: Record<string, unknown>): Record<string, unknown> => sent['steps'] as Record<string, unknown>
+
+  it('accepts the files of a load that ended, of one that goes, and of one with none still being sent', () => {
+    expect(isFromHost(withFiles(FILES))).toBe(true)
+    expect(isFromHost(withFiles(FILES, { ended: undefined }))).toBe(true)
+    expect(isFromHost(withFiles({ asked: 3, served: 3, failed: 0, bytes: 0 }))).toBe(true)
+    expect(isFromHost(withFiles({ asked: 3, served: 2, failed: 1, bytes: 9, lastEndedMs: 0 }))).toBe(true)
+  })
+
+  it('accepts the files a load lists after it has counted a snapshot of them', () => {
+    const progress = new LoadProgress()
+    progress.open({ stage: 'name', by: 'ENS', label: 'Finding' }).done('Found 1 record')
+    progress.end('loaded')
+    const ended = progress.file('/a.js')
+    progress.file(`/${'x'.repeat(300)}`).received(1024)
+    ended.done()
+    expect(isFromHost({ type: 'load-progress', host: 'vitalik.eth', partition: 'https://vitalik.eth', route: 'direct', steps: progress.snapshot() })).toBe(true)
+  })
+
+  it('refuses a count that is not a non-negative safe integer, in any of the four', () => {
+    for (const field of ['asked', 'served', 'failed', 'bytes'] as const) {
+      for (const bad of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53, '3', null, undefined]) {
+        expect(isFromHost(withFiles({ ...FILES, [field]: bad })), `${field}: ${String(bad)}`).toBe(false)
+      }
+    }
+  })
+
+  it('refuses files that were not asked, and more served and failed than asked', () => {
+    expect(isFromHost(withFiles({ asked: 0, served: 0, failed: 0, bytes: 0 }))).toBe(false)
+    expect(isFromHost(withFiles({ ...FILES, asked: 4 }))).toBe(false)
+    expect(isFromHost(withFiles({ ...FILES, asked: 5 }))).toBe(true)
+    expect(isFromHost(withFiles({ ...FILES, served: 7 }))).toBe(false)
+  })
+
+  it('refuses a waiting path that is empty, over 80 characters, or not a line a person can be shown, and accepts one of 80', () => {
+    expect(isFromHost(withFiles({ ...FILES, waiting: '/'.padEnd(MAX_STEP_LABEL, 'x') }))).toBe(true)
+    for (const bad of ['', '/'.padEnd(MAX_STEP_LABEL + 1, 'x'), '/a\nb', '/a‮b', '/a\u0000b', '/a\ud800b', 7, null]) {
+      expect(isFromHost(withFiles({ ...FILES, waiting: bad })), String(bad)).toBe(false)
+    }
+  })
+
+  it('refuses a time of the last file that is not a duration', () => {
+    for (const bad of [-1, Number.NaN, Number.POSITIVE_INFINITY, '3', null]) expect(isFromHost(withFiles({ ...FILES, lastEndedMs: bad })), String(bad)).toBe(false)
+  })
+
+  it('refuses a field it does not know, a list, and a value that is not a record', () => {
+    expect(isFromHost(withFiles({ ...FILES, path: '/secret/page.html' }))).toBe(false)
+    expect(isFromHost(withFiles([FILES]))).toBe(false)
+    for (const bad of [null, 7, 'files', true]) expect(isFromHost(withFiles(bad))).toBe(false)
+  })
+
+  it('copies the files field by field, leaves out those a load does not have, and shares nothing with the message', () => {
+    const sent = received(withFiles({ ...FILES, junk: 'x' }))
+    expect(isFromHost(sent)).toBe(false)
+    const checked = steps(received(withFiles(FILES))) as unknown as Parameters<typeof copyOfLoadSteps>[0]
+    const copy = copyOfLoadSteps(checked)
+    expect(copy.files).toEqual(FILES)
+    expect(copy.files).not.toBe(checked.files)
+    expect(Object.keys(copy.files ?? {}).sort()).toEqual(['asked', 'bytes', 'failed', 'lastEndedMs', 'served', 'waiting'])
+    const bare = copyOfLoadSteps({ startedAt: 1, steps: [], files: { asked: 1, served: 1, failed: 0, bytes: 5 } })
+    expect(Object.keys(bare.files ?? {}).sort()).toEqual(['asked', 'bytes', 'failed', 'served'])
+    expect(copyOfLoadSteps({ startedAt: 1, steps: [] })).not.toHaveProperty('files')
+  })
+})

@@ -545,9 +545,11 @@ describe('the verifier subsystem', () => {
     await launch()
     const { announceWebsiteSession } = await import('../../sessions/website-sessions.js')
     announceWebsiteSession({} as never, 'nym')
-    expect(registered.headersReceived).toHaveLength(2)
-    for (const { order, filter } of registered.headersReceived) {
-      expect(order).toBe(0)
+    // On each of the two sessions: the mark of a document the shell answered and the record of a document's load, both first, and the guard of a worker script, last.
+    expect(registered.headersReceived.filter(({ order }) => order === 0)).toHaveLength(4)
+    expect(registered.headersReceived.filter(({ order }) => order === Number.MAX_SAFE_INTEGER)).toHaveLength(2)
+    expect(registered.headersReceived).toHaveLength(6)
+    for (const { filter } of registered.headersReceived) {
       expect(filter.types, 'a file of an unprotected mount is heard as well as a page').toBeUndefined()
       expect(filter.urls.every((url) => url.startsWith('https://*.'))).toBe(true)
     }

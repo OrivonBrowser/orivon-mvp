@@ -9,6 +9,7 @@ import { fail } from '../../broker/errors.js'
 import { isOnionHost, ONION_NEEDS_TOR } from '../../broker/route/onion.js'
 import type { Resolver } from '../../broker/policy/connect.js'
 import type { LookupAddress } from '../../contracts/index.js'
+import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 
 /** Electron's `net.resolveHost`, in the one shape used here. */
 export type ChromiumResolveHost = (host: string) => Promise<{ readonly endpoints: ReadonlyArray<{ readonly address: string, readonly family: 'ipv4' | 'ipv6' | 'unspec' }> }>
@@ -32,11 +33,15 @@ function answersOf (endpoints: Awaited<ReturnType<ChromiumResolveHost>>['endpoin
   return answers
 }
 
-/** A failure to resolve is 'unreachable' (handle-contracts.md), never a broker fault, whether Chromium failed or found nothing. */
+/** A failure to resolve is 'unreachable' (handle-contracts.md), never a broker fault, whether Chromium failed or found nothing. A name the verifier serves or is to serve, and an onion name, are not put to Chromium at all. */
 export function chromiumResolvers (resolveHost: ChromiumResolveHost): ChromiumResolvers {
   const resolve = async (host: string): Promise<LookupAddress[]> => {
     // Asking Chromium would tell its resolver which hidden service the app means.
     if (isOnionHost(host)) throw fail('unreachable', ONION_NEEDS_TOR)
+    // A name the verifier serves is mapped to it by the launch's resolver rules, and one an installed resolver claims in the run
+    // is mapped at the next start: until then Chromium would look it up in DNS. The words are a name that does not resolve's, so
+    // the refusal does not tell an app which namespaces are installed.
+    if (BUILTIN_ADDRESSES.namesClaimedHost(host)) throw fail('unreachable', `could not resolve ${host}`)
     let answers: LookupAddress[]
     try {
       answers = answersOf((await resolveHost(host)).endpoints)

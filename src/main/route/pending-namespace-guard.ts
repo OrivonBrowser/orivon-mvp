@@ -16,23 +16,19 @@ export const PENDING_GUARD_ORDER = 0
 /** The schemes a page reaches a host over. */
 const SCHEMES = ['http', 'https', 'ws', 'wss']
 
-/** A name with its root dot, which Chromium's `MAP *.suffix` rule does not match, is the name all the same to a resolver. */
-const withoutRootDot = (host: string): string => host.replace(/\.+$/, '')
-
-/** Whether `host` is one the verifier serves or is to serve (mapped or claimed), under either spelling: no tunnel carries it and no fetch is made for it. */
-export function heldHost (host: string, table: Pick<ProtocolAddresses, 'claimedByVerifier'>): boolean {
-  return table.claimedByVerifier(withoutRootDot(host))
+/** Whether `host` is one the verifier serves or is to serve (mapped or claimed), in any spelling, the root dot however many included: no tunnel carries it and no fetch is made for it. */
+export function heldHost (host: string, table: Pick<ProtocolAddresses, 'namesClaimedHost'>): boolean {
+  return table.namesClaimedHost(host)
 }
 
-/** The namespace (`.orv`) `host` is pending for, or undefined when it is not: a mapped name goes to the verifier, an unclaimed one is any other host's. */
-export function pendingNamespaceOfHost (host: string, table: Pick<ProtocolAddresses, 'claimedByVerifier' | 'routesToVerifier'>): string | undefined {
-  const bare = withoutRootDot(host)
-  if (!table.claimedByVerifier(bare) || table.routesToVerifier(bare)) return undefined
-  return bare.slice(bare.lastIndexOf('.')).toLowerCase()
+/** The namespace (`.orv`) `host` is pending for, in any spelling (the root dot however many times, an empty label), or undefined when it is not: a mapped name goes to the verifier, an unclaimed one is any other host's. */
+export function pendingNamespaceOfHost (host: string, table: Pick<ProtocolAddresses, 'pendingSuffixOf'>): string | undefined {
+  const suffix = table.pendingSuffixOf(host)
+  return suffix === undefined ? undefined : `.${suffix}`
 }
 
 /** The namespace (`.orv`) a request for `url` is held for, or undefined when the request is for no pending name. */
-export function pendingNamespaceOf (url: string, table: Pick<ProtocolAddresses, 'claimedByVerifier' | 'routesToVerifier'>): string | undefined {
+export function pendingNamespaceOf (url: string, table: Pick<ProtocolAddresses, 'pendingSuffixOf'>): string | undefined {
   let parsed: URL
   try {
     parsed = new URL(url)
@@ -50,7 +46,7 @@ export const PENDING_FILTER_URLS: readonly string[] = SCHEMES.map((scheme) => `$
 export const pendingRefusals: LoadRefusals<string> = createLoadRefusals<string>()
 
 /** What the guard reads of the address table. */
-export type PendingTable = Pick<ProtocolAddresses, 'claimedByVerifier' | 'routesToVerifier' | 'pendingNamespaces' | 'onClaimsChanged'>
+export type PendingTable = Pick<ProtocolAddresses, 'pendingSuffixOf' | 'pendingNamespaces' | 'onClaimsChanged'>
 
 export interface PendingGuard<Target extends object> {
   /** Guards `target` while some namespace is pending, now and after each change of the claim; a session already attached is left as it is. */

@@ -35,9 +35,10 @@ import { pageLoads } from '../serve/page-loads.js'
 import { watchPageLoads } from './page-load-marks.js'
 import type { LiveBundle } from '../serve/live-serve.js'
 import { fetchFromVerifier } from './fetch.js'
+import { noteUncheckedAnswer } from './unchecked-answers.js'
 import { isOriginPinnedSync, isOriginServedFromCacheSync, prepareAppSessionOrStop, registerAppOrigin, retireAppOrigin } from './app-partitions.js'
 
-export { beforeAppSessionServes, forEachAppSession, prepareAppSession, isOriginPinnedSync, isOriginServedFromCacheSync, registerAppOrigin, retireAppOrigin } from './app-partitions.js'
+export { beforeAppSessionServes, forEachAppSession, onAppOriginRetired, prepareAppSession, isOriginPinnedSync, isOriginServedFromCacheSync, registerAppOrigin, retireAppOrigin } from './app-partitions.js'
 import { saveCheckRecord } from '../fetch/update-check.js'
 import type { AppRequestHandler, AuthoriseReach, ReachDial } from '../serve/serve.js'
 import type { LibrarySource } from '../serve/library-route.js'
@@ -285,6 +286,7 @@ export async function serveLiveFor (bundle: LiveBundle, broker?: Broker): Promis
     ...bundle,
     fetchVerified: bundle.fetchNetwork === undefined ? fetchFromVerifier : undefined,
     takePageLoad: (url) => pageLoads.take(url),
+    onUncheckedAnswer: () => { noteUncheckedAnswer(origin) },
     grantedConnectPatterns: broker === undefined ? undefined : async () => await grantedConnectPatternsFor(broker, origin),
     grantedSecurePatterns: broker === undefined ? undefined : async () => await secureHeaderPatternsFor(broker, origin),
     grantedMediaSources: broker === undefined ? undefined : async () => await liveMediaSources(broker, origin),

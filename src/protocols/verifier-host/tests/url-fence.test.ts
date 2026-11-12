@@ -89,6 +89,31 @@ describe('checkUrl', () => {
   })
 })
 
+describe('checkUrl, a name for this computer', () => {
+  it('is refused with any number of root dots, before any resolver is asked and whether this computer or a tunnel\'s far end would look it up', async () => {
+    for (const name of ['localhost', 'app.localhost']) {
+      for (const dots of ['', '.', '..', '...']) {
+        for (const farEnd of [undefined, true as const]) {
+          const h = host({ [name]: ['93.184.216.34'], [`${name}.`]: ['93.184.216.34'] }, farEnd)
+          expect(await refusal(`https://${name}${dots}/x`, h, HTTPS), `${name}${dots}${farEnd === true ? ' through a tunnel' : ''}`).toMatch(/not a public name/)
+          expect(h.asked, `${name}${dots}`).toEqual([])
+        }
+      }
+    }
+  })
+
+  it('is let through where the policy allows a host on this computer, however many root dots it has', async () => {
+    const open = { ...HTTP, allowLoopback: true }
+    for (const url of ['http://localhost../x', 'http://localhost.../x', 'http://app.localhost../x']) {
+      const h = host({})
+      expect(await checkUrl(url, h, open), url).toEqual({ ok: true, addresses: ['127.0.0.1'] })
+      expect(namesItsAddress(url, open), url).toBe(true)
+      expect(namesItsAddress(url, {}), url).toBe(false)
+      expect(h.asked, url).toEqual([])
+    }
+  })
+})
+
 describe('checkUrl, an onion name', () => {
   it('is refused without resolving it, under either scheme, on the far end of the tunnel and where loopback is allowed', async () => {
     const dns = { 'abc.onion': ['93.184.216.34'] }
@@ -132,5 +157,38 @@ describe('a name under a namespace an installed resolver claims', () => {
     expect(await checkUrl('https://site.example/x', host(), HTTPS)).toMatchObject({ ok: true })
     BUILTIN_ADDRESSES.claimNamespaces(undefined)
     expect(await checkUrl('https://id.orv/x', host({ 'id.orv': ['93.184.216.34'] }), HTTPS)).toMatchObject({ ok: true })
+  })
+})
+
+describe('a host the verifier serves or is to serve, in any spelling', () => {
+  afterEach(() => { BUILTIN_ADDRESSES.claimNamespaces(undefined) })
+
+  it('is fenced before any resolver is asked, with any number of root dots and with an empty label, whether this computer or a tunnel\'s far end would look it up', async () => {
+    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.orv']))
+    const dns = { 'vitalik.eth': ['93.184.216.34'], 'bafy.ipfs.orivon': ['93.184.216.34'], 'id.orv': ['93.184.216.34'] }
+    for (const name of ['vitalik.eth', 'bafy.ipfs.orivon', 'id.orv', 'a..eth', 'a..id.orv']) {
+      for (const dots of ['', '.', '..', '...', '....', '..x', '..x.']) {
+        for (const farEnd of [undefined, true as const]) {
+          const h = host(dns, farEnd)
+          expect(await refusal(`https://${name}${dots}/x`, h, HTTPS), `${name}${dots}${farEnd === true ? ' through a tunnel' : ''}`).toMatch(/not a public name/)
+          expect(h.asked, `${name}${dots}`).toEqual([])
+        }
+      }
+    }
+  })
+
+  it('is fenced under an http policy as well, which the record servers of a name use', async () => {
+    for (const url of ['http://vitalik.eth../x', 'http://vitalik.eth.../x', 'http://VITALIK.ETH./x']) {
+      const h = host({})
+      expect(await refusal(url, h, HTTP), url).toMatch(/not a public name/)
+      expect(h.asked).toEqual([])
+    }
+  })
+
+  it('leaves a host that only holds a suffix, and the public names with dots, to the checks every name gets', async () => {
+    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.orv']))
+    for (const url of ['https://eth.example.com./x', 'https://vitalik.eth.example.com/x', 'https://site.example./x', 'https://orv.example/x']) {
+      expect(await checkUrl(url, host({ 'eth.example.com': ['93.184.216.34'], 'vitalik.eth.example.com': ['93.184.216.34'], 'site.example': ['93.184.216.34'], 'orv.example': ['93.184.216.34'] }), HTTPS), url).toMatchObject({ ok: true })
+    }
   })
 })

@@ -38,6 +38,21 @@ describe('deleteSiteData', () => {
     expect(ran).toEqual([`one:${ORIGIN}`, `two:${ORIGIN}`, `three:${ORIGIN}`])
   })
 
+  it('answers only once the last step has finished, a slow one that deletes something included', async () => {
+    const { step } = recorder()
+    let finish: () => void = () => {}
+    const slow = new Promise<void>((resolve) => { finish = resolve })
+    let deleted = false
+    let answered = false
+    const reported = deleteSiteData({ refusals: [], steps: [step('before'), step('lasting addresses', async () => { await slow; deleted = true }), step('after')] }, ORIGIN)
+      .then((report) => { answered = true; return report })
+    await new Promise((resolve) => { setImmediate(resolve) })
+    expect(answered).toBe(false)
+    finish()
+    expect(await reported).toEqual({ ok: true, failed: [] })
+    expect(deleted).toBe(true)
+  })
+
   it('names a failing step and still runs the others', async () => {
     const { ran, step } = recorder()
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})

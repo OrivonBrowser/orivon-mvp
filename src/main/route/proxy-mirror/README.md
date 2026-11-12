@@ -9,20 +9,25 @@ A session that follows the system takes the copy through the route controller's 
 |---|---|---|
 | `settings-source.ts` | Which of the computer's settings carry its proxy (GNOME, KDE, Windows, macOS, the environment), picked as Chromium's `system` mode picks them, and the words for what a read comes to (`SystemSettings`) | Durable: pure over the platform and the environment |
 | `read-gnome.ts` | `gsettings list-recursively org.gnome.system.proxy` turned into `SystemSettings`; reads only the keys it needs, so a password in the output reaches nothing | Durable: pure |
+| `read-macos.ts` | `scutil --proxy` turned into `SystemSettings`; reads only the keys it needs and only the top level of the dictionary | Durable: pure |
 | `read-kde.ts` | The `[Proxy Settings]` section of every `kioslaverc` read, merged and turned into `SystemSettings` the way Chromium's KDE reader makes the same files of them; reads only the keys it needs, so a credential in a server entry reaches nothing | Durable: pure |
 | `read-kde-files.ts` | Finds the `kioslaverc` files where Chromium looks for them (by `KDEHOME`, `HOME`, `XDG_CONFIG_DIRS` and the KDE generation) and opens them: a file read of at most a megabyte, three seconds | Tied to the operating system: it reads files |
 | `read-windows.ts` | `reg query` of the per-user Internet Settings key, its connection blob and the machine policy turned into `SystemSettings`, by the rule Chromium's reader follows; reads only the values it needs | Durable: pure |
-| `run-readers.ts` | Runs `gsettings` and `reg.exe` (`execFile`, no shell, 3 seconds, an error that names neither the output nor the arguments) | Tied to the operating system: it starts a program |
-| `mirrored-config.ts` | The config for manual settings: the system's rules and exceptions, then `*.suffix` for every routed suffix | Durable: pure |
-| `canaries.ts` | The addresses the copy is checked with: two ordinary sites and up to three the system's exceptions cover | Durable: pure |
-| `proxy-mirror.ts` | The poller: reads every 30 seconds, asks Chromium's own answer every 2 seconds, checks a copy before applying it, sets the sessions again until each has taken it, and puts every session back on `{ mode: 'system' }` whenever it cannot read, carry or check (a copy already applied outlasts a failed read or a check with no answer) | Free of Electron, over the calls it is handed; its checks rest on how Chromium's `system` mode answers (tied to Chromium) |
+| `read-environment.ts` | The environment's `auto_proxy` turned into `SystemSettings` the way Chromium's environment reader takes it, once, and no reader at all when it is not set; the manual variables are not read | Durable: pure |
+| `run-readers.ts` | Runs `gsettings`, `reg.exe` and `/usr/sbin/scutil` (`execFile`, no shell, 3 seconds, an error that names neither the output nor the arguments) | Tied to the operating system: it starts a program |
+| `mirrored-config.ts` | The config for manual settings (the system's rules and exceptions, then `*.suffix` for every routed suffix) and for a script (its wrapped text as a `data:` address) | Durable: pure |
+| `pac-wrapper.ts` | The system's proxy script made into a script of Orivon's own that answers `DIRECT` for every routed name before the system's text runs, and runs that text where it cannot reach what decides it | Durable: pure text, which Chromium's PAC context runs |
+| `pac-fetch.ts` | Fetches the text of the script the system names, direct, with no cookies or credentials, at most a megabyte and 30 seconds, decoded as Chromium decodes it | Tied to Electron: it makes a session of its own and asks it |
+| `canaries.ts` | The addresses the copy is checked with: two ordinary sites and up to three the system's exceptions cover, never one that names a host the verifier serves, since asking `orivon-system-proxy` about it would run the system's script with the name | Durable: pure |
+| `proxy-mirror.ts` | The poller: reads every 30 seconds, asks Chromium's own answer every 2 seconds, fetches the script the settings name when it is due, checks a copy before applying it, sets the sessions again until each has taken it, and puts every session back on `{ mode: 'system' }` whenever it cannot read, fetch, carry or check (a copy already applied outlasts a failed read or a check with no answer); after each pass it tells its listeners (`onPass`) the status and Chromium's base answers | Free of Electron, over the calls it is handed; its checks rest on how Chromium's `system` mode answers (tied to Chromium) |
 | `mirror-status.ts` | What `orivon://report` and the log say about the mirror: four fixed words | Durable: pure |
 
-**What it depends on.** [`../system-follow.ts`](../system-follow.ts) (the config's type), [`../within.ts`](../within.ts), and
+**What it depends on.** [`../system-follow.ts`](../system-follow.ts) (the config's type), [`../within.ts`](../within.ts), [`../name-relay/quiet-session.ts`](../name-relay/quiet-session.ts) (the spell checker taken off the session that fetches a script), and
 [`../../../protocols/builtin.ts`](../../../protocols/builtin.ts) (which suffixes the verifier serves). `run-readers.ts` uses `node:child_process` and `node:path`, and `read-kde-files.ts` `node:fs/promises`.
 
-**What it must never import.** The Electron package: `../route-subsystem.ts` supplies the sessions. Nothing here calls `setProxy` or dials
-anything; the sessions it asks are handed in, so a unit test drives all of it against fakes.
+**What it must never import.** An Electron value (a type is fine): `../route-subsystem.ts` supplies the sessions. Nothing here calls `setProxy` on a
+session that carries traffic, and the one thing that makes a request is `pac-fetch.ts`, to the address of the script the system names; the sessions
+and the fetch are handed in, so a unit test drives all of it against fakes.
 
 **Owner stream.** `broker`.
 
@@ -50,17 +55,98 @@ new does only that.
 **A pass that ends after `stop()` applies nothing.** The check session is not set either, and the route subsystem registers the stop
 before it waits for the first read.
 
-**Settings that are not a manual proxy are not copied.** No proxy (`none`, or `manual` with no server named) stays on `{ mode: 'system' }`:
+**The status is published before the sessions are moved, and as soon as a read finds settings that may run code.** A pass can wait for a script's fetch, and the sessions are put on the system's config only at its end, so a read that finds a script, detection, settings that cannot be carried or read, or a manual proxy, while the sessions are on the system's config and the last status did not say so, is published at once (`starting`), and a pass that ends on the system's config says so before it moves the sessions, since one that already moved must not be judged by the copy it left.
+
+**Settings that are neither a manual proxy nor a script are not copied.** No proxy (`none`, or `manual` with no server named) stays on `{ mode: 'system' }`:
 it is the same answer, and a proxy turned on is followed by Chromium itself until the next pass applies the copy, with the guard refusing a
-name meanwhile. A script and automatic detection stay on it too; each is reported by its own word (`script`, `detect`).
+name meanwhile. Automatic detection stays on it too, reported by its own word (`detect`) with a `probe` beside it, the one place the guard learns that a search for a script finds none: Chromium's own answer for the two ordinary addresses, `direct` when both were DIRECT in a sample taken after the last read and no more than `PROBE_FRESH_MS` ago, `not-direct` for a proxy or no answer, and `unsure` for no sample since the read or one that is too old. A script that could not be fetched (`unfetched`:
+the fetch failed, or the address is not `http:` or `https:`) and one whose copy does not answer as Chromium's session does (`disagrees`) stay on it as well.
+
+**A system script is copied by wrapping its text, and the wrapper is what keeps a routed name off the script's proxy.** `pac-wrapper.ts` builds
+a script of Orivon's own and hands it to the sessions as a `data:` address. The system's text sits in it as one string of printable ASCII (each
+other UTF-16 unit is a `\uXXXX` escape, so no charset or line terminator changes what it says), and runs once, through `Function`, inside a
+closure of the wrapper's: the text cannot name the closure's variables, so it cannot reach the routed check or its table. Chromium reads the
+global `FindProxyForURL`; the wrapper defines it as an accessor that cannot be redefined or deleted, and a text that assigns the name (bare, as
+`this.` or `globalThis.`, in strict mode, through `eval` or `new Function`, inside `with`) hands the setter its function, which is the one
+wrapped. The routed check compares characters by index against both spellings of every routed suffix and calls nothing on the host or on a
+prototype, so a text that replaces `String.prototype` or `Array.prototype` methods changes nothing; it drops every trailing dot of the host
+(Chromium hands a script the host with the root dots kept, in lower case), reads a suffix followed by an empty label (`name.eth..x.`) as routed too (the
+resolver rules refuse that spelling and `namesServedHost` reads it as the verifier's, and the guard puts such a name to the session, so a wrapper that
+left it to the text would run the system's script with it) and treats a host that is not a string as routed. A text that does not
+compile, throws while it loads, defines no function, throws when asked or answers with anything but a string of ASCII answers `DIRECT`,
+as Chromium's own session does for a script that fails (the copy is applied as a mandatory script, which would fail the request itself on
+an answer Chromium cannot read, where the session's own config falls back to `DIRECT`), so a broken text cannot send anything to a proxy
+either; a load that failed is final, so a function assigned later (from a promise the
+text started) is not taken. A text does not see the wrapper: the stack, `caller`, `arguments.callee` and `prepareStackTrace` frames reach only
+strict functions, which hand out neither the function nor its `this`. Measured in Chromium's PAC context: it honours a non-configurable accessor
+for `FindProxyForURL`, runs `Function`-compiled code with the helpers (`dnsResolve`, `isInNet`, `shExpMatch` and the rest) as globals, and
+makes a new context for each `setProxy` of a `data:` address. The size of the address is no limit: addresses up to 16,000,054 characters
+(12 MB of script, answered by the script) applied, and the longest one `pac-fetch.ts` can lead to is 8,390,482 characters (a megabyte of
+control characters, each escaped as six). `pacDataUrl` refuses anything that is not ASCII, because base64 of Latin-1 would change what a
+character says. The text runs as the body of a function, not as a top-level script, so its `var` and function declarations are local
+to it and not properties of the global: a script that reads one back through `this` or `globalThis` sees something else than it does
+in Chromium's own context. **A copy can send one host direct where Chromium proxies it**: a branch for a single host that reads such a
+variable through `this` throws in the copy, so the copy answers `DIRECT` where Chromium's session answers the proxy. That fails open, for
+ordinary hosts only (a routed name is `DIRECT` before the text runs), and the check cannot see it, since it asks only its canary hosts
+(`example.com` over http and https).
+
+**The suffixes a copy names are the ones the launch mapped, and they cannot change in a run, so a claim rebuilds nothing.** `mapNamespaces` runs once, before Electron is ready
+(`../../verifier/launch-rules.ts`), and the wrapper's suffix list and the manual copy's exceptions are made from `routedSuffixes()`. A namespace an installed resolver claims
+later is in the claimed set and not in that list: Chromium read its resolver rules at launch, so the name opens after the next start, and until then the guard on every
+session (`../pending-namespace-guard.ts`) cancels the request before any lookup and before any proxy or script is asked where it goes. That is why a script is wrapped once
+per text (`built` is keyed on the text alone) and why the copy needs no listener on the claim. A unit test applies a copy, claims namespaces and takes them away, and fails if
+a name the address table routes is ever answered by the system's text or left out of the exceptions, so a table whose routed list could move would show here.
+
+**A text without the literal `FindProxyForURL` is refused by Chromium and run by the wrapper.** Chromium's decider refuses a script that does
+not contain that string anywhere (`LooksLikePacScript` in `net/proxy_resolution/pac_file_decider.cc`, read in Chromium's source; measured in
+Electron 44.9.3: a `pac_script` session gives no answer for a text that names its function as `this["Find" + "ProxyForURL"]` or by an escape
+(`\u0046indProxyForURL`), and the proxy for one that holds the name only in a comment). The wrapper compiles such a text and takes the function
+it assigns, so a copy of it answers a proxy where Chromium's own session fails and goes direct. The check sees the difference on its canary
+hosts, unless the text answers by host: then an ordinary host goes to a proxy that Chromium's session would not use. A routed name is `DIRECT`
+either way.
+
+**The script is fetched by a session of Orivon's own, direct, and only from the address the system names.** `orivon-pac-fetch` lives in memory, is
+set to `{ mode: 'direct' }` before its first request and is marked as one that sets a proxy of its own, so the fetch goes through no proxy
+(the script's own, a tunnel or the mirrored one). It sends no cookies or credentials, caches nothing, takes only `http:` and `https:` (also after
+a redirect) and an answer with status 200, and stops at a megabyte (one byte more fails, as in Chromium) and at 30 seconds. The text is decoded by the
+charset the answer names, else by a byte-order mark, else as Latin-1 (what Chromium does); a failure is one word (`scheme`, `credentials`,
+`status`, `size`, `time`, `network`, `charset`) and carries neither the address nor the text.
+
+**The script is fetched again when the copy could be out of date, and Chromium's own session is told to read it again when the text changed.** A fetch
+is due for a new address, once the text is half an hour old, when Chromium's answers changed and the last attempt is 20 seconds old, and once more
+in the same pass when the copy and Chromium's answers differ and no fetch has been made in that pass. Chromium's own session notices an edit of a
+script at the same address late or not at all (measured: nothing within 150 seconds), but `forceReloadProxyConfig` on it makes it fetch the script
+again (measured), so a changed text, and a difference that stays, have the mirror ask for that before the check, once per pass. A fetch that fails
+keeps the last text for the same address; with none, the sessions stay on the system's own. The text is forgotten when the settings stop naming a script.
+
+**A script that answers differently at every question stays with the system, and costs one pass per read.** A copy that answers by the clock or
+at random seldom agrees with Chromium's own answer (`disagrees`), though a counter in step with the two questions of a pass can agree, and the
+copy is then as harmless as any other: it sends no routed name to a proxy. The 2-second question sees such a change every time. A change in Chromium's answers with
+the settings the same starts a pass only once a minute, so the reads of the settings (a process each) stay at the 30-second pace, with one fetch
+and one reload of Chromium's session at most per pass.
 
 **Each GNOME rule is what Chromium's GSettings reader makes of the key, measured.** `use-same-proxy` and the HTTP server's `enabled` switch are
 not read at all; a server with an empty host is unset; a `socks` server is SOCKS5 and answers for every scheme with no server of its own;
 `ignore-hosts` entries match as Chromium matches a bypass rule written the same way (`*.corp.test` and `.corp.test` match `www.corp.test` and
-not `corp.test`; `corp.test` alone matches that host only). `*.eth` does not match `fixture.eth.`, the root-dot spelling, and the resolver
-rules (`MAP *.eth`) do not map that spelling to the verifier either, so no rule for it is added: a rule that sent it direct would have
-Chromium resolve the name itself and let it leave this computer. It stays on the proxy, where the guard refuses it. An IPv6 address in the
+not `corp.test`; `corp.test` alone matches that host only). `*.eth` does not match `fixture.eth.`, the root-dot spelling, so the exceptions carry `*.eth.` too (`routedBypassRules` in
+`../verifier-name-guard.ts`, the one list every bypass of these names is made from): the resolver rules refuse that spelling
+(`MAP *.eth. ~NOTFOUND`), so it goes direct and fails as not found, and neither a resolver nor the proxy is asked for it. An IPv6 address in the
 list is passed as the system wrote it, since Chromium's own reader hands each entry to the same bypass-rule parser as it stands.
+
+**Each macOS rule is what Chromium's `SCDynamicStoreCopyProxies` reader makes of the dictionary `scutil --proxy` prints, read from its source and measured on a macOS runner.** Only the top
+level counts, never `__SCOPED__`, the copy each network interface keeps below it. A server counts when its `Enable` switch is non-zero and
+it names a host; a server that is off has no host or port in the output, and an FTP proxy has no line at all and no effect on `http:` or
+`https:`. The HTTPS server is an HTTP proxy for `https:` addresses, a port that is not printed is the scheme's default, and the SOCKS
+server is SOCKS5 (`SOCKS5 127.0.0.1:1080`, for every scheme with no server of its own, `ws:` and `wss:` included), so its rule is
+`socks=socks5://`. A script that is on beats a manual proxy beside it, since Chromium asks the script first, so it is `script`; but
+macOS also turns its script on, at `http://wpad/wpad.dat`, when automatic discovery is ticked, and that is `detect`, never a script of the
+person's. Discovery beside a manual proxy copies the manual part, which Chromium answers with when no discovery server is found, and the
+check judges it. The exceptions are Chromium bypass rules, and the copy goes through the same parser as the system's own list: a list of
+fourteen kinds of entry came out the same in both, one that holds `;` or `,` included, which both cut in the same place, so each entry is
+passed as it stands. `169.254/16` changes nothing (link-local addresses bypass a proxy anyway), and `*.local` matches `printer.local`, not
+`local`. `<local>` comes first exactly when "Exclude simple hostnames" is on: `http://intranet/` is the proxy's without it and direct with it.
+A change made in the Network settings shows in `scutil --proxy` within a tenth of a second and in Chromium's answer a few milliseconds
+later, so the delay a person sees is the mirror's own two-second question.
 
 **Windows keeps the proxy in two forms, and Chromium reads them by a rule that is neither one alone, measured.** The values under
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings` (`ProxyEnable`, `ProxyServer`, `ProxyOverride`, `AutoConfigURL`,
@@ -94,9 +180,23 @@ URL: the scheme and the credentials are dropped, and a `socks` server is SOCKS5 
 commas and spaces, and Chromium turns every hostname among them into a suffix match by putting a `*` in front (`corp.test` is
 `*corp.test`, which also matches `xcorp.test`); `setProxy` does not do that to the exceptions it is given, so the reader does, and leaves
 a rule for an address, a block of addresses and `<local>` as it is. No `kioslaverc`, or no type in it, is no proxy (`none`): Chromium then reads the
-environment, which Orivon already keeps the names out of. Reversed exceptions, a type 4 (the servers are names of environment variables)
+environment, whose manual variables Orivon already keeps the names out of (`no_proxy`) and whose `auto_proxy` script is not copied from here (the paragraph on the environment says why). Reversed exceptions, a type 4 (the servers are names of environment variables)
 and a server or exception that could not be written into a rule are `unsupported`.
 
-**The report says which word, never which address.** `mirror-status.ts` holds the source (`gnome`, `kde`, `windows`), what the read came to (`manual`,
-`none`, `script`, `detect`, `unsupported`, `unreadable`, `unknown`), whether the sessions are mirrored or on the system's own, and why.
+**The environment's `auto_proxy` is the one variable read, and Chromium reads it before all the others, measured.** The source is `environment` on a desktop Chromium reads no proxy settings of its
+own for (XFCE, LXQt, any other, or none). `GetConfigFromEnv` (`net/proxy_resolution/proxy_config_service_linux.cc`, read at Chromium 152.0.7977.167) looks at `auto_proxy` first and returns at once, so measured in Electron
+44.9.3 on a session on `{ mode: 'system' }`: the script's answer holds for `http:`, `https:`, `.eth` and `.eth.` alike; it wins over `http_proxy`, `https_proxy` and `all_proxy` beside it; and `no_proxy`, which
+Orivon adds the routed suffixes to, does not apply to it (the same variables without `auto_proxy` answer `DIRECT` for `.eth` and `PROXY` for `.eth.`). The name is taken in lower case, else upper case
+(`AUTO_PROXY` alone works; both set, the lower case wins), and a variable that is set and empty is set: it shadows an upper-case one that holds an address, and it is automatic
+detection, which beats the manual variables beside it (`DIRECT` against `PROXY` without it), so it is `detect` and stays on `{ mode: 'system' }`. A value that is not an address Chromium can parse
+(a path, an address with no scheme, white space) leaves a configuration with nothing in it: the script is never asked for and every request goes direct (`none`). An address with spaces
+around it works, as does an upper-case scheme; one with `user:password@` is fetched without them by Chromium, and refused by `pac-fetch.ts` (`unfetched`). The value is read from `process.env` once, since a
+running process's environment does not change and Chromium reads it once as well; without `auto_proxy` there is no reader and the mirror polls nothing, so the manual variables stay with the
+system, where `no_proxy` leaves the names out of them. **Chromium also reads the environment when the desktop's own reader gives it no proxy, which this source does not follow.** Measured with
+`auto_proxy` set: GNOME in mode `none` answers `DIRECT`; GNOME in mode `manual` with no server, or in mode `auto` with an address that does not parse, and KDE with no `kioslaverc` or with no
+proxy type in it, answer with the script; KDE with type 0 answers `DIRECT`. The GNOME and KDE readers report those cases as `none` or `script` of the desktop's own, so a script in
+`auto_proxy` behind them is left to the system and the guard decides. A reader that falls back to `environmentSettings` when Chromium does would close it.
+
+**The report says which word, never which address.** `mirror-status.ts` holds the source (`gnome`, `kde`, `windows`, `macos`, `environment`), what the read came to (`manual`,
+`none`, `script`, `detect`, `unsupported`, `unreadable`, `unknown`), whether the sessions are mirrored or on the system's own, and why. The address of a script and its text reach neither the log nor the report.
 `gsettings` prints an `authentication-password` line, and a KDE server entry can hold `user:password@`, so no output is logged and neither parser has a field a password could reach.
