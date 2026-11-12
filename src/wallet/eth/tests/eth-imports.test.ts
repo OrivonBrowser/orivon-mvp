@@ -2,6 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
+// test:changed reads src/wallet/ src/standards/decoders/hidden-characters.ts
+
 const WALLET = resolve(import.meta.dirname, '../..')
 const IMPORT = /(?:^|\n)\s*(?:import|export)\b[^'"\n;]*?\bfrom\s*'([^']+)'|(?:^|\n)\s*import\s*'([^']+)'/g
 
