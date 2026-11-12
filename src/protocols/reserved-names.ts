@@ -59,3 +59,13 @@ export const IANA_PERMANENT_SCHEMES: ReadonlySet<string> = new Set([
   'tag', 'tel', 'telnet', 'tftp', 'thismessage', 'tip', 'tn3270', 'turn', 'turns', 'tv', 'urn', 'vemmi', 'vnc', 'ws',
   'wss', 'xcon', 'xmpp'
 ])
+
+const FIXED_RESERVED_SCHEMES: ReadonlySet<string> = new Set([
+  ...RESERVED_SCHEMES, 'chrome', 'devtools', 'view-source', ...NEVER_EXTERNAL_SCHEMES, ...OWN_GRAMMAR_SCHEMES, ...IANA_PERMANENT_SCHEMES
+])
+
+/** Whether `scheme` is one of the fixed lists above or starts with a reserved prefix. The schemes a built-in descriptor serves are not in it: `isReservedScheme` in `src/integrations/reserved.ts` adds them. */
+export function isFixedReservedScheme (scheme: string): boolean {
+  const name = scheme.toLowerCase()
+  return FIXED_RESERVED_SCHEMES.has(name) || RESERVED_SCHEME_PREFIXES.some((prefix) => name.startsWith(prefix))
+}

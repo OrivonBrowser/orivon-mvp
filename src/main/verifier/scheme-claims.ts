@@ -1,0 +1,102 @@
+// The address schemes protocol integrations claim, kept in the address table while the browser runs, and the claims the verifier host is
+// told. A scheme is claimed while a protocol row of it is on and not revoked in a registry this process runs; with none on, it is unknown to
+// the browser again. Chromium never sees a scheme (every address is served under one suffix routed at launch), so a scheme needs no restart.
+
+import { createHash } from 'node:crypto'
+import { claimedSchemes } from '../../integrations/claimed-schemes.js'
+import type { ProtocolAddresses } from '../../protocols/address.js'
+import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import type { SchemeClaim } from '../../protocols/scheme-claims.js'
+import type { ProtocolSchemesMessage } from '../../protocols/verifier-host/protocol.js'
+import { claimNamespacesFrom } from './namespace-claims.js'
+import type { ClaimSource } from './namespace-claims.js'
+
+/** The row of the registry a handle stands for, and the scheme it was made for. */
+export interface SchemeRoute {
+  readonly row: string
+  readonly scheme: string
+}
+
+export interface SchemeClaimFollowing {
+  /** Stops following the registries. */
+  readonly stop: () => void
+  /** The row and scheme behind a handle of the claims last made; undefined for any other. */
+  readonly rowOf: (handle: string) => SchemeRoute | undefined
+}
+
+/** A handle for a row and the scheme it serves, which the host hands back to name it: lower case letters and digits, and nothing of the row's id. */
+const handleOf = (row: string, scheme: string): string => `p${createHash('sha256').update(`${row}\n${scheme}`).digest('hex').slice(0, 12)}`
+
+/**
+ * Claims, now and at every change of any of the registries, the schemes their protocol rows serve: the union of them all, the first
+ * registry settling a scheme that two claim. Says in the log what the address table left out. Returns how to stop following.
+ */
+export function followSchemeClaims (sources: readonly ClaimSource[], addresses: Pick<ProtocolAddresses, 'claimSchemes'>, log: (message: string) => void): SchemeClaimFollowing {
+  let routes = new Map<string, SchemeRoute>()
+  const claim = (): void => {
+    const next = new Map<string, SchemeRoute>()
+    const claims: SchemeClaim[] = []
+    const seen = new Set<string>()
+    for (const source of sources) {
+      for (const found of claimedSchemes(source.entries(), source.revocationOf)) {
+        if (seen.has(found.scheme)) continue
+        seen.add(found.scheme)
+        const handle = handleOf(found.row, found.scheme)
+        next.set(handle, { row: found.row, scheme: found.scheme })
+        claims.push({ scheme: found.scheme, followsNames: found.followsNames, ...(found.loadingScreen === undefined ? {} : { loadingScreen: found.loadingScreen }), by: { row: handle, name: found.name } })
+      }
+    }
+    routes = next
+    addresses.claimSchemes(claims, (why) => { log(`[integrations] a claimed address scheme was left out: ${why}`) })
+  }
+  claim()
+  const stops = sources.map((source) => source.onChange(claim))
+  return { stop: () => { for (const stop of stops) stop() }, rowOf: (handle) => routes.get(handle) }
+}
+
+/** Claims the schemes of the registries of integrations in the browser's address table, now and at every change. */
+export function claimSchemesFrom (sources: readonly ClaimSource[]): SchemeClaimFollowing {
+  return followSchemeClaims(sources, BUILTIN_ADDRESSES, (message) => { console.warn(message) })
+}
+
+/**
+ * The registry of integrations exists: what it brings the address table is claimed now and at every change, namespaces by its name
+ * resolvers and schemes by its protocols. The one call `index.ts` makes. A private session is a process of its own with one registry,
+ * which is every registry it runs.
+ */
+export function claimAddressesFrom (source: ClaimSource): void {
+  claimNamespacesFrom(source)
+  claimSchemesFrom([source])
+}
+
+export interface SchemeClaimFeedDeps {
+  /** The schemes the address table claims now. */
+  readonly claims: () => readonly SchemeClaim[]
+  /** Tells the running host; says nothing when none runs, whose next start is given the claims in its config. */
+  readonly send: (message: ProtocolSchemesMessage) => void
+}
+
+export interface SchemeClaimFeed {
+  /** The claims a host started now is given. */
+  readonly entries: () => readonly SchemeClaim[]
+  /** The table's claims may have changed: the host is told when they are not the ones it holds. */
+  readonly changed: () => void
+}
+
+export function createSchemeClaimFeed (deps: SchemeClaimFeedDeps): SchemeClaimFeed {
+  let handed = '[]'
+  return {
+    entries () {
+      const claims = deps.claims()
+      handed = JSON.stringify(claims)
+      return claims
+    },
+    changed () {
+      const claims = deps.claims()
+      const text = JSON.stringify(claims)
+      if (text === handed) return
+      handed = text
+      deps.send({ type: 'protocol-schemes', schemes: claims })
+    }
+  }
+}

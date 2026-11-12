@@ -1,0 +1,159 @@
+// A site that declares a link scheme is added from the browser's own install question, with the site itself as the page that takes the
+// links: its row is a candidate beside "Ask each time", which stays the one in use, so a link of the scheme asks which program opens it,
+// naming the site. Opening the link with the site shows the site and hands it that link; making its row the default sends every later
+// link there with no question, and making "Ask each time" the default asks again. A scheme a protocol serves as an address is no link
+// scheme for apps any more: its group says the browser opens it through Protocols. The sites are the fixtures of
+// test/apps/integrations/fixture-link-scheme/ and fixture-protocol/, and the links come from an ordinary loopback page.
+// NOTHING LAUNCHES: the system's openers are stubs on PATH that record their argument.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-link-scheme-install.test.ts
+import { rmSync } from 'node:fs'
+import { delimiter } from 'node:path'
+import { afterAll, beforeAll, expect, it } from 'vitest'
+import type { ElectronApplication, Page } from 'playwright'
+import { appManifest, grantApp, startAppServer, type AppServer } from '../app-behaviours/app-behaviour-support.js'
+import { fixtureLinkSchemeSiteFiles } from '../apps/integrations/fixture-link-scheme/site.mjs'
+import { fixtureProtocolSiteFiles } from '../apps/integrations/fixture-protocol/site.mjs'
+import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { ABSENCE_SETTLE_MS, delay, findChrome, findViewShowing, tabIds, waitFor } from '../support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
+import { openIntegrations } from '../support/integrations-page-support.js'
+import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { visit } from '../support/qa-helpers.js'
+import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import type { Rig } from '../web3/app-update-support.js'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { startInstall } from './install-seam-support.js'
+import { backToSite, linksOf, OPENERS_ON_PATH, stubOpeners } from './link-scheme-support.js'
+import { installedOutcomes, NAME_A, ORIGIN_A, SITE_A } from './protocol-support.js'
+
+const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 4 + 600_000
+const HTML = 'text/html; charset=utf-8'
+const SITE_LINK = 'fixlink.eth'
+const SITE_PRE = 'fixpre.eth'
+const ORIGIN_LINK = `https://${SITE_LINK}`
+const ORIGIN_PRE = `https://${SITE_PRE}`
+const NAME_LINK = 'Link app'
+const NAME_PRE = 'Fixproto links'
+const NAMES = { [SITE_A]: 'a', [SITE_LINK]: 'link', [SITE_PRE]: 'pre' }
+const FIRST = 'fixlink:first'
+const SECOND = 'fixlink:second'
+const THIRD = 'fixlink:third'
+const NOTE = 'Opens in the browser through Protocols'
+
+const SITE_PAGE = `<!doctype html><title>links</title><body><a id="first" href="${FIRST}">first</a><a id="second" href="${SECOND}">second</a><a id="third" href="${THIRD}">third</a></body>`
+
+let site: AppServer
+const scratch: string[] = []
+beforeAll(async () => { site = await startAppServer({ '/': { type: HTML, body: SITE_PAGE } }) })
+afterAll(async () => {
+  await site.close()
+  for (const dir of scratch) rmSync(dir, { recursive: true, force: true })
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+/** The link scheme rows the registry holds, as `[name, key, state]` in the order of their rows. */
+const linkRows = (userData: string): Array<[string, string, string]> =>
+  readInstalledEntries(userData).filter((entry) => entry.type === 'link-scheme').sort((a, b) => a.order - b.order).map((entry) => [entry.name, entry.key, entry.state])
+
+const groupOf = (page: Page, scheme: string): ReturnType<Page['locator']> => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: `${scheme}: links` }) })
+
+it('[app:scheme-link-installed-site-takes-links] a site that declares a link scheme is added as a candidate beside Ask each time, opens its links once chosen, and is no link scheme once a protocol serves the scheme', async () => {
+  await runPhase('link-scheme-install', async (check) => {
+    let rig: Rig | undefined
+    let app: ElectronApplication | undefined
+    try {
+      rig = await startRig({
+        a: await withDeclaredTree(fixtureProtocolSiteFiles({ appId: 'fixture.a.example', protocolId: 'fix', protocolName: NAME_A })),
+        link: await withDeclaredTree(fixtureLinkSchemeSiteFiles({ appId: 'fixture.link.example', integrationId: 'fixlink-app', name: NAME_LINK })),
+        pre: await withDeclaredTree(fixtureLinkSchemeSiteFiles({ appId: 'fixture.pre.example', integrationId: 'fixproto-links', name: NAME_PRE, scheme: 'fixproto' }))
+      }, {})
+      const openers = stubOpeners(scratch)
+      app = await launchPhase(rig, { names: NAMES, ...(OPENERS_ON_PATH ? { env: { PATH: `${openers.dir}${delimiter}${process.env['PATH'] ?? ''}` } } : {}) })
+      const running = app
+      const chrome = findChrome(app) as Page
+      await stubNativeDialogs(app)
+      const userData = profileOf(app)
+
+      // ---- 1. the site is added from the install question, and its row is a candidate: Ask each time stays the one in use ----
+      await startInstall(app, ORIGIN_LINK)
+      const adding = await waitQuestion(app, 90_000)
+      await adding.waitForSelector('.q:not(.arming)')
+      const asked = await readQuestion(adding)
+      check(`the question names the site's integration (${asked.title})`, asked.title === `Add ${NAME_LINK} to your browser?`)
+      check(`it says what the link scheme may do (${JSON.stringify([asked.choices, asked.message])})`, JSON.stringify([asked.choices, asked.message]).includes('Link scheme: opens the links of the schemes it lists'))
+      await answerQuestion(app, 'Add to browser')
+      expect(await waitFor(async () => (await installedOutcomes(running)).length === 1, 90_000)).toBe(true)
+      const added = (await installedOutcomes(app))[0]
+      check(`it is added (${JSON.stringify(added)})`, added?.outcome === 'installed' && added.ids?.length === 1)
+      check(`its row is idle: a candidate, not the one in use (${JSON.stringify(linkRows(userData))})`, JSON.stringify(linkRows(userData)) === JSON.stringify([[NAME_LINK, 'fixlink', 'idle']]))
+
+      // Only an app that holds a grant is offered a link, so the site is allowed as an app the way the link specs do it.
+      await grantApp(app, ORIGIN_LINK, appManifest('link-site', { fs: { quotaBytes: 1024 } }), [{ capability: 'fs', patterns: [] }])
+
+      // ---- 2. a link of the scheme asks which program opens it, naming the site, and Open sends the site that link alone ----
+      const siteView = await visit(app, chrome, `${site.origin}/`)
+      const siteTab = (await tabIds(chrome))[0]
+      await siteView.click('#first')
+      const panel = await waitQuestion(app, 30_000)
+      await panel.waitForSelector('.q:not(.arming)')
+      const question = await readQuestion(panel)
+      const open = question.buttons.find((label) => label.startsWith('Open in ')) ?? ''
+      check(`the question names the page that holds the link and the whole link (${JSON.stringify(question)})`, question.detail.includes(FIRST) && question.detail.includes(new URL(site.origin).host))
+      check(`the site is a button of the question, as are the system's app and Cancel (${JSON.stringify(question.buttons)})`, open.includes(SITE_LINK) && question.buttons.includes('Open with your system\'s app') && question.buttons.includes('Cancel'))
+      expect(open, JSON.stringify(question)).not.toBe('')
+      await answerQuestion(app, open)
+      check('the site opens in a tab of its own', await waitFor(() => findViewShowing(app, chrome, `${ORIGIN_LINK}/`) !== undefined, 60_000))
+      const linkView = findViewShowing(app, chrome, `${ORIGIN_LINK}/`) as Page
+      check('and its page was sent exactly that link', await waitFor(async () => (await linksOf(linkView)).length === 1, 30_000) && (await linksOf(linkView))[0] === FIRST)
+      check(`opening the link with the site once makes it no default (${JSON.stringify(linkRows(userData))})`, JSON.stringify(linkRows(userData)) === JSON.stringify([[NAME_LINK, 'fixlink', 'idle']]))
+
+      // ---- 3. making its row the default sends every later link to it, with no question ----
+      const page = await openIntegrations(app, chrome, '/type/link-scheme')
+      const group = groupOf(page, 'fixlink')
+      check('the Link schemes list shows the site beside Ask each time under the scheme', await waitFor(async () => await group.locator('.irow', { hasText: NAME_LINK }).count() === 1 && await group.locator('.irow', { hasText: 'Ask each time' }).count() === 1, 20_000))
+      check('Ask each time is the one in use', await group.locator('.irow', { hasText: 'Ask each time' }).locator('.default-badge').count() === 1)
+      check('with no note about the browser opening the scheme', await group.locator('p.group-note').count() === 0)
+      await group.getByRole('button', { name: `Make ${NAME_LINK} the default` }).click()
+      check(`the site's row is the one in use (${JSON.stringify(linkRows(userData))})`, await waitFor(() => linkRows(userData).some(([name, key, state]) => name === NAME_LINK && key === 'fixlink' && state === 'on'), 20_000))
+      await backToSite(chrome, siteView, siteTab)
+      await siteView.click('#second')
+      check('the next link reaches the site with no question', await waitFor(async () => (await linksOf(linkView)).length === 2, 30_000) && (await linksOf(linkView))[1] === SECOND && await questionGone(app))
+
+      // ---- 4. making Ask each time the default asks again, and Cancel sends the link nowhere ----
+      await openIntegrations(app, chrome, '/type/link-scheme')
+      await groupOf(page, 'fixlink').getByRole('button', { name: 'Make Ask each time the default' }).click()
+      check(`the site's row is idle again (${JSON.stringify(linkRows(userData))})`, await waitFor(() => JSON.stringify(linkRows(userData)) === JSON.stringify([[NAME_LINK, 'fixlink', 'idle']]), 20_000))
+      check('and Ask each time is the one in use', await waitFor(async () => await groupOf(page, 'fixlink').locator('.irow', { hasText: 'Ask each time' }).locator('.default-badge').count() === 1, 20_000))
+      await backToSite(chrome, siteView, siteTab)
+      await siteView.click('#third')
+      const asking = await waitQuestion(app, 30_000)
+      await asking.waitForSelector('.q:not(.arming)')
+      check('the next link asks again', (await readQuestion(asking)).buttons.some((label) => label.startsWith('Open in ')))
+      await answerQuestion(app, 'Cancel')
+      await delay(ABSENCE_SETTLE_MS)
+      check('and Cancel delivers it nowhere', (await linksOf(linkView)).length === 2 && !openers.launched().includes(THIRD))
+
+      // ---- 5. a protocol that serves the scheme of a link scheme row already added: the row stays, and its group says who opens the scheme ----
+      await startInstall(app, ORIGIN_PRE)
+      await waitQuestion(app, 90_000)
+      await answerQuestion(app, 'Add to browser')
+      expect(await waitFor(async () => (await installedOutcomes(running)).length === 2, 90_000)).toBe(true)
+      await startInstall(app, ORIGIN_A)
+      await waitQuestion(app, 90_000)
+      await answerQuestion(app, 'Add to browser')
+      expect(await waitFor(async () => (await installedOutcomes(running)).length === 3, 90_000)).toBe(true)
+      check(`both are added (${JSON.stringify((await installedOutcomes(app)).map((each) => each.outcome))})`, (await installedOutcomes(app)).every((each) => each.outcome === 'installed'))
+      await openIntegrations(app, chrome, '/type/link-scheme')
+      const claimed = groupOf(page, 'fixproto')
+      check('the group of the scheme the protocol serves says the browser opens it through Protocols', await waitFor(async () => (await claimed.locator('p.group-note').allTextContents()).join() === NOTE, 20_000))
+      check('and the group of the scheme nobody serves has no such line', await groupOf(page, 'fixlink').locator('p.group-note').count() === 0)
+
+      check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+    } finally {
+      if (app !== undefined) await closeElectron(app)
+      await rig?.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)

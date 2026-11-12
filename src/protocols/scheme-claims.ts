@@ -1,0 +1,79 @@
+// An address scheme an integration serves while the browser runs: what the address table is told of it, and the one check
+// every claim passes wherever it arrives (main, from the registry; the verifier host, from main). Pure.
+// Rationale: README.md.
+
+import { LOADING_DETAIL_LIMIT, LOADING_TITLE_LIMIT, SCHEME } from './protocol.js'
+import type { LoadingScreen } from './protocol.js'
+import { isFixedReservedScheme } from './reserved-names.js'
+
+/**
+ * One scheme an integration claims, and the row that answers it. Nothing here says where the row came from: a row the browser
+ * ships and one a site offered are claimed alike.
+ */
+export interface SchemeClaim {
+  readonly scheme: string
+  /** A name under a top-level domain the browser serves (`vitalik.eth`) written after the scheme opens that name's own site. */
+  readonly followsNames: boolean
+  readonly loadingScreen?: LoadingScreen
+  readonly by: {
+    /** An opaque handle for the row, which only main maps back to a row of its registry. */
+    readonly row: string
+    /** The integration's name, shown over the words of its loading screen. */
+    readonly name: string
+  }
+}
+
+/** The most schemes claimed at once. */
+export const MAX_SCHEME_CLAIMS = 64
+/** The longest integration name a claim carries, as the screen shows it. */
+export const MAX_CLAIM_NAME = 64
+const ROW_HANDLE = /^[a-z0-9]{1,32}$/
+const UNSHOWABLE = /[\p{Cc}\p{Cf}]/u
+
+/** `text` trimmed when a screen may show it as one line of at most `limit` characters. */
+function shown (text: unknown, limit: number): string | undefined {
+  if (typeof text !== 'string') return undefined
+  const trimmed = text.trim()
+  return trimmed.length === 0 || trimmed.length > limit || UNSHOWABLE.test(trimmed) ? undefined : trimmed
+}
+
+function wordsOf (raw: unknown): LoadingScreen | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined
+  const { title: asked, detail: more } = raw as { readonly title?: unknown, readonly detail?: unknown }
+  const title = shown(asked, LOADING_TITLE_LIMIT)
+  if (title === undefined) return undefined
+  if (more === undefined) return { title }
+  const detail = shown(more, LOADING_DETAIL_LIMIT)
+  return detail === undefined ? undefined : { title, detail }
+}
+
+/** Why `candidate` is no claim, or the claim in its one shape, with nothing of it dropped that the table reads and nothing added. */
+function checked (candidate: unknown): SchemeClaim | string {
+  if (typeof candidate !== 'object' || candidate === null) return 'it is not an object'
+  const { scheme, followsNames, loadingScreen, by } = candidate as Record<string, unknown>
+  if (typeof scheme !== 'string' || !SCHEME.test(scheme)) return `${JSON.stringify(scheme)} is not a scheme that can be a host label`
+  if (isFixedReservedScheme(scheme)) return `${scheme} is a scheme the browser or the internet keeps`
+  if (typeof followsNames !== 'boolean') return `the claim of ${scheme} does not say whether it follows names`
+  const { row, name: asked } = (typeof by === 'object' && by !== null ? by : {}) as { readonly row?: unknown, readonly name?: unknown }
+  const name = shown(asked, MAX_CLAIM_NAME)
+  if (typeof row !== 'string' || !ROW_HANDLE.test(row) || name === undefined) return `the claim of ${scheme} names no row or integration that can be shown`
+  const words = loadingScreen === undefined ? undefined : wordsOf(loadingScreen)
+  return { scheme, followsNames, ...(words === undefined ? {} : { loadingScreen: words }), by: { row, name } }
+}
+
+/**
+ * The claims of `list` that are what main sends, in order, each scheme once and at most `MAX_SCHEME_CLAIMS`. A claim that is
+ * malformed or whose scheme is reserved or `taken` (a descriptor serves it) is left out and `dropped` says why; words that a
+ * screen may not show are left out of their claim, which stays.
+ */
+export function acceptedClaims (list: readonly unknown[], dropped: (why: string) => void = () => {}, taken: (scheme: string) => boolean = () => false): SchemeClaim[] {
+  const kept = new Map<string, SchemeClaim>()
+  for (const candidate of list) {
+    if (kept.size >= MAX_SCHEME_CLAIMS) { dropped(`more than ${String(MAX_SCHEME_CLAIMS)} schemes are claimed; the last are not served`); break }
+    const claim = checked(candidate)
+    if (typeof claim === 'string') { dropped(claim); continue }
+    if (taken(claim.scheme)) { dropped(`${claim.scheme} is served by the browser itself`); continue }
+    if (!kept.has(claim.scheme)) kept.set(claim.scheme, claim)
+  }
+  return [...kept.values()]
+}

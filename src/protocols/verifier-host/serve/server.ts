@@ -157,6 +157,23 @@ function sendError (res: ServerResponse, shown: string, error: unknown, servedRo
   res.writeHead(status, headers).end(html)
 }
 
+/**
+ * The page for an address in a scheme no descriptor serves: no integration serves it, or one claims it and nothing answers a load yet.
+ * No script runs on it, and what it names is the address as written, cut at the longest name an address may hold.
+ */
+function sendNoIntegration (res: ServerResponse, { scheme, name, claim }: NonNullable<ReturnType<ProtocolAddresses['integrationHost']>>, url: URL): void {
+  const written = name ?? /^\/([^/]*)/.exec(url.pathname)?.[1] ?? ''
+  const shown = `${scheme}://${written.slice(0, MAX_ADDRESS_NAME)}`
+  const detail = claim === undefined ? `No integration serves ${scheme}:// addresses.` : `${claim.by.name} claims ${scheme}:// addresses, and nothing has answered this one.`
+  const { status, html } = renderErrorPage('no-integration', shown, detail)
+  res.writeHead(status, {
+    'content-type': 'text/html; charset=utf-8',
+    'content-security-policy': `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}; ${FRAME_ANCESTORS_SELF_CSP}`,
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff'
+  }).end(html)
+}
+
 function redirectTo (res: ServerResponse, origin: string, path: string, search: string): void {
   res.writeHead(301, { location: `${origin}${path}${search}`, 'cache-control': 'no-store', 'content-security-policy': `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}` }).end()
 }
@@ -203,7 +220,8 @@ function redirectToCanonical (registry: ProtocolRegistry, scheme: string, url: U
 
 async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: ServeRoutes, consent: SourceConsent, onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void, shell: ShellRelay | undefined, req: IncomingMessage, res: ServerResponse, budget: BufferBudget, bufferedResponseDeadlineMs: number): Promise<void> {
   const host = hostOf(req, registry.addresses)
-  if (host === undefined || (registry.addresses.servedName(host) === undefined && registry.addresses.schemeEndpoint(host) === undefined)) {
+  const integration = host === undefined ? undefined : registry.addresses.integrationHost(host)
+  if (host === undefined || (integration === undefined && registry.addresses.servedName(host) === undefined && registry.addresses.schemeEndpoint(host) === undefined)) {
     res.writeHead(421, { 'content-type': 'text/plain' }).end("this server answers only the names and addresses Orivon's protocols serve")
     return
   }
@@ -226,6 +244,10 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   const url = pathOf(req.url, host)
   if (url === undefined) {
     res.writeHead(400, { 'content-type': 'text/plain' }).end('not a path this server serves')
+    return
+  }
+  if (integration !== undefined) {
+    sendNoIntegration(res, integration, url)
     return
   }
   const scheme = registry.addresses.schemeEndpoint(host)

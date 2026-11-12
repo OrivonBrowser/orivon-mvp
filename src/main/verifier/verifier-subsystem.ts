@@ -54,6 +54,7 @@ import { createSiteEvidence } from './site-evidence.js'
 import { ethNodeStateFrom } from './ethereum-nodes.js'
 import { createNodeAsks } from './node-asks.js'
 import { createHostAsks, type SourceOf } from './host-asks.js'
+import { createSchemeClaimFeed } from './scheme-claims.js'
 import { beaconJson } from './checkpoint-fetch-net.js'
 import { createTestnetCheckpoints } from './testnet-checkpoints.js'
 import { buildHostConfig, effectiveLoadOrder } from './host-config.js'
@@ -108,6 +109,10 @@ const hostAsks = createHostAsks({
   send: (message) => { supervisor?.send(message) },
   checkpoints: { fresh: async (network) => network === 'gnosis' ? await gnosis.checkpoints.fresh() : await testnetCheckpoints.fresh(network) }
 })
+
+/** The address schemes integrations claim, as the host is told them: in its config at each start, and when the address table's claims change while it runs. */
+const schemeClaims = createSchemeClaimFeed({ claims: () => BUILTIN_ADDRESSES.claimedSchemes(), send: (message) => { supervisor?.send(message) } })
+BUILTIN_ADDRESSES.onClaimsChanged(schemeClaims.changed)
 
 /** The person's integrations changed (a node added, moved, turned off or removed): the host is told the order its names are read in, if it changed. */
 export const ethereumNodesChanged = hostAsks.ethereumNodes.changed
@@ -298,6 +303,7 @@ const hostConfigInputs: HostConfigInputs = {
   ethProviders: () => hostAsks.ethereumNodes.entries(),
   namespaces: () => BUILTIN_ADDRESSES.mappedNamespaces(),
   nameResolvers: () => hostAsks.nameResolvers.entries(),
+  protocolSchemes: () => schemeClaims.entries(),
   renewal,
   ethServers,
   gnosis: gnosis.hostInputs,

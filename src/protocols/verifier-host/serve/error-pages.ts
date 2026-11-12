@@ -9,13 +9,16 @@ import type { RowWords } from '../../resolution/load-order.js'
 import { shortDnslinkValue } from '../../resolution/pointer-text.js'
 import { recordTypeOf } from '../../resolution/walk.js'
 
-/** `held`: the site is held back from a source Orivon cannot check until the person has answered a question about it. `held-node` and `held-resolver`: the same, because an Ethereum node or an installed name resolver that does not prove its answers said where the name points. */
-export type ErrorPage = ResolutionFailure | 'held' | 'held-node' | 'held-resolver'
+/**
+ * `held`: the site is held back from a source Orivon cannot check until the person has answered a question about it. `held-node` and `held-resolver`: the same, because an Ethereum node or an installed name resolver that does not prove its answers said where the name points.
+ * `no-integration`: the address is written in a scheme that no integration serves now, or that one claims and does not answer.
+ */
+export type ErrorPage = ResolutionFailure | 'held' | 'held-node' | 'held-resolver' | 'no-integration'
 
 export const ERROR_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'"
 
 /** The failures a later attempt may pass: the page offers to make one. */
-const MAY_PASS: ReadonlySet<ErrorPage> = new Set<ErrorPage>(['not-synced', 'unavailable', 'held', 'held-node', 'held-resolver'])
+const MAY_PASS: ReadonlySet<ErrorPage> = new Set<ErrorPage>(['not-synced', 'unavailable', 'held', 'held-node', 'held-resolver', 'no-integration'])
 
 const PAGES: Readonly<Record<ErrorPage, { status: number, title: string, lead: string }>> = {
   'not-synced': {
@@ -57,6 +60,11 @@ const PAGES: Readonly<Record<ErrorPage, { status: number, title: string, lead: s
     status: 503,
     title: 'Orivon is asking before this site loads',
     lead: "A name resolver you installed said where this name points, and it does not prove its answers, so Orivon cannot tell that the content is the one the name's owner chose. The site holds permissions it was given while its files were checked, so Orivon asks first. Answer the question above, or Try again to be asked again; you can also turn the name resolver off in Integrations."
+  },
+  'no-integration': {
+    status: 404,
+    title: 'No integration serves this address',
+    lead: 'No integration that is on serves addresses written this way, so nothing was looked up. Turn one on in Integrations, then try again.'
   },
   unsupported: {
     status: 501,
