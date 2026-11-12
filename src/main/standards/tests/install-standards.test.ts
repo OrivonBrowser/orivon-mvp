@@ -151,7 +151,7 @@ describe('installing the standards', () => {
       await first.refresh()
       expect(node.holds.at(-1)).toBe(true)
       expect(JSON.parse(readFileSync(join(folder, 'ipfs-publishing.json'), 'utf8'))).toEqual({ version: 1, held: true })
-      expect(publishingReading().keeping).toEqual({ announcing: 'on', keyStorage: 'kept', nodeKeys: 'sealed', plainLeft: false, held: true, roots: 2, names: 1, republishes: { ok: 3, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok' })
+      expect(publishingReading().keeping).toEqual({ announcing: 'on', keyStorage: 'kept', nodeKeys: 'sealed', plainLeft: false, held: true, roots: 2, names: 1, republishes: { ok: 3, 'no-peer': 0, failed: 0, skipped: 0 }, record: 'ok', punch: { state: 'off', relaysKnown: 0, relaysHeld: 0, punched: 0, failed: 0 } })
       const next = await install()
       vi.useFakeTimers()
       const resuming = next.resume()

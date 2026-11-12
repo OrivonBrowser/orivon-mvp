@@ -1,4 +1,4 @@
-// `LanguageModel`, the web's Prompt API, over the person's models: installed into the main world of a Web3site's tab, and nowhere else. A site written for the
+// `LanguageModel`, the web's Prompt API, over the person's models: installed into the main world of the top frame of a secure page (../expose-language-model.ts), and nowhere else. A site written for the
 // web's own API runs unchanged and learns nothing it could not learn through `orivon.use('LLM_0_1')`. This half builds what the page holds: the class, its sessions,
 // the streams and the errors, from the objects and bytes the page passes. The conversations, the quota, and every call to the browser are the other half's
 // (./language-model-core.ts, in the isolated world), reached through the one `core` object this function is given and keeps in its closure.

@@ -356,6 +356,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         }
         case 'setGrant':
           return isText(request.id, MAX_ID_LENGTH) && isText(request.grant, MAX_KEY_LENGTH) && typeof request.on === 'boolean' ? entry.setGrant(request.id, request.grant, request.on) : INVALID
+        case 'setUseGroup':
+          return isText(request.id, MAX_ID_LENGTH) && isText(request.code, MAX_KEY_LENGTH) && isText(request.group, MAX_KEY_LENGTH) && typeof request.on === 'boolean' ? entry.setUseGroup(request.id, request.code, request.group, request.on) : INVALID
         case 'setBudget':
           return isText(request.id, MAX_ID_LENGTH) ? entry.setBudget(request.id, { code: request['code'], group: request['group'], dailyBudget: request['dailyBudget'] }) : INVALID
         case 'setPrivateWindows': {

@@ -41,6 +41,13 @@ describe('wasi:sockets over the host document', () => {
     expect(await read(reader)).toBeNull()
   })
 
+  it('does not carry the port a program bound its socket to, so the browser connects from a port of its own choosing', async () => {
+    const { net, asked } = wired()
+    const socket = await net.connect({ host: 'node.example', port: 8333, localPort: 51_111 })
+    expect(asked).toEqual([{ op: 'connect', host: 'node.example', port: 8333 }])
+    expect(socket.localPort).toBe(50_000)
+  })
+
   it('splits a long write into the round trips the host document accepts', async () => {
     const { net, bridge } = wired()
     const socket = await net.connect({ host: 'node.example', port: 1 })

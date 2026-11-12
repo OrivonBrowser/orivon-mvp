@@ -4,6 +4,7 @@
 // the node at launch to find out; it never holds anything by itself. Durable: the record, the node, the question and the switch come in.
 
 import type { IpfsPublishing } from '../../protocols/verifier-host/keep-protocol.js'
+import { NO_PUNCH, punchStated } from '../diagnostics/publishing-stated.js'
 import type { KeepingReading } from '../diagnostics/publishing-stated.js'
 import type { PublishingRecord } from './publishing-record.js'
 
@@ -36,8 +37,10 @@ export interface PublishingHoldDeps {
   readonly awaken?: () => Promise<void>
   /** Whether the person keeps published sites announced. */
   readonly switchOn: () => boolean
-  /** Whether the person has set a relay: with none the node announces nothing and there is nothing to hold it for. */
+  /** Whether the person has named a relay. */
   readonly relaySet: () => boolean
+  /** Whether the router may be asked for a port. With neither a relay nor a port the node announces nothing and there is nothing to hold it for. */
+  readonly portOpens?: () => boolean
   /** Where the secret that seals the node's keys is kept, as the host knows it. */
   readonly keyStorage: () => 'unused' | 'kept' | 'session'
   readonly log: (line: string) => void
@@ -68,7 +71,7 @@ const count = (value: unknown): number => typeof value === 'number' && Number.is
 const NONE: KeepingReading['republishes'] = { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 }
 
 /** The answer, restated field by field: only the fixed words and the counts of a node's answer reach a report. */
-function restated (answer: unknown): Pick<KeepingReading, 'nodeKeys' | 'plainLeft' | 'roots' | 'names' | 'republishes'> {
+function restated (answer: unknown): Pick<KeepingReading, 'nodeKeys' | 'plainLeft' | 'roots' | 'names' | 'republishes' | 'punch'> {
   const said = (typeof answer === 'object' && answer !== null ? answer : {}) as Record<string, unknown>
   const again = (typeof said['republishes'] === 'object' && said['republishes'] !== null ? said['republishes'] : {}) as Record<string, unknown>
   return {
@@ -76,7 +79,8 @@ function restated (answer: unknown): Pick<KeepingReading, 'nodeKeys' | 'plainLef
     plainLeft: said['plainLeft'] === true,
     roots: count(said['roots']),
     names: count(said['names']),
-    republishes: { ok: count(again['ok']), 'no-peer': count(again['no-peer']), failed: count(again['failed']), skipped: count(again['skipped']) }
+    republishes: { ok: count(again['ok']), 'no-peer': count(again['no-peer']), failed: count(again['failed']), skipped: count(again['skipped']) },
+    punch: punchStated(said['punch'])
   }
 }
 
@@ -92,8 +96,8 @@ export function createPublishingHold (deps: PublishingHoldDeps): PublishingHold 
   let again = false
   let recordWarned = false
 
-  /** Announcing can happen: the person keeps sites announced and a relay is set. */
-  const possible = (): boolean => deps.switchOn() && deps.relaySet()
+  /** Announcing can happen: the person keeps sites announced and visitors have a way to reach this computer. */
+  const possible = (): boolean => deps.switchOn() && (deps.relaySet() || deps.portOpens?.() === true)
   const blocked = (): boolean => record?.read().blocked === true
 
   function setHeld (value: boolean): void {
@@ -190,7 +194,7 @@ export function createPublishingHold (deps: PublishingHoldDeps): PublishingHold 
     reading: () => ({
       announcing: deps.switchOn() ? 'on' : 'off',
       keyStorage: deps.keyStorage(),
-      ...(last ?? { nodeKeys: 'unknown' as const, plainLeft: false, roots: 0, names: 0, republishes: NONE }),
+      ...(last ?? { nodeKeys: 'unknown' as const, plainLeft: false, roots: 0, names: 0, republishes: NONE, punch: NO_PUNCH }),
       held,
       record: blocked() ? 'blocked' : 'ok'
     })

@@ -181,7 +181,7 @@ What a person accepted for an installed integration is its grant record, asked a
 update only: the grants listed with their risk, the codes it uses and the groups granted, the
 providers chosen for those codes for it alone, the hash of the declaration and of the site's bundle
 pinned for it, and the conformance run made at install. The risk of each grant is a row of the one
-risk table by type. An integration reports `working`, `starting`, `needs setup`, `failing` or `off`.
+risk table by type. The question is asked at install and at update only; the person turns one group of a code the integration uses on or off later on its page, and the record and the broker change together for that group alone. An integration reports `working`, `starting`, `needs setup`, `failing` or `off`.
 
 An install is refused when the codes the integration provides and uses close a cycle with those of
 the integrations already there, built-ins included. A node and a crypto integration provide the

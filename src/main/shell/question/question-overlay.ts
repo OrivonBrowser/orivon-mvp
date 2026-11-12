@@ -32,7 +32,7 @@ interface Held {
   /** The id of the option the person has picked so far, for the same reason. */
   picked?: string
   /** The number the person has typed into each row that has one, by the row's id, for the same reason. */
-  amounts?: ReadonlyMap<string, number>
+  amounts?: ReadonlyMap<string, number | null>
 }
 
 /** Held in main by a random id: the page is told an id and never a spec it could be made to restate. */
@@ -129,13 +129,14 @@ function asAmount (command: unknown): { id: string, choice: string, value: unkno
  * question was open, else the one main offered. Undefined when the answer names a row that has none, or a value its bounds do not allow, so
  * the press answers nothing; no row with a number gives undefined as well, and nothing is added to the result.
  */
-function settledAmounts (spec: QuestionSpec, held: ReadonlyMap<string, number> | undefined, named: ReadonlyMap<string, unknown> | undefined): Record<string, number> | null | undefined {
+function settledAmounts (spec: QuestionSpec, held: ReadonlyMap<string, number | null> | undefined, named: ReadonlyMap<string, unknown> | undefined): Record<string, number | null> | null | undefined {
   const rows = (spec.choices ?? []).flatMap((choice) => choice.amount === undefined ? [] : [{ id: choice.id, amount: choice.amount }])
   if (named !== undefined && [...named.keys()].some((key) => !rows.some((row) => row.id === key))) return undefined
   if (rows.length === 0) return null
-  const settled: Record<string, number> = {}
+  const settled: Record<string, number | null> = {}
   for (const row of rows) {
-    const value = named?.has(row.id) === true ? named.get(row.id) : held?.get(row.id) ?? row.amount.value
+    // An empty box is a value (null), so what the page reported is looked for by key, and a `??` would read it as nothing reported.
+    const value = named?.has(row.id) === true ? named.get(row.id) : held?.has(row.id) === true ? held.get(row.id) : row.amount.value
     if (!amountAllows(row.amount, value)) return undefined
     settled[row.id] = value
   }
@@ -195,7 +196,7 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
           ...view,
           doublePress: live,
           doubleNote: doublePressNote(entry.spec, live),
-          ...(view.choices === undefined || (switched === undefined && amounts === undefined) ? {} : { choices: view.choices.map((choice) => ({ ...choice, ...(switched === undefined ? {} : { on: choice.fixed === true || switched.has(choice.id) }), ...(choice.amount === undefined || !amounts?.has(choice.id) ? {} : { amount: { ...choice.amount, value: amounts.get(choice.id) ?? choice.amount.value } }) })) }),
+          ...(view.choices === undefined || (switched === undefined && amounts === undefined) ? {} : { choices: view.choices.map((choice) => ({ ...choice, ...(switched === undefined ? {} : { on: choice.fixed === true || switched.has(choice.id) }), ...(choice.amount === undefined || !amounts?.has(choice.id) ? {} : { amount: { ...choice.amount, value: amounts.get(choice.id) ?? null } }) })) }),
           ...(picked === undefined || view.options === undefined ? {} : { options: view.options.map((option) => ({ ...option, selected: option.id === picked })) })
         }
       },

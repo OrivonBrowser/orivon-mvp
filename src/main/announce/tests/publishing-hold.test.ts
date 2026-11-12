@@ -16,7 +16,7 @@ interface Rig {
   readonly hold: PublishingHold
   readonly node: { readonly holds: boolean[], ensured: number, ready: boolean, readonly listeners: Set<() => void>, becomeReady: () => void }
   readonly record: { held: boolean, blocked: boolean, readonly writes: boolean[], refuse: boolean }
-  readonly state: { switchOn: boolean, relaySet: boolean, answer: IpfsPublishing | undefined | 'throws', keyStorage: 'unused' | 'kept' | 'session', asked: number, delay: Promise<void> | undefined, ensureFails: boolean, awakened: number, awakenFails: boolean }
+  readonly state: { switchOn: boolean, relaySet: boolean, portOpens: boolean, answer: IpfsPublishing | undefined | 'throws', keyStorage: 'unused' | 'kept' | 'session', asked: number, delay: Promise<void> | undefined, ensureFails: boolean, awakened: number, awakenFails: boolean }
   /** What was done, in order: the node started, what answers for it woken, the node asked. */
   readonly order: string[]
   readonly lines: string[]
@@ -31,7 +31,7 @@ function rig (over: { held?: boolean, blocked?: boolean, ready?: boolean, privat
     becomeReady () { this.ready = true; for (const listener of [...this.listeners]) listener() }
   }
   const record: Rig['record'] = { held: over.held ?? false, blocked: over.blocked ?? false, writes: [], refuse: false }
-  const state: Rig['state'] = { switchOn: true, relaySet: true, answer: 'answer' in over ? over.answer : answer(), keyStorage: 'kept', asked: 0, delay: undefined, ensureFails: false, awakened: 0, awakenFails: false }
+  const state: Rig['state'] = { switchOn: true, relaySet: true, portOpens: false, answer: 'answer' in over ? over.answer : answer(), keyStorage: 'kept', asked: 0, delay: undefined, ensureFails: false, awakened: 0, awakenFails: false }
   const order: string[] = []
   const lines: string[] = []
   const heldNode: HeldNode = {
@@ -61,6 +61,7 @@ function rig (over: { held?: boolean, blocked?: boolean, ready?: boolean, privat
     awaken: async () => { state.awakened += 1; order.push('awaken'); if (state.awakenFails) throw new Error('the host could not start') },
     switchOn: () => state.switchOn,
     relaySet: () => state.relaySet,
+    portOpens: () => state.portOpens,
     keyStorage: () => state.keyStorage,
     log: (line) => { lines.push(line) },
     sleep: async () => { await state.delay }
@@ -96,12 +97,31 @@ describe('resuming at the start of the browser', () => {
     expect(record.writes).toEqual([])
   })
 
-  it('starts nothing with no relay set: there is nothing the node could announce', async () => {
+  it('starts nothing with no relay set and no port to open: there is nothing the node could announce', async () => {
     const { hold, node, state } = rig({ held: true })
     state.relaySet = false
     await hold.resume()
     expect(node.ensured).toBe(0)
     expect(node.holds).not.toContain(true)
+  })
+
+  it('starts the node for what it held with no relay, when the router\'s port may be opened', async () => {
+    const { hold, node, state } = rig({ held: true })
+    state.relaySet = false
+    state.portOpens = true
+    await hold.resume()
+    expect(node.ensured).toBe(1)
+    expect(node.holds).toContain(true)
+  })
+
+  it('lets the node sleep when the last way to be reached is switched off', async () => {
+    const { hold, node, state } = rig({ held: true })
+    state.relaySet = false
+    state.portOpens = true
+    await hold.resume()
+    state.portOpens = false
+    hold.settingsChanged()
+    expect(node.holds.at(-1)).toBe(false)
   })
 
   it('starts nothing in a private session, which keeps no record and holds nothing', async () => {
@@ -370,7 +390,7 @@ describe('the record', () => {
 describe('what the report may hold', () => {
   it('reads unknown, and none, until the node has answered', () => {
     const { hold } = rig()
-    expect(hold.reading()).toEqual({ announcing: 'on', keyStorage: 'kept', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: REPUBLISHES, record: 'ok' })
+    expect(hold.reading()).toEqual({ announcing: 'on', keyStorage: 'kept', nodeKeys: 'unknown', plainLeft: false, held: false, roots: 0, names: 0, republishes: REPUBLISHES, record: 'ok', punch: { state: 'off', relaysKnown: 0, relaysHeld: 0, punched: 0, failed: 0 } })
   })
 
   it('states the node\'s last answer as counts and fixed words', async () => {
@@ -378,7 +398,25 @@ describe('what the report may hold', () => {
     state.answer = answer({ keys: 'memory', plainLeft: true, roots: 3, names: 2, republishes: { ok: 5, 'no-peer': 1, failed: 2, skipped: 4 } })
     state.keyStorage = 'session'
     await hold.refresh()
-    expect(hold.reading()).toEqual({ announcing: 'on', keyStorage: 'session', nodeKeys: 'memory', plainLeft: true, held: true, roots: 3, names: 2, republishes: { ok: 5, 'no-peer': 1, failed: 2, skipped: 4 }, record: 'ok' })
+    expect(hold.reading()).toEqual({ announcing: 'on', keyStorage: 'session', nodeKeys: 'memory', plainLeft: true, held: true, roots: 3, names: 2, republishes: { ok: 5, 'no-peer': 1, failed: 2, skipped: 4 }, record: 'ok', punch: { state: 'off', relaysKnown: 0, relaysHeld: 0, punched: 0, failed: 0 } })
+  })
+
+  it('states what the node says of punching a hole as its state and four counts, and follows a state that changes with no restart', async () => {
+    const { hold, state } = rig()
+    state.answer = answer({ punch: { state: 'no-public-relay', relaysKnown: 0, relaysHeld: 0, punched: 0, failed: 4 } })
+    await hold.refresh()
+    expect(hold.reading().punch).toEqual({ state: 'no-public-relay', relaysKnown: 0, relaysHeld: 0, punched: 0, failed: 4 })
+    state.answer = answer({ punch: { state: 'ready', relaysKnown: 9, relaysHeld: 2, punched: 1, failed: 4 } })
+    await hold.refresh()
+    expect(hold.reading().punch).toEqual({ state: 'ready', relaysKnown: 9, relaysHeld: 2, punched: 1, failed: 4 })
+  })
+
+  it('puts no address or relay identity from a punch block in the reading, and reads a state or a count it does not know as off and zero', async () => {
+    const { hold, state, lines } = rig()
+    state.answer = answer({ punch: { state: '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWRelay', relaysKnown: -1, relaysHeld: Number.NaN, punched: 1.5, failed: 1e300, relay: '12D3KooWRelay', address: '/ip4/10.0.0.2/udp/4821' } as never })
+    await hold.refresh()
+    expect(hold.reading().punch).toEqual({ state: 'off', relaysKnown: 0, relaysHeld: 0, punched: 0, failed: 0 })
+    expect(JSON.stringify(hold.reading()) + lines.join('\n')).not.toMatch(/93\.184|10\.0\.0|12D3Koo/)
   })
 
   it('keeps the last answer when the node cannot answer, and does not ask a node that is not running', async () => {

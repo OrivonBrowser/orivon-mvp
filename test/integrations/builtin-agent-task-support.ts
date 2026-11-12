@@ -6,7 +6,7 @@ import { panelPage, toggleAgent } from './ai-agent-panel-support.js'
 import { storedSetting } from './ai-agent-support.js'
 import { principalOf, seam } from './model-support.js'
 import type { ModelRun } from './model-support.js'
-import { answerQuestion, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, readSwitches, switchRow, waitQuestion } from '../support/question-support.js'
 import { profileOf } from '../web3/app-update-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 
@@ -40,6 +40,11 @@ export const CODE_TOOLS = [
 
 /** The tools the agent offers the model with each request when the person allowed everything its first question offers. */
 export const ALL_TOOLS = `${WORKSPACE_TOOLS},${CODE_TOOLS}`
+
+/** The tools the agent offers the model with each request when the person pressed Allow on the first question as it starts: only the groups that read are on, and the plan tool follows the tools of any code. */
+export const READ_TOOLS = [
+  WORKSPACE_TOOLS, 'WEB_FETCH_0_1__fetchText', 'NAMES_0_2__resolve', 'IPFS_0_2__get', 'IPFS_0_2__stat', 'IPFS_0_2__previewOpen', 'SWARM_0_2__get', 'plan'
+].join()
 
 /** A step that writes `text` and then asks for a tool the agent was not given, after `wait` milliseconds. */
 export const toolStep = (id: string, text = 'Working.', wait = 0): Script =>
@@ -87,12 +92,18 @@ export async function cardIn (panel: Page, state: string, timeoutMs = 30_000): P
   return await lastCard(panel)
 }
 
-/** With AI agents on, opens the agent's panel, allows the model code, and gives the panel once it is connected. */
+/** Switches on every row of the question on screen that starts off, as a person who wants the agent to do all of it would. */
+export async function switchEverythingOn (question: Page): Promise<void> {
+  await question.waitForSelector('.q:not(.arming)')
+  for (const { capability, on } of await readSwitches(question)) if (!on) await switchRow(question, capability)
+}
+
+/** With AI agents on, opens the agent's panel, switches on every group of the first question, allows them, and gives the panel once it is connected. */
 export async function startAgent (run: ModelRun): Promise<Page> {
   await pressAgentSwitch(run.app, run.chrome)
   if (!(await waitFor(() => storedSetting(profileOf(run.app), 'ai.agent') === true, 20_000))) throw new Error('AI agents did not turn on')
   await toggleAgent(run.app)
-  await waitQuestion(run.app)
+  await switchEverythingOn(await waitQuestion(run.app))
   await answerQuestion(run.app, 'Allow')
   const panel = await panelPage(run.app, AGENT_PANEL_URL)
   if (!(await connected(panel))) throw new Error('the panel did not connect')

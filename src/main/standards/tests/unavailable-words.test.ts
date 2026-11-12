@@ -4,7 +4,7 @@ import { topLevel } from '../../../standards/call-context.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
-import { CANNOT_JUDGE_RESOLVER, CANNOT_READ_OWNER, CANNOT_READ_RESOLVER } from '../../../protocols/ens/manager-words.js'
+import { CANNOT_FIND_RESOLVER, CANNOT_JUDGE_RESOLVER, CANNOT_READ_OWNER, CANNOT_READ_RESOLVER, V2_RESOLVER_REFUSES_OWNER } from '../../../protocols/ens/manager-words.js'
 import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/ens/offchain-words.js'
 import { pageUnavailableWords } from '../page-words.js'
 import { createStandardRouter } from '../standard-router.js'
@@ -34,8 +34,8 @@ async function told (...providers: CodeProvider[]): Promise<{ code: string, mess
 const ROUTER_WORDS = { code: 'unavailable', message: 'no provider can answer this call now' }
 
 describe('the words a page reads for a name that cannot be judged', () => {
-  it('are the four of the closed set, and nothing else', () => {
-    for (const words of [CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER, OFFCHAIN_NOT_FOLLOWED]) expect(pageUnavailableWords(fail('unavailable', words))).toBe(words)
+  it('are the six of the closed set, and nothing else', () => {
+    for (const words of [CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER, CANNOT_FIND_RESOLVER, V2_RESOLVER_REFUSES_OWNER, OFFCHAIN_NOT_FOLLOWED]) expect(pageUnavailableWords(fail('unavailable', words))).toBe(words)
     expect(pageUnavailableWords(fail('unavailable', `${CANNOT_JUDGE_RESOLVER} at 0xabc`))).toBeUndefined()
     expect(pageUnavailableWords(fail('unavailable', 'the server at https://rpc.example said no'))).toBeUndefined()
     expect(pageUnavailableWords('not an error')).toBeUndefined()
@@ -44,7 +44,7 @@ describe('the words a page reads for a name that cannot be judged', () => {
 })
 
 describe('what the router tells a page of an unavailable call', () => {
-  it.each([CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER, OFFCHAIN_NOT_FOLLOWED])('passes on the words %#, under the code unavailable', async (words) => {
+  it.each([CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER, CANNOT_FIND_RESOLVER, V2_RESOLVER_REFUSES_OWNER, OFFCHAIN_NOT_FOLLOWED])('passes on the words %#, under the code unavailable', async (words) => {
     expect(await told(failing('p', fail('unavailable', words)))).toEqual({ code: 'unavailable', message: words })
   })
 

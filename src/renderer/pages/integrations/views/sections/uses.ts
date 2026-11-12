@@ -1,12 +1,13 @@
-// 'Uses from your browser': each code the integration calls, who answers it for the integration, and [Change] to give this
-// integration alone another provider than the browser's. The first choice is the browser's own, so a change to the order
-// of providers still reaches it; any other pins one provider.
+// 'Uses from your browser': each code the integration calls, who answers it for the integration, the groups of it the person
+// allows, and [Change] to give this integration alone another provider than the browser's. The first choice is the browser's
+// own, so a change to the order of providers still reaches it; any other pins one provider.
 import { h } from '../../../shared/dom.js'
 import { defaultChoice, notAnsweringLine, useLine } from '../../entry-words.js'
 import type { DetailUse, EntrySection, PageContext } from '../../types.js'
 import { command } from '../command.js'
 import { isChoosing, stopChoosing, toggleChoosing } from './choosing.js'
 import { frame } from './frame.js'
+import { useGroups } from './use-groups.js'
 
 const keyOf = (id: string, use: DetailUse): string => `${id}\n${use.code}`
 
@@ -51,6 +52,7 @@ function row (id: string, use: DetailUse, ctx: PageContext, canChange: boolean):
     use.why === undefined ? null : h('p', { className: 'muted', textContent: use.why }),
     use.chosen === undefined ? null : h('p', { className: 'muted', textContent: 'Chosen for this integration alone.' }),
     lost === undefined ? null : h('p', { className: 'uses-warn', textContent: lost }),
+    useGroups(id, use, ctx, canChange),
     open ? chooser(id, use, ctx) : null)
 }
 

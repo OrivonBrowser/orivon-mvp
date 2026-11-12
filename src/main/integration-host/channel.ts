@@ -16,7 +16,7 @@ import type { LineSink } from '../../integrations/progress-line.js'
 import { nested, topLevel } from '../../standards/call-context.js'
 import type { CallContext } from '../../standards/call-context.js'
 import { createAgentSteps } from './channel-agent.js'
-import type { ChannelAgentDoor } from './channel-agent.js'
+import type { ChannelAgentDeps } from './channel-agent.js'
 import { linesOf, passLine } from './channel-progress.js'
 import type { CallLines } from './channel-progress.js'
 import { createInboundStream, createOutboundStreams } from './channel-streams.js'
@@ -46,7 +46,7 @@ export interface ChannelAccountDoor {
   readonly call: (call: { readonly fn: string, readonly args: readonly unknown[], readonly serves: CallContext | undefined, readonly signal: AbortSignal }) => Promise<unknown>
 }
 
-export interface ChannelDeps {
+export interface ChannelDeps extends ChannelAgentDeps {
   readonly principal: Principal
   /** Posts a message to the document: a plain structured clone, no transfer list. */
   readonly send: (message: ToIntegration) => void
@@ -69,8 +69,6 @@ export interface ChannelDeps {
   /** Settles when the port is connected to the document: the provide-wait window starts then, not when the channel is made. */
   readonly connected?: Promise<unknown>
   readonly account?: ChannelAccountDoor
-  /** Set only for the host of an AI agent. */
-  readonly agent?: ChannelAgentDoor
 }
 
 /** A call the browser asks the integration to answer. */
@@ -134,7 +132,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   const pending = new Map<number, Pending>()
   const outbound = new Set<number>()
   const closing = new AbortController()
-  const agentSteps = createAgentSteps(deps.agent, closing.signal, now)
+  const agentSteps = createAgentSteps(principal, deps.agent, deps.agentOf, closing.signal, now)
   const waiters = new Set<() => void>()
   // Without a connection to wait on the host is young from the start; with one, calls wait until it settles and then for the window.
   let youngUntil = deps.connected === undefined ? opened + provideWaitMs : Infinity
@@ -319,7 +317,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   }
 
   /** The call the integration asks for with `call-code`, once the browser has checked it and its place among the calls in flight is taken. Throws the refusal. */
-  function prepareCall (message: Extract<FromIntegration, { type: 'call-code' }>): PreparedStream & { readonly deadlineAt: number, readonly limitAt: number } {
+  function prepareCall (message: Extract<FromIntegration, { type: 'call-code' }>): PreparedStream & { readonly deadlineAt: number, readonly limitAt: number, readonly chainRoot: string | undefined } {
     if (!declaresUse(message.code)) throw fail('denied', 'this code is not one the integration declares')
     // A request is nested only inside a call this host is answering now; a `serving` it was never sent is a call on its own behalf.
     const parent = message.serving === undefined ? undefined : pending.get(message.serving)
@@ -336,7 +334,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     const args = withoutCcipRead(deps.moduleOf(message.code), message.fn, message.args)
     const authorization = doors.authorize(message.code, message.fn, args, chainRoot)
     const deadlineAt = Math.min(context.deadlineAt, authorization.deadlineAt)
-    return { authorization, deadlineAt, limitAt: context.deadlineAt, parentEnded: parent?.ended.signal, routed: { ...context, deadlineAt, code: message.code, fn: message.fn, args: [...args] } }
+    return { authorization, deadlineAt, limitAt: context.deadlineAt, parentEnded: parent?.ended.signal, chainRoot, routed: { ...context, deadlineAt, code: message.code, fn: message.fn, args: [...args] } }
   }
 
   /** `agent.plan`: the plan an AI agent declares. Another host has no such member, so a plan from it is refused and counts against it. */
@@ -381,7 +379,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       if (!granted.stillGranted()) throw fail('denied', 'this code is not granted to this caller')
       if (!doors.checkResult(message.code, message.fn, value)) throw fail('unavailable', `${message.fn}: the answer did not have the shape the standard defines`)
       if (answerRuleBroken(message.code, message.fn, value)) throw fail('invalid', `${message.fn}: the answer must set exactly one of its fields`)
-      answer(message.id, { ok: true, value })
+      answer(message.id, { ok: true, value: agentSteps.heard(message, value) })
     } catch (error) {
       answer(message.id, { ok: false, code: codeOf(error) })
     } finally {
